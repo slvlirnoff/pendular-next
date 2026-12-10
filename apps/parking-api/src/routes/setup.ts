@@ -7,7 +7,7 @@ import { HttpError, badRequest, conflict, notFound, type Service } from '../serv
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { applyDueMoves } from '../domain/address.js';
-import { offersWithConfig, editInPlace, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
+import { offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
 import { accessOf, idProblem, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
@@ -24,7 +24,8 @@ function versionInfos(svc: Service): OfferVersionInfo[] {
   }
   const grants = new Map<string, number>();
   for (const g of svc.db.all('grants')) {
-    if ((g.endedOn ?? g.to) < today || (g.endedOn !== undefined && g.endedOn < g.from)) continue;
+    // Day grants count as their days (below), not as grants.
+    if (!isPeriodGrant(g) || (g.endedOn ?? g.to) < today || (g.endedOn !== undefined && g.endedOn < g.from)) continue;
     const k = g.offerVersion ? versionId(g.offerId, g.offerVersion) : (versionOfRequest.get(g.requestId) ?? versionId(g.offerId, 1));
     grants.set(k, (grants.get(k) ?? 0) + 1);
   }

@@ -4,6 +4,9 @@ import { DataAge, formatChf, href, Show, Tabs, useI18n, useRoute } from '@pareto
 import { scrollToId, to, useScreenPath } from '../lib/nav.js';
 import { CarpoolScreen } from './Carpool.js';
 import { useModules } from '../lib/modules.js';
+import { usePanes, useWide } from '../lib/layout.js';
+import { useWaiting } from '../lib/waiting.js';
+import { TripMap } from './trips/TripMap.js';
 import { CommuteDay } from './DayTrip.js';
 import { barShare, commuteRows, sortRows, type CommuteRow, type Measure } from '../lib/commute.js';
 import { paretoHref } from '../lib/home.js';
@@ -25,6 +28,18 @@ export function CommuteScreen() {
   useEffect(() => scrollToId(sub === 'carpool' && arg === 'profile' ? 'carpool-profile' : sub === 'home' && arg === 'vehicles' ? 'vehicles' : undefined), [sub, arg]);
   if (sub === 'day' && arg) return <CommuteDay date={arg} />;
   const view = (sub === 'carpool' && mods.carpool) || sub === 'home' ? sub : 'options';
+  // A computer: Carpool is a sidebar item of its own.
+  const wide = useWide();
+  const w = useWaiting();
+  if (wide && view === 'carpool')
+    return (
+      <>
+        <header className="me-head">
+          <h1>{t('m.dk.side.carpool')}</h1>
+        </header>
+        <CarpoolScreen />
+      </>
+    );
   return (
     <>
       <header className="me-head">
@@ -33,10 +48,10 @@ export function CommuteScreen() {
       <Tabs
         label={t('m.tab.commute')}
         value={view}
-        stretch
+        stretch={!wide}
         items={[
           { id: 'options', label: t('m.com.options'), href: to.commute() },
-          ...(mods.carpool ? [{ id: 'carpool', label: t('m.com.carpool'), href: to.carpool() }] : []),
+          ...(mods.carpool && !wide ? [{ id: 'carpool', label: t('m.com.carpool'), href: to.carpool(), badge: w.carpool }] : []),
           { id: 'home', label: t('m.com.home'), href: href('commute', 'home') },
         ]}
       />
@@ -79,8 +94,11 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
   const sorted = sortRows(rows, m);
   const window = c.record?.arrivalWindow ?? site?.arrivalWindow;
   const fmt = (r: CommuteRow) => (m === 'minutes' ? t('m.leg.min', { n: r.minutes }) : m === 'yearlyChf' ? formatChf(r.yearlyChf, lang) : t('m.commute.kg', { n: fmtNum(r.co2Kg, lang) }));
+  const panes = usePanes();
+  const [picked, setPicked] = useState<string | null>(null);
+  const selId = picked ?? sorted.find((r) => r.current)?.id ?? sorted[0]?.id ?? null;
   const pareto = site && c.employee.home.location && window ? paretoHref(lang, { ...c.employee.home.location, name: c.employee.home.address }, { ...site.location, name: site.name }, window, undefined, weekdays) : null;
-  return (
+  const list = (
     <>
       <div className="me-stack" style={{ gap: 2 }}>
         <span className="pd-k">{t('m.commute.from', { address: `${c.employee.home.address}, ${c.employee.home.town}` })}</span>
@@ -97,7 +115,12 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
       {sorted.length === 0 ? <p className="pd-k">{t('m.commute.none')}</p> : null}
       <div role="list" className="me-list">
         {sorted.map((r) => (
-          <section role="listitem" key={r.id} className={`pd-card me-opt${r.current ? ' now' : ''}`}>
+          <section
+            role="listitem"
+            key={r.id}
+            className={`pd-card me-opt${r.current ? ' now' : ''}${panes ? ` me-pick${r.id === selId ? ' on' : ''}` : ''}`}
+            {...(panes ? { tabIndex: 0, 'aria-selected': r.id === selId, onClick: () => setPicked(r.id), onKeyDown: (e: React.KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && setPicked(r.id) } : {})}
+          >
             <div className="me-opt-head">
               <span className="me-opt-name">
                 {t(`m.kind.${r.kind}`)}
@@ -137,9 +160,65 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
           </section>
         ))}
       </div>
+    </>
+  );
+  const sel = sorted.find((r) => r.id === selId) ?? null;
+  return (
+    <>
+      {panes ? (
+        <div className="me-panes flip">
+          <div className="me-pane">{list}</div>
+          <div className="me-pane stick">
+            <CommuteMap c={c} site={site} row={sel} />
+          </div>
+        </div>
+      ) : (
+        list
+      )}
       <p className="pd-k" style={{ fontSize: 11.5 }}>
         {t('m.commute.foot')} {pareto ? <a href={pareto} target="_blank" rel="noreferrer">{t('m.commute.openPareto')}</a> : null}
       </p>
     </>
   );
 }
+
+/**
+ * The option picked, on the map: the route shapes Pareto returns for each leg (Cyprien, 10 Dec:
+ * "let's pull pareto shapes too"), with the legs under it.
+ */
+function CommuteMap({ c, site, row }: { c: CommuteView; site: { name: string; location: { lat: number; lon: number } } | null; row: CommuteRow | null }) {
+  const { t } = useI18n();
+  const opt = row ? c.pareto?.options.find((o) => o.id === row.id) : undefined;
+  const home = c.employee.home.location;
+  if (!home || !site) return null;
+  type L = { mode: string; from: { name: string; lat: number; lon: number }; to: { name: string; lat: number; lon: number }; departure: string; arrival: string; durationMin: number; geometry?: [number, number][]; line?: { name: string } };
+  const legs = ((opt?.itinerary.legs ?? []) as unknown as L[]).filter((l) => l.from && l.to);
+  const trip = legs.length ? ({ id: opt!.id, legs: legs.map((l) => ({ ...l, mode: MAP_MODE[l.mode] ?? l.mode })) } as unknown as Parameters<typeof TripMap>[0]['trip']) : null;
+  return (
+    <section className="pd-card me-stack" style={{ padding: 0, overflow: 'hidden' }} aria-label={row ? t(`m.kind.${row.kind}`) : undefined}>
+      <TripMap from={{ ...home, label: c.employee.home.address }} to={{ ...site.location, label: site.name }} trip={trip} height={420} />
+      <div className="me-stack" style={{ padding: '12px 16px 14px' }}>
+        {row ? (
+          <b>
+            {t(`m.kind.${row.kind}`)}
+            {row.title && (row.kind === 'pt' || row.kind === 'parkRail') ? <span className="pd-k"> · {row.title}</span> : null} · {t('m.leg.min', { n: row.minutes })}
+          </b>
+        ) : null}
+        {legs.length > 1 ? (
+          <span className="me-row" style={{ gap: 4 }}>
+            {legs.map((l, i) => (
+              <span key={i} className="pd-pill">
+                {l.line?.name ?? t(`m.dk.leg.${['walk', 'car', 'bike', 'ebike'].includes(MAP_MODE[l.mode] ?? '') ? MAP_MODE[l.mode] : 'ride'}`)} {t('m.leg.min', { n: l.durationMin })}
+              </span>
+            ))}
+          </span>
+        ) : legs.length ? null : (
+          <span className="pd-k">{t('m.dk.mapNone')}</span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** Pareto's leg modes in the map's colours (TripMap: rail, bus, car, bike, walk). */
+const MAP_MODE: Record<string, string> = { transit: 'bus', train: 'rail', rail: 'rail', bus: 'bus', tram: 'tram', metro: 'metro', funicular: 'metro', car: 'car', bike: 'bike', ebike: 'ebike', bikeRide: 'bike', walk: 'walk', foot: 'walk' };

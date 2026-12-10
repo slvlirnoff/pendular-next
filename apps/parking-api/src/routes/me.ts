@@ -692,6 +692,8 @@ export const meRoutes: Handlers = {
   'GET /api/me/carpool/matches': ({ svc, who }) => carpool(svc).matches(svc.employeeOf(who)),
   'GET /api/me/carpool/crew': ({ svc, who }) => carpool(svc).myCrew(svc.employeeOf(who)),
   'POST /api/me/carpool/crew/invite': ({ svc, who, body }) => carpool(svc).invite(svc.employeeOf(who), body),
+  'POST /api/me/carpool/ask': ({ svc, who, body }) => carpool(svc).askRide(svc.employeeOf(who), body),
+  'POST /api/me/carpool/crew/answer': ({ svc, who, body }) => carpool(svc).answerAsk(svc.employeeOf(who), body),
   'POST /api/me/carpool/crew/leave': ({ svc, who, body }) => carpool(svc).leave(svc.employeeOf(who), body),
 
   'GET /api/me/calendar': ({ svc, who, query }) => {

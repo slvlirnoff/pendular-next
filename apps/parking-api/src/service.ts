@@ -33,7 +33,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { freezeSeededMonths, grantsAsOf, lastDayHeld, type PayrollInputs } from '@pareto/parking';
+import { freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 
@@ -339,6 +339,38 @@ export class Service {
     for (const m of freezeSeededMonths(this.payrollInputs(), ledgerAt)) this.db.put('payrollMonths', m);
   }
 
+  // --- grant model ---------------------------------------------------------------------------------
+
+  /**
+   * Grant model: the requests (and requests of bookings and grants) written since the last commit get
+   * their day / visitor / quota grant and `grantIds`. Runs before each write is saved.
+   */
+  settleGrants(): void {
+    const ids = new Set(this.db.changedIds('requests'));
+    for (const id of this.db.changedIds('bookings')) {
+      const b = this.db.get('bookings', id);
+      if (b?.requestId) ids.add(b.requestId);
+    }
+    for (const id of this.db.changedIds('grants')) {
+      const g = this.db.get('grants', id);
+      if (g?.requestId) ids.add(g.requestId);
+    }
+    for (const id of ids) {
+      const r = this.db.get('requests', id);
+      if (!r) continue;
+      const s = settleRequest({
+        request: r,
+        offer: this.db.get('offers', r.offerId),
+        grants: this.grantsOf(r.employeeId).filter((g) => g.requestId === id),
+        bookings: this.bookingsOf(r.employeeId).filter((b) => b.requestId === id),
+        now: this.now,
+      });
+      for (const g of s.grants) this.db.put('grants', g);
+      for (const b of s.bookings) this.db.put('bookings', b);
+      if (s.request) this.db.put('requests', s.request);
+    }
+  }
+
   // --- applying results --------------------------------------------------------------------------
 
   /** Stores a process result: the request, new grants (ending what they replace), bookings. */
@@ -362,7 +394,7 @@ export class Service {
         for (const c of conflicts) {
           const old = c.grantId ? this.db.get('grants', c.grantId) : undefined;
           // The old grant runs until the day before the new one starts (never, if it had not started).
-          if (old && !old.endedOn) this.db.put('grants', { ...old, endedOn: addDays(g.from, -1) });
+          if (old && !old.endedOn) this.db.put('grants', { ...old, endedOn: addDays(g.from, -1), endReason: 'switched', endedAt: this.now });
           const other = c.requestId ? this.db.get('requests', c.requestId) : undefined;
           // Publishing a round never cancels anything else (a pending carpool, a subsidy request): the desk sees both.
           if (other && isLive(other) && !opts.keepOtherRequests) this.db.put('requests', { ...other, status: 'cancelled', inbox: [], history: [...other.history, { at: this.now, by, kind: 'cancelled', status: 'cancelled', text: `Replaced by ${r.id}`, say: { key: 'replacedBy', params: { id: r.id } } }] });
@@ -386,7 +418,7 @@ export class Service {
       // Withdrawn by the desk, a subsidy or a budget ends today, never before it started (R2, A9-04);
       // a space is handed to the waitlist today, so it still ends yesterday.
       const endedOn = opts.byDesk && !isPermitGrant(g) ? lastDayHeld(g, today) : addDays(g.from > today ? g.from : today, -1);
-      this.db.put('grants', { ...g, endedOn });
+      this.db.put('grants', { ...g, endedOn, endReason: opts.byDesk ? 'withdrawn' : 'returned', endedAt: this.now });
       if (isPermitGrant(g) && g.carParkId) this.promote({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}) });
     }
     for (const b of this.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && x.date >= today && x.status !== 'cancelled')) {

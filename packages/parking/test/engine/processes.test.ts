@@ -24,7 +24,7 @@ group('instant', () => {
     expect(a.request.status).toBe('granted');
     expect(a.grants[0]).toMatchObject({ kind: 'subsidy', subsidyChf: 600, from: '2026-12-15' });
     expect(a.request.decision!.sentence.en).toBe('Granted: CHF 600 a year towards your pass.');
-    expect(a.ended).toEqual([{ ...permit('A'), endedOn: '2026-12-14' }]);
+    expect(a.ended).toEqual([{ ...permit('A'), endedOn: '2026-12-14', endReason: 'switched' }]);
     expect(a.request.inbox).toEqual([]);
     const b = runInstant(request('B', 'pt-subsidy'), ctx);
     expect(b.grants[0]!.subsidyChf).toBe(450);

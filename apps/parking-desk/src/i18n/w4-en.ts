@@ -130,7 +130,7 @@ export const EN: Dict = {
   'd.employees.result': '{rows, plural, one {# row} other {# rows}} · {added} added · {updated} updated', 'd.employees.line': 'Line {n}',
   'd.employees.staff': 'Staff', 'd.employees.search': 'Name, id or town', 'd.employees.allSites': 'All sites', 'd.employees.allQuality': 'Any geocoding', 'd.employees.siteDept': 'Site, department',
   'd.employees.ratio': 'PT/car', 'd.employees.holds': 'Holds', 'd.employees.pageOf': '{from}–{to} of {n}', 'd.employees.prev': 'Previous', 'd.employees.next': 'Next', 'd.employees.requests': 'Requests',
-  'd.grant.permit': 'permit', 'd.grant.booking': 'booking', 'd.grant.subsidy': 'subsidy', 'd.grant.budget': 'budget', 'd.grant.carpoolPermit': 'carpool',
+  'd.grant.permit': 'permit', 'd.grant.days': 'parking days', 'd.grant.visitor': 'visitor', 'd.grant.quota': 'extra days', 'd.grant.subsidy': 'subsidy', 'd.grant.budget': 'budget', 'd.grant.carpoolPermit': 'carpool',
   'd.col.town': 'Town', 'd.col.id': 'Id', 'd.col.firstName': 'First name', 'd.col.lastName': 'Last name', 'd.col.email': 'E-mail', 'd.col.site': 'Site', 'd.col.department': 'Department',
   'd.col.costCentre': 'Cost centre', 'd.col.address': 'Address', 'd.col.postcode': 'Postcode', 'd.col.contractPct': 'Contract %', 'd.col.grade': 'Grade', 'd.col.hiredOn': 'Hired on', 'd.col.shift': 'Shift', 'd.col.ignore': 'Leave out',
   'd.addr.placeholder': 'Type an address, e.g. Rue de Bourg 27, Lausanne', 'd.addr.none': 'No Swiss address matches. Try the street and town.', 'd.addr.offline': 'Address search is not reachable. Drag the pin on the map instead.', 'd.addr.kind.postcode': 'postcode', 'd.addr.kind.town': 'municipality', 'd.addr.search': 'Find the address', 'd.addr.source': 'Addresses from the swisstopo register',

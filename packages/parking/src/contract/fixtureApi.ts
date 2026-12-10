@@ -19,6 +19,8 @@ import type {
   ExpenseClaim,
   PtPass,
   Condition,
+  DeskNote,
+  DeskNoteKind,
   DeskThreadMessage,
   DayPart,
   DeskAction,
@@ -88,7 +90,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, runCarpool, runFirstCome } from '../process.js';
+import { aboard, grantCrew, runCarpool, runFirstCome, isPeriodGrant, settleAll } from '../process.js';
 import { applyGrantAction, conditionMessage, grantNews, conditionsDue, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -138,6 +140,7 @@ import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
@@ -329,6 +332,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let messages: RequestMessage[] = [];
   // D0: filled by P9 (desk threads); P4 reads it for the inbox.
   let deskThread: DeskThreadMessage[] = [];
+  // Desk note (Cyprien 10 Dec): internal notes on a person, request or grant.
+  let deskNotes: DeskNote[] = [];
   // P7: payroll months; seeded closed months get their frozen lines on first use (the ledger needs occCtx).
   let payrollMonths: PayrollMonth[] = [];
   let payrollFrozen = false;
@@ -371,6 +376,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     files = [];
     messages = [];
     deskThread = [];
+    deskNotes = [];
     notifications = clone(state.notifications ?? []);
     outbox = clone(state.outbox ?? []);
     offerVersions = [];
@@ -378,6 +384,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     payrollFrozen = false;
     now = atLocal(company.demoToday, '10:00');
     counter = 0;
+    // Grant model: a seed without day grants (an older file) gets them, as the API's seed does.
+    settleState();
   };
   reset();
   const today = () => now.slice(0, 10);
@@ -402,7 +410,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const reqVersion = new Map(state.requests.map((r) => [r.id, versionId(r.offerId, r.offerVersion ?? 1)]));
     const count = (keys: string[]) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>());
     const reqs = count([...reqVersion.values()]);
-    const grants = count(state.grants.filter((g) => (g.endedOn ?? g.to) >= today() && !(g.endedOn !== undefined && g.endedOn < g.from)).map((g) => (g.offerVersion ? versionId(g.offerId, g.offerVersion) : (reqVersion.get(g.requestId) ?? versionId(g.offerId, 1)))));
+    const grants = count(state.grants.filter((g) => isPeriodGrant(g) && (g.endedOn ?? g.to) >= today() && !(g.endedOn !== undefined && g.endedOn < g.from)).map((g) => (g.offerVersion ? versionId(g.offerId, g.offerVersion) : (reqVersion.get(g.requestId) ?? versionId(g.offerId, 1)))));
     const days = count(state.bookings.filter((b) => b.status === 'granted' && b.date >= today() && b.requestId && reqVersion.has(b.requestId)).map((b) => reqVersion.get(b.requestId!)!));
     return company.offers.flatMap((o) => versionsOf(o, offerVersions).map(({ offer, ...rec }) => ({ ...rec, status: versionStatus(rec, o), requests: reqs.get(rec.id) ?? 0, grants: grants.get(rec.id) ?? 0, days: days.get(rec.id) ?? 0, offer })));
   };
@@ -731,7 +739,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const lastDay = g.condition!.endOn!;
       if (lastDay >= addDays(today(), -1)) runGrantAction(g, { action: 'end', lastDay, reason: 'no document' }, 'system');
       else {
-        putGrant({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, changes: [...(g.changes ?? []), { at: now, by: 'system', action: 'end', from: addDays(lastDay, 1), text: { key: 'grant.change.end', params: { lastDay, reason: 'no document' }, fallback: `Ends on ${lastDay} (no document).` } }] });
+        putGrant({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, endReason: 'conditionUnmet', endedAt: now, changes: [...(g.changes ?? []), { at: now, by: 'system', action: 'end', from: addDays(lastDay, 1), text: { key: 'grant.change.end', params: { lastDay, reason: 'no document' }, fallback: `Ends on ${lastDay} (no document).` } }] });
         if (g.carParkId) promoteFreed({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}), from: today() });
       }
     }
@@ -1199,7 +1207,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const takeBack = (r: ParkingRequest) => {
         // Taken back from today: the last day held is yesterday (endedOn is inclusive).
         // A subsidy or a budget ends today, never before it started (R2, A9-04); a space still ends yesterday.
-        state.grants.filter((g) => g.requestId === r.id && (grantRunsOn(g, today()) || g.from > today())).forEach((g) => (g.endedOn = g.kind === 'permit' || g.kind === 'carpoolPermit' ? addDays(g.from > today() ? g.from : today(), -1) : lastDayHeld(g, today())));
+        state.grants.filter((g) => g.requestId === r.id && (grantRunsOn(g, today()) || g.from > today())).forEach((g) => {
+          g.endedOn = g.kind === 'permit' || g.kind === 'carpoolPermit' ? addDays(g.from > today() ? g.from : today(), -1) : lastDayHeld(g, today());
+          g.endReason = 'withdrawn';
+          g.endedAt = now;
+        });
         state.bookings.filter((x) => x.requestId === r.id && x.date >= today()).forEach((x) => (x.status = 'cancelled'));
       };
       const decide = (r: ParkingRequest, outcome: 'granted' | 'refused' | 'waitlisted', sentence: Localized) => {
@@ -1465,7 +1477,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const r = reqById(c.params.id!);
       const e = empById.get(r.employeeId)!;
       const task = deskTask(r);
-      return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id), placement: r.placement ?? null, related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
+      return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
     },
     'PUT /api/requests/:id/proofs/:proofId': (c) => {
       // As the API (deskWrite): the mobility desk only; HR and finance read.
@@ -2115,7 +2127,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (held) {
           if (!c.body.acknowledgedGivesUp) throw new HttpError(409, 'acknowledge', `Tick that you understand: your ${offerOf(held).name.en ?? held.offerId} ends on ${addDays(asked.from, -1)}`);
           switchFrom = { grantId: held.id, offerId: held.offerId, endsOn: addDays(asked.from, -1) };
-          if (o.process === 'instant') held.endedOn = switchFrom.endsOn;
+          if (o.process === 'instant') Object.assign(held, { endedOn: switchFrom.endsOn, endReason: 'switched', endedAt: now });
         }
       }
       // The same routing as the API (R2): where the request goes decides its status and inbox.
@@ -2209,6 +2221,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/carpool/matches': (c) => carpool.matches(me(c)),
     'GET /api/me/carpool/crew': (c) => carpool.myCrew(me(c)),
     'POST /api/me/carpool/crew/invite': (c) => carpool.invite(me(c), c.body),
+    'POST /api/me/carpool/ask': (c) => carpool.askRide(me(c), c.body),
+    'POST /api/me/carpool/crew/answer': (c) => carpool.answerAsk(me(c), c.body),
     'POST /api/me/carpool/crew/leave': (c) => carpool.leave(me(c), c.body),
     'GET /api/desk/carpool/crews': (c) => {
       // As the API (deskRead): every desk user; employees never see the crew list with names.
@@ -3101,6 +3115,36 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return out;
     };
   }
+  // Desk note (Cyprien 10 Dec), with the API's rules (contract/deskNotes.ts).
+  {
+    const ownerOf = (kind: string, id: string): string => {
+      if (!isNoteKind(kind)) throw new HttpError(400, 'badRequest', 'kind is person, request or grant');
+      if (kind === 'person') return (empById.get(id) ?? notFound(`employee ${id}`)).id;
+      if (kind === 'request') return (state.requests.find((r) => r.id === id) ?? notFound(`request ${id}`)).employeeId;
+      return (state.grants.find((g) => g.id === id) ?? notFound(`grant ${id}`)).employeeId;
+    };
+    h['GET /api/desk/notes/:kind/:id'] = (c) => {
+      deskOrThrow(c, false);
+      ownerOf(c.params.kind!, c.params.id!);
+      return { note: deskNotes.find((n) => n.id === noteId(c.params.kind as DeskNoteKind, c.params.id!)) ?? null };
+    };
+    h['PUT /api/desk/notes/:kind/:id'] = (c) => {
+      deskOrThrow(c, true);
+      const employeeId = ownerOf(c.params.kind!, c.params.id!);
+      const problem = noteProblem(c.body);
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      const kind = c.params.kind as DeskNoteKind;
+      const i = deskNotes.findIndex((n) => n.id === noteId(kind, c.params.id!));
+      const note = writeNote(i >= 0 ? deskNotes[i] : undefined, kind, c.params.id!, employeeId, c.body.text, c.user!, now);
+      if (i >= 0) deskNotes[i] = note;
+      else deskNotes.push(note);
+      return note;
+    };
+    h['GET /api/desk/people/:id/notes'] = (c) => {
+      deskOrThrow(c, false);
+      return notesOf(deskNotes, ownerOf('person', c.params.id!));
+    };
+  }
   // P9: life events, long-leave suspension, the general thread with the desk (M10, E7) and the desk
   // changing an address for someone, with the API's rules (contract/deskThread.ts).
   {
@@ -3344,6 +3388,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     };
   }
 
+  /** Grant model: day / visitor / quota grants and `grantIds`, as the API's `settleGrants`. */
+  function settleState() {
+    const out = settleAll({ requests: state.requests, offers: company.offers, grants: state.grants, bookings: state.bookings, now });
+    putAll(state.requests, out.requests);
+    putAll(state.grants, out.grants);
+    putAll(state.bookings, out.bookings);
+  }
+
   return {
     routes: Object.keys(h) as RouteKey[],
     async handle(req) {
@@ -3367,6 +3419,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const before = write ? beforeWrite() : null;
         const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });
         if (before) afterWrite(before, user);
+        // Grant model, as the API: every granted request has its grant and lists it.
+        if (write) settleState();
         // T14, as the API: an employee never sees which desk user did something, nor the desk's task card.
         const deskIds = new Set(company.deskUsers.map((d) => d.id));
         const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : desk?.role === 'viewer' && !binaryType(m.route.path) && !m.route.path.endsWith('.csv') ? forViewer(out) : out;
@@ -3399,3 +3453,16 @@ export function fixtureFetch(api: FixtureApi) {
 }
 
 export type { Placement, Round };
+
+/** Puts each changed document in place of the one with its id (or at the end). */
+function putAll<T extends { id: string }>(xs: T[], changed: T[]): void {
+  if (!changed.length) return;
+  const at = new Map(xs.map((x, i) => [x.id, i]));
+  for (const c of changed) {
+    const i = at.get(c.id);
+    if (i === undefined) {
+      at.set(c.id, xs.length);
+      xs.push(c);
+    } else xs[i] = c;
+  }
+}

@@ -3,6 +3,7 @@ import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract
 import { routeOf, type DocumentKind } from '@pareto/parking';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useModules } from '../lib/modules.js';
+import { usePanes } from '../lib/layout.js';
 import { to, useScreenPath } from '../lib/nav.js';
 import { askWhere, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
@@ -17,6 +18,7 @@ const STATUS_LOOK: Record<MyOffer['status'], [string, string]> = {
 
 /** E3: what I can ask for, why not when I can't, what I give up, and the request form. */
 export function Offers() {
+  const { t } = useI18n();
   const [, id] = useScreenPath();
   const res = useRoute('GET /api/me/offers', {});
   const company = useRoute('GET /api/company', {});
@@ -26,7 +28,37 @@ export function Offers() {
   const [sent, setSent] = useState<{ id: string; user: string; text: string } | null>(null);
   // The confirmation belongs to one visit of one offer by one person.
   useEffect(() => setSent(null), [id, user]);
-  if (sent && sent.id === id && sent.user === user) return <Sent text={sent.text} />;
+  const panes = usePanes();
+  if (sent && sent.id === id && sent.user === user && !panes) return <Sent text={sent.text} />;
+  // A computer: the offers on the left, the one picked on the right (its address is the same).
+  if (panes)
+    return (
+      <Show res={res}>
+        {(offers) => (
+          <Show res={company}>
+            {(co) => {
+              const sel = id ? offers.find((o) => o.offer.id === id) : undefined;
+              return (
+                <div className="me-panes">
+                  <div className="me-pane">
+                    <OfferList offers={offers} today={today} selected={sel?.offer.id} />
+                  </div>
+                  <div className="me-pane stick">
+                    {sent && sent.id === id && sent.user === user ? (
+                      <Sent text={sent.text} />
+                    ) : sel ? (
+                      <OfferDetail key={sel.offer.id} m={sel} co={co} today={today} onSent={(text) => setSent({ id: sel.offer.id, user, text })} inPane />
+                    ) : (
+                      <p className="pd-card me-pane-empty">{t('m.dk.pickOffer')}</p>
+                    )}
+                  </div>
+                </div>
+              );
+            }}
+          </Show>
+        )}
+      </Show>
+    );
   return (
     <Show res={res}>
       {(offers) => (
@@ -66,7 +98,7 @@ function useWindowText() {
   };
 }
 
-function OfferList({ offers, today }: { offers: MyOffer[]; today: string }) {
+function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: string; selected?: string }) {
   const { t, l } = useI18n();
   const mods = useModules();
   const win = useWindowText();
@@ -76,7 +108,7 @@ function OfferList({ offers, today }: { offers: MyOffer[]; today: string }) {
       <div className="me-list">
         {/* N10: what I hold is under Mine; releasing a day lives in the calendar (Today, Other days). */}
         {sortOffers(offers).filter((m) => m.status !== 'held' && askWhere(m.offer) !== 'release' && (m.offer.type !== 'carpool' || mods.carpool)).map((m) => (
-          <a key={m.offer.id} className="pd-card me-offer" href={to.offer(m.offer.id)}>
+          <a key={m.offer.id} className={`pd-card me-offer me-pick${m.offer.id === selected ? ' on' : ''}`} href={to.offer(m.offer.id)} aria-current={m.offer.id === selected ? 'true' : undefined}>
             <div className="me-opt-head">
               <b>{l(m.offer.name)}</b>
               <span className="pd-pill" style={{ background: STATUS_LOOK[m.status][0], color: STATUS_LOOK[m.status][1] }}>
@@ -94,7 +126,7 @@ function OfferList({ offers, today }: { offers: MyOffer[]; today: string }) {
   );
 }
 
-function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string): void }) {
+function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string): void; inPane?: boolean }) {
   const { t, l, lang } = useI18n();
   const price = usePrice();
   const [asking, setAsking] = useState(false);
@@ -108,13 +140,15 @@ function OfferDetail({ m, co, today, onSent }: { m: MyOffer; co: CompanySetup; t
   const notOpen = !!w && !w.open && !w.whenClosed;
   return (
     <>
-      <a href={m.status === 'held' ? to.mine() : to.offers()} className="me-back">
-        ← {t(m.status === 'held' ? 'm.ben.mine' : 'm.ben.ask')}
-      </a>
+      {inPane ? null : (
+        <a href={m.status === 'held' ? to.mine() : to.offers()} className="me-back">
+          ← {t(m.status === 'held' ? 'm.ben.mine' : 'm.ben.ask')}
+        </a>
+      )}
       <header className="me-head">
         <div>
           <div className="pd-k">{t(`m.status.${m.status}`)}</div>
-          <h1>{l(o.name)}</h1>
+          {inPane ? <h2 className="me-h2" style={{ fontSize: 20 }}>{l(o.name)}</h2> : <h1>{l(o.name)}</h1>}
         </div>
       </header>
       <section className="pd-card me-stack">

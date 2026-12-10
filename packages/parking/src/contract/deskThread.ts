@@ -16,6 +16,7 @@
 import type { DeskThreadMessage, Employee, EmployeeId, Grant, IsoDate, IsoDateTime, Localized, Offer, ParkingRequest, Proof, Vehicle } from '../types.js';
 import { grantLastDay, plateOn } from '../engine/grantActions.js';
 import { addDays } from '../engine/dates.js';
+import { isPeriodGrant } from '../engine/grantModel.js';
 import type { DeskThread, DeskThreadBody, LifeEventOption, SuspensionBody } from './daily.js';
 import { DESK_AUTHOR, MAX_MESSAGE, type MessageSide } from './messages.js';
 import type { News } from './notify.js';
@@ -119,7 +120,7 @@ export function temporaryNeedOffers(offers: Offer[], e: Pick<Employee, 'siteId'>
 /** Grants a long leave can suspend: running or to come, not a carpool passenger's, without a suspension already asked. */
 export function suspendableGrants(grants: Grant[], requests: ParkingRequest[], employeeId: EmployeeId, today: IsoDate): Grant[] {
   const asked = new Set(requests.filter((r) => r.employeeId === employeeId && r.kind === 'suspension' && LIVE.has(r.status)).map((r) => r.suspension?.grantId));
-  return grants.filter((g) => g.employeeId === employeeId && g.crewRole !== 'passenger' && grantLastDay(g) >= today && grantLastDay(g) >= g.from && g.kind !== 'booking' && !asked.has(g.id));
+  return grants.filter((g) => g.employeeId === employeeId && g.crewRole !== 'passenger' && grantLastDay(g) >= today && grantLastDay(g) >= g.from && isPeriodGrant(g) && !asked.has(g.id));
 }
 
 /** "Something changed?": each life event and where it leads. */

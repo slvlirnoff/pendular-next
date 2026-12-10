@@ -1208,8 +1208,8 @@ export interface CarpoolMatch {
   departGapMin: number;
   fit: 'good' | 'ok';
   daysInCommon: Weekday[];
-  /** Already invited by me, or in my crew. */
-  state?: 'invited' | 'inCrew';
+  /** Already invited by me, in my crew, or a driver I asked for a ride (waiting for their answer). */
+  state?: 'invited' | 'inCrew' | 'asked';
 }
 
 /** POST /api/me/carpool/crew/invite: a match, or a colleague's work email (only works if they opted in). */
@@ -1233,6 +1233,12 @@ export interface MyCrew {
   passengerPerks?: { occasionalDaysPerMonth: number };
   /** Seats left for invites (seats - confirmed - invited). */
   seatsLeft: number;
+}
+
+/** POST /api/me/carpool/crew/answer: the driver answers a colleague who asked to ride (`passengerDisplayName` from MyCrew). */
+export interface CrewAnswerBody {
+  passengerDisplayName: string;
+  answer: 'accepted' | 'declined';
 }
 
 /** POST /api/me/carpool/crew/leave: a passenger leaves, or the driver removes a passenger (`passengerDisplayName` from MyCrew). */
