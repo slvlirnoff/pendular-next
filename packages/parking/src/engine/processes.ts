@@ -15,6 +15,7 @@ import {
   sameMonthConflicts,
   withinQuota,
   dailyRoundAt,
+  dailyTimesAt,
   localAt,
   decide,
   defaultPeriod,
@@ -262,7 +263,7 @@ function release(request: ParkingRequest, offer: Offer, ctx: ProcessContext): Pr
     if (!cal.isWorkingDay(d)) continue;
     const g = ctx.grants.find((x) => x.employeeId === request.employeeId && isPermit(x) && activeOn(x, d));
     if (!g) continue;
-    if (Date.parse(dailyRoundAt(d, ctx.config)) <= nowMs) {
+    if (Date.parse(dailyRoundAt(d, ctx.config, dailyTimesAt(ctx, g.carParkId ?? offer.carParkIds[0]).runsAt)) <= nowMs) {
       late.push(d);
       continue;
     }
@@ -372,13 +373,15 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
 
   for (const d of request.dates ?? []) {
     if (offer.type === 'occasional') {
-      if (Date.parse(dailyRoundAt(d, ctx.config)) > nowMs) {
+      // 10 Dec: the round time and leftover deadline of the car park's daily policy.
+      const times = dailyTimesAt(ctx, carParks[0]);
+      if (Date.parse(dailyRoundAt(d, ctx.config, times.runsAt)) > nowMs) {
         waiting = true;
         continue;
       }
-      // T6 (Q6): leftovers stay bookable until the company's leftovers time or the slot's start, whichever is later.
+      // T6 (Q6): leftovers stay bookable until the policy's leftovers time or the slot's start, whichever is later.
       const slotStart = slotFor(ctx.config, fields).from;
-      const until = slotStart > ctx.config.leftoversUntil ? slotStart : ctx.config.leftoversUntil;
+      const until = slotStart > times.leftoversUntil ? slotStart : times.leftoversUntil;
       if (Date.parse(localAt(d, until, ctx.config)) < nowMs) {
         reasons.push(each((l) => LEFTOVERS_CLOSED[l](d)));
         continue;
@@ -423,7 +426,7 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
   const granted = bookings.filter((b) => b.status === 'granted');
   const wait = bookings.filter((b) => b.status === 'waitlisted');
   if (bookings.length === 0) {
-    if (waiting) return { request: { ...request, status: 'submitted', history: [...request.history, { at: ctx.now, by: 'system', kind: 'note', text: WAIT_ROUND(ctx.config.dailyRoundAt).en, sentence: WAIT_ROUND(ctx.config.dailyRoundAt) }] }, grants: [], bookings: [] };
+    if (waiting) return { request: { ...request, status: 'submitted', history: [...request.history, { at: ctx.now, by: 'system', kind: 'note', text: WAIT_ROUND(dailyTimesAt(ctx, carParks[0]).runsAt).en, sentence: WAIT_ROUND(dailyTimesAt(ctx, carParks[0]).runsAt) }] }, grants: [], bookings: [] };
     const why = refusedFor(reasons);
     return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
   }

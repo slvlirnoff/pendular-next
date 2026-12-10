@@ -68,7 +68,7 @@ describe.each([
     const lea = inbox.body.claimsOff.find((r: any) => r.claim.id === 'EC-00439');
     expect(lea.why[0].key).toBe('travel.stop.fullFareNoHalfFare');
     expect(lea.receiptUrl).toBeTruthy();
-    expect(inbox.body.tripsOutside.filter((t: any) => t.state === 'asksDesk')).toHaveLength(2);
+    expect(inbox.body.tripsOutside.filter((t: any) => t.state === 'asksDesk')).toHaveLength(1);
     expect(inbox.body.damage.length).toBeGreaterThanOrEqual(1);
     expect(inbox.body.payrollClosesOn).toBe('2026-12-18');
     // Finance reads, does not decide; HR decides (F10, Q1).
@@ -112,10 +112,12 @@ describe.each([
     const r = await call('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'refuse', note: 'A pool car is free that afternoon' });
     expect(r.status).toBe(200);
     expect(r.body.approval).toBe('refused');
-    const a = await call('/api/travel/trips/BT-01057/decide', 'desk-hr', 'POST', { action: 'approve' });
+    // The demo has one trip asking the desk (Cyprien 10 Dec: the van example is gone): approve it on a fresh demo.
+    const again = make();
+    const a = await again('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'approve' });
     expect(a.body.approval).toBe('approved');
-    expect((await call('/api/travel/trips/BT-01057/decide', 'desk-hr', 'POST', { action: 'approve' })).status).toBe(409);
-    const notes = (await call('/api/me/notifications', a.body.employeeId)).body;
+    expect((await again('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'approve' })).status).toBe(409);
+    const notes = (await again('/api/me/notifications', a.body.employeeId)).body;
     expect(JSON.stringify(notes)).toContain('Trip approved');
   });
 

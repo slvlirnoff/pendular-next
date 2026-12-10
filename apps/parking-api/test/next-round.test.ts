@@ -94,7 +94,13 @@ describe.each([
     expect(made.status).toBe(200);
     expect(made.body).toMatchObject({ id: 'round-yearly-2028-renens', status: 'open', covers: { from: '2028-01-01', to: '2028-12-31' } });
     expect(made.body.name.en).toBe('Yearly permits 2028, Renens');
-    expect((await call('POST', '/api/rounds', { kind: 'yearly', siteId: 'renens', covers: made.body.covers, opensAt: made.body.opensAt, closesAt: made.body.closesAt, runsAt: made.body.runsAt })).body.error).toBe('roundExists');
+    const again = { kind: 'yearly', siteId: 'renens', covers: made.body.covers, opensAt: made.body.opensAt, closesAt: made.body.closesAt, runsAt: made.body.runsAt };
+    // 10 Dec: a round nobody worked on yet gives way to a new one for its period; once simulated, it stays.
+    expect((await call('POST', '/api/rounds', again)).status).toBe(200);
+    const sim = await call<{ simulationId: string; round: Round }>('POST', `/api/rounds/${made.body.id}/simulate`, {});
+    expect(sim.status).toBe(200);
+    expect((await call('POST', `/api/rounds/${made.body.id}/overrides`, { employeeId: 'E-0001', action: 'pinOut', reason: 'test' })).status).toBe(200);
+    expect((await call('POST', '/api/rounds', again)).body.error).toBe('roundExists');
     expect((await call<NextRoundView>('GET', '/api/sites/renens/next-round')).body.label).toBe('2029');
   });
 

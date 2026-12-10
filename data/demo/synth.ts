@@ -169,10 +169,14 @@ const WEEK: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
  */
 const SEED_ASK = { km: 3, ptMin: 25 };
 
+/** Occasional days a month for PT subsidy holders and for carpool passengers (quota rules on the occasional offer). */
+const PT_HOLDER_DAYS = 4;
+const PASSENGER_DAYS = 6;
+
 export const DEMO_CONFIG: CompanyConfig = {
   // Cyprien, 10 Dec: a computed walk, not a straight line; 30 min is about the 2 km used before.
   exclusionZone: { maxWalkMin: 30 },
-  reducedMobility: { source: 'declaredProof', dedicatedSpaces: true },
+  reducedMobility: { source: 'declaredProof' },
   hrFields: {
     department: { source: 'upload', column: 'Department' },
     costCentre: { source: 'upload', column: 'Cost centre' },
@@ -201,10 +205,8 @@ export const DEMO_CONFIG: CompanyConfig = {
   closureCompensation: { kind: 'credit', chfPerDay: 4 },
   // P9: "Ask the desk" says the desk answers within 2 working days (one e-mail per piece of news, as before).
   notifications: { defaultEmail: 'each', deskAnswerWorkingDays: 2 },
-  carpool: { crewMin: 2, discountPct: 50, graceDays: 30, passengerOccasionalDays: 6, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
+  carpool: { crewMin: 2, discountPct: 50, graceDays: 30, maxDetourMin: 10, maxDetourPct: 15, arrivalWindowMin: 15, departureWindowMin: 15 },
   tieBreak: 'lottery',
-  renewalTier: { on: false, rankedBy: 'seniorityYears' },
-  departmentFloorPct: null,
   dailyRoundAt: '15:00',
   leftoversUntil: '09:00',
   acceptWithinDays: 7,
@@ -214,18 +216,15 @@ export const DEMO_CONFIG: CompanyConfig = {
   workdays: ['mon', 'tue', 'wed', 'thu', 'fri'],
   timezone: 'Europe/Zurich',
   workingWeeksPerYear: 44,
-  spaceValuePerYearChf: 1320,
   surveyRequired: false,
   shiftArrivalBufferMin: 15,
   trustedDeclarations: ['dependants', 'hasPlate', 'businessCarUse'],
   badPt: { minDeparturesInWindow: 2, noUsablePtRatio: 5 },
   // Site access in the climate report (Prism's pages): staff with a permit park in the company car park, 3 min to the door.
   siteAccess: { maxMin: 45, goodPtMaxChanges: 1, goodPtPerHour: 2, walkMin: 15, bikeMin: 20, ebikeMin: 30, bikeCounts: false, ebikeCounts: false, parkMin: 3 },
-  occasionalDaysForSubsidyHolders: 4,
   quotaGroups: [],
   privacyThreshold: 5,
   shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
-  geocoders: ['swisstopo', 'motis'],
   defaultSiteId: 'lausanne-hq',
   mainCarParkId: 'lhq-garage',
   // P7: the payroll system's wage types (Abacus-style numbers, invented), cut-off and pay day.
@@ -364,32 +363,27 @@ function companyFile(): CompanyFile {
       declaredFields: ['hasPlate', 'dependants', 'reducedMobility'],
       roundPolicyId: 'policy-yearly-renens',
     }),
-    offer({
-      id: 'monthly-permit',
-      type: 'monthlyPermit',
-      name: { fr: 'Abonnement de parking mensuel', en: 'Monthly parking permit' },
-      description: { fr: 'Une place pour un mois civil, premier arrivé premier servi.', en: 'A space for one calendar month, first come first served.' },
-      carParkIds: ['lhq-garage', 'renens-lot'],
-      // Same exclusion zone as the yearly permit (C1: one zone, in the configuration).
-      eligibility: { all: [{ field: 'outsideExclusionZone', op: 'isTrue' }] },
-      exclusivityGroupId: 'month-benefit',
-      price: { unit: 'month', chf: 120 },
-      process: 'firstCome',
-      calendar: { period: 'month', opensDayOfMonth: 15 },
-      declaredFields: ['hasPlate'],
-    }),
+    // Cyprien 10 Dec: the monthly parking permit is dropped from the demo (nobody used it); the type stays (temporary medical parking uses it).
     offer({
       id: 'occasional',
       type: 'occasional',
       name: { fr: 'Parking occasionnel', en: 'Occasional parking', de: 'Gelegentliches Parkieren', it: 'Parcheggio occasionale' },
       description: { fr: `Un jour ou une demi-journée. Tour de ${C.dailyRoundAt.replace(':00', ' h')} la veille, puis premier arrivé premier servi.`, en: `A day or half a day. Round at ${C.dailyRoundAt} the day before, then first come first served.` },
       carParkIds: ['lhq-garage', 'renens-lot', 'centre-public'],
-      eligibility: null,
+      // Cyprien 10 Dec: occasional days are for people without a parking space of their own.
+      eligibility: { all: [{ field: 'holdsPermit', op: 'isFalse' }] },
       price: { unit: 'day', chf: 8, note: { fr: 'CHF 4 la demi-journée', en: 'CHF 4 a half day' } },
       process: 'tieredRound',
       // The round time is the configuration's dailyRoundAt (C1); offersWithConfig shows it on the offer.
       calendar: { period: 'day' },
-      quota: { perMonth: 8 },
+      // Cyprien 10 Dec: other quotas by condition on the offer (they replace the company-wide "days for subsidy holders").
+      quota: {
+        perMonth: 8,
+        byCondition: [
+          { when: { field: 'holdsPtSubsidy', op: 'isTrue' }, perMonth: PT_HOLDER_DAYS },
+          { when: { field: 'isCarpoolPassenger', op: 'isTrue' }, perMonth: PASSENGER_DAYS },
+        ],
+      },
       declaredFields: ['hasPlate'],
       roundPolicyId: 'policy-daily',
     }),
@@ -482,21 +476,10 @@ function companyFile(): CompanyFile {
       calendar: { period: 'oneOff' },
       documents: ['bikeInvoice'],
     }),
-    offer({
-      id: 'mobility-budget',
-      type: 'mobilityBudget',
-      name: { fr: 'Budget mobilité', en: 'Mobility budget' },
-      description: { fr: "CHF 1'000 par an si vous ne tenez pas de place.", en: 'CHF 1,000 a year if you hold no space.' },
-      carParkIds: [],
-      eligibility: { all: [{ field: 'holdsPermit', op: 'isFalse' }] },
-      exclusivityGroupId: permitGroup,
-      subsidy: { fixedChf: 1000, per: 'year' },
-      process: 'instant',
-      calendar: { period: 'calendarYear' },
-    }),
+    // Cyprien 10 Dec: no mobility budget in the demo (it competes with the PT subsidy and nobody needs it); the type stays.
     // P2 (Cyprien, 9 Dec): temporary medical parking is an offer the company configures, not a desk-only
     // grant, so its price, exclusivity and payroll follow the usual rules. No exclusivity group: it runs
-    // alongside a PT subsidy or a mobility budget. The desk decides, with the doctor's note.
+    // alongside a PT subsidy. The desk decides, with the doctor's note.
     offer({
       id: 'temporary-medical',
       type: 'monthlyPermit',
@@ -539,15 +522,7 @@ function companyFile(): CompanyFile {
         // A need tier: everyone in it gets a space, over capacity if needed (the desk sees it).
         grantAll: true,
       },
-      {
-        id: 't3-carpool',
-        name: { fr: 'Équipages de covoiturage', en: 'Carpool crews' },
-        who: { field: 'carpoolConfirmed', op: 'isTrue' },
-        rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }],
-        cap: { crews: 20 },
-        poolIds: ['lhq-garage-carpool', 'lhq-garage-yearly'],
-        ifNotGranted: 'nextTier',
-      },
+      // Cyprien 10 Dec: no carpool tier: carpool permits are granted as crews form (first come), not in the yearly round.
       {
         id: 't4-no-pt',
         name: { fr: 'Pas de vraie alternative TP', en: 'No real PT alternative' },
@@ -594,6 +569,9 @@ function companyFile(): CompanyFile {
     renewalTier: false,
     departmentFloorPct: null,
     lotterySeed: 2027,
+    // 10 Dec (company configuration review): what decides the round sits on its policy.
+    kind: 'yearly',
+    acceptWithinDays: 7,
   };
   const daily: RoundPolicy = {
     id: 'policy-daily',
@@ -608,6 +586,10 @@ function companyFile(): CompanyFile {
     renewalTier: false,
     departmentFloorPct: null,
     lotterySeed: 15,
+    // 10 Dec: the daily round's time and leftover deadline are the policy's (one shared policy for both sites).
+    kind: 'daily',
+    runsAt: '15:00',
+    leftoversUntil: '09:00',
   };
 
   // Renens: the same tiers on its own policy (the desk can change them apart), drawing on the
@@ -672,10 +654,9 @@ function companyFile(): CompanyFile {
         id: permitGroup,
         name: { fr: 'Avantage mobilité principal', en: 'Main commute benefit' },
         rule: 'oneOf',
-        offerIds: ['yearly-permit-lhq', 'yearly-permit-renens', 'carpool', 'pt-subsidy', 'mobility-budget'],
-        exception: { fr: `Le parking occasionnel reste ouvert, ${C.occasionalDaysForSubsidyHolders} jours par mois.`, en: `Occasional parking stays open, up to ${C.occasionalDaysForSubsidyHolders} days a month.` },
+        offerIds: ['yearly-permit-lhq', 'yearly-permit-renens', 'carpool', 'pt-subsidy'],
+        exception: { fr: `Le parking occasionnel reste ouvert, ${PT_HOLDER_DAYS} jours par mois.`, en: `Occasional parking stays open, up to ${PT_HOLDER_DAYS} days a month.` },
       },
-      { id: 'month-benefit', name: { fr: 'Avantage du mois', en: 'Monthly benefit' }, rule: 'notSameMonth', offerIds: ['monthly-permit', 'pt-subsidy'] },
     ],
     roundPolicies: [policy, daily, renensPolicy],
     savedRules: [],
@@ -1478,8 +1459,10 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2026-12-31', subsidyChf: Math.min(600, Math.round((r.modes.pt?.yearlyChf ?? 1200) / 2)) });
       pt++;
     } else if (budget < 40 && rnd() < 0.08) {
-      const q = req({ employeeId: e.id, offerId: 'mobility-budget', status: 'granted', createdAt: at('2025-11-20') });
-      grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'mobility-budget', kind: 'budget', from: '2026-01-01', to: '2026-12-31', subsidyChf: 1000 });
+      // Mobility budget dropped from the demo (Cyprien 10 Dec): the draw and the ids it used stay, so
+      // every later request and grant keeps its id.
+      rid();
+      gid();
       budget++;
     }
   }

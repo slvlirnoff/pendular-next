@@ -7,16 +7,15 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import type { OnBehalfCheck } from '@pareto/parking/contract';
-import type { ContactChannel, Employee, IsoDate, Offer } from '@pareto/parking/types';
+import type { Employee, IsoDate, Offer } from '@pareto/parking/types';
 import { addDays } from '@pareto/parking/dates';
 import { DateField, formatChf, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { tr } from '../lib/task.js';
 import { isSubsidyOffer, subsidyRule } from '../lib/subsidy.js';
-import { CheckLine } from './LogContact.js';
+import { CheckLine, LinkedCall } from './LogContact.js';
 
-const CHANNELS: (ContactChannel | 'none')[] = ['none', 'phone', 'email', 'desk', 'teams', 'letter'];
 const NO_OFFERS: Offer[] = [];
 
 /** What the desk can grant directly: everything but days, visitors, releases and carpool (a crew is needed). */
@@ -38,14 +37,15 @@ function addMonth(d: IsoDate): IsoDate {
   return `${ny}-${String(nm).padStart(2, '0')}-${String(Math.min(day, last)).padStart(2, '0')}`;
 }
 
-export function DirectGrant({ employee, offerId: firstOffer, onClose }: { employee: Employee; offerId?: string; onClose(): void }) {
+export function DirectGrant({ employee, offerId: firstOffer, contactId, held, onClose }: { employee: Employee; offerId?: string; contactId?: string; held?: string[]; onClose(): void }) {
   const { t, l, lang } = useI18n();
   const { client, refresh, demoNow } = useApi();
   const company = useCompany();
   const readOnly = useReadOnly();
   const offersRes = useRoute('GET /api/offers', {});
   const all: Offer[] = offersRes.state === 'ok' ? offersRes.data.offers : NO_OFFERS;
-  const offers = useMemo(() => all.filter((o) => GRANTABLE(o) && o.siteIds.includes(employee.siteId)), [all, employee.siteId]);
+  // Review bug: an offer the person already holds is not offered again.
+  const offers = useMemo(() => all.filter((o) => GRANTABLE(o) && o.siteIds.includes(employee.siteId) && !held?.includes(o.id)), [all, employee.siteId, held]);
   const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
   const { run, busy, error, setError } = useAction();
 
@@ -62,11 +62,12 @@ export function DirectGrant({ employee, offerId: firstOffer, onClose }: { employ
   const [amount, setAmount] = useState('');
   const amountChf = Number(amount.replace(',', '.'));
   const hasAmount = subsidy && !!amount.trim() && Number.isFinite(amountChf) && amountChf >= 0;
-  const carParks = subsidy ? [] : (company?.carParks ?? []).filter((c) => offer?.carParkIds.includes(c.id));
+  // Sites (PR 92): only the person's own site's car parks.
+  const carParks = subsidy ? [] : (company?.carParks ?? []).filter((c) => offer?.carParkIds.includes(c.id) && c.siteId === employee.siteId);
   const [carParkId, setCarParkId] = useState('');
   const park = carParks.some((c) => c.id === carParkId) ? carParkId : (carParks.find((c) => c.siteId === employee.siteId)?.id ?? carParks[0]?.id ?? '');
-  const [channel, setChannel] = useState<ContactChannel | 'none'>('none');
-  const [summary, setSummary] = useState('');
+  // Q3: the call behind it is linked, not logged again here.
+  const [linked, setLinked] = useState(contactId ?? '');
   const [reason, setReason] = useState('');
   const [done, setDone] = useState<string[] | null>(null);
 
@@ -102,11 +103,8 @@ export function DirectGrant({ employee, offerId: firstOffer, onClose }: { employ
   const grant = async () => {
     setError(null);
     if (!offer) return;
-    if (channel !== 'none' && !summary.trim()) return setError(t('d.b3.grant.summaryNeeded'));
     if (end < start) return setError(t('d.b3.grant.dates'));
-    const contact = channel === 'none' ? null : await run('POST /api/desk/contacts', { body: { employeeId: employee.id, channel, summary: summary.trim() } }, { refresh: false });
-    if (channel !== 'none' && !contact) return;
-    const req = await run('POST /api/desk/people/:id/requests', { params: { id: employee.id }, body: { offerId: offer.id, period: { from: start, to: end }, ...(park ? { carParkId: park } : {}), ...(contact ? { contactId: contact.id } : {}) } }, { refresh: false });
+    const req = await run('POST /api/desk/people/:id/requests', { params: { id: employee.id }, body: { offerId: offer.id, period: { from: start, to: end }, ...(park ? { carParkId: park } : {}), ...(linked ? { contactId: linked } : {}) } }, { refresh: false });
     if (!req) return;
     const res = await run('POST /api/desk/decide', { body: { requestIds: [req.id], decision: 'grant', terms: { ...(park ? { carParkId: park } : {}), ...(hasAmount ? { subsidyChf: amountChf } : {}), from: start, to: end }, ...(reason.trim() ? { reason: reason.trim() } : {}) } }, { refresh: false });
     refresh();
@@ -176,20 +174,11 @@ export function DirectGrant({ employee, offerId: firstOffer, onClose }: { employ
               {subsidy ? field(t('d.b3.terms.amount'), <input className="dk-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={rule || t('d.b3.terms.amountPh')} data-testid="direct-grant-amount" />) : null}
             </div>
             {field(t('d.task.reason', { name: employee.firstName }), <textarea className="dk-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('d.b3.grant.reasonPh')} />)}
-            <fieldset className="dk-plain" style={{ gap: 6 }}>
-              <legend className="pd-k">{t('d.b3.grant.source')}</legend>
-              <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {CHANNELS.map((c) => (
-                  <button key={c} type="button" className="dk-chip" aria-pressed={channel === c} onClick={() => setChannel(c)}>
-                    {c === 'none' ? t('d.b3.ch.none') : t(`d.p2.ch.${c}`)}
-                  </button>
-                ))}
-              </span>
-              {channel !== 'none' ? <textarea className="dk-input" rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder={t('d.p2.summaryHint')} aria-label={t('d.p2.summary')} /> : null}
-            </fieldset>
+            <LinkedCall employeeId={employee.id} value={linked} onChange={setLinked} />
             {check && check.lines.length ? (
               <div className="dk-note" aria-live="polite">
-                <b>{check.eligible ? t('d.p2.checks') : t('d.b3.grant.rulesNotMet')}</b>
+                {/* Review bug: the heading said "rules not met" when the rules were met but the offer was held or asked; only a failing rule says so. */}
+                <b>{check.lines.some((x) => x.key === 'check.rule') ? t('d.b3.grant.rulesNotMet') : t('d.p2.checks')}</b>
                 <ul className="dk-sentences" style={{ margin: '4px 0 0' }}>
                   {check.lines.map((x, i) => (
                     <CheckLine key={i} line={x} offerName={(id) => l(all.find((o) => o.id === id)?.name) || id} carParkName={cpName} />

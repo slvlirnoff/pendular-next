@@ -28,7 +28,7 @@ function NoCarPark() {
   const { t } = useRt();
   return (
     <p className="pd-k">
-      {t('d.b4.occ.noCarPark')} <a href={href('onboarding', 'carParks')}>{t('d.onb.step.carParks')}</a>
+      {t('d.b4.occ.noCarPark')} <a href={href('setup')}>{t('d.onb.step.carParks')}</a>
     </p>
   );
 }

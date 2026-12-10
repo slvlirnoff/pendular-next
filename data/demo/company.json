@@ -24,8 +24,7 @@
         "maxWalkMin": 30
       },
       "reducedMobility": {
-        "source": "declaredProof",
-        "dedicatedSpaces": true
+        "source": "declaredProof"
       },
       "hrFields": {
         "department": {
@@ -178,18 +177,12 @@
         "crewMin": 2,
         "discountPct": 50,
         "graceDays": 30,
-        "passengerOccasionalDays": 6,
         "maxDetourMin": 10,
         "maxDetourPct": 15,
         "arrivalWindowMin": 15,
         "departureWindowMin": 15
       },
       "tieBreak": "lottery",
-      "renewalTier": {
-        "on": false,
-        "rankedBy": "seniorityYears"
-      },
-      "departmentFloorPct": null,
       "dailyRoundAt": "15:00",
       "leftoversUntil": "09:00",
       "acceptWithinDays": 7,
@@ -210,7 +203,6 @@
       ],
       "timezone": "Europe/Zurich",
       "workingWeeksPerYear": 44,
-      "spaceValuePerYearChf": 1320,
       "surveyRequired": false,
       "shiftArrivalBufferMin": 15,
       "trustedDeclarations": [
@@ -233,7 +225,6 @@
         "ebikeCounts": false,
         "parkMin": 3
       },
-      "occasionalDaysForSubsidyHolders": 4,
       "quotaGroups": [],
       "privacyThreshold": 5,
       "shuttle": {
@@ -241,10 +232,6 @@
         "windowMin": 30,
         "vehicleHourChf": 95
       },
-      "geocoders": [
-        "swisstopo",
-        "motis"
-      ],
       "defaultSiteId": "lausanne-hq",
       "mainCarParkId": "lhq-garage",
       "payroll": {
@@ -925,49 +912,6 @@
       "declaredFields": [
         "hasPlate"
       ],
-      "id": "monthly-permit",
-      "type": "monthlyPermit",
-      "name": {
-        "fr": "Abonnement de parking mensuel",
-        "en": "Monthly parking permit"
-      },
-      "description": {
-        "fr": "Une place pour un mois civil, premier arrivé premier servi.",
-        "en": "A space for one calendar month, first come first served."
-      },
-      "carParkIds": [
-        "lhq-garage",
-        "renens-lot"
-      ],
-      "eligibility": {
-        "all": [
-          {
-            "field": "outsideExclusionZone",
-            "op": "isTrue"
-          }
-        ]
-      },
-      "exclusivityGroupId": "month-benefit",
-      "price": {
-        "unit": "month",
-        "chf": 120
-      },
-      "process": "firstCome",
-      "calendar": {
-        "period": "month",
-        "opensDayOfMonth": 15
-      }
-    },
-    {
-      "siteIds": [
-        "lausanne-hq",
-        "renens"
-      ],
-      "active": true,
-      "documents": [],
-      "declaredFields": [
-        "hasPlate"
-      ],
       "id": "occasional",
       "type": "occasional",
       "name": {
@@ -985,7 +929,14 @@
         "renens-lot",
         "centre-public"
       ],
-      "eligibility": null,
+      "eligibility": {
+        "all": [
+          {
+            "field": "holdsPermit",
+            "op": "isFalse"
+          }
+        ]
+      },
       "price": {
         "unit": "day",
         "chf": 8,
@@ -999,7 +950,23 @@
         "period": "day"
       },
       "quota": {
-        "perMonth": 8
+        "perMonth": 8,
+        "byCondition": [
+          {
+            "when": {
+              "field": "holdsPtSubsidy",
+              "op": "isTrue"
+            },
+            "perMonth": 4
+          },
+          {
+            "when": {
+              "field": "isCarpoolPassenger",
+              "op": "isTrue"
+            },
+            "perMonth": 6
+          }
+        ]
       },
       "roundPolicyId": "policy-daily"
     },
@@ -1264,43 +1231,6 @@
         "renens"
       ],
       "active": true,
-      "documents": [],
-      "declaredFields": [],
-      "id": "mobility-budget",
-      "type": "mobilityBudget",
-      "name": {
-        "fr": "Budget mobilité",
-        "en": "Mobility budget"
-      },
-      "description": {
-        "fr": "CHF 1'000 par an si vous ne tenez pas de place.",
-        "en": "CHF 1,000 a year if you hold no space."
-      },
-      "carParkIds": [],
-      "eligibility": {
-        "all": [
-          {
-            "field": "holdsPermit",
-            "op": "isFalse"
-          }
-        ]
-      },
-      "exclusivityGroupId": "main-commute-benefit",
-      "subsidy": {
-        "fixedChf": 1000,
-        "per": "year"
-      },
-      "process": "instant",
-      "calendar": {
-        "period": "calendarYear"
-      }
-    },
-    {
-      "siteIds": [
-        "lausanne-hq",
-        "renens"
-      ],
-      "active": true,
       "documents": [
         "other"
       ],
@@ -1352,25 +1282,12 @@
         "yearly-permit-lhq",
         "yearly-permit-renens",
         "carpool",
-        "pt-subsidy",
-        "mobility-budget"
+        "pt-subsidy"
       ],
       "exception": {
         "fr": "Le parking occasionnel reste ouvert, 4 jours par mois.",
         "en": "Occasional parking stays open, up to 4 days a month."
       }
-    },
-    {
-      "id": "month-benefit",
-      "name": {
-        "fr": "Avantage du mois",
-        "en": "Monthly benefit"
-      },
-      "rule": "notSameMonth",
-      "offerIds": [
-        "monthly-permit",
-        "pt-subsidy"
-      ]
     }
   ],
   "roundPolicies": [
@@ -1429,31 +1346,6 @@
           ],
           "ifNotGranted": "nextTier",
           "grantAll": true
-        },
-        {
-          "id": "t3-carpool",
-          "name": {
-            "fr": "Équipages de covoiturage",
-            "en": "Carpool crews"
-          },
-          "who": {
-            "field": "carpoolConfirmed",
-            "op": "isTrue"
-          },
-          "rankedBy": [
-            {
-              "field": "ptCarRatio",
-              "dir": "desc"
-            }
-          ],
-          "cap": {
-            "crews": 20
-          },
-          "poolIds": [
-            "lhq-garage-carpool",
-            "lhq-garage-yearly"
-          ],
-          "ifNotGranted": "nextTier"
         },
         {
           "id": "t4-no-pt",
@@ -1583,7 +1475,9 @@
       ],
       "renewalTier": false,
       "departmentFloorPct": null,
-      "lotterySeed": 2027
+      "lotterySeed": 2027,
+      "kind": "yearly",
+      "acceptWithinDays": 7
     },
     {
       "id": "policy-daily",
@@ -1685,7 +1579,10 @@
       ],
       "renewalTier": false,
       "departmentFloorPct": null,
-      "lotterySeed": 15
+      "lotterySeed": 15,
+      "kind": "daily",
+      "runsAt": "15:00",
+      "leftoversUntil": "09:00"
     },
     {
       "id": "policy-yearly-renens",
@@ -1742,30 +1639,6 @@
           ],
           "ifNotGranted": "nextTier",
           "grantAll": true
-        },
-        {
-          "id": "t3-carpool",
-          "name": {
-            "fr": "Équipages de covoiturage",
-            "en": "Carpool crews"
-          },
-          "who": {
-            "field": "carpoolConfirmed",
-            "op": "isTrue"
-          },
-          "rankedBy": [
-            {
-              "field": "ptCarRatio",
-              "dir": "desc"
-            }
-          ],
-          "cap": {
-            "crews": 5
-          },
-          "poolIds": [
-            "renens-lot-yearly"
-          ],
-          "ifNotGranted": "nextTier"
         },
         {
           "id": "t4-no-pt",
@@ -1895,7 +1768,9 @@
       ],
       "renewalTier": false,
       "departmentFloorPct": null,
-      "lotterySeed": 2127
+      "lotterySeed": 2127,
+      "kind": "yearly",
+      "acceptWithinDays": 7
     }
   ],
   "savedRules": [],

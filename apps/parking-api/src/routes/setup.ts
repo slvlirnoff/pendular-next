@@ -7,6 +7,7 @@ import { HttpError, badRequest, conflict, notFound, type Service } from '../serv
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { applyDueMoves } from '../domain/address.js';
+import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
 import { accessOf, idProblem, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
@@ -106,7 +107,7 @@ function checkOffer(svc: Service, body: Partial<Offer> | undefined, id: string):
     active: body.active === true,
   } as Offer;
   // T16: values the company configuration owns (daily round time, release credit) as on every served offer.
-  return offersWithConfig([offer], svc.config)[0]!;
+  return offersWithConfig([offer], svc.config, svc.db.all('roundPolicies'))[0]!;
 }
 
 function personalOnly(c: Condition): boolean {
@@ -161,6 +162,8 @@ export const setupRoutes: Handlers = {
     const cp: CarPark = { ...rest, id };
     svc.db.put('carParks', cp);
     for (const p of pools) svc.db.put('pools', { ...p, id: `${id}-${p.category}`, carParkId: id } as SpacePool);
+    // 10 Dec: a site's first yearly pool makes its yearly round possible.
+    ensureYearlyRounds(svc);
     return cp;
   },
   'PUT /api/carparks/:id': ({ svc, who, params, body }) => {
@@ -177,6 +180,7 @@ export const setupRoutes: Handlers = {
     svc.db.put('carParks', cp);
     for (const p of drop) svc.db.remove('pools', p.id);
     for (const p of pools) svc.db.put('pools', { ...p, id: `${cp.id}-${p.category}`, carParkId: cp.id } as SpacePool);
+    ensureYearlyRounds(svc);
     return cp;
   },
 
@@ -193,7 +197,10 @@ export const setupRoutes: Handlers = {
       if (bad) badRequest(bad);
       id = body.id;
     }
-    return svc.db.put('offers', checkOffer(svc, body, id));
+    const saved = svc.db.put('offers', checkOffer(svc, body, id));
+    // Cyprien 10 Dec: an offer decided by rounds gets its next round as soon as it has a policy.
+    ensureYearlyRounds(svc);
+    return saved;
   },
   'PUT /api/offers/:id': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);
@@ -204,7 +211,9 @@ export const setupRoutes: Handlers = {
     const res = editInPlace(cur, svc.db.all('offerVersions'), next, used, { now: svc.now, by });
     if (res.blocked.length) conflict('versionNeeded', `This offer has requests: ${res.blocked.join(', ')} can only change in a new version (POST /api/offers/${cur.id}/versions)`);
     if (res.record) svc.db.put('offerVersions', res.record);
-    return svc.db.put('offers', next);
+    const saved = svc.db.put('offers', next);
+    ensureYearlyRounds(svc);
+    return saved;
   },
   'POST /api/offers/:id/versions': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);

@@ -9,6 +9,7 @@
 import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS, travelPolicyOf, travelPolicyProblems } from '../config.js';
 import { slotListProblems } from '../engine/slots.js';
 import { oneSiteOffer } from '../sites.js';
+import { dailyPolicyOf, samePolicy } from '../policies.js';
 import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFieldKey, Lang, Offer, RankKey, Round, RoundPolicy, RuleField, Site, SpacePool, Weekday } from '../types.js';
 import { RULE_FIELDS } from '../types.js';
 import type { CompanyProfileBody, OnboardingProblem, OnboardingStep, OnboardingStepId, OnboardingView, SiteInput } from './dto.js';
@@ -176,10 +177,10 @@ export function configProblemsFor(c: CompanyConfig, ctx: { sites: Pick<Site, 'id
  * config change re-runs `offersWithConfig` and rewrites the stored offers in place, not as new
  * versions). The time zone is kept on the company too.
  */
-export function applyConfig<O extends Offer>(company: Company, config: CompanyConfig, offers: readonly O[]): { company: Company; offers: O[]; changedOffers: O[] } {
+export function applyConfig<O extends Offer>(company: Company, config: CompanyConfig, offers: readonly O[], policies: readonly RoundPolicy[] = []): { company: Company; offers: O[]; changedOffers: O[] } {
   const next: Company = { ...company, config, timezone: config.timezone || company.timezone };
   const full = companyConfigOf(next);
-  const served = offersWithConfig(offers, full);
+  const served = offersWithConfig(offers, full, policies);
   const changedOffers = served.filter((o, i) => JSON.stringify(o) !== JSON.stringify(offers[i]));
   return { company: next, offers: served, changedOffers };
 }
@@ -202,7 +203,22 @@ export function policyProblems(p: RoundPolicy | undefined, pools: Pick<SpacePool
   }
   if (!Array.isArray(p.waitlistRankedBy)) out.push('waitlistRankedBy is a list');
   if (!Number.isInteger(p.lotterySeed)) out.push('lotterySeed is a whole number');
+  // 10 Dec: what decides a round sits on its policy.
+  if (p.kind !== undefined && p.kind !== 'yearly' && p.kind !== 'daily') out.push('kind is yearly or daily');
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/;
+  if (p.runsAt !== undefined && !time.test(p.runsAt)) out.push('runsAt must be HH:MM');
+  if (p.leftoversUntil !== undefined && !time.test(p.leftoversUntil)) out.push('leftoversUntil must be HH:MM');
+  if (p.acceptWithinDays !== undefined && !(Number.isInteger(p.acceptWithinDays) && p.acceptWithinDays >= 1)) out.push('acceptWithinDays is a whole number, 1 or more');
+  if (p.tieBreak !== undefined && p.tieBreak !== 'lottery' && p.tieBreak !== 'seniority') out.push('tieBreak is lottery or seniority');
   return out;
+}
+
+/**
+ * A policy saved (10 Dec): rounds not published yet that still decide like the policy did before
+ * follow it; a round whose tiers the desk changed by hand keeps them (it can save them to the policy).
+ */
+export function roundsAfterPolicySave(rounds: readonly Round[], before: RoundPolicy | undefined, p: RoundPolicy): Round[] {
+  return rounds.filter((r) => r.policy.id === p.id && r.status !== 'published' && (!before || samePolicy(r.policy, before))).map((r) => policyIntoRound(r, p));
 }
 
 /** A policy saved into a round not published yet: the round keeps its own lottery seed (daily rounds draw their own). */
@@ -339,7 +355,10 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
       }
       // U9: a subsidy or budget with no amount pays nothing.
       if (o.active && (o.type === 'ptSubsidy' || o.type === 'bikeSubsidy' || o.type === 'mobilityBudget') && !(o.subsidy?.fixedChf || o.subsidy?.pct || o.subsidy?.capChf)) p.push(P('fix', 'noAmount', `${name}: no amount`, { offer: name }));
-      if (o.active && o.process === 'tieredRound' && o.roundPolicyId && !x.roundPolicies.some((r) => r.id === o.roundPolicyId)) p.push(P('fix', 'offerPolicy', `${name}: its tier policy ${o.roundPolicyId} does not exist`, { offer: name, id: o.roundPolicyId }));
+      for (const id of new Set([o.roundPolicyId, ...Object.values(o.roundPolicyBySite ?? {})].filter((y): y is string => !!y)))
+        if (o.active && o.process === 'tieredRound' && !x.roundPolicies.some((r) => r.id === id)) p.push(P('fix', 'offerPolicy', `${name}: its tier policy ${id} does not exist`, { offer: name, id }));
+      // 10 Dec: rounds are made by themselves once the offer names its policy.
+      if (o.active && o.process === 'tieredRound' && o.type !== 'occasional' && !o.roundPolicyId) p.push(P('fix', 'offerNoPolicy', `${name}: no tier policy, so no round is made`, { offer: name }));
     }
     for (const t of groupProblems(x.exclusivityGroups, x.offers)) p.push(P('fix', 'group', t, { text: t }));
     if (active.length > 1 && !x.exclusivityGroups.length) p.push(P('check', 'noGroup', 'No exclusivity group: one person can hold a permit and the PT subsidy'));
@@ -356,7 +375,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
         if (!has && x.pools.some((q) => poolPurposeOf(q) === 'yearly' && x.carParks.find((c) => c.id === q.carParkId)?.siteId === s)) p.push(P('check', 'noYearlyRound', `${siteName(s)}: no yearly round yet`, { site: siteName(s) }));
       }
     const daily = x.offers.find((o) => o.active && o.type === 'occasional' && o.process === 'tieredRound');
-    if (daily && !x.roundPolicies.some((r) => r.id === daily.roundPolicyId || r.id.includes('daily'))) p.push(P('fix', 'noDailyPolicy', 'The daily round has no tier policy'));
+    if (daily && !dailyPolicyOf({ offers: x.offers, policies: x.roundPolicies, carParks: x.carParks })) p.push(P('fix', 'noDailyPolicy', 'The daily round has no tier policy'));
     // U9: a round still open whose closing date is past (made with last year's dates).
     if (x.today)
       for (const r of x.rounds)

@@ -22,7 +22,8 @@ import type { ProcessContext, RuleSubject } from './context.js';
 import { addDays, addYears, at, dateOf, lastOfMonth, monthOf } from './dates.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import type { CompanyConfig } from '../types.js';
-import { exclusivityConflicts } from './rules.js';
+import type { DailyTimes } from '../policies.js';
+import { exclusivityConflicts, passes } from './rules.js';
 import { companySlots, releaseRulesOf, slotFields, slotFor, spanOf, weightOf, type SlotRef } from './slots.js';
 
 
@@ -110,9 +111,14 @@ export function defaultPeriod(offer: Offer, today: IsoDate): { from: IsoDate; to
 }
 
 /** When the daily round for a date runs: the working day before (company calendar), at the round time, local time. */
-export function dailyRoundAt(date: IsoDate, config: Pick<CompanyConfig, 'dailyRoundAt' | 'timezone' | 'workdays' | 'holidayCalendar'>): string {
+export function dailyRoundAt(date: IsoDate, config: Pick<CompanyConfig, 'dailyRoundAt' | 'timezone' | 'workdays' | 'holidayCalendar'>, time: string = config.dailyRoundAt): string {
   const d = workCalendar(config).previous(date);
-  return at(d, config.dailyRoundAt, tzOffset(d, config.dailyRoundAt, config.timezone));
+  return at(d, time, tzOffset(d, time, config.timezone));
+}
+
+/** A car park's daily round times (its site's daily policy, else the company values). */
+export function dailyTimesAt(ctx: Pick<ProcessContext, 'config' | 'dailyTimes'>, carParkId: string | undefined): DailyTimes {
+  return ctx.dailyTimes?.(carParkId) ?? { runsAt: ctx.config.dailyRoundAt, leftoversUntil: ctx.config.leftoversUntil };
 }
 
 /** A local date and time of the company as an ISO date-time with the zone's offset that day. */
@@ -206,16 +212,11 @@ export function releaseFits(rel: Release, x: SlotRef, config: CompanyConfig | un
   return ra <= ba && bb <= rb;
 }
 
-/** Monthly occasional quota for a person: the offer's, lower for PT subsidy or budget holders. */
+/** Monthly occasional quota for a person: the first quota rule they match (PT subsidy holders, carpool passengers...), else the offer's. */
 export function quotaFor(offer: Offer, ctx: ProcessContext, employeeId: string): number | undefined {
   if (offer.type !== 'occasional') return undefined;
-  const s = ctx.subject(employeeId);
-  const holder = s.holdings
-    ? !!(s.holdings.holdsPtSubsidy || s.holdings.holdsBudget)
-    : s.grants.some((g) => g.kind === 'budget' || (g.kind === 'subsidy' && ctx.offers.find((o) => o.id === g.offerId)?.type === 'ptSubsidy'));
-  const base = offer.quota?.perMonth;
-  if (!holder) return base;
-  return Math.min(base ?? Number.POSITIVE_INFINITY, ctx.config.occasionalDaysForSubsidyHolders);
+  const hit = offer.quota?.byCondition?.find((x) => passes(x.when, ctx.subject(employeeId)));
+  return hit ? hit.perMonth : offer.quota?.perMonth;
 }
 
 /**

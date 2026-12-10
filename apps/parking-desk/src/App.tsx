@@ -35,11 +35,12 @@ import { ACTIVE_OF, flatMenu, groupOf, menuFor, type MenuGroup, type MenuItem } 
 import { useModules } from './lib/modules.js';
 import { LogContactButton } from './components/LogContact.js';
 import { GrantsList } from './screens/Grants.js';
+import { RequestsList } from './screens/Requests.js';
 import { GrantPageScreen } from './screens/GrantPage.js';
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   inbox: () => <Dashboard />,
-  requests: ({ rest }) => <RequestDetail id={rest[0] ?? ''} />,
+  requests: ({ rest }) => (rest[0] ? <RequestDetail id={rest[0]} /> : <RequestsList />),
   rounds: ({ rest }) => <Rounds id={rest[0]} tab={rest[1]} />,
   outbox: () => <OutboxScreen />,
   setup: () => <ParkingSetup />,
@@ -118,8 +119,10 @@ function CompanyName() {
 function Clock() {
   const clock = useRoute('GET /api/demo/clock', {});
   const company = useRoute('GET /api/company', {});
-  // Five minutes after the company's daily round (C1: CompanyConfig.dailyRoundAt).
-  const roundAt = company.state === 'ok' ? companyConfigOf(company.data.company).dailyRoundAt : '15:00';
+  // Five minutes after the daily round (10 Dec: the daily policy's time, else the company value).
+  const policies = useRoute('GET /api/round-policies', {});
+  const dailyAt = policies.state === 'ok' ? policies.data.find((p) => p.kind === 'daily')?.runsAt : undefined;
+  const roundAt = dailyAt ?? (company.state === 'ok' ? companyConfigOf(company.data.company).dailyRoundAt : '15:00');
   const afterRound = `${roundAt.slice(0, 3)}${String(Math.min(59, Number(roundAt.slice(3, 5)) + 5)).padStart(2, '0')}`;
   const { t, lang } = useI18n();
   const { run, busy, error } = useAction();

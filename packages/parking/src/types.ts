@@ -488,7 +488,8 @@ export type CorporateField =
 export type PersonalField = 'reducedMobility' | 'dependants' | 'carpoolConfirmed' | 'businessCarUse' | 'hasPlate' | 'drivingLicence';
 
 /** What the employee holds today, so a rule can say "holds a permit". */
-export type HoldingField = 'holdsPermit' | 'holdsPtSubsidy' | 'holdsBudget';
+/** `isCarpoolPassenger`: rides in a carpool crew (passenger grant, no space of their own). */
+export type HoldingField = 'holdsPermit' | 'holdsPtSubsidy' | 'holdsBudget' | 'isCarpoolPassenger';
 
 export type RuleField = AccessField | CorporateField | PersonalField | HoldingField;
 
@@ -524,6 +525,7 @@ export const RULE_FIELDS: Record<RuleField, RuleFamily | 'holding'> = {
   holdsPermit: 'holding',
   holdsPtSubsidy: 'holding',
   holdsBudget: 'holding',
+  isCarpoolPassenger: 'holding',
 };
 
 export type RuleOp = 'lt' | 'lte' | 'gt' | 'gte' | 'eq' | 'neq' | 'in' | 'notIn' | 'between' | 'isTrue' | 'isFalse';
@@ -632,8 +634,13 @@ export interface Offer {
   documents: DocumentKind[];
   /** Fields the request form asks for. */
   declaredFields: PersonalField[];
-  /** For a tiered round: the tier policy it is decided with. */
+  /** For a tiered round: the tier policy it is decided with. Changed in place (not a new version): it decides future rounds only. */
   roundPolicyId?: Id;
+  /**
+   * Company configuration review (Cyprien 10 Dec): a site's own tier policy for this offer's rounds
+   * there (the daily rounds of that site's car parks). Absent site = `roundPolicyId`. Read it with `policyIdOf`.
+   */
+  roundPolicyBySite?: Partial<Record<SiteId, Id>>;
   active: boolean;
   /**
    * Versions (T7): an offer is never edited once it has requests (texts and `active` aside); a new
@@ -695,6 +702,18 @@ export interface OfferQuota {
   perYear?: number;
   groupId?: QuotaGroupId;
   overQuota?: 'strict' | 'deskApproval';
+  /**
+   * Company configuration review (Cyprien 10 Dec): other monthly quotas for people who match a
+   * condition, e.g. PT subsidy holders 4 days, carpool passengers 6 days. The first rule the person
+   * matches wins; nobody matched = `perMonth` (or the group's). Read it with `personQuotaOf()`.
+   */
+  byCondition?: QuotaByCondition[];
+}
+
+/** A monthly quota for the people who match `when` (OfferQuota.byCondition). */
+export interface QuotaByCondition {
+  when: Condition;
+  perMonth: number;
 }
 
 /** One quota shared by several offers (X0), e.g. occasional days across all car parks. */
@@ -1079,6 +1098,18 @@ export interface RoundPolicy {
   lotterySeed: number;
   /** X0: how ties are broken. Absent = CompanyConfig.tieBreak (default seeded lottery). */
   tieBreak?: TieBreak;
+  /**
+   * Company configuration review (Cyprien 10 Dec): what the policy decides. `daily` = the daily
+   * rounds of the occasional-day offer, `yearly` = a yearly permit round. Absent: read from the
+   * offers that name it (`policyKindOf`).
+   */
+  kind?: 'yearly' | 'daily';
+  /** Daily policy: the round runs at this time the working day before. Absent = `CompanyConfig.dailyRoundAt`. */
+  runsAt?: ClockTime;
+  /** Daily policy: days left after the round are first come until this time on the day. Absent = `CompanyConfig.leftoversUntil`. */
+  leftoversUntil?: ClockTime;
+  /** Yearly policy: days a person has to accept a space offered from the waitlist. Absent = `CompanyConfig.acceptWithinDays`. */
+  acceptWithinDays?: number;
 }
 
 /** Seeded lottery by default; seniority only as a company option (Cyprien). */
@@ -1487,7 +1518,7 @@ export interface CompanyConfig {
    */
   exclusionZone: { maxWalkMin: number };
   /** How reduced mobility is known (HR field, or declared with a proof the desk checks) and whether it has dedicated spaces. */
-  reducedMobility: { source: 'hr' | 'declaredProof' | 'both'; dedicatedSpaces: boolean };
+  reducedMobility: { source: 'hr' | 'declaredProof' | 'both' };
   /** Mapping of HR fields; absent key = not available. */
   hrFields: Partial<Record<HrFieldKey, HrFieldMapping>>;
   /** The company's one slot list (T6); a `full` slot always exists. Car parks sell the slots their access hours cover (`SlotType.carParkIds` narrows it). */
@@ -1511,8 +1542,6 @@ export interface CompanyConfig {
     driverPriceChf?: Chf;
     /** Days a driver left alone keeps the carpool rate. */
     graceDays: number;
-    /** Occasional days a month for passengers. */
-    passengerOccasionalDays: number;
     maxDetourMin: number;
     maxDetourPct: number;
     arrivalWindowMin: number;
@@ -1521,8 +1550,6 @@ export interface CompanyConfig {
     crewMax?: number;
   };
   tieBreak: TieBreak;
-  renewalTier: { on: boolean; rankedBy: 'seniorityYears' | 'lottery' };
-  departmentFloorPct: number | null;
   dailyRoundAt: ClockTime;
   leftoversUntil: ClockTime;
   acceptWithinDays: number;
@@ -1537,7 +1564,6 @@ export interface CompanyConfig {
   workdays: Weekday[];
   timezone: string;
   workingWeeksPerYear: number;
-  spaceValuePerYearChf: Chf;
   surveyRequired: boolean;
   shiftArrivalBufferMin: number;
   /** Declared fields that count on the employee's word (the others wait for the desk). */
@@ -1553,16 +1579,12 @@ export interface CompanyConfig {
    * company's options, not Prism's own defaults). Read it with `siteAccessOf(config)`.
    */
   siteAccess?: SiteAccess;
-  /** Occasional days a month left open to holders of a PT subsidy or a mobility budget. */
-  occasionalDaysForSubsidyHolders: number;
   /** Quotas shared by several offers (Offer.quota.groupId). */
   quotaGroups: QuotaGroup[];
   /** Groups smaller than this are hidden outside the desk. */
   privacyThreshold: number;
   /** C1: carpool matching and shuttle finder thresholds (the vehicle hour price is the company's). */
   shuttle?: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
-  /** C1: geocoders tried after swisstopo ("pelias" only if confirmed). */
-  geocoders?: ('swisstopo' | 'motis' | 'pelias')[];
   /** Ids the screens default to (no demo ids in code). */
   defaultSiteId?: SiteId;
   mainCarParkId?: CarParkId;

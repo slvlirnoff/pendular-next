@@ -95,12 +95,14 @@ describe('company onboarding (T16)', () => {
     expect(v.ready).toBe(false);
   });
 
-  it('saving the configuration rewrites the served offers in place, not as a version', async () => {
+  it('saving the configuration or the daily policy rewrites the served offers in place, not as a version', async () => {
     const { call } = client();
     const before = (await call('GET', '/api/offers')).body;
-    const r = await call('PUT', '/api/company/config', { dailyRoundAt: '14:00', releaseCredit: { chf: 5, onlyWhenRebooked: false } });
+    const r = await call('PUT', '/api/company/config', { releaseCredit: { chf: 5, onlyWhenRebooked: false } });
     expect(r.status).toBe(200);
-    expect(r.body.config.dailyRoundAt).toBe('14:00');
+    // 10 Dec: the daily round's time is its policy's.
+    const dailyPolicy = fx.company.roundPolicies.find((p) => p.kind === 'daily')!;
+    expect((await call('PUT', `/api/round-policies/${dailyPolicy.id}`, { ...dailyPolicy, runsAt: '14:00' })).status).toBe(200);
     const after = (await call('GET', '/api/offers')).body;
     const occ = after.offers.find((o: any) => o.type === 'occasional');
     expect(occ.calendar.runsAt).toBe('14:00');

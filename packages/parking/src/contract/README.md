@@ -174,10 +174,10 @@ rebuild Demo SA from an empty company (an API test runs them and compares with `
 | `PUT /api/company/config` | **Merges** the body's top-level keys over the company's own values (each step sends its group), checks with `companyConfigProblems` + `configProblemsFor` (time zone, slots, HR sources and columns, ids of the default site and main car park…), then re-runs `offersWithConfig` and rewrites the stored offers **in place** (no new version) and moves open daily rounds to the new `dailyRoundAt` |
 | `POST /api/sites`, `PUT /api/sites/:id`, `DELETE /api/sites/:id` | `SiteInput` (optional `id` on POST); removal refused (409 `siteInUse`) while car parks or employees remain. The first site becomes `defaultSiteId` |
 | `DELETE /api/carparks/:id` | Refused (409 `carParkInUse`) with running permits, booked days or a yearly round |
-| `GET /api/round-policies`, `PUT /api/round-policies/:id` | Tier policies rounds start from; saving one updates every round built from it that is not published (daily rounds keep their own lottery seed) |
+| `GET /api/round-policies`, `PUT /api/round-policies/:id` | Tier policies rounds start from (`policies.ts`). A policy holds what decides a round: `kind` (yearly/daily), daily `runsAt` and `leftoversUntil`, yearly `acceptWithinDays`, `tieBreak` (each absent = the company value). An offer names its policy (`roundPolicyId`, a site's own in `roundPolicyBySite`; both change in place, not as a version). Saving a policy updates the rounds built from it that are not published and whose tiers the desk did not change by hand (daily rounds keep their own lottery seed), retimes open daily rounds and the occasional offer's `calendar.runsAt`. The desk saves a round's tiers back with this route ("Save to policy") |
 | `PUT /api/exclusivity-groups` | Replaces the list; `Offer.exclusivityGroupId` follows (first group naming the offer) |
 | `POST /api/rounds` | `CreateRoundBody`: the yearly round of a site from a policy (offer, policy, car parks and capacity default from the site's yearly offer and pools; without dates, the site's next period) |
-| `GET /api/sites/:id/next-round` | `NextRoundView`: the period and dates the site's next yearly round would have (`nextYearlyPeriod`: after its last yearly round, else the next period from today; dates from the offer calendar moved to that year). Publishing a yearly round drafts that round (10 Dec) |
+| `GET /api/sites/:id/next-round` | `NextRoundView`: the period and dates the site's next yearly round would have (`nextYearlyPeriod`: after its last yearly round, else the next period from today; dates from the offer calendar moved to that year). Yearly rounds are made on their own (10 Dec, `ensureYearlyRounds`): every active yearly offer with its policy keeps one coming round per site (on load, clock moves, offer/policy/car park saves, publish). `POST /api/rounds` stays for scripts; an untouched made round (open, never simulated, no request or override) gives way to it |
 
 Additive: `CarParkInput.id?` and `POST /api/offers` `id?` (a slug, unused; for reproducible ids);
 `UploadColumn` gains `language`, `workdays`, `start`, `end`, `onCall`, `shiftWork`, `companyCar`,
@@ -517,6 +517,13 @@ have no request, so no grant; mock mode books app days without a request.
 `siteId`, `carParkId`, `q` (name, plate, grant or request id), `limit`; `counts` per state with the other filters.
 `GET /api/grants/:id` is the grant page (`GrantPage`, a `GrantDetail` plus state, gate plate, origin request and
 round, payments this year, releases, previous / next grant, carpool crew). Builders in `contract/grants.ts`.
+
+**Requests list and person Days tab (Cyprien 10 Dec 2026, Q5-Q6).** `GET /api/desk/requests` lists every request:
+`state` open (default) / desk / employee (who has to answer) / granted / refused / closed / all, `offerId`, `siteId`,
+`roundId`, `employeeId`, `byDesk`, `days` (day bookings, i.e. occasional, motorbike and visitor offers, are left out
+unless `days=1`), `q` (name, request id, plate), `limit`; `counts` per state. `GET /api/desk/people/:id/days` (`?month=`)
+gives the person's booked, waitlisted, cancelled, visitor and released days of a month, the permits running in it and
+the months that have days. Builders in `contract/requestList.ts`.
 
 **Desk note (Cyprien 10 Dec 2026).** One internal working note per person, request or grant
 (`DeskNote`, `DeskNoteKind`; rules in `contract/deskNotes.ts`). `GET /api/desk/notes/:kind/:id`

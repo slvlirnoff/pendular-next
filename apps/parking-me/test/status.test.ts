@@ -11,6 +11,8 @@ import { canPickStart, emptyForm, givesUpFrom, missing, periodFrom, requestBody,
 const fx = loadFixtures();
 const offers = fx.company.offers as Offer[];
 const offer = (id: string) => offers.find((o) => o.id === id)!;
+/** A monthly permit opening on the 15th (the demo has none since 10 Dec; the type stays). */
+const monthly = { ...offer('temporary-medical'), id: 'monthly-permit', process: 'firstCome' as const, calendar: { period: 'month' as const, opensDayOfMonth: 15 } };
 const name = { fr: 'x', en: 'x' };
 
 const req = (p: Partial<ParkingRequest>): ParkingRequest => ({ id: 'R-1', employeeId: 'E-1', offerId: 'yearly-permit-lhq', status: 'submitted', createdAt: '2026-11-01T09:00:00+01:00', declared: {}, proofs: [], inbox: [], history: [], ...p });
@@ -171,8 +173,8 @@ describe('offers: switch date, window, tick', () => {
   it('works out the window when the API does not send it (mock mode) (A1-01, A11-02)', () => {
     const y: MyOffer = { offer: offer('yearly-permit-lhq'), status: 'eligible', reasons: [], givesUp: [] };
     expect(windowOf(y, '2026-12-09')).toMatchObject({ open: false, whenClosed: 'waitlistEnd' });
-    expect(windowOf({ ...y, offer: offer('monthly-permit') }, '2026-12-09')).toEqual({ open: false, opensOn: '2026-12-15' });
-    expect(windowOf({ ...y, offer: offer('monthly-permit') }, '2026-12-16')).toEqual({ open: true, opensOn: '2026-12-15' });
+    expect(windowOf({ ...y, offer: monthly }, '2026-12-09')).toEqual({ open: false, opensOn: '2026-12-15' });
+    expect(windowOf({ ...y, offer: monthly }, '2026-12-16')).toEqual({ open: true, opensOn: '2026-12-15' });
   });
 });
 

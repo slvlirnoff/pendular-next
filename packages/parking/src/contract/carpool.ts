@@ -33,7 +33,7 @@ import {
   type MatchWorld,
 } from '../engine/carpool.js';
 import { runCarpool } from '../engine/processes.js';
-import { priceFor } from '../engine/common.js';
+import { priceFor, quotaFor } from '../engine/common.js';
 import { addDays } from '../engine/dates.js';
 
 /** A passenger is reminded at most once per this many hours, by the driver or the desk. */
@@ -86,7 +86,11 @@ export function carpoolOps(st: CarpoolStore) {
 
   const view = (crew: CarpoolCrew, me: EmployeeId): MyCrew => {
     const price = driverPrice(crew);
-    return myCrewView(crew, me, { employee: st.employee, today: st.today, config: st.config.carpool, ...(price !== undefined ? { driverPriceChf: price } : {}) });
+    // A passenger's occasional days: the occasional offer's quota rule for them (e.g. carpool passengers 6 days).
+    const occ = me !== crew.driverId ? st.offers().find((o) => o.type === 'occasional' && o.active) : undefined;
+    const rule = occ?.quota?.byCondition?.find((x) => 'field' in x.when && x.when.field === 'isCarpoolPassenger' && x.when.op === 'isTrue');
+    const passengerDays = rule ? rule.perMonth : occ ? quotaFor(occ, st.ctx([]), me) : undefined;
+    return myCrewView(crew, me, { employee: st.employee, today: st.today, config: st.config.carpool, ...(price !== undefined ? { driverPriceChf: price } : {}), ...(passengerDays !== undefined ? { passengerDays } : {}) });
   };
 
   /** Moves crews whose grace ran out to the standard price, and ends crews whose driver gave the permit back. */

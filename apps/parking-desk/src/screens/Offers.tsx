@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react';
-import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind } from '@pareto/parking';
-import { IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
+import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind, QuotaByCondition, RuleField } from '@pareto/parking';
+import { RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
-import { href, LANGS, ScreenHead, Show, StickyActions, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
+import { href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
 import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
-import { setLocalized } from '../lib/rules.js';
+import { FIELD_META, fieldLabel, opLabel, removeAt, replaceAt, setLocalized } from '../lib/rules.js';
 import { DOC_KINDS } from './Inbox.js';
+import { Groups } from './Onboarding.js';
 
 const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['tieredRound', 'instant', 'firstCome', 'deskReview'];
@@ -17,6 +18,7 @@ const PERIODS: OfferCalendar['period'][] = ['calendarYear', 'anniversary', 'mont
 const DECLARED: PersonalField[] = ['reducedMobility', 'dependants', 'carpoolConfirmed', 'businessCarUse', 'hasPlate'];
 
 /** A5: offers on the left; the one picked in the editor (eligibility rules, exclusivity, price, process, calendar, texts). */
+
 export function Offers({ id }: { id?: string }) {
   const { t } = useI18n();
   const res = useRoute('GET /api/offers', {});
@@ -33,7 +35,15 @@ export function Offers({ id }: { id?: string }) {
           </a>
         )}
       </header>
-      <Show res={res}>
+      <Tabs
+        label={t('d.offers.title')}
+        value={id === 'groups' ? 'groups' : 'offers'}
+        items={[
+          { id: 'offers', label: t('d.offers.tab.offers'), href: href('offers') },
+          { id: 'groups', label: t('d.offers.tab.groups'), href: href('offers', 'groups') },
+        ]}
+      />
+      {id === 'groups' ? <GroupsTab /> : <Show res={res}>
         {(v) => {
           const current = id === 'new' ? null : (v.offers.find((o) => o.id === id) ?? v.offers[0] ?? null);
           return (
@@ -43,8 +53,69 @@ export function Offers({ id }: { id?: string }) {
             </div>
           );
         }}
-      </Show>
+      </Show>}
     </>
+  );
+}
+
+/** Offers › Exclusivity groups (moved from Company setup). */
+function GroupsTab() {
+  const { l } = useI18n();
+  const res = useRoute('GET /api/offers', {});
+  const company = useRoute('GET /api/company', {});
+  return (
+    <Show res={res}>
+      {(v) => <Show res={company}>{(c) => <Groups key={JSON.stringify(v.exclusivityGroups)} groups={v.exclusivityGroups} offers={v.offers.map((o) => ({ id: o.id, name: l(o.name) }))} langs={c.company.languages} />}</Show>}
+    </Show>
+  );
+}
+
+/** Boolean rule fields a quota rule can test (holdings, personal and HR yes/no fields). */
+const QUOTA_FIELDS = (Object.keys(FIELD_META) as RuleField[]).filter((f) => FIELD_META[f].kind === 'bool' && RULE_FIELDS[f] !== 'access');
+
+/**
+ * Cyprien 10 Dec: other monthly quotas for people who match a condition (PT subsidy holders 4 days,
+ * carpool passengers 6 days); the first rule a person matches wins.
+ */
+function QuotaRules({ quota, onChange }: { quota: Offer['quota']; onChange(q: Offer['quota']): void }) {
+  const { t, lang } = useI18n();
+  const rules = quota?.byCondition ?? [];
+  const put = (next: QuotaByCondition[]) => onChange(next.length ? { ...quota, byCondition: next } : dropKey(quota, 'byCondition'));
+  return (
+    <fieldset className="dk-fieldset" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8 }}>
+      <legend className="pd-k">{t('d.quota.rules')}</legend>
+      {rules.map((r, i) => {
+        const rule = 'field' in r.when ? r.when : null;
+        return (
+          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className="dk-num-badge">{i + 1}</span>
+            <select className="pd-select" aria-label={t('d.quota.who')} value={rule?.field ?? ''} onChange={(e) => put(replaceAt(rules, i, { ...r, when: { field: e.target.value as RuleField, op: rule?.op === 'isFalse' ? 'isFalse' : 'isTrue' } }))}>
+              {rule ? null : <option value="">{t('d.quota.custom')}</option>}
+              {QUOTA_FIELDS.map((f) => (
+                <option key={f} value={f}>
+                  {fieldLabel(f, lang)}
+                </option>
+              ))}
+            </select>
+            <select className="pd-select" aria-label={t('d.quota.who')} disabled={!rule} value={rule?.op === 'isFalse' ? 'isFalse' : 'isTrue'} onChange={(e) => rule && put(replaceAt(rules, i, { ...r, when: { ...rule, op: e.target.value as 'isTrue' | 'isFalse' } }))}>
+              <option value="isTrue">{opLabel('isTrue', lang)}</option>
+              <option value="isFalse">{opLabel('isFalse', lang)}</option>
+            </select>
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input className="dk-input dk-num" type="number" min={0} value={r.perMonth} onChange={(e) => put(replaceAt(rules, i, { ...r, perMonth: Number(e.target.value) || 0 }))} />
+              <span className="pd-k">{t('d.quota.daysMonth')}</span>
+            </label>
+            <button type="button" className="pd-btn dk-link" onClick={() => put(removeAt(rules, i))}>
+              {t('d.onb.remove')}
+            </button>
+          </div>
+        );
+      })}
+      <button type="button" className="pd-btn dk-small" style={{ alignSelf: 'flex-start' }} onClick={() => put([...rules, { when: { field: 'holdsPtSubsidy', op: 'isTrue' }, perMonth: quota?.perMonth ?? 4 }])}>
+        {t('d.quota.add')}
+      </button>
+      <span className="pd-k">{t('d.quota.note')}</span>
+    </fieldset>
   );
 }
 
@@ -268,6 +339,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               </span>
               {o.process === 'tieredRound' ? <RoundLink policyId={o.roundPolicyId} /> : null}
             </div>
+            {o.process === 'tieredRound' ? <PolicyField o={o} set={set} sites={company?.sites.filter((s) => o.siteIds.includes(s.id)) ?? []} /> : null}
           </div>
         </section>
 
@@ -347,9 +419,9 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 </>
               ) : null}
               {o.process === 'tieredRound' && o.type === 'occasional' ? (
-                // C1: the round time is the company's (CompanyConfig.dailyRoundAt), one value for every daily offer.
+                // 10 Dec: the round time is the daily policy's (set with its tiers).
                 <p className="pd-k dk-field">
-                  <a href="#company">{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
+                  <a href={href('rounds', 'policies')}>{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
                 </p>
               ) : null}
               <label className="dk-field">
@@ -361,6 +433,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 <input className="dk-input dk-num" type="number" min={0} value={o.quota?.perYear ?? ''} onChange={(e) => set({ quota: e.target.value ? { ...o.quota, perYear: Number(e.target.value) } : dropKey(o.quota, 'perYear') })} />
               </label>
             </div>
+            {o.type === 'occasional' || o.quota?.byCondition?.length ? <QuotaRules quota={o.quota} onChange={(quota) => set({ quota })} /> : null}
           </section>
 
         </div>
@@ -475,6 +548,58 @@ function Versions({ versions }: { versions: OfferVersionInfo[] }) {
 }
 
 /** The round that runs this offer's tiers (same policy), as a link; the newest if there are several. */
+/**
+ * Company configuration review (10 Dec): the tier policy that decides the offer's rounds, and for
+ * daily rounds a site's own policy. Changed in place (it decides future rounds, not the offer's terms).
+ */
+function PolicyField({ o, set, sites }: { o: Omit<Offer, 'id'>; set(p: Partial<Offer>): void; sites: { id: string; name: string }[] }) {
+  const { t, l } = useI18n();
+  const res = useRoute('GET /api/round-policies', {});
+  const policies = res.state === 'ok' ? res.data : [];
+  const bySite = o.type === 'occasional' && sites.length > 1;
+  const setSite = (site: string, id: string) => {
+    const next = { ...(o.roundPolicyBySite ?? {}) };
+    if (id) next[site] = id;
+    else delete next[site];
+    set({ roundPolicyBySite: Object.keys(next).length ? next : undefined });
+  };
+  const options = (none: string) => [
+    <option key="" value="">
+      {none}
+    </option>,
+    ...policies.map((p) => (
+      <option key={p.id} value={p.id}>
+        {l(p.name)}
+      </option>
+    )),
+  ];
+  return (
+    <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'flex-start' }} data-testid="offer-policy">
+      <label className="dk-field">
+        <span className="pd-k">{t('d.pol.policy')}</span>
+        <select className="pd-select" value={o.roundPolicyId ?? ''} onChange={(e) => set({ roundPolicyId: e.target.value || undefined })}>
+          {options(t('d.pol.none'))}
+        </select>
+      </label>
+      {bySite
+        ? sites.map((s) => (
+            <label key={s.id} className="dk-field">
+              <span className="pd-k">{t('d.pol.bySite', { site: s.name })}</span>
+              <select className="pd-select" value={o.roundPolicyBySite?.[s.id] ?? ''} onChange={(e) => setSite(s.id, e.target.value)}>
+                {options(t('d.pol.sameAsOffer'))}
+              </select>
+            </label>
+          ))
+        : null}
+      {o.roundPolicyId ? (
+        <a className="pd-k" href={href('rounds', 'policies')}>
+          {t('d.pol.edit')}
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
 function RoundLink({ policyId }: { policyId: string | undefined }) {
   const { t, l } = useI18n();
   const { client } = useApi();

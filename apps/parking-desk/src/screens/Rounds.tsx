@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Placement, Round, RoundOverride, RoundPolicy, SavedRule, SpacePool, Tier, TierResult } from '@pareto/parking';
 import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
-import { href, RowMenu, ScreenHead, Show, TableBox, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
+import { href, RowMenu, ScreenHead, Show, TableBox, Tabs, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
 import type { RequestDetail as Detail } from '@pareto/parking/contract';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { TierEditor } from '../components/TierEditor.js';
@@ -14,6 +14,8 @@ import { keyText, noteText } from '../lib/words.js';
 import { assignmentParts, drawnIn, generalPurpose, notGivenOf, purposesOf } from '../lib/spaces.js';
 import { AssignmentCard } from '../components/AssignmentCard.js';
 import { Campaign, RoundTabs } from './Campaign.js';
+import { TiersStep } from './Onboarding.js';
+import { policyDiff } from '@pareto/parking';
 import './parking.css';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
@@ -28,7 +30,35 @@ function tierBadge(i: number) {
 /** A3: allocation rounds. Without an id: the list; with one: the round, its tiers and results. */
 export function Rounds({ id, tab }: { id?: string; tab?: string }) {
   if (id && tab === 'campaign') return <Campaign id={id} />;
+  if (id === 'policies') return <PoliciesTab />;
   return id ? <RoundView id={id} /> : <RoundList />;
+}
+
+/** Rounds · Tier policies (Cyprien 10 Dec): the policies that decide rounds sit with the rounds. */
+function RoundsTabs({ tab }: { tab: 'rounds' | 'policies' }) {
+  const { t } = useI18n();
+  return (
+    <Tabs
+      label={t('d.rounds.title')}
+      value={tab}
+      items={[
+        { id: 'rounds', label: t('d.rounds.tab.rounds'), href: href('rounds') },
+        { id: 'policies', label: t('d.rounds.tab.policies'), href: href('rounds', 'policies') },
+      ]}
+    />
+  );
+}
+
+function PoliciesTab() {
+  const { t } = useI18n();
+  const company = useRoute('GET /api/company', {});
+  return (
+    <>
+      <ScreenHead id="A3" title={t('d.rounds.title')} />
+      <RoundsTabs tab="policies" />
+      <Show res={company}>{(c) => <TiersStep c={c} />}</Show>
+    </>
+  );
 }
 
 function RoundList() {
@@ -39,6 +69,7 @@ function RoundList() {
   return (
     <>
       <ScreenHead id="A3" title={t('d.rounds.title')} sub={t('d.rounds.sub')} />
+      <RoundsTabs tab="rounds" />
       <Show res={list}>
         {(rounds) => (
           <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
@@ -82,6 +113,9 @@ function RoundList() {
           </section>
         )}
       </Show>
+      <p className="pd-k" style={{ margin: 0 }}>
+        {t('d.pol.auto')}
+      </p>
     </>
   );
 }
@@ -275,6 +309,8 @@ function RoundBody({ round }: { round: Round }) {
           <TierEditor policy={draft} onChange={setDraft} generalPurpose={generalPurpose(round)} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} savedRules={savedRules} savedRuleCounts={savedRuleCounts} />
         </section>
       ) : null}
+
+      {!published && !editing ? <PolicyDrift round={round} readOnly={readOnly} /> : null}
 
       <div className="dk-split">
         <section className="pd-card" style={{ flex: '0 1 300px', display: 'flex', flexDirection: 'column', gap: 6 }} aria-label={t('d.rounds.tiers')}>
@@ -995,5 +1031,77 @@ function GrantOutside({ requestId, name, onClose }: { requestId: string; name: s
       </label>
       {d ? <GrantTermsForm d={d} reason={reason} onSaved={setDone} onBack={onClose} /> : <span className="pd-k">…</span>}
     </div>
+  );
+}
+
+const KEPT_KEY = 'pd.desk.round.kept';
+
+/** A short fingerprint of a text (not for security): which version of a round's tiers was kept. */
+function hashOf(x: string): string {
+  let h = 5381;
+  for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+/**
+ * Company configuration review (Cyprien 10 Dec): a round whose tiers differ from its tier policy
+ * asks whether they go into the policy (the next rounds start from it) or stay with this round.
+ * "Keep" is remembered per round in this browser; the note comes back if the tiers change again.
+ */
+function PolicyDrift({ round, readOnly }: { round: Round; readOnly: boolean }) {
+  const { t, l } = useI18n();
+  const res = useRoute('GET /api/round-policies', {});
+  const { run, busy, error } = useAction();
+  const [done, setDone] = useState<string | null>(null);
+  const lib = res.state === 'ok' ? res.data.find((p) => p.id === round.policy.id) : undefined;
+  const diff = lib ? policyDiff(round.policy, lib) : null;
+  const stamp = `${round.id}:${hashOf(JSON.stringify(round.policy))}`;
+  const [kept, setKept] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(KEPT_KEY) ?? '[]') as string[];
+    } catch {
+      return [];
+    }
+  });
+  if (done) return <p className="pd-k" role="status">{done}</p>;
+  if (!lib || !diff || kept.includes(stamp)) return null;
+  const what = [
+    diff.added.length ? t('d.pol.added', { n: diff.added.length }) : '',
+    diff.removed.length ? t('d.pol.removed', { n: diff.removed.length }) : '',
+    diff.changed.length ? t('d.pol.changed', { n: diff.changed.length }) : '',
+    diff.other ? t('d.pol.other') : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const keep = () => {
+    const next = [...kept, stamp].slice(-50);
+    setKept(next);
+    try {
+      localStorage.setItem(KEPT_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode: asked again next time */
+    }
+    setDone(t('d.pol.kept'));
+  };
+  const save = async () => {
+    // The policy keeps its own name, seed and round settings; the round's tiers and ranking go in.
+    const body: RoundPolicy = { ...lib, tiers: round.policy.tiers, waitlistRankedBy: round.policy.waitlistRankedBy, renewalTier: round.policy.renewalTier, departmentFloorPct: round.policy.departmentFloorPct, ...(round.policy.tieBreak ? { tieBreak: round.policy.tieBreak } : {}) };
+    if (await run('PUT /api/round-policies/:id', { params: { id: lib.id }, body })) setDone(t('d.pol.savedTo'));
+  };
+  return (
+    <section className="pd-card dk-note" role="note" data-testid="policy-drift" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <span>{t('d.pol.differs', { policy: l(lib.name), what })}</span>
+      {readOnly ? null : (
+        <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="pd-btn pri" disabled={busy} onClick={save}>
+            {t('d.pol.saveTo', { policy: l(lib.name) })}
+          </button>
+          <button type="button" className="pd-btn" disabled={busy} onClick={keep}>
+            {t('d.pol.keep')}
+          </button>
+        </span>
+      )}
+      {error ? <span className="pd-error">{error}</span> : null}
+    </section>
   );
 }

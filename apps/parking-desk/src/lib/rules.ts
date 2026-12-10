@@ -47,6 +47,7 @@ export const FIELD_META: Record<RuleField, FieldMeta> = {
   holdsPermit: { kind: 'bool' },
   holdsPtSubsidy: { kind: 'bool' },
   holdsBudget: { kind: 'bool' },
+  isCarpoolPassenger: { kind: 'bool' },
 };
 
 export const OPS_FOR: Record<FieldKind, RuleOp[]> = {
@@ -132,7 +133,7 @@ const WORDS: Record<Lang, Words> = {
       segment: 'commute segment', siteId: 'site', department: 'department', grade: 'grade', seniorityYears: 'seniority', contractPct: 'contract',
       onCall: 'on call', shiftWork: 'works shifts', companyCar: 'has a company car', reducedMobility: 'reduced mobility (checked)', dependants: 'dependants',
       carpoolConfirmed: 'carpool partners confirmed', businessCarUse: 'needs the car for work', hasPlate: 'declares a car plate', drivingLicence: 'driving licence seen by the desk',
-      holdsPermit: 'holds a permit', holdsPtSubsidy: 'holds the PT subsidy', holdsBudget: 'holds a mobility budget',
+      holdsPermit: 'holds a permit', holdsPtSubsidy: 'holds the PT subsidy', holdsBudget: 'holds a mobility budget', isCarpoolPassenger: 'rides as a carpool passenger',
     },
     op: { lt: 'under', lte: 'at most', gt: 'over', gte: 'at least', eq: 'is', neq: 'is not', in: 'is one of', notIn: 'is none of', between: 'between', isTrue: 'yes', isFalse: 'no' },
     yes: (f) => f, no: (f) => `not: ${f}`, between: (a, b) => `between ${a} and ${b}`,
@@ -150,7 +151,7 @@ const WORDS: Record<Lang, Words> = {
       segment: 'segment de trajet', siteId: 'site', department: 'département', grade: 'classe', seniorityYears: 'ancienneté', contractPct: 'taux d’activité',
       onCall: 'de piquet', shiftWork: 'travaille en horaires', companyCar: 'a une voiture de service', reducedMobility: 'mobilité réduite (vérifiée)', dependants: 'enfants à charge',
       carpoolConfirmed: 'partenaires de covoiturage confirmés', businessCarUse: 'a besoin de la voiture pour le travail', hasPlate: 'déclare une plaque', drivingLicence: 'permis de conduire vu par le guichet',
-      holdsPermit: 'a un abonnement de parking', holdsPtSubsidy: 'a la subvention TP', holdsBudget: 'a un budget mobilité',
+      holdsPermit: 'a un abonnement de parking', holdsPtSubsidy: 'a la subvention TP', holdsBudget: 'a un budget mobilité', isCarpoolPassenger: 'passager ou passagère de covoiturage',
     },
     op: { lt: 'moins de', lte: 'au plus', gt: 'plus de', gte: 'au moins', eq: 'est', neq: 'n’est pas', in: 'est parmi', notIn: 'n’est pas parmi', between: 'entre', isTrue: 'oui', isFalse: 'non' },
     yes: (f) => f, no: (f) => `pas : ${f}`, between: (a, b) => `entre ${a} et ${b}`,
@@ -168,7 +169,7 @@ const WORDS: Record<Lang, Words> = {
       segment: 'Pendelsegment', siteId: 'Standort', department: 'Abteilung', grade: 'Stufe', seniorityYears: 'Dienstjahre', contractPct: 'Pensum',
       onCall: 'Pikett', shiftWork: 'arbeitet Schicht', companyCar: 'hat ein Geschäftsauto', reducedMobility: 'eingeschränkte Mobilität (geprüft)', dependants: 'Kinder',
       carpoolConfirmed: 'Fahrgemeinschaft bestätigt', businessCarUse: 'braucht das Auto beruflich', hasPlate: 'meldet ein Kennzeichen', drivingLicence: 'Führerausweis vom Schalter gesehen',
-      holdsPermit: 'hat eine Parkbewilligung', holdsPtSubsidy: 'hat den ÖV-Beitrag', holdsBudget: 'hat ein Mobilitätsbudget',
+      holdsPermit: 'hat eine Parkbewilligung', holdsPtSubsidy: 'hat den ÖV-Beitrag', holdsBudget: 'hat ein Mobilitätsbudget', isCarpoolPassenger: 'fährt in einer Fahrgemeinschaft mit',
     },
     op: { lt: 'unter', lte: 'höchstens', gt: 'über', gte: 'mindestens', eq: 'ist', neq: 'ist nicht', in: 'ist eines von', notIn: 'ist keines von', between: 'zwischen', isTrue: 'ja', isFalse: 'nein' },
     yes: (f) => f, no: (f) => `nicht: ${f}`, between: (a, b) => `zwischen ${a} und ${b}`,
@@ -186,7 +187,7 @@ const WORDS: Record<Lang, Words> = {
       segment: 'segmento di tragitto', siteId: 'sede', department: 'reparto', grade: 'classe', seniorityYears: 'anzianità', contractPct: 'grado di occupazione',
       onCall: 'di picchetto', shiftWork: 'lavora a turni', companyCar: 'ha un’auto aziendale', reducedMobility: 'mobilità ridotta (verificata)', dependants: 'figli a carico',
       carpoolConfirmed: 'partner di car pooling confermati', businessCarUse: 'usa l’auto per lavoro', hasPlate: 'dichiara una targa', drivingLicence: 'licenza di condurre vista dallo sportello',
-      holdsPermit: 'ha un permesso di parcheggio', holdsPtSubsidy: 'ha il sussidio TP', holdsBudget: 'ha un budget mobilità',
+      holdsPermit: 'ha un permesso di parcheggio', holdsPtSubsidy: 'ha il sussidio TP', holdsBudget: 'ha un budget mobilità', isCarpoolPassenger: 'passeggero di car pooling',
     },
     op: { lt: 'meno di', lte: 'al massimo', gt: 'più di', gte: 'almeno', eq: 'è', neq: 'non è', in: 'è tra', notIn: 'non è tra', between: 'tra', isTrue: 'sì', isFalse: 'no' },
     yes: (f) => f, no: (f) => `non: ${f}`, between: (a, b) => `tra ${a} e ${b}`,
