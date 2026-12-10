@@ -304,6 +304,8 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.survey = s.survey;
   coll.addressChanges = seedAddressChanges(employees, requests, grants, c.demoToday);
   coll.crews = s.crews ?? [];
+  // P7: months HR closed (their lines are frozen by the service, which has the ledger).
+  coll.payrollMonths = s.payrollMonths ?? [];
   // T11: seeded proofs open a sample PDF (made on the fly by GET /api/files/:id).
   for (const r of requests) {
     r.proofs = r.proofs.map((p) => withSampleFile(p, sampleFileUrl));
@@ -318,7 +320,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
  */
 export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
   const c = buildSeed(fx).collections;
-  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}) } as Fixtures['seed'];
+  return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}), ...(c.payrollMonths.length ? { payrollMonths: c.payrollMonths.map(({ lines: _l, frozen: _f, ...m }) => m) } : {}) } as Fixtures['seed'];
 }
 
 /**

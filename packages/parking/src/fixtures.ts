@@ -25,6 +25,7 @@ import type {
   LatLon,
   Offer,
   ParkingRequest,
+  PayrollMonth,
   PersonaId,
   Release,
   Round,
@@ -250,6 +251,8 @@ export interface SeedFile extends FixtureHeader {
   addressChanges?: AddressChangeRequest[];
   /** Driver-led carpool crews (K0 type; K5 seeds them, K2's API loads them). Absent = none. */
   crews?: CarpoolCrew[];
+  /** P7: payroll months HR already closed (lines frozen when the demo loads). Absent = none. */
+  payrollMonths?: PayrollMonth[];
 }
 
 /** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */

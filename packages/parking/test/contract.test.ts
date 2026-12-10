@@ -162,6 +162,8 @@ describe('contract', () => {
         s.url = s.url.replace(':mid', (m.body as { id: string }).id);
         s.headers = persona('reducedMobility');
       }
+      // P7: only HR closes a payroll month (ROLE_ACCESS); the mock seed has every month before December closed.
+      if (r.key === 'POST /api/payroll/:month/close') s.headers = { 'X-Demo-User': 'desk-hr' };
       if (r.key === 'POST /api/demo/blank') {
         const fresh = createFixtureApi(fx);
         expect((await fresh.handle({ method: 'POST', url: s.url, headers: desk, body: { name: 'Acme' } })).status).toBe(200);

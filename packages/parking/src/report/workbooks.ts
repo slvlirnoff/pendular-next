@@ -136,9 +136,105 @@ function costCentreSheet(f: FinanceSummary): Sheet {
   };
 }
 
-/** Payroll for a month (deductions and credits per person), with the finance summary when given. */
-export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; generatedAt: string; company: string; finance?: FinanceSummary; mock?: boolean }): Uint8Array {
+/** P7: one wage line for the payroll system (employee side: + paid to the person, − deducted). */
+export interface WageLine {
+  employeeId: string;
+  name: string;
+  costCentre: string;
+  wageCode: string | null;
+  wageLabel: string | null;
+  chf: number;
+  /** "3 days", "15/31 days", "month"… */
+  basis: string | null;
+  /** The closed month a correction is for. */
+  correctionOf: string | null;
+}
+
+export type PayrollLayout = 'generic' | 'abacus' | 'sap' | 'swissSalary';
+
+/** P7: column sets per payroll system (headers as their import files name them; a guess to confirm with each customer). */
+function wageSheet(month: string, lines: WageLine[], layout: PayrollLayout, changesOnly: boolean): Sheet {
+  const name = changesOnly ? `Changes ${month}` : `Wage types ${month}`;
+  const last = `${month}-${String(new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()).padStart(2, '0')}`;
+  const text = (l: WageLine) => [l.wageLabel ?? '', l.basis && l.basis !== 'correction' ? l.basis : '', l.correctionOf ? `correction for ${l.correctionOf}` : ''].filter(Boolean).join(', ');
+  const total = sum(lines.map((l) => l.chf));
+  switch (layout) {
+    case 'abacus':
+      return {
+        name,
+        columns: [
+          { header: 'MA-Nr', type: 'text' },
+          { header: 'Name', type: 'text' },
+          { header: 'Lohnart', type: 'text', width: 9 },
+          { header: 'Betrag', type: 'chf' },
+          { header: 'Periode', type: 'text', width: 9 },
+          { header: 'Kostenstelle', type: 'text' },
+          { header: 'Text', type: 'text', width: 34 },
+        ],
+        rows: lines.map((l) => [l.employeeId, l.name, l.wageCode, l.chf, month, l.costCentre, text(l)]),
+        footer: [['Total', null, null, total, null, null, null]],
+      };
+    case 'sap':
+      return {
+        name,
+        columns: [
+          { header: 'PERNR', type: 'text' },
+          { header: 'LGART', type: 'text', width: 9 },
+          { header: 'BETRG', type: 'chf' },
+          { header: 'WAERS', type: 'text', width: 7 },
+          { header: 'BEGDA', type: 'date' },
+          { header: 'ENDDA', type: 'date' },
+          { header: 'KOSTL', type: 'text' },
+          { header: 'Text', type: 'text', width: 34 },
+        ],
+        rows: lines.map((l) => [l.employeeId, l.wageCode, l.chf, 'CHF', `${month}-01`, last, l.costCentre, text(l)]),
+        footer: [['Total', null, total, null, null, null, null, null]],
+      };
+    case 'swissSalary':
+      return {
+        name,
+        columns: [
+          { header: 'Personalnummer', type: 'text' },
+          { header: 'Name', type: 'text' },
+          { header: 'Lohnart', type: 'text', width: 9 },
+          { header: 'Text', type: 'text', width: 34 },
+          { header: 'Betrag', type: 'chf' },
+          { header: 'Periode', type: 'text', width: 9 },
+        ],
+        rows: lines.map((l) => [l.employeeId, l.name, l.wageCode, text(l), l.chf, month]),
+        footer: [['Total', null, null, null, total, null]],
+      };
+    default:
+      return {
+        name,
+        columns: [
+          { header: 'Employee ID', type: 'text' },
+          { header: 'Name', type: 'text' },
+          { header: 'Cost centre', type: 'text' },
+          { header: 'Wage type', type: 'text', width: 9 },
+          { header: 'Wage type name', type: 'text', width: 22 },
+          { header: 'Amount (+ paid, − deducted)', type: 'chf', width: 24 },
+          { header: 'Basis', type: 'text' },
+          { header: 'Correction of', type: 'text', width: 12 },
+        ],
+        rows: lines.map((l) => [l.employeeId, l.name, l.costCentre, l.wageCode, l.wageLabel, l.chf, l.basis === 'correction' ? null : l.basis, l.correctionOf]),
+        footer: [['Total', null, null, null, null, total, null, null]],
+      };
+  }
+}
+
+/**
+ * Payroll for a month (deductions and credits per person), with the finance summary when given.
+ * P7: with `wage`, a first sheet of wage lines in the payroll system's layout; `changesOnly` keeps
+ * the people with a change or a correction (the caller filters `rows` the same way).
+ */
+export function payrollWorkbook(
+  rows: PayrollRow[],
+  meta: { month: string; generatedAt: string; company: string; finance?: FinanceSummary; mock?: boolean; wage?: { lines: WageLine[]; layout: PayrollLayout; changesOnly: boolean; status: 'open' | 'closed' } },
+): Uint8Array {
+  const w = meta.wage;
   const sheets: Sheet[] = [
+    ...(w ? [wageSheet(meta.month, w.lines, w.layout, w.changesOnly)] : []),
     {
       name: `Payroll ${meta.month}`,
       columns: [
@@ -211,6 +307,14 @@ export function payrollWorkbook(rows: PayrollRow[], meta: { month: string; gener
       ['Month', meta.month],
       ['Generated', meta.generatedAt],
       ['Signs', 'Positive amounts are deducted from pay (permit, occasional days); credits and subsidies are negative.'],
+      ...(w
+        ? ([
+            ['Wage types', `First sheet: one line a person and wage type, in the ${w.layout} layout. Amounts as on the payslip: + paid to the person, − deducted. Wage type codes come from the company configuration.`],
+            ['Month status', w.status === 'closed' ? 'Closed: these lines are frozen. Decisions taken after closing are paid as corrections in the next month.' : 'Open: lines can still change until HR closes the month.'],
+            ['Corrections', 'A line with "Correction of" pays the difference for a closed month, decided after it closed.'],
+            ...(w.changesOnly ? [['Changes only', 'Only people whose amounts changed since last month, or with a correction.'] as [string, string]] : []),
+          ] as [string, string][])
+        : []),
       ['Net', 'Permit fee + occasional days + release credit + subsidies, per person, in CHF.'],
       ['Visitors', "Visitor parking is not deducted from anyone's pay: it is charged to the host's cost centre. See the Visitors sheet (one line a visit) and the Visitor charges column of By cost centre."],
       ['Source', 'Pendular ledger for the month (A8 Finance). The finance sheets match the Finance screen.'],

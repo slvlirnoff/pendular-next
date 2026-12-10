@@ -28,6 +28,7 @@ const MENU: { path: string; key: string }[] = [
   { path: 'employees', key: 'd.nav.employees' },
   { path: 'crews', key: 'd.nav.crews' },
   { path: 'finance', key: 'd.nav.finance' },
+  { path: 'payroll', key: 'd.nav.payroll' },
   { path: 'company', key: 'd.nav.company' },
   { path: 'onboarding', key: 'd.nav.onboarding' },
 ];
