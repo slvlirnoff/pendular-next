@@ -151,7 +151,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       {s.period ? <span className="pd-k">{say(s.period)}</span> : null}
       {s.next ? <span className="pd-k">{say(s.next)}</span> : null}
       {endedOn ? <span className="pd-k">{say({ key: endedOn < today ? 'm.rq.endedOn' : 'm.rq.endsOn', dates: [endedOn] })}</span> : null}
-      {grants.filter((g) => g.requestId === q.id && (g.endedOn ?? g.to) >= today).map((g) => <GrantTerms key={g.id} g={g} today={today} />)}
+      {/* N10: a running grant's terms are under Benefits, Mine (one place). */}
       {s.proofs.length ? (
         <ul className="me-ul" aria-label={t('m.rq.proofs')}>
           {s.proofs.map((p) => (

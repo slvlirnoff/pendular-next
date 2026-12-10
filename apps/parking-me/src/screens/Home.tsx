@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { FleetTodayCard } from './trips/Booking.js';
 import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
 import { formatChf, Show, spaceLabel, Tabs, UnreadBadge, useI18n, useRoute } from '@pareto/parking-ui';
@@ -27,6 +27,8 @@ export function TodayScreen() {
   const commute = useRoute('GET /api/me/commute', {});
   const clock = useRoute('GET /api/demo/clock', {});
   const [done, setDone] = useState<string | null>(null);
+  // What an action did belongs to the day it was done on.
+  useEffect(() => setDone(null), [sub]);
   const days = sub === 'days';
   const dayIx = sub === 'next' ? 1 : 0;
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : res.state === 'ok' ? (res.data.days[0]?.date ?? '') : '';
@@ -47,7 +49,7 @@ export function TodayScreen() {
           <Show res={res}>
             {(h) => (
               <Show res={company}>
-                {(co) => <TodayBody key={dayIx} h={h} co={co} today={today} dayIx={dayIx} pareto={commute.state === 'ok' ? commute.data.pareto : null} onDone={setDone} />}
+                {(co) => <TodayBody key={dayIx} h={h} co={co} today={today} now={clock.state === 'ok' ? clock.data.now : ''} dayIx={dayIx} pareto={commute.state === 'ok' ? commute.data.pareto : null} onDone={setDone} />}
               </Show>
             )}
           </Show>
@@ -69,10 +71,13 @@ function DayTabs({ h, today, on }: { h: HomeView | null; today: string; on: stri
   return <Tabs items={items} value={on} label={t('m.home.day')} stretch />;
 }
 
-function TodayBody({ h, co, today, dayIx, pareto, onDone }: { h: HomeView; co: CompanySetup; today: string; dayIx: number; pareto: CompareResult | null; onDone(text: string | null): void }) {
+function TodayBody({ h, co, today, now, dayIx, pareto, onDone }: { h: HomeView; co: CompanySetup; today: string; now: string; dayIx: number; pareto: CompareResult | null; onDone(text: string | null): void }) {
   const { t, lang } = useI18n();
-  const day = h.days[Math.min(dayIx, h.days.length - 1)];
-  if (!day) return <p className="pd-k">{t('m.home.noDays')}</p>;
+  const shown = h.days[Math.min(dayIx, h.days.length - 1)];
+  if (!shown) return <p className="pd-k">{t('m.home.noDays')}</p>;
+  // A release of today can be taken back until the leftovers time only; the API may still offer it later.
+  const late = shown.date === today && now.slice(11, 16) >= companyConfigOf(co.company).leftoversUntil;
+  const day: HomeDay = late ? { ...shown, actions: shown.actions.filter((a) => a !== 'undoRelease') } : shown;
   return (
     <>
       <header className="me-head">
