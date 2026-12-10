@@ -92,20 +92,25 @@ function useFile(fileUrl: string | undefined): Loaded {
   return res;
 }
 
-export function ProofViewer({ request, offer, readOnly }: { request: Pick<ParkingRequest, 'id' | 'proofs' | 'appeal'>; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly?: boolean }) {
+/**
+ * `factsApart`: the request page's task card shows the document content beside the decision
+ * (Cyprien 10 Dec: the fields sat under the document, out of view of "Proof valid"), so the card
+ * here shows the file only.
+ */
+export function ProofViewer({ request, offer, readOnly, factsApart }: { request: Pick<ParkingRequest, 'id' | 'proofs' | 'appeal'>; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly?: boolean; factsApart?: boolean }) {
   const { t } = useI18n();
   const list = proofsOf(request);
   if (!list.length) return <p className="pd-k">{t('d.proof.none')}</p>;
   return (
     <div className="dk-proofs">
       {list.map(({ proof, fromAppeal }) => (
-        <ProofCard key={proof.id} requestId={request.id} proof={proof} fromAppeal={fromAppeal} offer={offer} readOnly={!!readOnly} />
+        <ProofCard key={proof.id} requestId={request.id} proof={proof} fromAppeal={fromAppeal} offer={offer} readOnly={!!readOnly} factsApart={!!factsApart} />
       ))}
     </div>
   );
 }
 
-function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly }: { requestId: string; proof: Proof; fromAppeal: boolean; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean }) {
+function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly, factsApart }: { requestId: string; proof: Proof; fromAppeal: boolean; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean; factsApart: boolean }) {
   const { t, lang } = useI18n();
   const file = useFile(p.fileUrl);
   const [open, setOpen] = useState(true);
@@ -147,7 +152,7 @@ function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly }: { reque
       {p.checkNote ? <p className="pd-k">{t('d.proof.note', { note: p.checkNote })}</p> : null}
       <div className="dk-proof-body">
         {open ? <Preview file={file} name={p.fileName} /> : null}
-        {HAS_AMOUNT.includes(p.kind) ? <Facts requestId={requestId} proof={p} offer={offer} readOnly={readOnly} /> : null}
+        {HAS_AMOUNT.includes(p.kind) && !factsApart ? <Facts requestId={requestId} proof={p} offer={offer} readOnly={readOnly} /> : null}
       </div>
     </article>
   );
@@ -163,7 +168,14 @@ function Preview({ file, name }: { file: Loaded; name: string }) {
 }
 
 /** Amount, date, item and period, typed from the document; the amount to pay as the desk types. */
-export function Facts({ requestId, proof: p, offer, readOnly }: { requestId: string; proof: Proof; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean }) {
+/** The proofs whose content the desk types (amount, date, item, period). */
+export const factsProofs = (r: Pick<ParkingRequest, 'proofs' | 'appeal'>): Proof[] => proofsOf(r).map((x) => x.proof).filter((p) => HAS_AMOUNT.includes(p.kind));
+
+/**
+ * `bind` (task card): the card saves unsaved content with the decision, so this form has no Save of
+ * its own; it hands up a save function while there is something to save, null when not.
+ */
+export function Facts({ requestId, proof: p, offer, readOnly, bind }: { requestId: string; proof: Proof; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean; bind?: (save: (() => Promise<boolean>) | null) => void }) {
   const { t, lang } = useI18n();
   const { run, busy, error } = useAction();
   const [d, setD] = useState<FactsDraft>(() => draftOf(p));
@@ -178,10 +190,18 @@ export function Facts({ requestId, proof: p, offer, readOnly }: { requestId: str
   const dirty = JSON.stringify(d) !== JSON.stringify(draftOf(p));
   const bad = d.amount.trim() !== '' && amount === null;
   const items = ITEMS_FOR[p.kind] ?? [];
-  const save = async () => {
-    const res = await run('PUT /api/requests/:id/proofs/:proofId', { params: { id: requestId, proofId: p.id }, body: factsBody(d, p.kind) });
+  const save = async (): Promise<boolean> => {
+    const res = await run('PUT /api/requests/:id/proofs/:proofId', { params: { id: requestId, proofId: p.id }, body: factsBody(d, p.kind) }, { refresh: !bind });
     if (res) setSaved(true);
+    return !!res;
   };
+  useEffect(() => {
+    if (!bind) return;
+    bind(dirty && !bad ? save : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bind, dirty, bad, JSON.stringify(d)]);
+  // Gone from the card (another proof, the task closed): nothing left for the decision to save.
+  useEffect(() => (bind ? () => bind(null) : undefined), [bind]);
   return (
     <form
       className="dk-proof-facts"
@@ -190,7 +210,7 @@ export function Facts({ requestId, proof: p, offer, readOnly }: { requestId: str
         if (!bad && dirty) void save();
       }}
     >
-      <b>{t('d.proof.reads')}</b>
+      {bind ? null : <b>{t('d.proof.reads')}</b>}
       <label>
         <span className="pd-k">{t('d.proof.amount')}</span>
         <input className="dk-input" inputMode="decimal" value={d.amount} placeholder="0.00" disabled={readOnly} onChange={(e) => set({ amount: e.target.value })} aria-invalid={bad} />
@@ -222,7 +242,7 @@ export function Facts({ requestId, proof: p, offer, readOnly }: { requestId: str
       <p className="dk-proof-pay" aria-live="polite">
         {bad ? <span className="pd-error">{t('d.proof.badAmount')}</span> : pay && amount !== null ? payLine(pay, amount, lang, t) : t('d.proof.typeAmount')}
       </p>
-      {readOnly ? null : (
+      {readOnly || bind ? null : (
         <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <button type="submit" className="pd-btn" disabled={busy || bad || !dirty}>
             {t('d.proof.save')}
