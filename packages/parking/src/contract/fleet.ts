@@ -282,6 +282,8 @@ export interface ClaimPrompt {
   coveredByPass: boolean;
   /** Last day to send it (`claims.withinDays`). */
   dueOn: IsoDate;
+  /** A train trip still to come: the ticket can be claimed as soon as it is bought (Cyprien, 10 Dec). */
+  beforeTrip?: boolean;
 }
 
 export interface ClaimRowMe {
@@ -304,6 +306,12 @@ export interface ClaimBody {
   note?: string;
   /** F7: the class on the ticket (1st class on a 2nd class reference goes to the desk). */
   receiptClass?: '1' | '2';
+}
+
+/** POST /api/me/claims/:id/answer: the person answers the desk's question, maybe with a new receipt. */
+export interface ClaimAnswerBody {
+  text: string;
+  receipt?: FileId;
 }
 
 /** What sending did: approved at once (within the tolerance), or waiting for the desk and why. */

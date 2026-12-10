@@ -21,7 +21,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const zoe = fx.fleet!.blocks.find((b) => b.id === 'VB-0002')!;
   const zoeService = { vehicleId: zoe.vehicleId, from: zoe.from, to: zoe.to, reason: zoe.reason };
   const fill = path
-    .replace(':id', key.includes('/travel/claims/') ? 'EC-00439' : key.includes('/travel/trips/') ? 'BT-01057' : key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') || key.includes('fleet-bookings/') ? 'FB-00442' : key.includes('/me/trips/') ? 'BT-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
+    .replace(':id', key.includes('/travel/claims/') ? 'EC-00439' : key.includes('/me/claims/') ? 'EC-00507' : key.includes('/travel/trips/') ? 'BT-01057' : key.includes('/fleet/vehicles/') ? 'FV-02' : key.includes('/fleet/blocks/') ? 'VB-0002' : key.includes('/fleet/bookings/') || key.includes('fleet-bookings/') ? 'FB-00442' : key.includes('/me/trips/') ? 'BT-00442' : key.includes('/fleet/damage/') ? 'DR-0002' : key.includes('/sites/') ? 'lausanne-hq' : key.includes('/round-policies/') ? fx.company.roundPolicies[0]!.id : key.includes('/rounds/') ? round.id : key.includes('/offers/') ? offer.id : key.includes('/carparks/') ? cp.id : key.includes('/employees/') || key.includes('/people/') ? ines : key.includes('/grants/') ? fx.seed.grants.find((g) => g.employeeId === ines)!.id : key.includes('/contacts/') ? 'C-0001' : key.includes('/finders/') ? 'badPt' : key.includes('/bookings/') ? 'B-00001' : key.includes('/releases/') ? 'L-00001' : key.includes('/closures/') ? 'CL-0001' : req.id)
     .replace(':employeeId', ines)
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
@@ -39,6 +39,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const closure = { carParkId: 'renens-lot', spaces: 12, from: '2026-12-14', to: '2026-12-18', reason: { fr: 'Réfection', en: 'Resurfacing' } };
   const bodies: Partial<Record<RouteKey, unknown>> = {
     'POST /api/demo/clock': { now: '2026-12-09T15:00:00+01:00' },
+    // Ines answers the desk's question about her Morges ticket (demo claim EC-00507).
+    'POST /api/me/claims/:id/answer': { text: 'A day pass: two meetings in Morges.' },
     'POST /api/carparks': { ...cp, id: undefined, pools: [] },
     // T16
     'PUT /api/company': { name: 'Demo SA', legalEntities: ['Demo SA'], fiscalYearStartMonth: 1, languages: ['fr', 'en'] },

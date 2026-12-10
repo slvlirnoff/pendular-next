@@ -81,6 +81,10 @@ export const F10: Dicts = {
     "fleet.todo.serviceKmOver": "Service overdue by {km} km: plan it with Take off service",
     "d.fx.file.blocked": "The browser blocked the new tab: allow pop-ups for the desk.",
     "d.fx.file.failed": "The file could not be opened.",
+    "d.fx.tc.answered": "Answered",
+    "d.fx.tc.answer": "Answer on {date}:",
+    "d.fx.tc.newReceipt": "with a new receipt",
+    "d.fx.tc.noAnswer": "No answer yet.",
   },
   fr: {
     "d.fx.blockApplied": "Véhicule mis hors service",
@@ -161,6 +165,10 @@ export const F10: Dicts = {
     "fleet.todo.serviceKmOver": "Service dépassé de {km} km : le planifier avec Mettre hors service",
     "d.fx.file.blocked": "Le navigateur a bloqué le nouvel onglet : autorisez les fenêtres pour le bureau.",
     "d.fx.file.failed": "Le fichier n’a pas pu être ouvert.",
+    "d.fx.tc.answered": "Répondu",
+    "d.fx.tc.answer": "Réponse du {date} :",
+    "d.fx.tc.newReceipt": "avec un nouveau justificatif",
+    "d.fx.tc.noAnswer": "Pas encore de réponse.",
   },
   de: {
     "d.fx.blockApplied": "Fahrzeug ausser Betrieb genommen",
@@ -241,6 +249,10 @@ export const F10: Dicts = {
     "fleet.todo.serviceKmOver": "Service um {km} km überfällig: mit «Ausser Betrieb nehmen» planen",
     "d.fx.file.blocked": "Der Browser hat den neuen Tab blockiert: Pop-ups für das Büro erlauben.",
     "d.fx.file.failed": "Die Datei konnte nicht geöffnet werden.",
+    "d.fx.tc.answered": "Beantwortet",
+    "d.fx.tc.answer": "Antwort vom {date}:",
+    "d.fx.tc.newReceipt": "mit neuem Beleg",
+    "d.fx.tc.noAnswer": "Noch keine Antwort.",
   },
   it: {
     "d.fx.blockApplied": "Veicolo messo fuori servizio",
@@ -321,5 +333,9 @@ export const F10: Dicts = {
     "fleet.todo.serviceKmOver": "Servizio scaduto da {km} km: pianificarlo con Mettere fuori servizio",
     "d.fx.file.blocked": "Il browser ha bloccato la nuova scheda: consentite i pop-up per l’ufficio.",
     "d.fx.file.failed": "Impossibile aprire il file.",
+    "d.fx.tc.answered": "Risposto",
+    "d.fx.tc.answer": "Risposta del {date}:",
+    "d.fx.tc.newReceipt": "con una nuova ricevuta",
+    "d.fx.tc.noAnswer": "Nessuna risposta per ora.",
   },
 };

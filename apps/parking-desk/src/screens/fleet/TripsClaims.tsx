@@ -181,7 +181,11 @@ function ClaimCard({ r, picked, onPick, canWrite }: { r: ClaimRowDesk; picked: b
         <span>
           · {fmtDate(c.date, lang)} · {r.title}
         </span>
-        {c.questions?.length ? <span className="pd-pill" style={{ background: 'var(--accent-tint)' }}>{t('d.tc.asked')}</span> : null}
+        {c.questions?.length ? (
+          <span className="pd-pill" style={{ background: c.questions.at(-1)!.answer ? 'var(--signal-tint)' : 'var(--accent-tint)' }}>
+            {t(c.questions.at(-1)!.answer ? 'd.fx.tc.answered' : 'd.tc.asked')}
+          </span>
+        ) : null}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginTop: 10 }}>
         <div>
@@ -222,6 +226,13 @@ function ClaimCard({ r, picked, onPick, canWrite }: { r: ClaimRowDesk; picked: b
           {c.questions.map((q, i) => (
             <li key={i}>
               {fmtDate(q.at.slice(0, 10), lang)}: {q.note}
+              {q.answer ? (
+                <div style={{ color: 'var(--text)' }}>
+                  {t('d.fx.tc.answer', { date: fmtDate(q.answer.at.slice(0, 10), lang) })} “{q.answer.text}”{q.answer.receipt ? ` · ${t('d.fx.tc.newReceipt')}` : ''}
+                </div>
+              ) : (
+                <div>{t('d.fx.tc.noAnswer')}</div>
+              )}
             </li>
           ))}
         </ul>

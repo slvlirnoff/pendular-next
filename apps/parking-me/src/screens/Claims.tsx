@@ -29,6 +29,8 @@ export function Claims() {
   const tr = useTr();
   const res = useRoute('GET /api/me/claims', {});
   const [done, setDone] = useState<ClaimResult | null>(null);
+  // "Add a cost for this trip" on an earlier claim opens the other-cost form on that trip.
+  const [otherFor, setOtherFor] = useState<{ tripId: string; n: number } | null>(null);
   return (
     <>
       <Show res={res}>
@@ -40,9 +42,14 @@ export function Claims() {
                 {tr(done.done)}
               </div>
             ) : null}
-            {m.toClaim.length ? m.toClaim.map((p) => <Prompt key={p.trip.id} p={p} m={m} onSent={setDone} />) : <p className="pd-k">{t('m.cl.nothing')}</p>}
-            <OtherCost onSent={setDone} />
-            <Earlier m={m} />
+            {m.toClaim.some((p) => !p.beforeTrip) ? (
+              m.toClaim.filter((p) => !p.beforeTrip).map((p) => <Prompt key={p.trip.id} p={p} m={m} onSent={setDone} />)
+            ) : (
+              <p className="pd-k">{t('m.cl.nothing')}</p>
+            )}
+            <Ahead prompts={m.toClaim.filter((p) => p.beforeTrip)} m={m} onSent={setDone} />
+            <OtherCost key={otherFor?.n ?? 0} onSent={setDone} tripId={otherFor?.tripId} />
+            <Earlier m={m} onAddCost={(tripId) => setOtherFor((x) => ({ tripId, n: (x?.n ?? 0) + 1 }))} />
             <Pass pass={m.pass} />
           </>
         )}
@@ -202,17 +209,44 @@ function Prompt({ p, m, onSent }: { p: ClaimPrompt; m: MyClaims; onSent(r: Claim
 }
 
 /** Parking or another trip cost without a planned trip. */
-function OtherCost({ onSent }: { onSent(r: ClaimResult): void }) {
+/** Train trips still to come: the ticket can be claimed as soon as it is bought (Cyprien, 10 Dec). */
+function Ahead({ prompts, m, onSent }: { prompts: ClaimPrompt[]; m: MyClaims; onSent(r: ClaimResult): void }) {
+  const { t, lang } = useI18n();
+  const [open, setOpen] = useState<string | null>(null);
+  if (!prompts.length) return null;
+  return (
+    <section className="pd-card me-stack" aria-labelledby="cl-ahead">
+      <b id="cl-ahead">{t('m.cl.ahead')}</b>
+      <small className="pd-k">{t('m.cl.aheadHint')}</small>
+      {prompts.map((p) =>
+        open === p.trip.id ? (
+          <Prompt key={p.trip.id} p={p} m={m} onSent={onSent} />
+        ) : (
+          <div key={p.trip.id} className="me-opt-head" data-testid="claim-ahead">
+            <span>
+              {fmtDay(p.trip.date, lang)} · {p.toLabel}
+            </span>
+            <button type="button" className="pd-btn" onClick={() => setOpen(p.trip.id)}>
+              {t('m.cl.claimTicket')}
+            </button>
+          </div>
+        ),
+      )}
+    </section>
+  );
+}
+
+function OtherCost({ onSent, tripId: preset }: { onSent(r: ClaimResult): void; tripId?: string }) {
   const { t, lang } = useI18n();
   const { demoNow } = useApi();
   const act = useAct();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!preset);
   const [kind, setKind] = useState<ClaimKind>('parking');
   const [date, setDate] = useState((demoNow ?? '').slice(0, 10));
   const [what, setWhat] = useState('');
   const [paid, setPaid] = useState('');
   const [receipt, setReceipt] = useState<{ fileId: string; fileName: string } | null>(null);
-  const [tripId, setTripId] = useState('');
+  const [tripId, setTripId] = useState(preset ?? '');
   const amount = Number(paid.replace(',', '.'));
   const trips = useRoute('GET /api/me/trips', {});
   const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
@@ -290,8 +324,12 @@ function OtherCost({ onSent }: { onSent(r: ClaimResult): void }) {
   );
 }
 
-function Earlier({ m }: { m: MyClaims }) {
+function Earlier({ m, onAddCost }: { m: MyClaims; onAddCost(tripId: string): void }) {
   const { t, lang } = useI18n();
+  const { demoNow } = useApi();
+  const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
+  // Same window as the other-cost form's trip list: done trips of the last 60 days.
+  const since = new Date(Date.parse(`${today}T12:00:00Z`) - 60 * 86_400_000).toISOString().slice(0, 10);
   const tr = useTr();
   const [all, setAll] = useState(false);
   if (!m.claims.length) return null;
@@ -309,6 +347,12 @@ function Earlier({ m }: { m: MyClaims }) {
             <small className="pd-k">{fmtDay(c.date, lang)}</small>
             <small className={c.status === 'refused' ? 'pd-error' : c.status === 'sent' ? 'pd-k' : 'me-up-ok'}>{tr(line)}</small>
           </div>
+          {line.key === 'travel.claims.line.asked' ? <Answer claimId={c.id} /> : null}
+          {c.tripId && c.status !== 'refused' && c.date >= since && c.date <= today ? (
+            <button type="button" className="me-linkbtn" onClick={() => onAddCost(c.tripId!)}>
+              {t('m.cl.addCost')}
+            </button>
+          ) : null}
         </div>
       ))}
       {!all && m.claims.length > rows.length ? (
@@ -318,6 +362,43 @@ function Earlier({ m }: { m: MyClaims }) {
       ) : null}
       <a href={to.payments()}>{t('m.cl.payments')}</a>
     </section>
+  );
+}
+
+/** The desk asked something about a claim: answer it here, with a new receipt if needed. */
+function Answer({ claimId }: { claimId: string }) {
+  const { t } = useI18n();
+  const act = useAct();
+  const [text, setText] = useState('');
+  const [receipt, setReceipt] = useState<{ fileId: string; fileName: string } | null>(null);
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <button type="button" className="pd-btn pri" onClick={() => setOpen(true)}>
+        {t('m.cl.answer')}
+      </button>
+    );
+  return (
+    <div className="me-stack" style={{ gap: 6 }}>
+      <label className="me-stack" style={{ gap: 4 }}>
+        <span className="pd-k">{t('m.cl.answerLabel')}</span>
+        <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+      </label>
+      <Receipt value={receipt} onChange={setReceipt} />
+      <button
+        type="button"
+        className="pd-btn pri"
+        disabled={act.busy || !text.trim()}
+        onClick={() => void act.run(async (c) => void (await c.call('POST /api/me/claims/:id/answer', { params: { id: claimId }, body: { text: text.trim(), ...(receipt ? { receipt: receipt.fileId } : {}) } })), () => setOpen(false))}
+      >
+        {t('m.cl.answerSend')}
+      </button>
+      {act.error ? (
+        <small className="pd-error" role="alert">
+          {act.error}
+        </small>
+      ) : null}
+    </div>
   );
 }
 
@@ -360,7 +441,8 @@ function Pass({ pass }: { pass: PtPass | null }) {
         ) : null}
       </div>
       <span>{passText(pass, t)}</span>
-      <small className="pd-k">{t(pass?.source === 'ptSubsidyProof' ? 'm.cl.pass.fromProof' : 'm.cl.pass.declared')}</small>
+      {/* Cyprien 10 Dec: no sentence for a pass the person declared; only say where a checked one comes from. */}
+      {pass?.source === 'ptSubsidyProof' ? <small className="pd-k">{t('m.cl.pass.fromProof')}</small> : null}
       {edit ? (
         <>
           <div role="group" aria-label={t('m.cl.pass.kind')} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>

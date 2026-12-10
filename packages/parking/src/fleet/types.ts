@@ -488,7 +488,13 @@ export interface ExpenseClaim {
   /** F7: what the person wrote with it ("bought on board", "the saver ticket was sold out"). */
   note?: string;
   /** F7: questions the desk asked about it (`ask`); the claim waits for the desk again once answered. */
-  questions?: { by: DeskUserId; at: IsoDateTime; note: string }[];
+  questions?: {
+    by: DeskUserId;
+    at: IsoDateTime;
+    note: string;
+    /** The person's answer (E10, POST /api/me/claims/:id/answer); a new receipt may come with it. */
+    answer?: { at: IsoDateTime; text: string; receipt?: FileId };
+  }[];
 }
 
 // ---------------------------------------------------------------------------------------------

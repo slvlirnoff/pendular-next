@@ -579,6 +579,15 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     }
   }
 
+  // 8. Cyprien 10 Dec: the desk asked Ines about a ticket above the Paths price; she answers in the app.
+  {
+    const ines = E('E-0001');
+    const t = tripOf(ines, P('PL-morges-leman-logistique'), '2026-12-02', 'pt', 8 * 60, 15 * 60, { purpose: 'Supplier visit, Morges' });
+    claimFor(t, ines, P('PL-morges-leman-logistique'), { claimedChf: 24.6 });
+    const c = claims[claims.length - 1]!;
+    if (c.status === 'sent') c.questions = [{ by: 'desk-mobility', at: at('2026-12-08', '09:20'), note: 'The ticket is above the Paths price: was it a day pass, or for two people?' }];
+  }
+
   trips.sort((a, b) => a.id.localeCompare(b.id));
   return { vehicles: vs, blocks, bookings, damage, trips, claims, passes, licences };
 }

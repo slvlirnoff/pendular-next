@@ -44,11 +44,13 @@ describe.each([
     // A fresh id: never one of the demo file's claims.
     expect(fx.fleet!.claims.some((c) => c.id === sent.body.claim.id)).toBe(false);
     expect(sent.body.done.key).toBe('travel.claims.done.approved');
-    // Once only.
-    expect((await call('/api/me/claims', 'E-0001', 'POST', { tripId: 'BT-01059', kind: 'ptTicket', claimedChf: 5, receipt: 'F-receipt' })).status).toBe(409);
     const after = await call('/api/me/claims', 'E-0001');
     expect(after.body.toClaim.some((x: any) => x.trip.id === 'BT-01059')).toBe(false);
     expect(after.body.claims[0].claim.id).toBe(sent.body.claim.id);
+    // Another ticket for the same trip is possible (10 Dec), but the Paths price is used up: the desk checks it.
+    const more = await call('/api/me/claims', 'E-0001', 'POST', { tripId: 'BT-01059', kind: 'ptTicket', claimedChf: 5, receipt: 'F-receipt' });
+    expect(more.status).toBe(200);
+    expect(more.body.claim.status).toBe('sent');
     // Someone else's trip is not theirs to claim.
     expect((await call('/api/me/claims', 'E-0002', 'POST', { tripId: 'BT-01060', kind: 'ptTicket', claimedChf: 10 })).status).toBe(404);
   });
@@ -136,5 +138,53 @@ describe('F7 sample receipt (api)', () => {
     expect(ok.headers.get('content-type')).toContain('pdf');
     const no = await app.request('/api/files/sample-receipt-EC-00439', { headers: { 'X-Demo-User': 'E-0001' } });
     expect(no.status).toBe(404);
+  });
+});
+
+describe.each([
+  ['api', real],
+  ['mock', mock],
+])('Claims feedback 10 Dec (%s)', (_, make) => {
+  it('a train ticket is claimed before the trip; a second ticket is checked against what is left', async () => {
+    const call = make();
+    const mine = (await call('/api/me/claims', 'E-0778')).body;
+    const p = mine.toClaim.find((x: any) => x.trip.id === 'BT-00463');
+    expect(p.beforeTrip).toBe(true);
+    // Not counted on Home as "to claim": the trip is still to come.
+    const home = (await call('/api/me/home', 'E-0778')).body;
+    expect(home.tripsToClaim ?? 0).toBe(mine.toClaim.filter((x: any) => !x.beforeTrip).length);
+    const half = Math.round((p.referenceChf / 2) * 100) / 100;
+    const first = await call('/api/me/claims', 'E-0778', 'POST', { tripId: 'BT-00463', kind: 'ptTicket', claimedChf: half, receipt: 'F-a' });
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.claim.status).toBe('approved');
+    // The trip stays planned (it has not happened yet).
+    expect((await call('/api/me/trips', 'E-0778')).body.upcoming.some((r: any) => r.trip.id === 'BT-00463')).toBe(true);
+    // The return ticket bought separately: a second claim, against the rest of the Paths price.
+    const second = await call('/api/me/claims', 'E-0778', 'POST', { tripId: 'BT-00463', kind: 'ptTicket', claimedChf: p.referenceChf - half, receipt: 'F-b' });
+    expect(second.status, JSON.stringify(second.body)).toBe(200);
+    expect(second.body.claim.status).toBe('approved');
+    // A third ticket is beyond the Paths price: the desk checks it.
+    const third = await call('/api/me/claims', 'E-0778', 'POST', { tripId: 'BT-00463', kind: 'ptTicket', claimedChf: 10, receipt: 'F-c' });
+    expect(third.body.claim.status).toBe('sent');
+    // Parking only once the trip is done.
+    expect((await call('/api/me/claims', 'E-0778', 'POST', { tripId: 'BT-00463', kind: 'parking', claimedChf: 5 })).status).toBe(409);
+  });
+
+  it('the person answers the desk question in the app; the desk sees the answer', async () => {
+    const call = make();
+    const p = (await call('/api/me/claims', 'E-0007')).body.toClaim.find((x: any) => x.trip.id === 'BT-01060');
+    const sent = await call('/api/me/claims', 'E-0007', 'POST', { tripId: 'BT-01060', kind: 'ptTicket', claimedChf: Math.round(p.referenceChf * 2 * 100) / 100, receipt: 'F-r' });
+    const id = sent.body.claim.id;
+    expect((await call(`/api/me/claims/${id}/answer`, 'E-0007', 'POST', { text: 'x' })).status).toBe(409);
+    await call(`/api/travel/claims/${id}/decide`, 'desk-mobility', 'POST', { action: 'ask', note: 'Why 1st class?' });
+    const row = (await call('/api/me/claims', 'E-0007')).body.claims.find((r: any) => r.claim.id === id);
+    expect(row.line.key).toBe('travel.claims.line.asked');
+    expect((await call(`/api/me/claims/${id}/answer`, 'E-0002', 'POST', { text: 'no' })).status).toBe(404);
+    const a = await call(`/api/me/claims/${id}/answer`, 'E-0007', 'POST', { text: 'The 2nd class was full.' });
+    expect(a.status, JSON.stringify(a.body)).toBe(200);
+    expect(a.body.line.key).toBe('travel.claims.line.answered');
+    expect((await call(`/api/me/claims/${id}/answer`, 'E-0007', 'POST', { text: 'again' })).status).toBe(409);
+    const desk = (await call('/api/travel/inbox?month=2026-12')).body.claimsOff.find((r: any) => r.claim.id === id);
+    expect(desk.claim.questions.at(-1).answer.text).toBe('The 2nd class was full.');
   });
 });

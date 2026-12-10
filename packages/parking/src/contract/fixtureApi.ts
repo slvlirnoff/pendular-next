@@ -127,7 +127,7 @@ import { policyPreview, TravelPolicyError } from './travelPolicy.js';
 import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
-import type { BlockBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimBulkBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { deskThreadFor, lifeEventOptions, linkSuspension, markThreadRead, plateChangesAfter, suspendActionOf, suspensionProblem, suspensionRequest, suspensionSentence, threadNews, threadProblem, writeThreadMessage } from './deskThread.js';
 import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
@@ -2833,6 +2833,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   Object.assign(h, {
     'GET /api/me/claims': (c: Ctx) => claimApi.mine(me(c).id),
     'POST /api/me/claims': (c: Ctx) => claimRun(() => claimApi.send(me(c).id, c.body as ClaimBody)),
+    'POST /api/me/claims/:id/answer': (c: Ctx) => claimRun(() => claimApi.answer(me(c).id, c.params.id!, c.body as ClaimAnswerBody)),
     'PUT /api/me/pt-pass': (c: Ctx) => claimRun(() => claimApi.setPass(me(c).id, c.body as PtPassBody)),
     'GET /api/travel/inbox': (c: Ctx) => {
       deskOrThrow(c, false);

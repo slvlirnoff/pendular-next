@@ -35,7 +35,9 @@ describe('demo fleet history (F1)', () => {
     expect(f.trips.find((t) => t.id === ines.tripId)?.to.placeId).toBe('PL-yverdon-atelier-nord');
     const lea = f.claims.find((c) => c.employeeId === 'E-0002')!;
     expect(lea).toMatchObject({ status: 'sent', stops: ['fullFareNoHalfFare'] });
-    expect(f.claims.filter((c) => c.status === 'sent')).toHaveLength(2);
+    // Léa's full fare, the 1st class to Geneva, and Ines's Morges ticket the desk asked about (10 Dec).
+    expect(f.claims.filter((c) => c.status === 'sent')).toHaveLength(3);
+    expect(f.claims.find((c) => c.employeeId === 'E-0001' && c.questions?.length)?.questions?.[0]?.answer).toBeUndefined();
     expect(f.trips.filter((t) => t.approval === 'pending')).toHaveLength(2);
     const zoe = f.blocks.find((b) => b.vehicleId === 'FV-02' && b.reason === 'service')!;
     expect(zoe.status).toBe('applied');

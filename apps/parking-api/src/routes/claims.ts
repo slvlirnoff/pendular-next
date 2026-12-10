@@ -55,6 +55,10 @@ export const claimRoutes: Handlers = {
     const e = svc.employeeOf(who);
     return run(() => ops(svc).send(e.id, body));
   },
+  'POST /api/me/claims/:id/answer': ({ svc, who, params, body }) => {
+    const e = svc.employeeOf(who);
+    return run(() => ops(svc).answer(e.id, params.id!, body));
+  },
   'PUT /api/me/pt-pass': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);
     return run(() => ops(svc).setPass(e.id, body));
