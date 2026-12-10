@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { PayrollChange, PayrollMonthView, PayrollYearRow, Statement } from '@pareto/parking/contract';
+import type { PayrollChange, PayrollMonthView, PayrollTravelRow, PayrollYearRow, Statement } from '@pareto/parking/contract';
 import { ROLE_ACCESS } from '@pareto/parking/contract';
 import type { Lang, TextRef } from '@pareto/parking/types';
 import { formatChf, href, ScreenHead, Show, Stat, useI18n, useRoute, type T } from '@pareto/parking-ui';
@@ -9,7 +9,7 @@ import { LOCALE } from './i18n.js';
 import { CardHead, Field, FileButton, FinanceTabs, Toggle } from './parts.js';
 import { useAccess } from '../lib/roles.js';
 
-type View = 'fixed' | 'days' | 'corrections' | 'year';
+type View = 'fixed' | 'days' | 'corrections' | 'travel' | 'year';
 type Layout = 'generic' | 'abacus' | 'sap' | 'swissSalary';
 const LAYOUTS: Layout[] = ['generic', 'abacus', 'sap', 'swissSalary'];
 const DAY_KINDS = new Set(['occasionalFee', 'releaseCredit']);
@@ -173,15 +173,55 @@ function MonthBody({ v, today, view, onView }: { v: PayrollMonthView; today: str
               { v: 'fixed', label: `${t('d.pay.view.fixed')} ${fixed.length}` },
               { v: 'days', label: `${t('d.pay.view.days')} ${days.length}` },
               { v: 'corrections', label: `${t('d.pay.view.corrections')} ${v.corrections.length}` },
+              // J3 (Cyprien 10 Dec): business travel refunds are paid here; the trips screen no longer "exports for payroll".
+              { v: 'travel', label: `${t('d.pay.view.travel')} ${v.travel?.length ?? 0}` },
               { v: 'year', label: t('d.pay.view.year', { year }) },
             ]}
           />
           <span className="pd-k">{t(`d.pay.viewHint.${view}`)}</span>
         </div>
-        {view === 'year' ? <YearTable year={year} /> : <ChangeTable rows={view === 'fixed' ? fixed : view === 'days' ? days : v.corrections} month={v.month.month} corrections={view === 'corrections'} />}
+        {view === 'year' ? <YearTable year={year} /> : view === 'travel' ? <TravelTable rows={v.travel ?? []} /> : <ChangeTable rows={view === 'fixed' ? fixed : view === 'days' ? days : v.corrections} month={v.month.month} corrections={view === 'corrections'} />}
       </section>
       <p className="pd-k">{t('d.pay.signs')}</p>
     </>
+  );
+}
+
+/** J3: the month's business travel refunds per person; each person opens their trips' refunds from the person page. */
+function TravelTable({ rows }: { rows: PayrollTravelRow[] }) {
+  const { t, lang } = useI18n();
+  if (!rows.length) return <p className="pd-k" style={{ padding: '0 16px 14px' }}>{t('d.pay.none')}</p>;
+  return (
+    <div className="rp-scroll">
+      <table className="pd-table" data-testid="payroll-travel">
+        <thead>
+          <tr>
+            <th>{t('d.pay.col.person')}</th>
+            <th>{t('d.pay.col.wage')}</th>
+            <th className="num">{t('d.pay.col.claims')}</th>
+            <th className="num">{t('d.pay.col.refund')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.slice(0, SHOWN).map((r) => (
+            <tr key={r.employeeId}>
+              <td>
+                <PersonLink id={r.employeeId} name={r.name} />
+              </td>
+              <td>
+                {r.wageCode ? <span className="pd-k">{r.wageCode} </span> : null}
+                {t('d.pay.kind.travelRefund')}
+              </td>
+              <td className="num">{r.claims}</td>
+              <td className="num">
+                <Chf v={r.chf} lang={lang} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {rows.length > SHOWN ? <p className="pd-k" style={{ padding: '6px 16px' }}>{t('d.pay.more', { n: rows.length - SHOWN })}</p> : null}
+    </div>
   );
 }
 

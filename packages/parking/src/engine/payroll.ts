@@ -17,7 +17,7 @@
  * (`PayrollChange`, `Statement`, `PayrollYearRow.byKind`) are employee side: + received, − paid.
  */
 import type { Booking, Chf, CompanyConfig, Employee, EmployeeId, Grant, IsoDate, IsoDateTime, IsoMonth, LedgerKind, LedgerLine, Localized, Offer, OfferType, PayrollMonth, Release, TextRef, WageCode } from '../types.js';
-import type { PayrollChange, PayrollMonthView, PayrollYearRow, Statement, StatementLine, StatementMonth } from '../contract/daily.js';
+import type { PayrollChange, PayrollMonthView, PayrollTravelRow, PayrollYearRow, Statement, StatementLine, StatementMonth } from '../contract/daily.js';
 import { chf } from './common.js';
 import { daysInMonth, firstOfMonth, lastOfMonth, overlapDays } from './dates.js';
 import type { WageLine } from '../report/workbooks.js';
@@ -379,7 +379,24 @@ export function payrollMonthView(month: IsoMonth, inp: PayrollInputs): PayrollMo
     totals: { ...t, previousDeductionsChf: pt.deductionsChf, previousAllowancesChf: pt.allowancesChf, people: new Set([...lines, ...prevAll].map((l) => l.employeeId)).size, peopleWithChange: new Set([...changes, ...corrections].map((c) => c.employeeId)).size },
     changes: changes.sort(byName),
     corrections: corrections.sort(byName),
+    travel: travelRows(lines, emp, inp.config),
   };
+}
+
+/** J3 (Cyprien 10 Dec): the month's business travel refunds per person (wage type of `travelRefund`), paid to the person. */
+function travelRows(lines: LedgerLine[], emp: Map<string, Employee>, config: CompanyConfig): PayrollTravelRow[] {
+  const code = wageCodeOf(config, 'travelRefund')?.code;
+  const by = new Map<string, PayrollTravelRow>();
+  for (const l of lines) {
+    if (l.kind !== 'travelRefund' || !l.employeeId) continue;
+    const e = emp.get(l.employeeId);
+    const n = Number(/^(\d+) claims?$/.exec(l.basis ?? '')?.[1] ?? 1);
+    const row = by.get(l.employeeId) ?? { employeeId: l.employeeId, name: nameOf(e, l.employeeId), costCentre: e?.costCentre ?? l.costCentre, ...(l.wageCode ?? code ? { wageCode: (l.wageCode ?? code)! } : {}), claims: 0, chf: 0 };
+    row.claims += n;
+    row.chf = chf(row.chf - l.chf);
+    by.set(l.employeeId, row);
+  }
+  return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** The month without its frozen lines (the views list them their own way). */

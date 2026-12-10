@@ -35,6 +35,8 @@ export function claimStore(svc: Service): ClaimStore {
     receiptUrl: (c: ExpenseClaim) => (c.receipt ? fileUrl(c.receipt) : undefined),
     notify: (n) => void notifyEmployee(svc, n),
     newId: (p) => svc.db.nextId(p),
+    deskName: (id) => svc.db.meta.deskUsers.find((u) => u.id === id)?.name,
+    site: (id) => svc.db.meta.sites.find((x) => x.id === id),
   };
 }
 
@@ -75,9 +77,13 @@ export const claimRoutes: Handlers = {
     const by = svc.deskWrite(who, 'travel');
     return run(() => ops(svc).decide(params.id!, body, by));
   },
-  'POST /api/travel/claims/bulk': ({ svc, who, body }) => {
-    const by = svc.deskWrite(who, 'travel');
-    return run(() => ops(svc).bulk(body, by));
+  'GET /api/travel/trips': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return ops(svc).tripList({ view: query.get('view'), month: query.get('month'), employeeId: query.get('employeeId') });
+  },
+  'GET /api/travel/trips/:id': ({ svc, who, params }) => {
+    svc.deskRead(who);
+    return run(() => ops(svc).tripView(params.id!));
   },
   'POST /api/travel/trips/:id/decide': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, 'travel');

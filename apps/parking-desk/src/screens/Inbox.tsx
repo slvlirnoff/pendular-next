@@ -443,7 +443,7 @@ function PayrollStrip({ x }: { x: TravelInbox }) {
               <td style={{ fontWeight: 600 }}>{month}</td>
               <td>{x.payrollClosesOn ? <a href={href('payroll')}>{fmtDay(x.payrollClosesOn, lang)}</a> : '–'}</td>
               <td className="dk-nowrap">
-                <a href={href('travel', 'all')}>
+                <a href={href('payroll')}>
                   {t('d.dash.hr.claimsVal', {
                     n: x.totals.claims,
                     chf: fmtChf(x.totals.chf, { decimals: 2 }),
@@ -680,7 +680,7 @@ function TodoLine({
           {x.reason?.note ? ` · “${x.reason.note}”` : ''}
         </span>
       );
-      action = link(href('travel', 'trips'));
+      action = link(href('travel', x.trip.id));
       break;
     }
     case 'claim': {
@@ -696,7 +696,7 @@ function TodoLine({
           {x.refundReferenceChf != null ? ` ${t('d.dash.claimRef', { chf: chf(x.refundReferenceChf) })}` : ''}
         </span>
       );
-      action = link(href('travel', 'claims'));
+      action = link(x.claim.tripId ? href('travel', x.claim.tripId) : href('travel'));
       break;
     }
   }

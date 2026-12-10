@@ -714,6 +714,8 @@ export function tripOps(s: TripStore) {
           ? { key: 'travel.line.cancelled', fallback: 'Cancelled' }
           : t.status === 'draft'
             ? { key: 'travel.line.chooseAgain', fallback: 'Choose how to go' }
+          : t.recordedAfter
+            ? { key: 'travel.line.recorded', fallback: 'Recorded with a claim' }
           : t.approval === 'pending'
             ? { key: 'travel.line.waiting', fallback: 'Waiting for the desk' }
             : t.approval === 'refused'
