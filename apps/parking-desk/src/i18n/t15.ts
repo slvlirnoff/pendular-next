@@ -35,7 +35,6 @@ export const T15: Dicts = {
     'd.ins.saveRule': 'Save as a rule',
     'd.ins.pickFinder': 'Pick a finder on the left first.',
     'd.ins.openOffers': 'Open Offers',
-    'd.ins.campaignSaved': 'Campaign list “{name}” saved with {n, plural, one {# person} other {# people}}.',
 
     'd.segmentLong.goodPt': 'good PT: PT under 1.6× the car and 50 min or less',
     'd.segmentLong.cycling': 'cycling: bike 8 km or less, under 200 m climb',
@@ -126,7 +125,6 @@ export const T15: Dicts = {
     'd.ins.saveRule': 'Enregistrer comme règle',
     'd.ins.pickFinder': 'Choisissez d’abord un filtre à gauche.',
     'd.ins.openOffers': 'Ouvrir Offres',
-    'd.ins.campaignSaved': 'Liste de campagne « {name} » enregistrée avec {n, plural, one {# personne} other {# personnes}}.',
 
     'd.segmentLong.goodPt': 'bons TP : TP moins de 1,6× la voiture et 50 min au plus',
     'd.segmentLong.cycling': 'vélo : 8 km au plus, moins de 200 m de montée',
@@ -217,7 +215,6 @@ export const T15: Dicts = {
     'd.ins.saveRule': 'Als Regel speichern',
     'd.ins.pickFinder': 'Wählen Sie zuerst links einen Filter.',
     'd.ins.openOffers': 'Angebote öffnen',
-    'd.ins.campaignSaved': 'Kampagnenliste „{name}“ mit {n, plural, one {# Person} other {# Personen}} gespeichert.',
 
     'd.segmentLong.goodPt': 'gute ÖV: ÖV unter 1,6× Auto und höchstens 50 min',
     'd.segmentLong.cycling': 'Velo: höchstens 8 km, unter 200 m Steigung',
@@ -308,7 +305,6 @@ export const T15: Dicts = {
     'd.ins.saveRule': 'Salva come regola',
     'd.ins.pickFinder': 'Scelga prima un filtro a sinistra.',
     'd.ins.openOffers': 'Apri Offerte',
-    'd.ins.campaignSaved': 'Lista di campagna «{name}» salvata con {n, plural, one {# persona} other {# persone}}.',
 
     'd.segmentLong.goodPt': 'buoni TP: TP meno di 1,6× l’auto e al massimo 50 min',
     'd.segmentLong.cycling': 'bici: al massimo 8 km, meno di 200 m di salita',

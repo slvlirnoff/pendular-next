@@ -51,7 +51,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
                     ))}
                   </select>
                 </Field>
-                <SaveButtons siteId={site.id} finder={sel} k={k} />
+                <SaveButtons siteId={site.id} finder={sel} />
               </div>
             </div>
             {v.provisional ? <p className="pd-banner">{t('r.provisional')}</p> : null}
@@ -154,30 +154,30 @@ function ruleText(c: unknown): string {
   return go(c);
 }
 
-function SaveButtons({ siteId, finder, k }: { siteId: string; finder: InsightsView['finders'][number] | null; k: number }) {
+/**
+ * Save a finder as a tier rule. No campaign list: outreach campaigns from insights are not a
+ * feature yet (Cyprien, 10 Dec), so a saved list had nowhere to go. The API still takes `campaignList`.
+ */
+function SaveButtons({ siteId, finder }: { siteId: string; finder: InsightsView['finders'][number] | null }) {
   const { t, l } = useRt();
   const { client, refresh } = useApi();
   const readOnly = useReadOnly();
-  const [msg, setMsg] = useState<{ kind: 'rule' | 'campaign' | 'error'; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'rule' | 'error'; text: string } | null>(null);
   const save = async (as: SaveFinderBody['as']) => {
     if (!finder) return;
     try {
       const r = await client.call('POST /api/insights/finders/:id/save', { params: { id: finder.id }, query: { siteId }, body: { as, name: finder.name } });
       refresh();
-      setMsg(r.campaign ? { kind: 'campaign', text: t('d.ins.campaignSaved', { name: l(r.campaign.name), n: r.campaign.employeeIds.length }) } : { kind: 'rule', text: t('d.ins.ruleSavedN', { name: l(r.rule?.name), n: finder.count }) });
+      setMsg({ kind: 'rule', text: t('d.ins.ruleSavedN', { name: l(r.rule?.name), n: finder.count }) });
     } catch (e) {
       setMsg({ kind: 'error', text: errorText(e) });
     }
   };
-  const hidden = finder && finder.employeeIds.length === 0 && finder.count > 0;
   const why = readOnly ? t('d.ro.action') : !finder ? t('d.ins.pickFinder') : undefined;
   return (
     <span className="rp-save">
       <button type="button" className="pd-btn" disabled={!finder || readOnly} title={why} onClick={() => save('tierRule')}>
         {t('d.ins.saveRule')}
-      </button>
-      <button type="button" className="pd-btn pri" disabled={!finder || readOnly || !!hidden || finder.count === 0} title={why ?? (hidden ? t('r.ins.hidden', { k }) : undefined)} onClick={() => save('campaignList')}>
-        {t('r.ins.saveCampaign', { n: finder?.employeeIds.length ?? 0 })}
       </button>
       {why && !msg ? <span className="pd-k">{why}</span> : null}
       {msg ? (

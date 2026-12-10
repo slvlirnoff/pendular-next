@@ -114,6 +114,12 @@ numbers on one line, row actions in a menu), `Money`/`Num` (never wrap), `DateFi
 API errors reach screens as plain sentences (`errors.ts`, `i18n-errors.ts`): show `e.message`,
 add a code there when a new error needs its own sentence.
 
+## Not built yet (todo)
+
+- **Outreach campaigns from insights** (Cyprien, 10 Dec 2026): pick a finder's people and contact
+  them (e.g. "could switch" → PT subsidy offer). The Insights button was removed; the API still
+  saves `campaignList` (store `campaigns`), which nothing reads. Round campaigns (P5) are a separate, working feature.
+
 ## Pointers
 
 - Spec v0.1: https://claude.ai/artifact/YCQXQ3ovo5stsGsHzi3yiL · mockups v0.2 (approved): project files `specs/mockups-v0.2/`
