@@ -43,7 +43,7 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
 import type { DeskUser } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
@@ -85,6 +85,8 @@ export interface AppOptions extends Partial<ServiceOptions> {
   auditKey?: string;
   /** Tests: the server clock of audit lines. */
   auditClock?: () => Date;
+  /** A6: an empty audit log gets the demo's few weeks of history (server.ts; tests leave it off). */
+  auditHistory?: boolean;
   /** false: no background data jobs (the export worker's copy must not write on its own). */
   background?: boolean;
   /** Perf E: these routes are answered elsewhere (server.ts: a worker thread). */
@@ -107,6 +109,12 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
   const saved = await store.load();
   const api = build(fixtures, { ...opts, store }, saved ? new Db(saved) : null);
   if (!saved) await store.replace(api.service.db.snapshot());
+  if (opts.auditHistory) {
+    const meta = api.service.db.meta;
+    if (fixtures.company.company.id === meta.company.id) {
+      await api.service.auditLog!.importHistory(meta.company.id, demoAuditHistory({ company: fixtures.company, seed: fixtures.seed, until: new Date(api.service.now).toISOString() }));
+    }
+  }
   api.service.db.commit();
   return api;
 }

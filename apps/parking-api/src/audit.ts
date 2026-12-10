@@ -101,6 +101,12 @@ export class AuditLog {
   private checked = new Map<string, { seq: number; at: string; problem?: { seq: number; why: string } }>();
   /** Lines kept alone wait their turn: two at once would both chain after the same tail. */
   private lock: Promise<unknown> = Promise.resolve();
+  /** A6: lines for an empty log only (a log that has anything keeps it as it is). */
+  async importHistory(company: string, drafts: AuditDraft[]): Promise<number> {
+    for (const stream of AUDIT_STREAMS) if ((await this.store.lines(company, stream, 1, 1)).length) return 0;
+    return (await this.appendAlone(company, drafts)).length;
+  }
+
   /** A3: ordinary reads, kept in batches (every second or 200 lines), off the answer's path. */
   private queued: { company: string; draft: AuditDraft }[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -135,7 +141,8 @@ export class AuditLog {
       const draft = d.cause === -1 ? (parentSeq !== undefined ? { ...d, cause: parentSeq } : (({ cause: _c, ...rest }) => rest)(d)) : d;
       const line = await chainLine(draft, tails[d.stream]);
       tails[d.stream] = { seq: line.seq, hash: line.hash };
-      if (parentSeq === undefined && d.stream === 'changes') parentSeq = line.seq;
+      // A follow-up (cause -1) points at the last parent before it: forWrite has one, A6 many.
+      if (d.stream === 'changes' && d.cause === undefined) parentSeq = line.seq;
       out.push(line);
     }
     return out;
