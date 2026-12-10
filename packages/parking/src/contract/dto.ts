@@ -828,7 +828,7 @@ export interface ModalSplitView {
   /** Declared split per person-day extrapolated to all staff in the filter (people who did not answer take the shares of similar people who did). */
   declaredExtrapolated?: SplitPart[];
   /** Where each person's figure comes from, in % of the people counted. */
-  coverage?: { surveyedPct: number; extrapolatedPct: number; modelledPct: number };
+  coverage?: { surveyedPct: number; requestFormPct?: number; extrapolatedPct: number; modelledPct: number };
   provisional: boolean;
 }
 
@@ -840,7 +840,8 @@ export interface Scope3Row {
   days: number;
   tCo2e: number;
   method: 'distance-based';
-  coverage: { surveyedPct: number; modelledPct: number; extrapolatedPct: number };
+  /** Share of person-days by source; `requestFormPct`: the usual mode stated on a request form, for people without a survey answer. */
+  coverage: { surveyedPct: number; requestFormPct?: number; modelledPct: number; extrapolatedPct: number };
   factor: { key: string; gPerPkm: number; version: string };
 }
 

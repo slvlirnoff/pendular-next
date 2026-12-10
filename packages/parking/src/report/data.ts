@@ -9,8 +9,9 @@
  * Protocol Scope 3 category 7 page, then shift potential, measures and the method.
  */
 import type { ClimateView } from '../contract/climateTypes.js';
-import type { Field } from '@pareto/reach/types';
-import { count, type Layer, type Stats, type View } from '@pareto/reach/stats';
+import { UNREACHED, type Field } from '@pareto/reach/types';
+import { siteAccessOf, TOOL_DEFAULTS } from '../config.js';
+import { count, WAYS, type Layer, type Stats, type View } from '@pareto/reach/stats';
 import { cellIndex, placeOnField } from '@pareto/reach/place';
 import type { ModalSplitView, Scope3Row, SplitPart } from '../contract/dto.js';
 import {
@@ -28,7 +29,7 @@ import {
 } from '../insights/index.js';
 import { daysByMode } from '../insights/modalSplit.js';
 import { scope3Rows } from '../insights/scope3.js';
-import type { CarPark, Company, EmployeeId, FinderId, IsoDate, MainMode, PoolCategory, Site, SpacePool, Weekday } from '../types.js';
+import type { CarPark, Company, SiteAccess, EmployeeId, FinderId, IsoDate, MainMode, PoolCategory, Site, SpacePool, Weekday } from '../types.js';
 import { fmtChf, ratioUsable } from '../format.js';
 
 /** Parking figures for the year, from the engine (occupancy), releases, the waitlist and the ledger. */
@@ -85,13 +86,37 @@ export interface PrismSite {
   w: Uint32Array;
   stats: Stats;
   maps: Partial<Record<Layer, { staff: Uint8Array; back: Uint8Array }>>;
+  /** Prism's own minutes to park in the recorded field, before the company's value replaced them. */
+  recordedParkMin: number;
 }
 
-/** The report's settings for Prism: 45 minutes door to door (Prism's default), bike and e-bike count for a commute. */
-export const PRISM_VIEW: View = { D: 45, cap: 1, freq: 2, walk: 15, bike: 20, ebike: 30, bikeOn: true, ebikeOn: true, layer: 'best' };
+/** The report's settings for Prism, from the company's site access settings (Cyprien, 10 Dec 2026: the company's options, not Prism's defaults). */
+export function prismView(sa: SiteAccess): View {
+  return { D: sa.maxMin, cap: sa.goodPtMaxChanges, freq: sa.goodPtPerHour, walk: sa.walkMin, bike: sa.bikeMin, ebike: sa.ebikeMin, bikeOn: sa.bikeCounts, ebikeOn: sa.ebikeCounts, layer: 'best' };
+}
+/** Prism's defaults (45 minutes door to door), for a caller without a company. */
+export const PRISM_VIEW: View = prismView(TOOL_DEFAULTS.siteAccess);
 const PRISM_LAYERS: Layer[] = ['best', 'time', 'ratio', 'zones', 'rail', 'ride'];
 
-export function prismSite(f: Field, site: { id: string; name: string }, homes: { lat: number; lon: number }[], generatedAt: string): PrismSite {
+/**
+ * The field with the company's minutes to park at the site: a field recorded with Prism's own
+ * estimate (parking around the site) gets its car times moved by the difference, so a field
+ * recorded before the company's value was passed to Prism still reads right.
+ */
+export function withParkMin(f: Field, parkMin: number): Field {
+  const was = f.meta.parkMin;
+  if (was === parkMin) return f;
+  const car = new Uint8Array(f.car.length);
+  for (let i = 0; i < car.length; i++) {
+    const t = f.car[i]!;
+    car[i] = t === UNREACHED ? t : Math.max(1, Math.min(254, t - was + parkMin));
+  }
+  return { ...f, car, meta: { ...f.meta, parkMin } };
+}
+
+export function prismSite(f0: Field, site: { id: string; name: string }, homes: { lat: number; lon: number }[], generatedAt: string, sa: SiteAccess = TOOL_DEFAULTS.siteAccess): PrismSite {
+  const f = withParkMin(f0, sa.parkMin);
+  const view = prismView(sa);
   const on = placeOnField(f, cellIndex(f), homes.map((at) => ({ n: 1, at })));
   const maps: PrismSite['maps'] = {};
   let stats: Stats | null = null;
@@ -100,12 +125,12 @@ export function prismSite(f: Field, site: { id: string; name: string }, homes: {
     if (layer === 'zones' && !f.meta.zones) continue;
     const staff = new Uint8Array(f.n);
     const back = new Uint8Array(f.n);
-    const st = count(f, on.w, { ...PRISM_VIEW, layer }, staff);
-    count(f, f.wa, { ...PRISM_VIEW, layer }, back);
+    const st = count(f, on.w, { ...view, layer }, staff);
+    count(f, f.wa, { ...view, layer }, back);
     stats ??= st;
     maps[layer] = { staff, back };
   }
-  return { siteId: site.id, name: site.name, generatedAt, field: f, view: PRISM_VIEW, staff: homes.length, placed: on.placed, outside: on.outside, w: on.w, stats: stats!, maps };
+  return { siteId: site.id, name: site.name, generatedAt, field: f, view, staff: homes.length, placed: on.placed, outside: on.outside, w: on.w, stats: stats!, maps, recordedParkMin: f0.meta.parkMin };
 }
 
 /** G7: one cost centre's year to date: parking net, pool vehicle charges, refunded claims. */
@@ -126,11 +151,14 @@ export interface SiteFigures {
   fte: number;
   withAddress: number;
   surveyed: number;
+  /** Without a survey answer, with a usual mode on a request form. */
+  requestForm: number;
   spaces: number;
   within: { pt: { m30: number; m45: number; m60: number }; bike: { m30: number; m45: number; m60: number }; car: { m30: number; m45: number; m60: number } };
   ptCarRatio: number | null;
   /** Hectare cells around the site: metres east and north of the site, people, main segment. */
   cells: { dx: number; dy: number; people: number; segment: 'goodPt' | 'cycling' | 'noAlternative' }[];
+  /** The CO2 basis split of the site, on site days. */
   declared: SplitPart[];
   tCo2e: number;
   tCo2eDirect: number;
@@ -145,25 +173,44 @@ export interface ReportData {
   factorVersion: string;
   directFactorVersion: string;
   sites: SiteFigures[];
-  totals: { headcount: number; fte: number; withAddress: number; surveyed: number; extrapolated: number; spaces: number; commuters: number };
+  totals: { headcount: number; fte: number; withAddress: number; surveyed: number; requestForm: number; extrapolated: number; spaces: number; commuters: number };
+  /**
+   * Commuting splits, as shares of the days on site (telework left out: it is shown with the days
+   * on site), each person split by their days. Named by source (Cyprien, 10 Dec 2026): `basis` is
+   * what the CO2 uses (survey, else request form, else similar colleagues), `survey` the answers
+   * alone, `requestForm` the usual mode stated on a request, `observed` the benefits held, `best`
+   * the best option (Prism's best way when a field is recorded, else the commute records).
+   */
   split: {
     allocated: SplitPart[];
-    modelled: SplitPart[];
-    declared: SplitPart[];
+    basis: SplitPart[];
+    survey: SplitPart[];
+    best: SplitPart[];
+    /** Where `best` comes from. */
+    bestSource: 'prism' | 'records';
     observedCarPct: number | null;
     observedBasis: string | null;
-    /** G2: observed from grants per working day, and the usual mode stated on requests. */
+    /** G2: observed from grants per working day, among the days with a benefit; `observedKnownPct` of all days have one. */
     observed: SplitPart[];
+    observedKnownPct: number;
     observedDays: number;
-    reported: SplitPart[];
-    reportedPct: number;
-    trend: ModalSplitView['trend'];
-    coverage: { surveyedPct: number; extrapolatedPct: number; modelledPct: number };
+    observedFrom: IsoDate | null;
+    observedTo: IsoDate | null;
+    requestForm: SplitPart[];
+    requestFormPct: number;
+    /** Drive-alone share of the days on site, per year (this year from `basis`). */
+    trend: { year: number; pct: number }[];
+    coverage: { surveyedPct: number; requestFormPct: number; extrapolatedPct: number; modelledPct: number };
   };
   /** G5: survey results (latest year): response, satisfaction 1 to 5, main barriers. */
   survey: { year: number | null; responded: number; staff: number; satisfaction: { score: number; people: number }[]; barriers: { choice: string; people: number }[] };
   /** G5: business travel and pool vehicles (null: not given, commuting only). */
   climate: ClimateView | null;
+  /**
+   * The weekdays the business travel data covers against the year's, and the factor that brings
+   * the figures to a full year (1 when the data covers the year; trip data may start later).
+   */
+  travelYear: { from: IsoDate; to: IsoDate; weekdays: number; yearWeekdays: number; factor: number } | null;
   /** G7: costs by cost centre, year to date (null: not given). */
   costCentres: CostCentreYear[] | null;
   /** H3: sites with Prism's field recorded, counted with the staff homes. */
@@ -186,8 +233,8 @@ export interface ReportData {
     perCommuter: number;
     /** Share of staff who cause 80% of the tonnes. */
     top80StaffPct: number;
-    /** Share of tonnes from surveyed, extrapolated and modelled person figures. */
-    bySource: { surveyed: number; extrapolated: number; modelled: number };
+    /** Share of tonnes from surveyed, request-form, extrapolated and modelled person figures. */
+    bySource: { surveyed: number; requestForm: number; extrapolated: number; modelled: number };
   };
   parking: (ParkingStats & { spacesPer100Fte: number }) | null;
   potential: {
@@ -210,6 +257,8 @@ export const MODE_NAMES: Record<string, string> = {
   motorbike: 'Motorbike',
   pt: 'Public transport',
   parkRail: 'Park and Rail',
+  parkRide: 'Park and Ride',
+  noWay: 'No way within the limits',
   bike: 'Bike',
   ebike: 'E-bike',
   walk: 'Walk',
@@ -238,6 +287,32 @@ const FACTOR_LABELS: [string, string, 'pkm' | 'vkm'][] = [
   ['bike', 'Bike', 'pkm'],
   ['walk', 'Walk', 'pkm'],
 ];
+
+/** A split without telework, as shares of the days on site. */
+export function withoutTelework(parts: SplitPart[]): SplitPart[] {
+  const xs = parts.filter((p) => p.label !== 'telework' && p.label !== 'off');
+  const t = xs.reduce((a, p) => a + p.pct, 0);
+  return t > 0 ? xs.map((p) => ({ ...p, pct: r1((p.pct / t) * 100) })) : xs;
+}
+
+/** Prism's best way of each staff home, over the sites with a field, as a split (labels of MODE_NAMES). */
+function prismBest(list: PrismSite[]): SplitPart[] {
+  const label: Record<string, string> = { walk: 'walk', bike: 'bike', ebike: 'ebike', pt: 'pt', rail: 'parkRail', ride: 'parkRide', car: 'carAlone' };
+  const counts = new Map<string, number>();
+  let placed = 0;
+  for (const ps of list) {
+    placed += ps.placed;
+    let any = 0;
+    WAYS.forEach((w, i) => {
+      const n = ps.stats.best[i] ?? 0;
+      any += n;
+      counts.set(label[w]!, (counts.get(label[w]!) ?? 0) + n);
+    });
+    counts.set('noWay', (counts.get('noWay') ?? 0) + Math.max(0, ps.placed - any));
+  }
+  const order = ['carAlone', 'parkRail', 'parkRide', 'pt', 'ebike', 'bike', 'walk', 'noWay'];
+  return order.filter((k) => (counts.get(k) ?? 0) > 0).map((k) => ({ label: k, count: counts.get(k)!, pct: placed ? r1((counts.get(k)! / placed) * 100) : 0 }));
+}
 
 function emp(input: InsightsInput, siteId?: string): InsightsInput {
   return siteId ? { ...input, employees: input.employees.filter((e) => e.siteId === siteId) } : input;
@@ -270,6 +345,7 @@ export function buildReportData(ri: ReportInput): ReportData {
       fte: r1(people.reduce((a, p) => a + p.employee.contractPct / 100, 0)),
       withAddress: people.filter((p) => p.commute).length,
       surveyed: people.filter((p) => days.get(p.employee.id)?.source === 'surveyed').length,
+      requestForm: people.filter((p) => days.get(p.employee.id)?.source === 'requestForm').length,
       spaces: spacesOf(s.id),
       within: view.within,
       ptCarRatio: ratios.length ? r2(ratios.reduce((a, b) => a + b, 0) / ratios.length) : null,
@@ -279,7 +355,7 @@ export function buildReportData(ri: ReportInput): ReportData {
             return { dx: c.e - centre.e, dy: c.n - centre.n, people: c.people, segment: seg };
           })
         : [],
-      declared: msSite.declaredExtrapolated ?? msSite.declared,
+      declared: withoutTelework(msSite.declaredExtrapolated ?? msSite.declared),
       tCo2e: r2(rows.filter((r) => r.siteId === s.id).reduce((a, r) => a + r.tCo2e, 0)),
       tCo2eDirect: r2(directRows.filter((r) => r.siteId === s.id).reduce((a, r) => a + r.tCo2e, 0)),
     };
@@ -306,7 +382,7 @@ export function buildReportData(ri: ReportInput): ReportData {
     acc += k;
     n80++;
   }
-  const bySource = { surveyed: 0, extrapolated: 0, modelled: 0 };
+  const bySource = { surveyed: 0, requestForm: 0, extrapolated: 0, modelled: 0 };
   for (const [id, kg] of perPerson) bySource[days.get(id)?.source ?? 'modelled'] += kg;
   const pctOf = (x: number) => (kgTotal > 0 ? r1((x / kgTotal) * 100) : 0);
 
@@ -340,8 +416,19 @@ export function buildReportData(ri: ReportInput): ReportData {
   }
   const daysOnSite = [0, 1, 2, 3, 4, 5].map((d) => ({ days: d, people: onSite.get(d) ?? 0 }));
 
-  const declared = ms.declaredExtrapolated ?? ms.declared;
-  const carDriverPct = declared.find((s) => s.label === 'carAlone')?.pct ?? 0;
+  // Drive alone: share of the days on site (telework is no way of coming), from the CO2 basis.
+  const basis = withoutTelework(ms.declaredExtrapolated ?? ms.declared);
+  const carDriverPct = basis.find((s) => s.label === 'carAlone')?.pct ?? 0;
+  const prism = (ri.prism ?? []).flatMap((x) => {
+    const site = sites.find((y) => y.id === x.siteId);
+    if (!site) return [];
+    const homes = input.employees.filter((e) => e.siteId === site.id && e.home.location).map((e) => e.home.location!);
+    return [prismSite(x.field, site, homes, x.generatedAt, siteAccessOf(input.config))];
+  });
+  const obsRaw = ms.observedSplit ?? [];
+  const obsUnknown = obsRaw.find((p) => p.label === 'unknown')?.pct ?? 0;
+  const obsKnown = obsRaw.filter((p) => p.label !== 'unknown');
+  const obsT = obsKnown.reduce((a, p) => a + p.pct, 0);
   const spaces = siteFigures.reduce((a, s) => a + s.spaces, 0);
   const commuters = ctx.people.filter((p) => (perPerson.get(p.employee.id) ?? 0) > 0 || (days.get(p.employee.id) && [...days.get(p.employee.id)!.days.keys()].some((m) => m !== 'telework' && m !== 'off'))).length;
 
@@ -377,7 +464,7 @@ export function buildReportData(ri: ReportInput): ReportData {
   const ptNote = ptOffer?.subsidy ? `${ptOffer.subsidy.pct ?? 0}% of the pass${ptOffer.subsidy.capChf !== undefined ? `, cap ${fmtChf(ptOffer.subsidy.capChf)}` : ''}` : 'PT pass subsidy';
   const measures: ReportData['measures'] = [
     { id: 'paidParking', name: 'Paid parking permits', holders: active.filter((g) => g.kind === 'permit').length, chfYear: fin.get('permitFee') ?? null, note: 'Allocated in tiers: need first, then an open tier ranked by alternatives' },
-    { id: 'carpool', name: 'Carpool permits (one space a crew, price split)', holders: active.filter((g) => g.kind === 'carpoolPermit').length, chfYear: null, note: 'Crews share one space' },
+    { id: 'carpool', name: 'Carpool permits', holders: active.filter((g) => g.kind === 'carpoolPermit').length, chfYear: null, note: `The driver holds one space for the crew at a carpool rate${cfg.carpool.discountPct ? ` (${cfg.carpool.discountPct}% off)` : ''}; ${cfg.carpool.graceDays} days of grace when left alone` },
     { id: 'ptSubsidy', name: 'PT subsidy', holders: active.filter((g) => offerType(g.offerId) === 'ptSubsidy').length, chfYear: fin.get('ptSubsidy') ?? null, note: ptNote },
     { id: 'bikeSubsidy', name: 'Bike subsidy', holders: active.filter((g) => offerType(g.offerId) === 'bikeSubsidy').length, chfYear: fin.get('bikeSubsidy') ?? null, note: 'Purchase subsidy, 3 years' },
     { id: 'mobilityBudget', name: 'Mobility budget', holders: active.filter((g) => g.kind === 'budget').length, chfYear: fin.get('mobilityBudget') ?? null, note: 'Instead of a permit' },
@@ -400,32 +487,35 @@ export function buildReportData(ri: ReportInput): ReportData {
       fte,
       withAddress: ctx.people.filter((p) => p.commute).length,
       surveyed: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'surveyed').length,
+      requestForm: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'requestForm').length,
       extrapolated: ctx.people.filter((p) => days.get(p.employee.id)?.source === 'extrapolated').length,
       spaces,
       commuters,
     },
     split: {
       allocated: ms.allocated,
-      modelled: ms.modelled,
-      declared,
+      basis,
+      survey: withoutTelework(ms.declared),
+      best: prism.length ? prismBest(prism) : ms.modelled,
+      bestSource: prism.length ? 'prism' : 'records',
       observedCarPct: ms.observed?.carSharePct ?? null,
       observedBasis: ms.observed?.basis ?? null,
-      observed: ms.observedSplit ?? [],
+      observed: obsT > 0 ? obsKnown.map((p) => ({ ...p, pct: r1((p.pct / obsT) * 100) })) : [],
+      observedKnownPct: r1(100 - obsUnknown),
       observedDays: ms.observedDays?.days ?? 0,
-      reported: ms.reported ?? [],
-      reportedPct: ms.reportedPct ?? 0,
-      trend: ms.trend,
-      coverage: ms.coverage,
+      observedFrom: ms.observedDays?.from ?? null,
+      observedTo: ms.observedDays?.to ?? null,
+      requestForm: withoutTelework(ms.reported ?? []),
+      requestFormPct: ms.reportedPct ?? 0,
+      // Earlier years from the history given (car share as it was reported then); this year from the basis.
+      trend: [...ms.trend.filter((t) => t.year < ri.year).map((t) => ({ year: t.year, pct: t.carSharePct })), { year: ri.year, pct: carDriverPct }],
+      coverage: { ...ms.coverage, requestFormPct: ms.coverage.requestFormPct ?? 0 },
     },
     survey: surveyResults(input, surveyYear, ctx.people.length),
     climate: ri.climate ?? null,
+    travelYear: travelYearOf(ri.climate ?? null, ri.year),
     costCentres: ri.costCentres ?? null,
-    prism: (ri.prism ?? []).flatMap((x) => {
-      const site = sites.find((y) => y.id === x.siteId);
-      if (!site) return [];
-      const homes = input.employees.filter((e) => e.siteId === site.id && e.home.location).map((e) => e.home.location!);
-      return [prismSite(x.field, site, homes, x.generatedAt)];
-    }),
+    prism,
     carDriverPct,
     distanceBands,
     medianKm: sorted.length ? r1(sorted[Math.floor(sorted.length / 2)]!) : 0,
@@ -441,7 +531,7 @@ export function buildReportData(ri: ReportInput): ReportData {
       perFte: r2(total / fteAll),
       perCommuter: commuters ? r2(total / commuters) : 0,
       top80StaffPct: headcount ? r1((n80 / headcount) * 100) : 0,
-      bySource: { surveyed: pctOf(bySource.surveyed), extrapolated: pctOf(bySource.extrapolated), modelled: pctOf(bySource.modelled) },
+      bySource: { surveyed: pctOf(bySource.surveyed), requestForm: pctOf(bySource.requestForm), extrapolated: pctOf(bySource.extrapolated), modelled: pctOf(bySource.modelled) },
     },
     parking: ri.parking ? { ...ri.parking, spacesPer100Fte: r1((spaces / fteAll) * 100) } : null,
     potential: {
@@ -471,6 +561,29 @@ export function buildReportData(ri: ReportInput): ReportData {
     },
     factors: FACTOR_LABELS.map(([key, label, basis]) => ({ key, label, basis, lifecycle: r2(factorValue(key, 'lifecycle')), direct: r2(factorValue(key, 'direct')) })),
   };
+}
+
+/** Weekdays (Monday to Friday) from one date to another, both included. */
+function weekdaysBetween(from: IsoDate, to: IsoDate): number {
+  let n = 0;
+  for (let t = Date.parse(`${from}T12:00:00Z`), end = Date.parse(`${to}T12:00:00Z`); t <= end; t += 86_400_000) {
+    const w = new Date(t).getUTCDay();
+    if (w !== 0 && w !== 6) n++;
+  }
+  return n;
+}
+
+/**
+ * Business travel scaled to the year: the trips cover `from` to `to` (the first and last trip),
+ * the year's weekdays over those weekdays. A first year whose trips start in September counts a
+ * quarter of the year: its tonnes say so, and the full-year estimate is shown beside them. Data
+ * over 90% of the year counts as the year (factor 1).
+ */
+function travelYearOf(c: ClimateView | null, year: number): ReportData['travelYear'] {
+  if (!c?.travelFrom || !c.travelTo) return null;
+  const yearWeekdays = weekdaysBetween(`${year}-01-01`, `${year}-12-31`);
+  const weekdays = Math.max(1, weekdaysBetween(c.travelFrom, c.travelTo));
+  return { from: c.travelFrom, to: c.travelTo, weekdays, yearWeekdays, factor: weekdays >= yearWeekdays * 0.9 ? 1 : Math.round((yearWeekdays / weekdays) * 100) / 100 };
 }
 
 /** G5: the latest survey's answers: how many, satisfaction, main barriers (the choices as given). */

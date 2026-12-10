@@ -363,7 +363,7 @@ describe('modal split', () => {
   it('extrapolates to people who did not answer, from similar people', () => {
     const m = modalSplit({ ...inp, config: { ...config, privacyThreshold: 1 } });
     // D (no permit, noAlternative) takes the shares of B, the only non-permit answer at the site... after the segment stratum (none) fails.
-    expect(m.coverage).toEqual({ surveyedPct: 75, extrapolatedPct: 25, modelledPct: 0 });
+    expect(m.coverage).toEqual({ surveyedPct: 75, requestFormPct: 0, extrapolatedPct: 25, modelledPct: 0 });
     expect(m.declaredExtrapolated.find((p) => p.label === 'pt')!.count).toBe(1.6);
     // Surveyed and extrapolated people add up to the staff.
     expect(m.declaredExtrapolated.reduce((a, p) => a + p.count, 0)).toBeCloseTo(4, 5);
@@ -371,7 +371,7 @@ describe('modal split', () => {
 
   it('falls back to the modelled mode when nobody answered, whatever the threshold', () => {
     const m = modalSplit({ ...inp, survey: [], config: { ...config, privacyThreshold: 0 } });
-    expect(m.coverage).toEqual({ surveyedPct: 0, extrapolatedPct: 0, modelledPct: 100 });
+    expect(m.coverage).toEqual({ surveyedPct: 0, requestFormPct: 0, extrapolatedPct: 0, modelledPct: 100 });
   });
 
   it('counts only the latest answer per person and year, and only this year for coverage', () => {
@@ -412,7 +412,7 @@ describe('scope 3 category 7', () => {
     // 10 km x 2 x (2 days x 44 weeks) = 1,760 pkm at 298.284 g = 0.52 t
     expect(car).toMatchObject({ siteId: 'hq', personKm: 1760, days: 88, tCo2e: 0.52, method: 'distance-based' });
     expect(car.factor).toEqual({ key: 'car', gPerPkm: 298.28, version: FACTORS_VERSION });
-    expect(car.coverage).toEqual({ surveyedPct: 100, modelledPct: 0, extrapolatedPct: 0 });
+    expect(car.coverage).toEqual({ surveyedPct: 100, requestFormPct: 0, modelledPct: 0, extrapolatedPct: 0 });
     const pt = rows.find((r) => r.mode === 'pt')!;
     expect(pt.personKm).toBe(1760);
     expect(pt.factor.key).toBe('rail_regional 80% + bus_city 20%');

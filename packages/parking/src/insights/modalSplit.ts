@@ -28,15 +28,32 @@ const add = <K>(m: Map<K, number>, k: K, n: number) => m.set(k, (m.get(k) ?? 0) 
 /** Days a week the person commutes or teleworks, from the survey. */
 const surveyDays = (p: Person) => Object.values(p.declaredDays).reduce((a, x) => a + (x ?? 0), 0);
 
+/** Where a person's mode figure comes from, best first. */
+export type ModeSource = 'surveyed' | 'requestForm' | 'extrapolated' | 'modelled';
+
+/** The usual mode each person stated on their latest request that says one (request form), off left out. */
+export function requestFormModes(ctx: Context): Map<EmployeeId, MainMode> {
+  const latest = new Map<EmployeeId, { at: string; mode: MainMode }>();
+  for (const r of ctx.input.requests ?? []) {
+    const m = r.declared?.usualMode;
+    if (!m || m === 'off') continue;
+    const cur = latest.get(r.employeeId);
+    if (!cur || r.createdAt > cur.at) latest.set(r.employeeId, { at: r.createdAt, mode: m });
+  }
+  return new Map([...latest].map(([id, x]) => [id, x.mode]));
+}
+
 /**
- * Declared mode shares per person-day, extrapolated to everyone: a person who did not answer
- * takes the shares of those who did in the same site, segment and holding (permit or not), then
- * site and holding, then site, with at least `privacyThreshold` answers (a sample size here, not
- * privacy); else their modelled mode.
+ * Mode shares per person-day for everyone, each person from the best source they have (Cyprien,
+ * 10 Dec 2026): their survey week; else the usual mode they stated on a request form, on the
+ * days they are on site (the telework share of similar colleagues, as below, is kept); else the shares of those who answered the survey in the same site, segment and
+ * holding (permit or not), then site and holding, then site, with at least `privacyThreshold`
+ * answers (a sample size here, not privacy); else their modelled mode.
  * Returns, per person, days a week by mode and where the figure comes from. With `year`, only
  * answers of that survey year count; older answers are treated as no answer.
  */
-export function daysByMode(ctx: Context, people: Person[], year?: number): Map<EmployeeId, { days: Map<MainMode, number>; source: 'surveyed' | 'extrapolated' | 'modelled' }> {
+export function daysByMode(ctx: Context, people: Person[], year?: number): Map<EmployeeId, { days: Map<MainMode, number>; source: ModeSource }> {
+  const forms = requestFormModes(ctx);
   const min = ctx.config.privacyThreshold;
   const strata = new Map<string, Map<MainMode, number>>();
   const keys = (p: Person) => {
@@ -55,7 +72,7 @@ export function daysByMode(ctx: Context, people: Person[], year?: number): Map<E
       answered.set(k, (answered.get(k) ?? 0) + 1);
     }
   }
-  const out = new Map<EmployeeId, { days: Map<MainMode, number>; source: 'surveyed' | 'extrapolated' | 'modelled' }>();
+  const out = new Map<EmployeeId, { days: Map<MainMode, number>; source: ModeSource }>();
   for (const p of people) {
     if (counts(p)) {
       out.set(p.employee.id, { days: new Map(Object.entries(p.declaredDays) as [MainMode, number][]), source: 'surveyed' });
@@ -64,6 +81,15 @@ export function daysByMode(ctx: Context, people: Person[], year?: number): Map<E
     const week = p.employee.workPattern.weekdays.length || 5;
     const total = (k: string) => [...(strata.get(k)?.values() ?? [])].reduce((a, x) => a + x, 0);
     const k = keys(p).find((x) => (answered.get(x) ?? 0) >= Math.max(1, min) && total(x) > 0);
+    const form = forms.get(p.employee.id);
+    if (form) {
+      // The form says how they come, not how often they telework: that share from similar colleagues.
+      const tele = k ? (strata.get(k)!.get('telework') ?? 0) / total(k) : 0;
+      const days = new Map<MainMode, number>([[form, week * (1 - tele)]]);
+      if (tele > 0 && form !== 'telework') days.set('telework', week * tele);
+      out.set(p.employee.id, { days, source: 'requestForm' });
+      continue;
+    }
     if (k) {
       const m = strata.get(k)!;
       const t = total(k);
@@ -224,25 +250,22 @@ export function observedFromGrants(ctx: Context, people: Person[]): { parts: Spl
   return { parts: parts(out, [...OBSERVED_ORDER], 1), from: dates[0]!, to: dates[dates.length - 1]!, days: dates.length };
 }
 
-/** G2: the usual mode people stated outside the survey: on their latest request that says one. */
+/** G2: the usual mode people stated outside the survey, on their latest request form that says one. */
 export function reportedSplit(ctx: Context, people: Person[]): { parts: SplitPart[]; pct: number } | undefined {
-  const reqs = ctx.input.requests;
-  if (!reqs?.length) return undefined;
-  const ids = new Set(people.map((p) => p.employee.id));
-  const latest = new Map<EmployeeId, { at: string; mode: MainMode }>();
-  for (const r of reqs) {
-    const m = r.declared?.usualMode;
-    if (!m || m === 'off' || !ids.has(r.employeeId)) continue;
-    const cur = latest.get(r.employeeId);
-    if (!cur || r.createdAt > cur.at) latest.set(r.employeeId, { at: r.createdAt, mode: m });
-  }
-  if (!latest.size) return undefined;
+  const forms = requestFormModes(ctx);
   const counts = new Map<MainMode, number>();
-  for (const x of latest.values()) add(counts, x.mode, 1);
-  return { parts: parts(counts, MODE_ORDER), pct: pct(latest.size, people.length) };
+  let n = 0;
+  for (const p of people) {
+    const m = forms.get(p.employee.id);
+    if (!m) continue;
+    add(counts, m, 1);
+    n++;
+  }
+  if (!n) return undefined;
+  return { parts: parts(counts, MODE_ORDER), pct: pct(n, people.length) };
 }
 
-export function modalSplitView(ctx: Context, filter: { siteId?: string; department?: string }, crewMembers: Set<EmployeeId>): ModalSplitView & { declaredExtrapolated: SplitPart[]; coverage: { surveyedPct: number; extrapolatedPct: number; modelledPct: number } } {
+export function modalSplitView(ctx: Context, filter: { siteId?: string; department?: string }, crewMembers: Set<EmployeeId>): ModalSplitView & { declaredExtrapolated: SplitPart[]; coverage: { surveyedPct: number; requestFormPct: number; extrapolatedPct: number; modelledPct: number } } {
   const site = filter.siteId && filter.siteId !== 'all' ? filter.siteId : undefined;
   const dept = filter.department && filter.department !== 'all' ? filter.department : undefined;
   const people = ctx.people.filter((p) => (!site || p.employee.siteId === site) && (!dept || p.employee.department === dept));
@@ -271,7 +294,7 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
 
   const ext = daysByMode(ctx, people, year);
   const declaredExtrapolated = new Map<MainMode, number>();
-  const src = { surveyed: 0, extrapolated: 0, modelled: 0 };
+  const src = { surveyed: 0, requestForm: 0, extrapolated: 0, modelled: 0 };
   for (const x of ext.values()) {
     addPerson(declaredExtrapolated, x.days);
     src[x.source]++;
@@ -358,7 +381,7 @@ export function modalSplitView(ctx: Context, filter: { siteId?: string; departme
     willingness,
     trend,
     declaredExtrapolated: parts(declaredExtrapolated, MODE_ORDER, 1),
-    coverage: { surveyedPct: pct(src.surveyed, total), extrapolatedPct: pct(src.extrapolated, total), modelledPct: pct(src.modelled, total) },
+    coverage: { surveyedPct: pct(src.surveyed, total), requestFormPct: pct(src.requestForm, total), extrapolatedPct: pct(src.extrapolated, total), modelledPct: pct(src.modelled, total) },
     provisional: false,
   };
 }

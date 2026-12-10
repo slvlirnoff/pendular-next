@@ -11,7 +11,7 @@ export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [
   { id: 'eligibility', keys: ['exclusionZone', 'reducedMobility', 'trustedDeclarations', 'shiftArrivalBufferMin', 'surveyRequired', 'hrFields'] },
   { id: 'money', keys: ['releaseCredit', 'visitor', 'occasionalDaysForSubsidyHolders', 'quotaGroups', 'spaceValuePerYearChf'] },
   { id: 'rounds', keys: ['tieBreak', 'renewalTier', 'departmentFloorPct', 'carpool'] },
-  { id: 'insights', keys: ['badPt', 'workingWeeksPerYear', 'defaultSiteId', 'mainCarParkId'] },
+  { id: 'insights', keys: ['badPt', 'siteAccess', 'workingWeeksPerYear', 'defaultSiteId', 'mainCarParkId'] },
 ];
 
 /**

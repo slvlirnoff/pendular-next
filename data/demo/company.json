@@ -222,6 +222,17 @@
         "minDeparturesInWindow": 2,
         "noUsablePtRatio": 5
       },
+      "siteAccess": {
+        "maxMin": 45,
+        "goodPtMaxChanges": 1,
+        "goodPtPerHour": 2,
+        "walkMin": 15,
+        "bikeMin": 20,
+        "ebikeMin": 30,
+        "bikeCounts": true,
+        "ebikeCounts": true,
+        "parkMin": 3
+      },
       "occasionalDaysForSubsidyHolders": 4,
       "quotaGroups": [],
       "privacyThreshold": 5,

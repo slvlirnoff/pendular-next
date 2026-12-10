@@ -30,7 +30,7 @@ function legendOf(layer: Layer, ps: PrismSite): string[] {
   }
   if (layer === 'ratio') return ['Faster than the car', 'Up to 1.5 times the car', 'Up to twice', 'More than twice', 'None within 2 h'];
   if (layer === 'zones') return ['up to 2 zones', '3', '4', '5', '6', '7', '8', '9 or more'];
-  if (layer === 'rail' || layer === 'ride') return ['Faster than the car', 'Faster than PT only'];
+  if (layer === 'rail' || layer === 'ride') return ['Faster than the car', 'Faster than PT, not the car'];
   return [];
 }
 
@@ -227,7 +227,29 @@ function classRows(w: Writer, rows: { label: string; value: number; colour: stri
   w.y += 4;
 }
 
-/** `first`: the page is already open, under the section's heading. */
+/** The limits of each way in words: "on foot up to 15 min, bike 20, e-bike 30, the others 45". */
+function limitsText(ps: PrismSite): string {
+  const v = ps.view;
+  const parts = [`on foot up to ${limitOf(v, 'walk')} min`, ...(v.bikeOn ? [`bike ${limitOf(v, 'bike')}`] : []), ...(v.ebikeOn ? [`e-bike ${limitOf(v, 'ebike')}`] : [])];
+  return `${parts.join(', ')}; good public transport, a car park or the car ${v.D}`;
+}
+
+function goodPtText(ps: PrismSite): string {
+  const v = ps.view;
+  const changes = v.cap === 3 ? 'any number of changes' : v.cap === 0 ? 'no change' : `at most ${v.cap} change${v.cap === 1 ? '' : 's'}`;
+  return `${changes}${v.freq ? `, ${v.freq} connections an hour or more` : ''}`;
+}
+
+/** Car: the company's minutes to park, and Prism's own estimate when the field was recorded with it. */
+function parkText(ps: PrismSite): string {
+  const m = ps.field.meta.parkMin;
+  return `${m} minute${m === 1 ? '' : 's'} from the company car park to the door${ps.recordedParkMin !== m ? ` (Prism's own estimate for the area, ${ps.recordedParkMin} min, replaced)` : ''}`;
+}
+
+/**
+ * The site's access pages in section 4: reach by way and minutes, and the best way of each staff
+ * hectare. `first`: the page is already open, under the section's heading.
+ */
 export function prismPages(w: Writer, ps: PrismSite, first = false) {
   const r = ps.stats;
   const D = ps.view.D;
@@ -236,7 +258,7 @@ export function prismPages(w: Writer, ps: PrismSite, first = false) {
   // 1. Overview.
   if (!first) w.page();
   w.h2(`${ps.name}: reach (Prism)`);
-  w.p(`${nf(r.any)} of the ${nf(ps.placed)} staff placed live within ${D} minutes of the site by one of the ways that count (on foot, bike, e-bike, good public transport, a car park, the car). Arriving ${f.meta.from}–${f.meta.to}, weekday; good public transport: at most ${ps.view.cap} change, ${ps.view.freq} connections an hour or more.`);
+  w.p(`${nf(r.any)} of the ${nf(ps.placed)} staff placed (${share(r.any, ps.placed)}) reach the site within the company's limit of at least one way: ${limitsText(ps)} minutes. Arriving ${f.meta.from}–${f.meta.to} on a weekday; good public transport: ${goodPtText(ps)}.`);
   reachChart(w, ps);
   const cut = [15, 30, 45, 60, 90, 120];
   const at = (cum: Float64Array, t: number, until: number) => (t > until ? '–' : nf(cum[t] ?? 0));
@@ -253,7 +275,7 @@ export function prismPages(w: Writer, ps: PrismSite, first = false) {
     ],
     { size: 8 },
   );
-  w.note(`Car times include rush-hour traffic and ${f.meta.parkMin} minutes to park. On foot and by bike: along the paths, slopes counted. ${nf(ps.outside)} staff live outside the area Prism computed (beyond two hours) and are not on the maps.`);
+  w.note(`Each row counts one way on its own, by the minutes in the header, so a row can pass the figure above at ${D} minutes: on foot and by bike the limit is shorter, and a car park counts above only when the car itself reaches the site within ${D} minutes. Car times include rush-hour traffic and ${parkText(ps)}. On foot and by bike: along the paths, slopes counted.${ps.outside ? ` ${nf(ps.outside)} staff live outside the area Prism computed (beyond two hours) and are not on the maps.` : ''}`);
 
   // 2. Best way.
   w.page();
@@ -264,10 +286,16 @@ export function prismPages(w: Writer, ps: PrismSite, first = false) {
     WAYS.map((x, i) => ({ label: x === 'walk' ? `${WAY_NAME.walk}, up to ${limitOf(ps.view, 'walk')} min` : x === 'bike' ? `Bike, up to ${limitOf(ps.view, 'bike')} min` : x === 'ebike' ? `E-bike, up to ${limitOf(ps.view, 'ebike')} min` : WAY_NAME[x], value: r.best[i] ?? 0, colour: col(WAY_SW[x]) })),
     ps.placed,
   );
-  w.note(`The first possible way within its limit, in this order: on foot, bike, e-bike, good public transport, a car park (clearly faster than PT), then the car. Not within ${D} minutes by any: ${nf(ps.placed - r.any)}.`);
+  w.note(`The first possible way within its limit (${limitsText(ps)} minutes), in this order: on foot, bike, e-bike, good public transport, a car park (clearly faster than PT), then the car. Within no limit: ${nf(ps.placed - r.any)}. The commuting split of this section uses these classes as its "best option".`);
+}
 
+/** The annex pages of a site: public transport, against the car, fare zones, car parks. */
+export function prismAnnexPages(w: Writer, ps: PrismSite, first = false) {
+  const r = ps.stats;
+  const D = ps.view.D;
+  const f = ps.field;
   // 3. Public transport.
-  w.page();
+  if (!first) w.page();
   w.h2(`${ps.name}: public transport`);
   map(w, ps, 'time', 340);
   const dur = Array.from(r.dur).slice(0, Math.min(DUR_STEPS, 24));
@@ -277,12 +305,14 @@ export function prismPages(w: Writer, ps: PrismSite, first = false) {
     { title: 'By frequency', sub: 'Connections an hour', items: ['<1', '1', '2-3', '4-5', '6+'].map((label, i) => ({ label, value: r.frq[i] ?? 0 })), colour: col('t2') },
   ]);
 
+  w.note(`Good public transport: ${goodPtText(ps)}, arriving ${f.meta.from}–${f.meta.to}.`);
+
   // 4. Public transport compared to the car.
   w.page();
   w.h2(`${ps.name}: public transport compared to the car`);
   map(w, ps, 'ratio', 380);
   classRows(w, legendOf('ratio', ps).map((label, i) => ({ label, value: r.ratio[i] ?? 0, colour: col(layerSwatches('ratio')[i + 1]!) })), r.catch);
-  w.note(`For the ${nf(r.catch)} staff within an hour by car. Public transport from the door, any number of changes.`);
+  w.note(`For the ${nf(r.catch)} staff within an hour by car. Public transport from the door, any number of changes; the car with rush-hour traffic and ${parkText(ps)}.`);
 
   // 5. Fare zones.
   const zones = f.meta.zones;
@@ -295,7 +325,7 @@ export function prismPages(w: Writer, ps: PrismSite, first = false) {
     for (let z = 1; z <= 9; z++) {
       const n = z < 9 ? (r.zone[z] ?? 0) : r.zone.slice(9).reduce((a, b) => a + b, 0);
       cum += n;
-      if (n === 0 && z > 2 && z === 9) continue;
+      if (n === 0 && (cum === 0 || z === 9)) continue;
       rows.push([z === 9 ? '9 or more' : String(z), nf(n), nf(cum), zones.yearly[z] != null ? nf(zones.yearly[z]!) : '–']);
     }
     rows.push([`Outside ${zones.label}`, nf(r.zone[0] ?? 0), '', '']);
@@ -310,7 +340,7 @@ export function prismPages(w: Writer, ps: PrismSite, first = false) {
   const rows = parkRows(f, ps.stats);
   const parkTable = (title: string, list: ReturnType<typeof topParks>) => {
     if (!list.length) return;
-    w.table([{ h: title, w: 3 }, { h: 'Faster than the car', w: 1.3 }, { h: 'Faster than PT only', w: 1.3 }, { h: 'Spaces', w: 0.8 }], list.map((p) => [parkName(p.park.name), nf(p.car), nf(p.pt), p.park.capacity != null ? nf(p.park.capacity) : '–']), { size: 8 });
+    w.table([{ h: title, w: 3 }, { h: 'Faster than the car', w: 1.3 }, { h: 'Faster than PT, not the car', w: 1.3 }, { h: 'Spaces', w: 0.8 }], list.map((p) => [parkName(p.park.name), nf(p.car), nf(p.pt), p.park.capacity != null ? nf(p.park.capacity) : '–']), { size: 8 });
   };
   parkTable('Station car park (P+Rail)', topParks(rows.rail, [], 8));
   parkTable('City car park (P+Ride)', topParks(rows.ride, [], 6));

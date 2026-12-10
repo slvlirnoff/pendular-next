@@ -84,6 +84,7 @@ export function policyCounts(trips: readonly BusinessTrip[], claims: ReturnType<
       auto: sent.filter((c) => c.autoApproved).length,
       checked: sent.filter((c) => !c.autoApproved && (c.stops?.length ?? 0) > 0).length,
       refused: sent.filter((c) => c.status === 'refused').length,
+      waiting: sent.filter((c) => c.status !== 'approved' && c.status !== 'paid' && c.status !== 'refused').length,
     },
     carOverPtIds: [...new Set(overPt.map((t) => t.employeeId))].sort(),
   };
@@ -118,7 +119,7 @@ export function climateOf(insights: InsightsInput, s: FleetReportStore, q: Clima
   const kinds = [...new Set(fleetFoot.map((f) => KIND_OF[f.factor]))].sort((a, b) => KIND_ORDER.indexOf(a) - KIND_ORDER.indexOf(b));
   const byKind: FleetScopeLine[] = kinds.map((kind) => {
     const xs = fleetFoot.filter((f) => KIND_OF[f.factor] === kind);
-    return { kind, scope: kind === 'car' || kind === 'van' ? 1 : 2, trips: xs.length, km: Math.round(sum(xs.map((f) => f.km))), ...emissionsOfFoot(xs) };
+    return { kind, scope: kind === 'car' || kind === 'van' ? 1 : 2, trips: xs.length, km: Math.round(sum(xs.map((f) => f.km))), tScope: t3(sum(xs.map((f) => f.scopeKg))), ...emissionsOfFoot(xs) };
   });
   const prevFoot = travelFootprints(s, year - 1, { ...(siteId ? { siteId } : {}), inFilter: inDept });
 
@@ -161,7 +162,13 @@ export function climateOf(insights: InsightsInput, s: FleetReportStore, q: Clima
   const { carOverPtIds, ...policy } = policyCounts(yearTrips, yearClaims);
   const dates = counted.map((t) => t.date).sort();
   const travel = { ...emissionsOfFoot(cat6), trips: cat6.length, byMode };
-  const fleet = { ...emissionsOfFoot(fleetFoot), trips: fleetFoot.length, byKind };
+  const fleet = {
+    ...emissionsOfFoot(fleetFoot),
+    trips: fleetFoot.length,
+    byKind,
+    scope1T: t3(sum(fleetFoot.filter((f) => f.scope === 'scope1').map((f) => f.scopeKg))),
+    scope2T: t3(sum(fleetFoot.filter((f) => f.scope === 'scope2').map((f) => f.scopeKg))),
+  };
   const prevTravelT = t3(sum(prevFoot.map((f) => f.co2Kg)));
   return {
     year,
@@ -172,7 +179,7 @@ export function climateOf(insights: InsightsInput, s: FleetReportStore, q: Clima
     commuting,
     travel,
     fleet,
-    perPersonKg: staff.length ? r1(((commuting.tCo2e + travel.tCo2e + fleet.tCo2e) * 1000) / staff.length) : 0,
+    perPersonKg: staff.length ? r1(((commuting.tCo2e + travel.tCo2e + fleet.scope1T + fleet.scope2T) * 1000) / staff.length) : 0,
     change: {
       commutingPct: before ? pctChange(commuting.tCo2e, sum(before.lifecycle.map((r) => r.tCo2e))) : null,
       travelPct: prevFoot.length ? pctChange(travel.tCo2e + fleet.tCo2e, prevTravelT) : null,

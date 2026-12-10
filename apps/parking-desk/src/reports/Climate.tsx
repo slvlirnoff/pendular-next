@@ -147,7 +147,7 @@ function Totals({ c, lang }: { c: ClimateView; lang: string }) {
     <StatTiles label={t('d.modalSplit.title')}>
       <StatTile label={t('r.cl.tCommuting')} value={t('r.cl.t', { t: tonnes(c.commuting.tCo2e, lang) })} sub={[t('r.cl.direct', { t: tonnes(c.commuting.tCo2eDirect, lang) }), change(c.change.commutingPct)].filter(Boolean).join(' · ')} target="cl-commuting" />
       <StatTile label={t('r.cl.tTravel')} value={t('r.cl.t', { t: tonnes(c.travel.tCo2e, lang) })} sub={[t('r.cl.trips', { n: c.travel.trips }), t('r.cl.direct', { t: tonnes(c.travel.tCo2eDirect, lang) })].join(' · ')} target="cl-travel" />
-      <StatTile label={t('r.cl.tFleet')} value={t('r.cl.t', { t: tonnes(c.fleet.tCo2e, lang) })} sub={[t('r.cl.trips', { n: c.fleet.trips }), t('r.cl.direct', { t: tonnes(c.fleet.tCo2eDirect, lang) })].join(' · ')} target="cl-tables" />
+      <StatTile label={t('r.cl.tFleet')} value={t('r.cl.t', { t: tonnes(c.fleet.scope1T + c.fleet.scope2T, lang) })} sub={[t('r.cl.trips', { n: c.fleet.trips }), t('r.cl.lifecycle', { t: tonnes(c.fleet.tCo2e, lang) })].join(' · ')} target="cl-tables" />
       <StatTile label={t('r.cl.perPerson')} value={t('r.cl.kg', { kg: Math.round(c.perPersonKg).toLocaleString(LOCALE[lang as keyof typeof LOCALE] ?? 'fr-CH') })} sub={t('r.cl.staff', { n: c.staff })} />
     </StatTiles>
   );

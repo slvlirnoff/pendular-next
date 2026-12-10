@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { lv95ToWgs84 } from '@pareto/reach/geo';
 import { loadFixtures } from '../../src/node/loadFixtures.js';
 import { companyConfigOf } from '../../src/config.js';
-import { buildReportData, prismSite } from '../../src/report/index.js';
+import { buildReportData, prismSite, prismView, withParkMin } from '../../src/report/index.js';
+import { siteAccessOf } from '../../src/config.js';
 import { REPORT_SECTIONS, renderReportPdf } from '../../src/report/pdf.js';
 import { field } from './prismField.js';
 
@@ -26,6 +27,21 @@ describe('H3: site access from Prism', () => {
     expect(Object.keys(ps.maps)).toEqual(['best', 'time', 'ratio', 'zones', 'rail', 'ride']);
   });
 
+  it('reads with the company\'s site access settings: limits, good PT, and its own minutes to park', () => {
+    const f = field();
+    const sa = { ...siteAccessOf(null), maxMin: 30, walkMin: 10, goodPtMaxChanges: 0 as const, parkMin: 2 };
+    expect(prismView(sa)).toMatchObject({ D: 30, walk: 10, cap: 0, freq: 2 });
+    // The fixture field has 10 minutes to park: car times move by the difference, UNREACHED stays.
+    const g = withParkMin(f, 2);
+    expect(g.meta.parkMin).toBe(2);
+    for (let i = 0; i < f.n; i++) expect(g.car[i]).toBe(f.car[i] === 255 ? 255 : Math.max(1, f.car[i]! - 8));
+    expect(withParkMin(f, 10)).toBe(f);
+    const ps = prismSite(f, { id: 'hq', name: 'HQ' }, [home(580, 820)], '2026-12-10T00:00:00Z', sa);
+    expect(ps.view.D).toBe(30);
+    expect(ps.recordedParkMin).toBe(10);
+    expect(ps.field.meta.parkMin).toBe(2);
+  });
+
   it('draws Prism pages in the climate PDF for a site with a field, and keeps the sections', async () => {
     const fx = loadFixtures();
     const site = fx.company.sites[0]!;
@@ -36,6 +52,9 @@ describe('H3: site access from Prism', () => {
     const data = buildReportData({ ...base, prism: [{ siteId: site.id, generatedAt: '2026-12-10T00:00:00Z', field: f }] });
     expect(data.prism).toHaveLength(1);
     expect(data.prism[0]!.placed).toBe(40);
+    // The best option of the commuting split is Prism's best way of each home.
+    expect(data.split.bestSource).toBe('prism');
+    expect(data.split.best.reduce((a, p) => a + p.count, 0)).toBe(40);
     const pdf = await renderReportPdf(data);
     expect(pdf.sections).toEqual([...REPORT_SECTIONS]);
     expect(pdf.pages).toBeGreaterThan(without.pages + 3);

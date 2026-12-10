@@ -121,11 +121,12 @@ export function checkRequest(r: FieldRequest): FieldRequest {
   if (!HHMM.test(r.from) || !HHMM.test(r.to)) bad('from, to: HH:MM');
   const w = minutesOf(r.to) - minutesOf(r.from);
   if (w < REACH_RULES.windowMinMin || w > REACH_RULES.windowMaxMin) bad(`window: ${REACH_RULES.windowMinMin} minutes to ${REACH_RULES.windowMaxMin / 60} hours, within one day`);
-  return { lat: Number(r.lat.toFixed(5)), lon: Number(r.lon.toFixed(5)), dir: r.dir, day: r.day, from: r.from, to: r.to };
+  if (r.parkMin !== undefined && r.parkMin !== null && (!Number.isInteger(r.parkMin) || r.parkMin < 0 || r.parkMin > 30)) bad('parkMin: whole minutes, 0 to 30');
+  return { lat: Number(r.lat.toFixed(5)), lon: Number(r.lon.toFixed(5)), dir: r.dir, day: r.day, from: r.from, to: r.to, ...(typeof r.parkMin === 'number' ? { parkMin: r.parkMin } : {}) };
 }
 
 /** What names a computation: the same key, the same field. */
-export const fieldKey = (r: FieldRequest): string => `${r.lat.toFixed(5)},${r.lon.toFixed(5)}|${r.dir}|${r.day}|${r.from}-${r.to}`;
+export const fieldKey = (r: FieldRequest): string => `${r.lat.toFixed(5)},${r.lon.toFixed(5)}|${r.dir}|${r.day}|${r.from}-${r.to}${typeof r.parkMin === 'number' ? `|park${r.parkMin}` : ''}`;
 
 /** A place asked of a routing engine, and the hectares that take its time. */
 interface Place {
@@ -496,7 +497,7 @@ export async function computeField(request: FieldRequest, deps: ReachDeps, emit:
   timings.hectares = sHectares;
 
   // --- 3. Car and bike ----------------------------------------------------------------------------
-  const parkMin = deps.parkingMinutes(siteLL);
+  const parkMin = req.parkMin ?? deps.parkingMinutes(siteLL);
   const car = new Uint8Array(N).fill(UNREACHED); // door to door: the drive at rush hour and the time to park
   const carDrive = new Float32Array(N).fill(Infinity);
   const bike = new Uint8Array(N).fill(UNREACHED);

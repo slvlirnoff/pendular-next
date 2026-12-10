@@ -37,6 +37,8 @@ export interface TravelLine extends Emissions {
 export interface FleetScopeLine extends Emissions {
   kind: FleetVehicleKind;
   scope: 1 | 2;
+  /** t CO2e of its scope: Scope 1 = direct (fuel), Scope 2 = energy chain (electricity). The headline for pool vehicles. */
+  tScope: number;
   trips: number;
   /** Vehicle km (odometer where returned, else the trip's estimate). */
   km: number;
@@ -90,6 +92,8 @@ export interface PolicyCounts {
     /** Stopped for the desk (above the reference, 1st class, late...). */
     checked: number;
     refused: number;
+    /** Sent and not decided yet (with the desk). */
+    waiting: number;
   };
 }
 
@@ -106,8 +110,8 @@ export interface ClimateView {
   /** Scope 3 cat. 6: trips through Pendular, without pool vehicles. */
   travel: Emissions & { trips: number; byMode: TravelLine[] };
   /** Pool vehicles, Scope 1 and 2, shown beside cat. 6 so the travel total reads whole. */
-  fleet: Emissions & { trips: number; byKind: FleetScopeLine[] };
-  /** Life cycle kg CO2e per person in the filter: commuting + business travel + pool vehicles. */
+  fleet: Emissions & { trips: number; byKind: FleetScopeLine[]; scope1T: number; scope2T: number };
+  /** kg CO2e per person in the filter: commuting and business travel over the life cycle, pool vehicles as Scope 1 and 2. */
   perPersonKg: number;
   /** Change against the year before, in %, when that year has data. */
   change: { commutingPct: number | null; travelPct: number | null };

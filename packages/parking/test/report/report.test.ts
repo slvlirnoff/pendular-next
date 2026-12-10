@@ -90,7 +90,7 @@ describe('report from the demo data', () => {
     expect(data.totals.headcount).toBe(fx.employees.employees.length);
     expect(data.sites.reduce((a, s) => a + s.headcount, 0)).toBe(data.totals.headcount);
     const bySource = data.co2.bySource;
-    expect(bySource.surveyed + bySource.extrapolated + bySource.modelled).toBeCloseTo(100, 0);
+    expect(bySource.surveyed + bySource.requestForm + bySource.extrapolated + bySource.modelled).toBeCloseTo(100, 0);
     // Direct factors: zero for electric modes, below the life cycle for fuel.
     const f = Object.fromEntries(data.factors.map((x) => [x.key, x]));
     expect(f.rail_regional!.direct).toBeLessThan(1);
@@ -112,20 +112,52 @@ describe('report from the demo data', () => {
     expect(values(sheets[5]!).map((r) => r[0])).toEqual(expect.arrayContaining(['Headline figure', 'Direct only', 'Method', 'Life cycle factors', 'Direct factors']));
   });
 
-  it('renders the climate PDF with all ten sections, with business travel and cost centres', async () => {
+  it('review fixes (10 Dec): splits on the days on site, drive alone from the CO2 basis, one trend value for this year', () => {
+    for (const parts of [data.split.basis, data.split.survey, ...data.sites.map((s) => s.declared)]) {
+      expect(parts.some((p) => p.label === 'telework')).toBe(false);
+      expect(parts.reduce((a, p) => a + p.pct, 0)).toBeCloseTo(100, 0);
+    }
+    expect(data.carDriverPct).toBe(data.split.basis.find((p) => p.label === 'carAlone')!.pct);
+    expect(data.split.trend.at(-1)).toEqual({ year: 2026, pct: data.carDriverPct });
+    // Benefits held: among the days with a benefit; no "unknown" part.
+    expect(data.split.observed.some((p) => p.label === 'unknown')).toBe(false);
+    expect(data.split.observedKnownPct).toBeGreaterThan(0);
+    // No Prism field: the best option comes from the commute records.
+    expect(data.split.bestSource).toBe('records');
+    // The carpool measure no longer says "price split".
+    expect(data.measures.find((m) => m.id === 'carpool')!.name).toBe('Carpool permits');
+  });
+
+  it('request forms come before colleagues in the CO2 basis, with the telework share of colleagues', () => {
+    const withForms = buildReportData({ insights: { ...input, requests: fx.seed.requests }, company: fx.company.company, sites: fx.company.sites, carParks: fx.company.carParks, pools: fx.company.pools, year: 2026, today: fx.company.demoToday, parking: null });
+    expect(withForms.totals.requestForm).toBeGreaterThan(0);
+    expect(withForms.totals.surveyed).toBe(data.totals.surveyed);
+    expect(withForms.totals.requestForm + withForms.totals.extrapolated).toBeLessThanOrEqual(data.totals.extrapolated + data.totals.requestForm);
+    expect(withForms.co2.bySource.requestForm).toBeGreaterThan(0);
+    expect(withForms.split.requestFormPct).toBeGreaterThan(0);
+    // Telework stays in the year: the request-form people keep their colleagues' telework share.
+    expect(withForms.teleworkPct).toBeGreaterThan(0);
+  });
+
+  it('renders the climate PDF with all its sections (no annex without a Prism field), with business travel and cost centres', async () => {
     const { createClient, createFixtureApi, fixtureFetch } = await import('../../src/contract/index.js');
     const client = createClient({ user: 'desk-mobility', fetch: fixtureFetch(createFixtureApi(loadFixtures())) });
     const climate = await client.call('GET /api/reports/climate', { query: { year: 2026 } });
     expect(climate.travel.trips).toBeGreaterThan(0);
+    // Pool vehicles headline Scope 1 and 2: below the life cycle, Scope 2 above zero for the electric cars.
+    expect(climate.fleet.scope1T).toBeGreaterThan(0);
+    expect(climate.fleet.scope2T).toBeGreaterThan(0);
+    expect(climate.fleet.scope1T + climate.fleet.scope2T).toBeLessThan(climate.fleet.tCo2e);
+    expect(climate.policy.claims.waiting).toBeGreaterThanOrEqual(0);
     const pdf = await renderReportPdf({ ...data, climate });
-    expect(pdf.sections).toEqual([...REPORT_SECTIONS]);
+    expect(pdf.sections).toEqual(REPORT_SECTIONS.slice(0, -1));
     const costs = await renderParkingCostsPdf({ ...data, costCentres: [{ costCentre: 'CC-1', parkingChf: 100, fleetChf: 20, claimsChf: 5 }] });
     expect(costs.sections).toEqual([...PARKING_COSTS_SECTIONS]);
   }, 30000);
 
   it('renders the PDF without business travel', async () => {
     const pdf = await renderReportPdf(data);
-    expect(pdf.sections).toEqual([...REPORT_SECTIONS]);
+    expect(pdf.sections).toEqual(REPORT_SECTIONS.slice(0, -1));
     expect(pdf.pages).toBeGreaterThanOrEqual(10);
     const head = new TextDecoder().decode(pdf.bytes.slice(0, 8));
     expect(head).toBe('%PDF-1.3');
