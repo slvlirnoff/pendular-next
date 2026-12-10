@@ -1,0 +1,272 @@
+/**
+ * N0 shared pieces for both apps: one control to switch views (Tabs), stat tiles that act
+ * (filter or jump to their section), tables that fit their box, and a sticky action bar.
+ * Screens use these instead of their own look (focus review, patterns 2, 4, 5 and 6).
+ */
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+
+/* ---------- Tabs ---------- */
+
+export interface TabItem {
+  id: string;
+  label: ReactNode;
+  /** A count after the label (open items); 0 or undefined shows none. */
+  count?: number;
+  /** Link tab: the item is an `<a>` to this address instead of a button. */
+  href?: string;
+  disabled?: boolean;
+}
+
+/**
+ * The one way to switch views: segmented buttons, or links when items carry `href` (a tab is a
+ * place). `size="s"` for a control inside a card.
+ */
+export function Tabs({ items, value, onChange, label, size, stretch }: { items: TabItem[]; value: string; onChange?(id: string): void; label: string; size?: 's'; stretch?: boolean }) {
+  const cls = ['pd-tabs', size === 's' ? 'pd-tabs-s' : '', stretch ? 'pd-tabs-stretch' : ''].filter(Boolean).join(' ');
+  const inner = (it: TabItem) => (
+    <>
+      <span>{it.label}</span>
+      {it.count ? <span className="pd-tabs-n">{it.count}</span> : null}
+    </>
+  );
+  if (items.some((i) => i.href))
+    return (
+      <nav className={cls} aria-label={label}>
+        {items.map((it) => (
+          <a key={it.id} href={it.href} aria-current={it.id === value ? 'page' : undefined}>
+            {inner(it)}
+          </a>
+        ))}
+      </nav>
+    );
+  return (
+    <div className={cls} role="tablist" aria-label={label}>
+      {items.map((it) => (
+        <button key={it.id} type="button" role="tab" aria-selected={it.id === value} disabled={it.disabled} onClick={() => onChange?.(it.id)}>
+          {inner(it)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ---------- StatTile ---------- */
+
+/**
+ * A figure with its label. A tile that only repeats the list under it should act: `onClick`
+ * filters (shown pressed when `active`), `target` scrolls to the section with that id, `href`
+ * opens a screen. A tile with none of these is plain text.
+ */
+export function StatTile({ label, value, sub, onClick, active, target, href, tone }: { label: ReactNode; value: ReactNode; sub?: ReactNode; onClick?(): void; active?: boolean; target?: string; href?: string; tone?: 'warn' | 'ok' }) {
+  const cls = ['pd-tile', tone ? `pd-tile-${tone}` : '', active ? 'on' : ''].filter(Boolean).join(' ');
+  const body = (
+    <>
+      <span className="pd-tile-k">{label}</span>
+      <span className="pd-tile-v">{value}</span>
+      {sub ? <span className="pd-tile-sub">{sub}</span> : null}
+    </>
+  );
+  if (href) return <a className={cls} href={href}>{body}</a>;
+  if (onClick || target)
+    return (
+      <button
+        type="button"
+        className={cls}
+        aria-pressed={onClick ? !!active : undefined}
+        onClick={() => {
+          onClick?.();
+          if (target) document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      >
+        {body}
+      </button>
+    );
+  return <div className={cls}>{body}</div>;
+}
+
+/** Tiles in one row (they shrink rather than wrap to a second row). */
+export function StatTiles({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <div className="pd-tiles" role={label ? 'group' : undefined} aria-label={label}>
+      {children}
+    </div>
+  );
+}
+
+/* ---------- Tables ---------- */
+
+/** A scroll box for a wide table: the table scrolls inside its card instead of being cut off. */
+export function TableBox({ children, maxHeight }: { children: ReactNode; maxHeight?: number }) {
+  return (
+    <div className="pd-tablebox" style={maxHeight ? { maxHeight, overflowY: 'auto' } : undefined}>
+      {children}
+    </div>
+  );
+}
+
+export interface RowAction {
+  label: string;
+  onClick?(): void;
+  href?: string;
+  disabled?: boolean;
+  danger?: boolean;
+}
+
+/** The actions of a row: one shows as a button; more go in a "⋯" menu, so rows stay one line. */
+export function RowMenu({ actions, label }: { actions: RowAction[]; label: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', off);
+    return () => {
+      document.removeEventListener('mousedown', off);
+      document.removeEventListener('keydown', off);
+    };
+  }, [open]);
+  const shown = actions.filter(Boolean);
+  if (shown.length === 0) return null;
+  if (shown.length === 1) {
+    const a = shown[0]!;
+    return a.href ? (
+      <a className="pd-btn pd-btn-s" href={a.href}>
+        {a.label}
+      </a>
+    ) : (
+      <button type="button" className={`pd-btn pd-btn-s${a.danger ? ' danger' : ''}`} disabled={a.disabled} onClick={a.onClick}>
+        {a.label}
+      </button>
+    );
+  }
+  return (
+    <span className="pd-rowmenu" ref={box}>
+      <button type="button" className="pd-btn pd-btn-s" aria-haspopup="menu" aria-expanded={open} aria-controls={id} aria-label={label} title={label} onClick={() => setOpen(!open)}>
+        ⋯
+      </button>
+      {open ? (
+        <span className="pd-rowmenu-list" role="menu" id={id}>
+          {shown.map((a, i) =>
+            a.href ? (
+              <a key={i} role="menuitem" href={a.href} onClick={() => setOpen(false)}>
+                {a.label}
+              </a>
+            ) : (
+              <button
+                key={i}
+                type="button"
+                role="menuitem"
+                className={a.danger ? 'danger' : undefined}
+                disabled={a.disabled}
+                onClick={() => {
+                  setOpen(false);
+                  a.onClick?.();
+                }}
+              >
+                {a.label}
+              </button>
+            ),
+          )}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+export interface Column<T> {
+  key: string;
+  head: ReactNode;
+  cell(row: T): ReactNode;
+  /** Right-aligned, tabular figures, never wrapped. */
+  num?: boolean;
+  /** Keeps the cell on one line (ids, dates, plates). */
+  nowrap?: boolean;
+  /** Smallest width in px before the table scrolls in its box. */
+  minWidth?: number;
+}
+
+/**
+ * A table that fits its box: it scrolls sideways inside the card past the columns' minimum widths,
+ * numbers and ids never wrap, and a row's actions sit in one last column (RowMenu).
+ */
+export function DataTable<T>({
+  rows,
+  columns,
+  rowKey,
+  actions,
+  actionsLabel = '⋯',
+  empty,
+  onRowClick,
+  selected,
+  maxHeight,
+  caption,
+}: {
+  rows: T[];
+  columns: Column<T>[];
+  rowKey(row: T): string;
+  actions?(row: T): RowAction[];
+  actionsLabel?: string;
+  empty?: ReactNode;
+  onRowClick?(row: T): void;
+  selected?: string;
+  maxHeight?: number;
+  caption?: ReactNode;
+}) {
+  if (rows.length === 0 && empty) return <p className="pd-k">{empty}</p>;
+  const cls = (c: Column<T>) => [c.num ? 'num' : '', c.num || c.nowrap ? 'pd-nw' : ''].filter(Boolean).join(' ') || undefined;
+  return (
+    <TableBox maxHeight={maxHeight}>
+      <table className="pd-table pd-datatable">
+        {caption ? <caption>{caption}</caption> : null}
+        <thead>
+          <tr>
+            {columns.map((c) => (
+              <th key={c.key} className={cls(c)} style={c.minWidth ? { minWidth: c.minWidth } : undefined} scope="col">
+                {c.head}
+              </th>
+            ))}
+            {actions ? <th className="pd-col-actions" scope="col"><span className="pd-sr">{actionsLabel}</span></th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => {
+            const k = rowKey(r);
+            return (
+              <tr key={k} className={[onRowClick ? 'pd-row-click' : '', selected === k ? 'on' : ''].filter(Boolean).join(' ') || undefined} onClick={onRowClick ? () => onRowClick(r) : undefined}>
+                {columns.map((c) => (
+                  <td key={c.key} className={cls(c)} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
+                    {c.cell(r)}
+                  </td>
+                ))}
+                {actions ? (
+                  <td className="pd-col-actions" onClick={(e) => e.stopPropagation()}>
+                    <RowMenu actions={actions(r)} label={actionsLabel} />
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </TableBox>
+  );
+}
+
+/* ---------- Sticky actions ---------- */
+
+/**
+ * The screen's main buttons, kept in view at the bottom of the screen (desk: bottom of the main
+ * column; employee app: just above the tab bar). `note` says what saving does or what is missing.
+ */
+export function StickyActions({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  return (
+    <div className="pd-sticky-actions" role="group">
+      {note ? <span className="pd-sticky-note">{note}</span> : null}
+      <span className="pd-sticky-buttons">{children}</span>
+    </div>
+  );
+}

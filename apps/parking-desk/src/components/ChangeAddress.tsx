@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { addressOfLabel, type AddressText } from '@pareto/parking/contract';
 import type { LatLon } from '@pareto/parking';
-import { useApi, useI18n } from '@pareto/parking-ui';
+import { useApi, useI18n, DateField } from '@pareto/parking-ui';
 import { useAction, useReadOnly } from '../lib/data.js';
 import { AddressSearch } from './AddressSearch.js';
 import { addressLine } from './AddressChanges.js';
@@ -63,7 +63,7 @@ export function ChangeAddress({ employeeId, name, home, onClose }: { employeeId:
             {picked ? <b>{addressLine(picked)}</b> : null}
             <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 200 }}>
               <span className="pd-k">{t('d.p9.addrOn')}</span>
-              <input className="dk-input" type="date" value={on} min={today} onChange={(e) => setOn(e.target.value)} />
+              <DateField className="dk-input" value={on} min={today} onChange={(e) => setOn(e.target.value)} />
             </label>
             <span className="pd-k">{t('d.p9.addrHint')}</span>
             <span style={{ display: 'flex', gap: 8 }}>

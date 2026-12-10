@@ -71,3 +71,66 @@ select.pd-select { font: inherit; padding: 6px 8px; border: 1px solid var(--bord
 .pd-msg-ok { color: var(--accent); font-weight: 600; }
 .pd-offer { display: flex; flex-direction: column; gap: 6px; border-left: 3px solid var(--accent); padding: 6px 10px; background: var(--bg, #fff); border-radius: 6px; }
 .pd-unread { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--signal); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+
+/* N0 shared pieces (focus review, fix round 4). */
+.pd-nw { white-space: nowrap; }
+.pd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pd-screenhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.pd-screenhead-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pd-screenhead-text .pd-guess { align-self: flex-start; }
+.pd-screenhead-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Tabs: the one control that switches views (buttons or links). */
+.pd-tabs { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 3px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: calc(var(--r-md) + 3px); }
+.pd-tabs > button, .pd-tabs > a { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; min-height: 32px; border-radius: var(--r-md); cursor: pointer; text-decoration: none; white-space: nowrap; }
+.pd-tabs > button:hover, .pd-tabs > a:hover { color: var(--text); }
+.pd-tabs > [aria-selected='true'], .pd-tabs > [aria-current='page'] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(15 23 42 / 0.08); }
+.pd-tabs > button:disabled { opacity: 0.5; cursor: default; }
+.pd-tabs > :focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 0; }
+.pd-tabs-n { font-size: 11px; font-weight: 700; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+.pd-tabs > [aria-selected='true'] .pd-tabs-n, .pd-tabs > [aria-current='page'] .pd-tabs-n { color: var(--accent); }
+.pd-tabs-s > button, .pd-tabs-s > a { font-size: 12px; padding: 4px 9px; min-height: 28px; }
+.pd-tabs-stretch { display: flex; }
+.pd-tabs-stretch > button, .pd-tabs-stretch > a { flex: 1 1 0; justify-content: center; }
+
+/* Stat tiles: one row; a tile that acts looks like a button. */
+.pd-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.pd-tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--text); font: inherit; text-decoration: none; }
+button.pd-tile, a.pd-tile { cursor: pointer; }
+button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); background: var(--bg-alt); }
+.pd-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-tint); }
+.pd-tile-k { font-size: 12px; color: var(--text-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-tile-v { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pd-tile-sub { font-size: 12px; color: var(--text-subtle); }
+.pd-tile-warn .pd-tile-v { color: var(--signal); }
+.pd-tile-ok .pd-tile-v { color: var(--accent); }
+
+/* Tables that fit their box. */
+.pd-tablebox { max-width: 100%; overflow-x: auto; }
+.pd-tablebox > .pd-table { min-width: 100%; width: max-content; }
+.pd-datatable td.pd-col-actions, .pd-datatable th.pd-col-actions { width: 1%; text-align: right; white-space: nowrap; }
+.pd-datatable tr.pd-row-click { cursor: pointer; }
+.pd-datatable tr.pd-row-click:hover td, .pd-datatable tr.on td { background: var(--bg-alt); }
+.pd-btn-s { padding: 4px 10px; min-height: 28px; font-size: 12px; }
+.pd-btn.danger { color: var(--signal); }
+.pd-rowmenu { position: relative; display: inline-block; }
+.pd-rowmenu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 180px; display: flex; flex-direction: column; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 6px 20px rgb(15 23 42 / 0.12); }
+.pd-rowmenu-list > a, .pd-rowmenu-list > button { display: block; text-align: left; padding: 7px 10px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--text); text-decoration: none; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.pd-rowmenu-list > :hover { background: var(--bg-alt); }
+.pd-rowmenu-list > .danger { color: var(--signal); }
+.pd-rowmenu-list > :disabled { opacity: 0.5; cursor: default; }
+
+/* Date and time fields in dd.mm.yyyy and 24 h. */
+.pd-datefield { position: relative; display: inline-flex; align-items: stretch; vertical-align: middle; width: 10em; max-width: 100%; align-self: flex-start; }
+.pd-datefield > input[type='text'] { flex: 1 1 auto; width: 100%; min-width: 0; padding-right: 30px; font-variant-numeric: tabular-nums; }
+.pd-datefield-pick { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-subtle); cursor: pointer; }
+.pd-datefield-pick:hover { color: var(--accent); background: var(--bg-alt); }
+.pd-datefield input.pd-date-native { position: absolute !important; left: 0; bottom: 0; width: 100% !important; height: 0 !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
+.pd-timefield { width: 5.5em; font-variant-numeric: tabular-nums; }
+.pd-datetimefield { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pd-datefield > input[aria-invalid='true'], .pd-timefield[aria-invalid='true'] { border-color: var(--signal) !important; }
+
+/* Sticky actions: the screen's main buttons stay in view (each app sets the offset). */
+.pd-sticky-actions { position: sticky; bottom: var(--pd-sticky-bottom, 0px); z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(4px); border-top: 1px solid var(--border); }
+.pd-sticky-note { font-size: 12px; color: var(--text-subtle); min-width: 0; }
+.pd-sticky-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }

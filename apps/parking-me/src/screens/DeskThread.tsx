@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DeskThreadMessage, LifeEventKind } from '@pareto/parking';
 import type { LifeEventOption, ProofInput } from '@pareto/parking/contract';
-import { DeskThreadView, href, Show, UnreadBadge, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { DeskThreadView, href, Show, UnreadBadge, useApi, useHashPath, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { Attachments } from '../lib/upload.js';
 import { fmtDay, useAct } from '../lib/ui.js';
 
@@ -248,11 +248,11 @@ function LongLeave({ grantIds, onSent }: { grantIds: string[]; onSent(text: stri
       <div className="me-row">
         <label>
           <span>{t('m.p9.from')}</span>
-          <input type="date" value={from} min={today || undefined} onChange={(e) => setFrom(e.target.value)} />
+          <DateField value={from} min={today || undefined} onChange={(e) => setFrom(e.target.value)} />
         </label>
         <label>
           <span>{t('m.p9.backAfter')}</span>
-          <input type="date" value={to} min={from || today || undefined} onChange={(e) => setTo(e.target.value)} />
+          <DateField value={to} min={from || today || undefined} onChange={(e) => setTo(e.target.value)} />
         </label>
       </div>
       <label>

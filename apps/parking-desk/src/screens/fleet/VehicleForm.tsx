@@ -7,7 +7,7 @@ import { useState } from 'react';
 import type { FleetVehicleBody } from '@pareto/parking/contract';
 import { categoryLabel } from '@pareto/parking/contract';
 import { companyConfigOf, poolPurposeOf, travelPolicyOf, type FleetVehicle, type FleetVehicleKind, type VehicleKeys } from '@pareto/parking';
-import { href, useApi, useI18n } from '@pareto/parking-ui';
+import { href, useApi, useI18n, DateField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { useCompany } from '../../lib/data.js';
 
@@ -207,12 +207,12 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
         {isBike(kind) ? null : (
           <label className="dk-field">
             <span className="pd-k">{t('d.fx.v.mfk')}</span>
-            <input className="dk-input" type="date" value={mfk} onChange={(e) => setMfk(e.target.value)} />
+            <DateField className="dk-input" value={mfk} onChange={(e) => setMfk(e.target.value)} />
           </label>
         )}
         <label className="dk-field">
           <span className="pd-k">{t('d.fx.v.serviceOn')}</span>
-          <input className="dk-input" type="date" value={serviceOn} onChange={(e) => setServiceOn(e.target.value)} />
+          <DateField className="dk-input" value={serviceOn} onChange={(e) => setServiceOn(e.target.value)} />
         </label>
         {isBike(kind) ? null : (
           <label className="dk-field">

@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import type { ClaimPrompt, ClaimResult, MyClaims, PtPassBody } from '@pareto/parking/contract';
 import type { ClaimKind, PricedLeg, PtPass, TextRef } from '@pareto/parking';
-import { formatChf, href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, href, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { fmtDay, fmtMonth, useAct } from '../lib/ui.js';
 import { PROOF_ACCEPT, useUpload } from '../lib/upload.js';
 
@@ -254,7 +254,7 @@ function OtherCost({ onSent }: { onSent(r: ClaimResult): void }) {
       {linked ? null : (
         <label className="me-stack" style={{ gap: 4 }}>
           <span className="pd-k">{t('m.cl.date')}</span>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       )}
       <label className="me-stack" style={{ gap: 4 }}>

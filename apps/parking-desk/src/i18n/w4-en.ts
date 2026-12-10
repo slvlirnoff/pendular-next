@@ -14,7 +14,7 @@ export const EN: Dict = {
   'd.inbox.grantedN': '{n} granted', 'd.inbox.yearlySub': '{w} waitlisted · {a, plural, one {# appeal open} other {# appeals open}}', 'd.inbox.filter': 'Show', 'd.inbox.bulk': 'Decide the picked requests',
   'd.inbox.picked': '{n} picked', 'd.inbox.reason': 'Reason shown to the employees', 'd.inbox.reasonPh': 'Reason the employees read (needed to refuse)',
   'd.inbox.done': '{n, plural, one {# request} other {# requests}}: {decision}.', 'd.inbox.rejected': '{n} could not take it.', 'd.inbox.pickAll': 'Pick all shown',
-  'd.inbox.pick': 'Pick {name}', 'd.inbox.review': 'Review', 'd.inbox.empty': 'Nothing needs a person here.', 'd.inbox.doc': 'Document to ask for',
+  'd.inbox.pick': 'Pick {name}', 'd.inbox.review': 'Review', 'd.inbox.empty': 'No requests to check.', 'd.inbox.doc': 'Document to ask for',
   'd.filter.all': 'All', 'd.filter.appeals': 'Appeals', 'd.filter.proofs': 'Proofs', 'd.filter.addresses': 'Addresses', 'd.filter.quotas': 'Quotas', 'd.filter.rounds': 'Ties',
   'd.decide.refuse': 'Refuse', 'd.decide.askDocument': 'Ask for a document', 'd.decide.waitlist': 'Waitlist',
   'd.decision.refuse': 'refused', 'd.decision.askDocument': 'document asked', 'd.decision.waitlist': 'waitlisted',
@@ -27,7 +27,7 @@ export const EN: Dict = {
   // A2
   'd.request.asked': 'asked {date}', 'd.request.appealSent': 'appeal sent {date}', 'd.request.inRound': 'round: {round}', 'd.request.due': 'due {date}',
   'd.request.employee': 'Employee', 'd.request.dept': 'Department', 'd.request.contract': 'Contract', 'd.request.contractVal': '{pct}%, since {year}, grade {grade}',
-  'd.request.pattern': 'Work pattern', 'd.request.home': 'Home', 'd.request.holds': 'Holds now', 'd.request.until': 'until {date}', 'd.request.nothing': 'nothing',
+  'd.request.pattern': 'Work pattern', 'd.request.home': 'Home', 'd.request.holds': 'Active', 'd.request.until': 'until {date}', 'd.request.nothing': 'nothing',
   'd.request.plate': 'Plate', 'd.request.carPark': 'Car park asked', 'd.request.period': 'Period', 'd.request.days': 'Days',
   'd.request.declared': 'Declared and proofs', 'd.request.reducedMobility': 'Reduced mobility', 'd.request.dependants': 'Dependants', 'd.request.businessCar': 'Needs the car for work',
   'd.request.notConfirmed': 'not confirmed', 'd.request.proofOk': 'checked', 'd.request.proofBad': 'not valid', 'd.request.proofToCheck': 'to check',
@@ -97,7 +97,7 @@ export const EN: Dict = {
   'd.setup.pools': 'Pools ({n, plural, one {# space} other {# spaces}})', 'd.setup.poolKind': 'Pool', 'd.setup.poolSpaces': 'Spaces', 'd.setup.addPool': '+ Add pool',
 
   // A5
-  'd.offers.sub': 'What employees can ask for, and how each request is decided', 'd.offers.new': 'New offer', 'd.offers.inactive': 'off', 'd.offers.active': 'Open to employees',
+'d.offers.new': 'New offer', 'd.offers.inactive': 'off', 'd.offers.active': 'Open to employees',
   'd.offers.type': 'Kind', 'd.offers.process': 'Allocation process', 'd.offers.sites': 'Sites', 'd.offers.carParks': 'Car parks', 'd.offers.noParks': 'No car park at these sites',
   'd.offers.eligibility': 'Eligibility, all must hold', 'd.offers.count': '{n, plural, one {# employee} other {# employees}} · {e} eligible', 'd.offers.savedRule': 'Add a saved rule', 'd.offers.pickRule': 'Pick a saved rule…',
   'd.offers.declared': 'The form asks for', 'd.offers.documents': 'Documents to upload', 'd.offers.priceCal': 'Price and calendar', 'd.offers.period': 'Period',
@@ -115,7 +115,7 @@ export const EN: Dict = {
   'd.declared.reducedMobility': 'Reduced mobility', 'd.declared.dependants': 'Dependants', 'd.declared.carpoolConfirmed': 'Carpool partners', 'd.declared.businessCarUse': 'Car needed for work', 'd.declared.hasPlate': 'Car plate',
 
   // A6
-  'd.employees.sub': '{n, plural, one {# employee} other {# employees}} on the staff list', 'd.employees.upload': 'Upload new list', 'd.employees.steps': 'How the list is read',
+  'd.employees.sub': '{n, plural, one {# employee} other {# employees}} on the staff list', 'd.employees.upload': 'Upload new list', 'd.employees.steps': 'Import steps',
   'd.employees.step1': 'Upload CSV', 'd.employees.step1d': 'id, site, department, address, HR fields', 'd.employees.step2': 'Map columns', 'd.employees.step2d': 'saved for next upload',
   'd.employees.step3': 'Geocode', 'd.employees.step3d': 'swisstopo first, the rest to fix by hand', 'd.employees.step4': 'Commutes', 'd.employees.step4d': 'per employee and site, cached',
   'd.employees.quality': 'Geocoding quality', 'd.employees.chain': 'Chain: swisstopo, then Pelias (Swiss addresses), then MOTIS.',

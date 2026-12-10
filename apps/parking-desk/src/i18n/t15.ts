@@ -87,7 +87,7 @@ export const T15: Dicts = {
     'd.wi.co2.up': 'more emitted',
     'd.wi.co2.down': 'less emitted',
     'd.wi.noChange': 'no change',
-    'd.wi.who': 'Who is affected ({n})',
+    'd.wi.who': 'Affected staff ({n})',
     'd.wi.nobody': 'Nobody’s permit or subsidy changes hands.',
     'd.wi.noList': 'The list of people is not available in this mode.',
     'd.wi.change.losesPermit': 'loses the permit',

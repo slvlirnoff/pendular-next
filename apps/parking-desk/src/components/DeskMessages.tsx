@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import type { DocumentKind, RequestMessage } from '@pareto/parking';
 import type { MessageBody, RequestDetail as Detail } from '@pareto/parking/contract';
-import { RequestThread, useI18n, useRoute } from '@pareto/parking-ui';
+import { RequestThread, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { DocSelect } from '../screens/Inbox.js';
@@ -118,11 +118,11 @@ export function DeskMessages({ d }: { d: Detail }) {
               </label>
               <label>
                 <span className="pd-k">{t('d.msg.from')}</span>
-                <input className="dk-input" type="date" value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })} disabled={readOnly} />
+                <DateField className="dk-input" value={offer.from} onChange={(e) => setOffer({ ...offer, from: e.target.value })} disabled={readOnly} />
               </label>
               <label>
                 <span className="pd-k">{t('d.msg.to')}</span>
-                <input className="dk-input" type="date" value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })} disabled={readOnly} />
+                <DateField className="dk-input" value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })} disabled={readOnly} />
               </label>
               <label style={{ flexBasis: '100%' }}>
                 <span className="pd-k">{t('d.msg.days')}</span>

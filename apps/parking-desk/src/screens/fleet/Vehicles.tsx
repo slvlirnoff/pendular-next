@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { categoryLabel, localAt, type BlockImpact, type FleetVehicleRow, type VehicleDetail } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, formatToday, type BlockFix, type BlockReason, type DamageReport, type VehicleBlock } from '@pareto/parking';
-import { href, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
@@ -475,11 +475,11 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
       <div className="dk-grid2">
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.from')}</span>
-          <input className="dk-input" type="datetime-local" required value={from} onChange={(e) => (setFrom(e.target.value), setImpact(null))} />
+          <DateTimeField className="dk-input" required value={from} onChange={(e) => (setFrom(e.target.value), setImpact(null))} />
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.backOn')}</span>
-          <input className="dk-input" type="datetime-local" disabled={open} required={!open} value={to} min={from} onChange={(e) => (setTo(e.target.value), setImpact(null))} />
+          <DateTimeField className="dk-input" disabled={open} required={!open} value={to} min={from} onChange={(e) => (setTo(e.target.value), setImpact(null))} />
           <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
             <input type="checkbox" id="fl-open" checked={open} onChange={(e) => (setOpen(e.target.checked), setImpact(null))} />
             <label htmlFor="fl-open" className="pd-k">

@@ -13,7 +13,7 @@ export const IT: Dict = {
   'd.inbox.grantedN': '{n, plural, one {# assegnato} other {# assegnati}}', 'd.inbox.yearlySub': '{w} in lista d’attesa · {a, plural, one {# ricorso aperto} other {# ricorsi aperti}}', 'd.inbox.filter': 'Mostra', 'd.inbox.bulk': 'Decidi le richieste scelte',
   'd.inbox.picked': '{n, plural, one {# scelta} other {# scelte}}', 'd.inbox.reason': 'Motivo mostrato ai collaboratori', 'd.inbox.reasonPh': 'Motivo letto dai collaboratori (necessario per rifiutare)',
   'd.inbox.done': '{n, plural, one {# richiesta} other {# richieste}}: {decision}.', 'd.inbox.rejected': '{n, plural, one {# non ha potuto essere trattata.} other {# non hanno potuto essere trattate.}}', 'd.inbox.pickAll': 'Scegli tutte',
-  'd.inbox.pick': 'Scegli {name}', 'd.inbox.review': 'Esamina', 'd.inbox.empty': 'Niente da trattare qui.', 'd.inbox.doc': 'Documento da chiedere',
+  'd.inbox.pick': 'Scegli {name}', 'd.inbox.review': 'Esamina', 'd.inbox.empty': 'Nessuna richiesta da verificare.', 'd.inbox.doc': 'Documento da chiedere',
   'd.filter.all': 'Tutte', 'd.filter.appeals': 'Ricorsi', 'd.filter.proofs': 'Giustificativi', 'd.filter.addresses': 'Indirizzi', 'd.filter.quotas': 'Quote', 'd.filter.rounds': 'Parità',
   'd.decide.refuse': 'Rifiuta', 'd.decide.askDocument': 'Chiedi un documento', 'd.decide.waitlist': 'Lista d’attesa',
   'd.decision.refuse': 'rifiutata', 'd.decision.askDocument': 'documento chiesto', 'd.decision.waitlist': 'in lista d’attesa',
@@ -25,7 +25,7 @@ export const IT: Dict = {
 
   'd.request.asked': 'chiesta il {date}', 'd.request.appealSent': 'ricorso inviato il {date}', 'd.request.inRound': 'turno: {round}', 'd.request.due': 'scadenza {date}',
   'd.request.employee': 'Collaboratore', 'd.request.dept': 'Reparto', 'd.request.contract': 'Contratto', 'd.request.contractVal': '{pct}%, dal {year}, classe {grade}',
-  'd.request.pattern': 'Orario', 'd.request.home': 'Domicilio', 'd.request.holds': 'Ha ora', 'd.request.until': 'fino al {date}', 'd.request.nothing': 'niente',
+  'd.request.pattern': 'Orario', 'd.request.home': 'Domicilio', 'd.request.holds': 'Attivo', 'd.request.until': 'fino al {date}', 'd.request.nothing': 'niente',
   'd.request.plate': 'Targa', 'd.request.carPark': 'Parcheggio chiesto', 'd.request.period': 'Periodo', 'd.request.days': 'Giorni',
   'd.request.declared': 'Dichiarazioni e giustificativi', 'd.request.reducedMobility': 'Mobilità ridotta', 'd.request.dependants': 'Figli a carico', 'd.request.businessCar': 'Usa l’auto per lavoro',
   'd.request.notConfirmed': 'non confermato', 'd.request.proofOk': 'verificato', 'd.request.proofBad': 'non valido', 'd.request.proofToCheck': 'da verificare',
@@ -91,7 +91,7 @@ export const IT: Dict = {
   'd.setup.walkMin': 'A piedi fino alla sede, min', 'd.setup.access': 'Orari d’accesso', 'd.setup.opens': 'Apre', 'd.setup.closes': 'Chiude', 'd.setup.total': 'Posti in totale', 'd.setup.notes': 'Regole mostrate sulla scheda',
   'd.setup.pools': 'Riserve ({n, plural, one {# posto} other {# posti}})', 'd.setup.poolKind': 'Riserva', 'd.setup.poolSpaces': 'Posti', 'd.setup.addPool': '+ Aggiungi riserva',
 
-  'd.offers.sub': 'Cosa i collaboratori possono chiedere, e come si decide ogni richiesta', 'd.offers.new': 'Nuova offerta', 'd.offers.inactive': 'disattivata', 'd.offers.active': 'Aperta ai collaboratori',
+'d.offers.new': 'Nuova offerta', 'd.offers.inactive': 'disattivata', 'd.offers.active': 'Aperta ai collaboratori',
   'd.offers.type': 'Tipo', 'd.offers.process': 'Procedura di assegnazione', 'd.offers.sites': 'Sedi', 'd.offers.carParks': 'Parcheggi', 'd.offers.noParks': 'Nessun parcheggio in queste sedi',
   'd.offers.eligibility': 'Requisiti, devono valere tutti', 'd.offers.count': '{n, plural, one {# collaboratore} other {# collaboratori}} · {e} aventi diritto', 'd.offers.savedRule': 'Aggiungi una regola salvata', 'd.offers.pickRule': 'Scegli una regola…',
   'd.offers.declared': 'Il modulo chiede', 'd.offers.documents': 'Documenti da caricare', 'd.offers.priceCal': 'Prezzo e calendario', 'd.offers.period': 'Periodo',
@@ -108,7 +108,7 @@ export const IT: Dict = {
   'd.per.year': 'anno', 'd.per.month': 'mese', 'd.per.purchase': 'acquisto',
   'd.declared.reducedMobility': 'Mobilità ridotta', 'd.declared.dependants': 'Figli a carico', 'd.declared.carpoolConfirmed': 'Partner di car pooling', 'd.declared.businessCarUse': 'Auto per lavoro', 'd.declared.hasPlate': 'Targa',
 
-  'd.employees.sub': '{n, plural, one {# collaboratore} other {# collaboratori}} nella lista del personale', 'd.employees.upload': 'Carica una nuova lista', 'd.employees.steps': 'Come si legge la lista',
+  'd.employees.sub': '{n, plural, one {# collaboratore} other {# collaboratori}} nella lista del personale', 'd.employees.upload': 'Carica una nuova lista', 'd.employees.steps': 'Passi dell’importazione',
   'd.employees.step1': 'Carica il CSV', 'd.employees.step1d': 'id, sede, reparto, indirizzo, campi HR', 'd.employees.step2': 'Associa le colonne', 'd.employees.step2d': 'salvato per il prossimo caricamento',
   'd.employees.step3': 'Geocodifica', 'd.employees.step3d': 'prima swisstopo, il resto da correggere a mano', 'd.employees.step4': 'Tragitti', 'd.employees.step4d': 'per persona e sede, in cache',
   'd.employees.quality': 'Qualità della geocodifica', 'd.employees.chain': 'Catena: swisstopo, poi Pelias (indirizzi svizzeri), poi MOTIS.',

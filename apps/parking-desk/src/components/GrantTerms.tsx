@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { grantText, type DocumentKind } from '@pareto/parking';
 import type { GrantPreview, GrantTerms as Terms, RequestDetail as Detail } from '@pareto/parking/contract';
-import { useApi, useI18n } from '@pareto/parking-ui';
+import { useApi, useI18n, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { tr } from '../lib/task.js';
 import { DocSelect } from '../screens/Inbox.js';
@@ -86,9 +86,9 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
         {field(t('d.p3.space'), <input className="dk-input" value={space} placeholder={t('d.p3.spaceAny')} disabled={readOnly} onChange={(e) => change(setSpace)(e.target.value)} />)}
       </div>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-        {field(t('d.p3.from'), <input className="dk-input" type="date" value={from} min={today} disabled={readOnly} onChange={(e) => change(setFrom)(e.target.value)} />)}
-        {field(t('d.p3.until'), <input className="dk-input" type="date" value={to} min={from} disabled={readOnly} onChange={(e) => change(setTo)(e.target.value)} />)}
-        {field(t('d.p3.review'), <input className="dk-input" type="date" value={reviewOn} min={today} max={to} disabled={readOnly} onChange={(e) => change(setReview)(e.target.value)} />)}
+        {field(t('d.p3.from'), <DateField className="dk-input" value={from} min={today} disabled={readOnly} onChange={(e) => change(setFrom)(e.target.value)} />)}
+        {field(t('d.p3.until'), <DateField className="dk-input" value={to} min={from} disabled={readOnly} onChange={(e) => change(setTo)(e.target.value)} />)}
+        {field(t('d.p3.review'), <DateField className="dk-input" value={reviewOn} min={today} max={to} disabled={readOnly} onChange={(e) => change(setReview)(e.target.value)} />)}
       </div>
       <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
         <input type="checkbox" checked={withCondition} disabled={readOnly} onChange={(e) => change(setWithCondition)(e.target.checked)} />
@@ -99,7 +99,7 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
             {field(t('d.p3.needs'), <DocSelect value={doc} onChange={change(setDoc)} disabled={readOnly} />)}
             {field(t('d.p3.needsText'), <input className="dk-input" value={docText} placeholder={t('d.p3.needsTextPh')} disabled={readOnly} onChange={(e) => change(setDocText)(e.target.value)} />)}
-            {field(t('d.p3.by'), <input className="dk-input" type="date" value={by} min={today} disabled={readOnly} onChange={(e) => change(setBy)(e.target.value)} />)}
+            {field(t('d.p3.by'), <DateField className="dk-input" value={by} min={today} disabled={readOnly} onChange={(e) => change(setBy)(e.target.value)} />)}
           </div>
           <div role="radiogroup" aria-label={t('d.p3.ifMissing')} style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
             <span className="pd-k">{t('d.p3.ifMissing')}</span>
@@ -109,7 +109,7 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
                 {t(`d.p3.ifMissing.${x}`)}
               </label>
             ))}
-            {ifMissing === 'remindThenEnd' ? <input className="dk-input" type="date" aria-label={t('d.p3.endOn')} value={endOn} min={by || today} disabled={readOnly} onChange={(e) => change(setEndOn)(e.target.value)} /> : null}
+            {ifMissing === 'remindThenEnd' ? <DateField className="dk-input" aria-label={t('d.p3.endOn')} value={endOn} min={by || today} disabled={readOnly} onChange={(e) => change(setEndOn)(e.target.value)} /> : null}
           </div>
         </div>
       ) : null}

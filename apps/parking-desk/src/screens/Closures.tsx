@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { CarPark, Closure, ClosureFix, SpaceFeature } from '@pareto/parking';
 import type { ClosureBody, ClosureImpact, CompanySetup } from '@pareto/parking/contract';
-import { Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { errorText } from '../lib/errors.js';
 import { closureCompensationOf, companyConfigOf, fmtChf, formatToday } from '@pareto/parking';
 import { fmtDate } from '../lib/format.js';
@@ -189,11 +189,11 @@ function ClosureForm({ c, park, closure, onDone }: { c: CompanySetup; park: CarP
       <div className="dk-grid2">
         <label className="dk-field">
           <span className="pd-k">{t('d.cl.from')}</span>
-          <input className="dk-input" type="date" required value={d.from} onChange={(e) => set('from', e.target.value)} />
+          <DateField className="dk-input" required value={d.from} onChange={(e) => set('from', e.target.value)} />
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.cl.to')}</span>
-          <input className="dk-input" type="date" value={d.to} min={d.from} onChange={(e) => set('to', e.target.value)} />
+          <DateField className="dk-input" value={d.to} min={d.from} onChange={(e) => set('to', e.target.value)} />
           <span className="pd-k">{t('d.cl.toHint')}</span>
         </label>
         <label className="dk-field">

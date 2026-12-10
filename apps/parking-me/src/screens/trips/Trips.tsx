@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FleetBookingView, PlaceHit, TripConnection, TripView } from '@pareto/parking/contract';
 import type { CarReason, TripOption, VerdictLevel } from '@pareto/parking';
-import { href, Show, useApi, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { href, Show, useApi, useHashPath, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { fmtDay, useAct } from '../../lib/ui.js';
 import { chf, clock, Crowd, dur, LegChain, LineBadge, ModeIcon, useTr } from '../../lib/travel.js';
 import { TripMap } from './TripMap.js';
@@ -151,19 +151,19 @@ function SearchForm() {
         </label>
         <label className="tr-field">
           <span>{t('m.tr.date')}</span>
-          <input className="tr-input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <DateField className="tr-input" value={date} onChange={(e) => setDate(e.target.value)} />
         </label>
       </div>
       <div className="tr-two">
         <label className="tr-field">
           <span>{t('m.tr.arriveBy')}</span>
-          <input className="tr-input" type="time" value={arriveBy} onChange={(e) => setArriveBy(e.target.value)} />
+          <TimeField className="tr-input" value={arriveBy} onChange={(e) => setArriveBy(e.target.value)} />
         </label>
         <label className="tr-field">
           <span>
             <input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} /> {t('m.tr.leaveAt')}
           </span>
-          <input className="tr-input" type="time" value={returnAt} disabled={!back} onChange={(e) => setReturnAt(e.target.value)} />
+          <TimeField className="tr-input" value={returnAt} disabled={!back} onChange={(e) => setReturnAt(e.target.value)} />
         </label>
       </div>
       <label className="tr-field">
@@ -685,11 +685,11 @@ function PoolCarForm({ f, v }: { f: import('@pareto/parking/contract').FleetChoi
         <div className="tr-two">
           <label className="tr-field">
             <span>{t('m.tr.pickUp')}</span>
-            <input className="tr-input" type="time" value={from} onChange={(e) => setFrom(e.target.value)} />
+            <TimeField className="tr-input" value={from} onChange={(e) => setFrom(e.target.value)} />
           </label>
           <label className="tr-field">
             <span>{t('m.tr.return')}</span>
-            <input className="tr-input" type="time" value={to} onChange={(e) => setTo(e.target.value)} />
+            <TimeField className="tr-input" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
         </div>
         {f.bufferText ? <p className="pd-k">{tr(f.bufferText)}</p> : null}
