@@ -462,6 +462,14 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`.
 
+P1 landed (search and person page): the API (`routes/people.ts`) and the fixture API share the
+builders of `contract/person.ts` (`search`, `personView`, `personHistory`, with a `PersonSource`
+of plain collections). Later tasks feed their collections into `PersonSource` (contacts, desk
+thread, incidents) and the person page shows them. Additive fields: `PersonView.quota`,
+`PersonHistoryItem.offer`, `event` (the request event, worded like A2's history) and `sentence`.
+History `kind` takes several kinds, comma-separated. "See their app" runs the person's own
+`/api/me` GETs and the T14 filter.
+
 Rules the tasks share:
 
 - **Privacy (T14) holds.** Reception (P8) sees name, department, internal phone, why allowed and
@@ -474,6 +482,25 @@ Rules the tasks share:
   happens from a date; the ledger and the gate list read them; P7 shows the payroll effect.
 - **History.** Anything done for a person (P2 `madeBy`, P3 `changes`, P8 incidents, P9 thread) is
   findable by P1's history; P1 reads collections that are empty until their task lands.
+
+### Telling people: `notify()` (P5, landed)
+
+- **News comes by itself for decisions and desk messages.** After every write route, the API
+  (`apps/parking-api/src/notify.ts`, `afterWrite`) and the fixture API (`afterWrite` in
+  `fixtureApi.ts`) run `newsFromChanges` (`contract/notify.ts`): each request whose decision changed
+  and each new desk message (T18) becomes a `Notification` for its owner, plus an `OutboxEmail`
+  per their choice (`each` now; `digest` once a day at `CompanyConfig.notifications.digestAt`,
+  default 17:00, except urgent news: offered spaces and round results; `off` none). The employee
+  who made the write gets no news of it.
+- **Other events call it.** P3 (grant changes), P6 (closures), P7 (statements), P9 (desk thread)
+  build a `News` (`employeeId`, `kind`, `title`/`body` in every language, ids, one `action`) and call
+  `notifyEmployee(svc, news)` in the API, `notifyOne(news)` in the fixture API. Never put a
+  colleague's or a desk user's name in it.
+- **Campaigns** (`contract/campaign.ts`): `campaignOf(round)` = the stored campaign or one built
+  from the round's dates with default messages; announce and reminder steps go out on their day
+  while requests are open (clock or save); results go out on publish with the message of each
+  person's outcome (`{firstName}`, `{place}`, `{appealUntil}`, `{offer}`); "who has not asked" =
+  holders whose grant ends and last waitlist, with no request since the round opened.
 
 ## Privacy between employees (T14, 9 Dec 2026)
 

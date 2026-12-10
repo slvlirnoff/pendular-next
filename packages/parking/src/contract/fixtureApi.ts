@@ -78,8 +78,11 @@ import { calendarSlots, leftOnDay } from './slotsView.js';
 import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
-import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type PendingCtx, type PendingGetKey } from './daily.js';
+import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings, type PendingCtx, type PendingGetKey } from './daily.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
+import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, type News } from './notify.js';
+import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, notAskedOf, resultsSent } from './campaign.js';
+import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { appealOf, companyConfigOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
@@ -201,6 +204,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let crews: CarpoolCrew[] = [];
   let offerVersions: OfferVersion[] = [];
   let messages: RequestMessage[] = [];
+  // P5: news per employee and the e-mails the tool would send.
+  let notifications: Notification[] = [];
+  let outbox: OutboxEmail[] = [];
   const reset = () => {
     company = clone(fx.company);
     // Offers as the screens read them: the round time and release credit come from the configuration (C1).
@@ -222,6 +228,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     crews = clone(state.crews ?? []);
     files = [];
     messages = [];
+    notifications = clone(state.notifications ?? []);
+    outbox = clone(state.outbox ?? []);
     offerVersions = [];
     now = atLocal(company.demoToday, '10:00');
     counter = 0;
@@ -1387,7 +1395,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       const site = company.sites.find((s) => s.id === e.siteId)!;
       const msgs = [...msgCounts('employee', state.requests.filter((x) => x.employeeId === e.id)).entries()];
-      return { unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
+      return { news: homeNews(notifications, e.id), unreadMessages: msgs.reduce((n, [, m]) => n + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: r?.arrivalWindow.to ?? site.arrivalWindow.to, days };
     },
     'GET /api/me/commute': async (c) => {
       const e = me(c);
@@ -1946,6 +1954,112 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return round;
     },
   };
+
+  // P5: news (M10), settings, the outbox and round campaigns (M6): the same rules as the API
+  // (contract/notify.ts, contract/campaign.ts); afterWrite below runs after every write route.
+  const notifyOne = (news: News): Notification => {
+    const employee = empById.get(news.employeeId) ?? notFound(`employee ${news.employeeId}`);
+    const { notification, email } = notify(news, { employee, config: config(), now, id: nid('N'), emailId: '' });
+    notifications.push(notification);
+    if (email) outbox.push({ ...email, id: nid('MAIL') });
+    return notification;
+  };
+  const campaignInput = () => ({ employees, requests: state.requests, grants: state.grants, carParks: company.carParks });
+  const sendStep = (round: Round, step: 'announce' | 'reminder', people: string[]) => people.flatMap((id) => (empById.get(id) ? [notifyOne(campaignNews(round, step, empById.get(id)!, offerById.get(round.offerId))).id] : []));
+  type Before = { decisions: Map<string, ParkingRequest['decision']>; messageIds: Set<string>; published: Set<string> };
+  const beforeWrite = (): Before => ({
+    decisions: new Map(state.requests.map((r) => [r.id, r.decision ? { ...r.decision } : undefined])),
+    messageIds: new Set(messages.map((m) => m.id)),
+    published: new Set(state.rounds.filter((r) => r.status === 'published').map((r) => r.id)),
+  });
+  const afterWrite = (b: Before, user: string | null) => {
+    const newMessages = messages.filter((m) => !b.messageIds.has(m.id));
+    const touched = new Set(newMessages.map((m) => m.requestId));
+    const changed = state.requests.filter((r) => touched.has(r.id) || !b.decisions.has(r.id) || (r.decision?.at ?? '') !== (b.decisions.get(r.id)?.at ?? '') || r.decision?.outcome !== b.decisions.get(r.id)?.outcome);
+    const self = user && empById.has(user) ? user : undefined;
+    const news = newsFromChanges(changed.map((after) => ({ before: { decision: b.decisions.get(after.id) }, after })), newMessages, { offerOf: (r) => offerById.get(r.offerId), employee: (id) => empById.get(id), round: (id) => state.rounds.find((x) => x.id === id) }, self);
+    for (const n of news) notifyOne(n);
+    for (const r of state.rounds) if (r.kind === 'yearly' && r.status === 'published' && !b.published.has(r.id)) r.campaign = resultsSent(campaignOf(r), now, news.filter((n) => n.roundId === r.id && n.kind === 'decision').length);
+    for (const r of state.rounds) {
+      for (const d of dueSteps(r, today())) {
+        const people = audienceOf(r, d, campaignInput());
+        sendStep(r, d.step as 'announce' | 'reminder', people);
+        r.campaign = markSent(r.campaign!, d.id, now, people.length);
+      }
+    }
+    const dueAt = atLocal(today(), config().notifications?.digestAt ?? '17:00');
+    if (Date.parse(now) >= Date.parse(dueAt)) {
+      const byPerson = new Map<string, Notification[]>();
+      for (const n of notifications) if (!n.emailedAt && Date.parse(n.at) <= Date.parse(dueAt)) byPerson.set(n.employeeId, [...(byPerson.get(n.employeeId) ?? []), n]);
+      for (const [id, list] of byPerson) {
+        const e = empById.get(id);
+        if (!e || emailPreferenceOf(e, config()) !== 'digest') continue;
+        const mail = digestEmail(e, list, nid('MAIL'), now);
+        if (!mail) continue;
+        outbox.push(mail);
+        for (const n of list) n.emailedAt = now;
+      }
+    }
+  };
+  const deskOrThrowP5 = (c: Ctx, write: boolean) => deskOrThrow(c, write);
+  const settingsOf = (e: Employee): MySettings => ({ email: emailPreferenceOf(e, config()), language: e.language });
+  Object.assign(h, {
+    'GET /api/me/notifications': (c: Ctx) => notificationList(notifications, me(c).id),
+    'POST /api/me/notifications/read': (c: Ctx) => {
+      const e = me(c);
+      const ids: unknown = c.body?.ids;
+      if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) throw new HttpError(400, 'badRequest', 'ids is a list of notification ids');
+      const read = new Map(markNewsRead(notifications, e.id, now, ids as string[] | undefined).map((n) => [n.id, n]));
+      notifications = notifications.map((n) => read.get(n.id) ?? n);
+      return notificationList(notifications, e.id);
+    },
+    'GET /api/me/settings': (c: Ctx) => settingsOf(me(c)),
+    'PUT /api/me/settings': (c: Ctx) => {
+      const e = me(c);
+      const b = c.body as Partial<MySettings> | undefined;
+      if (!b || typeof b !== 'object') throw new HttpError(400, 'badRequest', 'Send email and/or language');
+      if (b.email !== undefined && !['each', 'digest', 'off'].includes(b.email)) throw new HttpError(400, 'badRequest', 'email is one of each, digest, off');
+      const langs = company.company.languages?.length ? company.company.languages : (['fr', 'en', 'de', 'it'] as const);
+      if (b.language !== undefined && !(langs as readonly string[]).includes(b.language)) throw new HttpError(400, 'badRequest', `language is one of ${langs.join(', ')}`);
+      if (b.email) e.notify = { email: b.email };
+      if (b.language) e.language = b.language;
+      return settingsOf(e);
+    },
+    'GET /api/desk/outbox': (c: Ctx) => {
+      deskOrThrowP5(c, false);
+      return outboxList(outbox, { employeeId: c.query.get('employeeId'), roundId: c.query.get('roundId') });
+    },
+    'GET /api/rounds/:id/campaign': (c: Ctx) => {
+      deskOrThrowP5(c, false);
+      const r = roundById(c.params.id!);
+      return campaignView(r, campaignInput(), offerById.get(r.offerId), nameOf);
+    },
+    'PUT /api/rounds/:id/campaign': (c: Ctx) => {
+      deskOrThrowP5(c, true);
+      const r = roundById(c.params.id!);
+      if (r.kind !== 'yearly') throw new HttpError(409, 'notYearly', 'Campaigns are for yearly rounds');
+      const current = campaignOf(r);
+      const problem = campaignProblem(c.body, current, today());
+      if (problem) throw new HttpError(400, 'badRequest', problem);
+      r.campaign = cleanCampaign(c.body as RoundCampaign, current, r.id);
+      return campaignView(r, campaignInput(), offerById.get(r.offerId), nameOf);
+    },
+    'POST /api/rounds/:id/campaign/remind': (c: Ctx) => {
+      deskOrThrowP5(c, true);
+      const r = roundById(c.params.id!);
+      if (r.kind !== 'yearly') throw new HttpError(409, 'notYearly', 'Campaigns are for yearly rounds');
+      if (r.status === 'published') throw new HttpError(409, 'published', 'The round is published: its results went out');
+      const ids: unknown = c.body?.employeeIds;
+      if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) throw new HttpError(400, 'badRequest', 'employeeIds is a list of employee ids');
+      const people = (ids as string[] | undefined) ?? notAskedOf(r, campaignInput()).people.map((p) => p.employeeId);
+      for (const id of people) if (!empById.has(id)) notFound(`employee ${id}`);
+      const sent = sendStep(r, 'reminder', people);
+      const cur = campaignOf(r);
+      r.campaign = { ...cur, dates: [...cur.dates, { id: `${r.id}-reminder-now-${nid('CR')}`, step: 'reminder' as const, on: today(), audience: ids ? ('all' as const) : ('notAsked' as const), sentAt: now, reached: sent.length }].sort((a, b) => a.on.localeCompare(b.on)) };
+      return { reminded: sent.length, notificationIds: sent };
+    },
+  } satisfies Partial<Record<RouteKey, Handler>>);
+
   // Pending routes: GETs answer the empty view of PENDING_GETS (D0), writes 501 naming the task.
   const deskOrThrow = (c: Ctx, write: boolean) => {
     const d = company.deskUsers.find((u) => u.id === c.user);
@@ -1965,7 +2079,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     releases: state.releases,
     rounds: state.rounds,
     messages,
-    // P2, P5, P8, P9 add their collections to the mock; empty until then.
+    notifications,
+    // P2, P8, P9 add their collections to the mock; empty until then.
     commuteOf: (e) => commuteOf.get(e.id),
     ledger: (m) => ledgerForMonth(m, occCtx(), employees),
     gate: (cp, date) => gateRows(cp, date),
@@ -2031,7 +2146,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const headers = Object.fromEntries(Object.entries(req.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
       try {
         const user = headers[DEMO_USER_HEADER.toLowerCase()] ?? null;
+        const write = m.route.method !== 'GET';
+        const before = write ? beforeWrite() : null;
         const out = await fn({ params: m.params, query: u.searchParams, body: req.body, user });
+        if (before) afterWrite(before, user);
         // T14, as the API: an employee never sees which desk user did something, nor the desk's task card.
         const deskIds = new Set(company.deskUsers.map((d) => d.id));
         const body = user && !deskIds.has(user) && !m.route.path.startsWith('/api/demo/') && !binaryType(m.route.path) ? forEmployee(out, deskIds) : out;
