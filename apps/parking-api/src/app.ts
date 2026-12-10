@@ -43,8 +43,8 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, settingsLockOf, SETUP_ROUTES, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
-import type { DeskUser } from '@pareto/parking/types';
+import { roundRunningAt, AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, settingsLockOf, SETUP_ROUTES, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import type { DeskUser, Lang } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
 
@@ -123,7 +123,12 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   const store = opts.store ?? memoryStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs(), ...(opts.businessTrips ? { businessTrips: opts.businessTrips } : {}), ...(opts.placeSuggest ? { placeSuggest: opts.placeSuggest } : {}) }, db ?? undefined);
   svc.db.commit();
-  const auditLog = new AuditLog(store.audit, { ...(opts.auditKey ? { sealKey: opts.auditKey } : {}), ...(opts.auditClock ? { clock: opts.auditClock } : {}) });
+  const auditLog = new AuditLog(store.audit, {
+    ...(opts.auditKey ? { sealKey: opts.auditKey } : {}),
+    ...(opts.auditClock ? { clock: opts.auditClock } : {}),
+    // A5: the alert rules read the settings, the desk users and the rounds as they are now.
+    alertCtx: () => ({ config: svc.config, deskUsers: svc.db.meta.deskUsers, roundRunning: (at) => roundRunningAt(svc.db.all('rounds'), at) }),
+  });
   svc.auditLog = auditLog;
   const company = () => svc.db.meta.company.id;
   /** Lines that go with no write (a refusal, a reset): a failure to keep them is reported, never hides the answer. */
@@ -241,7 +246,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     serial(async () => {
       try {
         const by = svc.deskWrite(svc.who(c.req.header(DEMO_USER_HEADER)), 'onboarding');
-        let body: { name?: unknown; id?: unknown } = {};
+        let body: { name?: unknown; id?: unknown; lang?: unknown } = {};
         try {
           body = JSON.parse((await c.req.text()) || '{}');
         } catch {
@@ -254,7 +259,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         if (bad) throw new HttpError(400, 'badRequest', bad);
         const was = whoOrAnon(c.req.header(DEMO_USER_HEADER));
         await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who: was, action: 'demo.blank', route: 'POST /api/demo/blank' })]);
-        svc.db = new Db(blankSnapshot(svc, name, id, by));
+        svc.db = new Db(blankSnapshot(svc, name, id, by, typeof body.lang === 'string' ? (body.lang as Lang) : undefined));
         svc.db.commit();
         await store.replace(svc.db.snapshot());
         return c.json({ ok: true as const });

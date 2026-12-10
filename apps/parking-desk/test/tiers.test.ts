@@ -49,7 +49,7 @@ describe('tier editor steps', () => {
   it('says a tier in plain sentences', () => {
     const pool = (id: string) => ({ rm: 'reduced mobility pool', gen: 'general' })[id] ?? id;
     expect(tierSentences(policy.tiers[0]!, 'en', pool)).toEqual([
-      'Who: reduced mobility (checked).',
+      'Who: reduced mobility card checked by the desk.',
       'Everyone in it is granted, not ranked.',
       'Takes spaces from reduced mobility pool, then general, no cap.',
       'If not granted: falls to the next tier they qualify for.',

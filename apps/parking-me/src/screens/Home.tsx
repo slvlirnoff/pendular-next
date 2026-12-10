@@ -13,6 +13,7 @@ import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { News } from './News.js';
 import { Book } from './Book.js';
 import { useTripLine } from './DayTrip.js';
+import { ReportProblem } from './Report.js';
 
 /**
  * N9 Today: a card for the day (today or the next working day) with what I hold and the day's one
@@ -142,6 +143,8 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: Ho
       {dayIx === 0 ? <FirstDaysCard h={h} /> : null}
       <DayCard day={day} co={co} today={today} onDone={onDone} />
       {dayIx === 0 ? <YearlyAskCard h={h} /> : null}
+      {/* B5 (QW1, QW6): on the day itself, a taken space or a full car park, and the help line. */}
+      {day.date === today ? <ReportProblem co={co} siteId={h.employee.siteId} {...('carParkId' in day.holding && day.holding.carParkId ? { carParkId: day.holding.carParkId } : {})} {...('space' in day.holding && typeof day.holding.space === 'string' ? { space: day.holding.space } : {})} /> : null}
       {/* F6: today's and tomorrow's pool vehicle, with the key box code. */}
       {(h.fleetToday ?? []).filter((b) => b.booking.from.slice(0, 10) === day.date).map((b) => (
         <FleetTodayCard key={b.booking.id} b={b} />

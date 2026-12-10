@@ -13,6 +13,7 @@ import { useModules } from '../lib/modules.js';
 import { to, useScreenPath } from '../lib/nav.js';
 import { Attachments } from '../lib/upload.js';
 import { fmtDay, useAct } from '../lib/ui.js';
+import { MyHelpLine } from './Report.js';
 
 type Topic = NonNullable<DeskThreadMessage['topic']>;
 const TOPICS: Topic[] = ['other', 'payment', 'moving', 'newVehicle', 'temporaryNeed', 'longLeave', 'carpool'];
@@ -52,6 +53,7 @@ export function DeskThreadScreen() {
   return (
     <>
       {res.state === 'error' ? <p className="pd-error">{res.error.message}</p> : null}
+      <MyHelpLine />
       <DeskThreadView thread={thread} viewer="employee" authorName={() => t('c.msg.desk')}>
         <form
           className="me-form"

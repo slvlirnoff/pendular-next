@@ -288,8 +288,9 @@ function Preview({ policy }: { policy: TravelPolicy }) {
         .call('POST /api/travel/policy/preview', { body: { policy, ...(tripId ? { tripId } : {}) } })
         .then((r) => {
           if (!live) return;
-          setRes(r);
-          setError(null);
+          // B2: no trip to preview yet (a new company) comes back empty, not as a 404.
+          setRes(r.tripId ? r : null);
+          setError(r.tripId ? null : t('d.tp.noTrip'));
         })
         .catch((e: unknown) => {
           if (!live) return;

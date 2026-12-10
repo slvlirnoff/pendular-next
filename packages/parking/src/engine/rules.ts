@@ -30,6 +30,7 @@ import type { RuleOutcome, RuleSubject } from './context.js';
 import { monthOf, toMin } from './dates.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { each, type Full, joinList, L, num } from './text.js';
+import { checkSentence, ruleAsks, ruleChecks, type RuleCheck, type RuleReader } from './ruleWords.js';
 
 export type FieldValue = number | string | boolean | null;
 
@@ -345,48 +346,35 @@ export function evaluate(condition: Condition | null, subject: RuleSubject): Rul
   return { pass, failing, needsCheck };
 }
 
+/**
+ * Y7: the failing conditions in plain words, each with the person's own value ("Only without a
+ * parking permit: you have one"; "One of these: home outside the exclusion zone: yours: 18 min on
+ * foot; zone: up to 30 min on foot; reduced mobility card checked by the desk: none on file").
+ */
 function failingSentences(c: Condition, s: RuleSubject): Localized[] {
-  if (holds(c, s, false)) return [];
-  if (isRule(c)) return [failingRule(c, s)];
-  if ('all' in c) return c.all.flatMap((x) => failingSentences(x, s));
-  // U1: "any": every branch failed, each named with the person's own figures ("Neither holds: home
-  // outside the exclusion zone (you: 31 min on foot, …); reduced mobility card (not checked yet)"), never
-  // the whole condition as if it were met.
-  if ('any' in c && c.any.length > 1) {
-    const parts = c.any.flatMap((x) => failingSentences(x, s));
-    return [each((l) => `${NONE_HOLDS[l]} ${parts.map((p) => p[l] ?? p.fr).join('; ')}`)];
-  }
-  // "not" (or a one-branch "any"): the condition, then the person's own figures it read.
-  const d = describe(c);
-  const mine = [...new Set(fieldsOf(c))]
-    .map((f) => ({ f, v: valueOf(f, s, false) }))
-    .filter((x): x is { f: RuleField; v: number } => typeof x.v === 'number');
-  const zone = fieldsOf(c).includes('outsideExclusionZone') ? zoneFigures(s) : null;
-  if (mine.length === 0 && !zone) return [d];
-  return [each((l) => `${d[l] ?? d.fr} (${YOURS[l]}: ${[...mine.map((x) => `${FIELD[x.f].name[l]} ${formatValue(x.f, x.v, l)}`), ...(zone ? [zone[l]] : [])].join(', ')})`)];
+  return ruleChecksFor(c, s)
+    .filter((k) => !k.met)
+    .map(checkSentence);
 }
 
-function failingRule(rule: Rule, s: RuleSubject): Localized {
-  const d = describe(rule);
-  const v = valueOf(rule.field, s, false);
-  if (v === null) {
-    return each((l) => `${d[l] ?? d.fr} (${YOURS_UNKNOWN[l]})`);
-  }
-  if (rule.field === 'outsideExclusionZone') {
-    const z = zoneFigures(s);
-    if (z) return each((l) => `${d[l] ?? d.fr} (${YOURS[l]}: ${z[l]})`);
-  }
-  if (typeof v === 'boolean') {
-    if (RULE_FIELDS[rule.field] === 'personal' && declaredSomething(rule.field, s) && s.checked[rule.field] !== true) {
-      return each((l) => `${d[l] ?? d.fr} (${NOT_CHECKED[l]})`);
-    }
-    return d;
-  }
-  return each((l) => `${d[l] ?? d.fr} (${YOURS[l]}: ${formatValue(rule.field, v, l)})`);
+/** How a rule reads one subject (Y7 words): values as the round reads them, declared values waiting for the desk. */
+function readerOf(s: RuleSubject): RuleReader {
+  return {
+    value: (f) => valueOf(f, s, false),
+    pending: (f) => RULE_FIELDS[f] === 'personal' && f !== 'carpoolConfirmed' && declaredSomething(f, s) && s.checked[f] !== true,
+    zone: zoneFigures(s),
+    format: (f, v, l) => (typeof v === 'number' && f === 'ptCarRatio' ? num(v, 1, l) : formatValue(f, v, l)),
+  };
 }
 
-const YOURS: Record<Lang, string> = { fr: 'vous', en: 'you', de: 'Sie', it: 'lei' };
-const NONE_HOLDS: Record<Lang, string> = { fr: 'Aucune condition remplie :', en: 'None of these is met:', de: 'Keine Bedingung erfüllt:', it: 'Nessuna condizione soddisfatta:' };
+/**
+ * Y7: every condition of an eligibility or tier rule for one person, met or not, with their value
+ * (the employee's offer page lists them all; the refusal names the unmet ones).
+ */
+export function ruleChecksFor(condition: Condition | null, subject: RuleSubject): RuleCheck[] {
+  return ruleChecks(condition, readerOf(subject), (c) => holds(c, subject, false), describe);
+}
+
 
 /** "18 min on foot; zone: up to 30 min on foot" for the exclusion zone rule. */
 function zoneFigures(s: RuleSubject): Localized | null {
@@ -404,18 +392,6 @@ const ZONE: Record<Lang, (min: string) => string> = {
   de: (min) => `Zone: bis ${min} zu Fuss`,
   it: (min) => `zona: fino a ${min} a piedi`,
 };
-const YOURS_UNKNOWN: Record<Lang, string> = {
-  fr: 'pas encore calculé pour vous',
-  en: 'not computed for you yet',
-  de: 'für Sie noch nicht berechnet',
-  it: 'non ancora calcolato per lei',
-};
-const NOT_CHECKED: Record<Lang, string> = {
-  fr: 'en attente du contrôle du bureau mobilité',
-  en: 'waiting for the mobility desk to check it',
-  de: 'wartet auf die Prüfung durch das Mobilitätsbüro',
-  it: "in attesa del controllo dell'ufficio mobilità",
-};
 
 /** How many subjects pass a condition, and how many pass each of its top-level rules. */
 export function countPassing(condition: Condition | null, subjects: RuleSubject[]): { total: number; pass: number; perRule: { rule: Condition; pass: number }[] } {
@@ -425,6 +401,52 @@ export function countPassing(condition: Condition | null, subjects: RuleSubject[
     pass: subjects.filter((s) => passes(condition, s)).length,
     perRule: parts.map((rule) => ({ rule, pass: subjects.filter((s) => holds(rule, s, false)).length })),
   };
+}
+
+/**
+ * Y7: a request's score parts in words, with the person's value ("PT takes 2.4 times as long as
+ * the car: 20.8 of 50 points"), for the employee's request card.
+ */
+export function scoreWords(parts: { field: RuleField; points: number; max: number }[], subject: RuleSubject | null): Localized[] {
+  return parts.map((p) => {
+    const v = subject ? valueOf(p.field, subject, false) : null;
+    return each((l) => `${partValue(p.field, v, l)}: ${POINTS[l](num(p.points, Number.isInteger(p.points) ? 0 : 1, l), num(p.max, 0, l))}`);
+  });
+}
+
+const POINTS: Record<Lang, (n: string, of: string) => string> = {
+  fr: (n, of) => `${n} points sur ${of}`,
+  en: (n, of) => `${n} of ${of} points`,
+  de: (n, of) => `${n} von ${of} Punkten`,
+  it: (n, of) => `${n} punti su ${of}`,
+};
+const RATIO: Record<Lang, (x: string) => string> = {
+  fr: (x) => `En TP, le trajet dure ${x} fois celui en voiture`,
+  en: (x) => `PT takes ${x} times as long as the car`,
+  de: (x) => `Mit dem ÖV dauert der Weg ${x}-mal so lang wie mit dem Auto`,
+  it: (x) => `Con i mezzi pubblici il tragitto dura ${x} volte quello in auto`,
+};
+const PT_MIN: Record<Lang, (x: string) => string> = {
+  fr: (x) => `${x} en TP porte à porte`,
+  en: (x) => `${x} by PT door to door`,
+  de: (x) => `${x} mit dem ÖV von Tür zu Tür`,
+  it: (x) => `${x} coi mezzi pubblici porta a porta`,
+};
+const CHANGES: Record<Lang, (n: number) => string> = {
+  fr: (n) => (n === 0 ? 'Aucun changement en TP' : n === 1 ? '1 changement en TP' : `${n} changements en TP`),
+  en: (n) => (n === 0 ? 'No PT change' : n === 1 ? '1 PT change' : `${n} PT changes`),
+  de: (n) => (n === 0 ? 'Kein Umstieg im ÖV' : n === 1 ? '1 Umstieg im ÖV' : `${n} Umstiege im ÖV`),
+  it: (n) => (n === 0 ? 'Nessun cambio coi mezzi pubblici' : n === 1 ? '1 cambio coi mezzi pubblici' : `${n} cambi coi mezzi pubblici`),
+};
+
+function partValue(field: RuleField, v: FieldValue, l: Lang): string {
+  const name = FIELD[field].name[l] ?? FIELD[field].name.fr;
+  if (v === null || v === undefined) return cap(name);
+  if (field === 'ptCarRatio' && typeof v === 'number') return RATIO[l](num(v, 1, l));
+  if (field === 'ptMin' && typeof v === 'number') return PT_MIN[l](formatValue(field, v, l));
+  if (field === 'ptChanges' && typeof v === 'number') return CHANGES[l](v);
+  if (typeof v === 'boolean') return `${cap(name)}: ${YES_NO[v ? 'isTrue' : 'isFalse'][l]}`;
+  return `${cap(name)}: ${formatValue(field, v, l)}`;
 }
 
 // --- Describing ----------------------------------------------------------------------------------
@@ -527,6 +549,8 @@ function cap(s: string): string {
 
 function describeRule(r: Rule, lang: Lang): string {
   if (r.label) return r.label[lang] ?? r.label.fr;
+  const special = ruleAsks(r, lang, (v) => formatValue(r.field, v, lang));
+  if (special) return special;
   const name = FIELD[r.field].name[lang] ?? FIELD[r.field].name.fr;
   if (r.op === 'isTrue' || r.op === 'isFalse') {
     if (FIELD[r.field].unit !== '' || r.field === 'dependants') {

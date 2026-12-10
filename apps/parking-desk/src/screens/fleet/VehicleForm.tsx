@@ -46,6 +46,7 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
   const [note, setNote] = useState(v?.note ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   if (!company || !policy) return null;
   const badNumber = [seats, range, serviceKm, odometer].some(bad) || !Number.isFinite(num(perKm) ?? NaN) || (num(perKm) ?? 0) < 0;
@@ -103,6 +104,24 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
       onDone(out.id);
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // B2 (Y16, R9): a vehicle added by mistake can be deleted until it has bookings (the API checks).
+  const remove = async () => {
+    if (!v) return;
+    setError(null);
+    setBusy(true);
+    try {
+      await client.call('DELETE /api/fleet/vehicles/:id', { params: { id: v.id } });
+      refresh();
+      onDone();
+      location.hash = href('fleet-vehicles');
+    } catch (e) {
+      setError(errorText(e));
+      setAsking(false);
     } finally {
       setBusy(false);
     }
@@ -259,6 +278,23 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
             <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('active', true)}>
               {t('d.fx.v.reactivate')}
             </button>
+          ) : null}
+          {v ? (
+            asking ? (
+              <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 8 }}>
+                <b>{t('d.b2.fleet.deleteAsk', { name: v.name })}</b>
+                <button type="button" className="pd-btn" disabled={busy} onClick={() => void remove()}>
+                  {t('d.b2.fleet.delete')}
+                </button>
+                <button type="button" className="pd-btn dk-link" onClick={() => setAsking(false)}>
+                  {t('d.fl.close')}
+                </button>
+              </span>
+            ) : (
+              <button type="button" className="pd-btn dk-link" style={{ marginLeft: 8 }} title={t('d.b2.fleet.deleteHint')} disabled={busy} onClick={() => setAsking(true)}>
+                {t('d.b2.fleet.delete')}
+              </button>
+            )
           ) : null}
         </span>
         <span style={{ display: 'flex', gap: 8 }}>

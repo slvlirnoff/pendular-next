@@ -4,10 +4,10 @@
  * (engine/grantActions.ts), shared with the fixture API.
  */
 import { applyGrantAction, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
-import { grantList, grantListQuery, grantPage, type GrantActionBody, type GrantActionResult, type GrantPreview, type GrantSource, type GrantTerms } from '@pareto/parking/contract';
+import { grantActionAllowed, grantList, grantListQuery, grantPage, type GrantActionBody, type GrantActionResult, type GrantPreview, type GrantSource, type GrantTerms } from '@pareto/parking/contract';
 import { personSource } from './people.js';
 import type { Grant, Localized, ParkingRequest } from '@pareto/parking/types';
-import { badRequest, notFound, type Service } from '../service.js';
+import { HttpError, badRequest, notFound, type Service } from '../service.js';
 import { addDays } from '../util.js';
 import type { Handlers } from './router.js';
 import { notifyEmployee } from '../notify.js';
@@ -119,6 +119,8 @@ export const grantRoutes: Handlers = {
   },
   'POST /api/grants/:id/actions': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);
+    // B5 (Q2): HR sets long leaves (suspend, resume); the other actions stay with the mobility manager.
+    if (who.kind === 'desk' && !grantActionAllowed(who.user.role, body?.action)) throw new HttpError(403, 'readOnly', `Only the mobility manager can ${String(body?.action)} a grant; HR sets long leaves (suspend, resume)`);
     const g = grantOf(svc, params.id);
     return runGrantAction(svc, g, body, by);
   },

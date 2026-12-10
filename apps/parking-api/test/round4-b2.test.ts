@@ -57,6 +57,9 @@ describe('U1: reduced-mobility exception on desk-made requests (run 3, L-13)', (
     expect(out.pass).toBe(false);
     expect(out.failing[0]!.en).toMatch(/^None of these is met: /);
     expect(out.failing[0]!.en).toContain('14 min on foot');
+    // Y7 (X-NINA): never "yes" for a condition the person does not meet.
+    expect(out.failing[0]!.en).not.toMatch(/: yes\b/);
+    expect(out.failing[0]!.en).toContain('reduced mobility card checked by the desk: none on file');
   });
 
   it('HR’s flag counts as checked when the company trusts HR', async () => {
@@ -79,7 +82,8 @@ describe('U2: grants that start later, and actions over a renewal (run 3, D-09, 
     expect(p.coming.map((h: any) => h.grant.id)).toEqual(['G-00607']);
     expect(p.coming[0].actions).toContain('suspend');
     expect(p.holds[0].dates.end).toEqual({ min: '2026-12-08', max: '2027-12-30' });
-    expect(p.holds[0].dates.suspendTo.max).toBe('2027-12-31');
+    // B5 (Y5): a long leave may run past the renewal (two years from its first day), the next grant carries it.
+    expect(p.holds[0].dates.suspendTo.max).toBe('2028-12-08');
     const g = (await call<any>('GET', '/api/grants/G-00302')).body;
     expect(g.dates.suspend).toEqual({ min: '2026-12-09', max: '2026-12-31' });
   });

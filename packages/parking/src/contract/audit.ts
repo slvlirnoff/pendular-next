@@ -78,6 +78,7 @@ export type AuditSubjectKind =
   | 'place'
   | 'policy'
   | 'survey'
+  | 'alert'
   | 'other';
 
 /** Something an event touched, with the person it belongs to (the index for "everything about Anne"). */
@@ -164,6 +165,8 @@ export interface AuditDraft {
   ctx?: AuditCtx;
   /** The parent line (its `seq` on the changes stream) of a system follow-up. */
   cause?: number;
+  /** A5: an alert line (`alert.raised`): the rule and the lines that raised it ("<stream>:<seq>"). */
+  alert?: { rule: AuditAlertRule; lines: string[]; actorId?: string; params?: Record<string, string | number> };
 }
 
 /** A line of the log: numbered per company and stream, chained to the line before. */
@@ -281,6 +284,11 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/reception/incidents': ['incident.log', 'change'],
   'POST /api/reception/access': ['dayAccess.add', 'change'],
   'DELETE /api/reception/access/:id': ['dayAccess.remove', 'change'],
+  'POST /api/reception/let-in': ['release.letIn', 'money'],
+  'POST /api/me/incidents': ['incident.report', 'change'],
+  'POST /api/me/incidents/:id/take': ['incident.takeSpace', 'change'],
+  'POST /api/desk/incidents/:id/close': ['incident.close', 'change'],
+  'PUT /api/employees/:id/record': ['employee.record', 'change'],
   'POST /api/me/suspensions': ['suspension.ask', 'change'],
   'POST /api/me/desk-thread': ['thread.write', 'change'],
   'POST /api/me/desk-thread/read': ['thread.read', 'change'],
@@ -305,6 +313,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/travel/trips/:id/decide': ['trip.decide', 'decision'],
   'POST /api/fleet/vehicles': ['vehicle.create', 'config'],
   'PUT /api/fleet/vehicles/:id': ['vehicle.change', 'config'],
+  'DELETE /api/fleet/vehicles/:id': ['vehicle.delete', 'config'],
   'POST /api/fleet/vehicles/:id/damage': ['damage.record', 'change'],
   'POST /api/fleet/blocks': ['vehicleBlock.create', 'decision'],
   'PUT /api/fleet/blocks/:id': ['vehicleBlock.change', 'decision'],
@@ -312,7 +321,9 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/fleet/bookings': ['fleetBooking.createFor', 'change'],
   'PUT /api/fleet/bookings/:id': ['fleetBooking.move', 'change'],
   'DELETE /api/fleet/bookings/:id': ['fleetBooking.cancelByDesk', 'change'],
-  'POST /api/fleet/damage/:id/decide': ['damage.decide', 'decision'],};
+  'POST /api/fleet/damage/:id/decide': ['damage.decide', 'decision'],
+  'PUT /api/fleet/licences/:employeeId': ['licence.record', 'change'],
+  'DELETE /api/fleet/licences/:employeeId': ['licence.remove', 'change'],};
 
 /**
  * How a read is logged (Q1). `own`: the employee's own data, never logged. `names`: shows named
@@ -441,6 +452,7 @@ export const AUDIT_READS: Partial<Record<RouteKey, AuditReadClass>> = {
   'GET /api/fleet/blocks': N,
   'POST /api/fleet/blocks/impact': NAMES,
   'GET /api/fleet/bookings/:id': NAMES,
+  'GET /api/fleet/licences': NAMES,
   'GET /api/reports/fleet': N,
   'POST /api/travel/policy/preview': N,
   // A0: the audit routes themselves. Reading the log is logged like any read of people.
@@ -677,6 +689,7 @@ function paramSubjects(route: RouteKey, params: Record<string, string>): AuditSu
       : path.startsWith('/api/desk/contacts/') ? 'contact'
       : path.startsWith('/api/desk/address-changes/') ? 'addressChange'
       : path.startsWith('/api/round-policies/') ? 'policy'
+      : path.startsWith('/api/audit/alerts/') ? 'alert'
       : null;
     if (kind) out.push(kind === 'person' ? { kind, id, employeeId: id } : { kind, id });
   }
@@ -1127,7 +1140,5 @@ export interface AuditAlertCloseBody {
   note?: string;
 }
 
-/** Empty answers of the audit GETs not built yet (alerts, A5): API stubs and the fixture API. */
-export const AUDIT_PENDING_GETS: Partial<Record<RouteKey, (c: { params: Record<string, string> }) => unknown>> = {
-  'GET /api/audit/alerts': (): AuditAlert[] => [],
-};
+/** Empty answers of audit GETs not built yet: none since A5 (kept for the next one). */
+export const AUDIT_PENDING_GETS: Partial<Record<RouteKey, (c: { params: Record<string, string> }) => unknown>> = {};

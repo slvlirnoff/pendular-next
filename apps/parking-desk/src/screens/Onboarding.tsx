@@ -205,7 +205,7 @@ function Checklist() {
 
 /** Demo only: empty the company to run the wizard from the start (Reset in the shell brings the demo back). */
 function NewCompany() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
@@ -223,9 +223,10 @@ function NewCompany() {
       style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap', maxWidth: 520 }}
       onSubmit={async (e) => {
         e.preventDefault();
-        if (await run('POST /api/demo/blank', { body: { name } })) {
+        // B2 (Y15, R1): the new company speaks the desk's language; it opens on the setup checklist.
+        if (await run('POST /api/demo/blank', { body: { name, lang } })) {
           setOpen(false);
-          location.hash = '#onboarding/company';
+          location.hash = href('onboarding', 'checklist');
         }
       }}
     >
@@ -318,7 +319,7 @@ function SaveLine({ busy, error, saved }: { busy: boolean; error: string | null;
 // --- 1. Company -----------------------------------------------------------------------------
 
 function CompanyStep({ c }: { c: CompanySetup }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const ro = useReadOnly();
   const [name, setName] = useState(c.company.name);
   const [entities, setEntities] = useState(c.company.legalEntities.join('\n'));
@@ -348,7 +349,8 @@ function CompanyStep({ c }: { c: CompanySetup }) {
         <select className="pd-select" value={month} disabled={ro} onChange={(e) => setMonth(Number(e.target.value))}>
           {Array.from({ length: 12 }, (_, i) => (
             <option key={i} value={i + 1}>
-              {new Date(Date.UTC(2026, i, 1)).toLocaleString(langs[0] ?? 'fr', { month: 'long', timeZone: 'UTC' })}
+              {/* Y11: months in the desk's language, not the company's first language. */}
+              {new Date(Date.UTC(2026, i, 1)).toLocaleString(`${lang}-CH`, { month: 'long', timeZone: 'UTC' })}
             </option>
           ))}
         </select>
@@ -418,10 +420,11 @@ function ModulesCard({ c }: { c: CompanySetup }) {
 
 // --- 2. Sites -------------------------------------------------------------------------------
 
+const SHIFT_LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
 const blankSite = (): SiteInput => ({ name: '', address: '', location: { lat: 0, lon: 0 }, openingHours: { from: '06:00', to: '21:00' }, arrivalWindow: { from: '07:30', to: '08:30' }, shifts: [] });
 
 export function SitesStep({ c }: { c: CompanySetup }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const ro = useReadOnly();
   const [editing, setEditing] = useState<string | null>(c.sites.length ? null : 'new');
   const config = companyConfigOf(c.company);
@@ -436,7 +439,7 @@ export function SitesStep({ c }: { c: CompanySetup }) {
               <b>{s.name}</b> <code className="pd-k">{s.id}</code>
               <div className="pd-k">{s.address}</div>
               <div className="pd-k">
-                {t('d.onb.siteLine', { open: `${s.openingHours.from}–${s.openingHours.to}`, arrive: `${s.arrivalWindow.from}–${s.arrivalWindow.to}`, shifts: s.shifts.map((x) => `${x.name.fr} ${x.start}–${x.end}`).join(', ') || '–', canton: config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton ?? '–' })}
+                {t('d.onb.siteLine', { open: `${s.openingHours.from}–${s.openingHours.to}`, arrive: `${s.arrivalWindow.from}–${s.arrivalWindow.to}`, shifts: s.shifts.map((x) => `${x.name[lang] ?? x.name.fr} ${x.start}–${x.end}`).join(', ') || '–', canton: config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton ?? '–' })}
               </div>
             </div>
             {ro ? null : (
@@ -516,6 +519,17 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
           {time(t('d.onb.arriveTo'), d.arrivalWindow.to, (to) => set({ arrivalWindow: { ...d.arrivalWindow, to } }))}
         </div>
       </div>
+      {/* B5 (QW6): the barrier or reception phone employees see on Today and in Messages. */}
+      <div className="dk-grid2">
+        <label className="dk-field">
+          <span className="pd-k">{t('d.b5.help.phone')}</span>
+          <input className="dk-input" value={d.helpLine?.phone ?? ''} placeholder="021 555 44 12" onChange={(e) => set({ helpLine: e.target.value ? { ...d.helpLine, phone: e.target.value } : undefined })} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.b5.help.hours')}</span>
+          <input className="dk-input" value={d.helpLine?.hours ?? ''} placeholder="07:00–19:00" disabled={!d.helpLine?.phone} onChange={(e) => set({ helpLine: { phone: d.helpLine?.phone ?? '', ...(e.target.value ? { hours: e.target.value } : {}) } })} />
+        </label>
+      </div>
       <fieldset className="dk-fieldset" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <legend className="pd-k">{t('d.onb.shifts')}</legend>
         {d.shifts.map((s, i) => (
@@ -524,10 +538,13 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
               <span className="pd-k">{t('d.onb.shiftId')}</span>
               <input className="dk-input" value={s.id} onChange={(e) => setShift(i, { id: e.target.value })} />
             </label>
-            <label className="dk-field" style={{ width: 140 }}>
-              <span className="pd-k">{t('d.onb.shiftName')}</span>
-              <input className="dk-input" value={s.name.fr} onChange={(e) => setShift(i, { name: { ...s.name, fr: e.target.value } })} />
-            </label>
+            {/* Y11: a shift's name is a company text, written in each language staff read (French first, the fallback). */}
+            {SHIFT_LANGS.map((lg) => (
+              <label key={lg} className="dk-field" style={{ width: 110 }}>
+                <span className="pd-k">{t('d.b7.shiftNameIn', { lang: lg.toUpperCase() })}</span>
+                <input className="dk-input" value={s.name[lg] ?? ''} placeholder={lg === 'fr' ? '' : s.name.fr} onChange={(e) => setShift(i, { name: { ...s.name, [lg]: e.target.value } })} />
+              </label>
+            ))}
             {time(t('d.onb.shiftStart'), s.start, (start) => setShift(i, { start }))}
             {time(t('d.onb.shiftEnd'), s.end, (end) => setShift(i, { end }))}
             <span>
@@ -663,13 +680,19 @@ function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
 // --- 6. Offers and exclusivity groups ------------------------------------------------------
 
 /** Offers › Exclusivity groups: offers a person can hold only one of (or not in the same month). */
-export function Groups({ groups, offers, langs }: { groups: ExclusivityGroup[]; offers: { id: string; name: string }[]; langs: Lang[] }) {
+export function Groups({ groups, offers, langs, saved: savedOut, onSaved }: { groups: ExclusivityGroup[]; offers: { id: string; name: string }[]; langs: Lang[]; saved?: boolean; onSaved?(on: boolean): void }) {
   const { t, lang } = useI18n();
   const ro = useReadOnly();
   const [d, setD] = useState<ExclusivityGroup[]>(groups);
-  const [saved, setSaved] = useState(false);
+  // B2 (S10/R7): saving reloads the groups and mounts this form again; the parent keeps the "Saved" line.
+  const [savedIn, setSavedIn] = useState(false);
+  const saved = savedOut ?? savedIn;
+  const setSaved = (on: boolean) => (onSaved ? onSaved(on) : setSavedIn(on));
   const { run, busy, error } = useAction();
-  const set = (i: number, p: Partial<ExclusivityGroup>) => setD(d.map((g, k) => (k === i ? { ...g, ...p } : g)));
+  const set = (i: number, p: Partial<ExclusivityGroup>) => {
+    setD(d.map((g, k) => (k === i ? { ...g, ...p } : g)));
+    setSaved(false);
+  };
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-label={t('d.onb.groups')}>
       <h3 style={{ margin: 0 }}>{t('d.onb.groups')}</h3>
@@ -726,7 +749,7 @@ export function Groups({ groups, offers, langs }: { groups: ExclusivityGroup[]; 
 // --- 7. Tiers and yearly rounds ------------------------------------------------------------
 
 /** A first policy: guaranteed need tier, then everyone ranked by how much worse PT is than the car. */
-function starterPolicy(id: string, name: string, pools: string[]): RoundPolicy {
+export function starterPolicy(id: string, name: string, pools: string[]): RoundPolicy {
   return {
     id,
     name: { fr: name },
@@ -772,7 +795,7 @@ export function TiersStep({ c }: { c: CompanySetup }) {
             <section className="pd-card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {policies.map((p) => (
                 <button key={p.id} type="button" className={`pd-btn ${current?.id === p.id ? 'pri' : ''}`} onClick={() => choose(p.id)}>
-                  {l(p.name)} ({p.tiers.length})
+                  {l(p.name)} · {t('d.b2.pol.tiers', { n: p.tiers.length })}
                 </button>
               ))}
               {ro ? null : (
@@ -805,6 +828,23 @@ export function TiersStep({ c }: { c: CompanySetup }) {
                     >
                       {t('d.onb.savePolicy')}
                     </button>
+                    {/* B2 (R4): LHQ and Renens had to be built twice; a copy starts from this one. */}
+                    {draft && !policies.some((p) => p.id === draft.id) ? null : (
+                      <button
+                        type="button"
+                        className="pd-btn"
+                        onClick={() => {
+                          let id = `${current.id}-copy`;
+                          for (let i = 2; policies.some((p) => p.id === id); i++) id = `${current.id}-copy-${i}`;
+                          const name = Object.fromEntries(Object.entries(current.name).map(([k, v]) => [k, v ? t('d.b2.pol.copyName', { name: v }) : v])) as RoundPolicy['name'];
+                          setPick(id);
+                          setDraft({ ...current, id, name, lotterySeed: Math.floor(Math.random() * 1000) + 1 });
+                          setSaved(false);
+                        }}
+                      >
+                        {t('d.b2.pol.copy')}
+                      </button>
+                    )}
                     <SaveLine busy={busy} error={error} saved={saved} />
                   </div>
                 )}

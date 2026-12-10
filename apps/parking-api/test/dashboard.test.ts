@@ -68,10 +68,18 @@ describe('fleet manager and claims (Dashboard Q3, Q4)', () => {
   for (const [name, call] of [['api', real], ['mock', mock]] as const)
     it(`the fleet manager reads the fleet, not trips, claims or requests; the mobility manager no longer decides claims (${name})`, async () => {
       expect((await call('/api/fleet/calendar', 'desk-fleet')).status).toBe(200);
-      // Cyprien 10 Dec (later): no trips and claims for the fleet manager, nor the report holding their costs.
+      // Cyprien 10 Dec (later): no trips and claims for the fleet manager. Y10 (run 4): the fleet report
+      // is in their menu, without what trips and claims cost, who claimed, or any employee id.
       expect((await call('/api/travel/inbox', 'desk-fleet')).status).toBe(403);
       expect((await call('/api/travel/trips', 'desk-fleet')).status).toBe(403);
-      expect((await call('/api/reports/fleet', 'desk-fleet')).status).toBe(403);
+      const fr = await call('/api/reports/fleet', 'desk-fleet');
+      expect(fr.status).toBe(200);
+      const report = (fr as { body?: unknown }).body as Record<string, any>;
+      expect(report.claims).toBeUndefined();
+      expect(report.byCostCentre).toBeUndefined();
+      expect(report.costChf.claims).toBe(0);
+      expect(report.permitDrivers.employeeIds).toEqual([]);
+      expect((await call('/api/exports/scope3-cat6.xlsx', 'desk-fleet')).status).toBe(403);
       expect((await call('/api/reports/fleet', 'desk-mobility')).status).toBe(200);
       expect((await call('/api/desk/inbox', 'desk-fleet')).status).toBe(403);
       expect((await call('/api/rounds', 'desk-fleet')).status).toBe(403);

@@ -11,7 +11,7 @@ export const T15: Dicts = {
     'd.ro.body': 'You are signed in as {name} ({role}): you see the screens of your role, and only the mobility manager can change or decide anything.',
     'd.ro.action': 'Read only: the mobility manager does this.',
     'd.ro.setup': 'Read only: the mobility manager adds and edits car parks.',
-    'd.ro.employees': 'Read only: the mobility manager uploads the staff list and fixes addresses.',
+    'd.ro.employees': 'Read only: HR and the mobility manager change staff records.',
 
     'd.setup.saved': 'Saved: {name}.',
     'd.setup.notSaved': 'Not saved: {message}',
@@ -101,7 +101,7 @@ export const T15: Dicts = {
     'd.ro.body': 'Vous êtes connecté·e comme {name} ({role}) : vous voyez les écrans de votre rôle, et seul·e le·la responsable mobilité peut modifier ou décider.',
     'd.ro.action': 'Lecture seule : le·la responsable mobilité s’en charge.',
     'd.ro.setup': 'Lecture seule : le·la responsable mobilité ajoute et modifie les parkings.',
-    'd.ro.employees': 'Lecture seule : le·la responsable mobilité importe la liste du personnel et corrige les adresses.',
+    'd.ro.employees': 'Lecture seule : les RH et le·la responsable mobilité modifient les données du personnel.',
 
     'd.setup.saved': 'Enregistré : {name}.',
     'd.setup.notSaved': 'Non enregistré : {message}',
@@ -191,7 +191,7 @@ export const T15: Dicts = {
     'd.ro.body': 'Sie sind als {name} ({role}) angemeldet: Sie sehen die Ansichten Ihrer Rolle, und nur das Mobilitätsmanagement kann ändern oder entscheiden.',
     'd.ro.action': 'Nur Lesen: das macht das Mobilitätsmanagement.',
     'd.ro.setup': 'Nur Lesen: das Mobilitätsmanagement erfasst und ändert Parkplätze.',
-    'd.ro.employees': 'Nur Lesen: das Mobilitätsmanagement lädt die Personalliste hoch und korrigiert Adressen.',
+    'd.ro.employees': 'Nur Lesen: HR und das Mobilitätsmanagement ändern Personaldaten.',
 
     'd.setup.saved': 'Gespeichert: {name}.',
     'd.setup.notSaved': 'Nicht gespeichert: {message}',
@@ -281,7 +281,7 @@ export const T15: Dicts = {
     'd.ro.body': 'Ha effettuato l’accesso come {name} ({role}): vede le schermate del suo ruolo, e solo il responsabile mobilità può modificare o decidere.',
     'd.ro.action': 'Sola lettura: se ne occupa il responsabile mobilità.',
     'd.ro.setup': 'Sola lettura: il responsabile mobilità aggiunge e modifica i parcheggi.',
-    'd.ro.employees': 'Sola lettura: il responsabile mobilità carica l’elenco del personale e corregge gli indirizzi.',
+    'd.ro.employees': 'Sola lettura: le HR e il responsabile mobilità modificano i dati del personale.',
 
     'd.setup.saved': 'Salvato: {name}.',
     'd.setup.notSaved': 'Non salvato: {message}',

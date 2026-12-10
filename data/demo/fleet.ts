@@ -209,7 +209,12 @@ function licencesOf(emps: Employee[], personas: Set<string>): Record<string, Dri
   for (const e of emps) {
     if (!personas.has(e.id) && hash(`lic:${e.id}`) > 0.7) continue;
     const y = 2025 + Math.floor(hash(`licy:${e.id}`) * 2);
-    out[e.id] = { categories: ['B'], seenAt: at(`${y}-0${1 + Math.floor(hash(`licm:${e.id}`) * 9)}-1${Math.floor(hash(`licd:${e.id}`) * 9)}`, '10:00'), seenBy: 'desk-mobility' };
+    const l: DrivingLicence = { categories: ['B'], seenAt: at(`${y}-0${1 + Math.floor(hash(`licm:${e.id}`) * 9)}-1${Math.floor(hash(`licd:${e.id}`) * 9)}`, '10:00'), seenBy: 'desk-mobility' };
+    // Y10: a few licences end (a foreign licence to exchange, a medical check): some passed, some soon, some next year.
+    // Only people outside the travelling departments, so no pool car history runs on an expired licence.
+    const x = hash(`lice:${e.id}`);
+    if (!personas.has(e.id) && !TRAVELLER_DEPTS.some(([d]) => d === e.department) && x < 0.08) l.expiresOn = x < 0.02 ? `2026-1${Math.floor(x * 100)}-15` : x < 0.04 ? `2027-01-${10 + Math.floor(x * 400)}` : `2027-0${3 + Math.floor(x * 60)}-30`;
+    out[e.id] = l;
   }
   return out;
 }

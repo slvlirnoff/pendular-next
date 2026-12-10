@@ -91,7 +91,7 @@
 .me-day.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
 .me-day.today { box-shadow: inset 0 -3px 0 var(--text-subtle); }
 .me-score { display: flex; flex-direction: column; gap: 4px; }
-.me-score-row { display: grid; grid-template-columns: 1fr 80px 44px; gap: 8px; align-items: center; font-size: 12px; }
+.me-score-row { display: grid; grid-template-columns: 1fr 80px auto; gap: 8px; align-items: center; font-size: 12px; }
 .me-score-row > .pd-k { text-align: right; }
 /* T4: one current sentence per request, the desk's words, confirm before cancelling */
 .me-req-now { font-weight: 500; }
@@ -348,3 +348,12 @@ a.me-pick, a.me-pick:hover { text-decoration: none; color: inherit; }
 .me-day .tag.half { font-size: 9px; opacity: 0.85; }
 .me-book-save { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 .me-book-save > .pd-btn.pri { align-self: stretch; }
+/* Y7: an offer's conditions, met or not */
+.me-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.me-rules .me-rules { margin-top: 6px; padding-left: 4px; }
+.me-rule { display: flex; gap: 8px; align-items: flex-start; }
+.me-rule-mark { flex: 0 0 18px; font-weight: 700; text-align: center; }
+.me-rule-met .me-rule-mark { color: #15803d; }
+.me-rule-notMet .me-rule-mark { color: #b42318; }
+.me-rule-pending .me-rule-mark { color: #a16207; }
+.me-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }

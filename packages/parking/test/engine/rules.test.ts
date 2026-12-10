@@ -80,8 +80,8 @@ group('evaluate', () => {
   it('says what failed with the person’s own figure', () => {
     const out = evaluate({ all: [{ field: 'homeKm', op: 'gt', value: 3 }] }, ctx.subject('NEAR'));
     expect(out.pass).toBe(false);
-    expect(out.failing[0]!.en).toBe('Distance from home over 3 km (you: 2.1 km)');
-    expect(out.failing[0]!.fr).toBe('Distance du domicile plus de 3 km (vous: 2.1 km)');
+    expect(out.failing[0]!.en).toBe('Distance from home over 3 km (yours: 2.1 km)');
+    expect(out.failing[0]!.fr).toBe('Distance du domicile plus de 3 km (vous : 2.1 km)');
     expect(out.failing[0]!.de).toContain('2.1 km');
     expect(out.failing[0]!.it).toContain('2.1 km');
   });

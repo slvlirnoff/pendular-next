@@ -50,6 +50,7 @@ import type {
   TripView,
   VehicleDetail,
 } from './fleet.js';
+import type { LicenceBody, LicenceList, LicenceRow } from './licences.js';
 import type { BusinessTrip, DamageReport, ExpenseClaim, FleetBooking, FleetVehicle, Place, PtPass, VehicleBlock } from '../types.js';
 import type { ClimateView } from './climateTypes.js';
 import type {
@@ -173,6 +174,13 @@ import type {
   GrantDetail,
   IncidentBody,
   DayAccessBody,
+  LetInBody,
+  LetInResult,
+  MeIncidentBody,
+  MeIncidentResult,
+  StaffRecord,
+  StaffRecordBody,
+  TakeSpaceResult,
   LifeEventOption,
   MySettings,
   NotificationList,
@@ -438,6 +446,12 @@ export interface Api {
   'POST /api/reception/incidents': R<never, never, IncidentBody, Incident>;
   'POST /api/reception/access': R<never, never, DayAccessBody, DayAccess>;
   'DELETE /api/reception/access/:id': R<P<'id'>, never, never, DayAccess>;
+  // B5 (Q3, QW1, Q2): let in a holder who released today; employee reports; the desk closes one; HR's staff record.
+  'POST /api/reception/let-in': R<never, never, LetInBody, LetInResult>;
+  'POST /api/me/incidents': R<never, never, MeIncidentBody, MeIncidentResult>;
+  'POST /api/me/incidents/:id/take': R<P<'id'>, never, never, TakeSpaceResult>;
+  'POST /api/desk/incidents/:id/close': R<P<'id'>, never, never, Incident>;
+  'PUT /api/employees/:id/record': R<P<'id'>, never, StaffRecordBody, StaffRecord>;
 
   // D0 / P9: life events and the desk thread (M10, screen E7)
   'GET /api/me/life-events': R<never, never, never, LifeEventOption[]>;
@@ -494,6 +508,7 @@ export interface Api {
   'POST /api/fleet/vehicles': R<never, never, FleetVehicleBody, FleetVehicle>;
   'GET /api/fleet/vehicles/:id': R<P<'id'>, never, never, VehicleDetail>;
   'PUT /api/fleet/vehicles/:id': R<P<'id'>, never, FleetVehicleBody, FleetVehicle>;
+  'DELETE /api/fleet/vehicles/:id': R<P<'id'>, never, never, { ok: true }>;
   'POST /api/fleet/vehicles/:id/damage': R<P<'id'>, never, DamageBody, DamageReport>;
   'GET /api/fleet/blocks': R<never, { vehicleId?: string } & Q, never, VehicleBlock[]>;
   /** `id`: the block being changed, left out of the ones already applied. */
@@ -507,6 +522,10 @@ export interface Api {
   'PUT /api/fleet/bookings/:id': R<P<'id'>, never, DeskFleetBookingChange, FleetBooking>;
   'DELETE /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBooking>;
   'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
+  // Y10: driving licences the desk has seen, with their end date (A16 Driving licences tab)
+  'GET /api/fleet/licences': R<never, never, never, LicenceList>;
+  'PUT /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, LicenceBody, LicenceRow>;
+  'DELETE /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, never, { employeeId: string; removed: boolean }>;
 
   // F0 / F8: fleet and travel report (A18); F9: travel policy (A19, edits through PUT /api/company/config)
   'GET /api/reports/fleet': R<never, { from?: IsoDate; to?: IsoDate; siteId?: string } & Q, never, FleetReport>;
@@ -709,6 +728,11 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/reception/incidents', ['A14'], 'Log an incident (a car blocking the exit…); joins the person history'),
   route('POST /api/reception/access', ['A14'], "Add a plate to today's access (a visitor, another car); on the gate list today"),
   route('DELETE /api/reception/access/:id', ['A14'], 'Remove a plate reception added today'),
+  route('POST /api/reception/let-in', ['A14'], 'Let in a permit holder who released today: takes the day back (no credit), or a free day space if it was rebooked'),
+  route('POST /api/me/incidents', ['E1'], '"Someone is in my space" or "Area full": logs an incident for the desk and offers the nearest free day space'),
+  route('POST /api/me/incidents/:id/take', ['E1'], 'Park on the day space offered after a report, at no charge'),
+  route('POST /api/desk/incidents/:id/close', ['A1', 'A14'], 'Close an incident on the to-do list'),
+  route('PUT /api/employees/:id/record', ['A6'], 'HR staff record: contract % and a joiner first day'),
   route('GET /api/me/life-events', ['E1', 'E7'], '"Something changed?": moving, new car, temporary need, long leave, carpool'),
   route('POST /api/me/suspensions', ['E7', 'E5'], 'Ask to suspend a grant for a long leave; the desk decides'),
   route('GET /api/me/desk-thread', ['E7'], 'My general thread with the desk'),
@@ -753,8 +777,12 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/fleet/vehicles', ['A16'], 'Add a pool vehicle'),
   route('GET /api/fleet/vehicles/:id', ['A16'], 'One vehicle: bookings, blocks, trips, damage, due dates'),
   route('PUT /api/fleet/vehicles/:id', ['A16'], 'Change a pool vehicle'),
+  route('DELETE /api/fleet/vehicles/:id', ['A16'], 'Delete a pool vehicle added by mistake (only while it has no booking, block or damage report)'),
   route('POST /api/fleet/vehicles/:id/damage', ['A16'], 'The desk records damage'),
   route('GET /api/fleet/blocks', ['A15', 'A16'], 'Off-service blocks'),
+  route('GET /api/fleet/licences', ['A16'], 'Driving licences on file, expired and expiring first'),
+  route('PUT /api/fleet/licences/:employeeId', ['A16'], 'Record or change a driving licence the desk has seen'),
+  route('DELETE /api/fleet/licences/:employeeId', ['A16'], 'Remove a driving licence from file'),
   route('POST /api/fleet/blocks/impact', ['A16'], 'What taking a vehicle off does: clashing bookings, proposed moves'),
   route('POST /api/fleet/blocks', ['A16'], 'Take a vehicle off service; apply moves and tell the people'),
   route('PUT /api/fleet/blocks/:id', ['A16'], 'Change a block'),
@@ -785,9 +813,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
   // F0: fleet and business trips. GETs answer FLEET_PENDING_GETS (contract/fleet.ts), writes 501.
-  // A0: the audit log. Alert GETs answer AUDIT_PENDING_GETS (contract/audit.ts), the close 501 until A5.
-  'GET /api/audit/alerts': 'A5 audit alerts',
-  'POST /api/audit/alerts/:id/close': 'A5 audit alerts',
 };
 
 /** Fills `:name` parts of a path. */

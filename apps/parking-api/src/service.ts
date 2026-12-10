@@ -36,7 +36,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
+import { carrySuspensions, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
@@ -476,7 +476,8 @@ export class Service {
         }
       }
       // U8 (Q1): a price rise already applied to holders reaches a permit granted later too.
-      this.db.put('grants', withHolderPrice(this.withVersion(g), this.db.all('offerVersions')));
+      // B5 (Y5): a long leave that ran past the person's last grant suspends this one too.
+      this.db.put('grants', carrySuspensions(withHolderPrice(this.withVersion(g), this.db.all('offerVersions')), this.db.all('grants')));
     }
     for (const g of res.ended ?? []) this.db.put('grants', g);
     for (const c of res.crews ?? []) this.db.put('crews', c);

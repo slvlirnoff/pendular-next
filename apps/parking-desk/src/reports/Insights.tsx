@@ -173,10 +173,12 @@ function SaveButtons({ siteId, finder }: { siteId: string; finder: InsightsView[
       setMsg({ kind: 'error', text: errorText(e) });
     }
   };
-  const why = readOnly ? t('d.ro.action') : !finder ? t('d.ins.pickFinder') : undefined;
+  // Y11: a role that cannot save rules (the reports reader, finance) does not see the button at all.
+  if (readOnly) return null;
+  const why = !finder ? t('d.ins.pickFinder') : undefined;
   return (
     <span className="rp-save">
-      <button type="button" className="pd-btn" disabled={!finder || readOnly} title={why} onClick={() => save('tierRule')}>
+      <button type="button" className="pd-btn" disabled={!finder} title={why} onClick={() => save('tierRule')}>
         {t('d.ins.saveRule')}
       </button>
       {why && !msg ? <span className="pd-k">{why}</span> : null}

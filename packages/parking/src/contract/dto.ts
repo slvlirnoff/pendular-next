@@ -75,12 +75,14 @@ import type {
   RequestWishes,
   SpaceFeature,
   Weekday,
+  HrFieldKey,
 } from '../types.js';
 import type { DeskArea, DueItem, GrantPreview, GrantTerms, InboxTiles, LastContact, ThreadSummary, WaitingItem } from './daily.js';
-import type { Contact, Notification } from '../types.js';
+import type { Contact, Incident, Notification } from '../types.js';
 import type { FleetBookingView } from './fleet.js';
 import type { ContactDetails, InboxSiteLine } from './dashboard.js';
 import type { ObservedSplitInfo } from './climateTypes.js';
+import type { RuleCheck } from '../engine/ruleWords.js';
 
 // ---------------------------------------------------------------------------------------------
 // Demo identity and clock
@@ -212,6 +214,16 @@ export interface Inbox {
   threads?: ThreadSummary[];
   /** Dashboard (10 Dec): one line per site of the desk user (occupancy, next daily round, yearly round). */
   sites?: InboxSiteLine[];
+  /** B5 (QW1): open incidents (employee reports and reception's), newest first, with the person's name when known. */
+  incidents?: InboxIncident[];
+}
+
+/** B5 (QW1): an open incident on the dashboard's to-do. */
+export interface InboxIncident {
+  incident: Incident;
+  /** Who reported it (employee reports), or whose car it is (reception's). */
+  employee?: { id: EmployeeId; name: string; department: string; siteId: SiteId };
+  carParkName: string;
 }
 
 /** The older four decisions; still accepted. */
@@ -465,6 +477,8 @@ export interface EmployeeList {
   /** Counts for the filter chips. */
   bySegment: Record<Segment, number>;
   byQuality: Record<GeocodeQuality, number>;
+  /** B2 (Y16): of those, homes found far from their postcode's town (in the fix queue). */
+  farFromTown?: number;
 }
 
 export interface EmployeeDetail {
@@ -540,6 +554,8 @@ export type UploadColumn =
   | 'shiftWork'
   | 'companyCar'
   | 'reducedMobility'
+  /** B2: a car plate (added to the person's vehicles when they have none with it). */
+  | 'plate'
   | 'ignore';
 
 export interface UploadBody {
@@ -588,6 +604,19 @@ export interface UploadResult {
    * addresses, then commutes and trips (`GET /api/data-jobs`). `geocoded` counts the others.
    */
   toLocate?: number;
+  /** B2 (Y16): lines taken but worth a look (the same e-mail, id or plate twice, an odd e-mail). */
+  warnings?: UploadWarning[];
+  /** B2: HR fields the upload's columns filled in the company's HR data mapping (real upload only). */
+  hrFieldsMapped?: HrFieldKey[];
+}
+
+/** B2 (Y16): a line of an upload that was taken but should be checked. */
+export interface UploadWarning {
+  line: number;
+  kind: 'duplicateId' | 'duplicateEmail' | 'emailTaken' | 'oddEmail' | 'duplicatePlate' | 'plateTaken';
+  /** English sentence; screens use `kind` and `params`. */
+  text: string;
+  params: Record<string, string | number>;
 }
 
 /** One background job on employee data: what is left and what it did since it last had nothing to do. */
@@ -650,6 +679,8 @@ export interface FixQueueItem {
   matched: string | null;
   quality: GeocodeQuality;
   location?: LatLon;
+  /** B2 (Y16): found this far (km) from its postcode's town: likely the wrong street. */
+  farFromTownKm?: number;
 }
 
 export interface LocationBody {
@@ -989,6 +1020,11 @@ export interface MyOffer {
   /** Why not eligible, one sentence per failing rule. */
   reasons: Localized[];
   /**
+   * Y7: each condition of the offer for this person, met or not, with their own value ("Only
+   * without a parking permit · you have one"). Empty for an offer open to everyone.
+   */
+  checks?: RuleCheck[];
+  /**
    * What asking for it gives up in the same exclusivity group. A grant ends the day before the
    * start date the employee picks (`endsOn` = that rule at the earliest start).
    */
@@ -1238,6 +1274,11 @@ export interface MyRequest {
   visitor?: string;
   /** U5: made by the desk for the person (a call, an e-mail), not by them. */
   byDesk?: boolean;
+  /**
+   * Y7: the score parts in words, same order as `request.placement.score.parts` ("PT takes 2.4
+   * times as long as the car: 20.8 of 50 points").
+   */
+  scoreWords?: Localized[];
   /** B1 (QW4): the yearly round deciding it: when it runs and when results come. */
   roundDates?: RoundDatesView;
 }
@@ -1434,6 +1475,8 @@ export interface BlankCompanyBody {
   name: string;
   /** A slug; absent = made from the name. */
   id?: string;
+  /** B2 (Y15): the language the new company starts with (the desk's); absent = French. */
+  lang?: Lang;
 }
 
 /** POST /api/rounds: the yearly round of a site, its tiers copied from a saved policy. */

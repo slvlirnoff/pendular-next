@@ -86,6 +86,9 @@ export function valueWords(k: string, v: unknown, c: CompanySetup, t: T, lang: L
     if (typeof x === 'object') {
       const e = Object.entries(x as Record<string, unknown>).filter(([, y]) => y !== undefined);
       if (!e.length) return '–';
+      // Y11: wage types read "Parking permit 5410", not "permitFee code: 5410 · label: Parking permit".
+      const coded = (y: unknown): y is { code: string | number; label: unknown } => !!y && typeof y === 'object' && 'code' in y && 'label' in y;
+      if (e.every(([, y]) => coded(y))) return e.map(([, y]) => { const w = y as { code: string | number; label: unknown }; const lb = typeof w.label === 'string' ? w.label : ((w.label as Localized)?.[lang] ?? (w.label as Localized)?.fr ?? ''); return `${lb} ${w.code}`; }).join(', ');
       // HR mapping: "Department: Staff file column «Department»".
       if (k === 'hrFields')
         return e
@@ -94,7 +97,7 @@ export function valueWords(k: string, v: unknown, c: CompanySetup, t: T, lang: L
             return `${word(t, `d.onb.hr.${f}`, f)}: ${word(t, `d.onb.src.${mm.source}`, mm.source)}${mm.column ? ` «${mm.column}»` : ''}`;
           })
           .join(' · ');
-      return e.map(([sub, y]) => `${subLabel(t, sub)}: ${y && typeof y === 'object' && !Array.isArray(y) ? Object.entries(y as Record<string, unknown>).map(([a, b]) => `${one(a, a)} ${one(a, b)}`).join(', ') : one(sub, y)}`).join(' · ');
+      return e.map(([sub, y]) => `${subLabel(t, sub)}: ${y && typeof y === 'object' && !Array.isArray(y) && Object.values(y as object).every((z) => coded(z)) ? one(sub, y) : y && typeof y === 'object' && !Array.isArray(y) ? Object.entries(y as Record<string, unknown>).map(([a, b]) => `${one(a, a)} ${one(a, b)}`).join(', ') : one(sub, y)}`).join(' · ');
     }
     return String(x);
   };

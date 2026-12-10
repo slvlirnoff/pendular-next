@@ -495,7 +495,9 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/me/statement`, `GET /api/desk/people/:id/statement`, `GET /api/desk-users`,
 `PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`,
 `GET /api/reception/incidents`, `POST /api/reception/incidents`, `POST /api/reception/access`,
-`DELETE /api/reception/access/:id`, `GET /api/me/life-events`,
+`DELETE /api/reception/access/:id`, `POST /api/reception/let-in`, `POST /api/me/incidents`,
+`POST /api/me/incidents/:id/take`, `POST /api/desk/incidents/:id/close`,
+`PUT /api/employees/:id/record`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`,
@@ -543,6 +545,21 @@ for today with `POST /api/reception/access` (`DayAccessBody`: car park, plate, n
 employee and note) and removes it with `DELETE /api/reception/access/:id`; the `DayAccess` keeps who
 added it (`by`, `at`), lives in the meta singleton (`Meta.dayAccess`, no migration), and shows on the
 gate list and today's list as `why: 'added'` with `addedBy`.
+
+**Reception, roles and HR records (B5, run 4 Y4, Y5, QW1).** `GET /api/reception/plate` also
+knows a permit holder who released today (`why: 'releasedToday'`, `released { id, rebooked }`,
+`freeDaySpaces`), a plate that counts from a later day (`plateFrom`), and searches a name (text with
+no digit: `byName`, `matches`, at most 8, staff of reception's sites). `POST /api/reception/let-in`
+(`LetInBody`) takes a released day back (no release credit) or, when it was rebooked, puts the
+holder on a free day space (409 `noFreeSpace` otherwise). Employees report "Someone is in my space"
+or "Area full" with `POST /api/me/incidents` (`MeIncidentBody`; `Incident.reportedBy: 'employee'`,
+kind `full`), which answers the nearest free day space (`NearestSpace`); `POST
+/api/me/incidents/:id/take` books it today at no charge (`Booking.incidentId`, left out of the
+ledger). `Inbox.incidents` lists open incidents for the dashboard; `POST /api/desk/incidents/:id/close`
+closes one. HR writes staff records (`ROLE_ACCESS.hr.write` has `employees`; `HR_PERSON_WRITES`:
+ask on someone's behalf, log a call, suspend or resume a grant): `PUT /api/employees/:id/record`
+(`StaffRecordBody`: contract %, a joiner's first day). A suspension past the last grant held keeps
+`carriesTo`; the next grant of the same kind carries the rest (`carrySuspensions`).
 
 **Roles (P8, built).** `contract/reception.ts` decides who reaches what, for the API (`app.ts`
 calls `Service.roleAllows` before every route) and the mock alike: a route belongs to the desk
@@ -711,7 +728,8 @@ report, A19 Travel policy. Every route below starts in `PENDING_ROUTES`, naming 
 
 | Task | Routes |
 |---|---|
-| F5 fleet desk (A15, A16) | `GET /api/fleet/calendar`, `GET /api/fleet/vehicles`, `POST /api/fleet/vehicles`, `GET /api/fleet/vehicles/:id`, `PUT /api/fleet/vehicles/:id`, `POST /api/fleet/vehicles/:id/damage`, `GET /api/fleet/blocks`, `POST /api/fleet/blocks/impact`, `POST /api/fleet/blocks`, `PUT /api/fleet/blocks/:id`, `DELETE /api/fleet/blocks/:id`, `POST /api/fleet/bookings`, `GET /api/fleet/bookings/:id`, `PUT /api/fleet/bookings/:id`, `DELETE /api/fleet/bookings/:id`, `POST /api/fleet/damage/:id/decide`  Landed (F5): shared ops `contract/fleetDesk.ts` (`fleetDeskOps(store)`), API `routes/fleet.ts`, mock. Applying a block or a desk change sends notify() news (kind `fleet`, `fleetBookingId`); a cancelled block leaves moved bookings where they went. `GET /api/fleet/bookings/:id` landed with F6 (`fleetBookingView`). `News` carries `fleetBookingId`, `tripId`, `claimId` (copied onto the notification). F10: on `POST`/`PUT /api/fleet/vehicles` an optional field sent as `null` is cleared; `internalPrice.perKmChf` must be a finite number. Company places (`POST /api/places`) need the `fleet` area; HR writes `travel` (decides claims and trips) since F10 Q1. |
+| F5 fleet desk (A15, A16) | `GET /api/fleet/calendar`, `GET /api/fleet/vehicles`, `POST /api/fleet/vehicles`, `GET /api/fleet/vehicles/:id`, `PUT /api/fleet/vehicles/:id`, `DELETE /api/fleet/vehicles/:id` (B2: only while it has no booking, block or damage report; plate and space refused twice), `POST /api/fleet/vehicles/:id/damage`, `GET /api/fleet/blocks`, `POST /api/fleet/blocks/impact`, `POST /api/fleet/blocks`, `PUT /api/fleet/blocks/:id`, `DELETE /api/fleet/blocks/:id`, `POST /api/fleet/bookings`, `GET /api/fleet/bookings/:id`, `PUT /api/fleet/bookings/:id`, `DELETE /api/fleet/bookings/:id`, `POST /api/fleet/damage/:id/decide`  Landed (F5): shared ops `contract/fleetDesk.ts` (`fleetDeskOps(store)`), API `routes/fleet.ts`, mock. Applying a block or a desk change sends notify() news (kind `fleet`, `fleetBookingId`); a cancelled block leaves moved bookings where they went. `GET /api/fleet/bookings/:id` landed with F6 (`fleetBookingView`). `News` carries `fleetBookingId`, `tripId`, `claimId` (copied onto the notification). F10: on `POST`/`PUT /api/fleet/vehicles` an optional field sent as `null` is cleared; `internalPrice.perKmChf` must be a finite number. Company places (`POST /api/places`) need the `fleet` area; HR writes `travel` (decides claims and trips) since F10 Q1. |
+| Y10 driving licences (A16, B7) | `GET /api/fleet/licences`, `PUT /api/fleet/licences/:employeeId`, `DELETE /api/fleet/licences/:employeeId`  Rules in `contract/licences.ts` (`licenceList`, `licenceState`: expired, ends within 60 days, valid). The desk records categories and an optional end date (`DrivingLicence.expiresOn`), seen now by the desk user. `POST /api/fleet/bookings` refuses a vehicle at another site than the person's with 409 `vehicleOtherSite` (message = vehicle and place) unless `otherSiteOk: true`. The fleet manager reads `GET /api/reports/fleet` without claims, costs per cost centre or employee ids (`fleetReportForFleet`). `VehicleDetail.lastTrips[].from/to` carry the hours. Y7: `MyOffer.checks` (`RuleCheck[]`, every condition met or not with the person's value) and `MyRequest.scoreWords` (score parts in words), from `ruleChecksFor` / `scoreWords` in the engine. |
 | F6 trips and bookings (E8, E9) | `GET /api/places`, `POST /api/places`, `POST /api/me/places`, `POST /api/me/trips/search`, `GET /api/me/trips`, `GET /api/me/trips/:id`, `GET /api/me/trips/:id/fleet`, `POST /api/me/trips/:id/choose`, `DELETE /api/me/trips/:id`, `GET /api/me/fleet-bookings`, `GET /api/me/fleet-bookings/:id`, `POST /api/me/fleet-bookings/:id/checkout`, `POST /api/me/fleet-bookings/:id/return`, `POST /api/me/fleet-bookings/:id/damage`, `PUT /api/me/fleet-bookings/:id`, `DELETE /api/me/fleet-bookings/:id`  Landed (F6), with `GET /api/fleet/bookings/:id`: shared ops `contract/trips.ts` (`tripOps(store)`), booking view `contract/fleetView.ts` (`fleetBookingView`: key code from 24 h before, `can` flags, last return without names), API `routes/trips.ts`, mock. A search fills `BusinessTrip.facts` every time. Trips come from live Paths (`PARKING_LIVE_API_URL`), else a recorded answer for that date, else an estimate (`contract/tripEstimate.ts`, `TripView.source: 'estimate'`, hint `travel.hint.estimate`) until F3 records business trips. No valid licence: no pool car option (hint `travel.hint.noLicence`). Choosing a pool car again cancels the previous booking; cancelling a booking puts the trip back to draft; an approval-pending trip holds a confirmed booking (F7 cancels it on refusal). Planned trips in the past read as done; `giveBack` marks the trip done and sets the internal charge. Employee screens: tab Trips (`#trips`, `#trips/<id>`, `/train/<pid>`, `/car`, `#trips/booking/<id>`), Home `fleetToday` card. |
 | F7 claims (E10, A17) | `GET /api/me/claims`, `POST /api/me/claims`, `PUT /api/me/pt-pass`, `GET /api/travel/inbox`, `GET /api/travel/claims`, `POST /api/travel/claims/:id/decide`, `GET /api/travel/trips`, `GET /api/travel/trips/:id`, `POST /api/travel/trips/:id/decide` |
 | F8 fleet report (A18), landed | `GET /api/reports/fleet` (contract/fleetReport.ts), `GET /api/exports/scope3-cat6.xlsx` (report/fleetWorkbook.ts) |
@@ -753,9 +771,15 @@ API does the same in `handle()`. "Open their app" must send the desk user and `v
 |---|---|
 | A2 storage and seal | `GET /api/audit/status`, `POST /api/audit/verify`. Landed with A1 (see below) |
 | A4 audit screens (A20, person Audit tab, History tabs) | `GET /api/audit`, `GET /api/audit/people/:id`, `GET /api/audit/history/:kind/:id`, `POST /api/audit/export` |
-| A5 retention, erasure, alerts | `GET /api/audit/alerts`, `POST /api/audit/alerts/:id/close` |
+| A5 alerts (landed; `?state=open` or `closed`, close body `{ note? }`, auditor) | `GET /api/audit/alerts`, `POST /api/audit/alerts/:id/close` |
 
-All start in `PENDING_ROUTES`; GETs answer `AUDIT_PENDING_GETS`. `GET /api/audit/history/:kind/:id`
+All have landed. A5 alerts: rules in `auditAlerts.ts` (`alertsFor` over new lines with an
+`AlertWatch`, `chainAlert`, `alertsOf` builds `AuditAlert` from the lines, `roundRunningAt`,
+`offHours`). An alert is a security line `alert.raised` (actor `system:alerts`, `AuditDraft.alert`
+= rule, the lines that raised it, who); closing is the write `audit.alert.close` (subject kind
+`alert`, note in `why.reason`). The API's `AuditLog` runs the rules after every kept batch
+(`AuditOptions.alertCtx`) and on failed chain checks; the mock runs them once over the demo
+history (which has two late payroll exports). Times are the tool's (`appAt`). `GET /api/audit/history/:kind/:id`
 is open to the areas that can open an item (A4 checks the item); the full log, the person Audit
 tab, export and alerts are the auditor's. Reading or exporting the log is itself logged.
 

@@ -3,7 +3,7 @@ import { useModules } from '../lib/modules.js';
 import { fmtChf, type DeskAction, type DocumentKind, type InboxReason, type Localized, type TextRef } from '@pareto/parking';
 import type { FleetCalendar, InboxSiteLine, TravelInbox } from '@pareto/parking/contract';
 import { cutAtWord, formatChf, href, ScreenHead, UnreadBadge, useApi, useI18n } from '@pareto/parking-ui';
-import { useAction, useCompany, useReadOnly, useStaff, type Staff } from '../lib/data.js';
+import { useAction, useCompany, useReadOnly, useRouteIf, useStaff, type Staff } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { AddressChangeReview, addressLine } from '../components/AddressChanges.js';
 import { ContactLinks } from '../components/ContactLinks.js';
@@ -12,6 +12,7 @@ import { refusalText } from '../lib/words.js';
 import { fmtDate, fmtDay, fmtWhen } from '../lib/format.js';
 import { LastContactCell, PersonName, WaitingList } from '../components/InboxM5.js';
 import { chipCounts, ofSite, TODO_CHIPS, type TodoChip, type TodoRow } from '../lib/todo.js';
+import { CloseIncident } from './Reception.js';
 import { useTodo } from '../lib/useTodo.js';
 import { dashSite, useDashPrefs } from '../lib/dashPrefs.js';
 
@@ -39,7 +40,7 @@ export function ReasonPill({ reason }: { reason: InboxReason }) {
 
 /** Which chips show for the role and company (Partners only with the carpool module). */
 const chipOn = (c: TodoChip, carpool: boolean) => c !== 'carpoolPartner' || carpool;
-const chipLabel = (c: TodoChip, t: (k: string) => string) => (['address', 'calls', 'messages', 'dates', 'fleet', 'travel'].includes(c) ? t(`d.dash.chip.${c}`) : t(`d.group.${c}`));
+const chipLabel = (c: TodoChip, t: (k: string) => string) => (['address', 'calls', 'messages', 'dates', 'incidents', 'fleet', 'travel'].includes(c) ? t(`d.dash.chip.${c}`) : t(`d.group.${c}`));
 
 /**
  * A1 Dashboard (Cyprien 10 Dec): the landing of the roles with work to do. On top, one line per site
@@ -47,6 +48,27 @@ const chipLabel = (c: TodoChip, t: (k: string) => string) => (['address', 'calls
  * where every kind of work is a row, filtered by one row of chips. Waiting on employee is the only
  * other view. The menu badges count the same rows (lib/todo.ts).
  */
+/**
+ * B2 (Y15, S2): a company not ready to go live says so on its dashboard, with the setup checklist
+ * one click away (a new company read "To do 0 · Nothing to do").
+ */
+function SetupCard() {
+  const { t } = useI18n();
+  const res = useRouteIf(true, 'GET /api/onboarding', {});
+  if (res.state !== 'ok' || res.data.ready) return null;
+  // Counted as the checklist counts them: steps not started, plus problems to fix.
+  const n = res.data.steps.reduce((a, s) => a + (s.state === 'todo' ? 1 : 0) + s.problems.filter((p) => p.level === 'fix').length, 0);
+  if (!n) return null;
+  return (
+    <section className="pd-card dk-note" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }} data-testid="setup-card">
+      <b>{t('d.b2.dash.setup', { n })}</b>
+      <a className="pd-btn pri" href={href('onboarding', 'checklist')}>
+        {t('d.b2.dash.open')}
+      </a>
+    </section>
+  );
+}
+
 export function Dashboard() {
   const { t, l, lang } = useI18n();
   const { user, demoNow } = useApi();
@@ -130,6 +152,7 @@ export function Dashboard() {
           ) : null
         }
       />
+      {sources.parking && !readOnly ? <SetupCard /> : null}
       {sources.parking ? (
         <SiteStrip lines={siteId ? lines.filter((s) => s.siteId === siteId) : lines} />
       ) : sources.travel && todo.travel ? (
@@ -660,7 +683,9 @@ function TodoLine({
     case 'fleet': {
       const f = r.fleet;
       what = t(`d.dash.fleet.${f.kind}`);
-      why = <span className="pd-k">{r.damage ? r.damage.damage.description : tr(t, f.text)}</span>;
+      // Y10 (run 4 F-03): the row already says "Damage to decide"; the reason is the damage itself, not the to-do sentence again.
+      const damageWhat = f.kind === 'damage' && typeof f.text.params?.what === 'string' ? f.text.params.what : null;
+      why = <span className="pd-k">{r.damage ? r.damage.damage.description : (damageWhat ?? tr(t, f.text))}</span>;
       if (r.damage?.who)
         person = {
           id: r.damage.who.id,
@@ -681,6 +706,20 @@ function TodoLine({
         </span>
       );
       action = link(href('travel', x.trip.id));
+      break;
+    }
+    case 'incident': {
+      const x = r.incident;
+      const i = x.incident;
+      if (x.employee) person = { id: x.employee.id, name: x.employee.name, department: x.employee.department };
+      what = t(i.reportedBy === 'employee' ? (i.kind === 'full' ? 'd.b5.dash.full' : 'd.b5.dash.taken') : 'd.b5.dash.reception', { carPark: x.carParkName, space: i.space ?? '', plate: i.plate });
+      why = (
+        <span className="pd-k">
+          {i.text}
+          {i.bookingId ? ` · ${t('d.b5.dash.given')}` : ''}
+        </span>
+      );
+      action = <CloseIncident id={i.id} />;
       break;
     }
     case 'claim': {

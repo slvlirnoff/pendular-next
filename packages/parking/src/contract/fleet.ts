@@ -429,7 +429,7 @@ export interface VehicleDetail {
   upcoming: (FleetBooking & { who: FleetWho })[];
   blocks: VehicleBlock[];
   /** Last returned trips: day, who, where to, km, damage. */
-  lastTrips: { bookingId: string; day: IsoDate; who: FleetWho; toLabel?: string; km?: number; damage?: string }[];
+  lastTrips: { bookingId: string; day: IsoDate; /** Y10: the booking's hours (local date-times). */ from?: IsoDateTime; to?: IsoDateTime; who: FleetWho; toLabel?: string; km?: number; damage?: string }[];
   damage: DamageReport[];
   due: FleetVehicleRow['due'];
   /** "Licence B seen by the desk, staff at Lausanne HQ and Renens." */
@@ -476,6 +476,11 @@ export interface DeskFleetBookingBody {
   purpose?: string;
   costCentre?: string;
   channel?: 'phone' | 'email' | 'desk';
+  /**
+   * Y10: the desk confirmed a vehicle at another site than the person's. Without it, a booking
+   * whose only free vehicle is elsewhere is refused (409 `vehicleOtherSite`, the message names the vehicle and place).
+   */
+  otherSiteOk?: boolean;
 }
 
 /** PUT /api/fleet/bookings/:id: the desk moves a booking (drag to another car of the category, other times). */
