@@ -663,10 +663,6 @@ export const PENDING_GETS = {
     const e = c.employee!;
     return { grant: g, offer: { id: g.offerId, name: { fr: g.offerId, en: g.offerId } }, employee: whoOf(e), actions: [] };
   },
-  'GET /api/me/notifications': (): NotificationList => ({ items: [], unread: 0 }),
-  'GET /api/me/settings': (c: PendingCtx): MySettings => ({ email: c.employee!.notify?.email ?? 'each', language: c.employee!.language }),
-  'GET /api/desk/outbox': (): OutboxEmail[] => [],
-  'GET /api/rounds/:id/campaign': (c: PendingCtx): CampaignView => ({ roundId: c.params.id!, campaign: { dates: [] }, notAsked: { total: 0, holdersEnding: 0, waitlisted: 0, people: [] }, previews: [] }),
   'GET /api/closures': (): Closure[] => [],
   'GET /api/payroll/:month': (c: PendingCtx): PayrollMonthView => ({
     month: { month: c.params.month!, status: 'open', cutOffOn: `${c.params.month}-18`, payOn: `${c.params.month}-25` },
@@ -697,10 +693,6 @@ export const PENDING_GET_NEEDS: Record<PendingGetKey, { who: 'desk' | 'employee'
   'GET /api/desk/people/:id/thread': { who: 'desk', employee: 'param' },
   'GET /api/desk/contacts': { who: 'desk' },
   'GET /api/grants/:id': { who: 'desk', grant: true },
-  'GET /api/me/notifications': { who: 'employee', employee: 'caller' },
-  'GET /api/me/settings': { who: 'employee', employee: 'caller' },
-  'GET /api/desk/outbox': { who: 'desk' },
-  'GET /api/rounds/:id/campaign': { who: 'desk' },
   'GET /api/closures': { who: 'desk' },
   'GET /api/payroll/:month': { who: 'desk' },
   'GET /api/payroll/year/:year': { who: 'desk' },

@@ -475,6 +475,25 @@ Rules the tasks share:
 - **History.** Anything done for a person (P2 `madeBy`, P3 `changes`, P8 incidents, P9 thread) is
   findable by P1's history; P1 reads collections that are empty until their task lands.
 
+### Telling people: `notify()` (P5, landed)
+
+- **News comes by itself for decisions and desk messages.** After every write route, the API
+  (`apps/parking-api/src/notify.ts`, `afterWrite`) and the fixture API (`afterWrite` in
+  `fixtureApi.ts`) run `newsFromChanges` (`contract/notify.ts`): each request whose decision changed
+  and each new desk message (T18) becomes a `Notification` for its owner, plus an `OutboxEmail`
+  per their choice (`each` now; `digest` once a day at `CompanyConfig.notifications.digestAt`,
+  default 17:00, except urgent news: offered spaces and round results; `off` none). The employee
+  who made the write gets no news of it.
+- **Other events call it.** P3 (grant changes), P6 (closures), P7 (statements), P9 (desk thread)
+  build a `News` (`employeeId`, `kind`, `title`/`body` in every language, ids, one `action`) and call
+  `notifyEmployee(svc, news)` in the API, `notifyOne(news)` in the fixture API. Never put a
+  colleague's or a desk user's name in it.
+- **Campaigns** (`contract/campaign.ts`): `campaignOf(round)` = the stored campaign or one built
+  from the round's dates with default messages; announce and reminder steps go out on their day
+  while requests are open (clock or save); results go out on publish with the message of each
+  person's outcome (`{firstName}`, `{place}`, `{appealUntil}`, `{offer}`); "who has not asked" =
+  holders whose grant ends and last waitlist, with no request since the round opened.
+
 ## Privacy between employees (T14, 9 Dec 2026)
 
 An employee never sees another employee's name, id, e-mail, plate or home address, nor which desk user
