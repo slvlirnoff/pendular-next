@@ -5,6 +5,7 @@
  * Suspend / Resume, Document received. Each opens the same check-then-confirm form as the person page.
  */
 import { useState } from 'react';
+import { AuditTrail } from '../components/AuditTrail.js';
 import { grantText, type GrantActionKind } from '@pareto/parking';
 import type { GrantPage } from '@pareto/parking/contract';
 import { href, Money, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
@@ -269,6 +270,7 @@ function GrantView({ d }: { d: GrantPage }) {
           ) : null}
         </div>
       </div>
+      <AuditTrail kind="grant" id={d.grant.id} />
     </>
   );
 }

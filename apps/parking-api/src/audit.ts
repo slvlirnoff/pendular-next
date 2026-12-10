@@ -15,6 +15,7 @@
 import {
   AUDIT_GENESIS,
   actorOf,
+  auditFind,
   auditFromWrite,
   auditSignIn,
   auditSystem,
@@ -26,6 +27,7 @@ import {
   type AuditDraft,
   type AuditEvent,
   type AuditJob,
+  type AuditQuery,
   type AuditSeal,
   type AuditStream,
   type ChainCheck,
@@ -46,6 +48,8 @@ export interface AuditStore {
   lines(company: string, stream: AuditStream, fromSeq?: number, limit?: number): Promise<AuditEvent[]>;
   /** Lines alone (a refusal, a demo reset): nothing else changes. */
   append(lines: AuditEvent[]): Promise<void>;
+  /** A4: lines of a query, newest first, at most `limit + 1` (the extra one says there is more). */
+  find(company: string, q: AuditQuery): Promise<AuditEvent[]>;
   seals(company: string, stream: AuditStream): Promise<AuditSeal[]>;
   addSeal(seal: AuditSeal): Promise<void>;
 }
@@ -72,6 +76,9 @@ export function memoryAuditStore(): AuditStore & { saved: AuditEvent[] } {
       // Append-only: a line number already taken is refused, like the primary key in Postgres.
       for (const l of lines) if (saved.some((x) => x.company === l.company && x.stream === l.stream && x.seq === l.seq)) throw new Error(`audit line ${l.id} exists`);
       saved.push(...lines.map((l) => structuredClone(l)));
+    },
+    async find(company, q) {
+      return auditFind(saved.filter((l) => l.company === company), q);
     },
     async seals(company, stream) {
       return sealList.filter((s) => s.company === company && s.stream === stream);
