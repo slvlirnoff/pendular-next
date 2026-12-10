@@ -85,10 +85,12 @@ describe('company slots (T6)', () => {
     expect(rel.body[0]).toMatchObject({ slotId: 'am', part: 'am' });
   });
 
-  it('the demo has a night and an afternoon booking on one space at Renens', () => {
+  it('the demo has night, late, morning and afternoon bookings at Renens (one space fits two of them)', () => {
     const today = fx.company.demoToday;
-    const onP14 = fx.seed.bookings.filter((b) => b.date === today && b.carParkId === 'renens-lot' && b.space === 'P-14');
-    expect(onP14.map((b) => b.slotId).sort()).toEqual(['night', 'pm']);
+    // Named spaces are a todo (Cyprien, 10 Dec): the bookings carry no space name; capacity is counted per segment.
+    const slots = fx.seed.bookings.filter((b) => b.date === today && b.carParkId === 'renens-lot' && ['night', 'late'].includes(b.slotId ?? '')).map((b) => b.slotId);
+    expect(slots.sort()).toEqual(['late', 'night']);
+    expect(fx.seed.bookings.some((b) => b.space)).toBe(false);
     expect(fx.seed.bookings.every((b) => b.slotId) && fx.seed.releases.every((r) => r.slotId)).toBe(true);
   });
 });

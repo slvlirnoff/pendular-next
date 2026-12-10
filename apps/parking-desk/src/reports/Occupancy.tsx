@@ -2,7 +2,7 @@ import { Fragment, useMemo, useState, type KeyboardEvent } from 'react';
 import type { CarPark, OccupancyCell, SlotType } from '@pareto/parking';
 import { carParkSlots, companyConfigOf } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, spaceLabel, useRoute } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
 import { addDays, byRight, cellsForPart, cellsForSlot, inUse, mondayOf, summarize, USE_COLOR, USE_PARTS, useOf } from './model.js';
 import { CardHead, Field, FileButton, useTip } from './parts.js';
@@ -497,12 +497,12 @@ function Gate({
 const WHY_ORDER: GateRow['why'][] = ['reducedMobility', 'visitor', 'booking', 'carpool', 'permit'];
 
 function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
-  const { t, lang } = useRt();
+  const { t } = useRt();
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
     return rows
-      .filter((r) => !s || `${r.name} ${r.plate ?? ''} ${r.visitor ?? ''} ${r.space ?? ''}`.toLowerCase().includes(s))
-      .sort((a, b) => WHY_ORDER.indexOf(a.why) - WHY_ORDER.indexOf(b.why) || (a.space ?? 'zz').localeCompare(b.space ?? 'zz') || a.name.localeCompare(b.name));
+      .filter((r) => !s || `${r.name} ${r.plate ?? ''} ${r.visitor ?? ''}`.toLowerCase().includes(s))
+      .sort((a, b) => WHY_ORDER.indexOf(a.why) - WHY_ORDER.indexOf(b.why) || a.name.localeCompare(b.name));
   }, [rows, q]);
   return (
     <>
@@ -510,7 +510,6 @@ function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
         <table className="pd-table">
           <thead>
             <tr>
-              <th>{t('r.occ.space')}</th>
               <th>{t('r.occ.who')}</th>
               <th>{t('r.occ.plate')}</th>
               <th>{t('r.occ.why')}</th>
@@ -520,7 +519,6 @@ function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
           <tbody>
             {shown.map((r, i) => (
               <tr key={`${r.employeeId}-${r.why}-${i}`}>
-                <td style={{ whiteSpace: 'nowrap' }}>{r.space ? spaceLabel(r.space, lang) : '–'}</td>
                 <td>
                   {/* Desk rule: a person's name opens their person page. */}
                   {r.visitor ? (
