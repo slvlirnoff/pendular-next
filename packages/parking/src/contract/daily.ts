@@ -268,6 +268,8 @@ export interface GrantTerms {
   to?: IsoDate;
   reviewOn?: IsoDate;
   condition?: Pick<GrantCondition, 'document' | 'text' | 'by' | 'ifMissing' | 'endOn'>;
+  /** Subsidy and budget grants: the amount per the offer's subsidy unit; absent = the offer's rule. */
+  subsidyChf?: Chf;
 }
 
 /** `DecideResult.preview` when `DecideBody.preview` is true: nothing saved, what the person would read. */

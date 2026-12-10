@@ -5,7 +5,7 @@
  * actions work) and "See their app" (E1 to E5 as they see them, read only).
  */
 import { useEffect, useState } from 'react';
-import type { EmployeeAppView, PersonHistory, PersonHistoryItem, PersonView } from '@pareto/parking/contract';
+import type { EmployeeAppView, PersonHistory, PersonHistoryItem, PersonHolding, PersonView } from '@pareto/parking/contract';
 import { formatChf, href, ScreenHead, Show, spaceLabel, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
@@ -111,27 +111,10 @@ function PersonPage({ v }: { v: PersonView }) {
         <div style={{ flex: '2 1 480px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
           <section className="pd-card" id="person-holds">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.holds')}</h2>
-            {v.holds.length === 0 && !v.quota && !v.coming?.length ? <p className="pd-k">{t('d.person.holdsNone')}</p> : null}
+            {v.holds.length === 0 && !v.quota ? <p className="pd-k">{t('d.person.holdsNone')}</p> : null}
             <ul className="dk-person-list">
-              {[...v.holds, ...(v.coming ?? [])].map((h) => (
-                <li key={h.grant.id}>
-                  <span>
-                    <b>{h.offer.name[lang] ?? h.offer.name.fr}</b>{' '}
-                    {v.coming?.includes(h) ? <span className="pd-pill" data-testid="coming-grant">{t('d.b3.person.coming', { date: fmtDate(h.grant.from, lang) })}</span> : null}
-                    <span className="pd-k" style={{ display: 'block' }}>
-                      {say(t, lang, h.line)}
-                    </span>
-                  </span>
-                  <a className="pd-k dk-nowrap" href={href('requests', h.grant.requestId)}>
-                    {h.grant.requestId}
-                  </a>
-                  {h.actions.length ? (
-                    <details style={{ flexBasis: '100%' }}>
-                      <summary style={{ cursor: 'pointer' }}>{t('d.p3.changeGrant')}</summary>
-                      <GrantActions grantId={h.grant.id} firstName={v.employee.firstName} />
-                    </details>
-                  ) : null}
-                </li>
+              {v.holds.map((h) => (
+                <HoldRow key={h.grant.id} h={h} firstName={v.employee.firstName} />
               ))}
               {/* A permit holder who books no extra days does not need the quota line. */}
               {v.quota && v.quota.perMonth !== null && (v.quota.used > 0 || !v.holds.some((h) => h.grant.kind === 'permit' || h.grant.kind === 'carpoolPermit')) ? (
@@ -144,6 +127,17 @@ function PersonPage({ v }: { v: PersonView }) {
               ) : null}
             </ul>
           </section>
+
+          {v.coming?.length ? (
+            <section className="pd-card" id="person-upcoming" data-testid="person-upcoming">
+              <h2 style={{ marginBottom: 8 }}>{t('d.b3.person.upcoming')}</h2>
+              <ul className="dk-person-list">
+                {v.coming.map((h) => (
+                  <HoldRow key={h.grant.id} h={h} firstName={v.employee.firstName} />
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           <section className="pd-card">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.waits')}</h2>
@@ -537,5 +531,30 @@ function AppView({ id }: { id: string }) {
         )}
       </Show>
     </section>
+  );
+}
+
+/** One grant: name and dates on the left, request id and Change on the right; the change panel opens below. */
+function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
+  const { t, lang } = useI18n();
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="dk-hold" data-testid="hold-row">
+      <div className="dk-hold-row">
+        <span className="dk-hold-main">
+          <b>{h.offer.name[lang] ?? h.offer.name.fr}</b>
+          <span className="pd-k">{say(t, lang, h.line)}</span>
+        </span>
+        <a className="pd-k dk-nowrap" href={href('requests', h.grant.requestId)}>
+          {h.grant.requestId}
+        </a>
+        {h.actions.length ? (
+          <button type="button" className="pd-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+            {t('d.p3.changeGrant')}
+          </button>
+        ) : null}
+      </div>
+      {open ? <GrantActions grantId={h.grant.id} firstName={firstName} /> : null}
+    </li>
   );
 }

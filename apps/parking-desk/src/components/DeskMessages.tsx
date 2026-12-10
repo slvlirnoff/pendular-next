@@ -39,7 +39,7 @@ export function messageBody(kind: Kind, text: string, doc: DocumentKind, offer: 
 }
 
 export function DeskMessages({ d }: { d: Detail }) {
-  const { t, lang } = useI18n();
+  const { t, l, lang } = useI18n();
   const company = useCompany();
   const names = useNames();
   const me = useRoute('GET /api/me', {});
@@ -86,7 +86,10 @@ export function DeskMessages({ d }: { d: Detail }) {
             if (canSend) void send();
           }}
         >
-          <b>{t('d.msg.write', { name: first })}</b>
+          <span style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+            <b>{t('d.msg.write', { name: first })}</b>
+            <span className="pd-k" data-testid="msg-about">{t('d.b3.msg.about', { what: `${l(d.offer.name)} · ${r.id}` })}</span>
+          </span>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label={t('d.msg.kind')}>
             {KINDS.map((k) => (
               <button key={k} type="button" className="dk-chip" aria-pressed={kind === k} onClick={() => (setKind(k), setSent(false))} disabled={readOnly}>

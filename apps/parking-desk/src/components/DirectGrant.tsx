@@ -13,6 +13,7 @@ import { DateField, formatChf, useApi, useI18n, useRoute } from '@pareto/parking
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { tr } from '../lib/task.js';
+import { isSubsidyOffer, subsidyRule } from '../lib/subsidy.js';
 import { CheckLine } from './LogContact.js';
 
 const CHANNELS: (ContactChannel | 'none')[] = ['none', 'phone', 'email', 'desk', 'teams', 'letter'];
@@ -55,7 +56,13 @@ export function DirectGrant({ employee, offerId: firstOffer, onClose }: { employ
   const [to, setTo] = useState('');
   const start = from || period.from;
   const end = to || period.to;
-  const carParks = (company?.carParks ?? []).filter((c) => offer?.carParkIds.includes(c.id));
+  // A subsidy or budget is an amount, not a place.
+  const subsidy = isSubsidyOffer(offer);
+  const rule = subsidy ? subsidyRule(t, offer, lang) : '';
+  const [amount, setAmount] = useState('');
+  const amountChf = Number(amount.replace(',', '.'));
+  const hasAmount = subsidy && !!amount.trim() && Number.isFinite(amountChf) && amountChf >= 0;
+  const carParks = subsidy ? [] : (company?.carParks ?? []).filter((c) => offer?.carParkIds.includes(c.id));
   const [carParkId, setCarParkId] = useState('');
   const park = carParks.some((c) => c.id === carParkId) ? carParkId : (carParks.find((c) => c.siteId === employee.siteId)?.id ?? carParks[0]?.id ?? '');
   const [space, setSpace] = useState('');
@@ -83,13 +90,14 @@ export function DirectGrant({ employee, offerId: firstOffer, onClose }: { employ
     setOfferId(id);
     setFrom('');
     setTo('');
+    setAmount('');
   };
   const name = `${employee.firstName} ${employee.lastName}`;
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
   const chf = offer?.price ? (park ? (offer.price.byCarPark?.[park] ?? offer.price.chf) : offer.price.chf) : 0;
   const price = offer?.price && chf ? t('d.b3.grant.price', { chf: formatChf(chf, lang), unit: t(`d.b3.unit.${offer.price.unit}`) }) : '';
   const sentence = offer
-    ? t('d.b3.grant.sentence', { name: employee.firstName, offer: l(offer.name), where: park ? `, ${cpName(park)}${space.trim() ? ` ${space.trim()}` : ''}` : '', from: fmtDate(start, lang), to: fmtDate(end, lang), price })
+    ? t('d.b3.grant.sentence', { name: employee.firstName, offer: hasAmount ? `${l(offer.name)} (${formatChf(amountChf, lang)})` : l(offer.name), where: park ? `, ${cpName(park)}${space.trim() ? ` ${space.trim()}` : ''}` : '', from: fmtDate(start, lang), to: fmtDate(end, lang), price })
     : '';
 
   const grant = async () => {
@@ -101,7 +109,7 @@ export function DirectGrant({ employee, offerId: firstOffer, onClose }: { employ
     if (channel !== 'none' && !contact) return;
     const req = await run('POST /api/desk/people/:id/requests', { params: { id: employee.id }, body: { offerId: offer.id, period: { from: start, to: end }, ...(park ? { carParkId: park } : {}), ...(contact ? { contactId: contact.id } : {}) } }, { refresh: false });
     if (!req) return;
-    const res = await run('POST /api/desk/decide', { body: { requestIds: [req.id], decision: 'grant', terms: { ...(park ? { carParkId: park } : {}), ...(space.trim() ? { space: space.trim() } : {}), from: start, to: end }, ...(reason.trim() ? { reason: reason.trim() } : {}) } }, { refresh: false });
+    const res = await run('POST /api/desk/decide', { body: { requestIds: [req.id], decision: 'grant', terms: { ...(park ? { carParkId: park } : {}), ...(park && space.trim() ? { space: space.trim() } : {}), ...(hasAmount ? { subsidyChf: amountChf } : {}), from: start, to: end }, ...(reason.trim() ? { reason: reason.trim() } : {}) } }, { refresh: false });
     refresh();
     if (!res) return;
     setDone([...(res.done ?? []).map((x) => tr(t, x.text)), ...res.rejected.map((x) => x.why)]);
@@ -166,6 +174,7 @@ export function DirectGrant({ employee, offerId: firstOffer, onClose }: { employ
                 : null}
               {field(t('d.p2.from'), <DateField className="dk-input" value={start} onChange={(e) => setFrom(e.target.value)} />)}
               {field(t('d.p2.to'), <DateField className="dk-input" value={end} min={start} onChange={(e) => setTo(e.target.value)} />)}
+              {subsidy ? field(t('d.b3.terms.amount'), <input className="dk-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={rule || t('d.b3.terms.amountPh')} data-testid="direct-grant-amount" />) : null}
               {carParks.length ? field(t('d.b3.grant.space'), <input className="dk-input" value={space} onChange={(e) => setSpace(e.target.value)} placeholder={t('d.b3.grant.spacePh')} />) : null}
             </div>
             {field(t('d.task.reason', { name: employee.firstName }), <textarea className="dk-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('d.b3.grant.reasonPh')} />)}
