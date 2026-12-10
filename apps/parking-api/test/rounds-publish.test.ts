@@ -49,8 +49,10 @@ describe('publishing a round (T2)', () => {
     const { call } = await setup();
     const check = (await call<PrepublishCheck>('GET', `/api/rounds/${ROUND}/prepublish`)).body;
     expect(check.clear).toBe(false);
-    expect(check.counts.openAppeal).toBeGreaterThan(0);
-    expect(check.items.some((i) => i.kind === 'openAppeal' && i.requestId === CAMILLE_APPEAL.id)).toBe(true);
+    // Camille's appeal is on last year's round: it does not hold this one (Cyprien 10 Dec).
+    expect(CAMILLE_APPEAL.roundId).not.toBe(ROUND);
+    expect(check.items.some((i) => i.requestId === CAMILLE_APPEAL.id)).toBe(false);
+    expect(check.counts.openAppeal).toBe(0);
     expect(check.items.some((i) => i.kind === 'carpoolPending' && i.requestId === SOFIA_CARPOOL.id)).toBe(true);
     for (const i of check.items) expect(i.link).toBe(`/requests/${i.requestId}`);
     const r = await call('POST', `/api/rounds/${ROUND}/publish`, {});

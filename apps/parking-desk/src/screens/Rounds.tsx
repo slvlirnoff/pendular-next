@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import type { Placement, Round, RoundDiff, RoundOverride, RoundPolicy, SavedRule, Tier, TierResult } from '@pareto/parking';
+import type { Placement, Round, RoundOverride, RoundPolicy, SavedRule, Tier, TierResult } from '@pareto/parking';
 import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
 import { href, RowMenu, ScreenHead, Show, TableBox, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
 import type { RequestDetail as Detail } from '@pareto/parking/contract';
@@ -116,11 +116,9 @@ function RoundBody({ round }: { round: Round }) {
   const { run, busy, error } = useAction();
   const poolName = poolNamer(company, (c) => t(`d.pool.${c}`));
   const [sim, setSim] = useState<Simulation | null>(null);
-  const [capInput, setCapInput] = useState(String(round.capacity));
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<RoundPolicy>(round.policy);
   const [sel, setSel] = useState<number>(() => Math.max(0, round.result?.tiers.findIndex((x) => x.cutOffRank !== null) ?? 0));
-  const [compare, setCompare] = useState<RoundDiff | null>(null);
   const [check, setCheck] = useState<PrepublishCheck | null>(null);
   const [anyway, setAnyway] = useState(false);
   /** The answer to "Save tiers" (R5, B3-04): what was saved and what to do next. */
@@ -156,10 +154,7 @@ function RoundBody({ round }: { round: Round }) {
 
   const simulate = async (body: { capacity?: number; policy?: RoundPolicy }) => {
     const s = await run('POST /api/rounds/:id/simulate', { params: { id: round.id }, body: { ...body, overrides: round.overrides } }, { refresh: false });
-    if (s) {
-      setSim(s);
-      setCompare(s.diff ?? { changed: [], summary: { fr: t('d.rounds.firstRun'), en: t('d.rounds.firstRun') } });
-    }
+    if (s) setSim(s);
     return s;
   };
   /** Publish step 1: the result on screen must name a simulation (an old stored run is run again), then the check. */
@@ -181,11 +176,10 @@ function RoundBody({ round }: { round: Round }) {
     if (r) {
       setCheck(null);
       setSim(null);
-      setCompare(null);
     }
   };
-  const capacity = Number(capInput) || round.capacity;
-  const capChoices = [round.capacity, Math.round(round.capacity * 0.8)];
+  // Cyprien 10 Dec: no "fewer spaces" what-if and no Compare; a simulation runs on today's spaces.
+  const capacity = round.capacity;
 
   return (
     <>
@@ -203,28 +197,8 @@ function RoundBody({ round }: { round: Round }) {
           </span>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <span className="pd-k">{t('d.rounds.spaces')}</span>
-          {capChoices.map((c, i) => (
-            <button key={c} type="button" className="pd-btn" aria-pressed={capacity === c} style={capacity === c ? { background: 'var(--accent-tint)', color: 'var(--accent)', borderColor: 'var(--accent-tint-strong)' } : undefined} onClick={() => setCapInput(String(c))}>
-              {i === 0 ? t('d.rounds.capToday', { n: c }) : t('d.rounds.capFewer', { n: c })}
-            </button>
-          ))}
-          <input className="dk-input dk-num" type="number" min={0} aria-label={t('d.rounds.capOther')} value={capInput} onChange={(e) => setCapInput(e.target.value)} />
           <button type="button" className="pd-btn" disabled={busy} onClick={() => simulate({ capacity, ...(editing ? { policy: draft } : {}) })}>
             {t('d.rounds.simulate')}
-          </button>
-          <button
-            type="button"
-            className="pd-btn"
-            disabled={busy}
-            onClick={async () => {
-              // A simulation on screen compares with the stored run (B3-02); otherwise the run before it, or last year once published.
-              if (sim) return setCompare(sim.diff ?? { changed: [], summary: { fr: t('d.rounds.firstRun'), en: t('d.rounds.firstRun') } });
-              const d = await run('GET /api/rounds/:id/compare', { params: { id: round.id }, query: { with: published ? 'published' : 'previous' } }, { refresh: false });
-              if (d) setCompare(d);
-            }}
-          >
-            {t('d.rounds.compare')}
           </button>
           {published || daily || check ? null : (
             <button type="button" className="pd-btn pri" disabled={busy || readOnly} title={roWhy} onClick={preparePublish}>
@@ -266,26 +240,6 @@ function RoundBody({ round }: { round: Round }) {
         <PublishCheck check={check} result={result} names={names} anyway={anyway} setAnyway={setAnyway} busy={busy || readOnly} onPublish={publish} onCancel={() => setCheck(null)} simulated={!!sim} />
       ) : null}
 
-      {compare ? (
-        <section className="pd-card dk-note" aria-live="polite">
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-            <b>{l(compare.summary)}</b>
-            <button type="button" className="pd-btn dk-link" onClick={() => setCompare(null)}>
-              {t('d.close')}
-            </button>
-          </div>
-          {compare.changed.length ? (
-            <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
-              {compare.changed.slice(0, 12).map((c) => (
-                <li key={c.employeeId}>
-                  {names[c.employeeId] ?? c.employeeId}: {placementWords(c.before, t)} → {placementWords(c.after, t)}
-                </li>
-              ))}
-              {compare.changed.length > 12 ? <li className="pd-k">{t('d.rounds.more', { n: compare.changed.length - 12 })}</li> : null}
-            </ul>
-          ) : null}
-        </section>
-      ) : null}
 
       {result ? <SpacesBar result={result} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily ? Math.max(0, result.capacity - shown.capacity) : 0} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
@@ -405,11 +359,6 @@ function RoundBody({ round }: { round: Round }) {
 
 function enumNames(enums: ReturnType<typeof useRuleEnums>): Record<string, string> {
   return Object.fromEntries(Object.values(enums).flatMap((xs) => (xs ?? []).map((o) => [o.value, o.label])));
-}
-
-function placementWords(p: Placement | null, t: (k: string, v?: Record<string, string | number>) => string): string {
-  if (!p) return t('d.rounds.notIn');
-  return p.granted ? t('d.rounds.grantedRank', { rank: p.rank }) : p.tierId ? t('d.rounds.notGrantedRank', { rank: p.rank }) : t('d.rounds.waitRank', { rank: p.rank });
 }
 
 /** "Where the N spaces go": granted per tier from the round's capacity, then what is left. */

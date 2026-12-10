@@ -912,7 +912,7 @@ export interface RequestNeeds {
 
 /** K0: steer which space a granted person gets, never whether they get one. */
 export interface RequestWishes {
-  /** Shown only with an EV or PHEV: an EV space if one is left at their rank, else the EV list. */
+  /** Shown only with an EV or PHEV: an EV space if one is left at their rank, else the EV waitlist. */
   ev?: boolean;
   /** Car parks in order of preference; the first with room at their rank. */
   carParkPrefs?: CarParkId[];
@@ -1105,7 +1105,7 @@ export interface SpaceAssignment {
   features: SpaceFeature[];
   /** 1 = first preferred car park; absent when they named none. */
   prefRank?: number;
-  /** EV wish: got an EV space, or a standard space and a place on the EV list. */
+  /** EV wish: got an EV space, or a standard space and a place on the EV waitlist. */
   ev?: 'met' | 'listed';
   /** Reduced-mobility need on a standard space (accessible supply ran out). */
   accessibleOverflow?: boolean;
@@ -1138,7 +1138,7 @@ export interface RoundResult {
   assignment?: {
     /** Reduced-mobility holders on standard spaces. */
     accessibleOverflow: EmployeeId[];
-    /** EV wishes on a standard space, in round order (the EV list). */
+    /** EV wishes on a standard space, in round order (the EV waitlist). */
     evList: EmployeeId[];
   };
 }

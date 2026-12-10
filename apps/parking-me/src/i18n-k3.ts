@@ -149,7 +149,7 @@ const en = {
   'm.crew.manage': 'Open my crew',
 
   'm.wish.ev': 'I would like a charging space',
-  'm.wish.evHelp': 'A wish: it never changes your chance of a permit. If no charging space is left at your rank, you get a standard space and a place on the charging list.',
+  'm.wish.evHelp': 'A wish: it never changes your chance of a permit. If no charging space is left at your rank, you get a standard space and a place on the charging waitlist.',
   'm.wish.rmHelp': 'A need: you get a permit and an accessible space, once the desk has checked.',
   'm.wish.carParks': 'Car parks, in order of preference',
   'm.wish.carParksHelp': 'You get the first one with room at your rank. The order never changes your chance of a permit.',
@@ -309,7 +309,7 @@ const fr: Record<K3Key, string> = {
   'm.crew.manage': 'Ouvrir mon équipage',
 
   'm.wish.ev': 'Je souhaite une place avec recharge',
-  'm.wish.evHelp': 'Un souhait : il ne change jamais vos chances d’obtenir un macaron. S’il ne reste pas de place avec recharge à votre rang, vous avez une place standard et une place sur la liste recharge.',
+  'm.wish.evHelp': 'Un souhait : il ne change jamais vos chances d’obtenir un macaron. S’il ne reste pas de place avec recharge à votre rang, vous avez une place standard et une place sur la liste d’attente recharge.',
   'm.wish.rmHelp': 'Un besoin : vous obtenez un macaron et une place accessible, après vérification par le bureau.',
   'm.wish.carParks': 'Parkings, par ordre de préférence',
   'm.wish.carParksHelp': 'Vous obtenez le premier qui a de la place à votre rang. L’ordre ne change jamais vos chances d’obtenir un macaron.',
@@ -467,7 +467,7 @@ const de: Record<K3Key, string> = {
   'm.crew.manage': 'Meine Fahrgemeinschaft öffnen',
 
   'm.wish.ev': 'Ich wünsche einen Platz mit Ladestation',
-  'm.wish.evHelp': 'Ein Wunsch: er ändert nie Ihre Chance auf eine Bewilligung. Ist auf Ihrem Rang kein Ladeplatz mehr frei, erhalten Sie einen Standardplatz und einen Platz auf der Ladeliste.',
+  'm.wish.evHelp': 'Ein Wunsch: er ändert nie Ihre Chance auf eine Bewilligung. Ist auf Ihrem Rang kein Ladeplatz mehr frei, erhalten Sie einen Standardplatz und einen Platz auf der Lade-Warteliste.',
   'm.wish.rmHelp': 'Ein Bedarf: Sie erhalten eine Bewilligung und einen rollstuhlgerechten Platz, sobald das Büro geprüft hat.',
   'm.wish.carParks': 'Parkings nach Vorliebe',
   'm.wish.carParksHelp': 'Sie erhalten das erste mit Platz auf Ihrem Rang. Die Reihenfolge ändert nie Ihre Chance auf eine Bewilligung.',
@@ -625,7 +625,7 @@ const it: Record<K3Key, string> = {
   'm.crew.manage': 'Apri il mio equipaggio',
 
   'm.wish.ev': 'Vorrei un posto con ricarica',
-  'm.wish.evHelp': 'Un desiderio: non cambia mai le sue possibilità di avere un permesso. Se al suo rango non resta un posto con ricarica, ha un posto standard e un posto sulla lista ricarica.',
+  'm.wish.evHelp': 'Un desiderio: non cambia mai le sue possibilità di avere un permesso. Se al suo rango non resta un posto con ricarica, ha un posto standard e un posto sulla lista d’attesa ricarica.',
   'm.wish.rmHelp': 'Un bisogno: ottiene un permesso e un posto accessibile, dopo la verifica dell’ufficio.',
   'm.wish.carParks': 'Posteggi, in ordine di preferenza',
   'm.wish.carParksHelp': 'Ottiene il primo con posto al suo rango. L’ordine non cambia mai le sue possibilità di avere un permesso.',

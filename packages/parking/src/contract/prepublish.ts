@@ -30,10 +30,6 @@ export const isCarpoolPending = (r: ParkingRequest, crew?: Pick<CarpoolCrew, 'pa
   return r.inbox.includes('carpoolPartner');
 };
 
-/** The people a carpool request waits on: the crew's invited and confirmed passengers. */
-const carpoolPeople = (r: ParkingRequest, crew?: Pick<CarpoolCrew, 'passengers'>): EmployeeId[] =>
-  r.crewId && crew ? crew.passengers.filter((p) => p.state === 'invited' || p.state === 'confirmed').map((p) => p.employeeId) : [];
-
 /** A request for the round's car parks (or any) over part of the period the round covers. */
 const overlaps = (r: ParkingRequest, round: Round): boolean =>
   (!r.carParkId || round.carParkIds.includes(r.carParkId)) && !!r.period && r.period.from <= round.covers.to && r.period.to >= round.covers.from;
@@ -73,7 +69,6 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
   const crewOf = (r: ParkingRequest) => (r.crewId ? crewById.get(r.crewId) : undefined);
   const { onTime, late, appealed } = roundEntrants(round, requests);
   const inRound = [...onTime, ...late, ...appealed];
-  const people = new Set(inRound.map((r) => r.employeeId));
   const item = (kind: PrepublishItem['kind'], r: ParkingRequest, fallback: string, params?: Record<string, string | number>): PrepublishItem => ({
     kind,
     requestId: r.id,
@@ -89,11 +84,12 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
     return true;
   };
   const items: PrepublishItem[] = [
-    // Appeals of anyone in the round, on this round's request or an earlier decision.
-    ...requests.filter((r) => people.has(r.employeeId) && hasOpenAppeal(r) && once('openAppeal', r)).map((r) => item('openAppeal', r, 'Open appeal: decide it first, the round leaves it as it is')),
-    // Carpool requests waiting for a partner that touch the round: someone in it, or the same car parks and period (a crew takes spaces too).
+    // Appeals on this round's own requests only (Cyprien 10 Dec): an appeal on last year's round does
+    // not change this one and must not hold its publication.
+    ...appealed.filter((r) => once('openAppeal', r)).map((r) => item('openAppeal', r, 'Open appeal: decide it first, the round leaves it as it is')),
+    // Carpool requests waiting for a partner on this round, or on the same car parks and period (a crew takes spaces too).
     ...requests
-      .filter((r) => isCarpoolPending(r, crewOf(r)) && (people.has(r.employeeId) || carpoolPeople(r, crewOf(r)).some((id) => people.has(id)) || overlaps(r, round)) && once('carpoolPending', r))
+      .filter((r) => isCarpoolPending(r, crewOf(r)) && (r.roundId === round.id || overlaps(r, round)) && once('carpoolPending', r))
       .map((r) => item('carpoolPending', r, 'Carpool passenger has not confirmed: the round leaves the request as it is')),
     ...inRound.filter((r) => r.inbox.includes('proofToCheck') && once('proofToCheck', r)).map((r) => item('proofToCheck', r, 'Proof to check: without it the request stays to check')),
     ...late.map((r, i) => item('lateRequest', r, `Late request: end of the waitlist (${i + 1} of ${late.length})`, { n: i + 1, of: late.length })),
@@ -113,7 +109,7 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
 
 /**
  * What the assignment pass could not meet (K1), for the pre-publish check: reduced-mobility
- * holders on a standard space, EV wishes on a standard space (the EV list). Not items to clear:
+ * holders on a standard space, EV wishes on a standard space (the EV waitlist). Not items to clear:
  * the desk may mark more spaces accessible or EV, or publish as is. Absent when nothing is missed.
  */
 export function assignmentCheck(result: RoundResult | undefined): PrepublishCheck['assignment'] | undefined {
@@ -131,7 +127,7 @@ export function assignmentCheck(result: RoundResult | undefined): PrepublishChec
     text.push({
       key: 'prepublish.evList',
       params: { n: ev },
-      fallback: `${ev} EV ${ev === 1 ? 'wish' : 'wishes'} on a standard space: on the EV list, offered a swap when an EV space frees up`,
+      fallback: `${ev} EV ${ev === 1 ? 'wish' : 'wishes'} on a standard space: on the EV waitlist, offered a swap when an EV space frees up`,
     });
   return { accessibleOverflow: acc, evList: ev, text };
 }

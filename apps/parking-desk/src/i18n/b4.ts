@@ -4,7 +4,7 @@ import type { Dicts } from '@pareto/parking-ui';
 export const B4: Dicts = {
   fr: {
     "d.b4.rounds.bar": "{n} places par palier",
-    "d.b4.assign.line": "Recharge {ev} · accessibles {acc} · liste recharge {list}",
+    "d.b4.assign.line": "Recharge {ev} · accessibles {acc} · liste d’attente recharge {list}",
     "d.b4.rounds.grantOutside": "Accorder hors du tour",
     "d.b4.rounds.openRequest": "Ouvrir la demande",
     "d.b4.rounds.grantOutsideFor": "Accorder hors du tour : {name}",
@@ -120,7 +120,7 @@ export const B4: Dicts = {
   },
   en: {
     "d.b4.rounds.bar": "{n} spaces by tier",
-    "d.b4.assign.line": "EV {ev} · accessible {acc} · EV list {list}",
+    "d.b4.assign.line": "EV {ev} · accessible {acc} · EV waitlist {list}",
     "d.b4.rounds.grantOutside": "Grant outside the round",
     "d.b4.rounds.openRequest": "Open the request",
     "d.b4.rounds.grantOutsideFor": "Grant outside the round: {name}",
@@ -236,7 +236,7 @@ export const B4: Dicts = {
   },
   de: {
     "d.b4.rounds.bar": "{n} Plätze nach Stufe",
-    "d.b4.assign.line": "Laden {ev} · barrierefrei {acc} · Ladeliste {list}",
+    "d.b4.assign.line": "Laden {ev} · barrierefrei {acc} · Lade-Warteliste {list}",
     "d.b4.rounds.grantOutside": "Ausserhalb der Runde zuteilen",
     "d.b4.rounds.openRequest": "Antrag öffnen",
     "d.b4.rounds.grantOutsideFor": "Ausserhalb der Runde zuteilen: {name}",
@@ -352,7 +352,7 @@ export const B4: Dicts = {
   },
   it: {
     "d.b4.rounds.bar": "{n} posti per livello",
-    "d.b4.assign.line": "Ricarica {ev} · accessibili {acc} · lista ricarica {list}",
+    "d.b4.assign.line": "Ricarica {ev} · accessibili {acc} · lista d’attesa ricarica {list}",
     "d.b4.rounds.grantOutside": "Assegnare fuori dal turno",
     "d.b4.rounds.openRequest": "Apri la richiesta",
     "d.b4.rounds.grantOutsideFor": "Assegnare fuori dal turno: {name}",
