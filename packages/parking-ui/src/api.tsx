@@ -3,7 +3,7 @@
  * small hook to load a route.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ApiCallError, createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
+import { ApiCallError, DESK_VIEW_TRY, createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import { isMockMode, mockFetch } from './mock.js';
 import { toPlainError } from './errors.js';
@@ -27,7 +27,7 @@ interface ApiValue {
 }
 
 /** Posts that only read (a trip search) stay allowed in the desk's read-only view. */
-const READING_POSTS = new Set<string>(['POST /api/me/trips/search']);
+const READING_POSTS = DESK_VIEW_TRY;
 
 /** Opened from the desk's person page: read only. */
 export function isDeskView(): boolean {

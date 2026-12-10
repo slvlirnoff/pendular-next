@@ -93,6 +93,11 @@ export const DEMO_USER_HEADER = 'X-Demo-User';
  * logs the reads as theirs (`viewAs` the employee) and refuses every write.
  */
 export const DESK_VIEW_HEADER = 'X-Demo-View-By';
+/**
+ * Writes the desk view may try without keeping anything (the API runs them and rolls back, logged
+ * as a read): a trip search, so the desk can see the person's options with them on the phone.
+ */
+export const DESK_VIEW_TRY: ReadonlySet<string> = new Set(['POST /api/me/trips/search']);
 
 export type Me =
   /** D0 (P8): `access` = the role's areas (`ROLE_ACCESS`), for the shell's nav. */

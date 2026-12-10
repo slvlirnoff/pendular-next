@@ -83,4 +83,24 @@ describe('audit A3: reads and exports', () => {
     expect((await call('GET', '/api/me', 'E-0001', { [DESK_VIEW_HEADER]: 'nobody' })).status).toBe(401);
     expect((await call('GET', '/api/me', 'E-0001', { [DESK_VIEW_HEADER]: 'desk-fleet' })).status).toBe(403);
   });
+
+  it('"Open their app": a trip search runs for the desk but keeps nothing, logged as a read', async () => {
+    const { api, call, stream } = await client();
+    const by = { [DESK_VIEW_HEADER]: 'desk-mobility' };
+    const before = api.service.db.all('businessTrips').length;
+    const r = await call('POST', '/api/me/trips/search', 'E-0001', by, { to: { label: 'Lausanne gare', location: { lat: 46.5168, lon: 6.6291 } }, from: { kind: 'site' }, date: '2026-12-14', arriveBy: '10:00', returnAt: null });
+    expect(r.status, r.text.slice(0, 300)).toBe(200);
+    expect(JSON.parse(r.text).trip.employeeId).toBe('E-0001');
+    expect(api.service.db.all('businessTrips')).toHaveLength(before);
+    expect(await stream('changes')).toHaveLength(0);
+    const line = (await stream('access')).find((l) => l.source.route === 'POST /api/me/trips/search')!;
+    expect(line).toMatchObject({ actor: { kind: 'desk', id: 'desk-mobility' }, viewAs: 'E-0001' });
+  });
+
+  it('"Open their app": a refused write is logged as the desk user\'s', async () => {
+    const { call, saved } = await client();
+    await call('POST', '/api/me/requests', 'E-0001', { [DESK_VIEW_HEADER]: 'desk-mobility' }, { offerId: 'pt-subsidy' });
+    const line = saved.find((l) => l.outcome !== 'ok' && l.source.route === 'POST /api/me/requests')!;
+    expect(line.actor).toMatchObject({ kind: 'desk', id: 'desk-mobility' });
+  });
 });

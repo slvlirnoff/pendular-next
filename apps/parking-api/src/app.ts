@@ -43,7 +43,7 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, FILE_READ, auditRead, auditRefusal, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
 import type { DeskUser } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
@@ -138,23 +138,26 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
    * A3: "Open their app" sends the desk user looking (X-Demo-View-By). They must exist and see
    * people; the app is read only (any write is refused); their reads are logged as theirs.
    */
-  const viewerOf = (c: Context, who: Who, isWrite: boolean): DeskUser | undefined => {
+  const viewerOf = (c: Context, who: Who): DeskUser | undefined => {
     const by = c.req.header(DESK_VIEW_HEADER);
     if (!by) return undefined;
     const user = svc.db.meta.deskUsers.find((u) => u.id === by);
     if (!user) throw new HttpError(401, 'unknownUser', `${DESK_VIEW_HEADER} names no desk user: ${by}`);
     if (who.kind !== 'employee') throw new HttpError(400, 'badRequest', `${DESK_VIEW_HEADER} goes with an employee in ${DEMO_USER_HEADER}`);
     if (!routeAccess(user.role, 'GET /api/desk/people/:id/app').ok) throw new HttpError(403, 'notForRole', `Not for the ${user.role} role: people`);
-    if (isWrite) throw new HttpError(403, 'deskView', "Read-only desk view: the desk changes nothing in a person's app");
     return user;
+  };
+  /** A3: in the desk view a write is refused, except a search that is tried and not kept (DESK_VIEW_TRY). */
+  const refuseDeskWrite = (route: { key: RouteKey; method: string }) => {
+    if (route.method !== 'GET' && !AUDIT_READS[route.key] && !DESK_VIEW_TRY.has(route.key)) throw new HttpError(403, 'deskView', "Read-only desk view: the desk changes nothing in a person's app");
   };
   const deskActor = (u: DeskUser): AuditActor => ({ kind: 'desk', id: u.id, role: u.role });
   /**
    * A3: the access line of a read: sensitive data and files are kept before the answer leaves
    * (no line, no data: 503); the rest in batches.
    */
-  const logRead = async (i: { route: RouteKey; who: Who; viewer?: DeskUser; params: Record<string, string>; query: URLSearchParams; out: unknown; file?: AuditFile }) => {
-    const cls = AUDIT_READS[i.route] ?? null;
+  const logRead = async (i: { route: RouteKey; who: Who; viewer?: DeskUser; params: Record<string, string>; query: URLSearchParams; out: unknown; file?: AuditFile; cls?: AuditReadClass }) => {
+    const cls = i.cls ?? AUDIT_READS[i.route] ?? null;
     if (!cls) return;
     const facts = readFacts(i.out);
     const actor = i.viewer ? deskActor(i.viewer) : actorOf(i.who);
@@ -325,7 +328,11 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           const who = svc.who(c.req.header(DEMO_USER_HEADER));
           caller = who;
           svc.roleAllows(who, route.key);
-          const viewer = viewerOf(c, who, false);
+          const viewer = viewerOf(c, who);
+          if (viewer) {
+            caller = { kind: 'desk', user: viewer };
+            refuseDeskWrite(route);
+          }
           const res = await offload.run(c.req.raw);
           if (res.ok && AUDIT_READS[route.key]) {
             const bytes = new Uint8Array(await res.clone().arrayBuffer());
@@ -359,8 +366,14 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           caller = who;
           svc.roleAllows(who, route.key);
           // A3: the desk looking at a person's app reads only, and the reads are the desk user's.
-          const viewer = viewerOf(c, who, route.method !== 'GET' && !AUDIT_READS[route.key]);
-          if (viewer) caller = { kind: 'desk', user: viewer };
+          const viewer = viewerOf(c, who);
+          if (viewer) {
+            // The refusal of a write goes on the log as the desk user's, not the employee's.
+            caller = { kind: 'desk', user: viewer };
+            refuseDeskWrite(route);
+          }
+          // A trip search in the desk view runs but keeps nothing: the desk sees the options, the person's data stays as it was.
+          const tryOnly = !!viewer && write && DESK_VIEW_TRY.has(route.key);
           // Company modules: a switched-off module refuses its writes (fleet, travel expenses, carpool).
           const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
           if (off) throw new HttpError(off.status, off.code, off.message);
@@ -382,7 +395,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           } else out = await call();
           // If the store refuses, the catch below puts memory back to what the store holds.
           // Only a write route owns the pending changes: a GET must not flush or undo a write in progress.
-          if (write) {
+          if (tryOnly) svc.db.rollback();
+          else if (write) {
             // A1: what the route itself changed, then each follow-up step on top of it.
             const routeChanges = svc.db.auditChanges();
             const metaAfter = JSON.parse(JSON.stringify(svc.db.meta)) as Record<string, unknown>;
@@ -411,10 +425,10 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             svc.dataJobs?.kick();
           }
           // A3: reads of people, sensitive data and exports (POSTs that only read included).
-          if (AUDIT_READS[route.key]) {
+          if (AUDIT_READS[route.key] || tryOnly) {
             const isFile = route.path.endsWith('.csv') || !!binaryType(route.path);
             const file = isFile ? { name: route.path.split('/').pop()!, sha256: await bytesHash(route.path.endsWith('.csv') ? String(out) : (out as Uint8Array)) } : undefined;
-            await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params, query: new URL(c.req.url).searchParams, out: isFile ? null : out, ...(file ? { file } : {}) });
+            await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params, query: new URL(c.req.url).searchParams, out: isFile ? null : out, ...(file ? { file } : {}), ...(tryOnly ? { cls: {} } : {}) });
           }
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });
           const bin = binaryType(route.path);
