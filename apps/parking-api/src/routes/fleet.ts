@@ -105,7 +105,7 @@ export const fleetRoutes: Handlers = {
 };
 
 /** F8: the fleet and travel report (A18) and the Scope 3 category 6 workbook. */
-function reportStore(svc: Service): FleetReportStore {
+export function reportStore(svc: Service): FleetReportStore {
   return {
     trips: () => svc.db.all('businessTrips'),
     bookings: () => svc.db.all('fleetBookings'),

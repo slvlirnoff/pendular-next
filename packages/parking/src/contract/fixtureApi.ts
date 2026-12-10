@@ -117,7 +117,9 @@ import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
 import { scope3Cat6Workbook } from '../report/fleetWorkbook.js';
+import { climateWorkbook } from '../report/climateWorkbook.js';
 import { fleetReportOf, scope3Cat6Of, type FleetReportStore } from './fleetReport.js';
+import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
@@ -336,6 +338,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     offers: company.offers,
     bookings: state.bookings,
     releases: state.releases,
+    requests: state.requests,
     today: today(),
   });
 
@@ -1895,6 +1898,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return scope3Workbook(data, { generatedAt: now });
     },
     'GET /api/exports/report.pdf': () => {
+      throw new HttpError(501, 'notInMock', 'The PDF report is made by the parking API: turn mock mode off (?mock=0).');
+    },
+    // G1-G3: the climate report (cat. 6 + 7, pool vehicles as Scope 1/2).
+    'GET /api/reports/climate': (c) => {
+      deskOrThrow(c, false);
+      return fleetRun(() => climateOf(insightsInput(), fleetReportStore, { year: c.query.get('year'), siteId: c.query.get('siteId'), department: c.query.get('department') }));
+    },
+    'GET /api/exports/climate.xlsx': (c) => {
+      deskOrThrow(c, false);
+      const siteId = c.query.get('siteId') || undefined;
+      const year = fleetRun(() => climateYear({ year: c.query.get('year') }, today()));
+      const v = fleetRun(() => climateOf(insightsInput(), fleetReportStore, { year, siteId: siteId ?? null }));
+      const data = buildReportData({ insights: insightsInput(), company: company.company, sites: company.sites, carParks: company.carParks, pools: company.pools, year, today: today(), parking: null, ...(siteId ? { siteId } : {}) });
+      return climateWorkbook(data, v, travelFootprints(fleetReportStore, year, siteId ? { siteId } : {}), { generatedAt: now });
+    },
+    'GET /api/exports/parking-costs.pdf': () => {
       throw new HttpError(501, 'notInMock', 'The PDF report is made by the parking API: turn mock mode off (?mock=0).');
     },
 

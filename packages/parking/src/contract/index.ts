@@ -36,3 +36,5 @@ export * from './fleetDesk.js';
 export * from './fleetReport.js';
 export * from './carParkChecks.js';
 export * from './modules.js';
+export * from './climateTypes.js';
+export * from './climate.js';
