@@ -317,7 +317,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
   coll.carParks = c.carParks;
   coll.pools = c.pools;
   // Offers as the screens read them: the round time and release credit come from the configuration (C1).
-  coll.offers = offersWithConfig(c.offers, config);
+  coll.offers = offersWithConfig(c.offers, config, c.roundPolicies);
   coll.exclusivityGroups = c.exclusivityGroups;
   coll.roundPolicies = c.roundPolicies;
   coll.savedRules = c.savedRules;

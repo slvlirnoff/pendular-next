@@ -85,7 +85,7 @@ const OCCASIONAL_LIVE = new Set(['submitted', 'needsCheck', 'waitlisted']);
 
 /** When the daily round deciding a day runs: the working day before, at the company's round time. */
 function dailyDecidedAt(svc: Service, date: IsoDate, carParkId: string): string {
-  return svc.db.get('rounds', svc.dailyRoundId(date, carParkId))?.runsAt ?? at(previousWorkingDay(date, svc.holidays), svc.config.dailyRoundAt);
+  return svc.db.get('rounds', svc.dailyRoundId(date, carParkId))?.runsAt ?? svc.dailyRunAt(date, carParkId);
 }
 
 /** Position on a day's waitlist (1 first): the booking's own, else the request's place among those still waiting. */
@@ -771,7 +771,7 @@ export const meRoutes: Handlers = {
     if (!r || r.employeeId !== e.id) return notFound(`release ${params.id}`);
     if (r.undoneAt) return r;
     if (r.rebookedBy) conflict('rebooked', 'The day was already given to someone else');
-    if (r.date < svc.today() || (r.date === svc.today() && svc.now.slice(11, 16) >= svc.config.leftoversUntil)) conflict('past', 'Too late to take the day back');
+    if (r.date < svc.today() || (r.date === svc.today() && svc.now.slice(11, 16) >= svc.dailyTimes(r.carParkId).leftoversUntil)) conflict('past', 'Too late to take the day back');
     return svc.db.put('releases', { ...r, undoneAt: svc.now });
   },
   // P4: ask for a higher monthly quota for a period; the desk decides (inbox reason `quota`).

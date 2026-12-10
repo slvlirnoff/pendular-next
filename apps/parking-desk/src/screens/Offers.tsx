@@ -268,6 +268,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               </span>
               {o.process === 'tieredRound' ? <RoundLink policyId={o.roundPolicyId} /> : null}
             </div>
+            {o.process === 'tieredRound' ? <PolicyField o={o} set={set} sites={company?.sites.filter((s) => o.siteIds.includes(s.id)) ?? []} /> : null}
           </div>
         </section>
 
@@ -347,9 +348,9 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 </>
               ) : null}
               {o.process === 'tieredRound' && o.type === 'occasional' ? (
-                // C1: the round time is the company's (CompanyConfig.dailyRoundAt), one value for every daily offer.
+                // 10 Dec: the round time is the daily policy's (set with its tiers).
                 <p className="pd-k dk-field">
-                  <a href="#company">{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
+                  <a href={href('onboarding', 'tiers')}>{t('d.offers.runsAtConfig', { time: o.calendar.runsAt ?? '' })}</a>
                 </p>
               ) : null}
               <label className="dk-field">
@@ -475,6 +476,58 @@ function Versions({ versions }: { versions: OfferVersionInfo[] }) {
 }
 
 /** The round that runs this offer's tiers (same policy), as a link; the newest if there are several. */
+/**
+ * Company configuration review (10 Dec): the tier policy that decides the offer's rounds, and for
+ * daily rounds a site's own policy. Changed in place (it decides future rounds, not the offer's terms).
+ */
+function PolicyField({ o, set, sites }: { o: Omit<Offer, 'id'>; set(p: Partial<Offer>): void; sites: { id: string; name: string }[] }) {
+  const { t, l } = useI18n();
+  const res = useRoute('GET /api/round-policies', {});
+  const policies = res.state === 'ok' ? res.data : [];
+  const bySite = o.type === 'occasional' && sites.length > 1;
+  const setSite = (site: string, id: string) => {
+    const next = { ...(o.roundPolicyBySite ?? {}) };
+    if (id) next[site] = id;
+    else delete next[site];
+    set({ roundPolicyBySite: Object.keys(next).length ? next : undefined });
+  };
+  const options = (none: string) => [
+    <option key="" value="">
+      {none}
+    </option>,
+    ...policies.map((p) => (
+      <option key={p.id} value={p.id}>
+        {l(p.name)}
+      </option>
+    )),
+  ];
+  return (
+    <div style={{ gridColumn: '1 / -1', display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'flex-start' }} data-testid="offer-policy">
+      <label className="dk-field">
+        <span className="pd-k">{t('d.pol.policy')}</span>
+        <select className="pd-select" value={o.roundPolicyId ?? ''} onChange={(e) => set({ roundPolicyId: e.target.value || undefined })}>
+          {options(t('d.pol.none'))}
+        </select>
+      </label>
+      {bySite
+        ? sites.map((s) => (
+            <label key={s.id} className="dk-field">
+              <span className="pd-k">{t('d.pol.bySite', { site: s.name })}</span>
+              <select className="pd-select" value={o.roundPolicyBySite?.[s.id] ?? ''} onChange={(e) => setSite(s.id, e.target.value)}>
+                {options(t('d.pol.sameAsOffer'))}
+              </select>
+            </label>
+          ))
+        : null}
+      {o.roundPolicyId ? (
+        <a className="pd-k" href={href('onboarding', 'tiers')}>
+          {t('d.pol.edit')}
+        </a>
+      ) : null}
+    </div>
+  );
+}
+
 function RoundLink({ policyId }: { policyId: string | undefined }) {
   const { t, l } = useI18n();
   const { client } = useApi();

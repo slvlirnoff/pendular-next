@@ -594,6 +594,9 @@ function companyFile(): CompanyFile {
     renewalTier: false,
     departmentFloorPct: null,
     lotterySeed: 2027,
+    // 10 Dec (company configuration review): what decides the round sits on its policy.
+    kind: 'yearly',
+    acceptWithinDays: 7,
   };
   const daily: RoundPolicy = {
     id: 'policy-daily',
@@ -608,6 +611,10 @@ function companyFile(): CompanyFile {
     renewalTier: false,
     departmentFloorPct: null,
     lotterySeed: 15,
+    // 10 Dec: the daily round's time and leftover deadline are the policy's (one shared policy for both sites).
+    kind: 'daily',
+    runsAt: '15:00',
+    leftoversUntil: '09:00',
   };
 
   // Renens: the same tiers on its own policy (the desk can change them apart), drawing on the

@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { PolicyEditor } from './fleet/TravelPolicy.js';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { href, isoToCh, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
+import { PolicySettings } from '../components/PolicySettings.js';
 import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
 import { CONFIG_GROUPS, ConfigValues, subLabel, TOOL_ONLY_SUBS, valueWords } from './CompanyConfig.js';
@@ -902,6 +903,7 @@ function TiersStep({ c }: { c: CompanySetup }) {
   const ro = useReadOnly();
   const res = useRoute('GET /api/round-policies', {});
   const rounds = useRoute('GET /api/rounds', { query: { kind: 'yearly' } });
+  const offers = useRoute('GET /api/offers', {});
   const { departments } = useStaff();
   const enums = useRuleEnums(c, departments);
   const poolName = poolNamer(c, (x) => t(`d.pool.${x}`));
@@ -943,6 +945,7 @@ function TiersStep({ c }: { c: CompanySetup }) {
                   <span className="pd-k">{t('d.onb.policyName')}</span>
                   <input className="dk-input" disabled={ro} value={current.name.fr} onChange={(e) => setDraft({ ...current, name: { ...current.name, fr: e.target.value } })} />
                 </label>
+                <PolicySettings policy={current} onChange={(p) => setDraft(p)} company={c.company} offers={offers.state === 'ok' ? offers.data.offers : []} sites={c.sites} readOnly={ro} />
                 <TierEditor policy={current} onChange={(p) => setDraft(p)} pools={c.pools} poolName={poolName} enums={enums} readOnly={ro} />
                 {ro ? null : (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -967,7 +970,7 @@ function TiersStep({ c }: { c: CompanySetup }) {
             ) : (
               <p className="pd-k">{t('d.onb.noPolicy')}</p>
             )}
-            <Show res={rounds}>{(rs) => <YearlyRounds c={c} policies={policies} rounds={rs} />}</Show>
+            <Show res={rounds}>{(rs) => <YearlyRounds rounds={rs} />}</Show>
           </>
         );
       }}
@@ -975,21 +978,9 @@ function TiersStep({ c }: { c: CompanySetup }) {
   );
 }
 
-function YearlyRounds({ c, policies, rounds }: { c: CompanySetup; policies: RoundPolicy[]; rounds: { id: string; name: Localized; status: string; covers: { from: string; to: string }; capacity: number }[] }) {
+/** Cyprien 10 Dec: yearly rounds are made on their own (an active yearly offer with its policy); this lists them. */
+function YearlyRounds({ rounds }: { rounds: { id: string; name: Localized; status: string; covers: { from: string; to: string }; capacity: number }[] }) {
   const { t, l } = useI18n();
-  const ro = useReadOnly();
-  const [site, setSite] = useState(c.sites[0]?.id ?? '');
-  // 10 Dec: the next period of the site (after its last yearly round, else from today), no fixed year.
-  const next = useRoute('GET /api/sites/:id/next-round', { params: { id: site } });
-  const proposal = next.state === 'ok' ? next.data : null;
-  const [picked, setPolicy] = useState('');
-  const policy = picked || proposal?.policyId || policies.find((p) => !p.id.includes('daily'))?.id || policies[0]?.id || '';
-  const { run, busy, error } = useAction();
-  const create = () =>
-    proposal &&
-    run('POST /api/rounds', {
-      body: { kind: 'yearly', siteId: site, offerId: proposal.offerId, policyId: policy, covers: proposal.covers, opensAt: proposal.opensAt, closesAt: proposal.closesAt, runsAt: proposal.runsAt },
-    });
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t('d.onb.yearlyRounds')}>
       <h3 style={{ margin: 0 }}>{t('d.onb.yearlyRounds')}</h3>
@@ -1004,42 +995,9 @@ function YearlyRounds({ c, policies, rounds }: { c: CompanySetup; policies: Roun
       ) : (
         <p className="pd-k">{t('d.onb.noRounds')}</p>
       )}
-      {ro || !c.sites.length || !policies.length ? null : (
-        <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          <label className="dk-field">
-            <span className="pd-k">{t('d.onb.roundSite')}</span>
-            <select className="pd-select" value={site} onChange={(e) => setSite(e.target.value)}>
-              {c.sites.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="dk-field">
-            <span className="pd-k">{t('d.onb.roundPolicy')}</span>
-            <select className="pd-select" value={policy} onChange={(e) => setPolicy(e.target.value)}>
-              {policies.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {l(p.name)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="pd-btn pri" disabled={busy || !site || !policy || !proposal} onClick={create}>
-            {t('d.onb.createRound', { year: proposal?.label ?? '…' })}
-          </button>
-          {proposal ? (
-            <span className="pd-k" style={{ flexBasis: '100%' }}>
-              {t('d.onb.roundDates', { d0: isoToCh(proposal.opensAt.slice(0, 10)), d1: isoToCh(proposal.closesAt.slice(0, 10)), d2: isoToCh(proposal.runsAt.slice(0, 10)), d3: isoToCh(proposal.covers.from), d4: isoToCh(proposal.covers.to) })}
-              {proposal.late ? ` ${t('d.onb.roundLate')}` : ''}
-            </span>
-          ) : next.state === 'error' ? (
-            <span className="pd-error" style={{ flexBasis: '100%' }}>{next.error.message}</span>
-          ) : null}
-          {error ? <span className="pd-error">{error}</span> : null}
-        </div>
-      )}
+      <p className="pd-k" style={{ margin: 0 }}>
+        {t('d.pol.auto')}
+      </p>
     </section>
   );
 }

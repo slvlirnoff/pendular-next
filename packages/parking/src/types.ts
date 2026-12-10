@@ -632,8 +632,13 @@ export interface Offer {
   documents: DocumentKind[];
   /** Fields the request form asks for. */
   declaredFields: PersonalField[];
-  /** For a tiered round: the tier policy it is decided with. */
+  /** For a tiered round: the tier policy it is decided with. Changed in place (not a new version): it decides future rounds only. */
   roundPolicyId?: Id;
+  /**
+   * Company configuration review (Cyprien 10 Dec): a site's own tier policy for this offer's rounds
+   * there (the daily rounds of that site's car parks). Absent site = `roundPolicyId`. Read it with `policyIdOf`.
+   */
+  roundPolicyBySite?: Partial<Record<SiteId, Id>>;
   active: boolean;
   /**
    * Versions (T7): an offer is never edited once it has requests (texts and `active` aside); a new
@@ -1079,6 +1084,18 @@ export interface RoundPolicy {
   lotterySeed: number;
   /** X0: how ties are broken. Absent = CompanyConfig.tieBreak (default seeded lottery). */
   tieBreak?: TieBreak;
+  /**
+   * Company configuration review (Cyprien 10 Dec): what the policy decides. `daily` = the daily
+   * rounds of the occasional-day offer, `yearly` = a yearly permit round. Absent: read from the
+   * offers that name it (`policyKindOf`).
+   */
+  kind?: 'yearly' | 'daily';
+  /** Daily policy: the round runs at this time the working day before. Absent = `CompanyConfig.dailyRoundAt`. */
+  runsAt?: ClockTime;
+  /** Daily policy: days left after the round are first come until this time on the day. Absent = `CompanyConfig.leftoversUntil`. */
+  leftoversUntil?: ClockTime;
+  /** Yearly policy: days a person has to accept a space offered from the waitlist. Absent = `CompanyConfig.acceptWithinDays`. */
+  acceptWithinDays?: number;
 }
 
 /** Seeded lottery by default; seniority only as a company option (Cyprien). */

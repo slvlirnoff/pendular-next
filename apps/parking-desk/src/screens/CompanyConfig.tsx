@@ -7,10 +7,11 @@ import { fmtDate } from '../lib/format.js';
 
 /** Top-level keys in the order the page shows them, grouped as onboarding (T16) will ask for them. */
 export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [
-  { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'dailyRoundAt', 'leftoversUntil', 'acceptWithinDays', 'deskReviewWorkingDays', 'slotTypes', 'release', 'shiftSlotsOpenToAll'] },
+  // 10 Dec: daily round time, leftover deadline, days to accept and tie-break are set on each tier policy.
+  { id: 'calendar', keys: ['timezone', 'workdays', 'holidayCalendar', 'deskReviewWorkingDays', 'slotTypes', 'release', 'shiftSlotsOpenToAll'] },
   { id: 'eligibility', keys: ['exclusionZone', 'reducedMobility', 'trustedDeclarations', 'shiftArrivalBufferMin', 'surveyRequired', 'hrFields'] },
   { id: 'money', keys: ['releaseCredit', 'visitor', 'occasionalDaysForSubsidyHolders', 'quotaGroups', 'spaceValuePerYearChf'] },
-  { id: 'rounds', keys: ['tieBreak', 'renewalTier', 'departmentFloorPct', 'carpool'] },
+  { id: 'rounds', keys: ['renewalTier', 'departmentFloorPct', 'carpool'] },
   { id: 'insights', keys: ['badPt', 'siteAccess', 'workingWeeksPerYear', 'defaultSiteId', 'mainCarParkId'] },
 ];
 

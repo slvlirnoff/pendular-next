@@ -86,7 +86,7 @@ import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove 
 import { haversineKm } from '../insights/geo.js';
 import { DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
-import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyIntoRound, policyProblems, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
+import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyProblems, roundsAfterPolicySave, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
 import { needsAndWishesOf, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
@@ -112,6 +112,7 @@ import { personHistory, personView, search, type PersonSource } from './person.j
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
 import { audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
+import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
 import { appealOf, companyConfigOf, modulesOf, offerOfType, offersWithConfig, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
@@ -254,13 +255,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const nextRoundOf = (siteId: string, offerId?: string): NextRoundView => {
     const { site, offer } = yearlyOfferOf(siteId, offerId);
     const n = nextYearlyPeriod({ offer, siteId: site.id, rounds: state.rounds, carParks: company.carParks, today: today(), fiscalYearStartMonth: company.company.fiscalYearStartMonth });
-    const policyId = offer.roundPolicyId && company.roundPolicies.some((p) => p.id === offer.roundPolicyId) ? offer.roundPolicyId : undefined;
+    const own = policyIdOf(offer, site.id);
+    const policyId = own && company.roundPolicies.some((p) => p.id === own) ? own : undefined;
     return { siteId: site.id, offerId: offer.id, ...(policyId ? { policyId } : {}), name: yearlyRoundName(n.covers, site.name), label: n.label, covers: n.covers, opensAt: atLocal(n.opensOn, '00:00'), closesAt: atLocal(n.closesOn, '23:59'), runsAt: atLocal(n.runsOn, '06:00'), late: n.late, ...(n.after ? { after: n.after } : {}), capacity: yearlySpaces(yearlyParks(site.id, offer)) };
   };
   const createYearly = (b: CreateRoundBody, extra: Partial<Pick<Round, 'campaign'>> = {}): Round => {
     if (b?.kind !== 'yearly') bad(['Only the yearly round of a site is created here (daily rounds are made by the clock)']);
     const { site, offer } = yearlyOfferOf(b.siteId, b.offerId);
-    const policyId = b.policyId ?? offer.roundPolicyId;
+    const policyId = b.policyId ?? policyIdOf(offer, site.id);
     const policy = company.roundPolicies.find((p) => p.id === policyId) ?? bad([`policy ${policyId} does not exist`]);
     const given = [b.covers, b.opensAt, b.closesAt, b.runsAt].filter((x) => x !== undefined).length;
     if (given && given < 4) bad(['Give covers, opensAt, closesAt and runsAt together, or none for the next period']);
@@ -270,7 +272,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     for (const cp of parks) if (siteOfCarPark(cp, company.carParks) !== site.id) bad([`${cp} is not a car park of ${site.name}`]);
     if (!parks.length) bad([`${site.name} has no car park with a yearly pool`]);
     const twin = state.rounds.find((r) => r.kind === 'yearly' && roundSite(r, company.carParks) === site.id && r.covers.from <= covers.to && r.covers.to >= covers.from);
-    if (twin) throw new HttpError(409, 'roundExists', `${site.name} already has a yearly round for this period (${twin.id})`);
+    // As the API (10 Dec): an untouched round made on its own gives way.
+    if (twin && twin.status === 'open' && !twin.result && !twin.overrides.length && !state.requests.some((q) => q.roundId === twin.id)) state.rounds = state.rounds.filter((r) => r.id !== twin.id);
+    else if (twin) throw new HttpError(409, 'roundExists', `${site.name} already has a yearly round for this period (${twin.id})`);
     const taken = (x: string) => state.rounds.some((r) => r.id === x);
     if (b.id) bad([idProblem(b.id, taken)]);
     const round: Round = {
@@ -299,12 +303,31 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const offer = offerById.get(published.offerId);
     if (!siteId || !offer?.active) return undefined;
     if (state.rounds.some((r) => r.kind === 'yearly' && r.id !== published.id && roundSite(r, company.carParks) === siteId && r.covers.to > published.covers.to)) return undefined;
-    const policyId = [offer.roundPolicyId, published.policy.id].find((x) => x && company.roundPolicies.some((p) => p.id === x));
+    const policyId = [policyIdOf(offer, siteId), published.policy.id].find((x) => x && company.roundPolicies.some((p) => p.id === x));
     if (!policyId) return undefined;
     const next = nextRoundOf(siteId, offer.id);
     const id = newId(`round-yearly-${next.covers.from.slice(0, 4)}-${siteId}`, (x) => state.rounds.some((r) => r.id === x), 'round');
     const campaign = followingCampaign(published, { id, opensAt: next.opensAt, closesAt: next.closesAt });
     return createYearly({ kind: 'yearly', id, siteId, offerId: offer.id, policyId, covers: next.covers, opensAt: next.opensAt, closesAt: next.closesAt, runsAt: next.runsAt }, campaign ? { campaign } : {});
+  };
+  /** Cyprien 10 Dec: every active yearly offer with its policy keeps one coming round per site (the API's ensureYearlyRounds). */
+  const ensureYearly = (): void => {
+    for (const offer of company.offers) {
+      if (!offer.active || offer.type !== 'yearlyPermit' || offer.process !== 'tieredRound') continue;
+      for (const siteId of offer.siteIds) {
+        const pid = policyIdOf(offer, siteId);
+        if (!pid || !company.roundPolicies.some((p) => p.id === pid) || !yearlyParks(siteId, offer).length) continue;
+        const mine = state.rounds.filter((r) => r.kind === 'yearly' && roundSite(r, company.carParks) === siteId).sort((a, b) => a.covers.to.localeCompare(b.covers.to));
+        const latest = mine[mine.length - 1];
+        if (latest && latest.status !== 'published') continue;
+        try {
+          if (latest) draftFollowing(latest);
+          else createYearly({ kind: 'yearly', siteId, offerId: offer.id, policyId: pid });
+        } catch {
+          // Not possible yet: the setup checklist says what is missing.
+        }
+      }
+    }
   };
   /** Offer ids by type (no demo ids in code). */
   const idOf = (t: Offer['type']) => offerOfType(company.offers, t)?.id ?? '';
@@ -349,7 +372,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const reset = () => {
     company = clone(fx.company);
     // Offers as the screens read them: the round time and release credit come from the configuration (C1).
-    company.offers = offersWithConfig(company.offers, companyConfigOf(company.company));
+    company.offers = offersWithConfig(company.offers, companyConfigOf(company.company), company.roundPolicies);
     setNoUsablePtRatio(companyConfigOf(company.company).badPt.noUsablePtRatio);
     offerById.clear();
     for (const o of company.offers) offerById.set(o.id, o);
@@ -1019,7 +1042,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const dailyRunAt = (date: IsoDate): string => {
     let d = addDays(date, -1);
     while (isWeekend(d)) d = addDays(d, -1);
-    return atLocal(d, config().dailyRoundAt);
+    return atLocal(d, dailyTimesOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }), config()).runsAt);
   };
   const holdingOn = (e: Employee, date: IsoDate): DayHolding => {
     const g = activeGrants(e.id, date);
@@ -1628,9 +1651,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/offers': (c) => {
       if (c.body?.id) bad([idProblem(c.body.id, (x) => offerById.has(x))]);
       // T16: the configuration's values (daily round time, release credit) as on every served offer.
-      const o: Offer = offersWithConfig([{ ...c.body, id: c.body?.id ?? nid('offer') } as Offer], config())[0]!;
+      const o: Offer = offersWithConfig([{ ...c.body, id: c.body?.id ?? nid('offer') } as Offer], config(), company.roundPolicies)[0]!;
       company.offers.push(o);
       offerById.set(o.id, o);
+      ensureYearly();
       return o;
     },
     'PUT /api/offers/:id': (c) => {
@@ -1644,6 +1668,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (res.record) putVersion(res.record);
       company.offers[i] = o;
       offerById.set(o.id, o);
+      ensureYearly();
       return o;
     },
     'POST /api/offers/:id/versions': (c) => {
@@ -2590,7 +2615,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!c.body || typeof c.body !== 'object' || Array.isArray(c.body)) bad(['A configuration object is required']);
       const next = mergeConfig(company.company, c.body);
       bad(configProblemsFor(next, { sites: company.sites, carParks: company.carParks }));
-      const res = applyConfig(company.company, next, company.offers);
+      const res = applyConfig(company.company, next, company.offers, company.roundPolicies);
       company.company = res.company;
       for (const o of res.changedOffers) putOffer(o);
       setNoUsablePtRatio(config().badPt.noUsablePtRatio);
@@ -2637,10 +2662,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'PUT /api/round-policies/:id': (c) => {
       const id = c.params.id!;
       if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(id)) bad(['A policy id is lower case letters, digits and dashes']);
-      const p = { ...c.body, id, lotterySeed: c.body?.lotterySeed ?? company.roundPolicies.find((x) => x.id === id)?.lotterySeed ?? 1 };
+      const before = company.roundPolicies.find((x) => x.id === id);
+      const p = { ...c.body, id, lotterySeed: c.body?.lotterySeed ?? before?.lotterySeed ?? 1 };
       bad(policyProblems(p, company.pools));
       company.roundPolicies = [...company.roundPolicies.filter((x) => x.id !== id), p];
-      state.rounds = state.rounds.map((r) => (r.policy.id === id && r.status !== 'published' ? policyIntoRound(r, p) : r));
+      // 10 Dec: rounds the desk changed by hand keep their tiers.
+      const follow = new Map(roundsAfterPolicySave(state.rounds, before, p).map((r) => [r.id, r]));
+      state.rounds = state.rounds.map((r) => follow.get(r.id) ?? r);
+      company.offers = offersWithConfig(company.offers, config(), company.roundPolicies);
+      offerById.clear();
+      for (const o of company.offers) offerById.set(o.id, o);
+      ensureYearly();
       return p;
     },
     'PUT /api/exclusivity-groups': (c) => {

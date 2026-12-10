@@ -22,6 +22,7 @@ import type { ProcessContext, RuleSubject } from './context.js';
 import { addDays, addYears, at, dateOf, lastOfMonth, monthOf } from './dates.js';
 import { tzOffset, workCalendar } from '../calendar.js';
 import type { CompanyConfig } from '../types.js';
+import type { DailyTimes } from '../policies.js';
 import { exclusivityConflicts } from './rules.js';
 import { companySlots, releaseRulesOf, slotFields, slotFor, spanOf, weightOf, type SlotRef } from './slots.js';
 
@@ -110,9 +111,14 @@ export function defaultPeriod(offer: Offer, today: IsoDate): { from: IsoDate; to
 }
 
 /** When the daily round for a date runs: the working day before (company calendar), at the round time, local time. */
-export function dailyRoundAt(date: IsoDate, config: Pick<CompanyConfig, 'dailyRoundAt' | 'timezone' | 'workdays' | 'holidayCalendar'>): string {
+export function dailyRoundAt(date: IsoDate, config: Pick<CompanyConfig, 'dailyRoundAt' | 'timezone' | 'workdays' | 'holidayCalendar'>, time: string = config.dailyRoundAt): string {
   const d = workCalendar(config).previous(date);
-  return at(d, config.dailyRoundAt, tzOffset(d, config.dailyRoundAt, config.timezone));
+  return at(d, time, tzOffset(d, time, config.timezone));
+}
+
+/** A car park's daily round times (its site's daily policy, else the company values). */
+export function dailyTimesAt(ctx: Pick<ProcessContext, 'config' | 'dailyTimes'>, carParkId: string | undefined): DailyTimes {
+  return ctx.dailyTimes?.(carParkId) ?? { runsAt: ctx.config.dailyRoundAt, leftoversUntil: ctx.config.leftoversUntil };
 }
 
 /** A local date and time of the company as an ISO date-time with the zone's offset that day. */

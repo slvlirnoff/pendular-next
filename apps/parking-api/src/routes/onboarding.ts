@@ -12,7 +12,7 @@ import {
   mergeConfig,
   newId,
   onboardingReview,
-  policyIntoRound,
+  roundsAfterPolicySave,
   policyProblems,
   profileProblems,
   siteOf,
@@ -27,7 +27,7 @@ import { COLLECTIONS, type Snapshot } from '../state.js';
 import { badRequest, conflict, notFound, type Service } from '../service.js';
 import { at, previousWorkingDay } from '../util.js';
 import type { Handlers } from './router.js';
-import { createYearlyRound, nextRoundFor } from '../domain/yearlyRounds.js';
+import { createYearlyRound, ensureYearlyRounds, nextRoundFor } from '../domain/yearlyRounds.js';
 
 const check = (problems: string[]) => {
   if (problems.length) badRequest(problems.join('; '));
@@ -49,14 +49,14 @@ export function blankSnapshot(svc: Service, name: string, id: string, keepUser?:
 }
 
 /**
- * Open daily rounds run at the new `dailyRoundAt` after a configuration change (the round of a
- * day runs the working day before, at that time).
+ * Open daily rounds run at their policy's time after a configuration or policy change (the round
+ * of a day runs the working day before, at that time).
  */
-function retimeDailyRounds(svc: Service): void {
+export function retimeDailyRounds(svc: Service): void {
   const cal = svc.holidays;
   for (const r of svc.db.all('rounds')) {
     if (r.kind !== 'daily' || r.status !== 'open') continue;
-    const runsAt = at(previousWorkingDay(r.covers.from, cal), svc.config.dailyRoundAt);
+    const runsAt = at(previousWorkingDay(r.covers.from, cal), svc.dailyTimes(r.carParkIds[0]).runsAt);
     if (runsAt !== r.runsAt) svc.db.put('rounds', { ...r, runsAt, closesAt: runsAt });
   }
 }
@@ -94,7 +94,7 @@ export const onboardingRoutes: Handlers = {
     const next: CompanyConfig = mergeConfig(svc.db.meta.company, body);
     check(configProblemsFor(next, { sites: svc.db.meta.sites, carParks: svc.db.all('carParks') }));
     // C1 README: the configuration's values are put on the served offers; rewrite them in place, never as a new version.
-    const res = applyConfig(svc.db.meta.company, next, svc.db.all('offers'));
+    const res = applyConfig(svc.db.meta.company, next, svc.db.all('offers'), svc.db.all('roundPolicies'));
     svc.db.meta.company = res.company;
     svc.db.touchMeta();
     for (const o of res.changedOffers) svc.db.put('offers', o);
@@ -163,12 +163,20 @@ export const onboardingRoutes: Handlers = {
   },
   'PUT /api/round-policies/:id': ({ svc, who, params, body }) => {
     svc.deskWrite(who);
-    const p = { ...(body as RoundPolicy), id: params.id, lotterySeed: body?.lotterySeed ?? svc.db.get('roundPolicies', params.id)?.lotterySeed ?? 1 };
+    const before = svc.db.get('roundPolicies', params.id);
+    const p = { ...(body as RoundPolicy), id: params.id, lotterySeed: body?.lotterySeed ?? before?.lotterySeed ?? 1 };
     if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(params.id)) badRequest('A policy id is lower case letters, digits and dashes');
     check(policyProblems(p, svc.db.all('pools')));
     svc.db.put('roundPolicies', p);
-    // Rounds built from it and not published yet follow (a published round never changes).
-    for (const r of svc.db.all('rounds')) if (r.policy.id === p.id && r.status !== 'published') svc.db.put('rounds', policyIntoRound(r, p));
+    // Rounds built from it and not published yet follow, unless the desk changed their tiers by hand
+    // (10 Dec); a published round never changes.
+    for (const r of roundsAfterPolicySave(svc.db.all('rounds'), before, p)) svc.db.put('rounds', r);
+    // A daily policy's time: the occasional offer says it, open daily rounds run at it.
+    const res = applyConfig(svc.db.meta.company, companyConfigOf(svc.db.meta.company), svc.db.all('offers'), svc.db.all('roundPolicies'));
+    for (const o of res.changedOffers) svc.db.put('offers', o);
+    retimeDailyRounds(svc);
+    // An offer that now has its policy gets its next yearly round.
+    ensureYearlyRounds(svc);
     return p;
   },
 

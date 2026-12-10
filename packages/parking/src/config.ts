@@ -6,7 +6,7 @@
  * Pure TS, no I/O.
  */
 import { slotListProblems } from './engine/slots.js';
-import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
+import type { AppealOutcome, CarParkId, Site, Company, CompanyConfig, CompanyModule, CompanyModules, HrFieldKey, Offer, OfferAppeal, OfferType, PoolPurpose, QuotaGroupId, RoundPolicy, RuleField, SiteAccess, SlotType, SpacePool, TravelPolicy } from './types.js';
 
 /** Slots when a company names none: full day, morning, afternoon. */
 export const DEFAULT_SLOT_TYPES: SlotType[] = [
@@ -306,9 +306,10 @@ export function hiddenRuleFields(config: Pick<CompanyConfig, 'hrFields'>): Set<R
  * out, never stored on the offer. The daily occasional round runs at `dailyRoundAt`; the release
  * credit is `releaseCredit.chf` a day. Run on load and after the configuration changes.
  */
-export function offersWithConfig<O extends Offer>(offers: readonly O[], config: Pick<CompanyConfig, 'dailyRoundAt' | 'releaseCredit'>): O[] {
+export function offersWithConfig<O extends Offer>(offers: readonly O[], config: Pick<CompanyConfig, 'dailyRoundAt' | 'releaseCredit'>, policies: readonly RoundPolicy[] = []): O[] {
   return offers.map((o) => {
-    if (o.type === 'occasional' && o.process === 'tieredRound') return { ...o, calendar: { ...o.calendar, runsAt: config.dailyRoundAt } };
+    // 10 Dec: the run time is the daily policy's (the offer's own; a site's own policy may differ, its rounds carry their time).
+    if (o.type === 'occasional' && o.process === 'tieredRound') return { ...o, calendar: { ...o.calendar, runsAt: policies.find((p) => p.id === o.roundPolicyId)?.runsAt ?? config.dailyRoundAt } };
     if (o.type === 'release') return { ...o, subsidy: { fixedChf: config.releaseCredit.chf, per: 'day' as const } };
     return o;
   });

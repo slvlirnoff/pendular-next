@@ -615,7 +615,7 @@ export const ROUTES: RouteInfo[] = [
   route('DELETE /api/sites/:id', ['A12'], 'Remove a site with no car park and no employee (T16)'),
   route('DELETE /api/carparks/:id', ['A4', 'A12'], 'Remove a car park with no permit, booking or round (T16)'),
   route('GET /api/round-policies', ['A3', 'A12'], 'Saved tier policies rounds start from (T16)'),
-  route('PUT /api/round-policies/:id', ['A3', 'A12'], 'Save a tier policy; rounds not yet published that use it follow (T16)'),
+  route('PUT /api/round-policies/:id', ['A3', 'A12'], 'Save a tier policy; rounds not yet published that use it follow unless their tiers were changed by hand (10 Dec); offers and open daily rounds take its time; yearly rounds made when possible'),
   route('PUT /api/exclusivity-groups', ['A5', 'A12'], 'Replace the exclusivity groups ("one of" offers) (T16)'),
   route('POST /api/rounds', ['A3', 'A12'], 'Create the yearly round of a site from a tier policy (T16); without dates, its next period'),
   route('GET /api/sites/:id/next-round', ['A3', 'A12'], 'The yearly round a site would get next: period and dates from its last round and the offer calendar'),

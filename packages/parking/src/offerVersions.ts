@@ -9,8 +9,11 @@ import type { Grant, IsoDate, Offer, OfferChange, OfferId, OfferVersion } from '
 
 /** Texts: a typo fix stays in place on the version in force (flagged as a text fix). */
 export const TEXT_FIELDS: readonly OfferChange[] = ['name', 'description'];
-/** Edits that never need a new version: texts, and opening or closing the offer. */
-export const IN_PLACE_FIELDS: readonly OfferChange[] = [...TEXT_FIELDS, 'active'];
+/**
+ * Edits that never need a new version: texts, opening or closing the offer, and the tier policy
+ * that decides its future rounds (company configuration review, 10 Dec: not a term of the offer).
+ */
+export const IN_PLACE_FIELDS: readonly OfferChange[] = [...TEXT_FIELDS, 'active', 'roundPolicyId', 'roundPolicyBySite'];
 /** Not compared: they say which version it is, not what it offers. */
 const NOT_COMPARED = new Set<string>(['id', 'version', 'validFrom']);
 

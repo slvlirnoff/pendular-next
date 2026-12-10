@@ -1373,7 +1373,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       space = pool.namedSpaces.find((x) => !takenSpaces.has(`${pool.id}|${x}`));
       if (space) takenSpaces.add(`${pool.id}|${space}`);
     }
-    const dueOn = round.kind === 'yearly' ? addDays(day, ctx.config.acceptWithinDays) : undefined;
+    const dueOn = round.kind === 'yearly' ? addDays(day, round.policy.acceptWithinDays ?? ctx.config.acceptWithinDays) : undefined;
     const version = versionFor(ctx, offer, r);
     // K2: a driver's request with a crew that has a riding passenger gets the carpool permit (carpool
     // rate, no split) and the passengers their grants.

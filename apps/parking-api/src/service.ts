@@ -4,10 +4,11 @@
  * No HTTP here and no Node API.
  */
 import type { DataJobs } from './dataJobs.js';
-import { companyConfigOf, dueVersion, withHolderPrice, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
+import { companyConfigOf, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyTimes, dueVersion, withHolderPrice, offerAt, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
+  RoundPolicy,
   DeskUser,
   Employee,
   EmployeeId,
@@ -36,6 +37,7 @@ import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
+import { ensureYearlyRounds } from './domain/yearlyRounds.js';
 
 export class HttpError extends Error {
   constructor(
@@ -109,6 +111,7 @@ export class Service {
     this.db = db ?? new Db(buildSeed(fx));
     if (!db) {
       this.ensureDailyRounds();
+      ensureYearlyRounds(this);
       this.freezeSeededPayroll();
     }
   }
@@ -117,6 +120,7 @@ export class Service {
   reset(): void {
     this.db = new Db(buildSeed(this.fx));
     this.ensureDailyRounds();
+    ensureYearlyRounds(this);
     this.freezeSeededPayroll();
     this.db.commit();
   }
@@ -298,6 +302,7 @@ export class Service {
       closures: this.db.all('closures'),
       claims: this.db.all('expenseClaims'),
       subject: (emp) => this.subject(emp, byId.get(emp), on),
+      dailyTimes: (cp) => this.dailyTimes(cp),
     };
   }
 
@@ -495,12 +500,27 @@ export class Service {
 
   // --- daily rounds ------------------------------------------------------------------------------
 
+  /** 10 Dec: the daily policy of a car park (its site's, else the occasional offer's). */
+  dailyPolicy(carParkId?: string): RoundPolicy | undefined {
+    return dailyPolicyOf({ offers: this.db.all('offers'), policies: this.db.all('roundPolicies'), carParks: this.db.all('carParks') }, carParkId);
+  }
+
+  /** 10 Dec: when a car park's daily round runs, and until when its leftover days are first come. */
+  dailyTimes(carParkId?: string): DailyTimes {
+    return dailyTimesOf(this.dailyPolicy(carParkId), this.config);
+  }
+
+  /** When the daily round of a day at a car park runs (the working day before, at its policy's time). */
+  dailyRunAt(date: IsoDate, carParkId?: string): string {
+    return at(previousWorkingDay(date, this.holidays), this.dailyTimes(carParkId).runsAt);
+  }
+
   dailyCarParks(): string[] {
-    const occ = this.db.all('offers').find((o) => o.type === 'occasional' && o.process === 'tieredRound');
+    const occ = dailyOfferOf(this.db.all('offers'));
     // T16: a company being onboarded may have the offer before its tier policy.
-    if (!occ || !(this.db.get('roundPolicies', occ.roundPolicyId ?? '') ?? this.db.all('roundPolicies').find((p) => p.id.includes('daily')))) return [];
+    if (!occ) return [];
     const pools = this.db.all('pools');
-    return (occ?.carParkIds ?? []).filter((cp) => pools.some((p) => p.carParkId === cp && p.category === 'occasional') && this.db.get('carParks', cp)?.kind === 'owned');
+    return occ.carParkIds.filter((cp) => pools.some((p) => p.carParkId === cp && p.category === 'occasional') && this.db.get('carParks', cp)?.kind === 'owned' && !!this.dailyPolicy(cp));
   }
 
   dailyRoundId(date: IsoDate, carParkId: string) {
@@ -512,13 +532,13 @@ export class Service {
     const id = this.dailyRoundId(date, carParkId);
     const have = this.db.get('rounds', id);
     if (have) return have;
-    const occ = this.db.all('offers').find((o) => o.type === 'occasional')!;
-    const base = this.db.get('roundPolicies', occ.roundPolicyId ?? '') ?? this.db.all('roundPolicies').find((p) => p.id.includes('daily'))!;
+    const occ = dailyOfferOf(this.db.all('offers')) ?? this.db.all('offers').find((o) => o.type === 'occasional')!;
+    const base = this.dailyPolicy(carParkId)!;
     // Tiers draw from pool purposes on the round's car park (K1): no pool ids to rewrite per car park.
     // Each day and car park draws its own lottery, from a seed stored on the round.
     const policy = { ...clone(base), lotterySeed: engine.seedForRound(id, base.lotterySeed) };
     const runDay = previousWorkingDay(date, this.holidays);
-    const runsAt = at(runDay, this.config.dailyRoundAt);
+    const runsAt = at(runDay, this.dailyTimes(carParkId).runsAt);
     const cp = this.db.get('carParks', carParkId);
     const round: Round = {
       id,
@@ -543,16 +563,18 @@ export class Service {
 
   /** An open daily round for the next working day at every car park that has one. */
   ensureDailyRounds(): void {
-    let next = nextWorkingDay(this.today(), this.holidays);
-    while (ms(at(previousWorkingDay(next, this.holidays), this.config.dailyRoundAt)) <= ms(this.now)) next = nextWorkingDay(next, this.holidays);
-    for (const cp of this.dailyCarParks()) this.dailyRound(next, cp);
+    for (const cp of this.dailyCarParks()) {
+      let next = nextWorkingDay(this.today(), this.holidays);
+      while (ms(this.dailyRunAt(next, cp)) <= ms(this.now)) next = nextWorkingDay(next, this.holidays);
+      this.dailyRound(next, cp);
+    }
   }
 
   /** Whether the daily round of a day has run (requests for it are then first come). */
   dailyRoundRan(date: IsoDate, carParkId: string): boolean {
     const r = this.db.get('rounds', this.dailyRoundId(date, carParkId));
     if (r) return r.status === 'published';
-    return ms(this.now) >= ms(at(previousWorkingDay(date, this.holidays), this.config.dailyRoundAt));
+    return ms(this.now) >= ms(this.dailyRunAt(date, carParkId));
   }
 
   roundRequests(round: Round): ParkingRequest[] {
@@ -674,7 +696,7 @@ export class Service {
     // The rounds of every working day the clock passes exist, then the due ones run in order.
     const next = nextWorkingDay(localDate(now), this.holidays);
     for (const cp of this.dailyCarParks()) {
-      for (let d = from; d <= next; d = addDays(d, 1)) if (isWorkingDay(d, this.holidays) && ms(at(previousWorkingDay(d, this.holidays), this.config.dailyRoundAt)) > before) this.dailyRound(d, cp);
+      for (let d = from; d <= next; d = addDays(d, 1)) if (isWorkingDay(d, this.holidays) && ms(this.dailyRunAt(d, cp)) > before) this.dailyRound(d, cp);
     }
     const due = this.db
       .all('rounds')
@@ -688,6 +710,8 @@ export class Service {
     // P3: conditions whose end date came without the document end their grant.
     settleConditions(this);
     this.ensureDailyRounds();
+    // 10 Dec: a site whose yearly round was published or never had one gets its next round.
+    ensureYearlyRounds(this);
     return ran;
   }
 

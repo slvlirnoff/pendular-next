@@ -1583,7 +1583,9 @@
       ],
       "renewalTier": false,
       "departmentFloorPct": null,
-      "lotterySeed": 2027
+      "lotterySeed": 2027,
+      "kind": "yearly",
+      "acceptWithinDays": 7
     },
     {
       "id": "policy-daily",
@@ -1685,7 +1687,10 @@
       ],
       "renewalTier": false,
       "departmentFloorPct": null,
-      "lotterySeed": 15
+      "lotterySeed": 15,
+      "kind": "daily",
+      "runsAt": "15:00",
+      "leftoversUntil": "09:00"
     },
     {
       "id": "policy-yearly-renens",
@@ -1895,7 +1900,9 @@
       ],
       "renewalTier": false,
       "departmentFloorPct": null,
-      "lotterySeed": 2127
+      "lotterySeed": 2127,
+      "kind": "yearly",
+      "acceptWithinDays": 7
     }
   ],
   "savedRules": [],
