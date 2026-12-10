@@ -418,7 +418,7 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
       {!driver
         ? daysOff.map((d) => (
             <div key={d} className="me-row">
-              <span>{t('m.b4.driverAway', { name: crew.driver.name, d0: sayDay(d, lang) })}</span>
+              <span>{t('m.b4.driverAway', { name: crew.driver.name, d0: lang === 'fr' || lang === 'it' ? fmtDay(d, lang, { weekday: 'long', day: 'numeric', month: 'long' }) : sayDay(d, lang) })}</span>
               <a className="pd-btn pd-btn-s" href={to.days('book', d)}>
                 {t('m.b4.bookThatDay')}
               </a>

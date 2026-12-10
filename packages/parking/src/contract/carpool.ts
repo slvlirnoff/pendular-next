@@ -132,6 +132,22 @@ export function carpoolOps(st: CarpoolStore) {
     return { crew, p };
   };
 
+  /**
+   * B4 review: once a person rides in a crew, their other open asks go (another driver could not take
+   * them along any more), and a pending crew they would have driven ends (asks only, no permit).
+   */
+  const settleRider = (employeeId: EmployeeId, keep: CarpoolCrew['id']): void => {
+    for (const c of st.crews()) {
+      if (c.id === keep || !isLiveCrew(c)) continue;
+      if (c.driverId === employeeId && isPendingCrew(c)) {
+        st.putCrew({ ...c, status: 'ended', endedOn: st.today });
+        continue;
+      }
+      if (!c.passengers.some((p) => p.employeeId === employeeId && p.state === 'asked')) continue;
+      st.putCrew(closeIfEmpty({ ...c, passengers: c.passengers.filter((p) => !(p.employeeId === employeeId && p.state === 'asked')) }, st.today));
+    }
+  };
+
   const invitation = (crew: CarpoolCrew, p: CrewPassenger): CarpoolInvitation | null => {
     if (!crew.permitRequestId) return null;
     const r = st.request(crew.permitRequestId);
@@ -293,6 +309,7 @@ export function carpoolOps(st: CarpoolStore) {
         const other = crewOf(st.crews(), who.employeeId);
         if (other && other.crew.id !== m.crew.id) st.fail(409, 'inAnotherCrew', 'This colleague already rides in another crew');
         st.putCrew({ ...m.crew, passengers: m.crew.passengers.map((p) => (p === who ? { ...p, state: 'confirmed' as const, answeredAt: st.now } : p)) });
+        settleRider(who.employeeId, m.crew.id);
       } else {
         if (holdingSeat(m.crew).length >= m.crew.seats) st.fail(409, 'crewFull', `Your car has ${m.crew.seats} passenger seat${m.crew.seats === 1 ? '' : 's'}, all taken or invited`);
         const passenger = st.employee(who.employeeId);
@@ -352,9 +369,11 @@ export function carpoolOps(st: CarpoolStore) {
         const res = joinGranted({ ...crew, passengers: crew.passengers.map((x) => (x.employeeId === me.id ? { ...x, answeredAt: st.now } : x)) }, me.id, driverGrant, st.today, { grants: st.grants(), groups: st.ctx([]).groups ?? [] });
         for (const g of [...res.grants, ...res.ended]) st.putGrant(g);
         st.putCrew(res.crew);
+        settleRider(me.id, crew.id);
         return st.request(r.id)!;
       }
       st.putCrew({ ...crew, passengers: crew.passengers.map((x) => (x.employeeId === me.id ? { ...x, state: 'confirmed', answeredAt: st.now } : x)) });
+      settleRider(me.id, crew.id);
       return decideAgain(st.request(r.id)!, me.id);
     },
 

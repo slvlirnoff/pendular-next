@@ -15,8 +15,8 @@ import { fmtChf } from '../format.js';
 
 
 const each = (f: (l: Lang) => string): Localized => ({ fr: f('fr'), en: f('en'), de: f('de'), it: f('it') });
-const day = (d: IsoDate, l: Lang, year = false) =>
-  new Intl.DateTimeFormat(`${l}-CH`, { weekday: 'short', day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '');
+const day = (d: IsoDate, l: Lang, year = false, weekday: 'short' | 'long' = 'short') =>
+  new Intl.DateTimeFormat(`${l}-CH`, { weekday, day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '');
 const days = (ds: IsoDate[], l: Lang) => {
   const list = ds.map((d) => day(d, l));
   const and = { fr: 'et', en: 'and', de: 'und', it: 'e' }[l];
@@ -248,7 +248,8 @@ export function driverAwayNews(passengerId: EmployeeId, driver: string, date: Is
     kind: 'carpool',
     from: 'pendular',
     urgent: true,
-    title: each((l) => ({ fr: `${driver} ne conduit pas le ${day(date, l, yearOf(date, today))}`, en: `${driver} is not driving on ${day(date, l, yearOf(date, today))}`, de: `${driver} fährt am ${day(date, l, yearOf(date, today))} nicht`, it: `${driver} non guida ${day(date, l, yearOf(date, today))}` })[l]),
+    // Long weekday in FR and IT: "le jeu. 10 décembre" reads as a game ("jeu"); "jeudi 10 décembre".
+    title: each((l) => ({ fr: `${driver} ne conduit pas le ${day(date, l, yearOf(date, today), 'long')}`, en: `${driver} is not driving on ${day(date, l, yearOf(date, today))}`, de: `${driver} fährt am ${day(date, l, yearOf(date, today))} nicht`, it: `${driver} non guida ${day(date, l, yearOf(date, today), 'long')}` })[l]),
     body: each((l) => ({ fr: 'Ce jour-là, vous passez en premier pour une place à la journée. Réservez-la dans l’app.', en: 'That day you come first for a day space. Book it in the app.', de: 'An diesem Tag kommen Sie für einen Tagesplatz zuerst dran. Buchen Sie ihn in der App.', it: 'Quel giorno lei ha la precedenza per un posto giornaliero. Lo prenoti nell’app.' })[l]),
     action: { kind: 'request', label: BOOK_DAY },
   };

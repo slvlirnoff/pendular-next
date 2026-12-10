@@ -73,6 +73,24 @@ async function askPermit(call: Call) {
 
 for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', mock]] as const) {
   describe(`B4 carpool on the ${label}`, () => {
+    it('review: once a driver takes a passenger along, their asks to other drivers go (no ask the other driver cannot accept)', async () => {
+      const call = make();
+      // Léa F. (E-0002) rides along; Céline F. (E-0569) and Emma P. (E-1000) drive past her with no crew.
+      const LEA = 'E-0002';
+      expect((await call('PUT', '/api/me/carpool/profile', LEA, profile('passenger'))).status).toBe(200);
+      const drivers = (await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', LEA)).body.filter((m) => m.role === 'driver');
+      for (const m of drivers) expect((await call('POST', '/api/me/carpool/ask', LEA, { matchId: m.matchId })).status).toBe(200);
+      const asked = async (id: string) => (await call<MyCrew | null>('GET', '/api/me/carpool/crew', id)).body;
+      const [one, two] = ['E-0569', 'E-1000'];
+      expect((await asked(one!))?.passengers.some((p) => p.displayName === 'Léa F.' && p.state === 'asked')).toBe(true);
+      expect((await asked(two!))?.passengers.some((p) => p.displayName === 'Léa F.' && p.state === 'asked')).toBe(true);
+      expect((await call('POST', '/api/me/carpool/crew/answer', one, { answer: 'accepted', passengerDisplayName: 'Léa F.' })).status).toBe(200);
+      // The other driver's ask is gone, and so is their pending crew (nobody else asked).
+      expect(await asked(two!)).toBeNull();
+      expect((await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', two)).body.some((m) => m.state === 'asksYou')).toBe(false);
+      expect((await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', LEA)).body.map((m) => m.state)).toEqual(['inCrew']);
+    });
+
     it('Q1: a passenger asks a driver with no crew; the driver takes them along and asks for the permit in one go', async () => {
       const call = make();
       const { riders, driverMatch } = await setUp(call);
