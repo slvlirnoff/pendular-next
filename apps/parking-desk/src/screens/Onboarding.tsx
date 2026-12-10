@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { SettingsLock } from '../components/SettingsLock.js';
 import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
 import { DateField, href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
@@ -94,6 +95,7 @@ export function Onboarding({ step }: { step?: string }) {
   return (
     <>
       <ScreenHead id="A12" title={t('d.onb.title')} actions={<NewCompany />} />
+      <SettingsLock />
       <Tabs label={t('d.onb.title')} value={tab} items={CONFIG_TABS.map((id) => ({ id, label: t(`d.cfg.tab.${id}`), href: href('onboarding', id) }))} />
       <Show res={company}>{(c) => <ConfigTabBody key={c.company.id} tab={tab} c={c} />}</Show>
     </>
@@ -513,6 +515,17 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
           {time(t('d.onb.arriveFrom'), d.arrivalWindow.from, (from) => set({ arrivalWindow: { ...d.arrivalWindow, from } }))}
           {time(t('d.onb.arriveTo'), d.arrivalWindow.to, (to) => set({ arrivalWindow: { ...d.arrivalWindow, to } }))}
         </div>
+      </div>
+      {/* B5 (QW6): the barrier or reception phone employees see on Today and in Messages. */}
+      <div className="dk-grid2">
+        <label className="dk-field">
+          <span className="pd-k">{t('d.b5.help.phone')}</span>
+          <input className="dk-input" value={d.helpLine?.phone ?? ''} placeholder="021 555 44 12" onChange={(e) => set({ helpLine: e.target.value ? { ...d.helpLine, phone: e.target.value } : undefined })} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.b5.help.hours')}</span>
+          <input className="dk-input" value={d.helpLine?.hours ?? ''} placeholder="07:00–19:00" disabled={!d.helpLine?.phone} onChange={(e) => set({ helpLine: { phone: d.helpLine?.phone ?? '', ...(e.target.value ? { hours: e.target.value } : {}) } })} />
+        </label>
       </div>
       <fieldset className="dk-fieldset" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <legend className="pd-k">{t('d.onb.shifts')}</legend>

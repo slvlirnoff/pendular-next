@@ -257,7 +257,11 @@
             "fri"
           ]
         }
-      ]
+      ],
+      "helpLine": {
+        "phone": "021 555 44 12",
+        "hours": "07:00–19:00"
+      }
     },
     {
       "id": "renens",
@@ -324,7 +328,11 @@
             "fri"
           ]
         }
-      ]
+      ],
+      "helpLine": {
+        "phone": "021 555 61 00",
+        "hours": "24 h"
+      }
     }
   ],
   "carParks": [
@@ -1994,7 +2002,7 @@
       "id": "desk-hr",
       "name": "Martin Steiner",
       "role": "hr",
-      "readOnly": true,
+      "readOnly": false,
       "email": "martin.steiner@demo-sa.ch"
     },
     {

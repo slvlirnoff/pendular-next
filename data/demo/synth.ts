@@ -634,6 +634,7 @@ function companyFile(): CompanyFile {
         shifts: [
           { id: 'early', name: { fr: 'Tôt', en: 'Early' }, start: '06:00', end: '14:30', weekdays: WEEK },
         ],
+        helpLine: { phone: '021 555 44 12', hours: '07:00–19:00' },
       },
       {
         id: 'renens',
@@ -647,6 +648,7 @@ function companyFile(): CompanyFile {
           { id: 'early', name: { fr: 'Tôt', en: 'Early' }, start: '06:00', end: '14:30', weekdays: WEEK },
           { id: 'late', name: { fr: 'Tard', en: 'Late' }, start: '14:00', end: '22:30', weekdays: WEEK },
         ],
+        helpLine: { phone: '021 555 61 00', hours: '24 h' },
       },
     ],
     carParks: [
@@ -670,7 +672,7 @@ function companyFile(): CompanyFile {
     savedRules: [],
     deskUsers: [
       { id: 'desk-mobility', name: 'Claire Dubois', role: 'mobilityManager', readOnly: false, email: 'claire.dubois@demo-sa.ch' },
-      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: true, email: 'martin.steiner@demo-sa.ch' },
+      { id: 'desk-hr', name: 'Martin Steiner', role: 'hr', readOnly: false, email: 'martin.steiner@demo-sa.ch' },
       { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true, email: 'paola.rossi@demo-sa.ch' },
       // P8: reception at the HQ garage gate sees today's list and a plate lookup only (M9).
       { id: 'desk-reception', name: 'Nadia Keller', role: 'reception', readOnly: false, email: 'reception@demo-sa.ch', siteIds: ['lausanne-hq'], carParkIds: ['lhq-garage'] },

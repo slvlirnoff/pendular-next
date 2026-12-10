@@ -37,6 +37,7 @@ import { outsideZone } from './rules.js';
 import { pickUp } from '../insights/carpool.js';
 import { DEFAULT_INSIGHTS_OPTIONS } from '../insights/options.js';
 import { activeOn, chf, giveUp, isPermit, priceFor } from './common.js';
+export { crewDriverAway } from './common.js';
 import type { ProcessContext, ProcessResult } from './context.js';
 import { addDays, toMin } from './dates.js';
 
@@ -81,11 +82,18 @@ export function crewStatusOn(c: CarpoolCrew, today: IsoDate): CarpoolCrew['statu
   return c.status;
 }
 
-/** The live crew a person drives, or rides in (confirmed); with `invited`, also one they are invited to. */
-export function crewOf(crews: CarpoolCrew[], me: EmployeeId, opts: { invited?: boolean } = {}): { crew: CarpoolCrew; me: 'driver' | 'passenger' } | null {
+/** B4 (Q1): a crew of colleagues who asked a driver with no carpool permit yet (no permit request). */
+export const isPendingCrew = (c: Pick<CarpoolCrew, 'permitRequestId'>): boolean => !c.permitRequestId;
+
+/**
+ * The live crew a person drives, or rides in (confirmed); with `invited`, also one they are invited
+ * to. A driver's pending crew (asks only, no permit asked) counts only with `pending`: asks do not
+ * make someone a driver.
+ */
+export function crewOf(crews: CarpoolCrew[], me: EmployeeId, opts: { invited?: boolean; pending?: boolean } = {}): { crew: CarpoolCrew; me: 'driver' | 'passenger' } | null {
   for (const c of crews) {
     if (!isLiveCrew(c)) continue;
-    if (c.driverId === me) return { crew: c, me: 'driver' };
+    if (c.driverId === me && (opts.pending || !isPendingCrew(c))) return { crew: c, me: 'driver' };
   }
   for (const c of crews) {
     if (!isLiveCrew(c)) continue;
@@ -290,28 +298,45 @@ function fits(me: Employee, w: MatchWorld): Fit[] {
 /**
  * Opted-in colleagues of my site who fit my route and times, as I may see them: first name and
  * initial, commune, detour, time gaps and days in common. Never an address or an employee id.
+ *
+ * B4 (Y2): only colleagues an action can work with: not someone riding in another crew, not a
+ * driver of another crew when I would drive them, not a driver whose car is full.
  */
 export function matchesOf(me: Employee, w: MatchWorld): CarpoolMatch[] {
-  const mine = crewOf(w.crews, me.id);
-  return fits(me, w).map((f) => {
+  const mine = crewOf(w.crews, me.id, { pending: true });
+  // Riding in a crew: only my driver (nothing else on the list could be acted on).
+  const riding = mine?.me === 'passenger' ? mine.crew.driverId : null;
+  return fits(me, w).flatMap((f) => {
+    if (riding && f.other.id !== riding) return [];
     const inMine = mine?.me === 'driver' ? mine.crew.passengers.find((p) => p.employeeId === f.other.id) : mine && mine.crew.driverId === f.other.id ? { state: 'confirmed' as const } : undefined;
+    const theirs = crewOf(w.crews, f.other.id);
+    if (theirs && theirs.crew.id !== mine?.crew.id && !(inMine && inMine.state !== 'declined' && inMine.state !== 'left' && inMine.state !== 'removed')) {
+      // Rides with someone else, or drives their own crew (cannot ride with me).
+      if (theirs.me === 'passenger' || f.role === 'passenger') return [];
+      // A driver whose seats are all taken or invited, unless I already asked them.
+      const askedThem = theirs.crew.passengers.some((p) => p.employeeId === me.id && p.state === 'asked');
+      if (holdingSeat(theirs.crew).length >= theirs.crew.seats && !askedThem) return [];
+    }
     // A driver I asked for a ride (10 Dec, "Ask to ride"), waiting for their answer.
-    const asked = !mine && f.role === 'driver' && w.crews.some((c) => isLiveCrew(c) && c.driverId === f.other.id && c.passengers.some((p) => p.employeeId === me.id && p.state === 'asked'));
-    const state = inMine?.state === 'confirmed' ? 'inCrew' : inMine?.state === 'invited' ? 'invited' : asked ? 'asked' : undefined;
+    const asked = !(mine && !isPendingCrew(mine.crew)) && f.role === 'driver' && w.crews.some((c) => isLiveCrew(c) && c.driverId === f.other.id && c.passengers.some((p) => p.employeeId === me.id && p.state === 'asked'));
+    const state =
+      inMine?.state === 'confirmed' ? 'inCrew' : inMine?.state === 'invited' ? 'invited' : inMine?.state === 'asked' ? 'asksYou' : asked ? 'asked' : undefined;
     const good = f.detourMin <= f.limit / 2 && f.arriveGapMin === 0 && f.departGapMin === 0;
-    return {
-      matchId: matchIdOf(me.id, f.other.id),
-      displayName: displayNameOf(f.other),
-      area: f.other.home.town,
-      role: f.role,
-      detourMin: f.detourMin,
-      detourPct: f.detourPct,
-      arriveGapMin: f.arriveGapMin,
-      departGapMin: f.departGapMin,
-      fit: good ? 'good' : 'ok',
-      daysInCommon: f.days,
-      ...(state ? { state } : {}),
-    } satisfies CarpoolMatch;
+    return [
+      {
+        matchId: matchIdOf(me.id, f.other.id),
+        displayName: displayNameOf(f.other),
+        area: f.other.home.town,
+        role: f.role,
+        detourMin: f.detourMin,
+        detourPct: f.detourPct,
+        arriveGapMin: f.arriveGapMin,
+        departGapMin: f.departGapMin,
+        fit: good ? 'good' : 'ok',
+        daysInCommon: f.days,
+        ...(state ? { state } : {}),
+      } satisfies CarpoolMatch,
+    ];
   });
 }
 
@@ -337,7 +362,7 @@ export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(i
       id: crew.id,
       status,
       seats: crew.seats,
-      permitRequestId: crew.permitRequestId,
+      ...(crew.permitRequestId ? { permitRequestId: crew.permitRequestId } : {}),
       ...(crew.graceUntil ? { graceUntil: crew.graceUntil } : {}),
       ...(crew.plate && role === 'driver' ? { plate: crew.plate } : {}),
       ...(crew.grantId ? { grantId: crew.grantId } : {}),
@@ -358,7 +383,31 @@ export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(i
     ...(role === 'driver' && args.driverPriceChf !== undefined ? { driverPriceChf: args.driverPriceChf } : {}),
     ...(role === 'passenger' && args.passengerDays !== undefined ? { passengerPerks: { occasionalDaysPerMonth: args.passengerDays } } : {}),
     seatsLeft: Math.max(0, crew.seats - holdingSeat(crew).length),
+    ...(daysOffFrom(crew, args.today).length ? { daysOff: daysOffFrom(crew, args.today) } : {}),
   };
+}
+
+/** B4 (QW7): the driver's days off from a date on, in order. */
+export const daysOffFrom = (crew: Pick<CarpoolCrew, 'daysOff'>, from: IsoDate): IsoDate[] => [...new Set(crew.daysOff ?? [])].filter((d) => d >= from).sort();
+
+/**
+ * B4 (QW7): the crew after the driver released (`off`) or took back their carpool space on a date.
+ * Null when the grant is not a crew driver's or nothing changes.
+ */
+export function withDayOff(crews: CarpoolCrew[], grant: Pick<Grant, 'id' | 'crewId' | 'crewRole'>, date: IsoDate, off: boolean): CarpoolCrew | null {
+  if (grant.crewRole !== 'driver') return null;
+  const crew = crews.find((c) => c.id === grant.crewId || c.grantId === grant.id);
+  if (!crew || !isLiveCrew(crew)) return null;
+  const has = (crew.daysOff ?? []).includes(date);
+  if (has === off) return null;
+  const daysOff = off ? [...(crew.daysOff ?? []), date].sort() : (crew.daysOff ?? []).filter((d) => d !== date);
+  return { ...crew, daysOff };
+}
+
+/** B4 (Q1): a pending crew with nobody left who asked or was taken along ends (it never held a permit). */
+export function closeIfEmpty(crew: CarpoolCrew, today: IsoDate): CarpoolCrew {
+  if (!isPendingCrew(crew) || crew.status === 'ended') return crew;
+  return crew.passengers.some((p) => p.state === 'asked' || p.state === 'confirmed' || p.state === 'invited') ? crew : { ...crew, status: 'ended', endedOn: today };
 }
 
 /** Passengers outside the exclusion zone who would otherwise need a space of their own. */

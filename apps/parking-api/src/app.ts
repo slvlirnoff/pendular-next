@@ -44,7 +44,7 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { AUDIT_READS, AUDIT_WRITES, DESK_VIEW_HEADER, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import { AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, settingsLockOf, SETUP_ROUTES, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
 import type { DeskUser } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
@@ -159,6 +159,16 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   /** A3: in the desk view a write is refused, except a search that is tried and not kept (DESK_VIEW_TRY). */
   const refuseDeskWrite = (route: { key: RouteKey; method: string }) => {
     if (route.method !== 'GET' && !AUDIT_READS[route.key] && !DESK_VIEW_TRY.has(route.key)) throw new HttpError(403, 'deskView', "Read-only desk view: the desk changes nothing in a person's app");
+  };
+  /** Q11: the reason header, decoded and trimmed (a bad encoding reads as none). */
+  const auditReasonOf = (h: string | undefined): string | undefined => {
+    if (!h) return undefined;
+    try {
+      const s = decodeURIComponent(h).trim();
+      return s ? s.slice(0, 2000) : undefined;
+    } catch {
+      return undefined;
+    }
   };
   const deskActor = (u: DeskUser): AuditActor => ({ kind: 'desk', id: u.id, role: u.role });
   /**
@@ -387,6 +397,12 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           // Company modules: a switched-off module refuses its writes (fleet, travel expenses, carpool).
           const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
           if (off) throw new HttpError(off.status, off.code, off.message);
+          // Q11: refusals, overrides, ending a grant, settings and roles say why (body or X-Audit-Reason).
+          const lock = settingsLockOf(svc.db.meta.company, svc.db.all('rounds'));
+          const settingsOpen = lock.state === 'open';
+          // Open settings: each change carries the reason they were opened with.
+          const headerReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER)) ?? (settingsOpen && SETUP_ROUTES.has(route.key) ? lock.reason : undefined);
+          if (who.kind === 'desk' && reasonRequired(route.key, body, { settingsOpen }) && !reasonIn(body) && !headerReason) throw new HttpError(400, 'reasonRequired', 'Say why: this change needs a reason');
           const params = c.req.param() as Record<string, string>;
           const call = () => fn({ svc, who, params: params as never, query: new URL(c.req.url).searchParams, body: body as never, save: write ? directSave : saveAs({ who, route: route.key }) });
           const kept = !write && KEPT_ROUTES.has(route.key);
@@ -418,7 +434,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             const afterSettle = svc.db.auditChanges();
             let toLog: AuditDraft[] = [];
             if (AUDIT_WRITES[route.key]) {
-              const drafts = auditLog.forWrite({ company: company(), appAt: svc.now, route: route.key, params, body, who, steps: { route: routeChanges, afterWrite: afterNotify, settle: afterSettle }, metaBefore: svc.db.metaAtBegin(), metaAfter });
+              const drafts = auditLog.forWrite({ company: company(), appAt: svc.now, route: route.key, params, body, who, steps: { route: routeChanges, afterWrite: afterNotify, settle: afterSettle }, metaBefore: svc.db.metaAtBegin(), metaAfter, ...(headerReason ? { reason: headerReason } : {}) });
               // Q10 (four eyes): a desk user does not decide on their own file.
               if (who.kind === 'desk' && !ownFileAllowed(route.key, who.user, drafts.parent.subjects)) throw new HttpError(403, 'ownFile', 'This is your own file: another desk user decides it');
               toLog = [drafts.parent, ...drafts.followUps];

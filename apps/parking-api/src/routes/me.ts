@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { homeNews, plateKey } from '@pareto/parking/contract';
+import { firstDaysOf, homeNews, plateKey, roundDatesOf, yearlyAskOf } from '@pareto/parking/contract';
 import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems, pendingCarRequest, motorbikePlate } from '@pareto/parking/contract';
 import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Localized, Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, Round, SurveyAnswer } from '@pareto/parking/types';
@@ -15,6 +15,7 @@ import { fleetTodayOf } from './trips.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
+import { withDayOff } from '@pareto/parking';
 import { suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -360,7 +361,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     const period = b.period ?? requestPeriod(offer, svc.today(), yearRound);
     const carParkId = b.carParkId ?? engine.offerCarParksAt(offer, e.siteId, carParks)[0]!;
     // The yearly round of the person's site (one per site and year).
-    const round = engine.yearlyRoundAt(svc.db.all('rounds'), offer.id, e.siteId, period.from, carParks);
+    const round = engine.yearlyRoundAt(svc.db.all('rounds'), offer.id, e.siteId, period.from, carParks, period.to);
     const base: ParkingRequest = { ...r, period, carParkId };
     const subject = svc.subject(e.id, base);
     const rules = engine.evaluate(offer.eligibility, subject);
@@ -375,7 +376,8 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
       return svc.db.put('requests', { ...base, status: 'refused', decision: { at: svc.now, by: 'system', outcome: 'refused', sentence } });
     }
     const inbox: ParkingRequest['inbox'] = rules.needsCheck.length || base.proofs.length ? ['proofToCheck'] : [];
-    if (!round) return svc.db.put('requests', { ...base, status: 'needsCheck', inbox: [...inbox, 'manualProcess'] });
+    // B1 (Y13): no round of the site takes this period yet: it waits, and joins the round once there is one.
+    if (!round) return svc.db.put('requests', { ...base, awaitsRound: true, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
     // U1: a reduced-mobility need asked after the close date is still ranked with the on-time requests
     // while the round is not published (need tiers are guaranteed first); other late requests,
     // joiners' included (T13), go to the end of the waitlist.
@@ -414,6 +416,13 @@ function dayFacts(svc: Service, r: ParkingRequest): Pick<MyRequest, 'days' | 'vi
   });
   const visitor = mine.find((b) => b.visitor && b.visitor !== 'visitor')?.visitor;
   return { days, ...(visitor ? { visitor } : {}) };
+}
+
+/** B1 (QW4): a yearly request's round: when it runs and when its results come. */
+function roundDatesFor(svc: Service, r: ParkingRequest): Pick<MyRequest, 'roundDates'> {
+  if (r.dates?.length || !r.roundId) return {};
+  const round = svc.db.get('rounds', r.roundId);
+  return round && round.kind === 'yearly' ? { roundDates: roundDatesOf(round) } : {};
 }
 
 /** U1: why a desk-made request waits for the desk: the conditions it does not meet, if any. */
@@ -531,6 +540,9 @@ export function releaseFor(svc: Service, e: Employee, body: ReleaseBody, act?: A
     const permit = svc.activeGrants(e.id, d).find(isPermitGrant)!;
     const rel: Release = { id: svc.db.nextId('L-W'), grantId: permit.id, employeeId: e.id, carParkId: permit.carParkId!, date: d, ...fields, createdAt: svc.now, ...(act ? { madeBy: act.madeBy } : {}) };
     svc.db.put('releases', rel);
+    // B4 (QW7): a crew driver's released day is a day they do not drive: the passengers hear it.
+    const off = withDayOff(svc.db.all('crews'), permit, d, true);
+    if (off) svc.db.put('crews', off);
     // Once the day's round has run, the space goes to whoever waits for that day.
     if (svc.dailyRoundRan(d, rel.carParkId)) svc.promote({ carParkId: rel.carParkId, date: d, ...fields });
     out.push(svc.db.get('releases', rel.id)!);
@@ -570,7 +582,13 @@ export const meRoutes: Handlers = {
     // T18: what the desk wrote that the person has not read, and the requests waiting on them.
     const msgs = [...messageCounts(svc, svc.requestsOf(e.id), 'employee').entries()];
     const fleetToday = fleetTodayOf(svc, e.id, [svc.today(), addDays(svc.today(), 1)]); // calendar days: a pool car on a Saturday too
-    return { ...(fleetToday.length ? { fleetToday } : {}), news: homeNews(svc.db.all('notifications'), e.id), unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out, tripsToClaim: claimOps(claimStore(svc)).toClaimCount(e.id) };
+    // B1 (QW4): the open yearly request (round dates or waitlist place) and a joiner's first days.
+    const yearlyAsk = yearlyAskOf(svc.requestsOf(e.id), svc.db.all('offers'), svc.db.all('rounds'));
+    const start = e.employment?.from && e.employment.from > svc.today() ? e.employment.from : svc.today();
+    const allParks = svc.db.all('carParks');
+    const dayOffer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active && engine.offerAtSite(o, e.siteId, allParks));
+    const firstDays = firstDaysOf({ employment: e.employment, today: svc.today(), hasSpace: svc.activeGrants(e.id, start).some(isPermitGrant), ...(dayOffer ? { dayOffer } : {}), ...(yearlyAsk ? { yearlyRequestId: yearlyAsk.requestId } : {}) });
+    return { ...(yearlyAsk ? { yearlyAsk } : {}), ...(firstDays ? { firstDays } : {}), ...(fleetToday.length ? { fleetToday } : {}), news: homeNews(svc.db.all('notifications'), e.id), unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out, tripsToClaim: claimOps(claimStore(svc)).toClaimCount(e.id) };
   },
 
   'GET /api/me/commute': async ({ svc, who, save }) => {
@@ -607,10 +625,11 @@ export const meRoutes: Handlers = {
     const today = svc.today();
     const held = svc.activeGrants(e.id);
     // Held: what runs today, and what is granted for later (next year's permit), so it is not asked twice.
+    // B4 (Y2): a passenger's grant is not the carpool permit (the driver holds it): a former passenger may ask for one.
     const kept = svc.grantsOf(e.id).filter((g) => (g.endedOn ?? g.to) >= today && !(g.endedOn && g.endedOn < g.from));
     const mine = svc.requestsOf(e.id).filter(isLive);
     // A granted request for a period still to come counts as held too (a 2027 permit before its grant starts).
-    const heldIds = new Set([...kept.map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
+    const heldIds = new Set([...kept.filter((g) => g.crewRole !== 'passenger').map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
     const asked = new Set(mine.filter((r) => !r.dates?.length).map((r) => r.offerId));
     const subject = svc.subject(e.id);
     const groups = svc.db.all('exclusivityGroups');
@@ -697,6 +716,7 @@ export const meRoutes: Handlers = {
   'GET /api/me/carpool/crew': ({ svc, who }) => carpool(svc).myCrew(svc.employeeOf(who)),
   'POST /api/me/carpool/crew/invite': ({ svc, who, body }) => carpool(svc).invite(svc.employeeOf(who), body),
   'POST /api/me/carpool/ask': ({ svc, who, body }) => carpool(svc).askRide(svc.employeeOf(who), body),
+  'POST /api/me/carpool/ask/withdraw': ({ svc, who, body }) => carpool(svc).withdrawAsk(svc.employeeOf(who), body),
   'POST /api/me/carpool/crew/answer': ({ svc, who, body }) => carpool(svc).answerAsk(svc.employeeOf(who), body),
   'POST /api/me/carpool/crew/leave': ({ svc, who, body }) => carpool(svc).leave(svc.employeeOf(who), body),
 
@@ -715,6 +735,11 @@ export const meRoutes: Handlers = {
     const occasional = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active);
     const cpRow = svc.db.get('carParks', carParkId);
     const { slots, view } = calendarSlots(svc.config, occasional, cpRow, cpRow ? svc.db.meta.sites.find((s) => s.id === cpRow.siteId) : undefined, e);
+    // B1 (Y14): today stays bookable first come (a first come offer, or a round's leftovers) until the leftovers time or the day's start.
+    const times = svc.dailyTimes(carParkId);
+    const dayStart = fullSlot(svc.config).from;
+    const todayOpen = !!occasional && ms(svc.now) <= ms(at(today, times.leftoversUntil > dayStart ? times.leftoversUntil : dayStart));
+    const todayRan = svc.db.get('rounds', svc.dailyRoundId(today, carParkId))?.status === 'published';
     const out: CalendarDay[] = [];
     for (const d of days(firstOfMonth(month), lastOfMonth(month))) {
       const closed = !isWorkingDay(d, svc.holidays);
@@ -727,7 +752,7 @@ export const meRoutes: Handlers = {
       const asked = bk || rel || closed ? null : pendingOn(svc, e, d);
       out.push({
         date: d,
-        book: { state: closed ? 'closed' : d < today ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(leftBySlot ? { leftBySlot } : {}) },
+        book: { state: closed ? 'closed' : d < today || (d === today && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(leftBySlot ? { leftBySlot } : {}), ...(d === today && todayRan ? { roundRan: true } : {}) },
         mine: rel
           ? { state: 'released', releaseId: rel.id }
           : bk
@@ -776,6 +801,10 @@ export const meRoutes: Handlers = {
     if (r.undoneAt) return r;
     if (r.rebookedBy) conflict('rebooked', 'The day was already given to someone else');
     if (r.date < svc.today() || (r.date === svc.today() && svc.now.slice(11, 16) >= svc.dailyTimes(r.carParkId).leftoversUntil)) conflict('past', 'Too late to take the day back');
+    // B4 (QW7): a crew driver who takes the day back drives again that day.
+    const g = svc.db.get('grants', r.grantId);
+    const back = g ? withDayOff(svc.db.all('crews'), g, r.date, false) : null;
+    if (back) svc.db.put('crews', back);
     return svc.db.put('releases', { ...r, undoneAt: svc.now });
   },
   // P4: ask for a higher monthly quota for a period; the desk decides (inbox reason `quota`).
@@ -810,6 +839,7 @@ export const meRoutes: Handlers = {
         nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],
         ...dayFacts(svc, r),
         ...(r.madeBy ? { byDesk: true } : {}),
+        ...roundDatesFor(svc, r),
       }));
   },
   'POST /api/me/requests/:id/appeal': ({ svc, who, params, body }) => {

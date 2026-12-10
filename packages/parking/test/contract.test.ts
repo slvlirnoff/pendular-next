@@ -6,7 +6,8 @@ import { loadFixtures } from '../src/node/loadFixtures.js';
 
 const fx = loadFixtures();
 const carpoolSeed = fx.seed.requests.find((r) => r.offerId === 'carpool')!;
-const desk = { 'X-Demo-User': 'desk-mobility' };
+// Q11: settings, roles and overrides say why; every desk call here gives a reason.
+const desk = { 'X-Demo-User': 'desk-mobility', 'X-Audit-Reason': 'contract check' };
 const persona = (p: keyof typeof fx.employees.personas) => ({ 'X-Demo-User': fx.employees.personas[p] });
 
 /** Concrete paths and bodies for every route, from the seeded data. */
@@ -91,6 +92,10 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/reception/incidents': { carParkId: 'lhq-garage', plate: 'VD 482 117', kind: 'blocking', text: 'Blocks the exit ramp' },
     // B4: reception lets a courier's car in for today (removed again below).
     'POST /api/reception/access': { carParkId: 'lhq-garage', plate: 'GE 777 111', name: 'Courier Swiss Post' },
+    // B5: Ines released today and her space was rebooked (seed L-00145).
+    'POST /api/reception/let-in': { carParkId: 'lhq-garage', releaseId: 'L-00145' },
+    'POST /api/me/incidents': { kind: 'full', carParkId: 'lhq-garage' },
+    'PUT /api/employees/:id/record': { contractPct: 90 },
     // P2: the desk logs a call and acts for Ines.
     'POST /api/desk/contacts': { employeeId: ines, channel: 'phone', summary: 'Asked about her plate change.' },
     'PUT /api/desk/contacts/:id': { followUpOn: '2026-12-11' },
@@ -132,6 +137,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/desk/people/:id/thread': { body: 'Yes, from January.' },
     // Desk note (Cyprien 10 Dec): an internal note on Ines's request.
     'PUT /api/desk/notes/:kind/:id': { text: 'Manager confirmed the early shift by phone.' },
+    // Q11: opening the settings says why.
+    'POST /api/settings/open': { reason: 'Yearly review' },
     // A4: the auditor exports December with a reason.
     'POST /api/audit/export': { from: '2026-12-01', to: '2026-12-09', reason: 'ISO audit sample' },
     'POST /api/desk/people/:id/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01', location: { lat: 46.51, lon: 6.5 } },
@@ -204,6 +211,8 @@ describe('contract', () => {
       if (r.key === 'DELETE /api/me/bookings/:id') s.url = `/api/me/bookings/${made.booking}`;
       if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
       if (r.key === 'DELETE /api/reception/access/:id') s.url = `/api/reception/access/${made.access}`;
+      if (r.key === 'POST /api/me/incidents/:id/take') s.url = `/api/me/incidents/${made.incident}/take`;
+      if (r.key === 'POST /api/desk/incidents/:id/close') s.url = `/api/desk/incidents/${made.incident}/close`;
       if (r.key === 'POST /api/desk/address-changes/:id/decide') {
         // An address change for the desk to decide, made just before.
         const ac = await api.handle({ method: 'POST', url: '/api/me/address', headers: persona('couldSwitch'), body: { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' } });
@@ -219,19 +228,22 @@ describe('contract', () => {
         // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.
         await api.handle({ method: 'PUT', url: '/api/me/carpool/profile', headers: { 'X-Demo-User': 'E-0031' }, body: { optedIn: true, role: 'passenger', days: ['mon'], arrive: { from: '08:00', to: '08:30' }, depart: { from: '17:00', to: '17:30' }, pickUp: { kind: 'home' } } });
       }
-      if (r.key === 'POST /api/me/carpool/ask' || r.key === 'POST /api/me/carpool/crew/answer') {
+      if (r.key === 'POST /api/me/carpool/ask' || r.key === 'POST /api/me/carpool/ask/withdraw' || r.key === 'POST /api/me/carpool/crew/answer') {
         // 10 Dec "Ask to ride": a passenger on Sofia's way (opted in, not invited) asks her; Sofia declines.
         const sofia = carpoolSeed.employeeId;
         const matches = (await api.handle({ method: 'GET', url: '/api/me/carpool/matches', headers: { 'X-Demo-User': sofia }, body: undefined })).body as { displayName: string; role: string; state?: string }[];
         const crewed = new Set((fx.seed.crews ?? []).flatMap((c) => [c.driverId, ...c.passengers.map((p) => p.employeeId)]));
         const riderOf = (name: string) => fx.employees.employees.find((e) => `${e.firstName} ${e.lastName.slice(0, 1)}.` === name && e.carpool?.optedIn && !crewed.has(e.id));
-        const free = matches.find((m) => m.role === 'passenger' && !m.state && riderOf(m.displayName))!;
+        const free = matches.find((m) => m.role === 'passenger' && (!m.state || m.state === 'asksYou') && riderOf(m.displayName))!;
         const rider = riderOf(free.displayName)!;
-        if (r.key === 'POST /api/me/carpool/ask') {
-          const theirs = (await api.handle({ method: 'GET', url: '/api/me/carpool/matches', headers: { 'X-Demo-User': rider.id }, body: undefined })).body as { matchId: string; role: string; displayName: string }[];
-          const s0 = fx.employees.employees.find((e) => e.id === sofia)!;
+        const theirs = (await api.handle({ method: 'GET', url: '/api/me/carpool/matches', headers: { 'X-Demo-User': rider.id }, body: undefined })).body as { matchId: string; role: string; displayName: string }[];
+        const s0 = fx.employees.employees.find((e) => e.id === sofia)!;
+        const sofiaMatch = theirs.find((m) => m.role === 'driver' && m.displayName === `${s0.firstName} ${s0.lastName.slice(0, 1)}.`)!.matchId;
+        // B4: withdrawing or answering needs an open ask (the ask route's own call made one, the withdraw took it back).
+        if (r.key !== 'POST /api/me/carpool/ask') await api.handle({ method: 'POST', url: '/api/me/carpool/ask', headers: { 'X-Demo-User': rider.id }, body: { matchId: sofiaMatch } });
+        if (r.key === 'POST /api/me/carpool/ask' || r.key === 'POST /api/me/carpool/ask/withdraw') {
           s.headers = { 'X-Demo-User': rider.id };
-          s.body = { matchId: theirs.find((m) => m.role === 'driver' && m.displayName === `${s0.firstName} ${s0.lastName.slice(0, 1)}.`)!.matchId };
+          s.body = { matchId: sofiaMatch };
         } else {
           s.headers = { 'X-Demo-User': sofia };
           s.body = { passengerDisplayName: free.displayName, answer: 'declined' };
@@ -269,6 +281,16 @@ describe('contract', () => {
         expect(res.status, JSON.stringify(res.body)).toBe(200);
         continue;
       }
+      if (r.key === 'PUT /api/rounds/:id/dates') {
+        // B1 (Y13): dates move only before a round runs: the next (2028) round of Renens, made open.
+        const fresh = createFixtureApi(fx);
+        const made = await fresh.handle({ method: 'POST', url: '/api/rounds', headers: desk, body: { kind: 'yearly', siteId: 'renens' } });
+        expect(made.status, JSON.stringify(made.body)).toBe(200);
+        const id = (made.body as { id: string }).id;
+        const res = await fresh.handle({ method: 'PUT', url: `/api/rounds/${id}/dates`, headers: desk, body: { runsAt: '2027-11-16T06:00:00+01:00' } });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        continue;
+      }
       if (r.key === 'PUT /api/rounds/:id/campaign') {
         // P5: the campaign as it is, saved back (sent steps keep their dates).
         const v = await api.handle({ method: 'GET', url: s.url, headers: desk, body: undefined });
@@ -299,6 +321,9 @@ describe('contract', () => {
       if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
       if (r.key === 'POST /api/reception/access') made.access = (res.body as { id: string }).id;
+      if (r.key === 'POST /api/me/incidents') made.incident = (res.body as { incident: { id: string } }).incident.id;
+      // B5: a rebooked release lets the holder in only on a free day space; none free is a 409 that says so.
+      if ((r.key === 'POST /api/reception/let-in' || r.key === 'POST /api/me/incidents/:id/take') && res.status === 409) continue;
       // The PDF reports are drawn by the API (pdfkit, node only): the mock says so with a 501.
       if (r.key === 'GET /api/exports/report.pdf' || r.key === 'GET /api/exports/parking-costs.pdf') {
         expect(res.status).toBe(501);
@@ -322,7 +347,7 @@ describe('contract', () => {
       }
       expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
     }
-  });
+  }, 30_000); // walks every route on the fixture API: ~5 s alone, over 5 s on a 4-core runner
 
   it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
     // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.

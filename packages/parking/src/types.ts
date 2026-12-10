@@ -73,8 +73,19 @@ export interface TextRef {
 // Company, sites, car parks, pools
 // ---------------------------------------------------------------------------------------------
 
+/** Settings lock (audit Q11, Cyprien 10 Dec): frozen settings need a reason per change; open ones carry the opening reason. */
+export interface SettingsLock {
+  state: 'open' | 'frozen';
+  at?: IsoDateTime;
+  by?: string;
+  /** Why they were opened (or frozen). */
+  reason?: string;
+}
+
 /** Every (guess) of the spec, as a setting with the demo's default (see data/demo/company.json). */
 export interface Company {
+  /** Audit Q11: the settings lock; absent = open until a round is published, then frozen. */
+  settingsLock?: SettingsLock;
   id: CompanyId;
   name: string;
   legalEntities: string[];
@@ -132,6 +143,11 @@ export interface Site {
   /** The arrival window commutes are computed for (Prism and Pareto). */
   arrivalWindow: TimeWindow;
   shifts: Shift[];
+  /**
+   * B5 (QW6): who to call when the barrier or a badge does not work (reception or the barrier
+   * desk), and when they answer. Shown in the employee app (Today, Messages, a report).
+   */
+  helpLine?: { phone: string; hours?: string };
 }
 
 export type CarParkKind = 'owned' | 'rented' | 'external';
@@ -509,8 +525,12 @@ export interface CarpoolCrew {
   id: CrewId;
   driverId: EmployeeId;
   siteId: SiteId;
-  /** The driver's carpool permit request, and its grant once granted. */
-  permitRequestId: RequestId;
+  /**
+   * The driver's carpool permit request, and its grant once granted. Absent on a pending crew
+   * (B4, Q1): colleagues asked a driver who has no carpool permit yet; the driver's one tap asks
+   * for it with them aboard.
+   */
+  permitRequestId?: RequestId;
   grantId?: GrantId;
   plate?: string;
   /** Passenger seats: vehicle seats - 1. */
@@ -520,6 +540,11 @@ export interface CarpoolCrew {
   createdAt: IsoDateTime;
   graceUntil?: IsoDate;
   endedOn?: IsoDate;
+  /**
+   * B4 (QW7): days the driver does not drive (their carpool space released that day). Kept in
+   * step with the driver's releases; passengers are told and come first for a day space then.
+   */
+  daysOff?: IsoDate[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1005,6 +1030,11 @@ export interface ParkingRequest {
   /** Made after its round closed (T2): never ranked, goes to the end of the waitlist in arrival order. */
   late?: boolean;
   /**
+   * B1 (Y13): asked for a tiered offer when no round of its site took its period yet. It waits,
+   * and joins the round as soon as there is one (`pullIntoRound`); the desk does not decide it alone.
+   */
+  awaitsRound?: true;
+  /**
    * U1: made after its round closed but still ranked with the on-time requests: a reduced-mobility
    * need (need tiers are guaranteed first). Only before the round is published.
    */
@@ -1225,6 +1255,11 @@ export interface Round {
   publishedAt?: IsoDateTime;
   /** D0 (P5): announce, reminders, close, results and appeal window, with their messages. */
   campaign?: RoundCampaign;
+  /**
+   * B1 (Y13): the offer's round dates (calendar opensOn/closesOn/runsOn) this yearly round was made
+   * from. While it is not published, an edit of those dates on the offer moves the round's own.
+   */
+  offerDates?: { opensOn?: IsoDate; closesOn?: IsoDate; runsOn?: IsoDate };
 }
 
 export interface RoundOverride {
@@ -1348,6 +1383,11 @@ export interface Booking {
   madeBy?: MadeByDesk;
   /** Grant model: the days or visitor grant this granted day belongs to. */
   grantId?: GrantId;
+  /**
+   * B5 (QW1): the space given to someone whose own space was taken or whose area was full: no
+   * charge (the incident it answers).
+   */
+  incidentId?: IncidentId;
 }
 
 /**
@@ -1797,6 +1837,12 @@ export interface GrantSuspension {
   by: string;
   /** The employee's suspension request (P9), when it came from one. */
   requestId?: RequestId;
+  /**
+   * B5 (Y5): the leave runs past the last grant held (maternity leave over New Year before the
+   * next year's permit is granted): its last day. The next grant of the same kind carries the rest
+   * when it is made (`carrySuspensions`).
+   */
+  carriesTo?: IsoDate;
 }
 
 export type GrantActionKind = 'changeVehicle' | 'move' | 'suspend' | 'resume' | 'end' | 'review' | 'conditionMet' | 'terms';
@@ -1862,6 +1908,11 @@ export interface Notification {
   /** Set when an e-mail was written to the outbox (the demo sends nothing). */
   emailedAt?: IsoDateTime;
   readAt?: IsoDateTime;
+  /**
+   * B4 (Y2): who the news is signed by: the mobility desk when a desk user did or wrote something,
+   * Pendular when the tool did it alone (a crew change, a round's result). Absent: by kind (`senderOf`).
+   */
+  from?: 'desk' | 'pendular';
 }
 
 /** D0 (P5): an e-mail the tool would send; the demo keeps it in an outbox the desk can read. */
@@ -1988,13 +2039,25 @@ export interface PayrollMonth {
 export interface Incident {
   id: IncidentId;
   at: IsoDateTime;
-  by: DeskUserId;
+  /** The desk user who logged it, or (`reportedBy: 'employee'`) the employee who reported it. */
+  by: DeskUserId | EmployeeId;
   carParkId: CarParkId;
+  /** The plate of the car in the wrong place; empty when an employee reports a full area. */
   plate: string;
   /** Who the plate belongs to, when known; the incident joins their history (M2). */
   employeeId?: EmployeeId;
-  kind: 'blocking' | 'noRight' | 'damage' | 'other';
+  /** B5 (QW1): `full` = an employee found the area full. */
+  kind: 'blocking' | 'noRight' | 'damage' | 'other' | 'full';
   text: string;
+  /** B5 (QW1): reported from the employee app ("Someone is in my space", "Area full"). */
+  reportedBy?: 'employee';
+  /** B5 (QW1): the space the employee found taken. */
+  space?: string;
+  /** B5 (QW1): the day space the employee was given instead. */
+  bookingId?: BookingId;
+  /** B5 (QW1): the desk closed it (dashboard to-do); absent = open. */
+  closedAt?: IsoDateTime;
+  closedBy?: DeskUserId;
 }
 
 /** D0 (P9): what changed in the person's life ("Something changed?", M10). */

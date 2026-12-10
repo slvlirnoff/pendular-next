@@ -90,6 +90,7 @@ export function siteProblems(b: SiteInput | undefined): string[] {
   if (!loc || !(Math.abs(loc.lat) <= 90) || !(Math.abs(loc.lon) <= 180) || (loc.lat === 0 && loc.lon === 0)) out.push('location needs lat and lon (pick the address)');
   if (!windowOk(b.openingHours)) out.push('openingHours needs from and to, HH:MM, from before to');
   if (!windowOk(b.arrivalWindow)) out.push('arrivalWindow needs from and to, HH:MM, from before to');
+  if (b.helpLine !== undefined && b.helpLine !== null && (typeof b.helpLine !== 'object' || typeof b.helpLine.phone !== 'string' || !/^[+\d][\d\s().-]{3,24}$/.test(b.helpLine.phone.trim()) || (b.helpLine.hours !== undefined && (typeof b.helpLine.hours !== 'string' || b.helpLine.hours.length > 60)))) out.push('helpLine needs a phone number (digits, spaces, +) and hours of at most 60 characters');
   if (!Array.isArray(b.shifts)) out.push('shifts is a list (may be empty)');
   else {
     const ids = new Set<string>();
@@ -114,6 +115,7 @@ export function siteOf(b: SiteInput, id: string): Site {
     openingHours: { ...b.openingHours },
     arrivalWindow: { ...b.arrivalWindow },
     shifts: b.shifts.map((s) => ({ id: s.id, name: s.name, start: s.start, end: s.end, weekdays: [...s.weekdays] })),
+    ...(b.helpLine?.phone?.trim() ? { helpLine: { phone: b.helpLine.phone.trim(), ...(b.helpLine.hours?.trim() ? { hours: b.helpLine.hours.trim() } : {}) } } : {}),
   };
 }
 

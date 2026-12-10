@@ -172,6 +172,7 @@ rebuild Demo SA from an empty company (an API test runs them and compares with `
 | `POST /api/demo/blank` | Empty company to onboard (`{ name, id? }`): desk users and clock kept, every list empty. Demo only |
 | `PUT /api/company` | `CompanyProfileBody`: name, legal entities, fiscal year start, languages |
 | `PUT /api/company/config` | **Merges** the body's top-level keys over the company's own values (each step sends its group), checks with `companyConfigProblems` + `configProblemsFor` (time zone, slots, HR sources and columns, ids of the default site and main car park…), then re-runs `offersWithConfig` and rewrites the stored offers **in place** (no new version) and moves open daily rounds to the new `dailyRoundAt` |
+| `GET /api/settings/lock`, `POST /api/settings/open`, `POST /api/settings/freeze` | Q11 settings lock (Cyprien 10 Dec): `Company.settingsLock` (`SettingsLock`), absent = open until a round is published, then frozen (`settingsLockOf`). Frozen: each settings change (`SETUP_ROUTES`) needs a reason. Open needs a reason; while open, settings changes need none and the log takes the opening reason. Freeze closes them |
 | `POST /api/sites`, `PUT /api/sites/:id`, `DELETE /api/sites/:id` | `SiteInput` (optional `id` on POST); removal refused (409 `siteInUse`) while car parks or employees remain. The first site becomes `defaultSiteId` |
 | `DELETE /api/carparks/:id` | Refused (409 `carParkInUse`) with running permits, booked days or a yearly round |
 | `GET /api/round-policies`, `PUT /api/round-policies/:id` | Tier policies rounds start from (`policies.ts`). A policy holds what decides a round: `kind` (yearly/daily), daily `runsAt` and `leftoversUntil`, yearly `acceptWithinDays`, `tieBreak` (each absent = the company value). An offer names its policy (`roundPolicyId`, a site's own in `roundPolicyBySite`; both change in place, not as a version). Saving a policy updates the rounds built from it that are not published and whose tiers the desk did not change by hand (daily rounds keep their own lottery seed), retimes open daily rounds and the occasional offer's `calendar.runsAt`. The desk saves a round's tiers back with this route ("Save to policy") |
@@ -276,6 +277,7 @@ A route used by several screens is listed under each.
 | `GET /api/rounds` | Scheduled and past rounds |
 | `GET /api/rounds/:id` | A round: policy, capacity, overrides, latest result |
 | `PUT /api/rounds/:id/policy` | Save the tier policy (tier editor) |
+| `PUT /api/rounds/:id/dates` | Move a yearly round's dates (opens, closes, runs, period) before it runs; waiting requests join it (B1) |
 | `POST /api/rounds/:id/simulate` | Run without saving, with another capacity or tier order; diff |
 | `POST /api/rounds/:id/overrides` | Pin in, pin out, move car park |
 | `DELETE /api/rounds/:id/overrides/:employeeId` | Remove an override |
@@ -438,7 +440,8 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 | `GET /api/me/carpool/crew` | The crew I drive or ride in | K2 |
 | `POST /api/me/carpool/crew/invite` | Driver invites a match or an opted-in colleague by email | K2 |
 | `POST /api/me/carpool/crew/leave` | Passenger leaves, or the driver removes a passenger | K2 |
-| `POST /api/me/carpool/ask` | Passenger asks a driver on their way for a ride (the driver needs a crew) | desktop |
+| `POST /api/me/carpool/ask` | Passenger asks a driver on their way for a ride; a driver with no crew yet answers with one tap that asks for the carpool permit with them aboard (B4) | desktop |
+| `POST /api/me/carpool/ask/withdraw` | Passenger takes back an ask the driver has not answered (B4) | B4 |
 | `POST /api/me/carpool/crew/answer` | Driver takes along, or declines, a colleague who asked to ride | desktop |
 | `GET /api/desk/carpool/crews` | Every crew with names and spaces freed | K2 |
 | `POST /api/desk/carpool/nudge` | Ask a corridor's people who have not opted in to do so (`contract/carpoolNudge.ts`, API and mock): sets `Employee.carpoolNudge`; `CarpoolCorridor.optedIn` counts who already did | K4 (done) |
@@ -492,7 +495,9 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/me/statement`, `GET /api/desk/people/:id/statement`, `GET /api/desk-users`,
 `PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`,
 `GET /api/reception/incidents`, `POST /api/reception/incidents`, `POST /api/reception/access`,
-`DELETE /api/reception/access/:id`, `GET /api/me/life-events`,
+`DELETE /api/reception/access/:id`, `POST /api/reception/let-in`, `POST /api/me/incidents`,
+`POST /api/me/incidents/:id/take`, `POST /api/desk/incidents/:id/close`,
+`PUT /api/employees/:id/record`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
 `POST /api/me/desk-thread/read`, `GET /api/desk/people/:id/thread`,
 `POST /api/desk/people/:id/thread`, `POST /api/desk/people/:id/thread/read`,
@@ -540,6 +545,21 @@ for today with `POST /api/reception/access` (`DayAccessBody`: car park, plate, n
 employee and note) and removes it with `DELETE /api/reception/access/:id`; the `DayAccess` keeps who
 added it (`by`, `at`), lives in the meta singleton (`Meta.dayAccess`, no migration), and shows on the
 gate list and today's list as `why: 'added'` with `addedBy`.
+
+**Reception, roles and HR records (B5, run 4 Y4, Y5, QW1).** `GET /api/reception/plate` also
+knows a permit holder who released today (`why: 'releasedToday'`, `released { id, rebooked }`,
+`freeDaySpaces`), a plate that counts from a later day (`plateFrom`), and searches a name (text with
+no digit: `byName`, `matches`, at most 8, staff of reception's sites). `POST /api/reception/let-in`
+(`LetInBody`) takes a released day back (no release credit) or, when it was rebooked, puts the
+holder on a free day space (409 `noFreeSpace` otherwise). Employees report "Someone is in my space"
+or "Area full" with `POST /api/me/incidents` (`MeIncidentBody`; `Incident.reportedBy: 'employee'`,
+kind `full`), which answers the nearest free day space (`NearestSpace`); `POST
+/api/me/incidents/:id/take` books it today at no charge (`Booking.incidentId`, left out of the
+ledger). `Inbox.incidents` lists open incidents for the dashboard; `POST /api/desk/incidents/:id/close`
+closes one. HR writes staff records (`ROLE_ACCESS.hr.write` has `employees`; `HR_PERSON_WRITES`:
+ask on someone's behalf, log a call, suspend or resume a grant): `PUT /api/employees/:id/record`
+(`StaffRecordBody`: contract %, a joiner's first day). A suspension past the last grant held keeps
+`carriesTo`; the next grant of the same kind carries the rest (`carrySuspensions`).
 
 **Roles (P8, built).** `contract/reception.ts` decides who reaches what, for the API (`app.ts`
 calls `Service.roleAllows` before every route) and the mock alike: a route belongs to the desk
@@ -826,4 +846,11 @@ people/:id, history/:kind/:id, POST export are live (API and mock; the mock's lo
 history chained in the browser, nothing live). The export's own access line carries the reason
 and the file (name, hash of the lines, rows, people). Desk: `#audit` (A20, menu Settings, auditor),
 person tab `#people/<id>/audit` (auditor), "Audit trail" folded at the bottom of request and grant
-pages (`components/AuditTrail.tsx`). Not yet: mandatory reasons in the other screens (Q11).
+pages (`components/AuditTrail.tsx`).
+
+Q11 landed (10 Dec): a desk write that `reasonRequired` names (refusals, overrides, ending or
+suspending a grant, config, company, desk users, round policies, audit export) needs a reason: in
+the body (`reason`/`note`/`why`) or `X-Audit-Reason` (`AUDIT_REASON_HEADER`, URI-encoded; client
+`CallArgs.reason`). Without it: 400 `reasonRequired` (API and mock). The reason lands in `why.reason`.
+Desk: `useAction` asks through `components/ReasonPrompt.tsx` when the form had none. Not yet: a
+reason to open a health proof with no open request (`fileReasonRequired`).

@@ -41,7 +41,9 @@ describe('B1-01, B8-01: one capacity truth', () => {
     for (const cp of C.carParks) expect(C.pools.filter((p) => p.carParkId === cp.id).reduce((a, p) => a + p.spaces, 0), cp.id).toBe(cp.totalSpaces);
     const call = client();
     const inbox = await call('GET', '/api/desk/inbox');
-    const hqOwned = C.carParks.filter((c) => c.siteId === 'lausanne-hq' && c.kind === 'owned').reduce((a, c) => a + c.totalSpaces, 0);
+    // B1 (Y14): pool-vehicle spaces are not in the dashboard's occupancy.
+    const fleet = C.pools.filter((p) => p.category === 'fleet' && C.carParks.some((c) => c.id === p.carParkId && c.siteId === 'lausanne-hq' && c.kind === 'owned')).reduce((a, p) => a + p.spaces, 0);
+    const hqOwned = C.carParks.filter((c) => c.siteId === 'lausanne-hq' && c.kind === 'owned').reduce((a, c) => a + c.totalSpaces, 0) - fleet;
     expect(inbox.body.stats.occupancyToday.capacity).toBe(hqOwned);
     expect(inbox.body.stats.occupancyToday.used).toBeLessThanOrEqual(hqOwned);
   });

@@ -11,9 +11,9 @@ import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
-import { appealOf, isPeriodGrant, slotFields, slotIdOf } from '@pareto/parking';
+import { appealOf, isPeriodGrant, poolPurposeOf, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
-import { QUOTA_SENTENCES, grantedIncrease, inboxExtras, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
+import { QUOTA_SENTENCES, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
 import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, runGrantAction, sentenceOf } from './grants.js';
 
@@ -419,7 +419,10 @@ export const deskRoutes: Handlers = {
     const carParks = svc.db.all('carParks').filter((c) => c.siteId === mainSite && c.kind === 'owned').map((c) => c.id);
     // Full-day cells only: the half days repeat the same spaces (360 spaces, not 720).
     const todayCtx = svc.ctxWindow(today, today);
-    const cells = carParks.flatMap((cp) => engine.occupancy(cp, today, today, todayCtx)).filter((c) => c.part === 'full');
+    // B1 (Y14): pool-vehicle spaces are not parking for staff: out of the dashboard's occupancy.
+    const fleetPools = new Set(svc.db.all('pools').filter((p) => poolPurposeOf(p) === 'fleet').map((p) => p.id));
+    const cellsToday = (cp: string) => engine.occupancy(cp, today, today, todayCtx).filter((c) => !fleetPools.has(c.poolId));
+    const cells = carParks.flatMap(cellsToday).filter((c) => c.part === 'full');
     const rounds = svc.db.all('rounds');
     const daily = rounds.filter((r) => r.kind === 'daily' && r.status === 'open' && carParks.some((cp) => r.carParkIds.includes(cp))).sort((a, b) => a.runsAt.localeCompare(b.runsAt))[0];
     // One yearly round per site: the latest of the site shown.
@@ -453,11 +456,19 @@ export const deskRoutes: Handlers = {
       due: extras.due,
       followUps: extras.followUps,
       threads: extras.threads,
+      // B5 (QW1): open incidents (employee reports, reception's) on the to-do list.
+      incidents: openIncidents(svc.db.all('incidents'), today)
+        .filter((i) => !site || svc.db.get('carParks', i.carParkId)?.siteId === site)
+        .map((i) => {
+          const pid = i.reportedBy === 'employee' ? i.by : i.employeeId;
+          const p = pid ? person(pid) : undefined;
+          return { incident: i, ...(p ? { employee: p } : {}), carParkName: svc.db.get('carParks', i.carParkId)?.name ?? i.carParkId };
+        }),
       sites: inboxSites({
         sites: svc.db.meta.sites,
         carParks: allParks,
         rounds,
-        cellsToday: (cp) => engine.occupancy(cp, today, today, todayCtx),
+        cellsToday,
         requestsOf: (r) => svc.roundRequests(r).length,
         appealsOf: (r) => all.filter((x) => x.roundId === r.id && x.appeal && x.status === 'needsCheck').length,
         siteIds: site ? [site] : who.kind === 'desk' ? who.user.siteIds : undefined,

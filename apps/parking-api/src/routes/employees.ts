@@ -4,7 +4,7 @@
  * saves the new home and goes through `moveHome` (commute again, saved trips forgotten, requests
  * re-checked).
  */
-import { addressDecisionNews, contactOf, welcomeNews } from '@pareto/parking/contract';
+import { addressDecisionNews, contactOf, staffRecordProblems, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
 import { notifyEmployee } from '../notify.js';
 import { approveMove, moveHome } from '../domain/address.js';
 import { answerAsk, applyCorrection, recordPinFix } from '../domain/correction.js';
@@ -373,6 +373,16 @@ export const employeeRoutes: Handlers = {
     const by = dry ? (svc.deskRead(who), 'system') : svc.deskWrite(who);
     if (typeof body?.lastDay !== 'string') badRequest('lastDay is required');
     return leave(svc, params.id, body.lastDay, dry, by);
+  },
+
+  // B5 (Q2): HR's staff record, one person at a time: contract % and a joiner's first day.
+  'PUT /api/employees/:id/record': ({ svc, who, params, body }) => {
+    svc.deskWrite(who, 'employees');
+    const problems = staffRecordProblems(body);
+    if (problems.length) badRequest(problems.join('; '));
+    const next = withStaffRecord(svc.employee(params.id), body);
+    svc.db.put('employees', next);
+    return { employeeId: next.id, contractPct: next.contractPct, ...(next.employment ? { employment: next.employment } : {}) };
   },
 
   'GET /api/geocode/queue': ({ svc, who }) => {

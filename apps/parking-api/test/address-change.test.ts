@@ -22,14 +22,14 @@ type Call = <T = any>(method: string, path: string, body?: unknown, as?: string)
 function realApi(): Call {
   const app = createApp(fx);
   return async (method, path, body, as = DESK) => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': as }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': as, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as any };
   };
 }
 function mockApi(): Call {
   const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
   return async (method, path, body, as = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
+    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
     return { status: res.status, body: res.body as any };
   };
 }

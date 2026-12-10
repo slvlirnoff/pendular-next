@@ -9,6 +9,7 @@
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
+import type { RoundDates } from './nextRound.js';
 import type {
   BlockBody,
   BlockImpact,
@@ -145,6 +146,7 @@ import type {
   CompanyConfigView,
   CrewAnswerBody,
   CrewInviteBody,
+  CrewAskWithdrawBody,
   VehiclesBody,
   CrewLeaveBody,
   DeskCrewRow,
@@ -160,7 +162,7 @@ import type {
   OnboardingView,
   SiteInput,
 } from './dto.js';
-import type { Closure, Contact, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
+import type { Closure, Contact, SettingsLock, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
 import type {
   CampaignRemindBody,
   CampaignRemindResult,
@@ -177,6 +179,13 @@ import type {
   GrantDetail,
   IncidentBody,
   DayAccessBody,
+  LetInBody,
+  LetInResult,
+  MeIncidentBody,
+  MeIncidentResult,
+  StaffRecord,
+  StaffRecordBody,
+  TakeSpaceResult,
   LifeEventOption,
   MySettings,
   NotificationList,
@@ -243,6 +252,8 @@ export interface Api {
   'GET /api/rounds': R<never, { kind?: Round['kind'] } & Q, never, RoundSummary[]>;
   'GET /api/rounds/:id': R<P<'id'>, never, never, Round>;
   'PUT /api/rounds/:id/policy': R<P<'id'>, never, RoundPolicy, Round>;
+  /** B1 (Y13): the desk moves a yearly round's dates before it runs. */
+  'PUT /api/rounds/:id/dates': R<P<'id'>, never, RoundDates, Round>;
   'POST /api/rounds/:id/simulate': R<P<'id'>, never, SimulateBody, Simulation>;
   'POST /api/rounds/:id/overrides': R<P<'id'>, never, OverrideBody, Round>;
   'DELETE /api/rounds/:id/overrides/:employeeId': R<P<'id' | 'employeeId'>, never, never, Round>;
@@ -345,6 +356,10 @@ export interface Api {
   // X0: company configuration (C1 fills, T16 edits)
   'GET /api/company/config': R<never, never, never, CompanyConfigView>;
   'PUT /api/company/config': R<never, never, CompanyConfig, CompanyConfigView>;
+  // Q11 settings lock: open (reason required), freeze, read.
+  'GET /api/settings/lock': R<never, never, never, SettingsLock>;
+  'POST /api/settings/open': R<never, never, { reason: string }, SettingsLock>;
+  'POST /api/settings/freeze': R<never, never, { reason?: string } | undefined, SettingsLock>;
 
   // T16: company onboarding
   'GET /api/onboarding': R<never, never, never, OnboardingView>;
@@ -371,6 +386,7 @@ export interface Api {
   'POST /api/me/carpool/crew/invite': R<never, never, CrewInviteBody, MyCrew>;
   'POST /api/me/carpool/crew/leave': R<never, never, CrewLeaveBody | undefined, MyCrew | null>;
   'POST /api/me/carpool/ask': R<never, never, CrewInviteBody, MyCrew | null>;
+  'POST /api/me/carpool/ask/withdraw': R<never, never, CrewAskWithdrawBody, null>;
   'POST /api/me/carpool/crew/answer': R<never, never, CrewAnswerBody, MyCrew>;
   'GET /api/desk/carpool/crews': R<never, { siteId?: SiteId } & Q, never, DeskCrewRow[]>;
   'POST /api/desk/carpool/nudge': R<never, never, CarpoolNudgeBody, CarpoolNudgeResult>;
@@ -443,6 +459,12 @@ export interface Api {
   'POST /api/reception/incidents': R<never, never, IncidentBody, Incident>;
   'POST /api/reception/access': R<never, never, DayAccessBody, DayAccess>;
   'DELETE /api/reception/access/:id': R<P<'id'>, never, never, DayAccess>;
+  // B5 (Q3, QW1, Q2): let in a holder who released today; employee reports; the desk closes one; HR's staff record.
+  'POST /api/reception/let-in': R<never, never, LetInBody, LetInResult>;
+  'POST /api/me/incidents': R<never, never, MeIncidentBody, MeIncidentResult>;
+  'POST /api/me/incidents/:id/take': R<P<'id'>, never, never, TakeSpaceResult>;
+  'POST /api/desk/incidents/:id/close': R<P<'id'>, never, never, Incident>;
+  'PUT /api/employees/:id/record': R<P<'id'>, never, StaffRecordBody, StaffRecord>;
 
   // D0 / P9: life events and the desk thread (M10, screen E7)
   'GET /api/me/life-events': R<never, never, never, LifeEventOption[]>;
@@ -575,6 +597,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/rounds', ['A1', 'A3'], 'Scheduled and past rounds'),
   route('GET /api/rounds/:id', ['A3'], 'A round: policy, capacity, overrides, latest result'),
   route('PUT /api/rounds/:id/policy', ['A3'], 'Save the tier policy (tier editor)'),
+  route('PUT /api/rounds/:id/dates', ['A3'], 'Move a yearly round\'s dates (opens, closes, runs, period) before it runs; waiting requests join it'),
   route('POST /api/rounds/:id/simulate', ['A3'], 'Run without saving, with another capacity or tier order; diff'),
   route('POST /api/rounds/:id/overrides', ['A3'], 'Pin in, pin out, move car park'),
   route('DELETE /api/rounds/:id/overrides/:employeeId', ['A3'], 'Remove an override'),
@@ -646,6 +669,9 @@ export const ROUTES: RouteInfo[] = [
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
   route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
   route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
+  route('GET /api/settings/lock', ['A11', 'A12', 'A19'], 'Settings lock: open or frozen, since when, by whom, why'),
+  route('POST /api/settings/open', ['A11', 'A12'], 'Open the settings for changes (reason required; changes then carry it)'),
+  route('POST /api/settings/freeze', ['A11', 'A12'], 'Freeze the settings: each later change needs its own reason'),
   route('GET /api/me/vehicles', ['E2', 'E3'], 'My declared vehicles: plate, kind (car, EV, plug-in hybrid, motorbike), seats'),
   route('PUT /api/me/vehicles', ['E2'], 'Save my vehicles; a changed one is unchecked again'),
   route('GET /api/onboarding', ['A12'], 'Onboarding: each step with what it holds and what to fix (T16)'),
@@ -666,7 +692,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/me/carpool/crew', ['E1', 'E3', 'E5'], 'The crew I drive or ride in'),
   route('POST /api/me/carpool/crew/invite', ['E3', 'E5'], 'Driver invites a match or an opted-in colleague by email'),
   route('POST /api/me/carpool/crew/leave', ['E5'], 'Passenger leaves, or the driver removes a passenger'),
-  route('POST /api/me/carpool/ask', ['E3', 'E5'], 'Passenger asks a driver on their way for a ride (the driver needs a crew)'),
+  route('POST /api/me/carpool/ask', ['E3', 'E5'], 'Passenger asks a driver on their way for a ride (a driver without a crew yet answers with one tap that asks for the carpool permit)'),
+  route('POST /api/me/carpool/ask/withdraw', ['E3', 'E5'], 'Passenger takes back an ask to ride that the driver has not answered'),
   route('POST /api/me/carpool/crew/answer', ['E3', 'E5'], 'Driver takes along, or declines, a colleague who asked to ride'),
   route('GET /api/desk/carpool/crews', ['A6', 'A9'], 'Every crew with driver, passengers and spaces freed'),
   route('POST /api/desk/carpool/nudge', ['A9'], 'Ask the people of a corridor to opt in to carpooling'),
@@ -718,6 +745,11 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/reception/incidents', ['A14'], 'Log an incident (a car blocking the exit…); joins the person history'),
   route('POST /api/reception/access', ['A14'], "Add a plate to today's access (a visitor, another car); on the gate list today"),
   route('DELETE /api/reception/access/:id', ['A14'], 'Remove a plate reception added today'),
+  route('POST /api/reception/let-in', ['A14'], 'Let in a permit holder who released today: takes the day back (no credit), or a free day space if it was rebooked'),
+  route('POST /api/me/incidents', ['E1'], '"Someone is in my space" or "Area full": logs an incident for the desk and offers the nearest free day space'),
+  route('POST /api/me/incidents/:id/take', ['E1'], 'Park on the day space offered after a report, at no charge'),
+  route('POST /api/desk/incidents/:id/close', ['A1', 'A14'], 'Close an incident on the to-do list'),
+  route('PUT /api/employees/:id/record', ['A6'], 'HR staff record: contract % and a joiner first day'),
   route('GET /api/me/life-events', ['E1', 'E7'], '"Something changed?": moving, new car, temporary need, long leave, carpool'),
   route('POST /api/me/suspensions', ['E7', 'E5'], 'Ask to suspend a grant for a long leave; the desk decides'),
   route('GET /api/me/desk-thread', ['E7'], 'My general thread with the desk'),

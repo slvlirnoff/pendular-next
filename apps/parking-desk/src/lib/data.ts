@@ -1,6 +1,7 @@
 /** Desk-wide lookups the screens share: names, the signed-in desk user, pools; and running an action. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Api, CallArgs, RouteKey } from '@pareto/parking/contract';
+import { ApiCallError, type Api, type CallArgs, type RouteKey } from '@pareto/parking/contract';
+import { useAskReason } from '../components/ReasonPrompt.js';
 import type { CompanySetup, ContactDetails } from '@pareto/parking/contract';
 import { useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import type { EnumOptions } from '../components/RulesBuilder.js';
@@ -46,7 +47,11 @@ function loadStaff(client: ReturnType<typeof useApi>['client'], key: string): Pr
 export function useStaff(): Staff {
   const { client, user, version } = useApi();
   const [rows, setRows] = useState<StaffRow[] | null>(null);
+  // B5 (Y4): reception never reads the staff list (the API refuses it): no call, no 403 in the console.
+  const me = useRoute('GET /api/me', {});
+  const allowed = me.state === 'ok' && (me.data.kind !== 'desk' || me.data.user.role !== 'reception');
   useEffect(() => {
+    if (!allowed) return;
     let live = true;
     loadStaff(client, `${user ?? ''}|${version}`)
       .then((all) => {
@@ -56,7 +61,7 @@ export function useStaff(): Staff {
     return () => {
       live = false;
     };
-  }, [client, user, version]);
+  }, [client, user, version, allowed]);
   return useMemo(() => {
     if (!rows) return { names: {}, departments: [], contacts: {}, sites: {} };
     return {
@@ -80,17 +85,29 @@ export function useRuleEnums(company: CompanySetup | null, departments: string[]
   );
 }
 
-/** HR and finance read only (spec guess): their buttons are off. */
+/**
+ * Parking decisions are off for this desk user: grants, rounds, offers, requests, setup. Only the
+ * roles that write the inbox make them (the mobility manager). B5 (Q2): HR is not read only any more
+ * (it writes staff records, `useCanWrite('employees')`), but it still does not decide parking.
+ */
 export function useReadOnly(): boolean {
   const me = useRoute('GET /api/me', {});
-  return me.state === 'ok' ? (me.data.kind === 'desk' ? me.data.user.readOnly : true) : true;
+  if (me.state !== 'ok' || me.data.kind !== 'desk') return true;
+  return me.data.user.readOnly || !(me.data.access?.write.includes('inbox') ?? true);
+}
+
+/** B5 (Q2): the signed-in role is HR (staff records, long leaves, asks on someone's behalf). */
+export function useIsHr(): boolean {
+  const me = useRoute('GET /api/me', {});
+  return me.state === 'ok' && me.data.kind === 'desk' && me.data.user.role === 'hr';
 }
 
 /** Why an action is off for a read-only desk user (HR, finance), for its tooltip; undefined otherwise (R5). */
 export function useRoWhy(): string | undefined {
   const readOnly = useReadOnly();
+  const hr = useIsHr();
   const { t } = useI18n();
-  return readOnly ? t('d.ro.inline') : undefined;
+  return readOnly ? t(hr ? 'd.b5.hr.notHr' : 'd.ro.inline') : undefined;
 }
 
 export function useCompany(): CompanySetup | null {
@@ -117,12 +134,22 @@ export function useAction() {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const askReason = useAskReason();
   const run = useCallback(
     async <K extends RouteKey>(key: K, args: CallArgs<K>, opts: { refresh?: boolean } = {}): Promise<Api[K]['res'] | null> => {
       setBusy(true);
       setError(null);
       try {
-        const res = await client.call(key, args);
+        // Q11: a change the API says needs a reason, and whose form had none, asks for it and goes again.
+        let res: Api[K]['res'];
+        try {
+          res = await client.call(key, args);
+        } catch (e) {
+          if (!(e instanceof ApiCallError) || e.status !== 400 || typeof e.body === 'string' || e.body.error !== 'reasonRequired') throw e;
+          const reason = await askReason();
+          if (!reason) return null;
+          res = await client.call(key, { ...args, reason });
+        }
         if (opts.refresh !== false) refresh();
         return res;
       } catch (e) {
@@ -132,7 +159,7 @@ export function useAction() {
         setBusy(false);
       }
     },
-    [client, refresh, t],
+    [client, refresh, t, askReason],
   );
   return { run, busy, error, setError };
 }

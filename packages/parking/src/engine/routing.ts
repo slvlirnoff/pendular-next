@@ -3,9 +3,10 @@
  * by the mock (fixture API), so the form, the confirmation and the card say the same thing about
  * what happens next. From the offer's process and proof timing, and the request's state.
  */
-import type { IsoDate, Offer, ParkingRequest, Proof, ProofItem, Round } from '../types.js';
+import type { CarPark, IsoDate, Offer, ParkingRequest, Proof, ProofItem, Round } from '../types.js';
 import { addDays, addYears } from './dates.js';
 import { proofTimingOf } from '../config.js';
+import { roundForPeriod, roundSite, siteOfCarPark } from '../sites.js';
 
 /**
  * Where a request goes, or where it stands while open:
@@ -50,11 +51,39 @@ export function routeOf(offer: Pick<Offer, 'type' | 'process' | 'documents' | 'p
   }
 }
 
-/** The yearly round a request of a tiered offer belongs to: its own, else the one covering its period at its car park. */
+/**
+ * The yearly round a request of a tiered offer belongs to: its own, else the one taking its period
+ * at its car park (`roundForPeriod`: the round covering its start, else, B1 Y13, the next one its
+ * period reaches, for a request whose start is before the round's first day).
+ */
 export function roundOf(r: Pick<ParkingRequest, 'offerId' | 'roundId' | 'carParkId' | 'period'>, rounds: Round[]): Round | undefined {
   if (r.roundId) return rounds.find((x) => x.id === r.roundId);
-  const from = r.period?.from;
-  return rounds.find((x) => x.kind === 'yearly' && x.offerId === r.offerId && (!r.carParkId || x.carParkIds.includes(r.carParkId)) && !!from && x.covers.from <= from && x.covers.to >= from);
+  if (!r.period?.from) return undefined;
+  return roundForPeriod(
+    rounds.filter((x) => x.kind === 'yearly' && x.offerId === r.offerId && (!r.carParkId || x.carParkIds.includes(r.carParkId))),
+    r.period.from,
+    r.period.to,
+  );
+}
+
+/**
+ * B1 (Y13): requests that wait for a round (`awaitsRound`, asked before any round of their site
+ * took their period) and that this round takes: offer, site and period. Returns them joined to it.
+ * A published round takes none (the desk decides those).
+ */
+export function pullIntoRound(round: Round, requests: readonly ParkingRequest[], carParks: Pick<CarPark, 'id' | 'siteId'>[]): ParkingRequest[] {
+  if (round.kind !== 'yearly' || round.status === 'published') return [];
+  const site = roundSite(round, carParks);
+  const out: ParkingRequest[] = [];
+  for (const r of requests) {
+    if (!r.awaitsRound || r.roundId || r.offerId !== round.offerId || !r.period) continue;
+    if (r.status !== 'submitted' && r.status !== 'needsCheck') continue;
+    if (r.carParkId && !round.carParkIds.includes(r.carParkId) && siteOfCarPark(r.carParkId, carParks) !== site) continue;
+    if (!roundForPeriod([round], r.period.from, r.period.to)) continue;
+    const { awaitsRound: _w, ...rest } = r;
+    out.push({ ...rest, roundId: round.id });
+  }
+  return out;
 }
 
 /**

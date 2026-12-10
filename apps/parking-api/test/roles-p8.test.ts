@@ -18,7 +18,7 @@ type Call = <T = any>(method: string, path: string, user?: string, body?: unknow
 function api(): Call {
   const app = createApp(fx);
   return async (method, path, user = DESK, body) => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
@@ -26,7 +26,7 @@ function api(): Call {
 function mock(): Call {
   const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
   return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
+    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
     return { status: r.status, body: r.body as never };
   };
 }
@@ -34,7 +34,7 @@ function mock(): Call {
 describe('role rules', () => {
   it('reception reaches only the reception routes and the shell', () => {
     const open = ROUTES.filter((r) => r.screens.some((s) => /^A\d/.test(s)) && routeAccess('reception', r.key).ok).map((r) => r.key);
-    for (const k of open) expect(k.startsWith('GET /api/company') || k === 'GET /api/desk-users' || k.includes('/api/reception/') || ROUTES.find((r) => r.key === k)!.screens.some((s) => s.startsWith('E')), k).toBe(true);
+    for (const k of open) expect(k.startsWith('GET /api/company') || k === 'GET /api/desk-users' || k.includes('/api/reception/') || k === 'POST /api/desk/incidents/:id/close' || ROUTES.find((r) => r.key === k)!.screens.some((s) => s.startsWith('E')), k).toBe(true);
     expect(routeAccess('reception', 'GET /api/employees').ok).toBe(false);
     expect(routeAccess('reception', 'GET /api/desk/search').ok).toBe(false);
     expect(routeAccess('reception', 'GET /api/desk/people/:id').ok).toBe(false);
@@ -120,7 +120,9 @@ describe.each([
     const call = make();
     const gate = (await call<GateList>('GET', '/api/occupancy/gate?carParkId=lhq-garage')).body;
     const onList = new Set(gate.rows.map((r) => r.employeeId));
-    const e = fx.employees.employees.find((x) => !onList.has(x.id) && (x.vehicles?.length || x.declared.plates?.length))!;
+    // B5: a holder who released today has a right of their own ('releasedToday'): pick someone else.
+    const released = new Set((fx.seed.releases ?? []).filter((r) => r.date === '2026-12-09').map((r) => r.employeeId));
+    const e = fx.employees.employees.find((x) => !onList.has(x.id) && !released.has(x.id) && (x.vehicles?.length || x.declared.plates?.length))!;
     const plate = e.vehicles?.[0]?.plate ?? e.declared.plates![0]!;
     const r = (await call<PlateLookup>('GET', `/api/reception/plate?plate=${encodeURIComponent(plate)}`, RECEPTION)).body;
     expect(r.found).toMatchObject({ name: `${e.firstName} ${e.lastName}`, allowedToday: false, why: 'none' });
