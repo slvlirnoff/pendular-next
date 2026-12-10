@@ -2,9 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { PolicyEditor } from './fleet/TravelPolicy.js';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { href, isoToCh, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import './parking.css';
-import { addDays } from '@pareto/parking/dates';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
@@ -979,23 +978,17 @@ function TiersStep({ c }: { c: CompanySetup }) {
 function YearlyRounds({ c, policies, rounds }: { c: CompanySetup; policies: RoundPolicy[]; rounds: { id: string; name: Localized; status: string; covers: { from: string; to: string }; capacity: number }[] }) {
   const { t, l } = useI18n();
   const ro = useReadOnly();
-  const clock = useRoute('GET /api/demo/clock', {});
-  const year = clock.state === 'ok' ? Number(clock.data.now.slice(0, 4)) : new Date().getFullYear();
   const [site, setSite] = useState(c.sites[0]?.id ?? '');
-  const [policy, setPolicy] = useState(policies.find((p) => !p.id.includes('daily'))?.id ?? policies[0]?.id ?? '');
+  // 10 Dec: the next period of the site (after its last yearly round, else from today), no fixed year.
+  const next = useRoute('GET /api/sites/:id/next-round', { params: { id: site } });
+  const proposal = next.state === 'ok' ? next.data : null;
+  const [picked, setPolicy] = useState('');
+  const policy = picked || proposal?.policyId || policies.find((p) => !p.id.includes('daily'))?.id || policies[0]?.id || '';
   const { run, busy, error } = useAction();
-  const offset = clock.state === 'ok' ? clock.data.now.slice(19) || '+01:00' : '+01:00';
-  // U9: dates from today. Before October the usual campaign (1-31 Oct, results 15 Nov); later in the
-  // year the round opens today for three weeks and covers next year from the week after its results.
-  const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : `${year}-01-01`;
-  const late = today > `${year}-09-30`;
-  const opens = late ? today : `${year}-10-01`;
-  const closes = late ? addDays(today, 21) : `${year}-10-31`;
-  const runs = late ? addDays(closes, 3) : `${year}-11-15`;
-  const from = runs >= `${year + 1}-01-01` ? addDays(runs, 7) : `${year + 1}-01-01`;
   const create = () =>
+    proposal &&
     run('POST /api/rounds', {
-      body: { kind: 'yearly', siteId: site, policyId: policy, covers: { from, to: `${year + 1}-12-31` }, opensAt: `${opens}T00:00:00${offset}`, closesAt: `${closes}T23:59:00${offset}`, runsAt: `${runs}T06:00:00${offset}` },
+      body: { kind: 'yearly', siteId: site, offerId: proposal.offerId, policyId: policy, covers: proposal.covers, opensAt: proposal.opensAt, closesAt: proposal.closesAt, runsAt: proposal.runsAt },
     });
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t('d.onb.yearlyRounds')}>
@@ -1033,12 +1026,17 @@ function YearlyRounds({ c, policies, rounds }: { c: CompanySetup; policies: Roun
               ))}
             </select>
           </label>
-          <button type="button" className="pd-btn pri" disabled={busy || !site || !policy} onClick={create}>
-            {t('d.onb.createRound', { year: year + 1 })}
+          <button type="button" className="pd-btn pri" disabled={busy || !site || !policy || !proposal} onClick={create}>
+            {t('d.onb.createRound', { year: proposal?.label ?? '…' })}
           </button>
-          <span className="pd-k" style={{ flexBasis: '100%' }}>
-            {t('d.onb.roundDates', { year })}
-          </span>
+          {proposal ? (
+            <span className="pd-k" style={{ flexBasis: '100%' }}>
+              {t('d.onb.roundDates', { d0: isoToCh(proposal.opensAt.slice(0, 10)), d1: isoToCh(proposal.closesAt.slice(0, 10)), d2: isoToCh(proposal.runsAt.slice(0, 10)), d3: isoToCh(proposal.covers.from), d4: isoToCh(proposal.covers.to) })}
+              {proposal.late ? ` ${t('d.onb.roundLate')}` : ''}
+            </span>
+          ) : next.state === 'error' ? (
+            <span className="pd-error" style={{ flexBasis: '100%' }}>{next.error.message}</span>
+          ) : null}
           {error ? <span className="pd-error">{error}</span> : null}
         </div>
       )}

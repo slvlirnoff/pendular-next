@@ -89,7 +89,7 @@ function useWindowText() {
   return (m: MyOffer, today: string, short = false): string | null => {
     const w = windowOf(m, today);
     if (!w || w.open) return null;
-    if (w.whenClosed === 'waitlistEnd') return t(short ? 'm.win.closedShort' : 'm.win.closedWaitlist', { d0: sayDay(w.closesOn ?? '', lang), d1: sayDay(m.offer.calendar.runsOn ?? '', lang) });
+    if (w.whenClosed === 'waitlistEnd') return t(short ? 'm.win.closedShort' : 'm.win.closedWaitlist', { d0: sayDay(w.closesOn ?? '', lang), d1: sayDay(w.runsOn ?? m.offer.calendar.runsOn ?? '', lang) });
     if (w.opensOn) {
       const next = new Date(Date.parse(`${w.opensOn.slice(0, 7)}-15T12:00:00Z`) + 31 * 86400000).toISOString().slice(0, 7);
       return t(short ? 'm.win.opensShort' : 'm.win.opens', { d0: sayDay(w.opensOn, lang), month: fmtMonth(next, lang) });
@@ -154,7 +154,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
       <section className="pd-card me-stack">
         <div>{l(o.description)}</div>
         <div className="pd-k">
-          {[price(m), t(`m.process.${o.process}`), o.calendar.closesOn && o.calendar.runsOn ? t('m.offers.roundDates', { d0: sayDay(o.calendar.closesOn, lang), d1: sayDay(o.calendar.runsOn, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
+          {[price(m), t(`m.process.${o.process}`), (w?.closesOn ?? o.calendar.closesOn) && (w?.runsOn ?? o.calendar.runsOn) ? t('m.offers.roundDates', { d0: sayDay((w?.closesOn ?? o.calendar.closesOn)!, lang), d1: sayDay((w?.runsOn ?? o.calendar.runsOn)!, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
             .filter(Boolean)
             .join(' · ')}
         </div>
@@ -413,7 +413,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
                 })
               : w && !w.open && w.whenClosed === 'waitlistEnd'
                 ? t('m.form.understoodLate')
-                : t('m.form.understoodRound', { d0: sayDay(o.calendar.runsOn ?? '', lang) })}
+                : t('m.form.understoodRound', { d0: sayDay(w?.runsOn ?? o.calendar.runsOn ?? '', lang) })}
           </span>
         </label>
       ) : null}

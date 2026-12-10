@@ -832,7 +832,7 @@
         "closesOn": "2026-10-31",
         "runsOn": "2026-11-15"
       },
-      "roundPolicyId": "policy-yearly-2027"
+      "roundPolicyId": "policy-yearly-lhq"
     },
     {
       "siteIds": [
@@ -902,7 +902,7 @@
         "closesOn": "2026-10-31",
         "runsOn": "2026-11-15"
       },
-      "roundPolicyId": "policy-yearly-2027-renens"
+      "roundPolicyId": "policy-yearly-renens"
     },
     {
       "siteIds": [
@@ -1364,10 +1364,10 @@
   ],
   "roundPolicies": [
     {
-      "id": "policy-yearly-2027",
+      "id": "policy-yearly-lhq",
       "name": {
-        "fr": "Paliers 2027, Lausanne HQ",
-        "en": "Tiers 2027, Lausanne HQ"
+        "fr": "Paliers annuels, Lausanne HQ",
+        "en": "Yearly tiers, Lausanne HQ"
       },
       "tiers": [
         {
@@ -1677,10 +1677,10 @@
       "lotterySeed": 15
     },
     {
-      "id": "policy-yearly-2027-renens",
+      "id": "policy-yearly-renens",
       "name": {
-        "fr": "Paliers 2027, Renens",
-        "en": "Tiers 2027, Renens"
+        "fr": "Paliers annuels, Renens",
+        "en": "Yearly tiers, Renens"
       },
       "tiers": [
         {
