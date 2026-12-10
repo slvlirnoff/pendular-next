@@ -98,6 +98,21 @@ export const MIGRATIONS: { id: string; sql: string }[] = [
       'create trigger seals_append_only before update or delete on audit.seals for each row execute function audit.append_only()',
     ].join(';\n'),
   },
+  {
+    // A5: retention and erasure take fields out of lines (redaction). Only inside a transaction that
+    // says so (`set local audit.redact = 'on'`), only into a doc marked `redacted`, never moving a
+    // line (company, stream, seq, prev and hash stay); subjects of a line emptied at retention go.
+    id: '012_audit_redact',
+    sql: `create or replace function audit.append_only() returns trigger language plpgsql as $$
+begin
+  if current_setting('audit.redact', true) = 'on' then
+    if tg_op = 'DELETE' and tg_table_name = 'subjects' then return old; end if;
+    if tg_op = 'UPDATE' and tg_table_name = 'lines' and new.company = old.company and new.stream = old.stream and new.seq = old.seq
+       and new.prev = old.prev and new.hash = old.hash and new.at = old.at and new.doc ? 'redacted' then return new; end if;
+  end if;
+  raise exception 'audit % is append-only', tg_table_name;
+end $$`,
+  },
 ];
 
 /** A2: audit lines and their subjects, in the caller's transaction. */
@@ -169,6 +184,24 @@ function postgresAudit(pool: pg.Pool): AuditStore {
       if (c) where.push(`(l.at, l.stream, l.seq) < (${arg(c.at)}::timestamptz, ${arg(c.stream)}, ${arg(c.seq)})`);
       const r = await pool.query<{ doc: AuditEvent }>(`select l.doc from audit.lines l where ${where.join(' and ')} order by l.at desc, l.stream desc, l.seq desc limit ${arg(q.limit + 1)}`, args);
       return r.rows.map((x) => x.doc);
+    },
+    async redact(lines) {
+      if (!lines.length) return;
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        await client.query("set local audit.redact = 'on'");
+        for (const l of lines) {
+          await client.query("update audit.lines set doc = $4, actor = $5 where company = $1 and stream = $2 and seq = $3", [l.company, l.stream, l.seq, JSON.stringify(l), l.actor.id]);
+          if (l.redacted?.fields.includes('body')) await client.query('delete from audit.subjects where company = $1 and stream = $2 and seq = $3', [l.company, l.stream, l.seq]);
+        }
+        await client.query('commit');
+      } catch (err) {
+        await client.query('rollback');
+        throw err;
+      } finally {
+        client.release();
+      }
     },
     async seals(company, stream) {
       const r = await pool.query<{ day: string; last_seq: string; hash: string; signed_at: Date; signature: string | null }>("select to_char(day, 'YYYY-MM-DD') as day, last_seq, hash, signed_at, signature from audit.seals where company = $1 and stream = $2 order by day", [company, stream]);

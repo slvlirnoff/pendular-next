@@ -135,3 +135,73 @@ describe('audit A5: health proof reason (Q11)', () => {
     expect(saved.map((l) => l.why?.reason).filter(Boolean)).toEqual(['Contrôle annuel', 'Spot check']);
   });
 });
+
+describe('audit A5: retention and erasure (redaction keeps the chain)', () => {
+  it('rules: retention due by category, ctx dropped after 13 months, checks accept only due redactions', async () => {
+    const { retentionDue, redactForRetention, redactForErasure, verifyChain } = await import('@pareto/parking/contract');
+    const [a, b, c] = await chained([
+      { ...read('2025-01-10T09:00:00Z', 'desk-hr', 'E-0001'), ctx: { ip: '10.0.0.1' } },
+      { at: '2025-01-11T09:00:00Z', company: 'c', stream: 'access', actor: { kind: 'desk', id: 'desk-mobility' }, action: 'request.decide', category: 'decision', outcome: 'ok', source: { app: 'desk' }, subjects: [{ kind: 'person', id: 'E-0002', employeeId: 'E-0002' }], ctx: { ip: '10.0.0.2' }, why: { reason: 'Lives 3 km away' }, changes: [{ coll: 'requests', id: 'R-1', op: 'update', diff: [{ path: '/status', from: 'submitted', to: 'refused' }] }] },
+      read('2026-12-01T09:00:00Z', 'desk-hr', 'E-0003'),
+    ]);
+    const now = '2026-03-01T00:00:00Z';
+    expect(retentionDue(a!, now)).toBe('body');
+    expect(retentionDue(b!, now)).toBe('ctx');
+    expect(retentionDue(c!, now)).toBeNull();
+    const lines = [redactForRetention(a!, 'body', now), redactForRetention(b!, 'ctx', now), c!];
+    expect(lines[0]).toMatchObject({ subjects: [], actor: { id: '-' }, redacted: { why: 'retention', fields: ['body'] } });
+    expect(await verifyChain(lines)).toMatchObject({ ok: true });
+    // Redacting before its time is caught; so is a changed hash.
+    expect(await verifyChain([redactForRetention(a!, 'body', '2025-02-01T00:00:00Z'), b!, c!])).toMatchObject({ ok: false, seq: 1, why: 'redacted' });
+    expect(await verifyChain([a!, { ...b!, why: { reason: 'edited' } }, c!])).toMatchObject({ ok: false, seq: 2, why: 'hash' });
+    const erased = redactForErasure(b!, 'E-0002', now);
+    expect(erased.why).toBeUndefined();
+    expect(erased.ctx).toBeUndefined();
+    expect(erased.changes![0]!.diff).toEqual([{ path: '/status' }]);
+    expect(erased.subjects).toEqual(b!.subjects);
+    expect(await verifyChain([a!, erased, c!])).toMatchObject({ ok: true });
+  });
+
+  it('API: the purge runs with the status, a person is erased with a reason, the chains still check', async () => {
+    let clock = new Date('2026-12-10T10:00:00Z');
+    const api = await openApp(fx, { auditHistory: true, auditClock: () => clock });
+    const call = client(api);
+    const saved = () => (api.store.audit as unknown as { saved: AuditEvent[] }).saved;
+    // Erasure: Anne (E-0010, medical certificate story).
+    const before = saved().filter((l) => l.subjects.some((s) => s.employeeId === 'E-0010')).length;
+    expect(before).toBeGreaterThan(0);
+    const no = await api.app.request('/api/audit/people/E-0010/erase', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Demo-User': 'desk-audit' }, body: '{}' });
+    expect(no.status).toBe(400);
+    expect((await call('POST', '/api/audit/people/E-0010/erase', 'desk-mobility', {})).status).toBe(403);
+    const done = await call('POST', '/api/audit/people/E-0010/erase', 'desk-audit', { reason: 'Art. 32 nFADP request of 9.12' });
+    expect(done.status).toBe(200);
+    // Every line about her so far (the history and the refused try just above).
+    expect(done.body.lines).toBe(before + 1);
+    expect(saved().filter((l) => l.subjects.some((s) => s.employeeId === 'E-0010') && l.action !== 'audit.person.erase').every((l) => l.redacted?.why === 'erasure')).toBe(true);
+    expect(saved().find((l) => l.action === 'audit.person.erase')!.subjects).toContainEqual(expect.objectContaining({ employeeId: 'E-0010' }));
+    expect((await call('POST', '/api/audit/verify', 'desk-audit', {})).body.ok).toBe(true);
+    // Retention: 14 months later the reads and refusals of the history lose their body.
+    clock = new Date('2028-02-10T10:00:00Z');
+    expect((await call('GET', '/api/audit/status', 'desk-audit')).body.ok).toBe(true);
+    const purge = saved().find((l) => l.action === 'audit.purge')!;
+    expect(purge.count).toBeGreaterThan(0);
+    expect(saved().filter((l) => l.stream === 'access' && l.seq <= 10).every((l) => l.redacted?.fields.includes('body'))).toBe(true);
+    // Decisions are kept 5 years.
+    expect(saved().filter((l) => l.category === 'decision' && l.action !== 'audit.person.erase').some((l) => l.redacted?.fields.includes('body'))).toBe(false);
+    expect((await call('POST', '/api/audit/verify', 'desk-audit', {})).body.ok).toBe(true);
+    // A redaction never moves a line or changes its hash.
+    const any = saved().find((l) => l.redacted)!;
+    await expect(api.store.audit.redact([{ ...any, hash: '0'.repeat(64) }])).rejects.toThrow();
+  });
+
+  it('the mock erases the same way', async () => {
+    const m = createFixtureApi(fx);
+    const h = { 'X-Demo-User': 'desk-audit' };
+    expect((await m.handle({ method: 'POST', url: '/api/audit/people/E-0010/erase', headers: h, body: {} })).status).toBe(400);
+    const r = await m.handle({ method: 'POST', url: '/api/audit/people/E-0010/erase', headers: h, body: { reason: 'test' } });
+    expect(r.status).toBe(200);
+    expect((r.body as { lines: number }).lines).toBeGreaterThan(0);
+    const st = (await m.handle({ method: 'GET', url: '/api/audit/status', headers: h })).body as { ok: boolean };
+    expect(st.ok).toBe(true);
+  });
+});

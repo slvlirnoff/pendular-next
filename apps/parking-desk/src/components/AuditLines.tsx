@@ -59,6 +59,11 @@ export function Flags({ l }: { l: AuditEventView }) {
           {t(`d.audit.sens.${s}`)}
         </span>
       ))}
+      {l.redacted ? (
+        <span className="pd-pill" style={{ marginLeft: 4 }}>
+          {t(`d.audit.red.${l.redacted.why}`)}
+        </span>
+      ) : null}
       {l.ctx?.session === 'demo-history' ? (
         <span className="pd-pill" style={{ marginLeft: 4 }} title={l.source.app === 'import' ? t('d.audit.import') : undefined}>
           {t('d.audit.demoHistory')}
@@ -133,6 +138,7 @@ export function AuditLineDetail({ l, onClose }: { l: AuditEventView; onClose(): 
         {row('source', [l.source.app === 'import' ? t('d.audit.import') : l.source.app, l.source.route].filter(Boolean).join(' · '))}
         {row('status', l.source.status ? String(l.source.status) : undefined)}
         {row('why', l.why?.reason)}
+        {row('redacted', l.redacted ? t(`d.audit.d.red.${l.redacted.why}`, { when: fmtDateTime(l.redacted.at, lang), fields: l.redacted.fields.map((f) => t(`d.audit.d.redf.${f}`)).join(', ') }) : undefined)}
         {row('count', l.count !== undefined ? String(l.count) : undefined)}
         {row('subjects', l.subjects.length ? l.subjects.map((s) => (s.kind === 'person' ? name(s.id) : `${t(`d.audit.o.${s.kind}`) === `d.audit.o.${s.kind}` ? s.kind : t(`d.audit.o.${s.kind}`)} ${s.id}`)).join(', ') : undefined)}
         {row(

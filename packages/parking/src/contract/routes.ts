@@ -206,7 +206,7 @@ import type { DeskNote, DeskThreadMessage, PayrollMonth } from '../types.js';
 import type { DeskNoteBody, DeskNoteView } from './deskNotes.js';
 import type { GrantList, GrantListKind, GrantListState, GrantPage } from './grants.js';
 import type { PersonDays, RequestList, RequestListState } from './requestList.js';
-import type { AuditAlert, AuditAlertCloseBody, AuditChainStatus, AuditExport, AuditExportBody, AuditHistory, AuditPage, AuditPersonView, AuditVerifyBody } from './audit.js';
+import type { AuditAlert, AuditAlertCloseBody, AuditChainStatus, AuditExport, AuditExportBody, AuditEraseBody, AuditErasure, AuditHistory, AuditPage, AuditPersonView, AuditVerifyBody } from './audit.js';
 
 type P<K extends string> = Record<K, string>;
 type Q = Record<string, string | number | boolean | undefined>;
@@ -539,6 +539,7 @@ export interface Api {
   'GET /api/audit/status': R<never, never, never, AuditChainStatus>;
   'POST /api/audit/verify': R<never, never, AuditVerifyBody, AuditChainStatus>;
   'POST /api/audit/export': R<never, never, AuditExportBody, AuditExport>;
+  'POST /api/audit/people/:id/erase': R<P<'id'>, never, AuditEraseBody, AuditErasure>;
   'GET /api/audit/alerts': R<never, { state?: 'open' | 'closed' } & Q, never, AuditAlert[]>;
   'POST /api/audit/alerts/:id/close': R<P<'id'>, never, AuditAlertCloseBody, AuditAlert>;
 }
@@ -800,6 +801,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/audit/history/:kind/:id', ['A2', 'A3', 'A5', 'A11', 'A12', 'A13', 'A17', 'A16', 'A20'], 'History of one item (request, grant, round, offer, config…) for anyone who can open it; no session or IP'),
   route('GET /api/audit/status', ['A20'], 'Chain check: last line verified and last seal, per stream'),
   route('POST /api/audit/verify', ['A20'], 'Check the chains for a period now'),
+  route('POST /api/audit/people/:id/erase', ['A20', 'A13'], 'Erase a person in the audit log: values, reasons, files, sessions taken out of their lines; ids, actions and the chain stay (reason required)'),
   route('POST /api/audit/export', ['A20'], 'Export audit lines with seals to check them outside Pendular (reason required; itself logged)'),
   route('GET /api/audit/alerts', ['A20'], 'Alerts: bulk viewing, off-hours exports, own file, roles, config during a round, failed sign-ins, chain'),
   route('POST /api/audit/alerts/:id/close', ['A20'], 'Close an alert with a note'),

@@ -7,6 +7,8 @@ import { useState } from 'react';
 import type { AuditSubjectKind } from '@pareto/parking/contract';
 import { Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { AuditTable } from './AuditLines.js';
+import { useAction } from '../lib/data.js';
+import { useCanWrite } from '../lib/roles.js';
 
 export function AuditTrail({ kind, id }: { kind: AuditSubjectKind; id: string }) {
   const { t } = useI18n();
@@ -29,10 +31,24 @@ function TrailBody({ kind, id }: { kind: AuditSubjectKind; id: string }) {
 export function PersonAudit({ id }: { id: string }) {
   const { t } = useI18n();
   const res = useRoute('GET /api/audit/people/:id', { params: { id } });
+  // A5: the auditor erases the person in the log (values out, ids and the chain stay); asks a reason.
+  const canErase = useCanWrite('audit');
+  const act = useAction();
+  const [erased, setErased] = useState<number | null>(null);
+  const erase = () => void act.run('POST /api/audit/people/:id/erase', { params: { id }, body: {} } as never).then((x) => x && setErased((x as { lines: number }).lines));
   return (
     <Show res={res}>
       {(v) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }} data-testid="person-audit">
+          {canErase ? (
+            <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+              {erased !== null ? <span className="pd-k">{t('d.audit.erase.done', { n: erased })}</span> : null}
+              {act.error ? <span className="pd-error">{act.error}</span> : null}
+              <button type="button" className="pd-btn" disabled={act.busy} onClick={erase} title={t('d.audit.erase.note')} data-testid="audit-erase">
+                {t('d.audit.erase')}
+              </button>
+            </div>
+          ) : null}
           <section className="pd-card">
             <h2 style={{ marginBottom: 8 }}>{t('d.audit.p.changes')}</h2>
             <AuditTable rows={v.changes} compact maxHeight={420} />
