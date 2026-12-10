@@ -5,7 +5,7 @@ import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/p
 import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { to, useScreenPath } from '../lib/nav.js';
-import { askWhere, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
+import { askWhere, asksPlate, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
 
@@ -249,9 +249,11 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
   const grants = useRoute('GET /api/me/grants', {});
   const vres = useRoute('GET /api/me/vehicles', {});
   const vehicles = vres.state === 'ok' ? vres.data : [];
+  // The motorbike ticket offers the motorbike, the other forms the car.
+  const ownVehicles = vehicles.filter((v) => (o.type === 'motorbike') === (v.kind === 'motorbike'));
   // K3: the declared car fills the plate once the vehicles load.
   useEffect(() => {
-    if (vres.state === 'ok' && !f.plate && o.declaredFields.includes('hasPlate')) setF((x) => ({ ...x, plate: firstPlate(vres.data) }));
+    if (vres.state === 'ok' && !f.plate && asksPlate(o)) setF((x) => ({ ...x, plate: firstPlate(vres.data, o.type === 'motorbike') }));
   }, [vres.state]);
   const pick = canPickStart(o) && !!m.earliestStart;
   const giving = givesUpFrom(m, grants.state === 'ok' ? grants.data : [], pick ? f.start : undefined);
@@ -328,12 +330,12 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           </label>
         </>
       ) : null}
-      {o.declaredFields.includes('hasPlate') ? (
+      {asksPlate(o) ? (
         <label>
-          <span>{t('m.form.plate')}</span>
-          {vehicles.length && vehicles.some((v) => v.plate === f.plate) ? (
+          <span>{t(o.type === 'motorbike' ? 'm.form.plateMoto' : 'm.form.plate')}</span>
+          {ownVehicles.length && ownVehicles.some((v) => v.plate === f.plate) ? (
             <select className="pd-select" value={f.plate} onChange={(e) => set({ plate: e.target.value })}>
-              {vehicles.map((v) => (
+              {ownVehicles.map((v) => (
                 <option key={v.plate} value={v.plate}>
                   {t('m.veh.line', { plate: v.plate, kind: t(`m.veh.kind.${v.kind}`) })}
                 </option>
@@ -343,7 +345,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
             <input value={f.plate} placeholder="VD 123456" onChange={(e) => set({ plate: e.target.value })} autoComplete="off" />
           )}
           <small className="pd-k">
-            {t(vehicles.length ? 'm.form.plateFromVehicles' : 'm.form.plateHelp')} <a href={to.vehicles()}>{t('m.form.plateEdit')}</a>
+            {o.type === 'motorbike' && !ownVehicles.length ? t('m.form.plateMotoHelp') : <>{t(ownVehicles.length ? 'm.form.plateFromVehicles' : 'm.form.plateHelp')} <a href={to.vehicles()}>{t('m.form.plateEdit')}</a></>}
           </small>
         </label>
       ) : null}
