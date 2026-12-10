@@ -203,7 +203,7 @@ const fr = {
   "m.tr.bookCar": "Réserver une voiture de pool",
   "m.tr.bookBike": "Réserver un vélo de pool",
   "m.tr.kind": "Type de véhicule",
-  "m.tr.free": "{n} libre(s)",
+  "m.tr.free": "Libres : {n}",
   "m.tr.battery": "batterie {n} %",
   "m.tr.range": "autonomie {n} km",
   "m.tr.anyOfKind": "Ou n’importe quel véhicule de ce type : le bureau peut l’échanger si l’un part au garage.",

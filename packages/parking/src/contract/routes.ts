@@ -702,21 +702,6 @@ export const ROUTES: RouteInfo[] = [
 export const PENDING_ROUTES: Partial<Record<RouteKey, string>> = {
   // D0: daily-task screens. GETs answer PENDING_GETS (contract/daily.ts), writes 501.
   // F0: fleet and business trips. GETs answer FLEET_PENDING_GETS (contract/fleet.ts), writes 501.
-  'GET /api/fleet/calendar': 'F5 fleet desk',
-  'GET /api/fleet/vehicles': 'F5 fleet desk',
-  'POST /api/fleet/vehicles': 'F5 fleet desk',
-  'GET /api/fleet/vehicles/:id': 'F5 fleet desk',
-  'PUT /api/fleet/vehicles/:id': 'F5 fleet desk',
-  'POST /api/fleet/vehicles/:id/damage': 'F5 fleet desk',
-  'GET /api/fleet/blocks': 'F5 fleet desk',
-  'POST /api/fleet/blocks/impact': 'F5 fleet desk',
-  'POST /api/fleet/blocks': 'F5 fleet desk',
-  'PUT /api/fleet/blocks/:id': 'F5 fleet desk',
-  'DELETE /api/fleet/blocks/:id': 'F5 fleet desk',
-  'POST /api/fleet/bookings': 'F5 fleet desk',
-  'PUT /api/fleet/bookings/:id': 'F5 fleet desk',
-  'DELETE /api/fleet/bookings/:id': 'F5 fleet desk',
-  'POST /api/fleet/damage/:id/decide': 'F5 fleet desk',
   'GET /api/me/claims': 'F7 claims',
   'POST /api/me/claims': 'F7 claims',
   'PUT /api/me/pt-pass': 'F7 claims',

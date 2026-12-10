@@ -18,6 +18,7 @@ const PATH_AREAS: Record<string, DeskArea> = {
   payroll: 'payroll',
   company: 'config',
   'travel-policy': 'config',
+  'fleet-vehicles': 'fleet',
   onboarding: 'onboarding',
   people: 'people',
   reception: 'reception',

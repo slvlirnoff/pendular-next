@@ -38,11 +38,14 @@ describe('fleet contract (F0)', () => {
     expect(new Set(f.places.map((p) => p.id)).size).toBe(f.places.length);
   });
 
+  // F5 landed the fleet desk routes (all but GET /api/fleet/bookings/:id, which F6's view builder fills).
+  const ROUTES_F5 = Object.fromEntries(ROUTES.filter((r) => r.path.startsWith('/api/fleet/') && r.key !== 'GET /api/fleet/bookings/:id').map((r) => [r.key, 1]));
   it('every fleet route is pending until its task lands', () => {
     const fleet = ROUTES.filter((r) => /\/api\/(fleet|travel|places|me\/(trips|fleet-bookings|claims|pt-pass|places))|reports\/fleet|scope3-cat6/.test(r.path));
     expect(fleet.length).toBe(43);
     const landed = new Set<string>([
       'POST /api/travel/policy/preview',
+      ...Object.keys(ROUTES_F5),
       // F6 trips and bookings, and the desk's view of one booking (same builder).
       ...['GET /api/places', 'POST /api/places', 'POST /api/me/places', 'POST /api/me/trips/search', 'GET /api/me/trips', 'GET /api/me/trips/:id', 'GET /api/me/trips/:id/fleet', 'POST /api/me/trips/:id/choose', 'DELETE /api/me/trips/:id', 'GET /api/me/fleet-bookings', 'GET /api/me/fleet-bookings/:id', 'POST /api/me/fleet-bookings/:id/checkout', 'POST /api/me/fleet-bookings/:id/return', 'POST /api/me/fleet-bookings/:id/damage', 'PUT /api/me/fleet-bookings/:id', 'DELETE /api/me/fleet-bookings/:id', 'GET /api/fleet/bookings/:id'],
     ]);
