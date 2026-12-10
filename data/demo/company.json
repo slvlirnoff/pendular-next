@@ -1470,10 +1470,10 @@
         {
           "id": "t6-open",
           "name": {
-            "fr": "Tous les autres, selon leurs alternatives",
-            "en": "Everyone else, by their alternatives",
-            "de": "Alle anderen, nach ihren Alternativen",
-            "it": "Tutti gli altri, secondo le alternative"
+            "fr": "Autres employés",
+            "en": "Other employees",
+            "de": "Übrige Mitarbeitende",
+            "it": "Altri dipendenti"
           },
           "who": {
             "all": []
@@ -1665,6 +1665,13 @@
       "carParkIds": [
         "lhq-garage"
       ]
+    },
+    {
+      "id": "desk-viewer",
+      "name": "Hélène Favre",
+      "role": "viewer",
+      "readOnly": true,
+      "email": "helene.favre@demo-sa.ch"
     }
   ],
   "demoToday": "2026-12-09"

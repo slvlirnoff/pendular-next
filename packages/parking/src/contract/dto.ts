@@ -274,6 +274,8 @@ export interface RequestDetail {
   commute: CommuteRecord | null;
   /** What the person holds now (permit 2026, subsidy). */
   holdings: Grant[];
+  /** U2: grants that start later (this request's own grant from next week, next year's permit or subsidy). */
+  coming?: Grant[];
   /** The round placement, when the request was in one. */
   placement: Placement | null;
   /** Other requests of the same person. */
@@ -544,6 +546,8 @@ export interface UploadResult {
    * in a full list only when `fullList` is set; `notInList` counts them either way.
    */
   diff?: { joining: UploadPerson[]; leaving: UploadPerson[]; notInList: number };
+  /** U1: each line the API took, added or updated as counted in `added` / `updated` (lines with an error are in `errors`). */
+  lines?: { line: number; id: string; outcome: 'added' | 'updated' }[];
 }
 
 /** T13: the desk sets a person's last working day (HR told them). */
@@ -568,6 +572,11 @@ export interface LeaveResult {
   freed: { carParkId: CarParkId; from?: IsoDate; date?: IsoDate }[];
   /** Who got them (after the change; empty on a dry run). The desk sees names, the employee never sees the leaver's. */
   promoted: { requestId: RequestId; employeeId: EmployeeId; name: string; from?: IsoDate; date?: IsoDate }[];
+  /**
+   * U2: each grant and request the last day touches, named ("Yearly parking permit 2027, 1 Jan to
+   * 31 Dec: ends 29 Jan"), so the preview never says "1 grant ends" without saying which.
+   */
+  named?: { kind: 'grant' | 'request'; id: string; offerName: Localized; from?: IsoDate; to?: IsoDate; change: 'ends' | 'neverRuns' | 'closed' | 'shortened'; on?: IsoDate }[];
 }
 
 export interface FixQueueItem {
@@ -775,8 +784,11 @@ export interface Scope3Row {
 /** What the person holds on a day: decides which trip E1 shows. */
 export type DayHolding =
   | { kind: 'space'; carParkId: string; space?: string; grantId: string }
-  | { kind: 'released'; grantId: string; releaseId: string }
-  | { kind: 'booking'; carParkId: string; space?: string; bookingId: string }
+  /** `byDesk`: the desk released the day for the person (U5), so Home says so. */
+  | { kind: 'released'; grantId: string; releaseId: string; byDesk?: boolean }
+  | { kind: 'booking'; carParkId: string; space?: string; bookingId: string; byDesk?: boolean }
+  /** U5: the permit is suspended that day (a leave): no space, no fee, back on `until` + 1. */
+  | { kind: 'suspended'; grantId: string; from: IsoDate; until: IsoDate; reason?: string }
   | { kind: 'ptSubsidy'; grantId: string }
   /** Asked, waiting for the daily round (T4): decided at `decidedAt`. */
   | { kind: 'requested'; carParkId: string; bookingId?: string; requestId?: string; decidedAt: IsoDateTime }
@@ -881,6 +893,12 @@ export interface QuotaStatus {
   month: IsoMonth;
   perMonth: number | null;
   used: number;
+  /**
+   * U10 (person page): of `used`, the days granted (what the payroll charges for the month) and
+   * the days asked and still waiting for a round or the desk. `charged + waiting` = `used`.
+   */
+  charged?: number;
+  waiting?: number;
   groupId?: QuotaGroupId;
   overQuota: 'strict' | 'deskApproval';
   /** A granted increase running this month. */
@@ -978,9 +996,10 @@ export interface CalendarDay {
   };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
-   * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4).
+   * `decidedAt`; `waitlisted`: on the day's waitlist at `position` (T4); `suspended`: the permit is
+   * suspended that day (a leave, U2): no space, no fee.
    */
-  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number; /** The request asked for the day, when no booking holds it yet (T4). */ requestId?: string };
+  mine: { state: 'mySpace' | 'released' | 'booked' | 'requested' | 'waitlisted' | 'suspended' | 'none'; releaseId?: string; bookingId?: string; decidedAt?: IsoDateTime; position?: number; /** The request asked for the day, when no booking holds it yet (T4). */ requestId?: string };
 }
 
 export interface CalendarView {
@@ -1040,6 +1059,12 @@ export interface MyRequest {
   /** X0 (T18): desk messages not read yet, and who answers next. */
   unread?: number;
   waitingOn?: 'desk' | 'employee' | null;
+  /** U5: a day request, day by day: granted, refused (by the desk, over the quota), waiting, on the waitlist or cancelled. */
+  days?: { date: IsoDate; state: 'granted' | 'refused' | 'waiting' | 'waitlisted' | 'cancelled' }[];
+  /** U5: the visitor a visitor booking is for. */
+  visitor?: string;
+  /** U5: made by the desk for the person (a call, an e-mail), not by them. */
+  byDesk?: boolean;
 }
 
 export interface AppealBody {

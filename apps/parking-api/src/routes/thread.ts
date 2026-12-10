@@ -4,7 +4,7 @@
  * someone. The rules are in `@pareto/parking/contract` (deskThread.ts), shared with the fixture API.
  * Granting a suspension request runs P3's suspend (`grantSuspension`, called from the decide route).
  */
-import {
+import { addressDecisionNews,
   checkAddressBody,
   deskThreadFor,
   lifeEventOptions,
@@ -142,6 +142,8 @@ export const threadRoutes: Handlers = {
     for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === e.id && y.status === 'pending')) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
     const moved = await moveHome(svc, e, home, by);
     const a: AddressChangeRequest = { id: svc.db.nextId('AC'), employeeId: e.id, createdAt: svc.now, current: e.home, requested: home, effectiveOn: body.effectiveOn, status: 'approved', decidedAt: svc.now, decidedBy: by, affects: moved.affects };
+    // U5: the person reads that the desk changed their address.
+    notifyEmployee(svc, addressDecisionNews(e.id, true, [home.address, `${home.postcode} ${home.town}`.trim()].filter(Boolean).join(', '), body.effectiveOn, undefined, svc.today()));
     return svc.db.put('addressChanges', a);
   },
 };

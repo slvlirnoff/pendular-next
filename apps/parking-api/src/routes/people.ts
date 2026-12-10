@@ -32,7 +32,10 @@ export function personSource(svc: Service): PersonSource {
     gate: (cp, date) => gate(svc, cp, date),
     quota: (e, month) => {
       const q = svc.quota(e.id, month);
-      return q.perMonth === null ? undefined : { month, ...q };
+      if (q.perMonth === null) return undefined;
+      // U10: the granted days, as the payroll counts them (granted or no-show, not visitor days).
+      const charged = Math.min(q.used, svc.bookingsOf(e.id).filter((b) => !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || b.status === 'noShow')).length);
+      return { month, ...q, charged, waiting: q.used - charged };
     },
   };
 }

@@ -16,7 +16,7 @@ import { suspendedOn } from './grantActions.js';
 import type { ProcessContext } from './context.js';
 import { eachDate } from './dates.js';
 import { closedOn, permitFixesOn } from './closures.js';
-import { bump as add, type Counts, coverOn, dayBefore, gridFor, leastOf, mayTouch, type Seg, type SlotRef, segsOf, slotFor } from './slots.js';
+import { bump as add, type Counts, coverOn, dayBefore, fullSlot, gridFor, leastOf, mayTouch, type Seg, type SlotRef, segsOf, slotFor } from './slots.js';
 
 function crewKey(g: Grant): string {
   return g.crew?.length ? [...g.crew].sort().join('+') : g.id;
@@ -72,6 +72,8 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
   };
   const releasesOn = byDate(releases);
   const bookingsOn = byDate(bookings);
+  const full = fullSlot(cfg);
+  const daySegs = new Set(segsOf(grid, full));
   const cells: OccupancyCell[] = [];
   for (const date of eachDate(from, to)) {
     const held = new Map<string, Map<Seg, Set<string>>>();
@@ -85,7 +87,9 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     const closed = closedOn(ctx, carParkId, date);
     const { away, movedTo } = permitFixesOn(ctx.closures, date);
     for (const r of releasesOn(date)) {
-      const segs = coverOn(cfg, grid, r, date);
+      // U10: releasing the full day frees the space for the whole day the permit covers (an early
+      // shift segment before the full-day slot too), not only the full-day slot's hours.
+      const segs = r.date === date && slotFor(cfg, r).id === full.id ? grid.segs : coverOn(cfg, grid, r, date);
       if (!segs.length) continue;
       const pool = releasePool(r);
       bumpIn(released, pool, segs);
@@ -156,16 +160,20 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     }
     // The day is the car park's busiest segment (most spaces held or booked over all pools), the
     // same segment for every pool so the day's capacities still add up to the car park's spaces.
+    // U10: only segments of the full-day slot count (the busier half, never an early-shift or night
+    // edge where nobody books and nothing is released), so the full day is never below a half day.
     const usedIn = (i: number) => byPool.reduce((a, ps) => a + ps[i]!.granted + ps[i]!.booked, 0);
-    let busiest = 0;
-    for (let i = 1; i < grid.segs.length; i++) if (usedIn(i) > usedIn(busiest)) busiest = i;
+    const inDay = grid.segs.map((sg) => daySegs.has(sg));
+    const pickFrom = inDay.some(Boolean) ? grid.segs.map((_, i) => i).filter((i) => inDay[i]) : grid.segs.map((_, i) => i);
+    let busiest = pickFrom[0]!;
+    for (const i of pickFrom) if (usedIn(i) > usedIn(busiest)) busiest = i;
     for (const parts of byPool) {
       const busy = parts[busiest]!;
       cells.push(...parts, {
         ...busy,
         part: 'full',
-        released: Math.max(...parts.map((c) => c.released)),
-        free: Math.min(...parts.map((c) => c.free)),
+        released: Math.max(...pickFrom.map((i) => parts[i]!.released)),
+        free: Math.min(...pickFrom.map((i) => parts[i]!.free)),
       });
     }
   }

@@ -1,0 +1,241 @@
+/**
+ * Fix round 4 (U5, U8, Q3): news for things that happened to a person without them doing it. The
+ * desk released or booked days for them, decided their new address, a carpool crew member
+ * confirmed or left, a price changes for what they hold, a joiner's welcome. Built here, stored and
+ * mailed by `notify()` (P5) like every other piece of news.
+ *
+ * Privacy (T14): never a desk user's name; crew members are named as the crew shows them to each
+ * other ("Sofia M."), since they opted in to carpool.
+ */
+import type { CarpoolCrew, Chf, Employee, EmployeeId, IsoDate, Lang, Localized } from '../types.js';
+import type { News } from './notify.js';
+import type { Notification } from '../types.js';
+import { addDays } from '../engine/dates.js';
+import { fmtChf } from '../format.js';
+
+
+const each = (f: (l: Lang) => string): Localized => ({ fr: f('fr'), en: f('en'), de: f('de'), it: f('it') });
+const day = (d: IsoDate, l: Lang, year = false) =>
+  new Intl.DateTimeFormat(`${l}-CH`, { weekday: 'short', day: 'numeric', month: 'long', ...(year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '');
+const days = (ds: IsoDate[], l: Lang) => {
+  const list = ds.map((d) => day(d, l));
+  const and = { fr: 'et', en: 'and', de: 'und', it: 'e' }[l];
+  return list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} ${and} ${list.at(-1)}`;
+};
+const yearOf = (d: IsoDate, today?: IsoDate) => !!today && d.slice(0, 4) !== today.slice(0, 4);
+/** "Sofia M.": how crew members see each other. */
+export const shortName = (e: Pick<Employee, 'firstName' | 'lastName'>): string => `${e.firstName} ${e.lastName.slice(0, 1)}.`.trim();
+
+const SEE_REQUESTS: Localized = { fr: 'Voir mes demandes', en: 'See my requests', de: 'Meine Anträge ansehen', it: 'Vedere le mie richieste' };
+const SEE: Localized = { fr: 'Voir', en: 'See it', de: 'Ansehen', it: 'Vedere' };
+
+/** U5: "The mobility desk released Thu 10 December and Fri 11 December for you." */
+export function deskReleasedNews(employeeId: EmployeeId, dates: IsoDate[], creditChf: Chf | null): News {
+  const credit = creditChf ? fmtChf(creditChf) : null;
+  return {
+    employeeId,
+    kind: 'deskAction',
+    title: { fr: 'Le bureau de la mobilité a libéré votre place', en: 'The mobility desk released your space', de: 'Das Mobilitätsbüro hat Ihren Platz freigegeben', it: 'L’ufficio mobilità ha liberato il suo posto' },
+    body: each((l) => {
+      const ds = days(dates, l);
+      const c = credit ? { fr: ` Vous recevez ${credit} par jour.`, en: ` You get ${credit} back for each day.`, de: ` Sie erhalten ${credit} pro Tag zurück.`, it: ` Riceve ${credit} per giorno.` }[l] : '';
+      return { fr: `Le bureau a libéré votre place pour vous : ${ds}.${c} Vous pouvez la reprendre dans le calendrier.`, en: `The desk released your space for you: ${ds}.${c} You can take it back in the calendar.`, de: `Der Schalter hat Ihren Platz für Sie freigegeben: ${ds}.${c} Sie können ihn im Kalender zurücknehmen.`, it: `Lo sportello ha liberato il suo posto per lei: ${ds}.${c} Può riprenderlo nel calendario.` }[l];
+    }),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
+/** U5: "The mobility desk booked Mon 14 December for you at Lausanne HQ garage" (or for a visitor). */
+export function deskBookedNews(employeeId: EmployeeId, dates: IsoDate[], carPark: string, visitor?: string, requestId?: string): News {
+  return {
+    employeeId,
+    kind: 'deskAction',
+    ...(requestId ? { requestId } : {}),
+    title: visitor
+      ? { fr: 'Le bureau a réservé une place visiteur', en: 'The desk booked a visitor space', de: 'Der Schalter hat einen Besucherplatz gebucht', it: 'Lo sportello ha prenotato un posto visitatori' }
+      : { fr: 'Le bureau a réservé pour vous', en: 'The desk booked for you', de: 'Der Schalter hat für Sie gebucht', it: 'Lo sportello ha prenotato per lei' },
+    body: each((l) => {
+      const ds = days(dates, l);
+      if (visitor) return { fr: `Pour votre visiteur ${visitor} : ${ds}, ${carPark}.`, en: `For your visitor ${visitor}: ${ds}, ${carPark}.`, de: `Für Ihren Besuch ${visitor}: ${ds}, ${carPark}.`, it: `Per il suo visitatore ${visitor}: ${ds}, ${carPark}.` }[l];
+      return { fr: `${ds}, ${carPark}.`, en: `${ds}, ${carPark}.`, de: `${ds}, ${carPark}.`, it: `${ds}, ${carPark}.` }[l];
+    }),
+    action: requestId ? { kind: 'open', requestId, label: SEE_REQUESTS } : { kind: 'open', label: SEE },
+  };
+}
+
+/** U5: the desk approved or refused the new address the person asked for. */
+export function addressDecisionNews(employeeId: EmployeeId, approved: boolean, address: string, effectiveOn: IsoDate, reason?: string, today?: IsoDate): News {
+  return {
+    employeeId,
+    kind: 'deskAction',
+    title: approved
+      ? { fr: 'Nouvelle adresse acceptée', en: 'New address approved', de: 'Neue Adresse angenommen', it: 'Nuovo indirizzo approvato' }
+      : { fr: 'Nouvelle adresse refusée', en: 'New address not approved', de: 'Neue Adresse abgelehnt', it: 'Nuovo indirizzo non approvato' },
+    body: each((l) => {
+      const on = day(effectiveOn, l, yearOf(effectiveOn, today));
+      const why = reason ? { fr: ` Raison : ${reason}`, en: ` Reason: ${reason}`, de: ` Grund: ${reason}`, it: ` Motivo: ${reason}` }[l] : '';
+      return approved
+        ? { fr: `${address}, dès le ${on}. Vos trajets sont recalculés ; le bureau vous écrit si une demande ou une place change.`, en: `${address}, from ${on}. Your trips are worked out again; the desk writes to you if a request or permit changes.`, de: `${address}, ab ${on}. Ihre Wege werden neu berechnet; der Schalter schreibt Ihnen, wenn sich ein Antrag oder eine Bewilligung ändert.`, it: `${address}, dal ${on}. I suoi tragitti sono ricalcolati; lo sportello le scrive se una richiesta o un permesso cambia.` }[l]
+        : { fr: `${address} n’est pas enregistrée.${why}`, en: `${address} is not on file.${why}`, de: `${address} wird nicht übernommen.${why}`, it: `${address} non è registrato.${why}` }[l];
+    }),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
+/** U5: a passenger confirmed: the passenger reads where they stand, the driver who joined. */
+export function crewConfirmedNews(passengerId: EmployeeId, driverId: EmployeeId, names: { driver: string; passenger: string }, from: IsoDate, today?: IsoDate): News[] {
+  return [
+    {
+      employeeId: passengerId,
+      kind: 'carpool',
+      title: { fr: 'Vous êtes dans l’équipage', en: 'You are in the crew', de: 'Sie sind in der Fahrgemeinschaft', it: 'Fa parte dell’equipaggio' },
+      body: each((l) => {
+        const on = day(from, l, yearOf(from, today));
+        return { fr: `Vous roulez avec ${names.driver} dès le ${on}. Vous ne payez rien.`, en: `You ride with ${names.driver} from ${on}. You pay nothing.`, de: `Sie fahren ab ${on} mit ${names.driver}. Sie zahlen nichts.`, it: `Viaggia con ${names.driver} dal ${on}. Non paga nulla.` }[l];
+      }),
+      action: { kind: 'open', label: SEE },
+    },
+    {
+      employeeId: driverId,
+      kind: 'carpool',
+      title: { fr: 'Un passager a confirmé', en: 'A passenger confirmed', de: 'Ein Mitfahrer hat bestätigt', it: 'Un passeggero ha confermato' },
+      body: each((l) => ({ fr: `${names.passenger} roule avec vous.`, en: `${names.passenger} rides with you.`, de: `${names.passenger} fährt mit Ihnen.`, it: `${names.passenger} viaggia con lei.` })[l]),
+      action: { kind: 'open', label: SEE },
+    },
+  ];
+}
+
+/** U5: a passenger left: the driver reads it, and the grace date when they are now alone. */
+export function crewLeftNews(driverId: EmployeeId, passenger: string, alone: { until: IsoDate; standardChf?: Chf } | null, today?: IsoDate): News {
+  return {
+    employeeId: driverId,
+    kind: 'carpool',
+    urgent: !!alone,
+    title: { fr: 'Un passager a quitté l’équipage', en: 'A passenger left your crew', de: 'Ein Mitfahrer hat die Fahrgemeinschaft verlassen', it: 'Un passeggero ha lasciato l’equipaggio' },
+    body: each((l) => {
+      const left = { fr: `${passenger} ne roule plus avec vous.`, en: `${passenger} no longer rides with you.`, de: `${passenger} fährt nicht mehr mit Ihnen.`, it: `${passenger} non viaggia più con lei.` }[l];
+      if (!alone) return left;
+      const on = day(alone.until, l, yearOf(alone.until, today));
+      const price = alone.standardChf !== undefined ? fmtChf(alone.standardChf) : null;
+      const then = price
+        ? { fr: ` Invitez quelqu’un d’ici le ${on}, sinon le permis passe au tarif normal (${price} par mois).`, en: ` Invite someone by ${on}, or the permit goes to the standard price (${price} a month).`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis (${price} pro Monat).`, it: ` Inviti qualcuno entro il ${on}, altrimenti il permesso passa al prezzo normale (${price} al mese).` }[l]
+        : { fr: ` Invitez quelqu’un d’ici le ${on}, sinon le permis passe au tarif normal.`, en: ` Invite someone by ${on}, or the permit goes to the standard price.`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis.`, it: ` Inviti qualcuno entro il ${on}, altrimenti il permesso passa al prezzo normale.` }[l];
+      return left + then;
+    }),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
+/** U8 (Q1): a new offer version changes what the person pays for what they hold, from a date. */
+export function priceChangeNews(employeeId: EmployeeId, offerName: Localized, beforeChf: Chf, afterChf: Chf, from: IsoDate, requestId?: string, today?: IsoDate): News {
+  return {
+    employeeId,
+    kind: 'grantChange',
+    urgent: true,
+    ...(requestId ? { requestId } : {}),
+    title: { fr: 'Votre tarif change', en: 'Your price changes', de: 'Ihr Preis ändert sich', it: 'La sua tariffa cambia' },
+    body: each((l) => {
+      const on = day(from, l, yearOf(from, today));
+      const o = offerName[l] ?? offerName.fr;
+      return { fr: `${o} : ${fmtChf(beforeChf)} → ${fmtChf(afterChf)} par mois dès le ${on}.`, en: `${o}: ${fmtChf(beforeChf)} → ${fmtChf(afterChf)} a month from ${on}.`, de: `${o}: ${fmtChf(beforeChf)} → ${fmtChf(afterChf)} pro Monat ab ${on}.`, it: `${o}: ${fmtChf(beforeChf)} → ${fmtChf(afterChf)} al mese dal ${on}.` }[l];
+    }),
+    action: requestId ? { kind: 'open', requestId, label: SEE } : { kind: 'open', label: SEE },
+  };
+}
+
+/** Q3: welcome to a joiner: on upload ("upload"), and 5 working days before the first day ("soon"). */
+export function welcomeNews(e: Pick<Employee, 'id' | 'firstName'>, firstDay: IsoDate, when: 'upload' | 'soon', today?: IsoDate): News {
+  return {
+    employeeId: e.id,
+    kind: 'welcome',
+    urgent: true,
+    title: when === 'upload'
+      ? { fr: `Bienvenue, ${e.firstName}`, en: `Welcome, ${e.firstName}`, de: `Willkommen, ${e.firstName}`, it: `Benvenuto/a, ${e.firstName}` }
+      : { fr: 'Votre premier jour approche', en: 'Your first day is coming', de: 'Ihr erster Arbeitstag naht', it: 'Il suo primo giorno si avvicina' },
+    body: each((l) => {
+      const on = day(firstDay, l, yearOf(firstDay, today));
+      return when === 'upload'
+        ? { fr: `Votre premier jour est le ${on}. Dans l’app, voyez comment venir et demandez une place, un abonnement TP ou des jours occasionnels avant d’arriver.`, en: `Your first day is ${on}. In the app, see how to get here and ask for a parking space, a PT subsidy or occasional days before you start.`, de: `Ihr erster Tag ist ${on}. In der App sehen Sie, wie Sie herkommen, und beantragen vor dem Start einen Parkplatz, einen ÖV-Beitrag oder Gelegenheitstage.`, it: `Il suo primo giorno è ${on}. Nell’app vede come arrivare e può chiedere un posto, un contributo TP o giorni occasionali prima di iniziare.` }[l]
+        : { fr: `Le ${on}, c’est votre premier jour. Pensez à demander une place ou des jours occasionnels si vous venez en voiture.`, en: `${on} is your first day. If you come by car, ask for a space or occasional days now.`, de: `Am ${on} ist Ihr erster Tag. Wenn Sie mit dem Auto kommen, beantragen Sie jetzt einen Platz oder Gelegenheitstage.`, it: `Il ${on} è il suo primo giorno. Se viene in auto, chieda ora un posto o giorni occasionali.` }[l];
+    }),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
+
+
+/**
+ * U5: the news a crew change makes (the API and the fixture API pass the crews a write changed):
+ * a passenger who confirmed (both sides told), a passenger who left or was removed (the driver
+ * told, with the grace date when nobody is left).
+ */
+export function crewNews(
+  changes: { before: CarpoolCrew | undefined; after: CarpoolCrew }[],
+  look: { employee: (id: EmployeeId) => Pick<Employee, 'firstName' | 'lastName'> | undefined; standardChf?: (crew: CarpoolCrew) => Chf | undefined },
+  today: IsoDate,
+): News[] {
+  const out: News[] = [];
+  for (const { before, after } of changes) {
+    const driver = look.employee(after.driverId);
+    if (!driver) continue;
+    for (const p of after.passengers) {
+      const was = before?.passengers.find((x) => x.employeeId === p.employeeId)?.state;
+      if (was === p.state) continue;
+      const pe = look.employee(p.employeeId);
+      if (!pe) continue;
+      if (p.state === 'confirmed' && was !== 'confirmed') out.push(...crewConfirmedNews(p.employeeId, after.driverId, { driver: shortName(driver), passenger: shortName(pe) }, p.joinedOn ?? today, today));
+      if ((p.state === 'left' || p.state === 'removed') && was === 'confirmed') {
+        const alone = !after.passengers.some((x) => x.state === 'confirmed');
+        const std = look.standardChf?.(after);
+        out.push(crewLeftNews(after.driverId, shortName(pe), alone && after.graceUntil ? { until: after.graceUntil, ...(std !== undefined ? { standardChf: std } : {}) } : null, today));
+      }
+    }
+  }
+  return out;
+}
+
+/** U5 (K4): the desk's invitation to opt in to carpool (its own words when it wrote some). */
+export function carpoolNudgeNews(employeeId: EmployeeId, text?: Localized): News {
+  return {
+    employeeId,
+    kind: 'carpool',
+    title: { fr: 'Covoiturer depuis chez vous ?', en: 'Carpool from where you live', de: 'Fahrgemeinschaft ab Ihrem Wohnort', it: 'Car pooling da dove abita' },
+    body: text ?? { fr: 'Des collègues font le même trajet que vous. Activez le covoiturage dans l’app pour les trouver ; personne ne voit votre nom avant que vous acceptiez.', en: 'Colleagues make the same trip as you. Turn on carpool in the app to find them; nobody sees your name until you agree.', de: 'Kolleginnen und Kollegen fahren denselben Weg. Aktivieren Sie Fahrgemeinschaften in der App; niemand sieht Ihren Namen, bevor Sie zustimmen.', it: 'Dei colleghi fanno il suo stesso tragitto. Attivi il car pooling nell’app per trovarli; nessuno vede il suo nome prima che lei accetti.' },
+    action: { kind: 'open', label: { fr: 'Voir', en: 'See it', de: 'Ansehen', it: 'Vedere' } },
+  };
+}
+
+/** Q3: the second welcome goes this many working days before the first day. */
+export const WELCOME_SOON_WORKING_DAYS = 5;
+
+/** The day the "first day is coming" welcome goes: `WELCOME_SOON_WORKING_DAYS` working days before. */
+export function welcomeSoonOn(firstDay: IsoDate, isWorkingDay: (d: IsoDate) => boolean): IsoDate {
+  let d = firstDay;
+  for (let n = 0; n < WELCOME_SOON_WORKING_DAYS; ) {
+    d = addDays(d, -1);
+    if (isWorkingDay(d)) n++;
+  }
+  return d;
+}
+
+const isSoonWelcome = (n: Pick<Notification, 'kind' | 'title'>) => n.kind === 'welcome' && n.title.en === 'Your first day is coming';
+
+/**
+ * Q3 (Cyprien 10 Dec): the joiners due their "first day is coming" welcome today (once each):
+ * a first day still ahead, `WELCOME_SOON_WORKING_DAYS` working days or fewer away. The API and
+ * mock mode run it after every write, so moving the clock sends it.
+ */
+export function welcomesDue(employees: readonly Employee[], notifications: readonly Notification[], today: IsoDate, isWorkingDay: (d: IsoDate) => boolean): News[] {
+  const told = new Set(notifications.filter(isSoonWelcome).map((n) => n.employeeId));
+  const welcomedOn = new Map<EmployeeId, IsoDate>();
+  for (const n of notifications) if (n.kind === 'welcome') welcomedOn.set(n.employeeId, n.at.slice(0, 10) > (welcomedOn.get(n.employeeId) ?? '') ? n.at.slice(0, 10) : welcomedOn.get(n.employeeId)!);
+  const out: News[] = [];
+  for (const e of employees) {
+    const first = e.employment?.from;
+    if (!first || first <= today || told.has(e.id)) continue;
+    const soon = welcomeSoonOn(first, isWorkingDay);
+    // Uploaded inside the window: the upload welcome already says the first day; no second mail.
+    if (today >= soon && !((welcomedOn.get(e.id) ?? '') >= soon)) out.push(welcomeNews(e, first, 'soon', today));
+  }
+  return out;
+}

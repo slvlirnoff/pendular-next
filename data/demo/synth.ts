@@ -512,7 +512,7 @@ function companyFile(): CompanyFile {
         // at most one change, under 45 min) scores low and fills what is left once the weaker
         // alternatives are served (on the demo data most of them, then good PT down to the cut-off).
         id: 't6-open',
-        name: { fr: 'Tous les autres, selon leurs alternatives', en: 'Everyone else, by their alternatives', de: 'Alle anderen, nach ihren Alternativen', it: 'Tutti gli altri, secondo le alternative' },
+        name: { fr: 'Autres employés', en: 'Other employees', de: 'Übrige Mitarbeitende', it: 'Altri dipendenti' },
         who: { all: [] },
         rankedBy: [{ field: 'score', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         score: {
@@ -612,6 +612,8 @@ function companyFile(): CompanyFile {
       { id: 'desk-finance', name: 'Paola Rossi', role: 'finance', readOnly: true, email: 'paola.rossi@demo-sa.ch' },
       // P8: reception at the HQ garage gate sees today's list and a plate lookup only (M9).
       { id: 'desk-reception', name: 'Nadia Keller', role: 'reception', readOnly: false, email: 'reception@demo-sa.ch', siteIds: ['lausanne-hq'], carParkIds: ['lhq-garage'] },
+      // Q4: CSR and management read the reports only, with no names.
+      { id: 'desk-viewer', name: 'Hélène Favre', role: 'viewer', readOnly: true, email: 'helene.favre@demo-sa.ch' },
     ],
     demoToday: TODAY,
   };
@@ -1285,6 +1287,15 @@ function seedPayroll(grants: Grant[], requests: ParkingRequest[], P: Record<stri
   return months;
 }
 
+/** The staff with HR's first and last working days (employment.json), as the loaders merge them. */
+function withEmploymentOf(employees: Employee[], plan: EmploymentFile): Employee[] {
+  const by = new Map(plan.employment.map((x) => [x.employeeId, x]));
+  return employees.map((e) => {
+    const x = by.get(e.id);
+    return x ? { ...e, employment: { ...(x.from ? { from: x.from } : {}), ...(x.to ? { to: x.to } : {}) } } : e;
+  });
+}
+
 function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number, leavers?: EmploymentFile): SeedFile {
   const rnd = mulberry32(seed + 1);
   const byId = new Map(people.employees.map((e) => [e.id, e]));
@@ -1810,7 +1821,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
     'profiles.json': profiles,
     'employment.json': { ...employment, phones: internalPhones(staff.employees) },
     // F0: pool vehicles and places (F1 adds the history).
-    'fleet.json': makeFleet(header, declared, company.sites, people.personas, permitHolders),
+    'fleet.json': makeFleet(header, declared, company.sites, people.personas, permitHolders, withEmploymentOf(declared, employment)),
   };
   for (const s of ['lausanne-hq', 'renens'] as const) files[`hectares-${s}.json`] = makeHectares(grid, s, opts.hectareRadiusKm ?? 15);
   for (const persona of PERSONAS) {

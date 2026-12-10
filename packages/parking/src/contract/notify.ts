@@ -131,6 +131,24 @@ export function digestEmail(e: Employee, pending: Notification[], id: string, at
   return { id, employeeId: e.id, to: e.email, lang, subject: pick(DIGEST_SUBJECT, lang), body, at, digest: true };
 }
 
+/**
+ * U5: the digests still to go out today, as they stand (one per person who chose a daily e-mail and
+ * has news not mailed yet), dated at the digest time. Listed in the outbox with `scheduled`.
+ */
+export function scheduledDigests(employees: Employee[], notifications: Notification[], config: Pick<CompanyConfig, 'notifications'>, dueAt: IsoDateTime): OutboxEmail[] {
+  const pending = notifications.filter((n) => !n.emailedAt && n.at <= dueAt);
+  const byPerson = new Map<string, Notification[]>();
+  for (const n of pending) byPerson.set(n.employeeId, [...(byPerson.get(n.employeeId) ?? []), n]);
+  const out: OutboxEmail[] = [];
+  for (const e of employees) {
+    const list = byPerson.get(e.id);
+    if (!list || emailPreferenceOf(e, config) !== 'digest') continue;
+    const mail = digestEmail(e, list, `DIGEST-${e.id}`, dueAt);
+    if (mail) out.push({ ...mail, scheduled: true });
+  }
+  return out;
+}
+
 /** Fills `{name}` placeholders; unknown ones stay as written. */
 export function fill(s: string, vars: Record<string, string | number | undefined>): string {
   return s.replace(/\{(\w+)\}/g, (all, k: string) => (vars[k] === undefined ? all : String(vars[k])));
@@ -261,6 +279,8 @@ export function newsFromChanges(
     if (!d || after.employeeId === self) continue;
     const was = before?.decision;
     if (was && was.at === d.at && was.outcome === d.outcome) continue;
+    // U5: days the desk booked for the person at once are told by the desk's own news ("the desk booked …").
+    if (after.madeBy && after.dates?.length && d.outcome === 'granted' && d.at === after.createdAt) continue;
     const e = look.employee(after.employeeId);
     if (!e) continue;
     const n = decisionNews(after, look.offerOf(after), e, after.roundId ? look.round(after.roundId) : undefined);

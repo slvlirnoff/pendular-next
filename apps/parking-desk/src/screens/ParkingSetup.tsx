@@ -179,12 +179,13 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
   const unused = POOL_ORDER.find((k) => !pools.some((p) => p.category === k));
   const set = <K extends keyof Omit<CarPark, 'id'>>(k: K, v: Omit<CarPark, 'id'>[K]) => setF((x) => ({ ...x, [k]: v }));
   const problems = checkCarParkDraft({ name: f.name, totalSpaces: f.totalSpaces, pools });
-  const featureBad = pools.some((p) => featureProblems(p).length > 0);
   const poolProblem = (k: PoolCategory) => problems.find((p) => p.pool === k);
   const save = async () => {
     setTried(true);
     setError(null);
-    if (problems.length || featureBad) return;
+    // U10: a feature conflict goes to the API, which refuses it with the pool and feature named,
+    // shown next to Save (it returned here silently before).
+    if (problems.length) return;
     const { id: _id, ...rest } = { ...(f as CarPark) };
     const body: CarParkInput = { ...rest, totalSpaces: f.totalSpaces || inPools, pools };
     setBusy(true);

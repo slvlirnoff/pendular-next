@@ -95,7 +95,7 @@ export function splitCsv(text: string): string[][] {
  * One result per data line of an upload: the API's error for that line, else added or updated
  * (an id the staff list already has is an update).
  */
-export function uploadLines(csv: string, mapping: Record<string, UploadColumn>, errors: { line: number; message: string }[], known: (id: string) => boolean): UploadLine[] {
+export function uploadLines(csv: string, mapping: Record<string, UploadColumn>, errors: { line: number; message: string }[], known: (id: string) => boolean, taken?: { line: number; outcome: 'added' | 'updated' }[]): UploadLine[] {
   const table = splitCsv(csv);
   const head = table[0] ?? [];
   const col = (row: string[], c: UploadColumn) => {
@@ -109,6 +109,8 @@ export function uploadLines(csv: string, mapping: Record<string, UploadColumn>, 
     const name = [col(row, 'firstName'), col(row, 'lastName')].filter(Boolean).join(' ');
     const err = errors.find((e) => e.line === line);
     if (err) return { line, id, name, outcome: 'error', message: err.message };
-    return { line, id, name, outcome: known(id) ? 'updated' : 'added' };
+    // U1: the API's own outcome per line; the staff list after an upload already has the new people.
+    const api = taken?.find((x) => x.line === line);
+    return { line, id, name, outcome: api ? api.outcome : known(id) ? 'updated' : 'added' };
   });
 }

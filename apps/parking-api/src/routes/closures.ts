@@ -22,6 +22,7 @@ function ops(svc: Service) {
     },
     carParkName: (id) => svc.db.get('carParks', id)?.name ?? id,
     isWorkingDay: (d) => isWorkingDay(d, svc.holidays),
+    rounds: () => svc.db.all('rounds'),
   };
   return closureOps(store);
 }

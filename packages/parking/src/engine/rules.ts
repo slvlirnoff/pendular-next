@@ -66,7 +66,7 @@ export function subjectFor(args: {
    * C1: the company configuration; its trusted declarations, exclusion zone and shift buffer.
    * Required: without it the exclusion zone rule could not be checked and would fail quietly.
    */
-  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin' | 'trustedDeclarations'>;
+  config: Pick<CompanyConfig, 'exclusionZone' | 'shiftArrivalBufferMin' | 'trustedDeclarations'> & Partial<Pick<CompanyConfig, 'reducedMobility'>>;
   /**
    * The person's other requests: a disability card the desk marked valid on one of them counts
    * for every later request (A1-01: the offer card said "Eligible", the submit refused).
@@ -83,12 +83,18 @@ export function subjectFor(args: {
   if (cardOnFile) checked.reducedMobility = true;
   const card = request?.proofs.find((p) => p.kind === 'disabilityCard' && p.checkedAt);
   if (card) checked.reducedMobility = card.ok === true || cardOnFile;
+  // U1: the company's reduced-mobility source counts the same for every caller (the API's checks,
+  // desk-made and employee-made requests, the rounds): with `hr` HR's flag decides, with `both` it counts as checked.
+  const rmSource = args.config.reducedMobility?.source;
+  const hrRm = (employee.hr as { reducedMobility?: unknown }).reducedMobility === true;
+  if (rmSource === 'hr') checked.reducedMobility = hrRm;
+  else if (rmSource === 'both' && hrRm) checked.reducedMobility = true;
   Object.assign(checked, args.checked ?? {});
   const subject: RuleSubject = {
     employee, commute, grants, checked,
     config: { exclusionZone: args.config.exclusionZone, shiftArrivalBufferMin: args.config.shiftArrivalBufferMin },
   };
-  if (cardOnFile) subject.onFile = { reducedMobility: true };
+  if (cardOnFile || (hrRm && (rmSource === 'hr' || rmSource === 'both'))) subject.onFile = { reducedMobility: true };
   if (request) subject.request = request;
   if (offers) {
     const type = new Map<string, OfferType>(offers.map((o) => [o.id, o.type]));
@@ -103,8 +109,14 @@ export function subjectFor(args: {
   return subject;
 }
 
+/**
+ * What the person declared, on file and on the request. U1: a request whose needs say reduced
+ * mobility (the desk picked an accessible space for them) and HR's reduced-mobility flag count as a
+ * declaration too: the desk still checks it, unless the company trusts HR (`withReducedMobilitySource`).
+ */
 function declared(s: RuleSubject): DeclaredFields {
-  return { ...s.employee.declared, ...(s.request?.declared ?? {}), ...(s.onFile?.reducedMobility ? { reducedMobility: true } : {}) };
+  const rm = s.onFile?.reducedMobility || s.request?.needs?.reducedMobility === true || (s.employee.hr as { reducedMobility?: unknown } | undefined)?.reducedMobility === true;
+  return { ...s.employee.declared, ...(s.request?.declared ?? {}), ...(rm ? { reducedMobility: true } : {}) };
 }
 
 function carpoolPartners(s: RuleSubject): { employeeId: string; confirmed: boolean }[] {
@@ -326,7 +338,14 @@ function failingSentences(c: Condition, s: RuleSubject): Localized[] {
   if (holds(c, s, false)) return [];
   if (isRule(c)) return [failingRule(c, s)];
   if ('all' in c) return c.all.flatMap((x) => failingSentences(x, s));
-  // "any" or "not": the condition, then the person's own figures it read.
+  // U1: "any": every branch failed, each named with the person's own figures ("Neither holds: home
+  // outside the exclusion zone (you: 0.9 km, …); reduced mobility card (not checked yet)"), never
+  // the whole condition as if it were met.
+  if ('any' in c && c.any.length > 1) {
+    const parts = c.any.flatMap((x) => failingSentences(x, s));
+    return [each((l) => `${NONE_HOLDS[l]} ${parts.map((p) => p[l] ?? p.fr).join('; ')}`)];
+  }
+  // "not" (or a one-branch "any"): the condition, then the person's own figures it read.
   const d = describe(c);
   const mine = [...new Set(fieldsOf(c))]
     .map((f) => ({ f, v: valueOf(f, s, false) }))
@@ -356,6 +375,7 @@ function failingRule(rule: Rule, s: RuleSubject): Localized {
 }
 
 const YOURS: Record<Lang, string> = { fr: 'vous', en: 'you', de: 'Sie', it: 'lei' };
+const NONE_HOLDS: Record<Lang, string> = { fr: 'Aucune condition remplie :', en: 'None of these is met:', de: 'Keine Bedingung erfüllt:', it: 'Nessuna condizione soddisfatta:' };
 
 /** "2.1 km and 18 min by PT; zone: up to 3 km and 25 min" for the exclusion zone rule. */
 function zoneFigures(s: RuleSubject): Localized | null {

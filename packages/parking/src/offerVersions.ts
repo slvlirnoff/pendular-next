@@ -5,7 +5,7 @@
  * The offer keeps its id across versions. The `offers` row is the version in force today; every
  * version (once there are two) is an `OfferVersion` record with the whole offer in it.
  */
-import type { IsoDate, Offer, OfferChange, OfferId, OfferVersion } from './types.js';
+import type { Grant, IsoDate, Offer, OfferChange, OfferId, OfferVersion } from './types.js';
 
 /** Texts: a typo fix stays in place on the version in force (flagged as a text fix). */
 export const TEXT_FIELDS: readonly OfferChange[] = ['name', 'description'];
@@ -126,4 +126,76 @@ export function editInPlace(
   if (rec) return { blocked: [], record: { ...rec, offer: next, ...(fix ? { textFixes: [...(rec.textFixes ?? []), fix] } : {}) } };
   if (fix) return { blocked: [], record: { ...versionsOf(current, [])[0]!, offer: next, textFixes: [fix] } };
   return { blocked: [], record: null };
+}
+
+// ---------------------------------------------------------------------------------------------
+// U8 (Q1, Cyprien 10 Dec): a price change for current holders, as an option of a new version
+// ---------------------------------------------------------------------------------------------
+
+/** A grant's price on a day: `priceChf`, or the latest `priceChanges` entry started by then. */
+export function priceOn(g: Pick<Grant, 'priceChf' | 'priceChanges'>, date: IsoDate): number | undefined {
+  let p = g.priceChf;
+  for (const c of [...(g.priceChanges ?? [])].sort((a, b) => a.from.localeCompare(b.from))) if (c.from <= date) p = c.priceChf;
+  return p;
+}
+
+/** A grant's prices over time, oldest first: [{ from, to, priceChf }] over its own dates. */
+export function priceSpans(g: Pick<Grant, 'from' | 'to' | 'endedOn' | 'priceChf' | 'priceChanges'>): { from: IsoDate; to: IsoDate; priceChf: number | undefined }[] {
+  const end = g.endedOn ?? g.to;
+  const cuts = [...(g.priceChanges ?? [])].filter((c) => c.from > g.from && c.from <= end).sort((a, b) => a.from.localeCompare(b.from));
+  const out: { from: IsoDate; to: IsoDate; priceChf: number | undefined }[] = [];
+  let from = g.from;
+  let price = priceOn(g, g.from);
+  for (const c of cuts) {
+    out.push({ from, to: dayBefore(c.from), priceChf: price });
+    from = c.from;
+    price = c.priceChf;
+  }
+  out.push({ from, to: end, priceChf: price });
+  return out;
+}
+
+const dayBefore = (d: IsoDate): IsoDate => new Date(Date.parse(`${d}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/** Why "applies to current holders from" cannot be used, or null. */
+export function holdersFromProblem(from: unknown, validFrom: IsoDate, today: IsoDate, offer: Offer): string | null {
+  if (typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return 'holders.from is a date, e.g. 2027-01-01';
+  if (offer.type !== 'yearlyPermit' && offer.type !== 'monthlyPermit') return 'Only a permit offer changes the price of current holders';
+  if (from < today) return `holders.from cannot be before today (${today}): holders are told before their price changes`;
+  if (from < validFrom) return `holders.from cannot be before the version's first day (${validFrom})`;
+  return null;
+}
+
+/**
+ * The permits whose price changes from `from` to the new version's price for their car park, with
+ * the price before and after. Carpool permits keep their own rate; ended permits are left alone.
+ */
+export function holderPriceChanges(offer: Offer, grants: readonly Grant[], from: IsoDate): { grant: Grant; before: number; after: number }[] {
+  const out: { grant: Grant; before: number; after: number }[] = [];
+  for (const g of grants) {
+    if (g.offerId !== offer.id || g.kind !== 'permit' || (g.endedOn ?? g.to) < from || g.priceChf === undefined) continue;
+    const after = offer.price ? (g.carParkId ? offer.price.byCarPark?.[g.carParkId] : undefined) ?? offer.price.chf : undefined;
+    const before = priceOn(g, from);
+    if (after === undefined || before === undefined || after === before) continue;
+    const changes = (g.priceChanges ?? []).filter((c) => c.from < from);
+    out.push({ grant: { ...g, priceChanges: [...changes, { from, priceChf: after, offerVersion: offer.version ?? 1 }] }, before, after });
+  }
+  return out;
+}
+
+/**
+ * U8 (Q1): a permit granted after a version applied its price to holders, from a request made
+ * under an earlier version (the 2027 round published after a rise from 1 Jan), changes price on
+ * the same day as the holders did. Grants made under that version or later are left alone.
+ */
+export function withHolderPrice(g: Grant, records: readonly OfferVersion[]): Grant {
+  if (g.kind !== 'permit' || g.priceChf === undefined) return g;
+  let out = g;
+  const mine = (g.offerVersion ?? 1);
+  for (const rec of records.filter((r) => r.offerId === g.offerId && r.holdersFrom && r.version > mine).sort((a, b) => a.version - b.version)) {
+    if (out.priceChanges?.some((c) => c.offerVersion === rec.version)) continue;
+    const ch = holderPriceChanges(rec.offer, [out], rec.holdersFrom!);
+    if (ch[0]) out = ch[0].grant;
+  }
+  return out;
 }

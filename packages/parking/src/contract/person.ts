@@ -4,7 +4,8 @@
  * keys (`person.*`, `search.*`); the desk translates them (apps/parking-desk/src/i18n/p1.ts).
  */
 import type { CommuteRecord } from '../fixtures.js';
-import { grantActionsOf } from '../engine/grantActions.js';
+import { grantActionsOf, grantDateRanges } from '../engine/grantActions.js';
+import { priceOn } from '../offerVersions.js';
 import type {
   Booking,
   Contact,
@@ -151,7 +152,9 @@ export function holdingLine(src: PersonSource, g: Grant): TextRef {
   if (cp) params.carPark = cp;
   if (g.space) params.space = g.space;
   if (g.plate) params.plate = g.plate;
-  if (g.priceChf !== undefined) params.chf = g.priceChf;
+  // U8 (Q1): the price on the day (a rise for holders may have started).
+  const price = priceOn(g, src.today > g.from ? src.today : g.from);
+  if (price !== undefined) params.chf = price;
   if (g.subsidyChf !== undefined) params.chf = g.subsidyChf;
   let kind: string;
   if (g.kind === 'carpoolPermit') kind = g.crewRole === 'passenger' ? 'passenger' : 'carpool';
@@ -191,13 +194,13 @@ export function answerOf(src: PersonSource, e: Employee, holds: Grant[], waits: 
 }
 
 /** What the desk can do for the person now (M2 "Do for …"); P2 and P3 make them work. */
-export function personActions(e: Employee, holds: Grant[], today: IsoDate): PersonAction[] {
+export function personActions(e: Employee, holds: Grant[], today: IsoDate, coming: Grant[] = []): PersonAction[] {
   if (e.employment?.to && e.employment.to < today) return ['logContact', 'message'];
   const permit = holds.some((g) => PERMIT_KINDS.has(g.kind) && g.crewRole !== 'passenger');
   const out: PersonAction[] = ['logContact', 'message', 'newRequest', 'book'];
   if (permit) out.push('release');
   out.push('visitor', 'grant', 'changeVehicle', 'changeAddress');
-  if (holds.length) out.push('suspend', 'end');
+  if (holds.length || coming.length) out.push('suspend', 'end');
   return out;
 }
 
@@ -231,7 +234,10 @@ export function personView(src: PersonSource, e: Employee): PersonView {
     .sort((a, b) => (a.dueOn ?? a.nextAt ?? '9').localeCompare(b.dueOn ?? b.nextAt ?? '9') || a.request.id.localeCompare(b.request.id));
   const month = today.slice(0, 7);
   const quota = src.quota(e, month);
-  const holdings: PersonHolding[] = holds.map((g) => ({ grant: g, offer: named(src.offerOf(g), g.offerId), line: holdingLine(src, g), actions: grantActionsOf(g, today) }));
+  const holding = (g: Grant): PersonHolding => ({ grant: g, offer: named(src.offerOf(g), g.offerId), line: holdingLine(src, g), actions: grantActionsOf(g, today), dates: grantDateRanges(g, today, src.grants) });
+  const holdings: PersonHolding[] = holds.map(holding);
+  // U2: grants that start later, with the same actions (mark a condition met, change terms before the start).
+  const coming: PersonHolding[] = comingOf(src, e.id, today).map(holding);
   const r = src.commuteOf(e);
   const year = Number(today.slice(0, 4));
   // The payroll's own lines (R4: one set of numbers): what was paid and received, and the occasional days charged.
@@ -253,6 +259,7 @@ export function personView(src: PersonSource, e: Employee): PersonView {
     site: { id: e.siteId, name: src.sites.find((s) => s.id === e.siteId)?.name ?? e.siteId },
     answer: answerOf(src, e, holds, waits),
     holds: holdings,
+    coming,
     waits,
     commute: r
       ? { quality: e.home.quality, segment: r.segment ?? null, ptMin: r.modes.pt?.minutes ?? null, carMin: r.modes.car?.minutes ?? null, ptCarRatio: r.ptCarRatio ?? null, ...(r.firstPtArrival ? { firstPtArrival: r.firstPtArrival } : {}) }
@@ -264,8 +271,13 @@ export function personView(src: PersonSource, e: Employee): PersonView {
     ...(quota ? { quota } : {}),
     ...(last ? { lastContact: last } : {}),
     unread,
-    actions: personActions(e, holds, today),
+    actions: personActions(e, holds, today, coming.map((c) => c.grant)),
   };
+}
+
+/** U2: grants of the person that start after a date (and do run), first to start first. */
+export function comingOf(src: Pick<PersonSource, 'grants'>, id: EmployeeId, on: IsoDate): Grant[] {
+  return src.grants.filter((g) => g.employeeId === id && g.from > on && (g.endedOn ?? g.to) >= g.from).sort((a, b) => a.from.localeCompare(b.from) || a.id.localeCompare(b.id));
 }
 
 // --- history ----------------------------------------------------------------------------------

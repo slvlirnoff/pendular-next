@@ -6,6 +6,8 @@
  */
 import type { DeskUserId, Employee, EmployeeId, IsoDateTime } from '../types.js';
 import type { CarpoolCorridor, CarpoolNudgeBody, CarpoolNudgeResult } from './dto.js';
+import { carpoolNudgeNews } from './deskNews.js';
+import type { News } from './notify.js';
 
 export interface NudgeStore {
   now: IsoDateTime;
@@ -13,6 +15,8 @@ export interface NudgeStore {
   corridors(siteId: string): CarpoolCorridor[];
   employee(id: EmployeeId): Employee | undefined;
   putEmployee(e: Employee): void;
+  /** U5: tell each person asked (a news card and the e-mail in the outbox), so the desk sees what was sent. */
+  tell?(news: News): void;
   fail(status: number, code: string, message: string): never;
 }
 
@@ -36,6 +40,7 @@ export function nudgeCorridor(st: NudgeStore, body: Partial<CarpoolNudgeBody> | 
       continue;
     }
     st.putEmployee({ ...e, carpoolNudge: { at: st.now, by, siteId: body.siteId, corridorId: corridor.id, ...(body.text ? { text: body.text } : {}) } });
+    st.tell?.(carpoolNudgeNews(e.id, body.text));
     sent++;
   }
   return { sent, alreadyIn };

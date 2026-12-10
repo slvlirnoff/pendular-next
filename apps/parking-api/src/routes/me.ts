@@ -1,8 +1,8 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import { homeNews } from '@pareto/parking/contract';
-import { appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
+import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, needsAndWishesOf, offerWindow, splitOverQuota, vehiclesAfter, vehiclesProblems } from '@pareto/parking/contract';
 import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
-import type { Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
+import type { Localized, Booking, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
 import { L, addDays, at, days, firstOfMonth, isWorkingDay, lastOfMonth, ms, nextWorkingDay, previousWorkingDay } from '../util.js';
@@ -15,7 +15,7 @@ import { fleetTodayOf } from './trips.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
-import { appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
+import { suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, fmtChf, fullSlot, releaseRulesOf, slotFields, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -67,11 +67,13 @@ function holdingOn(svc: Service, e: Employee, date: IsoDate): DayHolding {
   const permit = g.find(isPermitGrant);
   if (permit) {
     const rel = svc.db.all('releases').find((r) => r.grantId === permit.id && r.date === date && !r.undoneAt);
-    if (rel) return { kind: 'released', grantId: permit.id, releaseId: rel.id };
+    if (rel) return { kind: 'released', grantId: permit.id, releaseId: rel.id, ...(rel.madeBy ? { byDesk: true } : {}) };
+    const sus = suspensionOn(permit, date);
+    if (sus) return { kind: 'suspended', grantId: permit.id, from: sus.from, until: sus.to };
     return { kind: 'space', carParkId: permit.carParkId!, ...(permit.space ? { space: permit.space } : {}), grantId: permit.id };
   }
   const b = svc.bookingsOf(e.id).find((x) => x.date === date && x.status === 'granted' && !x.visitor);
-  if (b) return { kind: 'booking', carParkId: b.carParkId, ...(b.space ? { space: b.space } : {}), bookingId: b.id };
+  if (b) return { kind: 'booking', carParkId: b.carParkId, ...(b.space ? { space: b.space } : {}), bookingId: b.id, ...(b.madeBy ? { byDesk: true } : {}) };
   const asked = pendingOn(svc, e, date);
   if (asked) return asked.state === 'requested' ? { kind: 'requested', carParkId: asked.carParkId, ...asked.ids, decidedAt: asked.decidedAt } : { kind: 'waitlisted', carParkId: asked.carParkId, ...asked.ids, position: asked.position };
   const pt = g.find((x) => x.kind === 'subsidy' && svc.db.get('offers', x.offerId)?.type === 'ptSubsidy');
@@ -337,12 +339,24 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     const base: ParkingRequest = { ...r, period, carParkId };
     const subject = svc.subject(e.id, base);
     const rules = engine.evaluate(offer.eligibility, subject);
+    if (!rules.pass && !rules.needsCheck.length && act) {
+      // U1: a request the desk files for someone is never refused by the system; the desk decides it
+      // (the failing conditions are in its history so the desk sees why).
+      const why = deskDecides(rules.failing);
+      return svc.db.put('requests', { ...base, ...(round ? { roundId: round.id } : {}), status: 'needsCheck', inbox: ['manualProcess', ...(base.proofs.length ? (['proofToCheck'] as const) : [])], history: [...base.history, { at: svc.now, by: 'system', kind: 'note', status: 'needsCheck', text: why.en, sentence: why }] });
+    }
     if (!rules.pass && !rules.needsCheck.length) {
       const sentence = L(`Not granted: ${rules.failing.map((f) => f.en ?? f.fr).join('; ')}.`, `Pas accordé : ${rules.failing.map((f) => f.fr).join(' ; ')}.`, `Nicht bewilligt: ${rules.failing.map((f) => f.de ?? f.fr).join('; ')}.`, `Non concesso: ${rules.failing.map((f) => f.it ?? f.fr).join('; ')}.`);
       return svc.db.put('requests', { ...base, status: 'refused', decision: { at: svc.now, by: 'system', outcome: 'refused', sentence } });
     }
     const inbox: ParkingRequest['inbox'] = rules.needsCheck.length || base.proofs.length ? ['proofToCheck'] : [];
     if (!round) return svc.db.put('requests', { ...base, status: 'needsCheck', inbox: [...inbox, 'manualProcess'] });
+    // U1: a reduced-mobility need asked after the close date is still ranked with the on-time requests
+    // while the round is not published (need tiers are guaranteed first); other late requests,
+    // joiners' included (T13), go to the end of the waitlist.
+    const onTime: ParkingRequest['countsOnTime'] =
+      round.status !== 'published' && ms(svc.now) > ms(round.closesAt) && (engine.fieldValue('reducedMobility', subject) === true || rules.needsCheck.includes('reducedMobility')) ? 'need' : undefined;
+    if (onTime) return svc.db.put('requests', { ...base, roundId: round.id, countsOnTime: onTime, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
     if (round.status === 'published' || ms(svc.now) > ms(round.closesAt)) {
       // Late: straight to the end of the waitlist, promoted when a permit comes back.
       const rank = (round.result?.waitlist.length ?? 0) + svc.roundRequests(round).filter((x) => x.status === 'waitlisted' && !x.placement).length + 1;
@@ -353,7 +367,35 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   }
   // One routing function (R2): instant, instant with a spot check, the desk checking the document first, desk review, first come.
   const res = engine.runRoute(r, svc.ctx([r]));
+  // U1: desk-made requests never get an automatic refusal; the desk decides them.
+  if (act && res.request.status === 'refused' && !res.grants.length) {
+    const failing = engine.evaluate(offer.eligibility, svc.subject(e.id, r)).failing;
+    const why = deskDecides(failing);
+    return svc.db.put('requests', { ...r, status: 'needsCheck', inbox: ['manualProcess', ...(r.proofs.length ? (['proofToCheck'] as const) : [])], history: [...r.history, { at: svc.now, by: 'system', kind: 'note', status: 'needsCheck', text: why.en, sentence: why }] });
+  }
   return svc.apply(res, e.id);
+}
+
+/** U5: a day request day by day (never "granted for 2 days" when one was refused), and the visitor's name. */
+function dayFacts(svc: Service, r: ParkingRequest): Pick<MyRequest, 'days' | 'visitor'> {
+  if (!r.dates?.length) return {};
+  const mine = svc.bookingsOf(r.employeeId).filter((b) => b.requestId === r.id);
+  const states = new Map(quotaDayStates(r, mine).map((d) => [d.date, d.state]));
+  const days = r.dates.map((date) => {
+    const b = mine.find((x) => x.date === date);
+    const q = states.get(date);
+    const state: NonNullable<MyRequest['days']>[number]['state'] = q === 'refused' ? 'refused' : q === 'cancelled' || b?.status === 'cancelled' ? 'cancelled' : b?.status === 'granted' ? 'granted' : b?.status === 'waitlisted' ? 'waitlisted' : r.status === 'refused' ? 'refused' : 'waiting';
+    return { date, state };
+  });
+  const visitor = mine.find((b) => b.visitor && b.visitor !== 'visitor')?.visitor;
+  return { days, ...(visitor ? { visitor } : {}) };
+}
+
+/** U1: why a desk-made request waits for the desk: the conditions it does not meet, if any. */
+function deskDecides(failing: Localized[]): Localized {
+  const list = (l: 'fr' | 'en' | 'de' | 'it') => failing.map((f) => f[l] ?? f.fr).join('; ');
+  if (!failing.length) return L('Made by the desk: the desk decides it.', 'Faite par le guichet : le guichet la décide.', 'Vom Schalter erfasst: der Schalter entscheidet.', 'Fatta dallo sportello: decide lo sportello.');
+  return L(`Made by the desk, the desk decides it. Not met: ${list('en')}.`, `Faite par le guichet, le guichet la décide. Non rempli : ${list('fr')}.`, `Vom Schalter erfasst, der Schalter entscheidet. Nicht erfüllt: ${list('de')}.`, `Fatta dallo sportello, decide lo sportello. Non soddisfatto: ${list('it')}.`);
 }
 
 function visitorRequest(svc: Service, e: Employee, offer: Offer, b: { carParkId: string; dates: IsoDate[]; slot: SlotPick; visitor: string }, act?: Acting): { request: ParkingRequest; bookings: Booking[] } {
@@ -648,9 +690,11 @@ export const meRoutes: Handlers = {
             ? { state: 'booked', bookingId: bk.id }
             : asked
               ? { state: asked.state, ...asked.ids, ...(asked.state === 'requested' ? { decidedAt: asked.decidedAt } : asked.position ? { position: asked.position } : {}) }
-              : permit && !closed
-                ? { state: 'mySpace' }
-                : { state: 'none' },
+              : permit && !closed && suspendedOn(permit, d)
+                ? { state: 'suspended' }
+                : permit && !closed
+                  ? { state: 'mySpace' }
+                  : { state: 'none' },
       });
     }
     const q = svc.quota(e.id, month);
@@ -720,6 +764,8 @@ export const meRoutes: Handlers = {
         offer: { id: r.offerId, name: svc.offerOf(r).name },
         ...(r.placement ? { rank: r.placement.sentence } : {}),
         nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],
+        ...dayFacts(svc, r),
+        ...(r.madeBy ? { byDesk: true } : {}),
       }));
   },
   'POST /api/me/requests/:id/appeal': ({ svc, who, params, body }) => {

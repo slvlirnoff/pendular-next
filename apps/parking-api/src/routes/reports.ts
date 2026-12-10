@@ -11,6 +11,7 @@ import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, f
 import { type Service, HttpError, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
 import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
+import { notifyEmployee } from '../notify.js';
 import { fmtChf, fullSlot, payrollMonthOf, slotFor, slotWithin, wageLinesOf } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -303,6 +304,7 @@ export const reportRoutes: Handlers = {
         corridors: (siteId) => insightsView(svc.site(siteId).id, insightsInput(svc), { withIds: true }).carpool,
         employee: (id) => svc.db.get('employees', id),
         putEmployee: (e) => void svc.db.put('employees', e),
+        tell: (news) => void notifyEmployee(svc, news),
         fail: (status, code, message) => {
           throw new HttpError(status, code, message);
         },

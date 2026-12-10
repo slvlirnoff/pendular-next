@@ -18,7 +18,7 @@ export const hasOpenAppeal = (r: ParkingRequest): boolean => r.inbox.includes('a
 
 /** Made after the round closed. Daily rounds never have late requests. */
 export const isLateFor = (r: ParkingRequest, round: Pick<Round, 'kind' | 'closesAt'>): boolean =>
-  round.kind !== 'daily' && (!!r.late || Date.parse(r.createdAt) > Date.parse(round.closesAt));
+  round.kind !== 'daily' && !r.countsOnTime && (!!r.late || Date.parse(r.createdAt) > Date.parse(round.closesAt));
 
 /**
  * A carpool request still waiting for a passenger. A K2 crew request (`crewId`) reads the crew: it

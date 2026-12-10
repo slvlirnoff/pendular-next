@@ -84,7 +84,10 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
 
       await call('PUT', '/api/me/settings', MARCO, { email: 'digest' });
       await call('POST', `/api/requests/${MARCO_2027}/messages`, DESK, { kind: 'text', body: 'Second note' });
-      expect((await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body.length).toBe(mails0);
+      // U5: nothing sent yet; the outbox lists the coming digest with its send time (17:00), marked scheduled.
+      const waiting = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body;
+      expect(waiting.filter((m) => !m.scheduled).length).toBe(mails0);
+      expect(waiting.find((m) => m.scheduled)).toMatchObject({ digest: true, at: expect.stringMatching(/T17:00/) });
       await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T17:30:00+01:00' });
       const mails = (await call<OutboxEmail[]>('GET', `/api/desk/outbox?employeeId=${MARCO}`, DESK)).body;
       expect(mails.length).toBe(mails0 + 1);
@@ -106,6 +109,16 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       // Employees do not see the campaign (it lists colleagues).
       expect((await call('GET', `/api/rounds/${ROUND}/campaign`, MARCO)).status).toBe(403);
       if (!v.notAsked.total) return;
+      // U8 (Q2): requests closed on 31 Oct: a reminder is refused with the reason ...
+      const closed = await call<{ error: string; message: string }>('POST', `/api/rounds/${ROUND}/campaign/remind`, DESK);
+      expect(closed.status).toBe(409);
+      expect(closed.body.error).toBe('closed');
+      expect(closed.body.message).toContain('end of the waitlist');
+      // ... until the desk moves the close date (the round's close moves with it).
+      const dates = v.campaign.dates.map((d) => (d.step === 'close' ? { ...d, on: '2026-12-11' } : d));
+      const moved = await call<CampaignView>('PUT', `/api/rounds/${ROUND}/campaign`, DESK, { ...v.campaign, dates });
+      expect(moved.status).toBe(200);
+      expect((await call<{ closesAt: string }>('GET', `/api/rounds/${ROUND}`, DESK)).body.closesAt.slice(0, 10)).toBe('2026-12-11');
       const r = (await call<{ reminded: number; notificationIds: string[] }>('POST', `/api/rounds/${ROUND}/campaign/remind`, DESK)).body;
       expect(r.reminded).toBe(v.notAsked.total);
       const someone = v.notAsked.people[0]!.employeeId;
@@ -114,6 +127,10 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(news.items[0]!.action?.kind).toBe('request');
       const after = (await call<CampaignView>('GET', `/api/rounds/${ROUND}/campaign`, DESK)).body;
       expect(after.campaign.dates.some((d) => d.step === 'reminder' && d.sentAt && d.reached === r.reminded)).toBe(true);
+      // Once a day per audience: a second press is refused, nothing sent twice.
+      const again = await call<{ error: string }>('POST', `/api/rounds/${ROUND}/campaign/remind`, DESK);
+      expect(again.status).toBe(409);
+      expect(again.body.error).toBe('alreadyToday');
     });
 
     it('saves dates and messages; a sent step keeps its date; a past unsent reminder is refused', async () => {

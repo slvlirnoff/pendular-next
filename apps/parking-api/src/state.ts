@@ -349,10 +349,16 @@ export class Db {
 
   /** The next id with a prefix, e.g. "R-W0001". */
   nextId(prefix: string): string {
-    const n = (this.meta.counters[prefix] ?? 0) + 1;
+    // A seeded document may already use the id (CL-0001 is the seed's draft closure): skip those,
+    // so a new document never overwrites one.
+    const taken = (id: string) => Object.values(this.maps as Record<string, Map<string, unknown>>).some((m) => m.has(id));
+    let n = this.meta.counters[prefix] ?? 0;
+    let id: string;
+    do id = `${prefix}${String(++n).padStart(4, '0')}`;
+    while (taken(id));
     this.meta.counters[prefix] = n;
     this.metaDirty = true;
-    return `${prefix}${String(n).padStart(4, '0')}`;
+    return id;
   }
 
   /** P5: documents of one collection written since the last commit, with their value before it (undefined = new). */

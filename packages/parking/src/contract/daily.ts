@@ -107,6 +107,8 @@ export interface PersonHolding {
   line: TextRef;
   quota?: QuotaStatus;
   actions: GrantActionKind[];
+  /** U2: the dates each action accepts (first and last day), for the date fields before Check; `suspendTo` is the suspension's last day. */
+  dates?: Partial<Record<GrantActionKind | 'suspendTo', { min: IsoDate; max?: IsoDate }>>;
 }
 
 /** One thing the person asked for and waits for, with place and next date. */
@@ -141,6 +143,11 @@ export interface PersonView {
   /** The one-line answer to "where do I stand?" (keys `person.answer.*`), same words as E1 and E5. */
   answer: TextRef;
   holds: PersonHolding[];
+  /**
+   * U2: grants that start later (a temporary grant from next week, next year's permit or subsidy),
+   * first to start first, with the same actions as `holds`.
+   */
+  coming?: PersonHolding[];
   waits: PersonWaiting[];
   commute: { quality: GeocodeQuality; segment: Segment | null; ptMin: number | null; carMin: number | null; ptCarRatio: number | null; firstPtArrival?: ClockTime } | null;
   vehicles: Vehicle[];
@@ -303,6 +310,8 @@ export interface GrantDetail {
   offer: Named;
   employee: Who;
   actions: GrantActionKind[];
+  /** U2: the dates each action accepts, as on `PersonHolding.dates`. */
+  dates?: Partial<Record<GrantActionKind | 'suspendTo', { min: IsoDate; max?: IsoDate }>>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -313,7 +322,8 @@ export interface GrantDetail {
 export interface InboxTiles {
   needsYou: { total: number; dueToday: number };
   waitingOnEmployees: { total: number; overDays: number; days: number };
-  dueThisWeek: { total: number; conditions: number; reviews: number; ends: number };
+  /** U10: the parts add up to `total` (follow-up calls are a part too). */
+  dueThisWeek: { total: number; conditions: number; reviews: number; ends: number; followUps: number };
   followUps: { total: number };
   /** Unread from employees, requests and desk threads together (the "Messages" chip). */
   messages: number;
@@ -450,6 +460,11 @@ export interface ClosureHit {
   dates: IsoDate[];
   space?: string;
   features?: SpaceFeature[];
+  /**
+   * U6: a permit the stored (not yet published) yearly round would grant: counted in who is hit,
+   * with no fix (it does not exist yet; publishing, then saving the closure again, fixes it).
+   */
+  projected?: boolean;
 }
 
 /** What a closure does: capacity per day against the usual peak, who is hit, proposed fixes. */
@@ -459,7 +474,8 @@ export interface ClosureImpact {
   hit: ClosureHit[];
   /** One per hit, following K1 rules (EV to EV), else the company's compensation. */
   proposed: ClosureFix[];
-  counts: { permits: number; bookings: number; moved: number; compensated: number };
+  /** `projected`: U6, permits of the stored yearly round not published yet (`ClosureHit.projected`). */
+  counts: { permits: number; bookings: number; moved: number; compensated: number; projected?: number };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -539,6 +555,9 @@ export const ROLE_ACCESS: Record<DeskRole, { see: DeskArea[]; write: DeskArea[] 
   hr: { see: ['people', 'occupancy', 'employees', 'finance', 'payroll', 'travel'], write: ['payroll', 'travel'] },
   finance: { see: ['occupancy', 'finance', 'payroll', 'insights', 'travel', 'fleet'], write: [] },
   reception: { see: ['reception'], write: ['reception'] },
+  // Q4: CSR and management read the reports (Insights, Modal split, Fleet report, Finance totals)
+  // and nothing else: `VIEWER_ROUTES` in reception.ts, with every employee id taken out.
+  viewer: { see: ['insights', 'finance'], write: [] },
 };
 
 /** GET /api/reception/plate: the minimum (M9). Never commute, address, payroll or history. */

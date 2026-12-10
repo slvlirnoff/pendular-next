@@ -24,7 +24,7 @@ describe('P4 inbox extras', () => {
       siteId: 'hq',
     });
     expect(x.due.map((d) => `${d.kind}:${d.grantId ?? d.contactId}`)).toEqual(['condition:G-cond', 'followUp:C-1', 'review:G-review', 'suspensionEnds:G-leave', 'grantEnds:G-temp']);
-    expect(x.tiles.dueThisWeek).toEqual({ total: 5, conditions: 1, reviews: 1, ends: 2 });
+    expect(x.tiles.dueThisWeek).toEqual({ total: 5, conditions: 1, reviews: 1, ends: 2, followUps: 1 });
     expect(x.followUps.map((c) => c.id)).toEqual(['C-1']);
     expect(x.tiles.followUps.total).toBe(1);
   });

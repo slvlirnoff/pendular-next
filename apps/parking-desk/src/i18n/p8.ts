@@ -5,6 +5,7 @@ export const P8: Dicts = {
   fr: {
     'd.p8.why.permit': 'Abonnement', 'd.p8.why.booking': 'Réservation', 'd.p8.why.visitor': 'Visiteur', 'd.p8.why.carpool': 'Covoiturage', 'd.p8.why.reducedMobility': 'Mobilité réduite',
     'd.role.reception': 'réception',
+    'd.role.viewer': 'lecture des rapports',
     'd.nav.reception': 'Réception',
     'd.nav.users': 'Utilisateurs du bureau',
     'd.p8.notForRole': 'Cet écran n’est pas ouvert à votre rôle ({role}).',
@@ -75,6 +76,7 @@ export const P8: Dicts = {
   en: {
     'd.p8.why.permit': 'Permit', 'd.p8.why.booking': 'Booking', 'd.p8.why.visitor': 'Visitor', 'd.p8.why.carpool': 'Carpool', 'd.p8.why.reducedMobility': 'Reduced mobility',
     'd.role.reception': 'reception',
+    'd.role.viewer': 'reports reader',
     'd.nav.reception': 'Reception',
     'd.nav.users': 'Desk users',
     'd.p8.notForRole': 'This screen is not open to your role ({role}).',
@@ -145,6 +147,7 @@ export const P8: Dicts = {
   de: {
     'd.p8.why.permit': 'Bewilligung', 'd.p8.why.booking': 'Buchung', 'd.p8.why.visitor': 'Besuch', 'd.p8.why.carpool': 'Fahrgemeinschaft', 'd.p8.why.reducedMobility': 'Eingeschränkte Mobilität',
     'd.role.reception': 'Empfang',
+    'd.role.viewer': 'Berichte lesen',
     'd.nav.reception': 'Empfang',
     'd.nav.users': 'Benutzer des Büros',
     'd.p8.notForRole': 'Diese Ansicht ist für Ihre Rolle ({role}) nicht offen.',
@@ -215,6 +218,7 @@ export const P8: Dicts = {
   it: {
     'd.p8.why.permit': 'Permesso', 'd.p8.why.booking': 'Prenotazione', 'd.p8.why.visitor': 'Visitatore', 'd.p8.why.carpool': 'Car pooling', 'd.p8.why.reducedMobility': 'Mobilità ridotta',
     'd.role.reception': 'reception',
+    'd.role.viewer': 'lettura dei rapporti',
     'd.nav.reception': 'Reception',
     'd.nav.users': 'Utenti dell’ufficio',
     'd.p8.notForRole': 'Questa schermata non è aperta al suo ruolo ({role}).',

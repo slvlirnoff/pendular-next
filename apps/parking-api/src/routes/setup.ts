@@ -6,8 +6,9 @@ import { engine } from '../domain/engine.js';
 import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
-import { offersWithConfig, editInPlace, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
-import { accessOf, idProblem, type OfferVersionInfo } from '@pareto/parking/contract';
+import { offersWithConfig, editInPlace, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
+import { notifyEmployee } from '../notify.js';
+import { accessOf, idProblem, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
 function versionInfos(svc: Service): OfferVersionInfo[] {
@@ -56,6 +57,8 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
     if (seen.has(p.category)) badRequest(`Two pools of category ${p.category}: a car park has one pool per category`);
     seen.add(p.category);
     if (!Number.isInteger(p.spaces) || p.spaces < 0) badRequest(`pool ${p.category}: spaces must be a whole number, 0 or more`);
+    const over = poolFeatureProblem(p);
+    if (over) badRequest(over);
   }
   if (b.totalSpaces !== undefined && (!Number.isInteger(b.totalSpaces) || b.totalSpaces < 0)) badRequest('totalSpaces must be a whole number, 0 or more');
   const sum = b.pools.reduce((a, p) => a + p.spaces, 0);
@@ -200,13 +203,27 @@ export const setupRoutes: Handlers = {
     const by = svc.deskWrite(who);
     const cur = svc.offer(params.id);
     const today = svc.today();
-    const validFrom = body?.validFrom ?? today;
+    // U8 (run 3, M-04): the first day has no default (it took today without the desk saying so).
+    if (body?.validFrom === undefined) badRequest('validFrom is required: the first day the version takes new requests');
+    const validFrom = body.validFrom!;
     const problem = validFromProblem(validFrom, today);
     if (problem) badRequest(problem);
-    const made = makeVersion(cur, svc.db.all('offerVersions'), checkOffer(svc, body, cur.id), { validFrom, today, now: svc.now, by });
+    const { holders, ...offerBody } = body as typeof body & { holders?: { from?: unknown } };
+    const made = makeVersion(cur, svc.db.all('offerVersions'), checkOffer(svc, offerBody, cur.id), { validFrom, today, now: svc.now, by });
     if (!made.changes.length) badRequest('Nothing changed from the version in force');
-    for (const r of made.put) svc.db.put('offerVersions', r);
+    // U8 (Q1): optionally, current holders pay the new price from a date, and are told.
+    let changed: ReturnType<typeof holderPriceChanges> = [];
+    if (holders !== undefined) {
+      const bad = holdersFromProblem(holders?.from, validFrom, today, made.offer);
+      if (bad) badRequest(bad);
+      changed = holderPriceChanges(made.offer, svc.db.all('grants'), holders.from as string);
+    }
+    for (const r of made.put) svc.db.put('offerVersions', holders !== undefined && r.version === made.offer.version ? { ...r, holdersFrom: holders.from as string, holdersChanged: changed.length } : r);
     if (made.inForce) svc.db.put('offers', made.offer);
+    for (const c of changed) {
+      svc.db.put('grants', c.grant);
+      notifyEmployee(svc, priceChangeNews(c.grant.employeeId, made.offer.name, c.before, c.after, holders!.from as string, c.grant.requestId, today));
+    }
     return made.offer;
   },
   'POST /api/eligibility/count': ({ svc, who, body }) => {

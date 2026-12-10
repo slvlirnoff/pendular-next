@@ -1,5 +1,5 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
-import { DECIDED, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
+import { DECIDED, comingOf, actionRefusal, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, isLive, notFound, dateParam } from '../service.js';
@@ -187,7 +187,10 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
   // P4: a quota increase gives no grant or booking, only the new quota (checked in actionRefusal).
   if (isQuotaIncrease(r)) {
     if (action === 'grant') {
-      const next = grantedIncrease(r, by, svc.now, body.grantedPerMonth, reason);
+      // U10: the month the employee books in now (or the increase's first month).
+      const p = r.quotaIncrease!.period;
+      const month = (svc.today() >= p.from ? svc.today() : p.from).slice(0, 7);
+      const next = grantedIncrease(r, by, svc.now, body.grantedPerMonth, reason, { month, used: svc.quota(r.employeeId, month, r.offerId).used });
       svc.db.put('requests', next);
       const n = next.quotaIncrease!.grantedPerMonth ?? next.quotaIncrease!.askedPerMonth;
       return doneText(action, 'quotaIncrease', { n }, `Granted: ${n} days a month`);
@@ -530,7 +533,7 @@ export const deskRoutes: Handlers = {
           ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(svc, r) } : {}),
         }
       : undefined;
-    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id), placement: r.placement ?? null, related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
+    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id), coming: comingOf({ grants: svc.grantsOf(e.id) }, e.id, svc.today()), placement: r.placement ?? null, related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
   },
 
   // T9: saved, recorded, or fetched live; START/END named after the home and the site.

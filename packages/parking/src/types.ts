@@ -622,6 +622,10 @@ export interface OfferVersion {
   createdBy?: string;
   /** What differs from the version before, by offer field. */
   changes: OfferChange[];
+  /** U8 (Q1): the new price also applies to current holders from this day (they were told). */
+  holdersFrom?: IsoDate;
+  /** U8 (Q1): how many holders' prices changed. */
+  holdersChanged?: number;
   /** Typos fixed in place (texts only), newest last. */
   textFixes?: { at: IsoDateTime; by: string; fields: OfferChange[] }[];
   /** The whole offer as it is in this version. */
@@ -849,6 +853,11 @@ export interface ParkingRequest {
   acknowledgedGivesUp?: boolean;
   /** Made after its round closed (T2): never ranked, goes to the end of the waitlist in arrival order. */
   late?: boolean;
+  /**
+   * U1: made after its round closed but still ranked with the on-time requests: a reduced-mobility
+   * need (need tiers are guaranteed first). Only before the round is published.
+   */
+  countsOnTime?: 'need';
   plate?: string;
   roundId?: RoundId;
   /** Where a round put it. */
@@ -911,6 +920,11 @@ export interface Grant {
   part?: DayPart;
   /** What the employee pays per unit of the offer's price, after any reduction. */
   priceChf?: Chf;
+  /**
+   * U8 (Q1): later prices from a date, when a new offer version applied to current holders
+   * ("applies to current holders from …"). `priceChf` holds until the first change. See `priceOn`.
+   */
+  priceChanges?: { from: IsoDate; priceChf: Chf; offerVersion: number }[];
   /** What the company pays the employee per the offer's subsidy unit. */
   subsidyChf?: Chf;
   /** Carpool crew members sharing the grant. */
@@ -1217,6 +1231,8 @@ export interface LedgerLine {
   wageCode?: string;
   /** D0 (P7): a correction of a closed month, decided after it closed. */
   correctionOf?: IsoMonth;
+  /** U6: the days a credit is for (closed parking days), for the statement and Payments. */
+  dates?: IsoDate[];
 }
 
 /** One row of the payroll CSV: net per employee and month. */
@@ -1262,7 +1278,8 @@ export type Segment = 'goodPt' | 'cycling' | 'noAlternative';
 // ---------------------------------------------------------------------------------------------
 
 /** D0 (P8): `reception` sees today's gate list and a plate lookup only (M9); `ROLE_ACCESS` in contract/daily.ts. */
-export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception';
+/** Q4 (Cyprien 10 Dec): `viewer` (CSR, management) reads the reports only, with no names. */
+export type DeskRole = 'mobilityManager' | 'hr' | 'finance' | 'reception' | 'viewer';
 
 export interface DeskUser {
   id: DeskUserId;
@@ -1520,7 +1537,13 @@ export type NotificationKind =
   /** F0: a pool vehicle booking changed (moved, cancelled by a block), a return is late. */
   | 'fleet'
   /** F0: a trip approved or refused, a claim decided. */
-  | 'travel';
+  | 'travel'
+  /** U5: the desk did something on the person's behalf (released days, booked, an address decided). */
+  | 'deskAction'
+  /** U5: a carpool crew changed (a passenger confirmed or left). */
+  | 'carpool'
+  /** Q3: welcome to a joiner (on upload, and 5 working days before the first day). */
+  | 'welcome';
 
 /**
  * D0 (P5): news for one employee: a card on Home (M10) and, per their preference, an e-mail with
@@ -1560,6 +1583,8 @@ export interface OutboxEmail {
   notificationId?: NotificationId;
   roundId?: RoundId;
   digest?: boolean;
+  /** U5: not sent yet: the day's digest as it stands, going out at `at` (the outbox lists it, nothing is stored). */
+  scheduled?: boolean;
 }
 
 export type CampaignStep = 'announce' | 'reminder' | 'close' | 'results' | 'appealsClose';

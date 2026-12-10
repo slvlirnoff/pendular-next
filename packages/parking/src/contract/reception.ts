@@ -79,9 +79,40 @@ export function areasOfRoute(key: RouteKey): DeskArea[] | null {
 
 export type RouteAccess = { ok: true } | { ok: false; code: 'notForRole' | 'readOnly'; message: string };
 
+/**
+ * Q4: the only desk routes the viewer role calls: the reports' totals. Never the staff list,
+ * a person, payroll or the carpool crews; the answers lose every employee id (`forViewer`).
+ */
+export const VIEWER_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
+  'GET /api/finance',
+  'POST /api/finance/whatif',
+  'GET /api/insights/:siteId',
+  'GET /api/insights/:siteId/hectares',
+  'GET /api/modal-split',
+  'GET /api/exports/scope3',
+  'GET /api/exports/scope3.csv',
+  'GET /api/exports/scope3.xlsx',
+  'GET /api/exports/report.pdf',
+  'GET /api/reports/fleet',
+  'GET /api/exports/scope3-cat6.xlsx',
+  'GET /api/offers',
+  'GET /api/offers/:id',
+]);
+
+/** Q4: a report answer for the viewer role, with every list of employee ids (finders, gaps, crews, drivers) emptied. */
+export function forViewer<T>(out: T): T {
+  const strip = (x: unknown, key?: string): unknown => {
+    if (Array.isArray(x)) return key === 'employeeIds' || key === 'crews' ? [] : x.map((y) => strip(y));
+    if (x && typeof x === 'object' && !(x instanceof Uint8Array)) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, strip(v, k)]));
+    return x;
+  };
+  return strip(out) as T;
+}
+
 /** May a desk user with this role call the route? */
 export function routeAccess(role: DeskRole, key: RouteKey): RouteAccess {
   const areas = areasOfRoute(key);
+  if (role === 'viewer') return !areas || VIEWER_ROUTES.has(key) ? { ok: true } : { ok: false, code: 'notForRole', message: `Not for the viewer role: reports only (${areas.join(', ')})` };
   if (!areas) return { ok: true };
   const acc = ROLE_ACCESS[role];
   const read = key.startsWith('GET ') || READ_POSTS.has(key);
@@ -111,7 +142,7 @@ export function carParksOf(user: Pick<DeskUser, 'carParkIds'> | null | undefined
 // Desk users (GET/PUT /api/desk-users)
 // ---------------------------------------------------------------------------------------------
 
-export const DESK_ROLES: DeskRole[] = ['mobilityManager', 'hr', 'finance', 'reception'];
+export const DESK_ROLES: DeskRole[] = ['mobilityManager', 'hr', 'finance', 'reception', 'viewer'];
 
 /** Problems with a desk users list before it is saved; empty = fine. Read-only follows the role. */
 export function deskUsersProblems(list: unknown, carParkIds: ReadonlySet<string>, siteIds: ReadonlySet<string>): string[] {
@@ -141,7 +172,7 @@ export function cleanDeskUsers(list: DeskUser[]): DeskUser[] {
     id: u.id,
     name: u.name.trim(),
     role: u.role,
-    readOnly: u.role === 'hr' || u.role === 'finance',
+    readOnly: u.role === 'hr' || u.role === 'finance' || u.role === 'viewer',
     ...(u.email ? { email: u.email.trim() } : {}),
     ...(u.siteIds?.length ? { siteIds: [...u.siteIds] } : {}),
     ...(u.carParkIds?.length ? { carParkIds: [...u.carParkIds] } : {}),

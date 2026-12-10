@@ -177,7 +177,7 @@ export function inboxExtras(x: InboxExtrasInput): InboxExtras {
   const tiles: InboxTiles = {
     needsYou: { total: needsYou.length, dueToday: needsYou.filter((i) => i.dueOn && i.dueOn <= x.today).length },
     waitingOnEmployees: { total: waiting.length, overDays: waiting.filter((w) => w.days > WAITING_OVER_DAYS).length, days: WAITING_OVER_DAYS },
-    dueThisWeek: { total: due.length, conditions: due.filter((d) => d.kind === 'condition').length, reviews: due.filter((d) => d.kind === 'review').length, ends: due.filter((d) => d.kind === 'grantEnds' || d.kind === 'suspensionEnds').length },
+    dueThisWeek: { total: due.length, conditions: due.filter((d) => d.kind === 'condition').length, reviews: due.filter((d) => d.kind === 'review').length, ends: due.filter((d) => d.kind === 'grantEnds' || d.kind === 'suspensionEnds').length, followUps: due.filter((d) => d.kind === 'followUp').length },
     followUps: { total: followUps.length },
     messages: x.items.reduce((n, i) => n + (i.unread ?? 0), 0) + threads.reduce((n, t) => n + t.unread, 0),
   };

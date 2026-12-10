@@ -239,7 +239,7 @@ export interface Api {
   'GET /api/offers/:id': R<P<'id'>, never, never, Offer>;
   'POST /api/offers': R<never, never, Omit<Offer, 'id'> & { id?: string }, Offer>; // T16: optional id (a slug, unused);
   'PUT /api/offers/:id': R<P<'id'>, never, Offer, Offer>;
-  'POST /api/offers/:id/versions': R<P<'id'>, never, Omit<Offer, 'id'>, Offer>;
+  'POST /api/offers/:id/versions': R<P<'id'>, never, Omit<Offer, 'id'> & { validFrom: IsoDate; holders?: { from: IsoDate } }, Offer>;
   'POST /api/eligibility/count': R<never, never, { condition: Condition | null; siteIds?: SiteId[] }, EligibilityCount>;
 
   // A6 employees
