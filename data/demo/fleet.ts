@@ -115,6 +115,11 @@ const TZ = 'Europe/Zurich';
 const at = (d: IsoDate, hm: string) => `${d}T${hm}:00${tzOffset(d, hm, TZ)}`;
 const pad = (n: number, w: number) => String(n).padStart(w, '0');
 const hm = (min: number) => `${pad(Math.floor(min / 60), 2)}:${pad(min % 60, 2)}`;
+/** The same local day, `n` minutes later or earlier (kept within the day). */
+const shift = (iso: string, n: number) => {
+  const m = Math.min(23 * 60 + 59, Math.max(0, Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16)) + n));
+  return at(iso.slice(0, 10), hm(m));
+};
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const r1 = (x: number) => Math.round(x * 10) / 10;
 
@@ -296,10 +301,13 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       costCentre: place.costCentre ?? e.costCentre,
       ...(withOptions ? optionsOf(e, site, place, date, backAt !== null) : { options: [] }),
       status: date < TODAY || (date === TODAY && (backAt ?? 0) < 12 * 60) ? 'done' : 'planned',
-      chosen: { mode, optionId: mode === 'fleetCar' || mode === 'fleetBike' ? `${mode}:` : mode, at: at(date, '07:00') },
+      chosen: { mode, optionId: mode === 'fleetCar' || mode === 'fleetBike' ? `${mode}:` : mode, at: '' },
       approval: 'none',
       ...extra,
     };
+    // F10 (V7): chosen right after the search, never before it (a story's own choice time moves the search earlier).
+    if (!trip.chosen!.at) trip.chosen!.at = shift(trip.createdAt, 15);
+    else if (trip.chosen!.at < trip.createdAt) trip.createdAt = shift(trip.chosen!.at, -20);
     trips.push(trip);
     return trip;
   };

@@ -13,6 +13,7 @@ import { tr } from '../../lib/task.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
 import { VehicleForm } from './VehicleForm.js';
+import { FleetTabs } from './FleetTabs.js';
 
 const REASONS: BlockReason[] = ['damage', 'service', 'inspection', 'tyres', 'other'];
 const when = (iso: string, lang: string) => `${fmtDate(iso.slice(0, 10), lang as 'fr')} ${iso.slice(11, 16)}`;
@@ -32,15 +33,13 @@ function VehicleList() {
       .join(' · ');
   return (
     <>
-      <div className="pd-k">
-        <a href={href('fleet')}>{t('d.fl.title')}</a> ›
-      </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
         <ScreenHead id="A16" title={t('d.fl.vehicles')} />
         <button type="button" className="pd-btn pri" disabled={!canWrite || adding} onClick={() => setAdding(true)}>
           {t('d.fx.v.add')}
         </button>
       </div>
+      <FleetTabs at="vehicles" />
       {adding ? (
         <VehicleForm
           onDone={(id) => {
@@ -66,10 +65,12 @@ function VehicleList() {
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.vehicle.id}>
-                    <th scope="row" style={{ textAlign: 'left', fontWeight: 500 }}>
+                    <th scope="row" style={{ textAlign: 'left', fontWeight: 500, textTransform: 'none', letterSpacing: 'normal', fontSize: 'inherit', color: 'inherit' }}>
                       <a href={href('fleet-vehicles', r.vehicle.id)}>{r.vehicle.name}</a>
                       {r.vehicle.status === 'retired' ? <span className="pd-chip" style={{ marginLeft: 6 }}>{t('d.fx.v.retired')}</span> : null}
-                      <div className="pd-k">{[r.vehicle.plate, categoryLabel(r.category, lang)].filter(Boolean).join(' · ')}</div>
+                      <div className="pd-k">
+                        {[r.vehicle.plate, categoryLabel(r.category, lang)].filter(Boolean).join(' · ')}
+                      </div>
                     </th>
                     <td>
                       {r.carParkName}
@@ -578,6 +579,7 @@ function blockLabel(d: VehicleDetail, blockId: string, now: number, t: (k: strin
   if (!b) return t('d.fl.hasBlock');
   if (b.status === 'ended') return t('d.fx.blockEnded');
   if (b.status === 'cancelled') return t('d.fx.blockCancelled');
-  if (b.status === 'applied' && Date.parse(b.from) <= now && (b.to === null || Date.parse(b.to) > now)) return t('d.fx.offNow');
+  if (b.status === 'applied' && b.to !== null && Date.parse(b.to) <= now) return t('d.fx.blockEnded');
+  if (b.status === 'applied' && Date.parse(b.from) <= now) return t('d.fx.offNow');
   return t('d.fl.hasBlock');
 }

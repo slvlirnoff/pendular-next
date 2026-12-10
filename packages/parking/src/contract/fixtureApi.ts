@@ -3078,7 +3078,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   Object.assign(h, {
     'GET /api/places': (c: Ctx) => tripRun(() => trips().listPlaces(c.query.get('q'), c.query.get('near'), c.user && empById.has(c.user) ? { employeeId: c.user } : (deskOrThrow(c, false), { desk: true as const }))),
     'POST /api/places': (c: Ctx) => {
-      deskOrThrow(c, true);
+      deskOrThrow(c, 'fleet');
       return tripRun(() => trips().createPlace(c.body, 'company'));
     },
     'POST /api/me/places': (c: Ctx) => tripRun(() => trips().createPlace(c.body, me(c).id)),

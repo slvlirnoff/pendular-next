@@ -638,7 +638,8 @@ function PoolCarForm({ f, v }: { f: import('@pareto/parking/contract').FleetChoi
       if (!optionId) throw new Error(t('m.tr.gone'));
       const r = await c.call('POST /api/me/trips/:id/choose', { params: { id: f.tripId }, body: { optionId, categoryId: f.category.id, ...(vid ? { vehicleId: vid } : {}), from: at(from, f.from), to: at(to, f.to), ...(reason ? { reason: { kind: reason, ...(note.trim() ? { note: note.trim() } : {}) } } : {}) } });
       // F10 (V3): once booked, open the booking (key, place, check-out); the form would now say "none free".
-      if (r.booking) location.hash = href('trips', 'booking', r.booking.id);
+      // Still waiting for the desk: stay and say the vehicle is held until it answers.
+      if (r.booking && r.trip.approval !== 'pending') location.hash = href('trips', 'booking', r.booking.id);
       else setDone({ text: tr(r.done) });
     });
   const needsReason = f.reasonNeeded && !reason;

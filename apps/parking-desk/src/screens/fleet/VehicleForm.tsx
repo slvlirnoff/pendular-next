@@ -15,7 +15,9 @@ const KINDS: FleetVehicleKind[] = ['car', 'ev', 'van', 'ebike', 'cargoBike'];
 const KEYS: VehicleKeys['kind'][] = ['reception', 'keyBox', 'digital'];
 const TYRES = ['', 'summer', 'winter', 'allSeason'] as const;
 const isBike = (k: FleetVehicleKind) => k === 'ebike' || k === 'cargoBike';
-const num = (s: string) => (s.trim() === '' ? undefined : Number(s.replace(',', '.')));
+/** A typed number ("0,45" too); undefined when empty, NaN when not a number. */
+const num = (s: string) => (s.trim() === '' ? undefined : Number(s.replace(',', '.').trim()));
+const bad = (s: string) => s.trim() !== '' && !Number.isFinite(num(s));
 
 /** `vehicle` absent = a new one. `onDone(id)` after saving. */
 export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDone(id?: string): void }) {
@@ -46,6 +48,7 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
   const [busy, setBusy] = useState(false);
 
   if (!company || !policy) return null;
+  const badNumber = [seats, range, serviceKm, odometer].some(bad) || !Number.isFinite(num(perKm) ?? NaN) || (num(perKm) ?? 0) < 0;
   const categories = policy.categories.filter((c) => c.kind === kind);
   const cats = categories.length ? categories : policy.categories;
   const sites = company.sites;
@@ -62,25 +65,25 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
     return {
       ...keep,
       name: name.trim(),
-      ...(plate.trim() && !isBike(kind) ? { plate: plate.trim() } : { plate: undefined }),
+      ...(plate.trim() && !isBike(kind) ? { plate: plate.trim() } : { plate: null }),
       kind,
       categoryId: cat,
       siteId: site,
       carParkId: cp,
-      ...(v?.carParkId === cp && v.poolId ? { poolId: v.poolId } : fleetPool ? { poolId: fleetPool.id } : { poolId: undefined }),
-      ...(space.trim() ? { space: space.trim() } : { space: undefined }),
-      ...(num(seats) ? { seats: num(seats)! } : { seats: undefined }),
-      ...(num(range) ? { rangeKm: num(range)! } : { rangeKm: undefined }),
+      ...(v?.carParkId === cp && v.poolId ? { poolId: v.poolId } : fleetPool ? { poolId: fleetPool.id } : { poolId: null }),
+      ...(space.trim() ? { space: space.trim() } : { space: null }),
+      ...(num(seats) ? { seats: num(seats)! } : { seats: null }),
+      ...(num(range) ? { rangeKm: num(range)! } : { rangeKm: null }),
       features: v?.features ?? [],
       internalPrice: { ...(v?.internalPrice ?? {}), perKmChf: num(perKm) ?? 0 },
-      keys: { ...(v?.keys ?? {}), kind: keys, ...(box.trim() ? { box: box.trim() } : { box: undefined }) },
-      ...(mfk ? { mfkDue: mfk } : { mfkDue: undefined }),
-      serviceDue,
-      ...(tyres ? { tyres } : { tyres: undefined }),
-      ...(note.trim() ? { note: note.trim() } : { note: undefined }),
+      keys: { ...(v?.keys?.where ? { where: v.keys.where } : {}), kind: keys, ...(box.trim() ? { box: box.trim() } : {}) },
+      ...(mfk ? { mfkDue: mfk } : { mfkDue: null }),
+      serviceDue: serviceDue ?? null,
+      ...(tyres ? { tyres } : { tyres: null }),
+      ...(note.trim() ? { note: note.trim() } : { note: null }),
       status,
       odometerKm: num(odometer) ?? 0,
-    } as FleetVehicleBody;
+    } as unknown as FleetVehicleBody;
   };
   const save = async (status: FleetVehicle['status']) => {
     setError(null);
@@ -232,6 +235,7 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
         </label>
       </div>
       {!isBike(kind) && !fleetPool && !(v?.carParkId === cp && v.poolId) ? <p className="pd-k">{t('d.fx.v.noPool')}</p> : null}
+      {badNumber ? <p className="pd-error">{t('d.fx.v.badNumber')}</p> : null}
       {error ? (
         <p role="alert" className="pd-banner">
           {error}
@@ -261,7 +265,7 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
               {t('d.fl.close')}
             </button>
           ) : null}
-          <button type="submit" className="pd-btn pri" disabled={busy || !name.trim() || !cat || !cp}>
+          <button type="submit" className="pd-btn pri" disabled={busy || !name.trim() || !cat || !cp || badNumber}>
             {t('d.fx.v.save')}
           </button>
         </span>

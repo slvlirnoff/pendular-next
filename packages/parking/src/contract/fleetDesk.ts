@@ -322,11 +322,15 @@ export function fleetDeskOps(s: FleetDeskStore) {
     if (!policy().categories.some((c) => c.id === b.categoryId)) return `No vehicle category ${b.categoryId} in the travel policy`;
     if (!s.sites().some((x) => x.id === b.siteId)) return `No site ${b.siteId}`;
     if (!s.carParks().some((x) => x.id === b.carParkId)) return `No car park ${b.carParkId}`;
-    if (!(b.internalPrice?.perKmChf >= 0)) return 'internalPrice.perKmChf must be 0 or more';
+    const price = b.internalPrice?.perKmChf;
+    if (typeof price !== 'number' || !Number.isFinite(price) || price < 0) return 'internalPrice.perKmChf must be a number, 0 or more';
     if (!b.keys?.kind) return 'keys.kind is reception, keyBox or digital';
     return null;
   };
-  const createVehicle = (b: FleetVehicleBody): FleetVehicle => {
+  /** A field sent as null is cleared (JSON drops undefined, so the desk sends null to remove a plate or a date). */
+  const withoutNulls = <T extends object>(x: T): T => Object.fromEntries(Object.entries(x).filter(([, v]) => v !== null)) as T;
+  const createVehicle = (body: FleetVehicleBody): FleetVehicle => {
+    const b = withoutNulls(body);
     const p = vehicleProblem(b);
     if (p) throw new FleetDeskError(400, 'badRequest', p);
     const { odometerKm, ...rest } = b;
@@ -336,9 +340,9 @@ export function fleetDeskOps(s: FleetDeskStore) {
   };
   const updateVehicle = (id: string, b: FleetVehicleBody): FleetVehicle => {
     const old = vehicle(id);
-    const p = vehicleProblem({ ...old, ...b });
+    const v: FleetVehicle = withoutNulls({ ...old, ...b, id, odometerKm: b.odometerKm ?? old.odometerKm });
+    const p = vehicleProblem(v);
     if (p) throw new FleetDeskError(400, 'badRequest', p);
-    const v: FleetVehicle = { ...old, ...b, id, odometerKm: b.odometerKm ?? old.odometerKm };
     if (v.categoryId !== old.categoryId && s.bookings().some((x) => x.vehicleId === id && x.status === 'confirmed' && x.categoryId === old.categoryId))
       throw new FleetDeskError(409, 'hasBookings', `${old.name} has bookings for its category: move them first`);
     if (v.status !== 'active' && old.status === 'active' && s.bookings().some((x) => x.vehicleId === id && (x.status === 'confirmed' || x.status === 'out')))

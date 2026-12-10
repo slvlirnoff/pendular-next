@@ -217,7 +217,10 @@ function OtherCost({ onSent }: { onSent(r: ClaimResult): void }) {
   const trips = useRoute('GET /api/me/trips', {});
   const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
   // Done trips (last 60 days) the cost can belong to: the claim then carries the trip's cost centre and day.
-  const done = (trips.state === 'ok' ? trips.data.past : []).filter((r) => r.trip.status !== 'cancelled' && r.trip.approval !== 'refused' && r.trip.date <= today).slice(0, 20);
+  const since = new Date(Date.parse(`${today}T12:00:00Z`) - 60 * 86_400_000).toISOString().slice(0, 10);
+  const done = (trips.state === 'ok' ? trips.data.past : [])
+    .filter((r) => r.trip.status !== 'cancelled' && r.trip.status !== 'draft' && r.trip.approval !== 'refused' && r.trip.date <= today && r.trip.date >= since)
+    .slice(0, 20);
   const linked = done.find((r) => r.trip.id === tripId);
   if (!open)
     return (
