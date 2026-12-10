@@ -73,8 +73,19 @@ export interface TextRef {
 // Company, sites, car parks, pools
 // ---------------------------------------------------------------------------------------------
 
+/** Settings lock (audit Q11, Cyprien 10 Dec): frozen settings need a reason per change; open ones carry the opening reason. */
+export interface SettingsLock {
+  state: 'open' | 'frozen';
+  at?: IsoDateTime;
+  by?: string;
+  /** Why they were opened (or frozen). */
+  reason?: string;
+}
+
 /** Every (guess) of the spec, as a setting with the demo's default (see data/demo/company.json). */
 export interface Company {
+  /** Audit Q11: the settings lock; absent = open until a round is published, then frozen. */
+  settingsLock?: SettingsLock;
   id: CompanyId;
   name: string;
   legalEntities: string[];
@@ -445,8 +456,12 @@ export interface CarpoolCrew {
   id: CrewId;
   driverId: EmployeeId;
   siteId: SiteId;
-  /** The driver's carpool permit request, and its grant once granted. */
-  permitRequestId: RequestId;
+  /**
+   * The driver's carpool permit request, and its grant once granted. Absent on a pending crew
+   * (B4, Q1): colleagues asked a driver who has no carpool permit yet; the driver's one tap asks
+   * for it with them aboard.
+   */
+  permitRequestId?: RequestId;
   grantId?: GrantId;
   plate?: string;
   /** Passenger seats: vehicle seats - 1. */
@@ -456,6 +471,11 @@ export interface CarpoolCrew {
   createdAt: IsoDateTime;
   graceUntil?: IsoDate;
   endedOn?: IsoDate;
+  /**
+   * B4 (QW7): days the driver does not drive (their carpool space released that day). Kept in
+   * step with the driver's releases; passengers are told and come first for a day space then.
+   */
+  daysOff?: IsoDate[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -939,6 +959,11 @@ export interface ParkingRequest {
   /** Made after its round closed (T2): never ranked, goes to the end of the waitlist in arrival order. */
   late?: boolean;
   /**
+   * B1 (Y13): asked for a tiered offer when no round of its site took its period yet. It waits,
+   * and joins the round as soon as there is one (`pullIntoRound`); the desk does not decide it alone.
+   */
+  awaitsRound?: true;
+  /**
    * U1: made after its round closed but still ranked with the on-time requests: a reduced-mobility
    * need (need tiers are guaranteed first). Only before the round is published.
    */
@@ -1159,6 +1184,11 @@ export interface Round {
   publishedAt?: IsoDateTime;
   /** D0 (P5): announce, reminders, close, results and appeal window, with their messages. */
   campaign?: RoundCampaign;
+  /**
+   * B1 (Y13): the offer's round dates (calendar opensOn/closesOn/runsOn) this yearly round was made
+   * from. While it is not published, an edit of those dates on the offer moves the round's own.
+   */
+  offerDates?: { opensOn?: IsoDate; closesOn?: IsoDate; runsOn?: IsoDate };
 }
 
 export interface RoundOverride {
@@ -1796,6 +1826,11 @@ export interface Notification {
   /** Set when an e-mail was written to the outbox (the demo sends nothing). */
   emailedAt?: IsoDateTime;
   readAt?: IsoDateTime;
+  /**
+   * B4 (Y2): who the news is signed by: the mobility desk when a desk user did or wrote something,
+   * Pendular when the tool did it alone (a crew change, a round's result). Absent: by kind (`senderOf`).
+   */
+  from?: 'desk' | 'pendular';
 }
 
 /** D0 (P5): an e-mail the tool would send; the demo keeps it in an outbox the desk can read. */

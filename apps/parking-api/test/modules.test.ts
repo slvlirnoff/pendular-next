@@ -14,7 +14,7 @@ type Call = (path: string, user?: string, method?: string, body?: unknown) => Pr
 const real = (): Call => {
   const app = createApp(fx);
   return async (path, user = 'E-0001', method = 'GET', body) => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
     return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
   };
@@ -22,7 +22,7 @@ const real = (): Call => {
 const mock = (): Call => {
   const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
   return async (url, user = 'E-0001', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
+    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
     return { status: r.status, body: r.body };
   };
 };

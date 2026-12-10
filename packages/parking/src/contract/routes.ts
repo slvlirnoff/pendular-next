@@ -9,6 +9,7 @@
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
+import type { RoundDates } from './nextRound.js';
 import type {
   BlockBody,
   BlockImpact,
@@ -140,6 +141,7 @@ import type {
   CompanyConfigView,
   CrewAnswerBody,
   CrewInviteBody,
+  CrewAskWithdrawBody,
   VehiclesBody,
   CrewLeaveBody,
   DeskCrewRow,
@@ -155,7 +157,7 @@ import type {
   OnboardingView,
   SiteInput,
 } from './dto.js';
-import type { Closure, Contact, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
+import type { Closure, Contact, SettingsLock, DayAccess, DeskUser, Incident, OutboxEmail, RoundCampaign } from '../types.js';
 import type {
   CampaignRemindBody,
   CampaignRemindResult,
@@ -238,6 +240,8 @@ export interface Api {
   'GET /api/rounds': R<never, { kind?: Round['kind'] } & Q, never, RoundSummary[]>;
   'GET /api/rounds/:id': R<P<'id'>, never, never, Round>;
   'PUT /api/rounds/:id/policy': R<P<'id'>, never, RoundPolicy, Round>;
+  /** B1 (Y13): the desk moves a yearly round's dates before it runs. */
+  'PUT /api/rounds/:id/dates': R<P<'id'>, never, RoundDates, Round>;
   'POST /api/rounds/:id/simulate': R<P<'id'>, never, SimulateBody, Simulation>;
   'POST /api/rounds/:id/overrides': R<P<'id'>, never, OverrideBody, Round>;
   'DELETE /api/rounds/:id/overrides/:employeeId': R<P<'id' | 'employeeId'>, never, never, Round>;
@@ -332,6 +336,10 @@ export interface Api {
   // X0: company configuration (C1 fills, T16 edits)
   'GET /api/company/config': R<never, never, never, CompanyConfigView>;
   'PUT /api/company/config': R<never, never, CompanyConfig, CompanyConfigView>;
+  // Q11 settings lock: open (reason required), freeze, read.
+  'GET /api/settings/lock': R<never, never, never, SettingsLock>;
+  'POST /api/settings/open': R<never, never, { reason: string }, SettingsLock>;
+  'POST /api/settings/freeze': R<never, never, { reason?: string } | undefined, SettingsLock>;
 
   // T16: company onboarding
   'GET /api/onboarding': R<never, never, never, OnboardingView>;
@@ -358,6 +366,7 @@ export interface Api {
   'POST /api/me/carpool/crew/invite': R<never, never, CrewInviteBody, MyCrew>;
   'POST /api/me/carpool/crew/leave': R<never, never, CrewLeaveBody | undefined, MyCrew | null>;
   'POST /api/me/carpool/ask': R<never, never, CrewInviteBody, MyCrew | null>;
+  'POST /api/me/carpool/ask/withdraw': R<never, never, CrewAskWithdrawBody, null>;
   'POST /api/me/carpool/crew/answer': R<never, never, CrewAnswerBody, MyCrew>;
   'GET /api/desk/carpool/crews': R<never, { siteId?: SiteId } & Q, never, DeskCrewRow[]>;
   'POST /api/desk/carpool/nudge': R<never, never, CarpoolNudgeBody, CarpoolNudgeResult>;
@@ -563,6 +572,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/rounds', ['A1', 'A3'], 'Scheduled and past rounds'),
   route('GET /api/rounds/:id', ['A3'], 'A round: policy, capacity, overrides, latest result'),
   route('PUT /api/rounds/:id/policy', ['A3'], 'Save the tier policy (tier editor)'),
+  route('PUT /api/rounds/:id/dates', ['A3'], 'Move a yearly round\'s dates (opens, closes, runs, period) before it runs; waiting requests join it'),
   route('POST /api/rounds/:id/simulate', ['A3'], 'Run without saving, with another capacity or tier order; diff'),
   route('POST /api/rounds/:id/overrides', ['A3'], 'Pin in, pin out, move car park'),
   route('DELETE /api/rounds/:id/overrides/:employeeId', ['A3'], 'Remove an override'),
@@ -628,6 +638,9 @@ export const ROUTES: RouteInfo[] = [
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
   route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
   route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
+  route('GET /api/settings/lock', ['A11', 'A12', 'A19'], 'Settings lock: open or frozen, since when, by whom, why'),
+  route('POST /api/settings/open', ['A11', 'A12'], 'Open the settings for changes (reason required; changes then carry it)'),
+  route('POST /api/settings/freeze', ['A11', 'A12'], 'Freeze the settings: each later change needs its own reason'),
   route('GET /api/me/vehicles', ['E2', 'E3'], 'My declared vehicles: plate, kind (car, EV, plug-in hybrid, motorbike), seats'),
   route('PUT /api/me/vehicles', ['E2'], 'Save my vehicles; a changed one is unchecked again'),
   route('GET /api/onboarding', ['A12'], 'Onboarding: each step with what it holds and what to fix (T16)'),
@@ -648,7 +661,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/me/carpool/crew', ['E1', 'E3', 'E5'], 'The crew I drive or ride in'),
   route('POST /api/me/carpool/crew/invite', ['E3', 'E5'], 'Driver invites a match or an opted-in colleague by email'),
   route('POST /api/me/carpool/crew/leave', ['E5'], 'Passenger leaves, or the driver removes a passenger'),
-  route('POST /api/me/carpool/ask', ['E3', 'E5'], 'Passenger asks a driver on their way for a ride (the driver needs a crew)'),
+  route('POST /api/me/carpool/ask', ['E3', 'E5'], 'Passenger asks a driver on their way for a ride (a driver without a crew yet answers with one tap that asks for the carpool permit)'),
+  route('POST /api/me/carpool/ask/withdraw', ['E3', 'E5'], 'Passenger takes back an ask to ride that the driver has not answered'),
   route('POST /api/me/carpool/crew/answer', ['E3', 'E5'], 'Driver takes along, or declines, a colleague who asked to ride'),
   route('GET /api/desk/carpool/crews', ['A6', 'A9'], 'Every crew with driver, passengers and spaces freed'),
   route('POST /api/desk/carpool/nudge', ['A9'], 'Ask the people of a corridor to opt in to carpooling'),

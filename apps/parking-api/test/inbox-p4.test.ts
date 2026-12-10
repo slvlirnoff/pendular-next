@@ -13,7 +13,7 @@ type Call = <T = any>(method: string, path: string, user: string, body?: unknown
 async function api(): Promise<{ call: Call; svc: Awaited<ReturnType<typeof openApp>>['service'] }> {
   const p = await openApp(fx);
   const call: Call = async (method, path, user, body) => {
-    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as any };
   };
   return { call, svc: p.service };
@@ -22,7 +22,7 @@ async function api(): Promise<{ call: Call; svc: Awaited<ReturnType<typeof openA
 function mock(): { call: Call } {
   const m = createFixtureApi(fx);
   const call: Call = async (method, url, user, body) => {
-    const res = await m.handle({ method, url, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
+    const res = await m.handle({ method, url, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
     return { status: res.status, body: res.body as any };
   };
   return { call };
