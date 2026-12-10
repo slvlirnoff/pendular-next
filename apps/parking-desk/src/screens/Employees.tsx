@@ -535,7 +535,7 @@ function StaffTable() {
                             {r.name}
                           </button>
                           <div className="pd-k">
-                            {r.id} <EmploymentPill e={r.employment} today={today} />
+                            {r.id} · <a href={href('people', r.id)}>{t('d.person.openPage')}</a> <EmploymentPill e={r.employment} today={today} />
                           </div>
                         </td>
                         <td>

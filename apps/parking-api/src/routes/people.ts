@@ -1,0 +1,71 @@
+/**
+ * P1: desk search (M1) and the person page (M2, screen A13). The builders are shared with the
+ * fixture API (`@pareto/parking/contract`, person.ts); this file only hands them the store.
+ * "See their app" runs the employee's own /api/me routes as them, then the T14 privacy filter.
+ */
+import { forEmployee, personHistory, personView, search, type EmployeeAppView, type PersonSource } from '@pareto/parking/contract';
+import type { Employee } from '@pareto/parking/types';
+import type { Service, Who } from '../service.js';
+import { gate } from './reports.js';
+import { meRoutes } from './me.js';
+import type { Call, Handlers } from './router.js';
+
+export function personSource(svc: Service): PersonSource {
+  return {
+    today: svc.today(),
+    employees: svc.db.all('employees'),
+    sites: svc.db.meta.sites,
+    carParks: svc.db.all('carParks'),
+    offerOf: (x) => (svc.db.get('offers', x.offerId) ? svc.offerOf(x) : undefined),
+    requests: svc.db.all('requests'),
+    grants: svc.db.all('grants'),
+    bookings: svc.db.all('bookings'),
+    releases: svc.db.all('releases'),
+    rounds: svc.db.all('rounds'),
+    messages: svc.db.all('messages'),
+    contacts: svc.db.all('contacts'),
+    deskThread: svc.db.all('deskThread'),
+    incidents: svc.db.all('incidents'),
+    notifications: svc.db.all('notifications'),
+    commuteOf: (e) => svc.commuteOf(e) ?? undefined,
+    ledger: (m) => svc.ledger(m),
+    gate: (cp, date) => gate(svc, cp, date),
+    quota: (e, month) => {
+      const q = svc.quota(e.id, month);
+      return q.perMonth === null ? undefined : { month, ...q };
+    },
+  };
+}
+
+/** One of the employee's own GET routes, called as them. */
+async function asEmployee<K extends 'GET /api/me/home' | 'GET /api/me/offers' | 'GET /api/me/requests' | 'GET /api/me/grants'>(key: K, c: Call<'GET /api/desk/people/:id/app'>, e: Employee) {
+  const who: Who = { kind: 'employee', employee: e };
+  const fn = meRoutes[key] as (x: Call<K>) => unknown;
+  return fn({ svc: c.svc, who, params: {} as never, query: new URLSearchParams(), body: undefined as never, ...(c.save ? { save: c.save } : {}) });
+}
+
+export const peopleRoutes: Handlers = {
+  'GET /api/desk/search': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return search(personSource(svc), query.get('q') ?? '', Number(query.get('limit')) || undefined);
+  },
+
+  'GET /api/desk/people/:id': ({ svc, who, params }) => {
+    svc.deskRead(who);
+    return personView(personSource(svc), svc.employee(params.id));
+  },
+
+  'GET /api/desk/people/:id/history': ({ svc, who, params, query }) => {
+    svc.deskRead(who);
+    return personHistory(personSource(svc), svc.employee(params.id), { kind: query.get('kind'), before: query.get('before'), limit: Number(query.get('limit')) || undefined });
+  },
+
+  'GET /api/desk/people/:id/app': async (c) => {
+    c.svc.deskRead(c.who);
+    const e = c.svc.employee(c.params.id);
+    const deskIds = new Set(c.svc.db.meta.deskUsers.map((u) => u.id));
+    const [home, offers, requests, grants] = await Promise.all([asEmployee('GET /api/me/home', c, e).catch(() => null), asEmployee('GET /api/me/offers', c, e), asEmployee('GET /api/me/requests', c, e), asEmployee('GET /api/me/grants', c, e)]);
+    // Exactly what the person sees: the same filter as every /api/me answer (T14).
+    return forEmployee({ employeeId: e.id, home, offers, requests, grants } as EmployeeAppView, deskIds);
+  },
+};
