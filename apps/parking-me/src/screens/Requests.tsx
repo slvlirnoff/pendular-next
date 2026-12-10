@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
-import type { Grant, Offer, SlotType } from '@pareto/parking';
+import { grantText, type Grant, type Offer, type SlotType } from '@pareto/parking';
 import { href, Show, StatusChip, UnreadBadge, useHashPath, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
 import { Payments } from './Payments.js';
 import { requestStatus } from '../lib/status.js';
@@ -91,6 +91,34 @@ export function Requests() {
   );
 }
 
+/**
+ * P3: the desk's terms and changes on a grant of this request: a document still to send, a
+ * suspension, the plate at the gate, and each change in the same words the desk read.
+ */
+function GrantTerms({ g, today }: { g: Grant; today: string }) {
+  const { t, l, lang } = useI18n();
+  const c = g.condition;
+  const doc = c ? c.text?.trim() || t(`m.doc.${c.document}`) : '';
+  // The first line repeats the decision, review dates are the desk's own, and a suspension has its own line above.
+  const changes = (g.changes ?? []).filter((x) => x.text.key !== 'grant.change.granted' && x.action !== 'review' && x.action !== 'suspend');
+  return (
+    <>
+      {c && !c.metAt ? <span className="me-req-reason">{t('m.p3.condition', { date: fmtDay(c.by, lang), doc })}</span> : null}
+      {c?.metAt ? <span className="pd-k">{t('m.p3.conditionMet', { doc })}</span> : null}
+      {(g.suspensions ?? []).filter((s) => s.to >= today).map((s) => (
+        <span key={s.from} className="pd-k">{t('m.p3.suspended', { from: fmtDay(s.from, lang), to: fmtDay(s.to, lang) })}</span>
+      ))}
+      {changes.length ? (
+        <ul className="me-ul" aria-label={t('m.p3.changes')}>
+          {changes.map((x, i) => (
+            <li key={i}>{l(grantText(x.text, today))}</li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
 /** The day a granted period ends before its planned end (a switch, a permit given back). */
 function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
   // A grant the desk withdrew says so in its decision ("Withdrawn on …", R2); one never held has no end day.
@@ -149,6 +177,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       {s.period ? <span className="pd-k">{say(s.period)}</span> : null}
       {s.next ? <span className="pd-k">{say(s.next)}</span> : null}
       {endedOn ? <span className="pd-k">{say({ key: endedOn < today ? 'm.rq.endedOn' : 'm.rq.endsOn', dates: [endedOn] })}</span> : null}
+      {grants.filter((g) => g.requestId === q.id && (g.endedOn ?? g.to) >= today).map((g) => <GrantTerms key={g.id} g={g} today={today} />)}
       {s.proofs.length ? (
         <ul className="me-ul" aria-label={t('m.rq.proofs')}>
           {s.proofs.map((p) => (

@@ -133,20 +133,27 @@ function cleanProposal(p: NonNullable<RequestMessage['proposal']>): NonNullable<
 }
 
 /** Why an offered space cannot be answered, or null. */
-export function answerProblem(r: ParkingRequest, m: RequestMessage | undefined, answer: unknown): string | null {
+export function answerProblem(r: ParkingRequest, m: RequestMessage | undefined, answer: unknown, holdsSpace = false): string | null {
   if (!m || m.requestId !== r.id) return 'noMessage';
   if (m.kind !== 'offerSpace' || m.from !== 'desk') return 'notAnOffer';
   if (answer !== 'accepted' && answer !== 'declined') return 'badAnswer';
   if (m.answer) return 'alreadyAnswered';
   if (r.status === 'cancelled' || r.status === 'expired') return 'requestClosed';
-  // A request already granted keeps what it holds; the desk offers a move as a new request.
-  if (answer === 'accepted' && r.status === 'granted') return 'alreadyGranted';
+  // P3: on a request already granted, an offered car park (no days) moves the space the person holds
+  // (the grant's move action, from the period's start or today); days on a held request are refused.
+  if (answer === 'accepted' && r.status === 'granted' && (!holdsSpace || m.proposal?.dates?.length)) return 'alreadyGranted';
   return null;
 }
 
 /** The request as granted from an accepted offer: the proposed car park, and its days or period when it names them. */
 export function requestOfProposal(r: ParkingRequest, p: NonNullable<RequestMessage['proposal']>): ParkingRequest {
   return { ...r, carParkId: p.carParkId, ...(p.dates?.length ? { dates: p.dates } : {}), ...(p.period ? { period: p.period } : {}) };
+}
+
+/** P3: the grant move an accepted offer on a granted request makes: from the period's start, today at the earliest. */
+export function moveOfProposal(p: NonNullable<RequestMessage['proposal']>, today: string): { action: 'move'; carParkId: CarParkId; space?: string; from: string } {
+  const from = p.period?.from && p.period.from > today ? p.period.from : today;
+  return { action: 'move', carParkId: p.carParkId, ...(p.spaceId ? { space: p.spaceId } : {}), from };
 }
 
 /** The decision sentence of a space the employee accepted. */

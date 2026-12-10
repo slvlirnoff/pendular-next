@@ -1,0 +1,121 @@
+/**
+ * P3 (M4): grant terms when the desk grants, and actions on a grant later (vehicle, move, suspend,
+ * resume, end early, review, condition, terms). The rules are in `@pareto/parking`
+ * (engine/grantActions.ts), shared with the fixture API.
+ */
+import { applyGrantAction, conditionMessage, grantNews, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
+import type { GrantActionBody, GrantActionResult, GrantDetail, GrantPreview, GrantTerms } from '@pareto/parking/contract';
+import type { Grant, Localized, ParkingRequest } from '@pareto/parking/types';
+import { badRequest, notFound, type Service } from '../service.js';
+import { addDays } from '../util.js';
+import type { Handlers } from './router.js';
+import { notifyEmployee } from '../notify.js';
+
+/** The offer's price at a car park, for the request's offer version (T7). */
+const priceAt = (svc: Service, x: { offerId: string; offerVersion?: number }) => (cp: string | undefined) => {
+  const offer = svc.offerOf(x);
+  return offer.price ? (cp ? offer.price.byCarPark?.[cp] : undefined) ?? offer.price.chf : undefined;
+};
+
+export function termsEnv(svc: Service, x: { offerId: string; offerVersion?: number }): TermsEnv {
+  return {
+    today: svc.today(),
+    now: svc.now,
+    carParks: svc.db.all('carParks').map((c) => ({ id: c.id, name: c.name })),
+    pools: svc.db.all('pools'),
+    grants: svc.db.all('grants'),
+    priceFor: priceAt(svc, x),
+  };
+}
+
+const cpName = (svc: Service, id: string | undefined) => (id ? (svc.db.get('carParks', id)?.name ?? id) : undefined);
+const needsAccessible = (svc: Service, r: ParkingRequest) => !!(r.declared.reducedMobility || svc.employee(r.employeeId).declared.reducedMobility);
+
+/** Why the desk's terms cannot be used on this request, or null. */
+export function requestTermsProblem(svc: Service, r: ParkingRequest, t: GrantTerms | undefined): string | null {
+  if (!t) return null;
+  const today = svc.today();
+  const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
+  return termsProblem(t, { from: period.from > today ? period.from : today, to: period.to, ...(r.carParkId ? { carParkId: r.carParkId } : {}), employeeId: r.employeeId }, termsEnv(svc, r));
+}
+
+/** Grants made by a decision, with the terms on them (space, review, condition) and their first change line. */
+export function grantsWithTerms(svc: Service, r: ParkingRequest, grants: Grant[], t: GrantTerms | undefined, by: string): Grant[] {
+  if (!t) return grants;
+  const env = termsEnv(svc, r);
+  return grants.map((g) => {
+    const x = withTerms(g, t, env, { needsAccessible: needsAccessible(svc, r) });
+    return { ...x, changes: [...(x.changes ?? []), grantedChange(x, by, svc.now, cpName(svc, x.carParkId))] };
+  });
+}
+
+/** What the person reads when granted with these terms. */
+export function sentenceOf(svc: Service, r: ParkingRequest, g: Grant): Localized {
+  return termsSentence(g, cpName(svc, g.carParkId), svc.offerOf(r).name, svc.today());
+}
+
+/** The decide preview (M4): nothing saved, what the person would read and what follows. */
+export function grantPreview(svc: Service, r: ParkingRequest, t: GrantTerms | undefined, made: Grant[]): GrantPreview {
+  const g = grantsWithTerms(svc, r, made, t, 'preview').find((x) => x.employeeId === r.employeeId) ?? made[0];
+  return grantPreviewOf(r.id, g, t, cpName(svc, g?.carParkId), svc.offerOf(r).name, svc.today());
+}
+
+function grantOf(svc: Service, id: string): Grant {
+  return svc.db.get('grants', id) ?? notFound(`grant ${id}`);
+}
+
+function detail(svc: Service, g: Grant): GrantDetail {
+  const e = svc.employee(g.employeeId);
+  const offer = svc.offerOf({ offerId: g.offerId, ...(g.offerVersion ? { offerVersion: g.offerVersion } : {}) });
+  return { grant: g, offer: { id: offer.id, name: offer.name }, employee: { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId }, actions: grantActionsOf(g, svc.today()) };
+}
+
+/** Runs one action on a grant: saves, gives a freed space to the waitlist, notes it on the request. */
+export function runGrantAction(svc: Service, g: Grant, body: GrantActionBody, by: string, opts: { quiet?: boolean } = {}): GrantActionResult {
+  const req = svc.db.get('requests', g.requestId);
+  const base = termsEnv(svc, req ?? g);
+  const problem = grantActionProblem(g, body, base);
+  if (problem) badRequest(problem);
+  const env: ActionEnv = { ...base, by, offerName: svc.offerOf(req ?? g).name };
+  const out = applyGrantAction(g, body, env);
+  if (!body.dryRun) {
+    for (const x of out.save) svc.db.put('grants', x);
+    if (req) svc.db.put('requests', { ...req, history: [...req.history, { at: svc.now, by, kind: 'note', text: out.sentence.en }] });
+    if (out.freed) svc.promote(out.freed);
+    // P5: the holder hears of it (the desk's own review dates excepted).
+    const news = grantNews(out.grant, body.action, out.sentence);
+    if (news && !opts.quiet) notifyEmployee(svc, news);
+  }
+  return { grant: out.grant, dryRun: !!body.dryRun, change: out.change, effects: out.effects, sentence: out.sentence };
+}
+
+/**
+ * Conditions whose end date came without the document (ifMissing remindThenEnd): the grant ends on
+ * that day and its space goes to the waitlist. Runs when the demo clock moves.
+ */
+export function settleConditions(svc: Service): void {
+  for (const g of conditionsDue(svc.db.all('grants'), svc.today())) {
+    const lastDay = g.condition!.endOn!;
+    if (lastDay < addDays(svc.today(), -1)) {
+      // Past already (the clock jumped): end it then, without the yesterday rule of the desk's action.
+      svc.db.put('grants', { ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, changes: [...(g.changes ?? []), { at: svc.now, by: 'system', action: 'end', from: addDays(lastDay, 1), text: { key: 'grant.change.end', params: { lastDay, reason: 'no document' }, fallback: `Ends on ${lastDay} (no document).` } }] });
+      if (g.carParkId) svc.promote({ carParkId: g.carParkId, ...(g.poolId ? { poolId: g.poolId } : {}), from: svc.today() });
+      continue;
+    }
+    runGrantAction(svc, g, { action: 'end', lastDay, reason: 'no document' }, 'system');
+  }
+}
+
+export const grantRoutes: Handlers = {
+  'GET /api/grants/:id': ({ svc, who, params }) => {
+    svc.deskRead(who);
+    return detail(svc, grantOf(svc, params.id));
+  },
+  'POST /api/grants/:id/actions': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const g = grantOf(svc, params.id);
+    return runGrantAction(svc, g, body, by);
+  },
+};
+
+export { conditionMessage, grantText, requestWithTerms };
