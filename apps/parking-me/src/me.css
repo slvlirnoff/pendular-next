@@ -292,7 +292,7 @@ a.me-pick, a.me-pick:hover { text-decoration: none; color: inherit; }
 .me-side-who { flex-direction: column; min-width: 0; font-size: 13px; line-height: 1.3; }
 .me-side-who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .me-wide-col { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
-.me-wide .me-main { --pd-sticky-bottom: 0px; width: 100%; max-width: 760px; margin: 0 auto; padding: 24px 28px 48px; }
+.me-wide .me-main { --pd-sticky-bottom: 0px; width: 100%; max-width: 760px; margin: 0; padding: 24px 28px 48px; }
 .me-wide .me-head h1 { font-size: 24px; }
 @media (min-width: 1100px) {
   .me-side { width: 232px; padding: 20px 12px 14px; }
@@ -376,3 +376,18 @@ a.me-pick, a.me-pick:hover { text-decoration: none; color: inherit; }
 @media (min-width: 1100px) {
   .me-wide .me-main:not(:has(.me-panes, .me-today-grid, .tr-over, .me-wide-page)) { max-width: 840px; }
 }
+/* Layout round 2 (M8): card title with its state chip; a card's buttons stack at one width on the phone. */
+.me-cardtitle { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.me-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.me:not(.me-wide) .me-actions { flex-direction: column; }
+.me:not(.me-wide) .me-actions > .pd-btn { width: 100%; justify-content: center; }
+/* Layout round 2 (M8): a stretched button keeps its label centred; on a computer main buttons keep their own width. */
+.me .pd-btn { justify-content: center; }
+.me-wide .me-main > .pd-btn, .me-wide .me-main > a.pd-btn, .me-wide .tr-wide { align-self: flex-start; width: auto; min-height: 36px; }
+.tr-title { font-size: 22px; line-height: 1.3; margin: 0; font-weight: 700; }
+/* 11 Dec (Cyprien): desktop trip page. The panel scrolls as a whole; its blocks keep their height
+   (they were squeezed: option cards cut, the train list shrunk to a small box that would not scroll). */
+.me-wide .tr-over > .tr-panel > * { flex-shrink: 0; }
+.me-wide .tr-panel .tr-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); overflow: visible; }
+.me-wide .tr-panel .tr-opt { min-width: 0; }
+.me-wide .tr-title { font-size: 18px; }

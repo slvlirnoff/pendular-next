@@ -39,8 +39,8 @@ export function AddressCard({ home }: { home: HomeAddress }) {
   const history = list.filter((a) => a.status === 'approved' && a.appliedOn).slice(0, 4);
   return (
     <section className="pd-card" aria-labelledby="my-address" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="address-card">
-      <h2 id="my-address" style={{ margin: 0 }}>
-        {t('m.addr.title')}
+      <h2 id="my-address" className="me-cardtitle">
+        {t('m.addr.title')} <span className={`pd-pill${level === 'house' || level === 'confirmed' ? '' : ' pd-pill-warn'}`}>{t(`m.ag.level.${level}`)}</span>
       </h2>
       {ask ? (
         <div className="pd-banner" role="status" data-testid="address-ask">
@@ -49,7 +49,7 @@ export function AddressCard({ home }: { home: HomeAddress }) {
         </div>
       ) : null}
       <div>
-        {line(home)} <span className="pd-pill" style={level === 'house' || level === 'confirmed' ? undefined : { background: 'var(--signal-tint)', color: 'var(--signal)' }}>{t(`m.ag.level.${level}`)}</span>
+        {line(home)}
       </div>
       {level === 'street' || level === 'town' || level === 'doubtful' || level === 'notFound' ? <p className="pd-k" style={{ margin: 0 }}>{t(`m.ag.levelText.${level}`, { town: home.town })}</p> : null}
       {home.location ? <HomePin at={home.location} label={t('m.ag.mapLabel')} height={170} /> : null}
@@ -92,7 +92,7 @@ export function AddressCard({ home }: { home: HomeAddress }) {
       ) : editing === 'fix' ? (
         <CorrectionForm home={home} onDone={() => setEditing(null)} onSaved={(x) => setSavedFix(x.status === 'approved' ? line(x.requested) : null)} />
       ) : (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        <div className="me-actions">
           {/* 11 Dec: "The pin is right" only answers the desk's ask (a statement the desk weighs, not a check). */}
           {ask && home.location && level !== 'notFound' && fix?.status !== 'pending' ? (
             <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/address/confirm', {}))} data-testid="address-confirm">
