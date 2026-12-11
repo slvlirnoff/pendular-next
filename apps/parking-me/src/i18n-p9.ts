@@ -81,7 +81,7 @@ const de: typeof en = {
   'm.p9.what.moving': 'Geben Sie Ihre neue Adresse und das Umzugsdatum an. Das Mobilitätsbüro prüft sie; Ihr Arbeitsweg und was Sie haben werden neu geprüft.',
   'm.p9.what.newVehicle': 'Ändern Sie Ihr Kennzeichen unter Arbeitsweg, Adresse und Auto. Mit einer Bewilligung steht das neue Kennzeichen ab morgen auf der Einfahrtsliste.',
   'm.p9.what.temporaryNeed': 'Ein Platz für einige Wochen, wenn Sie laut Arzt weder Bus noch Velo nutzen können. Das Mobilitätsbüro entscheidet anhand des Zeugnisses.',
-  'm.p9.what.longLeave': 'Wochenlang abwesend (Elternurlaub, Sabbatical, Krankheit): Beantragen Sie eine Sistierung einer Zuteilung. Nichts zu bezahlen; Ihr Platz bleibt reserviert und andere können ihn in der Zwischenzeit buchen.',
+  'm.p9.what.longLeave': 'Wochenlang abwesend (Elternurlaub, Sabbatical, Krankheit): Beantragen Sie, eine Zuteilung zu sistieren. Nichts zu bezahlen während der Abwesenheit; Ihr Platz bleibt reserviert und andere können ihn in der Zwischenzeit buchen.',
   'm.p9.what.carpool': 'Kolleg:innen mitnehmen oder mitfahren: Fahrten nahe Ihrer Route finden.',
   'm.p9.go.moving': 'Adresse ändern',
   'm.p9.go.newVehicle': 'Fahrzeug ändern',
