@@ -29,9 +29,11 @@ export function LicencesScreen() {
         id="A16"
         title={t('d.fl.title')}
         actions={
-          <button type="button" className="pd-btn pri" disabled={!canWrite || editing === ''} onClick={() => setEditing('')}>
-            {t('d.b7.lic.record')}
-          </button>
+          canWrite ? (
+            <button type="button" className="pd-btn pri" disabled={editing === ''} onClick={() => setEditing('')}>
+              {t('d.b7.lic.record')}
+            </button>
+          ) : undefined
         }
       />
       <FleetTabs at="licences" />

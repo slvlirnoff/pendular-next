@@ -592,6 +592,7 @@ export function LogContactButton({ employeeId, className }: { employeeId?: strin
   const hr = useIsHr();
   const readOnly = parkingOff && !hr;
   const [open, setOpen] = useState(false);
+  if (readOnly) return null;
   return (
     <>
       <button type="button" className={className ?? 'pd-btn dk-small'} disabled={readOnly} title={readOnly ? t('d.ro.inline') : undefined} onClick={() => setOpen(true)}>

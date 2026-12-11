@@ -60,15 +60,17 @@ export function FleetScreen({ view: v }: { view?: string }) {
         title={t('d.fl.title')}
         sub={total === undefined ? '\u00a0' : t('d.fs.sub', { n: total })}
         actions={
-          <>
-            {/* Same actions in every view (Cyprien 11 Dec): no button that appears only with the List. */}
-            <button type="button" className="pd-btn" disabled={!canWrite || adding} onClick={() => setAdding(true)}>
-              {t('d.fx.v.add')}
-            </button>
-            <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
-              {t('d.fl.bookFor')}
-            </button>
-          </>
+          // Same actions in every view (Cyprien 11 Dec); none for a role that cannot use them (R2).
+          canWrite ? (
+            <>
+              <button type="button" className="pd-btn" disabled={adding} onClick={() => setAdding(true)}>
+                {t('d.fx.v.add')}
+              </button>
+              <button type="button" className="pd-btn pri" onClick={() => setBooking((x) => !x)}>
+                {t('d.fl.bookFor')}
+              </button>
+            </>
+          ) : undefined
         }
       />
       <FleetTabs at={view} />
@@ -241,7 +243,7 @@ function ListView({ siteId, f, canWrite }: { siteId: string; f: Filters; canWrit
     { key: 'use', head: t('d.fs.col.use'), minWidth: 170, cell: (r) => <UseBar u={r.use90} /> },
   ];
   const actions = (r: FleetVehicleRow) => [
-    { label: t('d.fs.act.open'), href: href('fleet-vehicles', r.vehicle.id) },
+    // Layout rules: the vehicle name opens it; no "Open" action.
     ...(canWrite && r.vehicle.status !== 'retired'
       ? [
           { label: t('d.fl.takeOff'), href: href('fleet-vehicles', r.vehicle.id, 'off') },

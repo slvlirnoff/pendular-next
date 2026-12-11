@@ -38,6 +38,9 @@ h2 { font-size: 15px; }
 .pd-btn:hover { background: var(--bg-alt); }
 .pd-btn.pri { background: var(--accent); color: #fff; border-color: var(--accent); }
 .pd-btn.pri:hover { background: var(--accent-dark); }
+/* 11 Dec: a button that cannot be pressed looks it (it used to look like any other: "nothing happens"). */
+.pd-btn:disabled, .pd-btn:disabled:hover { opacity: 0.5; cursor: not-allowed; }
+.pd-btn.pri:disabled:hover { background: var(--accent); }
 .pd-btn:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
 .pd-wm { font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
 .pd-wm b { color: var(--accent); font-weight: 800; }
@@ -114,6 +117,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-datatable tr.pd-row-click { cursor: pointer; }
 .pd-datatable tr.pd-row-click:hover td, .pd-datatable tr.on td { background: var(--bg-alt); }
 .pd-btn-s { padding: 4px 10px; min-height: 28px; font-size: 12px; }
+.pd-select.pd-select-s { min-height: 28px; height: 28px; font-size: 12px; padding-top: 2px; padding-bottom: 2px; }
 .pd-btn.danger { color: var(--signal); }
 .pd-rowmenu { position: relative; display: inline-block; }
 .pd-rowmenu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 180px; display: flex; flex-direction: column; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 6px 20px rgb(15 23 42 / 0.12); }
@@ -155,6 +159,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-stack-1 { gap: var(--sp-1); } .pd-stack-2 { gap: var(--sp-2); } .pd-stack-4 { gap: var(--sp-4); } .pd-stack-5 { gap: var(--sp-5); }
 .pd-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
 .pd-strong { font-weight: 600; }
+.pd-pad { padding: 0 16px; }
 .pd-check { gap: var(--sp-2); cursor: pointer; }
 .pd-row-3 { gap: var(--sp-3); } .pd-row-4 { gap: var(--sp-4); }
 .pd-row-end { margin-left: auto; }
@@ -195,7 +200,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-chip-ic svg { width: 16px; height: 16px; }
 
 /* Lists: card head, filter bar, table flush with the card. */
-.pd-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pd-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 28px; }
 .pd-cardhead h2 { font-size: 15px; display: inline-flex; align-items: baseline; gap: 8px; }
 .pd-cardhead-n { font-size: 12px; font-weight: 600; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
 .pd-cardhead-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }

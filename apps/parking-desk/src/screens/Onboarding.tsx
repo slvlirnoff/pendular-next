@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SettingsLock } from '../components/SettingsLock.js';
-import { COMPANY_MODULES, companyConfigOf, modulesOf, policyKindOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
+import { COMPANY_MODULES, companyConfigOf, modulesOf, policyKindOf, policyUses, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { CardHead, DateField, FormActions, href, Panel, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { CardHead, DateField, FormActions, href, Notice, Panel, RowMenu, ScreenHead, Segmented, Show, StickyActions, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { PinMap } from '../components/DeskMap.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { PolicySettings } from '../components/PolicySettings.js';
-import { poolNamer, useAction, useReadOnly, useRouteIf, useRuleEnums, useStaff } from '../lib/data.js';
+import { poolNamer, useAction, useReadOnly, useSettingsFrozen, useRouteIf, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
 import { CONFIG_GROUPS, ConfigValues, subLabel, TOOL_ONLY_SUBS, valueWords } from './CompanyConfig.js';
 import { fmtDate } from '../lib/format.js';
@@ -92,13 +92,17 @@ export function Onboarding({ step }: { step?: string }) {
   useEffect(() => {
     if (moved) location.replace(moved);
   }, [moved]);
+  const frozen = useSettingsFrozen();
   const tab: ConfigTab = (CONFIG_TABS as readonly string[]).includes(step ?? '') ? (step as ConfigTab) : (OLD_STEP[step ?? ''] ?? 'general');
   return (
     <>
       <ScreenHead id="A12" title={t('d.onb.title')} actions={<NewCompany />} />
-      <SettingsLock />
       <Tabs label={t('d.onb.title')} value={tab} items={CONFIG_TABS.map((id) => ({ id, label: t(`d.cfg.tab.${id}`), href: href('onboarding', id) }))} />
-      <Show res={company}>{(c) => <ConfigTabBody key={c.company.id} tab={tab} c={c} />}</Show>
+      <SettingsLock greyed />
+      {/* Layout round 2 (M2, option B): frozen settings show greyed; the lock note above says how to open them. */}
+      <fieldset className="dk-plain" disabled={frozen}>
+        <Show res={company}>{(c) => <ConfigTabBody key={c.company.id} tab={tab} c={c} />}</Show>
+      </fieldset>
     </>
   );
 }
@@ -642,6 +646,9 @@ function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
   const setAt = (key: keyof CompanyConfig, sub: string | null, v: unknown) =>
     setDraft((d) => ({ ...d, [key]: sub ? { ...(d[key] as Record<string, unknown>), [sub]: v } : v }) as CompanyConfig);
   const group = CONFIG_GROUPS.filter((g) => groups.includes(g.id)).map((g) => ({ ...g, keys: g.keys.filter((k) => !ELSEWHERE.has(k)) })).filter((g) => g.keys.length > 0);
+  const allKeys = group.flatMap((g) => g.keys);
+  const base = withOptional(config);
+  const dirty = allKeys.some((k) => JSON.stringify(draft[k]) !== JSON.stringify(base[k]));
   const save = async (id: string, keys: (keyof CompanyConfig)[]) => {
     const body = Object.fromEntries(keys.map((k) => [k, cleanValue(k, draft[k])])) as Partial<CompanyConfig>;
     if (await run('PUT /api/company/config', { body: body as CompanyConfig })) setSaved(id);
@@ -686,16 +693,19 @@ function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
               })}
             </tbody>
           </table>
-          {ro ? null : (
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button type="button" className="pd-btn pri" disabled={busy} onClick={() => save(g.id, g.keys)}>
-                {t('d.onb.saveGroup', { group: t(`d.cfg.g.${g.id}`) })}
-              </button>
-              <SaveLine busy={busy && saved !== g.id} error={saved === g.id || !saved ? error : null} saved={saved === g.id} />
-            </div>
-          )}
         </section>
       ))}
+      {saved && !dirty ? <SaveLine busy={false} error={null} saved /> : null}
+      {ro || !dirty ? null : (
+        <StickyActions note={error ?? t('d.of.unsaved')}>
+          <button type="button" className="pd-btn" disabled={busy} onClick={() => setDraft(withOptional(config))}>
+            {t('d.of.discard')}
+          </button>
+          <button type="button" className="pd-btn pri" disabled={busy} data-testid="config-save" onClick={() => save('all', allKeys)}>
+            {t('d.tp.save')}
+          </button>
+        </StickyActions>
+      )}
     </>
   );
 }
@@ -797,12 +807,15 @@ export function TiersStep({ c }: { c: CompanySetup }) {
   const poolName = poolNamer(c, (x) => t(`d.pool.${x}`));
   const [pick, setPick] = useState<string | null>(null);
   const [draft, setDraft] = useState<RoundPolicy | null>(null);
+  const [panel, setPanel] = useState<RoundPolicy | null>(null);
   const [saved, setSaved] = useState(false);
   const { run, busy, error } = useAction();
   return (
     <Show res={res}>
       {(policies) => {
+        const offerList = offers.state === 'ok' ? offers.data.offers : [];
         const current = draft ?? policies.find((p) => p.id === pick) ?? policies[0] ?? null;
+        const isNew = !!draft && !policies.some((p) => p.id === draft.id);
         const choose = (id: string) => {
           setPick(id);
           setDraft(null);
@@ -811,36 +824,63 @@ export function TiersStep({ c }: { c: CompanySetup }) {
         const add = () => {
           const id = `policy-${policies.length + 1}`;
           setPick(id);
+          setSaved(false);
           setDraft(starterPolicy(id, t('d.onb.newPolicyName'), c.pools.filter((p) => p.category === 'yearly' || p.category === 'reducedMobility').map((p) => p.id)));
         };
+        const copy = (from: RoundPolicy) => {
+          let id = `${from.id}-copy`;
+          for (let i = 2; policies.some((p) => p.id === id); i++) id = `${from.id}-copy-${i}`;
+          const name = Object.fromEntries(Object.entries(from.name).map(([k, v]) => [k, v ? t('d.b2.pol.copyName', { name: v }) : v])) as RoundPolicy['name'];
+          setPick(id);
+          setDraft({ ...from, id, name, lotterySeed: Math.floor(Math.random() * 1000) + 1 });
+          setSaved(false);
+        };
+        const items = policies.map((p) => ({ id: p.id, label: `${l(p.name)} · ${t('d.b2.pol.tiers', { n: p.tiers.length })}` }));
+        if (isNew && draft) items.push({ id: draft.id, label: l(draft.name) || t('d.onb.newPolicyName') });
+        const kind = current ? policyKindOf(current, offerList) : 'yearly';
+        const cfg = companyConfigOf(c.company);
+        const uses = current
+          ? policyUses(current.id, offerList).map((u) => {
+              const o = offerList.find((x) => x.id === u.offerId);
+              const at = u.siteIds.map((s) => c.sites.find((x) => x.id === s)?.name ?? s).join(', ');
+              return `${o ? l(o.name) : u.offerId}${at ? ` (${at})` : ''}`;
+            })
+          : [];
         return (
           <>
-            <section className="pd-card" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-              {policies.map((p) => (
-                <button key={p.id} type="button" className={`pd-btn ${current?.id === p.id ? 'pri' : ''}`} onClick={() => choose(p.id)}>
-                  {l(p.name)} · {t('d.b2.pol.tiers', { n: p.tiers.length })}
-                </button>
-              ))}
+            <div className="pd-row pd-row-wrap">
+              {items.length > 5 ? (
+                <select className="pd-select" aria-label={t('d.onb.policyName')} value={current?.id ?? ''} onChange={(e) => choose(e.target.value)}>
+                  {items.map((it) => (
+                    <option key={it.id} value={it.id}>
+                      {it.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <Segmented items={items} value={current?.id ?? ''} onChange={choose} label={t('d.onb.policyName')} />
+              )}
               {ro ? null : (
-                <button type="button" className="pd-btn dk-link" onClick={add}>
+                <button type="button" className="pd-btn pd-btn-s" onClick={add}>
                   {t('d.onb.addPolicy')}
                 </button>
               )}
-            </section>
-            {current ? (
-              <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <label className="dk-field">
-                  <span className="pd-k">{t('d.onb.policyName')}</span>
-                  <input className="dk-input" disabled={ro} value={current.name.fr} onChange={(e) => setDraft({ ...current, name: { ...current.name, fr: e.target.value } })} />
-                </label>
-                <PolicySettings policy={current} onChange={(p) => setDraft(p)} company={c.company} offers={offers.state === 'ok' ? offers.data.offers : []} sites={c.sites} readOnly={ro} />
-                <TierEditor policy={current} onChange={(p) => setDraft(p)} generalPurpose={policyKindOf(current, offers.state === 'ok' ? offers.data.offers : []) === 'daily' ? 'occasional' : 'yearly'} pools={c.pools} poolName={poolName} enums={enums} readOnly={ro} />
-                {ro ? null : (
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            </div>
+            {current && draft && !ro ? (
+              <Notice
+                tone="warn"
+                testId="policy-draft"
+                title={t('d.of.unsaved')}
+                action={
+                  <span className="pd-row">
+                    <button type="button" className="pd-btn pd-btn-s" onClick={() => setDraft(null)}>
+                      {t('d.of.discard')}
+                    </button>
                     <button
                       type="button"
-                      className="pd-btn pri"
+                      className="pd-btn pd-btn-s pri"
                       disabled={busy}
+                      data-testid="policy-save"
                       onClick={async () => {
                         const r = await run('PUT /api/round-policies/:id', { params: { id: current.id }, body: current });
                         if (r) {
@@ -851,30 +891,80 @@ export function TiersStep({ c }: { c: CompanySetup }) {
                     >
                       {t('d.onb.savePolicy')}
                     </button>
-                    {/* B2 (R4): LHQ and Renens had to be built twice; a copy starts from this one. */}
-                    {draft && !policies.some((p) => p.id === draft.id) ? null : (
-                      <button
-                        type="button"
-                        className="pd-btn"
-                        onClick={() => {
-                          let id = `${current.id}-copy`;
-                          for (let i = 2; policies.some((p) => p.id === id); i++) id = `${current.id}-copy-${i}`;
-                          const name = Object.fromEntries(Object.entries(current.name).map(([k, v]) => [k, v ? t('d.b2.pol.copyName', { name: v }) : v])) as RoundPolicy['name'];
-                          setPick(id);
-                          setDraft({ ...current, id, name, lotterySeed: Math.floor(Math.random() * 1000) + 1 });
-                          setSaved(false);
-                        }}
-                      >
-                        {t('d.b2.pol.copy')}
+                  </span>
+                }
+              >
+                {error ? error : null}
+              </Notice>
+            ) : saved ? (
+              <SaveLine busy={false} error={null} saved />
+            ) : null}
+            {current ? (
+              <section className="pd-card pd-stack" data-testid="policy-card">
+                <CardHead title={l(current.name)} note={offers.state !== 'ok' ? '\u00a0' : uses.length ? t('d.pol.usedBy', { list: uses.join(' · ') }) : t('d.pol.unused')}>
+                  {ro ? null : (
+                    <>
+                      <button type="button" className="pd-btn pd-btn-s" data-testid="policy-change" onClick={() => setPanel(current)}>
+                        {t('d.lay.change')}
                       </button>
-                    )}
-                    <SaveLine busy={busy} error={error} saved={saved} />
-                  </div>
-                )}
+                      {isNew ? null : <RowMenu label={t("d.lay.more")} actions={[{ label: t("d.b2.pol.copy"), onClick: () => copy(current) }]} />}
+                    </>
+                  )}
+                </CardHead>
+                <dl className="dk-kv">
+                  <dt>{t('d.pol.kind')}</dt>
+                  <dd>{t(`d.pol.kind.${kind}`)}</dd>
+                  {kind === 'daily' ? (
+                    <>
+                      <dt>
+                        {t('d.pol.runsAt')} ({t('d.pol.dayBefore')})
+                      </dt>
+                      <dd>{current.runsAt ?? cfg.dailyRoundAt}</dd>
+                      <dt>
+                        {t('d.pol.leftovers')} ({t('d.pol.onTheDay')})
+                      </dt>
+                      <dd>{current.leftoversUntil ?? cfg.leftoversUntil}</dd>
+                    </>
+                  ) : null}
+                  <dt>{t('d.pol.tieBreak')}</dt>
+                  <dd>{current.tieBreak ? t(`d.onb.enum.${current.tieBreak}`) : t('d.pol.default', { value: t(`d.onb.enum.${cfg.tieBreak}`) })}</dd>
+                </dl>
+                <TierEditor policy={current} onChange={(p) => (setDraft(p), setSaved(false))} generalPurpose={kind === 'daily' ? 'occasional' : 'yearly'} pools={c.pools} poolName={poolName} enums={enums} readOnly={ro} />
               </section>
             ) : (
               <p className="pd-k">{t('d.onb.noPolicy')}</p>
             )}
+            {panel ? (
+              <Panel
+                title={t('d.lay.change')}
+                onClose={() => setPanel(null)}
+                testId="policy-panel"
+                footer={
+                  <FormActions onCancel={() => setPanel(null)} cancelLabel={t('d.p2.cancel')} note={t('d.tiers.draftNote')}>
+                    <button
+                      type="button"
+                      className="pd-btn pri"
+                      data-testid="policy-keep"
+                      onClick={() => {
+                        setDraft(panel);
+                        setSaved(false);
+                        setPanel(null);
+                      }}
+                    >
+                      {t('d.of.keep')}
+                    </button>
+                  </FormActions>
+                }
+              >
+                <div className="pd-stack">
+                  <label className="dk-field">
+                    <span className="pd-k">{t('d.onb.policyName')}</span>
+                    <input className="dk-input" value={panel.name.fr} onChange={(e) => setPanel({ ...panel, name: { ...panel.name, fr: e.target.value } })} />
+                  </label>
+                  <PolicySettings policy={panel} onChange={setPanel} company={c.company} offers={offerList} sites={c.sites} readOnly={false} />
+                </div>
+              </Panel>
+            ) : null}
           </>
         );
       }}

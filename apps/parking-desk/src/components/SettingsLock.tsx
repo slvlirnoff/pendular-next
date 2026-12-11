@@ -8,8 +8,9 @@ import { Notice, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAskReason, useConfirm } from './ReasonPrompt.js';
 import { useCanWrite } from '../lib/roles.js';
 import { fmtDateTime } from '../lib/format.js';
+import { useReadOnly } from '../lib/data.js';
 
-export function SettingsLock() {
+export function SettingsLock({ greyed = false, writersOnly = false }: { greyed?: boolean; writersOnly?: boolean } = {}) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const lock = useRoute('GET /api/settings/lock', {});
@@ -19,7 +20,10 @@ export function SettingsLock() {
   const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
   // Layout round 2 (M3): the note keeps its place while it loads.
-  if (lock.state === 'loading') return <div className="dk-lock-ph" aria-hidden="true" />;
+  const me = useRoute('GET /api/me', {});
+  const readOnly = useReadOnly();
+  if (lock.state === 'loading' || (writersOnly && me.state === 'loading')) return <div className="dk-lock-ph" aria-hidden="true" />;
+  if (writersOnly && readOnly) return null;
   if (lock.state !== 'ok') return null;
   const l = lock.data;
   const open = l.state === 'open';
@@ -55,7 +59,7 @@ export function SettingsLock() {
           ) : null
         }
       >
-        {[l.at && by ? t('d.lock.since', { when: fmtDateTime(l.at, lang), by }) : open ? t('d.lock.firstSetup') : null, open && l.reason ? `« ${l.reason} »` : null, open ? t('d.lock.openNote') : t('d.lock.frozenNote')].filter(Boolean).join(' · ')}
+        {[l.at && by ? t('d.lock.since', { when: fmtDateTime(l.at, lang), by }) : open ? t('d.lock.firstSetup') : null, open && l.reason ? `« ${l.reason} »` : null, open ? t('d.lock.openNote') : t(greyed ? 'd.lock.frozenGreyed' : 'd.lock.frozenNote')].filter(Boolean).join(' · ')}
         {error ? <span className="pd-error"> {error}</span> : null}
       </Notice>
     </div>

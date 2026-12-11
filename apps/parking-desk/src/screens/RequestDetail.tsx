@@ -15,6 +15,7 @@ import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } 
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { CorrectAddress } from '../components/CorrectAddress.js';
+import { addressLine } from '../components/AddressChanges.js';
 import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
 import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
@@ -64,7 +65,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
         <h2 style={{ marginBottom: 8 }}>{t('d.request.appeal')}</h2>
         <p style={{ margin: 0, lineHeight: 1.5 }}>“{r.appeal.text}”</p>
         {r.appeal.proofs.length ? <ProofList proofs={r.appeal.proofs} /> : null}
-        {r.inbox.includes('appeal') ? <AppealAddress d={d} /> : null}
+        {/* 11 Dec: the address check of a waiting appeal is in the task box above. */}
       </section>
     ) : null,
     placement: d.placement && d.request.roundId ? <PlacementCard key="placement" d={d} roundId={d.request.roundId} /> : null,
@@ -242,6 +243,89 @@ function PersonBlock({ d }: { d: Detail }) {
   );
 }
 
+/**
+ * 11 Dec (Cyprien): what the desk reads to decide an appeal, in the task box: the decision appealed
+ * against with the desk's own reason, the appeal (text, documents, the address it states with the
+ * one on record and the check), and the steps so far. No scrolling to History or the Appeal card.
+ */
+function AppealSummary({ d, withProofs }: { d: Detail; withProofs: boolean }) {
+  const { t, l, lang } = useI18n();
+  const names = useNames();
+  const deskNames = useDeskNames();
+  const r = d.request;
+  const a = r.appeal!;
+  const who = (by: string) => (by === 'system' ? t('d.request.system') : deskNames[by] ?? names[by] ?? by);
+  const pending = useRoute('GET /api/desk/address-changes', { query: { status: 'pending' } });
+  const stated = pending.state === 'ok' ? pending.data.find((x) => x.employeeId === r.employeeId && x.kind === 'correction' && x.appealOf === r.id) : undefined;
+  // The decision appealed against: the desk's end or move of the permit, else the last decision before the appeal.
+  const decided = [...r.history].reverse().find((h) => h.at <= a.at && h.kind !== 'appealed' && (h.kind === 'decided' || h.action));
+  const before = r.history.filter((h) => h.at <= a.at);
+  const change = a.grant ? [...d.holdings, ...(d.coming ?? [])].find((g) => g.id === a.grant!.id)?.changes?.find((c) => c.at === a.grant!.changeAt) : undefined;
+  return (
+    <div className="dk-note pd-stack pd-stack-2" data-testid="appeal-summary">
+      <div className="dk-dl">
+        <span className="pd-k">{t('d.ap.against')}</span>
+        <span className="pd-stack pd-stack-1" data-testid="request-decision">
+          {a.grant ? (
+            <b>{t(a.grant.action === 'end' ? 'd.ap.grantEnd' : 'd.ap.grantMove', { date: fmtDate(a.grant.changeAt, lang, 0) })}</b>
+          ) : r.decision ? (
+            <b>
+              {t('d.request.lastDecision', { outcome: t(`d.status.${r.decision.outcome}`) })} · {fmtDate(r.decision.at, lang, 0)} · {who(r.decision.by)}
+            </b>
+          ) : null}
+          {a.grant ? (
+            change ? <span>{tr(t, change.text)}</span> : null
+          ) : r.decision?.reason ? (
+            <span>{t('d.ap.deskWrote', { text: r.decision.reason })}</span>
+          ) : decided?.text ? (
+            <span>{t('d.ap.deskWrote', { text: decided.text })}</span>
+          ) : null}
+          {r.decision && !a.grant ? (
+            <span className="pd-k">
+              {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(r.decision.sentence)}</q>
+            </span>
+          ) : null}
+        </span>
+        <span className="pd-k">{t('d.ap.appeal')}</span>
+        <span className="pd-stack pd-stack-1">
+          <span>
+            <span className="pd-k">{fmtDate(a.at, lang, 0)}</span> “{a.text}”
+          </span>
+          {withProofs && a.proofs.length ? <ProofList proofs={a.proofs} /> : null}
+          {!withProofs && a.proofs.length ? <span className="pd-k">{t('d.ap.proofsBeside', { n: a.proofs.length })}</span> : null}
+          {stated ? null : <AppealAddress d={d} />}
+        </span>
+        {stated ? (
+          <>
+            <span className="pd-k">{t('d.ap.address')}</span>
+            <span className="pd-stack pd-stack-1" data-testid="appeal-stated-address">
+              <span>{t('d.ap.statedAddr', { address: addressLine(stated.requested) })}</span>
+              <span className="pd-k">{t('d.ap.onRecord', { address: addressLine(d.employee.home) })}</span>
+              {stated.note ? <span className="pd-k">“{stated.note}”</span> : null}
+              {/* The round and the rules read the address on record: upholding first would rank the old home. */}
+              <span className="pd-error" data-testid="appeal-address-first">{t('d.ap.addressFirst')}</span>
+              <AppealAddress d={d} check />
+            </span>
+          </>
+        ) : null}
+        {before.length > 1 ? (
+          <>
+            <span className="pd-k">{t('d.ap.steps')}</span>
+            <ol className="dk-history">
+              {before.map((h, i) => (
+                <li key={i}>
+                  <span className="pd-k">{fmtDate(h.at, lang, 0)}</span> {h.action ? t(`d.act.${h.action}`) : t(`d.event.${h.kind}`)} · {who(h.by)}
+                  {historyText(h, t, l) ? <span className="pd-k"> · {historyText(h, t, l)}</span> : null}
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 /** The task card shows the full proof viewer (T11) when checking a document is the task. */
 function viewerInTask(d: Detail): boolean {
   const reasons = d.task?.reasons ?? [];
@@ -251,14 +335,14 @@ function viewerInTask(d: Detail): boolean {
 
 /** Proofs with what the desk checks: the file, the amount, the document's date and period. */
 /** AG5: the appeal says the home on record is wrong; the desk corrects it here and the request is reviewed with the corrected home. */
-function AppealAddress({ d, forAppeal = true }: { d: Detail; forAppeal?: boolean }) {
+function AppealAddress({ d, forAppeal = true, check = false }: { d: Detail; forAppeal?: boolean; check?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const e = d.employee;
   return (
     <div style={{ marginTop: 10 }}>
       <button type="button" className="pd-btn" onClick={() => setOpen(true)} data-testid="appeal-address">
-        {t(forAppeal ? 'd.ag.appealButton' : 'd.ac2.check')}
+        {t(forAppeal && !check ? 'd.ag.appealButton' : 'd.ac2.check')}
       </button>
       {open ? <CorrectAddress employeeId={e.id} name={`${e.firstName} ${e.lastName}`} home={e.home} {...(forAppeal ? { appealOf: d.request.id } : {})} onClose={() => setOpen(false)} /> : null}
     </div>
@@ -774,6 +858,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const button = (a: DeskAction, primary: boolean, extra?: Extra, disabled = false) => {
     const hint = a === 'grant' && plain ? { key: 'd.p3.plain', params: {} } : actionHint(a, ctx);
     const blocked = needsReason(a) && !reason.trim();
+    // Layout round 2 (R2): a read-only role sees the facts, not buttons it cannot use.
+    if (readOnly) return null;
     return (
       <div key={a} className="dk-action">
         <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
@@ -799,7 +885,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const primary = expected.filter((a) => a !== 'fixAddress' && a !== 'allowOverQuota' && a !== 'refuseDays');
   const other = qi || r.kind === 'suspension' ? [] : OTHER_DECISIONS.filter((a) => !expected.includes(a));
   const undecided = r.status === 'submitted' || r.status === 'needsCheck' || r.status === 'waitlisted';
-  const reasonBox = (
+  const reasonBox = readOnly ? null : (
     <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="pd-k">{t('d.task.reason', { name: d.employee.firstName })}</span>
       <textarea className="dk-input" rows={2} value={reason} placeholder={roWhy ?? t('d.request.reasonPh')} title={roWhy} onChange={(e) => setReason(e.target.value)} disabled={readOnly} />
@@ -807,11 +893,14 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   );
   // N2: the document beside the decision, so "Proof valid" stays in view.
   const viewer = viewerInTask(d);
+  // 11 Dec (Cyprien): an appeal is decided from one box: what was decided and why, the appeal, the address it states.
+  const pendingAppeal = !!r.appeal && !r.appeal.outcome && r.inbox.includes('appeal');
 
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12, borderLeft: task ? '4px solid var(--accent)' : undefined }} aria-labelledby="task">
       <h2 id="task">{task ? t('d.task.title', { reason: task.reasons.map((x) => t(`d.reason.${x}`)).join(', ') }) : undecided ? t('d.task.decision') : t('d.rq.decision')}</h2>
       <ReadOnlyNote />
+      {pendingAppeal ? <AppealSummary d={d} withProofs={!viewer} /> : null}
       <div className={viewer ? 'dk-task-split' : 'dk-task-plain'}>
       {viewer ? (
         <div className="dk-task-proof">
@@ -824,8 +913,13 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           <div className="dk-dl">
             <span className="pd-k">{t('d.task.asked')}</span>
             <span>{askedLine(task.asked, t, lang, cpName, (n) => formatChf(n, lang))}</span>
-            <span className="pd-k">{t('d.task.why')}</span>
-            <span>{tr(t, task.whyText)}</span>
+            {/* A waiting appeal's text is in the box above. */}
+            {pendingAppeal && task.reasons.every((x) => x === 'appeal') ? null : (
+              <>
+                <span className="pd-k">{t('d.task.why')}</span>
+                <span>{tr(t, task.whyText)}</span>
+              </>
+            )}
           </div>
           <div>
             <b>{t('d.task.check')}</b>
@@ -942,7 +1036,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           {t('d.task.none')}
         </p>
       ) : null}
-      {r.decision ? (
+      {r.decision && !pendingAppeal ? (
         <p className="dk-note" style={{ margin: 0, display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="request-decision">
           <b>
             {t('d.request.lastDecision', { outcome: t(`d.status.${r.decision.outcome}`) })} · {fmtDate(r.decision.at, lang, 0)}
@@ -1005,7 +1099,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
             return h ? <span>{t(h.key, h.params)}</span> : null;
           })()}
           <span>
-            {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(appealSentence(confirming.a, d, task?.appealCapacity?.reserveFree ?? 0, ctx.carParkName, task?.appealCapacity?.carParkId))}</q>
+            {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(appealSentence(confirming.a, d, task?.appealCapacity?.reserveFree ?? 0, ctx.carParkName, task?.appealCapacity?.carParkId, inOpenRound))}</q>
             {reason.trim() ? (
               <>
                 {' '}
