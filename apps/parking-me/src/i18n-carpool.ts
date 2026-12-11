@@ -32,6 +32,7 @@ const en = {
   'm.r1.keepsNothing': 'You keep what you have: nothing ends.',
   'm.r1.rideUntil': 'You ride with {name} until {date}.',
   'm.r1.rideFrom': 'You ride with {name} from {date}.',
+  'm.r1.askedFrom': 'from {date}',
 };
 
 export type CarpoolKey = keyof typeof en;
@@ -69,6 +70,7 @@ const fr: Record<CarpoolKey, string> = {
   'm.r1.keepsNothing': 'Vous gardez ce que vous avez : rien ne se termine.',
   'm.r1.rideUntil': 'Vous roulez avec {name} jusqu’au {date}.',
   'm.r1.rideFrom': 'Vous roulez avec {name} dès le {date}.',
+  'm.r1.askedFrom': 'dès le {date}',
 };
 
 const de: Record<CarpoolKey, string> = {
@@ -104,6 +106,7 @@ const de: Record<CarpoolKey, string> = {
   'm.r1.keepsNothing': 'Sie behalten, was Sie haben: nichts endet.',
   'm.r1.rideUntil': 'Sie fahren bis {date} mit {name}.',
   'm.r1.rideFrom': 'Sie fahren ab {date} mit {name}.',
+  'm.r1.askedFrom': 'ab {date}',
 };
 
 const it: Record<CarpoolKey, string> = {
@@ -139,6 +142,7 @@ const it: Record<CarpoolKey, string> = {
   'm.r1.keepsNothing': 'Tiene ciò che ha: non termina nulla.',
   'm.r1.rideUntil': 'Viaggia con {name} fino al {date}.',
   'm.r1.rideFrom': 'Viaggia con {name} dal {date}.',
+  'm.r1.askedFrom': 'dal {date}',
 };
 
 export const CARPOOL_DICTS = { en, fr, de, it };

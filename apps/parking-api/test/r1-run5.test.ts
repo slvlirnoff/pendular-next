@@ -63,6 +63,9 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       // Today is too early: tomorrow at the earliest.
       expect((await call('POST', '/api/me/carpool/ask', LEA, { matchId: m.matchId, from: '2026-12-09' })).status).toBe(400);
       expect((await call('POST', '/api/me/carpool/ask', LEA, { matchId: m.matchId, from: '2026-12-14' })).status).toBe(200);
+      // The driver sees the day the rider asked for before taking them along.
+      const asks = (await call<MyCrew>('GET', '/api/me/carpool/crew', CELINE)).body;
+      expect(asks?.passengers.find((p) => p.displayName === 'Léa F.')).toMatchObject({ state: 'asked', startOn: '2026-12-14' });
       expect((await call<MyCrew>('POST', '/api/me/carpool/crew/answer', CELINE, { passengerDisplayName: 'Léa F.', answer: 'accepted' })).status).toBe(200);
       const offer = (await call<MyOffer[]>('GET', '/api/me/offers', CELINE)).body.find((x) => x.offer.type === 'carpool')!;
       const r = await call<ParkingRequest>('POST', '/api/me/requests', CELINE, { offerId: offer.offer.id, carParkId: offer.offer.carParkIds[0], period: { from: '2026-12-14', to: '2026-12-31' }, declared: {}, acknowledgedGivesUp: true });
@@ -74,6 +77,18 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       const celine = (await call<MyGrant[]>('GET', '/api/me/grants', CELINE)).body;
       expect(celine.find((g) => g.kind === 'permit' && g.from <= '2026-12-09')).toMatchObject({ endedOn: '2026-12-13' });
       expect(celine.find((g) => g.crewRole === 'driver')).toMatchObject({ from: '2026-12-14' });
+    });
+    it('K-04: the carpool permit asked from the offer page takes a first day from tomorrow, and runs on to the end of next year in December', async () => {
+      const call = await open();
+      const CELINE = 'E-0569';
+      const offer = (await call<MyOffer[]>('GET', '/api/me/offers', CELINE)).body.find((x) => x.offer.type === 'carpool')!;
+      // Her own permit ends the day before the start she picks.
+      expect(offer.earliestStart).toBeTruthy();
+      const body = (from: string, to: string) => ({ offerId: offer.offer.id, carParkId: offer.offer.carParkIds[0], period: { from, to }, declared: {}, acknowledgedGivesUp: true });
+      expect((await call('POST', '/api/me/requests', CELINE, body('2026-12-09', '2026-12-31'))).status).toBe(400);
+      const r = await call<ParkingRequest>('POST', '/api/me/requests', CELINE, body('2026-12-14', '2027-12-31'));
+      expect(r.status).toBe(200);
+      expect(r.body.period).toMatchObject({ from: '2026-12-14', to: '2027-12-31' });
     });
     it('K-06: leaving with a last day to come keeps the crew until then and ends next year\'s passenger grant', async () => {
       const call = await open();

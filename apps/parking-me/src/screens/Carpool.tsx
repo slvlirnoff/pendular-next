@@ -349,14 +349,16 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
   const answerAsk = (name: string, answer: 'accepted' | 'declined') => void run((c) => c.call('POST /api/me/carpool/crew/answer', { body: { passengerDisplayName: name, answer } }));
   // R1 (K-04): the driver picks the permit's first day; their own permit ends the day before.
   const [permitStart, setPermitStart] = useState('');
-  const permitFrom = permitStart || (today ? nextWorkingDay(today) : '');
+  const permitMin = offer?.earliestStart ?? (today ? addDays(today, 1) : '');
+  const permitFrom = permitStart || (today ? (offer?.earliestStart && offer.earliestStart > nextWorkingDay(today) ? offer.earliestStart : nextWorkingDay(today)) : '');
   // B4 (Q1): one tap takes the colleague along and asks for the carpool permit with them aboard.
   const permitBody = () => {
     const o = offer!.offer;
     return {
       offerId: o.id,
       ...(o.carParkIds.length ? { carParkId: o.carParkIds[0]! } : {}),
-      ...(permitFrom ? { period: { from: permitFrom, to: `${permitFrom.slice(0, 4)}-12-31` } } : canPickStart(o) && offer!.earliestStart ? { period: periodFrom(offer!.earliestStart) } : {}),
+      // From December the permit runs to the end of next year (as the offer page): the next year is not lost.
+      ...(permitFrom ? { period: periodFrom(permitFrom) } : canPickStart(o) && offer!.earliestStart ? { period: periodFrom(offer!.earliestStart) } : {}),
       ...(crew.crew.plate ? { plate: crew.crew.plate, declared: { plates: [crew.crew.plate] } } : { declared: {} }),
       ...(offer!.givesUp.length ? { acknowledgedGivesUp: true } : {}),
     };
@@ -393,7 +395,7 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
       {pending ? (
         <>
           {crew.driverPriceChf !== undefined ? <span className="pd-k">{t('m.crew.price', { chf: formatChf(crew.driverPriceChf, lang) })}</span> : null}
-          {canAsk && today ? <StartChoice label={t('m.r1.permitFrom')} from={permitFrom} setFrom={setPermitStart} min={addDays(today, 1)} ends={offer!.givesUp.map((g) => ({ key: g.offerId, name: g.offerName ? l(g.offerName) : l(g.sentence) }))} /> : null}
+          {canAsk && today ? <StartChoice label={t('m.r1.permitFrom')} from={permitFrom} setFrom={setPermitStart} min={permitMin} ends={offer!.givesUp.map((g) => ({ key: g.offerId, name: g.offerName ? l(g.offerName) : l(g.sentence) }))} /> : null}
           {!canAsk ? <span className="pd-k">{t('m.b4.notEligible')}</span> : null}
         </>
       ) : driver ? (
@@ -422,6 +424,7 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
                       : pending && p.state === 'confirmed'
                         ? t('m.b4.aboardRow', { name })
                         : t(`m.crew.p.${p.state}`, { name, d0: p.joinedOn ? sayDay(p.joinedOn, lang) : '' })}
+                    {p.state === 'asked' && p.startOn ? ` ${t('m.r1.askedFrom', { date: sayDay(p.startOn, lang) })}` : ''}
                   </span>
                   {driver && p.state === 'asked' ? (
                     <span className={pending ? 'me-row' : 'me-row me-crew-act'}>

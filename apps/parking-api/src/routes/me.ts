@@ -553,7 +553,8 @@ const nextMonth = (d: IsoDate) => {
 };
 
 /** Offers granted at once for a period: the employee picks the start (a switch from a permit ends it the day before). */
-const canPickStart = (o: Offer) => o.process === 'instant' && o.calendar.period === 'calendarYear';
+// R1: the carpool permit too (the driver's own permit ends the day before the start picked).
+const canPickStart = (o: Offer) => (o.process === 'instant' || o.type === 'carpool') && o.calendar.period === 'calendarYear';
 
 /** The request window (T4): shared with the fixture API and the employee app. */
 const windowOf = offerWindow;

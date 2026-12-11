@@ -9,6 +9,7 @@ import { to, useScreenPath } from '../lib/nav.js';
 import { askWhere, asksPlate, asksStay, stayMax, switchAmount, switchGap, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
+import { addDays } from '@pareto/parking/dates';
 
 const STATUS_LOOK: Record<MyOffer['status'], [string, string]> = {
   held: ['var(--accent-tint)', 'var(--accent)'],
@@ -283,7 +284,9 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
   useEffect(() => {
     if (vres.state === 'ok' && !f.plate && asksPlate(o)) setF((x) => ({ ...x, plate: firstPlate(vres.data, o.type === 'motorbike') }));
   }, [vres.state]);
-  const pick = canPickStart(o) && !!m.earliestStart;
+  // R1: the carpool permit always takes a first day (from tomorrow); a switch from its earliest start.
+  const pick = canPickStart(o) && (!!m.earliestStart || o.type === 'carpool');
+  const minStart = m.earliestStart ?? addDays(today, 1);
   const giving = givesUpFrom(m, grants.state === 'ok' ? grants.data : [], pick ? f.start : undefined);
   const tick = needsTick(m, giving);
   const w = windowOf(m, today);
@@ -448,7 +451,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       {pick ? (
         <label>
           <span>{t('m.form.start')}</span>
-          <DateField required value={f.start} min={m.earliestStart} onChange={(e) => set({ start: e.target.value, understood: false })} />
+          <DateField required value={f.start} min={minStart} onChange={(e) => set({ start: e.target.value, understood: false })} />
           <small className="pd-k">{giving.some((g) => g.endsOn) ? t('m.form.startHelpSwitch', { d0: sayDay(giving.find((g) => g.endsOn)!.endsOn!, lang) }) : t('m.form.startHelp')}</small>
         </label>
       ) : null}

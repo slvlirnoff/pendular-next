@@ -386,6 +386,8 @@ export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(i
         ...(p.state === 'confirmed' && e ? { name: fullName(e) } : {}),
         state: p.state,
         ...(p.joinedOn ? { joinedOn: p.joinedOn } : {}),
+        // R1: the first day a rider asked for, so the driver sees it before taking them along.
+        ...((p.state === 'asked' || p.state === 'invited') && p.startOn ? { startOn: p.startOn } : {}),
         ...(p.employeeId === me ? { isMe: true } : {}),
       };
     }),

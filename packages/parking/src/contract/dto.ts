@@ -1479,7 +1479,7 @@ export interface MyCrew {
   crew: Pick<CarpoolCrew, 'id' | 'status' | 'seats' | 'graceUntil' | 'plate' | 'permitRequestId' | 'grantId'>;
   me: 'driver' | 'passenger';
   driver: { name: string };
-  passengers: { displayName: string; name?: string; state: CrewPassenger['state']; joinedOn?: IsoDate; isMe?: boolean }[];
+  passengers: { displayName: string; name?: string; state: CrewPassenger['state']; joinedOn?: IsoDate; /** R1: the first day a rider asked for. */ startOn?: IsoDate; isMe?: boolean }[];
   /** What the driver pays a month (carpool rate, or standard after the grace period). Passengers pay nothing. */
   driverPriceChf?: Chf;
   /** For a passenger: occasional days a month and rides home left this year. */
