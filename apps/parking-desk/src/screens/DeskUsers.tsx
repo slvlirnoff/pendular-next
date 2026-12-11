@@ -1,19 +1,20 @@
 /**
- * P8: desk users and their roles (M9). The mobility manager adds people, changes roles and the car
- * parks a reception user works for; others see the list read only, with the reason on the buttons (R5).
+ * P8: desk users and their roles (M9). Layout round 2 (M2, option A): a read list; Add a user and a row's
+ * Change open a side panel; Remove asks first. Others see the list only (no buttons, R2).
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { SettingsLock } from '../components/SettingsLock.js';
+import { useConfirm } from '../components/ReasonPrompt.js';
 import { DESK_ROLES, deskUsersProblems, ROLE_ACCESS } from '@pareto/parking/contract';
 import type { DeskRole, DeskUser } from '@pareto/parking/types';
-import { ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataTable, FormActions, ListCard, Panel, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
 
 /** `bare`: inside Company setup (U9 step), without the screen title. */
 export function DeskUsers({ bare }: { bare?: boolean } = {}) {
   const res = useRoute('GET /api/desk-users', {});
-  return <Show res={res}>{(users) => <Editor saved={users} bare={bare} />}</Show>;
+  return <Show res={res}>{(users) => <UserList saved={users} bare={bare} />}</Show>;
 }
 
 /** N4b: what a role sees and changes, in words. */
@@ -24,143 +25,147 @@ function accessWords(role: DeskRole, t: (k: string, p?: Record<string, string>) 
   return `${sees} · ${a.write.length ? t('d.b4.users.changes', { list: a.write.map((x) => t(`d.p8.area.${x}`)).join(', ') }) : t('d.b4.users.none')}`;
 }
 
-function Editor({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined }) {
+function UserList({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined }) {
   const { t } = useI18n();
   const company = useCompany();
   const canWrite = useCanWrite('users');
-  const { run, busy, error } = useAction();
-  const [rows, setRows] = useState<DeskUser[]>(saved);
-  const [done, setDone] = useState(false);
-  useEffect(() => setRows(saved), [saved]);
+  const confirm = useConfirm();
+  const { run, error } = useAction();
+  const [editing, setEditing] = useState<DeskUser | 'new' | null>(null);
   const parks = company?.carParks ?? [];
-  const set = (i: number, p: Partial<DeskUser>) => {
-    setDone(false);
-    setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
-  };
-  const problems = deskUsersProblems(rows, new Set(parks.map((c) => c.id)), new Set((company?.sites ?? []).map((s) => s.id)));
-  const changed = JSON.stringify(rows) !== JSON.stringify(saved);
-  const roWhy = canWrite ? undefined : t('d.p8.users.ro');
-  const saveWhy = roWhy ?? (problems.length ? problems.join('; ') : !changed ? t('d.p8.users.nothing') : undefined);
-  const add = () => {
-    let n = rows.length + 1;
-    while (rows.some((r) => r.id === `desk-user-${n}`)) n++;
-    setDone(false);
-    setRows([
-      ...rows,
-      {
-        id: `desk-user-${n}`,
-        name: '',
-        role: 'reception',
-        readOnly: false,
-        ...(parks[0] ? { carParkIds: [parks[0].id] } : {}),
-      },
-    ]);
+  const parkNames = (u: DeskUser) => (u.carParkIds?.length ? u.carParkIds.map((id) => parks.find((c) => c.id === id)?.name ?? id).join(', ') : t('d.p8.users.allParks'));
+  const remove = async (u: DeskUser) => {
+    if (!(await confirm({ title: t('d.us.removeQ', { name: u.name || u.id }), go: t('d.p8.users.remove') }))) return;
+    await run('PUT /api/desk-users', { body: saved.filter((x) => x.id !== u.id) });
   };
   return (
     <>
       {bare ? null : <ScreenHead id="A12" title={t('d.p8.users.title')} sub={t('d.p8.users.sub')} />}
       {bare ? null : <SettingsLock />}
-      <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
-        <table className="pd-table" style={{ width: '100%' }}>
-          <thead>
-            <tr>
-              <th>{t('d.p8.users.name')}</th>
-              <th>{t('d.p8.users.email')}</th>
-              <th>{t('d.p8.users.role')}</th>
-              <th>{t('d.p8.users.carParks')}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((u, i) => (
-              <tr key={i}>
-                <td>
-                  <input className="dk-input" style={{ width: '100%', minWidth: 110 }} value={u.name} disabled={!canWrite} title={roWhy} aria-label={t('d.p8.users.name')} onChange={(e) => set(i, { name: e.target.value })} />
-                </td>
-                <td>
-                  <input className="dk-input" style={{ width: '100%', minWidth: 140 }} type="email" value={u.email ?? ''} disabled={!canWrite} title={roWhy} aria-label={t('d.p8.users.email')} onChange={(e) => set(i, { email: e.target.value || undefined })} />
-                </td>
-                <td>
-                  <select className="pd-select" value={u.role} disabled={!canWrite} title={roWhy} aria-label={t('d.p8.users.role')} onChange={(e) => set(i, { role: e.target.value as DeskRole })}>
-                    {DESK_ROLES.map((r) => (
-                      <option key={r} value={r}>
-                        {t(`d.role.${r}`)}
-                      </option>
-                    ))}
-                  </select>
-                  {/* N4b: what the role sees and changes, in words, under the role it follows from. */}
-                  <div className="pd-k" style={{ maxWidth: 240, marginTop: 4 }}>
-                    {accessWords(u.role, t)}
-                  </div>
-                </td>
-                <td>
-                  <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    {(u.role === 'reception' || u.carParkIds?.length ? parks : []).map((c) => (
-                      <label
-                        key={c.id}
-                        className="pd-k"
-                        style={{
-                          display: 'flex',
-                          gap: 4,
-                          alignItems: 'center',
-                          minWidth: 150,
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          disabled={!canWrite}
-                          title={roWhy}
-                          checked={u.carParkIds?.includes(c.id) ?? false}
-                          onChange={(e) => {
-                            const next = e.target.checked ? [...(u.carParkIds ?? []), c.id] : (u.carParkIds ?? []).filter((x) => x !== c.id);
-                            set(i, {
-                              carParkIds: next.length ? next : undefined,
-                            });
-                          }}
-                        />
-                        {c.name}
-                      </label>
-                    ))}
-                    {!u.carParkIds?.length ? <span className="pd-k">{t('d.p8.users.allParks')}</span> : null}
+      <ListCard
+        title={t('d.p8.users.title')}
+        count={saved.length}
+        actions={
+          canWrite ? (
+            <button type="button" className="pd-btn pd-btn-s" onClick={() => setEditing('new')}>
+              {t('d.p8.users.add')}
+            </button>
+          ) : undefined
+        }
+      >
+        {error ? <p className="pd-error pd-pad">{error}</p> : null}
+        <DataTable
+          rows={saved}
+          rowKey={(u) => u.id}
+          columns={[
+            { key: 'name', head: t('d.p8.users.name'), cell: (u) => u.name || u.id, minWidth: 140 },
+            { key: 'email', head: t('d.p8.users.email'), cell: (u) => u.email ?? '–', minWidth: 160 },
+            {
+              key: 'role',
+              head: t('d.p8.users.role'),
+              minWidth: 260,
+              cell: (u) => (
+                <div className="pd-stack pd-stack-1">
+                  <span>
+                    <span className="pd-pill">{t(`d.role.${u.role}`)}</span>
                   </span>
-                </td>
-                <td>
-                  <button type="button" className="pd-btn dk-icon" disabled={!canWrite} title={roWhy ?? t('d.p8.users.remove')} aria-label={t('d.p8.users.remove')} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
-                    ×
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-      <span
-        style={{
-          display: 'flex',
-          gap: 8,
-          alignItems: 'center',
-          flexWrap: 'wrap',
+                  <span className="pd-k">{accessWords(u.role, t)}</span>
+                </div>
+              ),
+            },
+            { key: 'parks', head: t('d.p8.users.carParks'), cell: (u) => <span className={u.carParkIds?.length ? undefined : 'pd-k'}>{parkNames(u)}</span>, minWidth: 160 },
+          ]}
+          {...(canWrite
+            ? {
+                actions: (u: DeskUser) => [
+                  { label: t('d.lay.change'), onClick: () => setEditing(u) },
+                  { label: t('d.p8.users.remove'), danger: true, onClick: () => void remove(u) },
+                ],
+              }
+            : {})}
+        />
+      </ListCard>
+      {editing ? <UserForm all={saved} user={editing === 'new' ? null : editing} onDone={() => setEditing(null)} /> : null}
+    </>
+  );
+}
+
+function UserForm({ all, user, onDone }: { all: DeskUser[]; user: DeskUser | null; onDone(): void }) {
+  const { t } = useI18n();
+  const company = useCompany();
+  const { run, busy, error } = useAction();
+  const parks = company?.carParks ?? [];
+  const [u, setU] = useState<DeskUser>(() => {
+    if (user) return { ...user };
+    let n = all.length + 1;
+    while (all.some((r) => r.id === `desk-user-${n}`)) n++;
+    return { id: `desk-user-${n}`, name: '', role: 'reception', readOnly: false, ...(parks[0] ? { carParkIds: [parks[0].id] } : {}) };
+  });
+  const set = (p: Partial<DeskUser>) => setU((x) => ({ ...x, ...p }));
+  const next = user ? all.map((x) => (x.id === user.id ? u : x)) : [...all, u];
+  const problems = deskUsersProblems(next, new Set(parks.map((c) => c.id)), new Set((company?.sites ?? []).map((s) => s.id)));
+  const save = async () => {
+    if (await run('PUT /api/desk-users', { body: next })) onDone();
+  };
+  return (
+    <Panel
+      title={user ? t('d.us.change') : t('d.p8.users.add')}
+      {...(user ? { sub: user.name } : {})}
+      onClose={onDone}
+      testId="desk-user-form"
+      footer={
+        <FormActions onCancel={onDone} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : problems.length ? <span className="pd-error">{problems.join('; ')}</span> : null}>
+          <button type="submit" form="desk-user-form" className="pd-btn pri" disabled={busy || problems.length > 0 || !u.name.trim()}>
+            {t('d.p8.users.save')}
+          </button>
+        </FormActions>
+      }
+    >
+      <form
+        id="desk-user-form"
+        className="pd-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
         }}
       >
-        <button type="button" className="pd-btn" disabled={!canWrite} title={roWhy} onClick={add}>
-          {t('d.p8.users.add')}
-        </button>
-        <button
-          type="button"
-          className="pd-btn pri"
-          disabled={busy || !!saveWhy}
-          title={saveWhy}
-          onClick={async () => {
-            const r = await run('PUT /api/desk-users', { body: rows });
-            if (r) setDone(true);
-          }}
-        >
-          {t('d.p8.users.save')}
-        </button>
-        {roWhy ? <span className="pd-k">{roWhy}</span> : problems.length && changed ? <span className="pd-error">{problems.join('; ')}</span> : null}
-        {done ? <span className="pd-k">{t('d.p8.users.saved')}</span> : null}
-        {error ? <span className="pd-error">{error}</span> : null}
-      </span>
-    </>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.p8.users.name')}</span>
+          <input className="dk-input" required value={u.name} onChange={(e) => set({ name: e.target.value })} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.p8.users.email')}</span>
+          <input className="dk-input" type="email" value={u.email ?? ''} onChange={(e) => set({ email: e.target.value || undefined })} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.p8.users.role')}</span>
+          <select className="pd-select" value={u.role} onChange={(e) => set({ role: e.target.value as DeskRole })}>
+            {DESK_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {t(`d.role.${r}`)}
+              </option>
+            ))}
+          </select>
+          <span className="pd-k">{accessWords(u.role, t)}</span>
+        </label>
+        <fieldset className="dk-fieldset pd-stack pd-stack-1">
+          <legend className="pd-k">{t('d.p8.users.carParks')}</legend>
+          {parks.map((c) => (
+            <label key={c.id} className="pd-row pd-check">
+              <input
+                type="checkbox"
+                checked={u.carParkIds?.includes(c.id) ?? false}
+                onChange={(e) => {
+                  const ids = e.target.checked ? [...(u.carParkIds ?? []), c.id] : (u.carParkIds ?? []).filter((x) => x !== c.id);
+                  set({ carParkIds: ids.length ? ids : undefined });
+                }}
+              />
+              {c.name}
+            </label>
+          ))}
+          {!u.carParkIds?.length ? <span className="pd-k">{t('d.p8.users.allParks')}</span> : null}
+        </fieldset>
+      </form>
+    </Panel>
   );
 }

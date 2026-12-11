@@ -35,6 +35,7 @@ export function PersonThread({ employeeId, name, who }: { employeeId: string; na
   return (
     <div id="person-thread">
       <DeskThreadView thread={thread} viewer="desk" authorName={who}>
+        {readOnly ? null : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <label htmlFor="person-thread-text" className="pd-k">
             {t('d.p9.writeTo', { name })}
@@ -48,6 +49,7 @@ export function PersonThread({ employeeId, name, who }: { employeeId: string; na
           </span>
           {error ? <p className="pd-error">{error}</p> : null}
         </div>
+        )}
       </DeskThreadView>
     </div>
   );

@@ -105,6 +105,12 @@ export function useReadOnly(): boolean {
   return me.data.user.readOnly || !(me.data.access?.write.includes('inbox') ?? true);
 }
 
+/** Layout round 2 (M2, option B): the settings are frozen, so settings forms show greyed until someone opens them. */
+export function useSettingsFrozen(): boolean {
+  const lock = useRoute('GET /api/settings/lock', {});
+  return lock.state === 'ok' && lock.data.state !== 'open';
+}
+
 /** B5 (Q2): the signed-in role is HR (staff records, long leaves, asks on someone's behalf). */
 export function useIsHr(): boolean {
   const me = useRoute('GET /api/me', {});

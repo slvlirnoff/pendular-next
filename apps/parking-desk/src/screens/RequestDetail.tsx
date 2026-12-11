@@ -774,6 +774,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const button = (a: DeskAction, primary: boolean, extra?: Extra, disabled = false) => {
     const hint = a === 'grant' && plain ? { key: 'd.p3.plain', params: {} } : actionHint(a, ctx);
     const blocked = needsReason(a) && !reason.trim();
+    // Layout round 2 (R2): a read-only role sees the facts, not buttons it cannot use.
+    if (readOnly) return null;
     return (
       <div key={a} className="dk-action">
         <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
@@ -799,7 +801,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const primary = expected.filter((a) => a !== 'fixAddress' && a !== 'allowOverQuota' && a !== 'refuseDays');
   const other = qi || r.kind === 'suspension' ? [] : OTHER_DECISIONS.filter((a) => !expected.includes(a));
   const undecided = r.status === 'submitted' || r.status === 'needsCheck' || r.status === 'waitlisted';
-  const reasonBox = (
+  const reasonBox = readOnly ? null : (
     <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span className="pd-k">{t('d.task.reason', { name: d.employee.firstName })}</span>
       <textarea className="dk-input" rows={2} value={reason} placeholder={roWhy ?? t('d.request.reasonPh')} title={roWhy} onChange={(e) => setReason(e.target.value)} disabled={readOnly} />

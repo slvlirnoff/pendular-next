@@ -64,7 +64,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .dk-addr-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; }
 .dk-addr-list li.on { background: var(--accent-tint); }
 .dk-addr-list li.dk-addr-note { cursor: default; color: var(--text-muted, inherit); }
-.dk-readonly { display: block; margin-bottom: 14px; font-size: 13px; color: var(--text); background: var(--signal-tint); border: 1px solid var(--signal); }
+.dk-readonly { display: block; margin-bottom: 14px; }
 .dk-ok { color: var(--accent-dark); font-weight: 600; }
 .dk-pool-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .dk-pool-name { min-width: 170px; font-weight: 600; }
@@ -275,3 +275,14 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
 /* Settings lock note: its place is kept while it loads (layout round 2, M3). */
 .dk-lock { margin-bottom: var(--sp-3); }
 .dk-lock-ph { min-height: 58px; margin-bottom: var(--sp-3); }
+/* Read views of settings (layout round 2, M2): label / value pairs, and the draft mark on a changed value. */
+.dk-kv { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: var(--sp-2) var(--sp-4); margin: 0; }
+.dk-kv dt { color: var(--text-subtle); font-size: 12px; padding-top: 1px; }
+.dk-kv dd { margin: 0; min-width: 0; }
+.pd-pill.dk-pill-draft { background: var(--accent-tint); color: var(--accent-dark); }
+.dk-tier-name { font-weight: 600; }
+.dk-tier-actions { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+.dk-tier-panel .dk-form { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.dk-tier-panel .dk-form > .pd-k:not(:first-child) { margin-top: 8px; }
+.dk-tier-panel .dk-form > * { min-width: 0; }
+.dk-tier-panel select.pd-select { max-width: 100%; }

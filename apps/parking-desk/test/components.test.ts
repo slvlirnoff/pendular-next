@@ -80,8 +80,9 @@ describe('TierEditor', () => {
     const { TierEditor } = await import('../src/components/TierEditor.js');
     const html = await render(() => h(TierEditor, { policy, onChange: () => {}, pools, poolName }));
     const s = text(html);
-    expect(html.indexOf('value="Reduced mobility"')).toBeGreaterThan(-1);
-    expect(html.indexOf('value="Reduced mobility"')).toBeLessThan(html.indexOf('value="No real PT alternative"'));
+    // Layout round 2: tiers are read blocks in order; fields open in the tier's Change panel.
+    expect(html.indexOf('Reduced mobility')).toBeGreaterThan(-1);
+    expect(html.indexOf('Reduced mobility')).toBeLessThan(html.indexOf('No real PT alternative'));
     expect(s).toContain('Who: PT/car time ratio at least 2 or PT door to door over 60 min.');
     expect(s).toContain('Ranked by PT/car time ratio, highest first; then seniority, highest first; then a logged lottery.');
     // K4: tiers draw by purpose; the older reduced-mobility pool is a feature of the yearly spaces (K1), so the accessible space comes from the assignment pass.

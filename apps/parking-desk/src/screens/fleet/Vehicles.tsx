@@ -51,14 +51,16 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
               }
               sub={[categoryLabel(d.category, lang), d.vehicle.seats ? t('d.fl.seats', { n: d.vehicle.seats }) : '', d.vehicle.rangeKm ? t('d.fl.range', { km: d.vehicle.rangeKm }) : '', `${d.carParkName}${d.vehicle.space ? `, ${d.vehicle.space}` : ''}`, d.vehicle.keys.box ? t('d.fl.keyBox', { box: d.vehicle.keys.box }) : ''].filter(Boolean).join(' · ')}
               actions={
+                canWrite ? (
                 <>
-                  <button type="button" className="pd-btn" disabled={!canWrite || editing} onClick={() => setEditing(true)}>
+                  <button type="button" className="pd-btn" disabled={editing} onClick={() => setEditing(true)}>
                     {t('d.fx.v.edit')}
                   </button>
-                  <button type="button" className="pd-btn pri" disabled={!canWrite || d.vehicle.status === 'retired'} onClick={() => setBlocking({})}>
+                  <button type="button" className="pd-btn pri" disabled={d.vehicle.status === 'retired'} onClick={() => setBlocking({})}>
                     {t('d.fl.takeOff')}
                   </button>
                 </>
+                ) : undefined
               }
             />
           {d.now ? (

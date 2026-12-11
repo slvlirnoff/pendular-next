@@ -9,11 +9,12 @@ import { SettingsLock } from '../../components/SettingsLock.js';
 import { useAskReason } from '../../components/ReasonPrompt.js';
 import { ApiCallError, categoryLabel, type CompanySetup, type PolicyPreview } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, travelPolicyOf, travelPolicyProblems, type CompanyConfig, type Lang, type TravelPolicy, type TripMode, type TripOption, type VerdictLevel } from '@pareto/parking';
-import { ScreenHead, Show, useApi, useI18n, useRoute, type T } from '@pareto/parking-ui';
+import { ScreenHead, Show, StickyActions, useApi, useI18n, useRoute, type T } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { tr } from '../../lib/task.js';
 import { fmtDate } from '../../lib/format.js';
 import { useCanWrite } from '../../lib/roles.js';
+import { useSettingsFrozen } from '../../lib/data.js';
 
 const MODES: TripMode[] = ['video', 'pt', 'fleetBike', 'fleetCar', 'ownCar', 'partner'];
 
@@ -25,7 +26,7 @@ export function TravelPolicyScreen() {
       {(c) => (
         <>
           <ScreenHead id="A19" title={t('d.tp.title')} sub={t('d.tp.sub', { company: c.company.name })} />
-          <SettingsLock />
+          <SettingsLock greyed />
           <PolicyEditor c={c} />
         </>
       )}
@@ -47,7 +48,8 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
   useEffect(() => setP(saved), [saved]);
   const dirty = JSON.stringify(p) !== JSON.stringify(saved);
   const problems = travelPolicyProblems(p);
-  const ro = !canWrite || busy;
+  const frozen = useSettingsFrozen();
+  const ro = !canWrite || busy || frozen;
   const set = (f: (x: TravelPolicy) => TravelPolicy) => {
     setNote(null);
     setP((x) => f(x));
@@ -112,10 +114,10 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
               <li key={m} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <span className="dk-num-badge">{i + 1}</span>
                 <span style={{ flex: 1 }}>{modeName(m)}</span>
-                <button type="button" className="pd-btn" disabled={ro || i === 0} aria-label={t('d.tp.up', { mode: modeName(m) })} onClick={() => move(i, -1)}>
+                <button type="button" className="pd-btn pd-btn-s" disabled={ro || i === 0} aria-label={t('d.tp.up', { mode: modeName(m) })} onClick={() => move(i, -1)}>
                   ↑
                 </button>
-                <button type="button" className="pd-btn" disabled={ro || i === order.length - 1} aria-label={t('d.tp.down', { mode: modeName(m) })} onClick={() => move(i, 1)}>
+                <button type="button" className="pd-btn pd-btn-s" disabled={ro || i === order.length - 1} aria-label={t('d.tp.down', { mode: modeName(m) })} onClick={() => move(i, 1)}>
                   ↓
                 </button>
               </li>
@@ -253,17 +255,21 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             {error}
           </p>
         ) : null}
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 12, flexWrap: 'wrap' }}>
-          <button type="button" className="pd-btn pri" disabled={ro || !dirty || problems.length > 0} onClick={() => void save()}>
-            {t('d.tp.save')}
-          </button>
-          <button type="button" className="pd-btn" disabled={ro || !dirty} onClick={() => set(() => saved)}>
-            {t('d.tp.reset')}
-          </button>
-          <span className="pd-k" role="status">
-            {note ?? (dirty ? t('d.tp.unsaved') : '')}
-          </span>
-        </div>
+        {note ? (
+          <p className="pd-k" role="status">
+            {note}
+          </p>
+        ) : null}
+        {dirty && canWrite ? (
+          <StickyActions note={t('d.tp.unsaved')}>
+            <button type="button" className="pd-btn" disabled={busy} onClick={() => set(() => saved)}>
+              {t('d.tp.reset')}
+            </button>
+            <button type="button" className="pd-btn pri" disabled={busy || problems.length > 0} onClick={() => void save()} data-testid="tp-save">
+              {t('d.tp.save')}
+            </button>
+          </StickyActions>
+        ) : null}
       </section>
       {inOnboarding ? null : <Preview policy={p} />}
     </div>

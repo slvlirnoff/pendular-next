@@ -653,6 +653,8 @@ function NewMenu({ v }: { v: PersonView }) {
   if (!items.some((i) => i.on)) return null;
   // R2 (run 5 A-01): a role that can do none of it (auditor, finance, viewer) sees no button.
   if (!items.some((i) => i.on && may(i.id))) return null;
+  // Layout round 2 (R2): no button a read-only role cannot use.
+  if (readOnly && !hr) return null;
   const held = v.holds.map((h) => h.offer.id);
   return (
     <div className="dk-menu">
