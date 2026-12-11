@@ -67,6 +67,21 @@ export function certificateCover(
   return out.length ? { state: 'partial', covers: c, uncovered: out } : { state: 'covers', covers: c };
 }
 
+/**
+ * R1 (D-16): the dates the desk grants by default: the stay asked, cut to what the certificate covers
+ * when it covers less (null when the certificate covers none of it).
+ */
+export function certifiedPeriod(
+  proofs: Pick<Proof, 'kind' | 'coversPeriod' | 'ok'>[],
+  period: { from: IsoDate; to: IsoDate },
+): { from: IsoDate; to: IsoDate; cut: boolean } | null {
+  const c = certificateCover(proofs, period);
+  if (c.state !== 'partial' || !c.covers) return { ...period, cut: false };
+  const from = period.from > c.covers.from ? period.from : c.covers.from;
+  const to = period.to < c.covers.to ? period.to : c.covers.to;
+  return from <= to ? { from, to, cut: true } : null;
+}
+
 /** Grants of temporary offers ending within five days that have not had their reminder. */
 export function endRemindersDue(grants: Grant[], offers: Pick<Offer, 'id' | 'maxStayDays'>[], today: IsoDate): Grant[] {
   const temp = new Set(offers.filter(isTemporaryOffer).map((o) => o.id));

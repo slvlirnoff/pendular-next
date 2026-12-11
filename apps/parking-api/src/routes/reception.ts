@@ -3,7 +3,7 @@
  * every route in app.ts (`Service.roleAllows`, rules in contract/reception.ts); here reception
  * is also kept to the car parks it works for (`DeskUser.carParkIds`).
  */
-import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow } from '@pareto/parking/contract';
+import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, replacedPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow } from '@pareto/parking/contract';
 import { fullSlot, slotWithin } from '@pareto/parking';
 import { isPermitGrant } from '../service.js';
 import type { Booking, DeskUser, Incident } from '@pareto/parking/types';
@@ -50,6 +50,7 @@ function extrasFor(svc: Service, parks: string[], date: string): LookupExtras {
   return {
     releases: releasesForLookup(svc.db.all('releases'), new Map(grants.map((g) => [g.id, g])), new Map(svc.db.all('employees').map((e) => [e.id, e])), date, parks, (r) => slotWithin(svc.config, { slotId: full.id }, r)),
     laterPlates: laterPlatesOf(grants, date),
+    replacedPlates: replacedPlatesOf(grants, date),
     freeDaySpaces: (cp) => freeDayIn(svc, cp, date),
     siteIds: [...sites],
   };

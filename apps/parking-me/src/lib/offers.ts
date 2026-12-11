@@ -123,8 +123,8 @@ export const firstPlate = (vehicles: Pick<Vehicle, 'plate' | 'kind'>[], motorbik
 /** Whether the form asks for a plate: offers that declare one, and the motorbike day ticket (Cyprien, 10 Dec). */
 export const asksPlate = (o: Pick<Offer, 'type' | 'declaredFields'>): boolean => o.type === 'motorbike' || o.declaredFields.includes('hasPlate');
 
-/** Offers granted at once for a period: the employee picks the start (T4). Same rule as the API. */
-export const canPickStart = (o: Offer): boolean => o.process === 'instant' && o.calendar.period === 'calendarYear';
+/** Offers granted at once for a period, and the carpool permit: the employee picks the start (T4, R1). Same rule as the API. */
+export const canPickStart = (o: Pick<Offer, 'process' | 'type' | 'calendar'>): boolean => (o.process === 'instant' || o.type === 'carpool') && o.calendar.period === 'calendarYear';
 
 /** The period from a start picked: to the end of that year (from December, to the end of the next). */
 export function periodFrom(start: string): { from: string; to: string } {

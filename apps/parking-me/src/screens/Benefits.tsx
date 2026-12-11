@@ -8,10 +8,11 @@
 import { useState } from 'react';
 import type { CompanySetup, MyGrant, ProofInput } from '@pareto/parking/contract';
 import type { Grant, Lang, Offer } from '@pareto/parking';
+import type { Vehicle } from '@pareto/parking/types';
 import { extensionStart, isTemporaryOffer, latestUntil } from '@pareto/parking';
 import { DateField, formatChf, Show, spaceLabel, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
 import { ProofField } from '../lib/upload.js';
-import { useAct } from '../lib/ui.js';
+import { sayDay, useAct } from '../lib/ui.js';
 import { mineOf, priceNow, type MineRow } from '../lib/benefits.js';
 import { ScreenPathProvider, to, useScreenPath, type BenefitsView } from '../lib/nav.js';
 import { fmtDay } from '../lib/ui.js';
@@ -78,6 +79,9 @@ function Mine({ today }: { today: string }) {
   const grants = useRoute('GET /api/me/grants', {});
   const offers = useRoute('GET /api/offers', {});
   const company = useRoute('GET /api/company', {});
+  const vehicles = useRoute('GET /api/me/vehicles', {});
+  // R4 (T-03): a car for some days shows on the permit for those days.
+  const tempCars = vehicles.state === 'ok' ? vehicles.data.filter((v) => v.from && v.until && v.until >= today) : [];
   return (
     <Show res={grants}>
       {(gs) => {
@@ -92,7 +96,7 @@ function Mine({ today }: { today: string }) {
         return (
           <div className="me-list">
             {rows.map((r) => (
-              <MineCard key={r.grant.id} r={r} offer={offer(r.grant.offerId)} co={company.state === 'ok' ? company.data : null} today={today} />
+              <MineCard key={r.grant.id} r={r} offer={offer(r.grant.offerId)} co={company.state === 'ok' ? company.data : null} today={today} tempCars={tempCars} />
             ))}
           </div>
         );
@@ -103,7 +107,7 @@ function Mine({ today }: { today: string }) {
 
 const PERMITS: Grant['kind'][] = ['permit', 'carpoolPermit'];
 
-function MineCard({ r, offer, co, today }: { r: MineRow; offer?: Offer; co: CompanySetup | null; today: string }) {
+function MineCard({ r, offer, co, today, tempCars = [] }: { r: MineRow; offer?: Offer; co: CompanySetup | null; today: string; tempCars?: Vehicle[] }) {
   const { t, l, lang } = useI18n();
   const g = r.grant;
   const long = { day: 'numeric', month: 'short', year: 'numeric' } as const;
@@ -134,6 +138,13 @@ function MineCard({ r, offer, co, today }: { r: MineRow; offer?: Offer; co: Comp
           .filter(Boolean)
           .join(' · ')}
       </span>
+      {PERMITS.includes(g.kind) && g.crewRole !== 'passenger'
+        ? tempCars.filter((v) => v.from! <= r.lastDay && v.until! >= g.from).map((v) => (
+            <span key={v.plate} className="pd-k" data-testid="mine-temp-car">
+              {t('m.r4.ben.tempCar', { plate: v.plate, d0: sayDay(v.from!, lang), d1: sayDay(v.until!, lang) })}
+            </span>
+          ))
+        : null}
       <SubsidyLines g={g as MyGrant} today={today} />
       {offer && isTemporaryOffer(offer) && !g.endedOn && (g.to >= today) ? <ExtendStay g={g} offer={offer} /> : null}
       {p.next ? <span className="me-req-reason">{t('m.ben.priceFrom', { date: fmtDay(p.next.from, lang, long), price: price(p.next.chf) })}</span> : null}

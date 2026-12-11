@@ -77,10 +77,12 @@ export function wageCodeOf(config: CompanyConfig, kind: LedgerKind, offerId?: st
 
 // --- lines --------------------------------------------------------------------------------------
 
-const keyOf = (l: { employeeId?: string; kind: LedgerKind; correctionOf?: string }) => `${l.employeeId}|${l.kind}|${l.correctionOf ?? ''}`;
+// R1 (E-17): day lines of different offers (occasional, motorbike) stay apart.
+const keyOf = (l: { employeeId?: string; kind: LedgerKind; correctionOf?: string; offerId?: string }) => `${l.employeeId}|${l.kind}|${l.correctionOf ?? ''}|${l.offerId ?? ''}`;
 
 /** The offer a ledger line comes from (for `byOffer` wage codes). */
 function offerOfLine(l: LedgerLine, inp: PayrollInputs, grants: Map<string, Grant>, bookings: Set<string>, releases: Map<string, Release>): string | undefined {
+  if (l.offerId) return l.offerId;
   if (!l.ref) return undefined;
   const g = grants.get(l.ref);
   if (g) return g.offerId;
@@ -110,7 +112,7 @@ export function payrollLines(month: IsoMonth, ledger: LedgerLine[], inp: Payroll
     const offerId = offerOfLine(first, inp, grants, bookings, releases);
     const wage = wageCodeOf(inp.config, first.kind, offerId);
     const basis = DAY_KINDS.includes(first.kind) ? `${ls.length} days` : PER_TRIP_KINDS.includes(first.kind) ? `${ls.length} claim${ls.length === 1 ? '' : 's'}` : ls.map((l) => l.basis ?? '').filter(Boolean).join('; ');
-    out.push({ month, kind: first.kind, chf: total, employeeId: first.employeeId!, costCentre: first.costCentre, ...(first.ref && ls.length === 1 ? { ref: first.ref } : {}), ...(basis ? { basis } : {}), ...(wage ? { wageCode: wage.code } : {}), ...(DAY_KINDS.includes(first.kind) ? { dayParts: dayPartsOf(ls) } : {}) });
+    out.push({ month, kind: first.kind, chf: total, employeeId: first.employeeId!, costCentre: first.costCentre, ...(first.ref && ls.length === 1 ? { ref: first.ref } : {}), ...(basis ? { basis } : {}), ...(wage ? { wageCode: wage.code } : {}), ...(DAY_KINDS.includes(first.kind) ? { dayParts: dayPartsOf(ls) } : {}), ...(first.offerId ? { offerId: first.offerId } : {}) });
   }
   const sorted = sortLines(out);
   LINES.set(ledger, sorted);
@@ -118,10 +120,12 @@ export function payrollLines(month: IsoMonth, ledger: LedgerLine[], inp: Payroll
 }
 
 /** U7: full days, part days (half day, evening) and the full-day rate of a month's day lines. */
-function dayPartsOf(ls: LedgerLine[]): { full: number; part: number; rateChf: number } {
+function dayPartsOf(ls: LedgerLine[]): { full: number; part: number; rateChf: number; half?: number } {
   const rate = Math.max(...ls.map((l) => Math.abs(l.chf)));
   const full = ls.filter((l) => Math.abs(Math.abs(l.chf) - rate) < EPS).length;
-  return { full, part: ls.length - full, rateChf: rate };
+  // R1 (E-17): a day at half the rate is a half day (as the calendar says), not a "part day".
+  const half = ls.filter((l) => Math.abs(Math.abs(l.chf) - rate / 2) < EPS).length;
+  return { full, part: ls.length - full, rateChf: rate, ...(half ? { half } : {}) };
 }
 
 /** Payroll lines per ledger array: callers cache ledgers until the state changes, so these follow. */
@@ -470,20 +474,22 @@ const MONTH_NAMES: Record<(typeof LANGS)[number], string[]> = {
 };
 
 /** U7: ", 2 days at CHF 4 and 1 part day" in each language (part = a half day or a cheaper slot). */
-function dayDetail(p: { full: number; part: number; rateChf: number }): Record<'fr' | 'en' | 'de' | 'it', string> {
+function dayDetail(p: { full: number; part: number; rateChf: number; half?: number }): Record<'fr' | 'en' | 'de' | 'it', string> {
   const r = Number.isInteger(p.rateChf) ? String(p.rateChf) : p.rateChf.toFixed(2);
   const f = p.full;
-  const h = p.part;
-  const fr = [f ? `${f} jour${f > 1 ? 's' : ''} à CHF ${r}` : '', h ? `${h} partie${h > 1 ? 's' : ''} de jour` : ''].filter(Boolean).join(' et ');
-  const en = [f ? `${f} day${f > 1 ? 's' : ''} at CHF ${r}` : '', h ? `${h} part day${h > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
-  const de = [f ? `${f} Tag${f > 1 ? 'e' : ''} zu CHF ${r}` : '', h ? `${h} Teiltag${h > 1 ? 'e' : ''}` : ''].filter(Boolean).join(' und ');
-  const it = [f ? `${f} giorn${f > 1 ? 'i' : 'o'} a CHF ${r}` : '', h ? `${h} part${h > 1 ? 'i' : 'e'} di giorno` : ''].filter(Boolean).join(' e ');
+  const hd = p.half ?? 0;
+  const h = p.part - hd;
+  const fr = [f ? `${f} jour${f > 1 ? 's' : ''} à CHF ${r}` : '', hd ? `${hd} demi-journée${hd > 1 ? 's' : ''}` : '', h ? `${h} partie${h > 1 ? 's' : ''} de jour` : ''].filter(Boolean).join(' et ');
+  const en = [f ? `${f} day${f > 1 ? 's' : ''} at CHF ${r}` : '', hd ? `${hd} half day${hd > 1 ? 's' : ''}` : '', h ? `${h} part day${h > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
+  const de = [f ? `${f} Tag${f > 1 ? 'e' : ''} zu CHF ${r}` : '', hd ? `${hd} halbe${hd > 1 ? '' : 'r'} Tag${hd > 1 ? 'e' : ''}` : '', h ? `${h} Teiltag${h > 1 ? 'e' : ''}` : ''].filter(Boolean).join(' und ');
+  const it = [f ? `${f} giorn${f > 1 ? 'i' : 'o'} a CHF ${r}` : '', hd ? `${hd} mezz${hd > 1 ? 'e' : 'a'} giornat${hd > 1 ? 'e' : 'a'}` : '', h ? `${h} part${h > 1 ? 'i' : 'e'} di giorno` : ''].filter(Boolean).join(' e ');
   return { fr: `, ${fr}`, en: `, ${en}`, de: `, ${de}`, it: `, ${it}` };
 }
 
 /** One statement line in the person's words: "Parking permit, 15 of 31 days", "Correction for November: PT subsidy". */
-export function statementText(l: LedgerLine): Localized {
-  const name = KIND_TEXT[l.kind];
+export function statementText(l: LedgerLine, offerName?: Localized): Localized {
+  // R1 (E-17): days of another offer than occasional parking (motorbike days) carry the offer's name.
+  const name = offerName ?? KIND_TEXT[l.kind];
   const d = daysOf(l.basis);
   const pr = prorated(l.basis);
   const detail: Record<(typeof LANGS)[number], string> = { fr: '', en: '', de: '', it: '' };
@@ -507,13 +513,20 @@ export function statementText(l: LedgerLine): Localized {
   return out;
 }
 
+/** R1 (E-17): the name a day line takes from its offer when it is not occasional parking ("Motorbike days"). */
+function dayOfferName(l: LedgerLine, offers: Offer[]): Localized | undefined {
+  if (l.kind !== 'occasionalFee' || !l.offerId) return undefined;
+  const o = offers.find((x) => x.id === l.offerId);
+  return o && o.type === 'motorbike' ? { fr: 'Jours moto', en: 'Motorbike days', de: 'Motorradtage', it: 'Giorni moto' } : undefined;
+}
+
 /** GET /api/me/statement, GET /api/desk/people/:id/statement (M10): what the person pays and receives, newest month first. */
 export function statementOf(employeeId: EmployeeId, year: number, inp: PayrollInputs): Statement {
   const months: StatementMonth[] = [];
   for (const m of monthsSoFar(year, inp.today)) {
     const lines: StatementLine[] = paidLines(m, inp)
       .filter((l) => l.employeeId === employeeId)
-      .map((l) => ({ kind: l.kind, text: statementText(l), chf: -l.chf || 0, ...(l.correctionOf ? { correctionOf: l.correctionOf } : {}) }));
+      .map((l) => ({ kind: l.kind, text: statementText(l, dayOfferName(l, inp.offers)), chf: -l.chf || 0, ...(l.correctionOf ? { correctionOf: l.correctionOf } : {}) }));
     if (!lines.length) continue;
     const pm = payrollMonthOf(m, inp);
     months.push({ month: m, status: pm.status, payOn: pm.payOn, lines, netChf: chf(lines.reduce((a, l) => a + l.chf, 0)) });
