@@ -11,7 +11,7 @@ import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
-import { appealOf, isPeriodGrant, poolPurposeOf, slotFields, slotIdOf } from '@pareto/parking';
+import { appealOf, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
 import { QUOTA_SENTENCES, declinedWhy, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
@@ -97,7 +97,8 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const pool = (rm && pools.find((p) => p.category === 'reducedMobility')) || pools.find((p) => p.category === 'yearly');
     const accessible = !!rm && pool?.category === 'yearly' && (pool.features ?? []).some((f) => f.feature === 'accessible' && f.spaces > 0);
     const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
-    const price = offer.price ? offer.price.byCarPark?.[carParkId] ?? offer.price.chf : undefined;
+    // M2: a car park at another site the desk offered takes that car park's price.
+    const price = priceAtCarPark(offer, svc.db.all('offers'), carParkId);
     return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(pool ? { poolId: pool.id } : {}), ...(accessible ? { features: ['accessible' as const] } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
   }
   // Subsidies, budget: the instant process with the proofs taken as checked.

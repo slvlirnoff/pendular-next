@@ -33,7 +33,7 @@ import type {
   Round,
 } from '../types.js';
 import { addDays } from '../engine/dates.js';
-import { fmtDate } from '../format.js';
+import { fmtChf, fmtDate } from '../format.js';
 
 export const NOTIFY_LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
 
@@ -302,6 +302,12 @@ const ABOUT: Localized = { fr: 'Au sujet de : {offer}.', en: 'About: {offer}.', 
 
 const OFFERED: Localized = { fr: 'Place proposée : {carPark}, {when}.', en: 'Space offered: {carPark}, {when}.', de: 'Angebotener Platz: {carPark}, {when}.', it: 'Posto proposto: {carPark}, {when}.' };
 const OTHER_SITE: Localized = { fr: '{carPark} (autre site : {site})', en: '{carPark} (other site: {site})', de: '{carPark} (anderer Standort: {site})', it: '{carPark} (altra sede: {site})' };
+const PRICE: Record<'month' | 'year' | 'day', Localized> = {
+  month: { fr: 'Prix : {chf} par mois.', en: 'Price: {chf} a month.', de: 'Preis: {chf} pro Monat.', it: 'Prezzo: {chf} al mese.' },
+  year: { fr: 'Prix : {chf} par an.', en: 'Price: {chf} a year.', de: 'Preis: {chf} pro Jahr.', it: 'Prezzo: {chf} all’anno.' },
+  day: { fr: 'Prix : {chf} par jour.', en: 'Price: {chf} a day.', de: 'Preis: {chf} pro Tag.', it: 'Prezzo: {chf} al giorno.' },
+};
+const PRICE_FREE: Localized = { fr: 'Gratuit.', en: 'Free.', de: 'Gratis.', it: 'Gratuito.' };
 const SPAN: Localized = { fr: 'du {from} au {to}', en: '{from} to {to}', de: '{from} bis {to}', it: 'dal {from} al {to}' };
 
 /** R5 (N-04): where and when an offered space is, in words ("Lausanne HQ garage, Mon 14 Dec to Fri 18 Dec"). */
@@ -311,7 +317,11 @@ function offeredLine(p: NonNullable<RequestMessage['proposal']>, carParkName: st
     ? p.dates.length <= 5 ? p.dates.map(day).join(', ') : pick(SPAN, lang).replace('{from}', day(p.dates[0]!)).replace('{to}', day(p.dates[p.dates.length - 1]!))
     : p.period ? pick(SPAN, lang).replace('{from}', day(p.period.from)).replace('{to}', day(p.period.to)) : '';
   const where = p.otherSite ? pick(OTHER_SITE, lang).replace('{carPark}', carParkName).replace('{site}', p.otherSite) : carParkName;
-  return pick(OFFERED, lang).replace('{carPark}', where).replace(when ? '{when}' : ', {when}', when);
+  const line = pick(OFFERED, lang).replace('{carPark}', where).replace(when ? '{when}' : ', {when}', when);
+  // M2: a permit offered at a car park says its price there.
+  if (!p.price) return line;
+  const price = p.price.unit === 'free' || p.price.chf === 0 ? pick(PRICE_FREE, lang) : pick(PRICE[p.price.unit === 'year' ? 'year' : p.price.unit === 'day' ? 'day' : 'month'], lang).replace('{chf}', fmtChf(p.price.chf));
+  return `${line} ${price}`;
 }
 
 /** The news of a desk message: its text as written, and the one thing to do. Never names the desk user. Signed by the desk. */

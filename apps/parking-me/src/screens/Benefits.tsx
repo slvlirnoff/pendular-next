@@ -131,7 +131,8 @@ function MineCard({ r, offer, co, today, tempCars = [] }: { r: MineRow; offer?: 
       <span className="pd-k">
         {[
           // B8 (B6 review): temporary medical parking says its dates, From and Until.
-          r.when === 'coming' || (offer && isTemporaryOffer(offer)) ? t('m.ben.period', { from: fmtDay(g.from, lang, long), to: fmtDay(r.lastDay, lang, long) }) : t('m.ben.until', { date: fmtDay(r.lastDay, lang, long) }),
+          // M2: a carpool permit runs until the crew stops, renewed each year (no fixed end while it rides).
+          g.kind === 'carpoolPermit' && !g.endedOn && r.when === 'now' ? t('m.ben.crewUntil') : r.when === 'coming' || (offer && isTemporaryOffer(offer)) ? t('m.ben.period', { from: fmtDay(g.from, lang, long), to: fmtDay(r.lastDay, lang, long) }) : t('m.ben.until', { date: fmtDay(r.lastDay, lang, long) }),
           p.chf !== undefined && p.chf > 0 ? price(p.chf) : null,
           g.subsidyChf && !(g as MyGrant).pay ? t('m.ben.subsidy', { chf: formatChf(g.subsidyChf, lang) }) : null,
         ]

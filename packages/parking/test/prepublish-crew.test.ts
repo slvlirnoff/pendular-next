@@ -22,9 +22,10 @@ describe('pre-publish check with K2 crews', () => {
     expect(check.counts.carpoolPending).toBe(0);
   });
 
-  it('a crew whose passengers are all still invited is pending', () => {
+  it('M2: carpool never enters the yearly round: a crew still waiting for a passenger is not listed', () => {
     const check = prepublishCheck(round, [driver({ inbox: ['carpoolPartner'] })], (id) => id, undefined, [crew(['invited', 'invited'])]);
-    expect(check.counts.carpoolPending).toBe(1);
+    expect(check.counts.carpoolPending).toBe(0);
+    expect(check.items.some((i) => i.kind === 'carpoolPending')).toBe(false);
   });
 
   it('a request with no crew reads its inbox', () => {

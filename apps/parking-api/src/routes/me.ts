@@ -381,7 +381,8 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     // A switch: what the same "one of" group holds then ends the day before the start (T4, T5).
     const groups = svc.db.all('exclusivityGroups').filter((g) => g.rule === 'oneOf' && g.offerIds.includes(offer.id));
     const from = period.from;
-    const held = svc.grantsOf(e.id).find((g) => g.employeeId === e.id && g.offerId !== offer.id && groups.some((x) => x.offerIds.includes(g.offerId)) && !(g.endedOn && g.endedOn < g.from) && (g.endedOn ?? g.to) >= from && g.from < from);
+    // M2: a carpool passenger's ride is not given up (a permit granted while riding starts on leave).
+    const held = svc.grantsOf(e.id).find((g) => g.employeeId === e.id && g.crewRole !== 'passenger' && g.offerId !== offer.id && groups.some((x) => x.offerIds.includes(g.offerId)) && !(g.endedOn && g.endedOn < g.from) && (g.endedOn ?? g.to) >= from && g.from < from);
     if (held) {
       if (!b.acknowledgedGivesUp) conflict('acknowledge', `Tick that you understand: your ${svc.offerOf(held).name.en ?? held.offerId} ends on ${addDays(from, -1)}`);
       b = { ...b, period };
@@ -788,7 +789,7 @@ export const meRoutes: Handlers = {
         const givesUp =
           status === 'held'
             ? []
-            : engine.exclusivityConflicts(o, groups, kept.filter((g) => g.offerId !== o.id), mine, span, offers).map((c) => {
+            : engine.exclusivityConflicts(o, groups, kept.filter((g) => g.offerId !== o.id && g.crewRole !== 'passenger'), mine, span, offers).map((c) => {
                 const g = c.grantId ? kept.find((x) => x.id === c.grantId) : undefined;
                 const name = svc.db.get('offers', c.offerId)?.name;
                 const endsOn = g ? addDays(switchable ? (g.from > earliest ? g.from : earliest) : period.from, -1) : undefined;

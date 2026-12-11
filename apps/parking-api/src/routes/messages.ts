@@ -3,7 +3,7 @@
  * a document or offers a space; the employee answers, sends documents, accepts or declines.
  * The rules are in `@pareto/parking/contract` (messages.ts), shared with the fixture API.
  */
-import { withOtherSite, actionRefusal, acceptedSentence, moveOfProposal, answeredByDesk, messageSummary, answerEvent, answerProblem, markRead, messageEvent, messageProblem, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide, type ProposalDays } from '@pareto/parking/contract';
+import { withOtherSite, withOfferPrice, otherSiteOfferable, actionRefusal, acceptedSentence, moveOfProposal, answeredByDesk, messageSummary, answerEvent, answerProblem, markRead, messageEvent, messageProblem, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide, type ProposalDays } from '@pareto/parking/contract';
 import { isDayOffer, weekdayOf, workCalendar } from '@pareto/parking';
 import type { InboxReason, ParkingRequest, RequestMessage } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, notFound, type Service, type Who } from '../service.js';
@@ -75,14 +75,14 @@ export const messageRoutes: Handlers = {
     const r = ownRequest(svc, who, params.id);
     const from = sideOf(who);
     const by = from === 'desk' ? svc.deskWrite(who) : svc.employeeOf(who).id;
-    // R5 review: on a days request any company car park may be offered (it then says "other site");
-    // a permit stays at the person's site.
+    // R5 review, M2: on a days request, and on a medical or yearly request not granted yet, any company
+    // car park may be offered (it then says "other site"); a granted permit stays at the person's site.
     const site = svc.db.get('employees', r.employeeId)?.siteId;
     const all = svc.db.all('carParks');
-    const ok = (c: { siteId: string }) => !site || c.siteId === site || isDayOffer(svc.offerOf(r));
+    const ok = (c: { siteId: string }) => !site || c.siteId === site || otherSiteOfferable(svc.offerOf(r), r);
     const problem = messageProblem(body, from, all.filter(ok).map((c) => c.id), all.filter((c) => !ok(c)));
     if (problem) badRequest(problem);
-    body = withOtherSite(body, site, all, (id) => svc.db.meta.sites.find((s) => s.id === id)?.name);
+    body = withOfferPrice(withOtherSite(body, site, all, (id) => svc.db.meta.sites.find((s) => s.id === id)?.name), svc.offerOf(r), svc.db.all('offers'));
     if (from === 'desk' && body.attachments?.length) badRequest('The desk sends no documents here');
     const attachments = from === 'employee' ? proofsFrom(svc, svc.employee(r.employeeId), body.attachments, (i) => `${r.id}-M${threadOf(svc, r.id).length + 1}-${i + 1}`) : undefined;
     if (from === 'desk') return postDeskMessage(svc, r, by, body);

@@ -12,6 +12,7 @@ import type { MessageThread } from '@pareto/parking/contract';
 import { useApi, useRoute } from '../api.js';
 import { useI18n } from '../i18n.js';
 import { fmtStamp, spaceLabel } from '../words.js';
+import { formatChf } from './Money.js';
 
 export interface RequestThreadProps {
   requestId: string;
@@ -118,6 +119,7 @@ function Message({ m, viewer, authorName, carParkName, fmtDay, onAnswer, busy }:
           {p.otherSite ? <span className="pd-pill" data-testid="offer-other-site">{t('c.msg.otherSite', { site: p.otherSite })}</span> : null}
           {p.period ? <span>{t('c.msg.offerPeriod', { from: fmtDay(p.period.from), to: fmtDay(p.period.to) })}</span> : null}
           {p.dates?.length ? <span>{t('c.msg.offerDays', { days: p.dates.map(fmtDay).join(', ') })}</span> : null}
+          {p.price ? <span data-testid="offer-price">{p.price.unit === 'free' || p.price.chf === 0 ? t('c.msg.offerFree') : t(`c.msg.offerPrice.${p.price.unit === 'year' ? 'year' : p.price.unit === 'day' ? 'day' : 'month'}`, { chf: formatChf(p.price.chf, lang) })}</span> : null}
           {m.answer ? (
             <span className={m.answer === 'accepted' ? 'pd-msg-ok' : 'pd-k'}>{t(`c.msg.answer.${m.answer}`, { date: m.answeredAt ? fmtStamp(m.answeredAt, lang) : '' })}</span>
           ) : viewer === 'employee' && onAnswer ? (

@@ -59,11 +59,13 @@ group('carpool permit (runCarpool)', () => {
       ['L', 'carpoolPermit', 'passenger', null, null, '2027-01-01'],
     ]);
     expect(out.grants.every((g) => !g.crew)).toBe(true);
-    // The driver's permit and the passenger's permit end the day before; the passenger keeps the PT subsidy (Q5).
+    // The driver's permit ends the day before; M2: the passenger's permit goes on leave while they ride
+    // (not ended); the passenger keeps the PT subsidy (Q5).
     expect(out.ended!.map((g) => [g.id, g.endedOn])).toEqual([
       ['G-S', '2026-12-31'],
-      ['G-L', '2026-12-31'],
+      ['G-L', undefined],
     ]);
+    expect(out.ended!.find((g) => g.id === 'G-L')!.suspensions).toEqual([expect.objectContaining({ from: '2027-01-01', reason: 'carpool' })]);
     const crew = out.crews![0]!;
     expect(crew).toMatchObject({ status: 'active', grantId: 'G-R-S', plate: 'VD 1' });
     expect(crew.passengers.map((p) => [p.employeeId, p.state, p.grantId ?? null])).toEqual([
@@ -130,7 +132,8 @@ group('crew changes', () => {
     expect(out.crew.status).toBe('active');
     expect(out.crew.graceUntil).toBeUndefined();
     expect(out.grants[0]).toMatchObject({ employeeId: 'M', crewRole: 'passenger', from: '2026-12-21' });
-    expect(out.ended!.map((g) => [g.id, g.endedOn])).toEqual([['G-M', '2026-12-20']]);
+    // M2: M's own permit goes on leave from her first day riding.
+    expect(out.ended!.map((g) => [g.id, g.endedOn, g.suspensions?.[0]?.from])).toEqual([['G-M', undefined, '2026-12-21']]);
   });
 
   it('a crew whose driver gave the permit back ends, with every passenger’s grant', () => {
