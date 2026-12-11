@@ -80,6 +80,14 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
   open appeals, proofs, late requests. Appeals only follow a published decision;
   upheld appeal = reserve a space, else top of the waitlist.
 - Late requests go to the **end of the waitlist**.
+- Process flows (Cyprien 11 Dec): the appeal window is the offer's `appeal.withinDays` (default 14), the same
+  in rounds and campaign messages. A holder can appeal the desk **ending or moving** their permit; upheld = the
+  change is reverted. A space the desk offers expires after `acceptWithinDays` without an answer (back to the
+  desk); round results never expire. Medical parking is its own type `temporaryPermit`. Only the reduced-mobility
+  tier grants everyone over capacity. A carpool offer's process is always first come.
+- **Process diagrams** (`packages/parking/src/flows.ts`, desk `#processes` "How it works" + each offer's Process
+  card) are drawn from the rules and the company's settings. When a rule changes, change its flow and
+  `packages/parking/test/flows.test.ts`; new texts go in `apps/parking-desk/src/i18n/flows.ts` (four languages).
 - Switch date (e.g. permit → PT subsidy) is any date the employee picks; the permit ends the day before.
 - Privacy: the desk sees everything (no min-5 aggregation). Employees never see another employee's
   name or data unless that person opted in (e.g. carpool).
@@ -97,7 +105,7 @@ Text on screen reads like a work tool, not a pitch. Applies to every new or chan
 - **Headings and column titles are plain nouns**: Reason, Payments, Open requests, Space assignment.
   Not "Why it is here", "What I pay and receive", "Which space for whom".
 - **No questions or slogans as titles** ("Something changed?" → Report a change). Questions are fine
-  in survey items, confirm dialogs ("Cancel this booking?") and placeholders.
+  in survey items, confirm dialogs ("Cancel this booking?") placeholders and the decision boxes of process diagrams (`flow.*`).
 - **No sentences that narrate the screen** ("What the tool wrote to employees", "Answer in one line"):
   drop the subtitle or keep only facts (counts, dates, scope).
 - **Greetings only where a person would say them** (an e-mail, not a screen title).

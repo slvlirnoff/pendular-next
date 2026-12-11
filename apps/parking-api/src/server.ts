@@ -30,6 +30,8 @@ const sources = live ? { commutes: liveCommutes({ apiUrl: live }, recordedCommut
 // Q6: the building address directory (scripts/register-update.sh) is geocoder step one; text checks always.
 const registerFile = process.env.PARKING_REGISTER_FILE ?? fileURLToPath(new URL('../../../data/register/building-addresses.csv', import.meta.url));
 const register = fileRegister(registerFile, (m) => console.log(m));
+// Read a minute after start, not during it (about 10 s for two cantons); the first geocode would wait for it.
+setTimeout(() => void register.ready?.(), 60_000).unref();
 const geocoder = registerGeocoder(sources.geocoder ?? recordedGeocoder(fixtures), { register, sites: fixtures.company.sites.map((x) => x.location) });
 const files = await diskBlobs();
 // A2: PARKING_AUDIT_KEY signs the nightly audit seals (without it, a demo key, and the seals say so).

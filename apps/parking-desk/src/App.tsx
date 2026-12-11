@@ -38,6 +38,7 @@ import { LogContactButton } from './components/LogContact.js';
 import { GrantsList } from './screens/Grants.js';
 import { RequestsList } from './screens/Requests.js';
 import { GrantPageScreen } from './screens/GrantPage.js';
+import { Processes } from './screens/Processes.js';
 import { AuditScreen } from './screens/Audit.js';
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
@@ -62,6 +63,8 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   audit: () => <AuditScreen />,
   people: ({ rest }) => <Person id={rest[0] ?? ''} at={rest[1]} />,
   grants: ({ rest }) => (rest[0] ? <GrantPageScreen id={rest[0]} /> : <GrantsList />),
+  // PF1: how each process works, drawn from the rules and the company's settings.
+  processes: ({ rest }) => <Processes tab={rest[0]} />,
   ...REPORT_SCREENS,
 };
 
