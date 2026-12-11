@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { companyConfigOf, type CompanyConfig, type FinderId, type Lang, type Localized, type Site } from '@pareto/parking';
-import { carpoolNudgeNews, type CarpoolNudgeResult, type InsightsView, type SaveFinderBody } from '@pareto/parking/contract';
-import { formatChf, href, ScreenHead, Show, Tabs, useApi, useRoute } from '@pareto/parking-ui';
+import { carpoolNudgeNews, type CarpoolCorridor, type CarpoolNudgeResult, type InsightsView, type SaveFinderBody } from '@pareto/parking/contract';
+import { type T, formatChf, href, ScreenHead, Show, Tabs, useApi, useRoute } from '@pareto/parking-ui';
 import { useAction, useReadOnly } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { useRt } from './i18n.js';
@@ -235,7 +235,7 @@ function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) 
       {v.carpool.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : null}
       {v.carpool.map((c) => (
         <div key={c.id} className="rp-li" style={{ flexWrap: 'wrap' }}>
-          <span>{c.name}</span>
+          <span>{corridorName(t, c)}</span>
           <b>{t('r.ins.crews', { n: c.crews.length })}</b>
           <span className="pd-k">
             {t('r.people', { n: c.people })} · {t('r.ins.freed', { n: c.spacesFreed })}
@@ -350,7 +350,7 @@ function NudgeDialog({ corridor, busy, error, onClose, onSend }: { corridor: Ins
     <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="nudge-title" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
         <h2 id="nudge-title" style={{ margin: 0 }}>{t('d.b4.nudge.title')}</h2>
-        <span className="pd-k">{t('d.b4.nudge.to', { n, corridor: corridor.name, already: corridor.optedIn ?? 0 })}</span>
+        <span className="pd-k">{t('d.b4.nudge.to', { n, corridor: corridorName(t, corridor), already: corridor.optedIn ?? 0 })}</span>
         {confirming ? (
           <>
             <p style={{ margin: 0, fontWeight: 600 }}>{t('d.b4.nudge.confirm', { n })}</p>
@@ -389,4 +389,13 @@ function NudgeDialog({ corridor, busy, error, onClose, onSend }: { corridor: Ins
       </div>
     </div>
   );
+}
+
+/** W2: "Nord-est : Lausanne, Epalinges, Payerne et 67 autres lieux vers Lausanne HQ" in the page's language. */
+function corridorName(t: T, c: CarpoolCorridor): string {
+  const p = c.nameParts;
+  if (!p) return c.name;
+  const dir = t(`r.ins.dir.${p.direction}`);
+  const towns = p.towns.join(', ');
+  return p.more > 0 ? t('r.ins.corridorMore', { dir, towns, more: p.more, site: p.site }) : t('r.ins.corridor', { dir, towns, site: p.site });
 }

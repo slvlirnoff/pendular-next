@@ -883,8 +883,10 @@ export interface FinderResult {
 
 export interface CarpoolCorridor {
   id: string;
-  /** "Echallens to Lausanne HQ". */
+  /** "Echallens to Lausanne HQ" (English; screens build it from `nameParts`). */
   name: string;
+  /** W2: the name's parts, so the desk writes it in its language: sector key, top towns, places left out, site. */
+  nameParts?: { direction: string; towns: string[]; more: number; site: string };
   people: number;
   crews: EmployeeId[][];
   spacesFreed: number;
