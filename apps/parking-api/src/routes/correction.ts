@@ -2,9 +2,10 @@
  * AG0-AG5 routes: correct the address on record (employee, desk, HR, from an appeal), see what it
  * would change, confirm a home, ask people to confirm theirs.
  */
-import type { AddressChangeRequest, LatLon } from '@pareto/parking/types';
+import type { AddressAsk, AddressChangeOrigin, AddressChangeRequest, CorrectionCheck, Employee, LatLon } from '@pareto/parking/types';
+import { policyIdOf, workCalendar, DESK_REVIEW_WORKING_DAYS } from '@pareto/parking';
 import { addressCorrectionsWorkbook } from '@pareto/parking/report';
-import { affectedOf, correctionRows, correctionChecks, distanceM, openAsk, textOnlyCorrection, type AddressText } from '@pareto/parking/contract';
+import { addressChecks, affectedOf, correctionRows, correctionChecks, openAsk, openHrAsk, type AddressText } from '@pareto/parking/contract';
 import { type Service, type Who, HttpError, badRequest, notFound } from '../service.js';
 import { answerAsk, applyCorrection, askToConfirm, correctedHome, previewCorrection } from '../domain/correction.js';
 import type { Handlers } from './router.js';
@@ -29,60 +30,56 @@ async function geocode(svc: Service, text: AddressText) {
   return svc.opts.geocoder.geocode(text).catch(() => null);
 }
 
+/**
+ * 11 Dec: an address the employee states (Fix my address, an appeal's address): a correction
+ * waiting for the desk. The text is geocoded for the desk to see; nothing changes until it decides.
+ */
+export async function statedCorrection(svc: Service, e: Employee, text: AddressText, note: string | undefined, origin: AddressChangeOrigin, extra: Partial<AddressChangeRequest> = {}): Promise<AddressChangeRequest> {
+  const g = await geocode(svc, text);
+  const home = correctedHome(text, undefined, g, 'employee', svc.now);
+  let checks: CorrectionCheck[] = ['employeeStated'];
+  if (home.location) {
+    const { preview } = await previewCorrection(svc, e, home, g).catch(() => ({ preview: null }));
+    checks = [...correctionChecks({ resultsChange: !!preview?.resultsChange, registerHouse: g?.quality === 'exact' && !g.doubts?.length, pinMovedM: null }), 'employeeStated'];
+  }
+  // A new statement replaces one still waiting.
+  for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === e.id && y.status === 'pending' && y.kind === 'correction')) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
+  const a: AddressChangeRequest = {
+    id: svc.db.nextId('AC'),
+    employeeId: e.id,
+    createdAt: svc.now,
+    current: e.home,
+    requested: home,
+    effectiveOn: svc.today(),
+    status: 'pending',
+    kind: 'correction',
+    origin,
+    needsDesk: checks,
+    affects: affectedOf(svc.requestsOf(e.id), svc.grantsOf(e.id).filter((x) => x.employeeId === e.id), svc.today()),
+    ...(note ? { note } : {}),
+    ...extra,
+  };
+  return svc.db.put('addressChanges', a);
+}
+
 export const correctionRoutes: Handlers = {
   // --- employee ---------------------------------------------------------------------------------
   'POST /api/me/address/correct': async ({ svc, who, body }) => {
+    // 11 Dec (Cyprien): an address the employee states is checked by the desk before it counts.
+    // Never taken at once, no pin from the employee: the desk geocodes, compares and sets it.
     const e = svc.employeeOf(who);
-    const { text, pin, note } = correctionText(body);
-    const ask0 = openAsk(svc.db.all('addressAsks'), e.id);
-    if (textOnlyCorrection(e.home, text, pin)) {
-      // R1 (E-22): only the spelling changes and the pin stays: taken at once, nothing else changes.
-      const same = { ...e.home, address: text.address, postcode: text.postcode || e.home.postcode, town: text.town, confirmed: { by: 'employee' as const, at: svc.now } };
-      const f = svc.commuteOf(e);
-      const figures = f ? { ptMin: f.modes.pt?.minutes ?? null, carMin: f.modes.car?.minutes ?? null, ptCarRatio: f.ptCarRatio } : null;
-      return applyCorrection(svc, e, same, `employee:${e.id}`, { origin: ask0 ? 'ask' : 'employee', ...(ask0 ? { askId: ask0.id } : {}), ...(note ? { note } : {}), preview: { home: same, before: figures, after: figures, movedM: 0, fromRegisterM: null, rules: [], rounds: [], resultsChange: false } });
-    }
-    const g = await geocode(svc, text);
-    const home = correctedHome(text, pin, g, 'employee', svc.now);
-    if (!home.location) throw new HttpError(422, 'noPoint', 'The address was not found on the map: pick it in the search or place the pin');
-    const { preview } = await previewCorrection(svc, e, home, g);
+    const { text, note } = correctionText({ ...(body as object), location: undefined });
     const ask = openAsk(svc.db.all('addressAsks'), e.id);
-    const registerHouse = g?.quality === 'exact' && !g.doubts?.length;
-    const checks = correctionChecks({ resultsChange: preview.resultsChange, registerHouse, pinMovedM: pin && g?.location ? distanceM(pin, g.location) : null });
-    if (!checks.length) {
-      // Q1: the register finds the house, nothing changes: taken at once and confirmed by the person.
-      const confirmed = { ...home, confirmed: { by: 'employee' as const, at: svc.now } };
-      return applyCorrection(svc, e, confirmed, `employee:${e.id}`, { origin: ask ? 'ask' : 'employee', ...(ask ? { askId: ask.id } : {}), ...(note ? { note } : {}), preview: { ...preview, home: confirmed } });
-    }
-    // The mobility desk confirms; until then the pin on record counts. A new one replaces one waiting.
-    for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === e.id && y.status === 'pending' && y.kind === 'correction')) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
-    const a: AddressChangeRequest = {
-      id: svc.db.nextId('AC'),
-      employeeId: e.id,
-      createdAt: svc.now,
-      current: e.home,
-      requested: home,
-      effectiveOn: svc.today(),
-      status: 'pending',
-      kind: 'correction',
-      origin: ask ? 'ask' : 'employee',
-      needsDesk: checks,
-      affects: affectedOf(svc.requestsOf(e.id), svc.grantsOf(e.id).filter((x) => x.employeeId === e.id), svc.today()),
-      ...(ask ? { askId: ask.id } : {}),
-      ...(note ? { note } : {}),
-    };
-    svc.db.put('addressChanges', a);
+    const a = await statedCorrection(svc, e, text, note, ask ? 'ask' : 'employee', ask ? { askId: ask.id } : {});
     if (ask) answerAsk(svc, ask, 'corrected', a.id);
     return a;
   },
   'POST /api/me/address/confirm': ({ svc, who }) => {
+    // An answer to the desk's ask, not a check: the home is not marked confirmed (11 Dec).
     const e = svc.employeeOf(who);
-    if (!e.home.location || e.home.quality === 'failed') throw new HttpError(409, 'noPoint', 'Your address has no point on the map yet: correct it instead');
-    const home = { ...e.home, confirmed: { by: 'employee' as const, at: svc.now } };
-    svc.db.put('employees', { ...e, home });
     const ask = openAsk(svc.db.all('addressAsks'), e.id);
     if (ask) answerAsk(svc, ask, 'confirmed');
-    return home;
+    return e.home;
   },
   'GET /api/me/address/ask': ({ svc, who }) => openAsk(svc.db.all('addressAsks'), svc.employeeOf(who).id) ?? null,
 
@@ -158,6 +155,43 @@ export const correctionRoutes: Handlers = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) badRequest('since is YYYY-MM-DD');
     const rows = correctionRows(svc.db.all('addressChanges'), (id) => { const e = svc.db.get('employees', id); return e ? svc.nameOf(e) : id; }, since, (id) => svc.db.meta.deskUsers.find((u) => u.id === id)?.name);
     return addressCorrectionsWorkbook(rows, { since, generatedAt: svc.now, company: svc.db.meta.company.name });
+  },
+  'GET /api/desk/address-checks': ({ svc, who }) => {
+    svc.deskRead(who);
+    const today = svc.today();
+    return addressChecks({
+      employees: svc.db.all('employees').filter((e) => !e.employment?.to || e.employment.to >= today),
+      requests: svc.db.all('requests'),
+      offerOf: (r) => (svc.db.get('offers', r.offerId) ? svc.offerOf(r) : undefined),
+      rounds: svc.db.all('rounds'),
+      policyOf: (o, siteId) => {
+        const id = policyIdOf(o, siteId);
+        return id ? svc.db.get('roundPolicies', id) : undefined;
+      },
+      changes: svc.db.all('addressChanges'),
+      asks: svc.db.all('addressAsks'),
+      nameOf: (e) => svc.nameOf(e),
+      deskDue: (at, e) => workCalendar(svc.config, e.siteId).add(at.slice(0, 10), svc.config.deskReviewWorkingDays ?? DESK_REVIEW_WORKING_DAYS),
+    });
+  },
+  'POST /api/desk/people/:id/address/ask-hr': ({ svc, who, params, body }) => {
+    // 11 Dec: the mobility desk asks HR which address they hold; the employee never sees it.
+    const by = svc.deskWrite(who, 'employees');
+    const e = svc.employee(params.id);
+    const open = openHrAsk(svc.db.all('addressAsks'), e.id);
+    if (open) return open;
+    const text = typeof (body as { text?: unknown })?.text === 'string' && (body as { text: string }).text.trim() ? (body as { text: string }).text.trim().slice(0, 500) : undefined;
+    const ask: AddressAsk = { id: svc.db.nextId('AA'), employeeId: e.id, createdAt: svc.now, by, to: 'hr', dueOn: workCalendar(svc.config, e.siteId).add(svc.today(), svc.config.deskReviewWorkingDays ?? DESK_REVIEW_WORKING_DAYS), status: 'open', ...(text ? { text } : {}) };
+    return svc.db.put('addressAsks', ask);
+  },
+  'POST /api/desk/address-asks/:id/answer': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who, 'employees');
+    const a = svc.db.get('addressAsks', params.id) ?? notFound(`ask ${params.id}`);
+    if (a.to !== 'hr') throw new HttpError(409, 'notForHr', 'Only a question to HR is answered here');
+    if (a.status !== 'open') throw new HttpError(409, 'decided', `The ask is ${a.status}`);
+    const text = typeof (body as { text?: unknown })?.text === 'string' ? (body as { text: string }).text.trim() : '';
+    if (!text) badRequest('text: what HR holds');
+    return svc.db.put('addressAsks', { ...a, status: 'answered', answerText: text.slice(0, 1000), answeredAt: svc.now, answeredBy: by });
   },
   'POST /api/desk/address-asks/:id/cancel': ({ svc, who, params }) => {
     svc.deskWrite(who, 'employees');

@@ -88,7 +88,8 @@ import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIn
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
-import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, textOnlyCorrection } from './addressCorrection.js';
+import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
+import { addressChecks } from './addressCheck.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
 import { prepublishCheck, roundEntrants } from './prepublish.js';
@@ -462,6 +463,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   reset();
   const today = () => now.slice(0, 10);
   const nid = (p: string) => `${p}-M${String(++counter).padStart(4, '0')}`;
+  /**
+   * 11 Dec: an address the employee states (Fix my address, an appeal's address) waits for the
+   * desk, as in the API. The mock has no geocoder: the stated text has no point until the desk sets it.
+   */
+  const statedCorrection = (e: Employee, body: { address?: unknown; postcode?: unknown; town?: unknown; note?: unknown } | undefined, origin: AddressChangeRequest['origin'], extra: Partial<AddressChangeRequest> = {}): AddressChangeRequest => {
+    const address = typeof body?.address === 'string' ? body.address.trim() : '';
+    const town = typeof body?.town === 'string' ? body.town.trim() : '';
+    const postcode = typeof body?.postcode === 'string' ? body.postcode.trim() : '';
+    if (!address || !town) throw new HttpError(400, 'badRequest', 'address and town are required');
+    if (postcode && !/^\d{4}$/.test(postcode)) throw new HttpError(400, 'badRequest', 'postcode must be 4 digits');
+    const note = typeof body?.note === 'string' && body.note.trim() ? body.note.trim().slice(0, 500) : undefined;
+    for (const x of addressChanges.filter((y) => y.employeeId === e.id && y.status === 'pending' && y.kind === 'correction')) x.status = 'cancelled';
+    const a: AddressChangeRequest = { id: nid('AC'), employeeId: e.id, createdAt: now, current: clone(e.home), requested: { address, postcode, town, quality: 'failed' }, effectiveOn: today(), status: 'pending', kind: 'correction', origin, needsDesk: ['employeeStated'], ...(note ? { note } : {}), ...extra };
+    addressChanges.push(a);
+    return a;
+  };
   // T7: offer versions (records), the offer row being the version in force.
   /** The offer as it was in the version a request or grant was made under (T7), like the API's `svc.offerOf`. */
   const offerOf = (x: { offerId: string; offerVersion?: number }): Offer => offerAt(offerById.get(x.offerId) ?? notFound(`offer ${x.offerId}`), offerVersions, x.offerVersion);
@@ -2928,6 +2945,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!appealOf(offerOf(r)).allowed) throw new HttpError(409, 'notAppealable', 'This offer has no appeal: ask again instead');
       if (r.late || (r.placement?.tierId === null && r.placement.key === '–')) throw new HttpError(409, 'notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
       if (!appealStillOpen(offerOf(r), r, today())) throw new HttpError(409, 'appealClosed', 'The time to appeal this decision is over');
+      if (c.body?.address) statedCorrection(e, c.body.address, 'appeal', { appealOf: r.id });
       r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)) };
       r.status = 'needsCheck';
       r.inbox = ['appeal'];
@@ -3985,19 +4003,16 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     };
     const roleOfUser = (user: string | null | undefined): 'hr' | 'desk' => (company.deskUsers.find((u) => u.id === user)?.role === 'hr' ? 'hr' : 'desk');
     h['POST /api/me/address/correct'] = (c) => {
+      // 11 Dec (Cyprien): never taken at once; the desk checks and sets it.
       const e = me(c);
       const ask = openAsk(addressAsks, e.id);
-      const note = typeof c.body?.note === 'string' && c.body.note.trim() ? c.body.note.trim() : undefined;
-      // R1 (E-22), as the API: only the spelling changes and the pin stays: the pin on record is kept.
-      const b = c.body as { address?: string; postcode?: string; town?: string; location?: { lat: number; lon: number } } | undefined;
-      const same = b?.address?.trim() && b.town?.trim() && textOnlyCorrection(e.home, { address: b.address.trim(), postcode: (b.postcode ?? '').trim(), town: b.town.trim() }, b.location);
-      const home = same ? { ...e.home, address: b!.address!.trim(), postcode: (b!.postcode ?? '').trim() || e.home.postcode, town: b!.town!.trim(), confirmed: { by: 'employee' as const, at: now } } : correctionHome(c.body, 'employee', e.id);
-      return correct(e, home, `employee:${e.id}`, ask ? 'ask' : 'employee', { ...(ask ? { askId: ask.id } : {}), ...(note ? { note } : {}) });
+      const a = statedCorrection(e, c.body, ask ? 'ask' : 'employee', ask ? { askId: ask.id } : {});
+      if (ask) Object.assign(ask, { status: 'answered', answer: 'corrected', answeredAt: now, changeId: a.id });
+      return a;
     };
     h['POST /api/me/address/confirm'] = (c) => {
+      // An answer to the desk, not a check: the home is not marked confirmed.
       const e = me(c);
-      if (!e.home.location || e.home.quality === 'failed') throw new HttpError(409, 'noPoint', 'Your address has no point on the map yet: correct it instead');
-      e.home = { ...e.home, confirmed: { by: 'employee', at: now } };
       const ask = openAsk(addressAsks, e.id);
       if (ask) Object.assign(ask, { status: 'answered', answer: 'confirmed', answeredAt: now });
       return e.home;
@@ -4048,6 +4063,40 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const a = addressAsks.find((x) => x.id === c.params.id) ?? notFound(`ask ${c.params.id}`);
       if (a.status !== 'open') throw new HttpError(409, 'decided', `The ask is ${a.status}`);
       a.status = 'cancelled';
+      return a;
+    };
+    h['GET /api/desk/address-checks'] = (c) => {
+      deskOrThrow(c, false);
+      return addressChecks({
+        employees: employees.filter((e) => !e.employment?.to || e.employment.to >= today()),
+        requests: state.requests,
+        offerOf: (r) => offerById.get(r.offerId) ? offerOf(r) : undefined,
+        rounds: state.rounds,
+        policyOf: (o, siteId) => { const id = o.roundPolicyBySite?.[siteId] ?? o.roundPolicyId; return id ? company.roundPolicies.find((p) => p.id === id) : undefined; },
+        changes: addressChanges,
+        asks: addressAsks,
+        nameOf,
+        deskDue: (at, e) => workCalendar(config(), e.siteId).add(at.slice(0, 10), config().deskReviewWorkingDays),
+      });
+    };
+    h['POST /api/desk/people/:id/address/ask-hr'] = (c) => {
+      deskOrThrow(c, 'employees');
+      const e = person(c.params.id!);
+      const open = openHrAsk(addressAsks, e.id);
+      if (open) return open;
+      const text = typeof c.body?.text === 'string' && c.body.text.trim() ? c.body.text.trim().slice(0, 500) : undefined;
+      const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, to: 'hr', dueOn: workCalendar(config(), e.siteId).add(today(), config().deskReviewWorkingDays), status: 'open', ...(text ? { text } : {}) };
+      addressAsks.push(ask);
+      return ask;
+    };
+    h['POST /api/desk/address-asks/:id/answer'] = (c) => {
+      deskOrThrow(c, 'employees');
+      const a = addressAsks.find((x) => x.id === c.params.id) ?? notFound(`ask ${c.params.id}`);
+      if (a.to !== 'hr') throw new HttpError(409, 'notForHr', 'Only a question to HR is answered here');
+      if (a.status !== 'open') throw new HttpError(409, 'decided', `The ask is ${a.status}`);
+      const text = typeof c.body?.text === 'string' ? c.body.text.trim() : '';
+      if (!text) throw new HttpError(400, 'badRequest', 'text: what HR holds');
+      Object.assign(a, { status: 'answered', answerText: text.slice(0, 1000), answeredAt: now, answeredBy: c.user! });
       return a;
     };
   }

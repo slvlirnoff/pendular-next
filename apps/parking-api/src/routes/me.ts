@@ -1,4 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
+import { statedCorrection } from './correction.js';
 import { asEmployeeSeesIt, firstDaysOf, homeNews, plateKey, roundDatesOf, yearlyAskOf } from '@pareto/parking/contract';
 import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, featuredLeftOnDay, heldDaysOf, motorbikeLeftOnDay, hasEv, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems, pendingCarRequest, motorbikePlate } from '@pareto/parking/contract';
 import type { AwayDay, BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyGrant, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
@@ -1016,7 +1017,7 @@ export const meRoutes: Handlers = {
         ...roundDatesFor(svc, r),
       }));
   },
-  'POST /api/me/requests/:id/appeal': ({ svc, who, params, body }) => {
+  'POST /api/me/requests/:id/appeal': async ({ svc, who, params, body }) => {
     const e = svc.employeeOf(who);
     const r = svc.request(params.id);
     if (r.employeeId !== e.id) notFound(`request ${r.id}`);
@@ -1028,8 +1029,16 @@ export const meRoutes: Handlers = {
     if (!appealOf(svc.offerOf(r)).allowed) conflict('notAppealable', 'This offer has no appeal: ask again instead');
     if (isLate(r)) conflict('notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
     if (!appealStillOpen(svc.offerOf(r), r, svc.today())) conflict('appealClosed', 'The time to appeal this decision is over');
+    // 11 Dec: "my address on record is wrong": the stated address waits for the desk, checked before the appeal is decided.
+    const addr = body.address;
+    if (addr !== undefined && (!addr?.address?.trim() || !addr.town?.trim())) badRequest('address: street and town are required');
+    if (addr?.postcode?.trim() && !/^\d{4}$/.test(addr.postcode.trim())) badRequest('postcode must be 4 digits');
     const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
-    return svc.db.put('requests', { ...r, appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
+    if (addr) {
+      const note = typeof addr.note === 'string' && addr.note.trim() ? addr.note.trim().slice(0, 500) : undefined;
+      await statedCorrection(svc, e, { address: addr.address.trim(), postcode: (addr.postcode ?? '').trim(), town: addr.town.trim() }, note, 'appeal', { appealOf: r.id });
+    }
+    return svc.db.put('requests', { ...svc.request(r.id), appeal: { at: svc.now, text: body.text.trim(), proofs }, proofs: [...r.proofs, ...proofs], status: 'needsCheck', inbox: ['appeal'], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: 'needsCheck' }] });
   },
   'POST /api/me/requests/:id/cancel': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);

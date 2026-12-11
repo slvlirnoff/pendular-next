@@ -377,7 +377,8 @@ export type AddressChangeOrigin = 'employee' | 'hr' | 'desk' | 'appeal' | 'ask' 
  * changes from the corrected home, the register does not find the house, or the pin was moved
  * more than `CORRECTION_PIN_MAX_M` from the register's point.
  */
-export type CorrectionCheck = 'resultsChange' | 'notInRegister' | 'pinMoved';
+/** `employeeStated` (11 Dec): every employee's correction waits for the desk (an address the employee states is checked before it counts). */
+export type CorrectionCheck = 'resultsChange' | 'notInRegister' | 'pinMoved' | 'employeeStated';
 
 /**
  * AG3: the desk or HR asks the employee to confirm their home on the map (or give a more precise
@@ -397,6 +398,15 @@ export interface AddressAsk {
   answer?: 'confirmed' | 'corrected' | 'moving';
   /** The correction or move the answer made. */
   changeId?: AddressChangeId;
+  /**
+   * Who is asked (11 Dec): the employee (absent) or HR ("Ask HR": which address HR holds for this
+   * person). A question to HR never reaches the employee.
+   */
+  to?: 'employee' | 'hr';
+  /** What HR (or the employee, with "It is right") wrote back. */
+  answerText?: string;
+  /** The desk user who answered a question to HR. */
+  answeredBy?: DeskUserId;
 }
 
 /**
