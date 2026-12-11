@@ -14,7 +14,7 @@ import { plainPlate, type ContactBody, type OnBehalfCheck, type ProofInput } fro
 import type { ContactChannel, Employee, IsoDate, Offer, SpaceFeature, TextRef } from '@pareto/parking/types';
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
 import { addDays } from '@pareto/parking/dates';
-import { href, useApi, useI18n, useRoute, DateField, DateTimeField, TimeField, FileInput } from '@pareto/parking-ui';
+import { href, useApi, useI18n, useRoute, DateField, DateTimeField, TimeField, FileInput, FormActions, Notice, Panel } from '@pareto/parking-ui';
 import { useAction, useCompany, useIsHr, useReadOnly, useStaff } from '../lib/data.js';
 import { DirectGrant } from './DirectGrant.js';
 import { fmtDate } from '../lib/format.js';
@@ -356,51 +356,46 @@ export function LogContact({
       setTurn(n);
     };
     return (
-      <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-        <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="p2-title" onKeyDown={(e) => e.key === 'Escape' && onClose()} data-testid="call-next">
-          <h2 id="p2-title" style={{ margin: 0, fontSize: 18 }}>
-            {t('d.p2.titleFor', { name })}
-          </h2>
-          <p className="dk-note" role="status" style={{ margin: 0 }}>
-            <b>{t('d.saved')}</b>
-          </p>
-          <span className="pd-k">{t('d.pp.next')}</span>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {NEXT.map((n) => (
-              <button key={n} type="button" className="pd-btn" onClick={() => pick(n)} disabled={readOnly || (hr && n !== 'request') || (n === 'grant' && !emp)} title={hr && n !== 'request' ? t('d.b5.hr.notHr') : undefined}>
-                {t(`d.pp.next.${n}`)}
-              </button>
-            ))}
-            <span style={{ flex: 1 }} />
+      <Panel
+        title={t('d.p2.titleFor', { name })}
+        onClose={onClose}
+        testId="call-next"
+        footer={
+          <FormActions>
             <button type="button" className="pd-btn pri" onClick={onClose}>
               {t('d.pp.done')}
             </button>
-          </div>
+          </FormActions>
+        }
+      >
+        <Notice title={t('d.saved')} />
+        <span className="pd-k">{t('d.pp.next')}</span>
+        <div className="pd-stack pd-stack-2">
+          {NEXT.map((n) => (
+            <button key={n} type="button" className="pd-btn" onClick={() => pick(n)} disabled={readOnly || (hr && n !== 'request') || (n === 'grant' && !emp)} title={hr && n !== 'request' ? t('d.b5.hr.notHr') : undefined}>
+              {t(`d.pp.next.${n}`)}
+            </button>
+          ))}
         </div>
-      </div>
+      </Panel>
     );
   }
   const action = turn !== 'note';
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="p2-title" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-            gap: 12,
-          }}
-        >
-          <h2 id="p2-title" style={{ margin: 0, fontSize: 18 }}>
-            {turn !== 'note' ? t(`d.pp.new.${turn}`, { name }) : who ? t('d.p2.titleFor', { name }) : t('d.p2.title')}
-            {emp ? <span className="pd-k"> · {emp.department}</span> : null}
-          </h2>
-          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
-            ✕
+    <Panel
+      title={turn !== 'note' ? t(`d.pp.new.${turn}`, { name }) : who ? t('d.p2.titleFor', { name }) : t('d.p2.title')}
+      sub={emp ? emp.department : undefined}
+      onClose={onClose}
+      testId="log-contact"
+      footer={
+        <FormActions onCancel={onClose} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
+          {/* Q2: asking on their behalf goes through the rules; the desk decides with New > Grant. */}
+          <button type="button" className="pd-btn pri" disabled={busy || readOnly || !who || (turn === 'request' && !offer)} onClick={() => void save(false)}>
+            {turn === 'note' ? t('d.p2.save') : turn === 'request' ? t('d.p2.saveRequest') : t(`d.p2.save.${turn}`)}
           </button>
-        </div>
-
+        </FormActions>
+      }
+    >
         {!employeeId ? (
           <div className="dk-field" role="group" aria-label={t('d.p2.who')}>
             <span className="pd-k">{t('d.p2.who')}</span>
@@ -598,25 +593,7 @@ export function LogContact({
           </fieldset>
         ) : null}
 
-        {error ? <span className="pd-error">{error}</span> : null}
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            gap: 8,
-            flexWrap: 'wrap',
-          }}
-        >
-          <button type="button" className="pd-btn" onClick={onClose}>
-            {t('d.p2.cancel')}
-          </button>
-          {/* Q2: asking on their behalf goes through the rules; the desk decides with New > Grant. */}
-          <button type="button" className="pd-btn pri" disabled={busy || readOnly || !who || (turn === 'request' && !offer)} onClick={() => void save(false)}>
-            {turn === 'note' ? t('d.p2.save') : turn === 'request' ? t('d.p2.saveRequest') : t(`d.p2.save.${turn}`)}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Panel>
   );
 }
 

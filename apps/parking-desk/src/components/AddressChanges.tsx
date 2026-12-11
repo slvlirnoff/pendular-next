@@ -8,7 +8,7 @@ import { PersonName } from './InboxM5.js';
 import { useEffect, useState } from 'react';
 import type { AddressChangeRequest, HomeAddress, LatLon } from '@pareto/parking';
 import { addressOfLabel, distanceM, type AddressText, type CorrectionPreview } from '@pareto/parking/contract';
-import { useI18n, useRoute } from '@pareto/parking-ui';
+import { FormActions, Panel, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { AddressSearch } from './AddressSearch.js';
@@ -114,23 +114,17 @@ function Row({ a, name, open, onOpen, onDone, lang }: { a: AddressChangeRequest;
         </td>
         <td className="pd-k">{changeHolds(a, t)}</td>
         <td style={{ textAlign: 'right' }}>
-          <button type="button" className="pd-btn" style={{ whiteSpace: 'nowrap', padding: '5px 10px', minHeight: 32 }} aria-expanded={open} onClick={onOpen}>
-            {t(open ? 'd.ac.close' : 'd.ac.review')}
+          <button type="button" className="pd-btn pd-btn-s" aria-expanded={open} onClick={onOpen}>
+            {t('d.ac.review')}
           </button>
         </td>
       </tr>
-      {open ? (
-        <tr>
-          <td colSpan={5} style={{ background: 'var(--bg-alt)' }}>
-            <AddressChangeReview a={a} name={name} readOnly={readOnly} onDone={onDone} />
-          </td>
-        </tr>
-      ) : null}
+      {open ? <AddressChangeReview a={a} name={name} readOnly={readOnly} onDone={onDone} onClose={onOpen} /> : null}
     </>
   );
 }
 
-export function AddressChangeReview({ a, name, readOnly, onDone }: { a: AddressChangeRequest; name: string; readOnly: boolean; onDone(lines: string[]): void }) {
+export function AddressChangeReview({ a, name, readOnly, onDone, onClose }: { a: AddressChangeRequest; name: string; readOnly: boolean; onDone(lines: string[]): void; onClose(): void }) {
   const { t, lang } = useI18n();
   const roWhy = useRoWhy();
   const company = useCompany();
@@ -168,56 +162,72 @@ export function AddressChangeReview({ a, name, readOnly, onDone }: { a: AddressC
     onDone([t('d.ac.approved', { name, address: addressLine(shown) }), t('d.ac.flagged', { n: flagged })]);
   };
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <span className="pd-k">
-        {t('d.ag.now', { address: addressLine(a.current) })}
-        {dist !== null ? ` · ${t('d.ag.moved', { dist: fmtDistance(dist) })}` : ''}
-      </span>
-      {!a.requested.location && !moved ? <span className="pd-error">{t('d.ac.notFound')}</span> : <span className="pd-k">{t('d.ac.pin')}</span>}
-      <AddressSearch
-        label={t('d.addr.search')}
-        value={addressLine(a.requested)}
-        onPick={(h) => {
-          setPin({ lat: h.lat, lon: h.lon });
-          setMoved(true);
-          const picked = h.kind === 'address' ? addressOfLabel(h.label) : null;
-          if (picked) setText(picked);
-          setPreview(null);
-        }}
-      />
-      <PinMap
-        at={fallback}
-        was={was}
-        value={pin}
-        onMove={(p) => {
-          setPin(p);
-          setMoved(true);
-          setPreview(null);
-        }}
-      />
-      {preview ? (
-        <CorrectionPreviewNote p={preview} />
-      ) : (
-        <span>
-          <button type="button" className="pd-btn" disabled={busy || !pin} onClick={() => void look()} data-testid="change-look">
-            {t('d.r3.ac.look')}
+    <Panel
+      kind="wide"
+      title={`${name} · ${addressLine(a.requested)}`}
+      sub={
+        <>
+          {t('d.ag.now', { address: addressLine(a.current) })}
+          {dist !== null ? ` · ${t('d.ag.moved', { dist: fmtDistance(dist) })}` : ''}
+        </>
+      }
+      onClose={onClose}
+      testId="address-change-review"
+      footer={
+        <FormActions
+          onCancel={onClose}
+          note={error ? <span className="pd-error">{error}</span> : t('d.addr.source')}
+          danger={
+            <button type="button" className="pd-btn" disabled={busy || readOnly || !reason.trim()} title={roWhy ?? (!reason.trim() ? t('d.request.needReason') : undefined)} onClick={() => void decide(false)}>
+              {t('d.ac.refuse')}
+            </button>
+          }
+        >
+          <button type="button" className="pd-btn pri" disabled={busy || readOnly || !pin} title={roWhy} onClick={() => void decide(true)}>
+            {t(a.kind === 'correction' ? 'd.ag.approveCorrection' : 'd.ac.approve')}
           </button>
-        </span>
-      )}
-      <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span className="pd-k">{t('d.ac.reason')}</span>
-        <textarea className="dk-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} disabled={readOnly} placeholder={roWhy} />
-      </label>
-      <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className="pd-btn pri" disabled={busy || readOnly || !pin} title={roWhy} onClick={() => void decide(true)}>
-          {t(a.kind === 'correction' ? 'd.ag.approveCorrection' : 'd.ac.approve')}
-        </button>
-        <button type="button" className="pd-btn" disabled={busy || readOnly || !reason.trim()} title={roWhy ?? (!reason.trim() ? t('d.request.needReason') : undefined)} onClick={() => void decide(false)}>
-          {t('d.ac.refuse')}
-        </button>
-        <span className="pd-k">{t('d.addr.source')}</span>
-      </span>
-      {error ? <p className="pd-error" style={{ margin: 0 }}>{error}</p> : null}
-    </div>
+        </FormActions>
+      }
+    >
+      <div className="pd-panel-map">
+        <PinMap
+          at={fallback}
+          was={was}
+          value={pin}
+          onMove={(p) => {
+            setPin(p);
+            setMoved(true);
+            setPreview(null);
+          }}
+        />
+      </div>
+      <div className="pd-panel-aside">
+        {!a.requested.location && !moved ? <span className="pd-error">{t('d.ac.notFound')}</span> : <span className="pd-k">{t('d.ac.pin')}</span>}
+        <AddressSearch
+          label={t('d.addr.search')}
+          value={addressLine(a.requested)}
+          onPick={(h) => {
+            setPin({ lat: h.lat, lon: h.lon });
+            setMoved(true);
+            const picked = h.kind === 'address' ? addressOfLabel(h.label) : null;
+            if (picked) setText(picked);
+            setPreview(null);
+          }}
+        />
+        {preview ? (
+          <CorrectionPreviewNote p={preview} />
+        ) : (
+          <span>
+            <button type="button" className="pd-btn" disabled={busy || !pin} onClick={() => void look()} data-testid="change-look">
+              {t('d.r3.ac.look')}
+            </button>
+          </span>
+        )}
+        <label className="dk-field">
+          <span className="pd-k">{t('d.ac.reason')}</span>
+          <textarea className="dk-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} disabled={readOnly} placeholder={roWhy} />
+        </label>
+      </div>
+    </Panel>
   );
 }

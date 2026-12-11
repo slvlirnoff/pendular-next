@@ -802,13 +802,7 @@ function TodoLine({
         </td>
         <td style={{ textAlign: 'right' }}>{action}</td>
       </tr>
-      {open && r.kind === 'addressChange' ? (
-        <tr>
-          <td colSpan={cols} style={{ background: 'var(--bg-alt)' }}>
-            <AddressChangeReview a={r.change} name={person?.name ?? ''} readOnly={readOnly} onDone={onDone} />
-          </td>
-        </tr>
-      ) : null}
+      {open && r.kind === 'addressChange' ? <AddressChangeReview a={r.change} name={person?.name ?? ''} readOnly={readOnly} onDone={onDone} onClose={onOpen} /> : null}
     </>
   );
 }

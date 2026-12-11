@@ -218,3 +218,13 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-pick { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--bg, #fff); border: 1px solid var(--line, #d0d5dd); border-radius: 8px; box-shadow: 0 6px 18px rgba(16, 24, 40, 0.12); max-height: 280px; overflow: auto; }
 .dk-pick li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
 .dk-pick li[aria-selected='true'], .dk-pick li[role='option']:hover { background: var(--bg-alt, #f2f4f7); }
+
+/* Layout review (11 Dec): small helpers that replace inline styles. */
+.dk-mono { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.dk-h3 { font-size: 15px; margin: 12px 0 4px; }
+.dk-preline { white-space: pre-line; }
+.dk-w-num { width: 100px; }
+.dk-ul { margin: 0; padding-left: 18px; }
+.dk-ml-auto { margin-left: auto; }
+.dk-tone-bad { color: var(--signal); font-weight: 600; }
+.dk-tone-warn { color: #9A6700; font-weight: 600; }

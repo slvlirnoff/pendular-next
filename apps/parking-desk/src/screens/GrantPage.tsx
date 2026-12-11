@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { AuditTrail } from '../components/AuditTrail.js';
 import { grantText, type GrantActionKind } from '@pareto/parking';
 import type { GrantPage } from '@pareto/parking/contract';
-import { formatChf, href, Money, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { Crumb, formatChf, href, Money, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { ActionForm, shownActions, useRoleActions } from '../components/GrantActions.js';
 import { useCompany, useDeskNames } from '../lib/data.js';
 import { DeskNote } from '../components/DeskNote.js';
@@ -30,7 +30,7 @@ function GrantView({ d }: { d: GrantPage }) {
   const [open, setOpen] = useState<GrantActionKind | null>(null);
   const end = g.endedOn ?? g.to;
   const unit = d.priceUnit && d.priceUnit !== 'free' ? t(`d.gr.unit.${d.priceUnit}`) : undefined;
-  const sub = [d.employee.name, d.carPark, d.plate, `${fmtDate(g.from, lang)} – ${fmtDate(end, lang)}`, t('d.gr.page.id', { id: g.id })].filter(Boolean).join(' · ');
+  const sub = [d.employee.name, d.carPark, d.plate, `${fmtDate(g.from, lang)} – ${fmtDate(end, lang)}`].filter(Boolean).join(' · ');
   const company = useCompany();
   const deskNames = useDeskNames();
   const actions = useRoleActions(shownActions(d.actions, company, g));
@@ -40,19 +40,25 @@ function GrantView({ d }: { d: GrantPage }) {
 
   return (
     <>
-      <ScreenHead id="A14b" title={<>{l(d.offer.name)} <GrantStatePill state={d.state} /></>} sub={sub} actions={<a href={href('grants')}>{t('d.gr.title')}</a>} />
-      {actions.length ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="grant-actions">
-          <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {actions.map((a) => (
-              <button key={a} type="button" className={`pd-btn${open === a ? ' pri' : ''}`} aria-expanded={open === a} onClick={() => setOpen(open === a ? null : a)}>
-                {t(`d.p3.act.${a}`)}
-              </button>
-            ))}
-          </span>
-          {open ? <ActionForm key={open} g={g} action={open} today={today} firstName={firstName} onDone={() => setOpen(null)} /> : null}
-        </div>
-      ) : null}
+      <ScreenHead
+        id="A14b"
+        crumb={<Crumb items={[{ label: t('d.gr.title'), href: href('grants') }, { label: g.id }]} />}
+        title={l(d.offer.name)}
+        status={<GrantStatePill state={d.state} />}
+        sub={sub}
+        actions={
+          actions.length ? (
+            <span className="pd-row" data-testid="grant-actions">
+              {actions.map((a) => (
+                <button key={a} type="button" className="pd-btn" aria-expanded={open === a} onClick={() => setOpen(a)}>
+                  {t(`d.p3.act.${a}`)}
+                </button>
+              ))}
+            </span>
+          ) : null
+        }
+      />
+      {open ? <ActionForm key={open} g={g} action={open} today={today} firstName={firstName} onDone={() => setOpen(null)} /> : null}
 
       <div className="dk-task-split">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>

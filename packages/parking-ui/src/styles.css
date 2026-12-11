@@ -156,6 +156,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-row-3 { gap: var(--sp-3); } .pd-row-4 { gap: var(--sp-4); }
 .pd-row-end { margin-left: auto; }
 .pd-m0 { margin: 0; }
+.pd-block { display: block; }
 
 /* Page head: way back, title + status, facts, actions on the right. */
 .pd-screenhead-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }

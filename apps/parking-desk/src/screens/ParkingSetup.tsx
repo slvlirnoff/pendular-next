@@ -3,7 +3,7 @@ import type { CarPark, CarParkKind, PoolCategory, SpacePool } from '@pareto/park
 import type { CarParkInput, CompanySetup } from '@pareto/parking/contract';
 import { CarParkSlots } from '../components/CarParkSlots.js';
 import { SettingsLock } from '../components/SettingsLock.js';
-import { ScreenHead, Show, useApi, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { FormActions, Panel, ScreenHead, Show, useApi, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import { CarParkMap, type MapPoint } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { useCallWithReason, useReadOnly } from '../lib/data.js';
@@ -97,13 +97,10 @@ function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | nu
             </p>
           ) : null}
           {editing === 'new' ? <CarParkForm c={c} onDone={done} /> : null}
-          {c.carParks.map((p) =>
-            editing === p.id ? (
-              <CarParkForm key={p.id} c={c} park={p} onDone={done} />
-            ) : (
-              <CarParkCard key={p.id} c={c} park={p} selected={selected === p.id} onSelect={() => setSelected(p.id)} onEdit={readOnly ? undefined : () => edit(p.id)} />
-            ),
-          )}
+          {c.carParks.map((p) => (
+            <CarParkCard key={p.id} c={c} park={p} selected={selected === p.id} onSelect={() => setSelected(p.id)} onEdit={readOnly ? undefined : () => edit(p.id)} />
+          ))}
+          {editing && editing !== 'new' && c.carParks.some((p) => p.id === editing) ? <CarParkForm key={editing} c={c} park={c.carParks.find((p) => p.id === editing)!} onDone={done} /> : null}
       </div>
     </>
   );
@@ -213,16 +210,27 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
     }
   };
   return (
+    <Panel
+      title={park ? t('d.setup.editTitle', { name: park.name }) : t('d.setup.add')}
+      onClose={() => onDone()}
+      testId="car-park-form"
+      footer={
+        <FormActions onCancel={() => onDone()} cancelLabel={t('d.cancel')}>
+          <button type="submit" form="car-park-form" className="pd-btn pri" disabled={busy}>
+            {t('d.save')}
+          </button>
+        </FormActions>
+      }
+    >
     <form
-      className="pd-card"
-      style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+      id="car-park-form"
+      className="pd-stack"
       aria-label={park ? t('d.setup.editTitle', { name: park.name }) : t('d.setup.add')}
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      <h2>{park ? t('d.setup.editTitle', { name: park.name }) : t('d.setup.add')}</h2>
       <div className="dk-grid2">
         <label className="dk-field">
           <span className="pd-k">{t('d.setup.name')}</span>
@@ -344,14 +352,7 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
           {t('d.setup.notSaved', { message: error })}
         </p>
       ) : null}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="submit" className="pd-btn pri" disabled={busy}>
-          {t('d.save')}
-        </button>
-        <button type="button" className="pd-btn" onClick={() => onDone()}>
-          {t('d.cancel')}
-        </button>
-      </div>
     </form>
+    </Panel>
   );
 }

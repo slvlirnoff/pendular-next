@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { OnBehalfCheck } from '@pareto/parking/contract';
 import type { Employee, IsoDate, Offer } from '@pareto/parking/types';
 import { addDays } from '@pareto/parking/dates';
-import { DateField, formatChf, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { DateField, FormActions, Notice, Panel, formatChf, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { tr } from '../lib/task.js';
@@ -120,85 +120,79 @@ export function DirectGrant({ employee, offerId: firstOffer, contactId, held, on
   );
 
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="b3-grant-title" onKeyDown={(e) => e.key === 'Escape' && onClose()} data-testid="direct-grant">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-          <h2 id="b3-grant-title" style={{ margin: 0, fontSize: 18 }}>
-            {t('d.b3.grant.title', { name })}
-          </h2>
-          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
-            ✕
-          </button>
-        </div>
-        {done ? (
-          <>
-            <div className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <b>{t('d.saved')}</b>
-              {done.map((x, i) => (
-                <span key={i}>{x}</span>
-              ))}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" className="pd-btn pri" onClick={onClose}>
-                {t('d.b3.grant.close')}
-              </button>
-            </div>
-          </>
+    <Panel
+      title={t('d.b3.grant.title', { name })}
+      onClose={onClose}
+      testId="direct-grant"
+      footer={
+        done ? (
+          <FormActions>
+            <button type="button" className="pd-btn pri" onClick={onClose}>
+              {t('d.b3.grant.close')}
+            </button>
+          </FormActions>
         ) : (
-          <>
-            <div className="dk-grid2">
-              {field(
-                t('d.b3.grant.what'),
-                <select className="pd-select" value={offer?.id ?? ''} onChange={(e) => pick(e.target.value)} data-testid="direct-grant-offer">
-                  {offers.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {l(o.name)}
+          <FormActions onCancel={onClose} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
+            <button type="button" className="pd-btn pri" disabled={busy || readOnly || !offer} onClick={() => void grant()} data-testid="direct-grant-go">
+              {t('d.b3.grant.go')}
+            </button>
+          </FormActions>
+        )
+      }
+    >
+      {done ? (
+        <Notice title={t('d.saved')}>
+          {done.map((x, i) => (
+            <span key={i} className="pd-block">
+              {x}
+            </span>
+          ))}
+        </Notice>
+      ) : (
+        <>
+          {field(
+            t('d.b3.grant.what'),
+            <select className="pd-select" value={offer?.id ?? ''} onChange={(e) => pick(e.target.value)} data-testid="direct-grant-offer">
+              {offers.map((o) => (
+                <option key={o.id} value={o.id}>
+                  {l(o.name)}
+                </option>
+              ))}
+            </select>,
+          )}
+          {carParks.length
+            ? field(
+                t('d.p2.carPark'),
+                <select className="pd-select" value={park} onChange={(e) => setCarParkId(e.target.value)}>
+                  {carParks.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
                     </option>
                   ))}
                 </select>,
-              )}
-              {carParks.length
-                ? field(
-                    t('d.p2.carPark'),
-                    <select className="pd-select" value={park} onChange={(e) => setCarParkId(e.target.value)}>
-                      {carParks.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>,
-                  )
-                : null}
-              {field(t('d.p2.from'), <DateField className="dk-input" value={start} onChange={(e) => setFrom(e.target.value)} />)}
-              {field(t('d.p2.to'), <DateField className="dk-input" value={end} min={start} onChange={(e) => setTo(e.target.value)} />)}
-              {subsidy ? field(t('d.b3.terms.amount'), <input className="dk-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={rule || t('d.b3.terms.amountPh')} data-testid="direct-grant-amount" />) : null}
+              )
+            : null}
+          <div className="dk-grid2">
+            {field(t('d.p2.from'), <DateField className="dk-input" value={start} onChange={(e) => setFrom(e.target.value)} />)}
+            {field(t('d.p2.to'), <DateField className="dk-input" value={end} min={start} onChange={(e) => setTo(e.target.value)} />)}
+          </div>
+          {subsidy ? field(t('d.b3.terms.amount'), <input className="dk-input" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={rule || t('d.b3.terms.amountPh')} data-testid="direct-grant-amount" />) : null}
+          {field(t('d.task.reason', { name: employee.firstName }), <textarea className="dk-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('d.b3.grant.reasonPh')} />)}
+          <LinkedCall employeeId={employee.id} value={linked} onChange={setLinked} />
+          {check && check.lines.length ? (
+            <div className="dk-note" aria-live="polite">
+              {/* Review bug: the heading said "rules not met" when the rules were met but the offer was held or asked; only a failing rule says so. */}
+              <b>{check.lines.some((x) => x.key === 'check.rule') ? t('d.b3.grant.rulesNotMet') : t('d.p2.checks')}</b>
+              <ul className="dk-sentences pd-m0">
+                {check.lines.map((x, i) => (
+                  <CheckLine key={i} line={x} offerName={(id) => l(all.find((o) => o.id === id)?.name) || id} carParkName={cpName} />
+                ))}
+              </ul>
             </div>
-            {field(t('d.task.reason', { name: employee.firstName }), <textarea className="dk-input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder={t('d.b3.grant.reasonPh')} />)}
-            <LinkedCall employeeId={employee.id} value={linked} onChange={setLinked} />
-            {check && check.lines.length ? (
-              <div className="dk-note" aria-live="polite">
-                {/* Review bug: the heading said "rules not met" when the rules were met but the offer was held or asked; only a failing rule says so. */}
-                <b>{check.lines.some((x) => x.key === 'check.rule') ? t('d.b3.grant.rulesNotMet') : t('d.p2.checks')}</b>
-                <ul className="dk-sentences" style={{ margin: '4px 0 0' }}>
-                  {check.lines.map((x, i) => (
-                    <CheckLine key={i} line={x} offerName={(id) => l(all.find((o) => o.id === id)?.name) || id} carParkName={cpName} />
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {sentence ? <p style={{ margin: 0 }}>{sentence}</p> : null}
-            {error ? <span className="pd-error">{error}</span> : null}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" className="pd-btn" onClick={onClose}>
-                {t('d.p2.cancel')}
-              </button>
-              <button type="button" className="pd-btn pri" disabled={busy || readOnly || !offer} onClick={() => void grant()} data-testid="direct-grant-go">
-                {t('d.b3.grant.go')}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+          ) : null}
+          {sentence ? <p className="pd-m0">{sentence}</p> : null}
+        </>
+      )}
+    </Panel>
   );
 }

@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import type { AuditEventView } from '@pareto/parking/contract';
-import { DataTable, useI18n, type Column } from '@pareto/parking-ui';
+import { DataTable, Panel, useI18n, type Column } from '@pareto/parking-ui';
 import { fmtDateTime } from '../lib/format.js';
 import { useDeskNames } from '../lib/data.js';
 
@@ -141,19 +141,17 @@ export function AuditLineDetail({ l, onClose }: { l: AuditEventView; onClose(): 
       </div>
     );
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="a4-line" onKeyDown={(e) => e.key === 'Escape' && onClose()} data-testid="audit-line" style={{ maxWidth: 760 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-          <h2 id="a4-line" style={{ margin: 0, fontSize: 18 }}>
-            {actionWords(t, l)} <Flags l={l} detail />
-          </h2>
-          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.audit.d.close')}>
-            ✕
-          </button>
-        </div>
-        <p className="pd-k" style={{ marginTop: 4 }}>
-          {t('d.audit.d.title', { id: l.id })} · {t(`d.audit.cat.${l.category}`)} · {l.outcome === 'ok' ? t('d.audit.out.ok') : t(`d.audit.out.${l.outcome}`)}
-        </p>
+    <Panel
+      title={
+        <>
+          {actionWords(t, l)} <Flags l={l} detail />
+        </>
+      }
+      sub={`${t('d.audit.d.title', { id: l.id })} · ${t(`d.audit.cat.${l.category}`)} · ${l.outcome === 'ok' ? t('d.audit.out.ok') : t(`d.audit.out.${l.outcome}`)}`}
+      onClose={onClose}
+      testId="audit-line"
+    >
+      <div>
         {row('appAt', l.appAt ? fmtDateTime(l.appAt, lang) : undefined)}
         {row('at', l.at.replace('T', ' ').replace(/\.\d+Z$/, ' UTC'))}
         {row('actor', l.actor.kind === 'system' ? actorWords(t, l) : `${actorWords(t, l)} · ${l.actor.id}`)}
@@ -174,8 +172,8 @@ export function AuditLineDetail({ l, onClose }: { l: AuditEventView; onClose(): 
         {row('cause', l.cause !== undefined ? `AUD-C-${l.cause}` : undefined)}
         {l.changes?.length ? (
           <>
-            <h3 style={{ fontSize: 15, margin: '12px 0 4px' }}>{t('d.audit.d.changes')}</h3>
-            <table className="pd-table" style={{ fontSize: 13 }}>
+            <h3 className="dk-h3">{t('d.audit.d.changes')}</h3>
+            <table className="pd-table">
               <thead>
                 <tr>
                   <th scope="col">{t('d.audit.d.field')}</th>
@@ -208,11 +206,11 @@ export function AuditLineDetail({ l, onClose }: { l: AuditEventView; onClose(): 
             </table>
           </>
         ) : null}
-        <div style={{ marginTop: 12, fontFamily: 'var(--mono, monospace)', fontSize: 12 }}>
+        <div className="dk-mono">
           {row('hash', l.hash)}
           {row('prev', l.prev)}
         </div>
       </div>
-    </div>
+    </Panel>
   );
 }

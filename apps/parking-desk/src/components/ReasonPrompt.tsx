@@ -4,7 +4,7 @@
  * with the call (X-Audit-Reason) and into the audit log. `useAction` asks through this provider.
  */
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
-import { useI18n } from '@pareto/parking-ui';
+import { FormActions, Panel, useI18n } from '@pareto/parking-ui';
 
 /** Words of the dialog when the default ("Reason for the change") does not fit: opening the settings, an export, an erasure. */
 export interface AskWords {
@@ -46,37 +46,34 @@ export function ReasonProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={ask}>
       {children}
       {open ? (
-        <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && close(null)}>
+        <Panel
+          kind="dialog"
+          title={words.title ?? t('d.reason.title')}
+          onClose={() => close(null)}
+          testId="reason-prompt"
+          footer={
+            <FormActions onCancel={() => close(null)} cancelLabel={t('d.reason.cancel')}>
+              <button type="submit" form="q11-form" className="pd-btn pri" disabled={!ok}>
+                {words.go ?? t('d.reason.go')}
+              </button>
+            </FormActions>
+          }
+        >
           <form
-            className="dk-modal pd-card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="q11-title"
-            data-testid="reason-prompt"
-            onKeyDown={(e) => e.key === 'Escape' && close(null)}
+            id="q11-form"
+            className="pd-stack"
             onSubmit={(e) => {
               e.preventDefault();
               if (ok) close(text.trim());
             }}
           >
-            <h2 id="q11-title" style={{ margin: 0, fontSize: 18 }}>
-              {words.title ?? t('d.reason.title')}
-            </h2>
-            <p className="pd-k">{words.note ?? t('d.reason.note')}</p>
+            <p className="pd-k pd-m0">{words.note ?? t('d.reason.note')}</p>
             <label className="dk-field">
               <span className="pd-k">{t('d.reason.label')}</span>
               <input className="dk-input" autoFocus value={text} placeholder={t('d.reason.ph')} onChange={(e) => setText(e.target.value)} data-testid="reason-input" />
             </label>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
-              <button type="button" className="pd-btn" onClick={() => close(null)}>
-                {t('d.reason.cancel')}
-              </button>
-              <button type="submit" className="pd-btn pri" disabled={!ok}>
-                {words.go ?? t('d.reason.go')}
-              </button>
-            </div>
           </form>
-        </div>
+        </Panel>
       ) : null}
     </Ctx.Provider>
   );
