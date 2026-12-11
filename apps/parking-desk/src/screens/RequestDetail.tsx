@@ -579,6 +579,7 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
         ) : null}
         {p.fellFrom?.length ? <span>{t('d.rounds.fellFrom', { tiers: p.fellFrom.map((id) => l(tiers.find((x) => x.id === id)?.name) || id).join(', ') })}</span> : null}
         {p.note ? <span>{noteText(p.note, t)}</span> : null}
+        {d.round?.drawn ? <span data-testid="placement-lottery">{t('d.r5.tieDrawn', { seed: d.round.drawn.seed })}</span> : null}
         {p.granted && p.assigned ? (
           <span>
             {t('d.k4.space')}{' '}
@@ -929,7 +930,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
             </>
           ) : null}
         </>
-      ) : undecided ? (
+      ) : undecided && !other.length ? (
+        // R5 (N-02): never "nothing left to do" above the "Other decision" buttons.
         <p className="pd-k" style={{ margin: 0 }}>
           {t('d.task.none')}
         </p>

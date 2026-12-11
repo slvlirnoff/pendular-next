@@ -3,7 +3,8 @@
  * a document or offers a space; the employee answers, sends documents, accepts or declines.
  * The rules are in `@pareto/parking/contract` (messages.ts), shared with the fixture API.
  */
-import { actionRefusal, acceptedSentence, moveOfProposal, answeredByDesk, messageSummary, answerEvent, answerProblem, markRead, messageEvent, messageProblem, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from '@pareto/parking/contract';
+import { withOtherSite, actionRefusal, acceptedSentence, moveOfProposal, answeredByDesk, messageSummary, answerEvent, answerProblem, markRead, messageEvent, messageProblem, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide, type ProposalDays } from '@pareto/parking/contract';
+import { isDayOffer, weekdayOf, workCalendar } from '@pareto/parking';
 import type { InboxReason, ParkingRequest, RequestMessage } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, notFound, type Service, type Who } from '../service.js';
 import { proofsFrom } from './files.js';
@@ -48,6 +49,14 @@ export function postDeskMessage(svc: Service, r: ParkingRequest, by: string, bod
   return message;
 }
 
+/** R5 (N-04): how a days request reads an offered period (the person's working days from today). */
+function proposalDays(svc: Service, r: ParkingRequest): ProposalDays {
+  const e = svc.employee(r.employeeId);
+  const cal = workCalendar(svc.config, e.siteId);
+  const own = new Set(e.workPattern?.weekdays ?? []);
+  return { dayOffer: isDayOffer(svc.offerOf(r)), today: svc.today(), isWorkingDay: (d) => cal.isWorkingDay(d) && (!own.size || own.has(weekdayOf(d))) };
+}
+
 function ownRequest(svc: Service, who: Who, id: string): ParkingRequest {
   const r = svc.request(id);
   svc.selfOrDesk(who, r.employeeId);
@@ -66,10 +75,14 @@ export const messageRoutes: Handlers = {
     const r = ownRequest(svc, who, params.id);
     const from = sideOf(who);
     const by = from === 'desk' ? svc.deskWrite(who) : svc.employeeOf(who).id;
-    // Sites (10 Dec): a space offered is at the person's own site.
+    // R5 review: on a days request any company car park may be offered (it then says "other site");
+    // a permit stays at the person's site.
     const site = svc.db.get('employees', r.employeeId)?.siteId;
-    const problem = messageProblem(body, from, svc.db.all('carParks').filter((c) => !site || c.siteId === site).map((c) => c.id));
+    const all = svc.db.all('carParks');
+    const ok = (c: { siteId: string }) => !site || c.siteId === site || isDayOffer(svc.offerOf(r));
+    const problem = messageProblem(body, from, all.filter(ok).map((c) => c.id), all.filter((c) => !ok(c)));
     if (problem) badRequest(problem);
+    body = withOtherSite(body, site, all, (id) => svc.db.meta.sites.find((s) => s.id === id)?.name);
     if (from === 'desk' && body.attachments?.length) badRequest('The desk sends no documents here');
     const attachments = from === 'employee' ? proofsFrom(svc, svc.employee(r.employeeId), body.attachments, (i) => `${r.id}-M${threadOf(svc, r.id).length + 1}-${i + 1}`) : undefined;
     if (from === 'desk') return postDeskMessage(svc, r, by, body);
@@ -111,7 +124,9 @@ export const messageRoutes: Handlers = {
       // The desk user who offered it grants it, as their own Grant on the proposed car park, days or
       // period (the fixture API does the same through its decide).
       const p = answered.proposal!;
-      const offered: ParkingRequest = { ...requestOfProposal(withLine, p), inbox: [] };
+      const offered: ParkingRequest = { ...requestOfProposal(withLine, p, proposalDays(svc, r)), inbox: [] };
+      // R5 (N-04): an offer whose days are all past grants nothing: say so, never "granted for 0 days".
+      if (offered.dates && !offered.dates.some((d) => d >= svc.today()) && !offered.period) conflict('noDays', 'The days offered are past: ask the desk for new ones');
       const refusal = actionRefusal(offered, 'grant', {}, svc.bookingsOf(r.employeeId));
       if (refusal) conflict('cannotGrant', refusal);
       svc.db.put('requests', offered);

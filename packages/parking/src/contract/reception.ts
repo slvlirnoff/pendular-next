@@ -168,10 +168,13 @@ const BASIC_PEOPLE_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>(['GET /api/
  */
 export function searchFor(role: DeskRole, r: SearchResult): SearchResult {
   const seesRequests = ROLE_ACCESS[role].see.includes('inbox');
+  // R5 N-12: pool vehicles only for roles that see the fleet.
+  const { vehicles, ...rest } = r;
+  const fleet = vehicles && ROLE_ACCESS[role].see.includes('fleet') ? { vehicles } : {};
   if (peopleScope(role) === 'basic') {
-    return { q: r.q, people: r.people.map((p) => ({ ...p, line: { key: 'person.answer.basic', params: { department: p.department }, fallback: p.department } })), requests: [], spaces: [] };
+    return { q: r.q, people: r.people.map((p) => ({ ...p, line: { key: 'person.answer.basic', params: { department: p.department }, fallback: p.department } })), requests: [], spaces: [], ...fleet };
   }
-  return seesRequests ? r : { ...r, requests: [] };
+  return { ...rest, ...(seesRequests ? {} : { requests: [] }), ...fleet };
 }
 
 /** The person card as the role may see it (`basic`: identity and contact only, `scope: 'basic'`). */

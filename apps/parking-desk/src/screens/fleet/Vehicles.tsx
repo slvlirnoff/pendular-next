@@ -13,6 +13,7 @@ import { tr } from '../../lib/task.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
 import { VehicleForm } from './VehicleForm.js';
+import { useFile } from '../../components/ProofViewer.js';
 import { FleetTabs } from './FleetTabs.js';
 
 const REASONS: BlockReason[] = ['damage', 'service', 'inspection', 'tyres', 'other'];
@@ -299,6 +300,36 @@ function Due({ d }: { d: VehicleDetail }) {
   );
 }
 
+function DamageFacts({ facts, damageId, vehicleId }: { facts: NonNullable<VehicleDetail['damageFacts']>[string] | undefined; damageId: string; vehicleId: string }) {
+  const { t, lang } = useI18n();
+  if (!facts) return <div className="pd-k">{t('d.r5.byDesk')}</div>;
+  const b = facts.booking;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="damage-facts">
+      <div className="pd-k">
+        {facts.who ? t('d.r5.reportedBy', { name: facts.who.name }) : t('d.r5.byDesk')}
+        {b ? ` · ${t('d.r5.onBooking', { when: fmtSpan(b.from, b.to, lang) })}` : ''}
+        {b && b.vehicleId !== vehicleId ? ` · ${t('d.r5.bookingMoved')}` : ''}
+      </div>
+      {facts.photoUrls.length ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {facts.photoUrls.map((u) => (
+            <DamagePhoto key={u} url={u} context={`Damage ${damageId}`} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function DamagePhoto({ url, context }: { url: string; context: string }) {
+  const { t } = useI18n();
+  const f = useFile(url, context);
+  if (f.state === 'ok') return f.type.startsWith('image/') ? <a href={f.url} target="_blank" rel="noreferrer"><img src={f.url} alt={t('d.r5.photo')} style={{ maxWidth: 160, maxHeight: 120, borderRadius: 4, border: '1px solid var(--border)' }} /></a> : <a href={f.url} target="_blank" rel="noreferrer">{t('d.r5.photo')}</a>;
+  if (f.state === 'error') return <span className="pd-k">{t('d.r5.photoMissing')}</span>;
+  return <span className="pd-k">{t('d.r5.photo')}…</span>;
+}
+
 function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean; onBlock(damageId: string): void }) {
   const { t, lang } = useI18n();
   const { client, refresh, demoNow } = useApi();
@@ -329,6 +360,8 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
             {fmtDate(x.at.slice(0, 10), lang)} · {t(`d.fl.damageStatus.${x.status}`)}
             {x.blockId ? ` · ${blockLabel(d, x.blockId, demoNow ? Date.parse(demoNow) : Date.now(), t)}` : ''}
           </div>
+          {/* R5 (N-06): who reported it, on which booking, and the photos sent. */}
+          <DamageFacts facts={d.damageFacts?.[x.id]} damageId={x.id} vehicleId={d.vehicle.id} />
           {canWrite && x.status === 'open' ? (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" className="pd-btn" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'noted' } }))}>

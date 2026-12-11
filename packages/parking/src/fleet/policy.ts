@@ -122,7 +122,9 @@ export function policyOptions(facts: TripFacts, policy: TravelPolicy, reason?: C
           ? v('approval', t('ownCarApproval', 'Needs the desk'))
           : poolFree
             ? v('approval', t('poolFree', 'Needs approval: a pool car is free'))
-            : v('allowed', t('noPoolCar', 'Allowed: no pool car free'));
+            : facts.noFleetCar === 'licence'
+              ? v('allowed', t('noPoolCarLicence', 'Allowed: no pool car without a driving licence on file'))
+              : v('allowed', t('noPoolCar', 'Allowed: no pool car free'));
     add({
       id: 'ownCar',
       mode: 'ownCar',
@@ -130,7 +132,11 @@ export function policyOptions(facts: TripFacts, policy: TravelPolicy, reason?: C
       durationMin: car.durationMin,
       km: car.km,
       costChf: round2(cost),
-      costBasis: { key: 'travel.basis.km', fallback: `km allowance CHF ${a.kmAllowanceChf.toFixed(2)}`, params: { chf: a.kmAllowanceChf.toFixed(2) } },
+      // R5 (N-06): km one way, the amount for the round trip: the basis says both.
+      costBasis:
+        ways === 2
+          ? { key: 'travel.basis.kmBoth', fallback: `${car.km} km each way, there and back, at CHF ${a.kmAllowanceChf.toFixed(2)} a km`, params: { km: car.km, chf: a.kmAllowanceChf.toFixed(2) } }
+          : { key: 'travel.basis.kmOne', fallback: `${car.km} km at CHF ${a.kmAllowanceChf.toFixed(2)} a km`, params: { km: car.km, chf: a.kmAllowanceChf.toFixed(2) } },
       co2Kg: round1(car.km * ways * co2PerKm('car', policy)),
       verdict,
     });

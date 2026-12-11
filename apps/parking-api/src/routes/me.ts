@@ -371,7 +371,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
       svc.grantsOf(e.id).some((g) => g.offerId === offer.id && g.employeeId === e.id && !(g.endedOn && g.endedOn < g.from) && overlaps({ from: g.from, to: g.endedOn ?? g.to })) ||
       grantedAhead(svc, e.id, today).some((r) => r.offerId === offer.id && (r.kind ?? 'offer') === 'offer' && overlaps(r.period!))
     )
-      conflict('alreadyHeld', 'You already hold this offer for that period');
+      conflict('alreadyHeld', heldText(offer, svc.grantsOf(e.id).filter((g) => g.offerId === offer.id && !(g.endedOn && g.endedOn < g.from))));
     if (b.period) {
       if (!DATE.test(b.period.from) || !DATE.test(b.period.to) || b.period.to < b.period.from) badRequest('period is { from, to } as YYYY-MM-DD');
       if (canPickStart(offer) && b.period.from <= today) badRequest('The start date is tomorrow at the earliest');
@@ -653,6 +653,19 @@ export function releaseFor(svc: Service, e: Employee, body: ReleaseBody, act?: A
   return out;
 }
 
+/** R5 (N-05): a held one-off subsidy can be asked again the day after it ends. */
+function nextFromOf(held: { to: IsoDate; endedOn?: IsoDate }[]): { nextFrom?: IsoDate } {
+  const last = held.map((g) => g.endedOn ?? g.to).sort().pop();
+  return last ? { nextFrom: addDays(last, 1) } : {};
+}
+
+/** R5 (N-05): the refusal names the rule ("One every 3 years: you can ask again from 2028-04-02"). */
+export function heldText(offer: { subsidy?: { everyYears?: number } }, held: { to: IsoDate; endedOn?: IsoDate }[]): string {
+  const every = offer.subsidy?.everyYears;
+  const next = nextFromOf(held).nextFrom;
+  return every && next ? `One every ${every} years: you can ask again from ${next}` : 'You already hold this offer for that period';
+}
+
 export const meRoutes: Handlers = {
   'GET /api/me/home': async ({ svc, who, query, save }) => {
     const e = svc.employeeOf(who);
@@ -782,6 +795,7 @@ export const meRoutes: Handlers = {
           ...(switchable && joinsOn && joinsOn > earliest ? { earliestStart: joinsOn } : {}),
           ...(price ? { priceLine: price } : {}),
           ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}),
+          ...(status === 'held' && o.subsidy?.everyYears ? nextFromOf(kept.filter((g) => g.offerId === o.id)) : {}),
           ...yearlyOf(o, subject.commute?.modes.pt?.yearlyChf),
         };
       });

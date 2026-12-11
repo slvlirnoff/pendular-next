@@ -13,7 +13,7 @@ import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
 import { appealOf, isPeriodGrant, poolPurposeOf, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
-import { QUOTA_SENTENCES, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
+import { QUOTA_SENTENCES, declinedWhy, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
 import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, runGrantAction, sentenceOf } from './grants.js';
 
@@ -69,6 +69,13 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const res = engine.runFirstCome(r, svc.ctx([r]));
     const occasional = (cp: string) => svc.db.all('pools').find((p) => p.carParkId === cp && p.category === (offer.type === 'visitor' ? 'visitor' : 'occasional'))?.id;
     const bookings = res.bookings.map((b) => (b.status === 'granted' ? b : { ...b, status: 'granted' as const, ...(occasional(b.carParkId) ? { poolId: occasional(b.carParkId)! } : {}) }));
+    // R5 (N-04): a day the engine left for the day's round (or refused) is the desk's to grant too:
+    // the desk's grant is the decision, never "granted for 0 days".
+    const cp = r.carParkId ?? offer.carParkIds[0]!;
+    const fields = slotFields(svc.config, slotIdOf(r));
+    for (const d of r.dates.filter((d) => d >= today && !bookings.some((b) => b.date === d))) {
+      bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp, ...(occasional(cp) ? { poolId: occasional(cp)! } : {}), date: d, ...fields, status: 'granted', requestId: r.id, createdAt: svc.now });
+    }
     return { grants: [], bookings };
   }
   // B6 (Y3): an extension keeps the same grant (and space), running to the new Until.
@@ -387,6 +394,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
 
 /** The "why" of a request in the inbox only for a message: what the employee wrote. */
 function messageWhy(svc: Service, r: ParkingRequest): TextRef {
+  if (threadOf(svc, r.id).some(isDeclinedOffer)) return declinedWhy(svc.employee(r.employeeId).firstName);
   const excerpt = lastEmployeeText(threadOf(svc, r.id));
   return { key: 'inbox.why.message', params: { excerpt }, fallback: `Message: ${excerpt}` };
 }
@@ -580,7 +588,7 @@ export const deskRoutes: Handlers = {
         }
       : undefined;
     const roundOf = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
-    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id).filter(isPeriodGrant), coming: comingOf({ grants: svc.grantsOf(e.id) }, e.id, svc.today()), placement: r.placement ?? null, ...(roundOf ? { round: requestRound(roundOf) } : {}), related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
+    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id).filter(isPeriodGrant), coming: comingOf({ grants: svc.grantsOf(e.id) }, e.id, svc.today()), placement: r.placement ?? null, ...(roundOf ? { round: requestRound(roundOf, e.id) } : {}), related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
   },
 
   // T9: saved, recorded, or fetched live; START/END named after the home and the site.

@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import type { DocumentKind, RequestMessage } from '@pareto/parking';
+import { isDayOffer } from '@pareto/parking';
 import type { MessageBody, RequestDetail as Detail } from '@pareto/parking/contract';
 import { RequestThread, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
@@ -51,12 +52,20 @@ export function DeskMessages({ d }: { d: Detail }) {
   const users = useRoute('GET /api/demo/users', {});
   const deskNames: Record<string, string> = users.state === 'ok' ? Object.fromEntries(users.data.desk.map((u) => [u.id, u.name])) : {};
   const myId = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.id : '';
-  const carParks = (company?.carParks ?? []).filter((c) => c.siteId === d.employee.siteId || d.offer.carParkIds.includes(c.id));
+  // R5 review: on a days request any company car park, the person's own site first (another site's
+  // say so); a permit stays at the person's site, as the API checks.
+  const own = (c: { siteId: string }) => !d.employee.siteId || c.siteId === d.employee.siteId;
+  const anySite = isDayOffer(d.offer);
+  const carParks = (company?.carParks ?? []).filter((c) => anySite || own(c)).sort((a, b) => Number(own(b)) - Number(own(a)));
+  const siteName = (id: string) => company?.sites?.find((s) => s.id === id)?.name ?? id;
   const [kind, setKind] = useState<Kind>('clarify');
   const [text, setText] = useState('');
   const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');
   const [offer, setOffer] = useState({ carParkId: r.carParkId ?? d.offer.carParkIds[0] ?? carParks[0]?.id ?? '', spaceId: '', from: r.period?.from ?? '', to: r.period?.to ?? '', days: r.dates?.join(', ') ?? '' });
   const [sent, setSent] = useState(false);
+  const [pick, setPick] = useState('');
+  const picked = parseDays(offer.days);
+  const setDays = (days: string[]) => setOffer({ ...offer, days: [...new Set(days)].sort().join(', ') });
   const needsText = kind === 'text' || kind === 'clarify';
   const canSend = !busy && !readOnly && (!needsText || !!text.trim()) && (kind !== 'offerSpace' || !!offer.carParkId);
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
@@ -110,7 +119,7 @@ export function DeskMessages({ d }: { d: Detail }) {
                 <select className="pd-select" value={offer.carParkId} onChange={(e) => setOffer({ ...offer, carParkId: e.target.value })} disabled={readOnly}>
                   {carParks.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}
+                      {own(c) ? c.name : t('d.msg.otherSiteOption', { carPark: c.name, site: siteName(c.siteId) })}
                     </option>
                   ))}
                 </select>
@@ -123,10 +132,23 @@ export function DeskMessages({ d }: { d: Detail }) {
                 <span className="pd-k">{t('d.msg.to')}</span>
                 <DateField className="dk-input" value={offer.to} onChange={(e) => setOffer({ ...offer, to: e.target.value })} disabled={readOnly} />
               </label>
-              <label style={{ flexBasis: '100%' }}>
+              <div style={{ flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="offer-days">
                 <span className="pd-k">{t('d.msg.days')}</span>
-                <input className="dk-input" value={offer.days} onChange={(e) => setOffer({ ...offer, days: e.target.value })} disabled={readOnly} />
-              </label>
+                <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {picked.map((x) => (
+                    <span key={x} className="dk-chip" aria-pressed="true">
+                      {fmtDate(x, lang)}{' '}
+                      <button type="button" className="pd-btn ghost" aria-label={t('d.msg.dayRemove', { day: fmtDate(x, lang) })} onClick={() => setDays(picked.filter((y) => y !== x))} disabled={readOnly}>
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                  <DateField className="dk-input" value={pick} aria-label={t('d.msg.dayPick')} onChange={(e) => setPick(e.target.value)} disabled={readOnly} />
+                  <button type="button" className="pd-btn" disabled={readOnly || !/^\d{4}-\d{2}-\d{2}$/.test(pick)} onClick={() => (setDays([...picked, pick]), setPick(''))}>
+                    {t('d.msg.dayAdd')}
+                  </button>
+                </span>
+              </div>
               <span className="pd-k" style={{ flexBasis: '100%' }}>
                 {t('d.msg.offerHint', { name: first })}
               </span>

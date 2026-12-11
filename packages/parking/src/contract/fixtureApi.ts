@@ -127,7 +127,7 @@ import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
 import { withDailyPolicy } from '../policies.js';
 import { appealOf, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
-import { tzOffset, workCalendar } from '../calendar.js';
+import { tzOffset, weekdayOf, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
 import { employedOn, leaverEffects } from '../engine/employment.js';
@@ -148,7 +148,7 @@ import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
-import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { acceptedSentence, declinedWhy, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
@@ -725,6 +725,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     r.waitingOn = waitingOnOfRequest(r, threadOf(r.id));
   };
   const messageWhy = (r: ParkingRequest): TextRef => {
+    if (threadOf(r.id).some(isDeclinedOffer)) return declinedWhy(empById.get(r.employeeId)?.firstName ?? r.employeeId);
     const excerpt = lastEmployeeText(threadOf(r.id));
     return { key: 'inbox.why.message', params: { excerpt }, fallback: `Message: ${excerpt}` };
   };
@@ -966,6 +967,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     putBlock: (b) => upsert(fleet.blocks, b),
     damage: () => fleet.damage,
     putDamage: (d) => upsert(fleet.damage, d),
+    fileUrl: (id) => files.find((f) => f.fileId === id)?.fileUrl,
     trips: () => fleet.trips,
     employee: (id) => {
       const e = empById.get(id);
@@ -1616,7 +1618,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const r = reqById(c.params.id!);
       const e = empById.get(r.employeeId)!;
       const task = deskTask(r);
-      return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, ...(r.roundId && state.rounds.some((x) => x.id === r.roundId) ? { round: requestRound(roundById(r.roundId)) } : {}), related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
+      return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, ...(r.roundId && state.rounds.some((x) => x.id === r.roundId) ? { round: requestRound(roundById(r.roundId), e.id) } : {}), related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
     },
     'PUT /api/requests/:id/proofs/:proofId': (c) => {
       // As the API (deskWrite): the mobility desk only; HR and finance read.
@@ -2472,7 +2474,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
         // Y7: the same condition lines as the API (the engine's words and rule subject).
         const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
-        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}), ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}), ...(o.type === 'ptSubsidy' && ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf) ? { yearlyChf: ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf)! } : {}) };
+        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}), ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}), ...(status === 'held' && o.subsidy?.everyYears ? (() => { const last = activeGrants(e.id).filter((g) => g.offerId === o.id).map((g) => g.endedOn ?? g.to).sort().pop(); return last ? { nextFrom: addDays(last, 1) } : {}; })() : {}), ...(o.type === 'ptSubsidy' && ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf) ? { yearlyChf: ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf)! } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -2503,7 +2505,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const asked: { from: string; to: string } = c.body.period ?? (yearRound ? { ...yearRound.covers } : o.calendar.period === 'calendarYear' ? { from: `${y + 1}-01-01`, to: `${y + 1}-12-31` } : { from: today(), to: today() });
         const overlaps = (x: { from: string; to: string }) => x.from <= asked.to && x.to >= asked.from;
         if (state.grants.some((g) => g.employeeId === e.id && g.offerId === o.id && overlaps({ from: g.from, to: g.endedOn ?? g.to })) || state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && (r.kind ?? 'offer') === 'offer' && r.status === 'granted' && r.period && overlaps(r.period)))
-          throw new HttpError(409, 'alreadyHeld', 'You already hold this offer for that period');
+          throw new HttpError(409, 'alreadyHeld', (() => {
+            // R5 (N-05): as the API, the refusal names the rule.
+            const last = state.grants.filter((g) => g.employeeId === e.id && g.offerId === o.id && !(g.endedOn && g.endedOn < g.from)).map((g) => g.endedOn ?? g.to).sort().pop();
+            return o.subsidy?.everyYears && last ? `One every ${o.subsidy.everyYears} years: you can ask again from ${addDays(last, 1)}` : 'You already hold this offer for that period';
+          })());
         if ((o.process === 'instant' || o.type === 'carpool') && o.calendar.period === 'calendarYear' && c.body.period && c.body.period.from <= today()) throw new HttpError(400, 'badRequest', 'The start date is tomorrow at the earliest');
         const group = company.exclusivityGroups.find((g) => g.rule === 'oneOf' && g.offerIds.includes(o.id));
         const held = group ? state.grants.find((g) => g.employeeId === e.id && g.offerId !== o.id && group.offerIds.includes(g.offerId) && g.from < asked.from && (g.endedOn ?? g.to) >= asked.from) : undefined;
@@ -2969,10 +2975,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/requests/:id/messages': (c) => {
       const { r, side, by, readOnly } = threadRequest(c);
       if (readOnly) throw new HttpError(403, 'readOnly', 'Read only: HR and finance see, the mobility desk decides');
+      // R5 review: on a days request any company car park may be offered (it then says "other site");
+      // a permit stays at the person's site.
       const site = empById.get(r.employeeId)?.siteId;
-      const problem = messageProblem(c.body, side, company.carParks.filter((x) => !site || x.siteId === site).map((x) => x.id));
+      const ok = (x: { siteId: string }) => !site || x.siteId === site || isDayOffer(offerOf(r));
+      const problem = messageProblem(c.body, side, company.carParks.filter(ok).map((x) => x.id), company.carParks.filter((x) => !ok(x)));
       if (problem) throw new HttpError(400, 'badRequest', problem);
-      const body = c.body as Parameters<typeof writeMessage>[2];
+      const body = withOtherSite(c.body as Parameters<typeof writeMessage>[2], site, company.carParks, (id) => company.sites.find((x) => x.id === id)?.name);
       if (side === 'desk' && body.attachments?.length) throw new HttpError(400, 'badRequest', 'The desk sends no documents here');
       if (side === 'desk') return deskMessage(r, by, body);
       const attachments = (body.attachments ?? []).map(proofOf(by));
@@ -3012,7 +3021,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       } else if (answered.answer === 'accepted') {
         // As the API: the desk user who offered it grants it, on the proposed car park, days or period.
         const before = { carParkId: r.carParkId, dates: r.dates, period: r.period };
-        Object.assign(r, requestOfProposal(r, answered.proposal!));
+        // R5 (N-04): a days request takes an offered period as the person's working days.
+        const e = empById.get(r.employeeId)!;
+        const wc = workCalendar(config(), e.siteId);
+        const own = new Set(e.workPattern?.weekdays ?? []);
+        const next = requestOfProposal(r, answered.proposal!, { dayOffer: isDayOffer(offerOf(r)), today: today(), isWorkingDay: (d) => wc.isWorkingDay(d) && (!own.size || own.has(weekdayOf(d))) });
+        if (next.dates && !next.period && !next.dates.some((d) => d >= today())) throw new HttpError(409, 'noDays', 'The days offered are past: ask the desk for new ones');
+        if (!next.period) delete r.period;
+        Object.assign(r, next);
         r.inbox = [];
         const res = (await h['POST /api/desk/decide']!({ params: {}, query: new URLSearchParams(), body: { requestIds: [r.id], decision: 'grant' }, user: m!.by })) as { rejected: { why: string }[] };
         if (res.rejected.length) {
@@ -4038,7 +4054,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   h['GET /api/desk/search'] = (c) => {
     deskOrThrow(c, false);
-    return search(personSource(), c.query.get('q') ?? '', Number(c.query.get('limit')) || undefined);
+    return search(personSource(), c.query.get('q') ?? '', Number(c.query.get('limit')) || undefined, modulesOf(config()).fleet ? fleet.vehicles : undefined);
   };
   h['GET /api/desk/people/:id'] = async (c) => {
     const e = personOf(c);
