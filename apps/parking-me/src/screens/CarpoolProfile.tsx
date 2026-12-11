@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { CarpoolProfile, Vehicle, VehicleKind } from '@pareto/parking/types';
-import { searchAddress, useI18n, useRoute, type AddressHit, TimeField, DateField } from '@pareto/parking-ui';
+import { searchAddress, useI18n, useRoute, type AddressHit, TimeField, DateField, Segmented } from '@pareto/parking-ui';
 import { CAR_OFFER_TYPES, normalPlate, pendingCarRequest } from '@pareto/parking/contract';
 import { carsOf, drives, profileBody, profileDraft, profileMissing, seatsMaxOf, shownAs, WEEKDAYS, type ProfileDraft } from '../lib/carpool.js';
 import { carRow, emptyRow, isTemporaryRow, loosesCheck, motoRow, rowsOf, temporaryRow, vehiclesBody, vehiclesMissing, type VehicleRow } from '../lib/vehicles.js';
@@ -265,13 +265,7 @@ function ProfileForm({ saved, vehicles, arrive, who, town }: { saved: CarpoolPro
         >
           <fieldset>
             <legend>{t('m.cpp.role')}</legend>
-            <div className="me-row" role="group" aria-label={t('m.cpp.role')}>
-              {(['driver', 'passenger', 'either'] as const).map((r) => (
-                <Chip key={r} on={d.role === r} onClick={() => set({ role: r })}>
-                  {t(`m.cpp.role.${r}`)}
-                </Chip>
-              ))}
-            </div>
+            <Segmented stretch label={t('m.cpp.role')} value={d.role} onChange={(r) => set({ role: r as typeof d.role })} items={(['driver', 'passenger', 'either'] as const).map((r) => ({ id: r, label: t(`m.cpp.role.${r}`) }))} />
           </fieldset>
           {drives(d.role) ? (
             cars.length ? (

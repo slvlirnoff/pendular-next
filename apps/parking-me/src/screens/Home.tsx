@@ -88,9 +88,14 @@ export function TodayScreen() {
     <>
       <DayTabs h={res.state === 'ok' ? res.data : null} today={today} on={days ? 'days' : String(dayIx)} />
       {days ? (
-        <ScreenPathProvider path={['book', ...rest]}>
-          <Book />
-        </ScreenPathProvider>
+        <>
+          <header className="me-head">
+            <h1>{t('m.act.otherDays')}</h1>
+          </header>
+          <ScreenPathProvider path={['book', ...rest]}>
+            <Book />
+          </ScreenPathProvider>
+        </>
       ) : (
         <>
           {status}

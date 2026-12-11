@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { claimTitle, type ClaimPrompt, type ClaimResult, type MyClaims, type PtPassBody } from '@pareto/parking/contract';
 import type { ClaimKind, PricedLeg, PtPass, TextRef } from '@pareto/parking';
-import { formatChf, Show, useApi, useI18n, useRoute, DateField, FileInput } from '@pareto/parking-ui';
+import { formatChf, Show, useApi, useI18n, useRoute, DateField, FileInput, Segmented } from '@pareto/parking-ui';
 import { fmtDay, fmtMonth, useAct } from '../lib/ui.js';
 import { to } from '../lib/nav.js';
 import { usePanes } from '../lib/layout.js';
@@ -203,13 +203,7 @@ function Prompt({ p, m, onSent }: { p: ClaimPrompt; m: MyClaims; onSent(r: Claim
             <span className="pd-k">{t('m.cl.paid')}</span>
             <input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} aria-label={t('m.cl.paid')} />
           </label>
-          <div role="group" aria-label={t('m.cl.class')} style={{ display: 'flex', gap: 6 }}>
-            {(['2', '1'] as const).map((c) => (
-              <button key={c} type="button" className={`pd-btn${cls === c ? ' pri' : ''}`} aria-pressed={cls === c} onClick={() => setCls(c)}>
-                {t(c === '1' ? 'm.cl.first' : 'm.cl.second')}
-              </button>
-            ))}
-          </div>
+          <Segmented label={t('m.cl.class')} value={cls} onChange={(c) => setCls(c as typeof cls)} items={(['2', '1'] as const).map((c) => ({ id: c, label: t(c === '1' ? 'm.cl.first' : 'm.cl.second') }))} />
           <Receipt value={receipt} onChange={setReceipt} />
           {valid ? <small className={within ? 'me-up-ok' : 'pd-k'}>{t(within ? 'm.cl.within' : 'm.cl.toDesk')}</small> : null}
           <button
@@ -290,13 +284,7 @@ function OtherCost({ onSent, tripId: preset }: { onSent(r: ClaimResult): void; t
   return (
     <section className="pd-card me-stack" aria-label={t('m.cl.other')}>
       <b>{t('m.cl.other')}</b>
-      <div role="group" style={{ display: 'flex', gap: 6 }}>
-        {(['parking', 'ptTicket', 'other'] as const).map((k) => (
-          <button key={k} type="button" className={`pd-btn${kind === k ? ' pri' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>
-            {t(`m.cl.kind.${k}`)}
-          </button>
-        ))}
-      </div>
+      <Segmented stretch label={t('m.cl.other')} value={kind} onChange={(k) => setKind(k as typeof kind)} items={(['parking', 'ptTicket', 'other'] as const).map((k) => ({ id: k, label: t(`m.cl.kind.${k}`) }))} />
       {done.length ? (
         <label className="me-stack" style={{ gap: 4 }}>
           <span className="pd-k">{t('m.cl.forTrip')}</span>
@@ -480,26 +468,14 @@ function Pass({ pass }: { pass: PtPass | null }) {
       {pass?.source === 'ptSubsidyProof' ? <small className="pd-k">{t('m.cl.pass.fromProof')}</small> : null}
       {edit ? (
         <>
-          <div role="group" aria-label={t('m.cl.pass.kind')} style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {(['none', 'zones', 'route', 'GA'] as const).map((k) => (
-              <button key={k} type="button" className={`pd-btn${kind === k ? ' pri' : ''}`} aria-pressed={kind === k} onClick={() => setKind(k)}>
-                {t(`m.cl.pass.kind.${k}`)}
-              </button>
-            ))}
-          </div>
+          <Segmented stretch label={t('m.cl.pass.kind')} value={kind} onChange={(k) => setKind(k as typeof kind)} items={(['none', 'zones', 'route', 'GA'] as const).map((k) => ({ id: k, label: t(`m.cl.pass.kind.${k}`) }))} />
           {kind !== 'GA' ? (
             <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input type="checkbox" checked={half} onChange={(e) => setHalf(e.target.checked)} />
               <span>{t('m.cl.pass.halfFareBox')}</span>
             </label>
           ) : (
-            <div role="group" style={{ display: 'flex', gap: 6 }}>
-              {(['2', '1'] as const).map((c) => (
-                <button key={c} type="button" className={`pd-btn${gaClass === c ? ' pri' : ''}`} aria-pressed={gaClass === c} onClick={() => setGaClass(c)}>
-                  {t(c === '1' ? 'm.cl.first' : 'm.cl.second')}
-                </button>
-              ))}
-            </div>
+            <Segmented label={t('m.cl.class')} value={gaClass} onChange={(c) => setGaClass(c as typeof gaClass)} items={(['2', '1'] as const).map((c) => ({ id: c, label: t(c === '1' ? 'm.cl.first' : 'm.cl.second') }))} />
           )}
           {kind === 'zones' ? (
             <>

@@ -178,7 +178,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-segc > button:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: -3px; }
 .pd-segc-n { font-size: 11px; font-weight: 700; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
 .pd-segc-s > button { font-size: 12px; min-height: 28px; padding: 0 9px; }
-.pd-segc-stretch { display: flex; }
+.pd-segc-stretch { display: flex; align-self: stretch; width: 100%; }
 .pd-segc-stretch > button { flex: 1 1 0; }
 
 /* Filter chips with counts. */
