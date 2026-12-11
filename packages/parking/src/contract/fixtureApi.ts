@@ -1577,6 +1577,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
               text = doneText(a, 'held');
               break;
             }
+            // As the API: before the round runs, an upheld appeal puts the request back in it.
+            const openRound = r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined;
+            if (openRound && openRound.status !== 'published') {
+              delete r.decision;
+              r.status = r.inbox.length ? 'needsCheck' : 'submitted';
+              text = doneText(a, 'round');
+              break;
+            }
             // What upholding gives follows the offer (C2), as the API.
             const cap = appealCapacity(r);
             const p = period(r);

@@ -42,7 +42,10 @@ a.pd-pill { text-decoration: none; }
 .pd-btn:hover { background: var(--bg-alt); }
 .pd-btn.pri { background: var(--accent); color: #fff; border-color: var(--accent); }
 .pd-btn.pri:hover { background: var(--accent-dark); }
-.pd-btn.pri:disabled { background: var(--bg-alt); color: var(--text-subtle); border-color: var(--border); }
+/* 11 Dec: a button that cannot be pressed looks it (it used to look like any other: "nothing happens"). */
+.pd-btn:disabled, .pd-btn:disabled:hover { opacity: 0.5; cursor: not-allowed; }
+/* Layout round 2: a main button that cannot be pressed is grey, not pale blue. */
+.pd-btn.pri:disabled, .pd-btn.pri:disabled:hover { background: var(--bg-alt); color: var(--text-subtle); border-color: var(--border); }
 .pd-btn:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
 .pd-wm { font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
 .pd-wm b { color: var(--accent); font-weight: 800; }

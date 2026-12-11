@@ -354,6 +354,14 @@ export function statusAfterRejectedAppeal(r: ParkingRequest, holds: boolean, rou
   return 'refused';
 }
 
+/** What the person reads when an upheld appeal puts the request back in a round that has not run. */
+export const BACK_IN_ROUND = {
+  en: 'Appeal upheld: your request is back in the round, ranked like the others.',
+  fr: 'Recours admis : votre demande revient dans le tour, classée comme les autres.',
+  de: 'Einsprache gutgeheissen: Ihr Antrag ist wieder in der Runde, gereiht wie die anderen.',
+  it: 'Ricorso accolto: la sua richiesta torna nel turno, classificata come le altre.',
+};
+
 /**
  * The status sentence of a desk decision (R3). It never carries the desk's reason: the reason
  * is `decision.reason`, shown once on the card as "The desk wrote: …". The API and the mock

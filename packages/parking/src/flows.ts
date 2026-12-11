@@ -402,8 +402,11 @@ function appealFlow(x: FlowInput): Flow {
       n('d', 2, 0, 'dec', ft('ap.desk', 'Desk decides')),
       n('up', 3, 0, 'ok', ft('ap.upheld', 'Upheld: what the offer gives (grant, subsidy, reserve space, top of the waitlist) or the change reverted')),
       n('rj', 3, 1, 'end', ft('ap.rejected', 'Rejected: the decision stands')),
+      // Cyprien 11 Dec: a request the desk refused before its round ran goes back in that round.
+      n('pr', 0, 2, 'step', ft('ap.beforeRound', 'Desk refused it before the round ran')),
+      n('ro', 3, 2, 'ok', ft('ap.backInRound', 'Upheld before the round runs: back in the round, ranked like the others')),
     ],
-    edges: [e('p', 'a', undefined, 'h'), e('g', 'a', undefined, 'hv'), e('a', 'd', undefined, 'h'), e('d', 'up', undefined, 'h'), e('d', 'rj', undefined, 'vh')],
+    edges: [e('p', 'a', undefined, 'h'), e('g', 'a', undefined, 'hv'), e('pr', 'a', undefined, 'hv'), e('a', 'd', undefined, 'h'), e('d', 'up', undefined, 'h'), e('d', 'rj', undefined, 'vh'), e('d', 'ro', undefined, 'vh')],
     settings: [set(ft('s.late', 'A request made after the round'), ft('s.noAppealLate', 'end of the waitlist, no appeal'), 'tool')],
   };
 }

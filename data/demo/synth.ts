@@ -45,6 +45,7 @@ import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
 import { waitsForProof } from '../../packages/parking/src/contract/prepublish.js';
 import { notify } from '../../packages/parking/src/contract/notify.js';
+import { addressChecks } from '../../packages/parking/src/contract/addressCheck.js';
 import type {
   Booking,
   CarpoolCrew,
@@ -1472,6 +1473,42 @@ function addressStories(people: People, at: (date: string, time?: string) => str
   return { homes, addressChanges, addressAsks };
 }
 
+/**
+ * Cyprien 11 Dec: the dashboard shows at most four addresses to check, so the rest of the desk's
+ * work stays in view. The desk checked the other doubtful homes of requesters before the 2027 round
+ * opened (confirmed on 20 Nov). Kept open: the employee's statement (Valérie) and the first home of
+ * each level (not found, town only, street only), as the address stories need them.
+ */
+export const DEMO_ADDRESS_CHECKS_MAX = 4;
+function quietAddressChecks(people: People, ag7: Pick<SeedFile, 'homes' | 'addressChanges' | 'addressAsks'>, x: { requests: ParkingRequest[]; rounds: Round[]; company: CompanyFile; at: (date: string, time?: string) => string }): void {
+  const homes = ag7.homes ?? (ag7.homes = {});
+  const employees = people.employees.map((e) => (homes[e.id] ? { ...e, home: homes[e.id]! } : e));
+  const offers = new Map(x.company.offers.map((o) => [o.id, o]));
+  const checks = addressChecks({
+    employees,
+    requests: x.requests,
+    offerOf: (r) => offers.get(r.offerId),
+    rounds: x.rounds,
+    changes: ag7.addressChanges ?? [],
+    asks: ag7.addressAsks ?? [],
+    nameOf: (e) => e.id,
+    deskDue: (createdAt) => createdAt.slice(0, 10),
+  });
+  const keep = new Set(checks.filter((c) => c.source !== 'record').map((c) => c.employeeId));
+  for (const level of ['notFound', 'town', 'street'] as const) {
+    const c = checks.find((y) => y.source === 'record' && y.level === level && !keep.has(y.employeeId));
+    if (c && keep.size < DEMO_ADDRESS_CHECKS_MAX) keep.add(c.employeeId);
+  }
+  const byId = new Map(employees.map((e) => [e.id, e]));
+  for (const c of checks) {
+    if (keep.has(c.employeeId)) continue;
+    const e = byId.get(c.employeeId)!;
+    // A home with no point cannot be confirmed; none of those is past the four kept (checked by the test).
+    if (!e.home.location) continue;
+    homes[e.id] = { ...e.home, confirmed: { by: 'desk', at: x.at('2026-11-20', '10:00'), userId: 'desk-mobility' } };
+  }
+}
+
 function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile, seed: number, leavers?: EmploymentFile): SeedFile {
   const rnd = mulberry32(seed + 1);
   const byId = new Map(people.employees.map((e) => [e.id, e]));
@@ -2246,6 +2283,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   ];
 
   const ag7 = addressStories(people, at);
+  quietAddressChecks(people, ag7, { requests, rounds: [round, renensRound, daily, renensDaily], company, at });
 
   return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, renensRound, ...pastDaily, daily, renensDaily], bookings, releases, survey, crews, closures, contacts, payrollMonths, notifications, outbox, ...ag7 };
 }

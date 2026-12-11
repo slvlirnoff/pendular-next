@@ -30,16 +30,32 @@ async function geocode(svc: Service, text: AddressText) {
   return svc.opts.geocoder.geocode(text).catch(() => null);
 }
 
+/** How long a stated address waits on the geocoder and on the commute from it (ms). */
+export const STATED_WAIT_MS = { geocode: 4000, preview: 6000 };
+
+/** The promise's value, or null once `ms` have passed (the promise runs on; its result is dropped). */
+function within<T>(ms: number, p: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ms);
+  });
+  p.catch(() => undefined);
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * 11 Dec: an address the employee states (Fix my address, an appeal's address): a correction
  * waiting for the desk. The text is geocoded for the desk to see; nothing changes until it decides.
  */
 export async function statedCorrection(svc: Service, e: Employee, text: AddressText, note: string | undefined, origin: AddressChangeOrigin, extra: Partial<AddressChangeRequest> = {}): Promise<AddressChangeRequest> {
-  const g = await geocode(svc, text);
+  // 11 Dec: the person waits on this answer (an appeal, Fix my address). A slow or starting live
+  // geocoder or Paths must not hold it: past a few seconds the statement is saved as stated, and
+  // the desk sees the map and the before/after when it opens the correction.
+  const g = await within(STATED_WAIT_MS.geocode, geocode(svc, text));
   const home = correctedHome(text, undefined, g, 'employee', svc.now);
   let checks: CorrectionCheck[] = ['employeeStated'];
   if (home.location) {
-    const { preview } = await previewCorrection(svc, e, home, g).catch(() => ({ preview: null }));
+    const { preview } = (await within(STATED_WAIT_MS.preview, previewCorrection(svc, e, home, g).catch(() => ({ preview: null })))) ?? { preview: null };
     checks = [...correctionChecks({ resultsChange: !!preview?.resultsChange, registerHouse: g?.quality === 'exact' && !g.doubts?.length, pinMovedM: null }), 'employeeStated'];
   }
   // A new statement replaces one still waiting.
