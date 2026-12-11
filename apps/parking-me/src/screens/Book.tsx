@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BookableSlot, CalendarDay, CalendarView, CompanySetup } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { ApiCallError, overQuotaPolicy } from '@pareto/parking/contract';
-import { formatChf, Show, spaceLabel, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, Show, spaceLabel, Tabs, useI18n, useRoute, Segmented } from '@pareto/parking-ui';
 import { to, useScreenPath } from '../lib/nav.js';
 import type { Booking } from '@pareto/parking';
 import { bookingChf, CANCELLABLE, dayCell, dayParts, groupSelection, quotaLeft, saveLabel, shiftMonth, toggle, weeks, weightOfDay, type BookMode } from '../lib/calendar.js';
@@ -74,21 +74,19 @@ function BookBody(p: { done: string | null; onDone(text: string | null): void; m
     <>
       {/* N10: one control for what a tap does; a permit holder releases, anyone can book. */}
       {p.hasPermit ? (
-        <Tabs
+        <Segmented
           label={t('m.book.mode')}
           value={p.mode}
           stretch
+          onChange={(x) => (location.hash = to.days(x as 'release' | 'book'))}
           items={[
-            { id: 'release', label: t('m.book.releaseTitle'), href: to.days('release') },
-            { id: 'book', label: t('m.book.bookTitle'), href: to.days('book') },
+            { id: 'release', label: t('m.book.releaseTitle') },
+            { id: 'book', label: t('m.book.bookTitle') },
           ]}
         />
       ) : null}
       {p.mode === 'book' && p.moto ? (
-        <div className="me-row" role="group" aria-label={t('m.b3.vehicle')}>
-          <Chip on={vehicle === 'car'} onClick={() => setVehicle('car')}>{t('m.b3.car')}</Chip>
-          <Chip on={vehicle === 'motorbike'} onClick={() => setVehicle('motorbike')}>{t('m.b3.motorbike')}</Chip>
-        </div>
+        <Segmented stretch label={t('m.b3.vehicle')} value={vehicle} onChange={(x) => setVehicle(x as typeof vehicle)} items={[{ id: 'car', label: t('m.b3.car') }, { id: 'motorbike', label: t('m.b3.motorbike') }]} />
       ) : null}
       {p.mode === 'release' || bookable.length <= 1 ? <span className="pd-k">{res.state === 'ok' ? cpName(res.data.carParkId) : ''}</span> : null}
       {p.mode === 'book' && bookable.length > 1 ? (
@@ -344,22 +342,10 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
       {mode === 'book' && !moto && firstDays.length ? <p className="pd-card me-warn" role="note" data-testid="carpool-first">{t('m.r4.carpoolFirst', { days: days(firstDays) })}</p> : null}
       {mode === 'book' && moto ? <p className="pd-k">{t('m.b3.motoLegend')}</p> : null}
       {mode === 'book' && !moto && slots.length > 1 ? (
-        <div className="me-row" role="group" aria-label={t('m.book.slot')}>
-          {slots.map((x) => (
-            <Chip key={x.id} on={x.id === slot.id} onClick={() => setSlotId(x.id)} label={slotLine(x)}>
-              {l(x.label)}
-            </Chip>
-          ))}
-        </div>
+        <Segmented stretch label={t('m.book.slot')} value={slot.id} onChange={setSlotId} items={slots.map((x) => ({ id: x.id, label: l(x.label), title: slotLine(x) }))} />
       ) : null}
       {mode === 'release' && releaseSlots.length > 1 ? (
-        <div className="me-row" role="group" aria-label={t('m.book.releaseSlot')}>
-          {releaseSlots.map((x) => (
-            <Chip key={x.id} on={x.id === relSlot?.id} onClick={() => setReleaseId(x.id)}>
-              {l(x.label)}
-            </Chip>
-          ))}
-        </div>
+        <Segmented stretch label={t('m.book.releaseSlot')} value={relSlot?.id ?? ''} onChange={setReleaseId} items={releaseSlots.map((x) => ({ id: x.id, label: l(x.label) }))} />
       ) : null}
       <section className="pd-card me-stack">
         <b>

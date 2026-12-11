@@ -52,9 +52,12 @@ export function DeskThreadScreen() {
   const canSend = !busy && (!!text.trim() || files.length > 0);
   return (
     <>
+      <header className="me-head">
+        <h1>{t('m.me.messages')}</h1>
+      </header>
       {res.state === 'error' ? <p className="pd-error">{res.error.message}</p> : null}
       <MyHelpLine />
-      <DeskThreadView thread={thread} viewer="employee" authorName={() => t('c.msg.desk')}>
+      <DeskThreadView thread={thread} viewer="employee" authorName={() => t('c.msg.desk')} title={t('m.lay.history')}>
         <form
           className="me-form"
           onSubmit={(e) => {
@@ -220,7 +223,7 @@ function LongLeave({ grantIds, onSent }: { grantIds: string[]; onSent(text: stri
         <input value={reason} placeholder={t('m.p9.reasonPh')} onChange={(e) => setReason(e.target.value)} />
       </label>
       <span className="pd-k">{t('m.p9.leaveHelp')}</span>
-      <button className="pd-btn pri" type="submit" disabled={busy || !ready} style={{ alignSelf: 'flex-start' }}>
+      <button className="pd-btn pri" type="submit" disabled={busy || !ready}>
         {t('m.p9.leaveSend')}
       </button>
       {error ? <span className="pd-error">{error}</span> : null}

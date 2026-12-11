@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Statement } from '@pareto/parking/contract';
-import { formatChf, Show, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { formatChf, Show, Tabs, useI18n, useRoute, Segmented } from '@pareto/parking-ui';
 import { fmtDay } from '../lib/ui.js';
 import { to } from '../lib/nav.js';
 
@@ -14,7 +14,7 @@ export function Payments({ today }: { today: string }) {
   const res = useRoute('GET /api/me/statement', { query: { year } });
   return (
     <>
-      <Tabs size="s" label={t('m.pay.year')} value={String(year)} onChange={(y) => setYear(Number(y))} items={[thisYear, thisYear - 1].map((y) => ({ id: String(y), label: String(y) }))} />
+      <Segmented size="s" label={t('m.pay.year')} value={String(year)} onChange={(y) => setYear(Number(y))} items={[thisYear, thisYear - 1].map((y) => ({ id: String(y), label: String(y) }))} />
       <Show res={res}>{(s) => <StatementView s={s} />}</Show>
       <a className="pd-k" href={to.messages('payment')}>{t('m.ben.payAsk')}</a>
     </>

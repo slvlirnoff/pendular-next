@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CommuteView } from '@pareto/parking/contract';
-import { DataAge, formatChf, href, Show, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataAge, formatChf, href, Show, Tabs, useI18n, useRoute, Segmented } from '@pareto/parking-ui';
 import { scrollToId, to, useScreenPath } from '../lib/nav.js';
 import { CarpoolScreen } from './Carpool.js';
 import { useModules } from '../lib/modules.js';
@@ -105,13 +105,7 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
         {site && window ? <span className="pd-k">{t('m.commute.to', { site: site.name, time: window.to })}</span> : null}
         <DataAge employeeId={c.employee.id} what={['commute', 'pareto']} data={c.pareto ?? c.record} style={{ marginTop: 2 }} />
       </div>
-      <div className="me-row" role="group" aria-label={t('m.commute.compareBy')}>
-        {(['minutes', 'yearlyChf', 'co2Kg'] as const).map((x) => (
-          <Chip key={x} on={x === m} onClick={() => setM(x)}>
-            {t(`m.commute.by.${x}`)}
-          </Chip>
-        ))}
-      </div>
+      <Segmented stretch label={t('m.commute.compareBy')} value={m} onChange={(x) => setM(x as typeof m)} items={(['minutes', 'yearlyChf', 'co2Kg'] as const).map((x) => ({ id: x, label: t(`m.commute.by.${x}`) }))} />
       {sorted.length === 0 ? <p className="pd-k">{t('m.commute.none')}</p> : null}
       <div role="list" className="me-list">
         {sorted.map((r) => (
