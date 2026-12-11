@@ -474,7 +474,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
               const people = new Set(auditExport.lines.flatMap((l) => l.subjects.map((x) => x.employeeId).filter(Boolean)));
               file = { name: auditExport.fileName, sha256: await bytesHash(auditExport.lines.map((l) => JSON.stringify(l)).join('\n')), rows: auditExport.lines.length, people: people.size };
             }
-            const reason = auditExport ? (body as { reason?: string } | undefined)?.reason : exportNeedsReason(route.key) ? headerReason : undefined;
+            const reason = auditExport ? (body as { reason?: string } | undefined)?.reason : AUDIT_READS[route.key]?.export ? headerReason : undefined;
             await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params, query: new URL(c.req.url).searchParams, out: isFile || auditExport ? null : out, ...(file ? { file } : {}), ...(tryOnly ? { cls: {} } : {}), ...(reason ? { reason } : {}) });
           }
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });

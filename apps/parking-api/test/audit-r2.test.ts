@@ -55,7 +55,7 @@ describe('R2: settings lock covers offers and car parks', () => {
   });
 });
 
-describe('R2 (C-04): every export says why', () => {
+describe('R2 (C-04): exports with personal data say why', () => {
   it('refuses a desk export with no reason; logs the reason given', async () => {
     const { call, lines } = await client();
     expect((await call('GET', '/api/exports/address-corrections.xlsx')).json).toMatchObject({ error: 'reasonRequired' });
@@ -63,6 +63,14 @@ describe('R2 (C-04): every export says why', () => {
     expect((await call('GET', '/api/exports/address-corrections.xlsx', 'desk-mobility', 'HR sync of December')).status).toBe(200);
     const line = (await lines()).find((l) => l.category === 'export' && l.file?.name?.startsWith('address-corrections'));
     expect(line?.why?.reason).toBe('HR sync of December');
+  });
+
+  it('anonymous reports download without a reason and are still logged as exports', async () => {
+    const { call, lines } = await client();
+    expect((await call('GET', '/api/exports/scope3.csv')).status).toBe(200);
+    expect((await call('GET', '/api/exports/scope3-cat6.xlsx?year=2026')).status).toBe(200);
+    const exports = (await lines()).filter((l) => l.category === 'export');
+    expect(exports.length).toBeGreaterThanOrEqual(2);
   });
 });
 

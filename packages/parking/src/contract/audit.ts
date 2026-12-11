@@ -1104,8 +1104,15 @@ export const SETUP_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
   'DELETE /api/sites/:id',
 ]);
 
-/** R2 (run 5 C-04): a file that leaves the tool (CSV, XLSX, PDF) is downloaded with a reason, like the audit export. */
-export const exportNeedsReason = (route: RouteKey): boolean => !!AUDIT_READS[route]?.export;
+/**
+ * R2 (run 5 C-04): a file with personal data that leaves the tool (payroll, gate list, address corrections,
+ * the audit log) is downloaded with a reason, like the audit export. Anonymous reports (climate, Scope 3,
+ * report and parking-cost PDFs) are still logged as exports but ask nothing.
+ */
+export const exportNeedsReason = (route: RouteKey): boolean => {
+  const c = AUDIT_READS[route];
+  return !!c?.export && !!c.names;
+};
 
 /** A company is in its first setup until one of its rounds is published. */
 export const inFirstSetup = (rounds: readonly { status: string }[]): boolean => !rounds.some((r) => r.status === 'published');

@@ -1,7 +1,7 @@
 /** Small pieces the four report screens share: toggle, hover tip, stacked bar, legend, CSV button. */
 import { useCallback, useState, type ReactNode } from 'react';
 import { href, Tabs, useApi } from '@pareto/parking-ui';
-import type { CallArgs, RouteKey } from '@pareto/parking/contract';
+import { exportNeedsReason, type CallArgs, type RouteKey } from '@pareto/parking/contract';
 import { downloadBytes, downloadText, MODE_COLOR, type FoldedPart } from './model.js';
 import { useRt } from './i18n.js';
 import { useAskReason } from '../components/ReasonPrompt.js';
@@ -130,11 +130,15 @@ export function FileButton<K extends RouteKey, C extends RouteKey>({
   const askReason = useAskReason();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // R2 (run 5 C-04): a file that leaves the tool says why, like the audit log's export; the reason goes to the log.
-  const get = async (fn: (reason: string) => Promise<void>, name: string) => {
+  // R2 (run 5 C-04): a file with personal data that leaves the tool says why, like the audit log's export;
+  // the reason goes to the log. Anonymous reports download straight away (still logged as exports).
+  const get = async (fn: (reason: string | undefined) => Promise<void>, name: string, r: RouteKey) => {
     setErr(null);
-    const reason = await askReason({ title: t('d.x.why', { file: name }), note: t('d.x.whyNote'), go: t('d.x.go') });
-    if (!reason) return;
+    let reason: string | undefined;
+    if (exportNeedsReason(r)) {
+      reason = (await askReason({ title: t('d.x.why', { file: name }), note: t('d.x.whyNote'), go: t('d.x.go') })) || undefined;
+      if (!reason) return;
+    }
     setBusy(true);
     try {
       await fn(reason);
@@ -156,7 +160,7 @@ export function FileButton<K extends RouteKey, C extends RouteKey>({
             get(async (reason) => {
               const f = await client.download(route, { ...args, reason });
               downloadBytes(file, f.bytes, f.contentType);
-            }, file)
+            }, file, route)
           }
         >
           {children}
@@ -172,7 +176,7 @@ export function FileButton<K extends RouteKey, C extends RouteKey>({
               get(async (reason) => {
                 const text = (await client.call(csv.route, { ...csv.args, reason })) as unknown;
                 downloadText(csv.file, typeof text === 'string' ? text : JSON.stringify(text));
-              }, csv.file)
+              }, csv.file, csv.route)
             }
           >
             {t('r.csv')}
