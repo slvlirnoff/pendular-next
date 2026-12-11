@@ -205,7 +205,7 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
   const appealable = !!c.offer && appealOf(c.offer).allowed;
   // C2: an offer may close appeals some days after the decision (`appeal.withinDays`).
   const appealTimeOpen = !c.offer || appealStillOpen(c.offer, q, c.today);
-  const canAppeal = (q.status === 'refused' || q.status === 'waitlisted') && !q.appeal && !daily && !isLate(q) && published && appealable && appealTimeOpen;
+  const canAppeal = !!r.grantAppeal || ((q.status === 'refused' || q.status === 'waitlisted') && !q.appeal && !daily && !isLate(q) && published && appealable && appealTimeOpen);
   const askAgain = q.status === 'refused' && !appealable ? (daily || c.offer?.type === 'occasional' ? 'book' : 'offer') : undefined;
   const cancel = OPEN.has(q.status) ? 'request' : q.status === 'granted' && daily && days.some((d) => d >= c.today) ? 'booking' : undefined;
   const period = periodLine(q, c);

@@ -14,7 +14,7 @@ import { FIELD_META, fieldLabel, opLabel, removeAt, replaceAt, setLocalized } fr
 import { DOC_KINDS } from './Inbox.js';
 import { Groups, starterPolicy } from './Onboarding.js';
 
-const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'temporaryPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['tieredRound', 'instant', 'firstCome', 'deskReview'];
 const UNITS: PriceUnit[] = ['month', 'day', 'year', 'oneOff', 'free'];
 const PERIODS: OfferCalendar['period'][] = ['calendarYear', 'anniversary', 'month', 'day', 'oneOff'];
@@ -252,7 +252,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   const [holders, setHolders] = useState(false);
   const [holdersFrom, setHoldersFrom] = useState('');
   const priceChanged = changes.includes('price');
-  const permit = o.type === 'yearlyPermit' || o.type === 'monthlyPermit';
+  const permit = o.type === 'yearlyPermit' || o.type === 'monthlyPermit' || o.type === 'temporaryPermit';
   const saveVersion = async (validFrom: string) => {
     const { id, ...body } = o;
     if (!id) return;
@@ -303,7 +303,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
             </label>
             <label className="dk-field">
               <span className="pd-k">{t('d.offers.process')}</span>
-              <select className="pd-select" value={o.process} onChange={(e) => set({ process: e.target.value as ProcessKind })}>
+              {/* G14 (process flows): carpool permits are granted when a passenger confirms; the process is fixed. */}
+              <select className="pd-select" value={o.process} disabled={o.type === 'carpool'} onChange={(e) => set({ process: e.target.value as ProcessKind })}>
                 {PROCESSES.map((x) => (
                   <option key={x} value={x}>
                     {t(`d.process.${x}`)}

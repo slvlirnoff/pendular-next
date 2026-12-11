@@ -58,6 +58,8 @@ export interface ActionContext {
   carParkName?: string;
   /** The offer asked for: what upholding an appeal gives follows it (C2). */
   offer?: Pick<Offer, 'type' | 'appeal'>;
+  /** Q4: the appeal is against the desk ending or moving the permit. */
+  grantAppeal?: boolean;
 }
 
 /** The line under a button that says what it does here (a key and its params). */
@@ -68,6 +70,7 @@ export function actionHint(a: DeskAction, c: ActionContext): { key: string; para
     case 'proofInvalid':
       return { key: c.inOpenRound ? 'd.actHint.proofInvalid.round' : 'd.actHint.proofInvalid.refuse' };
     case 'upholdAppeal': {
+      if (c.grantAppeal) return { key: 'd.actHint.upholdAppeal.revert' };
       // C2: the outcome follows the offer (Offer.appeal.onUphold), resolved against free reserve spaces.
       const cap = c.task?.appealCapacity;
       const outcome = c.offer ? upholdOutcomeOf(c.offer, cap) : c.permitOffer ? (cap && cap.reserveFree > 0 ? 'reserve' : 'waitlistTop') : 'grant';

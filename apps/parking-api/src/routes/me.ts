@@ -1,7 +1,7 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import { statedCorrection } from './correction.js';
 import { asEmployeeSeesIt, firstDaysOf, homeNews, plateKey, roundDatesOf, yearlyAskOf } from '@pareto/parking/contract';
-import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, featuredLeftOnDay, heldDaysOf, motorbikeLeftOnDay, hasEv, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems, pendingCarRequest, motorbikePlate } from '@pareto/parking/contract';
+import { quotaDayStates, appealStillOpen, grantChangeToAppeal, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, featuredLeftOnDay, heldDaysOf, motorbikeLeftOnDay, hasEv, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems, pendingCarRequest, motorbikePlate } from '@pareto/parking/contract';
 import type { AwayDay, BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyGrant, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Localized, Booking, Grant, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, Round, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
@@ -17,7 +17,7 @@ import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
 import { withDayOff } from '@pareto/parking';
-import { isPeriodGrant, suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, featuredBookingMark, fmtChf, fullSlot, reducedMobilityOf, releaseRulesOf, slotFields, slotFor, slotIdOf, slotsOverlap } from '@pareto/parking';
+import { surveyFirst, isPeriodGrant, suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, featuredBookingMark, fmtChf, fullSlot, reducedMobilityOf, releaseRulesOf, slotFields, slotFor, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -325,6 +325,8 @@ function visitorArrival(v: unknown): string | undefined {
 export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, act?: Acting): ParkingRequest {
   const offer = svc.offer(b.offerId);
   if (!offer.active) conflict('inactive', 'This offer is closed');
+  // G3 (process flows): an offer may need the commute survey first (the person's own asks; the desk acting for them is not held).
+  if (!act && surveyFirst(offer, svc.config, svc.db.all('survey').some((a) => a.employeeId === e.id))) conflict('surveyFirst', 'Answer the commute survey first');
   // Sites (10 Dec): people only ask for car parks of their own site.
   const carParks = svc.db.all('carParks');
   if (!engine.offerAtSite(offer, e.siteId, carParks)) conflict('otherSite', 'This offer is not for your site');
@@ -768,6 +770,7 @@ export const meRoutes: Handlers = {
     // A granted request for a period still to come counts as held too (a 2027 permit before its grant starts).
     // B3 (Y1): only a benefit for a period is "held"; a day offer (occasional, motorbike, visitor) can always be asked again.
     const heldIds = new Set([...kept.filter((g) => g.crewRole !== 'passenger' && isPeriodGrant(g)).map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
+    const answeredSurvey = svc.db.all('survey').some((a) => a.employeeId === e.id);
     const heldDays = heldDaysOf(svc.bookingsOf(e.id), svc.requestsOf(e.id), today);
     const asked = new Set(mine.filter((r) => !r.dates?.length).map((r) => r.offerId));
     const subject = svc.subject(e.id);
@@ -808,6 +811,7 @@ export const meRoutes: Handlers = {
           checks: engine.ruleChecksFor(o.eligibility, subject),
           givesUp,
           ...(window ? { window } : {}),
+          ...(surveyFirst(o, svc.config, answeredSurvey) ? { surveyRequired: true } : {}),
           ...(switchable && givesUp.some((g) => g.grantId) ? { earliestStart: earliest } : {}),
           // T13: a joiner picks a start from their first day.
           ...(switchable && joinsOn && joinsOn > earliest ? { earliestStart: joinsOn } : {}),
@@ -1015,6 +1019,10 @@ export const meRoutes: Handlers = {
         ...(r.madeBy && svc.db.meta.deskUsers.find((u) => u.id === r.madeBy!.deskUserId)?.role === 'hr' ? { byHr: true } : {}),
         ...(r.placement?.score ? { scoreWords: engine.scoreWords(r.placement.score.parts, subject) } : {}),
         ...roundDatesFor(svc, r),
+        ...(() => {
+          const ga = grantChangeToAppeal(r, svc.grantsOf(e.id), svc.offerOf(r), svc.today());
+          return ga ? { grantAppeal: ga } : {};
+        })(),
       }));
   },
   'POST /api/me/requests/:id/appeal': async ({ svc, who, params, body }) => {
@@ -1022,6 +1030,13 @@ export const meRoutes: Handlers = {
     const r = svc.request(params.id);
     if (r.employeeId !== e.id) notFound(`request ${r.id}`);
     if (!body?.text?.trim()) badRequest('Say why: the desk reads it');
+    // Q4 (process flows): the desk ended or moved the permit; the person may appeal that change.
+    const ga = grantChangeToAppeal(r, svc.grantsOf(e.id), svc.offerOf(r), svc.today());
+    if (ga) {
+      const proofs = proofsFrom(svc, e, body.proofs, (i) => `${r.id}-A${i + 1}`);
+      const appeal = { at: svc.now, text: body.text.trim(), proofs, grant: { id: ga.grantId, action: ga.action, changeAt: ga.at } };
+      return svc.db.put('requests', { ...r, appeal, proofs: [...r.proofs, ...proofs], inbox: [...new Set([...r.inbox, 'appeal' as const])], dueOn: addDays(svc.today(), 7), history: [...r.history, { at: svc.now, by: e.id, kind: 'appealed', status: r.status }] });
+    }
     if (r.status !== 'refused' && r.status !== 'waitlisted') conflict('notDecided', 'Only a refusal or a waitlist can be appealed');
     if (r.appeal) conflict('alreadyAppealed', 'A request can be appealed once');
     // An appeal is against a published decision on a period: not a day, nor a late request (end of the waitlist by rule).

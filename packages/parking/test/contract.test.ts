@@ -421,8 +421,11 @@ describe('X0 contract', () => {
   });
 
   it('gives appeal and proof-timing defaults by offer type', () => {
-    expect(appealOf({ type: 'yearlyPermit' })).toEqual({ allowed: true, onUphold: 'reserveSpace' });
-    expect(appealOf({ type: 'ptSubsidy' })).toEqual({ allowed: true, onUphold: 'subsidy' });
+    // Q3 (process flows): an appealable offer has a window, 14 days unless it says.
+    expect(appealOf({ type: 'yearlyPermit' })).toEqual({ allowed: true, onUphold: 'reserveSpace', withinDays: 14 });
+    expect(appealOf({ type: 'ptSubsidy' })).toEqual({ allowed: true, onUphold: 'subsidy', withinDays: 14 });
+    // Q6: a temporary space is granted on appeal.
+    expect(appealOf({ type: 'temporaryPermit' })).toEqual({ allowed: true, onUphold: 'grant', withinDays: 14 });
     expect(appealOf({ type: 'occasional' }).allowed).toBe(false);
     expect(appealOf({ type: 'occasional', appeal: { allowed: true, onUphold: 'topOfWaitlist' } }).onUphold).toBe('topOfWaitlist');
     expect(proofTimingOf({ documents: ['bikeInvoice'] })).toBe('before');

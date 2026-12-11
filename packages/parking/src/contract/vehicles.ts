@@ -30,7 +30,7 @@ export const seatsOf = (v: Pick<Vehicle, 'kind' | 'seats'>): number => v.seats ?
 export const hasEv = (e: Pick<Employee, 'vehicles'>): boolean => (e.vehicles ?? []).some((v) => v.kind === 'ev' || v.kind === 'phev');
 
 /** Offers that park a car (a carpool permit is the driver's car). */
-export const CAR_OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool'];
+export const CAR_OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'temporaryPermit', 'occasional', 'carpool'];
 /** A request still being decided. */
 export const PENDING_STATUSES: RequestStatus[] = ['submitted', 'needsCheck', 'waitlisted'];
 /** A car, EV or plug-in hybrid: anything but a motorbike. */

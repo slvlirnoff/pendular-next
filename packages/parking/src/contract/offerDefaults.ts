@@ -28,6 +28,8 @@ interface KindDefaults {
 export const KIND_DEFAULTS: Record<OfferType, KindDefaults> = {
   yearlyPermit: { process: 'tieredRound', period: 'calendarYear', unit: 'month', pools: ['yearly'], documents: [], declared: ['hasPlate'] },
   monthlyPermit: { process: 'deskReview', period: 'month', unit: 'month', pools: ['yearly'], documents: [], declared: ['hasPlate'] },
+  // Q6 (process flows): a set stay with a document, decided by the desk (medical).
+  temporaryPermit: { process: 'deskReview', period: 'oneOff', unit: 'free', pools: ['yearly'], documents: ['medicalCertificate'], declared: ['hasPlate'] },
   // Q8 (10 Dec): first come occasional parking is granted at once when a space is free.
   occasional: { process: 'firstCome', period: 'day', unit: 'day', pools: ['occasional'], documents: [], declared: ['hasPlate'] },
   carpool: { process: 'firstCome', period: 'calendarYear', unit: 'month', pools: ['carpool', 'yearly'], documents: [], declared: ['carpoolConfirmed', 'hasPlate'] },

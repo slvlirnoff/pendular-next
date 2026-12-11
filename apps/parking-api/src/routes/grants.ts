@@ -3,12 +3,12 @@
  * resume, end early, review, condition, terms). The rules are in `@pareto/parking`
  * (engine/grantActions.ts), shared with the fixture API.
  */
-import { applyGrantAction, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, extensionTerms, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
+import { applyGrantAction, revertEnd, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, extensionTerms, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
 import { grantActionAllowed, grantList, grantListQuery, grantPage, type GrantActionBody, type GrantActionResult, type GrantPreview, type GrantSource, type GrantTerms } from '@pareto/parking/contract';
 import { personSource } from './people.js';
 import { engine } from '../domain/engine.js';
 import type { Grant, Localized, ParkingRequest } from '@pareto/parking/types';
-import { HttpError, badRequest, notFound, type Service } from '../service.js';
+import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
 import { addDays } from '../util.js';
 import type { Handlers } from './router.js';
 import { notifyEmployee } from '../notify.js';
@@ -92,6 +92,34 @@ export function runGrantAction(svc: Service, g: Grant, body: GrantActionBody, by
     if (news && !opts.quiet) notifyEmployee(svc, news);
   }
   return { grant: out.grant, dryRun: !!body.dryRun, change: out.change, effects: out.effects, sentence: out.sentence };
+}
+
+/**
+ * Q4 (process flows, Cyprien 11 Dec): an upheld appeal against the desk ending or moving a permit
+ * reverts it. An end: the permit runs again to the end it had (from today when the end has passed).
+ * A move: the permit moves back to the car park and pool it had, from today (or from the move date
+ * when the move has not started). The holder hears of it with the appeal's decision.
+ */
+export function revertGrantChange(svc: Service, appealed: { id: string; action: 'end' | 'move'; changeAt: string }, by: string): { sentence: Localized } {
+  const g = svc.db.get('grants', appealed.id) ?? notFound(`grant ${appealed.id}`);
+  if (appealed.action === 'end') {
+    const out = revertEnd(g, svc.db.all('grants'), { today: svc.today(), now: svc.now, by });
+    if (!out.save.length) conflict('cannotRevert', 'The permit’s period is over: there is nothing to run again');
+    for (const x of out.save) svc.db.put('grants', x);
+    return { sentence: out.sentence };
+  }
+  const c = [...(g.changes ?? [])].reverse().find((x) => x.action === 'move' && x.at === appealed.changeAt);
+  const back = c?.before?.carParkId;
+  if (typeof back !== 'string') conflict('cannotRevert', 'The car park before the move is not known: move the permit by hand');
+  const from = g.from > svc.today() ? g.from : svc.today();
+  const poolId = typeof c!.before!.poolId === 'string' ? c!.before!.poolId : undefined;
+  try {
+    const out = runGrantAction(svc, g, { action: 'move', carParkId: back as string, ...(poolId ? { poolId } : {}), from }, by, { quiet: true });
+    return { sentence: out.sentence };
+  } catch (e) {
+    if (e instanceof HttpError) conflict('cannotRevert', e.message);
+    throw e;
+  }
 }
 
 /**

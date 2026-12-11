@@ -14,8 +14,8 @@ import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, 
 import { isTemporaryOffer } from '../engine/temporary.js';
 import { INBOX_GROUPS } from '../types.js';
 import { formatToday } from '../format.js';
-import { appealOf } from '../config.js';
-import type { AskedSummary, RequestRound } from './dto.js';
+import { appealOf, appealDaysOf } from '../config.js';
+import type { AskedSummary, GrantAppeal, RequestRound } from './dto.js';
 import { quotaDaysRefusal } from './quota.js';
 import { QUOTA_INCREASE_ACTIONS, quotaIncreaseRefusal } from './quotaIncrease.js';
 
@@ -249,7 +249,7 @@ export function doneText(action: DeskAction, variant?: string, params?: Record<s
 }
 
 /** Permit offers: a space in a car park (a grant takes a space of a pool). */
-export const isPermitOffer = (o: Pick<Offer, 'type'>) => o.type === 'yearlyPermit' || o.type === 'monthlyPermit';
+export const isPermitOffer = (o: Pick<Offer, 'type'>) => o.type === 'yearlyPermit' || o.type === 'monthlyPermit' || o.type === 'temporaryPermit';
 
 /**
  * What upholding an appeal does here (C2): the offer's `appeal.onUphold` (X0, default by type in
@@ -305,9 +305,39 @@ export function appealStillOpen(offer: Pick<Offer, 'type' | 'appeal'>, r: Pick<P
   const within = appealOf(offer).withinDays;
   if (within === undefined) return true;
   const on = decidedOn(r);
-  if (!on) return true;
+  if (!on || !/^\d{4}-\d{2}-\d{2}$/.test(on)) return true;
   const last = new Date(Date.parse(`${on}T12:00:00Z`) + within * 86_400_000).toISOString().slice(0, 10);
   return today <= last;
+}
+
+const byDeskUser = (by: string): boolean => by !== 'system' && !by.startsWith('E-');
+const plusDays = (d: string, n: number): string => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Q4 (process flows, Cyprien 11 Dec): the desk's last end or move of a request's permit, while its
+ * holder can still appeal it (the offer's appeal window from the day of the change). Null when the
+ * offer has no appeal, the change was undone, or the person already appealed it.
+ */
+export function grantChangeToAppeal(r: Pick<ParkingRequest, 'id' | 'status' | 'appeal'>, grants: Grant[], offer: Pick<Offer, 'type' | 'appeal'>, today: string): GrantAppeal | null {
+  if (r.status !== 'granted' || !appealOf(offer).allowed) return null;
+  let best: { g: Grant; action: 'end' | 'move'; at: string } | undefined;
+  for (const g of grants) {
+    if (g.requestId !== r.id) continue;
+    for (const c of g.changes ?? []) {
+      if ((c.action !== 'end' && c.action !== 'move') || !byDeskUser(c.by)) continue;
+      // The revert of an upheld appeal is not a new change to appeal.
+      if (r.appeal?.decidedAt && c.at <= r.appeal.decidedAt) continue;
+      // A move shows on the grant it ended and on the one it started: the appeal is against the one still running.
+      if (c.action === 'move' && g.replacedBy) continue;
+      if (c.action === 'end' && g.endReason !== 'withdrawn') continue;
+      if (!best || c.at > best.at) best = { g, action: c.action, at: c.at };
+    }
+  }
+  if (!best) return null;
+  if (r.appeal && r.appeal.at >= best.at) return null;
+  const until = plusDays(best.at.slice(0, 10), appealDaysOf(offer));
+  if (today > until) return null;
+  return { grantId: best.g.id, action: best.action, at: best.at, until };
 }
 
 /**

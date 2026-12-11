@@ -163,7 +163,7 @@ const dayBefore = (d: IsoDate): IsoDate => new Date(Date.parse(`${d}T12:00:00Z`)
 /** Why "applies to current holders from" cannot be used, or null. */
 export function holdersFromProblem(from: unknown, validFrom: IsoDate, today: IsoDate, offer: Offer): string | null {
   if (typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from)) return 'holders.from is a date, e.g. 2027-01-01';
-  if (offer.type !== 'yearlyPermit' && offer.type !== 'monthlyPermit') return 'Only a permit offer changes the price of current holders';
+  if (offer.type !== 'yearlyPermit' && offer.type !== 'monthlyPermit' && offer.type !== 'temporaryPermit') return 'Only a permit offer changes the price of current holders';
   if (from < today) return `holders.from cannot be before today (${today}): holders are told before their price changes`;
   if (from < validFrom) return `holders.from cannot be before the version's first day (${validFrom})`;
   return null;

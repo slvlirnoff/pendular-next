@@ -139,7 +139,8 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       const results = { ...v.campaign.results!, waitlisted: { subject: { fr: 'Liste {place}', en: 'List {place}' }, body: { fr: 'Bonjour {firstName}, place {place}, recours jusqu’au {appealUntil}.', en: 'Hello {firstName}, place {place}, appeal until {appealUntil}.' } } };
       const saved = await call<CampaignView>('PUT', `/api/rounds/${ROUND}/campaign`, DESK, { ...v.campaign, results, appealWithinDays: 10 });
       expect(saved.status).toBe(200);
-      expect(saved.body.campaign.appealWithinDays).toBe(10);
+      // Q3 (process flows): the appeal window is the offer's; the campaign does not change it.
+      expect(saved.body.campaign.appealWithinDays).toBe(14);
       expect(saved.body.previews.find((p) => p.outcome === 'waitlisted' && p.lang === 'en')?.body).toMatch(/^Hello \S+, place \d+, appeal until /);
       const bad = await call('PUT', `/api/rounds/${ROUND}/campaign`, DESK, { ...v.campaign, dates: [...v.campaign.dates, { step: 'reminder', on: '2026-11-01' }] });
       expect(bad.status).toBe(400);

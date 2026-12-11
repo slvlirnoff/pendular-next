@@ -52,7 +52,7 @@ export function afterWrite(svc: Service, who: Who): void {
     for (const { before, after } of svc.db.changesOf('rounds')) {
       if (after.kind !== 'yearly' || after.status !== 'published' || before?.status === 'published') continue;
       const reached = news.filter((n) => n.roundId === after.id && n.kind === 'decision').length;
-      svc.db.put('rounds', { ...after, campaign: resultsSent(campaignOf(after), svc.now, reached) });
+      svc.db.put('rounds', { ...after, campaign: resultsSent(campaignOf(after, svc.db.get('offers', after.offerId)), svc.now, reached) });
     }
   }
   // 1b. U5: crew changes made by this write (a passenger confirmed or left): the crew hears it.

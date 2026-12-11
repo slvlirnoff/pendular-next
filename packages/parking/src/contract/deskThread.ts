@@ -114,7 +114,7 @@ export function threadNews(m: DeskThreadMessage): News | null {
 
 /** Offers that answer a temporary need: desk-reviewed one-off spaces at the person's site (temporary medical parking). */
 export function temporaryNeedOffers(offers: Offer[], e: Pick<Employee, 'siteId'>): Offer[] {
-  return offers.filter((o) => o.active && o.siteIds.includes(e.siteId) && o.process === 'deskReview' && o.calendar.period === 'oneOff' && (o.type === 'monthlyPermit' || o.type === 'yearlyPermit'));
+  return offers.filter((o) => o.active && o.siteIds.includes(e.siteId) && o.process === 'deskReview' && o.calendar.period === 'oneOff' && (o.type === 'temporaryPermit' || o.type === 'monthlyPermit' || o.type === 'yearlyPermit'));
 }
 
 /** Grants a long leave can suspend: running or to come, not a carpool passenger's, without a suspension already asked. */

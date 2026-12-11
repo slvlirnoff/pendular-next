@@ -1433,6 +1433,16 @@ export interface MyRequest {
   scoreWords?: Localized[];
   /** B1 (QW4): the yearly round deciding it: when it runs and when results come. */
   roundDates?: RoundDatesView;
+  /** Q4 (process flows): the desk ended or moved the permit and the person can still appeal it. */
+  grantAppeal?: GrantAppeal;
+}
+
+/** Q4: a desk change to a permit (end, move) that its holder can appeal, until `until`. */
+export interface GrantAppeal {
+  grantId: string;
+  action: 'end' | 'move';
+  at: IsoDateTime;
+  until: IsoDate;
 }
 
 export interface AppealBody {

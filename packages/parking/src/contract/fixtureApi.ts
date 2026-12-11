@@ -86,7 +86,7 @@ import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { DECIDED, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
 import { addressChecks } from './addressCheck.js';
@@ -98,7 +98,7 @@ import { carpoolOps } from './carpool.js';
 import { hasEv, motorbikePlate, temporaryCarOn, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
-import { applyGrantAction, carrySuspensions, conditionMessage, grantNews, conditionsDue, extensionTerms, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
+import { applyGrantAction, revertEnd, carrySuspensions, conditionMessage, grantNews, conditionsDue, extensionTerms, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
 import type { ProcessContext, ProcessResult } from '../engine/context.js';
@@ -129,7 +129,7 @@ import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campa
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
 import { withDailyPolicy } from '../policies.js';
-import { appealOf, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
+import { appealOf, surveyFirst, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, weekdayOf, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
@@ -151,7 +151,7 @@ import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
-import { acceptedSentence, declinedWhy, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { acceptedSentence, declinedWhy, offerExpired, offersToExpire, expiredEvent, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
@@ -747,7 +747,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     r.waitingOn = waitingOnOfRequest(r, threadOf(r.id));
   };
   const messageWhy = (r: ParkingRequest): TextRef => {
-    if (threadOf(r.id).some(isDeclinedOffer)) return declinedWhy(empById.get(r.employeeId)?.firstName ?? r.employeeId);
+    if (threadOf(r.id).some(isDeclinedOffer)) return declinedWhy(empById.get(r.employeeId)?.firstName ?? r.employeeId, offerExpired(threadOf(r.id)));
     const excerpt = lastEmployeeText(threadOf(r.id));
     return { key: 'inbox.why.message', params: { excerpt }, fallback: `Message: ${excerpt}` };
   };
@@ -1204,6 +1204,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       promoteVersions();
       settleConditions();
       applyDueMoves();
+      // Process flows Q2: as the API, a space the desk offered and nobody answered in time is withdrawn.
+      for (const m of offersToExpire(messages, config().acceptWithinDays, today())) {
+        messages = messages.map((x) => (x.id === m.id ? { ...x, answer: 'expired' as const, answeredAt: now } : x));
+        const r = state.requests.find((x) => x.id === m.requestId);
+        if (r) {
+          r.history.push(expiredEvent(m, now, config().acceptWithinDays));
+          syncWaiting(r);
+        }
+      }
       // B6 (Y3): as the API, temporary grants ending within five days remind their holder once.
       for (const g of endRemindersDue(state.grants, company.offers, today())) {
         putGrant({ ...g, endReminderAt: now });
@@ -1537,10 +1546,32 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           case 'keepAfterMove': drop('addressChange'); if (!r.inbox.length && r.status === 'needsCheck') r.status = 'submitted'; break;
           case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
           case 'upholdAppeal': {
+            const against = r.appeal?.grant && !r.appeal.outcome ? r.appeal.grant : undefined;
             if (r.appeal) Object.assign(r.appeal, { outcome: 'upheld', decidedAt: now });
             check(r, true);
             drop('appeal');
             drop('addressCorrected');
+            if (against) {
+              // Q4 (process flows), as the API: the desk's end or move of the permit is reverted.
+              const g = state.grants.find((x) => x.id === against.id) ?? notFound(`grant ${against.id}`);
+              let sentence: Localized;
+              if (against.action === 'end') {
+                const out = revertEnd(g, state.grants, { today: today(), now, by: c.user! });
+                if (!out.save.length) throw new HttpError(409, 'cannotRevert', 'The permit’s period is over: there is nothing to run again');
+                out.save.forEach(putGrant);
+                sentence = out.sentence;
+              } else {
+                const ch = [...(g.changes ?? [])].reverse().find((x) => x.action === 'move' && x.at === against.changeAt);
+                const back = ch?.before?.carParkId;
+                if (typeof back !== 'string') throw new HttpError(409, 'cannotRevert', 'The car park before the move is not known: move the permit by hand');
+                const poolId = typeof ch!.before!.poolId === 'string' ? ch!.before!.poolId : undefined;
+                sentence = runGrantAction(g, { action: 'move', carParkId: back, ...(poolId ? { poolId } : {}), from: g.from > today() ? g.from : today() }, c.user!, true).sentence;
+              }
+              r.status = 'granted';
+              r.decision = { at: now, by: c.user!, outcome: 'granted', sentence };
+              text = doneText(a, against.action === 'end' ? 'revertedEnd' : 'revertedMove');
+              break;
+            }
             if (holds(r)) {
               r.status = 'granted';
               text = doneText(a, 'held');
@@ -2514,7 +2545,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
                 return { offerId: x, sentence: L(`You give up: ${offerById.get(x)!.name.en}`, `Vous renoncez à : ${offerById.get(x)!.name.fr}`, `Sie verzichten auf: ${offerById.get(x)!.name.de ?? offerById.get(x)!.name.fr}`, `Rinuncia a: ${offerById.get(x)!.name.it ?? offerById.get(x)!.name.fr}`), offerName: offerById.get(x)!.name, ...(g ? { grantId: g.id, endsOn: addDays(earliest, -1) } : {}) };
               })
           : [];
-        const surveyRequired = !!(o.requiresSurvey || config().surveyRequired) && !state.survey.some((a) => a.employeeId === e.id);
+        const surveyRequired = surveyFirst(o, config(), state.survey.some((a) => a.employeeId === e.id));
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
         // Y7: the same condition lines as the API (the engine's words and rule subject).
         const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
@@ -2525,6 +2556,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       const o = offerById.get(c.body.offerId) ?? notFound(`offer ${c.body.offerId}`);
       // The API's guards (T4), so ?mock=1 refuses what the API refuses.
+      if (!deskActing && surveyFirst(o, config(), state.survey.some((a) => a.employeeId === e.id))) throw new HttpError(409, 'surveyFirst', 'Answer the commute survey first');
       if (!offerAtSite(o, e.siteId, company.carParks)) throw new HttpError(409, 'otherSite', 'This offer is not for your site');
       if (c.body.carParkId && !anySiteOffer(o) && siteOfCarPark(c.body.carParkId, company.carParks) !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
       const dayOffer = isDayOffer(o);
@@ -2922,7 +2954,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       const msgs = msgCounts('employee', state.requests.filter((r) => r.employeeId === e.id));
       return seenBy(e.id)
-        .filter((r) => r.createdAt >= '2026-01-01')
+        .filter((r) => r.createdAt >= `${Number(today().slice(0, 4)) - 1}-01-01`) // as the API: this year and last
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((r) => ({
           request: r,
@@ -2934,6 +2966,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             const round = !r.dates?.length && r.roundId ? state.rounds.find((x) => x.id === r.roundId && x.kind === 'yearly') : undefined;
             return round ? { roundDates: roundDatesOf(round) } : {};
           })(),
+          ...(() => {
+            const ga = grantChangeToAppeal(r, state.grants.filter((g) => g.employeeId === e.id), offerOf(r), today());
+            return ga ? { grantAppeal: ga } : {};
+          })(),
           nextBest: r.status === 'refused' || r.status === 'waitlisted' ? [{ offerId: idOf('occasional'), sentence: L('Book occasional days', 'Réservez des jours occasionnels', 'Buchen Sie gelegentliche Tage', 'Prenoti giorni occasionali') }, { offerId: idOf('ptSubsidy'), sentence: L('Ask for the PT subsidy', 'Demandez la subvention TP', 'Beantragen Sie den ÖV-Beitrag', 'Chieda il contributo TP') }, { offerId: idOf('carpool'), sentence: L('Find carpool partners', 'Trouvez des partenaires de covoiturage', 'Finden Sie Fahrgemeinschafts-Partner', 'Trovi partner di car pooling') }] : [],
         }));
     },
@@ -2941,6 +2977,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       const r = reqById(c.params.id!);
       if (r.employeeId !== e.id) notFound(`request ${r.id}`);
+      // Q4 (process flows), as the API: the desk ended or moved the permit; the person may appeal that change.
+      const ga = grantChangeToAppeal(r, state.grants.filter((g) => g.employeeId === e.id), offerOf(r), today());
+      if (ga) {
+        r.appeal = { at: now, text: c.body.text, proofs: ((c.body.proofs ?? []) as ProofInput[]).map(proofOf(e.id)), grant: { id: ga.grantId, action: ga.action, changeAt: ga.at } };
+        r.inbox = [...new Set([...r.inbox, 'appeal' as const])];
+        r.history.push({ at: now, by: e.id, kind: 'appealed', status: r.status });
+        return r;
+      }
       if (r.dates?.length) throw new HttpError(409, 'notAppealable', 'A day request cannot be appealed: book another day');
       if (!appealOf(offerOf(r)).allowed) throw new HttpError(409, 'notAppealable', 'This offer has no appeal: ask again instead');
       if (r.late || (r.placement?.tierId === null && r.placement.key === '–')) throw new HttpError(409, 'notAppealable', 'A request made after the round goes to the end of the waitlist by rule');
@@ -3530,7 +3574,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       };
       for (const n of crewNews(crewChanges, { employee: (id) => empById.get(id), standardChf }, today())) notifyOne(n);
     }
-    for (const r of state.rounds) if (r.kind === 'yearly' && r.status === 'published' && !b.published.has(r.id)) r.campaign = resultsSent(campaignOf(r), now, news.filter((n) => n.roundId === r.id && n.kind === 'decision').length);
+    for (const r of state.rounds) if (r.kind === 'yearly' && r.status === 'published' && !b.published.has(r.id)) r.campaign = resultsSent(campaignOf(r, offerById.get(r.offerId)), now, news.filter((n) => n.roundId === r.id && n.kind === 'decision').length);
     for (const r of state.rounds) {
       for (const d of dueSteps(r, today())) {
         const people = audienceOf(r, d, campaignInput());
@@ -3594,7 +3638,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       deskOrThrowP5(c, true);
       const r = roundById(c.params.id!);
       if (r.kind !== 'yearly') throw new HttpError(409, 'notYearly', 'Campaigns are for yearly rounds');
-      const current = campaignOf(r);
+      const current = campaignOf(r, offerById.get(r.offerId));
       const problem = campaignProblem(c.body, current, today());
       if (problem) throw new HttpError(400, 'badRequest', problem);
       const campaign = cleanCampaign(c.body as RoundCampaign, current, r.id);

@@ -9,6 +9,7 @@ import { carpool } from '../domain/carpool.js';
 import { applyDueMoves } from '../domain/address.js';
 import { remindAsks } from '../domain/correction.js';
 import { remindEnds } from './grants.js';
+import { expireOffers } from './messages.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
@@ -79,7 +80,7 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
 }
 
 const POOL_CATEGORIES: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve', 'fleet'];
-const OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+const OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'temporaryPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['instant', 'firstCome', 'tieredRound', 'deskReview'];
 
 /** An offer from the desk: known type, process, sites and car parks; missing lists default to empty. */
@@ -88,6 +89,8 @@ function checkOffer(svc: Service, body: Partial<Offer> | undefined, id: string):
   if (!OFFER_TYPES.includes(body.type!)) badRequest(`type must be one of ${OFFER_TYPES.join(', ')}`);
   if (!body.name?.fr) badRequest('name.fr is required');
   if (!PROCESSES.includes(body.process!)) badRequest(`process must be one of ${PROCESSES.join(', ')}`);
+  // G14 (process flows): a carpool permit is granted when a passenger confirms (K2), never by a round or the desk.
+  if (body.type === 'carpool' && body.process !== 'firstCome') badRequest('A carpool offer is granted when a passenger confirms: process is firstCome');
   const siteIds = body.siteIds ?? [];
   const carParkIds = body.carParkIds ?? [];
   if (!Array.isArray(siteIds) || !Array.isArray(carParkIds)) badRequest('siteIds and carParkIds are lists');
@@ -152,6 +155,8 @@ export const setupRoutes: Handlers = {
     carpool(svc).settle();
     // B6 (Y3): temporary grants ending within five days remind their holder once.
     remindEnds(svc);
+    // Process flows Q2: a space the desk offered and nobody answered in time is withdrawn.
+    expireOffers(svc);
     return { now: svc.now, ran };
   },
   'GET /api/me': ({ who }) => {

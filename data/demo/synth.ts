@@ -396,7 +396,7 @@ function companyFile(): CompanyFile {
       declaredFields: ['hasPlate', 'dependants', 'reducedMobility'],
       roundPolicyId: 'policy-yearly-renens',
     }),
-    // Cyprien 10 Dec: the monthly parking permit is dropped from the demo (nobody used it); the type stays (temporary medical parking uses it).
+    // Cyprien 10 Dec: the monthly parking permit is dropped from the demo (nobody used it); the type stays. Temporary medical parking has its own kind (Q6, 11 Dec).
     offer({
       id: 'occasional',
       type: 'occasional',
@@ -517,7 +517,8 @@ function companyFile(): CompanyFile {
     // alongside a PT subsidy. The desk decides, with the doctor's note.
     offer({
       id: 'temporary-medical',
-      type: 'monthlyPermit',
+      // Q6 (process flows, 11 Dec): its own kind, not a monthly permit.
+      type: 'temporaryPermit',
       name: { fr: 'Parking temporaire (médical)', en: 'Temporary parking (medical)', de: 'Befristetes Parkieren (medizinisch)', it: 'Parcheggio temporaneo (medico)' },
       description: {
         fr: "Une place pour quelques semaines quand un certificat médical vous empêche de prendre les transports publics ou le vélo. Gratuite. Une subvention TP éventuelle continue. Le bureau de la mobilité décide sur la base du certificat.",
@@ -556,8 +557,7 @@ function companyFile(): CompanyFile {
         rankedBy: [{ field: 'shiftGapMin', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
         ifNotGranted: 'nextTier',
-        // A need tier: everyone in it gets a space, over capacity if needed (the desk sees it).
-        grantAll: true,
+        // Q5 (process flows, Cyprien 11 Dec): only reduced mobility is granted past capacity; this tier is ranked and cut at the spaces left.
       },
       // Cyprien 10 Dec: no carpool tier: carpool permits are granted as crews form (first come), not in the yearly round.
       {
@@ -567,8 +567,7 @@ function companyFile(): CompanyFile {
         rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }, { field: 'seniorityYears', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
         ifNotGranted: 'nextTier',
-        // A need tier: everyone in it gets a space, over capacity if needed (the desk sees it).
-        grantAll: true,
+        // Q5 (process flows, Cyprien 11 Dec): only reduced mobility is granted past capacity; this tier is ranked and cut at the spaces left.
       },
       {
         id: 't5-dependants',
@@ -577,8 +576,7 @@ function companyFile(): CompanyFile {
         rankedBy: [{ field: 'ptMin', dir: 'desc' }],
         poolIds: ['lhq-garage-yearly'],
         ifNotGranted: 'nextTier',
-        // A need tier: everyone in it gets a space, over capacity if needed (the desk sees it).
-        grantAll: true,
+        // Q5 (process flows, Cyprien 11 Dec): only reduced mobility is granted past capacity; this tier is ranked and cut at the spaces left.
       },
       {
         // Everyone else eligible, ranked by how weak their alternatives are: the longer and the
@@ -693,7 +691,8 @@ function companyFile(): CompanyFile {
         name: { fr: 'Avantage mobilité principal', en: 'Main commute benefit', de: 'Hauptangebot Arbeitsweg', it: 'Offerta principale per il tragitto' },
         rule: 'oneOf',
         offerIds: ['yearly-permit-lhq', 'yearly-permit-renens', 'carpool', 'pt-subsidy'],
-        exception: { fr: `Le parking occasionnel reste ouvert, ${PT_HOLDER_DAYS} jours par mois.`, en: `Occasional parking stays open, up to ${PT_HOLDER_DAYS} days a month.`, de: `Gelegentliches Parkieren bleibt offen, bis ${PT_HOLDER_DAYS} Tage pro Monat.`, it: `Il parcheggio occasionale resta aperto, fino a ${PT_HOLDER_DAYS} giorni al mese.` },
+        // G4 (process flows): say who keeps occasional days; a permit holder has none (rule "holds no permit").
+        exception: { fr: `Avec la subvention TP, le parking occasionnel reste ouvert, ${PT_HOLDER_DAYS} jours par mois.`, en: `With the PT subsidy, occasional parking stays open, up to ${PT_HOLDER_DAYS} days a month.`, de: `Mit dem ÖV-Beitrag bleibt gelegentliches Parkieren offen, bis ${PT_HOLDER_DAYS} Tage pro Monat.`, it: `Con il contributo TP il parcheggio occasionale resta aperto, fino a ${PT_HOLDER_DAYS} giorni al mese.` },
       },
     ],
     roundPolicies: [policy, daily, renensPolicy],

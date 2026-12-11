@@ -211,24 +211,10 @@ function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
               {t('d.campaign.addReminder')}
             </button>
           ) : null}
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span>{t('d.campaign.appealDays')}</span>
-            <input
-              className="dk-input"
-              type="number"
-              min={0}
-              max={365}
-              disabled={readOnly}
-              value={draft.appealWithinDays ?? ''}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  appealWithinDays: e.target.value === '' ? undefined : Number(e.target.value),
-                })
-              }
-              style={{ width: 80 }}
-            />
-          </label>
+          {/* Q3 (process flows): the appeal window is the offer's; the campaign shows it. */}
+          <span className="pd-k">
+            {t('d.campaign.appealDays')}: {t('d.campaign.appealFromOffer', { days: draft.appealWithinDays ?? 14 })}
+          </span>
           <span className="pd-k">{t('d.campaign.datesHint')}</span>
         </section>
 

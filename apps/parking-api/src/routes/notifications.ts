@@ -51,7 +51,7 @@ export const notificationRoutes: Handlers = {
     svc.deskWrite(who);
     const r = svc.round(params.id);
     if (r.kind !== 'yearly') conflict('notYearly', 'Campaigns are for yearly rounds');
-    const current = campaignOf(r);
+    const current = campaignOf(r, svc.db.get('offers', r.offerId));
     const problem = campaignProblem(body, current, svc.today());
     if (problem) badRequest(problem);
     const campaign: RoundCampaign = cleanCampaign(body, current, r.id);
