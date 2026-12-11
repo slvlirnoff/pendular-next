@@ -40,7 +40,7 @@ export function GrantsList() {
   const set = (patch: Partial<typeof f>) => setF({ page: '1', ...patch });
   const res = useRoute('GET /api/grants', {
     query: { state, kind, ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(carParkId ? { carParkId } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(year ? { year: Number(year) } : {}), limit: PAGE, ...(page > 1 ? { offset: (page - 1) * PAGE } : {}) },
-  });
+  }, { keep: true });
   const sites = company?.sites ?? [];
 
   const columns: Column<GrantRow>[] = [
@@ -120,7 +120,7 @@ export function GrantsList() {
 
   return (
     <>
-      <ScreenHead id="A14" title={t('d.gr.title')} sub={res.state === 'ok' ? t('d.gr.sub', { n: res.data.rows.length, total: res.data.total }) : undefined} />
+      <ScreenHead id="A14" title={t('d.gr.title')} sub={res.state === 'ok' ? t('d.gr.sub', { n: res.data.rows.length, total: res.data.total }) : '\u00a0'} />
       <Tabs
         label={t('d.gr.filter')}
         value={state}
@@ -130,6 +130,7 @@ export function GrantsList() {
       <ListCard
         title={t(`d.gr.state.${state}`)}
         count={res.state === 'ok' ? res.data.total : undefined}
+        busy={res.state !== 'ok' || !!res.stale}
         filters={
           <FilterBar>
             <span className="pd-row" data-testid="grant-filters">

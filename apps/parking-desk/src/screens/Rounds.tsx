@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Placement, Round, RoundOverride, RoundPolicy, SavedRule, SpacePool, Tier, TierResult } from '@pareto/parking';
 import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
-import { href, RowMenu, ScreenHead, Show, TableBox, Tabs, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
+import { Crumb, href, RowMenu, ScreenHead, Show, TableBox, Tabs, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
 import type { RequestDetail as Detail } from '@pareto/parking/contract';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { TierEditor } from '../components/TierEditor.js';
@@ -220,37 +220,37 @@ function RoundBody({ round }: { round: Round }) {
 
   return (
     <>
-      <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="pd-k">
-            <a href={href('rounds')}>{t('d.rounds.title')}</a> / {l(round.name)}
-          </span>
-          <h1>
-            {l(round.name)}
-          </h1>
-          <span className="pd-k">
+      <ScreenHead
+        id="A4"
+        crumb={<Crumb items={[{ label: t('d.rounds.title'), href: href('rounds') }, { label: l(round.name) }]} />}
+        title={l(round.name)}
+        status={<RoundStatus status={shown.status} />}
+        sub={
+          <>
             {carParks.map((c) => c.name).join(', ')} · {/* Run 5 D-06: a simulation did not run the round: the header keeps "runs 9 Dec, 15:00". */}
-            {result && (!sim || published) ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
+            {result && (!sim || published) ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })}
             {sim ? (
               <>
                 {' · '}
                 <span className="pd-guess">{t('d.rounds.simShown')}</span>
               </>
             ) : null}
-          </span>
-        </div>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-          <button type="button" className="pd-btn" disabled={busy} onClick={() => simulate({ capacity, ...(editing ? { policy: draft } : {}) })}>
-            {t('d.rounds.simulate')}
-          </button>
-          {published || daily || check ? null : (
-            <button type="button" className="pd-btn pri" disabled={busy || readOnly} title={roWhy} onClick={preparePublish}>
-              {t('d.rounds.publish')}
+          </>
+        }
+        actions={
+          <>
+            <button type="button" className="pd-btn" disabled={busy} onClick={() => simulate({ capacity, ...(editing ? { policy: draft } : {}) })}>
+              {t('d.rounds.simulate')}
             </button>
-          )}
-          <ReadOnlyNote style={{ flexBasis: '100%', textAlign: 'right' }} />
-        </div>
-      </header>
+            {published || daily || check ? null : (
+              <button type="button" className="pd-btn pri" disabled={busy || readOnly} title={roWhy} onClick={preparePublish}>
+                {t('d.rounds.publish')}
+              </button>
+            )}
+          </>
+        }
+      />
+      <ReadOnlyNote />
       <RoundTabs round={round} tab="round" />
       {error ? <p className="pd-error">{error}</p> : null}
       {daily ? null : <RoundDates round={round} />}

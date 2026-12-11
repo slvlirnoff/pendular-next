@@ -125,14 +125,17 @@ export function useApi(): ApiValue {
   return v;
 }
 
-export type Loaded<T> = { state: 'loading' } | { state: 'error'; error: Error } | { state: 'ok'; data: T };
+export type Loaded<T> = { state: 'loading' } | { state: 'error'; error: Error } | { state: 'ok'; data: T; stale?: boolean };
 
 /**
  * Loads one route; reloads when the arguments, the user or the version change. `skip` makes no
- * call and stays loading (the data came another way, e.g. with a bigger answer).
+ * call and stays loading (the data came another way, e.g. with a bigger answer). `keep` (lists
+ * with tabs and filters, layout review 11 Dec): when the arguments change, the last answer stays
+ * on screen marked `stale` until the new one comes, so counts, filters and the table do not jump.
  */
-export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>, opts?: { skip?: boolean }): Loaded<Api[K]['res']> {
+export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>, opts?: { skip?: boolean; keep?: boolean }): Loaded<Api[K]['res']> {
   const skip = !!opts?.skip;
+  const keep = !!opts?.keep;
   const { client, user, version } = useApi();
   const [res, setRes] = useState<Loaded<Api[K]['res']>>({ state: 'loading' });
   const dep = JSON.stringify(args);
@@ -144,8 +147,9 @@ export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>, opts?: {
     let live = true;
     const same = `${key}|${dep}|${user}`;
     if (loadedFor.current !== same) {
+      const sameUser = loadedFor.current?.endsWith(`|${user}`) ?? false;
       loadedFor.current = same;
-      setRes({ state: 'loading' });
+      setRes((was) => (keep && sameUser && was.state === 'ok' ? { ...was, stale: true } : { state: 'loading' }));
     }
     client.call(key, args).then(
       (data) => live && setRes({ state: 'ok', data }),

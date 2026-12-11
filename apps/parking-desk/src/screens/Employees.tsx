@@ -616,7 +616,7 @@ function StaffTable() {
   };
   const clock = useRoute('GET /api/demo/clock', {});
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
-  const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } });
+  const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } }, { keep: true });
   // Opened from a report's list: show the list, not the top of the page.
   const listRef = useRef<HTMLElement>(null);
   const fromList = useRef(!!f.ids);
@@ -628,7 +628,7 @@ function StaffTable() {
   }, [res.state]);
   const site = (id: string) => company?.sites.find((s) => s.id === id)?.name ?? id;
   return (
-    <section ref={listRef} className="pd-card pd-listcard" aria-labelledby="staff">
+    <section ref={listRef} className="pd-card pd-listcard" aria-labelledby="staff" aria-busy={res.state !== 'ok' || !!res.stale || undefined}>
       <div className="pd-cardhead">
         <h2 id="staff">
           {t('d.employees.staff')}

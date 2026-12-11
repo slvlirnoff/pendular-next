@@ -251,3 +251,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-file label.disabled { opacity: 0.55; cursor: not-allowed; }
 .pd-file-input:focus-visible + label { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
 .pd-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A list reloading for a new tab or filter keeps its last rows, dimmed, so the page does not jump. */
+.pd-listcard[aria-busy='true'] .pd-listcard-body { opacity: 0.55; transition: opacity 0.15s; }
+.pd-screenhead-sub-empty { visibility: hidden; }
+.pd-filterbar-main select.pd-select { min-width: 150px; }

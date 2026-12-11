@@ -9,7 +9,8 @@ import type { DeskAction, DocumentKind, Employee, LatLon, Localized, Proof, Site
 import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
-import { DataAge, formatChf, href, Show, StatusChip, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { PersonName } from '../components/InboxM5.js';
+import { Crumb, DataAge, formatChf, href, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
@@ -76,33 +77,27 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
 
   return (
     <>
-      <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <span className="pd-k">
-            <a href={href('requests')}>{t('d.rq.title')}</a> / {r.id}
-            {reason0 ? ` · ${t(`d.reason.${reason0}`)}` : ''}
-          </span>
-          <h1>
-            <a href={href('people', e.id)} style={{ color: 'inherit' }}>
-              {e.firstName} {e.lastName}
-            </a>{' '}
-            · {l(d.offer.name)}
-          </h1>
-          <span className="pd-k">
+      <ScreenHead
+        id="A2"
+        crumb={<Crumb items={[{ label: t('d.rq.title'), href: href('requests') }, { label: r.id }]} />}
+        title={`${e.firstName} ${e.lastName} · ${l(d.offer.name)}`}
+        status={<StatusChip status={r.status} label={t(`d.status.${r.status}`)} />}
+        sub={
+          <>
+            <PersonName id={e.id} name={`${e.firstName} ${e.lastName}`} />
+            {' · '}
             {[
+              reason0 ? t(`d.reason.${reason0}`) : null,
               t('d.request.asked', { date: fmtDate(r.createdAt, lang, 0) }),
               r.appeal ? t('d.request.appealSent', { date: fmtDate(r.appeal.at, lang) }) : null,
               roundName ? t('d.request.inRound', { round: roundName }) : null,
+              r.dueOn ? t('d.request.due', { date: fmtDate(r.dueOn, lang) }) : null,
             ]
               .filter(Boolean)
               .join(' · ')}
-          </span>
-        </div>
-        <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          <StatusChip status={r.status} label={t(`d.status.${r.status}`)} />
-          {r.dueOn ? <span className="pd-k">{t('d.request.due', { date: fmtDate(r.dueOn, lang) })}</span> : null}
-        </span>
-      </header>
+          </>
+        }
+      />
 
       <Steps d={d} roundName={roundName} />
       <TaskCard d={d} carParkName={carPark?.name} inOpenRound={inOpenRound} saved={saved} onSaved={onSaved} />

@@ -11,7 +11,7 @@ import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
 import type { PersonDays, PersonHistory, PersonHistoryItem, PersonHolding, PersonView, RequestRow } from '@pareto/parking/contract';
-import { DataTable, DateField, FormActions, Panel, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { Crumb, DataTable, DateField, FormActions, Panel, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime, fmtPeriod } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
@@ -114,8 +114,9 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
     <>
       <ScreenHead
         id="A13"
+        crumb={<Crumb items={[{ label: t('d.employees.title'), href: href('employees') }, { label: e.id }]} />}
         title={`${e.firstName} ${e.lastName}`}
-        sub={[e.id, e.department, v.site.name, `${e.contractPct}%`, work, e.language.toUpperCase(), e.email, phoneLine(contactOf(e), t)].filter(Boolean).join(' · ')}
+        sub={[e.department, v.site.name, `${e.contractPct}%`, work, e.language.toUpperCase(), e.email, phoneLine(contactOf(e), t)].filter(Boolean).join(' · ')}
         actions={
           <>
             <ContactLinks employeeId={e.id} name={`${e.firstName} ${e.lastName}`} contact={contactOf(e)} />

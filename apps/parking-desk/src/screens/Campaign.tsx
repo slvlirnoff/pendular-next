@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CampaignDate, CampaignMessage, CampaignOutcome, Lang, OutboxEmail, Round, RoundCampaign } from '@pareto/parking';
 import { remindProblem, type CampaignView } from '@pareto/parking/contract';
-import { href, Show, StickyActions, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { Crumb, href, ScreenHead, Show, StickyActions, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import './parking.css';
 import { useAction, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
@@ -15,14 +15,14 @@ export function RoundTabs({ round, tab }: { round: Pick<Round, 'id' | 'kind'>; t
   const { t } = useI18n();
   if (round.kind !== 'yearly') return null;
   return (
-    <nav className="dk-p5-tabs" aria-label={t('d.campaign.tabs')}>
-      <a href={href('rounds', round.id)} aria-current={tab === 'round' ? 'page' : undefined}>
-        {t('d.campaign.tabRound')}
-      </a>
-      <a href={href('rounds', round.id, 'campaign')} aria-current={tab === 'campaign' ? 'page' : undefined}>
-        {t('d.campaign.tabCampaign')}
-      </a>
-    </nav>
+    <Tabs
+      label={t('d.campaign.tabs')}
+      value={tab}
+      items={[
+        { id: 'round', label: t('d.campaign.tabRound'), href: href('rounds', round.id) },
+        { id: 'campaign', label: t('d.campaign.tabCampaign'), href: href('rounds', round.id, 'campaign') },
+      ]}
+    />
   );
 }
 
@@ -51,12 +51,11 @@ export function Campaign({ id }: { id: string }) {
 function CampaignHead({ round }: { round: Round }) {
   const { t, l } = useI18n();
   return (
-    <header style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span className="pd-k">
-        <a href={href('rounds')}>{t('d.rounds.title')}</a> / <a href={href('rounds', round.id)}>{l(round.name)}</a>
-      </span>
-      <h1>{t('d.campaign.title', { name: l(round.name) })}</h1>
-    </header>
+    <ScreenHead
+      id="A4c"
+      crumb={<Crumb items={[{ label: t('d.rounds.title'), href: href('rounds') }, { label: l(round.name), href: href('rounds', round.id) }]} />}
+      title={t('d.campaign.title', { name: l(round.name) })}
+    />
   );
 }
 

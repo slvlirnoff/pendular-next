@@ -7,7 +7,7 @@
 import { useState, type ReactNode } from 'react';
 import type { ClaimRowDesk, TripDeskView, TripEvent, TripList, TripListRow, TripListView } from '@pareto/parking/contract';
 import { fmtChf, type TextRef } from '@pareto/parking';
-import { DataTable, href, ScreenHead, Show, Tabs, useApi, useI18n, usePaged, useRoute, type T } from '@pareto/parking-ui';
+import { Crumb, DataTable, href, ScreenHead, Show, Tabs, useApi, useI18n, usePaged, useRoute, type T } from '@pareto/parking-ui';
 import { PersonName } from '../../components/InboxM5.js';
 import { errorText } from '../../lib/errors.js';
 import { tr } from '../../lib/task.js';
@@ -75,7 +75,7 @@ function TripsList({ view }: { view: TripListView }) {
   const canWrite = useCanWrite('travel');
   const [month, setMonth] = useState((demoNow ?? new Date().toISOString()).slice(0, 7));
   const [error, setError] = useState<string | null>(null);
-  const res = useRoute('GET /api/travel/trips', { query: { view, month } });
+  const res = useRoute('GET /api/travel/trips', { query: { view, month } }, { keep: true });
   const shift = (n: number) => {
     const [y, m] = month.split('-').map(Number) as [number, number];
     setMonth(new Date(Date.UTC(y, m - 1 + n, 15)).toISOString().slice(0, 7));
@@ -234,20 +234,18 @@ function TripBody({ v }: { v: TripDeskView }) {
   const trip = v.trip;
   return (
     <>
-      <p className="pd-k" style={{ margin: '0 0 4px' }}>
-        <a href={href('travel')}>{t('d.bt.title')}</a> › {trip.id}
-      </p>
       <ScreenHead
         id="A17"
+        crumb={<Crumb items={[{ label: t('d.bt.title'), href: href('travel') }, { label: trip.id }]} />}
         title={t('d.bt.tripTo', { what: whatOf(t, r), to: r.toLabel })}
+        status={<span className="pd-pill">{t(`d.bt.phase.${r.phase}`)}</span>}
         sub={
           <>
             {fmtDate(r.date, lang)}
-            {trip.returnAt ? ` · ${t('d.bt.back', { time: trip.returnAt })}` : ''} · <a href={href('people', r.who.id)}>{r.who.name}</a>, {r.who.department} · {r.costCentre}
+            {trip.returnAt ? ` · ${t('d.bt.back', { time: trip.returnAt })}` : ''} · <PersonName id={r.who.id} name={r.who.name} />, {r.who.department} · {r.costCentre}
             {r.purpose ? ` · ${t('d.bt.purpose', { p: r.purpose })}` : ''}
           </>
         }
-        actions={<span className="pd-pill">{t(`d.bt.phase.${r.phase}`)}</span>}
       />
       <HrHint />
       <div className="dk-bt-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 14, alignItems: 'start', marginTop: 10 }}>
