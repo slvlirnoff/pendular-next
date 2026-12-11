@@ -206,17 +206,25 @@ group('daily round: featured spaces nobody holds (K1)', () => {
   const holds = (id: string, emp: string, space: string, features: Grant['features']): Grant => ({ id, requestId: `R${id}`, employeeId: emp, offerId: 'yearly', kind: 'permit', carParkId: 'g', poolId: 'g-yearly', space, features, from: '2026-01-01', to: '2026-12-31' });
   const grants = [holds('GA', 'HA', 'A3', ['accessible']), holds('GE', 'HE', 'E1', ['ev'])];
 
-  it('an unused EV space goes to EV drivers first, then to anyone; an accessible one only to reduced mobility (keep)', () => {
+  it('rank first (Cyprien, 11 Dec): an unused EV space is an ordinary space in rank order; an accessible one only to reduced mobility (keep)', () => {
     const people: Person[] = [{ id: 'TOP', ratio: 4 }, { id: 'NEXT', ratio: 3.5 }, { id: 'EVD', ratio: 1.2, vehicles: [{ plate: 'VD 1', kind: 'ev' }] }, { id: 'LAST', ratio: 1 }, { id: 'HA' }, { id: 'HE' }];
     const ctx = ctxWith({ people, grants, now: '2026-12-09T15:00:00+01:00' });
     const res = runDailyRound(date, daily, ['TOP', 'NEXT', 'EVD', 'LAST'].map(day), ctx);
     const f = finalPlacements(res);
-    // TOP takes the one occasional space; EVD the free EV space although ranked lower than NEXT.
+    // TOP takes the one occasional space; NEXT, ranked above the EV driver, the free EV space.
     expect(f.get('TOP')).toMatchObject({ granted: true, poolId: 'g-occasional' });
-    expect(f.get('EVD')).toMatchObject({ granted: true, poolId: 'g-yearly', assigned: { features: ['ev'] } });
+    expect(f.get('NEXT')).toMatchObject({ granted: true, poolId: 'g-yearly', assigned: { features: ['ev'] } });
     // The kept accessible space A4 stays free for reduced mobility; nothing left for the others.
-    expect(f.get('NEXT')!.granted).toBe(false);
+    expect(f.get('EVD')!.granted).toBe(false);
     expect(f.get('LAST')!.granted).toBe(false);
+  });
+
+  it('an EV driver ranked high enough is put on the EV space, the others on plain spaces', () => {
+    const people: Person[] = [{ id: 'EVD', ratio: 4, vehicles: [{ plate: 'VD 1', kind: 'ev' }] }, { id: 'NEXT', ratio: 3.5 }, { id: 'HA' }, { id: 'HE' }];
+    const ctx = ctxWith({ people, grants, now: '2026-12-09T15:00:00+01:00' });
+    const f = finalPlacements(runDailyRound(date, daily, ['EVD', 'NEXT'].map(day), ctx));
+    expect(f.get('EVD')).toMatchObject({ granted: true, assigned: { features: ['ev'] } });
+    expect(f.get('NEXT')).toMatchObject({ granted: true, poolId: 'g-occasional' });
   });
 
   it('with no EV driver asking, the EV space goes to the next person on the list', () => {

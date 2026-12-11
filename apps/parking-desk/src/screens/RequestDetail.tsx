@@ -24,6 +24,7 @@ import { Facts, factsProofs, ProofViewer } from '../components/ProofViewer.js';
 import { PtConnections } from '../components/PtConnections.js';
 import { DeskNote } from '../components/DeskNote.js';
 import { DeskMessages } from '../components/DeskMessages.js';
+import { companyConfigOf, slotFor, withPlaceSlots } from '@pareto/parking';
 import { arrivalsIn, certificateCover, certifiedPeriod, fmtRatio, isTemporaryOffer, ptConnectionsOf, ptWindowOf, stayDays } from '@pareto/parking';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { GrantActions } from '../components/GrantActions.js';
@@ -108,6 +109,7 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
         </div>
 
         <div style={{ flex: '2 1 460px', display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+          <Asked d={d} />
           <DeskNote kind="request" id={r.id} name={e.firstName} />
           {r.crewId || d.offer.type === 'carpool' ? <CrewOfPerson employeeId={e.id} /> : null}
           {cardOrder(reason0).map((c) => cards[c])}
@@ -169,20 +171,6 @@ function PersonBlock({ d }: { d: Detail }) {
             <span>
               {(e.vehicles ?? []).map((v) => `${v.plate} (${t(`d.k4.vk.${v.kind}`)}${v.seats ? `, ${t('d.k4.seatsN', { n: v.seats })}` : ''})`).join(', ')}
               {r.plate && !plates.includes(r.plate) ? `${plates.length ? ', ' : ''}${r.plate}` : ''}
-            </span>
-          </>
-        ) : null}
-        {r.needs?.reducedMobility || r.wishes?.ev || r.wishes?.carParkPrefs?.length ? (
-          <>
-            <span className="pd-k">{t('d.k4.wishes')}</span>
-            <span>
-              {[
-                r.needs?.reducedMobility ? t('d.k4.needRm') : null,
-                r.wishes?.ev ? t('d.k4.wishEv') : null,
-                r.wishes?.carParkPrefs?.length ? t('d.k4.wishPrefs', { list: r.wishes.carParkPrefs.map((id) => company?.carParks.find((c) => c.id === id)?.name ?? id).join(' → ') }) : null,
-              ]
-                .filter(Boolean)
-                .join(' · ')}
             </span>
           </>
         ) : null}
@@ -329,6 +317,45 @@ function ProofList({ proofs }: { proofs: Proof[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * Cyprien, 11 Dec: what the person asked for, as they filled the form: the days or period, the
+ * slot (half day, shift), the car park, the charger box, preferred car parks, a need, the plate.
+ * An EV or PHEV driver who ticked nothing is said so: the round puts them on a charger first
+ * among those granted.
+ */
+function Asked({ d }: { d: Detail }) {
+  const { t, l, lang } = useI18n();
+  const company = useCompany();
+  const r = d.request;
+  const e = d.employee;
+  const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
+  const rows: [string, string][] = [[t('d.ask.offer'), l(d.offer.name)]];
+  if (r.dates?.length) rows.push([t('d.ask.days'), r.dates.map((x) => fmtDate(x, lang)).join(', ')]);
+  if (r.period) rows.push([t('d.ask.period'), `${fmtDate(r.period.from, lang)} – ${fmtDate(r.period.to, lang)}`]);
+  if (r.dates?.length && (r.slotId || r.part)) {
+    const config = company ? withPlaceSlots(companyConfigOf(company.company), company) : null;
+    const slot = config ? slotFor(config, r) : null;
+    rows.push([t('d.ask.slot'), slot ? `${l(slot.label)} (${slot.from}–${slot.to})` : t(`d.part.${r.part ?? 'full'}`)]);
+  }
+  if (r.carParkId) rows.push([t('d.ask.carPark'), cpName(r.carParkId)]);
+  if (r.wishes?.carParkPrefs?.length) rows.push([t('d.ask.prefs'), r.wishes.carParkPrefs.map(cpName).join(' → ')]);
+  const evCar = (e.vehicles ?? []).some((v) => v.kind === 'ev' || v.kind === 'phev');
+  if (r.wishes?.ev || evCar || d.offer.type === 'occasional') rows.push([t('d.ask.charger'), r.wishes?.ev ? t('d.ask.chargerYes') : evCar ? t('d.ask.chargerEvCar') : t('d.no')]);
+  if (r.needs?.reducedMobility) rows.push([t('d.ask.need'), t('d.k4.needRm')]);
+  if (r.plate) rows.push([t('d.ask.plate'), r.plate]);
+  if (r.pairRelease) rows.push([t('d.ask.pair'), t('d.yes')]);
+  return (
+    <section className="pd-card" data-testid="request-asked">
+      <h2>{t('d.ask.title')}</h2>
+      <div className="dk-dl">
+        {rows.map(([k, v]) => (
+          <FragmentPair key={k} k={k} v={v} />
+        ))}
+      </div>
+    </section>
   );
 }
 

@@ -441,24 +441,29 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   /** Daily round: the bucket of a source. */
   const srcKey = (x: DailySource): string => (x === 'occasional' ? 'general' : x === 'released' ? 'released' : `spare:${x}`);
   /**
-   * Daily round: a space from the tier's sources only (11 Dec). People with the need take a
-   * featured space first, then the sources in the order ticked, released spaces last.
+   * Daily round: a space from the tier's sources only (11 Dec), in rank order (Cyprien, 11 Dec:
+   * rank first, chargers at assignment). Featured spaces anyone may use (EV, an accessible space
+   * the company lends) are ordinary spaces: nobody jumps the ranking for them. Kept spaces go only
+   * to people with the need. Each person takes, in order: a kept space for their need, a featured
+   * space for their need, the plain spaces of their sources, other featured spaces left to anyone,
+   * and released spaces last.
    */
   const tryTakeDaily = (parts: Seg[], sources: DailySource[], n: SpaceNeeds): Cls | null => {
-    const featureFirst: SpaceFeature[] = [...(n.accessible ? (['accessible'] as const) : []), ...(n.evDriver ? (['ev'] as const) : [])];
-    for (const f of featureFirst) {
-      for (const kind of ['keep', 'open'] as const) {
-        for (const x of sources) {
-          const key = `feat:${f}:${kind}:${x}`;
-          if (fits(parts, key)) {
-            takeFrom(parts, key);
-            return key as Cls;
-          }
-        }
-      }
-    }
-    for (const x of sources) {
-      const key = srcKey(x);
+    const mine: SpaceFeature[] = [...(n.accessible ? (['accessible'] as const) : []), ...(n.evDriver ? (['ev'] as const) : [])];
+    const others = (['ev', 'accessible'] as const).filter((f) => !mine.includes(f));
+    const tiersOf = (xs: DailySource[]): string[] => [
+      ...mine.flatMap((f) => (['keep', 'open'] as const).flatMap((kind) => xs.map((x) => `feat:${f}:${kind}:${x}`))),
+      ...xs.map(srcKey),
+      ...others.flatMap((f) => xs.map((x) => `feat:${f}:open:${x}`)),
+    ];
+    const own = sources.filter((x) => x !== 'released');
+    const rel = sources.includes('released');
+    // Reduced mobility is a need, not a wish: a released accessible space comes before any space that is not accessible.
+    const accessibleRel = rel && n.accessible ? (['keep', 'open'] as const).map((kind) => `feat:accessible:${kind}:released`) : [];
+    const ownKeys = tiersOf(own);
+    const firstPlain = ownKeys.findIndex((k) => !k.startsWith('feat:accessible:'));
+    const keys = [...(firstPlain < 0 ? ownKeys : ownKeys.slice(0, firstPlain)), ...accessibleRel, ...(firstPlain < 0 ? [] : ownKeys.slice(firstPlain)), ...(rel ? tiersOf(['released']) : [])];
+    for (const key of keys) {
       if (fits(parts, key)) {
         takeFrom(parts, key);
         return key as Cls;
