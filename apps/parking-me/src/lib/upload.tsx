@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { ApiCallError, type ProofInput, type StoredFile } from '@pareto/parking/contract';
 import type { DocumentKind } from '@pareto/parking';
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
-import { useApi, useI18n } from '@pareto/parking-ui';
+import { useApi, useI18n, FileInput } from '@pareto/parking-ui';
 
 export { PROOF_ACCEPT };
 
@@ -70,14 +70,14 @@ export function ProofField({ kind, label, value, onChange }: { kind: DocumentKin
     }
   };
   return (
-    <label>
+    <div className="me-file">
       <span>{label}</span>
-      <input type="file" accept={PROOF_ACCEPT} onChange={(e) => void pick(e.target.files?.[0])} disabled={up.state === 'busy'} />
+      <FileInput accept={PROOF_ACCEPT} onFiles={(f) => void pick(f[0])} disabled={up.state === 'busy'} />
       {up.state === 'busy' ? <small className="pd-k">{t('m.up.sending', { name: up.name })}</small> : null}
       {up.state === 'error' ? <small className="pd-error" role="alert">{t(up.key)}</small> : null}
       {up.state === 'idle' && value?.fileId ? <small className="me-up-ok">✓ {t('m.up.sent', { name: value.fileName })}</small> : null}
       <small className="pd-k">{t('m.form.docHelp')}</small>
-    </label>
+    </div>
   );
 }
 
@@ -86,7 +86,7 @@ export function Attachments({ kind, value, onChange }: { kind: DocumentKind; val
   const { t } = useI18n();
   const upload = useUpload();
   const [up, setUp] = useState<Up>({ state: 'idle' });
-  const pick = async (files: FileList | null) => {
+  const pick = async (files: File[] | FileList | null) => {
     let next = value;
     for (const file of Array.from(files ?? [])) {
       setUp({ state: 'busy', name: file.name });
@@ -102,9 +102,9 @@ export function Attachments({ kind, value, onChange }: { kind: DocumentKind; val
     }
   };
   return (
-    <label>
+    <div className="me-file">
       <span>{t('m.up.attach')}</span>
-      <input type="file" multiple accept={PROOF_ACCEPT} onChange={(e) => void pick(e.target.files)} disabled={up.state === 'busy'} />
+      <FileInput multiple accept={PROOF_ACCEPT} onFiles={(f) => void pick(f)} disabled={up.state === 'busy'} />
       {up.state === 'busy' ? <small className="pd-k">{t('m.up.sending', { name: up.name })}</small> : null}
       {up.state === 'error' ? <small className="pd-error" role="alert">{t(up.key)}</small> : null}
       {value.map((p) => (
@@ -116,6 +116,6 @@ export function Attachments({ kind, value, onChange }: { kind: DocumentKind; val
         </span>
       ))}
       <small className="pd-k">{t('m.up.attachHelp')}</small>
-    </label>
+    </div>
   );
 }

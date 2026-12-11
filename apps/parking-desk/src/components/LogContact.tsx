@@ -14,7 +14,7 @@ import { plainPlate, type ContactBody, type OnBehalfCheck, type ProofInput } fro
 import type { ContactChannel, Employee, IsoDate, Offer, SpaceFeature, TextRef } from '@pareto/parking/types';
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
 import { addDays } from '@pareto/parking/dates';
-import { href, useApi, useI18n, useRoute, DateField, DateTimeField, TimeField } from '@pareto/parking-ui';
+import { href, useApi, useI18n, useRoute, DateField, DateTimeField, TimeField, FileInput } from '@pareto/parking-ui';
 import { useAction, useCompany, useIsHr, useReadOnly, useStaff } from '../lib/data.js';
 import { DirectGrant } from './DirectGrant.js';
 import { fmtDate } from '../lib/format.js';
@@ -489,7 +489,7 @@ export function LogContact({
                     </button>
                   </span>
                 ))}
-                <input type="file" accept={PROOF_ACCEPT} disabled={!who || readOnly} aria-label={t('d.p2.attach')} onChange={(e) => void pickFile(e.target.files?.[0])} />
+                <FileInput accept={PROOF_ACCEPT} disabled={!who || readOnly} aria-label={t('d.p2.attach')} onFiles={(f) => void pickFile(f[0])} />
                 <span className="pd-k">{t('d.p2.filesPrivate')}</span>
                 {upError ? <span className="pd-error">{upError}</span> : null}
               </div>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
 import { addressOfLabel, DOUBT_ORDER, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
-import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField, formatChf } from '@pareto/parking-ui';
+import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField, formatChf, FileInput } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AskAddress } from '../components/CorrectAddress.js';
 import { FileButton } from '../reports/parts.js';
@@ -316,17 +316,16 @@ export function Upload({ onClose }: { onClose(): void }) {
           {t('d.close')}
         </button>
       </div>
-      <label className="dk-field">
+      <div className="dk-field">
         <span className="pd-k">{t('d.employees.pickFile')}</span>
-        <input
-          type="file"
+        <FileInput
           accept=".csv,text/csv"
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
+          onFiles={async (f) => {
+            const file = f[0];
             if (file) read(await file.text());
           }}
         />
-      </label>
+      </div>
       <label className="dk-field">
         <span className="pd-k">{t('d.employees.paste')}</span>
         <textarea className="dk-input" rows={4} value={csv} placeholder="id;prénom;nom;site;département;adresse;npa;localité;taux" onChange={(e) => read(e.target.value)} style={{ fontFamily: 'ui-monospace, monospace', fontSize: 12 }} />

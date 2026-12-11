@@ -48,6 +48,9 @@ function useValidity(el: RefObject<HTMLInputElement>, message: string) {
   }, [el, message]);
 }
 
+/** Every text box of these fields has the shared field look (layout review L5: no browser default). */
+const fieldClass = (c?: string) => (c ? `pd-input ${c}` : 'pd-input');
+
 /** A date typed as 11.12.2026 (or picked in the calendar), kept as "2026-12-11". */
 export function DateField({ value, onChange, min, max, required, disabled, className, id, name, style, 'aria-label': ariaLabel }: BaseProps) {
   const { lang } = useI18n();
@@ -72,7 +75,7 @@ export function DateField({ value, onChange, min, max, required, disabled, class
         type="text"
         inputMode="numeric"
         autoComplete="off"
-        className={className}
+        className={fieldClass(className)}
         value={shown}
         placeholder={words.date}
         required={required}
@@ -162,7 +165,7 @@ export function TimeField({ value, onChange, min, max, required, disabled, class
       type="text"
       inputMode="numeric"
       autoComplete="off"
-      className={['pd-timefield', className].filter(Boolean).join(' ')}
+      className={['pd-input', 'pd-timefield', className].filter(Boolean).join(' ')}
       style={style}
       value={shown}
       placeholder={words.time}
