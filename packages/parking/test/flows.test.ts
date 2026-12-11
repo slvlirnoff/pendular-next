@@ -38,6 +38,12 @@ describe('process flows from the demo company', () => {
     }
   });
 
+  it('an appeal upheld before the round runs goes back in the round (Cyprien 11 Dec)', () => {
+    const ap = byId.get('appeal')!;
+    expect(ap.nodes.find((n) => n.id === 'ro')!.text.key).toBe('flow.ap.backInRound');
+    expect(ap.edges.some((x) => x.from === 'd' && x.to === 'ro')).toBe(true);
+  });
+
   it('each offer takes the path routeOf gives it', () => {
     const node = (id: string, n: string) => byId.get(`offer-${id}`)!.nodes.some((x) => x.id === n);
     const path: Record<string, string> = { round: 'tiers', partners: 'wait', firstCome: 'free', instant: 'ok', instantSpotCheck: 'spot', deskChecksFirst: 'chk', deskReview: 'desk' };

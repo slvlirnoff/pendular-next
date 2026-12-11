@@ -78,7 +78,8 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 - Carpool permit (M2, 11 Dec): runs until the crew stops, renewed each 1 January while someone rides; after the grace period the standard price to 31 December, not renewed. Never in the yearly round. A passenger's own permit is on leave while they ride (no fee, days to the daily pool) and comes back the day after they stop; any end of a passenger grant leaves the crew.
 - Publish applies the **confirmed simulation**, never touches appeals; a pre-publish check lists
   open appeals, proofs, late requests. Appeals only follow a published decision;
-  upheld appeal = reserve a space, else top of the waitlist.
+  upheld appeal = reserve a space, else top of the waitlist; upheld while the request's round has not
+  run (refused by the desk before it) = back in that round (Cyprien 11 Dec, PR 189).
 - Late requests go to the **end of the waitlist**.
 - Process flows (Cyprien 11 Dec): the appeal window is the offer's `appeal.withinDays` (default 14), the same
   in rounds and campaign messages. A holder can appeal the desk **ending or moving** their permit; upheld = the
