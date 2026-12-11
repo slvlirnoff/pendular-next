@@ -57,11 +57,11 @@ import { AG } from './i18n/ag.js';
 const BASE: Dicts = {
   fr: {
     'd.app': 'Bureau mobilité',
-    'd.nav.inbox': 'À traiter', 'd.nav.rounds': "Tours d'attribution", 'd.nav.occupancy': 'Occupation', 'd.nav.insights': 'Analyses', 'd.nav.modalSplit': 'Rapport climat', 'd.nav.offers': 'Offres', 'd.nav.setup': 'Parkings', 'd.nav.employees': 'Collaborateurs', 'd.nav.finance': 'Finances',
+    'd.nav.inbox': 'À traiter', 'd.nav.rounds': "Tours d’attribution", 'd.nav.occupancy': 'Occupation', 'd.nav.insights': 'Analyses', 'd.nav.modalSplit': 'Rapport climat', 'd.nav.offers': 'Offres', 'd.nav.setup': 'Parkings', 'd.nav.employees': 'Collaborateurs', 'd.nav.finance': 'Finances',
     'd.switchTo': 'Passer à la vue', 'd.employeeView': 'employé·e', 'd.clock': 'Horloge de démo',
-    'd.inbox.title': 'À traiter', 'd.inbox.occupancy': "Occupation aujourd'hui", 'd.inbox.open': 'Demandes ouvertes', 'd.inbox.next': 'Prochain tour', 'd.inbox.yearly': 'Abonnements annuels', 'd.inbox.needs': 'À vérifier',
+    'd.inbox.title': 'À traiter', 'd.inbox.occupancy': "Occupation aujourd’hui", 'd.inbox.open': 'Demandes ouvertes', 'd.inbox.next': 'Prochain tour', 'd.inbox.yearly': 'Abonnements annuels', 'd.inbox.needs': 'À vérifier',
     'd.col.employee': 'Collaborateur', 'd.col.request': 'Demande', 'd.col.why': 'Motif', 'd.col.standing': 'Rang', 'd.col.due': 'Échéance',
-    'd.request.title': 'Demande', 'd.rounds.title': "Tours d'attribution", 'd.setup.title': 'Parkings', 'd.offers.title': 'Offres', 'd.employees.title': 'Collaborateurs', 'd.occupancy.title': 'Occupation', 'd.finance.title': 'Finances', 'd.insights.title': 'Analyses', 'd.modalSplit.title': 'Rapport climat',
+    'd.request.title': 'Demande', 'd.rounds.title': "Tours d’attribution", 'd.setup.title': 'Parkings', 'd.offers.title': 'Offres', 'd.employees.title': 'Collaborateurs', 'd.occupancy.title': 'Occupation', 'd.finance.title': 'Finances', 'd.insights.title': 'Analyses', 'd.modalSplit.title': 'Rapport climat',
   },
   en: {
     'd.app': 'Mobility desk',

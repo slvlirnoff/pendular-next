@@ -5,7 +5,9 @@
  * - "we", "our" (and FR/DE/IT twins) in the employee app: name the actor or use the passive;
  * - stock phrases ("at a glance", "in one place", "seamless", "effortless", "simply") and the old
  *   tab name ("Home card", "on Home": the tab is Today);
- * - a value ending in "?", unless it is a survey item, a confirm dialog or a placeholder.
+ * - a value ending in "?", unless it is a survey item, a confirm dialog or a placeholder;
+ * - in French: a straight apostrophe (use ’), "desk" or "bureau mobilité" in a sentence (say
+ *   "bureau de la mobilité"; the app title may stay "Bureau mobilité"), "Personne placé".
  * The grant words have their own test (apps/parking-desk/test/grant-words.test.ts).
  */
 import { describe, expect, it } from 'vitest';
@@ -58,6 +60,13 @@ describe('words rule', () => {
 
   it('a value ends in "?" only in the survey, a confirm dialog or a placeholder', () => {
     expect(each((_, __, k, v) => (/\?\s*$/.test(v) && !QUESTION_OK(k) ? v : null))).toEqual([]);
+  });
+
+  it('French: curly apostrophes, one name for the desk, agreement', () => {
+    const TITLES = new Set(['d.app', 'c.desk', 'm.me.deskView']);
+    expect(
+      each((_, l, k, v) => (l === 'fr' && (/'/.test(v) || /\bdesk\b/i.test(v) || (/bureau mobilité/i.test(v) && !TITLES.has(k)) || /Personne placé\b/.test(v)) ? v : null)),
+    ).toEqual([]);
   });
 
   it('catches what it is meant to catch', () => {

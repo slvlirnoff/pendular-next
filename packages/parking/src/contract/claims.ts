@@ -275,7 +275,7 @@ function approvedBody(c: ExpenseClaim, chf: number, month: IsoMonth, note: strin
         it: ` Il rimborso segue il prezzo Paths di questo viaggio, invece dei ${claimed} richiesti.`,
       }
     : {
-        fr: ` Le bureau mobilité a remboursé une partie des ${claimed} demandés.`,
+        fr: ` Le bureau de la mobilité a remboursé une partie des ${claimed} demandés.`,
         en: ` The mobility desk refunded part of the ${claimed} claimed.`,
         de: ` Das Mobilitätsbüro hat einen Teil der beantragten ${claimed} erstattet.`,
         it: ` L’ufficio mobilità ha rimborsato una parte dei ${claimed} richiesti.`,

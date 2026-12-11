@@ -109,7 +109,7 @@ const fr: typeof en = {
   'm.cl.uploading': 'Envoi de la quittance…',
   'm.cl.receiptNeeded': 'Ajoutez la quittance pour envoyer la demande.',
   'm.cl.within': 'Correspond au prix Paths : accepté à l’envoi, versé avec votre salaire.',
-  'm.cl.toDesk': 'Diffère du prix Paths : le bureau mobilité vérifie d’abord.',
+  'm.cl.toDesk': 'Diffère du prix Paths : le bureau de la mobilité vérifie d’abord.',
   'm.cl.send': 'Envoyer la demande',
   'm.cl.confirmCovered': 'Confirmer : couvert par mon abonnement',
   'm.cl.kmBoth': 'Km parcourus, aller-retour',
