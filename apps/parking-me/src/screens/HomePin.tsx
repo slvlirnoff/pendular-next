@@ -21,6 +21,10 @@ export function HomePin({ at, onMove, height = 200, label }: { at: LatLon; onMov
     m.touchZoomRotate.disableRotation();
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap' }), 'bottom-right');
+    // R4 (E-20): the credits start folded (the "i" button opens them), not over half the map.
+    const fold = () => el.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
+    fold();
+    m.once('load', fold);
     const marker = (pin.current = new maplibregl.Marker({ draggable: !!move.current, color: '#1D4ED8' }).setLngLat([at.lon, at.lat]).addTo(m));
     if (move.current) {
       marker.on('dragend', () => {

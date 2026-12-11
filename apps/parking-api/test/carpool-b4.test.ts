@@ -191,6 +191,10 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect(rel.status).toBe(200);
       expect((await call<MyCrew>('GET', '/api/me/carpool/crew', DRIVER)).body.daysOff).toEqual([day]);
       expect((await call<MyCrew>('GET', '/api/me/carpool/crew', A)).body.daysOff).toEqual([day]);
+      // R4 (K-03): the passenger's booking calendar says they come first that day.
+      const calA = (await call<{ days: { date: string; book: { carpoolFirst?: boolean } }[] }>('GET', `/api/me/calendar?month=${day.slice(0, 7)}`, A)).body;
+      expect(calA.days.find((d) => d.date === day)?.book.carpoolFirst).toBe(true);
+      expect(calA.days.filter((d) => d.book.carpoolFirst).map((d) => d.date)).toEqual([day]);
       const told = (await news(call, A)).find((n) => n.kind === 'carpool' && n.title.en?.includes('is not driving on'));
       expect(told).toBeTruthy();
       expect(told!.title.en).not.toMatch(/\d{4}-\d{2}-\d{2}/);
