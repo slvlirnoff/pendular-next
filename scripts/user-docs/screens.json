@@ -1,0 +1,623 @@
+[
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "today",
+  "name": "emp-today",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0003",
+  "hash": "today",
+  "name": "emp-today-holder",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "today/days",
+  "name": "emp-calendar",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0002",
+  "hash": "today/days/book",
+  "name": "emp-book",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "benefits/ask",
+  "name": "emp-ask",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "benefits/ask/pt-subsidy",
+  "name": "emp-ask-offer",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0010",
+  "hash": "benefits/ask/temporary-medical",
+  "name": "emp-medical",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0006",
+  "hash": "commute/carpool",
+  "name": "emp-ask-carpool-passenger",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "benefits/mine",
+  "name": "emp-grants",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "benefits/requests",
+  "name": "emp-requests",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "benefits/payments",
+  "name": "emp-payments",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "commute",
+  "name": "emp-commute",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0005",
+  "hash": "commute/carpool",
+  "name": "emp-carpool",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "commute/home/address",
+  "name": "emp-address",
+  "vp": {
+   "width": 390,
+   "height": 844
+  },
+  "settle": 4000,
+  "map": true
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "trips/claims",
+  "name": "emp-claims",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "me/survey",
+  "name": "emp-survey",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "me/messages",
+  "name": "emp-messages",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "trips",
+  "name": "emp-trip-results",
+  "vp": {
+   "width": 390,
+   "height": 844
+  },
+  "click": [
+   "input[placeholder*=\"Customer, supplier\"]",
+   "text=Clinique du Lac SA",
+   "text=Compare the ways to go"
+  ],
+  "wait": 2500,
+  "settle": 4000,
+  "map": true
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "today",
+  "name": "emp-desktop-today",
+  "vp": {
+   "width": 1440,
+   "height": 900
+  }
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "commute",
+  "name": "emp-desktop-commute",
+  "vp": {
+   "width": 1440,
+   "height": 900
+  },
+  "settle": 4000,
+  "map": true
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "inbox",
+  "name": "desk-dashboard",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "people/E-0001",
+  "name": "desk-person",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "requests",
+  "name": "desk-requests",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "requests/R-01149",
+  "name": "desk-request",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "grants",
+  "name": "desk-grants",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "rounds",
+  "name": "desk-rounds",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "rounds/round-yearly-2027-lhq",
+  "name": "desk-round",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "rounds/round-yearly-2027-lhq/campaign",
+  "name": "desk-campaign",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "occupancy",
+  "name": "desk-occupancy",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "crews",
+  "name": "desk-crews",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "employees",
+  "name": "desk-employees",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "employees/addresses",
+  "name": "desk-addresses",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "outbox",
+  "name": "desk-outbox",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "finance",
+  "name": "desk-finance",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "payroll",
+  "name": "desk-payroll",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "travel",
+  "name": "desk-travel",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "travel-policy",
+  "name": "desk-travel-policy",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "climate",
+  "name": "desk-climate",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "insights",
+  "name": "desk-insights",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000,
+  "settle": 4000,
+  "map": true
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "fleet-report",
+  "name": "desk-fleet-report",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "company",
+  "name": "desk-company",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "onboarding",
+  "name": "desk-onboarding",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "offers",
+  "name": "desk-offers",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "offers/temporary-medical",
+  "name": "desk-offer-medical",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "setup",
+  "name": "desk-setup",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "users",
+  "name": "desk-users",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-fleet",
+  "hash": "fleet",
+  "name": "desk-fleet",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-fleet",
+  "hash": "fleet-vehicles",
+  "name": "desk-vehicles",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-fleet",
+  "hash": "fleet-licences",
+  "name": "desk-licences",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-reception",
+  "hash": "reception",
+  "name": "desk-reception",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000,
+  "click": [
+   "input[placeholder*=\"Plate\"]"
+  ],
+  "fill": [
+   "input[placeholder*=\"Plate\"]",
+   "VD 482117"
+  ],
+  "after": "button:has-text(\"Find\")"
+ },
+ {
+  "app": "desk",
+  "user": "desk-audit",
+  "hash": "audit",
+  "name": "desk-audit",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 4000
+ },
+ {
+  "app": "desk",
+  "user": "desk-audit",
+  "hash": "people/E-0004/audit",
+  "name": "desk-person-audit",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-hr",
+  "hash": "inbox",
+  "name": "desk-hr-dashboard"
+ },
+ {
+  "app": "desk",
+  "user": "desk-hr",
+  "hash": "travel",
+  "name": "desk-hr-travel"
+ },
+ {
+  "app": "desk",
+  "user": "desk-hr",
+  "hash": "people/E-0001",
+  "name": "desk-hr-person"
+ },
+ {
+  "app": "desk",
+  "user": "desk-fleet",
+  "hash": "inbox",
+  "name": "desk-fleet-dashboard"
+ },
+ {
+  "app": "desk",
+  "user": "desk-finance",
+  "hash": "finance",
+  "name": "desk-finance-reader"
+ },
+ {
+  "app": "desk",
+  "user": "desk-viewer",
+  "hash": "climate",
+  "name": "desk-viewer-climate"
+ },
+ {
+  "app": "desk",
+  "user": "desk-reception",
+  "hash": "reception",
+  "name": "desk-reception-hit",
+  "fill": [
+   "input",
+   "VD 482 117"
+  ],
+  "after": "button[type=submit]"
+ }
+]

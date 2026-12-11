@@ -32,7 +32,7 @@ async function loadPlaywright() {
 }
 const { chromium } = await loadPlaywright();
 
-const list = JSON.parse(readFileSync(join(here, 'screens.json'), 'utf8')).filter((s) => !only.length || only.includes(s.name));
+const list = JSON.parse(readFileSync(arg('--list', join(here, 'screens.json')), 'utf8')).filter((s) => !only.length || only.includes(s.name));
 mkdirSync(out, { recursive: true });
 const browser = await chromium.launch();
 for (const s of list) {
