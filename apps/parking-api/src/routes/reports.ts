@@ -1,6 +1,6 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
-import { dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
+import { bookingPlateOn, replacedPlatesOf, dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
@@ -32,6 +32,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const full = fullSlot(svc.config);
   const releasedGrants = new Set(svc.db.all('releases').filter((r) => r.date === date && r.carParkId === carParkId && !r.undoneAt && slotWithin(svc.config, { slotId: full.id }, r)).map((r) => r.grantId));
   const pools = new Map(svc.db.all('pools').map((p) => [p.id, p]));
+  const replaced = replacedPlatesOf(svc.db.all('grants'), date);
   const plateOf = (emp: string, requestId?: string) => (requestId ? svc.db.get('requests', requestId)?.plate : undefined) ?? svc.employee(emp).declared.plates?.[0] ?? null;
   const cp = svc.db.get('carParks', carParkId);
   const site = cp ? svc.db.meta.sites.find((s) => s.id === cp.siteId) : undefined;
@@ -75,7 +76,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
   for (const b of bookings) {
     const e = svc.employee(b.employeeId);
-    push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? temporaryCarOn(e.vehicles, date)?.plate ?? plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });
+    push({ plate: b.visitor ? (b.plate ?? null) : bookingPlateOn(e, date, b.plate, replaced, plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });
   }
   // Cyprien 10 Dec: plates reception added for the day.
   for (const r of dayAccessRows(svc.db.meta.dayAccess ?? [], carParkId, date, (id) => (svc.db.get('employees', id) ? svc.nameOf(svc.employee(id)) : undefined))) rows.push(r);

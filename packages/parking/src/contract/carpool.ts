@@ -24,6 +24,7 @@ import {
   isPendingCrew,
   joinGranted,
   leaveCrew,
+  leavingCrewOf,
   matchesOf,
   matchTarget,
   myCrewView,
@@ -72,9 +73,15 @@ const formerRider = (c: CarpoolCrew, p: CrewPassenger): boolean => p.state === '
 const LIVE: ParkingRequest['status'][] = ['draft', 'submitted', 'needsCheck', 'waitlisted', 'granted'];
 
 export function carpoolOps(st: CarpoolStore) {
-  const world = (): MatchWorld => ({ employees: st.employees(), commuteOf: (e) => st.commuteOf(e.id), crews: st.crews(), config: st.config.carpool });
+  const world = (): MatchWorld => ({ employees: st.employees(), commuteOf: (e) => st.commuteOf(e.id), crews: st.crews(), config: st.config.carpool, today: st.today });
   const event = (r: ParkingRequest, ev: Omit<RequestEvent, 'at'>): ParkingRequest => ({ ...r, history: [...r.history, { at: st.now, ...ev }] });
   const crewOfRequest = (r: ParkingRequest) => (r.crewId ? st.crews().find((c) => c.id === r.crewId) : undefined);
+  /** R1 (K-02, K-04): a first day chosen by the passenger: tomorrow at the earliest. */
+  const startOn = (from: unknown): { startOn?: IsoDate } => {
+    if (from === undefined || from === null || from === '') return {};
+    if (typeof from !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(from) || from <= st.today) st.fail(400, 'badRequest', 'from is a day from tomorrow, as YYYY-MM-DD');
+    return { startOn: from as IsoDate };
+  };
 
   /** The driver's monthly price now: the permit's, the standard price after the grace period, else the rate a grant would get. */
   const driverPrice = (crew: CarpoolCrew): number | undefined => {
@@ -195,7 +202,9 @@ export function carpoolOps(st: CarpoolStore) {
     myCrew(me: Employee): MyCrew | null {
       // B4 (Q1): a driver with asks and no permit yet sees them here too.
       const m = crewOf(st.crews(), me.id, { pending: true });
-      return m ? view(m.crew, me.id) : null;
+      // R1 (K-06): a passenger who left rides until their last day; the crew shows until then.
+      const leaving = m ? null : leavingCrewOf(st.crews(), me.id, st.today);
+      return m ? view(m.crew, me.id) : leaving ? view(leaving, me.id) : null;
     },
 
     /**
@@ -271,7 +280,7 @@ export function carpoolOps(st: CarpoolStore) {
       const already = crew.passengers.find((p) => p.employeeId === me.id && (p.state === 'asked' || p.state === 'invited' || p.state === 'confirmed'));
       if (already) st.fail(409, 'alreadyAsked', already.state === 'asked' ? 'Already asked' : already.state === 'invited' ? 'This driver already invited you: answer the invitation' : 'Already in this crew');
       if (holdingSeat(crew).length >= crew.seats) st.fail(409, 'crewFull', 'This car is full');
-      const p: CrewPassenger = { employeeId: me.id, state: 'asked', invitedAt: st.now, invitedVia: 'ask' };
+      const p: CrewPassenger = { employeeId: me.id, state: 'asked', invitedAt: st.now, invitedVia: 'ask', ...startOn(body?.from) };
       st.putCrew({ ...crew, passengers: [...crew.passengers.filter((x) => x.employeeId !== me.id), p] });
       return null;
     },
@@ -337,8 +346,9 @@ export function carpoolOps(st: CarpoolStore) {
     },
 
     /** A passenger answers. Yes: they ride (from the permit's start, or tomorrow once granted). No: the seat frees. */
-    answer(me: Employee, requestId: string, yes: boolean): ParkingRequest {
+    answer(me: Employee, requestId: string, yes: boolean, from?: IsoDate): ParkingRequest {
       settle();
+      const chosen = yes ? startOn(from) : {};
       const r = st.request(requestId) ?? st.fail(404, 'notFound', `request ${requestId} not found`);
       const { crew, p } = passengerOf(r, me.id);
       if (yes && p.state === 'confirmed') return r;
@@ -366,13 +376,13 @@ export function carpoolOps(st: CarpoolStore) {
       }
       const driverGrant = crew.grantId ? st.grants().find((g) => g.id === crew.grantId) : undefined;
       if (driverGrant && (driverGrant.endedOn ?? driverGrant.to) >= st.today) {
-        const res = joinGranted({ ...crew, passengers: crew.passengers.map((x) => (x.employeeId === me.id ? { ...x, answeredAt: st.now } : x)) }, me.id, driverGrant, st.today, { grants: st.grants(), groups: st.ctx([]).groups ?? [] });
+        const res = joinGranted({ ...crew, passengers: crew.passengers.map((x) => (x.employeeId === me.id ? { ...x, ...chosen, answeredAt: st.now } : x)) }, me.id, driverGrant, st.today, { grants: st.grants(), groups: st.ctx([]).groups ?? [] });
         for (const g of [...res.grants, ...res.ended]) st.putGrant(g);
         st.putCrew(res.crew);
         settleRider(me.id, crew.id);
         return st.request(r.id)!;
       }
-      st.putCrew({ ...crew, passengers: crew.passengers.map((x) => (x.employeeId === me.id ? { ...x, state: 'confirmed', answeredAt: st.now } : x)) });
+      st.putCrew({ ...crew, passengers: crew.passengers.map((x) => (x.employeeId === me.id ? { ...x, ...chosen, state: 'confirmed', answeredAt: st.now } : x)) });
       settleRider(me.id, crew.id);
       return decideAgain(st.request(r.id)!, me.id);
     },
@@ -435,7 +445,8 @@ export function carpoolOps(st: CarpoolStore) {
         if (!aboard(res.crew).length) decideAgain(st.request(r.id)!, me.id);
       }
       const after = crewOf(st.crews(), me.id, { pending: true });
-      return after ? view(after.crew, me.id) : null;
+      const leaving = after ? null : leavingCrewOf(st.crews(), me.id, st.today);
+      return after ? view(after.crew, me.id) : leaving ? view(leaving, me.id) : null;
     },
 
     deskCrews(siteId?: string): DeskCrewRow[] {

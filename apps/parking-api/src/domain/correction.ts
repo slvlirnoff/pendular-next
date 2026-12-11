@@ -94,8 +94,10 @@ export async function previewCorrection(svc: Service, e: Employee, home: HomeAdd
   for (const r of svc.requestsOf(e.id)) {
     if (!(OPEN.has(r.status) || (r.status === 'granted' && held.has(r.id)))) continue;
     const offer = svc.offerOf(r);
-    const was = word(engine.evaluate(offer.eligibility, svc.subject(e.id, r)));
-    const s = engine.subjectFor({ employee: moved, commute: after, grants: svc.activeGrants(e.id).filter((g) => g.requestId !== r.id), offers: svc.db.all('offers'), config: svc.config, requests: svc.requestsOf(e.id), request: r });
+    // R1 (E-22): before and after are worked out the same way, so only the home can make them differ.
+    const subjectAt = (employee: Employee, commute: CommuteRecord | null) => engine.subjectFor({ employee, commute, grants: svc.activeGrants(e.id).filter((g) => g.requestId !== r.id), offers: svc.db.all('offers'), config: svc.config, requests: svc.requestsOf(e.id), request: r });
+    const was = word(engine.evaluate(offer.eligibility, subjectAt(e, beforeC)));
+    const s = subjectAt(moved, after);
     const now = word(engine.evaluate(offer.eligibility, s));
     rules.push({ requestId: r.id, offerName: offer.name, before: was, after: now });
   }

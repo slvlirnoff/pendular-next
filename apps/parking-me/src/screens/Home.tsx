@@ -144,7 +144,8 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: Ho
       <DayCard day={day} co={co} today={today} onDone={onDone} />
       {dayIx === 0 ? <YearlyAskCard h={h} /> : null}
       {/* B5 (QW1, QW6): on the day itself, a taken space or a full car park, and the help line. */}
-      {day.date === today ? <ReportProblem co={co} siteId={h.employee.siteId} {...('carParkId' in day.holding && day.holding.carParkId ? { carParkId: day.holding.carParkId } : {})} {...('space' in day.holding && typeof day.holding.space === 'string' ? { space: day.holding.space } : {})} /> : null}
+      {/* R1 (T-21): not before the first working day (nor after the last). */}
+      {day.date === today && (!h.employee.employment?.from || h.employee.employment.from <= today) && (!h.employee.employment?.to || h.employee.employment.to >= today) ? <ReportProblem co={co} siteId={h.employee.siteId} {...('carParkId' in day.holding && day.holding.carParkId ? { carParkId: day.holding.carParkId } : {})} {...('space' in day.holding && typeof day.holding.space === 'string' ? { space: day.holding.space } : {})} /> : null}
       {/* F6: today's and tomorrow's pool vehicle, with the key box code. */}
       {(h.fleetToday ?? []).filter((b) => b.booking.from.slice(0, 10) === day.date).map((b) => (
         <FleetTodayCard key={b.booking.id} b={b} />

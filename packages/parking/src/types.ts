@@ -521,6 +521,8 @@ export interface CrewPassenger {
   answeredAt?: IsoDateTime;
   /** First day in the crew; the passenger's own permit ends the day before. */
   joinedOn?: IsoDate;
+  /** R1 (K-04): the first day the passenger chose when asking or confirming (tomorrow at the earliest). */
+  startOn?: IsoDate;
   /** Last day in the crew. */
   leftOn?: IsoDate;
   /** The passenger grant, once joined. */
@@ -1559,7 +1561,9 @@ export interface LedgerLine {
    * the rate (a half day, an evening slot) and the full-day rate, so a statement can say "2 days at
    * CHF 4 and 1 half day" instead of "3 days".
    */
-  dayParts?: { full: number; part: number; rateChf: Chf };
+  dayParts?: { full: number; part: number; rateChf: Chf; /** R1 (E-17): of `part`, the days at half the rate. */ half?: number };
+  /** R1 (E-17): the offer a day line is priced with (occasional, motorbike): Payments has one line per offer. */
+  offerId?: OfferId;
 }
 
 /** One row of the payroll CSV: net per employee and month. */

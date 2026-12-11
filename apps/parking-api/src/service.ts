@@ -26,7 +26,7 @@ import type {
   RoundResult,
   RuleField,
 } from '@pareto/parking/types';
-import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
+import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
 import { Db, type CollectionName } from './state.js';
 import { buildSeed } from './seed.js';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
@@ -772,7 +772,11 @@ export class Service {
     return prepublishCheck(round, this.db.all('requests'), (id) => {
       const e = this.db.get('employees', id);
       return e ? this.nameOf(e) : id;
-    }, result, this.db.all('crews'));
+    }, result, this.db.all('crews'), (id) => {
+      // R1 (D-07b): homes that may change a tier: doubtful pins, moves and corrections waiting.
+      const changes = this.db.all('addressChanges').filter((c) => c.employeeId === id);
+      return homeDoubtOf(this.db.get('employees', id)?.home, changes);
+    });
   }
 
   /**
