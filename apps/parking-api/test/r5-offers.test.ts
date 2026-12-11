@@ -1,8 +1,8 @@
 /** R5 (run 5 N-04): a space the desk offers grants it when accepted, a declined one goes back to the desk. API and mock. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type Inbox, type Notification, type RequestDetail } from '@pareto/parking/contract';
+import { createFixtureApi, type Inbox, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
-import type { Grant, RequestMessage } from '@pareto/parking/types';
+import type { Grant, Notification, RequestMessage } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
 
 const fx = loadFixtures();

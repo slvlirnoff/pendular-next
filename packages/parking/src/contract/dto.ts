@@ -328,6 +328,8 @@ export interface RequestRound {
   name: Localized;
   status: Round['status'];
   tiers: { id: string; name: Localized; cutOffRank: number | null }[];
+  /** R5 (N-03): the request's person was in a tie the seeded lottery decided. */
+  drawn?: { seed: number };
 }
 
 // ---------------------------------------------------------------------------------------------

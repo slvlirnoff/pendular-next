@@ -588,7 +588,7 @@ export const deskRoutes: Handlers = {
         }
       : undefined;
     const roundOf = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
-    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id).filter(isPeriodGrant), coming: comingOf({ grants: svc.grantsOf(e.id) }, e.id, svc.today()), placement: r.placement ?? null, ...(roundOf ? { round: requestRound(roundOf) } : {}), related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
+    return { request: r, employee: e, offer, commute: svc.commuteOf(e), holdings: svc.activeGrants(e.id).filter(isPeriodGrant), coming: comingOf({ grants: svc.grantsOf(e.id) }, e.id, svc.today()), placement: r.placement ?? null, ...(roundOf ? { round: requestRound(roundOf, e.id) } : {}), related: svc.requestsOf(e.id).filter((x) => x.id !== r.id), ...(task ? { task } : {}) };
   },
 
   // T9: saved, recorded, or fetched live; START/END named after the home and the site.

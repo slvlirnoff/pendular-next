@@ -1603,7 +1603,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const r = reqById(c.params.id!);
       const e = empById.get(r.employeeId)!;
       const task = deskTask(r);
-      return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, ...(r.roundId && state.rounds.some((x) => x.id === r.roundId) ? { round: requestRound(roundById(r.roundId)) } : {}), related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
+      return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, ...(r.roundId && state.rounds.some((x) => x.id === r.roundId) ? { round: requestRound(roundById(r.roundId), e.id) } : {}), related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
     },
     'PUT /api/requests/:id/proofs/:proofId': (c) => {
       // As the API (deskWrite): the mobility desk only; HR and finance read.

@@ -585,6 +585,7 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
         ) : null}
         {p.fellFrom?.length ? <span>{t('d.rounds.fellFrom', { tiers: p.fellFrom.map((id) => l(tiers.find((x) => x.id === id)?.name) || id).join(', ') })}</span> : null}
         {p.note ? <span>{noteText(p.note, t)}</span> : null}
+        {d.round?.drawn ? <span data-testid="placement-lottery">{t('d.r5.tieDrawn', { seed: d.round.drawn.seed })}</span> : null}
         {p.granted && p.assigned ? (
           <span>
             {t('d.k4.space')}{' '}

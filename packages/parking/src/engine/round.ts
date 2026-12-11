@@ -1418,10 +1418,18 @@ const QUOTA_REACHED = {
 
 const DIFF = {
   none: L('Aucun changement.', 'No change.', 'Keine Änderung.', 'Nessun cambiamento.'),
-  fr: (n: number, gain: number, lose: number, moved: number) => `Change ${n} personne${n > 1 ? 's' : ''} : ${gain} obtiennent une place, ${lose} la perdent, ${moved} changent de palier ou de parking.`,
+  // R5 (N-03): singular for 0 and 1 in French, for 1 in German and Italian.
+  fr: (n: number, gain: number, lose: number, moved: number) => `Change ${n} personne${n > 1 ? 's' : ''} : ${gain} ${gain > 1 ? 'obtiennent' : 'obtient'} une place, ${lose} ${lose > 1 ? 'la perdent' : 'la perd'}, ${moved} ${moved > 1 ? 'changent' : 'change'} de palier ou de parking.`,
   en: (n: number, gain: number, lose: number, moved: number) => `Changes ${n} ${n === 1 ? 'person' : 'people'}: ${gain} now granted, ${lose} no longer granted, ${moved} in another tier or car park.`,
-  de: (n: number, gain: number, lose: number, moved: number) => `Betrifft ${n} Person${n === 1 ? '' : 'en'}: ${gain} erhalten neu einen Platz, ${lose} verlieren ihn, ${moved} wechseln Stufe oder Parking.`,
-  it: (n: number, gain: number, lose: number, moved: number) => `Cambia per ${n} persone: ${gain} ottengono un posto, ${lose} lo perdono, ${moved} cambiano livello o parcheggio.`,
+  de: (n: number, gain: number, lose: number, moved: number) => `Betrifft ${n} Person${n === 1 ? '' : 'en'}: ${gain} ${gain === 1 ? 'erhält' : 'erhalten'} neu einen Platz, ${lose} ${lose === 1 ? 'verliert' : 'verlieren'} ihn, ${moved} ${moved === 1 ? 'wechselt' : 'wechseln'} Stufe oder Parking.`,
+  it: (n: number, gain: number, lose: number, moved: number) => `Cambia per ${n} ${n === 1 ? 'persona' : 'persone'}: ${gain} ${gain === 1 ? 'ottiene' : 'ottengono'} un posto, ${lose} ${lose === 1 ? 'lo perde' : 'lo perdono'}, ${moved} ${moved === 1 ? 'cambia' : 'cambiano'} livello o parcheggio.`,
+  /** R5 (N-03): why people change when the desk changed nothing in the round: grants made outside it hold spaces. */
+  outside: {
+    fr: (k: number) => ` ${k} demande${k > 1 ? 's' : ''} du tour ${k > 1 ? 'ont été accordées' : 'a été accordée'} hors du tour et ${k > 1 ? 'tiennent' : 'tient'} une place.`,
+    en: (k: number) => ` ${k} ${k === 1 ? 'request' : 'requests'} of the round ${k === 1 ? 'was' : 'were'} granted outside it and ${k === 1 ? 'holds a space' : 'hold spaces'}.`,
+    de: (k: number) => ` ${k} ${k === 1 ? 'Antrag' : 'Anträge'} der Runde ${k === 1 ? 'wurde' : 'wurden'} ausserhalb bewilligt und ${k === 1 ? 'belegt einen Platz' : 'belegen Plätze'}.`,
+    it: (k: number) => ` ${k} ${k === 1 ? 'richiesta' : 'richieste'} del turno ${k === 1 ? 'è stata concessa' : 'sono state concesse'} fuori dal turno e ${k === 1 ? 'occupa un posto' : 'occupano posti'}.`,
+  },
 };
 
 /**
@@ -1429,7 +1437,7 @@ const DIFF = {
  * people"): everyone whose outcome changed, that is granted or not, tier, or car park. Rank moves
  * inside the same outcome are not counted.
  */
-export function diffResults(before: RoundResult, after: RoundResult): RoundDiff {
+export function diffResults(before: RoundResult, after: RoundResult, opts: { grantedOutside?: number } = {}): RoundDiff {
   const a = finalPlacements(before);
   const b = finalPlacements(after);
   const ids = [...new Set([...a.keys(), ...b.keys()])].sort();
@@ -1452,7 +1460,9 @@ export function diffResults(before: RoundResult, after: RoundResult): RoundDiff 
     }
   }
   const n = changed.length;
-  const summary: Localized = n === 0 ? DIFF.none : { fr: DIFF.fr(n, gain, lose, moved), en: DIFF.en(n, gain, lose, moved), de: DIFF.de(n, gain, lose, moved), it: DIFF.it(n, gain, lose, moved) };
+  const k = opts.grantedOutside ?? 0;
+  const why = (l: 'fr' | 'en' | 'de' | 'it') => (n === 0 || !k ? '' : DIFF.outside[l](k));
+  const summary: Localized = n === 0 ? DIFF.none : { fr: DIFF.fr(n, gain, lose, moved) + why('fr'), en: DIFF.en(n, gain, lose, moved) + why('en'), de: DIFF.de(n, gain, lose, moved) + why('de'), it: DIFF.it(n, gain, lose, moved) + why('it') };
   return { changed, summary };
 }
 
