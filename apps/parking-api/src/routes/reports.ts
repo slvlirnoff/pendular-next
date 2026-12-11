@@ -280,7 +280,8 @@ export const reportRoutes: Handlers = {
     // Run 5 F-02: "+10" on every car park's price, each holder from their own price.
     if (body?.permitPriceChangeChf !== undefined && body.permitPriceChf === undefined) {
       const d = body.permitPriceChangeChf;
-      for (const g of permits) if (g.carParkId) out.revenueChangeChf += d * 12;
+      // A price cannot go below 0: a holder at CHF 5 with -10 loses 5, not 10.
+      for (const g of permits) if (g.carParkId) out.revenueChangeChf += (Math.max(0, (g.priceChf ?? 0) + d) - (g.priceChf ?? 0)) * 12;
       out.priceHolders = priceHoldersOf(permits, (was) => Math.max(0, was + d));
     }
     if (body?.ptSubsidyPct !== undefined || body?.ptSubsidyCapChf !== undefined) {

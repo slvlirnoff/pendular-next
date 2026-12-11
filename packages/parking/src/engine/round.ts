@@ -1188,8 +1188,9 @@ export function runDailyRound(date: IsoDate, round: Round, requests: ParkingRequ
   const dayRound: Round = { ...round, covers: { from: date, to: date } };
   // Run 5 D-06: where the spaces come from, at the busiest moment: the occasional pool, yearly and
   // carpool spaces nobody holds that day, and spaces holders released (Occupancy's "released").
-  const peak = (f: (h: Seg) => number) => Math.max(0, ...grid.segs.map(f));
-  const sources = { pool: peak((h) => poolSpaces[h] ?? 0), unheld: peak((h) => spare.reduce((a, f) => a + (f.free[h] ?? 0), 0)), released: peak((h) => rel[h] ?? 0) };
+  // All three are read at the same moment (the busiest), so they add up to that moment's capacity.
+  const at = grid.segs.reduce<Seg | undefined>((b, h) => (b === undefined || (capacity[h] ?? 0) > (capacity[b] ?? 0) ? h : b), undefined);
+  const sources = at === undefined ? { pool: 0, unheld: 0, released: 0 } : { pool: poolSpaces[at] ?? 0, unheld: spare.reduce((a, f) => a + (f.free[at] ?? 0), 0), released: rel[at] ?? 0 };
   const res = allocate(dayRound, forDay, ctx, { capacity, featured, spare, poolSpaces, grid });
   // A later pass may still give the person a space: then the part of the day was not the reason.
   for (const t of res.tiers) for (const p of t.placements) if (p.granted && p.note?.includes(NOTE.noSlot)) {
