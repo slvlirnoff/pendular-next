@@ -6,7 +6,7 @@ import { AUDIT_REASON_HEADER, contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
 import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Localized, Proof, Site } from '@pareto/parking';
-import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
+import { isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { PersonName } from '../components/InboxM5.js';
@@ -16,8 +16,6 @@ import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { CorrectAddress } from '../components/CorrectAddress.js';
 import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
-import { AddressSearch } from '../components/AddressSearch.js';
-import { PinMap } from '../components/DeskMap.js';
 import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { historyText, keyText, noteText } from '../lib/words.js';
@@ -265,16 +263,16 @@ function viewerInTask(d: Detail): boolean {
 
 /** Proofs with what the desk checks: the file, the amount, the document's date and period. */
 /** AG5: the appeal says the home on record is wrong; the desk corrects it here and the request is reviewed with the corrected home. */
-function AppealAddress({ d }: { d: Detail }) {
+function AppealAddress({ d, forAppeal = true }: { d: Detail; forAppeal?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const e = d.employee;
   return (
     <div style={{ marginTop: 10 }}>
       <button type="button" className="pd-btn" onClick={() => setOpen(true)} data-testid="appeal-address">
-        {t('d.ag.appealButton')}
+        {t(forAppeal ? 'd.ag.appealButton' : 'd.ac2.check')}
       </button>
-      {open ? <CorrectAddress employeeId={e.id} name={`${e.firstName} ${e.lastName}`} home={e.home} appealOf={d.request.id} onClose={() => setOpen(false)} /> : null}
+      {open ? <CorrectAddress employeeId={e.id} name={`${e.firstName} ${e.lastName}`} home={e.home} {...(forAppeal ? { appealOf: d.request.id } : {})} onClose={() => setOpen(false)} /> : null}
     </div>
   );
 }
@@ -699,9 +697,6 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const waitingDays = new Set((d.task?.quotaDays ?? []).filter((q) => (q.state ?? 'waiting') === 'waiting').map((q) => q.date));
   const [ticked, setDays] = useState<Set<string>>(waitingDays);
   const days = new Set([...ticked].filter((x) => waitingDays.has(x)));
-  // The address picked in the search goes with the pin, so the house number is kept (R2, B2-03; T8: as `address`).
-  const [pin, setPin] = useState<LatLon | null>(d.employee.home.location ?? null);
-  const [picked, setPicked] = useState<AddressText | null>(null);
   const r = d.request;
   const task = d.task;
   // P4: a quota increase is granted (all or fewer days) or refused.
@@ -783,7 +778,6 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
       <textarea className="dk-input" rows={2} value={reason} placeholder={roWhy ?? t('d.request.reasonPh')} title={roWhy} onChange={(e) => setReason(e.target.value)} disabled={readOnly} />
     </label>
   );
-  const fallback = company?.sites.find((s) => s.id === d.employee.siteId)?.location ?? { lat: 46.52, lon: 6.63 };
   // N2: the document beside the decision, so "Proof valid" stays in view.
   const viewer = viewerInTask(d);
 
@@ -889,17 +883,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
               {waitingDays.size < task.quotaDays.length ? <span className="pd-k">{t('d.task.quotaOnlyWaiting')}</span> : null}
             </div>
           ) : null}
-          {expected.includes('fixAddress') ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span className="pd-k">{t('d.task.pin')}</span>
-              <AddressSearch label={t('d.addr.search')} value={`${d.employee.home.address}, ${d.employee.home.postcode} ${d.employee.home.town}`} onPick={(h) => {
-                  setPin({ lat: h.lat, lon: h.lon });
-                  setPicked(h.kind === 'address' ? addressOfLabel(h.label) : null);
-                }} />
-              <PinMap at={d.employee.home.location ?? fallback} value={pin} onMove={(p) => setPin({ lat: p.lat, lon: p.lon })} />
-              <div className="dk-actions">{button('fixAddress', true, pin ? { location: pin, ...(picked ? { address: picked } : {}) } : {}, !pin)}</div>
-            </div>
-          ) : null}
+          {expected.includes('fixAddress') ? <AppealAddress d={d} forAppeal={false} /> : null}
           {r.kind === 'suspension' && r.suspension ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="suspension-ask">
               <b>{t('d.p9.leaveTitle')}</b>

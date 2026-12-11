@@ -25,7 +25,7 @@ import { ActionForm, shownActions, useRoleActions } from '../components/GrantAct
 import type { GrantActionKind } from '@pareto/parking';
 import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
 import { ChangeAddress } from '../components/ChangeAddress.js';
-import { AskAddress, CorrectAddress, PinPill, useOpenAsk } from '../components/CorrectAddress.js';
+import { CorrectAddress, PinPill, useOpenAsk } from '../components/CorrectAddress.js';
 import { addressLine } from '../components/AddressChanges.js';
 import { DirectGrant } from '../components/DirectGrant.js';
 import { LeavePanel } from './Employees.js';
@@ -700,13 +700,12 @@ function HomeActions({ v }: { v: PersonView }) {
   // Run 5 C-03: a correction or move waiting for the mobility manager shows on the Home line.
   const pendingRes = useRoute('GET /api/desk/address-changes', { query: { status: 'pending' } });
   const pending = pendingRes.state === 'ok' ? pendingRes.data.find((a) => a.employeeId === v.employee.id) : undefined;
-  const [open, setOpen] = useState<null | 'correct' | 'ask'>(null);
+  const [open, setOpen] = useState<null | 'correct'>(null);
   const e = v.employee;
   const name = `${e.firstName} ${e.lastName}`;
   return (
     <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 4 }}>
       {open === 'correct' ? <CorrectAddress employeeId={e.id} name={name} home={e.home} onClose={() => setOpen(null)} /> : null}
-      {open === 'ask' ? <AskAddress employeeIds={[e.id]} label={t('d.ag.askTitle', { name })} onClose={() => setOpen(null)} /> : null}
       {e.home.confirmed ? <span className="pd-k">{t(`d.ag.confirmedBy.${e.home.confirmed.by}`, { date: fmtDate(e.home.confirmed.at.slice(0, 10), lang) })}</span> : null}
       {pending ? (
         <span className="pd-k" style={{ flexBasis: '100%' }} data-testid="person-address-pending">
@@ -715,16 +714,9 @@ function HomeActions({ v }: { v: PersonView }) {
       ) : null}
       {ask ? <span className="pd-k" data-testid="person-address-ask">{t('d.ag.askedUntil', { date: fmtDate(ask.dueOn, lang) })}</span> : null}
       {canWrite ? (
-        <>
-          <button type="button" className="pd-btn dk-link" onClick={() => setOpen('correct')} data-testid="person-correct-address">
-            {t('d.ag.correct')}
-          </button>
-          {ask ? null : (
-            <button type="button" className="pd-btn dk-link" onClick={() => setOpen('ask')} data-testid="person-ask-address">
-              {t('d.ag.ask')}
-            </button>
-          )}
-        </>
+        <button type="button" className="pd-btn dk-link" onClick={() => setOpen('correct')} data-testid="person-correct-address">
+          {t('d.ac2.check')}
+        </button>
       ) : null}
     </span>
   );
