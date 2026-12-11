@@ -8,7 +8,7 @@ import type { Dicts } from '@pareto/parking-ui';
 export const T15: Dicts = {
   en: {
     'd.ro.title': 'Read only.',
-    'd.ro.body': 'You are signed in as {name} ({role}): you see the screens of your role, and only the mobility manager can change or decide anything.',
+    'd.ro.body': 'Signed in as {name} ({role}). You can read this screen, not change it.',
     'd.ro.action': 'Read only: the mobility manager does this.',
     'd.ro.setup': 'Read only: the mobility manager adds and edits car parks.',
     'd.ro.employees': 'Read only: HR and the mobility manager change staff records.',
@@ -98,7 +98,7 @@ export const T15: Dicts = {
   },
   fr: {
     'd.ro.title': 'Lecture seule.',
-    'd.ro.body': 'Vous êtes connecté·e comme {name} ({role}) : vous voyez les écrans de votre rôle, et seul·e le·la responsable mobilité peut modifier ou décider.',
+    'd.ro.body': 'Connecté·e comme {name} ({role}). Vous pouvez lire cet écran, pas le modifier.',
     'd.ro.action': 'Lecture seule : le·la responsable mobilité s’en charge.',
     'd.ro.setup': 'Lecture seule : le·la responsable mobilité ajoute et modifie les parkings.',
     'd.ro.employees': 'Lecture seule : les RH et le·la responsable mobilité modifient les données du personnel.',
@@ -188,7 +188,7 @@ export const T15: Dicts = {
   },
   de: {
     'd.ro.title': 'Nur Lesen.',
-    'd.ro.body': 'Sie sind als {name} ({role}) angemeldet: Sie sehen die Ansichten Ihrer Rolle, und nur das Mobilitätsmanagement kann ändern oder entscheiden.',
+    'd.ro.body': 'Angemeldet als {name} ({role}). Sie können diese Ansicht lesen, nicht ändern.',
     'd.ro.action': 'Nur Lesen: das macht das Mobilitätsmanagement.',
     'd.ro.setup': 'Nur Lesen: das Mobilitätsmanagement erfasst und ändert Parkplätze.',
     'd.ro.employees': 'Nur Lesen: HR und das Mobilitätsmanagement ändern Personaldaten.',
@@ -278,7 +278,7 @@ export const T15: Dicts = {
   },
   it: {
     'd.ro.title': 'Sola lettura.',
-    'd.ro.body': 'Ha effettuato l’accesso come {name} ({role}): vede le schermate del suo ruolo, e solo il responsabile mobilità può modificare o decidere.',
+    'd.ro.body': 'Accesso come {name} ({role}). Può leggere questa schermata, non modificarla.',
     'd.ro.action': 'Sola lettura: se ne occupa il responsabile mobilità.',
     'd.ro.setup': 'Sola lettura: il responsabile mobilità aggiunge e modifica i parcheggi.',
     'd.ro.employees': 'Sola lettura: le HR e il responsabile mobilità modificano i dati del personale.',

@@ -113,7 +113,6 @@ export function notify(news: News, ctx: NotifyCtx): { notification: Notification
 }
 
 const HELLO: Localized = { fr: 'Bonjour {firstName},', en: 'Hello {firstName},', de: 'Guten Tag {firstName},', it: 'Buongiorno {firstName},' };
-const OPEN: Localized = { fr: 'Ouvrir dans Pendular', en: 'Open in Pendular', de: 'In Pendular öffnen', it: 'Apri in Pendular' };
 const FOOTER: Localized = {
   fr: 'Vous recevez cet e-mail pour les nouvelles du bureau de la mobilité. Modifiez ce choix dans Pendular, Réglages.',
   en: 'You get this e-mail for news from the mobility desk. Change this in Pendular, Settings.',
@@ -127,7 +126,8 @@ const SIGN_TOOL: Localized = { fr: 'Pendular', en: 'Pendular', de: 'Pendular', i
 export function emailOf(n: Notification, e: Employee, id: string, at: IsoDateTime, roundId?: string): OutboxEmail {
   const lang = e.language;
   const lines = [fill(pick(HELLO, lang), { firstName: e.firstName }), '', pick(n.body, lang), ''];
-  if (n.action) lines.push(`${pick(n.action.label, lang)}: ${pick(OPEN, lang)}`, '');
+  // Run 5 W1: one action line, the label as the button text (no second "Open in Pendular" label).
+  if (n.action) lines.push(`→ ${pick(n.action.label, lang)}`, '');
   lines.push(pick(senderOf(n) === 'desk' ? SIGN : SIGN_TOOL, lang), '', '—', pick(FOOTER, lang));
   return { id, employeeId: e.id, to: e.email, lang, subject: pick(n.title, lang), body: lines.join('\n'), at, notificationId: n.id, ...(roundId ? { roundId } : {}) };
 }

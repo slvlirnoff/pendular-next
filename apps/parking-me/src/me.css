@@ -229,6 +229,10 @@ button.tr-row { width: 100%; border: 0; background: none; font: inherit; text-al
 .me-main > .pd-sticky-actions .pd-btn { flex: 1 1 0; justify-content: center; }
 .me-form .pd-datefield, .me-form .pd-datetimefield { display: flex; align-self: stretch; width: auto; }
 .me-form .pd-datefield > input[type='text'] { width: 100%; }
+/* Run 5 W1: postcode + town on one row that fits a 390 px phone (Fix my address, I am moving). */
+.me-form .me-postrow { display: grid; grid-template-columns: minmax(0, 110px) minmax(0, 1fr); gap: 8px; }
+.me-form .me-postrow > label { min-width: 0; }
+.me-form .me-postrow input { width: 100%; min-width: 0; box-sizing: border-box; }
 .pd-tiles .pd-tile-v { font-size: 20px; }
 
 /* N9 Today: the day card with its one action, one-line trip, lines waiting on me. */
