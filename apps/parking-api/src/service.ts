@@ -776,7 +776,7 @@ export class Service {
       // R1 (D-07b): homes that may change a tier: doubtful pins, moves and corrections waiting.
       const changes = this.db.all('addressChanges').filter((c) => c.employeeId === id);
       return homeDoubtOf(this.db.get('employees', id)?.home, changes);
-    });
+    }, this.today());
   }
 
   /**
@@ -785,8 +785,11 @@ export class Service {
    * again). Without one it publishes the stored result (the clock's daily rounds). Open appeals
    * and other requests are never touched; late requests end the waitlist in arrival order.
    */
-  publishRound(round: Round, body: PublishBody = {}): Round {
+  publishRound(round: Round, body: PublishBody = {}, by = 'system'): Round {
     if (round.status === 'published') conflict('published', 'The round is already published');
+    // R6 (N-13): a desk user publishing signs the results news (the clock's daily rounds: Pendular).
+    const signed = by !== 'system' ? { publishedBy: by } : {};
+    if (by !== 'system') this.db.put('rounds', { ...round, ...signed });
     let ran: Round;
     if (body.simulationId) {
       const trial: Round = { ...round, ...(body.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body.policy ? { policy: { ...body.policy, id: round.policy.id } } : {}), ...(body.overrides ? { overrides: body.overrides } : {}) };
@@ -819,10 +822,48 @@ export class Service {
       const sentence = DUPLICATE_LATE;
       this.db.put('requests', { ...r, roundId: ran.id, status: 'refused', inbox: [], decision: { at: this.now, by: 'system', outcome: 'refused', sentence }, history: [...r.history, { at: this.now, by: 'system', kind: 'decided', status: 'refused', text: sentence.en, sentence }] });
     }
+    // R6 (N-15): last year's permits carried over while this round was a draft end now.
+    if (ran.kind !== 'daily') this.endCarryOver(ran);
     // T13: a permit granted past a leaver's last day ends then, and the space goes down the new waitlist.
     this.settleLeavers();
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
-    return this.db.put('rounds', { ...ran, status: 'published', publishedAt: this.now });
+    return this.db.put('rounds', { ...ran, ...signed, status: 'published', publishedAt: this.now });
+  }
+
+  /**
+   * R6 (N-15, Cyprien's recommendation in the brief): from the first day of a yearly period whose
+   * round is still a draft, a holder of last year's permit of the same offer with a request waiting
+   * in that round keeps their space day by day, at last year's fee, until the round is published.
+   * The grant runs to the next working day, so Today and Tomorrow show the space.
+   */
+  carryOverPermits(): void {
+    const today = this.today();
+    const until = nextWorkingDay(today, this.holidays);
+    for (const round of this.db.all('rounds')) {
+      if (round.kind === 'daily' || round.status === 'published' || round.covers.from > today || round.covers.to < today) continue;
+      const eve = addDays(round.covers.from, -1);
+      const waiting = new Set(this.roundRequests(round).filter((r) => r.status === 'submitted' || r.status === 'needsCheck' || r.status === 'waitlisted').map((r) => r.employeeId));
+      if (!waiting.size) continue;
+      for (const g of this.db.all('grants')) {
+        if (g.offerId !== round.offerId || g.kind !== 'permit' || g.endedOn || !waiting.has(g.employeeId)) continue;
+        const carried = g.carriedOver?.roundId === round.id;
+        if (!carried && g.to !== eve) continue;
+        if (g.to >= until) continue;
+        this.db.put('grants', { ...g, to: until, carriedOver: g.carriedOver ?? { roundId: round.id, since: g.to } });
+      }
+    }
+  }
+
+  /** R6 (N-15): publishing ends the carried-over permits: the day before the new permit, else at the end of today. */
+  private endCarryOver(round: Round): void {
+    const today = this.today();
+    for (const g of this.db.all('grants')) {
+      if (g.carriedOver?.roundId !== round.id) continue;
+      const next = this.db.all('grants').find((x) => x.id !== g.id && x.employeeId === g.employeeId && x.offerId === round.offerId && !x.carriedOver && x.from > g.carriedOver!.since);
+      const last = next ? addDays(next.from, -1) : today;
+      const endedOn = g.endedOn && g.endedOn < last ? g.endedOn : last;
+      this.db.put('grants', { ...g, endedOn, endedAt: this.now });
+    }
   }
 
   /** Moves the demo clock and runs what fell due: daily rounds (published at once), yearly rounds (simulated). */
@@ -856,6 +897,8 @@ export class Service {
     this.ensureDailyRounds();
     // 10 Dec: a site whose yearly round was published or never had one gets its next round.
     ensureYearlyRounds(this);
+    // R6 (N-15): the period started on a draft round: last year's holders keep their space meanwhile.
+    this.carryOverPermits();
     return ran;
   }
 

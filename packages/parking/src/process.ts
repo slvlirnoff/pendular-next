@@ -91,6 +91,7 @@ export {
   roundRequests,
   runDailyRound,
   runTieredRound,
+  tierOf,
   withTieBreak,
 } from './engine/round.js';
 

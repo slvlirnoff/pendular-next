@@ -417,8 +417,11 @@ function SiteStrip({ lines }: { lines: InboxSiteLine[] }) {
                   </td>
                   <td>
                     {y ? (
+                      <>
                       <a href={href('rounds', y.roundId)}>
-                        {y.status === 'simulated' || y.status === 'published'
+                        {y.opensOn
+                          ? t('d.r6.dash.opens', { name: l(y.name), day: fmtDay(y.opensOn, lang) })
+                          : y.status === 'simulated' || y.status === 'published'
                           ? t('d.dash.yearlyResult', {
                               name: l(y.name),
                               status: t(`d.roundStatus.${y.status}`),
@@ -433,6 +436,12 @@ function SiteStrip({ lines }: { lines: InboxSiteLine[] }) {
                               s: y.spaces,
                             })}
                       </a>
+                      {y.late ? (
+                        <div role="alert" data-testid="dash-yearly-late" style={{ color: 'var(--signal)', fontWeight: 600 }}>
+                          {t(`d.r6.dash.late.${y.late.kind}`, { name: l(y.name), results: fmtDay(y.late.resultsOn, lang), from: fmtDay(y.late.periodFrom, lang), n: y.late.days ?? 0 })}
+                        </div>
+                      ) : null}
+                      </>
                     ) : (
                       <span className="pd-k">{t('d.dash.none')}</span>
                     )}

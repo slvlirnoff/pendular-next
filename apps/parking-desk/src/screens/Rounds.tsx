@@ -285,7 +285,7 @@ function RoundBody({ round }: { round: Round }) {
       ) : null}
 
 
-      {result ? <SpacesBar result={result} pools={daily ? [] : (company?.pools ?? [])} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily && !result.sources ? Math.max(0, result.capacity - shown.capacity) : 0} daily={daily} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
+      {result ? <SpacesBar result={result} pools={daily ? [] : (company?.pools ?? [])} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily && !result.sources ? Math.max(0, result.capacity - shown.capacity) : 0} daily={daily} carParkName={carParks.map((c) => c.name).join(', ')} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
       {editing ? (
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -427,7 +427,7 @@ function enumNames(enums: ReturnType<typeof useRuleEnums>): Record<string, strin
 }
 
 /** "Where the N spaces go": granted per tier from the round's capacity, then what is left. */
-function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, released, daily }: { result: NonNullable<Round['result']>; pools: SpacePool[]; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number; daily?: boolean }) {
+function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, released, daily, carParkName }: { result: NonNullable<Round['result']>; pools: SpacePool[]; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number; daily?: boolean; carParkName: string }) {
   const { t, l, lang } = useI18n();
   const parts = result.tiers
     .map((tr) => {
@@ -476,7 +476,32 @@ function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, re
           <span key={p.label} style={{ width: `${(p.n / Math.max(1, result.capacity)) * 100}%`, background: p.colour }} />
         ))}
       </div>
+      <SegmentsLeft result={result} carParkName={carParkName} />
     </section>
+  );
+}
+
+/**
+ * R6 (N-13, D-06): a daily round that left spaces while people wait: per time of day, what is free
+ * and what is full, so the reason shows (the waiting people asked for a full time).
+ */
+function SegmentsLeft({ result, carParkName }: { result: NonNullable<Round['result']>; carParkName: string }) {
+  const { t } = useI18n();
+  const segs = result.segments ?? [];
+  if (!segs.some((x) => x.free > 0) || !stillWaiting(result.waitlist)) return null;
+  return (
+    <div data-testid="segments-left" style={{ marginTop: 8 }}>
+      <b>
+        {t('d.r6.daily.unused')} · {carParkName}
+      </b>
+      <div className="pd-k">{t('d.r6.daily.unusedNote')}</div>
+      <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+        {segs.map((x) => {
+          const [from = '', to = ''] = x.seg.split('-');
+          return <li key={x.seg}>{x.free > 0 ? t('d.r6.daily.segFree', { from, to, n: x.free }) : t('d.r6.daily.segFull', { from, to, w: x.waiting })}</li>;
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -964,6 +989,18 @@ function PublishCheck({
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+      {check.outside ? (
+        <div data-testid="prepublish-outside">
+          <b>{t('d.r6.outside', { n: check.outside.granted + check.outside.refused })}</b>{' '}
+          <span className="pd-k">· {t('d.r6.outsideNote', check.outside)}</span>
+        </div>
+      ) : null}
+      {check.late ? (
+        <div role="note" data-testid="prepublish-late" style={{ borderLeft: '4px solid var(--signal)', paddingLeft: 10 }}>
+          <b>{t('d.r6.lateStart', { today: fmtDate(check.late.today, lang, 0), from: fmtDate(check.late.periodFrom, lang, 0) })}</b>
+          <div className="pd-k">{t('d.r6.lateStartNote')}</div>
         </div>
       ) : null}
       {check.assignment ? (
