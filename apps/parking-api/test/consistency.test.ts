@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Booking, Grant, OccupancyCell, ParkingRequest, Round } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
+import type { PrepublishCheck } from '@pareto/parking/contract';
 import { createApp } from '../src/app.js';
 import { buildSeed } from '../src/seed.js';
 
@@ -139,7 +140,11 @@ describe('A1-01: the offer card and the submit read the same rules', () => {
     const list = await call<{ id: string; requests: number }[]>('GET', '/api/rounds');
     const round = await call<Round>('GET', '/api/rounds/round-yearly-2027-lhq');
     const onPage = round.body.result!.tiers.reduce((a, t) => a + t.candidates, 0);
-    expect(list.body.find((r) => r.id === 'round-yearly-2027-lhq')!.requests).toBe(onPage);
+    // R6: a request with a proof still to check is counted as a request but left out of the run (Marco).
+    const check = await call<PrepublishCheck>('GET', '/api/rounds/round-yearly-2027-lhq/prepublish');
+    const leftOut = check.body.counts.proofToCheck;
+    expect(leftOut).toBeGreaterThanOrEqual(1);
+    expect(list.body.find((r) => r.id === 'round-yearly-2027-lhq')!.requests).toBe(onPage + leftOut);
   });
 });
 

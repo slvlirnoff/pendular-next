@@ -16,7 +16,7 @@ import { AssignmentCard } from '../components/AssignmentCard.js';
 import { RoundDates } from '../components/RoundDates.js';
 import { Campaign, RoundTabs } from './Campaign.js';
 import { TiersStep } from './Onboarding.js';
-import { policyDiff } from '@pareto/parking';
+import { noteParts, policyDiff } from '@pareto/parking';
 import './parking.css';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
@@ -229,7 +229,8 @@ function RoundBody({ round }: { round: Round }) {
             {l(round.name)}
           </h1>
           <span className="pd-k">
-            {carParks.map((c) => c.name).join(', ')} · {result ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
+            {carParks.map((c) => c.name).join(', ')} · {/* Run 5 D-06: a simulation did not run the round: the header keeps "runs 9 Dec, 15:00". */}
+            {result && (!sim || published) ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
             {sim ? (
               <>
                 {' · '}
@@ -284,7 +285,7 @@ function RoundBody({ round }: { round: Round }) {
       ) : null}
 
 
-      {result ? <SpacesBar result={result} pools={daily ? [] : (company?.pools ?? [])} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily ? Math.max(0, result.capacity - shown.capacity) : 0} carParkName={carParks.map((c) => c.name).join(', ')} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
+      {result ? <SpacesBar result={result} pools={daily ? [] : (company?.pools ?? [])} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily && !result.sources ? Math.max(0, result.capacity - shown.capacity) : 0} daily={daily} carParkName={carParks.map((c) => c.name).join(', ')} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
       {editing ? (
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -407,7 +408,7 @@ function enumNames(enums: ReturnType<typeof useRuleEnums>): Record<string, strin
 }
 
 /** "Where the N spaces go": granted per tier from the round's capacity, then what is left. */
-function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, released, carParkName }: { result: NonNullable<Round['result']>; pools: SpacePool[]; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number; carParkName: string }) {
+function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, released, daily, carParkName }: { result: NonNullable<Round['result']>; pools: SpacePool[]; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number; daily?: boolean; carParkName: string }) {
   const { t, l, lang } = useI18n();
   const parts = result.tiers
     .map((tr) => {
@@ -419,19 +420,38 @@ function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, re
   const used = parts.reduce((a, p) => a + p.n, 0);
   const left = Math.max(0, result.capacity - used);
   const notGiven = notGivenOf(left, result.tiers.flatMap((tr) => tr.placements), pools);
+  // Run 5 D-06: a daily round says why spaces stay free while people wait, and why more people than spaces are granted.
+  const waiting = stillWaiting(result.waitlist);
+  const noSlot = result.waitlist.filter((p) => noteParts(p.note).some((x) => x.key === 'noSlot')).length;
+  const people = result.tiers.reduce((a, tr) => a + tr.granted, 0);
+  const why = daily
+    ? [
+        notGiven.other && !waiting ? t('d.r3.rounds.nobodyElse', { n: notGiven.other }) : null,
+        notGiven.other && noSlot ? t('d.r3.rounds.slotFull', { w: noSlot, n: notGiven.other }) : null,
+        notGiven.other && waiting && !noSlot ? t('d.r3.rounds.leftOther', { n: notGiven.other }) : null,
+        people > result.capacity ? t('d.r3.rounds.halves', { people, spaces: result.capacity }) : null,
+      ].filter((x): x is string => !!x)
+    : [];
   return (
     <section className="pd-card" aria-label={t('d.rounds.whereGo', { n: result.capacity })}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <b>{t('d.b4.rounds.bar', { n: fmtNum(result.capacity, lang) })}</b>
         <span className="pd-k">
           {notGiven.kept.map((k) => `${t(`d.rounds.keptFree.${k.feature}`, { n: k.n })} · `).join('')}
-          {notGiven.other ? `${t('d.rounds.notGiven', { n: notGiven.other })} · ` : ''}
+          {notGiven.other && !daily ? `${t('d.rounds.notGiven', { n: notGiven.other })} · ` : ''}
           {released ? `${t('d.rounds.releasedNote', { pool: fmtNum(result.capacity - released, lang), n: released })} · ` : ''}
           {t('d.rounds.waitNote', { n: stillWaiting(result.waitlist) })}
           {result.late?.length ? ` · ${t('d.rounds.lateNote', { n: result.late.length })}` : ''}
-          {ownGranted ? ` · ${t('d.rounds.ownPools', { n: ownGranted, pools: [...ownPoolIds].map(poolName).join(', ') })}` : ''}
+          {ownGranted && !daily ? ` · ${t('d.rounds.ownPools', { n: ownGranted, pools: [...ownPoolIds].map(poolName).join(', ') })}` : ''}
         </span>
       </div>
+      {why.length ? (
+        <ul className="pd-k" style={{ margin: '0 0 8px', paddingLeft: 18 }} data-testid="round-why">
+          {why.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      ) : null}
       <div className="pd-bar" style={{ height: 16 }} aria-hidden="true">
         {parts.map((p) => (
           <span key={p.label} style={{ width: `${(p.n / Math.max(1, result.capacity)) * 100}%`, background: p.colour }} />
@@ -820,7 +840,11 @@ function DailyInfo({ round, shown }: { round: Round; shown: Round }) {
         {round.status === 'published' ? t('d.rounds.dailyRan', { at: fmtWhen(round.runsAt, lang, t) }) : t('d.rounds.dailyRuns', { at: fmtWhen(round.runsAt, lang, t) })}
       </div>
       <div className="pd-k">
-        {released === null ? t('d.rounds.dailySpacesBefore', { pool: shown.capacity }) : t('d.rounds.dailySpaces', { pool: shown.capacity, n: released, total: shown.capacity + released })}
+        {released === null
+          ? t('d.rounds.dailySpacesBefore', { pool: shown.capacity })
+          : shown.result?.sources
+            ? t('d.r3.rounds.dailySources', { ...shown.result.sources, total: shown.result.capacity })
+            : t('d.rounds.dailySpaces', { pool: shown.capacity, n: released, total: shown.capacity + released })}
       </div>
     </section>
   );

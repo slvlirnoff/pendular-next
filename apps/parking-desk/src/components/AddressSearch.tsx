@@ -70,6 +70,7 @@ export function AddressSearch({ label, value, onPick, onText, search = searchAdd
         role="combobox"
         aria-expanded={showList}
         aria-controls={`${id}-list`}
+        aria-label={label}
         aria-autocomplete="list"
         aria-activedescendant={showList && hits[active] ? `${id}-o${active}` : undefined}
         autoComplete="off"

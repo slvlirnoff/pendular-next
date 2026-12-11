@@ -43,6 +43,7 @@ import { contextFromFixtures, crewGrants, evaluate, featuredFree, NOTE, passenge
 import { DEFAULT_SLOT_TYPES, withPlaceSlots } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
+import { waitsForProof } from '../../packages/parking/src/contract/prepublish.js';
 import { notify } from '../../packages/parking/src/contract/notify.js';
 import type {
   Booking,
@@ -221,10 +222,10 @@ export const DEMO_CONFIG: CompanyConfig = {
     grade: { source: 'upload', column: 'Grade' },
     hiredOn: { source: 'upload', column: 'Hired on' },
     workPattern: { source: 'upload', column: 'Shift' },
-    seniorityYears: { source: 'hrExport', column: 'hiredOn' },
-    onCall: { source: 'hrExport', column: 'on_call' },
-    shiftWork: { source: 'hrExport', column: 'shift_work' },
-    companyCar: { source: 'hrExport', column: 'company_car' },
+    seniorityYears: { source: 'hrExport', column: 'Hired on' },
+    onCall: { source: 'hrExport', column: 'On call' },
+    shiftWork: { source: 'hrExport', column: 'Shift work' },
+    companyCar: { source: 'hrExport', column: 'Company car' },
   },
   // Cyprien 10 Dec: slots belong to each car park (CarPark.slots), release rules to the release offer.
   // The company list stays the tool default; the engine reads the merged list (withPlaceSlots).
@@ -1718,7 +1719,16 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       else roundReqs.set(r.employeeId, r);
     }
   }
-  round.result = runTieredRound(round, [...roundReqs.values()], ctx);
+  // Marco's card is not checked yet. R6 (run 5 N-15): the round leaves a request with a proof to
+  // check out (not ranked, granted or waitlisted); once the desk marks it valid it goes in its tier.
+  const marco = roundReqs.get(P.reducedMobility);
+  if (marco) {
+    marco.proofs = marco.proofs.map((p) => (p.kind === 'disabilityCard' ? { ...p, id: 'P-2' } : p));
+    marco.status = 'needsCheck';
+    marco.inbox = ['proofToCheck'];
+    marco.dueOn = '2026-12-10';
+  }
+  round.result = runTieredRound(round, [...roundReqs.values()].filter((r) => !waitsForProof(r, round)), ctx);
   const tiers = round.result.tiers;
   // The round ran on 15 November but is not published: the result is the desk's draft, and the
   // requests stay "submitted" (no placement, no decision) until the desk publishes it.
@@ -1743,15 +1753,6 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     };
     r.proofs = [...r.appeal.proofs];
     r.history.push({ at: r.decision.at, by: 'system', kind: 'placed', status: 'waitlisted', text: sentence.en, sentence }, { at: r.appeal.at, by: camilleEmp.id, kind: 'appealed', status: 'needsCheck' });
-  }
-  // Marco's card is not checked yet: the draft puts him on the waitlist with a note that he would
-  // sit in tier 1 once checked; checking it on A2 and re-running moves him up.
-  const marco = roundReqs.get(P.reducedMobility);
-  if (marco) {
-    marco.proofs = marco.proofs.map((p) => (p.kind === 'disabilityCard' ? { ...p, id: 'P-2' } : p));
-    marco.status = 'needsCheck';
-    marco.inbox = ['proofToCheck'];
-    marco.dueOn = '2026-12-10';
   }
   // An address the geocoders could not place: the request waits for the desk to fix it (no
   // commute figures, so no tier yet). Someone whose recorded address really is poor.

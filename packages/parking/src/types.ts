@@ -457,6 +457,11 @@ export interface AddressChangeRequest {
    * (rules no longer pass, or the address was waiting for a fix).
    */
   affects?: { requestIds: RequestId[]; grantIds: GrantId[] };
+  /**
+   * Run 5 C-01: on the desk's list of pending changes only, what the person holds today: grants
+   * not ended and open requests (counted when the list is read, so it is never stale).
+   */
+  holds?: { grants: number; requests: number };
 }
 
 export type VehicleKind = 'car' | 'ev' | 'phev' | 'motorbike';
@@ -1372,6 +1377,11 @@ export interface RoundResult {
   late?: Placement[];
   /** Id of the simulation this result is (T2): publish names it so it applies what the desk saw. */
   simulationId?: string;
+  /**
+   * Run 5 D-06, daily rounds: where the capacity comes from at the busiest moment of the day: the
+   * occasional pool, yearly and carpool spaces nobody holds that day, spaces holders released.
+   */
+  sources?: { pool: number; unheld: number; released: number };
   /** K0: overflow of the assignment pass, for the pre-publish check. */
   assignment?: {
     /** Reduced-mobility holders on standard spaces. */

@@ -134,7 +134,7 @@ export const B4: Dicts = {
     "d.b4.data.count": "{done} sur {total}",
     "d.b4.data.failed": "{n} non trouvés",
     "d.b4.data.rounds": "Tours et attributions en attente jusqu’à la fin des adresses et trajets.",
-    "d.b4.up.toLocate": "{n} adresses à localiser",
+    "d.b4.up.toLocate": "{n, plural, one {# adresse à localiser} other {# adresses à localiser}}",
   },
   en: {
     "d.b4.rounds.bar": "{n} spaces by tier",
@@ -268,7 +268,7 @@ export const B4: Dicts = {
     "d.b4.data.count": "{done} of {total}",
     "d.b4.data.failed": "{n} not found",
     "d.b4.data.rounds": "Rounds and allocation wait until addresses and commutes are done.",
-    "d.b4.up.toLocate": "{n} addresses to locate",
+    "d.b4.up.toLocate": "{n, plural, one {# address to locate} other {# addresses to locate}}",
   },
   de: {
     "d.b4.rounds.bar": "{n} Plätze nach Stufe",
@@ -402,7 +402,7 @@ export const B4: Dicts = {
     "d.b4.data.count": "{done} von {total}",
     "d.b4.data.failed": "{n} nicht gefunden",
     "d.b4.data.rounds": "Runden und Zuteilung warten, bis Adressen und Arbeitswege fertig sind.",
-    "d.b4.up.toLocate": "{n} Adressen zu lokalisieren",
+    "d.b4.up.toLocate": "{n, plural, one {# Adresse zu lokalisieren} other {# Adressen zu lokalisieren}}",
   },
   it: {
     "d.b4.rounds.bar": "{n} posti per livello",
@@ -536,6 +536,6 @@ export const B4: Dicts = {
     "d.b4.data.count": "{done} di {total}",
     "d.b4.data.failed": "{n} non trovati",
     "d.b4.data.rounds": "Turni e assegnazioni in attesa fino al termine di indirizzi e tragitti.",
-    "d.b4.up.toLocate": "{n} indirizzi da localizzare",
+    "d.b4.up.toLocate": "{n, plural, one {# indirizzo da localizzare} other {# indirizzi da localizzare}}",
   },
 };

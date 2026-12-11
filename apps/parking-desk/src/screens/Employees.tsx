@@ -87,9 +87,6 @@ function Quality({ l }: { l: EmployeeList }) {
         ))}
         {l.farFromTown ? <Pair k={<span className="pd-error">{t('d.b2.emp.far')}</span>} v={<b>{fmtNum(l.farFromTown, lang)}</b>} /> : null}
       </div>
-      <span className="pd-k">
-        {t('d.employees.chain')}
-      </span>
     </section>
   );
 }
@@ -114,10 +111,11 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
   // AG4: people picked to ask (AG3), and the filter.
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [asking, setAsking] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'open' | 'asked'>('all');
+  const [filter, setFilter] = useState<'all' | 'open' | 'asked' | 'answered'>('all');
   const { run, busy, error } = useAction();
   const fallback = company?.sites[0]?.location ?? { lat: 46.52, lon: 6.63 };
-  const shown = q.filter((f) => (filter === 'asked' ? !!f.ask : filter === 'open' ? !f.ask : true));
+  // Run 5 C-02: asked and answered are their own group, not "Not asked".
+  const shown = q.filter((f) => (filter === 'asked' ? !!f.ask : filter === 'answered' ? !f.ask && !!f.answered : filter === 'open' ? !f.ask && !f.answered : true));
   const toggle = (id: string) => setSel((x) => {
     const n = new Set(x);
     if (n.has(id)) n.delete(id);
@@ -137,8 +135,9 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '0 16px 8px' }}>
         <select className="pd-select" aria-label={t('d.ag.filter')} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
           <option value="all">{t('d.ag.filter.all', { n: q.length })}</option>
-          <option value="open">{t('d.ag.filter.open', { n: q.filter((f) => !f.ask).length })}</option>
+          <option value="open">{t('d.ag.filter.open', { n: q.filter((f) => !f.ask && !f.answered).length })}</option>
           <option value="asked">{t('d.ag.filter.asked', { n: q.filter((f) => !!f.ask).length })}</option>
+          <option value="answered">{t('d.r3.ag.filter.answered', { n: q.filter((f) => !f.ask && !!f.answered).length })}</option>
         </select>
         {canWrite && !readOnly ? (
           <>
@@ -236,7 +235,11 @@ function FixRow({ f, picked, onPick, open, readOnly, onOpen, pin, setPin, setPic
           </span>
         </td>
         <td className="pd-k" style={{ whiteSpace: 'nowrap' }}>
-          {f.ask ? t(f.ask.remindedAt ? 'd.ag.askedReminded' : 'd.ag.askedOn', { date: fmtDate(f.ask.createdAt.slice(0, 10), lang), due: fmtDate(f.ask.dueOn, lang) }) : t('d.ag.notAsked')}
+          {f.ask
+            ? t(f.ask.remindedAt ? 'd.ag.askedReminded' : 'd.ag.askedOn', { date: fmtDate(f.ask.createdAt.slice(0, 10), lang), due: fmtDate(f.ask.dueOn, lang) })
+            : f.answered
+              ? t(`d.r3.ag.answered.${f.answered.answer ?? 'confirmed'}`, { date: fmtDate((f.answered.answeredAt ?? f.answered.createdAt).slice(0, 10), lang) })
+              : t('d.ag.notAsked')}
         </td>
         <td style={{ textAlign: 'right' }}>
           {readOnly ? null : (
@@ -288,6 +291,7 @@ export function Upload({ onClose }: { onClose(): void }) {
   const company = useCompany();
   const hrFields = company ? companyConfigOf(company.company).hrFields : {};
   const head = (csv.split(/\r?\n/)[0] ?? '').split(/[;,]/).map((h) => h.trim()).filter(Boolean);
+  const sample = (csv.split(/\r?\n/)[1] ?? '').split(/[;,]/).map((x) => x.trim());
   const read = (text: string) => {
     setCsv(text);
     const h = (text.split(/\r?\n/)[0] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
@@ -330,22 +334,36 @@ export function Upload({ onClose }: { onClose(): void }) {
       {head.length ? (
         <fieldset className="dk-fieldset">
           <legend className="pd-k">{t('d.employees.mapping')}</legend>
-          <div className="dk-grid3">
-            {head.map((h) => (
-              <label key={h} className="dk-field">
-                <span>
-                  <code>{h}</code>
-                </span>
-                <select className="pd-select" value={mapping[h] ?? 'ignore'} onChange={(e) => setMapping({ ...mapping, [h]: e.target.value as UploadColumn })}>
-                  {COLUMNS.map((c) => (
-                    <option key={c} value={c} disabled={c !== 'ignore' && c !== mapping[h] && Object.entries(mapping).some(([k, v]) => k !== h && v === c)}>
-                      {t(`d.col.${c}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ))}
-          </div>
+          {/* Run 5 C-05: one line per file column (its first value, then the field it fills), not a grid of selects. */}
+          <table className="pd-table dk-mapping" data-testid="upload-mapping">
+            <thead>
+              <tr>
+                <th>{t('d.r3.up.fileColumn')}</th>
+                <th>{t('d.r3.up.example')}</th>
+                <th>{t('d.r3.up.field')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {head.map((h, i) => (
+                <tr key={h}>
+                  <td>
+                    <code>{h}</code>
+                  </td>
+                  <td className="pd-k">{sample[i] || '–'}</td>
+                  <td>
+                    <select className="pd-select" aria-label={t('d.r3.up.fieldOf', { col: h })} value={mapping[h] ?? 'ignore'} onChange={(e) => setMapping({ ...mapping, [h]: e.target.value as UploadColumn })}>
+                      {COLUMNS.map((c) => (
+                        <option key={c} value={c} disabled={c !== 'ignore' && c !== mapping[h] && Object.entries(mapping).some(([k, v]) => k !== h && v === c)}>
+                          {t(`d.col.${c}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <span className="pd-k">{t('d.r3.up.keep')}</span>
           {missing.length ? <span className="pd-error">{t('d.employees.missing', { cols: missing.map((c) => t(`d.col.${c}`)).join(', ') })}</span> : null}
           {twice.map((d) => (
             <span key={d.column} className="pd-error" style={{ display: 'block' }}>
