@@ -1,0 +1,226 @@
+<title>Pendular test run 5</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Findings of the fifth usability test run of a parking management tool: step results, task coverage compared with the previous run, ranked findings, known bugs, wording problems by screen and a verdict per persona. A ruled report page with a coverage bar chart and tables.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a test report read by the product owner in the morning
+   IDEA the run-4 report, same paper: a lab notebook with ruled tables
+   PICTURE task coverage run 4 vs run 5 as two stacked bars, plus the 89 steps as a strip of cells
+   COLOUR white ground, ink, ultramarine = covered/pass, pale = partly, vermilion = not covered/fail
+   TYPE Spectral for headings and figures, Inter for text
+   LAYOUT title + finding over the chart, figures beside it; then ranked findings, bugs, words, personas, doubts */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#14161c,#e8e9ec);--mut:light-dark(#5b6070,#9aa0ad);--rule:light-dark(#d9dbe1,#2a2f39);--c:light-dark(#2335c9,#7f8cff);--p:light-dark(#c9cdf3,#3a4170);--n:light-dark(#d8401f,#ff7a5c);--o:light-dark(#eceef2,#22262e);--soft:light-dark(#f5f6f9,#161a21)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.w{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-family:Spectral,Georgia,serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);max-width:22ch}
+h2{font-size:28px;margin-bottom:14px}
+h3{font-size:20px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.lead{font-size:18px;color:var(--ink);margin-top:14px}
+.meta{color:var(--mut);font-size:14px;margin-top:10px}
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:40px;margin-top:28px;align-items:start}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(5.5em,1fr));gap:18px 20px}
+.fg b{display:block;font:600 clamp(30px,3.4vw,40px)/1 Spectral,Georgia,serif;white-space:nowrap}
+.fg span{color:var(--mut);font-size:14px}
+.bars{display:grid;gap:14px}
+.bar .lab{display:flex;justify-content:space-between;font-size:14px;margin-bottom:4px}
+.bar .t{display:flex;height:34px;border-radius:3px;overflow:hidden}
+.bar .t i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:13px;font-weight:600;white-space:nowrap}
+.C{background:var(--c);color:#fff}.P{background:var(--p);color:var(--ink)}.N{background:var(--n);color:#fff}.O{background:var(--o);color:var(--mut)}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--mut);margin-top:6px}
+.key s{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px;text-decoration:none}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(18px,1fr));gap:3px;margin-top:18px}
+.strip i{height:18px;border-radius:2px}
+.strip i.pass{background:var(--c)}.strip i.partial{background:var(--p)}.strip i.fail{background:var(--n)}.strip i.other{background:var(--o);outline:1px solid var(--rule)}
+.moves{font-size:14px;color:var(--mut);margin-top:12px}
+.alt{background:var(--soft);border-top:1px solid var(--rule);border-bottom:1px solid var(--rule)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-weight:600;text-align:left;border-bottom:1.5px solid var(--ink);padding:8px 10px 6px 0;font-size:14px}
+td{border-bottom:1px solid var(--rule);padding:9px 10px 9px 0;vertical-align:top}
+td.id{white-space:nowrap;font-weight:600}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 7px;border-radius:3px;white-space:nowrap}
+.tag.f{background:var(--n);color:#fff}.tag.p{background:var(--p);color:var(--ink)}.tag.g{background:var(--c);color:#fff}
+q{font-style:italic;quotes:"“" "”"}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:36px}
+.roles{display:grid;gap:6px;margin-bottom:18px}
+.roles div{display:grid;grid-template-columns:7em minmax(0,1fr) 2.5em;gap:10px;align-items:center;font-size:14px}
+.roles u{display:block;height:14px;background:var(--c);border-radius:2px;text-decoration:none}
+.roles em{font-style:normal;text-align:right;font-weight:600}
+.personas{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.pc{border:1px solid var(--rule);border-radius:6px;padding:16px 18px;background:var(--bg)}
+.pc h3{margin:0 0 4px;font-size:19px}
+.pc ol{margin:8px 0 0;padding-left:20px;font-size:15px}
+.pc li{margin-bottom:5px}
+ul.plain{padding-left:20px;margin:0}
+ul.plain li{margin-bottom:6px;max-width:80ch}
+@media(max-width:860px){.top,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:6px 6px 6px 0}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{border:0;padding:2px 0}}
+</style>
+
+<section class="band">
+<div class="w">
+<h1>Run 5: coverage up, but rounds and offers still lose people's spaces</h1>
+<p class="lead">89 tasks are now covered against 72 in run 4, and run 4's three setup blockers are gone. Seven steps fail; the worst lose a granted space (an extension, an accepted offer, a publish that ignores a reduced-mobility proof and a desk grant).</p>
+<p class="meta">Tested 10 to 11 Dec 2026 on the local demo stack (API, desk, employee app), demo clock from Wed 9 Dec 2026 to Mon 4 Jan 2027. Branch claude/usability-run-5, commit 73c7d9a0. Run by Claude; Cyprien has not reviewed it yet.</p>
+
+<div class="top">
+<div>
+<div class="bars" id="bars"></div>
+<div class="key"><span><s class="C"></s>Covered</span><span><s class="P"></s>Partly</span><span><s class="N"></s>Not covered</span><span><s class="O"></s>Out of scope</span></div>
+<p class="moves">Moves since run 4: 16 partly → covered, 3 not → covered, 6 not → partly; 1 covered → partly, 2 partly → not, 1 covered → not. The 30 run-4 partly/not tasks with no run-5 step keep their run-4 verdict.</p>
+</div>
+<div>
+<div class="figs">
+<div class="fg"><b>42</b><span>steps pass</span></div>
+<div class="fg"><b>36</b><span>partial</span></div>
+<div class="fg"><b>7</b><span>fail</span></div>
+<div class="fg"><b>67</b><span>wording hits</span></div>
+</div>
+<div class="strip" id="strip" aria-label="89 steps in run order"></div>
+<p class="moves">89 steps in run order (3 done, 1 deferred in grey). Against run 4: 34 better, 9 the same, 39 new steps.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="w">
+<h2>New findings, ranked by impact</h2>
+<div class="scroll"><table class="stack">
+<thead><tr><th>#</th><th>Step</th><th>Finding</th><th>Who it hurts</th></tr></thead>
+<tbody id="find"></tbody>
+</table></div>
+</div>
+</section>
+
+<section class="band">
+<div class="w two">
+<div>
+<h2>Known bugs: gone</h2>
+<ul class="plain">
+<li><b>Run 4 setup blockers B1, B2, S15/S16.</b> A new company goes from empty to a published first round in about 15 minutes (O-01 to O-04).</li>
+<li><b>Payments for next year</b> (T-09): the 2027 tab appears on 4 Jan with the January line; December stays open until the month closes.</li>
+<li><b>Suspension over two permit years</b> (D-12): the leave carries into the 2027 permit.</li>
+<li><b>Carpool leave</b> (K-06): the date choice and the old invitation card are fixed.</li>
+<li><b>Headings</b>: 108 distinct English headings, no question titles, greetings, raw keys or "1 lines" plurals.</li>
+</ul>
+</div>
+<div>
+<h2>Known bugs: still there</h2>
+<ul class="plain">
+<li><b>Part-timers</b> (T-18, PRT-01/04): the contract percentage is used nowhere in allocation or price; a 60 % employee gets days granted on a day he does not work.</li>
+<li><b>HR future changes</b> (H-06, HR-05): a contract change cannot be entered ahead with a start date.</li>
+<li><b>Accessible space at another site</b> (E-12): no choice and no hint when Marco books Renens.</li>
+<li><b>Reception plate search</b> (R-01): "Nobody on today's list matches" still shows under a hit.</li>
+<li><b>Survey for the desk</b> (N-11): answers only appear as counts in the Climate report.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="w two">
+<div>
+<h2>Wording: 67 hits, mostly desk screens</h2>
+<div class="roles" id="roles"></div>
+<p>The crawl covered 312 screen visits (7 desk roles and 6 personas, EN and FR, desktop and phone). Most hits fall into a few groups:</p>
+<ul class="plain">
+<li><b>Desk words shown to employees:</b> <q>Granted. Tier 5, rank 163, score 32.8.</q> and <q>rank 89, the cut-off was rank 103 … on the waitlist</q>.</li>
+<li><b>Raw ids:</b> desk-mobility on grants, overrides and the export; lausanne-hq on Driving licences; <q>Yverdon yverdon</q>; <q>Id: yearly-permit-lhq</q>.</li>
+<li><b>Glued labels</b> in the audit trail and round page: <q>Request decidedhealth</q>, <q>GrantedPin in</q>.</li>
+<li><b>French:</b> English left on car park rules, Insights corridors and Finance; lower-case headings; <q>47.3 %</q>.</li>
+<li><b>Narrating text:</b> role banners for HR, reception and read-only users; <q>Pick a finder on the left first.</q></li>
+<li><b>Dates:</b> ISO input on "Offer a space", no year on grant ranges, a sealed date in the future.</li>
+</ul>
+</div>
+<div>
+<h3 style="margin-top:0">Hits by screen (two or more)</h3>
+<div class="scroll"><table>
+<thead><tr><th>Screen</th><th>Hits</th><th>Example</th></tr></thead>
+<tbody id="screens"></tbody>
+</table></div>
+<p class="meta">Full list with suggestions: docs/usability/run-5/words.json.</p>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="w">
+<h2>Personas and roles</h2>
+<div class="personas" id="pers"></div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="w">
+<h2>Doubts and gaps in this run</h2>
+<ul class="plain">
+<li>The text of exported PDFs was not checked: the machine has no PDF text tool.</li>
+<li>Re-checks H-02 (payroll after the 18 Dec cut-off), T-06 and E-16 were not redone after the clock moves. N-17 (Postgres store) was not run.</li>
+<li>Coverage: 30 run-4 partly/not tasks had no run-5 step and keep their run-4 verdict. TRV-06 and REC-04 were set to partly by hand.</li>
+<li>Run 4 used a different step list, so steps are compared by the "vs run 4" tag, not by totals.</li>
+<li>N-15: I published the Lausanne 2027 round myself on 1 Jan to see the effect; in a real desk someone would likely have published it by 14 Dec. The missing alert stands either way.</li>
+<li>Leaver end date and the 30-day carpool grace fell outside the clock window and were not reached.</li>
+</ul>
+</div>
+</section>
+
+<script>
+{
+const cov=[["Run 4",72,51,22,7],["Run 5",89,40,16,7]];
+const tot=cov[0].slice(1).reduce((a,b)=>a+b,0);
+document.getElementById('bars').innerHTML=cov.map(r=>`<div class="bar"><div class="lab"><span>${r[0]}</span><span>${r[1]} covered of ${tot}</span></div><div class="t">${["C","P","N","O"].map((k,i)=>`<i class="${k}" style="width:${r[i+1]/tot*100}%">${r[i+1]>=10?r[i+1]:''}</i>`).join('')}</div></div>`).join('');
+
+const seq="E:pppppppppppaaaaaaaaff K:ppaa D:pppppaaaf C:ppaaa H:pppad F:pppp R:ppaaf A:pppaaaaaaf N:ppppppaaaaaaaaff O:pppa W:aaooo Z:p";
+const cls={p:'pass',a:'partial',f:'fail',o:'other',d:'other'};
+document.getElementById('strip').innerHTML=seq.split(' ').map(s=>[...s.split(':')[1]].map(c=>`<i class="${cls[c]}" title="Part ${s[0]}: ${cls[c]}"></i>`).join('')).join('');
+
+const F=[
+["N-15","fail","Publishing the 2027 round waitlisted Marco (reduced mobility, proof still to check) although the pre-publish list said his request would stay to check. It also put Tobias on the waitlist (position 103) while the grant the desk gave him outside the round still exists.","Marco, desk"],
+["N-15","fail","No alert from 14 Dec to 1 Jan that both 2027 yearly rounds were still drafts. On 1 Jan every permit holder reads \"No parking space this day\"; a 2028 round shows as open in January 2027.","All permit holders, desk"],
+["D-16","fail","Granting Nina's medical extension rewrote her current grant to 21 Jan to 3 Feb 2027: her space from 10 Dec to 20 Jan is gone.","Nina"],
+["N-04","fail","An accepted \"Offer a space\" creates no grant: Camille reads \"Granted for 0 days: .\" Offering Renens fails with \"Error: Unknown car park renens-lot\". Dates are typed as ISO. A declined offer leaves no row for the desk.","Camille, desk"],
+["A-09","partial","Offer edits sit outside the settings lock and ask no reason. A second save silently replaced the planned version 2.","Desk, auditor"],
+["A-07","fail","Erasing a leaver in the audit log sends no reason and fails with a 400; nothing appears on screen.","Auditor"],
+["E-22","fail","A case-only address fix (43a → 43A) waits for the desk and says \"what you can ask for changes\"; the desk inbox flags 5 requests or grants that may change.","Ines, desk"],
+["R-07","fail","A \"car for some days\" plate is found at reception before its From and after its Until date.","Reception"],
+["N-13","partial","The waitlist sentence says \"rank 89, cut-off 103\" yet the person is waitlisted, and 15 spaces were not given. Ines' Renens grant is missing from her Tomorrow tab.","Employees on the waitlist"],
+["N-09","partial","Switching a module off gives no warning about 31 existing bookings; the dashboard tab and badge stay and #fleet still opens.","Desk, fleet"],
+["N-06","partial","The fleet desk sees no damage photo and no reporter. The own-car option says \"no pool car free\" when the real reason is the driving licence.","Fleet, Ines"],
+["A-10","partial","Audit trail cards on request and grant pages are sparse (Camille's request shows one line) with glued labels.","Auditor, desk"],
+["N-05","partial","There is no mobility budget offer in the demo, so the budget part of the exclusivity group cannot be shown.","Demo"],
+["O-04","pass","Part O leftovers: \"To do 0\" on the dashboard with a round to publish, empty slot names, orphan tier policies, PT subsidy shown as \"CHF 0 a day\", plate not checked.","New company desk"]
+];
+const tg={fail:'f',partial:'p',pass:'g'};
+document.getElementById('find').innerHTML=F.map((f,i)=>`<tr><td class="id" data-l="#">${i+1}</td><td class="id" data-l="Step">${f[0]} <span class="tag ${tg[f[1]]}">${f[1]}</span></td><td data-l="Finding">${f[2]}</td><td data-l="Who">${f[3]}</td></tr>`).join('');
+
+const R=[["Desk",36],["Employee",24],["Auditor",2],["Reception",2],["Fleet",1],["Reports reader",1],["HR",1]];
+document.getElementById('roles').innerHTML=R.map(r=>`<div><span>${r[0]}</span><u style="width:${r[1]/36*100}%"></u><em>${r[1]}</em></div>`).join('');
+
+const S=[["Requests (employee)",4,"Accordé. Palier 5, rang 163, score 32.8."],["Request page (desk)",4,"Or these days (YYYY-MM-DD, comma separated)"],["Today and news",5,"From Pendular"],["Round page",4,"GrantedPin in"],["Audit trail and log",4,"Request decidedhealth"],["Work trips",3,"Could this be a video call?"],["Reception",2,"Nobody on today's list matches"],["Climate workbook",2,"0.9903156534296346"],["E-mails",3,"Voir ma demande: Ouvrir dans Pendular"]];
+document.getElementById('screens').innerHTML=S.sort((a,b)=>b[1]-a[1]).map(s=>`<tr><td>${s[0]}</td><td>${s[1]}</td><td><q>${s[2]}</q></td></tr>`).join('');
+
+const P=[
+["Ines (E-0001)","some friction","p",["A case-only address fix waits for the desk with a reason that says her eligibility changes (E-22).","Her Renens grant is missing from the Tomorrow tab (N-13).","Work trip planning blames \"no pool car free\" when the licence is the reason (N-06)."]],
+["Léa (E-0002)","some friction","p",["No 2027 line in Payments until January, so the CHF 50 subsidy is only on My grants (T-09).","Tier and rank in her request text.","News signed \"From Pendular\" instead of the mobility desk."]],
+["Marco (E-0003)","hard","f",["Waitlisted by the 2027 publish despite the reduced-mobility proof note (N-15).","No accessible-space choice or hint when booking Renens (E-12).","\"The round runs on Sun 15 November\" still shown on 1 Jan."]],
+["Camille (E-0004)","hard","f",["Accepted offer gives \"Granted for 0 days: .\" (N-04).","News \"A space is offered to you\" says neither where nor when.","Her request's audit trail shows one line (A-10)."]],
+["Sofia and Léo (carpool)","some friction","p",["Leaving the crew drops it from the page at once although the rider stays until the chosen day (K-06).","Turning carpool off does not say what happens to the crew.","The desk address check shows the pin move in raw metres (\"pin moves 17837 m\")."]],
+["Nina (E-0007)","hard","f",["The extension erased her current space (D-16).","Bike subsidy refusal: \"You already hold this offer for that period\".","Tier and rank in news."]],
+["Michael, part-timer (E-0315)","hard","f",["Nothing mentions his 60 % contract (T-18).","Occasional days granted on a day he does not work.","Price and allocation ignore the percentage."]],
+["Claire, mobility desk","some friction","p",["No alert that the 2027 rounds are drafts (N-15).","Offer a space fails on Renens with a raw error (N-04).","Offer edits outside the lock replace the planned version (A-09)."]],
+["Sabine, auditor","hard","f",["Erase in audit log fails silently (A-07).","No search by id or text in the log (A-02).","Sealed date in the future and glued labels (A-06, A-10)."]],
+["Reception","some friction","p",["Temporary car plate found outside its dates (R-07).","\"Nobody matches\" under a hit (R-01).","Role banner narrates the screen."]],
+["HR","some friction","p",["No start date for a contract change (H-06).","Role description repeated as a banner on every screen.","Staff record hint glued to the menu item."]],
+["Fleet","some friction","p",["No damage photo and no reporter (N-06).","Module switch-off keeps #fleet open (N-09).","Fleet report title is a sentence."]]
+];
+document.getElementById('pers').innerHTML=P.map(p=>`<div class="pc"><h3>${p[0]}</h3><span class="tag ${p[2]}">${p[1]}</span><ol>${p[3].map(x=>`<li>${x}</li>`).join('')}</ol></div>`).join('');
+}
+</script>
