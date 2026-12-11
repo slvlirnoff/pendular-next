@@ -17,7 +17,8 @@
     "dev:parking-desk": "pnpm --filter @pareto/parking-desk dev",
     "dev:parking-me": "pnpm --filter @pareto/parking-me dev",
     "demo:synth": "tsx data/demo/synth.ts",
-    "demo:onboard": "tsx data/demo/onboard.ts"
+    "demo:onboard": "tsx data/demo/onboard.ts",
+    "register:update": "scripts/register-update.sh"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
