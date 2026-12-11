@@ -4016,7 +4016,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   h['GET /api/desk/search'] = (c) => {
     deskOrThrow(c, false);
-    return search(personSource(), c.query.get('q') ?? '', Number(c.query.get('limit')) || undefined);
+    return search(personSource(), c.query.get('q') ?? '', Number(c.query.get('limit')) || undefined, modulesOf(config()).fleet ? fleet.vehicles : undefined);
   };
   h['GET /api/desk/people/:id'] = async (c) => {
     const e = personOf(c);

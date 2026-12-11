@@ -92,11 +92,22 @@ export interface SpaceHit {
   holder: { employeeId: EmployeeId; name: string; why: GateRow['why'] } | null;
 }
 
+/** A pool vehicle found by plate or name (R5 N-12). */
+export interface VehicleHit {
+  vehicleId: string;
+  name: string;
+  plate?: string;
+  siteId: string;
+  status: 'active' | 'retired';
+}
+
 export interface SearchResult {
   q: string;
   people: PersonHit[];
   requests: RequestHit[];
   spaces: SpaceHit[];
+  /** Pool vehicles by plate or name; absent when the fleet is not searched. */
+  vehicles?: VehicleHit[];
 }
 
 /** What the desk can do for the person from M2's "Do for …" menu, when it applies now. */

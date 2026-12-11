@@ -87,3 +87,17 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
     });
   });
 }
+
+for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+  describe(`R5 N-12 search finds pool vehicles (${name})`, () => {
+    it('by plate, with or without spaces, and by name', async () => {
+      const call = await open();
+      const byPlate = (await call('GET', `/api/desk/search?q=${encodeURIComponent('VD 512 344')}`, DESK)).body;
+      expect(byPlate.vehicles[0]).toMatchObject({ vehicleId: 'FV-01', plate: 'VD 512 344' });
+      const digits = (await call('GET', '/api/desk/search?q=512344', DESK)).body;
+      expect(digits.vehicles.map((v: any) => v.vehicleId)).toContain('FV-01');
+      const byName = (await call('GET', '/api/desk/search?q=zoe', 'desk-fleet')).body;
+      expect(byName.vehicles.map((v: any) => v.vehicleId)).toContain('FV-02');
+    });
+  });
+}
