@@ -186,7 +186,7 @@
    "text=Compare the ways to go"
   ],
   "wait": 2500,
-  "settle": 4000,
+  "settle": 20000,
   "map": true
  },
  {
@@ -572,5 +572,16 @@
    "height": 960
   },
   "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "rounds/round-yearly-2027-lhq",
+  "name": "desk-prepublish",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "click": "button:has-text(\"Publish\")"
  }
 ]
