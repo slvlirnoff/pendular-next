@@ -11,7 +11,7 @@ import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
 import type { PersonDays, PersonHistory, PersonHistoryItem, PersonHolding, PersonView, RequestRow } from '@pareto/parking/contract';
-import { Crumb, DataTable, DateField, FormActions, Panel, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { Crumb, DataTable, DateField, RowMenu, FormActions, Panel, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime, fmtPeriod } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
@@ -21,7 +21,8 @@ import { useCanSeeApp, useCanWrite } from '../lib/roles.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { LogContact, type Turn } from '../components/LogContact.js';
 import { StatementCard } from '../reports/Payroll.js';
-import { GrantActions } from '../components/GrantActions.js';
+import { ActionForm, shownActions, useRoleActions } from '../components/GrantActions.js';
+import type { GrantActionKind } from '@pareto/parking';
 import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
 import { ChangeAddress } from '../components/ChangeAddress.js';
 import { AskAddress, CorrectAddress, PinPill, useOpenAsk } from '../components/CorrectAddress.js';
@@ -1012,31 +1013,30 @@ function YearlyCompare({ c }: { c: NonNullable<PersonView['commute']> }) {
   );
 }
 
-/** One grant: name and dates on the left, request id and Change on the right; the change panel opens below. */
+/** One grant: id first (link to the grant page), name and dates, then its actions in the row's ⋯ menu; an action opens its side panel. */
 function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
   const { t, lang } = useI18n();
-  // R2 (run 5 A-01): no "Change…" for a role that decides nothing.
-  const readOnly = useReadOnly();
-  const [open, setOpen] = useState(false);
+  const { demoNow } = useApi();
+  const today = (demoNow ?? new Date().toISOString()).slice(0, 10);
+  const company = useCompany();
+  // R2 (run 5 A-01): no grant action for a role that decides nothing (useRoleActions).
+  const actions = useRoleActions(shownActions(h.actions, company, h.grant));
+  const [open, setOpen] = useState<GrantActionKind | null>(null);
   return (
     <li className="dk-hold" data-testid="hold-row">
       <div className="dk-hold-row">
+        <a className="pd-idlink dk-nowrap" href={href('grants', h.grant.id)}>
+          {h.grant.id}
+        </a>
         <span className="dk-hold-main">
-          <a href={href('grants', h.grant.id)} style={{ fontWeight: 600 }}>
+          <a className="dk-person-link" href={href('grants', h.grant.id)}>
             {h.offer.name[lang] ?? h.offer.name.fr}
           </a>
           <span className="pd-k">{say(t, lang, h.line)}</span>
         </span>
-        <a className="pd-k dk-nowrap" href={href('grants', h.grant.id)}>
-          {h.grant.id}
-        </a>
-        {h.actions.length && !readOnly ? (
-          <button type="button" className="pd-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-            {t('d.p3.changeGrant')}
-          </button>
-        ) : null}
+        <RowMenu label={t('d.lay.more')} actions={actions.map((a) => ({ label: t(`d.p3.act.${a}`), onClick: () => setOpen(a) }))} />
       </div>
-      {open ? <GrantActions grantId={h.grant.id} firstName={firstName} /> : null}
+      {open ? <ActionForm key={open} g={h.grant} action={open} today={today} firstName={firstName} onDone={() => setOpen(null)} /> : null}
     </li>
   );
 }
