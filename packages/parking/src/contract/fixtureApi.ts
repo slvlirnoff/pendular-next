@@ -54,6 +54,7 @@ import type {
 import type {
   CalendarDay,
   CarpoolInvitation,
+  AwayDay,
   DayHolding,
   DecideBody,
   DeskTask,
@@ -841,7 +842,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   // As the API: granted days and days waiting for a round (or not yet decided); days waiting for the desk over the quota do not count twice.
   // B3 (Y6), as the API: each day counts its slot's weight (a half day 0.5).
-  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId)))).reduce((a, b) => a + weightOf(config(), b), 0);
+  // R4 (T-05): a permit holder's day at another site (paired with a release) is not counted.
+  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && !(b.requestId && state.requests.find((r) => r.id === b.requestId)?.pairRelease) && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId)))).reduce((a, b) => a + weightOf(config(), b), 0);
   /** The quota of an offer for a person and month, with a granted increase (P4), as the API's `svc.quota`. */
   const quotaLimit = (empId: string, o: Offer, month: string) => {
     const rule = quotaRuleOf(o, companyConfigOf(company.company));
@@ -1121,7 +1123,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const permit = g.find((x) => x.kind === 'permit' || x.kind === 'carpoolPermit');
     if (permit) {
       const rel = state.releases.find((r) => r.grantId === permit.id && r.date === date && !r.undoneAt);
-      if (rel) return { kind: 'released', grantId: permit.id, releaseId: rel.id };
+      if (rel) {
+        // R4 (T-05): the other-site day this release is paired with.
+        const r = rel.pairedWith ? state.requests.find((x) => x.id === rel.pairedWith) : undefined;
+        const b = r ? state.bookings.find((x) => x.requestId === r.id && x.date === date && x.status !== 'cancelled') : undefined;
+        const cp = b?.carParkId ?? r?.carParkId;
+        const hc = rel.carParkId;
+        const away: AwayDay | undefined = r && cp ? (b?.status === 'granted' ? { carParkId: cp, homeCarParkId: hc, state: 'granted', bookingId: b.id, requestId: r.id, ...(b.space ? { space: b.space } : {}) } : b?.status === 'waitlisted' || r.status === 'waitlisted' ? { carParkId: cp, homeCarParkId: hc, state: 'waitlisted', ...(b ? { bookingId: b.id } : {}), requestId: r.id } : { carParkId: cp, homeCarParkId: hc, state: 'requested', ...(b ? { bookingId: b.id } : {}), requestId: r.id, decidedAt: b?.decidedAt ?? dailyRunAt(date) }) : undefined;
+        return { kind: 'released', grantId: permit.id, releaseId: rel.id, ...(away ? { away } : {}) };
+      }
       return { kind: 'space', carParkId: permit.carParkId!, ...(permit.space ? { space: permit.space } : {}), grantId: permit.id };
     }
     const b = state.bookings.find((x) => x.employeeId === e.id && x.date === date && x.status === 'granted' && !x.visitor);
@@ -2385,7 +2395,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           { mode: 'parkRide', priceChf: r?.parkRail ? 5 : null, minutes: r?.modes.parkRail?.minutes ?? null, available: !!r?.parkRail },
           { mode: 'ebike', priceChf: 0, minutes: r?.modes.ebike?.minutes ?? null, available: !!r?.modes.ebike },
         ];
-        days.push({ date: d, holding, trip: shown, chips, actions: holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (state.releases.find((x) => x.id === holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' || holding.kind === 'requested' || holding.kind === 'waitlisted' ? ['cancelBooking'] : ['book'] });
+        const visitors = state.bookings.filter((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && b.visitor && b.visitor !== 'visitor').map((b) => ({ name: b.visitor!, carParkId: b.carParkId, ...(b.arrival ? { arrival: b.arrival } : {}) }));
+        days.push({ date: d, holding, trip: shown, chips, ...(visitors.length ? { visitors } : {}), actions: holding.kind === 'released' && holding.away ? ['cancelBooking'] : holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (state.releases.find((x) => x.id === holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' || holding.kind === 'requested' || holding.kind === 'waitlisted' ? ['cancelBooking'] : ['book'] });
         d = nextWorkingDay(d);
       }
       const site = company.sites.find((s) => s.id === e.siteId)!;
@@ -2612,6 +2623,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/me/calendar': (c) => {
       const e = me(c);
+      // R4 (K-03), as the API: the driver's days off when the person rides as a confirmed passenger.
+      const driverOff = new Set(crews.filter((x) => x.status !== 'ended' && x.passengers.some((p) => p.employeeId === e.id && p.state === 'confirmed')).flatMap((x) => x.daysOff ?? []));
       const month = c.query.get('month') ?? today().slice(0, 7);
       // B3 (Y1), as the API: the motorbike day ticket's calendar with `vehicle=motorbike`.
       const vehicle = c.query.get('vehicle') === 'motorbike' ? 'motorbike' : 'car';
@@ -2668,7 +2681,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         days.push({
           date: d,
           // B1 (Y14), as the API: today stays bookable first come until the leftovers time; "round ran" only when one did.
-          book: { state: closed ? 'closed' : d < today() || (d === today() && !todayOpen) ? 'past' : !employedOn(e, d) ? 'outside' : left > 0 ? 'free' : 'waitlist', left: employedOn(e, d) ? left : 0, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}), ...(d === today() && todayRan ? { roundRan: true } : {}), ...featured },
+          book: { state: closed ? 'closed' : d < today() || (d === today() && !todayOpen) ? 'past' : !employedOn(e, d) ? 'outside' : left > 0 ? 'free' : 'waitlist', left: employedOn(e, d) ? left : 0, ...(perSlot ? { leftBySlot: perSlot.leftBySlot } : {}), ...(d === today() && todayRan ? { roundRan: true } : {}), ...featured, ...(!moto && driverOff.has(d) ? { carpoolFirst: true } : {}) },
           mine,
         });
       }
@@ -2707,7 +2720,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // X0: a configured quota group wins over the offer's own quota.
       const rule = occ ? quotaRuleOf(occ, companyConfigOf(company.company)) : undefined;
       let perMonth = rule?.perMonth ?? null;
-      if (!c.body.visitor && perMonth !== null && occ && !deskActing) {
+      if (!c.body.visitor && perMonth !== null && occ && !deskActing && !pair) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
           perMonth = quotaLimit(e.id, occ, month).perMonth ?? perMonth;
