@@ -4,8 +4,8 @@ import { href, Tabs, useI18n } from '@pareto/parking-ui';
 export function FleetTabs({ at }: { at: 'vehicles' | 'licences' }) {
   const { t } = useI18n();
   return (
-    <div>
-      <Tabs
+    <Tabs
+      stretch
       label={t('d.fl.title')}
       value={at}
       items={[
@@ -13,7 +13,6 @@ export function FleetTabs({ at }: { at: 'vehicles' | 'licences' }) {
         // Y10: driving licences on file, with their end date.
         { id: 'licences', label: t('d.b7.lic.title'), href: href('fleet-licences') },
       ]}
-      />
-    </div>
+    />
   );
 }

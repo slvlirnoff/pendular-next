@@ -9,7 +9,6 @@
 /* Toolbar: view switch, type switch, site, search, then the date navigation on the right. */
 .fs-toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 .fs-toolbar .pd-select, .fs-toolbar .dk-input { min-height: 36px; font-size: 13px; }
-.fs-toolbar .dk-input[type='search'] { width: 200px; }
 .fs-toolbar .pd-tabs > button, .fs-toolbar .pd-tabs > a { min-height: 28px; padding: 4px 10px; font-size: 13px; }
 .fs-toolbar .pd-tabs { padding: 3px; }
 .fs-nav { display: flex; gap: 6px; align-items: center; }
@@ -103,3 +102,6 @@
 .fs-vnow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 10px 16px; margin-top: 12px; }
 .fs-vnow .pd-k { font-size: 13px; }
 .fs-actions-s .pd-btn { min-height: 32px; padding: 6px 12px; font-size: 13px; }
+
+/* Cyprien 11 Dec: the toolbar spans the page; search takes the room left. */
+.fs-toolbar .dk-input[type='search'] { flex: 1 1 200px; width: auto; }
