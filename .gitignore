@@ -26,3 +26,4 @@ data/motis-*/
 
 # Proof files uploaded to the parking API in dev (T11)
 apps/parking-api/.files/
+scripts/product-screens/out/
