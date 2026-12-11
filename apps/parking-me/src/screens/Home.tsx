@@ -308,6 +308,14 @@ function YearlyAskCard({ h, today }: { h: HomeView; today: string }) {
       ? a.round.resultsOn === a.round.runsAt.slice(0, 10)
         ? t('m.b1.ask.roundSameDay', { d0: sayDay(a.round.runsAt, lang) })
         : t('m.b1.ask.round', { d0: sayDay(a.round.runsAt, lang), d1: sayDay(a.round.resultsOn, lang) })
+      : a.state === 'resultsLate'
+        ? t('m.r6.resultsLate')
+      : a.state === 'notDecided'
+        ? a.carried
+          ? t('m.r6.notDecidedKept', { year: a.year ?? '', carPark: a.carried.carParkName })
+          : t('m.r6.notDecided', { year: a.year ?? '' })
+      : a.state === 'proofWait'
+        ? t('m.r6.proofWait')
       : a.state === 'late' && a.round
         ? t('m.b1.ask.late', { d0: sayDay(a.round.runsAt, lang) })
         : a.state === 'waitlisted'

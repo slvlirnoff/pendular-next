@@ -352,6 +352,14 @@ export const DECIDED = {
   },
   subsidyOnAppeal: { en: 'Appeal upheld: the subsidy is granted.', fr: 'Recours admis : la subvention est accordée.', de: 'Einsprache gutgeheissen: der Beitrag wird bewilligt.', it: 'Ricorso accolto: il sussidio è concesso.' },
   reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin bewilligt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
+  /** R6 (N-15): a proof checked after the round published, its tier fully granted: a reserve space, else first on the waitlist. */
+  proofReserve: (carPark: string): Localized => ({ en: `Granted: your document is checked, a reserve space at ${carPark}.`, fr: `Accordé : votre justificatif est vérifié, une place de réserve à ${carPark}.`, de: `Bewilligt: Ihr Nachweis ist geprüft, ein Reserveplatz in ${carPark}.`, it: `Concesso: il suo documento è verificato, un posto di riserva a ${carPark}.` }),
+  proofTop: {
+    en: 'Your document is checked. No reserve space is free: you are first on the waitlist.',
+    fr: 'Votre justificatif est vérifié. Aucune place de réserve libre : vous êtes premier·ère en liste d’attente.',
+    de: 'Ihr Nachweis ist geprüft. Kein Reserveplatz frei: Sie sind zuoberst auf der Warteliste.',
+    it: 'Il suo documento è verificato. Nessun posto di riserva libero: è in cima alla lista d’attesa.',
+  },
   /** R1: a quota request with some days allowed and some refused. */
   daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${dayList(allowed, 'en')}. Not granted: ${dayList(refused, 'en')}.`, fr: `Accordé : ${dayList(allowed, 'fr')}. Pas accordé : ${dayList(refused, 'fr')}.`, de: `Bewilligt: ${dayList(allowed, 'de')}. Nicht bewilligt: ${dayList(refused, 'de')}.`, it: `Concesso: ${dayList(allowed, 'it')}. Non concesso: ${dayList(refused, 'it')}.` }),
   days: (dates: string[]): Localized => ({ en: `Granted: ${dayList(dates, 'en')}.`, fr: `Accordé : ${dayList(dates, 'fr')}.`, de: `Bewilligt: ${dayList(dates, 'de')}.`, it: `Concesso: ${dayList(dates, 'it')}.` }),

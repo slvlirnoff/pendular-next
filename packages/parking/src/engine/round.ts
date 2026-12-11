@@ -40,7 +40,7 @@ import type {
   TieBreak,
   WeightedScore,
 } from '../types.js';
-import { type Counts, coverOn, type Grid, gridFor, mayTouch, type Seg, segsOf, slotFields, slotFor, slotIdOf, uniform } from './slots.js';
+import { companySlots, type Counts, coverOn, type Grid, gridFor, mayTouch, type Seg, segsOf, slotFields, slotFor, slotIdOf, uniform } from './slots.js';
 import {
   chf,
   consumeRelease,
@@ -94,6 +94,7 @@ export const NOTE = {
   onceChecked: 'would sit in a higher tier once the desk checks a declared field',
   ineligible: 'not eligible for the offer, granted as a desk exception',
   eligibleOnceChecked: 'eligible once the desk checks a declared field',
+  /** Run 5 D-06 / R6: spaces were left, but none in the part of the day this person asked for. */
   noSlot: 'no space left in the part of the day asked, though spaces are free at other times',
 } as const;
 
@@ -314,6 +315,16 @@ export function roundRequests(round: Round, requests: ParkingRequest[], carParkI
     if (!prev || prev.createdAt < r.createdAt) latest.set(r.employeeId, r);
   }
   return [...latest.values()];
+}
+
+/**
+ * R6 (N-15): the first tier of the round's policy a request meets now (renewal tier aside), or null.
+ * Used once the desk checked a proof the published round left out.
+ */
+export function tierOf(round: Round, r: ParkingRequest, ctx: ProcessContext): number | null {
+  const subject = subjectWith(ctx, r);
+  const i = round.policy.tiers.findIndex((t) => t.id !== RENEWAL_TIER_ID && passes(t.who, subject));
+  return i >= 0 ? i : null;
 }
 
 /** Holds a grant of the round's offer that runs until the day before the round's period. */
@@ -648,7 +659,12 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
       for (const m of u.members) {
         const s = st(m);
         const p = s.placements.find((x) => x.tierId === tiers[ti]!.id);
-        if (p) p.granted = true;
+        if (p) {
+          p.granted = true;
+          // R6: granted after all, on a featured space.
+          if (p.note) p.note = p.note.split('; ').filter((x) => x !== NOTE.noSlot).join('; ') || undefined;
+          if (!p.note) delete p.note;
+        }
         s.granted = true;
         s.cls = cls;
       }
@@ -751,6 +767,16 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
     waitlist.push({ employeeId: c.employeeId, requestId: c.request.id, tierId: null, rank: waitlist.length + 1, key: '–', granted: false, note: NOTE.pinnedOut, sentence: { fr: '' } });
   }
 
+  // R6 (N-13, D-06): per time segment of a daily round, the spaces left and who waits for a full one,
+  // so the desk sees why spaces stay unused while people wait.
+  const segments = daily
+    ? grid.segs.map((seg) => ({
+        seg,
+        free: Math.max(0, left('general', seg)),
+        waiting: notGranted.filter((c) => c.parts.includes(seg) && left('general', seg) <= 0).length,
+      }))
+    : undefined;
+
   return {
     roundId: round.id,
     ranAt: ctx.now,
@@ -760,6 +786,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
     waitlist,
     lottery: { seed, draws },
     assignment: { accessibleOverflow: assignment.accessibleOverflow, evList: assignment.evList },
+    ...(segments ? { segments } : {}),
   };
 }
 
@@ -1059,6 +1086,13 @@ const T = {
     de: (p: number) => `Sie stehen auf der Warteliste, Position ${p}.`,
     it: (p: number) => `È in lista d’attesa, posizione ${p}.`,
   },
+  noSpaceFor: {
+    fr: (cp: string, slot: string | null) => `Plus de place à ${cp}${slot ? ` (${slot.toLowerCase()})` : ''}.`,
+    en: (cp: string, slot: string | null) => `No space left at ${cp}${slot ? ` for the ${slot.toLowerCase()}` : ''}.`,
+    de: (cp: string, slot: string | null) => `Kein Platz mehr in ${cp}${slot ? ` (${slot})` : ''}.`,
+    it: (cp: string, slot: string | null) => `Nessun posto libero a ${cp}${slot ? ` (${slot.toLowerCase()})` : ''}.`,
+  },
+  allGiven: L('Toutes les places du jour sont attribuées.', 'All spaces of the day are given.', 'Alle Plätze des Tages sind zugeteilt.', 'Tutti i posti del giorno sono assegnati.'),
   byDesk: L('accordé par le bureau mobilité', 'granted by the mobility desk', 'vom Mobilitätsbüro bewilligt', 'concesso dall’ufficio mobilità'),
   moved: L('dans un autre parking choisi par le bureau mobilité', 'in another car park chosen by the mobility desk', 'in einem anderen Parking, vom Mobilitätsbüro gewählt', 'in un altro parcheggio scelto dall’ufficio mobilità'),
   floor: L('au titre du minimum par département', 'under the department floor', 'über die Mindestquote pro Abteilung', 'grazie alla quota minima per reparto'),
@@ -1082,11 +1116,13 @@ function commuteBit(commute: CommuteRecord | null, lang: Lang): string | null {
  * (ratio 2.9). Tier 4, rank 12, cut-off rank 184." or "You are in tier 4, rank 191, the cut-off
  * was rank 184." or the waitlist position. Cut-offs come from `round.result` when it is there.
  */
-export function placementSentence(placement: Placement, round: Round, commute: CommuteRecord | null): Localized {
+export function placementSentence(placement: Placement, round: Round, commute: CommuteRecord | null, day?: DayWords): Localized {
   const result = round.result;
   const tierRes = (id: string | null) => result?.tiers.find((t) => t.tierId === id);
   const note = placement.note ?? '';
   if (note.includes(NOTE.pinnedOut)) return T.pinnedOut;
+  // R6 (N-13): a day request reads no tier or rank: granted, or why not and the waitlist place.
+  if (round.kind === 'daily') return dailySentence(placement, round, note, day);
 
   if (placement.tierId === null) {
     const firstId = placement.fellFrom?.[0];
@@ -1125,15 +1161,47 @@ export function placementSentence(placement: Placement, round: Round, commute: C
   });
 }
 
-function withSentences(round: Round, result: RoundResult, ctx: ProcessContext): RoundResult {
+/** R6 (N-13): what a daily round's sentence names: the car park and the slot of each request. */
+interface DayWords {
+  carPark: string;
+  slot(requestId: string): Localized | null;
+}
+
+function dailySentence(placement: Placement, round: Round, note: string, day?: DayWords): Localized {
+  if (placement.granted) {
+    if (placement.tierId === DESK_TIER_ID) return each((l) => `${T.granted[l]}: ${note.includes(NOTE.moved) ? T.moved[l] : T.byDesk[l]}.`);
+    return each((l) => `${T.granted[l]}.`);
+  }
+  const full = note.includes(NOTE.noSlot);
+  const slot = day?.slot(placement.requestId) ?? null;
+  return each((l) => {
+    const why = full && day ? T.noSpaceFor[l](day.carPark, slot ? (slot[l] ?? slot.en ?? slot.fr ?? '') : null) : T.allGiven[l];
+    return placement.tierId === null ? `${why} ${T.waitlist[l](placement.rank)}` : why;
+  });
+}
+
+function withSentences(round: Round, result: RoundResult, ctx: ProcessContext, requests: ParkingRequest[] = []): RoundResult {
   const r = { ...round, result };
   const commute = new Map<EmployeeId, CommuteRecord | null>();
   const c = (id: EmployeeId) => {
     if (!commute.has(id)) commute.set(id, ctx.subject(id).commute);
     return commute.get(id) ?? null;
   };
-  for (const t of result.tiers) for (const p of t.placements) p.sentence = placementSentence(p, r, c(p.employeeId));
-  for (const p of result.waitlist) p.sentence = placementSentence(p, r, c(p.employeeId));
+  let day: DayWords | undefined;
+  if (round.kind === 'daily') {
+    const cp = round.carParkIds[0];
+    const slots = companySlots(ctx.config);
+    const byId = new Map(requests.map((q) => [q.id, q]));
+    day = {
+      carPark: ctx.carParks.find((x) => x.id === cp)?.name ?? cp ?? '',
+      slot: (id) => {
+        const q = byId.get(id);
+        return q ? (slots.find((x) => x.id === slotIdOf(q))?.label ?? null) : null;
+      },
+    };
+  }
+  for (const t of result.tiers) for (const p of t.placements) p.sentence = placementSentence(p, r, c(p.employeeId), day);
+  for (const p of result.waitlist) p.sentence = placementSentence(p, r, c(p.employeeId), day);
   return result;
 }
 
@@ -1145,7 +1213,7 @@ function withSentences(round: Round, result: RoundResult, ctx: ProcessContext): 
  * draws. Pure: nothing is saved; `publishRound` turns a result into grants and statuses.
  */
 export function runTieredRound(round: Round, requests: ParkingRequest[], ctx: ProcessContext): RoundResult {
-  return withSentences(round, allocate(round, requests, ctx), ctx);
+  return withSentences(round, allocate(round, requests, ctx), ctx, requests);
 }
 
 /** Released spaces for a date in some car parks, per time segment (T6), not undone and not rebooked yet. */
@@ -1198,7 +1266,7 @@ export function runDailyRound(date: IsoDate, round: Round, requests: ParkingRequ
     if (rest) p.note = rest;
     else delete p.note;
   }
-  return { ...withSentences(dayRound, res, ctx), sources };
+  return { ...withSentences(dayRound, res, ctx, forDay), sources };
 }
 
 /**
@@ -1306,6 +1374,9 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     }
   }
 
+  // R6 (N-15): a yearly round published after its period started gives permits from the publish day
+  // (the fee is prorated by the grant's dates; last year's permits ran on until then, see carry-over).
+  const startsOn = !daily && day > round.covers.from && day <= round.covers.to ? day : round.covers.from;
   const out: ProcessResult[] = [];
   const decided = daily ? dailyRequests(date, round, requests) : requests;
   const quotaCtx = daily ? { ...ctx, bookings: ctx.bookings.filter((b) => b.roundId !== round.id) } : ctx;
@@ -1394,7 +1465,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     // rate, no split) and the passengers their grants.
     const crew = r.crewId ? ctx.crews?.find((c) => c.id === r.crewId) : undefined;
     if (crew && aboard(crew).length) {
-      const res = grantCrew(r, version, crew, { id: `G-${round.id}-${r.employeeId}`, from: round.covers.from, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
+      const res = grantCrew(r, version, crew, { id: `G-${round.id}-${r.employeeId}`, from: startsOn, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
       out.push({ ...res, request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }) });
       continue;
     }
@@ -1405,7 +1476,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       employeeId: r.employeeId,
       offerId: round.offerId,
       kind: 'permit',
-      from: round.covers.from,
+      from: startsOn,
       to: round.covers.to,
       ...(carParkId ? { carParkId } : {}),
       ...(p.poolId ? { poolId: p.poolId } : {}),
@@ -1413,7 +1484,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       ...(price !== undefined ? { priceChf: chf(price) } : {}),
       ...(p.assigned?.features.length ? { features: [...p.assigned.features] } : {}),
     };
-    const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);
+    const ended = giveUp(r.employeeId, offer, startsOn, round.covers.to, ctx);
     out.push({
       request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),
       grants: [grant],

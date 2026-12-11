@@ -122,7 +122,7 @@ export const roundRoutes: Handlers = {
     return svc.prepublish(svc.round(params.id));
   },
   'POST /api/rounds/:id/publish': ({ svc, who, params, body }) => {
-    svc.deskWrite(who);
+    const by = svc.deskWrite(who);
     const r = svc.round(params.id);
     if (r.status === 'published') conflict('published', 'The round is already published');
     // The clock publishes daily rounds at their run time (15:00 the working day before).
@@ -132,7 +132,7 @@ export const roundRoutes: Handlers = {
     if (!check.clear && !body?.confirmOpenItems) conflict('openItems', `${check.items.length} open item(s) in the pre-publish check: clear them or confirm to publish anyway`);
     // Yearly rounds publish only a simulation the desk saw (the screen sends its id).
     if (!body?.simulationId) badRequest('simulationId is required: publish the simulation shown on screen');
-    const published = svc.publishRound(r, body ?? {});
+    const published = svc.publishRound(r, body ?? {}, by);
     // Cyprien 10 Dec: the site's next yearly round is drafted as this one is published.
     draftFollowingRound(svc, published);
     return published;

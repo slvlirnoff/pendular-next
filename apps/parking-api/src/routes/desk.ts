@@ -179,6 +179,42 @@ function grantNow(svc: Service, r: ParkingRequest, by: string, sentence: Localiz
   if (held) askCondition(svc, held, by);
 }
 
+/**
+ * R6 (N-15): a request a published yearly round left out because its proof waited. With the proof
+ * valid, the person meets a tier: if everyone of that tier was granted, they get a reserve space of
+ * their car park, else the top of the waitlist (as an upheld appeal). In a tier that was cut, the
+ * desk decides (undefined: the caller leaves it to decide).
+ */
+function placeAfterProof(svc: Service, r: ParkingRequest, by: string, reason: string | undefined): TextRef | undefined {
+  const round = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
+  if (!round || round.kind === 'daily' || round.status !== 'published' || !round.result || holdsFrom(svc, r)) return undefined;
+  const ti = engine.tierOf(round, r, svc.ctx([r], round.covers.from));
+  if (ti === null) return undefined;
+  const tier = round.result.tiers.find((t) => t.tierId === round.policy.tiers[ti]!.id);
+  if (tier && tier.placements.some((p) => !p.granted)) return undefined;
+  const offer = svc.offerOf(r);
+  const cap = appealCapacity(svc, r);
+  const today = svc.today();
+  const period = r.period ?? round.covers;
+  const from = period.from > today ? period.from : today;
+  const res = reserveFree(svc.db.all('pools'), svc.db.all('grants'), from, cap.carParkId);
+  if (res.poolId && cap.carParkId) {
+    const cpName = svc.db.get('carParks', cap.carParkId)?.name ?? cap.carParkId;
+    const sentence = DECIDED.proofReserve(cpName);
+    const price = offer.price ? offer.price.byCarPark?.[cap.carParkId] ?? offer.price.chf : undefined;
+    const next: ParkingRequest = { ...r, status: 'granted', decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, 'proofValid', 'granted', reason)] };
+    const grant: Grant = { id: `G-${r.id}-proof`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId: cap.carParkId, poolId: res.poolId, from, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) };
+    svc.apply({ request: next, grants: [grant], bookings: [] }, by);
+    return doneText('proofValid', 'reserve', { carPark: cpName }, `Proof valid: a reserve space at ${cpName}`);
+  }
+  const sentence = DECIDED.proofTop;
+  const top = topOfWaitlist(r, svc.db.all('requests'), sentence);
+  for (const x of top.shifted) svc.db.put('requests', x);
+  svc.db.put('rounds', roundWaitlistWithTop(round, top.request.placement!));
+  svc.db.put('requests', { ...top.request, decision: { at: svc.now, by, outcome: 'waitlisted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, 'proofValid', 'waitlisted', reason)] });
+  return doneText('proofValid', 'top', undefined, 'Proof valid: first on the waitlist');
+}
+
 /** P3: a condition goes to the person as a T18 "ask for a document" message, linked from the grant. */
 function askCondition(svc: Service, g: Grant, by: string): void {
   if (!g.condition) return;
@@ -252,6 +288,11 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       if (s.variant === 'decide' && !isPermitOffer(offer)) {
         grantNow(svc, { ...s.request, inbox: [] }, by, DECIDED.grantedProofOk, action);
         return doneText(action, 'granted', undefined, 'Proof valid: granted');
+      }
+      // R6 (N-15): a published round left this request out while its proof waited: it goes in its tier now.
+      if (s.variant === 'decide' && isPermitOffer(offer)) {
+        const placed = placeAfterProof(svc, { ...s.request, inbox: [] }, by, reason);
+        if (placed) return placed;
       }
       svc.db.put('requests', s.request);
       return doneText(action, s.variant, undefined, s.variant === 'round' ? 'Proof valid: it counts in the round' : s.variant === 'decide' ? 'Proof valid: decide the request now' : 'Proof valid');
@@ -491,6 +532,7 @@ export const deskRoutes: Handlers = {
         requestsOf: (r) => svc.roundRequests(r).length,
         appealsOf: (r) => all.filter((x) => x.roundId === r.id && x.appeal && x.status === 'needsCheck').length,
         siteIds: site ? [site] : who.kind === 'desk' ? who.user.siteIds : undefined,
+        today: svc.today(),
       }),
     };
   },

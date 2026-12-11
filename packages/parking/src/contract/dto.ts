@@ -403,6 +403,10 @@ export interface PrepublishCheck {
    * correction waiting for the desk. Not items to clear: check them, or publish as is.
    */
   addresses?: { requestId: string; employee: { id: EmployeeId; name: string }; why: 'doubtfulHome' | 'pendingMove' | 'pendingCorrection' }[];
+  /** R6 (N-15): requests of the round the desk already granted or refused: publish leaves them as they are. */
+  outside?: { granted: number; refused: number };
+  /** R6 (N-15): the round publishes after its period started (the day, the period's first day). */
+  late?: { today: IsoDate; periodFrom: IsoDate };
 }
 
 /**
@@ -1095,9 +1099,12 @@ export interface YearlyAsk {
    * late: sent after the round closed, end of the waitlist once it runs; waitlisted: on the
    * waitlist at `position` (a late request after the run is at its end).
    */
-  state: 'round' | 'noRound' | 'late' | 'waitlisted';
+  state: 'round' | 'noRound' | 'late' | 'waitlisted' | 'resultsLate' | 'notDecided' | 'proofWait';
   round?: RoundDatesView;
   position?: number;
+  /** R6 (N-15) notDecided: the year of the permit not decided yet, and the space kept meanwhile. */
+  year?: string;
+  carried?: { carParkName: string };
 }
 
 /** B1 (QW4): the first-days card of a new joiner. */

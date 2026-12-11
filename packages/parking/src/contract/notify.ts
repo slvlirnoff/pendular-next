@@ -216,7 +216,7 @@ export function decisionNews(r: ParkingRequest, offer: Offer | undefined, e: Pic
   const campaignMsg = round && r.roundId === round.id && d.by === 'system' ? round.campaign?.results?.[d.outcome] : undefined;
   const appealable = d.outcome !== 'granted' && !!offer && (offer.appeal?.allowed ?? ['yearlyPermit', 'monthlyPermit'].includes(offer.type));
   const action: Notification['action'] = appealable && round && !r.appeal ? { kind: 'appeal', requestId: r.id, label: APPEAL } : { kind: 'open', requestId: r.id, label: SEE };
-  const base = { employeeId: r.employeeId, kind: 'decision' as const, from: d.by === 'system' ? ('pendular' as const) : ('desk' as const), requestId: r.id, action, ...(round && r.roundId === round.id ? { roundId: round.id } : {}), urgent: !!campaignMsg };
+  const base = { employeeId: r.employeeId, kind: 'decision' as const, from: d.by !== 'system' || (round && r.roundId === round.id && round.publishedBy) ? ('desk' as const) : ('pendular' as const), requestId: r.id, action, ...(round && r.roundId === round.id ? { roundId: round.id } : {}), urgent: !!campaignMsg };
   if (campaignMsg) {
     const until = appealUntilOf(round, offer, d.at.slice(0, 10));
     const place = r.placement?.rank;
