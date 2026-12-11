@@ -234,7 +234,7 @@ function Due({ d }: { d: VehicleDetail }) {
         d.due.map((x) => (
           <div key={x.kind} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
             <span>{t(`d.fl.due.${x.kind}`)}</span>
-            <span className={soon(x.on) ? 'pd-chip' : 'pd-k'}>
+            <span className={soon(x.on) ? 'pd-pill pd-pill-warn' : 'pd-k'}>
               {x.on ? fmtDate(x.on, lang) : ''}
               {x.inKm !== undefined ? ` ${t('d.fl.inKm', { km: x.inKm.toLocaleString('de-CH') })}` : ''}
             </span>

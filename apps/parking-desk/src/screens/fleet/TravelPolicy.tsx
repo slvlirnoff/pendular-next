@@ -230,12 +230,12 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
         </Row>
         <Row label={t('d.tp.cats')} hint={t('d.tp.catsHint')}>
           {p.categories.map((x) => (
-            <span key={x.id} className="pd-chip">
+            <span key={x.id} className="pd-pill">
               {categoryLabel(x, lang)}
             </span>
           ))}
           {p.partners.map((x) => (
-            <a key={x.id} className="pd-chip" href={x.url} target="_blank" rel="noreferrer">
+            <a key={x.id} className="pd-pill" href={x.url} target="_blank" rel="noreferrer">
               {x.name} ↗
             </a>
           ))}
@@ -364,7 +364,7 @@ function Preview({ policy }: { policy: TravelPolicy }) {
           <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap' }}>
             <strong role="status">{t('d.tp.changed', { n: res.changed.length })}</strong>
             {res.changed.length && res.changed.length < res.options.length ? (
-              <button type="button" className="pd-btn dk-link" onClick={() => setAll((x) => !x)}>
+              <button type="button" className="pd-linkbtn" onClick={() => setAll((x) => !x)}>
                 {all ? t('d.b4.tp.onlyChanged') : t('d.b4.tp.all', { n: res.options.length })}
               </button>
             ) : null}

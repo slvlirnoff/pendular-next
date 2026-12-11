@@ -8,7 +8,7 @@ import { PersonName } from './InboxM5.js';
 import { useEffect, useState } from 'react';
 import type { AddressChangeRequest, HomeAddress, LatLon } from '@pareto/parking';
 import { addressOfLabel, distanceM, type AddressText, type CorrectionPreview } from '@pareto/parking/contract';
-import { FormActions, Panel, useI18n, useRoute } from '@pareto/parking-ui';
+import { FormActions, ListCard, Panel, useI18n, usePaged, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { AddressSearch } from './AddressSearch.js';
@@ -34,16 +34,13 @@ export function AddressChanges() {
   const names = useNames();
   const [open, setOpen] = useState<string | null>(null);
   const [saved, setSaved] = useState<string[] | null>(null);
+  // Layout round 2 (M7): 50 rows a page.
+  const page = usePaged(res.state === 'ok' ? res.data : NONE);
   if (res.state !== 'ok' || (!res.data.length && !saved)) return null;
   const nameOf = (id: string) => names[id] ?? id;
   return (
-    <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="ac">
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between', alignItems: 'baseline', padding: '14px 16px 8px' }}>
-        <h2 id="ac">
-          {t('d.ac.title')} <span className="pd-k">{res.data.length}</span>
-        </h2>
-        <span className="pd-k" style={{ maxWidth: 640 }}>{t('d.ac.hint')}</span>
-      </div>
+    <ListCard title={t('d.ac.title')} count={res.data.length} footer={page.pager}>
+      <p className="pd-k pd-pad pd-m0">{t('d.ac.hint')}</p>
       {saved ? (
         <div className="dk-note" role="status" style={{ margin: '0 16px 8px' }}>
           {saved.map((x, k) => (
@@ -66,7 +63,7 @@ export function AddressChanges() {
               </tr>
             </thead>
             <tbody>
-              {res.data.map((a) => (
+              {page.rows.map((a) => (
                 <Row
                   key={a.id}
                   a={a}
@@ -84,9 +81,11 @@ export function AddressChanges() {
           </table>
         </div>
       ) : null}
-    </section>
+    </ListCard>
   );
 }
+
+const NONE: AddressChangeRequest[] = [];
 
 function Row({ a, name, open, onOpen, onDone, lang }: { a: AddressChangeRequest; name: string; open: boolean; onOpen(): void; onDone(lines: string[]): void; lang: Parameters<typeof fmtDate>[1] }) {
   const { t } = useI18n();

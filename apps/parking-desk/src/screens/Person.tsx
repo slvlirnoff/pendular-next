@@ -716,7 +716,7 @@ function HomeActions({ v }: { v: PersonView }) {
       ) : null}
       {ask ? <span className="pd-k" data-testid="person-address-ask">{t('d.ag.askedUntil', { date: fmtDate(ask.dueOn, lang) })}</span> : null}
       {canWrite ? (
-        <button type="button" className="pd-btn dk-link" onClick={() => setOpen('correct')} data-testid="person-correct-address">
+        <button type="button" className="pd-linkbtn" onClick={() => setOpen('correct')} data-testid="person-correct-address">
           {t('d.ac2.check')}
         </button>
       ) : null}
@@ -869,7 +869,7 @@ function History({ id, who, kinds, title }: { id: string; who: (by: string) => s
         ))}
       </ol>
       {last?.next ? (
-        <button type="button" className="pd-btn dk-small" style={{ marginTop: 8 }} onClick={() => void more()}>
+        <button type="button" className="pd-btn pd-btn-s" style={{ marginTop: 8 }} onClick={() => void more()}>
           {t('d.person.more')}
         </button>
       ) : null}

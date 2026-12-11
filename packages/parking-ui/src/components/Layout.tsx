@@ -160,6 +160,11 @@ export function usePaged<T>(rows: T[], resetKey = '', pageSize = PAGE_SIZE): { r
   return { rows: shown, pager: <Pager total={rows.length} offset={offset} shown={shown.length} pageSize={pageSize} onPage={setPage} /> };
 }
 
+/** usePaged for a list built inside a render callback (e.g. under `Show`). */
+export function Paged<T>({ rows, resetKey = '', children }: { rows: T[]; resetKey?: string; children(page: { rows: T[]; pager: ReactNode }): ReactNode }) {
+  return <>{children(usePaged(rows, resetKey))}</>;
+}
+
 /* ---------- Panel (side panel, wide panel, dialog) ---------- */
 
 /**

@@ -2,11 +2,11 @@ import { useMemo, useState } from 'react';
 import type { PayrollChange, PayrollMonthView, PayrollTravelRow, PayrollYearRow, Statement } from '@pareto/parking/contract';
 import { ROLE_ACCESS } from '@pareto/parking/contract';
 import type { Lang, TextRef } from '@pareto/parking/types';
-import { formatChf, href, ScreenHead, Show, Stat, useI18n, useRoute, type T } from '@pareto/parking-ui';
+import { formatChf, href, ScreenHead, Show, Stat, Tabs, useI18n, useRoute, type T } from '@pareto/parking-ui';
 import { useAction } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { LOCALE } from './i18n.js';
-import { CardHead, Field, FileButton, FinanceTabs, Toggle } from './parts.js';
+import { CardHead, Field, FileButton, FinanceTabs } from './parts.js';
 import { useAccess } from '../lib/roles.js';
 
 type View = 'fixed' | 'days' | 'corrections' | 'travel' | 'year';
@@ -166,17 +166,18 @@ function MonthBody({ v, today, view, onView }: { v: PayrollMonthView; today: str
       </div>
       <section className="pd-card" style={{ padding: 0 }}>
         <div className="rp-cardhead" style={{ padding: '14px 16px 6px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Toggle<View>
+          <Tabs
+            size="s"
             label={t('d.pay.title')}
             value={view}
-            onChange={onView}
-            options={[
-              { v: 'fixed', label: `${t('d.pay.view.fixed')} ${fixed.length}` },
-              { v: 'days', label: `${t('d.pay.view.days')} ${days.length}` },
-              { v: 'corrections', label: `${t('d.pay.view.corrections')} ${v.corrections.length}` },
+            onChange={(x) => onView(x as View)}
+            items={[
+              { id: 'fixed', label: t('d.pay.view.fixed'), count: fixed.length },
+              { id: 'days', label: t('d.pay.view.days'), count: days.length },
+              { id: 'corrections', label: t('d.pay.view.corrections'), count: v.corrections.length },
               // J3 (Cyprien 10 Dec): business travel refunds are paid here; the trips screen no longer "exports for payroll".
-              { v: 'travel', label: `${t('d.pay.view.travel')} ${v.travel?.length ?? 0}` },
-              { v: 'year', label: t('d.pay.view.year', { year }) },
+              { id: 'travel', label: t('d.pay.view.travel'), count: v.travel?.length ?? 0 },
+              { id: 'year', label: t('d.pay.view.year', { year }) },
             ]}
           />
           <span className="pd-k">{t(`d.pay.viewHint.${view}`)}</span>
@@ -343,7 +344,7 @@ function YearTable({ year }: { year: number }) {
                       <Chf v={r.subsidiesChf - r.feesChf} lang={lang} />
                     </td>
                     <td>
-                      <button type="button" className="pd-btn dk-small" onClick={() => setOpen(r)}>
+                      <button type="button" className="pd-btn pd-btn-s" onClick={() => setOpen(r)}>
                         {t('d.pay.statement')}
                       </button>
                     </td>
@@ -367,7 +368,7 @@ export function StatementCard({ id, name, year, onClose }: { id: string; name: s
     <section className="pd-card" style={{ margin: '0 16px 12px', padding: 12 }} data-testid="payroll-statement">
       <CardHead title={t('d.pay.st.title', { name, year })}>
         {onClose ? (
-          <button type="button" className="pd-btn dk-small" onClick={onClose}>
+          <button type="button" className="pd-btn pd-btn-s" onClick={onClose}>
             ✕
           </button>
         ) : null}

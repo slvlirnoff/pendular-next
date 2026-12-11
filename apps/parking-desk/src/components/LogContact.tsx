@@ -404,7 +404,7 @@ export function LogContact({
                 <b>{name}</b> <span className="pd-k">{who}</span>
                 <button
                   type="button"
-                  className="pd-btn dk-link"
+                  className="pd-linkbtn"
                   onClick={() => {
                     setWho('');
                     setFiles([]);
@@ -467,7 +467,7 @@ export function LogContact({
                 {files.map((f) => (
                   <span key={f.fileId ?? f.fileName}>
                     📎 {f.fileName}{' '}
-                    <button type="button" className="pd-btn dk-link" onClick={() => setFiles((xs) => xs.filter((x) => x !== f))}>
+                    <button type="button" className="pd-linkbtn" onClick={() => setFiles((xs) => xs.filter((x) => x !== f))}>
                       {t('d.p2.remove')}
                     </button>
                   </span>
@@ -595,7 +595,7 @@ export function LogContactButton({ employeeId, className }: { employeeId?: strin
   if (readOnly) return null;
   return (
     <>
-      <button type="button" className={className ?? 'pd-btn dk-small'} disabled={readOnly} title={readOnly ? t('d.ro.inline') : undefined} onClick={() => setOpen(true)}>
+      <button type="button" className={className ?? 'pd-btn pd-btn-s'} disabled={readOnly} title={readOnly ? t('d.ro.inline') : undefined} onClick={() => setOpen(true)}>
         {t('d.p2.open')}
       </button>
       {open ? <LogContact {...(employeeId ? { employeeId } : {})} onClose={() => setOpen(false)} /> : null}

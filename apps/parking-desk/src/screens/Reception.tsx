@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import type { PlateHit, PlateLookup, ReceptionRow } from '@pareto/parking/contract';
 import type { Incident } from '@pareto/parking/types';
-import { FormActions, Panel, ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataTable, FilterBar, FilterChips, FormActions, ListCard, Paged, Panel, ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { useCanWrite } from '../lib/roles.js';
@@ -134,7 +134,7 @@ function PlateSearch({ carParkId, parkName, plate, setPlate, onFound }: { carPar
         <label htmlFor="p8-plate" style={{ fontWeight: 600 }}>
           {t('d.p8.plate')}
         </label>
-        <input id="p8-plate" className="dk-input" style={{ minWidth: 200, fontSize: 16, letterSpacing: 1 }} value={plate} placeholder={t('d.b4.reception.ph')} autoComplete="off" onChange={(e) => setPlate(e.target.value)} />
+        <input id="p8-plate" className="dk-input" style={{ minWidth: 200, fontSize: 15, letterSpacing: 1 }} value={plate} placeholder={t('d.b4.reception.ph')} autoComplete="off" onChange={(e) => setPlate(e.target.value)} />
         <button type="submit" className="pd-btn pri" disabled={busy || !plate.trim()} title={!plate.trim() ? t('d.p8.typePlate') : undefined}>
           {t('d.p8.find')}
         </button>
@@ -297,6 +297,7 @@ function TodayList({ carParkId, q, found }: { carParkId: string; q: string; foun
       {(l) => {
         // B5 (Y4): a search that matches nobody on today's list leaves the whole list in view.
         const { rows, kept } = listView(l.rows, f, q, found);
+
         const n = {
           all: l.counts.all,
           visitor: l.counts.visitors,
@@ -304,74 +305,59 @@ function TodayList({ carParkId, q, found }: { carParkId: string; q: string; foun
           added: l.counts.added ?? 0,
         };
         return (
-          <section className="pd-card" style={{ padding: 0 }} data-testid="reception-today">
-            <div
-              style={{
-                display: 'flex',
-                gap: 8,
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                padding: '12px 16px',
-              }}
+          // Layout round 2 (M7): 50 rows a page, back to page 1 when the filter or search changes.
+          <Paged rows={rows} resetKey={`${f}|${q}`}>
+            {(paged) => (
+          <div data-testid="reception-today">
+            <ListCard
+              title={t('d.b4.reception.today')}
+              actions={<AddAccess carParkId={carParkId} />}
+              filters={
+                <FilterBar>
+                  <FilterChips label={t('d.p8.filter')} value={f} onChange={(x) => setF(x as Filter)} items={FILTERS.filter((x) => x !== 'added' || n.added > 0).map((x) => ({ id: x, label: t(`d.lay.rec.${x}`), count: n[x] }))} />
+                </FilterBar>
+              }
+              footer={paged.pager}
             >
-              <h2 style={{ margin: 0, fontSize: 16 }}>{t('d.b4.reception.today')}</h2>
-              <Tabs size="s" label={t('d.p8.filter')} value={f} onChange={(x) => setF(x as Filter)} items={FILTERS.filter((x) => x !== 'added' || n.added > 0).map((x) => ({ id: x, label: t(`d.p8.f.${x}`, { n: n[x] }) }))} />
-              <AddAccess carParkId={carParkId} />
-            </div>
-            {kept && rows.length ? (
-              <p className="pd-k" style={{ padding: '0 16px 8px', margin: 0 }} data-testid="reception-kept">
-                {t('d.b5.rec.kept', { q: q.trim() })}
-              </p>
-            ) : null}
-            {rows.length === 0 ? (
-              <p className="pd-k" style={{ padding: '0 16px 16px' }}>
-                {t('d.p8.none')}
-              </p>
-            ) : (
-              <div style={{ maxHeight: 520, overflowY: 'auto' }}>
-                <table className="pd-table">
-                  <thead
-                    style={{
-                      position: 'sticky',
-                      top: 0,
-                      background: 'var(--surface)',
-                    }}
-                  >
-                    <tr>
-                      <th>{t('d.p8.col.plate')}</th>
-                      <th>{t('d.p8.col.name')}</th>
-                      <th>{t('d.p8.col.why')}</th>
-                      <th className="pd-col-actions" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r, i) => (
-                      <tr key={`${r.plate ?? ''}-${r.name}-${i}`}>
-                        <td
-                          style={{
-                            fontVariantNumeric: 'tabular-nums',
-                            whiteSpace: 'nowrap',
-                          }}
-                        >
-                          {r.plate ?? <span className="pd-k">{t('d.p8.noPlate')}</span>}
-                        </td>
-                        <td>
-                          {r.name}
-                          {r.hostName ? <span className="pd-k"> · {t('d.p8.guestOf', { name: r.hostName })}</span> : null}
-                        </td>
-                        <td>
-                          {t(`d.p8.why.${r.why}`)}
-                          {r.addedBy ? <span className="pd-k"> · {t('d.b4.access.by', { name: deskName(r.addedBy) })}</span> : null}
-                          {r.why === 'visitor' && r.from && r.to ? <span className="pd-k"> · {t('d.p8.hours', { from: r.from, to: r.to })}</span> : r.why === 'visitor' && r.from ? <span className="pd-k"> · {t('d.b8.arrives', { time: r.from })}</span> : null}
-                        </td>
-                        <td className="pd-col-actions">{r.accessId ? <RemoveAccess id={r.accessId} /> : null}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {kept && rows.length ? (
+                <p className="pd-k pd-pad" data-testid="reception-kept">
+                  {t('d.b5.rec.kept', { q: q.trim() })}
+                </p>
+              ) : null}
+              <DataTable
+                rows={paged.rows}
+                rowKey={(r) => `${r.plate ?? ''}-${r.name}-${r.accessId ?? r.why}`}
+                empty={t('d.p8.none')}
+                columns={[
+                  { key: 'plate', head: t('d.p8.col.plate'), nowrap: true, cell: (r) => r.plate ?? <span className="pd-k">{t('d.p8.noPlate')}</span> },
+                  {
+                    key: 'name',
+                    head: t('d.p8.col.name'),
+                    cell: (r) => (
+                      <>
+                        {r.name}
+                        {r.hostName ? <span className="pd-k"> · {t('d.p8.guestOf', { name: r.hostName })}</span> : null}
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'why',
+                    head: t('d.p8.col.why'),
+                    cell: (r) => (
+                      <>
+                        {t(`d.p8.why.${r.why}`)}
+                        {r.addedBy ? <span className="pd-k"> · {t('d.b4.access.by', { name: deskName(r.addedBy) })}</span> : null}
+                        {r.why === 'visitor' && r.from && r.to ? <span className="pd-k"> · {t('d.p8.hours', { from: r.from, to: r.to })}</span> : r.why === 'visitor' && r.from ? <span className="pd-k"> · {t('d.b8.arrives', { time: r.from })}</span> : null}
+                      </>
+                    ),
+                  },
+                  { key: 'act', head: '', nowrap: true, cell: (r) => (r.accessId ? <RemoveAccess id={r.accessId} /> : null) },
+                ]}
+              />
+            </ListCard>
+          </div>
             )}
-          </section>
+          </Paged>
         );
       }}
     </Show>
@@ -389,8 +375,8 @@ function Incidents({ carParkId }: { carParkId: string }) {
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="reception-incidents">
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>{t('d.p8.incidents')}</h2>
-        <button type="button" className="pd-btn dk-small" style={{ marginLeft: 'auto' }} onClick={() => setAdding((x) => !x)} aria-expanded={adding}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>{t('d.p8.incidents')}</h2>
+        <button type="button" className="pd-btn pd-btn-s" style={{ marginLeft: 'auto' }} onClick={() => setAdding((x) => !x)} aria-expanded={adding}>
           {t('d.p8.logIncident')}
         </button>
       </div>
@@ -443,14 +429,14 @@ function AddAccess({ carParkId }: { carParkId: string }) {
   if (!canWrite) return null;
   if (!open)
     return (
-      <button type="button" className="pd-btn dk-small dk-ml-auto" onClick={() => setOpen(true)}>
+      <button type="button" className="pd-btn pd-btn-s dk-ml-auto" onClick={() => setOpen(true)}>
         {t('d.b4.access.add')}
       </button>
     );
   const close = () => setOpen(false);
   return (
     <>
-      <button type="button" className="pd-btn dk-small dk-ml-auto" onClick={() => setOpen(true)}>
+      <button type="button" className="pd-btn pd-btn-s dk-ml-auto" onClick={() => setOpen(true)}>
         {t('d.b4.access.add')}
       </button>
       <Panel

@@ -267,7 +267,7 @@ function RoundBody({ round }: { round: Round }) {
           >
             {t('d.rounds.simTiers')}
           </button>
-          <button type="button" className="pd-btn dk-link" onClick={() => setSavedNote(null)}>
+          <button type="button" className="pd-linkbtn" onClick={() => setSavedNote(null)}>
             {t('d.close')}
           </button>
         </section>
@@ -681,7 +681,7 @@ function TierDetail({
                         ) : waitlist ? (
                           p.tierId ? tierName(p.tierId) : '–'
                         ) : p.score ? (
-                          <button type="button" className="pd-btn dk-link" aria-expanded={open === p.employeeId} title={scoreTitle(p, lang)} onClick={() => setOpen(open === p.employeeId ? null : p.employeeId)}>
+                          <button type="button" className="pd-linkbtn" aria-expanded={open === p.employeeId} title={scoreTitle(p, lang)} onClick={() => setOpen(open === p.employeeId ? null : p.employeeId)}>
                             {keyText(p.key, lang)} ▾
                           </button>
                         ) : (
@@ -782,7 +782,7 @@ function TierDetail({
                   : ''}
         </span>
         {shownIdx.length < rows.length ? (
-          <button type="button" className="pd-btn dk-link" onClick={() => setAll(true)}>
+          <button type="button" className="pd-linkbtn" onClick={() => setAll(true)}>
             {t('d.rounds.showAll', { n: rows.length })}
           </button>
         ) : null}
@@ -1112,7 +1112,7 @@ function GrantOutside({ requestId, name, onClose }: { requestId: string; name: s
     return (
       <div role="status" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
         <b>{done.join(' ')}</b>
-        <button type="button" className="pd-btn dk-link" onClick={onClose}>
+        <button type="button" className="pd-linkbtn" onClick={onClose}>
           {t('d.close')}
         </button>
       </div>

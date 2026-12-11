@@ -877,7 +877,7 @@ function WhyText({ text }: { text: TextRef }) {
       {short.cut ? (
         <>
           {' '}
-          <button type="button" className="pd-btn dk-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button type="button" className="pd-linkbtn" aria-expanded={open} onClick={() => setOpen(!open)}>
             {t(open ? 'd.less' : 'd.more')}
           </button>
         </>

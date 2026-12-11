@@ -3,7 +3,7 @@
  * by name (not a raw employee id) and the list under it says whose e-mails it shows.
  */
 import { useMemo, useState } from 'react';
-import { ScreenHead, useI18n } from '@pareto/parking-ui';
+import { FilterBar, ScreenHead, useI18n } from '@pareto/parking-ui';
 import { useStaff } from '../lib/data.js';
 import { Outbox } from './Campaign.js';
 
@@ -23,7 +23,8 @@ export function OutboxScreen() {
   return (
     <>
       <ScreenHead id="A15" title={t('d.outbox.title')} sub={t('d.outbox.demo')} />
-      <label className="dk-field" style={{ maxWidth: 360 }}>
+      <Outbox {...(id ? { employeeId: id } : {})} title={id ? t('d.b3.outbox.for', { name: staff.names[id] ?? id }) : t('d.b3.outbox.all')} hideNote filters={<FilterBar>
+      <label className="dk-field">
         <span className="pd-k">{t('d.b3.outbox.who')}</span>
         <input className="dk-input" type="search" list="b3-outbox-people" value={text} placeholder={t('d.b3.outbox.whoPh')} onChange={(e) => setText(e.target.value)} data-testid="outbox-person" />
         <datalist id="b3-outbox-people">
@@ -32,7 +33,7 @@ export function OutboxScreen() {
           ))}
         </datalist>
       </label>
-      <Outbox {...(id ? { employeeId: id } : {})} title={id ? t('d.b3.outbox.for', { name: staff.names[id] ?? id }) : t('d.b3.outbox.all')} hideNote />
+      </FilterBar>} />
     </>
   );
 }

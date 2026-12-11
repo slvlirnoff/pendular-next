@@ -115,13 +115,13 @@ function QuotaRules({ quota, onChange }: { quota: Offer['quota']; onChange(q: Of
               <input className="dk-input dk-num" type="number" min={0} value={r.perMonth} onChange={(e) => put(replaceAt(rules, i, { ...r, perMonth: Number(e.target.value) || 0 }))} />
               <span className="pd-k">{t('d.quota.daysMonth')}</span>
             </label>
-            <button type="button" className="pd-btn dk-link" onClick={() => put(removeAt(rules, i))}>
+            <button type="button" className="pd-linkbtn" onClick={() => put(removeAt(rules, i))}>
               {t('d.onb.remove')}
             </button>
           </div>
         );
       })}
-      <button type="button" className="pd-btn dk-small" style={{ alignSelf: 'flex-start' }} onClick={() => put([...rules, { when: { field: 'holdsPtSubsidy', op: 'isTrue' }, perMonth: quota?.perMonth ?? 4 }])}>
+      <button type="button" className="pd-btn pd-btn-s" style={{ alignSelf: 'flex-start' }} onClick={() => put([...rules, { when: { field: 'holdsPtSubsidy', op: 'isTrue' }, perMonth: quota?.perMonth ?? 4 }])}>
         {t('d.quota.add')}
       </button>
       <span className="pd-k">{t('d.quota.note')}</span>
@@ -409,7 +409,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
             {readOnly ? null : (
               <button
                 type="button"
-                className="pd-btn dk-small"
+                className="pd-btn pd-btn-s"
                 onClick={() => set({ eligibility: o.eligibility ? { all: ['all' in o.eligibility ? o.eligibility.all : [o.eligibility], [r.condition]].flat() } : r.condition })}
               >
                 {t('d.offers.addRule')}
@@ -835,7 +835,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                 {readOnly ? null : (
                   <button
                     type="button"
-                    className="pd-btn dk-small"
+                    className="pd-btn pd-btn-s"
                     onClick={() => set({ eligibility: o.eligibility ? { all: ['all' in o.eligibility ? o.eligibility.all : [o.eligibility], [r.condition]].flat() } : r.condition })}
                   >
                     {t('d.offers.addRule')}
@@ -1088,7 +1088,7 @@ function PolicyField({ o, set, sites, pools }: { o: Omit<Offer, 'id'>; set(p: Pa
           {t('d.pol.edit')}
         </a>
       ) : (
-        <button type="button" className="pd-btn dk-small" disabled={busy} onClick={() => void makePolicy()}>
+        <button type="button" className="pd-btn pd-btn-s" disabled={busy} onClick={() => void makePolicy()}>
           {t('d.b2.offer.newPolicy')}
         </button>
       )}

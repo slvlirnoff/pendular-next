@@ -3,6 +3,10 @@ import type { Dicts } from '@pareto/parking-ui';
 
 export const LAYOUT: Dicts = {
   fr: {
+    'd.lay.rec.all': "Tous",
+    'd.lay.rec.visitor': "Visiteurs",
+    'd.lay.rec.booking': "Réservations",
+    'd.lay.rec.added': "Ajoutées",
     'd.lock.frozenGreyed': "ouvrez-les pour changer une valeur",
     'd.lay.changeTiers': "Modifier les paliers",
     'd.tiers.duplicate': "Dupliquer",
@@ -59,6 +63,10 @@ export const LAYOUT: Dicts = {
     'd.lay.more': 'Autres actions',
   },
   en: {
+    'd.lay.rec.all': "All",
+    'd.lay.rec.visitor': "Visitors",
+    'd.lay.rec.booking': "Bookings",
+    'd.lay.rec.added': "Added",
     'd.lock.frozenGreyed': "open them to change a value",
     'd.lay.changeTiers': "Change the tiers",
     'd.tiers.duplicate': "Duplicate",
@@ -115,6 +123,10 @@ export const LAYOUT: Dicts = {
     'd.lay.more': 'More actions',
   },
   de: {
+    'd.lay.rec.all': "Alle",
+    'd.lay.rec.visitor': "Besuch",
+    'd.lay.rec.booking': "Buchungen",
+    'd.lay.rec.added': "Hinzugefügt",
     'd.lock.frozenGreyed': "zum Ändern eines Werts öffnen",
     'd.lay.changeTiers': "Stufen ändern",
     'd.tiers.duplicate': "Duplizieren",
@@ -171,6 +183,10 @@ export const LAYOUT: Dicts = {
     'd.lay.more': 'Weitere Aktionen',
   },
   it: {
+    'd.lay.rec.all': "Tutti",
+    'd.lay.rec.visitor': "Visitatori",
+    'd.lay.rec.booking': "Prenotazioni",
+    'd.lay.rec.added': "Aggiunte",
     'd.lock.frozenGreyed': "aprirle per cambiare un valore",
     'd.lay.changeTiers': "Modifica i livelli",
     'd.tiers.duplicate': "Duplica",

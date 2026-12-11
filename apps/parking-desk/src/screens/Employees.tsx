@@ -277,7 +277,7 @@ export function Upload({ onClose }: { onClose(): void }) {
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label={t('d.employees.upload')}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
         <h2>{t('d.employees.upload')}</h2>
-        <button type="button" className="pd-btn dk-link" onClick={onClose}>
+        <button type="button" className="pd-linkbtn" onClick={onClose}>
           {t('d.close')}
         </button>
       </div>

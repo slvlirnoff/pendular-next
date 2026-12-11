@@ -245,7 +245,7 @@ function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) 
               {t('d.k4.nudge.sent', { n: sent[c.id]!.sent, already: sent[c.id]!.alreadyIn })}
             </span>
           ) : readOnly ? null : (
-            <button type="button" className="pd-btn dk-small" disabled={busy || (c.optedIn ?? 0) >= c.people} title={t('d.k4.nudge.title')} onClick={() => setAsking(c)}>
+            <button type="button" className="pd-btn pd-btn-s" disabled={busy || (c.optedIn ?? 0) >= c.people} title={t('d.k4.nudge.title')} onClick={() => setAsking(c)}>
               {t('d.k4.nudge.button', { n: Math.max(0, c.people - (c.optedIn ?? 0)) })}
             </button>
           )}

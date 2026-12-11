@@ -168,7 +168,7 @@ function ClosingDays({ c }: { c: CompanySetup }) {
             <li key={d}>
               {fmtDate(d, lang)}{' '}
               {ro ? null : (
-                <button type="button" className="pd-btn dk-link" disabled={busy} onClick={() => save(days.filter((x) => x !== d))}>
+                <button type="button" className="pd-linkbtn" disabled={busy} onClick={() => save(days.filter((x) => x !== d))}>
                   {t('d.onb.remove')}
                 </button>
               )}
@@ -242,7 +242,7 @@ function NewCompany() {
       <button type="submit" className="pd-btn pri" disabled={busy || !name.trim()}>
         {t('d.onb.blankGo')}
       </button>
-      <button type="button" className="pd-btn dk-link" onClick={() => setOpen(false)}>
+      <button type="button" className="pd-linkbtn" onClick={() => setOpen(false)}>
         {t('d.close')}
       </button>
       <span className="pd-k" style={{ flexBasis: '100%' }}>
@@ -253,7 +253,7 @@ function NewCompany() {
   );
 }
 
-const STATE_CHIP: Record<string, string> = { done: 'on', check: '', fix: 'warn', todo: '' };
+const STATE_CHIP: Record<string, string> = { done: 'pd-pill-ok', check: 'pd-pill-warn', fix: 'pd-pill-bad', todo: '' };
 
 function StepList({ v }: { v: OnboardingView }) {
   const { t } = useI18n();
@@ -272,7 +272,7 @@ function StepList({ v }: { v: OnboardingView }) {
                     .join(' · ')}
                 </span>
               </span>
-              <span className={`pd-chip ${STATE_CHIP[s.state] ?? ''}`} style={s.state === 'fix' ? { background: '#FDECEC', color: '#B42318' } : undefined}>
+              <span className={`pd-pill ${STATE_CHIP[s.state] ?? ''}`}>
                 {t(`d.onb.state.${s.state}`)}
               </span>
             </a>
@@ -595,12 +595,12 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
                 </label>
               ))}
             </span>
-            <button type="button" className="pd-btn dk-link" onClick={() => set({ shifts: d.shifts.filter((_, k) => k !== i) })}>
+            <button type="button" className="pd-linkbtn" onClick={() => set({ shifts: d.shifts.filter((_, k) => k !== i) })}>
               {t('d.onb.remove')}
             </button>
           </div>
         ))}
-        <button type="button" className="pd-btn dk-small" style={{ alignSelf: 'flex-start' }} onClick={() => set({ shifts: [...d.shifts, { id: `shift-${d.shifts.length + 1}`, name: { fr: '' }, start: '06:00', end: '14:00', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] }] })}>
+        <button type="button" className="pd-btn pd-btn-s" style={{ alignSelf: 'flex-start' }} onClick={() => set({ shifts: [...d.shifts, { id: `shift-${d.shifts.length + 1}`, name: { fr: '' }, start: '06:00', end: '14:00', weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'] }] })}>
           {t('d.onb.addShift')}
         </button>
       </fieldset>
@@ -750,7 +750,7 @@ export function Groups({ groups, offers, langs, saved: savedOut, onSaved }: { gr
               <input type="checkbox" disabled={ro} checked={!!g.roles?.includes('carpoolPassenger')} onChange={(e) => set(i, { roles: e.target.checked ? ['carpoolPassenger'] : [] })} /> {t('d.onb.passengerCounts')}
             </label>
             {ro ? null : (
-              <button type="button" className="pd-btn dk-link" onClick={() => setD(d.filter((_, k) => k !== i))}>
+              <button type="button" className="pd-linkbtn" onClick={() => setD(d.filter((_, k) => k !== i))}>
                 {t('d.onb.remove')}
               </button>
             )}
