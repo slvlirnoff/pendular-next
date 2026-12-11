@@ -700,6 +700,8 @@ function TodoLine({
           name: r.damage.who.name,
           department: r.damage.who.department,
         };
+      // R5 (N-06): who reported it, or who is late back, even without the damage list.
+      else if (f.employeeId) person = { id: f.employeeId, name: staff.names[f.employeeId] ?? f.employeeId };
       action = link(href('fleet-vehicles', f.vehicleId));
       break;
     }

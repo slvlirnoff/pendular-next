@@ -5,24 +5,28 @@
  * hidden unless asked for: they read as days (the person's Days tab, Occupancy). The Dashboard
  * stays the to-do list.
  */
-import { useState } from 'react';
 import { REQUEST_LIST_STATES, type RequestListState, type RequestRow } from '@pareto/parking/contract';
 import { DataTable, href, ScreenHead, Show, StatusChip, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { useCompany } from '../lib/data.js';
-import { fmtDate } from '../lib/format.js';
+import { fmtDate, fmtPeriod } from '../lib/format.js';
+import { useHashQuery } from '../lib/hashQuery.js';
+import { Pager } from '../components/Pager.js';
+
+const PAGE = 300;
 
 export function RequestsList() {
   const { t, l, lang } = useI18n();
   const company = useCompany();
-  const [state, setState] = useState<RequestListState>('open');
-  const [offerId, setOffer] = useState('');
-  const [siteId, setSite] = useState('');
-  const [roundId, setRound] = useState('');
-  const [byDesk, setByDesk] = useState(false);
-  const [days, setDays] = useState(false);
-  const [q, setQ] = useState('');
+  // R5 (N-01): the filters live in the address, so back from a request finds them.
+  const [f, setF] = useHashQuery({ state: 'open', offerId: '', siteId: '', roundId: '', byDesk: '', days: '', q: '', year: '', page: '1' });
+  const state = f.state as RequestListState;
+  const { offerId, siteId, roundId, q, year } = f;
+  const byDesk = f.byDesk === '1';
+  const days = f.days === '1';
+  const page = Math.max(1, Number(f.page) || 1);
+  const set = (patch: Partial<typeof f>) => setF({ page: '1', ...patch });
   const res = useRoute('GET /api/desk/requests', {
-    query: { state, ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(roundId ? { roundId } : {}), ...(byDesk ? { byDesk: true } : {}), ...(days ? { days: true } : {}), ...(q.trim() ? { q: q.trim() } : {}) },
+    query: { state, ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(roundId ? { roundId } : {}), ...(byDesk ? { byDesk: true } : {}), ...(days ? { days: true } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(year ? { year: Number(year) } : {}), limit: PAGE, ...(page > 1 ? { offset: (page - 1) * PAGE } : {}) },
   });
   const sites = company?.sites ?? [];
 
@@ -69,7 +73,8 @@ export function RequestsList() {
       key: 'dates',
       head: t('d.gr.col.dates'),
       nowrap: true,
-      cell: (r) => (r.from ? `${fmtDate(r.from, lang)}${r.to && r.to !== r.from ? ` – ${fmtDate(r.to, lang)}` : ''}${r.dayCount && r.dayCount > 1 ? ` (${r.dayCount})` : ''}` : ''),
+      // R5 (N-01): dates with their year.
+      cell: (r) => (r.from ? `${fmtPeriod(r.from, r.to ?? r.from, lang)}${r.dayCount && r.dayCount > 1 ? ` (${r.dayCount})` : ''}` : ''),
     },
     {
       key: 'state',
@@ -118,12 +123,12 @@ export function RequestsList() {
       <Tabs
         label={t('d.gr.filter')}
         value={state}
-        onChange={(x) => setState(x as RequestListState)}
+        onChange={(x) => set({ state: x })}
         items={REQUEST_LIST_STATES.map((s) => ({ id: s, label: t(`d.rq.state.${s}`), ...(res.state === 'ok' ? { count: res.data.counts[s] } : {}) }))}
       />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="request-filters">
-        <input className="dk-input" style={{ minWidth: 240 }} type="search" value={q} placeholder={t('d.rq.search')} aria-label={t('d.rq.search')} onChange={(e) => setQ(e.target.value)} />
-        <select className="pd-select" value={offerId} aria-label={t('d.gr.allOffers')} onChange={(e) => setOffer(e.target.value)}>
+        <input className="dk-input" style={{ minWidth: 240 }} type="search" value={q} placeholder={t('d.rq.search')} aria-label={t('d.rq.search')} onChange={(e) => set({ q: e.target.value })} />
+        <select className="pd-select" value={offerId} aria-label={t('d.gr.allOffers')} onChange={(e) => set({ offerId: e.target.value })}>
           <option value="">{t('d.gr.allOffers')}</option>
           {res.state === 'ok'
             ? res.data.offers.map((o) => (
@@ -134,7 +139,7 @@ export function RequestsList() {
             : null}
         </select>
         {sites.length > 1 ? (
-          <select className="pd-select" value={siteId} aria-label={t('d.gr.allSites')} onChange={(e) => setSite(e.target.value)}>
+          <select className="pd-select" value={siteId} aria-label={t('d.gr.allSites')} onChange={(e) => set({ siteId: e.target.value })}>
             <option value="">{t('d.gr.allSites')}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
@@ -143,7 +148,7 @@ export function RequestsList() {
             ))}
           </select>
         ) : null}
-        <select className="pd-select" value={roundId} aria-label={t('d.rq.allRounds')} onChange={(e) => setRound(e.target.value)}>
+        <select className="pd-select" value={roundId} aria-label={t('d.rq.allRounds')} onChange={(e) => set({ roundId: e.target.value })}>
           <option value="">{t('d.rq.allRounds')}</option>
           {res.state === 'ok'
             ? res.data.rounds.map((r) => (
@@ -153,12 +158,22 @@ export function RequestsList() {
               ))
             : null}
         </select>
+        <select className="pd-select" value={year} aria-label={t('d.r5.allYears')} onChange={(e) => set({ year: e.target.value })} data-testid="year-filter">
+          <option value="">{t('d.r5.allYears')}</option>
+          {res.state === 'ok'
+            ? res.data.years.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))
+            : null}
+        </select>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <input type="checkbox" checked={byDesk} onChange={(e) => setByDesk(e.target.checked)} />
+          <input type="checkbox" checked={byDesk} onChange={(e) => set({ byDesk: e.target.checked ? '1' : '' })} />
           {t('d.rq.byDesk')}
         </label>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <input type="checkbox" checked={days} onChange={(e) => setDays(e.target.checked)} />
+          <input type="checkbox" checked={days} onChange={(e) => set({ days: e.target.checked ? '1' : '' })} />
           {t('d.pp.req.days')}
         </label>
       </div>
@@ -174,11 +189,7 @@ export function RequestsList() {
                 empty={<span style={{ display: 'block', padding: 16 }}>{t('d.rq.none')}</span>}
                 maxHeight={640}
               />
-              {d.total > d.rows.length ? (
-                <p className="pd-k" style={{ padding: '8px 12px', margin: 0 }}>
-                  {t('d.gr.more', { n: d.total - d.rows.length })}
-                </p>
-              ) : null}
+              <Pager total={d.total} offset={d.offset} shown={d.rows.length} pageSize={PAGE} onPage={(p) => setF({ page: String(p) })} />
             </>
           )}
         </Show>

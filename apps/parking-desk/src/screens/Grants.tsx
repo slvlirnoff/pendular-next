@@ -3,12 +3,15 @@
  * offer, site and car park, and a search on name, plate, grant or request id. A row opens the
  * grant page (#grants/<id>); the name opens the person. Day grants are under their own kind (G4).
  */
-import { useState } from 'react';
 import type { GrantState } from '@pareto/parking';
 import { GRANT_LIST_KINDS, GRANT_LIST_STATES, type GrantListKind, type GrantListState, type GrantRow } from '@pareto/parking/contract';
 import { DataTable, href, Money, ScreenHead, Show, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { useCompany } from '../lib/data.js';
-import { fmtDate } from '../lib/format.js';
+import { fmtDate, fmtPeriod } from '../lib/format.js';
+import { useHashQuery } from '../lib/hashQuery.js';
+import { Pager } from '../components/Pager.js';
+
+const PAGE = 300;
 
 /** The state pill's colours: ended greyed, suspended and starting in the signal tint. */
 export function GrantStatePill({ state }: { state: GrantState }) {
@@ -29,14 +32,15 @@ export function GrantStatePill({ state }: { state: GrantState }) {
 export function GrantsList() {
   const { t, l, lang } = useI18n();
   const company = useCompany();
-  const [state, setState] = useState<GrantListState>('active');
-  const [kind, setKind] = useState<GrantListKind>('all');
-  const [offerId, setOffer] = useState('');
-  const [siteId, setSite] = useState('');
-  const [carParkId, setCarPark] = useState('');
-  const [q, setQ] = useState('');
+  // R5 (N-01): the filters live in the address, so back from a grant finds them.
+  const [f, setF] = useHashQuery({ state: 'active', kind: 'all', offerId: '', siteId: '', carParkId: '', q: '', year: '', page: '1' });
+  const state = f.state as GrantListState;
+  const kind = f.kind as GrantListKind;
+  const { offerId, siteId, carParkId, q, year } = f;
+  const page = Math.max(1, Number(f.page) || 1);
+  const set = (patch: Partial<typeof f>) => setF({ page: '1', ...patch });
   const res = useRoute('GET /api/grants', {
-    query: { state, kind, ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(carParkId ? { carParkId } : {}), ...(q.trim() ? { q: q.trim() } : {}) },
+    query: { state, kind, ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(carParkId ? { carParkId } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(year ? { year: Number(year) } : {}), limit: PAGE, ...(page > 1 ? { offset: (page - 1) * PAGE } : {}) },
   });
   const sites = company?.sites ?? [];
 
@@ -76,7 +80,7 @@ export function GrantsList() {
       nowrap: true,
       cell: (r) => (
         <>
-          {fmtDate(r.from, lang)} – {fmtDate(r.endedOn ?? r.to, lang)}
+          {fmtPeriod(r.from, r.endedOn ?? r.to, lang)}
           {r.reviewOn ? <div className="pd-k">{t('d.gr.due.review', { date: fmtDate(r.reviewOn, lang) })}</div> : null}
           {r.conditionBy ? <div className="pd-k">{t('d.gr.due.doc', { date: fmtDate(r.conditionBy, lang) })}</div> : null}
         </>
@@ -114,19 +118,19 @@ export function GrantsList() {
       <Tabs
         label={t('d.gr.filter')}
         value={state}
-        onChange={(x) => setState(x as GrantListState)}
+        onChange={(x) => set({ state: x })}
         items={GRANT_LIST_STATES.map((s) => ({ id: s, label: t(`d.gr.state.${s}`), ...(res.state === 'ok' ? { count: res.data.counts[s] } : {}) }))}
       />
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="grant-filters">
-        <input className="dk-input" style={{ minWidth: 240 }} type="search" value={q} placeholder={t('d.gr.search')} aria-label={t('d.gr.search')} onChange={(e) => setQ(e.target.value)} />
-        <select className="pd-select" value={kind} aria-label={t('d.gr.kind.all')} onChange={(e) => setKind(e.target.value as GrantListKind)}>
+        <input className="dk-input" style={{ minWidth: 240 }} type="search" value={q} placeholder={t('d.gr.search')} aria-label={t('d.gr.search')} onChange={(e) => set({ q: e.target.value })} />
+        <select className="pd-select" value={kind} aria-label={t('d.gr.kind.all')} onChange={(e) => set({ kind: e.target.value })}>
           {GRANT_LIST_KINDS.map((k) => (
             <option key={k} value={k}>
               {t(`d.gr.kind.${k}`)}
             </option>
           ))}
         </select>
-        <select className="pd-select" value={offerId} aria-label={t('d.gr.allOffers')} onChange={(e) => setOffer(e.target.value)}>
+        <select className="pd-select" value={offerId} aria-label={t('d.gr.allOffers')} onChange={(e) => set({ offerId: e.target.value })}>
           <option value="">{t('d.gr.allOffers')}</option>
           {res.state === 'ok'
             ? res.data.offers.map((o) => (
@@ -137,7 +141,7 @@ export function GrantsList() {
             : null}
         </select>
         {sites.length > 1 ? (
-          <select className="pd-select" value={siteId} aria-label={t('d.gr.allSites')} onChange={(e) => (setSite(e.target.value), setCarPark(''))}>
+          <select className="pd-select" value={siteId} aria-label={t('d.gr.allSites')} onChange={(e) => set({ siteId: e.target.value, carParkId: '' })}>
             <option value="">{t('d.gr.allSites')}</option>
             {sites.map((s) => (
               <option key={s.id} value={s.id}>
@@ -146,7 +150,7 @@ export function GrantsList() {
             ))}
           </select>
         ) : null}
-        <select className="pd-select" value={carParkId} aria-label={t('d.gr.allCarParks')} onChange={(e) => setCarPark(e.target.value)}>
+        <select className="pd-select" value={carParkId} aria-label={t('d.gr.allCarParks')} onChange={(e) => set({ carParkId: e.target.value })}>
           <option value="">{t('d.gr.allCarParks')}</option>
           {res.state === 'ok'
             ? res.data.carParks
@@ -156,6 +160,16 @@ export function GrantsList() {
                     {c.name}
                   </option>
                 ))
+            : null}
+        </select>
+        <select className="pd-select" value={year} aria-label={t('d.r5.allYears')} onChange={(e) => set({ year: e.target.value })} data-testid="year-filter">
+          <option value="">{t('d.r5.allYears')}</option>
+          {res.state === 'ok'
+            ? res.data.years.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))
             : null}
         </select>
       </div>
@@ -171,11 +185,7 @@ export function GrantsList() {
                 empty={<span style={{ display: 'block', padding: 16 }}>{t('d.gr.none')}</span>}
                 maxHeight={640}
               />
-              {d.total > d.rows.length ? (
-                <p className="pd-k" style={{ padding: '8px 12px', margin: 0 }}>
-                  {t('d.gr.more', { n: d.total - d.rows.length })}
-                </p>
-              ) : null}
+              <Pager total={d.total} offset={d.offset} shown={d.rows.length} pageSize={PAGE} onPage={(p) => setF({ page: String(p) })} />
             </>
           )}
         </Show>

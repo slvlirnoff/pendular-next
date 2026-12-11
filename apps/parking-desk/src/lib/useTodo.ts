@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import type { FleetCalendar, Inbox, TravelInbox } from '@pareto/parking/contract';
 import { useRouteIf } from './data.js';
 import { useAccess } from './roles.js';
+import { useModules } from './modules.js';
 import { todoRows, todoSources, type TodoRow } from './todo.js';
 
 export interface TodoData {
@@ -16,9 +17,12 @@ export interface TodoData {
 
 export function useTodo(siteOf?: (employeeId: string) => string | null): TodoData {
   const access = useAccess();
-  const sources = todoSources(access);
-  const seesFleet = !!access?.see.includes('fleet');
-  const seesTravel = !!access?.see.includes('travel');
+  // R5 (N-09): a switched-off module leaves the dashboard (its tab, its rows, the menu badge).
+  const modules = useModules();
+  const all = todoSources(access);
+  const sources = { ...all, fleet: all.fleet && modules.fleet, travel: all.travel && (modules.travelExpense || modules.fleet) };
+  const seesFleet = !!access?.see.includes('fleet') && modules.fleet;
+  const seesTravel = !!access?.see.includes('travel') && (modules.travelExpense || modules.fleet);
   const inbox = useRouteIf(sources.parking, 'GET /api/desk/inbox', {});
   const changes = useRouteIf(sources.parking, 'GET /api/desk/address-changes', { query: { status: 'pending' } });
   const fleet = useRouteIf(sources.fleet || seesFleet, 'GET /api/fleet/calendar', {});

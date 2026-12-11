@@ -415,6 +415,7 @@ export function tripOps(s: TripStore) {
       // No licence seen by the desk: no pool car (the screen says why).
       // No fleet module: no pool vehicle to offer.
       fleetCars: licence && fleetOn ? fleetFacts(e, siteId, cw, CAR_KINDS) : [],
+      ...(!fleetOn ? { noFleetCar: 'module' as const } : !licence ? { noFleetCar: 'licence' as const } : {}),
       fleetBikes: fleetOn ? fleetFacts(e, siteId, bw, BIKE_KINDS) : [],
       bookedHours: r1((ms(cw.to) - ms(cw.from)) / (60 * MIN)),
       partners: p.partners.filter((x) => !x.siteIds || x.siteIds.includes(siteId)),
@@ -437,9 +438,15 @@ export function tripOps(s: TripStore) {
       : { key: `travel.prices.${k}`, fallback: base };
   };
 
+  const poolCarsAhead = (id: string): number => {
+    const cars = new Set(policy().categories.filter((c) => CAR_KINDS.includes(c.kind)).map((c) => c.id));
+    return s.bookings().filter((b) => b.employeeId === id && cars.has(b.categoryId) && b.status === 'confirmed' && b.from.slice(0, 10) >= s.today()).length;
+  };
   const hintsOf = (e: Employee, date: IsoDate, source: TripView['source']): TextRef[] => [
     ...(source === 'estimate' ? [{ key: 'travel.hint.estimate', fallback: 'Times and prices estimated from distances: Paths has no timetable for this trip in the demo.' }] : []),
     ...(licenceProblem(e, date) === 'none' ? [{ key: 'travel.hint.noLicence', fallback: 'No pool car: the mobility desk has not seen your driving licence yet.' }] : []),
+    // R5 (N-06): pool cars booked before the licence went stay booked; say so, so the two do not read as a contradiction.
+    ...(licenceProblem(e, date) && poolCarsAhead(e.id) ? [{ key: 'travel.hint.bookedBefore', fallback: `Pool car bookings made before stay booked (${poolCarsAhead(e.id)}); a new one needs a driving licence on file.`, params: { n: poolCarsAhead(e.id) } }] : []),
     ...(licenceProblem(e, date) === 'expired' ? [{ key: 'travel.hint.licenceExpired', fallback: 'No pool car: your driving licence on file has ended. Show the new one to the mobility desk.' }] : []),
   ];
 

@@ -97,8 +97,16 @@ export function SearchBox({ screens = [] }: { screens?: MenuItem[] }) {
       title: `${r.requestId} · ${r.name} · ${r.offer.name[lang] ?? r.offer.name.fr}`,
       sub: say(t, lang, r.line),
     }));
+    // R5 N-12: pool vehicles by plate or name open the vehicle page.
+    const vehicles: Row[] = (res.vehicles ?? []).map((v) => ({
+      key: `v-${v.vehicleId}`,
+      to: href('fleet-vehicles', v.vehicleId),
+      title: [v.name, v.plate, v.vehicleId].filter(Boolean).join(' · '),
+      sub: v.status === 'retired' ? t('d.r5.retired') : '',
+    }));
     const all = [
       { title: t('d.search.people'), rows: people },
+      { title: t('d.r5.vehicles'), rows: vehicles },
       { title: t('d.search.requests'), rows: requests },
     ];
     // Named spaces are a todo (Cyprien, 10 Dec): the API's space matches are not listed.

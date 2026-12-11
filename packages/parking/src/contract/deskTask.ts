@@ -389,7 +389,10 @@ export function dayList(dates: string[], lang: 'fr' | 'en' | 'de' | 'it'): strin
 }
 
 /** A request's round as its page shows it (perf H): name, status, tier names and cut-offs. */
-export function requestRound(round: Round): RequestRound {
+export function requestRound(round: Round, employeeId?: string): RequestRound {
   const cut = new Map((round.result?.tiers ?? []).map((t) => [t.tierId, t.cutOffRank ?? null]));
-  return { id: round.id, name: round.name, status: round.status, tiers: round.policy.tiers.map((t) => ({ id: t.id, name: t.name, cutOffRank: cut.get(t.id) ?? null })) };
+  // R5 (N-03): the person's tie was decided by the round's seeded lottery.
+  const lot = round.result?.lottery;
+  const drawn = employeeId && lot?.draws.some((d) => d.employeeIds.includes(employeeId)) ? { drawn: { seed: lot.seed } } : {};
+  return { id: round.id, name: round.name, status: round.status, tiers: round.policy.tiers.map((t) => ({ id: t.id, name: t.name, cutOffRank: cut.get(t.id) ?? null })), ...drawn };
 }

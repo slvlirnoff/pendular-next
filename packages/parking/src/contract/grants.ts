@@ -29,7 +29,11 @@ export interface GrantListQuery {
   carParkId?: string;
   /** Name, plate, grant or request id. */
   q?: string;
+  /** R5 (N-01): grants running at some point in this year. */
+  year?: number;
   limit?: number;
+  /** R5 (N-01): rows to skip (paging past the first `limit`). */
+  offset?: number;
 }
 
 export interface GrantRow {
@@ -68,6 +72,10 @@ export interface GrantList {
   /** For the filters: offers that have grants, car parks. */
   offers: Named[];
   carParks: { id: string; name: string; siteId: string }[];
+  /** R5 (N-01): the years the year filter offers, newest first. */
+  years: number[];
+  /** Rows skipped before the first one shown. */
+  offset: number;
 }
 
 /** One month of money on a grant: what the person pays (fee) and receives (subsidy, release and closure credits). */
@@ -155,6 +163,7 @@ export function grantList(src: GrantSource, query: GrantListQuery = {}): GrantLi
     if (!kindMatches(g, kind)) return false;
     if (query.offerId && g.offerId !== query.offerId) return false;
     if (query.carParkId && g.carParkId !== query.carParkId) return false;
+    if (query.year && (Number(g.from.slice(0, 4)) > query.year || Number((g.endedOn ?? g.to).slice(0, 4)) < query.year)) return false;
     const e = empById.get(g.employeeId);
     if (query.siteId && (g.carParkId ? siteOfCp.get(g.carParkId) : e?.siteId) !== query.siteId) return false;
     if (q) {
@@ -174,7 +183,8 @@ export function grantList(src: GrantSource, query: GrantListQuery = {}): GrantLi
       return ea.localeCompare(eb) || a.from.localeCompare(b.from) || a.id.localeCompare(b.id);
     });
   const limit = Math.max(1, Math.min(query.limit ?? 300, 2000));
-  const rows = matching.slice(0, limit).map((g): GrantRow => {
+  const offset = Math.max(0, Math.min(query.offset ?? 0, Math.max(0, matching.length - 1)));
+  const rows = matching.slice(offset, offset + limit).map((g): GrantRow => {
     const e = empById.get(g.employeeId);
     const offer = src.offerOf(g);
     const plate = plateOf(src, g, e, reqById.get(g.requestId));
@@ -202,8 +212,16 @@ export function grantList(src: GrantSource, query: GrantListQuery = {}): GrantLi
     };
   });
   const offerIds = [...new Set(src.grants.filter(isPeriodGrant).map((g) => g.offerId))];
+  const years = new Set<number>();
+  for (const g of src.grants) {
+    const a = Number(g.from.slice(0, 4));
+    const b = Math.max(a, Number((g.endedOn ?? g.to).slice(0, 4)));
+    for (let y = a; y <= b && y - a < 10; y++) years.add(y);
+  }
   return {
     rows,
+    offset,
+    years: [...years].sort((a, b) => b - a),
     total: matching.length,
     counts,
     offers: offerIds.map((id) => ({ id, name: src.offerOf({ offerId: id })?.name ?? { fr: id, en: id } })),
@@ -303,7 +321,11 @@ export function grantListQuery(q: URLSearchParams): GrantListQuery {
   const state = q.get('state') as GrantListState | null;
   const kind = q.get('kind') as GrantListKind | null;
   const limit = Number(q.get('limit'));
+  const offset = Number(q.get('offset'));
+  const year = Number(q.get('year'));
   return {
+    ...(offset > 0 ? { offset } : {}),
+    ...(year >= 2000 && year < 2100 ? { year } : {}),
     ...(state && (GRANT_LIST_STATES as readonly string[]).includes(state) ? { state } : {}),
     ...(kind && (GRANT_LIST_KINDS as readonly string[]).includes(kind) ? { kind } : {}),
     ...(q.get('offerId') ? { offerId: q.get('offerId')! } : {}),
