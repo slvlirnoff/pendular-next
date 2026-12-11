@@ -25,10 +25,14 @@ export function SettingsLock() {
     setError(null);
     try {
       if (what === 'open') {
-        const reason = await askReason();
+        // R2 (run 5 A-09): its own words, not "Reason for the change".
+        const reason = await askReason({ title: t('d.lock.openTitle'), note: t('d.lock.openWhy'), go: t('d.lock.openGo') });
         if (!reason) return;
         await client.call('POST /api/settings/open', { body: { reason } });
-      } else await client.call('POST /api/settings/freeze', { body: {} });
+      } else {
+        if (!window.confirm(t('d.lock.freezeConfirm'))) return;
+        await client.call('POST /api/settings/freeze', { body: {} });
+      }
       refresh();
     } catch (e) {
       setError((e as Error).message);

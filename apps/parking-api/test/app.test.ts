@@ -20,6 +20,7 @@ function client() {
   const call = async <T = any>(method: string, path: string, user: string | null = DESK, body?: unknown): Promise<{ status: number; body: T; type: string }> => {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (user) headers['X-Demo-User'] = user;
+    headers['X-Audit-Reason'] ??= 'test';
     const res = await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const type = res.headers.get('content-type') ?? '';
     const text = await res.text();

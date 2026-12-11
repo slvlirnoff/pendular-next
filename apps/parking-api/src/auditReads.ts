@@ -3,7 +3,7 @@
  * whether it was health data, and the hash of a file's bytes. Generic over the answers' shapes;
  * a route that knows better can be added to `PEOPLE_KEYS` or pass its own facts.
  */
-import { isHealthOffer, type AuditSensitive } from '@pareto/parking/contract';
+import { AUDIT_PEOPLE, isHealthOffer, type AuditSensitive } from '@pareto/parking/contract';
 import type { EmployeeId } from '@pareto/parking/types';
 
 const LIST_KEYS = ['rows', 'items', 'people', 'requests', 'employees', 'grants', 'claims', 'trips', 'bookings', 'contacts', 'events', 'list', 'results', 'crews'] as const;
@@ -30,6 +30,9 @@ export function readFacts(out: unknown): { count?: number; people: EmployeeId[];
       if (isHealthOffer(x.offerId) || x.reducedMobility === true) sensitive.add('health');
     };
     one(out);
+    // R2 (A-03): a reply that hides ids (reception's plate and name look-ups) still says whose data it showed.
+    const hidden = (out as Record<symbol, unknown>)[AUDIT_PEOPLE];
+    if (Array.isArray(hidden)) for (const p of hidden) if (typeof p === 'string') people.add(p);
     for (const k of ['request', 'grant', 'claim', 'trip', 'booking'] as const) one(out[k]);
     for (const k of ['employee', 'person'] as const) {
       const e = out[k];

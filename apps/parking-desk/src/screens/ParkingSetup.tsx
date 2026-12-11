@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import type { CarPark, CarParkKind, PoolCategory, SpacePool } from '@pareto/parking';
 import type { CarParkInput, CompanySetup } from '@pareto/parking/contract';
 import { CarParkSlots } from '../components/CarParkSlots.js';
+import { SettingsLock } from '../components/SettingsLock.js';
 import { ScreenHead, Show, useApi, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import { CarParkMap, type MapPoint } from '../components/DeskMap.js';
 import { AddressSearch } from '../components/AddressSearch.js';
-import { useReadOnly } from '../lib/data.js';
+import { useCallWithReason, useReadOnly } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { fmtNum } from '../lib/format.js';
 import { checkCarParkDraft } from './setupCheck.js';
@@ -75,6 +76,8 @@ function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | nu
           </>
         }
       />
+      {/* R2 (run 5 A-09): car parks and sites are settings; frozen, each change says why. */}
+      {readOnly ? null : <SettingsLock />}
       {/* N4a: the map is a toggle; car park cards take the full width (pools table carries the colours). */}
       {showMap ? (
         <CarParkMap
@@ -158,7 +161,8 @@ type PoolDraft = Omit<SpacePool, 'id' | 'carParkId'>;
 
 function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onDone(savedName?: string): void }) {
   const { t, lang } = useI18n();
-  const { client, refresh } = useApi();
+  const { refresh } = useApi();
+  const callWithReason = useCallWithReason();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
@@ -197,8 +201,9 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
     const body: CarParkInput = { ...rest, totalSpaces: f.totalSpaces || inPools, pools };
     setBusy(true);
     try {
-      if (park) await client.call('PUT /api/carparks/:id', { params: { id: park.id }, body });
-      else await client.call('POST /api/carparks', { body });
+      // R2 (A-09): car parks are settings; frozen, the save asks why.
+      const done = park ? await callWithReason('PUT /api/carparks/:id', { params: { id: park.id }, body }) : await callWithReason('POST /api/carparks', { body });
+      if (!done) return;
       refresh();
       onDone(f.name);
     } catch (e) {

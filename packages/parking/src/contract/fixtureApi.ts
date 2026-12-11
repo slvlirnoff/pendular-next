@@ -114,7 +114,7 @@ import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.
 import { chainLine, redactForErasure, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditAlert, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
 import { demoAuditHistory } from './auditHistory.js';
 import { alertsFor, alertsOf, newAlertWatch, roundRunningAt } from './auditAlerts.js';
-import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, type AuditNames } from './auditQuery.js';
+import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, historySubjects, mergeLines, type AuditNames } from './auditQuery.js';
 import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, grantActionAllowed, incidentOfReport, incidentProblems, bookingPlateOn, laterPlatesOf, replacedPlatesOf, letInNews, meIncidentProblems, nearestSpace, openIncidents, plateKey, plateLookup, receptionList, releasesForLookup, routeAccess, forRole, forViewer, staffRecordProblems, withStaffRecord, type LookupExtras, type ReceptionGateRow } from './reception.js';
 import type { DayAccessBody, IncidentBody, LetInBody, LetInResult, MeIncidentBody, MeIncidentResult, StaffRecordBody, TakeSpaceResult } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
@@ -2045,7 +2045,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const kind = c.params.kind as AuditSubjectKind;
       if (!canSeeHistory(d.role, kind)) throw new HttpError(403, 'notForRole', `Not for the ${d.role} role: history of ${kind}`);
       const lines = await mockAuditLines();
-      return auditHistoryOf(kind, c.params.id!, auditFind(lines, { streams: ['changes'], subject: { kind, id: c.params.id! }, limit: Number.MAX_SAFE_INTEGER }), mockAuditNames);
+      const items = historySubjects(kind, c.params.id!, {
+        requestOfGrant: (id) => state.grants.find((g) => g.id === id)?.requestId,
+        grantsOfRequest: (id) => state.grants.filter((g) => g.requestId === id).map((g) => g.id),
+      });
+      return auditHistoryOf(kind, c.params.id!, mergeLines(items.map((subject) => auditFind(lines, { streams: ['changes'], subject, limit: Number.MAX_SAFE_INTEGER }))), mockAuditNames);
     },
     'GET /api/audit/alerts': async (c) => {
       deskOrThrow(c, false);
@@ -2089,7 +2093,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       });
       // As the API: a start point only for a whole slice (filtered by who or whom, lines are not consecutive).
       const whole = !b.actorId && !b.employeeId && !b.subject;
-      return auditExportOf(company.company.id, b, lines, whole ? before : [], []);
+      const named: Record<string, string> = {};
+      for (const l of lines) for (const id of [l.actor.id, ...l.subjects.map((x) => (x.kind === 'deskUser' ? x.id : x.employeeId)), l.onBehalfOf, l.viewAs]) {
+        const n = id && (mockAuditNames.desk(id) ?? mockAuditNames.person(id));
+        if (id && n) named[id] = n;
+      }
+      return { ...auditExportOf(company.company.id, b, lines, whole ? before : [], []), names: named };
     },
     // F8: fleet and travel report (A18), Scope 3 category 6.
     'GET /api/reports/fleet': (c) => {
@@ -3978,7 +3987,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     };
     h['GET /api/exports/address-corrections.xlsx'] = (c) => {
       const since = c.query.get('since') ?? `${today().slice(0, 4)}-01-01`;
-      return addressCorrectionsWorkbook(correctionRows(addressChanges, (id) => { const e = empById.get(id); return e ? nameOf(e) : id; }, since), { since, generatedAt: now, company: company.company.name });
+      return addressCorrectionsWorkbook(correctionRows(addressChanges, (id) => { const e = empById.get(id); return e ? nameOf(e) : id; }, since, (id) => company.deskUsers.find((u) => u.id === id)?.name), { since, generatedAt: now, company: company.company.name });
     };
     h['POST /api/desk/address-asks/:id/cancel'] = (c) => {
       deskOrThrow(c, 'employees');

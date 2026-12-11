@@ -37,7 +37,8 @@ export interface AuditQuery {
   actor?: string;
   /** Everything about this person: subject, done for them, their app viewed, or done by them. */
   person?: EmployeeId;
-  subject?: { kind: AuditSubjectKind; id: string };
+  /** An item; without kind, any item with this id (R2: the log's item filter). */
+  subject?: { kind?: AuditSubjectKind; id: string };
   category?: AuditCategory;
   /** Only lines that touched sensitive data. */
   sensitive?: boolean;
@@ -60,7 +61,7 @@ export function auditQueryOf(q: Record<string, string | undefined>): AuditQuery 
   if (isDay(q.to)) out.to = q.to;
   if (q.actor) out.actor = q.actor;
   if (q.person) out.person = q.person;
-  if (q.kind && q.id) out.subject = { kind: q.kind as AuditSubjectKind, id: q.id };
+  if (q.id?.trim()) out.subject = { ...(q.kind ? { kind: q.kind as AuditSubjectKind } : {}), id: q.id.trim() };
   if (q.category && AUDIT_CATEGORY_LIST.includes(q.category as AuditCategory)) out.category = q.category as AuditCategory;
   if (q.sensitive === '1') out.sensitive = true;
   if (q.before && parseCursor(q.before)) out.before = q.before;
@@ -97,7 +98,7 @@ export function auditMatches(l: AuditEvent, q: Omit<AuditQuery, 'limit'>): boole
   if (q.to && l.at > `${q.to}T23:59:59.999Z`) return false;
   if (q.actor && l.actor.id !== q.actor) return false;
   if (q.person && !aboutPerson(l, q.person)) return false;
-  if (q.subject && !l.subjects.some((s) => s.kind === q.subject!.kind && s.id === q.subject!.id)) return false;
+  if (q.subject && !l.subjects.some((s) => (!q.subject!.kind || s.kind === q.subject!.kind) && s.id.toUpperCase() === q.subject!.id.toUpperCase())) return false;
   if (q.category && l.category !== q.category) return false;
   if (q.sensitive && !l.sensitive?.length) return false;
   if (q.before) {
@@ -219,5 +220,31 @@ export function auditExportProblem(b: Partial<AuditExportBody> | null | undefine
 /** The export file: lines in chain order per stream, the line before each start, the seals of the period. */
 export function auditExportOf(company: string, body: AuditExportBody, lines: AuditEvent[], before: { stream: AuditStream; seq: number; hash: string }[], seals: AuditSeal[]): AuditExport {
   const order = [...lines].sort((a, b) => (a.stream === b.stream ? a.seq - b.seq : AUDIT_STREAM_LIST.indexOf(a.stream) - AUDIT_STREAM_LIST.indexOf(b.stream)));
-  return { fileName: `audit-${company}-${body.from}-${body.to}.jsonl`, lines: order, seals: seals.filter((s) => s.day >= body.from && s.day <= body.to), from: before };
+  return { fileName: `audit-${company}-${body.from}-${body.to}.${body.format && ['csv', 'xlsx'].includes(body.format) ? body.format : 'jsonl'}`, lines: order, seals: seals.filter((s) => s.day >= body.from && s.day <= body.to), from: before };
+}
+
+/**
+ * R2 (run 5 A-10): an item's history reads with the items it came from or led to. A request
+ * with its grants, a grant with its request, so the submission, the decision and the later
+ * changes of the grant sit in one list.
+ */
+export function historySubjects(
+  kind: AuditSubjectKind,
+  id: string,
+  look: { requestOfGrant(id: string): string | undefined; grantsOfRequest(id: string): string[] },
+): { kind: AuditSubjectKind; id: string }[] {
+  const out: { kind: AuditSubjectKind; id: string }[] = [{ kind, id }];
+  if (kind === 'grant') {
+    const r = look.requestOfGrant(id);
+    if (r) out.push({ kind: 'request', id: r });
+  }
+  if (kind === 'request') for (const g of look.grantsOfRequest(id)) out.push({ kind: 'grant', id: g });
+  return out;
+}
+
+/** Lines found for several items, each once. */
+export function mergeLines(lists: AuditEvent[][]): AuditEvent[] {
+  const seen = new Map<string, AuditEvent>();
+  for (const l of lists.flat()) seen.set(`${l.stream}:${l.seq}`, l);
+  return [...seen.values()];
 }

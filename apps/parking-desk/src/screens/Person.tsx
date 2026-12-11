@@ -16,8 +16,8 @@ import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime, fmtPeriod } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
 import { fmtMonth, say } from '../lib/person.js';
-import { useAction, useCompany, useIsHr, useReadOnly, useRoWhy } from '../lib/data.js';
-import { useCanWrite } from '../lib/roles.js';
+import { useAction, useCompany, useIsHr, useReadOnly } from '../lib/data.js';
+import { useCanSeeApp, useCanWrite } from '../lib/roles.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { LogContact, type Turn } from '../components/LogContact.js';
 import { StatementCard } from '../reports/Payroll.js';
@@ -649,6 +649,8 @@ function NewMenu({ v }: { v: PersonView }) {
     { id: 'visitor', on: v.actions.includes('visitor') },
   ];
   if (!items.some((i) => i.on)) return null;
+  // R2 (run 5 A-01): a role that can do none of it (auditor, finance, viewer) sees no button.
+  if (!items.some((i) => i.on && may(i.id))) return null;
   const held = v.holds.map((h) => h.offer.id);
   return (
     <div className="dk-menu">
@@ -731,7 +733,6 @@ function MoreMenu({ v }: { v: PersonView }) {
   const { t } = useI18n();
   const { mock, user } = useApi();
   const readOnly = useReadOnly();
-  const roWhy = useRoWhy();
   // B5 (Q2): HR writes staff records: last day, contract % and first day.
   const staffWrite = useCanWrite('employees');
   const [open, setOpen] = useState(false);
@@ -739,6 +740,10 @@ function MoreMenu({ v }: { v: PersonView }) {
   const [leave, setLeave] = useState(false);
   const [record, setRecord] = useState(false);
   const e = v.employee;
+  // R2 (run 5 A-01): only what the role can use; no "⋯" when nothing is left.
+  const canAddress = !readOnly && v.actions.includes('changeAddress');
+  const canApp = useCanSeeApp();
+  if (!canAddress && !staffWrite && !canApp) return null;
   return (
     <div className="dk-menu">
       {leave ? <LeaveDialog v={v} onClose={() => setLeave(false)} /> : null}
@@ -749,21 +754,30 @@ function MoreMenu({ v }: { v: PersonView }) {
       </button>
       {open ? (
         <div className="dk-menu-pop pd-card" role="menu" style={{ right: 0, left: 'auto' }} onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
-          <button type="button" role="menuitem" disabled={readOnly || !v.actions.includes('changeAddress')} title={roWhy} onClick={() => (setOpen(false), setAddress(true))}>
-            {t('d.person.act.changeAddress')}
-            {roWhy ? <span className="pd-k" style={{ display: 'block' }}>{roWhy}</span> : null}
-          </button>
-          <button type="button" role="menuitem" disabled={!staffWrite} onClick={() => (setOpen(false), setRecord(true))}>
-            {t('d.b5.rec.staffRecord')}
-            <span className="pd-k" style={{ display: 'block' }}>{staffWrite ? t('d.b5.rec.staffRecordHint') : t('d.ro.employees')}</span>
-          </button>
-          <button type="button" role="menuitem" disabled={!staffWrite} onClick={() => (setOpen(false), setLeave(true))}>
-            {t('d.leave.title')}
-            {staffWrite ? null : <span className="pd-k" style={{ display: 'block' }}>{t('d.ro.employees')}</span>}
-          </button>
-          <a role="menuitem" href={theirAppUrl(e.id, mock, user)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
-            {t('d.person.seeApp')}
-          </a>
+          {canAddress ? (
+            <button type="button" role="menuitem" onClick={() => (setOpen(false), setAddress(true))}>
+              {t('d.person.act.changeAddress')}
+            </button>
+          ) : null}
+          {staffWrite ? (
+            <>
+              <button type="button" role="menuitem" onClick={() => (setOpen(false), setRecord(true))}>
+                {t('d.b5.rec.staffRecord')}
+                <span className="pd-k" style={{ display: 'block' }}>
+                  <span className="pd-sr"> · </span>
+                  {t('d.b5.rec.staffRecordHint')}
+                </span>
+              </button>
+              <button type="button" role="menuitem" onClick={() => (setOpen(false), setLeave(true))}>
+                {t('d.leave.title')}
+              </button>
+            </>
+          ) : null}
+          {canApp ? (
+            <a role="menuitem" href={theirAppUrl(e.id, mock, user)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
+              {t('d.person.seeApp')}
+            </a>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -1024,6 +1038,8 @@ function YearlyCompare({ c }: { c: NonNullable<PersonView['commute']> }) {
 /** One grant: name and dates on the left, request id and Change on the right; the change panel opens below. */
 function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
   const { t, lang } = useI18n();
+  // R2 (run 5 A-01): no "Change…" for a role that decides nothing.
+  const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
   return (
     <li className="dk-hold" data-testid="hold-row">
@@ -1037,7 +1053,7 @@ function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
         <a className="pd-k dk-nowrap" href={href('grants', h.grant.id)}>
           {h.grant.id}
         </a>
-        {h.actions.length ? (
+        {h.actions.length && !readOnly ? (
           <button type="button" className="pd-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
             {t('d.p3.changeGrant')}
           </button>

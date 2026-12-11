@@ -486,8 +486,18 @@ export function addressCorrectionsWorkbook(rows: AddressCorrectionRow[], meta: {
         ],
         rows: [...rows].sort((a, b) => a.on.localeCompare(b.on) || a.employeeId.localeCompare(b.employeeId)).map((r) => [r.on, r.employeeId, r.name, r.before, r.address, r.postcode, r.town, r.lat?.toFixed(6), r.lon?.toFixed(6), r.by, ORIGIN[r.origin] ?? r.origin]),
       },
-      { kind: 'notes', name: 'Notes', title: `Addresses corrected in the tool, ${meta.company}`, lines: [['Since', meta.since], ['Generated', meta.generatedAt], ['Rows', rows.length], ['A correction was always true (a wrong spelling or a wrong pin), unlike a move. Apply them in the HR system so the next file matches.']] },
+      // R2 (run 5 C-04): dates as dd.mm.yyyy, the time in Zurich time.
+      { kind: 'notes', name: 'Notes', title: `Addresses corrected in the tool, ${meta.company}`, lines: [['Since', swissDay(meta.since)], ['Generated', swissDateTime(meta.generatedAt)], ['Rows', rows.length], ['A correction was always true (a wrong spelling or a wrong pin), unlike a move. Apply them in the HR system so the next file matches.']] },
     ],
     { title: 'Address corrections', created: meta.generatedAt },
   );
+}
+
+/** "2026-01-01" → "01.01.2026". */
+export const swissDay = (d: string): string => (/^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10).split('-').reverse().join('.') : d);
+
+/** An instant as "09.12.2026 10:00", Zurich time. */
+export function swissDateTime(iso: string): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('de-CH', { timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}`;
 }

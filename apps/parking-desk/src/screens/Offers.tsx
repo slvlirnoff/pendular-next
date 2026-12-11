@@ -4,6 +4,7 @@ import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, Pe
 import { poolPurposeOf, RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
 import { isSubsidyType, slugOf, textProblems, withKindDefaults } from '@pareto/parking/contract';
+import { SettingsLock } from '../components/SettingsLock.js';
 import { href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
@@ -38,6 +39,8 @@ export function Offers({ id }: { id?: string }) {
           </a>
         )}
       </header>
+      {/* R2 (run 5 A-09): offers are settings; frozen, each change says why. */}
+      {readOnly ? null : <SettingsLock />}
       <Tabs
         label={t('d.offers.title')}
         value={id === 'groups' ? 'groups' : 'offers'}
@@ -253,6 +256,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   const saveVersion = async (validFrom: string) => {
     const { id, ...body } = o;
     if (!id) return;
+    // R2 (run 5 A-09): saving again replaces the version still waiting for its date: say so first.
+    if (waiting && !window.confirm(t('d.ver.replaceConfirm', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) }))) return;
     const r = await run('POST /api/offers/:id/versions', { params: { id }, body: { ...body, validFrom, ...(holders && priceChanged && permit && holdersFrom ? { holders: { from: holdersFrom } } : {}) } });
     if (r) {
       setAsking(null);

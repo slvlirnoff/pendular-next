@@ -9,23 +9,32 @@ import { Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { AuditTable } from './AuditLines.js';
 import { useAction } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
+import { useAskReason } from './ReasonPrompt.js';
 
+/**
+ * R2 (run 5 A-10): the audit lines of an item, folded inside its History card (one card, the
+ * record's story first, the log's lines on demand). A request lists its grants' lines too, a
+ * grant its request's. Nothing shows for a role that may not read the item's lines.
+ */
 export function AuditTrail({ kind, id }: { kind: AuditSubjectKind; id: string }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   return (
-    <details className="pd-card" data-testid="audit-trail" onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>{t('d.audit.h.title')}</summary>
+    <details data-testid="audit-trail" style={{ marginTop: 12 }} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}>
+      <summary style={{ cursor: 'pointer' }} className="pd-k">
+        {t('d.audit.h.title')}
+      </summary>
       {open ? <TrailBody kind={kind} id={id} /> : null}
     </details>
   );
 }
 
 function TrailBody({ kind, id }: { kind: AuditSubjectKind; id: string }) {
+  const { t } = useI18n();
   const res = useRoute('GET /api/audit/history/:kind/:id', { params: { kind, id } });
-  // A role that may not see this kind's history gets a 403: the card stays empty rather than showing an error.
-  if (res.state === 'error') return null;
-  return <Show res={res}>{(h) => <AuditTable rows={h.events.map((e) => ({ ...e }))} compact maxHeight={360} />}</Show>;
+  // A role that may not see this kind's history gets a 403: say so in a line, not an error.
+  if (res.state === 'error') return <p className="pd-k">{t('d.audit.h.notForRole')}</p>;
+  return <Show res={res}>{(h) => <AuditTable rows={h.events.map((e) => ({ ...e }))} compact maxHeight={360} empty={t('d.audit.h.empty')} />}</Show>;
 }
 
 export function PersonAudit({ id }: { id: string }) {
@@ -34,9 +43,16 @@ export function PersonAudit({ id }: { id: string }) {
   // A5: the auditor erases the person in the log (values out, ids and the chain stay); asks a reason.
   const canErase = useCanWrite('audit');
   const act = useAction();
+  const askReason = useAskReason();
   const [erased, setErased] = useState<number | null>(null);
-  // Erasing cannot be undone: asked plainly first, then the reason (Q11).
-  const erase = () => window.confirm(t('d.audit.erase.confirm')) && void act.run('POST /api/audit/people/:id/erase', { params: { id }, body: {} } as never).then((x) => x && setErased((x as { lines: number }).lines));
+  // R2 (run 5 A-07): erasing cannot be undone: asked plainly first, then why (the reason goes in the body).
+  const erase = async () => {
+    if (!window.confirm(t('d.audit.erase.confirm'))) return;
+    const reason = await askReason({ title: t('d.audit.erase.why'), note: t('d.audit.erase.whyNote'), go: t('d.audit.erase') });
+    if (!reason) return;
+    const x = await act.run('POST /api/audit/people/:id/erase', { params: { id }, body: { reason } });
+    if (x) setErased(x.lines);
+  };
   return (
     <Show res={res}>
       {(v) => (
@@ -45,7 +61,7 @@ export function PersonAudit({ id }: { id: string }) {
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
               {erased !== null ? <span className="pd-k">{t('d.audit.erase.done', { n: erased })}</span> : null}
               {act.error ? <span className="pd-error">{act.error}</span> : null}
-              <button type="button" className="pd-btn" disabled={act.busy} onClick={erase} title={t('d.audit.erase.note')} data-testid="audit-erase">
+              <button type="button" className="pd-btn" disabled={act.busy} onClick={() => void erase()} title={t('d.audit.erase.note')} data-testid="audit-erase">
                 {t('d.audit.erase')}
               </button>
             </div>

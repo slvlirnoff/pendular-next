@@ -181,12 +181,12 @@ describe('mock mode', () => {
   it('downloads the XLSX exports through the typed client over the fixture API', async () => {
     const { createClient, createFixtureApi, fixtureFetch } = await import('../../src/contract/index.js');
     const client = createClient({ user: 'desk-mobility', fetch: fixtureFetch(createFixtureApi(loadFixtures())) });
-    const s3 = await client.download('GET /api/exports/scope3.xlsx', { query: { year: 2026 } });
+    const s3 = await client.download('GET /api/exports/scope3.xlsx', { query: { year: 2026 }, reason: 'test' });
     expect(s3.contentType).toContain('spreadsheetml');
     expect(readXlsx(s3.bytes).sheets[0]!.name).toBe('Scope 3 cat 7 (life cycle)');
-    const pay = await client.download('GET /api/exports/payroll.xlsx', { query: { month: '2026-11' } });
+    const pay = await client.download('GET /api/exports/payroll.xlsx', { query: { month: '2026-11' }, reason: 'test' });
     expect(readXlsx(pay.bytes).sheets[0]!.name).toBe('Payroll 2026-11');
-    const acc = await client.download('GET /api/exports/access.xlsx', { query: { date: '2026-12-09' } });
+    const acc = await client.download('GET /api/exports/access.xlsx', { query: { date: '2026-12-09' }, reason: 'test' });
     expect(readXlsx(acc.bytes).sheets.at(-1)!.name).toBe('Notes');
     // R5: the mock answers like the API: one sheet per car park, the same rows as its gate list.
     const fx = loadFixtures();
@@ -196,6 +196,6 @@ describe('mock mode', () => {
       const g = await client.call('GET /api/occupancy/gate', { query: { carParkId: cp.id, date: '2026-12-09' } });
       expect(values(accSheets[i]!).length - 1, cp.id).toBe(g.rows.length);
     }
-    await expect(client.download('GET /api/exports/report.pdf', { query: { year: 2026 } })).rejects.toThrow(/501/);
+    await expect(client.download('GET /api/exports/report.pdf', { query: { year: 2026 }, reason: 'test' })).rejects.toThrow(/501/);
   });
 });

@@ -1087,7 +1087,32 @@ const REASON_DECISIONS: readonly string[] = ['refuse', 'proofInvalid', 'withdraw
  * for one too: `fileReasonRequired`.)
  */
 /** Settings routes that open settings save without a reason (Q11, settings lock). */
-export const SETUP_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>(['PUT /api/company/config', 'PUT /api/company', 'PUT /api/desk-users', 'PUT /api/round-policies/:id']);
+export const SETUP_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
+  'PUT /api/company/config',
+  'PUT /api/company',
+  'PUT /api/desk-users',
+  'PUT /api/round-policies/:id',
+  // R2 (run 5 A-09): offers, car parks and sites are settings too.
+  'POST /api/offers',
+  'PUT /api/offers/:id',
+  'POST /api/offers/:id/versions',
+  'POST /api/carparks',
+  'PUT /api/carparks/:id',
+  'DELETE /api/carparks/:id',
+  'POST /api/sites',
+  'PUT /api/sites/:id',
+  'DELETE /api/sites/:id',
+]);
+
+/**
+ * R2 (run 5 C-04): a file with personal data that leaves the tool (payroll, gate list, address corrections,
+ * the audit log) is downloaded with a reason, like the audit export. Anonymous reports (climate, Scope 3,
+ * report and parking-cost PDFs) are still logged as exports but ask nothing.
+ */
+export const exportNeedsReason = (route: RouteKey): boolean => {
+  const c = AUDIT_READS[route];
+  return !!c?.export && !!c.names;
+};
 
 /** A company is in its first setup until one of its rounds is published. */
 export const inFirstSetup = (rounds: readonly { status: string }[]): boolean => !rounds.some((r) => r.status === 'published');
@@ -1105,7 +1130,9 @@ export function settingsLockOf(company: { settingsLock?: SettingsLock }, rounds:
 export function reasonRequired(route: RouteKey, body: unknown, ctx: { settingsOpen?: boolean } = {}): boolean {
   const b = isPlain(body) ? body : {};
   // Open settings change without a reason; decisions, overrides and the audit export always need one.
-  if (ctx.settingsOpen && SETUP_ROUTES.has(route)) return false;
+  // Settings: frozen, each change says why; open, they carry the opening reason.
+  if (SETUP_ROUTES.has(route)) return !ctx.settingsOpen;
+  if (exportNeedsReason(route)) return true;
   switch (route) {
     case 'POST /api/desk/decide':
       return typeof b.decision === 'string' && REASON_DECISIONS.includes(b.decision);
@@ -1113,10 +1140,6 @@ export function reasonRequired(route: RouteKey, body: unknown, ctx: { settingsOp
       return !b.dryRun && (b.action === 'end' || b.action === 'suspend');
     case 'POST /api/rounds/:id/overrides':
     case 'DELETE /api/rounds/:id/overrides/:employeeId':
-    case 'PUT /api/company/config':
-    case 'PUT /api/company':
-    case 'PUT /api/desk-users':
-    case 'PUT /api/round-policies/:id':
     case 'POST /api/audit/export':
     case 'POST /api/audit/people/:id/erase':
     case 'POST /api/settings/open':
@@ -1194,7 +1217,7 @@ export interface AuditEventView extends AuditEvent {
 export interface AuditChainStatus {
   ok: boolean;
   /** Per stream: the last line checked and the last seal. */
-  streams: { stream: AuditStream; verifiedSeq: number; verifiedAt?: IsoDateTime; lastSeal?: Pick<AuditSeal, 'day' | 'lastSeq' | 'hash' | 'signedAt'>; problem?: { seq: number; why: string } }[];
+  streams: { stream: AuditStream; verifiedSeq: number; verifiedAt?: IsoDateTime; lastSeal?: Pick<AuditSeal, 'day' | 'lastSeq' | 'hash' | 'signedAt'> & { /** R2 (A-06): the tool's day of the sealed line (the demo clock), for the screens. */ toolDay?: string }; problem?: { seq: number; why: string } }[];
 }
 
 /** GET /api/audit: newest first, paged by line number (`before`), never by offset. */
@@ -1229,9 +1252,14 @@ export interface AuditExportBody {
   streams?: AuditStream[];
   employeeId?: EmployeeId;
   actorId?: string;
-  subject?: { kind: AuditSubjectKind; id: string };
+  subject?: { kind?: AuditSubjectKind; id: string };
   reason: string;
+  /** R2 (A-05): the file the desk builds from the lines (CSV and XLSX in words, JSONL for tools). Names the file; default jsonl. */
+  format?: AuditExportFormat;
 }
+
+export type AuditExportFormat = 'jsonl' | 'csv' | 'xlsx';
+export const AUDIT_EXPORT_FORMATS: AuditExportFormat[] = ['xlsx', 'csv', 'jsonl'];
 
 export interface AuditExport {
   fileName: string;
@@ -1240,6 +1268,8 @@ export interface AuditExport {
   seals: AuditSeal[];
   /** The line before the first of each stream, to check the chain from there (none when filtered by who or whom: not consecutive). */
   from: { stream: AuditStream; seq: number; hash: string }[];
+  /** R2 (A-05): names now of the desk users and people in the lines, for a file in words. */
+  names?: Record<string, string>;
 }
 
 export interface AuditVerifyBody {

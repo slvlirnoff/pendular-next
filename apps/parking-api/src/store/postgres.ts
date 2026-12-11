@@ -184,7 +184,7 @@ function postgresAudit(pool: pg.Pool): AuditStore {
         const p = arg(q.person);
         where.push(`(exists (select 1 from audit.subjects s where s.company = l.company and s.stream = l.stream and s.seq = l.seq and s.employee_id = ${p}) or l.doc->>'onBehalfOf' = ${p} or l.doc->>'viewAs' = ${p} or (l.doc->'actor'->>'kind' = 'employee' and l.actor = ${p}))`);
       }
-      if (q.subject) where.push(`exists (select 1 from audit.subjects s where s.company = l.company and s.stream = l.stream and s.seq = l.seq and s.kind = ${arg(q.subject.kind)} and s.id = ${arg(q.subject.id)})`);
+      if (q.subject) where.push(`exists (select 1 from audit.subjects s where s.company = l.company and s.stream = l.stream and s.seq = l.seq ${q.subject.kind ? ` and s.kind = ${arg(q.subject.kind)}` : ''} and upper(s.id) = upper(${arg(q.subject.id)}))`);
       const c = q.before ? parseCursor(q.before) : null;
       if (c) where.push(`(l.at, l.stream, l.seq) < (${arg(c.at)}::timestamptz, ${arg(c.stream)}, ${arg(c.seq)})`);
       const r = await pool.query<{ doc: AuditEvent }>(`select l.doc from audit.lines l where ${where.join(' and ')} order by l.at desc, l.stream desc, l.seq desc limit ${arg(q.limit + 1)}`, args);
