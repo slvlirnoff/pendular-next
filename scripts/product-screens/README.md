@@ -9,5 +9,7 @@ pnpm dev:parking   # in another terminal
 npx -y -p playwright@1.49.1 node scripts/product-screens/shoot.mjs --only desk-insights,emp-trip-results
 ```
 
+The script finds Playwright in the npx cache by itself, and folds map credits to their (i) button before each shot.
+
 Options: `--only a,b`, `--out dir` (default `scripts/product-screens/out`, not committed), `--scale 2`,
 `--desk URL`, `--me URL`.
