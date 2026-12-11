@@ -315,6 +315,16 @@ export function roundRequests(round: Round, requests: ParkingRequest[], carParkI
   return [...latest.values()];
 }
 
+/**
+ * R6 (N-15): the first tier of the round's policy a request meets now (renewal tier aside), or null.
+ * Used once the desk checked a proof the published round left out.
+ */
+export function tierOf(round: Round, r: ParkingRequest, ctx: ProcessContext): number | null {
+  const subject = subjectWith(ctx, r);
+  const i = round.policy.tiers.findIndex((t) => t.id !== RENEWAL_TIER_ID && passes(t.who, subject));
+  return i >= 0 ? i : null;
+}
+
 /** Holds a grant of the round's offer that runs until the day before the round's period. */
 function holdsCurrent(ctx: ProcessContext, round: Round, employeeId: EmployeeId): boolean {
   const eve = addDays(round.covers.from, -1);
@@ -1291,6 +1301,9 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     }
   }
 
+  // R6 (N-15): a yearly round published after its period started gives permits from the publish day
+  // (the fee is prorated by the grant's dates; last year's permits ran on until then, see carry-over).
+  const startsOn = !daily && day > round.covers.from && day <= round.covers.to ? day : round.covers.from;
   const out: ProcessResult[] = [];
   const decided = daily ? dailyRequests(date, round, requests) : requests;
   const quotaCtx = daily ? { ...ctx, bookings: ctx.bookings.filter((b) => b.roundId !== round.id) } : ctx;
@@ -1379,7 +1392,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     // rate, no split) and the passengers their grants.
     const crew = r.crewId ? ctx.crews?.find((c) => c.id === r.crewId) : undefined;
     if (crew && aboard(crew).length) {
-      const res = grantCrew(r, version, crew, { id: `G-${round.id}-${r.employeeId}`, from: round.covers.from, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
+      const res = grantCrew(r, version, crew, { id: `G-${round.id}-${r.employeeId}`, from: startsOn, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
       out.push({ ...res, request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }) });
       continue;
     }
@@ -1390,7 +1403,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       employeeId: r.employeeId,
       offerId: round.offerId,
       kind: 'permit',
-      from: round.covers.from,
+      from: startsOn,
       to: round.covers.to,
       ...(carParkId ? { carParkId } : {}),
       ...(p.poolId ? { poolId: p.poolId } : {}),
@@ -1398,7 +1411,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       ...(price !== undefined ? { priceChf: chf(price) } : {}),
       ...(p.assigned?.features.length ? { features: [...p.assigned.features] } : {}),
     };
-    const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);
+    const ended = giveUp(r.employeeId, offer, startsOn, round.covers.to, ctx);
     out.push({
       request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),
       grants: [grant],

@@ -1195,6 +1195,11 @@ export interface Grant {
   quota?: { perMonth: number; offerId?: OfferId; groupId?: QuotaGroupId };
   /** B6 (Y3): the "ends in five days" reminder of a temporary grant was sent. */
   endReminderAt?: IsoDateTime;
+  /**
+   * R6 (N-15): last year's permit runs on day by day (same space, same fee) while the yearly round of
+   * the new period is not published. `since` is its own last day; publishing the round ends it.
+   */
+  carriedOver?: { roundId: RoundId; since: IsoDate };
 }
 
 // ---------------------------------------------------------------------------------------------

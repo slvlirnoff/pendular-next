@@ -669,7 +669,10 @@ export const meRoutes: Handlers = {
     const msgs = [...messageCounts(svc, svc.requestsOf(e.id), 'employee').entries()];
     const fleetToday = fleetTodayOf(svc, e.id, [svc.today(), addDays(svc.today(), 1)]); // calendar days: a pool car on a Saturday too
     // B1 (QW4): the open yearly request (round dates or waitlist place) and a joiner's first days.
-    const yearlyAsk = yearlyAskOf(svc.requestsOf(e.id), svc.db.all('offers'), svc.db.all('rounds'));
+    // R6 (N-15): last year's permit carried over while the round is a draft (its car park on the card).
+    const carriedGrant = svc.activeGrants(e.id).find((g) => g.carriedOver);
+    const carried = carriedGrant ? { carParkName: carriedGrant.carParkId ? (svc.db.get('carParks', carriedGrant.carParkId)?.name ?? carriedGrant.carParkId) : '' } : null;
+    const yearlyAsk = yearlyAskOf(svc.requestsOf(e.id), svc.db.all('offers'), svc.db.all('rounds'), svc.today(), carried);
     const start = e.employment?.from && e.employment.from > svc.today() ? e.employment.from : svc.today();
     const allParks = svc.db.all('carParks');
     const dayOffer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active && engine.offerAtSite(o, e.siteId, allParks));

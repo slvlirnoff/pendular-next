@@ -900,6 +900,18 @@ function PublishCheck({
           </ul>
         </div>
       ) : null}
+      {check.outside ? (
+        <div data-testid="prepublish-outside">
+          <b>{t('d.r6.outside', { n: check.outside.granted + check.outside.refused })}</b>{' '}
+          <span className="pd-k">· {t('d.r6.outsideNote', check.outside)}</span>
+        </div>
+      ) : null}
+      {check.late ? (
+        <div role="note" data-testid="prepublish-late" style={{ borderLeft: '4px solid var(--signal)', paddingLeft: 10 }}>
+          <b>{t('d.r6.lateStart', { today: fmtDate(check.late.today, lang, 0), from: fmtDate(check.late.periodFrom, lang, 0) })}</b>
+          <div className="pd-k">{t('d.r6.lateStartNote')}</div>
+        </div>
+      ) : null}
       {check.assignment ? (
         <div role="note" style={{ borderLeft: '4px solid var(--signal)', paddingLeft: 10 }}>
           <b>{t('d.k4.checkSpaces')}</b>

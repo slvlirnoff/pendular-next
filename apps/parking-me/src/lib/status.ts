@@ -153,6 +153,9 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
     case 'submitted':
       if (daily) main = { key: 'm.rq.askedDay', params: { time: c.offer?.calendar.runsAt ?? '15:00' }, dates: [dayBefore(days[0]!)] };
       // B1 (QW4): the request's own round says when it runs and when results come (not the offer's template dates).
+      // R6 (N-14, N-15): past the results day, or the period started, the dates are not repeated.
+      else if (r.roundDates && r.roundDates.status !== 'published' && q.period && c.today >= q.period.from) main = { key: 'm.r6.notDecided', params: { year: q.period.from.slice(0, 4) } };
+      else if (r.roundDates && r.roundDates.status !== 'published' && c.today > r.roundDates.resultsOn) main = { key: 'm.r6.resultsLate' };
       else if (r.roundDates && r.roundDates.status !== 'published') main = isLate(q) || Date.parse(q.createdAt) > Date.parse(r.roundDates.closesAt) ? { key: 'm.b1.lateRound', dates: [r.roundDates.runsAt] } : r.roundDates.resultsOn === r.roundDates.runsAt.slice(0, 10) ? { key: 'm.b1.waitRoundSameDay', dates: [r.roundDates.runsAt] } : { key: 'm.b1.waitRound', dates: [r.roundDates.runsAt, r.roundDates.resultsOn] };
       else if (q.awaitsRound) main = { key: 'm.b1.awaitsRound' };
       else if (c.offer?.calendar.runsOn && c.offer.calendar.runsOn >= c.today) main = { key: 'm.rq.waitRound', dates: [c.offer.calendar.runsOn] };
