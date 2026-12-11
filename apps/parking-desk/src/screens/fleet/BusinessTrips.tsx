@@ -4,10 +4,11 @@
  * the route and fares, every claim decided on its own (no bulk: the desk checks each ticket), the
  * pool vehicle the company paid, and the history. HR decides; the other roles read.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ClaimRowDesk, TripDeskView, TripEvent, TripList, TripListRow, TripListView } from '@pareto/parking/contract';
 import { fmtChf, type TextRef } from '@pareto/parking';
-import { DataTable, href, ScreenHead, Show, Tabs, useApi, useI18n, useRoute, type T } from '@pareto/parking-ui';
+import { Crumb, DataTable, href, ScreenHead, Show, Tabs, useApi, useI18n, usePaged, useRoute, type T } from '@pareto/parking-ui';
+import { PersonName } from '../../components/InboxM5.js';
 import { errorText } from '../../lib/errors.js';
 import { tr } from '../../lib/task.js';
 import { fmtDate } from '../../lib/format.js';
@@ -74,7 +75,7 @@ function TripsList({ view }: { view: TripListView }) {
   const canWrite = useCanWrite('travel');
   const [month, setMonth] = useState((demoNow ?? new Date().toISOString()).slice(0, 7));
   const [error, setError] = useState<string | null>(null);
-  const res = useRoute('GET /api/travel/trips', { query: { view, month } });
+  const res = useRoute('GET /api/travel/trips', { query: { view, month } }, { keep: true });
   const shift = (n: number) => {
     const [y, m] = month.split('-').map(Number) as [number, number];
     setMonth(new Date(Date.UTC(y, m - 1 + n, 15)).toISOString().slice(0, 7));
@@ -117,18 +118,29 @@ function TripsList({ view }: { view: TripListView }) {
                 {error}
               </p>
             ) : null}
-            <section className="pd-card" style={{ padding: 0 }} data-testid="trip-list">
+            <TripList rows={l.rows}>
+              {(rows) => (
               <DataTable<TripListRow>
-                rows={l.rows}
+                rows={rows}
                 rowKey={(r) => r.id}
-                empty={<span style={{ display: 'block', padding: 16 }}>{t(view === 'todo' ? 'd.bt.noneTodo' : 'd.bt.none')}</span>}
+                empty={t(view === 'todo' ? 'd.bt.noneTodo' : 'd.bt.none')}
                 onRowClick={(r) => open(r.id)}
                 actionsLabel={t('d.bt.actions')}
                 actions={(r) => [
                   ...(canWrite && r.check === 'approval' && r.phase !== 'cancelled' ? [{ label: t('d.bt.approve'), onClick: () => void approve(r.id) }] : []),
-                  { label: r.needsYou && canWrite ? (r.waiting ? t('d.bt.check') : t('d.bt.refuseOpen')) : t('d.bt.open'), href: href('travel', r.id) },
+                  ...(r.needsYou && canWrite ? [{ label: r.waiting ? t('d.bt.check') : t('d.bt.refuseOpen'), href: href('travel', r.id) }] : []),
                 ]}
                 columns={[
+                  {
+                    key: 'id',
+                    head: t('d.lay.id'),
+                    nowrap: true,
+                    cell: (r) => (
+                      <a className="pd-idlink" href={href('travel', r.id)} onClick={(e) => e.stopPropagation()}>
+                        {r.id}
+                      </a>
+                    ),
+                  },
                   { key: 'date', head: t('d.bt.col.date'), nowrap: true, cell: (r) => fmtDate(r.date, lang) },
                   {
                     key: 'who',
@@ -136,7 +148,9 @@ function TripsList({ view }: { view: TripListView }) {
                     minWidth: 150,
                     cell: (r) => (
                       <>
-                        <b>{r.who.name}</b>
+                        <span onClick={(e) => e.stopPropagation()}>
+                          <PersonName id={r.who.id} name={r.who.name} />
+                        </span>
                         <div className="pd-k">{r.who.department}</div>
                       </>
                     ),
@@ -178,11 +192,23 @@ function TripsList({ view }: { view: TripListView }) {
                   { key: 'state', head: t('d.bt.col.state'), minWidth: 130, cell: (r) => <StateText r={r} /> },
                 ]}
               />
-            </section>
+              )}
+            </TripList>
           </>
         )}
       </Show>
     </>
+  );
+}
+
+/** The trips in a list card, 50 a page. */
+function TripList({ rows, children }: { rows: TripListRow[]; children(rows: TripListRow[]): ReactNode }) {
+  const page = usePaged(rows, String(rows.length));
+  return (
+    <section className="pd-card pd-listcard" data-testid="trip-list">
+      <div className="pd-listcard-body">{children(page.rows)}</div>
+      {page.pager}
+    </section>
   );
 }
 
@@ -208,20 +234,18 @@ function TripBody({ v }: { v: TripDeskView }) {
   const trip = v.trip;
   return (
     <>
-      <p className="pd-k" style={{ margin: '0 0 4px' }}>
-        <a href={href('travel')}>{t('d.bt.title')}</a> › {trip.id}
-      </p>
       <ScreenHead
         id="A17"
+        crumb={<Crumb items={[{ label: t('d.bt.title'), href: href('travel') }, { label: trip.id }]} />}
         title={t('d.bt.tripTo', { what: whatOf(t, r), to: r.toLabel })}
+        status={<span className="pd-pill">{t(`d.bt.phase.${r.phase}`)}</span>}
         sub={
           <>
             {fmtDate(r.date, lang)}
-            {trip.returnAt ? ` · ${t('d.bt.back', { time: trip.returnAt })}` : ''} · <a href={href('people', r.who.id)}>{r.who.name}</a>, {r.who.department} · {r.costCentre}
+            {trip.returnAt ? ` · ${t('d.bt.back', { time: trip.returnAt })}` : ''} · <PersonName id={r.who.id} name={r.who.name} />, {r.who.department} · {r.costCentre}
             {r.purpose ? ` · ${t('d.bt.purpose', { p: r.purpose })}` : ''}
           </>
         }
-        actions={<span className="pd-pill">{t(`d.bt.phase.${r.phase}`)}</span>}
       />
       <HrHint />
       <div className="dk-bt-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 14, alignItems: 'start', marginTop: 10 }}>

@@ -30,7 +30,6 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
 
   return (
     <>
-      {canPayroll ? <FinanceTabs value="finance" /> : null}
       <div className="rp-head">
         <ScreenHead id="A8" title={t('d.finance.title')} sub={t('r.fin.sub', { month: monthName(month) })} />
         <div className="rp-filters">
@@ -51,6 +50,7 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
           </FileButton>
         </div>
       </div>
+      {canPayroll ? <FinanceTabs value="finance" /> : null}
       {whatIf ? <WhatIf /> : null}
       <Show res={res}>{(f) => <FinanceBody f={f} month={month} onMonth={setMonth} monthName={monthName} />}</Show>
     </>

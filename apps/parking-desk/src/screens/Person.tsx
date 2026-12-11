@@ -11,7 +11,7 @@ import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
 import type { PersonDays, PersonHistory, PersonHistoryItem, PersonHolding, PersonView, RequestRow } from '@pareto/parking/contract';
-import { DataTable, DateField, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { Crumb, DataTable, DateField, FormActions, Panel, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime, fmtPeriod } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
@@ -114,8 +114,9 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
     <>
       <ScreenHead
         id="A13"
+        crumb={<Crumb items={[{ label: t('d.employees.title'), href: href('employees') }, { label: e.id }]} />}
         title={`${e.firstName} ${e.lastName}`}
-        sub={[e.id, e.department, v.site.name, `${e.contractPct}%`, work, e.language.toUpperCase(), e.email, phoneLine(contactOf(e), t)].filter(Boolean).join(' · ')}
+        sub={[e.department, v.site.name, `${e.contractPct}%`, work, e.language.toUpperCase(), e.email, phoneLine(contactOf(e), t)].filter(Boolean).join(' · ')}
         actions={
           <>
             <ContactLinks employeeId={e.id} name={`${e.firstName} ${e.lastName}`} contact={contactOf(e)} />
@@ -799,33 +800,26 @@ function StaffRecordDialog({ v, onClose }: { v: PersonView; onClose(): void }) {
     if (r) setSaved(t('d.b5.rec.recordSaved', { pct: r.contractPct, first: r.employment?.from ? fmtDate(r.employment.from, lang) : '–' }));
   };
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(x) => x.target === x.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-label={t('d.b5.rec.staffRecord')} onKeyDown={(x) => x.key === 'Escape' && onClose()} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 18 }}>
-            {t('d.b5.rec.staffRecord')} · {e.firstName} {e.lastName}
-          </h2>
-          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
-            ✕
-          </button>
-        </div>
-        <label className="dk-field">
-          <span className="pd-k">{t('d.b5.rec.contractPct')}</span>
-          <input className="dk-input" type="number" min={10} max={100} step={5} value={pct} onChange={(x) => (setPct(x.target.value), setSaved(null))} style={{ width: 100 }} />
-        </label>
-        <label className="dk-field">
-          <span className="pd-k">{t('d.b5.rec.firstDay')}</span>
-          <DateField className="dk-input" value={first} onChange={(x) => (setFirst(x.target.value), setSaved(null))} />
-        </label>
-        <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+    <Panel
+      title={`${t('d.b5.rec.staffRecord')} · ${e.firstName} ${e.lastName}`}
+      onClose={onClose}
+      footer={
+        <FormActions onCancel={onClose} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : saved ? <span role="status">{saved}</span> : null}>
           <button type="button" className="pd-btn pri" disabled={busy || bad} onClick={() => void save()}>
             {t('d.onb.save')}
           </button>
-          {saved ? <span role="status">{saved}</span> : null}
-          {error ? <span className="pd-error">{error}</span> : null}
-        </span>
-      </div>
-    </div>
+        </FormActions>
+      }
+    >
+      <label className="dk-field">
+        <span className="pd-k">{t('d.b5.rec.contractPct')}</span>
+        <input className="dk-input dk-w-num" type="number" min={10} max={100} step={5} value={pct} onChange={(x) => (setPct(x.target.value), setSaved(null))} />
+      </label>
+      <label className="dk-field">
+        <span className="pd-k">{t('d.b5.rec.firstDay')}</span>
+        <DateField className="dk-input" value={first} onChange={(x) => (setFirst(x.target.value), setSaved(null))} />
+      </label>
+    </Panel>
   );
 }
 
@@ -833,26 +827,9 @@ function StaffRecordDialog({ v, onClose }: { v: PersonView; onClose(): void }) {
 function LeaveDialog({ v, onClose }: { v: PersonView; onClose(): void }) {
   const { t } = useI18n();
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-label={t('d.leave.title')} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'baseline',
-            gap: 12,
-          }}
-        >
-          <h2 style={{ margin: 0, fontSize: 18 }}>
-            {v.employee.firstName} {v.employee.lastName}
-          </h2>
-          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
-            ✕
-          </button>
-        </div>
-        <LeavePanel id={v.employee.id} {...(v.employee.employment?.to ? { current: v.employee.employment.to } : {})} />
-      </div>
-    </div>
+    <Panel title={`${v.employee.firstName} ${v.employee.lastName}`} onClose={onClose}>
+      <LeavePanel id={v.employee.id} {...(v.employee.employment?.to ? { current: v.employee.employment.to } : {})} />
+    </Panel>
   );
 }
 

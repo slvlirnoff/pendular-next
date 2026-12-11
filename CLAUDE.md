@@ -141,6 +141,9 @@ Review page: https://claude.ai/artifact/1WnwtHEvMi4X3q99mCrMdn. Pieces live in `
   **Spacing**: 4, 8, 12, 16, 24 (`pd-stack`, `pd-row`). New code puts no spacing or font size in
   `style={{…}}`: `apps/parking-desk/test/layout-rules.test.ts` fails if a file gains inline styles.
 - **Notes**: `Notice` (info, warn, locked) for information to read.
+- **No jumps while loading** (Cyprien 11 Dec): a list with tabs or filters loads with `useRoute(key, args, { keep: true })`
+  (the last rows stay, dimmed via `ListCard busy`, until the new answer); a header line that waits for data keeps its
+  place (`sub` = a non-breaking space while loading).
 
 ## Not built yet (todo)
 

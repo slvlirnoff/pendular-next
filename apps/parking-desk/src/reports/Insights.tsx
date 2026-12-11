@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { companyConfigOf, type CompanyConfig, type FinderId, type Lang, type Localized, type Site } from '@pareto/parking';
 import { carpoolNudgeNews, type CarpoolCorridor, type CarpoolNudgeResult, type InsightsView, type SaveFinderBody } from '@pareto/parking/contract';
-import { type T, formatChf, href, ScreenHead, Show, Tabs, useApi, useRoute } from '@pareto/parking-ui';
+import { type T, formatChf, href, FormActions, Panel, ScreenHead, Segmented, Show, Tabs, useApi, useRoute } from '@pareto/parking-ui';
 import { useAction, useReadOnly } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
 import { useRt } from './i18n.js';
@@ -346,35 +346,12 @@ function NudgeDialog({ corridor, busy, error, onClose, onSend }: { corridor: Ins
   const n = Math.max(0, corridor.people - (corridor.optedIn ?? 0));
   const changed = JSON.stringify(text) !== JSON.stringify(fallback.body);
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="nudge-title" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <h2 id="nudge-title" style={{ margin: 0 }}>{t('d.b4.nudge.title')}</h2>
-        <span className="pd-k">{t('d.b4.nudge.to', { n, corridor: corridorName(t, corridor), already: corridor.optedIn ?? 0 })}</span>
-        {confirming ? (
-          <>
-            <p style={{ margin: 0, fontWeight: 600 }}>{t('d.b4.nudge.confirm', { n })}</p>
-            <span className="pd-k">{t(changed ? 'd.b4.nudge.ownText' : 'd.b4.nudge.defaultText')}</span>
-          </>
-        ) : (
-          <>
-            <Tabs size="s" label={t('c.lang')} value={shown} onChange={(x) => setShown(x as Lang)} items={NUDGE_LANGS.map((x) => ({ id: x, label: x.toUpperCase() }))} />
-            <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span className="pd-k">{t('d.b4.nudge.text', { lang: shown.toUpperCase() })}</span>
-              <textarea className="dk-input" rows={4} value={text[shown] ?? ''} placeholder={text.fr} onChange={(e) => setText({ ...text, [shown]: e.target.value })} />
-            </label>
-            <div className="dk-note" aria-label={t('d.b4.nudge.preview')}>
-              <span className="pd-k">{t('d.b4.nudge.preview')}</span>
-              <div style={{ fontWeight: 600 }}>{fallback.title[shown] ?? fallback.title.fr}</div>
-              <div style={{ whiteSpace: 'pre-line' }}>{text[shown] || text.fr}</div>
-              <span className="pd-k">{t('d.b4.nudge.privacy')}</span>
-            </div>
-          </>
-        )}
-        {error ? <p className="pd-error">{error}</p> : null}
-        <span style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="pd-btn" onClick={confirming ? () => setConfirming(false) : onClose}>
-            {confirming ? t('d.confirm.back') : t('d.cancel')}
-          </button>
+    <Panel
+      title={t('d.b4.nudge.title')}
+      sub={t('d.b4.nudge.to', { n, corridor: corridorName(t, corridor), already: corridor.optedIn ?? 0 })}
+      onClose={onClose}
+      footer={
+        <FormActions onCancel={confirming ? () => setConfirming(false) : onClose} cancelLabel={confirming ? t('d.confirm.back') : t('d.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
           {confirming ? (
             <button type="button" className="pd-btn pri" disabled={busy || n === 0} onClick={() => onSend(changed ? text : undefined)}>
               {t('d.b4.nudge.send', { n })}
@@ -384,9 +361,30 @@ function NudgeDialog({ corridor, busy, error, onClose, onSend }: { corridor: Ins
               {t('d.b4.nudge.next')}
             </button>
           )}
-        </span>
-      </div>
-    </div>
+        </FormActions>
+      }
+    >
+        {confirming ? (
+          <>
+            <p className="pd-m0"><b>{t('d.b4.nudge.confirm', { n })}</b></p>
+            <span className="pd-k">{t(changed ? 'd.b4.nudge.ownText' : 'd.b4.nudge.defaultText')}</span>
+          </>
+        ) : (
+          <>
+            <Segmented size="s" label={t('c.lang')} value={shown} onChange={(x) => setShown(x as Lang)} items={NUDGE_LANGS.map((x) => ({ id: x, label: x.toUpperCase() }))} />
+            <label className="dk-field">
+              <span className="pd-k">{t('d.b4.nudge.text', { lang: shown.toUpperCase() })}</span>
+              <textarea className="dk-input" rows={4} value={text[shown] ?? ''} placeholder={text.fr} onChange={(e) => setText({ ...text, [shown]: e.target.value })} />
+            </label>
+            <div className="dk-note" aria-label={t('d.b4.nudge.preview')}>
+              <span className="pd-k">{t('d.b4.nudge.preview')}</span>
+              <b className="pd-block">{fallback.title[shown] ?? fallback.title.fr}</b>
+              <div className="dk-preline">{text[shown] || text.fr}</div>
+              <span className="pd-k">{t('d.b4.nudge.privacy')}</span>
+            </div>
+          </>
+        )}
+    </Panel>
   );
 }
 

@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { categoryLabel, localAt, type BlockImpact, type VehicleDetail } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, formatToday, type BlockFix, type BlockReason, type DamageReport, type VehicleBlock } from '@pareto/parking';
-import { EvTag, href, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField, VehicleIcon } from '@pareto/parking-ui';
+import { Crumb, EvTag, href, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField, VehicleIcon } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
@@ -40,31 +40,29 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
     <Show res={res}>
       {(d) => (
         <>
-          <div className="pd-k">
-            <a href={href('fleet', 'list')}>{t('d.fl.title')}</a> ›
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
             <ScreenHead
               id="A16"
+              crumb={<Crumb items={[{ label: t('d.fl.title'), href: href('fleet', 'list') }, { label: d.vehicle.name }]} />}
+              status={d.vehicle.status === 'retired' ? <span className="pd-pill">{t('d.fx.v.retired')}</span> : undefined}
               title={
-                <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                <span className="pd-row">
                   {d.shape ? <VehicleIcon shape={d.shape} size={30} /> : null}
                   {`${d.vehicle.name}${d.vehicle.plate ? ` · ${d.vehicle.plate}` : ''}`}
                   {d.electric ? <EvTag title={t('d.fs.ev')} /> : null}
                 </span>
               }
               sub={[categoryLabel(d.category, lang), d.vehicle.seats ? t('d.fl.seats', { n: d.vehicle.seats }) : '', d.vehicle.rangeKm ? t('d.fl.range', { km: d.vehicle.rangeKm }) : '', `${d.carParkName}${d.vehicle.space ? `, ${d.vehicle.space}` : ''}`, d.vehicle.keys.box ? t('d.fl.keyBox', { box: d.vehicle.keys.box }) : ''].filter(Boolean).join(' · ')}
+              actions={
+                <>
+                  <button type="button" className="pd-btn" disabled={!canWrite || editing} onClick={() => setEditing(true)}>
+                    {t('d.fx.v.edit')}
+                  </button>
+                  <button type="button" className="pd-btn pri" disabled={!canWrite || d.vehicle.status === 'retired'} onClick={() => setBlocking({})}>
+                    {t('d.fl.takeOff')}
+                  </button>
+                </>
+              }
             />
-            <span style={{ display: 'flex', gap: 8 }}>
-              {d.vehicle.status === 'retired' ? <span className="pd-chip">{t('d.fx.v.retired')}</span> : null}
-              <button type="button" className="pd-btn" disabled={!canWrite || editing} onClick={() => setEditing(true)}>
-                {t('d.fx.v.edit')}
-              </button>
-              <button type="button" className="pd-btn pri" disabled={!canWrite || d.vehicle.status === 'retired'} onClick={() => setBlocking({})}>
-                {t('d.fl.takeOff')}
-              </button>
-            </span>
-          </div>
           {d.now ? (
             <div className="pd-card fs-vnow" data-testid="vehicle-now">
               <NowLine now={d.now} large />

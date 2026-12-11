@@ -7,7 +7,7 @@ import { useState } from 'react';
 import type { FleetVehicleBody } from '@pareto/parking/contract';
 import { categoryLabel } from '@pareto/parking/contract';
 import { companyConfigOf, poolPurposeOf, travelPolicyOf, type FleetVehicle, type FleetVehicleKind, type VehicleEnergy, type VehicleKeys } from '@pareto/parking';
-import { href, useApi, useI18n, DateField } from '@pareto/parking-ui';
+import { FormActions, Panel, href, useApi, useI18n, DateField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { useCompany } from '../../lib/data.js';
 
@@ -131,16 +131,62 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
   };
 
   return (
+    <Panel
+      title={v ? t('d.fx.v.edit') : t('d.fx.v.add')}
+      sub={v?.name}
+      onClose={() => onDone()}
+      testId="vehicle-form"
+      footer={
+        <FormActions
+          onCancel={() => onDone()}
+          cancelLabel={t('d.p2.cancel')}
+          note={error ? <span className="pd-error">{error}</span> : null}
+          danger={
+            v ? (
+              <span className="pd-row">
+                {v.status === 'active' ? (
+                  <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('retired', true)}>
+                    {t('d.fx.v.retire')}
+                  </button>
+                ) : (
+                  <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('active', true)}>
+                    {t('d.fx.v.reactivate')}
+                  </button>
+                )}
+                {asking ? (
+                  <>
+                    <b>{t('d.b2.fleet.deleteAsk', { name: v.name })}</b>
+                    <button type="button" className="pd-btn danger" disabled={busy} onClick={() => void remove()}>
+                      {t('d.b2.fleet.delete')}
+                    </button>
+                    <button type="button" className="pd-linkbtn" onClick={() => setAsking(false)}>
+                      {t('d.p2.cancel')}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="pd-linkbtn" title={t('d.b2.fleet.deleteHint')} disabled={busy} onClick={() => setAsking(true)}>
+                    {t('d.b2.fleet.delete')}
+                  </button>
+                )}
+              </span>
+            ) : null
+          }
+        >
+          <button type="submit" form="vehicle-form" className="pd-btn pri" disabled={busy || !name.trim() || !cat || !cp || badNumber}>
+            {t('d.fx.v.save')}
+          </button>
+        </FormActions>
+      }
+    >
     <form
-      className="pd-card"
+      id="vehicle-form"
+      className="pd-stack"
       aria-label={v ? t('d.fx.v.edit') : t('d.fx.v.add')}
-      style={{ display: 'flex', flexDirection: 'column', gap: 10, border: '1.5px solid var(--accent, #1D4ED8)' }}
       onSubmit={(e) => {
         e.preventDefault();
         void save(v?.status ?? 'active');
       }}
     >
-      <div style={{ fontWeight: 700, fontSize: 15 }}>{v ? t('d.fx.v.edit') : t('d.fx.v.add')}</div>
       <div className="dk-grid2">
         <label className="dk-field">
           <span className="pd-k">{t('d.fx.v.name')}</span>
@@ -278,57 +324,7 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
       </div>
       {!isBike(kind) && !fleetPool && !(v?.carParkId === cp && v.poolId) ? <p className="pd-k">{t('d.fx.v.noPool')}</p> : null}
       {badNumber ? <p className="pd-error">{t('d.fx.v.badNumber')}</p> : null}
-      {error ? (
-        <p role="alert" className="pd-banner">
-          {error}
-        </p>
-      ) : null}
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <span>
-          {v && v.status === 'active' ? (
-            <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('retired', true)}>
-              {t('d.fx.v.retire')}
-            </button>
-          ) : null}
-          {v && v.status === 'retired' ? (
-            <button type="button" className="pd-btn" disabled={busy} onClick={() => void save('active', true)}>
-              {t('d.fx.v.reactivate')}
-            </button>
-          ) : null}
-          {v ? (
-            asking ? (
-              <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center', marginLeft: 8 }}>
-                <b>{t('d.b2.fleet.deleteAsk', { name: v.name })}</b>
-                <button type="button" className="pd-btn" disabled={busy} onClick={() => void remove()}>
-                  {t('d.b2.fleet.delete')}
-                </button>
-                <button type="button" className="pd-btn dk-link" onClick={() => setAsking(false)}>
-                  {t('d.fl.close')}
-                </button>
-              </span>
-            ) : (
-              <button type="button" className="pd-btn dk-link" style={{ marginLeft: 8 }} title={t('d.b2.fleet.deleteHint')} disabled={busy} onClick={() => setAsking(true)}>
-                {t('d.b2.fleet.delete')}
-              </button>
-            )
-          ) : null}
-        </span>
-        <span style={{ display: 'flex', gap: 8 }}>
-          {v ? null : (
-            <a className="pd-btn" href={href('fleet-vehicles')} onClick={() => onDone()}>
-              {t('d.fl.close')}
-            </a>
-          )}
-          {v ? (
-            <button type="button" className="pd-btn" onClick={() => onDone()}>
-              {t('d.fl.close')}
-            </button>
-          ) : null}
-          <button type="submit" className="pd-btn pri" disabled={busy || !name.trim() || !cat || !cp || badNumber}>
-            {t('d.fx.v.save')}
-          </button>
-        </span>
-      </div>
     </form>
+    </Panel>
   );
 }

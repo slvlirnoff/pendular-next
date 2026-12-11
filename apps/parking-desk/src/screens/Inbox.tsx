@@ -2,7 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { useModules } from '../lib/modules.js';
 import { fmtChf, type DeskAction, type DocumentKind, type InboxReason, type Localized, type TextRef } from '@pareto/parking';
 import type { FleetCalendar, InboxSiteLine, TravelInbox } from '@pareto/parking/contract';
-import { cutAtWord, formatChf, href, ScreenHead, UnreadBadge, useApi, useI18n } from '@pareto/parking-ui';
+import { cutAtWord, FilterChips, formatChf, Tabs, href, ScreenHead, UnreadBadge, useApi, useI18n } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly, useRouteIf, useStaff, type Staff } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { AddressChangeReview, changeHolds, changeWhat } from '../components/AddressChanges.js';
@@ -163,34 +163,32 @@ export function Dashboard() {
         <FleetStrip x={todo.fleet} />
       ) : null}
 
-      <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-label={t('d.dash.todo')}>
+      {sources.parking ? (
+        <Tabs
+          label={t('d.dash.todo')}
+          value={view}
+          onChange={(x) => setView(x as typeof view)}
+          items={[
+            { id: 'todo', label: t('d.dash.todo'), count: siteRows.length },
+            { id: 'waiting', label: t('d.dash.waiting'), count: nWaiting },
+          ]}
+        />
+      ) : null}
+      <section className="pd-card pd-listcard" aria-label={t('d.dash.todo')}>
         <div className="dk-dash-bar">
-          {sources.parking ? (
-            <div className="pd-seg dk-dash-switch" role="group" aria-label={t('d.dash.todo')}>
-              <button type="button" aria-pressed={view === 'todo'} onClick={() => setView('todo')}>
-                {t('d.dash.todo')} {siteRows.length}
-              </button>
-              <button type="button" aria-pressed={view === 'waiting'} onClick={() => setView('waiting')}>
-                {t('d.dash.waiting')} {nWaiting}
-              </button>
-            </div>
-          ) : (
+          {sources.parking ? null : (
             <h2>
               {t('d.dash.todo')} <span className="pd-k">{siteRows.length}</span>
             </h2>
           )}
           {sources.parking ? <ReadOnlyNote /> : null}
           {view === 'todo' && chips.length > 1 ? (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label={t('d.dash.chips')}>
-              <button type="button" className="dk-chip" aria-pressed={chip === 'all'} onClick={() => setPrefs({ chip: 'all' })}>
-                {t('d.filter.all')} <span className="pd-k">{siteRows.length}</span>
-              </button>
-              {chips.map((c) => (
-                <button key={c} type="button" className="dk-chip" aria-pressed={chip === c} onClick={() => setPrefs({ chip: c })}>
-                  {chipLabel(c, t)} <span className="pd-k">{counts[c]}</span>
-                </button>
-              ))}
-            </div>
+            <FilterChips
+              label={t('d.dash.chips')}
+              value={chip}
+              onChange={(x) => setPrefs({ chip: x as typeof chip })}
+              items={[{ id: 'all', label: t('d.filter.all'), count: siteRows.length }, ...chips.map((c) => ({ id: c, label: chipLabel(c, t), count: counts[c] ?? 0 }))]}
+            />
           ) : null}
         </div>
         {view === 'waiting' && inbox ? (
@@ -587,11 +585,12 @@ function TodoLine({
   let why: ReactNode = null;
   let action: ReactNode = null;
   let requestId: string | undefined;
-  const link = (to: string) => (
-    <a className="pd-btn" href={to} style={{ padding: '5px 10px', minHeight: 32 }}>
-      {t('d.dash.open')}
-    </a>
-  );
+  // Layout review (L3): the row opens by its first link (what to do), no "Open" button.
+  let target: string | null = null;
+  const link = (to: string): null => {
+    target = to;
+    return null;
+  };
   switch (r.kind) {
     case 'request': {
       const i = r.item;
@@ -646,9 +645,9 @@ function TodoLine({
       };
       what = changeWhat(a, t, lang);
       why = <span className="pd-k">{changeHolds(a, t)}</span>;
-      action = (
-        <button type="button" className="pd-btn" style={{ padding: '5px 10px', minHeight: 32 }} aria-expanded={open} onClick={onOpen}>
-          {t(open ? 'd.dash.close' : 'd.dash.open')}
+      what = (
+        <button type="button" className="pd-linkbtn dk-what" aria-expanded={open} onClick={onOpen}>
+          {what}
         </button>
       );
       break;
@@ -782,7 +781,15 @@ function TodoLine({
             </>
           ) : null}
         </td>
-        <td style={{ minWidth: 200 }}>{what}</td>
+        <td className="dk-what-cell">
+          {target ? (
+            <a className="dk-what" href={target}>
+              {what}
+            </a>
+          ) : (
+            what
+          )}
+        </td>
         <td>{why}</td>
         {lastContactCol ? <td>{r.kind === 'request' ? <LastContactCell c={r.item.lastContact} today={today} /> : null}</td> : null}
         <td style={{ whiteSpace: 'nowrap' }}>
@@ -802,13 +809,7 @@ function TodoLine({
         </td>
         <td style={{ textAlign: 'right' }}>{action}</td>
       </tr>
-      {open && r.kind === 'addressChange' ? (
-        <tr>
-          <td colSpan={cols} style={{ background: 'var(--bg-alt)' }}>
-            <AddressChangeReview a={r.change} name={person?.name ?? ''} readOnly={readOnly} onDone={onDone} />
-          </td>
-        </tr>
-      ) : null}
+      {open && r.kind === 'addressChange' ? <AddressChangeReview a={r.change} name={person?.name ?? ''} readOnly={readOnly} onDone={onDone} onClose={onOpen} /> : null}
     </>
   );
 }

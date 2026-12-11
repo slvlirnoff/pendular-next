@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import type { PlateHit, PlateLookup, ReceptionRow } from '@pareto/parking/contract';
 import type { Incident } from '@pareto/parking/types';
-import { ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { FormActions, Panel, ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { useCanWrite } from '../lib/roles.js';
@@ -238,32 +238,36 @@ function IncidentForm({ carParkId, plate: first, onDone }: { carParkId: string; 
   const [text, setText] = useState('');
   const why = !canWrite ? t('d.p8.cannotLog') : !plate.trim() ? t('d.p8.typePlate') : !text.trim() ? t('d.p8.sayWhat') : undefined;
   return (
-    <form
-      className="pd-card"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 8,
-        background: 'var(--surface-2, var(--surface))',
-      }}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        if (why) return;
-        const r = await run('POST /api/reception/incidents', {
-          body: { carParkId, plate: plate.trim(), kind, text: text.trim() },
-        });
-        if (r) onDone();
-      }}
-      data-testid="incident-form"
+    <Panel
+      title={t('d.p8.newIncident')}
+      onClose={onDone}
+      footer={
+        <FormActions onCancel={onDone} cancelLabel={t('d.p8.cancel')} note={error ? <span className="pd-error">{error}</span> : why && !canWrite ? why : null}>
+          <button type="submit" form="incident-form" className="pd-btn pri" disabled={busy || !!why} title={why}>
+            {t('d.p8.save')}
+          </button>
+        </FormActions>
+      }
     >
-      <b>{t('d.p8.newIncident')}</b>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {t('d.p8.plate')}
+      <form
+        id="incident-form"
+        className="pd-stack"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (why) return;
+          const r = await run('POST /api/reception/incidents', {
+            body: { carParkId, plate: plate.trim(), kind, text: text.trim() },
+          });
+          if (r) onDone();
+        }}
+        data-testid="incident-form"
+      >
+        <label className="dk-field">
+          <span className="pd-k">{t('d.p8.plate')}</span>
           <input className="dk-input" value={plate} onChange={(e) => setPlate(e.target.value)} disabled={!canWrite} />
         </label>
-        <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-          {t('d.p8.kind')}
+        <label className="dk-field">
+          <span className="pd-k">{t('d.p8.kind')}</span>
           <select className="pd-select" value={kind} onChange={(e) => setKind(e.target.value as DeskKind)} disabled={!canWrite}>
             {KINDS.map((k) => (
               <option key={k} value={k}>
@@ -272,25 +276,13 @@ function IncidentForm({ carParkId, plate: first, onDone }: { carParkId: string; 
             ))}
           </select>
         </label>
-      </div>
-      <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {t('d.p8.what')}
-        <textarea className="dk-input" rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} disabled={!canWrite} placeholder={t('d.p8.whatPh')} />
-      </label>
-      <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <button type="submit" className="pd-btn pri" disabled={busy || !!why} title={why}>
-          {t('d.p8.save')}
-        </button>
-        <button type="button" className="pd-btn" onClick={onDone}>
-          {t('d.p8.cancel')}
-        </button>
-        {why && !canWrite ? <span className="pd-k">{why}</span> : null}
-        {error ? <span className="pd-error">{error}</span> : null}
-      </span>
-      <span className="pd-k" style={{ fontSize: 12 }}>
-        {t('d.p8.incidentHint')}
-      </span>
-    </form>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.p8.what')}</span>
+          <textarea className="dk-input" rows={3} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} disabled={!canWrite} placeholder={t('d.p8.whatPh')} />
+        </label>
+        <span className="pd-k">{t('d.p8.incidentHint')}</span>
+      </form>
+    </Panel>
   );
 }
 
@@ -451,45 +443,57 @@ function AddAccess({ carParkId }: { carParkId: string }) {
   if (!canWrite) return null;
   if (!open)
     return (
-      <button type="button" className="pd-btn dk-small" style={{ marginLeft: 'auto' }} onClick={() => setOpen(true)}>
+      <button type="button" className="pd-btn dk-small dk-ml-auto" onClick={() => setOpen(true)}>
         {t('d.b4.access.add')}
       </button>
     );
+  const close = () => setOpen(false);
   return (
-    <form
-      style={{ flexBasis: '100%', display: 'flex', gap: 8, alignItems: 'flex-end', flexWrap: 'wrap' }}
-      aria-label={t('d.b4.access.add')}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const r = await run('POST /api/reception/access', { body: { carParkId, plate, name, ...(note.trim() ? { note } : {}) } });
-        if (r) {
-          setPlate('');
-          setName('');
-          setNote('');
-          setOpen(false);
+    <>
+      <button type="button" className="pd-btn dk-small dk-ml-auto" onClick={() => setOpen(true)}>
+        {t('d.b4.access.add')}
+      </button>
+      <Panel
+        title={t('d.b4.access.add')}
+        onClose={close}
+        footer={
+          <FormActions onCancel={close} cancelLabel={t('d.p8.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
+            <button type="submit" form="add-access" className="pd-btn pri" disabled={busy || !plate.trim() || !name.trim()}>
+              {t('d.b4.access.save')}
+            </button>
+          </FormActions>
         }
-      }}
-    >
-      <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {t('d.p8.plate')}
-        <input className="dk-input" required value={plate} placeholder="VD 000 000" onChange={(e) => setPlate(e.target.value)} />
-      </label>
-      <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {t('d.b4.access.name')}
-        <input className="dk-input" required value={name} onChange={(e) => setName(e.target.value)} />
-      </label>
-      <label className="pd-k" style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: '1 1 200px' }}>
-        {t('d.b4.access.note')}
-        <input className="dk-input" value={note} onChange={(e) => setNote(e.target.value)} />
-      </label>
-      <button type="submit" className="pd-btn pri" disabled={busy || !plate.trim() || !name.trim()}>
-        {t('d.b4.access.save')}
-      </button>
-      <button type="button" className="pd-btn" onClick={() => setOpen(false)}>
-        {t('d.p8.cancel')}
-      </button>
-      {error ? <span className="pd-error">{error}</span> : null}
-    </form>
+      >
+        <form
+          id="add-access"
+          className="pd-stack"
+          aria-label={t('d.b4.access.add')}
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const r = await run('POST /api/reception/access', { body: { carParkId, plate, name, ...(note.trim() ? { note } : {}) } });
+            if (r) {
+              setPlate('');
+              setName('');
+              setNote('');
+              setOpen(false);
+            }
+          }}
+        >
+          <label className="dk-field">
+            <span className="pd-k">{t('d.p8.plate')}</span>
+            <input className="dk-input" required value={plate} placeholder="VD 000 000" onChange={(e) => setPlate(e.target.value)} />
+          </label>
+          <label className="dk-field">
+            <span className="pd-k">{t('d.b4.access.name')}</span>
+            <input className="dk-input" required value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="dk-field">
+            <span className="pd-k">{t('d.b4.access.note')}</span>
+            <input className="dk-input" value={note} onChange={(e) => setNote(e.target.value)} />
+          </label>
+        </form>
+      </Panel>
+    </>
   );
 }
 

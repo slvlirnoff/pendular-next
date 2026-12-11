@@ -68,7 +68,6 @@ function PayrollScreen({ thisMonth, today }: { thisMonth: string; today: string 
   })];
   return (
     <>
-      {canFinance ? <FinanceTabs value="payroll" /> : null}
       <div className="rp-head">
         <Show res={res}>{(v) => <ScreenHead id="M8" title={t('d.pay.title')} sub={t('d.pay.sub', { month: monthName(month, lang), cutOff: fmtDate(v.month.cutOffOn, lang), payOn: fmtDate(v.month.payOn, lang) })} />}</Show>
         <div className="rp-filters">
@@ -98,6 +97,7 @@ function PayrollScreen({ thisMonth, today }: { thisMonth: string; today: string 
           </FileButton>
         </div>
       </div>
+      {canFinance ? <FinanceTabs value="payroll" /> : null}
       <Show res={res}>{(v) => <MonthBody v={v} today={today} view={view} onView={setView} />}</Show>
     </>
   );

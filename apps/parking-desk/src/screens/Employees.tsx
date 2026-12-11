@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
 import { addressOfLabel, DOUBT_ORDER, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
-import { DataAge, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField, formatChf, FileInput } from '@pareto/parking-ui';
+import { DataAge, FilterBar, FilterChips, PAGE_SIZE, Pager, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField, formatChf, FileInput } from '@pareto/parking-ui';
 import { PinMap } from '../components/DeskMap.js';
 import { AskAddress } from '../components/CorrectAddress.js';
 import { FileButton } from '../reports/parts.js';
@@ -18,7 +18,7 @@ const QUALITIES: GeocodeQuality[] = ['exact', 'street', 'locality', 'failed'];
 const QUALITY_COLOUR: Record<GeocodeQuality, string> = { exact: 'var(--accent)', street: 'var(--seq-2, #7CA3D6)', locality: 'var(--signal)', failed: '#C98A62' };
 const SEGMENTS: Segment[] = ['goodPt', 'cycling', 'noAlternative'];
 const COLUMNS: UploadColumn[] = ['id', 'firstName', 'lastName', 'email', 'language', 'site', 'department', 'costCentre', 'address', 'postcode', 'town', 'contractPct', 'grade', 'hiredOn', 'leavesOn', 'shift', 'workdays', 'start', 'end', 'onCall', 'shiftWork', 'companyCar', 'reducedMobility', 'plate', 'ignore'];
-const PAGE = 25;
+const PAGE = PAGE_SIZE;
 
 /** A6: the staff list, with tabs Staff / Addresses to check / Upload (N5). A name opens the person page. */
 export function Employees({ tab }: { tab?: string }) {
@@ -616,7 +616,7 @@ function StaffTable() {
   };
   const clock = useRoute('GET /api/demo/clock', {});
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
-  const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } });
+  const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } }, { keep: true });
   // Opened from a report's list: show the list, not the top of the page.
   const listRef = useRef<HTMLElement>(null);
   const fromList = useRef(!!f.ids);
@@ -628,11 +628,16 @@ function StaffTable() {
   }, [res.state]);
   const site = (id: string) => company?.sites.find((s) => s.id === id)?.name ?? id;
   return (
-    <section ref={listRef} className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-labelledby="staff">
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '14px 16px 8px', alignItems: 'center' }}>
-        <h2 id="staff">{t('d.employees.staff')}</h2>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-          <input className="dk-input" type="search" aria-label={t('d.employees.search')} placeholder={t('d.employees.search')} value={f.q ?? ''} onChange={(e) => setF({ ...f, q: e.target.value || undefined, page: 1 })} />
+    <section ref={listRef} className="pd-card pd-listcard" aria-labelledby="staff" aria-busy={res.state !== 'ok' || !!res.stale || undefined}>
+      <div className="pd-cardhead">
+        <h2 id="staff">
+          {t('d.employees.staff')}
+          {res.state === 'ok' ? <span className="pd-cardhead-n">{fmtNum(res.data.total, lang)}</span> : null}
+        </h2>
+      </div>
+      <div className="pd-listcard-filters pd-stack pd-stack-2">
+        <FilterBar>
+          <input className="dk-input dk-search-field" type="search" aria-label={t('d.employees.search')} placeholder={t('d.employees.search')} value={f.q ?? ''} onChange={(e) => setF({ ...f, q: e.target.value || undefined, page: 1 })} />
           <select className="pd-select" aria-label={t('d.offers.sites')} value={f.siteId ?? ''} onChange={(e) => setF({ ...f, siteId: e.target.value || undefined, page: 1 })}>
             <option value="">{t('d.employees.allSites')}</option>
             {company?.sites.map((s) => (
@@ -649,34 +654,42 @@ function StaffTable() {
               </option>
             ))}
           </select>
-        </div>
-      </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 16px 10px' }} role="group" aria-label={t('d.employees.segments')}>
-        {([undefined, ...SEGMENTS] as (Segment | undefined)[]).map((s) => (
-          <button key={s ?? 'all'} type="button" className="dk-chip" aria-pressed={f.segment === s} onClick={() => setF({ ...f, segment: s, page: 1 })}>
-            {s ? t(`d.segment.${s}`) : t('d.filter.all')}
-            {res.state === 'ok' && s ? <span className="pd-k"> {res.data.bySegment[s]}</span> : null}
-          </button>
-        ))}
-        {f.ids ? (
-          <button type="button" className="dk-chip" aria-pressed="true" onClick={clearIds} title={t('d.employees.clearIds')}>
-            {t('d.employees.fromReport', { n: f.ids.split(',').length })} ×
-          </button>
-        ) : null}
-        {(['joining', 'leaving'] as const).map((x) => (
-          <button key={x} type="button" className="dk-chip" aria-pressed={f.employment === x} onClick={() => setF({ ...f, employment: f.employment === x ? undefined : x, page: 1 })}>
-            {t(`d.employees.${x}`)}
-          </button>
-        ))}
+        </FilterBar>
+        <span className="pd-row">
+          <FilterChips
+            label={t('d.employees.segments')}
+            value={f.segment ?? 'all'}
+            onChange={(x) => setF({ ...f, segment: x === 'all' ? undefined : (x as Segment), page: 1 })}
+            items={[{ id: 'all', label: t('d.filter.all') }, ...SEGMENTS.map((s) => ({ id: s, label: t(`d.segment.${s}`), ...(res.state === 'ok' ? { count: res.data.bySegment[s] } : {}) }))]}
+          />
+          <FilterChips
+            label={t('d.employees.segments')}
+            multi
+            value={[...(f.employment ? [f.employment] : []), ...(f.ids ? ['ids'] : [])]}
+            onChange={(next) => {
+              const list = next as string[];
+              if (f.ids && !list.includes('ids')) return clearIds();
+              const emp = list.filter((x): x is 'joining' | 'leaving' => x === 'joining' || x === 'leaving');
+              setF({ ...f, employment: emp.find((x) => x !== f.employment) ?? (emp.includes(f.employment as never) ? f.employment : undefined), page: 1 });
+            }}
+            items={[
+              ...(f.ids ? [{ id: 'ids', label: `${t('d.employees.fromReport', { n: f.ids.split(',').length })} ×` }] : []),
+              { id: 'joining', label: t('d.employees.joining') },
+              { id: 'leaving', label: t('d.employees.leaving') },
+            ]}
+          />
+        </span>
       </div>
       <Show res={res}>
         {(l) => (
           <>
             {l.rows.length ? <DataAge employeeIds={l.rows.map((r) => r.id)} names={Object.fromEntries(l.rows.map((r) => [r.id, r.name]))} disabledWhy={roWhy} what={['commute', 'pareto']} data={undefined} label={t('c.data.list', { n: l.rows.length })} style={{ padding: '0 16px 10px' }} /> : null}
-            <div style={{ overflowX: 'auto' }}>
+            <div className="pd-listcard-body">
+            <div className="pd-tablebox">
               <table className="pd-table">
                 <thead>
                   <tr>
+                    <th>{t('d.lay.id')}</th>
                     <th>{t('d.col.employee')}</th>
                     <th>{t('d.employees.siteDept')}</th>
                     <th>{t('d.col.town')}</th>
@@ -690,11 +703,13 @@ function StaffTable() {
                 <tbody>
                   {l.rows.map((r) => (
                       <tr key={r.id}>
+                        <td className="pd-nw">
+                          <a className="pd-idlink" href={href('people', r.id)}>
+                            {r.id}
+                          </a>
+                        </td>
                         <td className="dk-nowrap">
-                          <PersonName id={r.id} name={r.name} />
-                          <div className="pd-k">
-                            {r.id} <EmploymentPill e={r.employment} today={today} />
-                          </div>
+                          <PersonName id={r.id} name={r.name} /> <EmploymentPill e={r.employment} today={today} />
                         </td>
                         <td>
                           {site(r.siteId)}
@@ -718,19 +733,8 @@ function StaffTable() {
                 </tbody>
               </table>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 16px' }}>
-              <span className="pd-k">
-                {t('d.employees.pageOf', { from: l.total ? (l.page - 1) * l.pageSize + 1 : 0, to: Math.min(l.total, l.page * l.pageSize), n: fmtNum(l.total, lang) })}
-              </span>
-              <span style={{ display: 'flex', gap: 6 }}>
-                <button type="button" className="pd-btn" disabled={l.page <= 1} onClick={() => setF({ ...f, page: f.page - 1 })}>
-                  {t('d.employees.prev')}
-                </button>
-                <button type="button" className="pd-btn" disabled={l.page * l.pageSize >= l.total} onClick={() => setF({ ...f, page: f.page + 1 })}>
-                  {t('d.employees.next')}
-                </button>
-              </span>
             </div>
+            <Pager total={l.total} offset={(l.page - 1) * l.pageSize} shown={l.rows.length} pageSize={l.pageSize} onPage={(p) => setF({ ...f, page: p })} />
           </>
         )}
       </Show>

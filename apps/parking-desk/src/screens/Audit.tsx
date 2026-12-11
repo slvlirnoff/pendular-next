@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { AUDIT_CATEGORY_LIST, AUDIT_EXPORT_FORMATS, type AuditExportFormat, type AuditAlert, type AuditChainStatus, type AuditEventView, type AuditStream } from '@pareto/parking/contract';
-import { DateField, ScreenHead, StatTile, StatTiles, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { DateField, FormActions, Notice, Panel, ScreenHead, StatTile, StatTiles, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useCompany, useStaff } from '../lib/data.js';
 import { auditFile } from '../lib/auditFile.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
@@ -360,12 +360,19 @@ function ExportDialog({ f, onClose }: { f: Filters; onClose(): void }) {
       );
   };
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="a4-export" onKeyDown={(e) => e.key === 'Escape' && onClose()} data-testid="audit-export-dialog">
-        <h2 id="a4-export" style={{ margin: 0, fontSize: 18 }}>
-          {t('d.audit.x.title')}
-        </h2>
-        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', margin: '12px 0' }}>
+    <Panel
+      title={t('d.audit.x.title')}
+      onClose={onClose}
+      testId="audit-export-dialog"
+      footer={
+        <FormActions onCancel={onClose} cancelLabel={t('d.audit.x.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
+          <button type="button" className="pd-btn pri" disabled={busy || reason.trim().length < 3 || !from || !to} onClick={go}>
+            {t('d.audit.x.go')}
+          </button>
+        </FormActions>
+      }
+    >
+        <div className="dk-grid2">
           <label className="dk-field">
             <span className="pd-k">{t('d.audit.from')}</span>
             <DateField value={from} onChange={(e) => setFrom(e.target.value)} max={to} required />
@@ -375,10 +382,10 @@ function ExportDialog({ f, onClose }: { f: Filters; onClose(): void }) {
             <DateField value={to} onChange={(e) => setTo(e.target.value)} min={from} required />
           </label>
         </div>
-        <fieldset className="dk-plain" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12 }}>
+        <fieldset className="dk-plain pd-stack pd-stack-1">
           <legend className="pd-k">{t('d.audit.x.format')}</legend>
           {AUDIT_EXPORT_FORMATS.map((x) => (
-            <label key={x} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <label key={x} className="pd-row">
               <input type="radio" name="audit-format" checked={format === x} onChange={() => setFormat(x)} data-testid={`audit-format-${x}`} />
               {t(`d.audit.x.fmt.${x}`)}
             </label>
@@ -388,18 +395,8 @@ function ExportDialog({ f, onClose }: { f: Filters; onClose(): void }) {
           <span className="pd-k">{t('d.audit.x.reason')}</span>
           <input className="dk-input" value={reason} placeholder={t('d.audit.x.reasonPh')} onChange={(e) => setReason(e.target.value)} required data-testid="audit-export-reason" />
         </label>
-        <p className="pd-k">{t('d.audit.x.note')}</p>
-        {error ? <p className="pd-error">{error}</p> : null}
-        {done ? <p>{done}</p> : null}
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" className="pd-btn" onClick={onClose}>
-            {t('d.audit.x.cancel')}
-          </button>
-          <button type="button" className="pd-btn pri" disabled={busy || reason.trim().length < 3 || !from || !to} onClick={go}>
-            {t('d.audit.x.go')}
-          </button>
-        </div>
-      </div>
-    </div>
+        <p className="pd-k pd-m0">{t('d.audit.x.note')}</p>
+        {done ? <Notice>{done}</Notice> : null}
+    </Panel>
   );
 }

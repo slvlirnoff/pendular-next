@@ -4,8 +4,9 @@
  * remove it. Pool cars and vans are booked only on a licence valid that day. Rules: `contract/licences.ts`.
  */
 import { useState } from 'react';
-import type { LicenceRow, LicenceState } from '@pareto/parking/contract';
-import { ScreenHead, Show, StatTile, StatTiles, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import type { LicenceRow, LicenceState, LicenceList } from '@pareto/parking/contract';
+import { DataTable, FormActions, href, ListCard, Panel, ScreenHead, Show, StatTile, StatTiles, useApi, useI18n, usePaged, useRoute, DateField, type Column, type Loaded } from '@pareto/parking-ui';
+import { PersonName } from '../../components/InboxM5.js';
 import { errorText } from '../../lib/errors.js';
 import { fmtDateYear } from '../../lib/format.js';
 import { useCompany } from '../../lib/data.js';
@@ -35,83 +36,65 @@ export function LicencesScreen() {
       />
       <FleetTabs at="licences" />
       {editing === '' ? <LicenceForm onDone={() => setEditing(null)} /> : null}
+      {editing !== null && editing !== '' ? <LicenceEdit id={editing} res={res} onDone={() => setEditing(null)} /> : null}
       <Show res={res}>
-        {(v) => {
-          const rows = v.rows.filter((r) => filter === 'all' || r.state === filter);
-          return (
-            <>
-              <StatTiles>
-                <StatTile label={t('d.b7.lic.onFile')} value={v.counts.onFile} active={filter === 'all'} onClick={() => setFilter('all')} />
-                <StatTile label={t('d.b7.lic.expired')} value={v.counts.expired} {...(v.counts.expired ? { tone: 'warn' as const } : {})} active={filter === 'expired'} onClick={() => setFilter('expired')} />
-                <StatTile label={t('d.b7.lic.soon', { n: v.soonDays })} value={v.counts.expiresSoon} active={filter === 'expiresSoon'} onClick={() => setFilter('expiresSoon')} />
-              </StatTiles>
-              <section className="pd-card" style={{ padding: 0, overflowX: 'auto', marginTop: 12 }}>
-                <table className="pd-table" style={{ width: '100%' }} aria-label={t('d.b7.lic.title')}>
-                  <thead>
-                    <tr>
-                      <th style={{ textAlign: 'left' }}>{t('d.fl.who')}</th>
-                      <th style={{ textAlign: 'left' }}>{t('d.b7.lic.cats')}</th>
-                      <th style={{ textAlign: 'left' }}>{t('d.b7.lic.seen')}</th>
-                      <th style={{ textAlign: 'left' }}>{t('d.b7.lic.until')}</th>
-                      <th style={{ textAlign: 'left' }}>{t('d.b7.lic.state')}</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) =>
-                      editing === r.employeeId ? (
-                        <tr key={r.employeeId}>
-                          <td colSpan={6}>
-                            <LicenceForm row={r} onDone={() => setEditing(null)} />
-                          </td>
-                        </tr>
-                      ) : (
-                        <Row key={r.employeeId} r={r} canWrite={canWrite} onEdit={() => setEditing(r.employeeId)} />
-                      ),
-                    )}
-                    {rows.length ? null : (
-                      <tr>
-                        <td colSpan={6} className="pd-k">
-                          {t('d.b7.lic.none')}
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </section>
-            </>
-          );
-        }}
+        {(v) => <LicenceTable v={v} filter={filter} setFilter={setFilter} canWrite={canWrite} onEdit={setEditing} />}
       </Show>
     </>
   );
 }
 
-const TONE: Record<LicenceState, string> = { expired: '#A84C2B', expiresSoon: '#9A6700', valid: 'inherit' };
+function LicenceEdit({ id, res, onDone }: { id: string; res: Loaded<LicenceList>; onDone(): void }) {
+  const row = res.state === 'ok' ? res.data.rows.find((r) => r.employeeId === id) : undefined;
+  return row ? <LicenceForm row={row} onDone={onDone} /> : null;
+}
 
-function Row({ r, canWrite, onEdit }: { r: LicenceRow; canWrite: boolean; onEdit(): void }) {
+const TONE: Record<LicenceState, string> = { expired: 'dk-tone-bad', expiresSoon: 'dk-tone-warn', valid: '' };
+
+function LicenceTable({ v, filter, setFilter, canWrite, onEdit }: { v: LicenceList; filter: Filter; setFilter(f: Filter): void; canWrite: boolean; onEdit(id: string): void }) {
   const { t, lang } = useI18n();
+  const { client, refresh } = useApi();
   const company = useCompany();
-  const site = company?.sites.find((s) => s.id === r.siteId)?.name ?? r.siteId;
+  const site = (id: string) => company?.sites.find((s) => s.id === id)?.name ?? id;
+  const rows = v.rows.filter((r) => filter === 'all' || r.state === filter);
+  const page = usePaged(rows, filter);
+  const remove = async (employeeId: string) => {
+    await client.call('DELETE /api/fleet/licences/:employeeId', { params: { employeeId } });
+    refresh();
+  };
+  const columns: Column<LicenceRow>[] = [
+    { key: 'id', head: t('d.lay.id'), nowrap: true, cell: (r) => <a className="pd-idlink" href={href('people', r.employeeId)}>{r.employeeId}</a> },
+    { key: 'who', head: t('d.fl.who'), cell: (r) => (<><PersonName id={r.employeeId} name={r.name} /> <span className="pd-k">{r.department} · {site(r.siteId)}</span></>) },
+    { key: 'cats', head: t('d.b7.lic.cats'), cell: (r) => r.licence.categories.join(', ') },
+    { key: 'seen', head: t('d.b7.lic.seen'), nowrap: true, cell: (r) => fmtDateYear(r.licence.seenAt.slice(0, 10), lang) },
+    { key: 'until', head: t('d.b7.lic.until'), nowrap: true, cell: (r) => (r.licence.expiresOn ? fmtDateYear(r.licence.expiresOn, lang) : <span className="pd-k">{t('d.b7.lic.noEnd')}</span>) },
+    { key: 'state', head: t('d.b7.lic.state'), nowrap: true, cell: (r) => <span className={TONE[r.state]}>{t(`d.b7.lic.state.${r.state}`)}</span> },
+  ];
   return (
-    <tr>
-      <td>
-        <b>{r.name}</b> <span className="pd-k">
-          {r.employeeId} · {r.department} · {site}
-        </span>
-      </td>
-      <td>{r.licence.categories.join(', ')}</td>
-      <td style={{ whiteSpace: 'nowrap' }}>{fmtDateYear(r.licence.seenAt.slice(0, 10), lang)}</td>
-      <td style={{ whiteSpace: 'nowrap' }}>{r.licence.expiresOn ? fmtDateYear(r.licence.expiresOn, lang) : <span className="pd-k">{t('d.b7.lic.noEnd')}</span>}</td>
-      <td style={{ color: TONE[r.state], fontWeight: r.state === 'valid' ? 400 : 600 }}>{t(`d.b7.lic.state.${r.state}`)}</td>
-      <td style={{ textAlign: 'right' }}>
-        {canWrite ? (
-          <button type="button" className="pd-btn dk-link" onClick={onEdit}>
-            {t('d.b7.lic.change')}
-          </button>
-        ) : null}
-      </td>
-    </tr>
+    <>
+      <StatTiles>
+        <StatTile label={t('d.b7.lic.onFile')} value={v.counts.onFile} active={filter === 'all'} onClick={() => setFilter('all')} />
+        <StatTile label={t('d.b7.lic.expired')} value={v.counts.expired} {...(v.counts.expired ? { tone: 'warn' as const } : {})} active={filter === 'expired'} onClick={() => setFilter('expired')} />
+        <StatTile label={t('d.b7.lic.soon', { n: v.soonDays })} value={v.counts.expiresSoon} active={filter === 'expiresSoon'} onClick={() => setFilter('expiresSoon')} />
+      </StatTiles>
+      <ListCard title={t('d.b7.lic.title')} count={rows.length} footer={page.pager}>
+        <DataTable
+          rows={page.rows}
+          columns={columns}
+          rowKey={(r) => r.employeeId}
+          empty={t('d.b7.lic.none')}
+          actionsLabel={t('d.lay.more')}
+          {...(canWrite
+            ? {
+                actions: (r: LicenceRow) => [
+                  { label: t('d.b7.lic.change'), onClick: () => onEdit(r.employeeId) },
+                  { label: t('d.b7.lic.remove'), danger: true, onClick: () => void remove(r.employeeId) },
+                ],
+              }
+            : {})}
+        />
+      </ListCard>
+    </>
   );
 }
 
@@ -142,24 +125,39 @@ function LicenceForm({ row, onDone }: { row?: LicenceRow; onDone(): void }) {
     }
   };
   return (
-    <form
-      className="pd-card"
-      style={{ margin: '12px 0', display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--bg-alt)' }}
-      aria-label={t('d.b7.lic.record')}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void go(false);
-      }}
+    <Panel
+      title={row ? `${t('d.b7.lic.title')} · ${row.name}` : t('d.b7.lic.record')}
+      onClose={onDone}
+      testId="licence-form"
+      footer={
+        <FormActions
+          onCancel={onDone}
+          cancelLabel={t('d.p2.cancel')}
+          note={error ? <span className="pd-error">{error}</span> : null}
+          danger={
+            row ? (
+              <button type="button" className="pd-linkbtn" disabled={busy} onClick={() => void go(true)}>
+                {t('d.b7.lic.remove')}
+              </button>
+            ) : null
+          }
+        >
+          <button type="submit" form="licence-form" className="pd-btn pri" disabled={busy || !employeeId}>
+            {t('d.b7.lic.save')}
+          </button>
+        </FormActions>
+      }
     >
-      <div className="dk-grid2">
-        {row ? (
-          <span className="dk-field">
-            <span className="pd-k">{t('d.fl.who')}</span>
-            <b style={{ minHeight: 34, display: 'flex', alignItems: 'center' }}>{row.name}</b>
-          </span>
-        ) : (
-          <PersonPick value={employeeId} onChange={setEmployeeId} label={t('d.fl.who')} placeholder={t('d.fl.whoHint')} />
-        )}
+      <form
+        id="licence-form"
+        className="pd-stack"
+        aria-label={t('d.b7.lic.record')}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void go(false);
+        }}
+      >
+        {row ? null : <PersonPick value={employeeId} onChange={setEmployeeId} label={t('d.fl.who')} placeholder={t('d.fl.whoHint')} />}
         <label className="dk-field">
           <span className="pd-k">{t('d.b7.lic.cats')}</span>
           <input className="dk-input" required value={cats} onChange={(e) => setCats(e.target.value.toUpperCase())} placeholder="B, BE" />
@@ -169,25 +167,7 @@ function LicenceForm({ row, onDone }: { row?: LicenceRow; onDone(): void }) {
           <DateField className="dk-input" value={until} onChange={(e) => setUntil(e.target.value)} />
           <span className="pd-k">{t('d.b7.lic.untilHint')}</span>
         </label>
-      </div>
-      {error ? (
-        <p role="alert" className="pd-banner">
-          {error}
-        </p>
-      ) : null}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="submit" className="pd-btn pri" disabled={busy || !employeeId}>
-          {t('d.b7.lic.save')}
-        </button>
-        <button type="button" className="pd-btn" onClick={onDone}>
-          {t('d.fl.close')}
-        </button>
-        {row ? (
-          <button type="button" className="pd-btn dk-link" disabled={busy} onClick={() => void go(true)} style={{ marginLeft: 'auto' }}>
-            {t('d.b7.lic.remove')}
-          </button>
-        ) : null}
-      </div>
-    </form>
+      </form>
+    </Panel>
   );
 }

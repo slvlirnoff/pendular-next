@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'rea
 import { addDays } from '@pareto/parking/dates';
 import { ApiCallError, categoryLabel, localAt, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
 import { companyConfigOf, formatToday, travelPolicyOf, type IsoDate } from '@pareto/parking';
-import { href, useApi, useI18n, DateField, TimeField } from '@pareto/parking-ui';
+import { FormActions, Panel, href, useApi, useI18n, DateField, TimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate, fmtDateTime, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
@@ -418,16 +418,27 @@ export function BookFor({ onDone }: { onDone(): void }) {
     }
   };
   return (
+    <Panel
+      title={t('d.fl.bookFor')}
+      onClose={onDone}
+      testId="book-for"
+      footer={
+        <FormActions onCancel={onDone} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : t('d.fl.bookHint')}>
+          <button type="submit" form="book-for" className="pd-btn pri" disabled={busy || !employeeId || !!elsewhere}>
+            {t('d.fl.book')}
+          </button>
+        </FormActions>
+      }
+    >
     <form
-      className="pd-card"
-      style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10, background: 'var(--bg-alt)' }}
+      id="book-for"
+      className="pd-stack"
       aria-label={t('d.fl.bookFor')}
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
-      <h2 style={{ margin: 0, fontSize: 16 }}>{t('d.fl.bookFor')}</h2>
       <div className="dk-grid2">
         <PersonPick value={employeeId} onChange={(id) => (setEmployeeId(id), setElsewhere(null))} label={t('d.fl.who')} placeholder={t('d.fl.whoHint')} />
         <label className="dk-field">
@@ -446,7 +457,7 @@ export function BookFor({ onDone }: { onDone(): void }) {
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.fromTo')}</span>
-          <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <span className="pd-row">
             <TimeField className="dk-input" required value={from} aria-label={t('d.fl.from')} onChange={(e) => setFrom(e.target.value)} />–
             <TimeField className="dk-input" required value={to} aria-label={t('d.fl.to')} onChange={(e) => setTo(e.target.value)} />
           </span>
@@ -466,16 +477,11 @@ export function BookFor({ onDone }: { onDone(): void }) {
           </select>
         </label>
       </div>
-      {error ? (
-        <p role="alert" className="pd-banner">
-          {error}
-        </p>
-      ) : null}
       {elsewhere ? (
-        <div role="alert" className="pd-banner" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <div role="alert" className="pd-banner pd-stack pd-stack-2">
           <b>{t('d.b7.otherSite.title')}</b>
           <span>{t('d.b7.otherSite.text', { name: names[employeeId] ?? employeeId, site: company?.sites.find((x) => x.id === sites[employeeId])?.name ?? '', vehicle: elsewhere })}</span>
-          <span style={{ display: 'flex', gap: 8 }}>
+          <span className="pd-row">
             <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void submit(true)}>
               {t('d.b7.otherSite.ok')}
             </button>
@@ -485,15 +491,7 @@ export function BookFor({ onDone }: { onDone(): void }) {
           </span>
         </div>
       ) : null}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button type="submit" className="pd-btn pri" disabled={busy || !employeeId || !!elsewhere}>
-          {t('d.fl.book')}
-        </button>
-        <button type="button" className="pd-btn" onClick={onDone}>
-          {t('d.fl.close')}
-        </button>
-        <span className="pd-k">{t('d.fl.bookHint')}</span>
-      </div>
     </form>
+    </Panel>
   );
 }

@@ -7,8 +7,9 @@
 import { useState } from 'react';
 import { addressOfLabel, type AddressText } from '@pareto/parking/contract';
 import type { LatLon } from '@pareto/parking';
-import { useApi, useI18n, DateField } from '@pareto/parking-ui';
-import { useAction, useReadOnly } from '../lib/data.js';
+import { useApi, useI18n, DateField, FormActions, Notice, Panel } from '@pareto/parking-ui';
+import { useAction, useCompany, useReadOnly } from '../lib/data.js';
+import { PinMap } from './DeskMap.js';
 import { AddressSearch } from './AddressSearch.js';
 import { addressLine } from './AddressChanges.js';
 
@@ -22,32 +23,41 @@ export function ChangeAddress({ employeeId, name, home, onClose }: { employeeId:
   const [pin, setPin] = useState<LatLon | null>(null);
   const [on, setOn] = useState(today);
   const [done, setDone] = useState<number | null>(null);
+  const company = useCompany();
+  const at = pin ?? company?.sites[0]?.location ?? { lat: 46.52, lon: 6.63 };
   const save = async () => {
     if (!picked || !pin) return;
     const a = await run('POST /api/desk/people/:id/address', { params: { id: employeeId }, body: { ...picked, effectiveOn: on, location: pin } });
     if (a) setDone(a.affects?.requestIds.length ?? 0);
   };
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="p9-addr" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-          <h2 id="p9-addr" style={{ margin: 0, fontSize: 18 }}>
-            {t('d.p9.addrTitle', { name })}
-          </h2>
-          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
-            ✕
-          </button>
-        </div>
-        <span className="pd-k">{t('d.p9.addrNow', { address: addressLine(home) })}</span>
+    <Panel
+      kind="wide"
+      title={t('d.p9.addrTitle', { name })}
+      sub={t('d.p9.addrNow', { address: addressLine(home) })}
+      onClose={onClose}
+      footer={
+        done !== null ? (
+          <FormActions>
+            <button type="button" className="pd-btn pri" onClick={onClose}>
+              {t('d.p3.close')}
+            </button>
+          </FormActions>
+        ) : (
+          <FormActions onCancel={onClose} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
+            <button type="button" className="pd-btn pri" disabled={busy || readOnly || !picked || !pin} onClick={() => void save()}>
+              {t('d.p9.addrSave')}
+            </button>
+          </FormActions>
+        )
+      }
+    >
+      <div className="pd-panel-map">
+        <PinMap key={`${at.lat},${at.lon}`} at={at} value={pin} onMove={setPin} />
+      </div>
+      <div className="pd-panel-aside">
         {done !== null ? (
-          <>
-            <p role="status">{done ? t('d.p9.addrSavedAffects', { n: done }) : t('d.p9.addrSaved')}</p>
-            <span>
-              <button type="button" className="pd-btn pri" onClick={onClose}>
-                {t('d.p3.close')}
-              </button>
-            </span>
-          </>
+          <Notice>{done ? t('d.p9.addrSavedAffects', { n: done }) : t('d.p9.addrSaved')}</Notice>
         ) : (
           <>
             <AddressSearch
@@ -61,23 +71,14 @@ export function ChangeAddress({ employeeId, name, home, onClose }: { employeeId:
             />
             {pin && !picked ? <span className="pd-error">{t('d.p9.addrPickAddress')}</span> : null}
             {picked ? <b>{addressLine(picked)}</b> : null}
-            <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4, maxWidth: 200 }}>
+            <label className="dk-field">
               <span className="pd-k">{t('d.p9.addrOn')}</span>
               <DateField className="dk-input" value={on} min={today} onChange={(e) => setOn(e.target.value)} />
             </label>
             <span className="pd-k">{t('d.p9.addrHint')}</span>
-            <span style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="pd-btn" onClick={onClose}>
-                {t('d.p2.cancel')}
-              </button>
-              <button type="button" className="pd-btn pri" disabled={busy || readOnly || !picked || !pin} onClick={() => void save()}>
-                {t('d.p9.addrSave')}
-              </button>
-            </span>
-            {error ? <p className="pd-error">{error}</p> : null}
           </>
         )}
       </div>
-    </div>
+    </Panel>
   );
 }

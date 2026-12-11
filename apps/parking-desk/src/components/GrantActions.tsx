@@ -9,7 +9,7 @@ import { fmtMonth } from '../lib/person.js';
 import { useState } from 'react';
 import { grantText, type Grant, type GrantActionKind } from '@pareto/parking';
 import type { GrantActionBody, GrantActionResult } from '@pareto/parking/contract';
-import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { FormActions, formatChf, Panel, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useIsHr, useReadOnly, useRoWhy } from '../lib/data.js';
 import { DocSelect } from '../screens/Inbox.js';
 import type { DocumentKind } from '@pareto/parking';
@@ -93,7 +93,7 @@ function GrantCard({ g, actions, offerName, firstName }: { g: Grant; actions: Gr
       ) : null}
       <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
         {roleActions.map((a) => (
-          <button key={a} type="button" className={`pd-btn${open === a ? ' pri' : ''}`} onClick={() => setOpen(open === a ? null : a)}>
+          <button key={a} type="button" className="pd-btn pd-btn-s" onClick={() => setOpen(a)}>
             {t(`d.p3.act.${a}`)}
           </button>
         ))}
@@ -174,9 +174,27 @@ export function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; 
   const ready = action === 'changeVehicle' ? !!plate.trim() : action === 'suspend' || action === 'end' ? !!reason.trim() : action === 'move' ? !!carParkId : action === 'terms' ? !withCondition || !!by : true;
 
   return (
-    <div className="dk-note" style={{ display: 'flex', flexDirection: 'column', gap: 8, borderLeft: '4px solid var(--accent)' }}>
+    <Panel
+      title={t(`d.p3.act.${action}`)}
+      sub={`${g.id} · ${firstName}`}
+      onClose={onDone}
+      testId="grant-action"
+      footer={
+        <FormActions onCancel={onDone} cancelLabel={saved ? t('d.p3.close') : t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
+          {saved ? null : result ? (
+            <button type="button" className="pd-btn pri" disabled={busy || readOnly} title={roWhy} onClick={() => void send(false)}>
+              {t('d.p3.confirm')}
+            </button>
+          ) : (
+            <button type="button" className="pd-btn pri" disabled={busy || !ready || readOnly} title={roWhy} onClick={() => void send(true)}>
+              {t('d.p3.check')}
+            </button>
+          )}
+        </FormActions>
+      }
+    >
       <span className="pd-k">{t(`d.p3.hint.${action}`)}</span>
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+      <div className="pd-stack">
         {action === 'changeVehicle' ? (
           <>
             {text(t('d.p3.plate'), plate, setPlate, 'VD 000 000')}
@@ -185,7 +203,7 @@ export function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; 
         ) : null}
         {action === 'move' ? (
           <>
-            <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <label className="dk-field">
               <span className="pd-k">{t('d.p3.carPark')}</span>
               <select className="pd-select" value={carParkId} disabled={readOnly} onChange={(e) => (setCarPark(e.target.value), setResult(null))}>
                 {movable.map((c) => (
@@ -221,20 +239,20 @@ export function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; 
         ) : null}
       </div>
       {action === 'terms' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div className="pd-stack pd-stack-2">
+          <label className="pd-row">
             <input type="checkbox" checked={withCondition} disabled={readOnly} onChange={(e) => (setWithCondition(e.target.checked), setResult(null))} />
             {t('d.p3.condition')} <span className="pd-k">{t('d.p3.optional')}</span>
           </label>
           {withCondition ? (
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', paddingLeft: 22 }}>
-              <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className="pd-stack">
+              <label className="dk-field">
                 <span className="pd-k">{t('d.p3.needs')}</span>
                 <DocSelect value={doc} onChange={(d) => (setDoc(d), setResult(null))} disabled={readOnly} />
               </label>
               {text(t('d.p3.needsText'), docText, setDocText, t('d.p3.needsTextPh'))}
               {date(t('d.p3.by'), by, setBy, today, '9999-12-31')}
-              <label className="dk-field" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label className="dk-field">
                 <span className="pd-k">{t('d.p3.ifMissing')}</span>
                 <select className="pd-select" value={ifMissing} disabled={readOnly} onChange={(e) => (setIfMissing(e.target.value as IfMissing), setResult(null))}>
                   {(['remind', 'remindThenEnd', 'askDesk'] as const).map((x) => (
@@ -250,12 +268,12 @@ export function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; 
         </div>
       ) : null}
       {result ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div className="dk-note pd-stack pd-stack-1">
           {saved ? <b role="status">{t('d.saved')}</b> : null}
           <span>
             {t('d.confirm.reads', { name: firstName })} <q>{l(result.sentence)}</q>
           </span>
-          <ul style={{ margin: 0, paddingLeft: 18 }} className="pd-k">
+          <ul className="pd-k dk-ul">
             {result.effects.map((e, i) => (
               <li key={i}>{l(grantText(e, today))}</li>
             ))}
@@ -263,22 +281,7 @@ export function ActionForm({ g, action, today, firstName, onDone }: { g: Grant; 
           <ClosedMonthNote on={action === 'end' ? lastDay : action === 'terms' ? until : from} />
         </div>
       ) : null}
-      <span style={{ display: 'flex', gap: 8 }}>
-        <button type="button" className="pd-btn" onClick={onDone}>
-          {saved ? t('d.p3.close') : t('d.confirm.back')}
-        </button>
-        {saved ? null : result ? (
-          <button type="button" className="pd-btn pri" disabled={busy || readOnly} title={roWhy} onClick={() => void send(false)}>
-            {t('d.p3.confirm')}
-          </button>
-        ) : (
-          <button type="button" className="pd-btn pri" disabled={busy || !ready || readOnly} title={roWhy} onClick={() => void send(true)}>
-            {t('d.p3.check')}
-          </button>
-        )}
-      </span>
-      {error ? <p className="pd-error">{error}</p> : null}
-    </div>
+    </Panel>
   );
 }
 

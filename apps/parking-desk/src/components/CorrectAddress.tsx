@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { HomeAddress, LatLon } from '@pareto/parking';
 import { addressOfLabel, pinLevel, type AddressText, type CorrectionPreview } from '@pareto/parking/contract';
-import { useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { FormActions, Notice, Panel, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
 import { fmtDate } from '../lib/format.js';
@@ -82,28 +82,41 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose: clos
     if (a) setDone(a.status === 'pending' ? t('d.ag.waits', { name }) : a.reviews?.length ? t('d.ag.savedReviews', { name, n: a.reviews.length }) : t('d.ag.saved', { name, address: addressLine(a.requested) }));
   };
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="ag-correct" onKeyDown={(e) => e.key === 'Escape' && onClose()} style={{ maxWidth: 640 }} data-testid="correct-address">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-          <h2 id="ag-correct" style={{ margin: 0, fontSize: 18 }}>
-            {t('d.ag.title', { name })}
-          </h2>
-          <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.p2.close')}>
-            ✕
-          </button>
-        </div>
-        <span className="pd-k">
+    <Panel
+      kind="wide"
+      title={t('d.ag.title', { name })}
+      sub={
+        <>
           {t('d.ag.now', { address: addressLine(home) })} <PinPill home={home} />
-        </span>
+        </>
+      }
+      onClose={onClose}
+      testId="correct-address"
+      footer={
+        done ? (
+          <FormActions>
+            <button type="button" className="pd-btn pri" onClick={onClose}>
+              {t('d.p3.close')}
+            </button>
+          </FormActions>
+        ) : (
+          <FormActions onCancel={onClose} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : canWrite ? null : t('d.ro.employees')}>
+            <button type="button" className="pd-btn" disabled={busy || !pin} onClick={() => void look()} data-testid="correction-look">
+              {t('d.ag.look')}
+            </button>
+            <button type="button" className="pd-btn pri" disabled={busy || !canWrite || !pin} onClick={() => void save()} data-testid="correction-save">
+              {t(appealOf ? 'd.ag.saveAppeal' : 'd.ag.save')}
+            </button>
+          </FormActions>
+        )
+      }
+    >
+      <div className="pd-panel-map">
+        <PinMap key={`${at.lat},${at.lon}`} at={at} value={pin} onMove={(p) => (setPin(p), setPreview(null))} />
+      </div>
+      <div className="pd-panel-aside">
         {done ? (
-          <>
-            <p role="status">{done}</p>
-            <span>
-              <button type="button" className="pd-btn pri" onClick={onClose}>
-                {t('d.p3.close')}
-              </button>
-            </span>
-          </>
+          <Notice>{done}</Notice>
         ) : (
           <>
             <span className="pd-k">{t('d.ag.hint')}</span>
@@ -119,25 +132,11 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose: clos
               }}
             />
             <b>{addressLine(picked)}</b>
-            <PinMap key={`${at.lat},${at.lon}`} at={at} value={pin} onMove={(p) => (setPin(p), setPreview(null))} height={240} />
             {preview ? <CorrectionPreviewNote p={preview} /> : null}
-            <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="pd-btn" onClick={onClose}>
-                {t('d.p2.cancel')}
-              </button>
-              <button type="button" className="pd-btn" disabled={busy || !pin} onClick={() => void look()} data-testid="correction-look">
-                {t('d.ag.look')}
-              </button>
-              <button type="button" className="pd-btn pri" disabled={busy || !canWrite || !pin} onClick={() => void save()} data-testid="correction-save">
-                {t(appealOf ? 'd.ag.saveAppeal' : 'd.ag.save')}
-              </button>
-            </span>
-            {canWrite ? null : <span className="pd-k">{t('d.ro.employees')}</span>}
-            {error ? <p className="pd-error">{error}</p> : null}
           </>
         )}
       </div>
-    </div>
+    </Panel>
   );
 }
 
@@ -152,45 +151,38 @@ export function AskAddress({ employeeIds, label, onClose }: { employeeIds: strin
     if (r) setSent({ n: r.length, due: r[0]?.dueOn ?? '' });
   };
   return (
-    <div className="dk-modal-back" role="presentation" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="ag-ask" onKeyDown={(e) => e.key === 'Escape' && onClose()} data-testid="ask-address">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
-          <h2 id="ag-ask" style={{ margin: 0, fontSize: 18 }}>
-            {label}
-          </h2>
-          <button type="button" className="pd-btn dk-link" onClick={() => onClose()} aria-label={t('d.p2.close')}>
-            ✕
-          </button>
-        </div>
-        {sent ? (
-          <>
-            <p role="status">{t('d.ag.askSent', { n: sent.n, date: sent.due ? fmtDate(sent.due, lang) : '' })}</p>
-            <span>
-              <button type="button" className="pd-btn pri" onClick={() => onClose(true)}>
-                {t('d.p3.close')}
-              </button>
-            </span>
-          </>
+    <Panel
+      title={label}
+      onClose={() => onClose()}
+      testId="ask-address"
+      footer={
+        sent ? (
+          <FormActions>
+            <button type="button" className="pd-btn pri" onClick={() => onClose(true)}>
+              {t('d.p3.close')}
+            </button>
+          </FormActions>
         ) : (
-          <>
-            <span className="pd-k">{t('d.ag.askHint')}</span>
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span className="pd-k">{t('d.ag.askText')}</span>
-              <textarea className="dk-input" rows={3} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />
-            </label>
-            <span style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="pd-btn" onClick={() => onClose()}>
-                {t('d.p2.cancel')}
-              </button>
-              <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void send()} data-testid="ask-send">
-                {t('d.ag.askSend', { n: employeeIds.length })}
-              </button>
-            </span>
-            {error ? <p className="pd-error">{error}</p> : null}
-          </>
-        )}
-      </div>
-    </div>
+          <FormActions onCancel={() => onClose()} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
+            <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void send()} data-testid="ask-send">
+              {t('d.ag.askSend', { n: employeeIds.length })}
+            </button>
+          </FormActions>
+        )
+      }
+    >
+      {sent ? (
+        <Notice>{t('d.ag.askSent', { n: sent.n, date: sent.due ? fmtDate(sent.due, lang) : '' })}</Notice>
+      ) : (
+        <>
+          <span className="pd-k">{t('d.ag.askHint')}</span>
+          <label className="dk-field">
+            <span className="pd-k">{t('d.ag.askText')}</span>
+            <textarea className="dk-input" rows={3} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} />
+          </label>
+        </>
+      )}
+    </Panel>
   );
 }
 
