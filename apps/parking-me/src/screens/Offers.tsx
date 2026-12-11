@@ -9,6 +9,7 @@ import { to, useScreenPath } from '../lib/nav.js';
 import { askWhere, asksPlate, asksStay, stayMax, switchAmount, switchGap, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
+import { addDays } from '@pareto/parking/dates';
 
 const STATUS_LOOK: Record<MyOffer['status'], [string, string]> = {
   held: ['var(--accent-tint)', 'var(--accent)'],
@@ -117,7 +118,7 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
               </span>
             </div>
             <div className="pd-k">
-              {[t(`m.process.${m.offer.process}`), price(m), m.status === 'eligible' ? win(m, today, true) : null].filter(Boolean).join(' · ')}
+              {[t(`m.process.${processKey(m.offer)}`), price(m), m.status === 'eligible' ? win(m, today, true) : null].filter(Boolean).join(' · ')}
               {m.status === 'notEligible' && m.reasons[0] ? ` · ${l(m.reasons[0])}` : ''}
             </div>
             {/* B3 (Y1): the motorbike ticket is open to all; its form asks for the plate. Days already held are listed. */}
@@ -129,6 +130,9 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
     </>
   );
 }
+
+/** R4 (E-15): an instant offer whose document the desk checks first is not "Instant". */
+const processKey = (o: Pick<MyOffer['offer'], 'type' | 'process' | 'documents' | 'proofTiming'>) => (routeOf(o) === 'deskChecksFirst' ? 'deskReview' : o.process);
 
 function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string, title?: string): void; inPane?: boolean }) {
   const { t, l, lang } = useI18n();
@@ -158,7 +162,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
       <section className="pd-card me-stack">
         <div>{l(o.description)}</div>
         <div className="pd-k">
-          {[price(m), t(`m.process.${o.process}`), (w?.closesOn ?? o.calendar.closesOn) && (w?.runsOn ?? o.calendar.runsOn) ? t('m.offers.roundDates', { d0: sayDay((w?.closesOn ?? o.calendar.closesOn)!, lang), d1: sayDay((w?.runsOn ?? o.calendar.runsOn)!, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
+          {[price(m), t(`m.process.${processKey(o)}`), (w?.closesOn ?? o.calendar.closesOn) && (w?.runsOn ?? o.calendar.runsOn) ? t('m.offers.roundDates', { d0: sayDay((w?.closesOn ?? o.calendar.closesOn)!, lang), d1: sayDay((w?.runsOn ?? o.calendar.runsOn)!, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
             .filter(Boolean)
             .join(' · ')}
         </div>
@@ -283,7 +287,9 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
   useEffect(() => {
     if (vres.state === 'ok' && !f.plate && asksPlate(o)) setF((x) => ({ ...x, plate: firstPlate(vres.data, o.type === 'motorbike') }));
   }, [vres.state]);
-  const pick = canPickStart(o) && !!m.earliestStart;
+  // R1: the carpool permit always takes a first day (from tomorrow); a switch from its earliest start.
+  const pick = canPickStart(o) && (!!m.earliestStart || o.type === 'carpool');
+  const minStart = m.earliestStart ?? addDays(today, 1);
   const giving = givesUpFrom(m, grants.state === 'ok' ? grants.data : [], pick ? f.start : undefined);
   const tick = needsTick(m, giving);
   const w = windowOf(m, today);
@@ -311,7 +317,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       const r = await c.call('POST /api/me/requests', { body: requestBody(m, { ...f, understood: tick && f.understood }, today) });
       // An open request: what happens next comes from the same routing as the form's line and the card (R2, A7-04).
       const open = r.status === 'submitted' || r.status === 'needsCheck';
-      const said = [r.status === 'waitlisted' && r.placement ? t('m.form.next.waitlistedRank', { name: l(o.name), n: r.placement.rank }) : open ? t(`m.next.${routeOf(o, r)}`, { name: l(o.name) }) : t(`m.form.next.${r.status}`, { name: l(o.name) })];
+      const said = [r.status === 'waitlisted' && r.placement ? t('m.form.next.waitlistedRank', { name: l(o.name), n: r.placement.rank }) : open ? t(`m.next.${routeOf(o, r)}`, { name: l(o.name) }) : r.status === 'granted' && routeOf(o) !== 'instantSpotCheck' ? t('m.r4.next.granted', { name: l(o.name) }) : t(`m.form.next.${r.status}`, { name: l(o.name) })];
       if (r.switchFrom) said.push(t('m.form.next.switch', { offer: l(giving.find((g) => g.offerId === r.switchFrom!.offerId)?.offerName) || r.switchFrom.offerId, d0: sayDay(r.switchFrom.endsOn, lang) }));
       onSent(said.join(' '));
     });
@@ -343,6 +349,12 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
             })}
           </select>
         </label>
+      ) : null}
+      {o.type === 'motorbike' && ownVehicles.length ? (
+        // R4 (E-17): several days at once in the calendar, as occasional days.
+        <a className="pd-btn" href={to.days('book', 'motorbike')} data-testid="moto-calendar">
+          {t('m.r4.moto.calendar')}
+        </a>
       ) : null}
       {o.type === 'motorbike' ? (
         <label>
@@ -448,7 +460,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       {pick ? (
         <label>
           <span>{t('m.form.start')}</span>
-          <DateField required value={f.start} min={m.earliestStart} onChange={(e) => set({ start: e.target.value, understood: false })} />
+          <DateField required value={f.start} min={minStart} onChange={(e) => set({ start: e.target.value, understood: false })} />
           <small className="pd-k">{giving.some((g) => g.endsOn) ? t('m.form.startHelpSwitch', { d0: sayDay(giving.find((g) => g.endsOn)!.endsOn!, lang) }) : t('m.form.startHelp')}</small>
         </label>
       ) : null}

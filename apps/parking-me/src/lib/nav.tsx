@@ -76,7 +76,7 @@ export function sideOf(p: string[]): SideId | null {
 export const to = {
   today: () => href('today'),
   tomorrow: () => href('today', 'next'),
-  /** The calendar of other days: release (a permit holder) or book, from a date. */
+  /** The calendar of other days: release (a permit holder) or book, from a date (`motorbike`: the motorbike days, R4). */
   days: (mode?: 'release' | 'book', date?: string) => href('today', 'days', ...(mode ? [mode] : []), ...(mode && date ? [date] : [])),
   mine: () => href('benefits', 'mine'),
   offers: () => href('benefits', 'ask'),

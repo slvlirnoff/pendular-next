@@ -243,5 +243,11 @@ export function plateChangesAfter(
       const now = plateOn(g, from) ?? fallback(g);
       return !!now && !plates.some((p) => norm(p) === norm(now));
     })
-    .map((grant) => ({ grant, plate: first, from: from < grant.from ? grant.from : from }));
+    // R1 (T-03): a grant with no plate of its own keeps the one the gate showed until then, so the
+    // old plate counts up to the change and no longer after it.
+    .map((g) => {
+      const before = g.plate ?? fallback(g);
+      const grant = before && !g.plate && !(g.changes ?? []).some((c) => c.action === 'changeVehicle') ? { ...g, plate: before } : g;
+      return { grant, plate: first, from: from < g.from ? g.from : from };
+    });
 }

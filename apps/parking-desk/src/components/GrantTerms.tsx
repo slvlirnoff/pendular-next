@@ -5,7 +5,7 @@
  * what follows (fee, space, review, the message asking for the document); then "Grant and tell".
  */
 import { useState } from 'react';
-import { grantText, type DocumentKind } from '@pareto/parking';
+import { certifiedPeriod, grantText, type DocumentKind } from '@pareto/parking';
 import type { GrantPreview, GrantTerms as Terms, RequestDetail as Detail } from '@pareto/parking/contract';
 import { useApi, useI18n, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly } from '../lib/data.js';
@@ -30,8 +30,11 @@ export function GrantTermsForm({ d, reason, onSaved, onBack }: { d: Detail; reas
   const subsidy = isSubsidyOffer(d.offer);
   const rule = subsidy ? subsidyRule(t, d.offer, lang) : '';
   const [amount, setAmount] = useState('');
-  const [from, setFrom] = useState(period.from > today ? period.from : today);
-  const [to, setTo] = useState(period.to);
+  // R1 (D-16): dates prefilled to what the certificate covers when it covers less than the stay asked.
+  const cut = certifiedPeriod(r.proofs, period);
+  const start = cut && cut.cut ? cut : period;
+  const [from, setFrom] = useState(start.from > today ? start.from : today);
+  const [to, setTo] = useState(start.to);
   const [reviewOn, setReview] = useState('');
   const [withCondition, setWithCondition] = useState(false);
   const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');

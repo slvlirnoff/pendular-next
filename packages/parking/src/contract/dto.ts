@@ -396,6 +396,11 @@ export interface PrepublishCheck {
    * clear: their permit ends on that day and the space goes down the waitlist at once.
    */
   leavers?: { requestId: string; employee: { id: EmployeeId; name: string }; lastDay: IsoDate }[];
+  /**
+   * R1 (D-07b): people in the round whose home may change their tier: a doubtful pin, a move or a
+   * correction waiting for the desk. Not items to clear: check them, or publish as is.
+   */
+  addresses?: { requestId: string; employee: { id: EmployeeId; name: string }; why: 'doubtfulHome' | 'pendingMove' | 'pendingCorrection' }[];
 }
 
 /**
@@ -988,11 +993,28 @@ export interface Scope3Row {
 // Employee front (E1 to E6)
 // ---------------------------------------------------------------------------------------------
 
+/** R4 (T-05): the day at another site that a release is paired with. */
+export interface AwayDay {
+  carParkId: string;
+  /** The holder's own car park, released that day. */
+  homeCarParkId: string;
+  state: 'requested' | 'waitlisted' | 'granted';
+  /** When the round deciding it runs (requested). */
+  decidedAt?: IsoDateTime;
+  bookingId?: string;
+  requestId?: string;
+  space?: string;
+}
+
 /** What the person holds on a day: decides which trip E1 shows. */
 export type DayHolding =
   | { kind: 'space'; carParkId: string; space?: string; grantId: string }
   /** `byDesk`: the desk released the day for the person (U5), so Home says so. */
-  | { kind: 'released'; grantId: string; releaseId: string; byDesk?: boolean }
+  /**
+   * R4 (T-05): `away` = the release is paired with a day asked at another site's car park: the space
+   * is released while that day is decided (`requested`), and comes back if it is not granted.
+   */
+  | { kind: 'released'; grantId: string; releaseId: string; byDesk?: boolean; away?: AwayDay }
   | { kind: 'booking'; carParkId: string; space?: string; bookingId: string; byDesk?: boolean }
   /** U5: the permit is suspended that day (a leave): no space, no fee, back on `until` + 1. */
   | { kind: 'suspended'; grantId: string; from: IsoDate; until: IsoDate; reason?: string }
@@ -1021,6 +1043,8 @@ export interface HomeDay {
   trip: Fresh<TripsAnswer> | null;
   chips: ModeChip[];
   actions: ('release' | 'undoRelease' | 'book' | 'cancelBooking')[];
+  /** R4 (E-07): the person's visitors that day (granted visitor spaces), with the arrival time given. */
+  visitors?: { name: string; carParkId: string; arrival?: ClockTime }[];
 }
 
 export interface HomeView {
@@ -1252,7 +1276,8 @@ export interface CalendarDay {
   date: IsoDate;
   /** For booking: spaces left, or waitlist, or closed (weekend, holiday). */
   book: {
-    state: 'free' | 'waitlist' | 'closed' | 'past';
+    /** R1 (T-21): `outside` = a day outside the person's contract (before the first day, after the last). */
+    state: 'free' | 'waitlist' | 'closed' | 'past' | 'outside';
     /** Spaces left for the full day. */
     left: number;
     /** T6: spaces left per slot the person can book (`CalendarView.slots`). */
@@ -1266,6 +1291,8 @@ export interface CalendarDay {
     /** B3 (QW11, QW2): spaces with a charger, and accessible spaces, a day booking can still get (all day). */
     ev?: number;
     accessible?: number;
+    /** R4 (K-03): the person's carpool driver does not drive that day: as a passenger they come first for a day space. */
+    carpoolFirst?: boolean;
   };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
@@ -1366,6 +1393,8 @@ export interface MyRequest {
   days?: { date: IsoDate; state: 'granted' | 'refused' | 'waiting' | 'waitlisted' | 'cancelled' }[];
   /** U5: the visitor a visitor booking is for. */
   visitor?: string;
+  /** R4 (E-07): the visitor's arrival time, when given. */
+  visitorArrival?: ClockTime;
   /** U5: made by the desk for the person (a call, an e-mail), not by them. */
   byDesk?: boolean;
   /**
@@ -1456,6 +1485,13 @@ export interface CarpoolMatch {
 export interface CrewInviteBody {
   matchId?: string;
   email?: string;
+  /** R1 (K-04), "Ask to ride": the first day riding (tomorrow at the earliest); the own permit ends the day before. */
+  from?: IsoDate;
+}
+
+/** R1 (K-02): POST /api/me/requests/:id/confirm-carpool: the first day riding (tomorrow at the earliest). */
+export interface CarpoolConfirmBody {
+  from?: IsoDate;
 }
 
 /**
@@ -1466,7 +1502,7 @@ export interface MyCrew {
   crew: Pick<CarpoolCrew, 'id' | 'status' | 'seats' | 'graceUntil' | 'plate' | 'permitRequestId' | 'grantId'>;
   me: 'driver' | 'passenger';
   driver: { name: string };
-  passengers: { displayName: string; name?: string; state: CrewPassenger['state']; joinedOn?: IsoDate; isMe?: boolean }[];
+  passengers: { displayName: string; name?: string; state: CrewPassenger['state']; joinedOn?: IsoDate; /** R1: the first day a rider asked for. */ startOn?: IsoDate; isMe?: boolean }[];
   /** What the driver pays a month (carpool rate, or standard after the grace period). Passengers pay nothing. */
   driverPriceChf?: Chf;
   /** For a passenger: occasional days a month and rides home left this year. */
@@ -1475,6 +1511,10 @@ export interface MyCrew {
   seatsLeft: number;
   /** B4 (QW7): days from today the driver does not drive (their space released that day). */
   daysOff?: IsoDate[];
+  /** R1 (K-06): a passenger who left with a last day still to come rides until this day. */
+  leavesOn?: IsoDate;
+  /** R1 (K-04): a passenger whose first day is still to come. */
+  startsOn?: IsoDate;
 }
 
 /** B4: POST /api/me/carpool/ask/withdraw: a passenger takes back an ask to ride (the match it was made from). */

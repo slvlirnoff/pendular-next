@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { MyRequest, ProofInput } from '@pareto/parking/contract';
 import { companyConfigOf, grantText, withPlaceSlots, type Grant, type Offer, type SlotType } from '@pareto/parking';
-import { Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
+import { formatChf, Show, StatusChip, UnreadBadge, useI18n, useRoute, WaitingPill } from '@pareto/parking-ui';
+import { payableFor } from '@pareto/parking/proofs';
+import { invoiceOf, itemCapOf } from '@pareto/parking';
 import { to, useScreenPath } from '../lib/nav.js';
 import { usePanes } from '../lib/layout.js';
 import { requestsWaiting } from '../lib/waiting.js';
@@ -183,7 +185,8 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       <span className="me-req-now">{say(s.main)}</span>
       {/* U5 (B2): who made it, for whom, and each day's outcome when the days differ. */}
       {r.byDesk ? <span className="pd-k">{t('m.ben.byDesk')}</span> : null}
-      {r.visitor ? <span className="pd-k">{t('m.ben.visitor', { name: r.visitor })}</span> : null}
+      {r.visitor ? <span className="pd-k">{[t('m.ben.visitor', { name: r.visitor }), r.visitorArrival ? t('m.r4.arrives', { time: r.visitorArrival }) : ''].filter(Boolean).join(', ')}</span> : null}
+      {offer?.type === 'bikeSubsidy' && q.status !== 'cancelled' ? <BikeAmount offer={offer} r={q} /> : null}
       {r.days && new Set(r.days.map((d) => d.state)).size > 1 ? (
         <span className="pd-k">{r.days.map((d) => `${fmtDay(d.date, lang)} ${t(`m.ben.day.${d.state}`)}`).join(' · ')}</span>
       ) : null}
@@ -304,4 +307,15 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       {error ? <span className="pd-error">{error}</span> : null}
     </section>
   );
+}
+
+/** R4 (E-15): a bike subsidy's amount: the invoice and what is paid, or the most it can be. */
+function BikeAmount({ offer, r }: { offer: Offer; r: MyRequest['request'] }) {
+  const { t, lang } = useI18n();
+  const inv = invoiceOf(r.proofs);
+  const pay = inv ? payableFor(offer, inv) : null;
+  const cap = itemCapOf(offer, inv?.item);
+  if (pay && inv?.amountChf !== undefined) return <span data-testid="bike-amount">{t(pay.capped ? 'm.r4.bike.paidCapped' : 'm.r4.bike.paid', { amount: formatChf(inv.amountChf, lang), chf: formatChf(pay.chf, lang) })}</span>;
+  if (offer.subsidy?.fixedChf !== undefined) return <span data-testid="bike-amount">{formatChf(offer.subsidy.fixedChf, lang)}</span>;
+  return cap !== undefined ? <span data-testid="bike-amount">{t('m.r4.bike.upTo', { cap: formatChf(cap, lang) })}</span> : null;
 }

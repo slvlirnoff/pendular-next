@@ -19,6 +19,7 @@ import { ROLE_ACCESS, type PersonView, type SearchResult, type DayAccessBody, ty
 import type { EmployeeList, GateRow } from './dto.js';
 import type { FleetReport } from './fleet.js';
 import { platesOf } from './person.js';
+import { isCar, isTemporary, temporaryCarOn } from './vehicles.js';
 import { ROUTES, type RouteKey, type Screen } from './routes.js';
 
 /** The desk areas of each desk screen. A2 (a request) is part of the inbox and of the person page. */
@@ -354,6 +355,10 @@ export interface LookupExtras {
   freeDaySpaces?: (carParkId: CarParkId) => number;
   /** Sites of the car parks searched: a name search finds the staff of these sites. */
   siteIds?: readonly string[];
+  /** R1 (T-03): plates replaced on a grant by that day (they no longer count from `from`). */
+  replacedPlates?: { plate: string; employeeId: string; from: IsoDate }[];
+  /** R1 (T-03): the day looked up (the plates that count follow vehicle dates). */
+  date?: IsoDate;
 }
 
 type Found = PlateHit & { employeeId?: string };
@@ -371,6 +376,50 @@ export function laterPlatesOf(grants: readonly Grant[], date: IsoDate): NonNulla
   return out;
 }
 
+/** R1 (T-03): plates replaced by a vehicle change on a grant on or before `date`. */
+export function replacedPlatesOf(grants: readonly Grant[], date: IsoDate): NonNullable<LookupExtras['replacedPlates']> {
+  const out: NonNullable<LookupExtras['replacedPlates']> = [];
+  for (const g of grants)
+    for (const c of g.changes ?? []) {
+      const before = c.action === 'changeVehicle' && c.from <= date ? c.before?.plate : undefined;
+      if (typeof before === 'string' && before && plateKey(before) !== plateKey(plateOn(g, date) ?? '')) out.push({ plate: before, employeeId: g.employeeId, from: c.from });
+    }
+  return out;
+}
+
+/**
+ * R1 (T-03): the plates that count for a person on a day. A temporary car counts only from its From
+ * to its Until, and then instead of the usual car (one car a day); a plate replaced on a grant
+ * stops counting from the change. Motorbikes always count.
+ */
+export function platesOn(e: Employee, date: IsoDate, replaced: readonly { plate: string; employeeId: string; from: IsoDate }[] = []): string[] {
+  const vs = e.vehicles ?? [];
+  const temp = temporaryCarOn(vs, date);
+  const tempKeys = new Set(vs.filter(isTemporary).map((v) => plateKey(v.plate)));
+  const gone = new Set(replaced.filter((r) => r.employeeId === e.id && r.from <= date).map((r) => plateKey(r.plate)));
+  const usual = vs.filter((v) => !isTemporary(v) && !(temp && isCar(v))).map((v) => v.plate);
+  // Declared plates (from requests) count only for someone with no car on their vehicle list: once
+  // the list has a car, it is the record (a plate changed there no longer counts).
+  const declared = temp || vs.some((v) => isCar(v) && !isTemporary(v)) ? [] : (e.declared.plates ?? []).filter((p) => !tempKeys.has(plateKey(p)));
+  const keys = new Set<string>();
+  return [...(temp ? [temp.plate] : []), ...usual, ...declared].filter((p) => {
+    const k = plateKey(p);
+    if (!p || !k || keys.has(k) || gone.has(k)) return false;
+    keys.add(k);
+    return true;
+  });
+}
+
+/**
+ * R1 (T-03): the plate a day booking shows at the gate: the booking's own plate unless replaced by
+ * then, else the temporary car of that day, else the plates that count that day, else `fallback`.
+ */
+export function bookingPlateOn(e: Employee, date: IsoDate, given: string | null | undefined, replaced: readonly { plate: string; employeeId: string; from: IsoDate }[], fallback: string | null = null): string | null {
+  const gone = (p: string) => replaced.some((x) => x.employeeId === e.id && x.from <= date && plateKey(x.plate) === plateKey(p));
+  if (given && !gone(given)) return given;
+  return temporaryCarOn(e.vehicles, date)?.plate ?? platesOn(e, date, replaced)[0] ?? (fallback && !gone(fallback) ? fallback : null);
+}
+
 /**
  * Today's releases for the lookup (Q3): whole-day releases of permits in these car parks, not taken
  * back, with the space and the plate the holder would have come with.
@@ -381,7 +430,7 @@ export function releasesForLookup(releases: readonly Release[], grants: Readonly
     .map((r) => {
       const g = grants.get(r.grantId);
       const e = employees.get(r.employeeId);
-      const plate = (g ? plateOn(g, date) : undefined) ?? (e ? platesOf(e)[0] : undefined) ?? null;
+      const plate = (g ? plateOn(g, date) : undefined) ?? (e ? platesOn(e, date)[0] : undefined) ?? null;
       return { id: r.id, employeeId: r.employeeId, carParkId: r.carParkId, rebooked: !!r.rebookedBy, ...(g?.space ? { space: g.space } : {}), plate };
     });
 }
@@ -425,8 +474,9 @@ function personHit(e: Employee, rows: ReceptionGateRow[], x: LookupExtras, typed
   const rel = x.releases?.find((r) => r.employeeId === e.id);
   // B8 (B3 review): found by one of their plates (a temporary car too), that plate shows, not the usual one.
   const key = typed ? plateKey(typed) : '';
-  const own = key ? platesOf(e).find((p) => plateKey(p) === key) : undefined;
-  const plate = own ?? rel?.plate ?? platesOf(e)[0];
+  const mine = x.date ? platesOn(e, x.date, x.replacedPlates) : platesOf(e);
+  const own = key ? mine.find((p) => plateKey(p) === key) : undefined;
+  const plate = own ?? rel?.plate ?? mine[0];
   if (rel) {
     const free = rel.rebooked ? x.freeDaySpaces?.(rel.carParkId) : undefined;
     return { ...base, why: 'releasedToday', allowedToday: false, carParkId: rel.carParkId, ...(rel.space ? { space: rel.space } : {}), ...(plate ? { plate } : {}), released: { id: rel.id, rebooked: rel.rebooked }, ...(free !== undefined ? { freeDaySpaces: free } : {}) };
@@ -441,7 +491,8 @@ function personHit(e: Employee, rows: ReceptionGateRow[], x: LookupExtras, typed
  * today" (Q3), a plate that starts later says from when, and a name (no digit) searches people of
  * reception's car parks (at most 8). Unknown plate: `found` null.
  */
-export function plateLookup(plate: string, date: IsoDate, rows: ReceptionGateRow[], employees: Employee[], x: LookupExtras = {}): PlateLookup & { employeeId?: string; matches?: Found[] } {
+export function plateLookup(plate: string, date: IsoDate, rows: ReceptionGateRow[], employees: Employee[], extras: LookupExtras = {}): PlateLookup & { employeeId?: string; matches?: Found[] } {
+  const x: LookupExtras = { ...extras, date };
   const byId = new Map(employees.map((e) => [e.id, e]));
   const text = plate.trim();
   if (looksLikeName(text)) {
@@ -467,14 +518,16 @@ export function plateLookup(plate: string, date: IsoDate, rows: ReceptionGateRow
     const hit = rowHit(row, byId.get(row.employeeId));
     return { plate, date, ...(row.employeeId ? { employeeId: row.employeeId } : {}), found: strip(hit) };
   }
-  // A plate that counts from a later day (a vehicle change): whose, and from when.
-  const later = key ? x.laterPlates?.filter((l) => plateKey(l.plate) === key && l.from > date).sort((a, b) => a.from.localeCompare(b.from))[0] : undefined;
+  // A plate that counts from a later day (a vehicle change, or a temporary car not started yet): whose, and from when.
+  const tempLater = key ? employees.flatMap((e) => (e.vehicles ?? []).filter((v) => isTemporary(v) && v.from && v.from > date && plateKey(v.plate) === key).map((v) => ({ plate: v.plate, employeeId: e.id, from: v.from! }))) : [];
+  const later = key ? [...(x.laterPlates ?? []), ...tempLater].filter((l) => plateKey(l.plate) === key && l.from > date).sort((a, b) => a.from.localeCompare(b.from))[0] : undefined;
   if (later) {
     const e = byId.get(later.employeeId);
     if (e) return { plate, date, employeeId: e.id, found: { ...strip(personHit(e, rows, x)), plateFrom: later.from } };
   }
   const relPlate = key ? x.releases?.find((r) => r.plate && plateKey(r.plate) === key) : undefined;
-  const owner = relPlate ? byId.get(relPlate.employeeId) : key ? employees.find((e) => platesOf(e).some((p) => plateKey(p) === key)) : undefined;
+  // R1 (T-03): only a plate that counts that day (vehicle dates, replaced plates) finds its owner.
+  const owner = relPlate ? byId.get(relPlate.employeeId) : key ? employees.find((e) => platesOn(e, date, x.replacedPlates).some((p) => plateKey(p) === key)) : undefined;
   if (!owner) return { plate, date, found: null };
   return { plate, date, employeeId: owner.id, found: strip(personHit(owner, rows, x, text)) };
 }

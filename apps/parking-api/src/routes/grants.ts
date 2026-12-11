@@ -3,7 +3,7 @@
  * resume, end early, review, condition, terms). The rules are in `@pareto/parking`
  * (engine/grantActions.ts), shared with the fixture API.
  */
-import { applyGrantAction, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
+import { applyGrantAction, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, extensionTerms, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
 import { grantActionAllowed, grantList, grantListQuery, grantPage, type GrantActionBody, type GrantActionResult, type GrantPreview, type GrantSource, type GrantTerms } from '@pareto/parking/contract';
 import { personSource } from './people.js';
 import { engine } from '../domain/engine.js';
@@ -47,9 +47,11 @@ export function requestTermsProblem(svc: Service, r: ParkingRequest, t: GrantTer
 export function grantsWithTerms(svc: Service, r: ParkingRequest, grants: Grant[], t: GrantTerms | undefined, by: string): Grant[] {
   if (!t) return grants;
   const env = termsEnv(svc, r);
+  // R1 (D-16): an extension keeps the grant's first day and space; its change line is "Extended to …".
+  const tt = extensionTerms(r, t);
   return grants.map((g) => {
-    const x = withTerms(g, t, env, { needsAccessible: needsAccessible(svc, r) });
-    return { ...x, changes: [...(x.changes ?? []), grantedChange(x, by, svc.now, cpName(svc, x.carParkId))] };
+    const x = withTerms(g, tt, env, { needsAccessible: needsAccessible(svc, r) });
+    return g.id === r.extendsGrantId ? x : { ...x, changes: [...(x.changes ?? []), grantedChange(x, by, svc.now, cpName(svc, x.carParkId))] };
   });
 }
 
@@ -86,7 +88,7 @@ export function runGrantAction(svc: Service, g: Grant, body: GrantActionBody, by
     if (req) svc.db.put('requests', { ...req, history: [...req.history, { at: svc.now, by, kind: 'note', text: out.sentence.en }] });
     if (out.freed) svc.promote(out.freed);
     // P5: the holder hears of it (the desk's own review dates excepted).
-    const news = grantNews(out.grant, body.action, out.sentence);
+    const news = grantNews(out.grant, body.action, out.sentence, { byDesk: by !== 'system' && !by.startsWith('E-'), effects: out.effects, today: svc.today() });
     if (news && !opts.quiet) notifyEmployee(svc, news);
   }
   return { grant: out.grant, dryRun: !!body.dryRun, change: out.change, effects: out.effects, sentence: out.sentence };

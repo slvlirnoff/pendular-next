@@ -129,7 +129,9 @@ export function settleRequest({ request: r, offer, grants, bookings, now }: Sett
   if (made && (!own || JSON.stringify(own) !== JSON.stringify(made))) out.grants.push(made);
   // B8 (B6 review): a granted extension lists the grant it extends (the same grant runs on).
   const extended = r.extendsGrantId && r.status === 'granted' ? grants.find((g) => g.id === r.extendsGrantId) : undefined;
-  const ids = [...new Set([...mine.filter((g) => g.id !== made?.id).map((g) => g.id), ...(made ? [made.id] : []), ...(extended ? [extended.id] : [])])].sort(byGrantOrder(extended ? [...mine, extended] : mine, made));
+  // R1 (D-16): the grants given here are often only this request's own, so the extended one is listed by id.
+  const extendedId = extended?.id ?? (r.extendsGrantId && r.status === 'granted' ? r.extendsGrantId : undefined);
+  const ids = [...new Set([...mine.filter((g) => g.id !== made?.id).map((g) => g.id), ...(made ? [made.id] : []), ...(extendedId ? [extendedId] : [])])].sort(byGrantOrder(extended ? [...mine, extended] : mine, made));
   if (!sameList(r.grantIds, ids)) out.request = { ...r, grantIds: ids };
   return out;
 }
