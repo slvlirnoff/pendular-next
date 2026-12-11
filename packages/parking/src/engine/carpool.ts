@@ -536,6 +536,8 @@ export function joinGranted(crew: CarpoolCrew, passengerId: EmployeeId, driver: 
 }
 
 /** M2: the last day of the year after a date's year ("2027-12-31" for any day of 2026). */
+/** M2: days before its end that a riding crew's carpool permit is extended (from 1 December for a 31 December end). */
+export const RENEW_AHEAD_DAYS = 31;
 const endOfNextYear = (d: IsoDate): IsoDate => `${Number(d.slice(0, 4)) + 1}-12-31`;
 
 /**
@@ -585,9 +587,14 @@ export function settleCrew(crew: CarpoolCrew, today: IsoDate, ctx: Pick<ProcessC
   }
 
   // M2: the yearly extension, while someone rides (or the grace period still runs into the new year).
-  while (!driver.endedOn && today > driver.to && (next.status === 'active' || (next.status === 'grace' && !!next.graceUntil && next.graceUntil > driver.to))) {
+  // A crew that rides is extended in place from the permit's last month (1 December), so day bookings
+  // and daily rounds for January already see the space held; a renewal grant already made for the
+  // next year is taken over on its first day.
+  while (!driver.endedOn && (next.status === 'active' || (next.status === 'grace' && !!next.graceUntil && next.graceUntil > driver.to))) {
     const from = addDays(driver.to, 1);
     const renewal = ctx.grants.find((g) => g.employeeId === driver!.employeeId && g.crewRole === 'driver' && g.crewId === crew.id && g.from === from && !(g.endedOn && g.endedOn < g.from));
+    const due = today > driver.to || (!renewal && next.status === 'active' && today > addDays(driver.to, -RENEW_AHEAD_DAYS));
+    if (!due) break;
     if (renewal) {
       next = {
         ...next,

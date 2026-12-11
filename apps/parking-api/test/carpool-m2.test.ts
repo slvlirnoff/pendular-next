@@ -100,8 +100,11 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       const call = make();
       const r = await crewWith(call, NINA);
       await call('POST', `/api/me/requests/${r.id}/confirm-carpool`, NINA, { from: '2026-12-14' });
+      // Granted to 31 December, and already extended because the crew rides in the permit's last month
+      // (from 1 December, at the next clock step): January days see the space held.
+      await clock(call, '2026-12-12');
       const first = (await grantsOf(call, DRIVER)).find((g) => g.requestId === r.id)!;
-      expect([first.from, first.to]).toEqual(['2026-12-14', '2026-12-31']);
+      expect([first.from, first.to]).toEqual(['2026-12-14', '2027-12-31']);
       await clock(call, '2027-01-04');
       const renewed = (await grantsOf(call, DRIVER)).filter((g) => g.requestId === r.id);
       expect(renewed.map((g) => [g.id, g.kind, g.from, g.endedOn ?? g.to])).toEqual([[first.id, 'carpoolPermit', '2026-12-14', '2027-12-31']]);
