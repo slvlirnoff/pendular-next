@@ -39,7 +39,7 @@ export const P8: Dicts = {
     'd.p8.whatPh': 'p. ex. « Bloque la rampe de sortie niveau -2 depuis 8 h 40 »',
     'd.p8.save': 'Enregistrer',
     'd.p8.cancel': 'Annuler',
-    'd.p8.incidentHint': 'L’incident rejoint l’historique de la personne, que voit le bureau mobilité.',
+    'd.p8.incidentHint': 'L’incident rejoint l’historique de la personne, que voit le bureau de la mobilité.',
     'd.p8.today': '{n, plural, one {Liste du jour · # véhicule} other {Liste du jour · # véhicules}}',
     'd.p8.filter': 'Filtrer la liste',
     'd.p8.f.all': 'Tous ({n})',

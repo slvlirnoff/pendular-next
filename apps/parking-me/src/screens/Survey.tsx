@@ -22,7 +22,6 @@ export function Survey() {
     return (
       <section className="pd-card me-stack me-done" role="status">
         <h1>{t('m.sv.thanks')}</h1>
-        <span>{t('m.sv.thanksSub')}</span>
         <a href={to.me()}>{t('m.me.title')}</a>
       </section>
     );

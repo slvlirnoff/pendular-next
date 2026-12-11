@@ -462,7 +462,7 @@ export interface BlockImpact {
     moveTo: { vehicleId: FleetVehicleId; name: string; siteName: string; sameSite: boolean }[];
     proposed: BlockFix;
   }[];
-  /** "3 bookings clash. We propose a free car of the same kind." */
+  /** "3 bookings clash. Proposed: a free car of the same kind." */
   text: TextRef;
 }
 

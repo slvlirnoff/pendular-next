@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ROLE_ACCESS, type ReceptionRow } from '@pareto/parking/contract';
 import { canSeePath } from '../src/lib/roles.js';
 import { menuFor, flatMenu, groupOf } from '../src/lib/menu.js';
-import { filterRows } from '../src/screens/Reception.js';
+import { filterRows, listView } from '../src/screens/Reception.js';
 
 describe('menu per role', () => {
   const sees = (role: keyof typeof ROLE_ACCESS, path: string) => canSeePath(ROLE_ACCESS[role].see, path, role);
@@ -62,5 +62,16 @@ describe('reception list filter', () => {
     expect(filterRows(rows, 'all', 'vd482').map((r) => r.name)).toEqual(['Ines Bovet']);
     expect(filterRows(rows, 'all', 'favre').map((r) => r.name)).toEqual(['J. Weber']);
     expect(filterRows(rows, 'booking', 'ines')).toEqual([]);
+  });
+
+  it('run 5 W1: a plate lookup that found someone off the list shows the full list with no "Nobody matches" line', () => {
+    const others = rows.filter((r) => r.name !== 'Ines Bovet');
+    // Ines released today: not on the list, but the lookup found her (her card is shown above).
+    expect(listView(others, 'all', 'VD 482 117', true)).toEqual({ rows: others, kept: false });
+    // A search that finds nobody at all keeps the line.
+    expect(listView(others, 'all', 'ZH 1', false)).toEqual({ rows: others, kept: true });
+    // A match on the list narrows it, with no line.
+    expect(listView(rows, 'all', 'vd482', true)).toEqual({ rows: [rows[0]], kept: false });
+    expect(listView(rows, 'all', '', false)).toEqual({ rows, kept: false });
   });
 });

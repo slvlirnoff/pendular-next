@@ -185,12 +185,12 @@ function CorrectionForm({ home, onDone }: { home: HomeAddress; onDone(): void })
           ))}
         </div>
       ) : null}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <label style={{ flex: '0 0 110px' }}>
+      <div className="me-postrow">
+        <label>
           <span className="pd-k">{t('m.addr.postcode')}</span>
           <input value={postcode} onChange={(e) => setPostcode(e.target.value)} inputMode="numeric" pattern="\d{4}" autoComplete="postal-code" />
         </label>
-        <label style={{ flex: 1 }}>
+        <label>
           <span className="pd-k">{t('m.addr.town')}</span>
           <input value={town} onChange={(e) => setTown(e.target.value)} autoComplete="address-level2" required />
         </label>
@@ -274,12 +274,12 @@ function AddressForm({ onDone }: { onDone(): void }) {
           ))}
         </div>
       ) : null}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <label style={{ flex: '0 0 110px' }}>
+      <div className="me-postrow">
+        <label>
           <span className="pd-k">{t('m.addr.postcode')}</span>
           <input value={postcode} onChange={(e) => setPostcode(e.target.value)} inputMode="numeric" pattern="\d{4}" autoComplete="postal-code" />
         </label>
-        <label style={{ flex: 1 }}>
+        <label>
           <span className="pd-k">{t('m.addr.town')}</span>
           <input value={town} onChange={(e) => setTown(e.target.value)} autoComplete="address-level2" required />
         </label>

@@ -463,7 +463,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
         };
       }),
       text: clashes.length
-        ? ref('fleet.block.clashes', `${clashes.length} bookings clash. We propose a free vehicle of the same kind.`, { n: clashes.length })
+        ? ref('fleet.block.clashes', `${clashes.length} bookings clash. Proposed: a free vehicle of the same kind.`, { n: clashes.length })
         : ref('fleet.block.noClash', 'No booking clashes.'),
     };
   };

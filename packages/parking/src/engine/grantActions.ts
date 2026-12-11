@@ -356,7 +356,7 @@ function askParts(c: GrantCondition, lang: Lang, today: IsoDate): { ask: string;
       : // U5: the person always reads what happens if the document does not come.
         c.ifMissing === 'askDesk'
         ? { fr: ' Sans ce document, le bureau de la mobilité réexamine votre place.', en: ' Without it, the mobility desk looks at your space again.', de: ' Ohne dieses Dokument prüft das Mobilitätsbüro Ihren Platz erneut.', it: ' Senza questo documento, l’ufficio mobilità riesamina il suo posto.' }[lang]
-        : { fr: ' Sans ce document, nous vous le rappelons ; la place reste.', en: ' Without it, we remind you; the space stays.', de: ' Ohne dieses Dokument erinnern wir Sie daran; der Platz bleibt.', it: ' Senza questo documento, glielo ricordiamo; il posto resta.' }[lang];
+        : { fr: ' Sans ce document, vous recevez un rappel ; la place reste.', en: ' Without it, you get a reminder; the space stays.', de: ' Ohne dieses Dokument erhalten Sie eine Erinnerung; der Platz bleibt.', it: ' Senza questo documento, riceve un promemoria; il posto resta.' }[lang];
   return { ask, end };
 }
 
