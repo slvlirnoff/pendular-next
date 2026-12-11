@@ -605,8 +605,8 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
   // R1 (T-21): no day before the first working day or after the last.
   const outside = dates.filter((d) => !engine.employedOn(e, d));
   if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
-  // Sites (10 Dec): days are booked at the person's own site only; B3 (QW2): a permit holder may
-  // ask days at another site, and each day granted releases their own space that day.
+  // Days at any site of the company (Cyprien, 11 Dec: anyone may need to park at the other site);
+  // B3 (QW2): for a permit holder each day granted there releases their own space that day.
   const pair = awayPair(svc, e, body.carParkId, dates);
   const slot = pickSlot(svc, e, offer, body.carParkId, body);
   checkDaysFree(svc, e, dates, !!pair);
@@ -621,17 +621,20 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
 type DayAsk = { pairRelease?: ParkingRequest['pairRelease']; wishes?: { ev?: boolean } };
 
 /**
- * B3 (QW2): days at a car park of another site than the person's permit. Null at their own site;
- * 409 otherSite when they hold no permit (at another site) on every day asked.
+ * B3 (QW2): days at a car park of another site than the person's permit: each day releases their
+ * own space. Null at their own site, and for someone with no space on any day asked (Cyprien,
+ * 11 Dec: anyone may ask a day at another site; it is a plain day there, counted in the monthly
+ * days). 409 otherSite when the asked days mix days with and without the space: ask them apart.
  */
 function awayPair(svc: Service, e: Employee, carParkId: string, dates: IsoDate[]): ParkingRequest['pairRelease'] | null {
   const site = svc.db.get('carParks', carParkId)?.siteId;
   const permits = dates.map((d) => svc.activeGrants(e.id, d).find((g) => isPermitGrant(g) && g.crewRole !== 'passenger'));
-  const g = permits[0];
-  const permitSite = g?.carParkId ? svc.db.get('carParks', g.carParkId)?.siteId : undefined;
+  const g = permits.find((x) => !!x);
+  if (!g) return null;
+  const permitSite = g.carParkId ? svc.db.get('carParks', g.carParkId)?.siteId : undefined;
   if (site === (permitSite ?? e.siteId)) return null;
-  if (!g || permits.some((x) => x?.id !== g.id)) conflict('otherSite', `${carParkId} is not a car park of your site: days at another site are for permit holders, on days they hold their space`);
-  return { grantId: g!.id };
+  if (permits.some((x) => x?.id !== g.id)) conflict('otherSite', `Some of these days you hold your space at ${g.carParkId} and some not: ask them separately`);
+  return { grantId: g.id };
 }
 
 /** POST /api/me/releases, and the desk releasing for the person (P2, `act`). */

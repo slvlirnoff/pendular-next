@@ -2756,15 +2756,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       // T6, as the API: the slot asked for (or the older part), only one the person can book there.
       const cpRow = company.carParks.find((x) => x.id === c.body.carParkId);
-      // As the API (sites, 10 Dec): days are booked at the person's own site only; B3 (QW2): a permit
-      // holder may ask days at another site, each day granted releases their own space that day.
+      // As the API: days at any site of the company (Cyprien, 11 Dec); B3 (QW2): for a permit holder
+      // each day granted at another site releases their own space that day.
       const holder = activeGrants(e.id).find((g) => isPermit(g) && g.crewRole !== 'passenger');
       const holderSite = holder?.carParkId ? company.carParks.find((x) => x.id === holder.carParkId)?.siteId : undefined;
-      const pair = !c.body.visitor && cpRow && cpRow.siteId !== (holderSite ?? e.siteId) ? (holder ? { grantId: holder.id } : null) : undefined;
+      const pair = holder && !c.body.visitor && cpRow && cpRow.siteId !== (holderSite ?? e.siteId) ? { grantId: holder.id } : undefined;
       // R1 (T-21), as the API: no day outside the contract (a visitor day is the host's, it counts too).
       const outside = ((c.body.dates ?? []) as string[]).filter((d) => !employedOn(e, d));
       if (!c.body.visitor && outside.length) throw new HttpError(409, 'notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
-      if (pair === null) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site: days at another site are for permit holders, on days they hold their space`);
+      // As the API (`checkDaysFree`): one day asked or held at a time, whatever the site.
+      if (!c.body.visitor) {
+        for (const d of (c.body.dates ?? []) as string[]) {
+          const own = state.bookings.filter((b) => b.employeeId === e.id && !b.visitor && b.date === d);
+          if (own.some((b) => b.status === 'granted')) throw new HttpError(409, 'alreadyBooked', `You already have a space on ${d}`);
+          if (own.some((b) => b.status === 'requested' || b.status === 'waitlisted')) throw new HttpError(409, 'alreadyAsked', `You already asked for ${d}`);
+        }
+      }
       // B3 (QW11): the charger wish counts with an EV or PHEV declared (K3).
       const more = { ...(pair ? { pairRelease: pair } : {}), ...(c.body.wishes?.ev === true && hasEv(e) ? { wishes: { ev: true } } : {}) };
       const slotOffer = offerOfType(company.offers, c.body.visitor ? 'visitor' : 'occasional');

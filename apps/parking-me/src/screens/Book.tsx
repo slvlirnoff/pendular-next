@@ -61,9 +61,9 @@ function BookBody(p: { done: string | null; onDone(text: string | null): void; m
   const [month, setMonth] = useState((p.start ?? p.today).slice(0, 7));
   const [vehicle, setVehicle] = useState<'car' | 'motorbike'>(p.motoFirst ? 'motorbike' : 'car');
   const siteOf = (id?: string) => p.co.carParks.find((c) => c.id === id)?.siteId;
-  // B3 (QW2): a permit holder may also book a day at another site's car parks (it releases their own space that day).
+  // Anyone may book a day at another site's car parks (Cyprien, 11 Dec); B3 (QW2): for a permit holder it releases their own space that day.
   const homeSite = siteOf(p.permitCarPark) ?? p.siteId;
-  const occasionalParks = p.co.carParks.filter((c) => (p.occasional?.carParkIds ?? []).includes(c.id) && (!homeSite || c.siteId === homeSite || p.hasPermit));
+  const occasionalParks = p.co.carParks.filter((c) => (p.occasional?.carParkIds ?? []).includes(c.id));
   const bookable = vehicle === 'motorbike' ? p.co.carParks.filter((c) => (p.moto?.carParkIds ?? []).includes(c.id)) : occasionalParks;
   const [carParkId, setCarParkId] = useState<string | undefined>(p.mode === 'release' ? p.permitCarPark : (bookable.find((c) => c.siteId === homeSite)?.id ?? bookable[0]?.id ?? p.permitCarPark));
   const cpFor = vehicle === 'motorbike' ? (bookable.some((c) => c.id === carParkId) ? carParkId : bookable[0]?.id) : carParkId;

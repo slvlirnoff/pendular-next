@@ -85,8 +85,8 @@ describe('company slots (T6)', () => {
 
   it('refuses a slot the car park or the person cannot book; books and releases by slot', async () => {
     const api = realApi();
-    // The night shift is not sold at the HQ garage (Renens only, and outside its hours); a Renens person cannot book there anyway (sites).
-    expect((await api('/api/me/bookings', night.id, 'POST', { carParkId: 'lhq-garage', dates: ['2026-12-11'], slotId: 'night' })).status).toBe(409);
+    // The night shift is not sold at the HQ garage (Renens only, and outside its hours); a Renens person may book a day there (11 Dec), not that slot.
+    expect((await api('/api/me/bookings', night.id, 'POST', { carParkId: 'lhq-garage', dates: ['2026-12-11'], slotId: 'night' })).status).toBe(400);
     expect((await api('/api/me/bookings', office.id, 'POST', { carParkId: 'renens-lot', dates: ['2026-12-11'], slotId: 'night' })).status).toBe(400);
     const b = await api('/api/me/bookings', night.id, 'POST', { carParkId: 'renens-lot', dates: ['2026-12-11'], slotId: 'night' });
     expect(b.status).toBe(200);
