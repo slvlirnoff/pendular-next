@@ -66,7 +66,7 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
             </span>
           </div>
           {d.now ? (
-            <div className="pd-card fs-vnow fs-need" data-testid="vehicle-now" style={{ display: 'flex' }}>
+            <div className="pd-card fs-vnow" data-testid="vehicle-now">
               <NowLine now={d.now} large />
               <NextBooking d={d} now={demoNow} />
             </div>
