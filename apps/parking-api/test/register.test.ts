@@ -2,7 +2,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { loadRegister, lookUp, lv95ToWgs84, registerAnswer, registerGeocoder, splitAddress, textDoubts, type RegisterSource } from '../src/register.js';
+import { fileRegister, loadRegister, lookUp, lv95ToWgs84, registerSummary, registerAnswer, registerGeocoder, splitAddress, textDoubts, type RegisterSource } from '../src/register.js';
 import type { Geocoder } from '../src/sources.js';
 
 // A few rows in the directory's CSV layout (columns by name; extra columns ignored).
@@ -15,12 +15,13 @@ const CSV = [
   '5;13;104;0;Chemin des Fleurs;2;;;1004 Lausanne;5586;Lausanne;VD;real;true;01.01.2024;2537000;1153000',
 ].join('\n');
 
-async function index() {
+function file() {
   const dir = mkdtempSync(join(tmpdir(), 'reg-'));
   const f = join(dir, 'r.csv');
   writeFileSync(f, `﻿${CSV}\n`);
-  return loadRegister(f);
+  return f;
 }
+const index = () => loadRegister(file());
 
 const next = (quality: 'exact' | 'street' | 'locality' = 'street'): Geocoder => ({ kind: 'live', geocode: async () => ({ location: { lat: 46.8, lon: 6.9 }, quality, matched: 'next', geocoder: 'motis' }) });
 
@@ -39,7 +40,9 @@ describe('building address directory (Q6)', () => {
 
   it('finds a house, and says what is wrong when it does not', async () => {
     const ix = await index();
-    expect(ix.size).toBe(4); // the outdated row is left out
+    expect(ix.size).toBe(4); // the outdated row is left out, and the log says why
+    expect(ix.skipped).toEqual({ status: 1, street: 0, postcode: 0, coordinates: 0 });
+    expect(registerSummary(ix, 'r.csv', 1)).toBe('building address directory: 4 addresses from r.csv in 1 s; 1 left out (status 1: outdated 1)');
     expect(lookUp(ix, { address: 'rue du lac 12A', postcode: '1530', town: 'Payerne' }).kind).toBe('house');
     expect(lookUp(ix, { address: 'Av. de la Gare 5', postcode: '1003', town: 'Lausanne' }).kind).toBe('house');
     expect(lookUp(ix, { address: 'Rue du Lac 99', postcode: '1530', town: 'Payerne' }).kind).toBe('noHouse');
@@ -83,5 +86,14 @@ describe('building address directory (Q6)', () => {
     expect(asked).toEqual(['Rue du Lac 99']);
     expect(out.map((o) => o.quality)).toEqual(['exact', 'street', 'exact']);
     expect(out[1]!.doubts).toEqual(['houseNumber']);
+  });
+
+  it('reads the file on first use, and the first geocode waits for it', async () => {
+    const logs: string[] = [];
+    const reg = fileRegister(file(), (m) => logs.push(m));
+    expect(logs).toEqual([]);
+    const g = registerGeocoder(next(), { register: reg, sites: [] });
+    expect(await g.geocode({ address: 'Rue du Lac 14', postcode: '1530', town: 'Payerne' })).toMatchObject({ quality: 'exact', geocoder: 'swisstopo' });
+    expect(logs[0]).toMatch(/^building address directory: 4 addresses/);
   });
 });

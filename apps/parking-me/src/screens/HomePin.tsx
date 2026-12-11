@@ -6,7 +6,7 @@ import { useEffect, useRef } from 'react';
 import maplibregl, { type Map as MlMap, type Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LatLon } from '@pareto/parking';
-import { fallBackTo, SWISS_CREDIT, SWISS_LIGHT_STYLE } from '@pareto/parking-ui';
+import { fallBackTo, SWISS_CREDIT, SWISS_HOUSE_STYLE } from '@pareto/parking-ui';
 
 const STYLE = `${import.meta.env.BASE_URL}map/pwt-light.json`;
 
@@ -18,7 +18,7 @@ export function HomePin({ at, onMove, height = 200, label }: { at: LatLon; onMov
   move.current = onMove;
   useEffect(() => {
     if (!el.current) return;
-    const m = (map.current = new maplibregl.Map({ container: el.current, style: SWISS_LIGHT_STYLE, center: [at.lon, at.lat], zoom: 17, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0 }));
+    const m = (map.current = new maplibregl.Map({ container: el.current, style: SWISS_HOUSE_STYLE, center: [at.lon, at.lat], zoom: 17, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0 }));
     m.touchZoomRotate.disableRotation();
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
     m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: SWISS_CREDIT }), 'bottom-right');

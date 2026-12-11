@@ -8,8 +8,8 @@
  * the street is not in that postcode (but in another of the town), or not in the town at all. Text
  * checks on every address: a PO box, an address abroad, and a home placed on a company site.
  *
- * The file is read again when it changes (checked at most once an hour). Without a file the text
- * checks still run.
+ * The file is read on first use (the server warms it up a minute after start) and again when it
+ * changes (checked at most once an hour). Without a file the text checks still run.
  */
 import { createReadStream, statSync } from 'node:fs';
 import { createInterface } from 'node:readline';
@@ -33,6 +33,10 @@ export interface RegisterIndex {
   /** town|street -> the postcodes where the street is */
   townStreets: Map<string, Set<string>>;
   size: number;
+  /** Rows left out, by why: planned or outdated, no street, no postcode, no coordinates. */
+  skipped: Record<'status' | 'street' | 'postcode' | 'coordinates', number>;
+  /** ADR_STATUS values left out and how many rows had each. */
+  skippedStatus: Record<string, number>;
 }
 
 /** swisstopo's approximate LV95 -> WGS84 formula (about 1 m). */
@@ -85,20 +89,26 @@ export function splitAddress(address: string): { street: string; number: string 
 const key = (...p: string[]) => p.join('|');
 
 export function emptyIndex(): RegisterIndex {
-  return { houses: new Map(), streets: new Map(), townZips: new Map(), townStreets: new Map(), size: 0 };
+  return { houses: new Map(), streets: new Map(), townZips: new Map(), townStreets: new Map(), size: 0, skipped: { status: 0, street: 0, postcode: 0, coordinates: 0 }, skippedStatus: {} };
 }
 
 /** One directory row into the index. Columns by name (the CSV's header), so their order does not matter. */
 export function addRow(ix: RegisterIndex, r: Record<string, string>): void {
   const status = (r.ADR_STATUS ?? '').toLowerCase();
   // Planned and outdated addresses are no one's home yet (or any more).
-  if (status && status !== 'real' && status !== '1' && status !== 'existing') return;
+  if (status && status !== 'real' && status !== '1' && status !== 'existing') {
+    ix.skipped.status++;
+    ix.skippedStatus[status] = (ix.skippedStatus[status] ?? 0) + 1;
+    return;
+  }
   const street = r.STN_LABEL ?? '';
   const number = r.ADR_NUMBER ?? '';
   const zip = /^(\d{4})\s*(.*)$/.exec(r.ZIP_LABEL ?? '');
   const e = Number(r.ADR_EASTING);
   const n = Number(r.ADR_NORTHING);
-  if (!street || !zip || !Number.isFinite(e) || !Number.isFinite(n) || !e || !n) return;
+  if (!street) return void ix.skipped.street++;
+  if (!zip) return void ix.skipped.postcode++;
+  if (!Number.isFinite(e) || !Number.isFinite(n) || !e || !n) return void ix.skipped.coordinates++;
   const [, postcode, town] = zip as unknown as [string, string, string];
   const s = normStreet(street);
   const t = normTown(town || r.COM_NAME || '');
@@ -140,6 +150,7 @@ export async function loadRegister(file: string): Promise<RegisterIndex> {
   const ix = emptyIndex();
   let head: string[] | null = null;
   let sep = ';';
+  let rows = 0;
   const lines = createInterface({ input: createReadStream(file, 'utf8'), crlfDelay: Infinity });
   for await (const raw of lines) {
     const line = raw.replace(/^﻿/, '');
@@ -149,6 +160,8 @@ export async function loadRegister(file: string): Promise<RegisterIndex> {
       head = splitCsv(line, sep).map((h) => h.trim().toUpperCase());
       continue;
     }
+    // Let the server answer between chunks: the file is about 400k rows for two cantons.
+    if (++rows % 20_000 === 0) await new Promise((r) => setImmediate(r));
     const cells = splitCsv(line, sep);
     const r: Record<string, string> = {};
     head.forEach((h, i) => (r[h] = (cells[i] ?? '').trim()));
@@ -211,16 +224,30 @@ function withDoubts(g: GeocodeResult, add: NonNullable<GeocodeResult['doubts']>)
 }
 
 export interface RegisterSource {
-  /** The index now (null until a file is loaded). */
+  /** The index now (null until a file is loaded); starts a load or a re-read when due. */
   index(): RegisterIndex | null;
+  /** The index once the load under way (if any) is done. */
+  ready?(): Promise<RegisterIndex | null>;
 }
 
-/** A register read from a file, read again when the file changes (checked at most once an hour). */
+/** What the log says about a loaded directory, with the rows left out and why. */
+export function registerSummary(ix: RegisterIndex, file: string, seconds: number): string {
+  const k = ix.skipped;
+  const left = k.status + k.street + k.postcode + k.coordinates;
+  const statuses = Object.entries(ix.skippedStatus).map(([s, n]) => `${s} ${n}`).join(', ');
+  const why = left ? `; ${left} left out (${[k.status ? `status ${k.status}${statuses ? `: ${statuses}` : ''}` : '', k.street ? `no street ${k.street}` : '', k.postcode ? `no postcode ${k.postcode}` : '', k.coordinates ? `no coordinates ${k.coordinates}` : ''].filter(Boolean).join('; ')})` : '';
+  return `building address directory: ${ix.size} addresses from ${file} in ${seconds} s${why}`;
+}
+
+/**
+ * A register read from a file on first use (not at start: about 10 s for two cantons), and read
+ * again when the file changes (checked at most once an hour). The first geocode waits for it.
+ */
 export function fileRegister(file: string, log: (m: string) => void = () => {}): RegisterSource {
   let ix: RegisterIndex | null = null;
   let mtime = 0;
   let checked = 0;
-  let loading = false;
+  let loading: Promise<RegisterIndex | null> | null = null;
   const check = () => {
     const now = Date.now();
     if (loading || now - checked < 60 * 60 * 1000) return;
@@ -232,22 +259,25 @@ export function fileRegister(file: string, log: (m: string) => void = () => {}):
       return;
     }
     if (m === mtime) return;
-    loading = true;
     const t0 = Date.now();
-    loadRegister(file)
+    loading = loadRegister(file)
       .then((x) => {
         ix = x;
         mtime = m;
-        log(`building address directory: ${x.size} addresses from ${file} in ${Math.round((Date.now() - t0) / 100) / 10} s`);
+        log(registerSummary(x, file, Math.round((Date.now() - t0) / 100) / 10));
+        return x;
       })
-      .catch((err) => log(`building address directory: ${file} not read (${String(err)})`))
-      .finally(() => (loading = false));
+      .catch((err) => (log(`building address directory: ${file} not read (${String(err)})`), ix))
+      .finally(() => (loading = null));
   };
-  check();
   return {
     index() {
       check();
       return ix;
+    },
+    async ready() {
+      check();
+      return loading ? loading : ix;
     },
   };
 }
@@ -255,7 +285,7 @@ export function fileRegister(file: string, log: (m: string) => void = () => {}):
 /** One answer: the directory's house when it has it, else the next geocoder with the directory's doubts. */
 export async function registerAnswer(reg: RegisterSource | null, next: Geocoder, q: { address: string; postcode: string; town: string }, sites: LatLon[], nextAnswer?: GeocodeResult): Promise<GeocodeResult> {
   const text = textDoubts(q);
-  const ix = reg?.index() ?? null;
+  const ix = (reg?.ready ? await reg.ready() : reg?.index()) ?? null;
   const a = ix && q.address ? lookUp(ix, q) : null;
   let g: GeocodeResult;
   if (a?.kind === 'house') g = { location: a.entry.location, quality: 'exact', matched: a.entry.label, geocoder: 'swisstopo' };
@@ -283,7 +313,7 @@ export function registerGeocoder(next: Geocoder, opts: { register: RegisterSourc
   if (next.geocodeMany) {
     const many = next.geocodeMany.bind(next);
     geo.geocodeMany = async (qs, tick) => {
-      const ix = opts.register?.index() ?? null;
+      const ix = (opts.register?.ready ? await opts.register.ready() : opts.register?.index()) ?? null;
       // Houses the directory has skip the next geocoder; the rest go to it in one batch.
       const hits = qs.map((q) => (ix && q.address ? lookUp(ix, q) : null));
       const rest = qs.filter((_, i) => hits[i]?.kind !== 'house');
