@@ -297,7 +297,6 @@ function companyFile(): CompanyFile {
   pool('lhq-garage', 'fleet', 6);
   pool('renens-lot', 'fleet', 4);
   pool('prail-renens', 'yearly', 20);
-  pool('centre-public', 'occasional', 20);
   // K5: what the spaces are (features) apart from who they are for (purpose). Counts may overlap
   // inside a pool (an accessible space with a charger counts in both).
   const feat = (id: string, extra: Partial<SpacePool>) => Object.assign(pools.find((p) => p.id === id)!, extra);
@@ -334,7 +333,6 @@ function companyFile(): CompanyFile {
   feat('lhq-garage-fleet', { purpose: 'fleet', namedSpaces: ['F1', 'F2', 'F3', 'F4', 'F5', 'F6'], features: [{ feature: 'covered', spaces: 6 }, { feature: 'ev', spaces: 5, kw: 11, namedSpaces: ['F1', 'F2', 'F3', 'F4', 'F6'] }] });
   feat('renens-lot-fleet', { purpose: 'fleet', namedSpaces: ['R7', 'R8', 'R9', 'R10'], features: [{ feature: 'ev', spaces: 3, kw: 11, namedSpaces: ['R7', 'R9', 'R10'] }] });
   feat('prail-renens-yearly', { purpose: 'yearly', features: [{ feature: 'ev', spaces: 2, kw: 22 }] });
-  feat('centre-public-occasional', { purpose: 'occasional', features: [{ feature: 'covered', spaces: 20 }] });
 
   const permitGroup = 'main-commute-benefit';
   const sites = ['lausanne-hq', 'renens'];
@@ -404,7 +402,7 @@ function companyFile(): CompanyFile {
       type: 'occasional',
       name: { fr: 'Parking occasionnel', en: 'Occasional parking', de: 'Gelegentliches Parkieren', it: 'Parcheggio occasionale' },
       description: { fr: `Un jour ou une demi-journée. Tour de ${C.dailyRoundAt.replace(':00', ' h')} la veille, puis premier arrivé premier servi.`, en: `A day or half a day. Round at ${C.dailyRoundAt} the day before, then first come first served.`, de: `Ein Tag oder ein halber Tag. Tagesrunde um ${C.dailyRoundAt} am Vortag, danach nach Eingang.`, it: `Un giorno o mezza giornata. Turno giornaliero alle ${C.dailyRoundAt} del giorno prima, poi in ordine di arrivo.` },
-      carParkIds: ['lhq-garage', 'renens-lot', 'centre-public'],
+      carParkIds: ['lhq-garage', 'renens-lot'],
       // Cyprien 10 Dec: occasional days are for people without a parking space of their own.
       eligibility: { all: [{ field: 'holdsPermit', op: 'isFalse' }] },
       price: { unit: 'day', chf: 8, note: { fr: 'CHF 4 la demi-journée', en: 'CHF 4 a half day', de: 'CHF 4 pro halben Tag', it: 'CHF 4 per mezza giornata' } },
@@ -686,7 +684,6 @@ function companyFile(): CompanyFile {
       { id: 'lhq-garage', siteId: 'lausanne-hq', name: 'Lausanne HQ garage', address: 'Avenue de la Gare 10, Lausanne, levels -1 and -2', location: { lat: 46.5184, lon: 6.6293 }, kind: 'owned', accessHours: { from: '05:00', to: '23:00' }, totalSpaces: 366, walkToSiteMin: 1, slots: HQ_SLOTS, notes: 'Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies. Spaces F1 to F6 hold the pool cars and the van.' },
       { id: 'renens-lot', siteId: 'renens', name: 'Renens surface lot', address: 'Rue du Simplon 5, Renens', location: { lat: 46.5369, lon: 6.5808 }, kind: 'owned', accessHours: '24h', totalSpaces: 74, walkToSiteMin: 1, slots: RENENS_SLOTS, notes: 'Shift staff (Logistics) have priority on the daily round. Spaces R7 to R10 hold the pool cars and the van.' },
       { id: 'prail-renens', siteId: 'renens', name: 'Park and Rail Renens', address: 'SBB car park, Renens station', location: { lat: 46.5368, lon: 6.5786 }, kind: 'rented', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 4, slots: RENENS_SLOTS, notes: 'Monthly SBB permits held by the company, re-assigned in the yearly round.' },
-      { id: 'centre-public', siteId: 'lausanne-hq', name: 'Parking du Centre (public)', address: 'Rue Centrale 3, Lausanne', location: { lat: 46.5207, lon: 6.6325 }, kind: 'external', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 6, slots: HQ_SLOTS, notes: 'Day tickets bought by the company, 20 a day.' },
     ],
     pools,
     offers,

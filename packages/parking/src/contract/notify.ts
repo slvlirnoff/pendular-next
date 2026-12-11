@@ -304,7 +304,7 @@ const OFFERED: Localized = { fr: 'Place proposée : {carPark}, {when}.', en: 'Sp
 const OTHER_SITE: Localized = { fr: '{carPark} (autre site : {site})', en: '{carPark} (other site: {site})', de: '{carPark} (anderer Standort: {site})', it: '{carPark} (altra sede: {site})' };
 const SPAN: Localized = { fr: 'du {from} au {to}', en: '{from} to {to}', de: '{from} bis {to}', it: 'dal {from} al {to}' };
 
-/** R5 (N-04): where and when an offered space is, in words ("Parking du Centre, Mon 14 Dec to Fri 18 Dec"). */
+/** R5 (N-04): where and when an offered space is, in words ("Lausanne HQ garage, Mon 14 Dec to Fri 18 Dec"). */
 function offeredLine(p: NonNullable<RequestMessage['proposal']>, carParkName: string, lang: Lang): string {
   const day = (d: string) => fmtDate(d, lang, { weekday: 'short', month: 'short' }).replace(/,/g, '');
   const when = p.dates?.length

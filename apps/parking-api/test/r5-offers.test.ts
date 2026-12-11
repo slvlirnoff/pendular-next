@@ -38,13 +38,13 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
     it('an offered period on a day request is granted as its working days, on the offered car park, with a payroll line', async () => {
       const call = await open();
       const id = await dayAsk(call);
-      const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'centre-public', period: { from: '2026-12-14', to: '2026-12-18' } } });
+      const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'lhq-garage', period: { from: '2026-12-14', to: '2026-12-18' } } });
       expect(o.status).toBe(200);
       // The news names the place and the days, and comes from the desk.
       const news = await call<{ items: Notification[] }>('GET', '/api/me/notifications', CAMILLE);
       const n = news.body.items.find((x) => x.requestId === id)!;
       expect(n.from ?? 'desk').toBe('desk');
-      expect(n.body.en).toContain('Parking du Centre (public)');
+      expect(n.body.en).toContain('Lausanne HQ garage');
       expect(n.body.en).toMatch(/14 Dec.*18 Dec/);
 
       const fees = async () => Number(JSON.stringify((await call<any>('GET', '/api/payroll/2026-12', 'desk-hr')).body).match(new RegExp(`"employeeId":"${CAMILLE}"[^}]*"kind":"occasionalFee"[^}]*"chf":(-?[\\d.]+)`))?.[1] ?? 0);
@@ -53,7 +53,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(a.status).toBe(200);
       const grants = await call<Grant[]>('GET', '/api/me/grants', CAMILLE);
       const g = grants.body.find((x) => x.requestId === id)!;
-      expect(g).toMatchObject({ kind: 'days', carParkId: 'centre-public', dates: ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'] });
+      expect(g).toMatchObject({ kind: 'days', carParkId: 'lhq-garage', dates: ['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'] });
       const d = await call<RequestDetail>('GET', `/api/requests/${id}`, DESK);
       expect(d.body.request.status).toBe('granted');
       expect(d.body.request.dates).toEqual(g.dates);
@@ -80,7 +80,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
     it('a space at her own site carries no other-site mark', async () => {
       const call = await open();
       const id = await dayAsk(call);
-      const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'centre-public', dates: ['2026-12-14'], otherSite: 'forged' } });
+      const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'lhq-garage', dates: ['2026-12-14'], otherSite: 'forged' } });
       expect(o.status).toBe(200);
       expect(o.body.proposal?.otherSite).toBeUndefined();
     });
@@ -88,7 +88,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
     it('a declined offer puts the request back on the desk list until the desk writes again', async () => {
       const call = await open();
       const id = await dayAsk(call);
-      const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'centre-public', dates: ['2026-12-14'] } });
+      const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'lhq-garage', dates: ['2026-12-14'] } });
       expect((await call('POST', `/api/requests/${id}/messages/${o.body.id}/answer`, CAMILLE, { answer: 'declined' })).status).toBe(200);
       const inbox = await call<Inbox>('GET', '/api/desk/inbox', DESK);
       const row = inbox.body.items.find((i) => i.requestId === id)!;
