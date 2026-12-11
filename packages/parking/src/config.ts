@@ -372,7 +372,7 @@ export const TRAVEL_DEFAULTS: TravelPolicy = {
   passCoverage: true,
   fromHome: 'shorter',
   claims: { autoApproveWithinPct: 5, withinDays: 30 },
-  fleet: { bufferMin: { ev: 30, car: 15, van: 15 }, handoverMin: 15, maxBookingDays: 3, minBookingMin: { ebike: 60, cargoBike: 60 }, privateUse: false, dayFrom: '07:00', dayTo: '19:00' },
+  fleet: { bufferMin: { ev: 30, car: 15, van: 15 }, handoverMin: 15, maxBookingDays: 3, minBookingMin: { ebike: 60, cargoBike: 60 }, privateUse: false, dayFrom: '07:00', dayTo: '19:00', usageTarget: { car: 30, van: 15, ebike: 0.3, cargoBike: 0.2 } },
   categories: [
     { id: 'small-ev', label: { fr: 'Petite voiture électrique', en: 'Small electric car', de: 'Kleines Elektroauto', it: 'Piccola auto elettrica' }, kind: 'ev', seats: 4 },
     { id: 'large-ev', label: { fr: 'Grande voiture électrique', en: 'Large electric car', de: 'Grosses Elektroauto', it: 'Grande auto elettrica' }, kind: 'ev', seats: 5 },
@@ -397,7 +397,7 @@ export function travelPolicyOf(config: Pick<CompanyConfig, 'travel'> | null | un
     ownCar: { ...d.ownCar, ...t.ownCar },
     ptRefund: { ...d.ptRefund, ...t.ptRefund },
     claims: { ...d.claims, ...t.claims },
-    fleet: { ...d.fleet, ...t.fleet, bufferMin: { ...d.fleet.bufferMin, ...t.fleet?.bufferMin }, minBookingMin: { ...d.fleet.minBookingMin, ...t.fleet?.minBookingMin } },
+    fleet: { ...d.fleet, ...t.fleet, bufferMin: { ...d.fleet.bufferMin, ...t.fleet?.bufferMin }, minBookingMin: { ...d.fleet.minBookingMin, ...t.fleet?.minBookingMin }, usageTarget: { ...d.fleet.usageTarget, ...t.fleet?.usageTarget } },
     categories: t.categories?.length ? t.categories : d.categories,
     partners: t.partners ?? d.partners,
   };
@@ -423,6 +423,7 @@ export function travelPolicyProblems(t: TravelPolicy): string[] {
   const f = t.fleet;
   if (!f || !num(f.handoverMin, 0) || !num(f.maxBookingDays, 1) || !time.test(f.dayFrom ?? '') || !time.test(f.dayTo ?? '') || !(f.dayFrom < f.dayTo)) out.push('travel.fleet needs handoverMin, maxBookingDays (1 or more) and dayFrom before dayTo (HH:MM)');
   if (f && Object.values(f.bufferMin ?? {}).some((x) => !num(x, 0))) out.push('travel.fleet.bufferMin values are minutes, 0 or more');
+  if (f && Object.entries(f.usageTarget ?? {}).some(([k, x]) => !['car', 'van', 'ebike', 'cargoBike'].includes(k) || !num(x, 0) || ((k === 'car' || k === 'van') && (x as number) > 100))) out.push('travel.fleet.usageTarget: car and van in % (0-100), ebike and cargoBike in trips a day (0 or more)');
   if (f && f.privateUse !== false) out.push('travel.fleet.privateUse is not offered yet');
   // A dated policy needs the earlier one kept until then: not built yet, so a date is refused.
   if (t.validFrom !== undefined) out.push('travel.validFrom is not offered yet: a saved policy applies at once');

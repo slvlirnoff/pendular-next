@@ -4,7 +4,7 @@
  * Times are ISO date-times with an offset; they are compared as instants (`Date.parse`), never stored
  * as Date objects. Pure: the API and the fixture API pass the same `FleetState`.
  */
-import type { FleetBooking, FleetBookingId, FleetCategoryId, FleetVehicle, FleetVehicleKind, IsoDateTime, TravelPolicy, VehicleBlock, VehicleBlockId } from '../types.js';
+import type { DamageReport, FleetBooking, FleetBookingId, FleetCategoryId, FleetVehicle, FleetVehicleKind, IsoDateTime, TravelPolicy, VehicleBlock, VehicleBlockId } from '../types.js';
 
 /** What the fleet rules read. */
 export interface FleetState {
@@ -12,6 +12,11 @@ export interface FleetState {
   bookings: readonly FleetBooking[];
   blocks: readonly VehicleBlock[];
   policy: TravelPolicy;
+  /**
+   * Fleet screens (Q9): damage reports. An open report that blocks the car and has no applied block
+   * yet holds the vehicle from when it was reported: no new booking until the desk decides.
+   */
+  damage?: readonly Pick<DamageReport, 'vehicleId' | 'at' | 'severity' | 'status' | 'blockId' | 'id'>[];
 }
 
 export interface Window {
@@ -21,7 +26,7 @@ export interface Window {
 
 /** One busy span of a vehicle. `until` includes the buffer after a booking. */
 export interface Busy {
-  kind: 'booking' | 'block';
+  kind: 'booking' | 'block' | 'damage';
   id: string;
   from: number;
   until: number;
@@ -61,7 +66,17 @@ export function busyOf(v: FleetVehicle, s: FleetState, skip: { bookingId?: Fleet
     if (k.vehicleId !== v.id || k.status !== 'applied' || k.id === skip.blockId) continue;
     out.push({ kind: 'block', id: k.id, from: ms(k.from), until: k.to ? ms(k.to) : Number.POSITIVE_INFINITY });
   }
+  for (const d of s.damage ?? []) {
+    if (d.vehicleId !== v.id || !stopsBookings(d, s.blocks)) continue;
+    out.push({ kind: 'damage', id: d.id, from: ms(d.at), until: Number.POSITIVE_INFINITY });
+  }
   return out.sort((a, b) => a.from - b.from || a.until - b.until);
+}
+
+/** Q9: an open damage report that blocks the car stops new bookings until a block is applied (or it is closed). */
+export function stopsBookings(d: Pick<DamageReport, 'severity' | 'status' | 'blockId'>, blocks: readonly Pick<VehicleBlock, 'id' | 'status'>[]): boolean {
+  if (d.severity !== 'blocks' || d.status !== 'open') return false;
+  return !d.blockId || !blocks.some((b) => b.id === d.blockId && b.status === 'applied');
 }
 
 /** The spans that overlap a window (the window also needs the vehicle's buffer after it). */

@@ -42,7 +42,7 @@ describe.each([
     expect(r.trips).toBeGreaterThan(800);
     expect(r.byMode.reduce((a: number, m: any) => a + m.trips, 0)).toBe(r.trips);
     expect(r.byMode[0].mode).toBe('pt');
-    expect(r.headline.key).toBe('fleetReport.headline');
+    expect(r.headline.key).toBe('fleetReport.headlineUnder');
     expect(r.co2Kg).toBeGreaterThan(0);
     // Nothing before September in the demo: no change to show.
     expect(r.co2ChangePct).toBeNull();
@@ -52,15 +52,28 @@ describe.each([
     expect(r.video.savedMin).toBeGreaterThan(0);
   });
 
-  it('shows how much each vehicle was booked, e-bikes as one row, and a car to move', async () => {
+  it('shows each vehicle against its type\'s target, type totals, and a car to move', async () => {
     const r = (await make()('/api/reports/fleet')).body;
+    // Fleet screens (11 Dec): every e-bike on its own row, with its site and use in trips a day.
     const bikes = r.byVehicle.filter((v: any) => v.kind === 'ebike');
-    expect(bikes).toHaveLength(1);
-    expect(bikes[0]).toMatchObject({ vehicleId: null, count: 5 });
-    expect(r.byVehicle.find((v: any) => v.vehicleId === 'FV-07').bookedPct).toBeLessThan(r.idleBelowPct);
-    expect(r.idleText.key).toBe('fleetReport.idleMove');
+    expect(bikes).toHaveLength(5);
+    expect(bikes.every((b: any) => b.vehicleId && b.shape === 'ebike' && b.use.measure === 'trips' && b.use.target === 0.3 && b.siteName)).toBe(true);
+    const fiat = r.byVehicle.find((v: any) => v.vehicleId === 'FV-07');
+    expect(fiat).toMatchObject({ shape: 'car', electric: true, siteName: 'Renens' });
+    expect(fiat.use).toMatchObject({ measure: 'hours', target: 30, low: true });
+    expect(r.byVehicle.find((v: any) => v.vehicleId === 'FV-06')).toMatchObject({ shape: 'van', electric: true });
+    expect(r.byVehicle.find((v: any) => v.vehicleId === 'FV-05')).toMatchObject({ shape: 'car', electric: false });
+    // Grouped by shape: cars, vans, e-bikes, cargo bike.
+    expect(r.byShape.map((x: any) => x.shape)).toEqual(['car', 'van', 'ebike', 'cargoBike']);
+    expect(r.byShape.find((x: any) => x.shape === 'car')).toMatchObject({ count: 8, measure: 'hours', target: 30 });
+    expect(r.byShape.reduce((a: number, x: any) => a + x.count, 0)).toBe(r.byVehicle.length);
+    expect(r.idleText.key).toBe('fleetReport.underMove');
     expect(r.idleText.params).toMatchObject({ vehicle: 'Fiat 500e', site: 'Lausanne HQ' });
+    expect(r.headline.params.n).toBe(r.byVehicle.filter((v: any) => v.use.low).length);
     expect(r.bookedPct).toBeGreaterThan(0);
+    // Damage reported and days lost off service.
+    expect(r.damage).toMatchObject({ reports: expect.any(Number), daysLost: { damage: expect.any(Number) } });
+    expect(r.outOfService.every((o: any) => o.shape && o.siteName)).toBe(true);
   });
 
   it('lists destinations and the permit holders who drive to customers', async () => {
@@ -78,7 +91,7 @@ describe.each([
     const all = (await call('/api/reports/fleet?from=2026-10-01&to=2026-10-31')).body;
     const renens = (await call('/api/reports/fleet?from=2026-10-01&to=2026-10-31&siteId=renens')).body;
     expect(renens.trips).toBeLessThan(all.trips);
-    expect(renens.byVehicle.every((v: any) => v.vehicleId === null || ['FV-07', 'FV-08', 'FV-09', 'FV-10'].includes(v.vehicleId))).toBe(true);
+    expect(renens.byVehicle.every((v: any) => v.vehicleId === null || ['FV-07', 'FV-08', 'FV-09', 'FV-10', 'FV-15'].includes(v.vehicleId))).toBe(true);
     // November against October: the change shows.
     expect((await call('/api/reports/fleet?from=2026-11-01&to=2026-11-30')).body.co2ChangePct).not.toBeNull();
     expect((await call('/api/reports/fleet?from=2026-10-31&to=2026-10-01')).status).toBe(400);

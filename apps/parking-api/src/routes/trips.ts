@@ -54,6 +54,7 @@ function store(svc: Service): TripStore {
     trips: () => svc.db.all('businessTrips'),
     putTrip: (t) => void svc.db.put('businessTrips', t),
     putDamage: (d) => void svc.db.put('damageReports', d),
+    damage: () => svc.db.all('damageReports'),
     claim: (id) => svc.db.get('expenseClaims', id),
     // API ids end in W and a counter, the mock's in M: never the seeded ones (BT-00442).
     newId: (p) => svc.db.nextId(`${p}W`),

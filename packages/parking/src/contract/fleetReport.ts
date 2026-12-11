@@ -9,10 +9,10 @@
  * (climate/factors.ts), life cycle and direct, whatever the option showed at the time; pool
  * vehicles are Scope 1 (fuel) or 2 (charging), the rest Scope 3 category 6.
  */
-import type { BusinessTrip, Chf, CompanyConfig, EmployeeId, Grant, ExpenseClaim, FleetBooking, FleetVehicle, FleetVehicleKind, IsoDate, LatLon, Place, TextRef, TravelPolicy, TripMode, VehicleBlock } from '../types.js';
+import type { BusinessTrip, Chf, CompanyConfig, DamageReport, EmployeeId, Grant, ExpenseClaim, FleetBooking, FleetVehicle, FleetVehicleKind, FleetVehicleShape, IsoDate, LatLon, Place, TextRef, TravelPolicy, TripMode, VehicleBlock } from '../types.js';
 import type { FleetCostCentreLine, FleetReport } from './fleet.js';
 import { addDays, eachDate, isWeekend } from '../engine/dates.js';
-import { bookedPct, internalCharge, kmDriven } from '../fleet/usage.js';
+import { bookedPct, internalCharge, isElectric, kmDriven, shapeOf, usageOf, workingDays, type VehicleUse } from '../fleet/usage.js';
 import { co2PerKm } from '../fleet/policy.js';
 import { scopeGPerKm, travelKgPerKm } from '../climate/factors.js';
 import { distanceFacts, ptPriceEstimate } from './tripEstimate.js';
@@ -52,6 +52,8 @@ export interface FleetReportInput {
   siteName?(siteId: string): string;
   /** G6: off-service blocks (out of service in the period). */
   blocks?: readonly VehicleBlock[];
+  /** Fleet screens: damage reports (count in the period). */
+  damage?: readonly DamageReport[];
 }
 
 /** One trip as the report counts it (also a row of the category 6 workbook). */
@@ -232,49 +234,75 @@ export function fleetReport(input: FleetReportInput): FleetReport & { byCostCent
 
   const byMode = REPORT_MODES.map((mode) => ({ mode, trips: foot.filter((f) => f.mode === mode).length })).filter((m) => m.trips > 0);
   const vehicles = input.vehicles.filter((v) => v.status === 'active' && (!input.siteId || v.siteId === input.siteId));
-  const KIND_ORDER: FleetVehicleKind[] = ['ev', 'car', 'van', 'ebike', 'cargoBike'];
+  const SHAPES: FleetVehicleShape[] = ['car', 'van', 'ebike', 'cargoBike'];
   const pctOf = (v: FleetVehicle) => bookedPct(v.id, input.bookings, input.from, input.to, input.policy, working);
-  type Row = FleetReport['byVehicle'][number] & { siteId?: string };
-  // E-bikes are one row (they are booked for an hour or two: one bike alone says little).
-  const bikes = vehicles.filter((v) => v.kind === 'ebike');
-  const byVehicle: Row[] = [
-    ...vehicles.filter((v) => v.kind !== 'ebike').map((v) => ({ vehicleId: v.id, label: v.name, bookedPct: pctOf(v), kind: v.kind, siteId: v.siteId })),
-    ...(bikes.length ? [{ vehicleId: null, label: `E-bikes (${bikes.length})`, count: bikes.length, bookedPct: Math.round(sum(bikes.map(pctOf)) / bikes.length), kind: 'ebike' as const }] : []),
-  ].sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.label.localeCompare(b.label));
+  const useOf = (v: FleetVehicle): VehicleUse => usageOf(v, input.bookings, input.from, input.to, input.policy, working);
+  const site = (id: string) => input.siteName?.(id) ?? id;
+  type Row = FleetReport['byVehicle'][number] & { siteId: string; use: VehicleUse; shape: FleetVehicleShape };
+  // Fleet screens (11 Dec): every vehicle on its own row, grouped by shape, each judged on its shape's target.
+  const byVehicle: Row[] = vehicles
+    .map((v) => ({ vehicleId: v.id, label: v.name, bookedPct: pctOf(v), kind: v.kind, shape: shapeOf(v.kind), electric: isElectric(v), siteId: v.siteId, siteName: site(v.siteId), use: useOf(v) }))
+    .sort((a, b) => SHAPES.indexOf(a.shape) - SHAPES.indexOf(b.shape) || a.siteName.localeCompare(b.siteName) || a.label.localeCompare(b.label, 'en', { numeric: true }));
   const booked = vehicles.length ? Math.round(sum(vehicles.map(pctOf)) / vehicles.length) : 0;
+  const wdays = workingDays(input.from, input.to, working);
+  const avg = (rows: Row[]) => (rows.length ? rows[0]!.use.measure === 'hours' ? Math.round(sum(rows.map((r) => r.use.value)) / rows.length) : Math.round((sum(rows.map((r) => r.use.trips)) / rows.length / Math.max(1, wdays)) * 100) / 100 : 0);
+  const byShape = SHAPES.flatMap((shape) => {
+    const rows = byVehicle.filter((r) => r.shape === shape);
+    if (!rows.length) return [];
+    const target = input.policy.fleet.usageTarget?.[shape];
+    const value = avg(rows);
+    return [{ shape, count: rows.length, trips: sum(rows.map((r) => r.use.trips)), measure: rows[0]!.use.measure, value, ...(target !== undefined ? { target } : {}), low: target !== undefined && value < target }];
+  });
 
-  // Idle vehicles, and a car that could move to another site whose cars are busier.
-  const idle = byVehicle.filter((v) => v.bookedPct < IDLE_BELOW_PCT);
-  const isCar = (k: FleetVehicleKind) => k === 'car' || k === 'ev';
-  const carsAt = (siteId: string) => input.vehicles.filter((v) => v.status === 'active' && v.siteId === siteId && isCar(v.kind)).map(pctOf);
-  const otherSites = [...new Set(input.vehicles.map((v) => v.siteId))];
-  let move: { vehicle: string; site: string; pct: number } | undefined;
-  for (const v of idle.filter((x) => isCar(x.kind) && x.siteId)) {
-    const busy = otherSites
+  // Little used vehicles, and one that could move to a site where the same shape is used well above target.
+  const idle = byVehicle.filter((v) => v.use.low);
+  let move: { vehicle: string; site: string; value: number; measure: VehicleUse['measure'] } | undefined;
+  // The least used against its target first: it gains most from a move.
+  for (const v of [...idle].sort((a, b) => a.use.value / (a.use.target || 1) - b.use.value / (b.use.target || 1))) {
+    const target = v.use.target ?? 0;
+    const busy = [...new Set(input.vehicles.map((x) => x.siteId))]
       .filter((s) => s !== v.siteId)
-      .map((s) => ({ s, pct: carsAt(s) }))
-      .filter((x) => x.pct.length)
-      .map((x) => ({ s: x.s, avg: Math.round(sum(x.pct) / x.pct.length) }))
-      .filter((x) => x.avg >= BUSY_FROM_PCT)
-      .sort((a, b) => b.avg - a.avg)[0];
+      .map((s) => ({ s, rows: input.vehicles.filter((x) => x.status === 'active' && x.siteId === s && shapeOf(x.kind) === v.shape).map(useOf) }))
+      .filter((x) => x.rows.length)
+      .map((x) => ({ s: x.s, value: v.use.measure === 'hours' ? Math.round(sum(x.rows.map((u) => u.value)) / x.rows.length) : Math.round((sum(x.rows.map((u) => u.value)) / x.rows.length) * 100) / 100 }))
+      .filter((x) => target > 0 && x.value >= target * 1.1)
+      .sort((a, b) => b.value - a.value)[0];
     if (busy) {
-      move = { vehicle: v.label, site: input.siteName?.(busy.s) ?? busy.s, pct: busy.avg };
+      move = { vehicle: v.label, site: site(busy.s), value: busy.value, measure: v.use.measure };
       break;
     }
   }
   const names = idle.map((v) => v.label).join(', ');
   const idleText: TextRef | undefined = idle.length
     ? move
-      ? { key: 'fleetReport.idleMove', fallback: `Below ${IDLE_BELOW_PCT} %: ${names}. The ${move.vehicle} could move to ${move.site}, where the cars are booked ${move.pct} % of the time.`, params: { pct: IDLE_BELOW_PCT, names, vehicle: move.vehicle, site: move.site, busy: move.pct } }
-      : { key: 'fleetReport.idle', fallback: `Below ${IDLE_BELOW_PCT} %: ${names}.`, params: { pct: IDLE_BELOW_PCT, names } }
+      ? move.measure === 'hours'
+        ? { key: 'fleetReport.underMove', fallback: `Under target: ${names}. The ${move.vehicle} could move to ${move.site}, where the same vehicles are booked ${move.value} % of the time.`, params: { names, vehicle: move.vehicle, site: move.site, busy: move.value } }
+        : { key: 'fleetReport.underMoveBike', fallback: `Under target: ${names}. The ${move.vehicle} could move to ${move.site}, where the same bikes make ${move.value} trips a day.`, params: { names, vehicle: move.vehicle, site: move.site, busy: move.value } }
+      : { key: 'fleetReport.under', fallback: `Under target: ${names}.`, params: { names } }
     : undefined;
+
+  // Damage reported in the period, and working days lost off service.
+  const inPeriod = (t: string) => t.slice(0, 10) >= input.from && t.slice(0, 10) <= input.to;
+  const ids = new Set(vehicles.map((v) => v.id));
+  const reports = (input.damage ?? []).filter((d) => ids.has(d.vehicleId) && inPeriod(d.at));
+  const lost = { damage: 0, service: 0, other: 0 };
+  for (const b of input.blocks ?? []) {
+    if ((b.status !== 'applied' && b.status !== 'ended') || !ids.has(b.vehicleId)) continue;
+    const a = b.from.slice(0, 10) > input.from ? b.from.slice(0, 10) : input.from;
+    const z = b.to && b.to.slice(0, 10) < input.to ? b.to.slice(0, 10) : input.to;
+    if (z < a) continue;
+    const n = workingDays(a, z, working);
+    if (b.reason === 'damage') lost.damage += n;
+    else if (b.reason === 'service' || b.reason === 'inspection' || b.reason === 'tyres') lost.service += n;
+    else lost.other += n;
+  }
 
   const ptPct = foot.length ? Math.round((foot.filter((f) => f.mode === 'pt').length / foot.length) * 100) : 0;
   const headline: TextRef = !foot.length
     ? { key: 'fleetReport.headlineEmpty', fallback: 'No business trips in this period' }
     : idle.length
-      ? { key: 'fleetReport.headline', fallback: `Train and bus: ${ptPct} % of business trips · ${idle.length} vehicles booked less than ${IDLE_BELOW_PCT} % of the time`, params: { pct: ptPct, n: idle.length, below: IDLE_BELOW_PCT } }
-      : { key: 'fleetReport.headlineBusy', fallback: `Train and bus: ${ptPct} % of business trips · every vehicle booked ${IDLE_BELOW_PCT} % of the time or more`, params: { pct: ptPct, below: IDLE_BELOW_PCT } };
+      ? { key: 'fleetReport.headlineUnder', fallback: `Train and bus: ${ptPct} % of business trips · ${idle.length} vehicles under their target`, params: { pct: ptPct, n: idle.length } }
+      : { key: 'fleetReport.headlineOnTarget', fallback: `Train and bus: ${ptPct} % of business trips · every vehicle on target`, params: { pct: ptPct } };
 
   // Where trips go: by town (places of one town together), else by the trip's label.
   const dest = new Map<string, { label: string; location: LatLon; trips: number }>();
@@ -307,7 +335,9 @@ export function fleetReport(input: FleetReportInput): FleetReport & { byCostCent
     video: { trips: video.length, savedMin: sum(video.map((f) => f.saves?.minutes ?? 0)), savedChf: r2(sum(video.map((f) => f.saves?.chf ?? 0))) },
     byMode,
     byVehicle: byVehicle.map(({ siteId: _s, ...v }) => v),
-    idleBelowPct: IDLE_BELOW_PCT,
+    byShape,
+    ...(input.damage ? { damage: { reports: reports.length, blocking: reports.filter((d) => d.severity === 'blocks').length, daysLost: lost } } : {}),
+    idleBelowPct: input.policy.fleet.usageTarget?.car ?? IDLE_BELOW_PCT,
     ...(idleText ? { idleText } : {}),
     destinations,
     permitDrivers: { count: employeeIds.length, minTrips: PERMIT_DRIVER_MIN_TRIPS, employeeIds },
@@ -353,7 +383,7 @@ function operations(input: FleetReportInput): Required<Pick<FleetReport, 'approv
       refused: claims.filter((c) => c.status === 'refused').length,
       refundedChf: r2(sum(refunded.map((c) => c.approvedChf ?? 0))),
     },
-    outOfService: [...out.values()].map((x) => ({ vehicleId: x.vehicleId, label: x.label, days: x.days.size, reasons: [...x.reasons] })).sort((a, b) => b.days - a.days || a.label.localeCompare(b.label)),
+    outOfService: [...out.values()].map((x) => ({ vehicleId: x.vehicleId, label: x.label, days: x.days.size, reasons: [...x.reasons], shape: shapeOf(vehicles.get(x.vehicleId)!.kind), siteName: input.siteName?.(vehicles.get(x.vehicleId)!.siteId) ?? vehicles.get(x.vehicleId)!.siteId })).sort((a, b) => b.days - a.days || a.label.localeCompare(b.label)),
   };
 }
 
@@ -376,6 +406,7 @@ export interface FleetReportStore {
   now(): string;
   isWorkingDay(d: IsoDate): boolean;
   blocks?(): readonly VehicleBlock[];
+  damage?(): readonly DamageReport[];
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -409,6 +440,7 @@ export function fleetReportInputOf(s: FleetReportStore, from: IsoDate, to: IsoDa
     isWorkingDay: (d) => s.isWorkingDay(d),
     siteName: (id) => sites.find((x) => x.id === id)?.name ?? id,
     ...(s.blocks ? { blocks: s.blocks() } : {}),
+    ...(s.damage ? { damage: s.damage() } : {}),
   };
 }
 

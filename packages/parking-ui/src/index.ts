@@ -17,3 +17,4 @@ export * from './components/DateField.js';
 export * from './dates.js';
 export { errorSentence, toPlainError, PlainApiError, plainIsoDates, fmtLocalStamp, fmtDateCh, isPlainSentence, humanizeNames } from './errors.js';
 export { ERROR_WORDS } from './i18n-errors.js';
+export * from './components/FleetIcons.js';

@@ -53,6 +53,10 @@ export const fleetRoutes: Handlers = {
     svc.deskRead(who);
     return ops(svc).vehicleRows(opt(query, 'siteId'));
   },
+  'GET /api/fleet/overview': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return ops(svc).overview(opt(query, 'siteId'));
+  },
   'POST /api/fleet/vehicles': ({ svc, who, body }) => {
     svc.deskWrite(who, 'fleet');
     return run(() => ops(svc).createVehicle(body as FleetVehicleBody));
@@ -151,6 +155,7 @@ export function reportStore(svc: Service): FleetReportStore {
     now: () => svc.now,
     isWorkingDay: (d) => isWorkingDay(d, svc.holidays),
     blocks: () => svc.db.all('vehicleBlocks'),
+    damage: () => svc.db.all('damageReports'),
   };
 }
 
