@@ -164,7 +164,8 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
       <section className="pd-card me-stack">
         <div>{l(o.description)}</div>
         <div className="pd-k">
-          {[price(m), t(`m.process.${processKey(o)}`), (w?.closesOn ?? o.calendar.closesOn) && (w?.runsOn ?? o.calendar.runsOn) ? t('m.offers.roundDates', { d0: sayDay((w?.closesOn ?? o.calendar.closesOn)!, lang), d1: sayDay((w?.runsOn ?? o.calendar.runsOn)!, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
+          {/* Layout round 2 (M8): the price line is left out when the description already says it. */}
+          {[l(o.description).includes(price(m)) ? null : price(m), t(`m.process.${processKey(o)}`), (w?.closesOn ?? o.calendar.closesOn) && (w?.runsOn ?? o.calendar.runsOn) ? t('m.offers.roundDates', { d0: sayDay((w?.closesOn ?? o.calendar.closesOn)!, lang), d1: sayDay((w?.runsOn ?? o.calendar.runsOn)!, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
             .filter(Boolean)
             .join(' · ')}
         </div>

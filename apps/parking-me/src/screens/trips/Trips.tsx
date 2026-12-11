@@ -401,9 +401,10 @@ function TripHead({ v }: { v: TripView }) {
   return (
     <div className="pd-card tr-head">
       <div className="tr-head-top">
-        <b>
+        {/* Layout round 2 (M8): the trip page's title is the trip itself. */}
+        <h1 className="tr-title">
           {tr.from.label} → {tr.to.label}
-        </b>
+        </h1>
         <span className="pd-pill tr-cc">{tr.costCentre}</span>
       </div>
       <span className="pd-k">
@@ -437,7 +438,7 @@ function Results({ v }: { v: TripView }) {
   return (
     <div className="tr-over">
       <a className="tr-back" href={href('trips')}>
-        ‹ {t('m.tr.title')}
+        ← {t('m.tr.title')}
       </a>
       <TripMap from={ends.from} to={ends.to} trip={shown} />
       <div className="tr-panel">
@@ -674,7 +675,7 @@ function Train({ v, pathsId }: { v: TripView; pathsId: string }) {
   return (
     <div className="tr-over">
       <a className="tr-back" href={href('trips', v.trip.id)}>
-        ‹ {t('m.tr.connections')}
+        ← {t('m.tr.connections')}
       </a>
       <TripMap from={{ ...v.trip.from.location, label: v.trip.from.label }} to={{ ...v.trip.to.location, label: v.trip.to.label }} trip={trip} height={170} />
       <div className="tr-panel">
@@ -822,7 +823,7 @@ function PoolCarForm({ f, v }: { f: import('@pareto/parking/contract').FleetChoi
   return (
     <>
       <a className="tr-back" href={href('trips', f.tripId)}>
-        ‹ {t('m.tr.connections')}
+        ← {t('m.tr.connections')}
       </a>
       <header>
         <h1>{bike ? t('m.tr.bookBike') : t('m.tr.bookCar')}</h1>

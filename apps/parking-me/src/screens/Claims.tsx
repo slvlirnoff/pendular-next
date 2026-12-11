@@ -203,9 +203,10 @@ function Prompt({ p, m, onSent }: { p: ClaimPrompt; m: MyClaims; onSent(r: Claim
             <span className="pd-k">{t('m.cl.paid')}</span>
             <input inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} aria-label={t('m.cl.paid')} />
           </label>
-          <Segmented label={t('m.cl.class')} value={cls} onChange={(c) => setCls(c as typeof cls)} items={(['2', '1'] as const).map((c) => ({ id: c, label: t(c === '1' ? 'm.cl.first' : 'm.cl.second') }))} />
+          <Segmented stretch label={t('m.cl.class')} value={cls} onChange={(c) => setCls(c as typeof cls)} items={(['2', '1'] as const).map((c) => ({ id: c, label: t(c === '1' ? 'm.cl.first' : 'm.cl.second') }))} />
           <Receipt value={receipt} onChange={setReceipt} />
           {valid ? <small className={within ? 'me-up-ok' : 'pd-k'}>{t(within ? 'm.cl.within' : 'm.cl.toDesk')}</small> : null}
+          {!receipt ? <small className="pd-k">{t('m.cl.receiptNeeded')}</small> : null}
           <button
             type="button"
             className="pd-btn pri"
@@ -214,7 +215,6 @@ function Prompt({ p, m, onSent }: { p: ClaimPrompt; m: MyClaims; onSent(r: Claim
           >
             {t('m.cl.send')}
           </button>
-          {!receipt ? <small className="pd-k">{t('m.cl.receiptNeeded')}</small> : null}
         </>
       )}
       {act.error ? <small className="pd-error" role="alert">{act.error}</small> : null}
@@ -475,7 +475,7 @@ function Pass({ pass }: { pass: PtPass | null }) {
               <span>{t('m.cl.pass.halfFareBox')}</span>
             </label>
           ) : (
-            <Segmented label={t('m.cl.class')} value={gaClass} onChange={(c) => setGaClass(c as typeof gaClass)} items={(['2', '1'] as const).map((c) => ({ id: c, label: t(c === '1' ? 'm.cl.first' : 'm.cl.second') }))} />
+            <Segmented stretch label={t('m.cl.class')} value={gaClass} onChange={(c) => setGaClass(c as typeof gaClass)} items={(['2', '1'] as const).map((c) => ({ id: c, label: t(c === '1' ? 'm.cl.first' : 'm.cl.second') }))} />
           )}
           {kind === 'zones' ? (
             <>

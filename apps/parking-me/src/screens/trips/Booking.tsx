@@ -49,7 +49,7 @@ function Booking({ b }: { b: FleetBookingView }) {
   return (
     <>
       <a className="tr-back" href={to.myTrips()}>
-        ‹ {t('m.wt.mine')}
+        ← {t('m.wt.mine')}
       </a>
       <header>
         <span className="pd-k">{fmtDay(day, lang)}</span>

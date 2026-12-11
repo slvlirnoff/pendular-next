@@ -1,6 +1,6 @@
 {
  "how": "node scripts/inline-style-baseline.mjs (only after removing inline styles)",
- "total": 1007,
+ "total": 1005,
  "counts": {
   "apps/parking-desk/src/App.tsx": 6,
   "apps/parking-desk/src/components/AddressChanges.tsx": 4,
@@ -54,7 +54,7 @@
   "apps/parking-desk/src/screens/Reception.tsx": 17,
   "apps/parking-desk/src/screens/RequestDetail.tsx": 65,
   "apps/parking-desk/src/screens/Rounds.tsx": 70,
-  "apps/parking-me/src/screens/Address.tsx": 16,
+  "apps/parking-me/src/screens/Address.tsx": 14,
   "apps/parking-me/src/screens/Carpool.tsx": 6,
   "apps/parking-me/src/screens/CarpoolProfile.tsx": 3,
   "apps/parking-me/src/screens/Claims.tsx": 19,

@@ -67,7 +67,7 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
       <div className="me-opt-head">
         <b id="veh-title">{t('m.veh.title')}</b>
         {!editing ? (
-          <button className="pd-btn" onClick={() => (setEditing(true), setDone(null))}>
+          <button type="button" className="pd-btn pd-btn-s" onClick={() => (setEditing(true), setDone(null))}>
             {t('m.veh.edit')}
           </button>
         ) : null}
@@ -90,8 +90,8 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
       ) : null}
       {/* R4 (T-03): a car for some days is added from the list, not only after Change. */}
       {!editing && saved.filter((v) => v.from || v.until).length < 3 ? (
-        <div className="me-row">
-          <button className="pd-btn" onClick={() => (setRows([...rowsOf(saved), temporaryRow(today, addDaysIso(today, 6))]), setEditing(true), setDone(null))} data-testid="veh-add-temp">
+        <div className="me-actions">
+          <button type="button" className="pd-btn" onClick={() => (setRows([...rowsOf(saved), temporaryRow(today, addDaysIso(today, 6))]), setEditing(true), setDone(null))} data-testid="veh-add-temp">
             {t('m.b3.veh.addTemp')}
           </button>
         </div>
