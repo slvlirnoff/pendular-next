@@ -43,7 +43,7 @@ Results in `docs/usability/run-5/results.json` (same shape as run 4 plus `vsRun4
 `docs/usability/run-5/coverage.json` (same shape as run 4). Commit on branch `claude/usability-run-5`. Report as a page
 with findings ranked by impact, a run 4 vs run 5 table, and the coverage totals.
 
-Order: one state for parts E, K, D, C, H, F, R, A; reset (`POST /api/demo/reset`) before Part O; Part O runs on a second
+Order: one state for parts E, K, D, C, H, F, R, A, N (N-13 to N-16 last, they move the clock); reset (`POST /api/demo/reset`) before Part O; Part O runs on a second
 stack (API :8790, desk :5187, app :5188, as in setup test 1); reset again before Parts W and Z.
 
 ---
@@ -183,6 +183,46 @@ stack (API :8790, desk :5187, app :5188, as in setup test 1); reset again before
 - **A-09** Settings lock: as mobility manager edit an offer while frozen → reason asked; open settings with a reason; freeze.
   Expect each step plain and logged. `[—]`
 - **A-10** Request and grant pages: the audit trail card reads like a history a person understands (who, what, when). `[—]`
+
+## Part N · Never tested thoroughly (Cyprien, 11 Dec 01:01)
+
+Features that no run so far walked end to end. Same scoring. Steps N-01 to N-12 on the shared state after Part A;
+N-13 to N-16 move the demo clock, so run them last, then reset before Part W.
+
+- **N-01** Desk Requests list (`#requests`) and Grants list (`#grants`): filter by offer, state, site and year; open one;
+  bulk tick and act. Expect counts that match the dashboard and rounds, filters kept on back.
+- **N-02** Round overrides and grant outside the round: give one person a space by hand in the 2027 draft, re-simulate,
+  check the override is kept and logged; then grant a late request outside the round with a reason. `[MOB-08]`
+- **N-03** Tie-break lottery: simulate twice, same seed, same order; the person page says "tie at the cut-off, lottery". 
+- **N-04** Desk thread "offer a space" (T18): offer Camille an alternative space with dates; she accepts in the app;
+  then a second offer she declines. Expect the grant, the payroll line, both sides told; waiting-on-employee badge.
+- **N-05** Mobility budget and bike subsidy rules: who is offered the budget, its exclusivity with permit and PT subsidy;
+  a second bike subsidy inside the 3-year period is refused in words. `[BIK-02]`
+- **N-06** Employee work trips not yet walked: own-car km claim, damage report with photo on a pool car, key box code the
+  day before, cancel a pool booking. Desk/fleet side of each. `[TRV-03 FLT-02 TRV-08]`
+- **N-07** Fleet calendar drag a booking to another vehicle; the person told; fleet report counts follow. `[FLT-01]`
+- **N-08** Travel policy: change the pool-car threshold, read the preview, save; a new trip search follows it, an old
+  planned trip does not. `[TRV-06]`
+- **N-09** Modules: switch off fleet, then travel expenses, in Company configuration. Expect menus, employee tabs and
+  reports to drop them cleanly (no dead links, no empty tiles); switch back on.
+- **N-10** Employee settings: e-mail each / digest / off, language change; the next desk decision arrives in the chosen
+  language and mode (Outbox). Carpool opt-out removes her from every list at once.
+- **N-11** Survey desk side: where the desk sees answers, response rate, reminders to non-answerers; mandatory survey
+  for an offer if set. `[MOB-14 DRV-17]`
+- **N-12** Ctrl K search for screens and people; browser back and reload on 5 deep desk links and 5 employee screens;
+  two desk users (mobility + HR) open the same person and act one after the other: the second sees the change.
+- **N-13** Clock to 15:01 today: the daily round publishes; employees with asks see granted or waitlisted on Today; the
+  occupancy and dashboard counts move; released-but-not-rebooked spaces credit as decided (credit never depends on a
+  rebooking, Cyprien 9 Dec).
+- **N-14** Clock to Fri 18 Dec 17:00 (payroll cut-off) and Mon 21 Dec: reminders that were due go out once (Outbox),
+  carpool grace and medical end reminders fire, campaign reminder dates fire, nothing fires twice after a reload.
+- **N-15** Clock to Fri 1 Jan 2027 then Mon 4 Jan: 2027 grants become current on Today, 2026 ones show as ended, Payments
+  start January, the first daily round of the year runs, a leaver's grants are gone, carpool grace expired drivers pay the
+  standard price.
+- **N-16** Mock mode parity on the steps above that passed (`?mock=1`): same words and numbers as the API on 8 screens;
+  list differences.
+- **N-17** If time allows: restart the API on Postgres (`PARKING_DATABASE_URL`), redo E-02, D-04, H-02 and the audit
+  chain verify; everything survives the restart.
 
 ## Part O · From-scratch setup, short (second stack, after reset)
 
