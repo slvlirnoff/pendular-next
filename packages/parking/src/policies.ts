@@ -138,7 +138,8 @@ export function roundsFollowing(rounds: readonly Round[], before: RoundPolicy | 
  * B1 (Y14): the daily policy a company gets with its first tier-based occasional offer: reduced
  * mobility first (all granted), then everyone else by when they asked; the waitlist the same way.
  * Its run time and leftover deadline are the company's (`dailyRoundAt`, `leftoversUntil`) until
- * the desk sets them on the policy.
+ * the desk sets them on the policy. Its tiers tick the occasional pool, yearly and carpool spaces
+ * nobody holds that day and released spaces (11 Dec: the daily round takes only what is ticked).
  */
 export function starterDailyPolicy(id: Id = 'policy-daily'): RoundPolicy {
   return {
@@ -146,8 +147,8 @@ export function starterDailyPolicy(id: Id = 'policy-daily'): RoundPolicy {
     kind: 'daily',
     name: { fr: 'Tour quotidien', en: 'Daily round', de: 'Tägliche Runde', it: 'Turno giornaliero' },
     tiers: [
-      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: ['occasional'], ifNotGranted: 'nextTier', grantAll: true },
-      { id: 'd2-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: ['occasional'], ifNotGranted: 'waitlist' },
+      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: ['occasional', 'yearly', 'carpool'], releasedSpaces: true, ifNotGranted: 'nextTier', grantAll: true },
+      { id: 'd2-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: ['occasional', 'yearly', 'carpool'], releasedSpaces: true, ifNotGranted: 'waitlist' },
     ],
     waitlistRankedBy: [{ field: 'requestedAt', dir: 'asc' }],
     renewalTier: false,

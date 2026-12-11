@@ -43,6 +43,7 @@ export const engine = {
   publishRound: W2.publishRound,
   diffResults: W2.diffResults,
   runDailyRound: W2.runDailyRound,
+  dailySourcesOf: W2.dailySourcesOf,
   seedForRound: W2.seedForRound,
   promoteWaitlist: W2.promoteWaitlist,
   leaverEffects: W2.leaverEffects,

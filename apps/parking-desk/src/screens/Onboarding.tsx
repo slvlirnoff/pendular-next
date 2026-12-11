@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SettingsLock } from '../components/SettingsLock.js';
-import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
+import { COMPANY_MODULES, companyConfigOf, modulesOf, policyKindOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
 import { DateField, href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import './parking.css';
@@ -820,7 +820,7 @@ export function TiersStep({ c }: { c: CompanySetup }) {
                   <input className="dk-input" disabled={ro} value={current.name.fr} onChange={(e) => setDraft({ ...current, name: { ...current.name, fr: e.target.value } })} />
                 </label>
                 <PolicySettings policy={current} onChange={(p) => setDraft(p)} company={c.company} offers={offers.state === 'ok' ? offers.data.offers : []} sites={c.sites} readOnly={ro} />
-                <TierEditor policy={current} onChange={(p) => setDraft(p)} pools={c.pools} poolName={poolName} enums={enums} readOnly={ro} />
+                <TierEditor policy={current} onChange={(p) => setDraft(p)} generalPurpose={policyKindOf(current, offers.state === 'ok' ? offers.data.offers : []) === 'daily' ? 'occasional' : 'yearly'} pools={c.pools} poolName={poolName} enums={enums} readOnly={ro} />
                 {ro ? null : (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <button

@@ -2,7 +2,7 @@
  * K4: what the desk shows of pool features (EV, accessible, motorbike, wide, covered), of the
  * assignment pass (which space a granted person got) and of tiers drawing by pool purpose. Pure.
  */
-import { DEFAULT_UNUSED_GOES_TO, featuresOf, opensToDaily, poolPurposeOf, tierPurposes, unusedGoesTo } from '@pareto/parking';
+import { dailySources, DEFAULT_UNUSED_GOES_TO, featuresOf, opensToDaily, poolPurposeOf, tierPurposes, unusedGoesTo } from '@pareto/parking';
 import type { PoolCategory, PoolFeatureCount, PoolPurpose, Round, SpaceAssignment, SpaceFeature, SpacePool, Tier, UnusedGoesTo } from '@pareto/parking';
 
 /** The order features are listed in: the ones that steer the assignment first. */
@@ -84,8 +84,15 @@ export function generalPurpose(round: Pick<Round, 'kind'>): PoolPurpose {
   return round.kind === 'daily' ? 'occasional' : 'yearly';
 }
 
-/** The purposes a tier draws from, in order (K1's rule: `poolPurposes`, else read from its pool ids). */
-export function purposesOf(tier: Pick<Tier, 'poolIds' | 'poolPurposes'>, general: PoolPurpose, pools: SpacePool[]): PoolPurpose[] {
+/** Purposes a daily tier may tick (11 Dec): reserve only where a reserve pool is open to daily bookings. */
+export const DAILY_PURPOSES: PoolPurpose[] = ['occasional', 'yearly', 'carpool', 'reserve'];
+
+/**
+ * What a tier draws from, in order (K1's rule: `poolPurposes`, else read from its pool ids). A
+ * daily tier (general = occasional) also names released spaces last when it ticks them (11 Dec).
+ */
+export function purposesOf(tier: Pick<Tier, 'poolIds' | 'poolPurposes' | 'releasedSpaces'>, general: PoolPurpose, pools: SpacePool[]): (PoolPurpose | 'released')[] {
+  if (general === 'occasional') return dailySources(tier, pools);
   return tierPurposes(tier, general, pools);
 }
 
