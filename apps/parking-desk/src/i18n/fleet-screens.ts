@@ -5,7 +5,7 @@ export const FLEET_SCREENS: Dicts = {
   en: {
     'd.tp.targets': 'Use targets', 'd.tp.pctHours': '% of working hours', 'd.tp.tripsDay': 'trips a working day', 'd.fs.energy': 'Energy', 'd.fs.energy.electric': 'Electric', 'd.fs.energy.hybrid': 'Hybrid', 'd.fs.energy.petrol': 'Petrol', 'd.fs.energy.diesel': 'Diesel',
     'd.fr.useByType': 'Fleet use by type', 'd.fr.damage': 'Damage and days off service', 'd.fr.damageLine': '{n, plural, one {# damage report} other {# damage reports}}, {b} that stopped the vehicle', 'd.fr.daysLost': 'Working days lost: damage {d}, service {s}, other {o}',
-    'd.fs.tab.vehicles': 'Vehicles', 'd.fs.views': 'View', 'd.fs.view.week': 'Week', 'd.fs.view.day': 'Day', 'd.fs.view.list': 'List',
+    'd.fs.tab.vehicles': 'Vehicles', 'd.fs.sub': '{n} vehicles', 'd.fs.shape.allTypes': 'All types', 'd.fs.views': 'View', 'd.fs.view.week': 'Week', 'd.fs.view.day': 'Day', 'd.fs.view.list': 'List',
     'd.fs.tiles': 'Fleet now', 'd.fs.out': 'Out now', 'd.fs.outBack': 'last back {when}', 'd.fs.outLate': '{n} late',
     'd.fs.free': 'Free now', 'd.fs.freeSub': '{n} with no booking today', 'd.fs.off': 'Off service',
     'd.fs.offUntil': '{name} until {when}', 'd.fs.offOpen': '{name}, no end date', 'd.fs.showAll': 'Show all',
@@ -25,7 +25,7 @@ export const FLEET_SCREENS: Dicts = {
   fr: {
     'd.tp.targets': 'Objectifs d’utilisation', 'd.tp.pctHours': '% des heures ouvrées', 'd.tp.tripsDay': 'trajets par jour ouvré', 'd.fs.energy': 'Énergie', 'd.fs.energy.electric': 'Électrique', 'd.fs.energy.hybrid': 'Hybride', 'd.fs.energy.petrol': 'Essence', 'd.fs.energy.diesel': 'Diesel',
     'd.fr.useByType': 'Utilisation de la flotte par type', 'd.fr.damage': 'Dégâts et jours hors service', 'd.fr.damageLine': '{n, plural, one {# dégât signalé} other {# dégâts signalés}}, dont {b, plural, one {# bloquant} other {# bloquants}}', 'd.fr.daysLost': 'Jours ouvrés perdus: dégâts {d}, entretien {s}, autre {o}',
-    'd.fs.tab.vehicles': 'Véhicules', 'd.fs.views': 'Vue', 'd.fs.view.week': 'Semaine', 'd.fs.view.day': 'Jour', 'd.fs.view.list': 'Liste',
+    'd.fs.tab.vehicles': 'Véhicules', 'd.fs.sub': '{n} véhicules', 'd.fs.shape.allTypes': 'Tous les types', 'd.fs.views': 'Vue', 'd.fs.view.week': 'Semaine', 'd.fs.view.day': 'Jour', 'd.fs.view.list': 'Liste',
     'd.fs.tiles': 'Flotte maintenant', 'd.fs.out': 'Sortis', 'd.fs.outBack': 'dernier retour {when}', 'd.fs.outLate': '{n} en retard',
     'd.fs.free': 'Libres', 'd.fs.freeSub': '{n} sans réservation aujourd’hui', 'd.fs.off': 'Hors service',
     'd.fs.offUntil': '{name} jusqu’au {when}', 'd.fs.offOpen': '{name}, sans date de fin', 'd.fs.showAll': 'Tout afficher',
@@ -45,7 +45,7 @@ export const FLEET_SCREENS: Dicts = {
   de: {
     'd.tp.targets': 'Nutzungsziele', 'd.tp.pctHours': '% der Arbeitszeit', 'd.tp.tripsDay': 'Fahrten pro Arbeitstag', 'd.fs.energy': 'Antrieb', 'd.fs.energy.electric': 'Elektrisch', 'd.fs.energy.hybrid': 'Hybrid', 'd.fs.energy.petrol': 'Benzin', 'd.fs.energy.diesel': 'Diesel',
     'd.fr.useByType': 'Flottennutzung nach Typ', 'd.fr.damage': 'Schäden und Tage ausser Betrieb', 'd.fr.damageLine': '{n, plural, one {# Schadenmeldung} other {# Schadenmeldungen}}, {b} davon blockierend', 'd.fr.daysLost': 'Verlorene Arbeitstage: Schäden {d}, Service {s}, Anderes {o}',
-    'd.fs.tab.vehicles': 'Fahrzeuge', 'd.fs.views': 'Ansicht', 'd.fs.view.week': 'Woche', 'd.fs.view.day': 'Tag', 'd.fs.view.list': 'Liste',
+    'd.fs.tab.vehicles': 'Fahrzeuge', 'd.fs.sub': '{n} Fahrzeuge', 'd.fs.shape.allTypes': 'Alle Typen', 'd.fs.views': 'Ansicht', 'd.fs.view.week': 'Woche', 'd.fs.view.day': 'Tag', 'd.fs.view.list': 'Liste',
     'd.fs.tiles': 'Flotte jetzt', 'd.fs.out': 'Unterwegs', 'd.fs.outBack': 'letzte Rückgabe {when}', 'd.fs.outLate': '{n} verspätet',
     'd.fs.free': 'Frei', 'd.fs.freeSub': '{n} heute ohne Buchung', 'd.fs.off': 'Ausser Betrieb',
     'd.fs.offUntil': '{name} bis {when}', 'd.fs.offOpen': '{name}, ohne Enddatum', 'd.fs.showAll': 'Alle zeigen',
@@ -65,7 +65,7 @@ export const FLEET_SCREENS: Dicts = {
   it: {
     'd.tp.targets': 'Obiettivi di utilizzo', 'd.tp.pctHours': '% delle ore lavorative', 'd.tp.tripsDay': 'viaggi per giorno lavorativo', 'd.fs.energy': 'Alimentazione', 'd.fs.energy.electric': 'Elettrico', 'd.fs.energy.hybrid': 'Ibrido', 'd.fs.energy.petrol': 'Benzina', 'd.fs.energy.diesel': 'Diesel',
     'd.fr.useByType': 'Utilizzo della flotta per tipo', 'd.fr.damage': 'Danni e giorni fuori servizio', 'd.fr.damageLine': '{n, plural, one {# danno segnalato} other {# danni segnalati}}, {b} bloccanti', 'd.fr.daysLost': 'Giorni lavorativi persi: danni {d}, manutenzione {s}, altro {o}',
-    'd.fs.tab.vehicles': 'Veicoli', 'd.fs.views': 'Vista', 'd.fs.view.week': 'Settimana', 'd.fs.view.day': 'Giorno', 'd.fs.view.list': 'Elenco',
+    'd.fs.tab.vehicles': 'Veicoli', 'd.fs.sub': '{n} veicoli', 'd.fs.shape.allTypes': 'Tutti i tipi', 'd.fs.views': 'Vista', 'd.fs.view.week': 'Settimana', 'd.fs.view.day': 'Giorno', 'd.fs.view.list': 'Elenco',
     'd.fs.tiles': 'Flotta ora', 'd.fs.out': 'In uso', 'd.fs.outBack': 'ultimo rientro {when}', 'd.fs.outLate': '{n} in ritardo',
     'd.fs.free': 'Liberi', 'd.fs.freeSub': '{n} senza prenotazioni oggi', 'd.fs.off': 'Fuori servizio',
     'd.fs.offUntil': '{name} fino al {when}', 'd.fs.offOpen': '{name}, senza data di fine', 'd.fs.showAll': 'Mostra tutti',

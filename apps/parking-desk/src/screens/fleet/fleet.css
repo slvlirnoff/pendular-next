@@ -1,22 +1,8 @@
 /*
- * Fleet screens (11 Dec 2026, polish): one spacing scale (4/8/12/16), one control height (36 px in
- * the toolbar), one row label (three lines, fixed height), small contact icons inside rows, fixed
- * column widths so the List groups and the report line up.
+ * Fleet screens (11 Dec 2026, polish): row label (three lines, fixed height), small contact icons
+ * inside rows, fixed column widths so the List groups and the report line up. The header, tabs and
+ * filter row use the shared desk markup (Requests, Grants, Occupancy), no styles of their own.
  */
-
-.fs-stack { display: flex; flex-direction: column; gap: 16px; }
-
-/* Toolbar: view switch, type switch, site, search, then the date navigation on the right. */
-.fs-toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.fs-toolbar .pd-select, .fs-toolbar .dk-input { min-height: 36px; font-size: 13px; }
-.fs-toolbar .pd-tabs > button, .fs-toolbar .pd-tabs > a { min-height: 28px; padding: 4px 10px; font-size: 13px; }
-.fs-toolbar .pd-tabs { padding: 3px; }
-.fs-nav { display: flex; gap: 6px; align-items: center; }
-.fs-nav-range { margin-left: 6px; font-size: 14px; font-weight: 600; }
-.fs-nav .pd-btn { min-height: 36px; padding: 6px 12px; }
-.fs-nav .pd-btn.fs-arrow { width: 36px; padding: 0; justify-content: center; font-size: 16px; }
-.fs-nav .dk-input { min-height: 36px; width: 136px; }
-.fs-type { display: inline-flex; align-items: center; gap: 6px; }
 
 /* Small contact icons inside rows (the desk's 26 px boxes are for person pages). */
 .fs-now .dk-contact, .fs-row .dk-contact, .fs-need .dk-contact { margin-left: 2px; gap: 2px; }
@@ -104,4 +90,3 @@
 .fs-actions-s .pd-btn { min-height: 32px; padding: 6px 12px; font-size: 13px; }
 
 /* Cyprien 11 Dec: the toolbar spans the page; search takes the room left. */
-.fs-toolbar .dk-input[type='search'] { flex: 1 1 200px; width: auto; }

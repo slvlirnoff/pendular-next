@@ -5,10 +5,11 @@
  * with the same label (FleetParts). The fleet manager lands here (no Dashboard for that role).
  */
 import { useState } from 'react';
+import '../../reports/reports.css';
 import { addDays } from '@pareto/parking/dates';
 import { mondayOf, type FleetCalendarRow, type FleetNow, type FleetOverview, type FleetVehicleRow } from '@pareto/parking/contract';
 import { formatToday, type FleetVehicleShape, type IsoDate } from '@pareto/parking';
-import { DataTable, DateField, href, ScreenHead, Show, StatTile, StatTiles, Tabs, useI18n, useRoute, VehicleIcon, type Column } from '@pareto/parking-ui';
+import { DataTable, DateField, href, ScreenHead, Show, StatTile, StatTiles, useI18n, useRoute, VehicleIcon, type Column } from '@pareto/parking-ui';
 import { fmtDate, fmtDay } from '../../lib/format.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
@@ -51,24 +52,26 @@ export function FleetScreen({ view: v }: { view?: string }) {
   const filters = { shape, state, find, marks };
   const isDay = view === 'day';
   const step = (n: number) => (isDay ? setDay(addDays(day, n)) : setWeek(addDays(week, n * 7)));
+  const total = o ? Object.values(o.byShape).reduce((a, n) => a + (n ?? 0), 0) : undefined;
   return (
     <>
       <ScreenHead
-          id="A15"
-          title={t('d.fl.title')}
-          actions={
-            <span style={{ display: 'flex', gap: 8 }}>
-              {/* Same actions in every view (Cyprien 11 Dec): no button that appears only with the List. */}
+        id="A15"
+        title={t('d.fl.title')}
+        sub={total === undefined ? undefined : t('d.fs.sub', { n: total })}
+        actions={
+          <>
+            {/* Same actions in every view (Cyprien 11 Dec): no button that appears only with the List. */}
             <button type="button" className="pd-btn" disabled={!canWrite || adding} onClick={() => setAdding(true)}>
               {t('d.fx.v.add')}
             </button>
             <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
-                {t('d.fl.bookFor')}
-              </button>
-            </span>
-          }
-        />
-      <FleetTabs at="vehicles" />
+              {t('d.fl.bookFor')}
+            </button>
+          </>
+        }
+      />
+      <FleetTabs at={view} />
       {booking ? <BookFor onDone={() => setBooking(false)} /> : null}
       {adding ? (
         <VehicleForm
@@ -80,56 +83,51 @@ export function FleetScreen({ view: v }: { view?: string }) {
       ) : null}
       {o ? <Header o={o} state={state} onState={toggle} /> : null}
       {o ? <NeedsYou items={o.needsYou} canWrite={canWrite} /> : null}
-      <div className="fs-toolbar">
-        <Tabs label={t('d.fs.views')} value={view} items={VIEWS.map((x) => ({ id: x, label: t(`d.fs.view.${x}`), href: href('fleet', x) }))} />
-        <Tabs
-          label={t('d.fs.types')}
-          value={shape || 'all'}
-          onChange={(id) => setShape(id === 'all' ? '' : (id as FleetVehicleShape))}
-          items={[
-            { id: 'all', label: t('d.fs.shape.all') },
-            ...SHAPES.filter((s) => !o || o.byShape[s]).map((s) => ({
-              id: s,
-              label: (
-                <span className="fs-type">
-                  <VehicleIcon shape={s} size={20} />
-                  {t(`d.fs.shape.${s}`)}
-                </span>
-              ),
-              ...(o?.byShape[s] ? { count: o.byShape[s] } : {}),
-            })),
-          ]}
-        />
-        <select className="pd-select" aria-label={t('d.fl.site')} value={siteId} onChange={(e) => setSiteId(e.target.value)}>
-          <option value="">{t('d.fl.allSites')}</option>
-          {company?.sites.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
+      {/* Filter row as on Requests and Grants: search first, then selects; week arrows as on Occupancy. */}
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="fleet-filters">
+        <input className="dk-input" style={{ minWidth: 240 }} type="search" value={find} placeholder={t('d.r3.fl.search')} aria-label={t('d.r3.fl.search')} onChange={(e) => setFind(e.target.value)} />
+        <select className="pd-select" value={shape} aria-label={t('d.fs.types')} onChange={(e) => setShape(e.target.value as FleetVehicleShape | '')}>
+          <option value="">{t('d.fs.shape.allTypes')}</option>
+          {SHAPES.filter((x) => !o || o.byShape[x]).map((x) => (
+            <option key={x} value={x}>
+              {t(`d.fs.shape.${x}`)}
+              {o?.byShape[x] ? ` (${o.byShape[x]})` : ''}
             </option>
           ))}
         </select>
-        <input className="dk-input" type="search" aria-label={t('d.r3.fl.search')} placeholder={t('d.r3.fl.search')} value={find} onChange={(e) => setFind(e.target.value)} />
-      </div>
-      {view !== 'list' ? (
-          <div className="fs-nav">
-            <button type="button" className="pd-btn fs-arrow" aria-label={t(isDay ? 'd.fs.prevDay' : 'd.fl.prevWeek')} onClick={() => step(-1)}>
-              ‹
-            </button>
-            <button type="button" className="pd-btn" onClick={() => (isDay ? setDay(today) : setWeek(mondayOf(today)))}>
-              {t(isDay ? 'd.fs.today' : 'd.fl.thisWeek')}
-            </button>
-            <button type="button" className="pd-btn fs-arrow" aria-label={t(isDay ? 'd.fs.nextDay' : 'd.fl.nextWeek')} onClick={() => step(1)}>
-              ›
-            </button>
+        {(company?.sites.length ?? 0) > 1 ? (
+          <select className="pd-select" value={siteId} aria-label={t('d.fl.site')} onChange={(e) => setSiteId(e.target.value)}>
+            <option value="">{t('d.fl.allSites')}</option>
+            {company?.sites.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        ) : null}
+        {view !== 'list' ? (
+          <>
+            <span className="rp-weeknav">
+              <button type="button" className="pd-btn" aria-label={t(isDay ? 'd.fs.prevDay' : 'd.fl.prevWeek')} title={t(isDay ? 'd.fs.prevDay' : 'd.fl.prevWeek')} onClick={() => step(-1)}>
+                ‹
+              </button>
+              <button type="button" className="pd-btn" onClick={() => (isDay ? setDay(today) : setWeek(mondayOf(today)))}>
+                {t(isDay ? 'd.fs.today' : 'd.fl.thisWeek')}
+              </button>
+              <button type="button" className="pd-btn" aria-label={t(isDay ? 'd.fs.nextDay' : 'd.fl.nextWeek')} title={t(isDay ? 'd.fs.nextDay' : 'd.fl.nextWeek')} onClick={() => step(1)}>
+                ›
+              </button>
+            </span>
             <DateField
               className="dk-input"
               aria-label={t(isDay ? 'd.fs.view.day' : 'd.r3.fl.week')}
               value={isDay ? day : week}
               onChange={(e) => e.target.value && (isDay ? setDay(e.target.value as IsoDate) : setWeek(mondayOf(e.target.value as IsoDate)))}
             />
-            <span className="fs-nav-range">{isDay ? fmtDay(day, lang) : `${fmtDate(week, lang)} – ${fmtDate(addDays(week, 4), lang)}`}</span>
-          </div>
-      ) : null}
+            <span className="pd-k">{isDay ? fmtDay(day, lang) : `${fmtDate(week, lang)} – ${fmtDate(addDays(week, 4), lang)}`}</span>
+          </>
+        ) : null}
+      </div>
       {view === 'list' ? <ListView siteId={siteId} f={filters} canWrite={canWrite} /> : <CalendarView from={isDay ? day : week} to={isDay ? day : addDays(week, 4)} siteId={siteId} f={filters} canWrite={canWrite} />}
     </>
   );
