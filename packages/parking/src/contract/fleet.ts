@@ -391,7 +391,8 @@ export interface FleetCalendar {
       inspectionDue: number;
       lateReturns: number;
       /** One line per thing to do, with the vehicle it is about ("Toyota Corolla TS: damage to decide"). */
-      items?: { vehicleId: string; vehicleName: string; kind: 'damage' | 'due' | 'late'; text: TextRef }[];
+      /** R5 (N-06): `employeeId` = who reported the damage, or who is late back. */
+      items?: { vehicleId: string; vehicleName: string; kind: 'damage' | 'due' | 'late'; text: TextRef; employeeId?: string; damageId?: string }[];
     };
     bookedPct: number;
   };
@@ -431,6 +432,8 @@ export interface VehicleDetail {
   /** Last returned trips: day, who, where to, km, damage. */
   lastTrips: { bookingId: string; day: IsoDate; /** Y10: the booking's hours (local date-times). */ from?: IsoDateTime; to?: IsoDateTime; who: FleetWho; toLabel?: string; km?: number; damage?: string }[];
   damage: DamageReport[];
+  /** R5 (N-06): per damage id, who reported it, the booking it was reported on, its photos. */
+  damageFacts?: Record<string, { who?: FleetWho; booking?: { id: string; from: IsoDateTime; to: IsoDateTime; vehicleId: string }; photoUrls: string[] }>;
   due: FleetVehicleRow['due'];
   /** "Licence B seen by the desk, staff at Lausanne HQ and Renens." */
   bookableByText: TextRef;

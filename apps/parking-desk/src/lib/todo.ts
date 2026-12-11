@@ -78,9 +78,10 @@ export function todoRows(x: TodoInput): TodoRow[] {
     out.push({ key: `a:${a.id}`, kind: 'addressChange', change: a, chips: ['address'], due: a.effectiveOn, siteId: site(a.employeeId), personId: a.employeeId });
   }
   const damage = new Map((x.damage ?? []).map((d) => [d.vehicle.id, d]));
+  const damageById = new Map((x.damage ?? []).map((d) => [d.damage.id, d]));
   for (const f of x.fleet?.tiles.needsYou.items ?? []) {
-    const d = f.kind === 'damage' ? damage.get(f.vehicleId) : undefined;
-    out.push({ key: `f:${f.vehicleId}:${f.kind}`, kind: 'fleet', fleet: f, ...(d ? { damage: d } : {}), chips: ['fleet'], due: null, siteId: null, personId: null });
+    const d = f.kind === 'damage' ? (f.damageId ? damageById.get(f.damageId) : undefined) ?? damage.get(f.vehicleId) : undefined;
+    out.push({ key: `f:${f.vehicleId}:${f.kind}${f.damageId ? `:${f.damageId}` : ''}`, kind: 'fleet', fleet: f, ...(d ? { damage: d } : {}), chips: ['fleet'], due: null, siteId: f.employeeId ? site(f.employeeId) : null, personId: f.employeeId ?? null });
   }
   if (x.travel) {
     for (const r of x.travel.tripsOutside) {

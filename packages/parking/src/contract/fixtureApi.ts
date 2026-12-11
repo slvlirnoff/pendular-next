@@ -961,6 +961,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     putBlock: (b) => upsert(fleet.blocks, b),
     damage: () => fleet.damage,
     putDamage: (d) => upsert(fleet.damage, d),
+    fileUrl: (id) => files.find((f) => f.fileId === id)?.fileUrl,
     trips: () => fleet.trips,
     employee: (id) => {
       const e = empById.get(id);
