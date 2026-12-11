@@ -209,6 +209,23 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             <option value="no">{t('d.tp.privateNo')}</option>
           </select>
         </Row>
+        {/* Fleet screens (11 Dec): the use each vehicle type should reach; the Fleet list and report mark vehicles under it. */}
+        <Row label={t('d.tp.targets')}>
+          {(['car', 'van', 'ebike', 'cargoBike'] as const).map((k) => {
+            const hours = k === 'car' || k === 'van';
+            return (
+              <Inline key={k}>
+                {t(`d.fs.shape.${k}`)}{' '}
+                {num(
+                  p.fleet.usageTarget?.[k] ?? NaN,
+                  (n) => set((x) => ({ ...x, fleet: { ...x.fleet, usageTarget: { ...x.fleet.usageTarget, [k]: n } } })),
+                  { label: t(`d.fs.shape.${k}`), ...(hours ? { max: 100 } : { step: 0.05 }) },
+                )}{' '}
+                {hours ? t('d.tp.pctHours') : t('d.tp.tripsDay')}
+              </Inline>
+            );
+          })}
+        </Row>
         <Row label={t('d.tp.cats')} hint={t('d.tp.catsHint')}>
           {p.categories.map((x) => (
             <span key={x.id} className="pd-chip">

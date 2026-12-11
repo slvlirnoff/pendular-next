@@ -108,6 +108,15 @@ describe.each([
     expect((await call('/api/fleet/bookings', 'desk-mobility', 'POST', { employeeId: 'E-0001', categoryId: 'large-ev', vehicleId: 'FV-04', from: T('16', '09:00'), to: T('16', '12:00'), channel: 'phone' })).status).toBe(200);
   });
 
+  it('gives the vehicle page the same Now line and use as the list', async () => {
+    const call = make();
+    const d = (await call('/api/fleet/vehicles/FV-01')).body;
+    const row = (await call('/api/fleet/vehicles')).body.find((r: any) => r.vehicle.id === 'FV-01');
+    expect(d.now).toEqual(row.now);
+    expect(d.use90).toEqual(row.use90);
+    expect(d).toMatchObject({ shape: row.shape, electric: row.electric });
+  });
+
   it('is desk only', async () => {
     expect((await make()('/api/fleet/overview', 'E-0001')).status).toBe(403);
   });

@@ -520,6 +520,11 @@ export interface VehicleDetail {
   /** "Licence B seen by the desk, staff at Lausanne HQ and Renens." */
   bookableByText: TextRef;
   last90: { bookedPct: number; km: number; costPerKmChf: Chf; noShows: number };
+  /** Fleet screens: the same Now line and use as the Fleet screen's row. */
+  now?: FleetNow;
+  shape?: FleetVehicleShape;
+  electric?: boolean;
+  use90?: VehicleUse;
 }
 
 /** POST /api/fleet/blocks/impact and POST/PUT /api/fleet/blocks: take a vehicle off service. */

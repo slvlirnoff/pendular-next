@@ -4,7 +4,9 @@
  * marks) and the Needs you block above the views.
  */
 import { useState, type ReactNode } from 'react';
-import type { FleetNeed, FleetNow, FleetOverview } from '@pareto/parking/contract';
+import type { FleetNeed, FleetNow, FleetOverview, FleetVehicleRow } from '@pareto/parking/contract';
+
+type VehicleUse = NonNullable<FleetVehicleRow['use90']>;
 import { formatToday, type FleetVehicleShape } from '@pareto/parking';
 import { EvTag, href, useApi, useI18n, VehicleIcon } from '@pareto/parking-ui';
 import { ContactLinks } from '../../components/ContactLinks.js';
@@ -294,5 +296,33 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
       </div>
       {actions.length ? <div style={{ display: 'flex', gap: 6, flex: 'none', flexWrap: 'wrap', justifyContent: 'flex-end' }}>{actions}</div> : null}
     </li>
+  );
+}
+
+/** Use against the shape's target: a bar with a target tick, the value, trips, "little used". */
+export function UseBar({ u }: { u: VehicleUse | undefined }) {
+  const { t } = useI18n();
+  if (!u) return null;
+  const hours = u.measure === 'hours';
+  // Bikes: the bar's full width is twice the target (or 1 trip a day).
+  const scale = hours ? 100 : Math.max(1, (u.target ?? 0.5) * 2);
+  const pct = Math.min(100, (u.value / scale) * 100);
+  const tick = u.target !== undefined ? Math.min(100, (u.target / scale) * 100) : null;
+  const value = hours ? `${u.value} %` : t('d.fs.perDay', { n: u.value.toLocaleString('de-CH', { maximumFractionDigits: 2 }) });
+  const target = u.target !== undefined ? (hours ? `${u.target} %` : t('d.fs.perDay', { n: u.target })) : '';
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 150 }} title={target ? t('d.fs.target', { v: target }) : undefined}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <span style={{ position: 'relative', width: 90, height: 8, borderRadius: 4, background: 'var(--bg-alt, #F1F3F6)', flex: 'none' }}>
+          <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, borderRadius: 4, background: u.low ? '#C9A227' : '#41618B' }} />
+          {tick !== null ? <span aria-hidden="true" style={{ position: 'absolute', left: `${tick}%`, top: -3, bottom: -3, width: 2, background: 'var(--fg, #1F2937)' }} /> : null}
+        </span>
+        <b style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{value}</b>
+      </div>
+      <span className="pd-k" style={{ fontSize: 11 }}>
+        {t('d.fs.trips', { n: u.trips })}
+        {u.low ? <> · <span style={{ color: '#8A6D00' }}>{t('d.fs.low')}</span></> : null}
+      </span>
+    </div>
   );
 }

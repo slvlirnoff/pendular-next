@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { categoryLabel, localAt, type BlockImpact, type VehicleDetail } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, formatToday, type BlockFix, type BlockReason, type DamageReport, type VehicleBlock } from '@pareto/parking';
-import { href, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField } from '@pareto/parking-ui';
+import { EvTag, href, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField, VehicleIcon } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
@@ -15,6 +15,7 @@ import { useCanWrite } from '../../lib/roles.js';
 import { VehicleForm } from './VehicleForm.js';
 import { useFile } from '../../components/ProofViewer.js';
 import { FleetScreen } from './Fleet.js';
+import { NowLine, UseBar, when as whenShort } from './FleetParts.js';
 
 const REASONS: BlockReason[] = ['damage', 'service', 'inspection', 'tyres', 'other'];
 const when = (iso: string, lang: string) => `${fmtDate(iso.slice(0, 10), lang as 'fr')} ${iso.slice(11, 16)}`;
@@ -26,6 +27,7 @@ export function VehiclesScreen({ id, action, arg }: { id?: string; action?: stri
 
 function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?: string }) {
   const { t, lang } = useI18n();
+  const { demoNow } = useApi();
   const res = useRoute('GET /api/fleet/vehicles/:id', { params: { id } });
   const canWrite = useCanWrite('fleet');
   const [blocking, setBlocking] = useState<{ damageId?: string } | null>(action === 'off' ? (arg ? { damageId: arg } : {}) : null);
@@ -44,7 +46,13 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
             <ScreenHead
               id="A16"
-              title={`${d.vehicle.name}${d.vehicle.plate ? ` · ${d.vehicle.plate}` : ''}`}
+              title={
+                <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+                  {d.shape ? <VehicleIcon shape={d.shape} /> : null}
+                  {`${d.vehicle.name}${d.vehicle.plate ? ` · ${d.vehicle.plate}` : ''}`}
+                  {d.electric ? <EvTag title={t('d.fs.ev')} /> : null}
+                </span>
+              }
               sub={[categoryLabel(d.category, lang), d.vehicle.seats ? t('d.fl.seats', { n: d.vehicle.seats }) : '', d.vehicle.rangeKm ? t('d.fl.range', { km: d.vehicle.rangeKm }) : '', `${d.carParkName}${d.vehicle.space ? `, ${d.vehicle.space}` : ''}`, d.vehicle.keys.box ? t('d.fl.keyBox', { box: d.vehicle.keys.box }) : ''].filter(Boolean).join(' · ')}
             />
             <span style={{ display: 'flex', gap: 8 }}>
@@ -57,6 +65,12 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
               </button>
             </span>
           </div>
+          {d.now ? (
+            <div className="pd-card" data-testid="vehicle-now" style={{ marginTop: 8, padding: '8px 12px', display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
+              <NowLine now={d.now} />
+              <NextBooking d={d} now={demoNow} />
+            </div>
+          ) : null}
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(260px, 320px)', gap: 16, alignItems: 'start', marginTop: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
               {editing ? <VehicleForm vehicle={d.vehicle} onDone={() => setEditing(false)} /> : null}
@@ -72,15 +86,17 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
                   }}
                 />
               ) : null}
+              {/* Fleet screens: what needs the desk first (damage, due dates), then what is coming, then what happened. */}
+              <Damage d={d} canWrite={canWrite} onBlock={(damageId) => setBlocking({ damageId })} />
               <Upcoming d={d} />
               <Blocks d={d} canWrite={canWrite} />
               <LastTrips d={d} />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <Due d={d} />
-              <Damage d={d} canWrite={canWrite} onBlock={(damageId) => setBlocking({ damageId })} />
               <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                 <div style={{ fontWeight: 600 }}>{t('d.fl.last90')}</div>
+                {d.use90 ? <UseBar u={d.use90} /> : null}
                 <div>{t('d.fl.last90Line', { pct: d.last90.bookedPct, km: d.last90.km.toLocaleString('de-CH'), noShows: d.last90.noShows })}</div>
                 <div className="pd-k">{t('d.fl.internalPrice', { chf: fmtChf(d.last90.costPerKmChf) })}</div>
               </section>
@@ -549,4 +565,12 @@ function blockLabel(d: VehicleDetail, blockId: string, now: number, t: (k: strin
   if (b.status === 'applied' && b.to !== null && Date.parse(b.to) <= now) return t('d.fx.blockEnded');
   if (b.status === 'applied' && Date.parse(b.from) <= now) return t('d.fx.offNow');
   return t('d.fl.hasBlock');
+}
+
+/** Fleet screens: the next booking that has not started, beside the Now line. */
+function NextBooking({ d, now }: { d: VehicleDetail; now: string | null | undefined }) {
+  const { t, lang } = useI18n();
+  const at = Date.parse(now ?? new Date().toISOString());
+  const n = d.upcoming.find((b) => b.status === 'confirmed' && Date.parse(b.from) > at);
+  return n ? <span className="pd-k">{`${t('d.fs.col.next')}: ${whenShort(n.from, lang)} · ${n.who.name}`}</span> : null;
 }

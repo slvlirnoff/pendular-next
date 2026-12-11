@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import type { FleetVehicleBody } from '@pareto/parking/contract';
 import { categoryLabel } from '@pareto/parking/contract';
-import { companyConfigOf, poolPurposeOf, travelPolicyOf, type FleetVehicle, type FleetVehicleKind, type VehicleKeys } from '@pareto/parking';
+import { companyConfigOf, poolPurposeOf, travelPolicyOf, type FleetVehicle, type FleetVehicleKind, type VehicleEnergy, type VehicleKeys } from '@pareto/parking';
 import { href, useApi, useI18n, DateField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { useCompany } from '../../lib/data.js';
@@ -29,6 +29,8 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
   const [name, setName] = useState(v?.name ?? '');
   const [plate, setPlate] = useState(v?.plate ?? '');
   const [kind, setKind] = useState<FleetVehicleKind>(v?.kind ?? 'car');
+  // Fleet screens: what a car or van runs on (the EV tag); bikes have none.
+  const [energy, setEnergy] = useState<VehicleEnergy | ''>(v?.energy ?? (v?.kind === 'ev' ? 'electric' : ''));
   const [categoryId, setCategoryId] = useState(v?.categoryId ?? '');
   const [siteId, setSiteId] = useState(v?.siteId ?? '');
   const [carParkId, setCarParkId] = useState(v?.carParkId ?? '');
@@ -70,6 +72,7 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
       name: name.trim(),
       ...(plate.trim() && !isBike(kind) ? { plate: plate.trim() } : { plate: null }),
       kind,
+      ...(energy && !isBike(kind) ? { energy } : { energy: null }),
       categoryId: cat,
       siteId: site,
       carParkId: cp,
@@ -153,6 +156,19 @@ export function VehicleForm({ vehicle, onDone }: { vehicle?: FleetVehicle; onDon
             ))}
           </select>
         </label>
+        {isBike(kind) ? null : (
+          <label className="dk-field">
+            <span className="pd-k">{t('d.fs.energy')}</span>
+            <select className="pd-select" value={energy} onChange={(e) => setEnergy(e.target.value as VehicleEnergy | '')}>
+              <option value="">–</option>
+              {(['electric', 'hybrid', 'petrol', 'diesel'] as const).map((x) => (
+                <option key={x} value={x}>
+                  {t(`d.fs.energy.${x}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="dk-field">
           <span className="pd-k">{t('d.fx.v.category')}</span>
           <select className="pd-select" value={cat} onChange={(e) => setCategoryId(e.target.value)}>
