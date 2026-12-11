@@ -6,7 +6,7 @@
  *   #benefits/mine   #benefits/ask[/<offerId>]   #benefits/requests[/<requestId>]   #benefits/payments
  */
 import { useState } from 'react';
-import type { CompanySetup, MyGrant, ProofInput } from '@pareto/parking/contract';
+import type { CompanySetup, GrantAppeal, MyGrant, ProofInput } from '@pareto/parking/contract';
 import type { Grant, Lang, Offer } from '@pareto/parking';
 import type { Vehicle } from '@pareto/parking/types';
 import { extensionStart, isTemporaryOffer, latestUntil } from '@pareto/parking';
@@ -80,6 +80,9 @@ function Mine({ today }: { today: string }) {
   const offers = useRoute('GET /api/offers', {});
   const company = useRoute('GET /api/company', {});
   const vehicles = useRoute('GET /api/me/vehicles', {});
+  // 11 Dec: a permit the desk ended or moved can be appealed from its card, where the change shows.
+  const requests = useRoute('GET /api/me/requests', {});
+  const appealOf = (requestId: string) => (requests.state === 'ok' ? requests.data.find((x) => x.request.id === requestId)?.grantAppeal : undefined);
   // R4 (T-03): a car for some days shows on the permit for those days.
   const tempCars = vehicles.state === 'ok' ? vehicles.data.filter((v) => v.from && v.until && v.until >= today) : [];
   return (
@@ -96,7 +99,7 @@ function Mine({ today }: { today: string }) {
         return (
           <div className="me-list">
             {rows.map((r) => (
-              <MineCard key={r.grant.id} r={r} offer={offer(r.grant.offerId)} co={company.state === 'ok' ? company.data : null} today={today} tempCars={tempCars} />
+              <MineCard key={r.grant.id} r={r} appeal={appealOf(r.grant.requestId)} offer={offer(r.grant.offerId)} co={company.state === 'ok' ? company.data : null} today={today} tempCars={tempCars} />
             ))}
           </div>
         );
@@ -107,7 +110,7 @@ function Mine({ today }: { today: string }) {
 
 const PERMITS: Grant['kind'][] = ['permit', 'carpoolPermit'];
 
-function MineCard({ r, offer, co, today, tempCars = [] }: { r: MineRow; offer?: Offer; co: CompanySetup | null; today: string; tempCars?: Vehicle[] }) {
+function MineCard({ r, offer, co, today, tempCars = [], appeal }: { r: MineRow; offer?: Offer; co: CompanySetup | null; today: string; tempCars?: Vehicle[]; appeal?: GrantAppeal | undefined }) {
   const { t, l, lang } = useI18n();
   const g = r.grant;
   const long = { day: 'numeric', month: 'short', year: 'numeric' } as const;
@@ -150,7 +153,13 @@ function MineCard({ r, offer, co, today, tempCars = [] }: { r: MineRow; offer?: 
       {offer && isTemporaryOffer(offer) && !g.endedOn && (g.to >= today) ? <ExtendStay g={g} offer={offer} /> : null}
       {p.next ? <span className="me-req-reason">{t('m.ben.priceFrom', { date: fmtDay(p.next.from, lang, long), price: price(p.next.chf) })}</span> : null}
       <GrantTerms g={g} today={today} />
+      {appeal ? <span className="pd-k">{t(appeal.action === 'end' ? 'm.pf.appealEnd' : 'm.pf.appealMove', { date: fmtDay(appeal.until, lang) })}</span> : null}
       <div className="me-row">
+        {appeal ? (
+          <a className="pd-btn" href={to.appeal(g.requestId)} data-testid="mine-appeal">
+            {t('m.req.appeal')}
+          </a>
+        ) : null}
         {PERMITS.includes(g.kind) && g.crewRole !== 'passenger' && r.when === 'now' && !(offer && isTemporaryOffer(offer)) ? (
           <a className="pd-btn" href={to.days('release')}>
             {t('m.ben.releaseDays')}

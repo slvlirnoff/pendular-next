@@ -341,6 +341,15 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
         svc.db.put('requests', { ...base, status: 'granted', history: [...r.history, event(svc, by, action, 'granted', reason)] });
         return doneText(action, 'held', undefined, 'Appeal upheld: the person already holds it');
       }
+      // Cyprien 11 Dec: the round has not run yet (a request refused before it, e.g. after a move):
+      // upholding puts it back in that round, ranked like everyone else, not a reserve space.
+      const openRound = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
+      if (openRound && openRound.status !== 'published') {
+        const { decision: _refused, ...back } = base;
+        const status = back.inbox.length ? 'needsCheck' : 'submitted';
+        svc.db.put('requests', { ...back, status, history: [...r.history, event(svc, by, action, status, reason)] });
+        return doneText(action, 'round', undefined, 'Appeal upheld: back in the round');
+      }
       // What upholding gives follows the offer (C2): grant, subsidy, a reserve space else top of the waitlist, or top of the waitlist.
       const cap = appealCapacity(svc, r);
       const today = svc.today();

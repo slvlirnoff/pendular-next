@@ -4,7 +4,7 @@
  * and the order of the evidence cards per reason.
  */
 import { appealOf, type DeskAction, type InboxReason, type Lang, type Offer, type TextRef } from '@pareto/parking';
-import { ACTIONS_NEEDING_REASON, DECIDED, sharedActions, upholdOutcomeOf, upholdSentence, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
+import { ACTIONS_NEEDING_REASON, BACK_IN_ROUND, DECIDED, sharedActions, upholdOutcomeOf, upholdSentence, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
 import type { T } from '@pareto/parking-ui';
 import { fmtDate, fmtPeriod } from './format.js';
 
@@ -71,6 +71,8 @@ export function actionHint(a: DeskAction, c: ActionContext): { key: string; para
       return { key: c.inOpenRound ? 'd.actHint.proofInvalid.round' : 'd.actHint.proofInvalid.refuse' };
     case 'upholdAppeal': {
       if (c.grantAppeal) return { key: 'd.actHint.upholdAppeal.revert' };
+      // Before the round runs, upholding puts the request back in it (as the API).
+      if (c.inOpenRound) return { key: 'd.actHint.upholdAppeal.round' };
       // C2: the outcome follows the offer (Offer.appeal.onUphold), resolved against free reserve spaces.
       const cap = c.task?.appealCapacity;
       const outcome = c.offer ? upholdOutcomeOf(c.offer, cap) : c.permitOffer ? (cap && cap.reserveFree > 0 ? 'reserve' : 'waitlistTop') : 'grant';
@@ -124,8 +126,10 @@ export function cardOrder(reason: InboxReason | undefined): CardId[] {
  * The status sentence the employee will read after an appeal decision: the same DECIDED words
  * the API writes (R3), so the confirm (R5, A1-09) shows exactly what follows.
  */
-export function appealSentence(a: DeskAction, d: Pick<RequestDetail, 'request' | 'offer'>, reserveFree: number, carParkName?: string, carParkId?: string) {
+export function appealSentence(a: DeskAction, d: Pick<RequestDetail, 'request' | 'offer'>, reserveFree: number, carParkName?: string, carParkId?: string, inOpenRound = false) {
   if (a === 'rejectAppeal') return DECIDED.stands(d.request);
+  // Before the round runs, upholding puts the request back in it (as the API).
+  if (inOpenRound && !d.request.appeal?.grant) return BACK_IN_ROUND;
   const outcome = upholdOutcomeOf(d.offer, { reserveFree, ...(carParkId ?? carParkName ? { carParkId: carParkId ?? carParkName } : {}) });
   return upholdSentence(outcome, d.offer, carParkName);
 }

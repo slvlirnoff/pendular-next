@@ -82,6 +82,8 @@ export const to = {
   offers: () => href('benefits', 'ask'),
   offer: (id: string) => href('benefits', 'ask', id),
   requests: (id?: string) => href('benefits', 'requests', ...(id ? [id] : [])),
+  /** A request with its appeal form open (11 Dec: from the card of a permit the desk ended or moved). */
+  appeal: (id: string) => href('benefits', 'requests', id, 'appeal'),
   payments: () => href('benefits', 'payments'),
   commute: () => href('commute'),
   /** The trip of one day, with the other ways to go that day. */

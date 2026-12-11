@@ -22,7 +22,7 @@ import { RequestMessages } from './RequestMessages.js';
 export function Requests() {
   const { t } = useI18n();
   // P5: a news card links to one request (#/requests/R-…): it scrolls into view once loaded.
-  const [, focus] = useScreenPath();
+  const [, focus, sub] = useScreenPath();
   const panes = usePanes();
   const res = useRoute('GET /api/me/requests', {});
   const offers = useRoute('GET /api/offers', {});
@@ -38,17 +38,22 @@ export function Requests() {
   useEffect(() => {
     if (focus && res.state === 'ok' && !panes) document.getElementById(`req-${focus}`)?.scrollIntoView({ block: 'start' });
   }, [focus, res.state, panes]);
+  // 11 Dec: the outcome of an action shows where the person is looking, not only at the top of a long list.
+  useEffect(() => {
+    if (done) document.getElementById('req-done')?.scrollIntoView({ block: 'nearest' });
+  }, [done]);
+  const openAppeal = sub === 'appeal' ? focus : undefined;
   return (
     <>
       {done ? (
-        <p role="status" className="pd-card me-ok">
+        <p role="status" className="pd-card me-ok" id="req-done">
           {done}
         </p>
       ) : null}
       <Show res={res}>
         {(rs) =>
           panes && rs.length ? (
-            <RequestPanes rs={rs} focus={focus} render={(r) => <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} slots={slots} today={today} now={now} onDone={setDone} />} today={today} grants={grants.state === 'ok' ? grants.data : []} offers={offerList} />
+            <RequestPanes rs={rs} focus={focus} render={(r) => <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} slots={slots} today={today} now={now} onDone={setDone} openAppeal={openAppeal === r.request.id} />} today={today} grants={grants.state === 'ok' ? grants.data : []} offers={offerList} />
           ) : (
           <>
             {rs.length === 0 ? (
@@ -57,7 +62,7 @@ export function Requests() {
               </p>
             ) : null}
             {rs.map((r) => (
-              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} slots={slots} today={today} now={now} onDone={setDone} />
+              <RequestCard key={r.request.id} r={r} all={rs} offer={offerList.find((o) => o.id === r.request.offerId)} grants={grants.state === 'ok' ? grants.data : []} slots={slots} today={today} now={now} onDone={setDone} openAppeal={openAppeal === r.request.id} />
             ))}
           </>
           )
@@ -137,10 +142,19 @@ function endedEarly(grants: Grant[], r: MyRequest): string | undefined {
   return g?.endedOn && g.endedOn < g.to && g.endedOn >= g.from ? g.endedOn : undefined;
 }
 
-function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; slots?: SlotType[]; today: string; now: string; onDone(text: string): void }) {
+/** An appeal says why in at least this many characters (the desk reads it). */
+const APPEAL_MIN = 10;
+
+function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone, openAppeal = false }: { r: MyRequest; all: MyRequest[]; offer?: Offer; grants: Grant[]; slots?: SlotType[]; today: string; now: string; onDone(text: string): void; openAppeal?: boolean }) {
   const { t, l, lang } = useI18n();
   const say = useSay();
   const [appealing, setAppealing] = useState(false);
+  // 11 Dec: a link from My grants (#benefits/requests/<id>/appeal) opens the form.
+  useEffect(() => {
+    if (openAppeal) setAppealing(true);
+  }, [openAppeal]);
+  // What is missing shows once the person presses Send, next to the field (a greyed button said nothing).
+  const [tried, setTried] = useState(false);
   const [files, setFiles] = useState<ProofInput[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [text, setText] = useState('');
@@ -245,7 +259,8 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
           className="me-form"
           onSubmit={(e) => {
             e.preventDefault();
-            if (text.trim().length < 10) return;
+            setTried(true);
+            if (text.trim().length < APPEAL_MIN || (wrongAddr && (!addr.address.trim() || !addr.town.trim()))) return;
             void run(
               (c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim(), ...(files.length ? { proofs: files } : {}), ...(wrongAddr && addr.address.trim() && addr.town.trim() ? { address: { address: addr.address.trim(), postcode: addr.postcode.trim(), town: addr.town.trim(), ...(addr.note.trim() ? { note: addr.note.trim() } : {}) } } : {}) } }),
               () => {
@@ -257,8 +272,9 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
         >
           <label>
             <span>{t('m.req.appealWhy')}</span>
-            <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea rows={4} autoFocus value={text} onChange={(e) => setText(e.target.value)} aria-invalid={tried && text.trim().length < APPEAL_MIN} />
             <small className="pd-k">{t('m.req.appealHelp')}</small>
+            {tried && text.trim().length < APPEAL_MIN ? <span className="pd-error" data-testid="appeal-too-short">{t('m.pf.appealTooShort', { n: APPEAL_MIN })}</span> : null}
           </label>
           <label className="me-check">
             <input type="checkbox" checked={wrongAddr} onChange={(e) => setWrongAddr(e.target.checked)} data-testid="appeal-wrong-address" />
@@ -281,6 +297,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
                   <input value={addr.town} onChange={(e) => setAddr({ ...addr, town: e.target.value })} autoComplete="address-level2" required />
                 </label>
               </div>
+              {tried && (!addr.address.trim() || !addr.town.trim()) ? <span className="pd-error">{t('m.pf.appealAddrMissing')}</span> : null}
               <label>
                 <span className="pd-k">{t('m.ag.note')}</span>
                 <input value={addr.note} onChange={(e) => setAddr({ ...addr, note: e.target.value })} maxLength={500} />
@@ -288,11 +305,16 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
             </>
           ) : null}
           <Attachments kind="other" value={files} onChange={setFiles} />
+          {error ? (
+            <span className="pd-error" role="alert">
+              {error}
+            </span>
+          ) : null}
           <div className="me-row">
-            <button className="pd-btn pri" type="submit" disabled={busy || text.trim().length < 10 || (wrongAddr && (!addr.address.trim() || !addr.town.trim()))}>
-              {t('m.req.appealSend')}
+            <button className="pd-btn pri" type="submit" disabled={busy} aria-busy={busy}>
+              {busy ? t('m.pf.appealSending') : t('m.req.appealSend')}
             </button>
-            <button className="pd-btn" type="button" onClick={() => setAppealing(false)}>
+            <button className="pd-btn" type="button" disabled={busy} onClick={() => setAppealing(false)}>
               {t('m.req.back')}
             </button>
           </div>
@@ -335,7 +357,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
         </div>
       )}
       {showTalk ? <RequestMessages r={r} onDone={onDone} /> : null}
-      {error ? <span className="pd-error">{error}</span> : null}
+      {error && !appealing ? <span className="pd-error" role="alert">{error}</span> : null}
     </section>
   );
 }
