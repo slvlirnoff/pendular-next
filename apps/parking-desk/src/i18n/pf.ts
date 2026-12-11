@@ -6,6 +6,7 @@ import type { Dicts } from '@pareto/parking-ui';
  */
 export const PF: Dicts = {
   fr: {
+    'd.ap.addressFirst': 'Décidez d’abord de l’adresse : le tour et les règles lisent l’adresse enregistrée.',
     'd.ap.against': 'Décision contestée',
     'd.ap.appeal': 'Recours',
     'd.ap.address': 'Adresse',
@@ -52,6 +53,7 @@ export const PF: Dicts = {
     'd.actHint.upholdAppeal.revert': 'annule le changement fait par le bureau',
   },
   en: {
+    'd.ap.addressFirst': 'Decide the address first: the round and the rules read the address on record.',
     'd.ap.against': 'Decision appealed',
     'd.ap.appeal': 'Appeal',
     'd.ap.address': 'Address',
@@ -98,6 +100,7 @@ export const PF: Dicts = {
     'd.actHint.upholdAppeal.revert': 'reverts the desk’s change',
   },
   de: {
+    'd.ap.addressFirst': 'Entscheiden Sie zuerst über die Adresse: Runde und Regeln lesen die erfasste Adresse.',
     'd.ap.against': 'Angefochtener Entscheid',
     'd.ap.appeal': 'Einsprache',
     'd.ap.address': 'Adresse',
@@ -144,6 +147,7 @@ export const PF: Dicts = {
     'd.actHint.upholdAppeal.revert': 'macht die Änderung des Büros rückgängig',
   },
   it: {
+    'd.ap.addressFirst': 'Decida prima sull’indirizzo: il turno e le regole leggono l’indirizzo registrato.',
     'd.ap.against': 'Decisione contestata',
     'd.ap.appeal': 'Ricorso',
     'd.ap.address': 'Indirizzo',

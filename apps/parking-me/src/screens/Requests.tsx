@@ -149,10 +149,6 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone, op
   const { t, l, lang } = useI18n();
   const say = useSay();
   const [appealing, setAppealing] = useState(false);
-  // 11 Dec: a link from My grants (#benefits/requests/<id>/appeal) opens the form.
-  useEffect(() => {
-    if (openAppeal) setAppealing(true);
-  }, [openAppeal]);
   // What is missing shows once the person presses Send, next to the field (a greyed button said nothing).
   const [tried, setTried] = useState(false);
   const [files, setFiles] = useState<ProofInput[]>([]);
@@ -168,6 +164,11 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone, op
   const showTalk = talk ?? ((r.unread ?? 0) > 0 || r.waitingOn === 'employee');
   const s = requestStatus(r, { today, ...(offer ? { offer } : {}), grants, offerOfRequest: (id) => all.find((x) => x.request.id === id)?.offer.name });
   const endedOn = endedEarly(grants, r);
+  // 11 Dec: a link from My grants, while it can still be appealed, (#benefits/requests/<id>/appeal) opens the form.
+  useEffect(() => {
+    if (openAppeal && s.canAppeal) setAppealing(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAppeal]);
   const long = { day: 'numeric', month: 'short', year: 'numeric' } as const;
   const when = q.period
     ? t('m.req.period', { from: fmtDay(q.period.from, lang, long), to: fmtDay(q.period.to, lang, long) })

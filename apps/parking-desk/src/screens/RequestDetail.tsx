@@ -256,7 +256,7 @@ function AppealSummary({ d, withProofs }: { d: Detail; withProofs: boolean }) {
   const a = r.appeal!;
   const who = (by: string) => (by === 'system' ? t('d.request.system') : deskNames[by] ?? names[by] ?? by);
   const pending = useRoute('GET /api/desk/address-changes', { query: { status: 'pending' } });
-  const stated = pending.state === 'ok' ? pending.data.find((x) => x.employeeId === r.employeeId && x.kind === 'correction' && (x.appealOf === r.id || !x.appealOf)) : undefined;
+  const stated = pending.state === 'ok' ? pending.data.find((x) => x.employeeId === r.employeeId && x.kind === 'correction' && x.appealOf === r.id) : undefined;
   // The decision appealed against: the desk's end or move of the permit, else the last decision before the appeal.
   const decided = [...r.history].reverse().find((h) => h.at <= a.at && h.kind !== 'appealed' && (h.kind === 'decided' || h.action));
   const before = r.history.filter((h) => h.at <= a.at);
@@ -302,6 +302,8 @@ function AppealSummary({ d, withProofs }: { d: Detail; withProofs: boolean }) {
               <span>{t('d.ap.statedAddr', { address: addressLine(stated.requested) })}</span>
               <span className="pd-k">{t('d.ap.onRecord', { address: addressLine(d.employee.home) })}</span>
               {stated.note ? <span className="pd-k">“{stated.note}”</span> : null}
+              {/* The round and the rules read the address on record: upholding first would rank the old home. */}
+              <span className="pd-error" data-testid="appeal-address-first">{t('d.ap.addressFirst')}</span>
               <AppealAddress d={d} check />
             </span>
           </>
@@ -910,7 +912,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
             <span className="pd-k">{t('d.task.asked')}</span>
             <span>{askedLine(task.asked, t, lang, cpName, (n) => formatChf(n, lang))}</span>
             {/* A waiting appeal's text is in the box above. */}
-            {pendingAppeal ? null : (
+            {pendingAppeal && task.reasons.every((x) => x === 'appeal') ? null : (
               <>
                 <span className="pd-k">{t('d.task.why')}</span>
                 <span>{tr(t, task.whyText)}</span>
