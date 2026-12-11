@@ -12,7 +12,7 @@ const fx = loadFixtures();
 function client() {
   const app = createApp(fx);
   return async <T = any>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': 'desk-mobility' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': 'desk-mobility' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
     return { status: res.status, body: (text ? JSON.parse(text) : null) as T };
   };

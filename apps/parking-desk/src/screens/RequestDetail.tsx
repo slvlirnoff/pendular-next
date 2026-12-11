@@ -10,7 +10,7 @@ import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as 
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { DataAge, formatChf, href, Show, StatusChip, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
-import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
+import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { CorrectAddress } from '../components/CorrectAddress.js';
@@ -120,7 +120,6 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
           {cardOrder(reason0).map((c) => cards[c])}
         </div>
       </div>
-      <AuditTrail kind="request" id={r.id} />
     </>
   );
 }
@@ -136,6 +135,7 @@ function PersonBlock({ d }: { d: Detail }) {
   const e = d.employee;
   const r = d.request;
   const pv = useRoute('GET /api/desk/people/:id', { params: { id: e.id } });
+  const readOnly = useReadOnly();
   const site = company?.sites.find((s) => s.id === e.siteId);
   const shift = site?.shifts.find((s) => s.id === e.workPattern.shiftId);
   const plates = (e.vehicles ?? []).map((v) => v.plate);
@@ -219,7 +219,7 @@ function PersonBlock({ d }: { d: Detail }) {
                           {say(t, lang, h.line)}
                         </span>
                       </span>
-                      {h.actions.length ? (
+                      {h.actions.length && !readOnly ? (
                         <details style={{ flexBasis: '100%' }}>
                           <summary style={{ cursor: 'pointer' }}>{t('d.p3.changeGrant')}</summary>
                           <GrantActions grantId={h.grant.id} firstName={e.firstName} />
@@ -259,12 +259,6 @@ function PersonBlock({ d }: { d: Detail }) {
       </Show>
     </section>
   );
-}
-
-/** Desk user id to name, for the history ("by Claire Dubois", not "by desk-mobility"). */
-function useDeskNames(): Record<string, string> {
-  const res = useRoute('GET /api/demo/users', {});
-  return res.state === 'ok' ? Object.fromEntries(res.data.desk.map((u) => [u.id, u.name])) : {};
 }
 
 /** The task card shows the full proof viewer (T11) when checking a document is the task. */
@@ -628,11 +622,13 @@ function History({ d, names, deskNames, offerName }: { d: Detail; names: Record<
         {d.request.history.map((h, i) => (
           <li key={i}>
             <span className="pd-k">{fmtDateTime(h.at, lang)}</span> {h.action ? t(`d.act.${h.action}`) : t(`d.event.${h.kind}`)}
-            {h.status ? ` (${t(`d.status.${h.status}`)})` : ''} · {who(h.by)}
+            {h.status && t(`d.status.${h.status}`) !== (h.action ? t(`d.act.${h.action}`) : t(`d.event.${h.kind}`)) ? ` (${t(`d.status.${h.status}`)})` : ''} · {who(h.by)}
             {historyText(h, t, l) ? <div className="pd-k">{historyText(h, t, l)}</div> : null}
           </li>
         ))}
       </ol>
+      {/* R2 (run 5 A-10): one History card; the audit log's lines (this request and its grants) on demand. */}
+      <AuditTrail kind="request" id={d.request.id} />
     </section>
   );
 }
