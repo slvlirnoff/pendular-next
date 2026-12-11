@@ -4,6 +4,7 @@ import { href, Tabs, useApi } from '@pareto/parking-ui';
 import type { CallArgs, RouteKey } from '@pareto/parking/contract';
 import { downloadBytes, downloadText, MODE_COLOR, type FoldedPart } from './model.js';
 import { useRt } from './i18n.js';
+import { useAskReason } from '../components/ReasonPrompt.js';
 
 /** A row of toggle buttons (one choice). */
 export function Toggle<V extends string>({ value, options, onChange, label }: { value: V; options: { v: V; label: string }[]; onChange(v: V): void; label: string }) {
@@ -126,13 +127,17 @@ export function FileButton<K extends RouteKey, C extends RouteKey>({
 }) {
   const { client } = useApi();
   const { t } = useRt();
+  const askReason = useAskReason();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const get = async (fn: () => Promise<void>) => {
-    setBusy(true);
+  // R2 (run 5 C-04): a file that leaves the tool says why, like the audit log's export; the reason goes to the log.
+  const get = async (fn: (reason: string) => Promise<void>, name: string) => {
     setErr(null);
+    const reason = await askReason({ title: t('d.x.why', { file: name }), note: t('d.x.whyNote'), go: t('d.x.go') });
+    if (!reason) return;
+    setBusy(true);
     try {
-      await fn();
+      await fn(reason);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -148,10 +153,10 @@ export function FileButton<K extends RouteKey, C extends RouteKey>({
           disabled={busy || disabled}
           title={title}
           onClick={() =>
-            get(async () => {
-              const f = await client.download(route, args);
+            get(async (reason) => {
+              const f = await client.download(route, { ...args, reason });
               downloadBytes(file, f.bytes, f.contentType);
-            })
+            }, file)
           }
         >
           {children}
@@ -164,10 +169,10 @@ export function FileButton<K extends RouteKey, C extends RouteKey>({
             disabled={busy}
             title={t('r.csvTitle')}
             onClick={() =>
-              get(async () => {
-                const text = (await client.call(csv.route, csv.args)) as unknown;
+              get(async (reason) => {
+                const text = (await client.call(csv.route, { ...csv.args, reason })) as unknown;
                 downloadText(csv.file, typeof text === 'string' ? text : JSON.stringify(text));
-              })
+              }, csv.file)
             }
           >
             {t('r.csv')}

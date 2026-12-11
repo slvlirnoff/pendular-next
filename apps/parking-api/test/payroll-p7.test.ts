@@ -16,7 +16,7 @@ type Res = { status: number; body: any };
 function api() {
   const app = createApp(fx);
   return async (path: string, user = 'desk-hr', method = 'GET'): Promise<Res> => {
-    const r = await app.request(path, { method, headers: { 'X-Demo-User': user } });
+    const r = await app.request(path, { method, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user } });
     const type = r.headers.get('content-type') ?? '';
     return { status: r.status, body: type.includes('json') ? await r.json() : new Uint8Array(await r.arrayBuffer()) };
   };
@@ -122,7 +122,7 @@ describe('P7 mock mode gives the API’s payroll figures', () => {
   it('same December view, year rows and statement; close works the same', async () => {
     const real = api();
     const mock = createFixtureApi(fx, { seed: seedFileOf(fx) });
-    const m = async (path: string, user = 'desk-hr', method = 'GET') => (await mock.handle({ method, url: path, headers: { 'X-Demo-User': user } })) as { status: number; body: any };
+    const m = async (path: string, user = 'desk-hr', method = 'GET') => (await mock.handle({ method, url: path, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user } })) as { status: number; body: any };
     expect((await m('/api/payroll/2026-12')).body).toEqual((await real('/api/payroll/2026-12')).body);
     expect((await m('/api/payroll/year/2026')).body).toEqual((await real('/api/payroll/year/2026')).body);
     expect((await m('/api/me/statement', CORRECTED.employeeId)).body).toEqual((await real('/api/me/statement', CORRECTED.employeeId)).body);

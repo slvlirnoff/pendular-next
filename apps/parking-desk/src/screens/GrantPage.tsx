@@ -10,7 +10,7 @@ import { grantText, type GrantActionKind } from '@pareto/parking';
 import type { GrantPage } from '@pareto/parking/contract';
 import { formatChf, href, Money, ScreenHead, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { ActionForm, shownActions, useRoleActions } from '../components/GrantActions.js';
-import { useCompany } from '../lib/data.js';
+import { useCompany, useDeskNames } from '../lib/data.js';
 import { DeskNote } from '../components/DeskNote.js';
 import { fmtDate } from '../lib/format.js';
 import { fmtMonth } from '../lib/person.js';
@@ -32,6 +32,7 @@ function GrantView({ d }: { d: GrantPage }) {
   const unit = d.priceUnit && d.priceUnit !== 'free' ? t(`d.gr.unit.${d.priceUnit}`) : undefined;
   const sub = [d.employee.name, d.carPark, d.plate, `${fmtDate(g.from, lang)} – ${fmtDate(end, lang)}`, t('d.gr.page.id', { id: g.id })].filter(Boolean).join(' · ');
   const company = useCompany();
+  const deskNames = useDeskNames();
   const actions = useRoleActions(shownActions(d.actions, company, g));
   const year = today.slice(0, 4);
   // Only the money columns this grant has (a permit pays no subsidy, a subsidy has no fee).
@@ -207,7 +208,7 @@ function GrantView({ d }: { d: GrantPage }) {
                   <dt className="pd-k">{t('d.gr.page.decided')}</dt>
                   <dd style={{ margin: 0 }}>
                     {fmtDate(d.request.decidedAt, lang, 1)}
-                    {d.request.by ? <span className="pd-k"> · {d.request.by}</span> : null}
+                    {d.request.by ? <span className="pd-k"> · {deskNames[d.request.by] ?? (d.request.by === 'system' ? t('d.audit.system') : d.request.by)}</span> : null}
                   </dd>
                 </>
               ) : null}
@@ -216,7 +217,7 @@ function GrantView({ d }: { d: GrantPage }) {
           </section>
 
           <section className="pd-card" data-testid="grant-changes">
-            <h2 style={{ marginBottom: 8 }}>{t('d.gr.page.changes')}</h2>
+            <h2 style={{ marginBottom: 8 }}>{t('d.request.history')}</h2>
             {g.changes?.length ? (
               <ul style={{ margin: 0, paddingLeft: 18 }}>
                 {[...g.changes].reverse().map((c, i) => (
@@ -230,6 +231,8 @@ function GrantView({ d }: { d: GrantPage }) {
                 {t('d.gr.page.noChanges')}
               </p>
             )}
+            {/* R2 (run 5 A-10): one History card; the audit log's lines (this grant and its request) on demand. */}
+            <AuditTrail kind="grant" id={g.id} />
           </section>
 
           {d.previous || d.next ? (
@@ -282,7 +285,6 @@ function GrantView({ d }: { d: GrantPage }) {
           ) : null}
         </div>
       </div>
-      <AuditTrail kind="grant" id={d.grant.id} />
     </>
   );
 }

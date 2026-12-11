@@ -22,7 +22,7 @@ type Call = <T = any>(method: string, path: string, user: string, body?: unknown
 async function real(): Promise<Call> {
   const p = await openApp(fx);
   return async (method, path, user, body) => {
-    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as any };
   };
 }
@@ -30,7 +30,7 @@ async function real(): Promise<Call> {
 async function mock(): Promise<Call> {
   const m = createFixtureApi(fx);
   return async (method, path, user, body) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
+    const res = await m.handle({ method, url: path, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user }, body });
     return { status: res.status, body: res.body as any };
   };
 }

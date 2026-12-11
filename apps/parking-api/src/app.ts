@@ -44,7 +44,7 @@ import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
 import { AuditLog } from './audit.js';
-import { fileReasonRequired, hasOpenRequest, roundRunningAt, AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, settingsLockOf, SETUP_ROUTES, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
+import { fileReasonRequired, hasOpenRequest, roundRunningAt, AUDIT_READS, AUDIT_REASON_HEADER, AUDIT_WRITES, DESK_VIEW_HEADER, reasonIn, reasonRequired, exportNeedsReason, settingsLockOf, SETUP_ROUTES, DESK_VIEW_TRY, FILE_READ, auditRead, auditRefusal, demoAuditHistory, actorOf, ownFileAllowed, readIsSync, routeAccess, type AuditActor, type AuditDraft, type AuditReadClass, type AuditExport, type AuditFile, type AuditSensitive } from '@pareto/parking/contract';
 import type { DeskUser, Lang } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
@@ -364,13 +364,16 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             caller = { kind: 'desk', user: viewer };
             refuseDeskWrite(route);
           }
+          // R2 (C-04): a file that leaves the tool says why, as on the main thread.
+          const offReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER));
+          if (who.kind === 'desk' && !viewer && reasonRequired(route.key, undefined) && !offReason) throw new HttpError(400, 'reasonRequired', 'Say why: this export needs a reason');
           const res = await offload.run(c.req.raw);
           if (res.ok && AUDIT_READS[route.key]) {
             const bytes = new Uint8Array(await res.clone().arrayBuffer());
             const json = (res.headers.get('content-type') ?? '').includes('json');
             const out = json ? (JSON.parse(new TextDecoder().decode(bytes)) as unknown) : null;
             const file = json ? undefined : { name: /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? route.path.split('/').pop()!, sha256: await bytesHash(bytes) };
-            await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params: c.req.param() as Record<string, string>, query: new URL(c.req.url).searchParams, out, ...(file ? { file } : {}) });
+            await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params: c.req.param() as Record<string, string>, query: new URL(c.req.url).searchParams, out, ...(file ? { file } : {}), ...(offReason ? { reason: offReason } : {}) });
           }
           return res;
         } catch (err) {
@@ -471,7 +474,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
               const people = new Set(auditExport.lines.flatMap((l) => l.subjects.map((x) => x.employeeId).filter(Boolean)));
               file = { name: auditExport.fileName, sha256: await bytesHash(auditExport.lines.map((l) => JSON.stringify(l)).join('\n')), rows: auditExport.lines.length, people: people.size };
             }
-            const reason = auditExport ? (body as { reason?: string } | undefined)?.reason : undefined;
+            const reason = auditExport ? (body as { reason?: string } | undefined)?.reason : exportNeedsReason(route.key) ? headerReason : undefined;
             await logRead({ route: route.key, who, ...(viewer ? { viewer } : {}), params, query: new URL(c.req.url).searchParams, out: isFile || auditExport ? null : out, ...(file ? { file } : {}), ...(tryOnly ? { cls: {} } : {}), ...(reason ? { reason } : {}) });
           }
           if (route.path.endsWith('.csv')) return c.body(String(out), 200, { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${route.path.split('/').pop()}"` });

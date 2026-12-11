@@ -14,6 +14,8 @@ import {
   auditPersonOf,
   auditQueryOf,
   canSeeHistory,
+  historySubjects,
+  mergeLines,
   retentionMonths,
   type AuditEvent,
   type AuditNames,
@@ -81,7 +83,14 @@ export const auditRoutes: Handlers = {
     svc.deskRead(who);
     const kind = params.kind as AuditSubjectKind;
     if (who.kind === 'desk' && !canSeeHistory(who.user.role, kind)) throw new HttpError(403, 'notForRole', `Not for the ${who.user.role} role: history of ${kind}`);
-    const found = await logOf(svc).store.find(svc.db.meta.company.id, { streams: ['changes'], subject: { kind, id: params.id }, limit: ALL });
+    const log = logOf(svc);
+    await log.flush();
+    // R2 (A-10): a request with its grants, a grant with its request.
+    const items = historySubjects(kind, params.id, {
+      requestOfGrant: (id) => svc.db.get('grants', id)?.requestId,
+      grantsOfRequest: (id) => svc.db.all('grants').filter((g) => g.requestId === id).map((g) => g.id),
+    });
+    const found = mergeLines(await Promise.all(items.map((subject) => log.store.find(svc.db.meta.company.id, { streams: ['changes'], subject, limit: ALL }))));
     return auditHistoryOf(kind, params.id, found, namesOf(svc));
   },
 
@@ -139,6 +148,20 @@ export const auditRoutes: Handlers = {
       if (first && whole) before.push({ stream, seq: first.seq - 1, hash: first.prev });
       seals.push(...(await log.store.seals(company, stream)));
     }
-    return auditExportOf(company, body, lines, before, seals);
+    // R2 (A-05): names now, for the CSV and XLSX in words.
+    const names = namesOf(svc);
+    const named: Record<string, string> = {};
+    for (const l of lines) {
+      const n = l.actor.kind === 'desk' ? names.desk(l.actor.id) : l.actor.kind === 'employee' ? names.person(l.actor.id) : undefined;
+      if (n) named[l.actor.id] = n;
+      for (const s of l.subjects) if (s.kind === 'deskUser' && !named[s.id]) named[s.id] = names.desk(s.id) ?? s.id;
+      for (const p of [...l.subjects.map((x) => x.employeeId), l.onBehalfOf, l.viewAs]) {
+        if (p && !named[p]) {
+          const pn = names.person(p);
+          if (pn) named[p] = pn;
+        }
+      }
+    }
+    return { ...auditExportOf(company, body, lines, before, seals), names: named };
   },
 };

@@ -4,7 +4,7 @@ import { createApp } from '../src/app.js';
 import { readXlsx, values } from '../../../packages/parking/test/report/readXlsx.js';
 
 const app = createApp(loadFixtures());
-const DESK = { 'X-Demo-User': 'desk-mobility' };
+const DESK = { 'X-Audit-Reason': 'test', 'X-Demo-User': 'desk-mobility' };
 const json = async <T = any>(path: string): Promise<T> => (await (await app.request(path, { headers: DESK })).json()) as T;
 const file = async (path: string) => {
   const r = await app.request(path, { headers: DESK });
@@ -102,7 +102,7 @@ describe('T10 exports as XLSX and the PDF report', () => {
     const pages = new TextDecoder('latin1').decode(f.bytes).match(/\/Type \/Page\b/g)?.length ?? 0;
     expect(pages).toBeGreaterThanOrEqual(10);
     expect((await file('/api/exports/report.pdf?year=x')).status).toBe(400);
-    const emp = await app.request('/api/exports/report.pdf', { headers: { 'X-Demo-User': 'E-0001' } });
+    const emp = await app.request('/api/exports/report.pdf', { headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': 'E-0001' } });
     expect(emp.status).toBe(403);
   }, 30000);
 });
