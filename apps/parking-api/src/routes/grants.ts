@@ -104,6 +104,7 @@ export function revertGrantChange(svc: Service, appealed: { id: string; action: 
   const g = svc.db.get('grants', appealed.id) ?? notFound(`grant ${appealed.id}`);
   if (appealed.action === 'end') {
     const out = revertEnd(g, svc.db.all('grants'), { today: svc.today(), now: svc.now, by });
+    if (!out.save.length) conflict('cannotRevert', 'The permit’s period is over: there is nothing to run again');
     for (const x of out.save) svc.db.put('grants', x);
     return { sentence: out.sentence };
   }

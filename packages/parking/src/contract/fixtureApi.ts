@@ -1557,6 +1557,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
               let sentence: Localized;
               if (against.action === 'end') {
                 const out = revertEnd(g, state.grants, { today: today(), now, by: c.user! });
+                if (!out.save.length) throw new HttpError(409, 'cannotRevert', 'The permit’s period is over: there is nothing to run again');
                 out.save.forEach(putGrant);
                 sentence = out.sentence;
               } else {

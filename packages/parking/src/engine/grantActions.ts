@@ -632,6 +632,8 @@ export function revertEnd(g: Grant, grants: Grant[], env: { today: IsoDate; now:
     const xc = [...(x.changes ?? [])].reverse().find((y) => y.action === 'end');
     const was = xc?.before?.endedOn;
     const to = typeof was === 'string' ? was : x.to;
+    // Its own period is over by now: nothing to run again.
+    if (to < env.today) continue;
     const change: GrantChange = { at: env.now, by: env.by, action: 'end', from: env.today, text: ref('grant.change.endReverted', { to }), before: { endedOn: x.endedOn ?? null } };
     const { endedOn: _e, endReason: _r, endedAt: _a, ...rest } = x;
     if (!x.endedOn || x.endedOn >= env.today || x.from > env.today) {
@@ -646,8 +648,9 @@ export function revertEnd(g: Grant, grants: Grant[], env: { today: IsoDate; now:
     save.push(again);
     if (x.id === g.id) main = again;
   }
-  const grant = main ?? save[0]!;
-  return { save, grant, sentence: grantText(grant.changes!.at(-1)!.text, env.today) };
+  // Nothing saved: the period is over; the caller says so.
+  const grant = main ?? save[0] ?? g;
+  return { save, grant, sentence: grantText(save.length ? grant.changes!.at(-1)!.text : ref('grant.change.endReverted', { to: g.to }), env.today) };
 }
 
 /** Conditions whose `endOn` has come without the document: the grants end then (ifMissing remindThenEnd). */
