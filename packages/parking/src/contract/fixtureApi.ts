@@ -77,6 +77,7 @@ import type {
 import { offerWindow } from './offerWindow.js';
 import { payrollAfterRename, renamedOfferId } from './offerDefaults.js';
 import { mappingProblems, uploadWarnings } from './uploadChecks.js';
+import { financeBasisText } from './financeBasis.js';
 import { followingCampaign, nextYearlyPeriod, offerRoundDates, roundDatesProblem, roundWindow, sameRoundDates, withRoundDates, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
 import type { SettingsLock, Site } from '../types.js';
@@ -1108,7 +1109,19 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         default: return ls.map((l) => l.basis).join(', ');
       }
     };
-    return kinds.map((kind) => ({ kind, basis: basis(kind), month: sum([month], kind), yearToDate: sum(months, kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
+    const basisText = (k: LedgerKind) => {
+      const ls = ledger.get(month)!.filter((l) => l.kind === k);
+      const sub = company.offers.find((o) => o.type === 'ptSubsidy')?.subsidy;
+      return financeBasisText(k, {
+        people: new Set(ls.map((l) => l.employeeId)).size,
+        lines: ls.length,
+        releaseCreditChf: cfg.releaseCredit.chf,
+        rebooked: cfg.releaseCredit.onlyWhenRebooked,
+        ...(sub?.pct !== undefined ? { ptPct: sub.pct } : {}),
+        ...(sub?.capChf !== undefined ? { ptCapChf: sub.capChf } : {}),
+      });
+    };
+    return kinds.map((kind) => { const bt = basisText(kind); return { kind, basis: basis(kind), ...(bt ? { basisText: bt } : {}), month: sum([month], kind), yearToDate: sum(months, kind) }; }).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
   };
 
   // --- E1 home --------------------------------------------------------------------------------

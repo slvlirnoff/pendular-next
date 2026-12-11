@@ -815,7 +815,10 @@ export interface GateList {
 
 export interface FinanceLine {
   kind: LedgerKind;
+  /** English, for exports and older clients; screens use `basisText`. */
   basis: string;
+  /** W2: the basis as a key and figures (`r.fin.b.*`), written in the screen's language. */
+  basisText?: TextRef;
   month: Chf;
   yearToDate: Chf;
   budget?: Chf;
