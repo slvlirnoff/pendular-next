@@ -1,0 +1,605 @@
+[
+ {
+  "screen": "Today, news",
+  "role": "employee",
+  "lang": "en",
+  "text": "From Pendular",
+  "problem": "Sender of news that the mobility desk wrote (suspension, offered space, pool car moved); \"Pendular\" inside Pendular",
+  "suggestion": "From the mobility desk",
+  "step": "D-12 N-04 N-07"
+ },
+ {
+  "screen": "Today, news",
+  "role": "employee",
+  "lang": "en",
+  "text": "A space is offered to you",
+  "problem": "News does not say where or when",
+  "suggestion": "Space offered: Parking du Centre, 14–18 Dec",
+  "step": "N-04"
+ },
+ {
+  "screen": "Requests",
+  "role": "employee",
+  "lang": "en",
+  "text": "Granted for 0 days: .",
+  "problem": "Empty list after an accepted offered space",
+  "suggestion": "Granted: Parking du Centre, Mon 14 – Fri 18 Dec",
+  "step": "N-04"
+ },
+ {
+  "screen": "Requests / Today news",
+  "role": "employee",
+  "lang": "en",
+  "text": "Granted. Tier 3, rank 1.",
+  "problem": "Tier and rank are desk words; employees do not know tiers",
+  "suggestion": "Granted for Thu 10 Dec.",
+  "step": "N-13"
+ },
+ {
+  "screen": "Requests",
+  "role": "employee",
+  "lang": "fr",
+  "text": "Accordé. Palier 5, rang 163, score 32.8.",
+  "problem": "Tier, rank and score shown to the employee",
+  "suggestion": "Accordé pour 2027.",
+  "step": "W-01"
+ },
+ {
+  "screen": "Requests / news",
+  "role": "employee",
+  "lang": "en",
+  "text": "You are in tier 4, rank 89, the cut-off was rank 103. You are on the waitlist, position 1.",
+  "problem": "Contradicts itself (rank above the cut-off yet waitlisted); tier jargon",
+  "suggestion": "On the waitlist, place 1. You get the space if a colleague releases one.",
+  "step": "N-13"
+ },
+ {
+  "screen": "Requests",
+  "role": "employee",
+  "lang": "en",
+  "text": "The round runs on Sun 15 November; results by Mon 14 December.",
+  "problem": "Shown unchanged after both dates passed (21 Dec, 1 Jan)",
+  "suggestion": "Results late: the desk has not published the 2027 round yet.",
+  "step": "N-14 N-15"
+ },
+ {
+  "screen": "Today",
+  "role": "employee",
+  "lang": "en",
+  "text": "Welcome! Your first day is Monday 11 January.",
+  "problem": "Greeting on a screen title",
+  "suggestion": "First day: Mon 11 Jan.",
+  "step": "H-04 N-15"
+ },
+ {
+  "screen": "Today, tomorrow card",
+  "role": "employee",
+  "lang": "en",
+  "text": "The space number comes with the round.",
+  "problem": "Named spaces are not built; promises a number that never comes",
+  "suggestion": "(drop)",
+  "step": "W-01"
+ },
+ {
+  "screen": "Work trips, plan",
+  "role": "employee",
+  "lang": "en",
+  "text": "Could this be a video call?",
+  "problem": "Question as a heading",
+  "suggestion": "Video call",
+  "step": "N-06"
+ },
+ {
+  "screen": "Work trips, plan",
+  "role": "employee",
+  "lang": "en",
+  "text": "Allowed: no pool car free",
+  "problem": "Wrong reason: the real reason is the driving licence not seen",
+  "suggestion": "Allowed: no pool car for you (licence not seen)",
+  "step": "N-06"
+ },
+ {
+  "screen": "Work trips, claims",
+  "role": "employee",
+  "lang": "en",
+  "text": "Matches the Paths price: approved, CHF 53.20 paid with the December 2026 salary.",
+  "problem": "Km claim has no Paths price; ticket sentence reused",
+  "suggestion": "Approved: CHF 53.20, December 2026 salary.",
+  "step": "N-14"
+ },
+ {
+  "screen": "Work trips, own car",
+  "role": "employee",
+  "lang": "en",
+  "text": "40 min · 38 km · CHF 53.20 · km allowance CHF 0.70",
+  "problem": "One-way km next to a round-trip amount",
+  "suggestion": "40 min · 2 × 38 km × CHF 0.70 = CHF 53.20",
+  "step": "N-06"
+ },
+ {
+  "screen": "Pool booking, damage",
+  "role": "employee",
+  "lang": "en",
+  "text": "(text box with no label)",
+  "problem": "Damage report text field has no label",
+  "suggestion": "Label: What is damaged",
+  "step": "N-06"
+ },
+ {
+  "screen": "Ask for, PT subsidy",
+  "role": "employee",
+  "lang": "en",
+  "text": "CHF 0 a day · Instant",
+  "problem": "Subsidy shown as a daily price of zero (new company)",
+  "suggestion": "50 % of your pass, up to CHF 600 a year · Instant",
+  "step": "O-03"
+ },
+ {
+  "screen": "Benefits, bike subsidy",
+  "role": "employee",
+  "lang": "en",
+  "text": "You already hold this offer for that period",
+  "problem": "\"offer\" and \"period\" vague; the 3-year rule not named",
+  "suggestion": "You had a bike subsidy on 2 Apr 2025: next one from 2 Apr 2028.",
+  "step": "N-05"
+ },
+ {
+  "screen": "Carpool",
+  "role": "employee",
+  "lang": "en",
+  "text": "Turning it off removes you from every list at once.",
+  "problem": "Does not say what happens to the crew she is in",
+  "suggestion": "Off: you leave the partner lists. Your crew stays until you leave it.",
+  "step": "N-10"
+ },
+ {
+  "screen": "Commute",
+  "role": "employee",
+  "lang": "en",
+  "text": "your pass costs CHF 364 a year instead of CHF 729",
+  "problem": "API and mock texts differ (\"a year\" missing in mock)",
+  "suggestion": "Same text in both",
+  "step": "N-16"
+ },
+ {
+  "screen": "Today",
+  "role": "employee",
+  "lang": "fr",
+  "text": "mercredi 9 décembre",
+  "problem": "Heading starts lower case",
+  "suggestion": "Mercredi 9 décembre",
+  "step": "W-01"
+ },
+ {
+  "screen": "Address",
+  "role": "employee",
+  "lang": "en",
+  "text": "what you can ask for changes",
+  "problem": "Narrates the system for a case-only typo",
+  "suggestion": "(no message for a spelling fix)",
+  "step": "E-22"
+ },
+ {
+  "screen": "Payments",
+  "role": "employee",
+  "lang": "en",
+  "text": "Occasional days … 13 part days",
+  "problem": "Motorbike days counted as occasional part days",
+  "suggestion": "Motorbike days, 13 × CHF 2",
+  "step": "E-17"
+ },
+ {
+  "screen": "Request page",
+  "role": "desk",
+  "lang": "en",
+  "text": "Or these days (YYYY-MM-DD, comma separated)",
+  "problem": "ISO date input on screen",
+  "suggestion": "Days (pick on the calendar)",
+  "step": "N-04"
+ },
+ {
+  "screen": "Request page",
+  "role": "desk",
+  "lang": "en",
+  "text": "Error: Unknown car park renens-lot.",
+  "problem": "Raw error with id",
+  "suggestion": "This car park cannot take offered spaces.",
+  "step": "N-04"
+ },
+ {
+  "screen": "Request page",
+  "role": "desk",
+  "lang": "en",
+  "text": "Nothing left to do on this request.",
+  "problem": "Shown above the \"Other decision\" buttons",
+  "suggestion": "(drop)",
+  "step": "N-02"
+ },
+ {
+  "screen": "Request page, history",
+  "role": "desk",
+  "lang": "en",
+  "text": "Submitted (Submitted)",
+  "problem": "Same word twice",
+  "suggestion": "Submitted",
+  "step": "A-10"
+ },
+ {
+  "screen": "Grant page",
+  "role": "desk",
+  "lang": "en",
+  "text": "Decided 9 Dec 2026 · desk-mobility",
+  "problem": "Raw desk user id",
+  "suggestion": "Decided 9 Dec 2026 · Claire Dubois",
+  "step": "A-10"
+ },
+ {
+  "screen": "Grant page, audit trail",
+  "role": "desk",
+  "lang": "en",
+  "text": "No lines for these filters.",
+  "problem": "There is no filter on this card",
+  "suggestion": "No audit lines yet.",
+  "step": "A-10"
+ },
+ {
+  "screen": "Audit trail",
+  "role": "desk",
+  "lang": "en",
+  "text": "Request decidedhealth",
+  "problem": "Label glued to the tag",
+  "suggestion": "Request decided · health",
+  "step": "A-03 A-10"
+ },
+ {
+  "screen": "Audit trail",
+  "role": "desk",
+  "lang": "en",
+  "text": "Read: read",
+  "problem": "Empty action name",
+  "suggestion": "Read: request",
+  "step": "A-08"
+ },
+ {
+  "screen": "Audit log",
+  "role": "auditor",
+  "lang": "en",
+  "text": "Request madeDemo history",
+  "problem": "Glued labels",
+  "suggestion": "Request made · demo history",
+  "step": "A-02"
+ },
+ {
+  "screen": "Audit log",
+  "role": "auditor",
+  "lang": "en",
+  "text": "Sealed 10 Dec",
+  "problem": "Future date at demo time 9 Dec",
+  "suggestion": "Sealed 9 Dec",
+  "step": "A-06"
+ },
+ {
+  "screen": "Person page menu",
+  "role": "desk",
+  "lang": "en",
+  "text": "Staff recordContract %, first day",
+  "problem": "Hint glued to the item in the accessible name",
+  "suggestion": "Staff record (contract %, first day)",
+  "step": "A-08"
+ },
+ {
+  "screen": "Company configuration",
+  "role": "desk",
+  "lang": "en",
+  "text": "Reason for the change",
+  "problem": "Same title used to open the settings",
+  "suggestion": "Open the settings",
+  "step": "A-09"
+ },
+ {
+  "screen": "Round page",
+  "role": "desk",
+  "lang": "en",
+  "text": "GrantedPin in",
+  "problem": "Glued result and override",
+  "suggestion": "Granted · pinned in",
+  "step": "N-02"
+ },
+ {
+  "screen": "Round page, overrides",
+  "role": "desk",
+  "lang": "en",
+  "text": "desk-mobility · 9 Dec, 10:00",
+  "problem": "Raw desk user id",
+  "suggestion": "Claire Dubois · 9 Dec, 10:00",
+  "step": "N-02"
+ },
+ {
+  "screen": "Round page",
+  "role": "desk",
+  "lang": "en",
+  "text": "ran 9 Dec, 10:00 · … · Simulation shown, not saved",
+  "problem": "Contradiction in the header",
+  "suggestion": "Simulation (not saved) · last run 15 Nov",
+  "step": "N-02"
+ },
+ {
+  "screen": "Round page, diff",
+  "role": "desk",
+  "lang": "fr",
+  "text": "1 obtiennent une place, 1 la perdent",
+  "problem": "Plural with 1",
+  "suggestion": "1 obtient une place, 1 la perd",
+  "step": "N-03"
+ },
+ {
+  "screen": "Publish dialog",
+  "role": "desk",
+  "lang": "en",
+  "text": "You are publishing the result on screen, run again with today’s requests.",
+  "problem": "Unclear sentence",
+  "suggestion": "Publishes the result shown (run on 21 Dec with 15 requests).",
+  "step": "O-04"
+ },
+ {
+  "screen": "Daily round",
+  "role": "desk",
+  "lang": "en",
+  "text": "15 spaces not given · … · 15 waitlisted",
+  "problem": "Spaces left while people wait, with no reason",
+  "suggestion": "15 spaces left: nobody asked for them in time",
+  "step": "N-13"
+ },
+ {
+  "screen": "Grant preview",
+  "role": "desk",
+  "lang": "en",
+  "text": "A space by the car park’s rules (no named space free).",
+  "problem": "Named spaces not built",
+  "suggestion": "(drop)",
+  "step": "N-02"
+ },
+ {
+  "screen": "Requests / Grants lists",
+  "role": "desk",
+  "lang": "en",
+  "text": "1 Jan – 31 Dec",
+  "problem": "No year on grant dates",
+  "suggestion": "1 Jan – 31 Dec 2026",
+  "step": "N-01"
+ },
+ {
+  "screen": "Grants list",
+  "role": "desk",
+  "lang": "en",
+  "text": "active",
+  "problem": "State in lower case",
+  "suggestion": "Active",
+  "step": "N-01"
+ },
+ {
+  "screen": "Insights",
+  "role": "desk",
+  "lang": "en",
+  "text": "Pick a finder on the left first.",
+  "problem": "Narrates the screen",
+  "suggestion": "(drop; select the first finder)",
+  "step": "W-02"
+ },
+ {
+  "screen": "Fleet licences",
+  "role": "desk",
+  "lang": "en",
+  "text": "E-0015 · Finance · lausanne-hq",
+  "problem": "Raw site id",
+  "suggestion": "E-0015 · Finance · Lausanne HQ",
+  "step": "W-02"
+ },
+ {
+  "screen": "Offers",
+  "role": "desk",
+  "lang": "en",
+  "text": "Id: yearly-permit-lhq",
+  "problem": "Internal id shown in the form help",
+  "suggestion": "(drop or move to a details line)",
+  "step": "W-02"
+ },
+ {
+  "screen": "Site card",
+  "role": "desk",
+  "lang": "en",
+  "text": "Yverdon yverdon",
+  "problem": "Raw site id next to the name",
+  "suggestion": "Yverdon",
+  "step": "O-01"
+ },
+ {
+  "screen": "Car park card",
+  "role": "desk",
+  "lang": "en",
+  "text": "· Yverdon · open 06:00 to 22:00",
+  "problem": "Leading dot when no address",
+  "suggestion": "Yverdon · open 06:00 to 22:00",
+  "step": "O-01"
+ },
+ {
+  "screen": "Fleet report",
+  "role": "desk",
+  "lang": "en",
+  "text": "Business trips by train and bus: 44 %; 7 vehicles booked less than 30 % of the time",
+  "problem": "Report title is a sentence",
+  "suggestion": "Fleet report 2026",
+  "step": "F-07 W-02"
+ },
+ {
+  "screen": "Fleet dashboard",
+  "role": "fleet",
+  "lang": "en",
+  "text": "Damage to decide (no person)",
+  "problem": "Reporter not named, photo not shown",
+  "suggestion": "Damage · Ines Bovet · photo",
+  "step": "N-06"
+ },
+ {
+  "screen": "Car parks (FR)",
+  "role": "desk",
+  "lang": "fr",
+  "text": "Released yearly spaces join the occasional pool for that day. …",
+  "problem": "English text in French screen (car park rules)",
+  "suggestion": "Traduire",
+  "step": "W-02"
+ },
+ {
+  "screen": "Insights (FR)",
+  "role": "desk",
+  "lang": "fr",
+  "text": "North-east: Lausanne, Epalinges, Payerne and 67 more places to Lausanne HQ",
+  "problem": "Corridor labels not translated",
+  "suggestion": "Nord-est : Lausanne, Epalinges, Payerne et 67 autres lieux",
+  "step": "W-02"
+ },
+ {
+  "screen": "Finance (FR)",
+  "role": "desk",
+  "lang": "fr",
+  "text": "239 people, 50% of the pass, cap CHF 600",
+  "problem": "English in French table",
+  "suggestion": "239 personnes, 50 % de l’abonnement, plafond CHF 600",
+  "step": "W-02"
+ },
+ {
+  "screen": "Occupancy (FR)",
+  "role": "desk",
+  "lang": "fr",
+  "text": "mer. 9 déc. · Lausanne HQ garage",
+  "problem": "Heading starts lower case",
+  "suggestion": "Mer. 9 déc. · Lausanne HQ garage",
+  "step": "W-02"
+ },
+ {
+  "screen": "Modal split / Climate",
+  "role": "desk",
+  "lang": "en",
+  "text": "Factors: mobitool-Faktoren v3.1 (2025-04-08)",
+  "problem": "ISO date on screen",
+  "suggestion": "mobitool-Faktoren v3.1 (8 Apr 2025)",
+  "step": "W-02"
+ },
+ {
+  "screen": "Climate report",
+  "role": "desk",
+  "lang": "fr",
+  "text": "enquête 47.3 %",
+  "problem": "Decimal point in French",
+  "suggestion": "enquête 47,3 %",
+  "step": "W-02"
+ },
+ {
+  "screen": "Reception",
+  "role": "reception",
+  "lang": "en",
+  "text": "Nobody on today’s list matches",
+  "problem": "Shown under a hit",
+  "suggestion": "(only when nothing matches)",
+  "step": "R-01"
+ },
+ {
+  "screen": "Address corrections export",
+  "role": "desk",
+  "lang": "en",
+  "text": "Corrected by: desk-mobility",
+  "problem": "Raw desk id in the file",
+  "suggestion": "Claire Dubois",
+  "step": "C-03 C-04"
+ },
+ {
+  "screen": "Address check",
+  "role": "desk",
+  "lang": "en",
+  "text": "pin moves 17837 m",
+  "problem": "Raw metres",
+  "suggestion": "pin moves 17.8 km",
+  "step": "C-03"
+ },
+ {
+  "screen": "E-mail, grant",
+  "role": "employee",
+  "lang": "fr",
+  "text": "Accordé : Parking occasionnel / Accordé : ven. 11 décembre, lun. 14 décembre.",
+  "problem": "Fact said twice (subject and first line); dates without year",
+  "suggestion": "Objet : Parking occasionnel accordé · Corps : Ven. 11 et lun. 14 décembre 2026",
+  "step": "W-04"
+ },
+ {
+  "screen": "E-mail, all",
+  "role": "employee",
+  "lang": "fr",
+  "text": "Voir ma demande: Ouvrir dans Pendular",
+  "problem": "French colon without space; \"Ouvrir dans Pendular\" link text",
+  "suggestion": "Voir ma demande : ouvrir",
+  "step": "W-04"
+ },
+ {
+  "screen": "E-mail, address",
+  "role": "employee",
+  "lang": "fr",
+  "text": "Vous avez corrigé votre adresse enregistrée",
+  "problem": "Says the employee corrected it when the desk did",
+  "suggestion": "Le bureau de la mobilité a corrigé votre adresse",
+  "step": "W-04"
+ },
+ {
+  "screen": "Outbox",
+  "role": "desk",
+  "lang": "en",
+  "text": "All e-mails sent · 9 Dec, 17:00 (digest)",
+  "problem": "Digest listed as sent before its time",
+  "suggestion": "Planned 17:00",
+  "step": "N-10"
+ },
+ {
+  "screen": "Climate workbook",
+  "role": "desk",
+  "lang": "en",
+  "text": "Share (life cycle) 0.9903156534296346",
+  "problem": "Raw fraction",
+  "suggestion": "99.0 %",
+  "step": "W-05"
+ },
+ {
+  "screen": "Climate workbook",
+  "role": "desk",
+  "lang": "en",
+  "text": "rail_regional 80% + bus_city 20% · car/2 · ebike",
+  "problem": "Factor keys, not names",
+  "suggestion": "Regional train 80 % + city bus 20 %",
+  "step": "W-05"
+ },
+ {
+  "screen": "Read-only banner",
+  "role": "viewer",
+  "lang": "en",
+  "text": "Read only. You are signed in as Hélène Favre (reports reader): you see the screens of your role, and only the mobility manager can change or decide anything.",
+  "problem": "Narrates the role instead of a fact",
+  "suggestion": "Read only",
+  "step": "V-02"
+ },
+ {
+  "screen": "Reception",
+  "role": "reception",
+  "lang": "en",
+  "text": "Reception sees name, department, internal phone, why the car is here today and the space. Never commut…",
+  "problem": "Sentence describing the screen",
+  "suggestion": "(drop)",
+  "step": "R-02"
+ },
+ {
+  "screen": "HR banner",
+  "role": "hr",
+  "lang": "en",
+  "text": "HR. Signed in as Martin Steiner. HR changes staff records (upload, joiners, last day, contract %, long leave) and payroll, and decides trips and claims. Grants, rounds, offers and request decisions: the mobility manager.",
+  "problem": "Role description as a banner on every screen",
+  "suggestion": "(drop; the menu shows what HR can do)",
+  "step": "H-01"
+ }
+]
