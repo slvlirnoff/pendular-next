@@ -77,7 +77,7 @@ export function CarParkMap({ points, selected, onPick, height = 320 }: { points:
 }
 
 /** One draggable pin: where the desk says the home is. */
-export function PinMap({ at, value, onMove, height = 260 }: { at: LatLon; value?: LatLon | null; onMove(p: LatLon): void; height?: number }) {
+export function PinMap({ at, value, onMove, height = 260, was }: { at: LatLon; value?: LatLon | null; onMove(p: LatLon): void; height?: number; was?: LatLon | null }) {
   const el = useRef<HTMLDivElement>(null);
   const pin = useRef<Marker | null>(null);
   const move = useRef(onMove);
@@ -89,6 +89,11 @@ export function PinMap({ at, value, onMove, height = 260 }: { at: LatLon; value?
   useEffect(() => {
     if (!el.current) return;
     const m = newMap(el.current, at, 14);
+    // Run 5 C-01: the pin on record stays as a grey marker next to the new one; both in view.
+    if (was) {
+      new maplibregl.Marker({ color: '#9CA3AF' }).setLngLat([was.lon, was.lat]).addTo(m);
+      if (was.lat !== at.lat || was.lon !== at.lon) m.fitBounds([[Math.min(was.lon, at.lon), Math.min(was.lat, at.lat)], [Math.max(was.lon, at.lon), Math.max(was.lat, at.lat)]], { padding: 50, maxZoom: 15, duration: 0 });
+    }
     const marker = (pin.current = new maplibregl.Marker({ draggable: true, color: '#1D4ED8' }).setLngLat([at.lon, at.lat]).addTo(m));
     marker.on('dragend', () => {
       const p = marker.getLngLat();

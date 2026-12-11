@@ -4,13 +4,13 @@
  * vehicle of the same kind, cancel); it can also be dragged onto another row of the same kind.
  * "Book for someone" books for a colleague who called. Rules: `contract/fleetDesk.ts`.
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { addDays } from '@pareto/parking/dates';
 import { ApiCallError, categoryLabel, localAt, mondayOf, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
 import { companyConfigOf, formatToday, travelPolicyOf, type FleetVehicleKind, type IsoDate } from '@pareto/parking';
 import { href, ScreenHead, Show, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
-import { fmtDate, fmtSpan } from '../../lib/format.js';
+import { fmtDate, fmtDateTime, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
 import { useCompany, useStaff } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
@@ -37,6 +37,8 @@ export function FleetCalendarScreen() {
   const [kind, setKind] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [booking, setBooking] = useState(false);
+  /** R3 (T-46): find a vehicle by name or plate when a driver calls about one. */
+  const [find, setFind] = useState('');
   const query = { from: week, to: addDays(week, 4), ...(siteId ? { siteId } : {}), ...(kind ? { kind } : {}) };
   const res = useRoute('GET /api/fleet/calendar', { query });
   const canWrite = useCanWrite('fleet');
@@ -72,6 +74,8 @@ export function FleetCalendarScreen() {
             ›
           </button>
         </span>
+        <DateField className="dk-input" aria-label={t('d.r3.fl.week')} value={week} onChange={(e) => e.target.value && setWeek(mondayOf(e.target.value as IsoDate))} />
+        <input className="dk-input" type="search" aria-label={t('d.r3.fl.search')} placeholder={t('d.r3.fl.search')} value={find} onChange={(e) => setFind(e.target.value)} style={{ width: 180 }} />
         <span style={{ flex: 1 }} />
         <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
           {t('d.fl.bookFor')}
@@ -82,7 +86,7 @@ export function FleetCalendarScreen() {
         {(c) => (
           <>
             <Tiles c={c} />
-            <Grid c={c} canWrite={canWrite} onOpen={setOpen} />
+            <Grid c={c} find={find} canWrite={canWrite} onOpen={setOpen} />
             <Legend c={c} />
             {open ? <BookingPanel id={open} c={c} canWrite={canWrite} onClose={() => setOpen(null)} /> : null}
           </>
@@ -197,7 +201,10 @@ function segments(bar: FleetBar, ds: IsoDate[], dayFrom: number, dayTo: number):
 /** R5 (N-07): how long a moved booking can be moved back from the bar. */
 const UNDO_MS = 10_000;
 
-function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; onOpen(id: string): void }) {
+/** Lower case, no spaces, dots or dashes: "VD 123 456" and "vd123456" match. */
+const squash = (x: string) => x.toLowerCase().replace(/[\s.\-]+/g, '');
+
+function Grid({ c, find, canWrite, onOpen }: { c: FleetCalendar; find: string; canWrite: boolean; onOpen(id: string): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const [drag, setDrag] = useState<{ id: string; categoryId: string; vehicleId: string; employeeId?: string } | null>(null);
@@ -243,6 +250,8 @@ function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; on
     }
   };
   const grid = { display: 'grid', gridTemplateColumns: '180px minmax(0, 1fr)' } as const;
+  const q = squash(find);
+  const rows = q ? c.rows.filter((r) => squash(`${r.vehicle.name} ${r.vehicle.plate ?? ''}`).includes(q) || squash(r.vehicle.plate ?? '').includes(q)) : c.rows;
   return (
     <section className="pd-card" style={{ padding: 0, overflow: 'hidden' }} aria-label={t('d.fl.title')}>
       {error ? (
@@ -295,7 +304,12 @@ function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; on
           ))}
         </div>
       </div>
-      {c.rows.map((r) => {
+      {q && !rows.length ? (
+        <p className="pd-k" style={{ margin: 0, padding: '10px' }}>
+          {t('d.r3.fl.noMatch', { q: find.trim() })}
+        </p>
+      ) : null}
+      {rows.map((r) => {
         const target = drag && drag.categoryId === r.vehicle.categoryId;
         const wrongKind = !!drag && !target;
         return (
@@ -355,7 +369,8 @@ function Grid({ c, canWrite, onOpen }: { c: FleetCalendar; canWrite: boolean; on
                       }}
                     >
                       {/* N7: who on one line, where (or the note) on the next, so a half-day chip stays readable. */}
-                      {(sg.width < 2 ? [] : sg.width < 5 ? [initials(label.split(' · ')[0] ?? label)] : label.split(' · ').slice(0, 2)).map((part, k) => (
+                      {/* R3 (T-46): a narrow chip shows the surname, not initials only. */}
+                      {(sg.width < 2 ? [] : sg.width < 5 ? [b.lastName ?? initials(label.split(' · ')[0] ?? label)] : label.split(' · ').slice(0, 2)).map((part, k) => (
                         <span key={k} style={{ display: 'block', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'clip', fontWeight: k ? 400 : 600 }}>
                           {part}
                         </span>
@@ -433,7 +448,14 @@ function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: FleetCalend
       <div>
         {row.vehicle.name} · {fmtSpan(bar.from, bar.to, lang)} · {t(`d.fl.status.${bar.status ?? 'confirmed'}`)}
       </div>
-      <div className="pd-k">{bar.label}</div>
+      <dl style={{ display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px', margin: 0, fontSize: 13 }}>
+        {row.vehicle.plate ? <Fact k={t('d.r3.fl.plate')} v={row.vehicle.plate} /> : null}
+        {bar.department ? <Fact k={t('d.r3.fl.department')} v={bar.department} /> : null}
+        {bar.phone ? <Fact k={t('d.r3.fl.phone')} v={<a href={`tel:${bar.phone.replace(/\s+/g, '')}`}>{bar.phone}</a>} /> : null}
+        {bar.purpose ? <Fact k={t('d.r3.fl.purpose')} v={bar.purpose} /> : null}
+        <Fact k={t('d.r3.fl.pickedUp')} v={bar.pickedUpAt ? fmtDateTime(bar.pickedUpAt, lang) : t('d.r3.fl.notYet')} />
+        <Fact k={t('d.r3.fl.returned')} v={bar.returnedAt ? fmtDateTime(bar.returnedAt, lang) : t('d.r3.fl.notYet')} />
+      </dl>
       {can ? (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <label style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
@@ -459,6 +481,15 @@ function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: FleetCalend
         </p>
       ) : null}
     </section>
+  );
+}
+
+function Fact({ k, v }: { k: string; v: ReactNode }) {
+  return (
+    <>
+      <dt className="pd-k">{k}</dt>
+      <dd style={{ margin: 0 }}>{v}</dd>
+    </>
   );
 }
 

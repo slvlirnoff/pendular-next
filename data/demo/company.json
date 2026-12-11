@@ -53,19 +53,19 @@
         },
         "seniorityYears": {
           "source": "hrExport",
-          "column": "hiredOn"
+          "column": "Hired on"
         },
         "onCall": {
           "source": "hrExport",
-          "column": "on_call"
+          "column": "On call"
         },
         "shiftWork": {
           "source": "hrExport",
-          "column": "shift_work"
+          "column": "Shift work"
         },
         "companyCar": {
           "source": "hrExport",
-          "column": "company_car"
+          "column": "Company car"
         }
       },
       "slotTypes": [

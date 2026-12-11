@@ -324,7 +324,7 @@ export function App() {
         {access ? <Menu menu={menu} active={active} /> : null}
         <div className="foot">
           <span className="pd-k">
-            {t('d.switchTo')} <a href={meUrl()} style={{ display: 'inline', padding: 0 }}>{t('d.employeeView')}</a>
+            <a href={meUrl()} style={{ display: 'inline', padding: 0 }}>{t('d.employeeView')}</a>
           </span>
           <span className="pd-k" style={{ fontSize: 10 }}>
             {t('c.credit')}
