@@ -247,7 +247,7 @@
  {
   "app": "desk",
   "user": "desk-mobility",
-  "hash": "requests/R-01149",
+  "hash": "requests/R-01026",
   "name": "desk-request",
   "vp": {
    "width": 1440,
@@ -447,17 +447,6 @@
  {
   "app": "desk",
   "user": "desk-mobility",
-  "hash": "onboarding",
-  "name": "desk-onboarding",
-  "vp": {
-   "width": 1440,
-   "height": 960
-  },
-  "wait": 3000
- },
- {
-  "app": "desk",
-  "user": "desk-mobility",
   "hash": "offers",
   "name": "desk-offers",
   "vp": {
@@ -469,13 +458,17 @@
  {
   "app": "desk",
   "user": "desk-mobility",
-  "hash": "offers/temporary-medical",
+  "hash": "offers",
   "name": "desk-offer-medical",
   "vp": {
    "width": 1440,
    "height": 960
   },
-  "wait": 3000
+  "wait": 3000,
+  "scrollTo": ":is(h2,h3,h4):text-is(\"Versions\")",
+  "click": [
+   "text=Temporary parking (medical)"
+  ]
  },
  {
   "app": "desk",
@@ -504,17 +497,6 @@
   "user": "desk-fleet",
   "hash": "fleet",
   "name": "desk-fleet",
-  "vp": {
-   "width": 1440,
-   "height": 960
-  },
-  "wait": 3000
- },
- {
-  "app": "desk",
-  "user": "desk-fleet",
-  "hash": "fleet-vehicles",
-  "name": "desk-vehicles",
   "vp": {
    "width": 1440,
    "height": 960
@@ -583,5 +565,80 @@
    "height": 960
   },
   "click": "button:has-text(\"Publish\")"
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "processes",
+  "name": "desk-processes",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "offers",
+  "name": "desk-offer-carpool",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000,
+  "click": [
+   "text=Carpool permit"
+  ],
+  "scrollTo": ":is(h2,h3,h4):text-is(\"Versions\")"
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "rounds/policies",
+  "name": "desk-policies",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "rounds/round-daily-2026-12-10",
+  "name": "desk-daily-round",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "inbox",
+  "name": "desk-address-task",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000,
+  "click": [
+   "text=Address to check"
+  ],
+  "map": true,
+  "settle": 4000
+ },
+ {
+  "app": "desk",
+  "user": "desk-fleet",
+  "hash": "fleet-vehicles/FV-01",
+  "name": "desk-vehicle",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
  }
 ]
