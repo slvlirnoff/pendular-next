@@ -434,8 +434,6 @@ export function yearlyAskOf(
   if (open.late || Date.parse(open.createdAt) > Date.parse(round.closesAt)) return { ...base, state: 'late' };
   // R6 (N-14): past the results day the date is not repeated: the results are late.
   if (today && today > roundDatesOf(round).resultsOn) return { ...base, state: 'resultsLate' };
-  // T-04: once the round ran, only the results day is said (no "runs on" a past date).
-  if (today && today > dateOf(round.runsAt)) return { ...base, state: 'ran' };
   return { ...base, state: 'round' };
 }
 

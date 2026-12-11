@@ -308,8 +308,6 @@ function YearlyAskCard({ h, today }: { h: HomeView; today: string }) {
       ? a.round.resultsOn === a.round.runsAt.slice(0, 10)
         ? t('m.b1.ask.roundSameDay', { d0: sayDay(a.round.runsAt, lang) })
         : t('m.b1.ask.round', { d0: sayDay(a.round.runsAt, lang), d1: sayDay(a.round.resultsOn, lang) })
-      : a.state === 'ran' && a.round
-        ? t('m.r6.ask.ran', { d1: sayDay(a.round.resultsOn, lang) })
       : a.state === 'resultsLate'
         ? t('m.r6.resultsLate')
       : a.state === 'notDecided'

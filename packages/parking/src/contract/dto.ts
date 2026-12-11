@@ -1091,7 +1091,7 @@ export interface YearlyAsk {
    * late: sent after the round closed, end of the waitlist once it runs; waitlisted: on the
    * waitlist at `position` (a late request after the run is at its end).
    */
-  state: 'round' | 'ran' | 'noRound' | 'late' | 'waitlisted' | 'resultsLate' | 'notDecided' | 'proofWait';
+  state: 'round' | 'noRound' | 'late' | 'waitlisted' | 'resultsLate' | 'notDecided' | 'proofWait';
   round?: RoundDatesView;
   position?: number;
   /** R6 (N-15) notDecided: the year of the permit not decided yet, and the space kept meanwhile. */

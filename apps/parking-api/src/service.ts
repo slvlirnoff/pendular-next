@@ -785,8 +785,11 @@ export class Service {
    * again). Without one it publishes the stored result (the clock's daily rounds). Open appeals
    * and other requests are never touched; late requests end the waitlist in arrival order.
    */
-  publishRound(round: Round, body: PublishBody = {}): Round {
+  publishRound(round: Round, body: PublishBody = {}, by = 'system'): Round {
     if (round.status === 'published') conflict('published', 'The round is already published');
+    // R6 (N-13): a desk user publishing signs the results news (the clock's daily rounds: Pendular).
+    const signed = by !== 'system' ? { publishedBy: by } : {};
+    if (by !== 'system') this.db.put('rounds', { ...round, ...signed });
     let ran: Round;
     if (body.simulationId) {
       const trial: Round = { ...round, ...(body.capacity !== undefined ? { capacity: body.capacity } : {}), ...(body.policy ? { policy: { ...body.policy, id: round.policy.id } } : {}), ...(body.overrides ? { overrides: body.overrides } : {}) };
@@ -824,7 +827,7 @@ export class Service {
     // T13: a permit granted past a leaver's last day ends then, and the space goes down the new waitlist.
     this.settleLeavers();
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
-    return this.db.put('rounds', { ...ran, status: 'published', publishedAt: this.now });
+    return this.db.put('rounds', { ...ran, ...signed, status: 'published', publishedAt: this.now });
   }
 
   /**

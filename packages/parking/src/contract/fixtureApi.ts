@@ -1773,6 +1773,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       r.status = 'published';
       r.publishedAt = now;
+      if (c.user) r.publishedBy = c.user;
       // As the API (10 Dec): the site's next yearly round is drafted as this one is published.
       draftFollowing(r);
       return r;

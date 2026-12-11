@@ -1291,6 +1291,8 @@ export interface Round {
   /** The latest simulation or the published result. */
   result?: RoundResult;
   publishedAt?: IsoDateTime;
+  /** R6 (N-13): the desk user who published it; absent when the clock did (daily rounds). The results news is signed by the desk then. */
+  publishedBy?: string;
   /** D0 (P5): announce, reminders, close, results and appeal window, with their messages. */
   campaign?: RoundCampaign;
   /**
@@ -1377,6 +1379,11 @@ export interface RoundResult {
     /** EV wishes on a standard space, in round order (the EV waitlist). */
     evList: EmployeeId[];
   };
+  /**
+   * R6 (N-13, D-06), daily rounds: per time segment ("07:00-12:00"), the round's spaces left and
+   * how many people not granted needed that segment while it was full.
+   */
+  segments?: { seg: string; free: number; waiting: number }[];
 }
 
 /** Two results of the same round compared: "moving carpool above shift workers changes 9 people". */
