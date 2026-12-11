@@ -46,7 +46,7 @@ export function PersonPick({ value, onChange, label, placeholder }: { value: str
           <span className="pd-k">
             {value} · {siteName(value)}
           </span>
-          <button type="button" className="pd-btn dk-link" onClick={() => onChange('')}>
+          <button type="button" className="pd-linkbtn" onClick={() => onChange('')}>
             {t('d.b7.pick.change')}
           </button>
         </span>

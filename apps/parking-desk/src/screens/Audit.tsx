@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { AUDIT_CATEGORY_LIST, AUDIT_EXPORT_FORMATS, type AuditExportFormat, type AuditAlert, type AuditChainStatus, type AuditEventView, type AuditStream } from '@pareto/parking/contract';
-import { DateField, FormActions, Notice, Panel, ScreenHead, StatTile, StatTiles, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { DateField, FilterBar, FormActions, ListCard, Notice, Panel, ScreenHead, StatTile, StatTiles, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useCompany, useStaff } from '../lib/data.js';
 import { auditFile } from '../lib/auditFile.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
@@ -135,7 +135,14 @@ export function AuditScreen() {
       />
       {chain ? <ChainTiles chain={chain} onPick={(s) => set({ stream: s })} active={f.stream} /> : null}
       <Tabs label={t('d.audit.tabs')} value={f.stream} onChange={(id) => set({ stream: id as StreamTab })} items={TABS.map((s) => ({ id: s, label: t(`d.audit.stream.${s}`) }))} />
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end', margin: '12px 0' }} data-testid="audit-filters">
+      {error ? <p className="pd-error">{error}</p> : null}
+      {/* Layout round 2 (M7): filters in the list card's filter bar, like every other list. */}
+      <div data-testid="audit-lines">
+        <ListCard
+          busy={!lines && !error}
+          filters={
+            <FilterBar>
+              <div className="pd-row dk-audit-filters" data-testid="audit-filters">
         <label className="dk-field">
           <span className="pd-k">{t('d.audit.from')}</span>
           <DateField value={f.from} onChange={(e) => set({ from: e.target.value })} {...(f.to ? { max: f.to } : {})} />
@@ -155,7 +162,7 @@ export function AuditScreen() {
             ))}
           </select>
         </label>
-        <label className="dk-field" style={{ minWidth: 240 }}>
+        <label className="dk-field">
           <span className="pd-k">{t('d.audit.person')}</span>
           <input className="dk-input" type="search" list="a4-people" value={personText} placeholder={t('d.audit.personPh')} onChange={(e) => setPersonText(e.target.value)} data-testid="audit-person" />
           <datalist id="a4-people">
@@ -164,7 +171,7 @@ export function AuditScreen() {
             ))}
           </datalist>
         </label>
-        <label className="dk-field" style={{ minWidth: 180 }}>
+        <label className="dk-field">
           <span className="pd-k">{t('d.audit.item')}</span>
           <input className="dk-input" type="search" value={itemText} placeholder={t('d.audit.itemPh')} onChange={(e) => setItemText(e.target.value)} data-testid="audit-item" />
         </label>
@@ -179,24 +186,24 @@ export function AuditScreen() {
             ))}
           </select>
         </label>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center', paddingBottom: 8 }}>
+        <label className="pd-check">
           <input type="checkbox" checked={f.sensitive} onChange={(e) => set({ sensitive: e.target.checked })} />
           {t('d.audit.sensitiveOnly')}
         </label>
+              </div>
+            </FilterBar>
+          }
+          footer={
+            next ? (
+              <button type="button" className="pd-btn pd-btn-s" onClick={more}>
+                {t('d.audit.more')}
+              </button>
+            ) : undefined
+          }
+        >
+          {lines ? <AuditTable rows={lines} maxHeight={640} /> : <p className="pd-k pd-pad">…</p>}
+        </ListCard>
       </div>
-      {error ? <p className="pd-error">{error}</p> : null}
-      {lines ? (
-        <div className="pd-card" data-testid="audit-lines">
-          <AuditTable rows={lines} maxHeight={640} />
-          {next ? (
-            <button type="button" className="pd-btn" style={{ marginTop: 12 }} onClick={more}>
-              {t('d.audit.more')}
-            </button>
-          ) : null}
-        </div>
-      ) : !error ? (
-        <p className="pd-k">…</p>
-      ) : null}
       {exporting ? <ExportDialog f={f} onClose={() => setExporting(false)} /> : null}
     </>
   );
@@ -242,7 +249,7 @@ function AlertsCard({ names, onShow }: { names: Record<string, string>; onShow(a
   return (
     <section className="pd-card" style={{ marginBottom: 12 }} data-testid="audit-alerts" aria-labelledby="a5-alerts">
       <div style={{ display: 'flex', gap: 12, alignItems: 'baseline', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-        <h2 id="a5-alerts" style={{ margin: 0, fontSize: 16 }}>
+        <h2 id="a5-alerts" style={{ margin: 0, fontSize: 15 }}>
           {t('d.audit.alerts')} <span className="pd-k">· {t('d.audit.alerts.open', { n: open.length })}</span>
         </h2>
         <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>

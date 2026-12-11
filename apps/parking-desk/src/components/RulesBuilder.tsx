@@ -109,7 +109,7 @@ function AnyGroup({ rules, onChange, enums, readOnly }: { rules: Rule[]; onChang
         </div>
       ))}
       {readOnly ? null : (
-        <button type="button" className="pd-btn dk-link" onClick={() => onChange([...rules, newRule('ptMin')])}>
+        <button type="button" className="pd-linkbtn" onClick={() => onChange([...rules, newRule('ptMin')])}>
           {t('d.rules.addOr')}
         </button>
       )}

@@ -31,7 +31,11 @@ h1, h2, h3 { letter-spacing: -0.01em; margin: 0; }
 h1 { font-size: 22px; }
 h2 { font-size: 15px; }
 .pd-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; }
-.pd-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pd-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; background: var(--bg-alt); color: var(--text); }
+.pd-pill.pd-pill-ok { background: var(--success-tint); color: var(--success); }
+.pd-pill.pd-pill-warn { background: var(--signal-tint); color: var(--signal); }
+.pd-pill.pd-pill-bad { background: #FDECEC; color: #B42318; }
+a.pd-pill { text-decoration: none; }
 .pd-k { font-size: 12px; color: var(--text-subtle); }
 .pd-guess { font-size: 11px; color: var(--signal); background: var(--signal-tint); border-radius: 4px; padding: 1px 5px; font-weight: 500; }
 .pd-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 600; border: 1px solid var(--border-control); background: var(--surface); color: var(--text); cursor: pointer; font-family: inherit; text-decoration: none; min-height: 36px; }
@@ -40,7 +44,8 @@ h2 { font-size: 15px; }
 .pd-btn.pri:hover { background: var(--accent-dark); }
 /* 11 Dec: a button that cannot be pressed looks it (it used to look like any other: "nothing happens"). */
 .pd-btn:disabled, .pd-btn:disabled:hover { opacity: 0.5; cursor: not-allowed; }
-.pd-btn.pri:disabled:hover { background: var(--accent); }
+/* Layout round 2: a main button that cannot be pressed is grey, not pale blue. */
+.pd-btn.pri:disabled, .pd-btn.pri:disabled:hover { background: var(--bg-alt); color: var(--text-subtle); border-color: var(--border); }
 .pd-btn:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
 .pd-wm { font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
 .pd-wm b { color: var(--accent); font-weight: 800; }
@@ -229,7 +234,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-panel-dialog { width: min(560px, 100%); border-radius: var(--r-lg); box-shadow: 0 12px 40px rgb(15 23 42 / 0.25); }
 .pd-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
 .pd-panel-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.pd-panel-title h2 { font-size: 16px; line-height: 1.3; }
+.pd-panel-title h2 { font-size: 15px; line-height: 1.3; }
 .pd-panel-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-muted); font-size: 22px; line-height: 1; cursor: pointer; }
 .pd-panel-x:hover { background: var(--bg-alt); color: var(--text); }
 .pd-panel-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; min-height: 0; }

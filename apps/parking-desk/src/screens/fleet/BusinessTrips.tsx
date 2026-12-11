@@ -286,7 +286,7 @@ function PolicyCard({ v }: { v: TripDeskView }) {
   const decided = v.trip.approvalDecision;
   return (
     <section className="pd-card" aria-labelledby="bt-policy">
-      <h2 id="bt-policy" style={{ margin: '0 0 6px', fontSize: 17, display: 'flex', gap: 8, alignItems: 'center' }}>
+      <h2 id="bt-policy" style={{ margin: '0 0 6px', fontSize: 15, display: 'flex', gap: 8, alignItems: 'center' }}>
         {t('d.bt.policy')} <CheckPill r={r} />
       </h2>
       {v.trip.recordedAfter ? <p className="pd-k">{t('d.bt.recordedText')}</p> : null}
@@ -370,7 +370,7 @@ function RouteCard({ v }: { v: TripDeskView }) {
   const ref = v.budget!.reference;
   return (
     <section className="pd-card" aria-labelledby="bt-route">
-      <h2 id="bt-route" style={{ margin: '0 0 6px', fontSize: 17 }}>
+      <h2 id="bt-route" style={{ margin: '0 0 6px', fontSize: 15 }}>
         {t('d.bt.route')}
       </h2>
       {ref.ways.map((w) => (
@@ -402,7 +402,7 @@ function CostsCard({ v }: { v: TripDeskView }) {
   const first = v.row.who.name.split(' ')[0] ?? v.row.who.name;
   return (
     <section className="pd-card" aria-labelledby="bt-costs" data-testid="trip-costs">
-      <h2 id="bt-costs" style={{ margin: '0 0 6px', fontSize: 17 }}>
+      <h2 id="bt-costs" style={{ margin: '0 0 6px', fontSize: 15 }}>
         {t('d.bt.costs')}
       </h2>
       {b ? (
@@ -624,7 +624,7 @@ function HistoryCard({ events }: { events: TripEvent[] }) {
   const { t, lang } = useI18n();
   return (
     <section className="pd-card" aria-labelledby="bt-history">
-      <h2 id="bt-history" style={{ margin: '0 0 6px', fontSize: 17 }}>
+      <h2 id="bt-history" style={{ margin: '0 0 6px', fontSize: 15 }}>
         {t('d.bt.history')}
       </h2>
       <ol style={{ margin: 0, paddingLeft: 18 }} data-testid="trip-history">

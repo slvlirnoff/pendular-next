@@ -41,7 +41,7 @@ export function ClosuresPanel({ c, park, readOnly, adding, onAdding }: { c: Comp
   if (!open && !note && !error && live.length === 0) return null;
   return (
     <div className="dk-closures" onClick={(e) => e.stopPropagation()} style={{ display: 'flex', flexDirection: 'column', gap: 8, borderTop: '1px solid var(--border)', paddingTop: 10 }}>
-      <h3 style={{ margin: 0, fontSize: 14 }}>{t('d.cl.title')}</h3>
+      <h3 style={{ margin: 0, fontSize: 13 }}>{t('d.cl.title')}</h3>
       {note ? <p className="dk-note dk-ok" role="status">{note}</p> : null}
       {error ? <p className="pd-error" role="alert">{error}</p> : null}
       <Show res={res}>
@@ -57,10 +57,10 @@ export function ClosuresPanel({ c, park, readOnly, adding, onAdding }: { c: Comp
                   {x.status === 'applied' ? <span className="pd-k">{t('d.cl.fixesN', { n: new Set((x.fixes ?? []).map((f) => f.grantId ?? f.bookingId)).size })}</span> : null}
                   {readOnly || x.status === 'cancelled' ? null : (
                     <span style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-                      <button type="button" className="pd-btn dk-link" onClick={() => { onAdding(false); setOpen(x); setNote(null); }}>
+                      <button type="button" className="pd-linkbtn" onClick={() => { onAdding(false); setOpen(x); setNote(null); }}>
                         {t('d.cl.open')}
                       </button>
-                      <button type="button" className="pd-btn dk-link" onClick={() => void cancel(x)}>
+                      <button type="button" className="pd-linkbtn" onClick={() => void cancel(x)}>
                         {t('d.cl.cancel')}
                       </button>
                     </span>

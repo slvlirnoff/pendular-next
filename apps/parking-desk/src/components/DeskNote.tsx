@@ -53,7 +53,7 @@ export function DeskNote({ kind, id, name, compact }: { kind: DeskNoteKind; id: 
           <span className="pd-k" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
             {t('d.note.by', { by: who(note.by), when: fmtDateTime(note.at, lang) })}
             {readOnly ? null : (
-              <button type="button" className="pd-btn dk-link" onClick={() => setDraft(note.text)}>
+              <button type="button" className="pd-linkbtn" onClick={() => setDraft(note.text)}>
                 {t('d.note.edit')}
               </button>
             )}
@@ -63,7 +63,7 @@ export function DeskNote({ kind, id, name, compact }: { kind: DeskNoteKind; id: 
         <span className="pd-k" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'baseline' }}>
           {t('d.note.empty', { name })}
           {readOnly ? null : (
-            <button type="button" className="pd-btn dk-link" title={roWhy} onClick={() => setDraft('')}>
+            <button type="button" className="pd-linkbtn" title={roWhy} onClick={() => setDraft('')}>
               {t('d.note.add')}
             </button>
           )}

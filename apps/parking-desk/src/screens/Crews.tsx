@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import type { CarpoolCrew } from '@pareto/parking';
 import type { DeskCrewRow } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, Tabs, useI18n, useRoute } from '@pareto/parking-ui';
+import { FilterBar, FilterChips, href, ListCard, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { CrewStatus, seatsOf } from '../components/CrewCard.js';
 import { fmtDate } from '../lib/format.js';
 
@@ -44,10 +44,18 @@ export function Crews() {
           <>
             {/* N3: the counts live on the filter tabs; the line under the title keeps what they do not say. */}
             <ScreenHead id="A6b" title={t('d.k4.crews.title')} sub={t('d.b4.crews.sub', { riders: n.riders, invited: n.invited, freed: n.freed })} actions={<a href={href('insights')}>{t('d.k4.crews.toInsights')}</a>} />
-            <Tabs label={t('d.k4.crews.filter')} value={f} onChange={(x) => setF(x as Filter)} items={FILTERS.map((x) => ({ id: x, label: t(`d.k4.crews.f.${x}`), count: filterCrews(rows, x).length }))} />
-            <section className="pd-card" style={{ padding: 0, overflowX: 'auto' }}>
+            {/* Layout round 2 (M7): the list in a card with its title, count and filter chips. */}
+            <ListCard
+              title={t('d.k4.crews.title')}
+              count={shown.length}
+              filters={
+                <FilterBar>
+                  <FilterChips label={t('d.k4.crews.filter')} value={f} onChange={(x) => setF(x as Filter)} items={FILTERS.map((x) => ({ id: x, label: t(`d.k4.crews.f.${x}`), count: filterCrews(rows, x).length }))} />
+                </FilterBar>
+              }
+            >
               {shown.length === 0 ? (
-                <p className="pd-k" style={{ padding: 16 }}>
+                <p className="pd-k pd-pad">
                   {t('d.k4.crews.none')}
                 </p>
               ) : (
@@ -101,7 +109,7 @@ export function Crews() {
                   </tbody>
                 </table>
               )}
-            </section>
+            </ListCard>
             <p className="pd-k">{t('d.k4.crews.foot')}</p>
           </>
         );

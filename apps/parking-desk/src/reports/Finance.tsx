@@ -439,7 +439,7 @@ function WhatIf({ onClose }: { onClose(): void }) {
               <Stat key={l.key} label={t(`d.wi.${l.key}`)} value={<span style={{ color: l.tone === 'bad' ? 'var(--signal)' : l.tone === 'good' ? 'var(--accent)' : undefined }}>{show(l)}</span>} sub={sub(l)} />
             ))}
           </div>
-          <h3 style={{ margin: '14px 0 6px', fontSize: 14 }}>{t('d.wi.who', { n: people.length + (res.priceHolders ?? []).reduce((a, x) => a + x.holders, 0) })}</h3>
+          <h3 style={{ margin: '14px 0 6px', fontSize: 13 }}>{t('d.wi.who', { n: people.length + (res.priceHolders ?? []).reduce((a, x) => a + x.holders, 0) })}</h3>
           {/* B8 (Y9, F-02): a new price hits every holder, per car park. */}
           {res.priceHolders?.length ? (
             <ul style={{ margin: '0 0 8px', paddingLeft: 18 }} data-testid="whatif-price-holders">

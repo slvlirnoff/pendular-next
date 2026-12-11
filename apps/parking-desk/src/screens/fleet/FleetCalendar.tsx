@@ -323,7 +323,7 @@ export function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: Flee
   return (
     <section ref={box} className="pd-card" role="dialog" aria-label={t('d.fl.booking')} style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8, borderColor: 'var(--accent, #1D4ED8)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>
+        <h2 style={{ margin: 0, fontSize: 15 }}>
           {bar.employeeId ? (
             <a href={href('people', bar.employeeId)}>{names[bar.employeeId] ?? bar.label}</a>
           ) : (

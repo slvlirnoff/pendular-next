@@ -40,3 +40,10 @@
 @media (max-width: 900px) { .rp-occgrid { grid-template-columns: minmax(0, 1fr); } .rp-detail { border-left: 0; border-top: 1px solid var(--border); } }
 .rp-heat .rp-bar { display: flex; height: 10px; margin-top: 4px; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; background: #fff; }
 .rp-heat .rp-bar i { display: block; height: 100%; }
+.rp-heat .rp-bar.rp-bar-empty { border-color: transparent; background: transparent; }
+.rp-wait { opacity: 0.35; }
+.rp-occ .rp-heat td.rp-cell { height: 49px; }
+.rp-heat td.rp-cell { vertical-align: top; }
+/* Layout round 2 (M3): fixed columns, so figures arriving do not move the columns. */
+.pd-table.rp-compact, .rp-occ .pd-table.rp-heat { table-layout: fixed; }
+.pd-table.rp-compact th:first-child, .rp-occ .pd-table.rp-heat th:first-child { width: 200px; }

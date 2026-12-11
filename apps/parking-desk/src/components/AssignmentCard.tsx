@@ -109,7 +109,7 @@ export function AssignmentCard({ result, policy, names, carParkName }: { result:
             ))}
           </ol>
           {s.evList.length > evShown.length ? (
-            <button type="button" className="pd-btn dk-link" onClick={() => setAllEv(true)}>
+            <button type="button" className="pd-linkbtn" onClick={() => setAllEv(true)}>
               {t('d.rounds.showAll', { n: s.evList.length })}
             </button>
           ) : null}

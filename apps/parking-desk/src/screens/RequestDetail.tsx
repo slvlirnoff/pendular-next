@@ -188,7 +188,7 @@ function PersonBlock({ d }: { d: Detail }) {
           return (
             <>
               <div>
-                <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>{t('d.person.holds')}</h3>
+                <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>{t('d.person.holds')}</h3>
                 {holds.length === 0 ? <p className="pd-k" style={{ margin: 0 }}>{t('d.person.holdsNone')}</p> : null}
                 <ul className="dk-person-list">
                   {holds.map((h) => (
@@ -212,7 +212,7 @@ function PersonBlock({ d }: { d: Detail }) {
                 </ul>
               </div>
               <div>
-                <h3 style={{ fontSize: 14, margin: '0 0 6px' }}>{t('d.person.waits')}</h3>
+                <h3 style={{ fontSize: 13, margin: '0 0 6px' }}>{t('d.person.waits')}</h3>
                 {v.waits.length === 0 ? <p className="pd-k" style={{ margin: 0 }}>{t('d.person.waitsNone')}</p> : null}
                 <ul className="dk-person-list">
                   {v.waits.map((w) => (

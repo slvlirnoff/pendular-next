@@ -328,7 +328,7 @@ export function App() {
           <span className="pd-k">
             <a href={meUrl()} style={{ display: 'inline', padding: 0 }}>{t('d.employeeView')}</a>
           </span>
-          <span className="pd-k" style={{ fontSize: 10 }}>
+          <span className="pd-k" style={{ fontSize: 11 }}>
             {t('c.credit')}
             <br />
             Data: opentransportdata.swiss

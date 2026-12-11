@@ -1,6 +1,6 @@
 /** Small pieces the four report screens share: toggle, hover tip, stacked bar, legend, CSV button. */
 import { useCallback, useState, type ReactNode } from 'react';
-import { href, Tabs, useApi } from '@pareto/parking-ui';
+import { href, Segmented, Tabs, useApi } from '@pareto/parking-ui';
 import { exportNeedsReason, type CallArgs, type RouteKey } from '@pareto/parking/contract';
 import { downloadBytes, downloadText, MODE_COLOR, type FoldedPart } from './model.js';
 import { useRt } from './i18n.js';
@@ -9,13 +9,8 @@ import { useAskReason } from '../components/ReasonPrompt.js';
 /** A row of toggle buttons (one choice). */
 export function Toggle<V extends string>({ value, options, onChange, label }: { value: V; options: { v: V; label: string }[]; onChange(v: V): void; label: string }) {
   return (
-    <span className="pd-seg rp-toggle" role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.v} type="button" aria-pressed={o.v === value} onClick={() => onChange(o.v)}>
-          {o.label}
-        </button>
-      ))}
-    </span>
+    // Layout round 2 (M5): the shared Segmented look, not a report-only switch.
+    <Segmented size="s" label={label} value={value} onChange={(v) => onChange(v as V)} items={options.map((o) => ({ id: o.v, label: o.label }))} />
   );
 }
 
@@ -115,7 +110,10 @@ export function FileButton<K extends RouteKey, C extends RouteKey>({
   disabled,
   title,
   csv,
+  small,
 }: {
+  /** 28 px, for card heads and rows. */
+  small?: boolean;
   route: K;
   args: CallArgs<K>;
   file: string;
@@ -153,7 +151,7 @@ export function FileButton<K extends RouteKey, C extends RouteKey>({
       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
         <button
           type="button"
-          className={`pd-btn${primary ? ' pri' : ''}`}
+          className={`pd-btn${small ? ' pd-btn-s' : ''}${primary ? ' pri' : ''}`}
           disabled={busy || disabled}
           title={title}
           onClick={() =>

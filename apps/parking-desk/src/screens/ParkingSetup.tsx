@@ -319,7 +319,7 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
                 onChange={(e) => setPools(pools.map((x, j) => (j === i ? { ...x, spaces: e.target.value === '' ? NaN : Number(e.target.value) } : x)))}
               />
               <span className="pd-k">{t('d.setup.spacesUnit')}</span>
-              <button type="button" className="pd-btn dk-link" aria-expanded={featuresOpen === i} onClick={() => setFeaturesOpen(featuresOpen === i ? null : i)}>
+              <button type="button" className="pd-linkbtn" aria-expanded={featuresOpen === i} onClick={() => setFeaturesOpen(featuresOpen === i ? null : i)}>
                 {t('d.k4.editFeatures', { n: (p.features ?? []).length })}
               </button>
               <button type="button" className="pd-btn dk-icon" aria-label={t('d.setup.removePool', { pool: name })} title={t('d.setup.removePool', { pool: name })} onClick={() => setPools(pools.filter((_, j) => j !== i))}>
@@ -334,7 +334,7 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
         })}
         <button
           type="button"
-          className="pd-btn dk-link"
+          className="pd-linkbtn"
           disabled={!unused}
           onClick={() => unused && setPools([...pools, { category: unused, spaces: 0 }])}
         >

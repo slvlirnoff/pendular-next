@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type KeyboardEvent } from 'reac
 import type { CarPark, OccupancyCell, SlotType } from '@pareto/parking';
 import { carParkSlots, companyConfigOf, withPlaceSlots } from '@pareto/parking';
 import type { GateRow } from '@pareto/parking/contract';
-import { href, ScreenHead, Show, useRoute } from '@pareto/parking-ui';
+import { href, PAGE_SIZE, ScreenHead, Show, usePaged, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
 import { addDays, byRight, cellsForPart, cellsForSlot, inUse, mondayOf, releasedOf, summarize, USE_COLOR, USE_PARTS, useOf } from './model.js';
 import { CardHead, Field, FileButton, useTip } from './parts.js';
@@ -54,7 +54,7 @@ function OccupancyView({ today, carParks, pools, slots, first, gate }: { today: 
   };
   // T6: the car park's slots, or the day (its busiest moment).
   const [slotId, setSlotId] = useState<string>('busiest');
-  const res = useRoute('GET /api/occupancy', { query: { carParkId, from: week, to: addDays(week, 4) } });
+  const res = useRoute('GET /api/occupancy', { query: { carParkId, from: week, to: addDays(week, 4) } }, { keep: true });
   const last4 = useRoute('GET /api/occupancy', { query: { carParkId, from: addDays(today, -28), to: addDays(today, -1) } });
   const cp = carParks.find((x) => x.id === carParkId);
   const cpSlots = carParkSlots({ slotTypes: slots }, cp);
@@ -119,11 +119,14 @@ function OccupancyView({ today, carParks, pools, slots, first, gate }: { today: 
         </div>
       </section>
 
-      <Show res={res}>
-        {(v) => (
+      {/* Layout round 2 (M3): the pool grid is drawn (empty) while it loads, so the gate list below stays put. */}
+      {res.state === 'error' ? (
+        <Show res={res}>{() => null}</Show>
+      ) : (
           <Grid
-            cells={v.cells}
-            asks={v.asks ?? []}
+            {...(res.state === 'ok' ? {} : { loadingDays: days })}
+            cells={res.state === 'ok' ? res.data.cells : []}
+            asks={res.state === 'ok' ? (res.data.asks ?? []) : []}
             pools={pools.filter((p) => p.carParkId === carParkId)}
             carParkName={cp?.name ?? carParkId}
             slot={slot}
@@ -132,8 +135,7 @@ function OccupancyView({ today, carParks, pools, slots, first, gate }: { today: 
             onPick={setPick}
             fmtDay={fmtDay}
           />
-        )}
-      </Show>
+      )}
 
       <div className="rp-row">
         <Gate carParkId={carParkId} today={today} date={pick.date} setDate={(date) => setPick({ date, poolId: pick.poolId })} fmtDay={fmtDay} />
@@ -208,8 +210,11 @@ function CarParkRow({
         const day = cells.filter((c) => c.date === d);
         if (!day.length)
           return (
-            <td key={d} className="num">
-              {res.state === 'loading' ? '…' : '–'}
+            // Layout round 2 (M3): the loading cell has the filled cell's three lines, so rows keep their height.
+            <td key={d} className="num rp-cell">
+              <span className="rp-val">{res.state === 'loading' ? '…' : '–'}</span>
+              <span className="rp-bar rp-bar-empty" aria-hidden="true" />
+              <span className="rp-rel">{'\u00a0'}</span>
             </td>
           );
         const u = sumUse(day);
@@ -227,7 +232,9 @@ function CarParkRow({
               <span className="rp-rel" title={t('d.b7.occ.relTitle', { n: releasedOf(u).released, rebooked: releasedOf(u).rebooked, empty: releasedOf(u).notRebooked })}>
                 {t('d.b7.occ.relCell', { n: releasedOf(u).released, empty: releasedOf(u).notRebooked })}
               </span>
-            ) : null}
+            ) : (
+              <span className="rp-rel">{'\u00a0'}</span>
+            )}
           </td>
         );
       })}
@@ -276,7 +283,10 @@ function Grid({
   pick,
   onPick,
   fmtDay,
+  loadingDays,
 }: {
+  /** While the week loads: its days, drawn with empty cells (no jump when it arrives). */
+  loadingDays?: string[];
   cells: OccupancyCell[];
   asks: { date: string; n: number }[];
   pools: Pools;
@@ -290,7 +300,7 @@ function Grid({
   const { t } = useRt();
   const { tip, on } = useTip();
   const shown = cellsForSlot(cells, slot);
-  const days = [...new Set(shown.map((c) => c.date))].sort();
+  const days = loadingDays ?? [...new Set(shown.map((c) => c.date))].sort();
   if (days.length === 0)
     return (
       <section className="pd-card">
@@ -344,8 +354,9 @@ function Grid({
                   const c = shown.find((x) => x.poolId === p.id && x.date === d);
                   if (!c)
                     return (
-                      <td key={d} className="num">
-                        –
+                      <td key={d} className="num rp-cell">
+                        <span className="rp-val">{loadingDays ? '…' : '–'}</span>
+                        <span className="rp-bar rp-bar-empty" aria-hidden="true" />
                       </td>
                     );
                   const u = useOf(c);
@@ -379,7 +390,7 @@ function Grid({
               </tr>
             ))}
             {/* B8 (D-08): open day asks, so an empty day is not read as unwanted before its round. */}
-            {asks.some((a) => days.includes(a.date)) ? (
+            {loadingDays || asks.some((a) => days.includes(a.date)) ? (
               <tr>
                 <td className="rp-pool">{t('d.b8.occ.asks')}</td>
                 {days.map((d) => {
@@ -395,7 +406,7 @@ function Grid({
           </tbody>
         </table>
       </div>
-      <Detail cells={shown.filter((c) => c.date === pick.date)} pools={pools} pick={pick} carParkName={carParkName} visitorPools={visitorPools} fmtDay={fmtDay} />
+      <Detail loading={!!loadingDays} cells={shown.filter((c) => c.date === pick.date)} pools={pools} pick={pick} carParkName={carParkName} visitorPools={visitorPools} fmtDay={fmtDay} />
       </div>
       <div className="rp-foot pd-k">
         <span className="rp-ramp" style={{ marginLeft: 0, fontSize: 12 }}>
@@ -426,7 +437,10 @@ function Detail({
   carParkName,
   visitorPools,
   fmtDay,
+  loading,
 }: {
+  /** While the week loads: the same lines, dimmed, so the page keeps its height. */
+  loading?: boolean;
   cells: OccupancyCell[];
   pools: Pools;
   pick: Pick;
@@ -438,7 +452,7 @@ function Detail({
   const pool = pick.poolId ? pools.find((p) => p.id === pick.poolId) : undefined;
   const mine = pool ? cells.filter((c) => c.poolId === pool.id) : cells;
   const head = `${headCase(fmtDay(pick.date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${pool ? t(`r.pool.${pool.category}`) : carParkName}`;
-  if (!mine.length)
+  if (!mine.length && !loading)
     return (
       <aside className="rp-detail" aria-live="polite">
         <h3>{head}</h3>
@@ -449,13 +463,13 @@ function Detail({
   const right = byRight(mine, visitorPools);
   const c = pool ? mine[0] : undefined;
   return (
-    <aside className="rp-detail" aria-live="polite">
+    <aside className={loading ? 'rp-detail rp-wait' : 'rp-detail'} aria-live="polite" aria-busy={loading || undefined}>
       <h3>{head}</h3>
       <p className="rp-detail-big">
         <b>{inUse(u)}</b> <span className="pd-k">/ {u.size}</span>
       </p>
       <dl className="rp-dl">
-        {USE_PARTS.filter((k) => u[k] > 0).map((k) => (
+        {USE_PARTS.filter((k) => loading || u[k] > 0).map((k) => (
           <Fragment key={k}>
             <dt>
               <span className="rp-sw" style={{ background: USE_COLOR[k], border: '1px solid var(--border)' }} />
@@ -466,8 +480,9 @@ function Detail({
         ))}
       </dl>
       {u.lent ? <p className="pd-k rp-detail-note">{t('r.occ.u.lent', { n: u.lent })}</p> : null}
+      {loading ? <p className="pd-k rp-detail-note">{'\u00a0'}</p> : null}
       {/* QW9 (run 4 MOB-11): released spaces of the day, beside what is in use. */}
-      {releasedOf(u).released ? (
+      {loading || releasedOf(u).released ? (
         <>
           <h4 className="rp-h3">{t('d.b7.occ.head')}</h4>
           <dl className="rp-dl" aria-label={t('d.b7.occ.head')}>
@@ -487,7 +502,7 @@ function Detail({
           <h4 className="rp-h3">{t('r.occ.byRightHead')}</h4>
           <dl className="rp-dl">
             {(['permits', 'daily', 'visitors', 'vehicles'] as const)
-              .filter((k) => right[k] > 0)
+              .filter((k) => loading || right[k] > 0)
               .map((k) => (
                 <Fragment key={k}>
                   <dt>{t(`r.occ.r.${k}`)}</dt>
@@ -541,6 +556,7 @@ function Gate({
           route="GET /api/exports/access.xlsx"
           args={{ query: { date } }}
           file={`access-${date}.xlsx`}
+          small
           title={t('d.gate.exportTitle')}
           csv={{ route: 'GET /api/exports/access.csv', args: { query: { carParkId, date } }, file: `access-${carParkId}-${date}.csv` }}
         >
@@ -562,6 +578,8 @@ function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
       .filter((r) => !s || `${r.name} ${r.plate ?? ''} ${r.visitor ?? ''}`.toLowerCase().includes(s))
       .sort((a, b) => WHY_ORDER.indexOf(a.why) - WHY_ORDER.indexOf(b.why) || a.name.localeCompare(b.name));
   }, [rows, q]);
+  // Layout round 2 (M7): 50 rows a page.
+  const page = usePaged(shown, q);
   return (
     <>
       <div className="rp-scroll">
@@ -575,7 +593,7 @@ function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
             </tr>
           </thead>
           <tbody>
-            {shown.map((r, i) => (
+            {page.rows.map((r, i) => (
               <tr key={`${r.employeeId}-${r.why}-${i}`}>
                 <td>
                   {/* Desk rule: a person's name opens their person page. */}
@@ -597,7 +615,7 @@ function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
           </tbody>
         </table>
       </div>
-      <div className="rp-foot pd-k">{t('r.occ.rows', { n: shown.length })}</div>
+      {shown.length > PAGE_SIZE ? page.pager : <div className="rp-foot pd-k">{t('r.occ.rows', { n: shown.length })}</div>}
     </>
   );
 }
