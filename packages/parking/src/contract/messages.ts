@@ -68,7 +68,7 @@ export const isDeclinedOffer = (m: RequestMessage): boolean => m.from === 'desk'
 
 /** The employee's messages (and declined offers) a desk message or decision answers (they get `answeredAt` / `followedUpAt`). */
 export function answeredByDesk(messages: RequestMessage[], at: IsoDateTime): RequestMessage[] {
-  return messages.flatMap((m) => (m.from === 'employee' && !m.answeredAt ? [{ ...m, answeredAt: at }] : isDeclinedOffer(m) ? [{ ...m, followedUpAt: at }] : []));
+  return messages.flatMap((m): RequestMessage[] => (m.from === 'employee' && !m.answeredAt ? [{ ...m, answeredAt: at }] : isDeclinedOffer(m) ? [{ ...m, followedUpAt: at }] : []));
 }
 
 /** Messages from the other side the viewer has not read. */

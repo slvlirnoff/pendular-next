@@ -933,7 +933,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
             </>
           ) : null}
         </>
-      ) : undecided ? (
+      ) : undecided && !other.length ? (
+        // R5 (N-02): never "nothing left to do" above the "Other decision" buttons.
         <p className="pd-k" style={{ margin: 0 }}>
           {t('d.task.none')}
         </p>
