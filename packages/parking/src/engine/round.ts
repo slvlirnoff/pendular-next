@@ -1074,17 +1074,99 @@ function commuteBit(commute: CommuteRecord | null, lang: Lang): string | null {
   return T.commute[lang](Math.round(pt), Math.round(car), num(commute.ptCarRatio, 1));
 }
 
+/** "Tier 5, Other employees" (or the renewal tier), as the employee reads it. */
+function tierLabel(round: Round, tierId: string | null, lang: Lang): string {
+  if (tierId === RENEWAL_TIER_ID) return T.tier[lang](null);
+  const n = tierNumber(round, tierId);
+  const name = round.policy.tiers.find((x) => x.id === tierId)?.name;
+  const text = name ? (name[lang] ?? name.fr ?? name.en ?? '') : '';
+  return text ? `${T.tier[lang](n)}, ${text}` : T.tier[lang](n);
+}
+
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
+/** Colon as each language writes it (French: narrow no-break space before). */
+const colon = (lang: Lang) => (lang === 'fr' ? '\u202f:' : ':');
+const semi = (lang: Lang) => (lang === 'fr' ? '\u202f;' : ';');
+
 /**
- * The employee's sentence for a placement: "Granted: your PT trip takes 82 min vs 28 by car
- * (ratio 2.9). Tier 4, rank 12, cut-off rank 184." or "You are in tier 4, rank 191, the cut-off
- * was rank 184." or the waitlist position. Cut-offs come from `round.result` when it is there.
+ * W2 (run 5): a yearly or monthly result explains itself in words, without score or cut-off keys:
+ * "Granted: your PT trip takes 82 min vs 28 by car (ratio 2.9). Tier 4, Other employees: rank 12 of 280."
+ * or "Tier 4, Other employees: rank 191 of 280; the spaces went to the first 184. On the waitlist, place 3."
+ */
+const Y = {
+  rankOf: {
+    fr: (t: string, r: number, of: number) => `${t}${colon('fr')} rang ${r} sur ${of}`,
+    en: (t: string, r: number, of: number) => `${t}: rank ${r} of ${of}`,
+    de: (t: string, r: number, of: number) => `${t}: Rang ${r} von ${of}`,
+    it: (t: string, r: number, of: number) => `${t}: posizione ${r} su ${of}`,
+  },
+  wentTo: {
+    fr: (c: number) => (c === 1 ? 'la place est allée au premier' : `les places sont allées aux ${c} premiers`),
+    en: (c: number) => (c === 1 ? 'the space went to the first' : `the spaces went to the first ${c}`),
+    de: (c: number) => (c === 1 ? 'der Platz ging an die erste Person' : `die Plätze gingen an die ersten ${c}`),
+    it: (c: number) => (c === 1 ? 'il posto è andato al primo' : `i posti sono andati ai primi ${c}`),
+  },
+  noneLeft: L('aucune place n’est restée pour ce palier', 'no space was left for this tier', 'für diese Stufe blieb kein Platz', 'per questo livello non è rimasto alcun posto'),
+  waitlist: {
+    fr: (p: number) => `En liste d’attente, place ${p}.`,
+    en: (p: number) => `On the waitlist, place ${p}.`,
+    de: (p: number) => `Auf der Warteliste, Platz ${p}.`,
+    it: (p: number) => `In lista d’attesa, posto ${p}.`,
+  },
+};
+
+/**
+ * The employee's sentence for a placement. Yearly and monthly rounds: see `Y` (tier by name, rank
+ * out of the people ranked in it; no score, no cut-off key). Daily rounds keep their own words
+ * (R6). Cut-offs come from `round.result` when it is there.
  */
 export function placementSentence(placement: Placement, round: Round, commute: CommuteRecord | null): Localized {
   const result = round.result;
   const tierRes = (id: string | null) => result?.tiers.find((t) => t.tierId === id);
   const note = placement.note ?? '';
   if (note.includes(NOTE.pinnedOut)) return T.pinnedOut;
+  if (round.kind === 'daily') return dailySentence(placement, round, commute);
 
+  const ranked = (id: string | null, r: number, l: Lang) => {
+    const count = tierRes(id)?.placements.length ?? 0;
+    return Y.rankOf[l](tierLabel(round, id, l), r, Math.max(count, r));
+  };
+  const missed = (id: string | null, l: Lang) => {
+    const cut = tierRes(id)?.cutOffRank ?? null;
+    return cut !== null && cut > 0 ? Y.wentTo[l](cut) : Y.noneLeft[l];
+  };
+
+  if (placement.tierId === null) {
+    const firstId = placement.fellFrom?.[0];
+    const first = firstId ? tierRes(firstId)?.placements.find((p) => p.employeeId === placement.employeeId) : undefined;
+    return each((l) => {
+      const wl = Y.waitlist[l](placement.rank);
+      if (!first || !firstId) return wl;
+      return `${ranked(firstId, first.rank, l)}${semi(l)} ${missed(firstId, l)}. ${wl}`;
+    });
+  }
+
+  if (placement.tierId === DESK_TIER_ID) {
+    return each((l) => (note.includes(NOTE.moved) ? `${T.granted[l]}${colon(l)} ${T.moved[l]}.` : `${cap(T.byDesk[l])}.`));
+  }
+  if (!placement.granted) {
+    return each((l) => `${ranked(placement.tierId, placement.rank, l)}${semi(l)} ${missed(placement.tierId, l)}.`);
+  }
+  const first = round.policy.tiers.find((x) => x.id === placement.tierId)?.rankedBy[0]?.field;
+  const onCommute = !placement.score && (first === 'ptCarRatio' || first === 'ptMin' || first === 'carMin');
+  return each((l) => {
+    const how = note.includes(NOTE.moved) ? T.moved[l] : note.includes(NOTE.floorIn) ? T.floor[l] : onCommute ? commuteBit(commute, l) : null;
+    const head = note.includes(NOTE.pinnedIn) && !note.includes(NOTE.moved) ? `${cap(T.byDesk[l])}.` : how ? `${T.granted[l]}${colon(l)} ${how}.` : `${T.granted[l]}.`;
+    return `${head} ${ranked(placement.tierId, placement.rank, l)}.`;
+  });
+}
+
+/** Daily rounds: the words they had before W2 (R6 owns them). */
+function dailySentence(placement: Placement, round: Round, commute: CommuteRecord | null): Localized {
+  const result = round.result;
+  const tierRes = (id: string | null) => result?.tiers.find((t) => t.tierId === id);
+  const note = placement.note ?? '';
   if (placement.tierId === null) {
     const firstId = placement.fellFrom?.[0];
     const first = firstId ? tierRes(firstId)?.placements.find((p) => p.employeeId === placement.employeeId) : undefined;

@@ -38,26 +38,26 @@ group('tiered round, the spec’s worked example', () => {
     expect(result.ownPools).toEqual({ 'g-reduced': 2 });
   });
 
-  it('tells rank 191 of tier 4 where they stand: "tier 4, rank 191, the cut-off was rank 184"', () => {
+  it('tells rank 191 of tier 4 where they stand: "rank 191 of 200; the spaces went to the first 184"', () => {
     const p = result.tiers[3]!.placements.find((x) => x.rank === 191)!;
     expect(p.employeeId).toBe('P191');
     expect(p.granted).toBe(false);
-    expect(p.sentence.en).toBe('You are in tier 4, rank 191, the cut-off was rank 184.');
-    expect(p.sentence.fr).toBe('Vous êtes au palier 4, rang 191 ; le dernier rang retenu était 184.');
-    expect(p.sentence.de).toBe('Sie sind in Stufe 4, Rang 191; der letzte berücksichtigte Rang war 184.');
-    expect(p.sentence.it).toBe('È al livello 4, posizione 191; l’ultima posizione accolta era la 184.');
+    expect(p.sentence.en).toBe('Tier 4, t4: rank 191 of 200; the spaces went to the first 184.');
+    expect(p.sentence.fr).toBe('Palier 4, t4\u202f: rang 191 sur 200\u202f; les places sont allées aux 184 premiers.');
+    expect(p.sentence.de).toBe('Stufe 4, t4: Rang 191 von 200; die Plätze gingen an die ersten 184.');
+    expect(p.sentence.it).toBe('Livello 4, t4: posizione 191 su 200; i posti sono andati ai primi 184.');
     const w = finalPlacements(result).get('P191')!;
     expect(w.tierId).toBeNull();
     expect(w.rank).toBe(7);
     expect(w.fellFrom).toEqual(['t4']);
-    expect(w.sentence.en).toBe('You are in tier 4, rank 191, the cut-off was rank 184. You are on the waitlist, position 7.');
+    expect(w.sentence.en).toBe('Tier 4, t4: rank 191 of 200; the spaces went to the first 184. On the waitlist, place 7.');
   });
 
   it('gives the granted a sentence a person can check', () => {
     const p = result.tiers[3]!.placements[11]!;
     expect(p.granted).toBe(true);
     expect(p.key).toBe('3.99×');
-    expect(p.sentence.en).toBe('Granted: your PT trip takes 80 min vs 20 by car (ratio 4.0). Tier 4, rank 12, cut-off rank 184.');
+    expect(p.sentence.en).toBe('Granted: your PT trip takes 80 min vs 20 by car (ratio 4.0). Tier 4, t4: rank 12 of 200.');
   });
 
   it('keeps the waitlist in tier order', () => {
@@ -131,7 +131,7 @@ group('tiered round, mechanics', () => {
     const people = [{ id: 'NEAR', homeKm: 1 }, { id: 'NOTIER', ratio: 1.1 }, { id: 'IN', ratio: 3 }];
     const res = runTieredRound(round([tier('t1', { who: { field: 'ptCarRatio', op: 'gte', value: 2 } })]), people.map((p) => request(p.id, 'yearly')), context({ people }));
     expect([...finalPlacements(res).keys()].sort()).toEqual(['IN', 'NOTIER']);
-    expect(res.waitlist[0]!.sentence.en).toBe('You are on the waitlist, position 1.');
+    expect(res.waitlist[0]!.sentence.en).toBe('On the waitlist, place 1.');
   });
 
   it('breaks ties with a seeded lottery: logged, repeatable, independent of the order requests came in', () => {
@@ -169,8 +169,8 @@ group('tiered round, mechanics', () => {
     const [first, second] = res.tiers[0]!.placements;
     expect(first!.employeeId).toBe('B');
     expect(first!.score).toEqual({ total: 83.3, parts: [{ field: 'ptCarRatio', points: 33.3, max: 50 }, { field: 'seniorityYears', points: 50, max: 50 }] });
-    expect(first!.sentence.en).toContain('Tier 1, rank 1, score 83.3');
-    expect(second!.sentence.en).toBe('You are in tier 1, rank 2, the cut-off was rank 1, score 50.');
+    expect(first!.sentence.en).toBe('Granted. Tier 1, t1: rank 1 of 2.');
+    expect(second!.sentence.en).toBe('Tier 1, t1: rank 2 of 2; the space went to the first.');
   });
 
   it('pin in, pin out and move car park', () => {
@@ -188,7 +188,7 @@ group('tiered round, mechanics', () => {
     const res = runTieredRound(r, people.map((p) => request(p.id, 'yearly')), ctx);
     const f = finalPlacements(res);
     expect(f.get('P005')).toMatchObject({ granted: true, note: NOTE.pinnedIn });
-    expect(f.get('P005')!.sentence.en).toBe('Granted: granted by the mobility desk. Tier 1, rank 4, cut-off rank 1.');
+    expect(f.get('P005')!.sentence.en).toBe('Granted by the mobility desk. Tier 1, t1: rank 4 of 4.');
     expect(f.get('P004')).toMatchObject({ granted: true, carParkId: 'h', note: NOTE.moved });
     expect(f.get('P001')).toMatchObject({ granted: false, tierId: null, note: NOTE.pinnedOut });
     // The pin took one of the two spaces; the move took none: P002 is the only one ranked in.
@@ -208,7 +208,7 @@ group('tiered round, mechanics', () => {
     expect(desk.placements).toHaveLength(1);
     expect(desk.placements[0]).toMatchObject({ employeeId: 'N001', granted: true });
     expect(desk.placements[0]!.note).toContain(NOTE.ineligible);
-    expect(desk.placements[0]!.sentence.en).toBe('Granted: granted by the mobility desk.');
+    expect(desk.placements[0]!.sentence.en).toBe('Granted by the mobility desk.');
     // The pin used one of the two spaces.
     expect(res.tiers[0]!.granted).toBe(1);
   });
@@ -233,7 +233,7 @@ group('tiered round, mechanics', () => {
     expect(finalPlacements(off).get('P004')!.granted).toBe(false);
     const on = runTieredRound(round([tier('t1')], { capacity: 2 }, { renewalTier: true }), reqs, ctx);
     expect(on.tiers[0]).toMatchObject({ tierId: 'renewal', candidates: 1, granted: 1 });
-    expect(on.tiers[0]!.placements[0]!.sentence.en).toContain('Renewal tier, rank 1');
+    expect(on.tiers[0]!.placements[0]!.sentence.en).toContain('Renewal tier: rank 1 of 1');
     expect(on.tiers[1]!.granted).toBe(1);
   });
 
