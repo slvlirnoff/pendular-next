@@ -634,7 +634,8 @@ function TodoLine({
         id: a.employeeId,
         name: staff.names[a.employeeId] ?? a.employeeId,
       };
-      what = t('d.dash.addrChange', {
+      // R1 (E-21, E-22): a correction of the address on record is not a move: no date.
+      what = a.kind === 'correction' ? t('d.dash.addrFix', { to: addressLine(a.requested) }) : t('d.dash.addrChange', {
         to: addressLine(a.requested),
         date: fmtDate(a.effectiveOn, lang),
       });

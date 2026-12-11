@@ -64,7 +64,15 @@ export function outcomeCounts(result: RoundResult | undefined, onTime: ParkingRe
  * the round's stored one); `nameOf` gives the employee's name; `crews` the K2 crews (K4: a crew
  * request is pending on its crew's passengers, not on the old T3 partner list).
  */
-export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf: (id: EmployeeId) => string, result: RoundResult | undefined = round.result, crews: Pick<CarpoolCrew, 'id' | 'passengers'>[] = []): PrepublishCheck {
+export function prepublishCheck(
+  round: Round,
+  requests: ParkingRequest[],
+  nameOf: (id: EmployeeId) => string,
+  result: RoundResult | undefined = round.result,
+  crews: Pick<CarpoolCrew, 'id' | 'passengers'>[] = [],
+  /** R1 (D-07b): whose home may change their tier (a doubtful pin, a move or correction waiting). */
+  homeDoubt: (id: EmployeeId) => 'doubtfulHome' | 'pendingMove' | 'pendingCorrection' | null = () => null,
+): PrepublishCheck {
   const crewById = new Map<CrewId, Pick<CarpoolCrew, 'id' | 'passengers'>>(crews.map((c) => [c.id, c]));
   const crewOf = (r: ParkingRequest) => (r.crewId ? crewById.get(r.crewId) : undefined);
   const { onTime, late, appealed } = roundEntrants(round, requests);
@@ -104,6 +112,13 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
     .filter((r) => r.period && r.period.to < round.covers.to && r.period.to >= round.covers.from)
     .map((r) => ({ requestId: r.id, employee: { id: r.employeeId, name: nameOf(r.employeeId) }, lastDay: r.period!.to }));
   if (leavers.length) check.leavers = leavers;
+  const seenPeople = new Set<EmployeeId>();
+  const addresses = [...onTime, ...late].flatMap((r) => {
+    const why = seenPeople.has(r.employeeId) ? null : homeDoubt(r.employeeId);
+    seenPeople.add(r.employeeId);
+    return why ? [{ requestId: r.id, employee: { id: r.employeeId, name: nameOf(r.employeeId) }, why }] : [];
+  });
+  if (addresses.length) check.addresses = addresses;
   return check;
 }
 

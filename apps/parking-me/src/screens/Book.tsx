@@ -39,9 +39,13 @@ export function Book() {
                 const occasional = offers.state === 'ok' ? offers.data.offers.find((o) => o.type === 'occasional') : undefined;
                 // B3 (Y1): people who declared a motorbike book its day ticket here too.
                 const moto = offers.state === 'ok' && vehicles.state === 'ok' && vehicles.data.some((v) => v.kind === 'motorbike') ? offers.data.offers.find((o) => o.type === 'motorbike' && o.active) : undefined;
+                // R1 (T-21): a joiner's calendar opens on their first day.
+                const firstDay = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee.employment?.from : undefined;
                 // R4 (E-17): #today/days/book/motorbike opens the motorbike days.
                 const motoIn = dateIn === 'motorbike' && !!moto;
-                return <BookBody key={`${mode}-${dateIn ?? ''}`} done={done} onDone={setDone} mode={mode} hasPermit={!!permit} permitCarPark={permit?.carParkId} today={today} start={dateIn === 'motorbike' ? undefined : dateIn} co={co} siteId={siteId} occasional={occasional} moto={moto} motoFirst={motoIn} />;
+                const dateAt = dateIn === 'motorbike' ? undefined : dateIn;
+                const start = dateAt ?? (firstDay && firstDay > today ? firstDay : undefined);
+                return <BookBody key={`${mode}-${dateIn ?? ''}`} done={done} onDone={setDone} mode={mode} hasPermit={!!permit} permitCarPark={permit?.carParkId} today={today} start={start} co={co} siteId={siteId} occasional={occasional} moto={moto} motoFirst={motoIn} />;
               }}
             </Show>
           )}

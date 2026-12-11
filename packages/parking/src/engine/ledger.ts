@@ -109,6 +109,7 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       month,
       kind: isVisitor ? 'visitorCharge' : 'occasionalFee',
       chf: amount,
+      ...(base && !isVisitor ? { offerId: base.id } : {}),
       ...(isVisitor ? {} : { employeeId: b.employeeId }),
       costCentre: cc(b.employeeId),
       ref: b.id,

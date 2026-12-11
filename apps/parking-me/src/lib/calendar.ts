@@ -45,6 +45,8 @@ export interface DayCell {
 export function dayCell(d: CalendarDay, mode: BookMode, today: string, selected: boolean, otherSite = false): DayCell {
   if (d.book.state === 'closed') return { look: 'closed', pickable: false, tag: { key: 'm.cal.closed' } };
   if (d.date < today) return { look: 'past', pickable: false, tag: { key: 'm.cal.past' } };
+  // R1 (T-21): before a joiner's first day (or after a leaver's last), nothing to book or release.
+  if (d.book.state === 'outside' && d.mine.state === 'none') return { look: 'closed', pickable: false, tag: { key: 'm.cal.outside' } };
   // U2: a suspended permit day (a leave): no space to release, and nothing to book.
   if (d.mine.state === 'suspended') return { look: 'none', pickable: false, tag: { key: 'm.cal.suspended' } };
   if (mode === 'release') {

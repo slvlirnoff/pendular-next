@@ -205,6 +205,28 @@ export function sameAddressText(a: Pick<HomeAddress, 'address' | 'postcode' | 't
   return editDistance(sx, sy) <= Math.min(2, Math.floor(Math.max(sx.length, sy.length) / 4)) && (tx === ty || editDistance(tx, ty) <= 2 || tx.startsWith(ty) || ty.startsWith(tx));
 }
 
+/** R1 (D-07b): why a person's home may change their place in a round, for the pre-publish check; null when nothing. */
+export function homeDoubtOf(home: Pick<HomeAddress, 'quality' | 'doubts' | 'confirmed' | 'location' | 'farFromTownKm'> | undefined, changes: readonly AddressChangeRequest[]): 'doubtfulHome' | 'pendingMove' | 'pendingCorrection' | null {
+  const pending = changes.filter((c) => c.status === 'pending');
+  if (pending.some(isCorrection)) return 'pendingCorrection';
+  if (pending.some((c) => !isCorrection(c))) return 'pendingMove';
+  return home && homeToCheck(home) ? 'doubtfulHome' : null;
+}
+
+/** R1 (E-22): a pin this close to the one on record has not moved. */
+export const PIN_SAME_M = 25;
+
+/**
+ * R1 (E-22): a correction that only changes how the address is written (case, spaces, punctuation,
+ * abbreviations) and does not move the pin: taken at once, the pin on record kept.
+ */
+export function textOnlyCorrection(current: Pick<HomeAddress, 'address' | 'postcode' | 'town' | 'location'>, next: Pick<HomeAddress, 'address' | 'postcode' | 'town'>, pin?: LatLon): boolean {
+  if (!current.location) return false;
+  if (pin && distanceM(pin, current.location) > PIN_SAME_M) return false;
+  const pc = next.postcode.trim();
+  return normAddress(current.address) === normAddress(next.address) && (!pc || pc === current.postcode.trim()) && normAddress(current.town) === normAddress(next.town);
+}
+
 /** AG6 (Q6): corrections applied since a date, as rows for HR's export (API and mock). */
 export function correctionRows(changes: AddressChangeRequest[], nameOf: (id: EmployeeId) => string, since: IsoDate): { on: IsoDate; employeeId: EmployeeId; name: string; before: string; address: string; postcode: string; town: string; lat: number | null; lon: number | null; by: string; origin: string }[] {
   return changes
