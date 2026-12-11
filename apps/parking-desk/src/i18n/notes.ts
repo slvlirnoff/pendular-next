@@ -42,10 +42,10 @@ export const NOTES: Dicts = {
     'd.note.versions': '{n} frühere Versionen',
     'd.note.version1': '1 frühere Version',
     'd.note.cleared': '(geleert)',
-    'd.note.ph': 'Details für den Desk: Vorlieben, Absprachen, was geprüft wurde',
+    'd.note.ph': 'Details für das Mobilitätsbüro: Vorlieben, Absprachen, was geprüft wurde',
   },
   it: {
-    'd.note.title': 'Nota del desk',
+    'd.note.title': 'Nota dell’ufficio mobilità',
     'd.note.internal': 'interna',
     'd.note.empty': 'Mai mostrata a {name}.',
     'd.note.add': 'Aggiungi una nota',
@@ -56,6 +56,6 @@ export const NOTES: Dicts = {
     'd.note.versions': '{n} versioni precedenti',
     'd.note.version1': '1 versione precedente',
     'd.note.cleared': '(svuotata)',
-    'd.note.ph': 'Dettagli per il desk: preferenze, accordi, cosa è stato verificato',
+    'd.note.ph': 'Dettagli per l’ufficio mobilità: preferenze, accordi, cosa è stato verificato',
   },
 };
