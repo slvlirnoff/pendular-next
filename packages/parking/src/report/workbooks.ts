@@ -328,6 +328,23 @@ export function payrollWorkbook(
   return writeXlsx(sheets, { title: `Payroll ${meta.month}`, created: meta.generatedAt });
 }
 
+const FACTOR_SHORT: Record<string, string> = {
+  car: 'Car', car_electric: 'Electric car', rail_regional: 'Regional train', rail_long: 'Long-distance train', bus_city: 'City bus',
+  tram: 'Tram', ebike: 'E-bike', bike: 'Bike', walk: 'Walk',
+};
+
+/** W2 (run 5): a factor key in words: "rail_regional 80% + bus_city 20%" → "Regional train 80 % + city bus 20 %", "car/2" → "Car, 2 people". */
+export function factorName(key: string): string {
+  const parts = key.split(' + ').map((part, i) => {
+    const m = part.trim().match(/^([a-z_]+)(?:\/(\d+))?(?:\s+(\d+)%)?$/);
+    if (!m) return part;
+    const base = FACTOR_SHORT[m[1]!] ?? m[1]!;
+    const word = i === 0 ? base : base.charAt(0).toLowerCase() + base.slice(1);
+    return `${word}${m[2] ? `, ${m[2]} people` : ''}${m[3] ? ` ${m[3]} %` : ''}`;
+  });
+  return parts.join(' + ');
+}
+
 const share = (pct: number) => Math.round(pct * 10) / 1000;
 const pctOf = (r: Scope3Row) => [share(r.coverage.surveyedPct), share(r.coverage.benefitPct ?? 0), share(r.coverage.extrapolatedPct), share(r.coverage.modelledPct)];
 
@@ -347,9 +364,9 @@ function scope3Sheet(name: string, rows: Scope3Row[], siteName: (id: string) => 
       { header: 'Modelled', type: 'pct' },
       { header: 'Factor', type: 'text', width: 34 },
       { header: 'Factor version', type: 'text' },
-      { header: 'Method', type: 'text' },
     ],
-    rows: rows.map((r) => [siteName(r.siteId), MODE_NAMES[r.mode] ?? r.mode, r.personKm, r.days, r.tCo2e, r.factor.gPerPkm, ...pctOf(r), r.factor.key, r.factor.version, r.method]),
+    // W2: the factor in words; the method is said once, on the Notes sheet.
+    rows: rows.map((r) => [siteName(r.siteId), MODE_NAMES[r.mode] ?? r.mode, r.personKm, r.days, r.tCo2e, r.factor.gPerPkm, ...pctOf(r), factorName(r.factor.key), r.factor.version]),
     footer: [['Total', null, rows.reduce((a, r) => a + r.personKm, 0), rows.reduce((a, r) => a + r.days, 0), sum(rows.map((r) => r.tCo2e))]],
   };
 }
