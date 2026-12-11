@@ -86,7 +86,7 @@ import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, requestRound, actionRefusal, appealStillOpen, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
-import { affectedOf, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
+import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, textOnlyCorrection } from './addressCorrection.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
@@ -480,9 +480,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const reqVersion = new Map(state.requests.map((r) => [r.id, versionId(r.offerId, r.offerVersion ?? 1)]));
     const count = (keys: string[]) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>());
     const reqs = count([...reqVersion.values()]);
-    const grants = count(state.grants.filter((g) => isPeriodGrant(g) && (g.endedOn ?? g.to) >= today() && !(g.endedOn !== undefined && g.endedOn < g.from)).map((g) => (g.offerVersion ? versionId(g.offerId, g.offerVersion) : (reqVersion.get(g.requestId) ?? versionId(g.offerId, 1)))));
+    const running = state.grants.filter((g) => isPeriodGrant(g) && (g.endedOn ?? g.to) >= today() && !(g.endedOn !== undefined && g.endedOn < g.from));
+    const vOf = (g: Grant) => (g.offerVersion ? versionId(g.offerId, g.offerVersion) : (reqVersion.get(g.requestId) ?? versionId(g.offerId, 1)));
+    const grants = count(running.map(vOf));
+    // Run 5 D-10: as the API, the holders today.
+    const holdersNow = count(running.filter((g) => g.from <= today()).map(vOf));
     const days = count(state.bookings.filter((b) => b.status === 'granted' && b.date >= today() && b.requestId && reqVersion.has(b.requestId)).map((b) => reqVersion.get(b.requestId!)!));
-    return company.offers.flatMap((o) => versionsOf(o, offerVersions).map(({ offer, ...rec }) => ({ ...rec, status: versionStatus(rec, o), requests: reqs.get(rec.id) ?? 0, grants: grants.get(rec.id) ?? 0, days: days.get(rec.id) ?? 0, offer })));
+    return company.offers.flatMap((o) => versionsOf(o, offerVersions).map(({ offer, ...rec }) => ({ ...rec, status: versionStatus(rec, o), requests: reqs.get(rec.id) ?? 0, grants: grants.get(rec.id) ?? 0, holdersNow: holdersNow.get(rec.id) ?? 0, days: days.get(rec.id) ?? 0, offer })));
   };
   const insightsInput = (): InsightsInput => ({
     config: config(),
@@ -1645,7 +1649,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const f = await fx.pareto(p);
       return f ? { ...withTripSpans(f.result), fetchedAt: f.generatedAt, source: 'saved' } : null;
     },
-    'GET /api/desk/address-changes': (c) => addressChanges.filter((a) => !c.query.get('status') || a.status === c.query.get('status')),
+    'GET /api/desk/address-changes': (c) =>
+      addressChanges
+        .filter((a) => !c.query.get('status') || a.status === c.query.get('status'))
+        // Run 5 C-01: as the API, a pending row says what the person holds now.
+        .map((a) => (a.status === 'pending' ? { ...a, holds: holdsCount(state.requests.filter((r) => r.employeeId === a.employeeId), state.grants.filter((g) => g.employeeId === a.employeeId), today()) } : a)),
     'POST /api/desk/address-changes/:id/decide': (c) => {
       const d = company.deskUsers.find((u) => u.id === c.user);
       if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
@@ -1974,7 +1982,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .filter((e) => homeToCheck(e.home))
         .map((e) => {
           const ask = openAsk(addressAsks, e.id);
-          return { employeeId: e.id, name: nameOf(e), siteId: e.siteId, address: [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.quality === 'locality' ? `${e.home.postcode} ${e.home.town}`.trim() : homeLine(e.home), quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}), ...(e.home.doubts?.length ? { doubts: e.home.doubts } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}), ...(ask ? { ask: { id: ask.id, createdAt: ask.createdAt, dueOn: ask.dueOn } } : {}) };
+          // Run 5 C-02: as the API, the last answered ask when none is open.
+          const ans = ask ? undefined : addressAsks.filter((a) => a.employeeId === e.id && a.status === 'answered').sort((a, b) => (a.answeredAt ?? '').localeCompare(b.answeredAt ?? '')).at(-1);
+          return {
+            ...(ans ? { answered: { id: ans.id, createdAt: ans.createdAt, ...(ans.answeredAt ? { answeredAt: ans.answeredAt } : {}), ...(ans.answer ? { answer: ans.answer } : {}) } } : {}), employeeId: e.id, name: nameOf(e), siteId: e.siteId, address: [e.home.address, `${e.home.postcode} ${e.home.town}`.trim()].filter(Boolean).join(', '), matched: e.home.quality === 'failed' ? null : e.home.quality === 'locality' ? `${e.home.postcode} ${e.home.town}`.trim() : homeLine(e.home), quality: e.home.quality, ...(e.home.location ? { location: e.home.location } : {}), ...(e.home.doubts?.length ? { doubts: e.home.doubts } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}), ...(ask ? { ask: { id: ask.id, createdAt: ask.createdAt, dueOn: ask.dueOn } } : {}) };
         })
         .sort((a, b) => order[a.quality] - order[b.quality] || a.employeeId.localeCompare(b.employeeId));
     },
@@ -2266,10 +2277,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const lost = c.body?.spacesPct ? Math.round((240 * -c.body.spacesPct) / 100) : 0;
       // B8 (Y9), as the API: the permit holders a new price hits, per car park.
       const price = c.body?.permitPriceChf;
+      // Run 5 F-02, as the API: a change in CHF added to each holder's own price.
+      const step = price === undefined ? c.body?.permitPriceChangeChf : undefined;
       const permits = state.grants.filter((g) => g.kind === 'permit' && grantRunsOn(g, today()));
       const by = new Map<string, { holders: number; change: number }>();
-      if (price !== undefined) for (const g of permits) {
-        const d = price - (g.priceChf ?? 0);
+      if (price !== undefined || step !== undefined) for (const g of permits) {
+        const d = step !== undefined ? Math.max(0, (g.priceChf ?? 0) + step) - (g.priceChf ?? 0) : price! - (g.priceChf ?? 0);
         if (!g.carParkId || Math.abs(d) < 0.005) continue;
         const x = by.get(g.carParkId) ?? { holders: 0, change: 0 };
         x.holders += 1;
@@ -2277,7 +2290,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         by.set(g.carParkId, x);
       }
       const revenue = -lost * 1320 + [...by.values()].reduce((a, x) => a + x.change * 12, 0);
-      return { permitsLost: Math.max(0, lost), permitsGained: Math.max(0, -lost), revenueChangeChf: Math.round(revenue * 100) / 100, costChangeChf: 0, co2ChangeT: -Math.round(lost * 1.1 * 10) / 10, people: [], ...(price !== undefined ? { priceHolders: [...by].map(([carParkId, x]) => ({ carParkId, holders: x.holders, monthlyChangeChf: Math.round((x.change / x.holders) * 100) / 100 })) } : {}) };
+      return { permitsLost: Math.max(0, lost), permitsGained: Math.max(0, -lost), revenueChangeChf: Math.round(revenue * 100) / 100, costChangeChf: 0, co2ChangeT: -Math.round(lost * 1.1 * 10) / 10, people: [], ...(price !== undefined || step !== undefined ? { priceHolders: [...by].map(([carParkId, x]) => ({ carParkId, holders: x.holders, monthlyChangeChf: Math.round((x.change / x.holders) * 100) / 100 })) } : {}) };
     },
     'GET /api/exports/payroll.csv': (c) => {
       const month = c.query.get('month') ?? today().slice(0, 7);

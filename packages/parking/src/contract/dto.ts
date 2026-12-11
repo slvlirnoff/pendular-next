@@ -448,6 +448,8 @@ export interface OfferVersionInfo extends Omit<OfferVersion, 'offer'> {
   requests: number;
   /** Grants of those requests running today or later. */
   grants: number;
+  /** Run 5 D-10: of those, the grants running today (current holders, who keep their price unless told). */
+  holdersNow?: number;
   /** Days granted to those requests, today or later (occasional, visitor). */
   days: number;
   offer: Offer;
@@ -635,7 +637,7 @@ export interface UploadResult {
 /** B2 (Y16): a line of an upload that was taken but should be checked. */
 export interface UploadWarning {
   line: number;
-  kind: 'duplicateId' | 'duplicateEmail' | 'emailTaken' | 'oddEmail' | 'duplicatePlate' | 'plateTaken';
+  kind: 'duplicateId' | 'duplicateEmail' | 'emailTaken' | 'oddEmail' | 'duplicatePlate' | 'plateTaken' | 'oddPlate';
   /** English sentence; screens use `kind` and `params`. */
   text: string;
   params: Record<string, string | number>;
@@ -721,6 +723,8 @@ export interface FixQueueItem {
   doubts?: AddressDoubt[];
   /** AG3: the open ask, when someone asked the person to confirm. */
   ask?: Pick<AddressAsk, 'id' | 'createdAt' | 'dueOn' | 'remindedAt'>;
+  /** Run 5 C-02: the last ask the person answered, when no ask is open (asked, then answered). */
+  answered?: Pick<AddressAsk, 'id' | 'createdAt' | 'answeredAt' | 'answer'>;
   /** AG4: the person has a request in an open yearly round (checked first). */
   inOpenRound?: boolean;
 }
@@ -846,6 +850,8 @@ export interface WhatIfBody {
   /** Fewer or more spaces in the general pool, in % (−20 = 20% fewer). */
   spacesPct?: number;
   permitPriceChf?: Chf;
+  /** Run 5 F-02: a change in CHF a month added to each holder's own price (+10: every car park 10 more). */
+  permitPriceChangeChf?: Chf;
   ptSubsidyPct?: number;
   ptSubsidyCapChf?: Chf;
 }
@@ -1404,6 +1410,8 @@ export interface MyRequest {
   visitorArrival?: ClockTime;
   /** U5: made by the desk for the person (a call, an e-mail), not by them. */
   byDesk?: boolean;
+  /** Run 5 H-04: with `byDesk`, the desk user was HR (the person reads "Made for you by HR"). */
+  byHr?: boolean;
   /**
    * Y7: the score parts in words, same order as `request.placement.score.parts` ("PT takes 2.4
    * times as long as the car: 20.8 of 50 points").

@@ -5,12 +5,12 @@ import type { FleetCalendar, InboxSiteLine, TravelInbox } from '@pareto/parking/
 import { cutAtWord, formatChf, href, ScreenHead, UnreadBadge, useApi, useI18n } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly, useRouteIf, useStaff, type Staff } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
-import { AddressChangeReview, addressLine } from '../components/AddressChanges.js';
+import { AddressChangeReview, changeHolds, changeWhat } from '../components/AddressChanges.js';
 import { ContactLinks } from '../components/ContactLinks.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { refusalText } from '../lib/words.js';
 import { fmtDate, fmtDay, fmtWhen } from '../lib/format.js';
-import { LastContactCell, PersonName, WaitingList } from '../components/InboxM5.js';
+import { LastContactCell, PersonName, useOpenAsks, WaitingList } from '../components/InboxM5.js';
 import { chipCounts, ofSite, TODO_CHIPS, type TodoChip, type TodoRow } from '../lib/todo.js';
 import { CloseIncident } from './Reception.js';
 import { useTodo } from '../lib/useTodo.js';
@@ -97,7 +97,8 @@ export function Dashboard() {
   const chips = TODO_CHIPS.filter((c) => counts[c] && chipOn(c, modules.carpool));
   const chip: TodoChip | 'all' = prefs.chip !== 'all' && counts[prefs.chip] ? prefs.chip : 'all';
   const rows = chip === 'all' ? siteRows : siteRows.filter((r) => r.chips.includes(chip));
-  const nWaiting = inbox?.waiting?.length ?? 0;
+  const openAsks = useOpenAsks(sources.parking);
+  const nWaiting = (inbox?.waiting?.length ?? 0) + openAsks.length;
   const today = inbox?.today ?? (demoNow ?? '').slice(0, 10);
 
   // Bulk decide on the request rows, as before.
@@ -643,12 +644,8 @@ function TodoLine({
         id: a.employeeId,
         name: staff.names[a.employeeId] ?? a.employeeId,
       };
-      // R1 (E-21, E-22): a correction of the address on record is not a move: no date.
-      what = a.kind === 'correction' ? t('d.dash.addrFix', { to: addressLine(a.requested) }) : t('d.dash.addrChange', {
-        to: addressLine(a.requested),
-        date: fmtDate(a.effectiveOn, lang),
-      });
-      why = <span className="pd-k">{t('d.ac.affects', { n: a.affects?.requestIds.length ?? 0 })}</span>;
+      what = changeWhat(a, t, lang);
+      why = <span className="pd-k">{changeHolds(a, t)}</span>;
       action = (
         <button type="button" className="pd-btn" style={{ padding: '5px 10px', minHeight: 32 }} aria-expanded={open} onClick={onOpen}>
           {t(open ? 'd.dash.close' : 'd.dash.open')}

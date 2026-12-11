@@ -6,7 +6,8 @@
  */
 import { useEffect, useState } from 'react';
 import type { Round } from '@pareto/parking';
-import { useI18n } from '@pareto/parking-ui';
+import { campaignOf, roundDatesOf } from '@pareto/parking/contract';
+import { DateField, useI18n } from '@pareto/parking-ui';
 import { useAction, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDateTime, fmtDay } from '../lib/format.js';
 
@@ -19,7 +20,9 @@ export function RoundDates({ round }: { round: Round }) {
   const roWhy = useRoWhy();
   const { run, busy, error } = useAction();
   const [edit, setEdit] = useState(false);
-  const init = () => ({ opens: round.opensAt.slice(0, 10), closes: round.closesAt.slice(0, 10), runs: round.runsAt.slice(0, 10), from: round.covers.from, to: round.covers.to });
+  // Run 5 D-07b: the results date employees read ("results on …") is the campaign's results step.
+  const resultsOn = roundDatesOf(round).resultsOn;
+  const init = () => ({ opens: round.opensAt.slice(0, 10), closes: round.closesAt.slice(0, 10), runs: round.runsAt.slice(0, 10), results: resultsOn, from: round.covers.from, to: round.covers.to });
   const [d, setD] = useState(init);
   useEffect(() => {
     if (!edit) setD(init());
@@ -31,12 +34,19 @@ export function RoundDates({ round }: { round: Round }) {
       params: { id: round.id },
       body: { opensAt: withDay(d.opens, round.opensAt), closesAt: withDay(d.closes, round.closesAt), runsAt: withDay(d.runs, round.runsAt), covers: { from: d.from, to: d.to } },
     });
-    if (ok) setEdit(false);
+    if (!ok) return;
+    if (d.results !== resultsOn) {
+      const c = campaignOf(round);
+      const has = c.dates.some((x) => x.step === 'results');
+      const dates = has ? c.dates.map((x) => (x.step === 'results' ? { ...x, on: d.results } : x)) : [...c.dates, { id: 'results', step: 'results' as const, on: d.results }];
+      if (!(await run('PUT /api/rounds/:id/campaign', { params: { id: round.id }, body: { ...c, dates } }))) return;
+    }
+    setEdit(false);
   };
   const field = (k: keyof typeof d, label: string) => (
     <label key={k} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <span className="pd-k">{label}</span>
-      <input className="pd-input" type="date" value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} />
+      <DateField className="pd-input" value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} />
     </label>
   );
   return (
@@ -47,6 +57,7 @@ export function RoundDates({ round }: { round: Round }) {
           {field('opens', t('d.b1.dates.opens'))}
           {field('closes', t('d.b1.dates.closes'))}
           {field('runs', t('d.b1.dates.runs'))}
+          {field('results', t('d.r3.dates.results'))}
           {field('from', t('d.b1.dates.from'))}
           {field('to', t('d.b1.dates.to'))}
           <span style={{ display: 'flex', gap: 8 }}>
@@ -61,7 +72,7 @@ export function RoundDates({ round }: { round: Round }) {
         </>
       ) : (
         <>
-          <span>{t('d.b1.dates.line', { opens: fmtDay(round.opensAt, lang), closes: fmtDay(round.closesAt, lang), runs: fmtDateTime(round.runsAt, lang), from: fmtDay(round.covers.from, lang), to: fmtDay(round.covers.to, lang) })}</span>
+          <span>{t('d.b1.dates.line', { opens: fmtDay(round.opensAt, lang), closes: fmtDay(round.closesAt, lang), runs: fmtDateTime(round.runsAt, lang), from: fmtDay(round.covers.from, lang), to: fmtDay(round.covers.to, lang) })} · {t('d.r3.dates.resultsLine', { date: fmtDay(resultsOn, lang) })}</span>
           {ran ? (
             <span className="pd-k">{t('d.b1.dates.ran')}</span>
           ) : (

@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import type { Inbox, LastContact } from '@pareto/parking/contract';
 import { href, useI18n, useRoute } from '@pareto/parking-ui';
-import { useAction, useReadOnly } from '../lib/data.js';
+import { useAction, useNames, useReadOnly, useRouteIf } from '../lib/data.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { tr } from '../lib/task.js';
 
@@ -14,6 +14,12 @@ import { tr } from '../lib/task.js';
 function useDeskUserId(): string | null {
   const me = useRoute('GET /api/me', {});
   return me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.id : null;
+}
+
+/** Run 5 C-02: the address checks still open (they count in "Waiting on employee"). */
+export function useOpenAsks(on = true) {
+  const res = useRouteIf(on, 'GET /api/desk/address-asks', { query: { status: 'open' } });
+  return res.state === 'ok' ? [...res.data].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) : [];
 }
 
 /** A person's name that opens their person page (desk-wide rule: the name is the link). */
@@ -58,6 +64,9 @@ export function WaitingList({ inbox, bare }: { inbox: Inbox; bare?: boolean }) {
   const { run, busy, error } = useAction();
   const [saved, setSaved] = useState<string | null>(null);
   const rows = inbox.waiting ?? [];
+  // Run 5 C-02: open address checks wait on the person too.
+  const asks = useOpenAsks();
+  const names = useNames();
   const remind = async (ids: string[]) => {
     const r = await run('POST /api/desk/remind', { body: { requestIds: ids } });
     if (r) setSaved([t('d.m5.reminded', { n: r.reminded.length }), ...(r.skipped.length ? [t('d.m5.skipped', { n: r.skipped.length })] : [])].join(' '));
@@ -122,7 +131,23 @@ export function WaitingList({ inbox, bare }: { inbox: Inbox; bare?: boolean }) {
                 </td>
               </tr>
             ))}
-            {rows.length === 0 ? (
+            {asks.map((a) => (
+              <tr key={a.id} data-kind="addressAsk">
+                <td>
+                  <PersonName id={a.employeeId} name={names[a.employeeId] ?? a.employeeId} />
+                </td>
+                <td>{t('d.r3.wait.addressAsk')}</td>
+                <td>{t('d.r3.wait.addressWhat', { date: fmtDate(a.dueOn, lang) })}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(a.createdAt.slice(0, 10), lang)}</td>
+                <td className="pd-k">{a.remindedAt ? fmtDateTime(a.remindedAt, lang) : t('d.r3.wait.auto')}</td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <a className="pd-btn" href={href('people', a.employeeId)} style={{ padding: '5px 10px', minHeight: 32 }}>
+                    {t('d.inbox.review')}
+                  </a>
+                </td>
+              </tr>
+            ))}
+            {rows.length === 0 && asks.length === 0 ? (
               <tr>
                 <td colSpan={6} className="pd-k">
                   {t('d.m5.waitingEmpty')}

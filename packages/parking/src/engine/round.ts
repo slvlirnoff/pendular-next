@@ -94,8 +94,7 @@ export const NOTE = {
   onceChecked: 'would sit in a higher tier once the desk checks a declared field',
   ineligible: 'not eligible for the offer, granted as a desk exception',
   eligibleOnceChecked: 'eligible once the desk checks a declared field',
-  /** R6 (N-13): spaces were left, but none for this person's car park or slot. */
-  noSpace: 'no space left for their slot',
+  noSlot: 'no space left in the part of the day asked, though spaces are free at other times',
 } as const;
 
 /** One part of a placement note, for the apps to translate: `key` names a NOTE entry, "late", "crew" (params.ids) or "text" (params.text, kept as is). */
@@ -585,12 +584,14 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
           cls = 'over';
           note = NOTE.overCapacity;
         }
+        // Run 5 D-06: ranked within the spaces, but the half or slot asked for is full while others are free.
+        if (!cls && daily && grantedUnits < capLimit && Object.values(buckets.get('general') ?? {}).some((x) => (x as number) > 0)) note = NOTE.noSlot;
         if (cls) {
           granted = true;
           grantedUnits++;
           if (!tier.grantAll) cutOff = rank;
           grantedOrder.push({ members: [...u.members], cls, needs: lead.needs });
-        } else if (daily && grid.segs.some((sg) => left('general', sg) > 0)) note = NOTE.noSpace;
+        }
       }
       unitGranted.push(granted);
       units.push({ unit: u, tier: ti, rank });
@@ -657,12 +658,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
       for (const m of u.members) {
         const s = st(m);
         const p = s.placements.find((x) => x.tierId === tiers[ti]!.id);
-        if (p) {
-          p.granted = true;
-          // R6: granted after all, on a featured space.
-          if (p.note) p.note = p.note.split('; ').filter((x) => x !== NOTE.noSpace).join('; ') || undefined;
-          if (!p.note) delete p.note;
-        }
+        if (p) p.granted = true;
         s.granted = true;
         s.cls = cls;
       }
@@ -765,16 +761,6 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
     waitlist.push({ employeeId: c.employeeId, requestId: c.request.id, tierId: null, rank: waitlist.length + 1, key: '–', granted: false, note: NOTE.pinnedOut, sentence: { fr: '' } });
   }
 
-  // R6 (N-13, D-06): per time segment of a daily round, the spaces left and who waits for a full one,
-  // so the desk sees why spaces stay unused while people wait.
-  const segments = daily
-    ? grid.segs.map((seg) => ({
-        seg,
-        free: Math.max(0, left('general', seg)),
-        waiting: notGranted.filter((c) => c.parts.includes(seg) && left('general', seg) <= 0).length,
-      }))
-    : undefined;
-
   return {
     roundId: round.id,
     ranAt: ctx.now,
@@ -784,7 +770,6 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
     waitlist,
     lottery: { seed, draws },
     assignment: { accessibleOverflow: assignment.accessibleOverflow, evList: assignment.evList },
-    ...(segments ? { segments } : {}),
   };
 }
 
@@ -1170,7 +1155,7 @@ function dailySentence(placement: Placement, round: Round, note: string, day?: D
     if (placement.tierId === DESK_TIER_ID) return each((l) => `${T.granted[l]}: ${note.includes(NOTE.moved) ? T.moved[l] : T.byDesk[l]}.`);
     return each((l) => `${T.granted[l]}.`);
   }
-  const full = note.includes(NOTE.noSpace);
+  const full = note.includes(NOTE.noSlot);
   const slot = day?.slot(placement.requestId) ?? null;
   return each((l) => {
     const why = full && day ? T.noSpaceFor[l](day.carPark, slot ? (slot[l] ?? slot.en ?? slot.fr ?? '') : null) : T.allGiven[l];
@@ -1252,7 +1237,19 @@ export function runDailyRound(date: IsoDate, round: Round, requests: ParkingRequ
   for (const h of grid.segs) poolSpaces[h] = Math.max(0, (poolSpaces[h] ?? 0) - (own[h] ?? 0));
   for (const h of grid.segs) capacity[h] = Math.max(0, (poolSpaces[h] ?? 0) + (rel[h] ?? 0) + spare.reduce((a, f) => a + (f.free[h] ?? 0), 0));
   const dayRound: Round = { ...round, covers: { from: date, to: date } };
-  return withSentences(dayRound, allocate(dayRound, forDay, ctx, { capacity, featured, spare, poolSpaces, grid }), ctx, forDay);
+  // Run 5 D-06: where the spaces come from, at the busiest moment: the occasional pool, yearly and
+  // carpool spaces nobody holds that day, and spaces holders released (Occupancy's "released").
+  // All three are read at the same moment (the busiest), so they add up to that moment's capacity.
+  const at = grid.segs.reduce<Seg | undefined>((b, h) => (b === undefined || (capacity[h] ?? 0) > (capacity[b] ?? 0) ? h : b), undefined);
+  const sources = at === undefined ? { pool: 0, unheld: 0, released: 0 } : { pool: poolSpaces[at] ?? 0, unheld: spare.reduce((a, f) => a + (f.free[at] ?? 0), 0), released: rel[at] ?? 0 };
+  const res = allocate(dayRound, forDay, ctx, { capacity, featured, spare, poolSpaces, grid });
+  // A later pass may still give the person a space: then the part of the day was not the reason.
+  for (const t of res.tiers) for (const p of t.placements) if (p.granted && p.note?.includes(NOTE.noSlot)) {
+    const rest = p.note.split('; ').filter((x) => x !== NOTE.noSlot).join('; ');
+    if (rest) p.note = rest;
+    else delete p.note;
+  }
+  return { ...withSentences(dayRound, res, ctx, forDay), sources };
 }
 
 /**

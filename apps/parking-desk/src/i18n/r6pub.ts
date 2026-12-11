@@ -4,9 +4,6 @@ import type { Dicts } from '@pareto/parking-ui';
 export const R6P: Dicts = {
   fr: {
     'd.r6.bt.payslipToday': 'Remboursements acceptés maintenant : salaire de {month} ({payOn}), le fichier se clôt aujourd’hui',
-    'd.r6.daily.unusedNote': 'Les personnes en attente ont demandé une heure complète ; les places restantes sont à d’autres heures.',
-    'd.r6.daily.segFree': '{from}–{to} : {n, plural, one {# place libre} other {# places libres}}',
-    'd.r6.daily.segFull': '{from}–{to} : complet, {w, plural, =0 {personne n’attend} one {# personne attend} other {# personnes attendent}}',
     'desk.done.proofValid.reserve': 'Justificatif valable : une place de réserve à {carPark}.',
     'desk.done.proofValid.top': 'Justificatif valable : premier·ère en liste d’attente.',
     'd.r6.outside': 'Décidées hors du tour ({n})',
@@ -17,13 +14,9 @@ export const R6P: Dicts = {
     'd.r6.dash.late.results': '{name} : résultats promis pour le {results}, pas publiés',
     'd.r6.dash.late.startsSoon': '{name} : pas publié, la période commence dans {n, plural, one {# jour} other {# jours}} ({from})',
     'd.r6.dash.late.started': '{name} : pas publié, la période a commencé le {from}. Les titulaires de l’an dernier gardent leur place jusqu’à la publication.',
-    'd.r6.daily.unused': 'Places non données',
   },
   en: {
     'd.r6.bt.payslipToday': 'Refunds approved now: {month} payslip ({payOn}), the file closes today',
-    'd.r6.daily.unusedNote': 'The people waiting asked for a time that is full; the spaces left are at other times.',
-    'd.r6.daily.segFree': '{from}–{to}: {n, plural, one {# space free} other {# spaces free}}',
-    'd.r6.daily.segFull': '{from}–{to}: full, {w, plural, =0 {nobody waits} one {# person waits} other {# people wait}}',
     'desk.done.proofValid.reserve': 'Proof valid: a reserve space at {carPark}.',
     'desk.done.proofValid.top': 'Proof valid: first on the waitlist.',
     'd.r6.outside': 'Decided outside the round ({n})',
@@ -34,13 +27,9 @@ export const R6P: Dicts = {
     'd.r6.dash.late.results': '{name}: results promised for {results}, not published',
     'd.r6.dash.late.startsSoon': '{name}: not published, the period starts in {n, plural, one {# day} other {# days}} ({from})',
     'd.r6.dash.late.started': '{name}: not published, the period started on {from}. Last year’s holders keep their space until you publish.',
-    'd.r6.daily.unused': 'Spaces not given',
   },
   de: {
     'd.r6.bt.payslipToday': 'Jetzt genehmigte Rückerstattungen: Lohn {month} ({payOn}), die Datei schliesst heute',
-    'd.r6.daily.unusedNote': 'Die Wartenden wollten eine Zeit, die voll ist; die freien Plätze liegen zu anderen Zeiten.',
-    'd.r6.daily.segFree': '{from}–{to}: {n, plural, one {# Platz frei} other {# Plätze frei}}',
-    'd.r6.daily.segFull': '{from}–{to}: voll, {w, plural, =0 {niemand wartet} one {# Person wartet} other {# Personen warten}}',
     'desk.done.proofValid.reserve': 'Nachweis gültig: ein Reserveplatz in {carPark}.',
     'desk.done.proofValid.top': 'Nachweis gültig: zuoberst auf der Warteliste.',
     'd.r6.outside': 'Ausserhalb der Runde entschieden ({n})',
@@ -51,13 +40,9 @@ export const R6P: Dicts = {
     'd.r6.dash.late.results': '{name}: Ergebnisse für {results} versprochen, nicht veröffentlicht',
     'd.r6.dash.late.startsSoon': '{name}: nicht veröffentlicht, die Periode beginnt in {n, plural, one {# Tag} other {# Tagen}} ({from})',
     'd.r6.dash.late.started': '{name}: nicht veröffentlicht, die Periode hat am {from} begonnen. Die Inhaber des Vorjahres behalten ihren Platz bis zur Veröffentlichung.',
-    'd.r6.daily.unused': 'Nicht zugeteilte Plätze',
   },
   it: {
     'd.r6.bt.payslipToday': 'Rimborsi approvati ora: stipendio di {month} ({payOn}), il file si chiude oggi',
-    'd.r6.daily.unusedNote': 'Chi attende ha chiesto un orario al completo; i posti rimasti sono in altri orari.',
-    'd.r6.daily.segFree': '{from}–{to}: {n, plural, one {# posto libero} other {# posti liberi}}',
-    'd.r6.daily.segFull': '{from}–{to}: completo, {w, plural, =0 {nessuno attende} one {# persona attende} other {# persone attendono}}',
     'desk.done.proofValid.reserve': 'Giustificativo valido: un posto di riserva a {carPark}.',
     'desk.done.proofValid.top': 'Giustificativo valido: in cima alla lista d’attesa.',
     'd.r6.outside': 'Decise fuori dal turno ({n})',
@@ -68,6 +53,5 @@ export const R6P: Dicts = {
     'd.r6.dash.late.results': '{name}: risultati promessi per il {results}, non pubblicati',
     'd.r6.dash.late.startsSoon': '{name}: non pubblicato, il periodo inizia tra {n, plural, one {# giorno} other {# giorni}} ({from})',
     'd.r6.dash.late.started': '{name}: non pubblicato, il periodo è iniziato il {from}. I titolari dell’anno scorso tengono il loro posto fino alla pubblicazione.',
-    'd.r6.daily.unused': 'Posti non assegnati',
   },
 };
