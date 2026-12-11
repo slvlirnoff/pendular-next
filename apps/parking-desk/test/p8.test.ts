@@ -40,7 +40,7 @@ describe('menu per role', () => {
     expect(groupOf('offers')).toBe('settings');
     expect(groupOf('setup')).toBe('settings');
     const settings = menuFor(ROLE_ACCESS.mobilityManager.see, 'mobilityManager').groups.find((g) => g.id === 'settings');
-    expect(settings?.items.map((i) => i.path)).toEqual(['onboarding', 'offers', 'setup', 'users']);
+    expect(settings?.items.map((i) => i.path)).toEqual(['onboarding', 'offers', 'processes', 'setup', 'users']);
   });
   it('the viewer reads the four reports and nothing else (Q4)', () => {
     for (const p of ['insights', 'climate', 'finance', 'fleet-report']) expect(sees('viewer', p), p).toBe(true);

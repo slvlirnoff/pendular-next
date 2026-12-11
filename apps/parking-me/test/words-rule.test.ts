@@ -35,8 +35,8 @@ const WE: Record<Lang, RegExp> = {
 };
 const STOCK = /at a glance|in one place|seamless|effortless|\bsimply\b|Home card|on Home\b/i;
 
-/** Keys whose value may end in "?": survey items, confirm dialogs, placeholders. */
-const QUESTION_OK = (k: string) => k.startsWith('m.sv.') || /confirm|Ask$|Ph$|Q$/i.test(k);
+/** Keys whose value may end in "?": survey items, confirm dialogs, placeholders, decision boxes of the process diagrams (`flow.*`). */
+const QUESTION_OK = (k: string) => k.startsWith('m.sv.') || k.startsWith('flow.') || /confirm|Ask$|Ph$|Q$/i.test(k);
 
 const each = (f: (name: string, l: Lang, k: string, v: string) => string | null) => {
   const out: string[] = [];

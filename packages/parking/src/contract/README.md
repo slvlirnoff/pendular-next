@@ -95,6 +95,12 @@ anything is made. Days are counted under `countKey` (the group, else the offer).
 Appeals: `ParkingRequest.appeal.outcome` (`upheld`, `rejected`) and `decidedAt`. Upholding gives a
 reserve space if one is free, else the top of the waitlist. An appeal is only against a
 published decision, so a round never touches an open appeal.
+Process flows (11 Dec): the window is `appealDaysOf(offer)` (offer `appeal.withinDays`, default 14) from the
+decision. A granted request can also be appealed while `MyRequest.grantAppeal` is set (the desk ended or
+moved its permit, `grantChangeToAppeal`); the appeal stores `appeal.grant` and upholding it reverts the change
+(`revertEnd`, or a move back; 409 `cannotRevert`). A desk `offerSpace` message unanswered after
+`acceptWithinDays` gets `answer: 'expired'` when the clock moves (`offersToExpire`). `GET /api/me/offers` sets
+`surveyRequired`; a request then answers 409 `surveyFirst` unless the desk files it.
 
 Text keys the screens translate (EN/FR/DE/IT): `inbox.why.<reason>`, `inbox.check.<reason>.<n>`,
 `inbox.standing.<tier|waitlist|instant|firstCome|deskReview|pending>`, `prepublish.<kind>`,
