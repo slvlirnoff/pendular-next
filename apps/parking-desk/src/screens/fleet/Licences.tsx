@@ -7,7 +7,7 @@ import { useState } from 'react';
 import type { LicenceRow, LicenceState } from '@pareto/parking/contract';
 import { ScreenHead, Show, StatTile, StatTiles, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
-import { fmtDate } from '../../lib/format.js';
+import { fmtDateYear } from '../../lib/format.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
 import { PersonPick } from '../../components/PersonPick.js';
@@ -97,8 +97,8 @@ function Row({ r, canWrite, onEdit }: { r: LicenceRow; canWrite: boolean; onEdit
         </span>
       </td>
       <td>{r.licence.categories.join(', ')}</td>
-      <td style={{ whiteSpace: 'nowrap' }}>{fmtDate(r.licence.seenAt.slice(0, 10), lang)}</td>
-      <td style={{ whiteSpace: 'nowrap' }}>{r.licence.expiresOn ? fmtDate(r.licence.expiresOn, lang) : <span className="pd-k">{t('d.b7.lic.noEnd')}</span>}</td>
+      <td style={{ whiteSpace: 'nowrap' }}>{fmtDateYear(r.licence.seenAt.slice(0, 10), lang)}</td>
+      <td style={{ whiteSpace: 'nowrap' }}>{r.licence.expiresOn ? fmtDateYear(r.licence.expiresOn, lang) : <span className="pd-k">{t('d.b7.lic.noEnd')}</span>}</td>
       <td style={{ color: TONE[r.state], fontWeight: r.state === 'valid' ? 400 : 600 }}>{t(`d.b7.lic.state.${r.state}`)}</td>
       <td style={{ textAlign: 'right' }}>
         {canWrite ? (

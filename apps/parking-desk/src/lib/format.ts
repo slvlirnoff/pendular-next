@@ -18,6 +18,12 @@ export function fmtDate(d: string | undefined, lang: Lang, year?: number): strin
   return x.toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short', ...(x.getFullYear() !== ref ? { year: 'numeric' } : {}) });
 }
 
+/** Run 5 D-17: "15 Oct 2026": always with the year (a column of dates that mix years). */
+export function fmtDateYear(d: string | undefined, lang: Lang): string {
+  if (!d) return '';
+  return new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(LOCALE[lang], { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 /**
  * B8 (Y9, D-01): a period always says its year, once at the end when both days share it:
  * "1 Jan – 31 Dec 2026", "15 Dec 2026 – 14 Jan 2027". A request or appeal line never leaves the year out.

@@ -273,8 +273,8 @@ export function fleetReport(input: FleetReportInput): FleetReport & { byCostCent
   const headline: TextRef = !foot.length
     ? { key: 'fleetReport.headlineEmpty', fallback: 'No business trips in this period' }
     : idle.length
-      ? { key: 'fleetReport.headline', fallback: `Business trips by train and bus: ${ptPct} %; ${idle.length} vehicles booked less than ${IDLE_BELOW_PCT} % of the time`, params: { pct: ptPct, n: idle.length, below: IDLE_BELOW_PCT } }
-      : { key: 'fleetReport.headlineBusy', fallback: `Business trips by train and bus: ${ptPct} %; every vehicle is booked ${IDLE_BELOW_PCT} % of the time or more`, params: { pct: ptPct, below: IDLE_BELOW_PCT } };
+      ? { key: 'fleetReport.headline', fallback: `Train and bus: ${ptPct} % of business trips · ${idle.length} vehicles booked less than ${IDLE_BELOW_PCT} % of the time`, params: { pct: ptPct, n: idle.length, below: IDLE_BELOW_PCT } }
+      : { key: 'fleetReport.headlineBusy', fallback: `Train and bus: ${ptPct} % of business trips · every vehicle booked ${IDLE_BELOW_PCT} % of the time or more`, params: { pct: ptPct, below: IDLE_BELOW_PCT } };
 
   // Where trips go: by town (places of one town together), else by the trip's label.
   const dest = new Map<string, { label: string; location: LatLon; trips: number }>();

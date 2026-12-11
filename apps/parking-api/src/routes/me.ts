@@ -980,6 +980,7 @@ export const meRoutes: Handlers = {
         nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],
         ...dayFacts(svc, r),
         ...(r.madeBy ? { byDesk: true } : {}),
+        ...(r.madeBy && svc.db.meta.deskUsers.find((u) => u.id === r.madeBy!.deskUserId)?.role === 'hr' ? { byHr: true } : {}),
         ...(r.placement?.score ? { scoreWords: engine.scoreWords(r.placement.score.parts, subject) } : {}),
         ...roundDatesFor(svc, r),
       }));

@@ -221,10 +221,10 @@ export const DEMO_CONFIG: CompanyConfig = {
     grade: { source: 'upload', column: 'Grade' },
     hiredOn: { source: 'upload', column: 'Hired on' },
     workPattern: { source: 'upload', column: 'Shift' },
-    seniorityYears: { source: 'hrExport', column: 'hiredOn' },
-    onCall: { source: 'hrExport', column: 'on_call' },
-    shiftWork: { source: 'hrExport', column: 'shift_work' },
-    companyCar: { source: 'hrExport', column: 'company_car' },
+    seniorityYears: { source: 'hrExport', column: 'Hired on' },
+    onCall: { source: 'hrExport', column: 'On call' },
+    shiftWork: { source: 'hrExport', column: 'Shift work' },
+    companyCar: { source: 'hrExport', column: 'Company car' },
   },
   // Cyprien 10 Dec: slots belong to each car park (CarPark.slots), release rules to the release offer.
   // The company list stays the tool default; the engine reads the merged list (withPlaceSlots).

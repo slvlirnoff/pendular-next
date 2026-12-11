@@ -19,6 +19,7 @@ const en = {
   'm.addr.refused': 'The mobility desk did not accept the move to {address}.',
   'm.addr.deskWrote': 'The desk wrote: “{reason}”',
   'm.addr.approved': 'Your new address was approved on {date}; your commute was computed again.',
+  'm.addr.fromHrFile': 'Your address was updated from the HR staff file on {date}; your commute was computed again.',
   'm.addr.approvedFrom': 'Your new address was approved. It counts from {date}; your commute is computed again on that day.',
   'm.addr.flagged': '{n, plural, =0 {Your requests and permits still meet their rules.} one {The desk checks # request again: see Requests.} other {The desk checks # requests again: see Requests.}}',
 };
@@ -40,6 +41,7 @@ const fr: typeof en = {
   'm.addr.refused': 'Le bureau de la mobilité n’a pas accepté le déménagement au {address}.',
   'm.addr.deskWrote': 'Le bureau a écrit : « {reason} »',
   'm.addr.approved': 'Votre nouvelle adresse a été acceptée le {date} ; votre trajet a été recalculé.',
+  'm.addr.fromHrFile': 'Votre adresse a été mise à jour depuis le fichier du personnel des RH le {date} ; votre trajet a été recalculé.',
   'm.addr.approvedFrom': 'Votre nouvelle adresse a été acceptée. Elle compte dès le {date} ; votre trajet sera recalculé ce jour-là.',
   'm.addr.flagged': '{n, plural, =0 {Vos demandes et abonnements remplissent toujours leurs règles.} one {Le bureau revérifie # demande : voir Demandes.} other {Le bureau revérifie # demandes : voir Demandes.}}',
 };
@@ -61,6 +63,7 @@ const de: typeof en = {
   'm.addr.refused': 'Die Mobilitätsstelle hat den Umzug an die {address} nicht angenommen.',
   'm.addr.deskWrote': 'Die Stelle schrieb: «{reason}»',
   'm.addr.approved': 'Ihre neue Adresse wurde am {date} angenommen; Ihr Arbeitsweg wurde neu berechnet.',
+  'm.addr.fromHrFile': 'Ihre Adresse wurde am {date} aus der Personaldatei der HR übernommen; Ihr Arbeitsweg wurde neu berechnet.',
   'm.addr.approvedFrom': 'Ihre neue Adresse wurde angenommen. Sie gilt ab {date}; Ihr Arbeitsweg wird an diesem Tag neu berechnet.',
   'm.addr.flagged': '{n, plural, =0 {Ihre Anträge und Bewilligungen erfüllen ihre Regeln weiterhin.} one {Die Stelle prüft # Antrag erneut: siehe Anträge.} other {Die Stelle prüft # Anträge erneut: siehe Anträge.}}',
 };
@@ -82,6 +85,7 @@ const it: typeof en = {
   'm.addr.refused': 'L’ufficio mobilità non ha accettato il trasloco in {address}.',
   'm.addr.deskWrote': 'L’ufficio ha scritto: «{reason}»',
   'm.addr.approved': 'Il suo nuovo indirizzo è stato accettato il {date}; il tragitto è stato ricalcolato.',
+  'm.addr.fromHrFile': 'Il suo indirizzo è stato aggiornato dal file del personale delle HR il {date}; il tragitto è stato ricalcolato.',
   'm.addr.approvedFrom': 'Il suo nuovo indirizzo è stato accettato. Vale dal {date}; il tragitto sarà ricalcolato quel giorno.',
   'm.addr.flagged': '{n, plural, =0 {Le sue richieste e i suoi permessi rispettano ancora le regole.} one {L’ufficio riverifica # richiesta: vedere Richieste.} other {L’ufficio riverifica # richieste: vedere Richieste.}}',
 };

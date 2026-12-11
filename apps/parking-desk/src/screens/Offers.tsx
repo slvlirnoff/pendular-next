@@ -208,7 +208,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   };
   // T7: the offer's versions; new terms on an offer with requests ask for a date first.
   const versions = offer ? (v.versions ?? []).filter((x) => x.offerId === offer.id) : [];
-  const usage = { r: versions.reduce((a, x) => a + x.requests, 0), h: versions.reduce((a, x) => a + x.grants + (x.days ?? 0), 0) };
+  const usage = { r: versions.reduce((a, x) => a + x.requests, 0), h: versions.reduce((a, x) => a + x.grants + (x.days ?? 0), 0), permits: versions.reduce((a, x) => a + x.grants, 0), now: versions.reduce((a, x) => a + (x.holdersNow ?? 0), 0), days: versions.reduce((a, x) => a + (x.days ?? 0), 0) };
   const waiting = versions.find((x) => x.status === 'scheduled');
   const [asking, setAsking] = useState<string | null>(null);
   const changes = offer ? offerChanges(offer, o as Offer) : [];
@@ -516,7 +516,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
         <>
           {asking !== null && offer ? (
             <section className="pd-card dk-note" role="group" aria-labelledby="ver-ask" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <b id="ver-ask">{t('d.ver.need', { r: usage.r, h: usage.h, v: offer.version ?? 1, next: waiting?.version ?? (offer.version ?? 1) + 1, fields: changes.filter((c) => !IN_PLACE_FIELDS.includes(c)).map((c) => t(`d.ver.f.${c}`)).join(', ') })}</b>
+              {/* Run 5 D-10: a permit offer counts permits and today's holders, not "grants or days". */}
+              <b id="ver-ask">{t(permit && !usage.days ? 'd.r3.ver.needPermits' : 'd.ver.need', { r: usage.r, h: permit && !usage.days ? usage.permits : usage.h, now: usage.now, v: offer.version ?? 1, next: waiting?.version ?? (offer.version ?? 1) + 1, fields: changes.filter((c) => !IN_PLACE_FIELDS.includes(c)).map((c) => t(`d.ver.f.${c}`)).join(', ') })}</b>
               {waiting ? <span className="pd-k">{t('d.ver.replacesWaiting', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) })}</span> : null}
               <label className="dk-field" style={{ maxWidth: 240 }}>
                 <span className="pd-k">{t('d.ver.fromLabel')}</span>
@@ -534,7 +535,9 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                       <DateInput className="dk-input" min={asking || formatToday()} value={holdersFrom} required onChange={(e) => setHoldersFrom(e.target.value)} />
                     </label>
                   ) : null}
-                  <span className="pd-k" style={{ paddingLeft: 22 }}>{holders ? t('d.b4.ver.holdersTold') : t('d.b4.ver.holdersKeep')}</span>
+                  <span className="pd-k" style={{ paddingLeft: 22 }}>
+                    {holders ? `${t('d.r3.ver.holdersPayMore', { n: usage.now })} ${t('d.b4.ver.holdersTold')}` : t('d.b4.ver.holdersKeep')}
+                  </span>
                 </div>
               ) : null}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

@@ -146,7 +146,7 @@ function PlateSearch({ carParkId, parkName, plate, setPlate, onFound }: { carPar
       {hit ? (
         hits.length ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="plate-result">
-            {hit.byName && hits.length > 1 ? <span className="pd-k">{t('d.b5.rec.matches', { n: hits.length })}</span> : null}
+            {hit.byName && hit.total ? <span className="pd-k">{t('d.r3.rec.cut', { n: hits.length, of: hit.total })}</span> : hit.byName && hits.length > 1 ? <span className="pd-k">{t('d.b5.rec.matches', { n: hits.length })}</span> : null}
             {hits.map((f, i) => (
               <HitCard key={`${f.name}-${i}`} f={f} carParkId={carParkId} parkName={parkName} searched={hit.byName ? null : hit.plate} onLog={() => setLogging((x) => !x)} logging={logging} onLetIn={look} />
             ))}

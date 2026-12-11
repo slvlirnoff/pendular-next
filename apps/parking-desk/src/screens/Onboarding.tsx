@@ -436,7 +436,7 @@ export function SitesStep({ c }: { c: CompanySetup }) {
         ) : (
           <section key={s.id} className="pd-card" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div>
-              <b>{s.name}</b> <code className="pd-k">{s.id}</code>
+              <b>{s.name}</b>
               <div className="pd-k">{s.address}</div>
               <div className="pd-k">
                 {t('d.onb.siteLine', { open: `${s.openingHours.from}–${s.openingHours.to}`, arrive: `${s.arrivalWindow.from}–${s.arrivalWindow.to}`, shifts: s.shifts.map((x) => `${x.name[lang] ?? x.name.fr} ${x.start}–${x.end}`).join(', ') || '–', canton: config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton ?? '–' })}
@@ -896,7 +896,7 @@ function HrStep({ c }: { c: CompanySetup }) {
                   {t(`d.onb.hr.${k}`)}
                 </th>
                 <td>
-                  <select className="pd-select" disabled={ro} value={m?.source ?? ''} onChange={(e) => set(k, e.target.value ? { source: e.target.value as HrFieldMapping['source'], ...(m?.column ? { column: m.column } : {}) } : null)}>
+                  <select className="pd-select" aria-label={`${t(`d.onb.hr.${k}`)}: ${t('d.onb.hrSource')}`} disabled={ro} value={m?.source ?? ''} onChange={(e) => set(k, e.target.value ? { source: e.target.value as HrFieldMapping['source'], ...(m?.column ? { column: m.column } : {}) } : null)}>
                     {SOURCES.map((s) => (
                       <option key={s} value={s}>
                         {t(`d.onb.src.${s || 'unset'}`)}
@@ -904,7 +904,7 @@ function HrStep({ c }: { c: CompanySetup }) {
                     ))}
                   </select>
                 </td>
-                <td>{m && m.source !== 'none' ? <input className="dk-input" disabled={ro} value={m.column ?? ''} placeholder={t('d.onb.columnPh')} onChange={(e) => set(k, { ...m, column: e.target.value })} /> : <span className="pd-k">–</span>}</td>
+                <td>{m && m.source !== 'none' ? <input className="dk-input" aria-label={`${t(`d.onb.hr.${k}`)}: ${t('d.onb.hrColumn')}`} disabled={ro} value={m.column ?? ''} placeholder={t('d.onb.columnPh')} onChange={(e) => set(k, { ...m, column: e.target.value })} /> : <span className="pd-k">–</span>}</td>
               </tr>
             );
           })}
