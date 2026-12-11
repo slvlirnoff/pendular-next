@@ -77,7 +77,7 @@ function SetupBody({ c, saved, setSaved }: { c: CompanySetup; saved: string | nu
         }
       />
       {/* R2 (run 5 A-09): car parks and sites are settings; frozen, each change says why. */}
-      {readOnly ? null : <SettingsLock />}
+      <SettingsLock writersOnly />
       {/* N4a: the map is a toggle; car park cards take the full width (pools table carries the colours). */}
       {showMap ? (
         <CarParkMap
@@ -128,14 +128,14 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
           </span>
           <b>{t('d.setup.spacesN', { n: fmtNum(park.totalSpaces, lang) })}</b>
           {onEdit ? (
-            <>
-              <button type="button" className="pd-btn" onClick={(e) => { e.stopPropagation(); setAdding(true); }} disabled={adding}>
+            <span className="pd-row" onClick={(e) => e.stopPropagation()}>
+              <button type="button" className="pd-btn pd-btn-s" onClick={() => setAdding(true)} disabled={adding}>
                 {t('d.cl.add')}
               </button>
-              <button type="button" className="pd-btn" onClick={onEdit}>
+              <button type="button" className="pd-btn pd-btn-s" onClick={onEdit}>
                 {t('d.edit')}
               </button>
-            </>
+            </span>
           ) : null}
         </span>
       </div>

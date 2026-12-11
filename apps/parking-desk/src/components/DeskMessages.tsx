@@ -89,6 +89,7 @@ export function DeskMessages({ d }: { d: Detail }) {
         fmtDay={(x) => fmtDate(x, lang)}
         canMark={!readOnly}
       >
+        {readOnly ? null : (
         <form
           className="dk-msg-form"
           onSubmit={(e) => {
@@ -165,6 +166,7 @@ export function DeskMessages({ d }: { d: Detail }) {
           </span>
           {error ? <p className="pd-error">{error}</p> : null}
         </form>
+        )}
       </RequestThread>
     </div>
   );

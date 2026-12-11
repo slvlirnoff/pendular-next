@@ -1,4 +1,4 @@
-import { useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
+import { Notice, useHashPath, useI18n, useRoute } from '@pareto/parking-ui';
 import { ROLE_ACCESS, type DeskArea } from '@pareto/parking/contract';
 import { useRoWhy } from '../lib/data.js';
 
@@ -17,14 +17,18 @@ export function ReadOnlyBanner() {
   if (!u.readOnly && !hr) return null;
   // P7: HR closes the payroll month: no read-only banner on the one screen its role changes.
   if (ROLE_ACCESS[u.role]?.write.includes(area as DeskArea)) return null;
+  // Layout round 2 (M4): a role without a Dashboard lands on its own screen (auditor: Audit log).
+  if (area === 'inbox' && !ROLE_ACCESS[u.role]?.see.includes('inbox')) return null;
   // Dashboard: HR's rows are trips and claims, which it decides.
   if (area === 'inbox' && ROLE_ACCESS[u.role]?.write.some((a) => a === 'travel' || a === 'fleet')) return null;
   // Run 5 H-03/H-07: HR acts on the person page (last day, long leave, asks on someone's behalf):
   // no banner there; elsewhere the same short read-only line as finance, with no role narration.
   if (hr && area === 'people') return null;
   return (
-    <div className="pd-banner dk-readonly" role="note" data-testid="read-only-banner">
-      <b>{t('d.ro.title')}</b> {t('d.ro.body', { name: u.name, role: t(`d.role.${u.role}`) })}
+    <div className="dk-readonly">
+      <Notice tone="locked" testId="read-only-banner" title={t('d.ro.title')}>
+        {t('d.ro.body', { name: u.name, role: t(`d.role.${u.role}`) })}
+      </Notice>
     </div>
   );
 }

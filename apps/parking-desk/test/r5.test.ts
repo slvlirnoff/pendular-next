@@ -90,7 +90,7 @@ describe('TierEditor (R5)', () => {
   it('offers the saved rules with their live count, and warns on the tier after Everyone', async () => {
     const { TierEditor } = await import('../src/components/TierEditor.js');
     const savedRules = [{ id: 'rule-1', name: { fr: 'Sans TP utile', en: 'No useful PT' }, condition: shifts }];
-    const s = text(await render(() => h(TierEditor, { policy: p, onChange: () => {}, pools, poolName, savedRules, savedRuleCounts: { 'rule-1': 49 } })));
+    const s = text(await render(() => h(TierEditor, { policy: p, onChange: () => {}, pools, poolName, savedRules, savedRuleCounts: { 'rule-1': 49 }, startOpen: 1 })));
     expect(s).toContain('No useful PT · 49 people');
     expect(s).toContain('Nobody reaches this tier: tier 1 “all” takes everyone before it.');
     expect(s.match(/Nobody reaches this tier/g)).toHaveLength(1);
@@ -98,7 +98,7 @@ describe('TierEditor (R5)', () => {
 
   it('says where saved rules come from when there is none yet', async () => {
     const { TierEditor } = await import('../src/components/TierEditor.js');
-    const s = text(await render(() => h(TierEditor, { policy: p, onChange: () => {}, pools, poolName })));
+    const s = text(await render(() => h(TierEditor, { policy: p, onChange: () => {}, pools, poolName, startOpen: 0 })));
     expect(s).toContain('No saved rule yet: in Insights, pick a finder and “Save as a rule”.');
     expect(s).toContain('Open Insights');
   });

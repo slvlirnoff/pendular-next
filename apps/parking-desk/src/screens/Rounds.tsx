@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import type { Placement, Round, RoundOverride, RoundPolicy, SavedRule, SpacePool, Tier, TierResult } from '@pareto/parking';
 import { outcomeCounts, stillWaiting, type EligibilityCount, type PrepublishCheck, type PrepublishItem, type RoundSummary, type Simulation } from '@pareto/parking/contract';
-import { Crumb, href, RowMenu, ScreenHead, Show, TableBox, Tabs, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
+import { CardHead, Crumb, FormActions, href, RowMenu, ScreenHead, Show, TableBox, Tabs, useApi, useI18n, useRoute, type RowAction } from '@pareto/parking-ui';
 import type { RequestDetail as Detail } from '@pareto/parking/contract';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { TierEditor } from '../components/TierEditor.js';
@@ -242,8 +242,8 @@ function RoundBody({ round }: { round: Round }) {
             <button type="button" className="pd-btn" disabled={busy} onClick={() => simulate({ capacity, ...(editing ? { policy: draft } : {}) })}>
               {t('d.rounds.simulate')}
             </button>
-            {published || daily || check ? null : (
-              <button type="button" className="pd-btn pri" disabled={busy || readOnly} title={roWhy} onClick={preparePublish}>
+            {published || daily || check || readOnly ? null : (
+              <button type="button" className="pd-btn pri" disabled={busy} onClick={preparePublish}>
                 {t('d.rounds.publish')}
               </button>
             )}
@@ -288,33 +288,28 @@ function RoundBody({ round }: { round: Round }) {
       {result ? <SpacesBar result={result} pools={daily ? [] : (company?.pools ?? [])} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily && !result.sources ? Math.max(0, result.capacity - shown.capacity) : 0} daily={daily} carParkName={carParks.map((c) => c.name).join(', ')} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
       {editing ? (
-        <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <h2>{t('d.rounds.editTiers')}</h2>
-            <span style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="pd-btn" disabled={busy} onClick={() => simulate({ capacity, policy: draft })}>
-                {t('d.rounds.simTiers')}
-              </button>
-              <button
-                type="button"
-                className="pd-btn pri"
-                disabled={busy || readOnly}
-                onClick={async () => {
-                  const r = await run('PUT /api/rounds/:id/policy', { params: { id: round.id }, body: draft });
-                  if (r) {
-                    setEditing(false);
-                    setSavedNote(t('d.rounds.tiersSaved', { n: r.policy.tiers.length }));
-                  }
-                }}
-              >
-                {t('d.rounds.saveTiers')}
-              </button>
-              <button type="button" className="pd-btn" onClick={() => setEditing(false)}>
-                {t('d.cancel')}
-              </button>
-            </span>
-          </div>
+        <section className="pd-card pd-stack" data-testid="round-tiers-edit">
+          <CardHead title={t('d.lay.changeTiers')} />
           <TierEditor policy={draft} onChange={setDraft} generalPurpose={generalPurpose(round)} pools={pools} poolName={poolName} enums={enums} counts={tierCounts} savedRules={savedRules} savedRuleCounts={savedRuleCounts} />
+          <FormActions onCancel={() => setEditing(false)} cancelLabel={t('d.cancel')} note={JSON.stringify(draft) === JSON.stringify(shown.policy) ? undefined : t('d.of.unsaved')}>
+            <button type="button" className="pd-btn" disabled={busy} onClick={() => simulate({ capacity, policy: draft })}>
+              {t('d.rounds.simTiers')}
+            </button>
+            <button
+              type="button"
+              className="pd-btn pri"
+              disabled={busy || readOnly}
+              onClick={async () => {
+                const r = await run('PUT /api/rounds/:id/policy', { params: { id: round.id }, body: draft });
+                if (r) {
+                  setEditing(false);
+                  setSavedNote(t('d.rounds.tiersSaved', { n: r.policy.tiers.length }));
+                }
+              }}
+            >
+              {t('d.rounds.saveTiers')}
+            </button>
+          </FormActions>
         </section>
       ) : null}
 
@@ -325,8 +320,8 @@ function RoundBody({ round }: { round: Round }) {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
             <h2>{t('d.rounds.tiers')}</h2>
             {editing || readOnly || published ? null : (
-              <button type="button" className="pd-btn" onClick={() => setEditing(true)}>
-                {t('d.rounds.editTiers')}
+              <button type="button" className="pd-btn pd-btn-s" data-testid="round-change-tiers" onClick={() => setEditing(true)}>
+                {t('d.lay.changeTiers')}
               </button>
             )}
           </div>
