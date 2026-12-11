@@ -42,7 +42,8 @@ export type PinLevel = 'confirmed' | 'house' | 'street' | 'town' | 'notFound' | 
 
 export function pinLevel(home: Pick<HomeAddress, 'quality' | 'doubts' | 'confirmed' | 'location' | 'farFromTownKm'>): PinLevel {
   if (!home.location || home.quality === 'failed') return 'notFound';
-  if (home.confirmed) return 'confirmed';
+  // Cyprien 11 Dec: an employee's word about their own home is a statement, not a check.
+  if (home.confirmed && home.confirmed.by !== 'employee') return 'confirmed';
   if (home.doubts?.length || home.farFromTownKm) return 'doubtful';
   return home.quality === 'exact' ? 'house' : home.quality === 'street' ? 'street' : 'town';
 }
@@ -68,14 +69,22 @@ export function correctionChecks(x: { resultsChange: boolean; registerHouse: boo
 /** A correction (not a move). Changes made before AG0 have no kind: moves. */
 export const isCorrection = (a: Pick<AddressChangeRequest, 'kind'>): boolean => a.kind === 'correction';
 
-/** The person's open ask, if any (one at a time). */
-export function openAsk(asks: AddressAsk[], employeeId: EmployeeId): AddressAsk | undefined {
-  return asks.find((a) => a.employeeId === employeeId && a.status === 'open');
+/** An ask to the employee (not a question to HR about them). */
+export const toEmployee = (a: Pick<AddressAsk, 'to'>): boolean => (a.to ?? 'employee') === 'employee';
+
+/** The person's open ask, if any (one at a time). Questions to HR are not the person's. */
+export function openAsk(asks: readonly AddressAsk[], employeeId: EmployeeId): AddressAsk | undefined {
+  return asks.find((a) => a.employeeId === employeeId && a.status === 'open' && toEmployee(a));
+}
+
+/** The open question to HR about a person's address (Ask HR, 11 Dec), if any. */
+export function openHrAsk(asks: readonly AddressAsk[], employeeId: EmployeeId): AddressAsk | undefined {
+  return asks.find((a) => a.employeeId === employeeId && a.status === 'open' && a.to === 'hr');
 }
 
 /** Open asks past their answer date and not reminded yet: each gets the one reminder (Q7). */
 export function asksToRemind(asks: AddressAsk[], today: IsoDate): AddressAsk[] {
-  return asks.filter((a) => a.status === 'open' && !a.remindedAt && a.dueOn < today);
+  return asks.filter((a) => a.status === 'open' && toEmployee(a) && !a.remindedAt && a.dueOn < today);
 }
 
 /** The text of an address on one line. */

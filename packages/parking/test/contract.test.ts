@@ -234,6 +234,13 @@ describe('contract', () => {
         s.url = `/api/desk/address-asks/${(made.body as { id: string }[])[0]!.id}/cancel`;
         s.headers = { 'X-Demo-User': 'desk-mobility' };
       }
+      if (r.key === 'POST /api/desk/address-asks/:id/answer') {
+        // 11 Dec: a question to HR made just before, answered by HR.
+        const made = await api.handle({ method: 'POST', url: '/api/desk/people/E-0004/address/ask-hr', headers: { 'X-Demo-User': 'desk-mobility' }, body: { text: 'Which number?' } });
+        s.url = `/api/desk/address-asks/${(made.body as { id: string }).id}/answer`;
+        s.headers = { 'X-Demo-User': 'desk-hr' };
+        s.body = { text: 'Grand-Rue 51' };
+      }
       if (r.key === 'POST /api/me/carpool/crew/invite') {
         // Only an opted-in colleague of the site can be invited: Nina Graf opts in as a passenger first.
         await api.handle({ method: 'PUT', url: '/api/me/carpool/profile', headers: { 'X-Demo-User': 'E-0031' }, body: { optedIn: true, role: 'passenger', days: ['mon'], arrive: { from: '08:00', to: '08:30' }, depart: { from: '17:00', to: '17:30' }, pickUp: { kind: 'home' } } });

@@ -213,6 +213,8 @@ import type {
 } from './daily.js';
 import type { DeskNote, DeskThreadMessage, PayrollMonth } from '../types.js';
 import type { DeskNoteBody, DeskNoteView } from './deskNotes.js';
+import type { AddressCheckItem } from './addressCheck.js';
+import type { HrAnswerBody, HrAskBody } from './dto.js';
 import type { GrantList, GrantListKind, GrantListState, GrantPage } from './grants.js';
 import type { PersonDays, RequestList, RequestListState } from './requestList.js';
 import type { AuditAlert, AuditAlertCloseBody, AuditChainStatus, AuditExport, AuditExportBody, AuditEraseBody, AuditErasure, AuditHistory, AuditPage, AuditPersonView, AuditVerifyBody } from './audit.js';
@@ -284,6 +286,9 @@ export interface Api {
   'GET /api/desk/address-asks': R<never, { status?: AddressAsk['status'] } & Q, never, AddressAsk[]>;
   'POST /api/desk/address-asks': R<never, never, AddressAskBody, AddressAsk[]>;
   'POST /api/desk/address-asks/:id/cancel': R<P<'id'>, never, never, AddressAsk>;
+  'GET /api/desk/address-checks': R<never, Q, never, AddressCheckItem[]>;
+  'POST /api/desk/people/:id/address/ask-hr': R<P<'id'>, never, HrAskBody, AddressAsk>;
+  'POST /api/desk/address-asks/:id/answer': R<P<'id'>, never, HrAnswerBody, AddressAsk>;
   'GET /api/exports/address-corrections.xlsx': R<never, { since?: IsoDate }, never, Uint8Array>;
   'PUT /api/employees/:id/location': R<P<'id'>, never, LocationBody, EmployeeDetail>;
   'POST /api/employees/:id/leave': R<P<'id'>, never, LeaveBody, LeaveResult>;
@@ -631,6 +636,9 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/desk/address-asks', ['A6', 'A13'], 'Asks to confirm an address'),
   route('POST /api/desk/address-asks', ['A6', 'A13'], 'Ask people to confirm their home on the map (desk or HR)'),
   route('POST /api/desk/address-asks/:id/cancel', ['A6', 'A13'], 'Withdraw an ask to confirm an address'),
+  route('GET /api/desk/address-checks', ['A1', 'A6'], 'Addresses to check: statements waiting for the desk, doubtful homes a request depends on'),
+  route('POST /api/desk/people/:id/address/ask-hr', ['A6', 'A13'], 'Ask HR which address they hold for a person'),
+  route('POST /api/desk/address-asks/:id/answer', ['A6', 'A13'], 'HR answers a question about an address'),
   route('GET /api/exports/address-corrections.xlsx', ['A6'], 'Addresses corrected in the tool since a date (default 1 Jan), XLSX for HR'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
   route('POST /api/employees/:id/leave', ['A6'], 'Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist'),
@@ -674,8 +682,8 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/me/requests/:id/appeal', ['E5'], 'Appeal a decision'),
   route('POST /api/me/requests/:id/cancel', ['E5'], 'Cancel a request'),
   route('GET /api/me/address', ['E2'], 'My address changes'),
-  route('POST /api/me/address/correct', ['E2'], 'Correct my address on record (not a move): taken at once, or the desk confirms'),
-  route('POST /api/me/address/confirm', ['E2'], 'My home on the map is right'),
+  route('POST /api/me/address/correct', ['E2'], 'Report a wrong address on record (not a move): the desk checks and sets it'),
+  route('POST /api/me/address/confirm', ['E2'], 'Answer the desk: my home on the map is right (a statement; the desk checks)'),
   route('GET /api/me/address/ask', ['E2', 'E3'], 'The open ask to check my address, or null'),
   route('POST /api/me/address', ['E2'], 'Ask to change my home address (the desk approves)'),
   route('GET /api/me/survey', ['E6'], 'The survey with my realistic alternatives'),

@@ -3,6 +3,8 @@
  * instant on eligibility, first come first served until the pool is full then waitlist, desk
  * review; and waitlist promotion when a permit is returned or a day released.
  */
+import { homeToCheck } from '../contract/addressCorrection.js';
+import { readsCommute } from '../contract/addressCheck.js';
 import type { Booking, CarpoolCrew, DayPart, Grant, InboxReason, IsoDate, Lang, Localized, Offer, ParkingRequest, Release } from '../types.js';
 import { aboard, carpoolConfigOf, driverRateChf, grantCrew } from './carpool.js';
 import {
@@ -506,7 +508,9 @@ export function runDeskReview(request: ParkingRequest, ctx: ProcessContext): Pro
   const ev = evaluate(offer.eligibility, subject);
   const reasons: InboxReason[] = ['manualProcess'];
   if (request.proofs.some((p) => !p.checkedAt) || ev.needsCheck.length) reasons.push('proofToCheck');
-  if (subject.employee.home.quality === 'failed') reasons.push('addressFailed');
+  // 11 Dec (Cyprien): a doubtful home waits for the desk when the offer reads the commute (a failed one always).
+  const home = subject.employee.home;
+  if (home.quality === 'failed' || (homeToCheck(home) && readsCommute(offer))) reasons.push('addressFailed');
   if (request.appeal) reasons.push('appeal');
   const due = deskDue(ctx);
   // B8 (B6 review): the date in words ("Mon 14 December"), never ISO.

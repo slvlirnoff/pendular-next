@@ -1448,6 +1448,21 @@ export interface GrantAppeal {
 export interface AppealBody {
   text: string;
   proofs?: ProofInput[];
+  /**
+   * 11 Dec: "My address on record is wrong": the address the person says is theirs. It becomes a
+   * correction waiting for the desk (origin `appeal`), checked before the appeal is decided.
+   */
+  address?: { address: string; postcode?: string; town: string; note?: string };
+}
+
+/** POST /api/desk/people/:id/address/ask-hr: which address HR holds for this person. */
+export interface HrAskBody {
+  text?: string;
+}
+
+/** POST /api/desk/address-asks/:id/answer: HR's answer to a question about an address. */
+export interface HrAnswerBody {
+  text: string;
 }
 
 /** POST /api/me/address: the employee asks to change their home address (T8). */

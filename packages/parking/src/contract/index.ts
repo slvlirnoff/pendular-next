@@ -15,6 +15,7 @@ export * from './prepublish.js';
 export * from './quota.js';
 export * from './addressChange.js';
 export * from './addressCorrection.js';
+export * from './addressCheck.js';
 export * from './carpool.js';
 export * from './messages.js';
 export { forEmployee } from './privacy.js';
