@@ -432,7 +432,7 @@ export function tripOps(s: TripStore) {
   // (policy's firstClassAboveMin), the line says so, so the list and the train summary agree (B8 Y9).
   const basisText = (p: TravelPolicy, firstPaid = false): TextRef => {
     const k = `${p.ptRefund.basis === 'halfFare' ? 'halfFare' : 'fullFare'}2`;
-    const base = `${p.ptRefund.basis === 'halfFare' ? 'Half-fare' : 'Full fare'} prices, 2nd class, by Paths.`;
+    const base = `${p.ptRefund.basis === 'halfFare' ? 'Half-fare' : 'Full fare'} prices, 2nd class, from the route planner.`;
     return firstPaid
       ? { key: `travel.prices.${k}.first`, fallback: `${base} The refund counts 1st class on this trip.` }
       : { key: `travel.prices.${k}`, fallback: base };
@@ -443,7 +443,7 @@ export function tripOps(s: TripStore) {
     return s.bookings().filter((b) => b.employeeId === id && cars.has(b.categoryId) && b.status === 'confirmed' && b.from.slice(0, 10) >= s.today()).length;
   };
   const hintsOf = (e: Employee, date: IsoDate, source: TripView['source']): TextRef[] => [
-    ...(source === 'estimate' ? [{ key: 'travel.hint.estimate', fallback: 'Times and prices estimated from distances: Paths has no timetable for this trip in the demo.' }] : []),
+    ...(source === 'estimate' ? [{ key: 'travel.hint.estimate', fallback: 'Times and prices estimated from distances: the route planner has no timetable for this trip in the demo.' }] : []),
     ...(licenceProblem(e, date) === 'none' ? [{ key: 'travel.hint.noLicence', fallback: 'No pool car: the mobility desk has not seen your driving licence yet.' }] : []),
     // R5 (N-06): pool cars booked before the licence went stay booked; say so, so the two do not read as a contradiction.
     ...(licenceProblem(e, date) && poolCarsAhead(e.id) ? [{ key: 'travel.hint.bookedBefore', fallback: `Pool car bookings made before stay booked (${poolCarsAhead(e.id)}); a new one needs a driving licence on file.`, params: { n: poolCarsAhead(e.id) } }] : []),

@@ -3,7 +3,7 @@
  * API (mock mode): one set of rules over a small store, so both answer the same.
  *
  * Rules (review page, Cyprien 10 Dec):
- * - trip mobility costs only: PT tickets priced against the Paths reference kept on the trip, the km
+ * - trip mobility costs only: PT tickets priced against the route planner price kept on the trip, the km
  *   allowance for an own car, parking; no meals, hotels or per diems;
  * - the reference leaves out what the person's pass covers; a pass covering it all is recorded at
  *   CHF 0, no receipt;
@@ -124,19 +124,19 @@ const chfText = (x: Chf) => fmtChf(x, { decimals: 2 });
 const CLAIM_KIND: Partial<Record<string, ClaimKind>> = { pt: 'ptTicket', ownCar: 'kmAllowance' };
 
 const STOP_TEXT: Record<ClaimStop, string> = {
-  overReference: 'Over the Paths price by more than the tolerance.',
+  overReference: 'Over the route planner price by more than the tolerance.',
   fullFareNoHalfFare: 'Full fare paid: no half-fare travelcard on file.',
   firstClass: '1st class ticket; the reference is 2nd class.',
   late: 'Sent after the claim deadline.',
   noReceipt: 'No receipt attached.',
   poolCarFree: 'A pool car was free for this trip.',
-  noReference: 'No Paths price kept for this trip.',
+  noReference: 'No route planner price kept for this trip.',
   other: 'Not a ticket, km or parking: check it.',
 };
 
 /** Why a claim stopped, in words (keys `travel.stop.*`). */
 export function stopText(s: ClaimStop, policy: TravelPolicy): TextRef {
-  if (s === 'overReference') return ref('travel.stop.overReference', `Over the Paths price by more than ${policy.claims.autoApproveWithinPct} %.`, { pct: policy.claims.autoApproveWithinPct });
+  if (s === 'overReference') return ref('travel.stop.overReference', `Over the route planner price by more than ${policy.claims.autoApproveWithinPct} %.`, { pct: policy.claims.autoApproveWithinPct });
   if (s === 'firstClass' && policy.ptRefund.firstClassAboveMin !== null) {
     const h = policy.ptRefund.firstClassAboveMin / 60;
     return ref('travel.stop.firstClassAbove', `1st class allowed only above ${h} h each way.`, { h });
@@ -253,7 +253,7 @@ const L = (fr: string, en: string, de: string, it: string): Localized => ({ fr, 
 
 /**
  * The approved-claim news: amount, the salary month in words, and why less than claimed was
- * refunded (the Paths price, or the desk's amount and note).
+ * refunded (the route planner price, or the desk's amount and note).
  */
 function approvedBody(c: ExpenseClaim, chf: number, month: IsoMonth, note: string, action: string): Localized {
   const amount = chfText(chf);
@@ -269,10 +269,10 @@ function approvedBody(c: ExpenseClaim, chf: number, month: IsoMonth, note: strin
   const paths = action === 'refundReference' || (c.referenceChf !== undefined && Math.abs(c.referenceChf - chf) < 0.005);
   const why: Record<Lang, string> = paths
     ? {
-        fr: ` Le remboursement suit le prix Paths de ce trajet, au lieu des ${claimed} demandés.`,
-        en: ` The refund follows the Paths price for this trip, instead of the ${claimed} claimed.`,
-        de: ` Erstattet wird der Paths-Preis dieser Reise statt der beantragten ${claimed}.`,
-        it: ` Il rimborso segue il prezzo Paths di questo viaggio, invece dei ${claimed} richiesti.`,
+        fr: ` Le remboursement suit le prix de ce trajet selon le planificateur d’itinéraires, au lieu des ${claimed} demandés.`,
+        en: ` The refund follows the route planner price for this trip, instead of the ${claimed} claimed.`,
+        de: ` Erstattet wird der Preis dieser Reise laut Routenplaner statt der beantragten ${claimed}.`,
+        it: ` Il rimborso segue il prezzo di questo viaggio secondo il pianificatore, invece dei ${claimed} richiesti.`,
       }
     : {
         fr: ` Le bureau de la mobilité a remboursé une partie des ${claimed} demandés.`,
@@ -348,7 +348,7 @@ export function claimOps(s: ClaimStore) {
       toLabel,
       reference,
       referenceChf: chf,
-      line: covered ? ref('travel.claims.prompt.covered', 'Your pass covers the whole trip: nothing to refund.') : reference ? ref('travel.claims.prompt.upTo', `Refund up to ${chfText(chf)}`, { chf: chfText(chf) }) : ref('travel.claims.prompt.noReference', 'No Paths price kept for this trip: the desk checks your receipt.'),
+      line: covered ? ref('travel.claims.prompt.covered', 'Your pass covers the whole trip: nothing to refund.') : reference ? ref('travel.claims.prompt.upTo', `Refund up to ${chfText(chf)}`, { chf: chfText(chf) }) : ref('travel.claims.prompt.noReference', 'No route planner price kept for this trip: the desk checks your receipt.'),
       coveredByPass: covered,
       dueOn,
       ...(ahead ? { beforeTrip: true } : {}),
@@ -362,8 +362,8 @@ export function claimOps(s: ClaimStore) {
     if (c.coveredByPass) return ref('travel.claims.done.covered', 'Recorded: covered by your pass, nothing to refund.');
     // R6 (N-14): a km claim has no Paths price to match: it is the km allowance.
     if (c.status === 'approved' && c.kind === 'kmAllowance') return ref('travel.claims.done.approvedKm', `Km allowance approved, ${chfText(c.approvedChf ?? 0)} paid with the ${monthName(c.payrollMonth!)} salary.`, { month: c.payrollMonth!, chf: chfText(c.approvedChf ?? 0) });
-    if (c.status === 'approved') return ref('travel.claims.done.approved', `Matches the Paths price: approved, paid with the ${monthName(c.payrollMonth!)} salary.`, { month: c.payrollMonth!, chf: chfText(c.approvedChf ?? 0) });
-    return ref('travel.claims.done.waiting', 'Sent. It differs from the Paths price, so the desk checks it.');
+    if (c.status === 'approved') return ref('travel.claims.done.approved', `Matches the route planner price: approved, paid with the ${monthName(c.payrollMonth!)} salary.`, { month: c.payrollMonth!, chf: chfText(c.approvedChf ?? 0) });
+    return ref('travel.claims.done.waiting', 'Sent. It differs from the route planner price, so the desk checks it.');
   };
 
   const deskRow = (c: ExpenseClaim): ClaimRowDesk => {
@@ -583,7 +583,7 @@ export function claimOps(s: ClaimStore) {
         toClaim,
         claims,
         pass: passOf(employeeId),
-        policyText: ref('travel.claims.rule', `Claims within ${p.claims.autoApproveWithinPct} % of the Paths price are approved on sending. Send them within ${p.claims.withinDays} days.`, { pct: p.claims.autoApproveWithinPct, days: p.claims.withinDays }),
+        policyText: ref('travel.claims.rule', `Claims within ${p.claims.autoApproveWithinPct} % of the route planner price are approved on sending. Send them within ${p.claims.withinDays} days.`, { pct: p.claims.autoApproveWithinPct, days: p.claims.withinDays }),
       };
     },
 
@@ -655,7 +655,7 @@ export function claimOps(s: ClaimStore) {
         date = trip.date;
         if (b.kind === 'ptTicket') {
           reference = referenceOfTrip(trip);
-          // A second ticket is checked against what the Paths price leaves after the earlier ones.
+          // A second ticket is checked against what the route planner price leaves after the earlier ones.
           const used = reference ? ticketsUsed(trip, reference.refundableChf) : 0;
           referenceChf = reference ? r2(Math.max(0, reference.refundableChf - used)) : undefined;
           if (reference && earlier.length) laterTicket = true;
@@ -802,7 +802,7 @@ export function claimOps(s: ClaimStore) {
         claimsOff: waiting.map(deskRow),
         tripsOutside: trips,
         damage,
-        ruleText: ref('travel.inbox.rule', `Claims within ${p.claims.autoApproveWithinPct} % of the Paths reference are approved automatically.`, { pct: p.claims.autoApproveWithinPct }),
+        ruleText: ref('travel.inbox.rule', `Claims within ${p.claims.autoApproveWithinPct} % of the route planner price are approved automatically.`, { pct: p.claims.autoApproveWithinPct }),
       };
     },
 

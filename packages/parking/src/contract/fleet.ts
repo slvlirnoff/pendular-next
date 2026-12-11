@@ -134,7 +134,7 @@ export interface TripView {
   pt: { out: TripConnection[]; back: TripConnection[]; earlier?: string; later?: string } | null;
   /** "Policy: PT first; pool car allowed when it saves 20 min or more each way, or PT has under 2 departures an hour." */
   policyText: TextRef;
-  /** "Half-fare prices, 2nd class, by Paths." */
+  /** "Half-fare prices, 2nd class, from the route planner." */
   basisText: TextRef;
   /**
    * Where the Paths answer came from (`saved`: recorded for the demo, `live`; F6 `estimate`: built
@@ -279,7 +279,7 @@ export interface MyClaims {
   toClaim: ClaimPrompt[];
   claims: ClaimRowMe[];
   pass: PtPass | null;
-  /** "Claims within 5 % of the Paths price are approved on sending." */
+  /** "Claims within 5 % of the route planner price are approved on sending." */
   policyText: TextRef;
 }
 
@@ -338,7 +338,7 @@ export interface ClaimAnswerBody {
 /** What sending did: approved at once (within the tolerance), or waiting for the desk and why. */
 export interface ClaimResult {
   claim: ExpenseClaim;
-  /** "Matches the Paths price: approved, paid with the December salary." */
+  /** "Matches the route planner price: approved, paid with the December salary." */
   done: TextRef;
 }
 
@@ -557,7 +557,7 @@ export interface TravelInbox {
   claimsOff: ClaimRowDesk[];
   tripsOutside: TripRowDesk[];
   damage: DamageRowDesk[];
-  /** "Claims within 5 % of the Paths reference are approved automatically." */
+  /** "Claims within 5 % of the route planner price are approved automatically." */
   ruleText: TextRef;
 }
 

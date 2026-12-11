@@ -172,7 +172,7 @@ export async function refresh(svc: Service, employeeId: string, body: RefreshBod
       const cmp: Compare = {};
       const got = it.what === 'commute' ? await fetchCommute(svc, e, save, cmp) : it.what === 'pareto' ? await fetchPareto(svc, e, save, cmp) : await fetchTrips(svc, e, it.date!, save, cmp);
       if (got) out.refreshed.push({ what: it.what, ...at, fetchedAt: got.fetchedAt!, source: 'live', changed: cmp.changed !== false });
-      else out.unavailable.push({ what: it.what, ...at, why: 'error', message: it.what === 'trips' ? 'Paths found no trip' : 'No answer' });
+      else out.unavailable.push({ what: it.what, ...at, why: 'error', message: it.what === 'trips' ? 'No trip found' : 'No answer' });
     } catch (err) {
       if (!(err instanceof SourceUnavailable)) throw err;
       out.unavailable.push({ what: it.what, ...at, why: err.why, message: err.message });

@@ -80,7 +80,7 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       const res = (await call<LeaveResult>('POST', `/api/employees/${ANNE}/leave`, DESK, { lastDay: '2027-01-31', dryRun: true })).body;
       expect(res.notWorkingDay).toEqual({ why: 'weekend', workingDayBefore: '2027-01-29' });
       const sub = res.named?.find((x) => x.kind === 'grant' && x.from === '2027-01-01');
-      expect(sub).toMatchObject({ change: 'ends', on: '2027-01-31', pay: { rateChf: 365, per: 'year', heldChf: 30.4 } });
+      expect(sub).toMatchObject({ change: 'ends', on: '2027-01-31', pay: { rateChf: 365, per: 'year', heldChf: 30.45 } });
       const fri = (await call<LeaveResult>('POST', `/api/employees/${ANNE}/leave`, DESK, { lastDay: '2027-01-29', dryRun: true })).body;
       expect(fri.notWorkingDay).toBeUndefined();
     });
@@ -89,7 +89,7 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       const call = await open();
       const gs = (await call<MyGrant[]>('GET', '/api/me/grants', ANNE)).body;
       const next = gs.find((x) => x.offerId === 'pt-subsidy' && x.from === '2027-01-01')!;
-      expect(next.pay).toMatchObject({ per: 'year', rateChf: 365, monthlyChf: 30.4, heldChf: 365, prorated: false, firstPay: { month: '2027-01', payOn: '2027-01-25' } });
+      expect(next.pay).toMatchObject({ per: 'year', rateChf: 365, monthlyChf: 30.45, heldChf: 365.4, prorated: false, firstPay: { month: '2027-01', payOn: '2027-01-25' } });
       expect(next.gapBefore).toBeUndefined();
       const lea = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0002')).body.find((m) => m.offer.type === 'ptSubsidy');
       expect(lea?.yearlyChf).toBeGreaterThan(0);

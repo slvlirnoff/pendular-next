@@ -8,6 +8,8 @@
  * - a value ending in "?", unless it is a survey item, a confirm dialog or a placeholder;
  * - in French: a straight apostrophe (use ’), "desk" or "bureau mobilité" in a sentence (say
  *   "bureau de la mobilité"; the app title may stay "Bureau mobilité"), "Personne placé".
+ * - module names (Paths, Pareto, Prism) in the employee app and the shared words (M1, Cyprien 11 Dec:
+ *   say "route planner", "yearly cost"); the desk may keep them, staff know them.
  * The grant words have their own test (apps/parking-desk/test/grant-words.test.ts).
  */
 import { describe, expect, it } from 'vitest';
@@ -52,6 +54,10 @@ describe('words rule', () => {
 
   it('no "we" or "our" in the employee app', () => {
     expect(each((name, l, _, v) => (name === 'employee' && WE[l].test(v) ? v : null))).toEqual([]);
+  });
+
+  it('no module names in the employee app or the shared words', () => {
+    expect(each((name, _, __, v) => ((name === 'employee' || name === 'common') && /\b(Paths|Pareto|Prism|Prisme)\b/.test(v) ? v : null))).toEqual([]);
   });
 
   it('no stock phrases and no "Home" for the Today tab', () => {
