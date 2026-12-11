@@ -228,8 +228,9 @@ export function textOnlyCorrection(current: Pick<HomeAddress, 'address' | 'postc
 }
 
 /** AG6 (Q6): corrections applied since a date, as rows for HR's export (API and mock). */
-export function correctionRows(changes: AddressChangeRequest[], nameOf: (id: EmployeeId) => string, since: IsoDate): { on: IsoDate; employeeId: EmployeeId; name: string; before: string; address: string; postcode: string; town: string; lat: number | null; lon: number | null; by: string; origin: string }[] {
+/** R2 (run 5 C-04): `whoName` names the desk user who corrected ("Claire Dubois", not "desk-mobility"). */
+export function correctionRows(changes: AddressChangeRequest[], nameOf: (id: EmployeeId) => string, since: IsoDate, whoName: (id: string) => string | undefined = () => undefined): { on: IsoDate; employeeId: EmployeeId; name: string; before: string; address: string; postcode: string; town: string; lat: number | null; lon: number | null; by: string; origin: string }[] {
   return changes
     .filter((a) => isCorrection(a) && a.status === 'approved' && (a.appliedOn ?? a.effectiveOn) >= since)
-    .map((a) => ({ on: a.appliedOn ?? a.effectiveOn, employeeId: a.employeeId, name: nameOf(a.employeeId), before: homeLine(a.current), address: a.requested.address, postcode: a.requested.postcode, town: a.requested.town, lat: a.requested.location?.lat ?? null, lon: a.requested.location?.lon ?? null, by: a.decidedBy ?? a.employeeId, origin: a.origin ?? 'employee' }));
+    .map((a) => ({ on: a.appliedOn ?? a.effectiveOn, employeeId: a.employeeId, name: nameOf(a.employeeId), before: homeLine(a.current), address: a.requested.address, postcode: a.requested.postcode, town: a.requested.town, lat: a.requested.location?.lat ?? null, lon: a.requested.location?.lon ?? null, by: whoName(a.decidedBy ?? a.employeeId) ?? nameOf(a.decidedBy ?? a.employeeId), origin: a.origin ?? 'employee' }));
 }

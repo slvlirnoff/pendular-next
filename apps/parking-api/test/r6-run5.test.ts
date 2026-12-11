@@ -68,7 +68,7 @@ describe('R6 publishing a yearly round', () => {
     const out = sim.round.result!.waitlist.at(-1)!;
     const req = svc.request(out.requestId);
     // As "Grant outside the round" leaves it: granted by a desk user.
-    svc.db.put('requests', { ...req, status: 'granted', inbox: [], decision: { at: svc.now, by: DESK, outcome: 'granted', sentence: { en: 'Granted by the mobility desk.' } } } as ParkingRequest);
+    svc.db.put('requests', { ...req, status: 'granted', inbox: [], decision: { at: svc.now, by: DESK, outcome: 'granted', sentence: { en: 'Granted by the mobility desk.' } } } as unknown as ParkingRequest);
     const check = (await call<PrepublishCheck>('GET', `/api/rounds/${ROUND}/prepublish`)).body;
     expect(check.outside?.granted).toBeGreaterThanOrEqual(1);
     expect(check.items.some((i) => i.requestId === out.requestId)).toBe(false);

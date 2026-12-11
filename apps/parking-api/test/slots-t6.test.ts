@@ -17,7 +17,7 @@ type Call = (path: string, user?: string, method?: string, body?: unknown) => Pr
 function realApi(): Call {
   const app = createApp(fx);
   return async (path, user = 'desk-mobility', method = 'GET', body) => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: await res.json() };
   };
 }
@@ -25,7 +25,7 @@ function mockApi(): Call {
   const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
   return async (path, user = 'desk-mobility', method = 'GET', body) => {
     try {
-      const r = await api.handle({ method, url: path, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
+      const r = await api.handle({ method, url: path, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
       return { status: r.status, body: r.body };
     } catch (e) {
       return { status: (e as { status?: number }).status ?? 500, body: { error: String(e) } };

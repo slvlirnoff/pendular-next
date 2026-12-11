@@ -10,6 +10,7 @@ async function client() {
   const call = async (method: string, path: string, user: string | null = 'desk-mobility', extra: Record<string, string> = {}, body?: unknown) => {
     const headers: Record<string, string> = { 'content-type': 'application/json', ...extra };
     if (user) headers['X-Demo-User'] = user;
+    headers['X-Audit-Reason'] ??= 'test';
     const res = await api.app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, text: await res.text() };
   };

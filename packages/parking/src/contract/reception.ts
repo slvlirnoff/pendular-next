@@ -599,10 +599,19 @@ export function withStaffRecord(e: Employee, b: StaffRecordBody): Employee {
   return next;
 }
 
-/** The reply without the employee id (reception never gets ids). */
+/**
+ * R2 (run 5 A-03): the people a reply showed, for its audit line only. A symbol key: the JSON
+ * sent never holds it (reception never gets ids), the API's read log does.
+ */
+export const AUDIT_PEOPLE: unique symbol = Symbol.for('pendular.auditPeople');
+
+/** The reply without the employee id (reception never gets ids). Who was shown stays for the audit log. */
 export function forReception(l: PlateLookup & { employeeId?: string; matches?: (PlateHit & { employeeId?: string })[] }): PlateLookup {
-  const { employeeId: _id, matches, ...rest } = l;
-  return { ...rest, ...(matches ? { matches: matches.map(strip) } : {}) };
+  const { employeeId, matches, ...rest } = l;
+  const out: PlateLookup = { ...rest, ...(matches ? { matches: matches.map(strip) } : {}) };
+  const people = [...new Set([employeeId, ...((matches ?? []) as { employeeId?: string }[]).map((m) => m.employeeId)].filter((x): x is string => !!x))];
+  if (people.length) Object.defineProperty(out, AUDIT_PEOPLE, { value: people, enumerable: false });
+  return out;
 }
 
 export const INCIDENT_KINDS = ['blocking', 'noRight', 'damage', 'other'] as const;

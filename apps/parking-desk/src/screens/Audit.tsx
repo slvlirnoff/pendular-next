@@ -5,9 +5,10 @@
  * A5: open alerts on top (rules in contract/auditAlerts.ts); the auditor closes each with a note.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { AUDIT_CATEGORY_LIST, type AuditAlert, type AuditChainStatus, type AuditEventView, type AuditStream } from '@pareto/parking/contract';
+import { AUDIT_CATEGORY_LIST, AUDIT_EXPORT_FORMATS, type AuditExportFormat, type AuditAlert, type AuditChainStatus, type AuditEventView, type AuditStream } from '@pareto/parking/contract';
 import { DateField, ScreenHead, StatTile, StatTiles, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
-import { useStaff } from '../lib/data.js';
+import { useCompany, useStaff } from '../lib/data.js';
+import { auditFile } from '../lib/auditFile.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { AuditTable } from '../components/AuditLines.js';
 
@@ -20,6 +21,8 @@ interface Filters {
   to: string;
   actor: string;
   person: string;
+  /** R2 (A-02): an item id (request, grant, claim…): the API's `id=`. */
+  item: string;
   category: string;
   sensitive: boolean;
 }
@@ -31,6 +34,7 @@ const queryOf = (f: Filters, before?: string): Record<string, string> => {
   if (f.to) q.to = f.to;
   if (f.actor) q.actor = f.actor;
   if (f.person) q.person = f.person;
+  if (f.item) q.id = f.item;
   if (f.category) q.category = f.category;
   if (f.sensitive) q.sensitive = '1';
   if (before) q.before = before;
@@ -38,12 +42,19 @@ const queryOf = (f: Filters, before?: string): Record<string, string> => {
 };
 
 export function AuditScreen() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { client, version } = useApi();
   const staff = useStaff();
   const users = useRoute('GET /api/demo/users', {});
-  const [f, setF] = useState<Filters>({ stream: 'all', from: '', to: '', actor: '', person: '', category: '', sensitive: false });
+  const [f, setF] = useState<Filters>({ stream: 'all', from: '', to: '', actor: '', person: '', item: '', category: '', sensitive: false });
   const [personText, setPersonText] = useState('');
+  const [itemText, setItemText] = useState('');
+  // The item filter follows the typing after a pause (each change is a search).
+  useEffect(() => {
+    const id = itemText.trim().toUpperCase();
+    const h = setTimeout(() => setF((x) => (x.item === id ? x : { ...x, item: id })), 350);
+    return () => clearTimeout(h);
+  }, [itemText]);
   const [lines, setLines] = useState<AuditEventView[] | null>(null);
   const [next, setNext] = useState<string | undefined>();
   const [chain, setChain] = useState<AuditChainStatus | null>(null);
@@ -89,6 +100,11 @@ export function AuditScreen() {
   };
   const verify = () => client.call('POST /api/audit/verify', { body: {} } as never).then(setChain, (e: Error) => setError(e.message));
 
+  // R2 (A-02): the demo history is said once, above the table, not as a chip on each line.
+  const subOf = (ls: AuditEventView[]) => {
+    const demo = ls.filter((l) => l.ctx?.session === 'demo-history').map((l) => l.appAt ?? l.at).sort().at(-1);
+    return demo ? t('d.audit.sub2', { n: ls.length, when: fmtDateTime(demo, lang) }) : t('d.audit.sub', { n: ls.length });
+  };
   const people = useMemo(() => Object.entries(staff.names).sort((a, b) => a[1].localeCompare(b[1])), [staff.names]);
   const desk = users.state === 'ok' ? users.data.desk : [];
 
@@ -97,7 +113,7 @@ export function AuditScreen() {
       <ScreenHead
         id="A20"
         title={t('d.audit.title')}
-        {...(lines ? { sub: t('d.audit.sub', { n: lines.length }) } : {})}
+        {...(lines ? { sub: subOf(lines) } : {})}
         actions={
           <>
             <button type="button" className="pd-btn" onClick={verify} data-testid="audit-verify">
@@ -147,6 +163,10 @@ export function AuditScreen() {
               <option key={id} value={`${n} · ${id}`} />
             ))}
           </datalist>
+        </label>
+        <label className="dk-field" style={{ minWidth: 180 }}>
+          <span className="pd-k">{t('d.audit.item')}</span>
+          <input className="dk-input" type="search" value={itemText} placeholder={t('d.audit.itemPh')} onChange={(e) => setItemText(e.target.value)} data-testid="audit-item" />
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.audit.category')}</span>
@@ -290,7 +310,8 @@ function ChainTiles({ chain, onPick, active }: { chain: AuditChainStatus; onPick
           key={s.stream}
           label={t(`d.audit.stream.${s.stream}`)}
           value={s.problem ? t('d.audit.chain.problem', { seq: s.problem.seq }) : s.verifiedSeq ? t('d.audit.chain.ok', { seq: s.verifiedSeq }) : t('d.audit.chain.empty')}
-          sub={s.lastSeal ? t('d.audit.chain.sealed', { day: fmtDate(s.lastSeal.day, lang) }) : t('d.audit.chain.notSealed')}
+          // R2 (A-06): the seal's day on the tool's clock (the demo never shows a day after its own today).
+          sub={[s.lastSeal ? t('d.audit.chain.sealed', { day: fmtDate(s.lastSeal.toolDay ?? s.lastSeal.day, lang) }) : t('d.audit.chain.notSealed'), !s.problem && s.verifiedSeq ? t('d.audit.chain.okNote') : null].filter(Boolean).join(' · ')}
           tone={s.problem ? 'warn' : 'ok'}
           active={active === s.stream}
           onClick={() => onPick(s.stream)}
@@ -307,6 +328,8 @@ function ExportDialog({ f, onClose }: { f: Filters; onClose(): void }) {
   const [from, setFrom] = useState(f.from || `${today.slice(0, 7)}-01`);
   const [to, setTo] = useState(f.to || today);
   const [reason, setReason] = useState('');
+  const [format, setFormat] = useState<AuditExportFormat>('xlsx');
+  const company = useCompany();
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -315,13 +338,13 @@ function ExportDialog({ f, onClose }: { f: Filters; onClose(): void }) {
     setError(null);
     client
       .call('POST /api/audit/export', {
-        body: { from, to, reason: reason.trim(), ...(f.stream !== 'all' ? { streams: [f.stream] } : {}), ...(f.person ? { employeeId: f.person } : {}), ...(f.actor ? { actorId: f.actor } : {}) },
+        body: { from, to, reason: reason.trim(), format, ...(f.item ? { subject: { id: f.item } } : {}), ...(f.stream !== 'all' ? { streams: [f.stream] } : {}), ...(f.person ? { employeeId: f.person } : {}), ...(f.actor ? { actorId: f.actor } : {}) },
       } as never)
       .then(
         (x) => {
-          // One JSON line per audit line, then the seals and the line before each start: checkable outside Pendular.
-          const text = [...x.lines.map((l) => JSON.stringify(l)), JSON.stringify({ seals: x.seals, from: x.from })].join('\n');
-          const url = URL.createObjectURL(new Blob([text], { type: 'application/x-ndjson' }));
+          // R2 (A-05): CSV and XLSX in words for a reader, JSONL with every field for tools.
+          const file = auditFile(t, x, format, { company: company?.company.name ?? '', from, to, reason: reason.trim(), made: demoNow ?? new Date().toISOString() });
+          const url = URL.createObjectURL(new Blob([file.bytes as Uint8Array<ArrayBuffer>], { type: file.type }));
           const a = document.createElement('a');
           a.href = url;
           a.download = x.fileName;
@@ -352,6 +375,15 @@ function ExportDialog({ f, onClose }: { f: Filters; onClose(): void }) {
             <DateField value={to} onChange={(e) => setTo(e.target.value)} min={from} required />
           </label>
         </div>
+        <fieldset className="dk-plain" style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 12 }}>
+          <legend className="pd-k">{t('d.audit.x.format')}</legend>
+          {AUDIT_EXPORT_FORMATS.map((x) => (
+            <label key={x} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input type="radio" name="audit-format" checked={format === x} onChange={() => setFormat(x)} data-testid={`audit-format-${x}`} />
+              {t(`d.audit.x.fmt.${x}`)}
+            </label>
+          ))}
+        </fieldset>
         <label className="dk-field">
           <span className="pd-k">{t('d.audit.x.reason')}</span>
           <input className="dk-input" value={reason} placeholder={t('d.audit.x.reasonPh')} onChange={(e) => setReason(e.target.value)} required data-testid="audit-export-reason" />

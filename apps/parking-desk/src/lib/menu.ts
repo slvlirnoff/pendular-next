@@ -120,7 +120,8 @@ export function flatMenu(m: ReturnType<typeof menuFor>): MenuItem[] {
  * item it sees in menu order is Occupancy), the reports reader on Insights; the others on their
  * first item (Dashboard, Reception).
  */
-const LANDING: Partial<Record<DeskRole, string>> = { finance: 'finance', viewer: 'insights' };
+// R2 (run 5 A-01): the auditor lands on the audit log.
+const LANDING: Partial<Record<DeskRole, string>> = { finance: 'finance', viewer: 'insights', auditor: 'audit' };
 
 export function landingOf(m: ReturnType<typeof menuFor>, role: string | null): MenuItem | null {
   const flat = flatMenu(m);
