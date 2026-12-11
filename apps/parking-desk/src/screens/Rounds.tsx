@@ -386,6 +386,7 @@ function RoundBody({ round }: { round: Round }) {
           pools={pools}
           allPools={company?.pools ?? []}
           lottery={result?.lottery}
+          fullResult={result}
           carParkName={(cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid}
           enumNames={enumNames(enums)}
           tierName={(tid) => {
@@ -398,9 +399,27 @@ function RoundBody({ round }: { round: Round }) {
 
       {result ? <AssignmentCard result={result} policy={shown.policy} names={names} carParkName={(cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid} /> : null}
 
-      <Overrides round={round} names={names} readOnly={readOnly || published} />
+      <Overrides round={round} names={names} readOnly={readOnly || published} displaced={displacedByPins(result, round.overrides)} />
     </>
   );
+}
+
+/**
+ * R5 (N-02): who loses a space because of the desk's pins: for each person pinned in and granted,
+ * the next one in line (tiers in order, then rank) who is not granted and not pinned out.
+ */
+export function displacedByPins(result: Pick<NonNullable<Round['result']>, 'tiers'> | null | undefined, overrides: RoundOverride[]): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!result) return out;
+  const all = result.tiers.flatMap((x) => x.placements);
+  const pinned = overrides.filter((o) => o.action === 'pinIn' && all.some((p) => p.employeeId === o.employeeId && p.granted)).map((o) => o.employeeId);
+  const pinnedOut = new Set(overrides.filter((o) => o.action !== 'pinIn').map((o) => o.employeeId));
+  const next = all.filter((p) => !p.granted && !pinnedOut.has(p.employeeId) && !pinned.includes(p.employeeId));
+  pinned.forEach((id, i) => {
+    const lost = next[i];
+    if (lost) out.set(lost.employeeId, id);
+  });
+  return out;
 }
 
 function enumNames(enums: ReturnType<typeof useRuleEnums>): Record<string, string> {
@@ -482,7 +501,10 @@ function TierDetail({
   lottery,
   carParkName,
   shadow,
+  fullResult,
 }: {
+  /** The whole simulation shown (R5: who a pin pushes out may sit in a later tier). */
+  fullResult?: Round['result'] | null;
   allPools: import('@pareto/parking').SpacePool[];
   lottery?: NonNullable<Round['result']>['lottery'];
   carParkName(id: string): string;
@@ -517,6 +539,7 @@ function TierDetail({
   const carParkOf = (p: Placement) => p.carParkId ?? (p.poolId ? poolCarPark.get(p.poolId) : undefined);
   const [open, setOpen] = useState<string | null>(null);
   const drawn = drawnIn(lottery, tier?.id ?? null);
+  const displaced = displacedByPins(fullResult ?? null, round.overrides);
   // N3: the space column shows exceptions only: the car park when the round has several, and flags.
   const manyParks = carParks.length > 1;
   const spaceShown = (p: Placement) => !!p.granted && !!p.assigned && (manyParks || !!p.assigned.space || assignmentParts(p.assigned, carParkName, t).flags.length > 0);
@@ -529,6 +552,12 @@ function TierDetail({
       setGranting(null);
       setPending({ employeeId: p.employeeId, action, ...(carParkId ? { carParkId } : {}) });
       setReason('');
+      // R5 (N-02): the form opens under the row; bring it into view and focus the reason.
+      setTimeout(() => {
+        const el = document.getElementById(`override-${p.employeeId}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        (el?.querySelector('input') as HTMLInputElement | null)?.focus();
+      }, 50);
     };
     const out: RowAction[] = [];
     if (!readOnly) {
@@ -537,7 +566,8 @@ function TierDetail({
       if (manyParks) for (const c of carParks.filter((c) => c.id !== carParkOf(p))) out.push({ label: t('d.override.moveTo', { name: c.name }), onClick: pick('moveCarPark', c.id) });
     }
     // The desk's override outside the round (it was "Other decision" on the request page): a grant now, with its terms.
-    if (!p.granted && !late && canGrant) out.push({ label: t('d.b4.rounds.grantOutside'), onClick: () => { setPending(null); setGranting(p); setTimeout(() => document.getElementById('grant-outside')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); } });
+    // R5 (N-02): late requests too (they wait for no round).
+    if (!p.granted && canGrant) out.push({ label: t('d.b4.rounds.grantOutside'), onClick: () => { setPending(null); setGranting(p); setTimeout(() => document.getElementById('grant-outside')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); } });
     out.push({ label: t('d.b4.rounds.openRequest', { name }), href: href('requests', p.requestId) });
     return out;
   };
@@ -642,6 +672,7 @@ function TierDetail({
                         <span className="pd-pill" title={l(p.sentence)} style={p.granted ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : { background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
                           {p.granted ? t('d.rounds.grantedPill') : t('d.rounds.notGrantedPill')}
                         </span>
+                        {o ? ' ' : null}
                         {o ? (
                           <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)', marginLeft: 4 }} title={o.reason}>
                             {t(`d.override.${o.action}`)}
@@ -661,7 +692,7 @@ function TierDetail({
                             {t('d.k4.drawn', { seed: lottery?.seed ?? 0 })}
                           </span>
                         ) : null}
-                        {[p.note === 'late' ? t('d.rounds.lateTag') : noteText(p.note, t, names), p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}
+                        {[p.note === 'late' ? t('d.rounds.lateTag') : noteText(p.note, t, names), p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : '', displaced.has(p.employeeId) ? t('d.r5.lostToPin', { name: names[displaced.get(p.employeeId)!] ?? displaced.get(p.employeeId)! }) : ''].filter(Boolean).join(' · ')}
                         </div>
                       </td>
                       <td className="pd-col-actions">
@@ -676,7 +707,7 @@ function TierDetail({
                       </tr>
                     ) : null}
                     {isPending ? (
-                      <tr>
+                      <tr id={`override-${p.employeeId}`}>
                         <td colSpan={cols} style={{ background: 'var(--bg-alt)' }}>
                           <form
                             style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
@@ -740,9 +771,13 @@ function TierDetail({
   );
 }
 
-function Overrides({ round, names, readOnly }: { round: Round; names: Record<string, string>; readOnly: boolean }) {
+function Overrides({ round, names, readOnly, displaced }: { round: Round; names: Record<string, string>; readOnly: boolean; displaced: Map<string, string> }) {
   const { t, lang } = useI18n();
   const { run, busy } = useAction();
+  // R5 (N-02): the desk user's name, not their id.
+  const users = useRoute('GET /api/demo/users', {});
+  const deskName = (id: string) => (users.state === 'ok' ? users.data.desk.find((u) => u.id === id)?.name : undefined) ?? id;
+  const lostTo = new Map([...displaced].map(([lost, pinned]) => [pinned, lost]));
   if (round.overrides.length === 0) return null;
   return (
     <section className="pd-card" aria-label={t('d.rounds.overrides')}>
@@ -756,9 +791,16 @@ function Overrides({ round, names, readOnly }: { round: Round; names: Record<str
             <tr key={o.employeeId}>
               <td style={{ fontWeight: 600 }}>{names[o.employeeId] ?? o.employeeId}</td>
               <td>{t(`d.override.${o.action}`)}</td>
-              <td>{o.reason}</td>
+              <td>
+                {o.reason}
+                {lostTo.has(o.employeeId) ? (
+                  <div className="pd-k" data-testid="pin-displaces">
+                    {t('d.r5.pinTakes', { name: names[lostTo.get(o.employeeId)!] ?? lostTo.get(o.employeeId)! })}
+                  </div>
+                ) : null}
+              </td>
               <td className="pd-k">
-                {o.by} · {fmtDateTime(o.at, lang)}
+                {deskName(o.by)} · {fmtDateTime(o.at, lang)}
               </td>
               <td style={{ textAlign: 'right' }}>
                 {readOnly ? null : (

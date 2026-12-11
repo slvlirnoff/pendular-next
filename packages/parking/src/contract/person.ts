@@ -28,7 +28,8 @@ import type {
   TextRef,
 } from '../types.js';
 import type { GateRow, QuotaStatus } from './dto.js';
-import type { LastContact, PersonAction, PersonCommute, PersonHistory, PersonHistoryItem, PersonHistoryKind, PersonHit, PersonHolding, PersonView, PersonWaiting, RequestHit, SearchResult, SpaceHit } from './daily.js';
+import type { FleetVehicle } from '../fleet/types.js';
+import type { LastContact, PersonAction, PersonCommute, PersonHistory, PersonHistoryItem, PersonHistoryKind, PersonHit, PersonHolding, PersonView, PersonWaiting, RequestHit, SearchResult, SpaceHit, VehicleHit } from './daily.js';
 
 /** Everything the builders read. Collections a later task fills (contacts, thread…) may be empty. */
 export interface PersonSource {
@@ -396,7 +397,7 @@ export function personHistory(src: PersonSource, e: Employee, q: { kind?: string
 // --- search -----------------------------------------------------------------------------------
 
 /** GET /api/desk/search: people by name, e-mail, id or plate; requests by id (and the top people's open ones); spaces on today's gate list. */
-export function search(src: PersonSource, rawQ: string, limitIn?: number | null): SearchResult {
+export function search(src: PersonSource, rawQ: string, limitIn?: number | null, fleetVehicles?: readonly FleetVehicle[]): SearchResult {
   const q = rawQ.trim();
   const limit = Math.min(50, Math.max(1, Number(limitIn) || 8));
   const empty: SearchResult = { q, people: [], requests: [], spaces: [] };
@@ -489,6 +490,23 @@ export function search(src: PersonSource, rawQ: string, limitIn?: number | null)
       spaces.push({ carParkId: s.carParkId, space: s.space, date: src.today, holder: row ? { employeeId: row.employeeId, name: row.visitor ? `${row.visitor} (${row.name})` : row.name, why: row.why } : null });
     }
   }
-  return { q, people, requests: [...reqHits.values()].slice(0, limit), spaces };
+  // R5 N-12: pool vehicles by plate ("VD 512 300", "512300") or name ("ID.3").
+  const vehicles: VehicleHit[] = [];
+  if (fleetVehicles) {
+    const found: { v: FleetVehicle; score: number }[] = [];
+    for (const v of fleetVehicles) {
+      const plate = v.plate ? searchKey(v.plate) : '';
+      const name = searchKey(v.name);
+      let score = -1;
+      if (plate && plate === key) score = 0;
+      else if (plate && key.length >= 3 && /\d/.test(key) && plate.includes(key)) score = 1;
+      else if (searchKey(v.id) === key) score = 0;
+      else if (key.length >= 2 && name.includes(key)) score = 2;
+      if (score >= 0) found.push({ v, score });
+    }
+    found.sort((a, b) => a.score - b.score || Number(a.v.status === 'retired') - Number(b.v.status === 'retired') || a.v.name.localeCompare(b.v.name));
+    for (const { v } of found.slice(0, limit)) vehicles.push({ vehicleId: v.id, name: v.name, ...(v.plate ? { plate: v.plate } : {}), siteId: v.siteId, status: v.status });
+  }
+  return { q, people, requests: [...reqHits.values()].slice(0, limit), spaces, ...(fleetVehicles ? { vehicles } : {}) };
 }
 

@@ -143,7 +143,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
     it('an offered space on a granted request moves the permit when accepted (T18)', async () => {
       const call = await open();
       const g = (await call<GrantDetail>('GET', `/api/grants/${RENENS_GRANT}`, DESK)).body.grant;
-      // Sites (10 Dec): a space at the other site cannot be offered.
+      // Sites (10 Dec): a permit is never offered at the other site (days requests may be, R5 review).
       expect((await call('POST', `/api/requests/${g.requestId}/messages`, DESK, { kind: 'offerSpace', body: 'Lausanne instead?', proposal: { carParkId: 'lhq-garage', period: { from: '2026-12-14', to: '2026-12-31' } } })).status).toBe(400);
       const sent = await call<RequestMessage>('POST', `/api/requests/${g.requestId}/messages`, DESK, { kind: 'offerSpace', body: 'P+Rail instead, from Monday?', proposal: { carParkId: 'prail-renens', period: { from: '2026-12-14', to: '2026-12-31' } } });
       expect(sent.status).toBe(200);

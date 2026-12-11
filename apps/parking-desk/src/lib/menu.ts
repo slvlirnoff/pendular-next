@@ -110,6 +110,17 @@ export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyM
   };
 }
 
+/**
+ * R5 (N-09): the modules a screen serves when all of them are off (its address typed by hand shows
+ * "This module is off" instead of the screen); null while the screen's module is on.
+ */
+export function moduleOffAt(path: string, modules: CompanyModules): CompanyModule[] | null {
+  const p = ACTIVE_OF[path] ?? path;
+  const item = GROUPS.flatMap((g) => g.items).find((i) => i.path === p);
+  if (!item?.modules || item.modules.some((m) => modules[m])) return null;
+  return item.modules;
+}
+
 /** Every item of a menu, in order (the landing screen is the first). */
 export function flatMenu(m: ReturnType<typeof menuFor>): MenuItem[] {
   return [...(m.reception ? [m.reception] : []), ...(m.inbox ? [m.inbox] : []), ...m.pinned, ...m.groups.flatMap((g) => g.items)];

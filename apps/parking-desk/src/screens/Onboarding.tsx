@@ -7,7 +7,7 @@ import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { PolicySettings } from '../components/PolicySettings.js';
-import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
+import { poolNamer, useAction, useReadOnly, useRouteIf, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
 import { CONFIG_GROUPS, ConfigValues, subLabel, TOOL_ONLY_SUBS, valueWords } from './CompanyConfig.js';
 import { fmtDate } from '../lib/format.js';
@@ -381,6 +381,10 @@ function ModulesCard({ c }: { c: CompanySetup }) {
   useEffect(() => setMods(modulesOf(c.company.config)), [c.company]);
   const [saved, setSaved] = useState(false);
   const { run, busy, error } = useAction();
+  // R5 (N-09): switching pool vehicles off says how many bookings are ahead and what happens to them.
+  const was = modulesOf(c.company.config);
+  const fleetCal = useRouteIf(was.fleet, 'GET /api/fleet/calendar', {});
+  const ahead = fleetCal.state === 'ok' ? (fleetCal.data.tiles.bookings.ahead ?? 0) : null;
   return (
     <form
       className="pd-card dk-form"
@@ -405,6 +409,11 @@ function ModulesCard({ c }: { c: CompanySetup }) {
             <span className="pd-k" style={{ display: 'block' }}>
               {t(`d.mod.${m}Help`)}
             </span>
+            {m === 'fleet' && was.fleet && !mods.fleet && ahead !== null ? (
+              <span role="alert" className="dk-note" style={{ display: 'block', marginTop: 4, borderLeft: '4px solid var(--signal)' }} data-testid="fleet-off-warning">
+                {t(ahead ? 'd.r5.fleetOffAhead' : 'd.r5.fleetOffNone', { n: ahead })}
+              </span>
+            ) : null}
           </span>
         </label>
       ))}

@@ -101,7 +101,7 @@ function useWindowText() {
 }
 
 function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: string; selected?: string }) {
-  const { t, l } = useI18n();
+  const { t, l, lang } = useI18n();
   const mods = useModules();
   const win = useWindowText();
   const price = usePrice();
@@ -109,7 +109,8 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
     <>
       <div className="me-list">
         {/* N10: what I hold is under Mine; releasing a day lives in the calendar (Today, Other days). */}
-        {sortOffers(offers).filter((m) => m.status !== 'held' && askWhere(m.offer) !== 'release' && (m.offer.type !== 'carpool' || mods.carpool)).map((m) => (
+        {/* R5 (N-05): a held one-off subsidy stays listed with the day it can be asked again. */}
+        {sortOffers(offers).filter((m) => (m.status !== 'held' || !!m.nextFrom) && askWhere(m.offer) !== 'release' && (m.offer.type !== 'carpool' || mods.carpool)).map((m) => (
           <a key={m.offer.id} className={`pd-card me-offer me-pick${m.offer.id === selected ? ' on' : ''}`} href={to.offer(m.offer.id)} aria-current={m.offer.id === selected ? 'true' : undefined}>
             <div className="me-opt-head">
               <b>{l(m.offer.name)}</b>
@@ -124,6 +125,7 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
             {/* B3 (Y1): the motorbike ticket is open to all; its form asks for the plate. Days already held are listed. */}
             {m.offer.type === 'motorbike' && m.status === 'eligible' ? <div className="pd-k">{t('m.b3.motoPlate')}</div> : null}
             {m.heldDays?.length ? <div className="pd-k">{t('m.b3.heldDaysShort', { n: m.heldDays.length })}</div> : null}
+            {m.nextFrom ? <div className="pd-k" data-testid="next-from">{t('m.r5.nextFrom', { date: dayY(m.nextFrom, lang), n: m.offer.subsidy?.everyYears ?? 1 })}</div> : null}
           </a>
         ))}
       </div>
@@ -198,6 +200,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
         <ExclusivityNote offerId={o.id} boxed />
       ) : null}
       {m.heldDays?.length ? <HeldDays m={m} /> : null}
+      {m.nextFrom ? <p className="pd-k">{t('m.r5.nextFrom', { date: dayY(m.nextFrom, lang), n: o.subsidy?.everyYears ?? 1 })}</p> : null}
       {m.status === 'held' ? (
         <HeldActions m={m} />
       ) : m.status === 'requested' ? (

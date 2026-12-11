@@ -59,6 +59,8 @@ export interface FleetDeskStore {
   putBlock(b: VehicleBlock): void;
   damage(): DamageReport[];
   putDamage(d: DamageReport): void;
+  /** R5 (N-06): where a stored file (a damage photo) is served; absent = photos not shown. */
+  fileUrl?(fileId: string): string | undefined;
   trips(): BusinessTrip[];
   employee(id: string): Employee | undefined;
   sites(): Pick<Site, 'id' | 'name'>[];
@@ -166,7 +168,8 @@ export function fleetDeskOps(s: FleetDeskStore) {
   const dueSoon = (v: FleetVehicle) => dueNow(v).length > 0;
 
   const say = (b: FleetBooking, title: Localized, body: Localized) =>
-    s.notify({ employeeId: b.employeeId, kind: 'fleet', title, body, fleetBookingId: b.id });
+    // R5 (N-07): every change here is the desk's: its news is signed by the desk.
+    s.notify({ employeeId: b.employeeId, kind: 'fleet', title, body, fleetBookingId: b.id, from: 'desk' });
   /** "Tue 15 Dec, 08:00–12:00" in the person's language (the booking's local day). */
   const when = (b: Pick<FleetBooking, 'from' | 'to'>, lang: Lang = 'en') => `${fmtDate(b.from.slice(0, 10), lang, { weekday: 'short', today: s.today() })}, ${hm(b.from)}–${hm(b.to)}`;
   const tellMoved = (b: FleetBooking, to: FleetVehicle) => {
@@ -260,7 +263,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const vName = (id: string) => vs.find((v) => v.id === id)?.name ?? id;
     // What to do, said per vehicle, so the tile tells the desk what is needed (Cyprien, 10 Dec).
     const items: FleetCalendar['tiles']['needsYou']['items'] = [
-      ...damageOpen.map((d) => ({ vehicleId: d.vehicleId, vehicleName: vName(d.vehicleId), kind: 'damage' as const, text: ref('fleet.todo.damage', `Damage to decide: ${d.description}`, { what: d.description }) })),
+      ...damageOpen.map((d) => ({ vehicleId: d.vehicleId, vehicleName: vName(d.vehicleId), kind: 'damage' as const, text: ref('fleet.todo.damage', `Damage to decide: ${d.description}`, { what: d.description }), damageId: d.id, ...(d.employeeId ? { employeeId: d.employeeId } : {}) })),
       ...lateBs.map((b) => {
         const name = shortName(s.employee(b.employeeId), b.employeeId);
         const day = b.to.slice(0, 10);
@@ -268,6 +271,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
           vehicleId: b.vehicleId,
           vehicleName: vName(b.vehicleId),
           kind: 'late' as const,
+          employeeId: b.employeeId,
           text: day === s.today() ? ref('fleet.todo.late', `Not back since ${hm(b.to)}: call ${name}`, { time: hm(b.to), name }) : ref('fleet.todo.lateDay', `Not back since ${day} ${hm(b.to)}: call ${name}`, { date: day, time: hm(b.to), name }),
         };
       }),
@@ -298,7 +302,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
       tiles: {
         freeNow: { free: freeNow, of: vs.length },
         offService: { count: off.length, ...(off.length ? { text: off.map((v) => `${v.name} (${blockNow(v.id)!.reason})`).join(', ') } : {}) },
-        bookings: { count: bookings.filter((b) => b.status !== 'noShow').length, movedByDesk: bookings.filter((b) => b.moved?.length).length },
+        bookings: { count: bookings.filter((b) => b.status !== 'noShow').length, movedByDesk: bookings.filter((b) => b.moved?.length).length, ahead: s.bookings().filter((b) => (b.status === 'confirmed' || b.status === 'out') && ms(b.to) >= nowMs()).length },
         needsYou: { count: openDamage + inspection + late, damage: openDamage, inspectionDue: inspection, lateReturns: late, items },
         bookedPct: pct,
       },
@@ -361,6 +365,14 @@ export function fleetDeskOps(s: FleetDeskStore) {
           return { bookingId: b.id, day: b.from.slice(0, 10), from: b.checkOut?.at ?? b.from, to: b.returned?.at ?? b.to, who: who(b.employeeId), ...(to ? { toLabel: to } : {}), ...(km !== null ? { km } : {}), ...(d ? { damage: d.description } : {}) };
         }),
       damage,
+      // R5 (N-06): who reported each damage, on which booking, and its photos.
+      damageFacts: Object.fromEntries(
+        damage.map((d) => {
+          const b = d.bookingId ? s.bookings().find((x) => x.id === d.bookingId) : undefined;
+          const photoUrls = d.photos.map((f) => s.fileUrl?.(f)).filter((u): u is string => !!u);
+          return [d.id, { ...(d.employeeId ? { who: who(d.employeeId) } : {}), ...(b ? { booking: { id: b.id, from: b.from, to: b.to, vehicleId: b.vehicleId } } : {}), photoUrls }];
+        }),
+      ),
       due: due(v),
       bookableByText:
         v.bookableByText ??
@@ -619,6 +631,12 @@ export function fleetDeskOps(s: FleetDeskStore) {
       carParkId: v.carParkId,
       ...(moved ? { moved: [...(old.moved ?? []), { fromVehicleId: old.vehicleId, at: s.now(), by }] } : {}),
     };
+    // R5 (N-07): a damage report stays with the vehicle it was about, not the booking's new vehicle.
+    if (moved && old.damageIds?.length) {
+      const kept = old.damageIds.filter((d) => s.damage().find((x) => x.id === d)?.vehicleId === v.id);
+      if (kept.length) next.damageIds = kept;
+      else delete next.damageIds;
+    }
     s.putBooking(next);
     const changed = moved || w.from !== old.from || w.to !== old.to;
     if (changed && body?.notify !== false) {

@@ -25,7 +25,19 @@ export interface RequestListQuery {
   days?: boolean;
   /** Name, request id, plate. */
   q?: string;
+  /** R5 (N-01): requests whose dates (or, without dates, whose creation) fall in this year. */
+  year?: number;
   limit?: number;
+  /** R5 (N-01): rows to skip (paging past the first `limit`). */
+  offset?: number;
+}
+
+/** The years a request covers: its period or days, else the year it was made. */
+export function requestYears(r: ParkingRequest): [number, number] {
+  const days = r.dates?.length ? [...r.dates].sort() : undefined;
+  const from = r.period?.from ?? r.suspension?.from ?? r.quotaIncrease?.period.from ?? days?.[0] ?? r.createdAt;
+  const to = r.period?.to ?? r.suspension?.to ?? r.quotaIncrease?.period.to ?? days?.[days.length - 1] ?? r.createdAt;
+  return [Number(from.slice(0, 4)), Number(to.slice(0, 4))];
 }
 
 export interface RequestRow {
@@ -59,6 +71,10 @@ export interface RequestList {
   counts: Record<RequestListState, number>;
   offers: Named[];
   rounds: Named[];
+  /** R5 (N-01): the years the year filter offers, newest first. */
+  years: number[];
+  /** Rows skipped before the first one shown. */
+  offset: number;
 }
 
 export interface RequestListSource extends PersonSource {
@@ -109,6 +125,10 @@ export function requestList(src: RequestListSource, query: RequestListQuery = {}
     if (query.offerId && r.offerId !== query.offerId) return false;
     if (query.roundId && r.roundId !== query.roundId) return false;
     if (query.byDesk && !r.madeBy) return false;
+    if (query.year) {
+      const [a, b] = requestYears(r);
+      if (query.year < a || query.year > b) return false;
+    }
     const e = empById.get(r.employeeId);
     if (query.siteId && e?.siteId !== query.siteId) return false;
     if (q) {
@@ -120,7 +140,8 @@ export function requestList(src: RequestListSource, query: RequestListQuery = {}
   const counts = Object.fromEntries(REQUEST_LIST_STATES.map((s) => [s, base.filter((r) => inState(r, s)).length])) as Record<RequestListState, number>;
   const matching = base.filter((r) => inState(r, state)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
   const limit = Math.max(1, Math.min(query.limit ?? 300, 2000));
-  const rows = matching.slice(0, limit).map((r): RequestRow => {
+  const offset = Math.max(0, Math.min(query.offset ?? 0, Math.max(0, matching.length - 1)));
+  const rows = matching.slice(offset, offset + limit).map((r): RequestRow => {
     const e = empById.get(r.employeeId);
     const offer = src.offerOf(r);
     const round = r.roundId ? roundById.get(r.roundId) : undefined;
@@ -153,8 +174,15 @@ export function requestList(src: RequestListSource, query: RequestListQuery = {}
   });
   const offerIds = [...new Set(base.map((r) => r.offerId))];
   const roundIds = [...new Set(base.map((r) => r.roundId).filter((x): x is string => !!x))];
+  const years = new Set<number>();
+  for (const r of src.requests) {
+    const [a, b] = requestYears(r);
+    for (let y = a; y <= b && y - a < 10; y++) years.add(y);
+  }
   return {
     rows,
+    offset,
+    years: [...years].sort((a, b) => b - a),
     total: matching.length,
     counts,
     offers: offerIds.map((id) => ({ id, name: src.offerOf({ offerId: id })?.name ?? { fr: id, en: id } })),
@@ -248,6 +276,8 @@ export function personDays(src: PersonSource, employeeId: string, month?: string
 export function requestListQuery(q: URLSearchParams): RequestListQuery {
   const state = q.get('state') as RequestListState | null;
   const limit = Number(q.get('limit'));
+  const offset = Number(q.get('offset'));
+  const year = Number(q.get('year'));
   const yes = (k: string) => q.get(k) === '1' || q.get(k) === 'true';
   return {
     ...(state && (REQUEST_LIST_STATES as readonly string[]).includes(state) ? { state } : {}),
@@ -259,5 +289,7 @@ export function requestListQuery(q: URLSearchParams): RequestListQuery {
     ...(yes('days') ? { days: true } : {}),
     ...(q.get('q') ? { q: q.get('q')! } : {}),
     ...(limit > 0 ? { limit } : {}),
+    ...(offset > 0 ? { offset } : {}),
+    ...(year >= 2000 && year < 2100 ? { year } : {}),
   };
 }

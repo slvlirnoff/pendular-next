@@ -12,6 +12,12 @@ const editable = (r: Round) => {
   if (r.status === 'published') conflict('published', 'A published round cannot change');
 };
 
+/** R5 (N-03): requests of a round not yet published that the desk granted outside it (they hold spaces). */
+function grantedOutside(svc: Service, r: Round): number {
+  if (r.status === 'published' || r.kind === 'daily') return 0;
+  return svc.db.all('requests').filter((x) => x.roundId === r.id && x.status === 'granted' && x.decision && x.decision.by !== 'system' && x.decision.at >= (r.result?.ranAt ?? '')).length;
+}
+
 export const roundRoutes: Handlers = {
   // Rounds hold every candidate's placement and sentence: desk only (privacy between employees).
   'GET /api/rounds': ({ svc, who, query }) => {
@@ -69,7 +75,7 @@ export const roundRoutes: Handlers = {
     const result = svc.computeRound(trial);
     // Against what the round holds now (the stored run, or the published result), else the run before it.
     const against = r.result ?? svc.db.get('roundHistory', r.id)?.previous ?? null;
-    return { round: { ...trial, result, status: r.status === 'published' ? 'published' : 'simulated' }, diff: against ? engine.diffResults(against, result) : null, simulationId: result.simulationId! };
+    return { round: { ...trial, result, status: r.status === 'published' ? 'published' : 'simulated' }, diff: against ? engine.diffResults(against, result, { grantedOutside: grantedOutside(svc, r) }) : null, simulationId: result.simulationId! };
   },
   'POST /api/rounds/:id/overrides': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);

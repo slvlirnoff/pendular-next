@@ -5,6 +5,7 @@ import { HttpError, type Service } from '../service.js';
 import { isWorkingDay } from '../util.js';
 import { notifyEmployee } from '../notify.js';
 import type { Handlers } from './router.js';
+import { fileUrl } from './files.js';
 
 function ops(svc: Service) {
   const store: FleetDeskStore = {
@@ -17,6 +18,7 @@ function ops(svc: Service) {
     putBlock: (b) => void svc.db.put('vehicleBlocks', b),
     damage: () => svc.db.all('damageReports'),
     putDamage: (d) => void svc.db.put('damageReports', d),
+    fileUrl: (id) => (svc.db.get('files', id) ? fileUrl(id) : undefined),
     trips: () => svc.db.all('businessTrips'),
     employee: (id) => svc.db.get('employees', id),
     sites: () => svc.db.meta.sites,
