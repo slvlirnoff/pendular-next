@@ -48,6 +48,19 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       expect((await call<CalendarView>('GET', '/api/me/calendar?month=2026-12&carParkId=renens-lot', HOLDER)).body.quota.used).toBe(before);
     });
 
+    it('T-05: cancelling the day at Renens from Tomorrow gives the home space back', async () => {
+      const call = await open();
+      expect((await call('POST', '/api/me/bookings', HOLDER, { carParkId: 'renens-lot', dates: [DAY] })).status).toBe(200);
+      const h = (await call<HomeView>('GET', `/api/me/home?from=${DAY}&days=1`, HOLDER)).body.days[0]!.holding;
+      if (h.kind !== 'released' || !h.away) throw new Error(JSON.stringify(h));
+      // As Today's button: the booking when there is one, else the request.
+      const res = h.away.bookingId ? await call('DELETE', `/api/me/bookings/${h.away.bookingId}`, HOLDER) : await call('POST', `/api/me/requests/${h.away.requestId}/cancel`, HOLDER);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      const after = (await call<HomeView>('GET', `/api/me/home?from=${DAY}&days=1`, HOLDER)).body.days[0]!;
+      expect(after.holding).toMatchObject({ kind: 'space', carParkId: 'lhq-garage' });
+      expect(after.actions).toEqual(['release']);
+    });
+
     it('E-07: the host sees the visitor and the arrival time on the day and on the request', async () => {
       const call = await open();
       const host = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && !e.employment?.to)!.id;
