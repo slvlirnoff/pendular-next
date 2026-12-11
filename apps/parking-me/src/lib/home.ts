@@ -289,7 +289,7 @@ const dayBefore = (date: string, s?: HoldSettings): string => {
  * One current sentence for the day: the space, the booking (and its number), a release (until when
  * it can be taken back, the credit), a day asked and when it is decided, a place on the waitlist.
  */
-export function holdingText(day: Pick<HomeDay, 'date' | 'holding' | 'actions'>, today: string, s: HoldSettings, carPark: string): HoldingText {
+export function holdingText(day: Pick<HomeDay, 'date' | 'holding' | 'actions'>, today: string, s: HoldSettings, carPark: string, cpName: (id: string) => string = (id) => id): HoldingText {
   const h = day.holding;
   const strong = h.kind === 'space' || h.kind === 'booking';
   const base = { pill: h.kind, strong };
@@ -299,6 +299,16 @@ export function holdingText(day: Pick<HomeDay, 'date' | 'holding' | 'actions'>, 
     case 'booking':
       return { ...base, main: h.space ? { key: 'm.hold.booking', params: { space: h.space, carPark } } : { key: 'm.hold.bookingNoNumber', params: { carPark } }, sub: [...(h.byDesk ? [{ key: 'm.hold.byDeskBooking', params: {} }] : []), { key: 'm.hold.bookingSub', params: {} }] };
     case 'released': {
+      // R4 (T-05): released for a day at another site: that day is what the card is about.
+      const aw = h.away;
+      if (aw) {
+        const names = { away: cpName(aw.carParkId), home: cpName(aw.homeCarParkId) };
+        if (aw.state === 'granted')
+          return { pill: 'booking', strong: true, main: aw.space ? { key: 'm.r4.away.grantedSpace', params: { ...names, space: aw.space } } : { key: 'm.r4.away.granted', params: names }, sub: [{ key: s.releaseCredit.onlyWhenRebooked ? 'm.r4.away.creditIfRebooked' : 'm.r4.away.credit', params: { ...names, chf: s.releaseCredit.chf } }] };
+        const at = aw.decidedAt ? local(aw.decidedAt) : '';
+        const main: HoldLine = aw.state === 'waitlisted' || !at ? { key: 'm.r4.away.waitlisted', params: names } : { key: 'm.r4.away.requested', params: { ...names, time: at.slice(11, 16) }, dates: [at.slice(0, 10)] };
+        return { pill: aw.state === 'waitlisted' ? 'waitlisted' : 'requested', strong: false, main, sub: [{ key: 'm.r4.away.held', params: names }] };
+      }
       const credit: HoldLine = { key: s.releaseCredit.onlyWhenRebooked ? 'm.hold.creditIfRebooked' : 'm.hold.credit', params: { chf: s.releaseCredit.chf } };
       const canTakeBack = day.actions.includes('undoRelease');
       const until: HoldLine = day.date <= today ? { key: 'm.hold.takeBackToday', params: { time: s.leftoversUntil } } : { key: 'm.hold.takeBackUntil', params: { time: s.dailyRoundAt }, dates: [dayBefore(day.date, s)] };
