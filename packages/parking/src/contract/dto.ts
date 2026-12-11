@@ -1127,6 +1127,8 @@ export interface MyOffer {
    * is the run date and `period` the permit period a request goes to.
    */
   window?: { open: boolean; opensOn?: IsoDate; closesOn?: IsoDate; runsOn?: IsoDate; period?: { from: IsoDate; to: IsoDate }; whenClosed?: 'waitlistEnd' | 'nextRound' | 'refused' };
+  /** R5 (N-05): a held one-off subsidy (a bike every 3 years): the first day it can be asked again. */
+  nextFrom?: IsoDate;
   /** The survey must be answered first (T12). */
   surveyRequired?: boolean;
   /** X0: the quota that applies this month (the offer's or its group's) and what happens over it. */

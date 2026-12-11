@@ -2440,7 +2440,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
         // Y7: the same condition lines as the API (the engine's words and rule subject).
         const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
-        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}), ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}), ...(o.type === 'ptSubsidy' && ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf) ? { yearlyChf: ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf)! } : {}) };
+        return { offer: o, status, checks, reasons: ok ? [] : checks.some((k) => !k.met) ? checks.filter((k) => !k.met).map(checkSentence) : [L('You do not meet the rules of this offer.', 'Vous ne remplissez pas les règles de cette offre.', 'Sie erfüllen die Regeln dieses Angebots nicht.', 'Non soddisfa le regole di questa offerta.')], givesUp, ...(window ? { window } : {}), ...(surveyRequired ? { surveyRequired } : {}), ...(givesUp.length ? { earliestStart: earliest } : {}), ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}), ...(status === 'held' && o.subsidy?.everyYears ? (() => { const last = activeGrants(e.id).filter((g) => g.offerId === o.id).map((g) => g.endedOn ?? g.to).sort().pop(); return last ? { nextFrom: addDays(last, 1) } : {}; })() : {}), ...(o.type === 'ptSubsidy' && ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf) ? { yearlyChf: ptSubsidyAmount(o, commuteOf.get(e.id)?.modes.pt?.yearlyChf)! } : {}) };
       });
     },
     'POST /api/me/requests': (c) => {
@@ -2471,7 +2471,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const asked: { from: string; to: string } = c.body.period ?? (yearRound ? { ...yearRound.covers } : o.calendar.period === 'calendarYear' ? { from: `${y + 1}-01-01`, to: `${y + 1}-12-31` } : { from: today(), to: today() });
         const overlaps = (x: { from: string; to: string }) => x.from <= asked.to && x.to >= asked.from;
         if (state.grants.some((g) => g.employeeId === e.id && g.offerId === o.id && overlaps({ from: g.from, to: g.endedOn ?? g.to })) || state.requests.some((r) => r.employeeId === e.id && r.offerId === o.id && (r.kind ?? 'offer') === 'offer' && r.status === 'granted' && r.period && overlaps(r.period)))
-          throw new HttpError(409, 'alreadyHeld', 'You already hold this offer for that period');
+          throw new HttpError(409, 'alreadyHeld', (() => {
+            // R5 (N-05): as the API, the refusal names the rule.
+            const last = state.grants.filter((g) => g.employeeId === e.id && g.offerId === o.id && !(g.endedOn && g.endedOn < g.from)).map((g) => g.endedOn ?? g.to).sort().pop();
+            return o.subsidy?.everyYears && last ? `One every ${o.subsidy.everyYears} years: you can ask again from ${addDays(last, 1)}` : 'You already hold this offer for that period';
+          })());
         if ((o.process === 'instant' || o.type === 'carpool') && o.calendar.period === 'calendarYear' && c.body.period && c.body.period.from <= today()) throw new HttpError(400, 'badRequest', 'The start date is tomorrow at the earliest');
         const group = company.exclusivityGroups.find((g) => g.rule === 'oneOf' && g.offerIds.includes(o.id));
         const held = group ? state.grants.find((g) => g.employeeId === e.id && g.offerId !== o.id && group.offerIds.includes(g.offerId) && g.from < asked.from && (g.endedOn ?? g.to) >= asked.from) : undefined;
