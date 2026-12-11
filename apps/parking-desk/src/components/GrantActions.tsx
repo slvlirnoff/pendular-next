@@ -40,7 +40,9 @@ export function shownActions(actions: GrantActionKind[], company: ReturnType<typ
  */
 export function useRoleActions(actions: GrantActionKind[]): GrantActionKind[] {
   const hr = useIsHr();
-  return hr ? actions.filter((a) => a === 'suspend' || a === 'resume') : actions;
+  // R2 (run 5 A-01): a role that decides nothing (auditor, finance, viewer) sees no grant action.
+  const readOnly = useReadOnly();
+  return hr ? actions.filter((a) => a === 'suspend' || a === 'resume') : readOnly ? [] : actions;
 }
 
 export function GrantActions({ grantId, firstName }: { grantId: string; firstName: string }) {

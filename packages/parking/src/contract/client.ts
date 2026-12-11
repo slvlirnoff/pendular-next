@@ -93,11 +93,13 @@ export function createClient(opts: ClientOptions = {}): ParkingClient {
     },
     async download(key, args) {
       const [method, path] = key.split(' ') as [string, string];
-      const a = args as { params?: Record<string, string>; query?: Record<string, unknown> };
+      const a = args as { params?: Record<string, string>; query?: Record<string, unknown>; reason?: string };
       const url = (opts.baseUrl ?? '') + fillPath(path, a.params) + buildQuery(a.query);
       const headers: Record<string, string> = { accept: '*/*' };
       if (user) headers[DEMO_USER_HEADER] = user;
       if (opts.viewBy) headers[DESK_VIEW_HEADER] = opts.viewBy;
+      // R2 (C-04): a file that leaves the tool says why.
+      if (a.reason?.trim()) headers[AUDIT_REASON_HEADER] = encodeURIComponent(a.reason.trim());
       const res = await f(url, { method, headers });
       const contentType = res.headers.get('content-type') ?? 'application/octet-stream';
       if (!res.ok) {

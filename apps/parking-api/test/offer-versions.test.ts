@@ -12,7 +12,7 @@ const DESK = 'desk-mobility';
 async function api() {
   const p = await openApp(fx);
   const call = async <T = any>(method: string, path: string, user: string, body?: unknown) => {
-    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as T };
   };
   return { svc: p.service, call };
@@ -137,7 +137,7 @@ describe('T7: offer versions', () => {
 
   it('mock mode follows the same rules', async () => {
     const m = createFixtureApi(fx);
-    const h = (method: string, url: string, body?: unknown) => m.handle({ method, url, headers: { 'X-Demo-User': DESK }, body });
+    const h = (method: string, url: string, body?: unknown) => m.handle({ method, url, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': DESK }, body });
     const occ = fx.company.offers.find((o) => o.id === 'occasional')!;
     expect((await h('PUT', '/api/offers/occasional', { ...occ, price: { ...occ.price!, chf: 10 } })).status).toBe(409);
     const made = await h('POST', '/api/offers/occasional/versions', { ...occ, price: { ...occ.price!, chf: 10 }, validFrom: '2026-12-09' });

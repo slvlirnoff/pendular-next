@@ -156,7 +156,7 @@ export const correctionRoutes: Handlers = {
     svc.deskRead(who);
     const since = query.get('since') ?? `${svc.today().slice(0, 4)}-01-01`;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) badRequest('since is YYYY-MM-DD');
-    const rows = correctionRows(svc.db.all('addressChanges'), (id) => { const e = svc.db.get('employees', id); return e ? svc.nameOf(e) : id; }, since);
+    const rows = correctionRows(svc.db.all('addressChanges'), (id) => { const e = svc.db.get('employees', id); return e ? svc.nameOf(e) : id; }, since, (id) => svc.db.meta.deskUsers.find((u) => u.id === id)?.name);
     return addressCorrectionsWorkbook(rows, { since, generatedAt: svc.now, company: svc.db.meta.company.name });
   },
   'POST /api/desk/address-asks/:id/cancel': ({ svc, who, params }) => {

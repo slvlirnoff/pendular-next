@@ -6,7 +6,13 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '@pareto/parking-ui';
 
-type Ask = () => Promise<string | null>;
+/** Words of the dialog when the default ("Reason for the change") does not fit: opening the settings, an export, an erasure. */
+export interface AskWords {
+  title?: string;
+  note?: string;
+  go?: string;
+}
+type Ask = (words?: AskWords) => Promise<string | null>;
 const Ctx = createContext<Ask | null>(null);
 
 /** Asks for a reason; null when cancelled. Without the provider (tests), resolves null at once. */
@@ -18,12 +24,14 @@ export function ReasonProvider({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
+  const [words, setWords] = useState<AskWords>({});
   const done = useRef<((v: string | null) => void) | null>(null);
   const ask = useCallback<Ask>(
-    () =>
+    (w) =>
       new Promise((resolve) => {
         done.current = resolve;
         setText('');
+        setWords(w ?? {});
         setOpen(true);
       }),
     [],
@@ -52,9 +60,9 @@ export function ReasonProvider({ children }: { children: ReactNode }) {
             }}
           >
             <h2 id="q11-title" style={{ margin: 0, fontSize: 18 }}>
-              {t('d.reason.title')}
+              {words.title ?? t('d.reason.title')}
             </h2>
-            <p className="pd-k">{t('d.reason.note')}</p>
+            <p className="pd-k">{words.note ?? t('d.reason.note')}</p>
             <label className="dk-field">
               <span className="pd-k">{t('d.reason.label')}</span>
               <input className="dk-input" autoFocus value={text} placeholder={t('d.reason.ph')} onChange={(e) => setText(e.target.value)} data-testid="reason-input" />
@@ -64,7 +72,7 @@ export function ReasonProvider({ children }: { children: ReactNode }) {
                 {t('d.reason.cancel')}
               </button>
               <button type="submit" className="pd-btn pri" disabled={!ok}>
-                {t('d.reason.go')}
+                {words.go ?? t('d.reason.go')}
               </button>
             </div>
           </form>
