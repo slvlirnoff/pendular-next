@@ -178,6 +178,16 @@ export function Panel({ title, sub, onClose, children, footer, kind = 'side', te
     first?.focus();
     return () => prev?.focus?.();
   }, []);
+  // Escape also closes it when focus fell back to the page (e.g. the button pressed was replaced).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && (document.activeElement === document.body || !document.activeElement)) closeRef.current();
+    };
+    document.addEventListener('keydown', esc);
+    return () => document.removeEventListener('keydown', esc);
+  }, []);
   return (
     <div className={`pd-panel-back pd-panel-back-${kind}`} role="presentation" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div

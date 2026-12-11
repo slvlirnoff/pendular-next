@@ -33,8 +33,8 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
   const { mock } = useApi();
   const [siteId, setSite] = useState('all');
   const [department, setDept] = useState('all');
-  const res = useRoute('GET /api/modal-split', { query: { siteId, department } });
-  const climate = useRoute('GET /api/reports/climate', { query: { year, siteId, department } });
+  const res = useRoute('GET /api/modal-split', { query: { siteId, department } }, { keep: true });
+  const climate = useRoute('GET /api/reports/climate', { query: { year, siteId, department } }, { keep: true });
   // The departments come with the split (every one, whatever the filter), not from the staff list,
   // which the viewer role may not read. Kept while a new filter loads.
   const [departments, setDepartments] = useState<string[]>([]);
@@ -85,8 +85,9 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
         </div>
       </div>
       {department !== 'all' ? <p className="pd-k">{t('r.cl.deptNote')}</p> : null}
+      {/* Layout round 2 (M3): the tiles and the split show together, so the cards do not move down on load. */}
       <Show res={climate}>{(c) => <Totals c={c} lang={lang} />}</Show>
-      <Show res={res}>
+      <Show res={climate.state === 'ok' ? res : climate}>
         {(view) => {
           const v = view as SplitView;
           return (

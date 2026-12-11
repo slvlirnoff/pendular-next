@@ -90,3 +90,4 @@
 .fs-actions-s .pd-btn { min-height: 32px; padding: 6px 12px; font-size: 13px; }
 
 /* Cyprien 11 Dec: the toolbar spans the page; search takes the room left. */
+.fs-damage-row { border-top: 1px solid var(--border); padding-top: var(--sp-2); gap: var(--sp-1); }

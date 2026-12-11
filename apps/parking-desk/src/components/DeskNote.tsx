@@ -6,7 +6,7 @@
  */
 import { useState } from 'react';
 import type { DeskNoteKind } from '@pareto/parking/types';
-import { useI18n, useRoute } from '@pareto/parking-ui';
+import { FormActions, Panel, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDateTime } from '../lib/format.js';
 
@@ -31,19 +31,23 @@ export function DeskNote({ kind, id, name, compact }: { kind: DeskNoteKind; id: 
         {t('d.note.title')} <span className="pd-pill">{t('d.note.internal')}</span>
       </h2>
       {draft !== null ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <textarea className="dk-input" rows={4} autoFocus value={draft} maxLength={4000} placeholder={t('d.note.ph')} aria-label={t('d.note.title')} onChange={(e) => setDraft(e.target.value)} />
-          <span style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void save()}>
-              {t('d.note.save')}
-            </button>
-            <button type="button" className="pd-btn" onClick={() => setDraft(null)}>
-              {t('d.note.cancel')}
-            </button>
-          </span>
-          {error ? <p className="pd-error">{error}</p> : null}
-        </div>
-      ) : note?.text ? (
+        <Panel
+          title={t('d.note.title')}
+          sub={name}
+          onClose={() => setDraft(null)}
+          testId={`desk-note-form-${kind}`}
+          footer={
+            <FormActions onCancel={() => setDraft(null)} cancelLabel={t('d.note.cancel')} note={error ? <span className="pd-error">{error}</span> : t('d.note.empty', { name })}>
+              <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void save()}>
+                {t('d.note.save')}
+              </button>
+            </FormActions>
+          }
+        >
+          <textarea className="dk-input" rows={8} value={draft} maxLength={4000} placeholder={t('d.note.ph')} aria-label={t('d.note.title')} onChange={(e) => setDraft(e.target.value)} />
+        </Panel>
+      ) : null}
+      {note?.text ? (
         <>
           <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{note.text}</p>
           <span className="pd-k" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
@@ -65,7 +69,7 @@ export function DeskNote({ kind, id, name, compact }: { kind: DeskNoteKind; id: 
           )}
         </span>
       )}
-      {note?.versions.length && draft === null ? (
+      {note?.versions.length ? (
         <details style={{ marginTop: 6 }}>
           <summary className="pd-k" style={{ cursor: 'pointer' }}>
             {note.versions.length === 1 ? t('d.note.version1') : t('d.note.versions', { n: note.versions.length })}

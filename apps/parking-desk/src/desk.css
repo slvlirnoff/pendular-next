@@ -1,9 +1,10 @@
 .desk { display: flex; min-height: 100vh; }
-.desk-nav { flex: 0 0 236px; background: var(--surface); border-right: 1px solid var(--border); padding: 20px 12px; display: flex; flex-direction: column; gap: 2px; }
+.desk-nav { flex: 0 0 236px; background: var(--surface); border-right: 1px solid var(--border); padding: 20px 12px 0; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .desk-nav a { display: block; padding: 8px 12px; border-radius: var(--r-md); color: var(--text-muted); text-decoration: none; font-size: 13px; font-weight: 500; }
 .desk-nav a:hover { background: var(--bg-alt); color: var(--text); }
 .desk-nav a[aria-current='page'] { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
-.desk-nav .foot { margin-top: auto; padding: 16px 12px 0; display: flex; flex-direction: column; gap: 8px; }
+/* Layout round 2 (M9): the menu scrolls on its own; the footer stays at the bottom with its own background. */
+.desk-nav .foot { margin-top: auto; padding: 16px 12px 16px; display: flex; flex-direction: column; gap: 8px; position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); }
 .desk-main { flex: 1 1 auto; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; }
 
 /* Desk pieces for A1 to A6 (W4). */
@@ -74,7 +75,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .dk-proof-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; }
 .dk-proof-body { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
 .dk-proof-frame { flex: 1 1 380px; min-width: 280px; height: 440px; border: 1px solid var(--border); border-radius: var(--r-sm, 6px); background: #fff; object-fit: contain; }
-.dk-proof-empty { flex: 1 1 380px; margin: 0; padding: 18px; border: 1px dashed var(--border); border-radius: var(--r-sm, 6px); font-size: 13px; color: var(--text-muted, inherit); }
+.dk-proof-empty { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--text-subtle); } /* M9: no empty box when there is nothing to preview */
 .dk-proof-facts { flex: 0 1 260px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .dk-proof-facts label { display: flex; flex-direction: column; gap: 3px; }
 .dk-proof-facts fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -206,11 +207,13 @@ textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); 
 .dk-contact-ic { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-muted); background: var(--surface); }
 .dk-contact-ic:hover, .dk-contact-ic:focus-visible { color: var(--accent); border-color: var(--accent); }
 
-/* Request page steps (Q7): asked, round or check, decision, grant. */
-.dk-steps { display: flex; gap: 0; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
-.dk-step { flex: 1 1 140px; display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border-top: 3px solid var(--border); }
-.dk-step-done { border-top-color: var(--accent); }
-.dk-step-now { border-top-color: var(--accent); background: var(--accent-tint); }
+/* Request page steps (Q7): asked, round or check, decision, grant. Layout round 2 (M9): numbered
+   circles, not a row that looks like tabs. */
+.dk-steps { display: flex; gap: 12px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; counter-reset: dkstep; }
+.dk-step { flex: 1 1 140px; display: flex; flex-direction: column; gap: 2px; padding-left: 30px; position: relative; counter-increment: dkstep; }
+.dk-step::before { content: counter(dkstep); position: absolute; left: 0; top: -2px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--text-subtle); background: var(--surface); box-sizing: border-box; }
+.dk-step-done::before { content: '✓'; background: var(--accent); border-color: var(--accent); color: #fff; }
+.dk-step-now::before { border-color: var(--accent); color: var(--accent); }
 .dk-step-todo b { color: var(--text-subtle); font-weight: 600; }
 
 /* Proof check (Cyprien 10 Dec): the document content sits beside the decision, in two columns. */
@@ -259,3 +262,16 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
 .dk-fl-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--text-muted); }
 .dk-fl-legend li { display: inline-flex; align-items: center; gap: 8px; }
 .dk-fl-set { max-width: 960px; }
+/* Dashboard rows (Cyprien 11 Dec): the task is the link to act on, first and blue; the person is a quiet link. */
+.dk-todo a.dk-what, .dk-todo button.dk-what { color: var(--accent); font-weight: 600; }
+.dk-todo a.dk-what .pd-k { font-weight: 400; }
+.dk-todo-who { display: flex; gap: var(--sp-1); align-items: center; }
+.dk-todo .dk-person-link { font-weight: 400; text-decoration: none; }
+.dk-todo .dk-person-link:hover { text-decoration: underline; }
+.dk-todo tr.pd-row-click { cursor: pointer; }
+.dk-todo tr.pd-row-click:hover td { background: var(--bg-alt); }
+.dk-todo tr.pd-row-click:hover .dk-what > :first-child, .dk-todo tr.pd-row-click:hover button.dk-what { text-decoration: underline; }
+.dk-prewrap { white-space: pre-wrap; }
+/* Settings lock note: its place is kept while it loads (layout round 2, M3). */
+.dk-lock { margin-bottom: var(--sp-3); }
+.dk-lock-ph { min-height: 58px; margin-bottom: var(--sp-3); }

@@ -27,6 +27,8 @@ export interface Staff {
   /** Dashboard: work e-mail and phones, for the call and e-mail links. */
   contacts: Record<string, ContactDetails>;
   sites: Record<string, string>;
+  /** False until the list is in (or never, for a role that may not read it). */
+  ready?: boolean;
 }
 
 type StaffRow = { id: string; name: string; department: string; siteId: string; contact?: ContactDetails };
@@ -75,6 +77,7 @@ export function useStaff(): Staff {
       departments: [...new Set(rows.map((r) => r.department))].sort(),
       contacts: Object.fromEntries(rows.flatMap((r) => (r.contact ? [[r.id, r.contact]] : []))),
       sites: Object.fromEntries(rows.map((r) => [r.id, r.siteId])),
+      ready: true,
     };
   }, [rows]);
 }
