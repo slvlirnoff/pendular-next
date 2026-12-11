@@ -36,7 +36,8 @@ export function whyText(w: TextRef, t: T, lang: Lang): string {
   for (const [k, v] of Object.entries(w.params ?? {})) {
     if ((k === 'date' || k === 'at') && typeof v === 'string') p[k] = fmtDate(v, lang);
     else if (k === 'month' && typeof v === 'string') p[k] = monthName(v, lang, { month: 'long' });
-    else if ((k === 'prev' || k === 'now') && typeof v === 'number') p[k] = formatChf(v, lang);
+    // M1: amounts in rappen (CHF 30.45, not CHF 30).
+    else if ((k === 'prev' || k === 'now') && typeof v === 'number') p[k] = formatChf(v, lang, { decimals: 2 });
     else p[k] = v;
   }
   const s = t(w.key, p);

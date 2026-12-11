@@ -1,8 +1,8 @@
 /**
  * B6 (Y8, QW5, Cyprien 10 Dec Q6): what a yearly or monthly amount pays for the days it is held.
- * A subsidy granted "CHF 600 a year" pays a twelfth a month, prorated by the days it runs in each
- * month, exactly as the ledger pays it (`ledgerForMonth`): a leaver on 31 Jan gets January's
- * twelfth, a switch from 1 Feb gets eleven twelfths. The same words on every screen come from here.
+ * A subsidy granted "CHF 600 a year" pays a twelfth a month (M1: rounded up to 5 rappen, the same
+ * every month), prorated by the days it runs in each month, exactly as the
+ * ledger pays it (`ledgerForMonth`). The same words on every screen come from here.
  */
 import type { Chf, Grant, IsoDate, IsoMonth, Offer, PayrollMonth } from '../types.js';
 import { chf } from './common.js';
@@ -14,7 +14,7 @@ export interface SubsidyPay {
   per: 'year' | 'month';
   /** As granted ("CHF 600 a year"). */
   rateChf: Chf;
-  /** What a whole month pays (a twelfth of a yearly amount). */
+  /** What a whole month pays (a twelfth of a yearly amount rounded up to 5 rappen, the same every month). */
   monthlyChf: Chf;
   /** First and last day held (the last day is the end date, or the day it ended early). */
   from: IsoDate;
@@ -57,22 +57,39 @@ export function payslipFor(month: IsoMonth, today: IsoDate, days: PayDays = {}):
 }
 
 /**
- * B8 (B6 review): what a yearly (or monthly) amount pays in one month, so the months add up to the
- * amount: each month pays the rounded running total to its end minus the rounded running total to
- * the month before (CHF 365 a year pays 30.42, 30.41, … and CHF 365.00 over the year, not 364.80).
- * Prorated by the days held in each month, suspended days left out, as before.
+ * M1 (Cyprien, 11 Dec): the monthly share of a yearly amount, a twelfth rounded UP to 5 rappen
+ * (CHF 365 a year: 30.45). Every whole month pays it, the last one too: the employee gets at most
+ * CHF 0.60 a year more, and the payslip stays the same all year.
+ */
+export function stableMonthlyChf(yearlyChf: Chf): Chf {
+  return ceil5(yearlyChf / 12);
+}
+
+/** Up to the next 5 rappen (in whole rappen first, so 30.45 stays 30.45). */
+const ceil5 = (x: number): Chf => Math.ceil(Math.round(x * 100 * 1e6) / 1e6 / 5) * 5 / 100;
+
+/**
+ * What a yearly (or monthly) amount pays in one month.
+ * - Per year (M1, Cyprien 11 Dec): the same share every whole month (`stableMonthlyChf`); a month
+ *   held in part pays it by the days held, rounded up to 5 rappen, suspended days left out.
+ * - Per month (B8): the rounded running total minus the rounded running total to the month before.
  */
 export function subsidyMonthChf(g: Pick<Grant, 'from' | 'to' | 'endedOn' | 'subsidyChf' | 'suspensions'>, per: 'year' | 'month', month: IsoMonth): Chf {
   if (!g.subsidyChf) return 0;
   const last = lastDayOf(g);
   if (last < g.from || month < monthOf(g.from) || month > monthOf(last)) return 0;
-  const monthly = per === 'year' ? g.subsidyChf / 12 : g.subsidyChf;
-  const exact = (m: IsoMonth): number => {
+  const held = (m: IsoMonth): number => {
     const a = firstOfMonth(m) > g.from ? firstOfMonth(m) : g.from;
     const b = lastOfMonth(m) < last ? lastOfMonth(m) : last;
-    const n = Math.max(0, overlapDays(a, b, a, b) - suspendedDays(g, a, b));
-    return (monthly * n) / daysInMonth(m);
+    return Math.max(0, overlapDays(a, b, a, b) - suspendedDays(g, a, b));
   };
+  if (per === 'year') {
+    const m = stableMonthlyChf(g.subsidyChf);
+    const n = held(month);
+    const dim = daysInMonth(month);
+    return n === dim ? m : n === 0 ? 0 : ceil5((m * n) / dim);
+  }
+  const exact = (m: IsoMonth): number => (g.subsidyChf! * held(m)) / daysInMonth(m);
   let before = 0;
   for (let m = monthOf(g.from); m < month; m = nextMonthOf(m)) before += exact(m);
   return chf(chf(before + exact(month)) - chf(before));
@@ -96,7 +113,7 @@ export function subsidyPayOf(
   if (per !== 'year' && per !== 'month') return undefined;
   const last = lastDayOf(g);
   if (last < g.from) return undefined;
-  const monthly = per === 'year' ? g.subsidyChf / 12 : g.subsidyChf;
+  const monthly = per === 'year' ? stableMonthlyChf(g.subsidyChf) : g.subsidyChf;
   let held = 0;
   let off = 0;
   for (let m = monthOf(g.from); m <= monthOf(last); m = nextMonthOf(m)) {

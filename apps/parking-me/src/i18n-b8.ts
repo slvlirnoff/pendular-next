@@ -6,8 +6,8 @@ import type { Dicts } from '@pareto/parking-ui';
 
 export const B8_DICTS: Dicts = {
   fr: {
-    'travel.prices.halfFare2.first': 'Prix demi-tarif, 2e classe, par Paths. Le remboursement compte la 1re classe pour ce voyage.',
-    'travel.prices.fullFare2.first': 'Prix plein tarif, 2e classe, par Paths. Le remboursement compte la 1re classe pour ce voyage.',
+    'travel.prices.halfFare2.first': 'Prix demi-tarif, 2e classe, selon le planificateur d’itinéraires. Le remboursement compte la 1re classe pour ce voyage.',
+    'travel.prices.fullFare2.first': 'Prix plein tarif, 2e classe, selon le planificateur d’itinéraires. Le remboursement compte la 1re classe pour ce voyage.',
     'm.b8.veh.saved': 'Enregistré. La barrière connaît vos plaques dès le {day}.',
     'm.veh.one': 'Une voiture et une moto au plus : la barrière connaît les deux plaques.',
     'm.b8.current': 'En cours',
@@ -24,8 +24,8 @@ export const B8_DICTS: Dicts = {
     'm.b8.visitorArrival': 'Arrivée (facultatif)',
   },
   en: {
-    'travel.prices.halfFare2.first': 'Half-fare prices, 2nd class, by Paths. The refund counts 1st class on this trip.',
-    'travel.prices.fullFare2.first': 'Full-fare prices, 2nd class, by Paths. The refund counts 1st class on this trip.',
+    'travel.prices.halfFare2.first': 'Half-fare prices, 2nd class, from the route planner. The refund counts 1st class on this trip.',
+    'travel.prices.fullFare2.first': 'Full-fare prices, 2nd class, from the route planner. The refund counts 1st class on this trip.',
     'm.b8.veh.saved': 'Saved. The barrier knows your plates from {day}.',
     'm.veh.one': 'One car and one motorbike at most: the barrier knows both plates.',
     'm.b8.current': 'Current',
@@ -42,8 +42,8 @@ export const B8_DICTS: Dicts = {
     'm.b8.visitorArrival': 'Arrival (optional)',
   },
   de: {
-    'travel.prices.halfFare2.first': 'Halbtax-Preise, 2. Klasse, von Paths. Die Rückerstattung rechnet für diese Reise mit der 1. Klasse.',
-    'travel.prices.fullFare2.first': 'Vollpreise, 2. Klasse, von Paths. Die Rückerstattung rechnet für diese Reise mit der 1. Klasse.',
+    'travel.prices.halfFare2.first': 'Halbtax-Preise, 2. Klasse, laut Routenplaner. Die Rückerstattung rechnet für diese Reise mit der 1. Klasse.',
+    'travel.prices.fullFare2.first': 'Vollpreise, 2. Klasse, laut Routenplaner. Die Rückerstattung rechnet für diese Reise mit der 1. Klasse.',
     'm.b8.veh.saved': 'Gespeichert. Die Schranke kennt Ihre Kennzeichen ab {day}.',
     'm.veh.one': 'Höchstens ein Auto und ein Motorrad: Die Schranke kennt beide Kennzeichen.',
     'm.b8.current': 'Aktuell',
@@ -60,8 +60,8 @@ export const B8_DICTS: Dicts = {
     'm.b8.visitorArrival': 'Ankunft (freiwillig)',
   },
   it: {
-    'travel.prices.halfFare2.first': 'Prezzi metà-prezzo, 2a classe, da Paths. Il rimborso conta la 1a classe per questo viaggio.',
-    'travel.prices.fullFare2.first': 'Prezzi interi, 2a classe, da Paths. Il rimborso conta la 1a classe per questo viaggio.',
+    'travel.prices.halfFare2.first': 'Prezzi metà-prezzo, 2a classe, dal pianificatore. Il rimborso conta la 1a classe per questo viaggio.',
+    'travel.prices.fullFare2.first': 'Prezzi interi, 2a classe, dal pianificatore. Il rimborso conta la 1a classe per questo viaggio.',
     'm.b8.veh.saved': 'Salvato. La sbarra conosce le sue targhe dal {day}.',
     'm.veh.one': 'Al massimo un’auto e una moto: la sbarra conosce entrambe le targhe.',
     'm.b8.current': 'In corso',

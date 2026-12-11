@@ -218,7 +218,7 @@ export function estimateBusinessTrip(q: EstimateInput): BusinessTripFile {
     source: 'synthetic',
     generatedAt: `${q.date}T07:00:00Z`,
     generator: 'packages/parking/src/contract/tripEstimate.ts',
-    notes: 'Estimated from distances: Paths was not asked for this trip.',
+    notes: 'Estimated from distances: the route planner was not asked for this trip.',
     fromId: q.fromId,
     placeId: q.to.id,
     date: q.date,

@@ -15,10 +15,10 @@ import type { Grant, ParkingRequest } from '../src/types.js';
 const months = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((m) => `2027-${m}`);
 
 describe('B8 follow-ups', () => {
-  it('a CHF 365 yearly subsidy pays CHF 365.00 over the year, each month to 5 rappen', () => {
+  it('a CHF 365 yearly subsidy pays 30.45 a month (M1: rounded up, CHF 365.40 a year), each month to 5 rappen', () => {
     const g = { from: '2027-01-01', to: '2027-12-31', subsidyChf: 365 } as Grant;
     const paid = months.map((m) => subsidyMonthChf(g, 'year', m));
-    expect(Math.round(paid.reduce((a, b) => a + b, 0) * 100) / 100).toBe(365);
+    expect(Math.round(paid.reduce((a, b) => a + b, 0) * 100) / 100).toBe(365.4);
     for (const x of paid) expect(Math.round(x * 20)).toBeCloseTo(x * 20, 6);
   });
 

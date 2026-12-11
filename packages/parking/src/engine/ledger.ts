@@ -76,7 +76,7 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       basis = 'purchase';
     } else {
       if (n === 0) continue;
-      // B8 (B6 review): the months of a yearly amount add up to it (the rounding goes to the running total).
+      // M1: a yearly amount pays the same share every month (a twelfth rounded up to 5 rappen).
       amount = subsidyMonthChf(g, per === 'year' ? 'year' : 'month', month);
       basis = per === 'year' ? `${fmtChf(g.subsidyChf)} a year` : `${fmtChf(g.subsidyChf)} a month`;
       // T13: a leaver's (or joiner's) part month says how many days it pays.

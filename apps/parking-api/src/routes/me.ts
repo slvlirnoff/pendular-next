@@ -237,9 +237,9 @@ function bookDays(svc: Service, e: Employee, offer: Offer, carParkId: string, da
   let policy: 'strict' | 'deskApproval' = 'deskApproval';
   for (const month of [...new Set(dates.map((d) => d.slice(0, 7)))].sort()) {
     const q = svc.quota(e.id, month, offer.id);
-    // P2: days the desk books for the person skip their quota. R4 (T-05): so does a permit holder's
-    // day at another site: it swaps their own space for one there, it is not an extra day.
-    if (act || more.pairRelease) {
+    // P2: days the desk books for the person skip their quota. M1: a permit holder's day at another
+    // site counts like any day.
+    if (act) {
       within.push(...dates.filter((d) => d.slice(0, 7) === month));
       continue;
     }

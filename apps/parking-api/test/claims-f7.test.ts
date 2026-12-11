@@ -85,7 +85,7 @@ describe.each([
     expect(JSON.stringify(news)).toContain('Travel claim approved');
     // F10 / V4: the salary month in words, and why less than claimed was refunded.
     expect(JSON.stringify(news)).toContain('paid with the December 2026 salary');
-    expect(JSON.stringify(news)).toContain('The refund follows the Paths price for this trip');
+    expect(JSON.stringify(news)).toContain('The refund follows the route planner price for this trip');
     const list = await call('/api/travel/claims?employeeId=E-0007&month=2026-12');
     expect(list.body.claims.some((c: any) => c.id === sent.body.claim.id && c.status === 'approved')).toBe(true);
     const pay = await call('/api/payroll/2026-12', 'desk-hr');

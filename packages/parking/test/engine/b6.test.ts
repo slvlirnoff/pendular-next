@@ -15,7 +15,7 @@ describe('B6 subsidy pay (Y8, QW5)', () => {
     expect(yearlyAmountFor(600, '2027-02-01', '2027-12-31', '2026-12-10')).toMatchObject({ heldChf: 550, prorated: true });
     expect(subsidyPayOf(subsidy('2027-01-01', '2027-12-31', { endedOn: '2027-01-31' }), PT, '2026-12-10')).toMatchObject({ heldChf: 50, prorated: true, lastDay: '2027-01-31' });
     // Mid-month: by day (16 of 31 days of March).
-    expect(yearlyAmountFor(600, '2027-03-16', '2027-03-31', '2026-12-10')!.heldChf).toBe(25.8);
+    expect(yearlyAmountFor(600, '2027-03-16', '2027-03-31', '2026-12-10')!.heldChf).toBe(25.85); // M1: rounded up to 5 rappen
   });
   it('suspended days pay nothing', () => {
     const p = subsidyPayOf(subsidy('2027-01-01', '2027-12-31', { suspensions: [{ from: '2027-02-01', to: '2027-02-28', reason: 'leave' } as never] }), PT, '2026-12-10')!;
