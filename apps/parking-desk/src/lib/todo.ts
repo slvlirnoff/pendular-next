@@ -8,7 +8,7 @@
  * fleet brings the pool vehicles, writing travel (HR) brings trips and claims.
  */
 import type { AddressChangeRequest, Contact, InboxGroup } from '@pareto/parking';
-import type { InboxSiteLine } from '@pareto/parking/contract';
+import type { AddressCheckItem, InboxSiteLine } from '@pareto/parking/contract';
 import type { ClaimRowDesk, DamageRowDesk, DeskArea, DueItem, FleetCalendar, Inbox, InboxIncident, InboxItem, ThreadSummary, TravelInbox, TripRowDesk } from '@pareto/parking/contract';
 
 /** The filter chips, in their order on screen. Request groups first, then the other kinds. */
@@ -20,6 +20,7 @@ type FleetItem = NonNullable<FleetCalendar['tiles']['needsYou']['items']>[number
 export type TodoRow = { key: string; chips: TodoChip[]; due: string | null; siteId: string | null; personId: string | null } & (
   | { kind: 'request'; item: InboxItem }
   | { kind: 'addressChange'; change: AddressChangeRequest }
+  | { kind: 'addressCheck'; check: AddressCheckItem }
   | { kind: 'call'; contact: Contact }
   | { kind: 'thread'; thread: ThreadSummary }
   | { kind: 'date'; due_: DueItem }
@@ -41,6 +42,8 @@ export interface TodoInput {
   travel?: TravelInbox | null;
   /** Open damage reports (from the travel inbox, when the role reads it), for the fleet rows' detail. */
   damage?: DamageRowDesk[] | null;
+  /** 11 Dec: addresses to check (GET /api/desk/address-checks): statements and doubtful homes a request depends on. */
+  addressChecks?: AddressCheckItem[] | null;
   /** Site of an employee, for rows that do not carry one. */
   siteOf?: (employeeId: string) => string | null;
 }
@@ -58,9 +61,12 @@ export function todoRows(x: TodoInput): TodoRow[] {
   const site = (id: string | null | undefined) => (id && x.siteOf ? x.siteOf(id) : null);
   const out: TodoRow[] = [];
   const inbox = x.inbox;
+  // A request held only by its address is the person's address check, not a second row.
+  const checked = new Set((x.addressChecks ?? []).map((c) => c.employeeId));
   if (inbox) {
     for (const i of inbox.items) {
       if (i.waitingOn === 'employee') continue;
+      if (checked.has(i.employee.id) && i.reasons.length > 0 && i.reasons.every((r) => r === 'addressFailed') && !isMessage(i)) continue;
       const chips: TodoChip[] = [...i.groups];
       if (isMessage(i)) chips.push('messages');
       out.push({ key: `r:${i.requestId}`, kind: 'request', item: i, chips, due: i.dueOn ?? null, siteId: i.employee.siteId, personId: i.employee.id });
@@ -77,10 +83,12 @@ export function todoRows(x: TodoInput): TodoRow[] {
     for (const line of inbox.sites ?? []) if (line.yearly?.status === 'simulated') out.push({ key: `y:${line.yearly.roundId}`, kind: 'round', line, chips: ['dates'], due: null, siteId: line.siteId, personId: null });
     for (const i of inbox.incidents ?? []) out.push({ key: `i:${i.incident.id}`, kind: 'incident', incident: i, chips: ['incidents'], due: i.incident.at.slice(0, 10), siteId: i.employee?.siteId ?? null, personId: i.employee?.id ?? null });
   }
+  // Corrections waiting for the desk come as address checks (one row a person); moves stay here.
   for (const a of x.addressChanges ?? []) {
-    if (a.status !== 'pending') continue;
+    if (a.status !== 'pending' || (x.addressChecks && a.kind === 'correction')) continue;
     out.push({ key: `a:${a.id}`, kind: 'addressChange', change: a, chips: ['address'], due: a.effectiveOn, siteId: site(a.employeeId), personId: a.employeeId });
   }
+  for (const c of x.addressChecks ?? []) out.push({ key: `ak:${c.employeeId}`, kind: 'addressCheck', check: c, chips: ['address'], due: c.dueOn ?? null, siteId: c.siteId, personId: c.employeeId });
   const damage = new Map((x.damage ?? []).map((d) => [d.vehicle.id, d]));
   const damageById = new Map((x.damage ?? []).map((d) => [d.damage.id, d]));
   for (const f of x.fleet?.tiles.needsYou.items ?? []) {

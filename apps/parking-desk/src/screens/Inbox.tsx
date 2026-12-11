@@ -6,6 +6,7 @@ import { cutAtWord, FilterChips, formatChf, Tabs, href, ScreenHead, UnreadBadge,
 import { useAction, useCompany, useReadOnly, useRouteIf, useStaff, type Staff } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { AddressChangeReview, changeHolds, changeWhat } from '../components/AddressChanges.js';
+import { CorrectAddress } from '../components/CorrectAddress.js';
 import { ContactLinks } from '../components/ContactLinks.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { refusalText } from '../lib/words.js';
@@ -652,6 +653,24 @@ function TodoLine({
       );
       break;
     }
+    case 'addressCheck': {
+      // 11 Dec: one row a person; the panel sets the address, asks the employee or HR, or keeps it.
+      const c = r.check;
+      person = { id: c.employeeId, name: c.name };
+      const src = c.stated ? t(`d.dash.addrSrc.${c.source}`, { address: c.stated.address }) : t('d.dash.addrSrc.record', { level: t(`d.ag.level.${c.level}`) });
+      what = (
+        <button type="button" className="pd-linkbtn dk-what" aria-expanded={open} onClick={onOpen} data-testid="address-check-row">
+          {t('d.dash.addrCheck')}
+        </button>
+      );
+      why = (
+        <>
+          <div>{src}</div>
+          <div className="pd-k">{c.waiting.length ? t('d.dash.addrWaits', { list: c.waiting.map((w) => l(w.offerName)).join(', ') }) : t('d.dash.addrNone')}</div>
+        </>
+      );
+      break;
+    }
     case 'call': {
       const c = r.contact;
       person = {
@@ -809,6 +828,7 @@ function TodoLine({
         </td>
         <td style={{ textAlign: 'right' }}>{action}</td>
       </tr>
+      {open && r.kind === 'addressCheck' ? <CorrectAddress employeeId={r.check.employeeId} name={r.check.name} home={r.check.home} {...(r.check.stated?.appealOf ? { appealOf: r.check.stated.appealOf } : {})} onClose={onOpen} /> : null}
       {open && r.kind === 'addressChange' ? <AddressChangeReview a={r.change} name={person?.name ?? ''} readOnly={readOnly} onDone={onDone} onClose={onOpen} /> : null}
     </>
   );

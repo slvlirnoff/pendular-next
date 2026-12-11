@@ -61,7 +61,8 @@ export interface AddressCheckItem {
   /** The address on record, on one line, and how sure its pin is. */
   onRecord: string;
   level: PinLevel;
-  home: Pick<HomeAddress, 'quality' | 'doubts' | 'farFromTownKm' | 'geocoder' | 'confirmed'>;
+  /** The address on record (the desk panel opens on it). */
+  home: HomeAddress;
   source: AddressCheckSource;
   /** The address the person stated (a pending correction), when there is one. */
   stated?: { changeId: string; address: string; note?: string; createdAt: string; appealOf?: string };
@@ -140,7 +141,7 @@ export function addressChecks(x: AddressCheckInput): AddressCheckItem[] {
       siteId: e.siteId,
       onRecord: homeLine(e.home),
       level: pinLevel(e.home),
-      home: { quality: e.home.quality, ...(e.home.doubts?.length ? { doubts: e.home.doubts } : {}), ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}), ...(e.home.geocoder ? { geocoder: e.home.geocoder } : {}), ...(e.home.confirmed ? { confirmed: e.home.confirmed } : {}) },
+      home: e.home,
       source,
       ...(stated ? { stated: { changeId: stated.id, address: homeLine(stated.requested), createdAt: stated.createdAt, ...(stated.note ? { note: stated.note } : {}), ...(stated.appealOf ? { appealOf: stated.appealOf } : {}) } } : {}),
       waiting,

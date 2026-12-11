@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import type { GeocodeQuality, LatLon, Segment } from '@pareto/parking';
-import { addressOfLabel, DOUBT_ORDER, type AddressText, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
+import type { GeocodeQuality, Segment } from '@pareto/parking';
+import { DOUBT_ORDER, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
 import { DataAge, FilterBar, FilterChips, PAGE_SIZE, Pager, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField, formatChf, FileInput } from '@pareto/parking-ui';
-import { PinMap } from '../components/DeskMap.js';
-import { AskAddress } from '../components/CorrectAddress.js';
+import { AskAddress, CorrectAddress } from '../components/CorrectAddress.js';
 import { FileButton } from '../reports/parts.js';
-import { AddressSearch } from '../components/AddressSearch.js';
 import { useAction, useCompany, useStaff } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
 import { PersonName } from '../components/InboxM5.js';
@@ -104,16 +102,12 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
   const { t } = useI18n();
   const company = useCompany();
   const canWrite = useCanWrite('employees');
-  const [open, setOpen] = useState<string | null>(null);
-  const [pin, setPin] = useState<LatLon | null>(null);
-  // The address picked in the search goes with the pin (T8, B6-03: the town stayed the file's).
-  const [picked, setPicked] = useState<AddressText | null>(null);
+  // AQ2: "Check" opens the one desk address panel (no inline map).
+  const [open, setOpen] = useState<FixQueueItem | null>(null);
   // AG4: people picked to ask (AG3), and the filter.
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [asking, setAsking] = useState(false);
   const [filter, setFilter] = useState<'all' | 'open' | 'asked' | 'answered'>('all');
-  const { run, busy, error } = useAction();
-  const fallback = company?.sites[0]?.location ?? { lat: 46.52, lon: 6.63 };
   // Run 5 C-02: asked and answered are their own group, not "Not asked".
   const shown = q.filter((f) => (filter === 'asked' ? !!f.ask : filter === 'answered' ? !f.ask && !!f.answered : filter === 'open' ? !f.ask && !f.answered : true));
   const toggle = (id: string) => setSel((x) => {
@@ -125,6 +119,7 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
   const askable = shown.filter((f) => !f.ask);
   return (
     <section className="pd-card" style={{ flex: '2 1 480px', minWidth: 0, padding: 0, overflow: 'hidden' }} aria-labelledby="fix" data-testid="addresses-to-check">
+      {open ? <CheckAddress employeeId={open.employeeId} name={open.name ?? open.employeeId} onClose={() => setOpen(null)} /> : null}
       {asking ? <AskAddress employeeIds={[...sel]} label={t('d.ag.askMany', { n: sel.size })} onClose={(done) => (setAsking(false), done && setSel(new Set()))} /> : null}
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', padding: '14px 16px 8px' }}>
         <h2 id="fix">
@@ -153,7 +148,6 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
           {t('d.ag.export')}
         </FileButton>
       </div>
-      {error ? <p className="pd-error" style={{ margin: '0 16px' }}>{error}</p> : null}
       <div style={{ overflowX: 'auto', maxHeight: 520 }}>
         <table className="pd-table">
           <thead>
@@ -177,23 +171,8 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
                 f={f}
                 picked={sel.has(f.employeeId)}
                 onPick={() => toggle(f.employeeId)}
-                open={open === f.employeeId}
                 readOnly={readOnly || !canWrite}
-                onOpen={() => {
-                  setOpen(open === f.employeeId ? null : f.employeeId);
-                  setPin(f.location ?? fallback);
-                  setPicked(null);
-                }}
-                pin={pin}
-                setPin={setPin}
-                setPicked={setPicked}
-                fallback={fallback}
-                busy={busy}
-                onSave={async () => {
-                  if (!pin) return;
-                  const r = await run('PUT /api/employees/:id/location', { params: { id: f.employeeId }, body: { location: pin, ...(picked ? { address: picked } : {}) } });
-                  if (r) setOpen(null);
-                }}
+                onOpen={() => setOpen(f)}
               />
             ))}
             {shown.length === 0 ? (
@@ -218,7 +197,7 @@ function reasonOf(f: FixQueueItem, t: (k: string, p?: Record<string, string | nu
   return t(`d.qualityLong.${f.quality}`);
 }
 
-function FixRow({ f, picked, onPick, open, readOnly, onOpen, pin, setPin, setPicked, fallback, busy, onSave }: { f: FixQueueItem; picked: boolean; onPick(): void; open: boolean; readOnly: boolean; onOpen(): void; pin: LatLon | null; setPin(p: LatLon): void; setPicked(a: AddressText | null): void; fallback: LatLon; busy: boolean; onSave(): void }) {
+function FixRow({ f, picked, onPick, readOnly, onOpen }: { f: FixQueueItem; picked: boolean; onPick(): void; readOnly: boolean; onOpen(): void }) {
   const { t, lang } = useI18n();
   return (
     <>
@@ -243,35 +222,21 @@ function FixRow({ f, picked, onPick, open, readOnly, onOpen, pin, setPin, setPic
         </td>
         <td style={{ textAlign: 'right' }}>
           {readOnly ? null : (
-            <button type="button" className="pd-btn" style={{ whiteSpace: 'nowrap' }} aria-expanded={open} onClick={onOpen}>
-              {t('d.employees.fixMap')}
+            <button type="button" className="pd-btn" style={{ whiteSpace: 'nowrap' }} onClick={onOpen} data-testid="fix-check">
+              {t('d.ac2.check')}
             </button>
           )}
         </td>
       </tr>
-      {open ? (
-        <tr>
-          <td colSpan={6} style={{ background: 'var(--bg-alt)' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              <span className="pd-k">{t('d.employees.dragPin')}</span>
-              <AddressSearch key={`a-${f.employeeId}`} label={t('d.addr.search')} value={f.address} onPick={(h) => {
-                  setPin({ lat: h.lat, lon: h.lon });
-                  setPicked(h.kind === 'address' ? addressOfLabel(h.label) : null);
-                }} />
-              <PinMap key={f.employeeId} at={f.location ?? fallback} value={pin} onMove={setPin} />
-              <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <button type="button" className="pd-btn pri" disabled={busy || !pin} onClick={onSave}>
-                  {t('d.employees.savePin')}
-                </button>
-                <span className="pd-k">{t('d.employees.rerun')}</span>
-                <span className="pd-k">{t('d.addr.source')}</span>
-              </span>
-            </div>
-          </td>
-        </tr>
-      ) : null}
     </>
   );
+}
+
+/** AQ2: the person's full home on record, then the desk address panel. */
+function CheckAddress({ employeeId, name, onClose }: { employeeId: string; name: string; onClose(): void }) {
+  const r = useRoute('GET /api/employees/:id', { params: { id: employeeId } });
+  if (r.state !== 'ok') return null;
+  return <CorrectAddress employeeId={employeeId} name={name} home={r.data.employee.home} onClose={onClose} />;
 }
 
 /** Upload: paste or pick a CSV, map its columns (guessed, then the desk's), check, then send. */
