@@ -29,6 +29,7 @@ import {
   matchTarget,
   myCrewView,
   passengerGivesUp,
+  isCarpoolLeave,
   passengerSeatsOf,
   profileProblems,
   settleCrew,
@@ -175,7 +176,7 @@ export function carpoolOps(st: CarpoolStore) {
       ...(r.period ? { period: r.period } : {}),
       status,
       requestStatus: r.status,
-      givesUp: givesUp.map((g) => ({ grantId: g.id, offerId: g.offerId, offerName: st.offers().find((o) => o.id === g.offerId)?.name ?? { fr: g.offerId }, endsOn: g.endedOn! })),
+      givesUp: givesUp.map((g) => ({ grantId: g.id, offerId: g.offerId, offerName: st.offers().find((o) => o.id === g.offerId)?.name ?? { fr: g.offerId }, endsOn: g.endedOn ?? addDays(join, -1), ...(isCarpoolLeave(g) ? { onLeave: true } : {}) })),
       invitedAt: p.invitedAt,
     };
   };

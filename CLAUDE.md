@@ -75,8 +75,9 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
   guaranteed first, then an open tier ranked by alternatives / PT ratio. Weighted score only inside a tier.
 - Offer → request → round → grant. Permit / PT subsidy / mobility budget are one exclusivity group.
 - Carpool (redesign K0-K5): the driver holds one carpool permit at a discounted rate, no price split; passengers hold a passenger grant; granted once one passenger confirms; 30-day grace when the driver is left alone.
+- Carpool permit (M2, 11 Dec): runs until the crew stops, renewed each 1 January while someone rides; after the grace period the standard price to 31 December, not renewed. Never in the yearly round. A passenger's own permit is on leave while they ride (no fee, days to the daily pool) and comes back the day after they stop; any end of a passenger grant leaves the crew.
 - Publish applies the **confirmed simulation**, never touches appeals; a pre-publish check lists
-  open appeals, pending carpools, proofs, late requests. Appeals only follow a published decision;
+  open appeals, proofs, late requests. Appeals only follow a published decision;
   upheld appeal = reserve a space, else top of the waitlist.
 - Late requests go to the **end of the waitlist**.
 - Switch date (e.g. permit → PT subsidy) is any date the employee picks; the permit ends the day before.

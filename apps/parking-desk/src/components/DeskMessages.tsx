@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import type { DocumentKind, RequestMessage } from '@pareto/parking';
-import { isDayOffer } from '@pareto/parking';
+import { otherSiteOfferable } from '@pareto/parking/contract';
 import type { MessageBody, RequestDetail as Detail } from '@pareto/parking/contract';
 import { RequestThread, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
@@ -52,10 +52,11 @@ export function DeskMessages({ d }: { d: Detail }) {
   const users = useRoute('GET /api/demo/users', {});
   const deskNames: Record<string, string> = users.state === 'ok' ? Object.fromEntries(users.data.desk.map((u) => [u.id, u.name])) : {};
   const myId = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.id : '';
-  // R5 review: on a days request any company car park, the person's own site first (another site's
-  // say so); a permit stays at the person's site, as the API checks.
+  // R5 review, M2: on a days request, and on a medical or yearly request not granted yet, any company
+  // car park, the person's own site first (another site's say so); a granted permit stays at the
+  // person's site, as the API checks.
   const own = (c: { siteId: string }) => !d.employee.siteId || c.siteId === d.employee.siteId;
-  const anySite = isDayOffer(d.offer);
+  const anySite = otherSiteOfferable(d.offer, r);
   const carParks = (company?.carParks ?? []).filter((c) => anySite || own(c)).sort((a, b) => Number(own(b)) - Number(own(a)));
   const siteName = (id: string) => company?.sites?.find((s) => s.id === id)?.name ?? id;
   const [kind, setKind] = useState<Kind>('clarify');

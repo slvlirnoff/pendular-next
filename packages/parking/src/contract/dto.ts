@@ -370,6 +370,7 @@ export interface Simulation {
 
 /** One thing to clear before publishing a round (T2). */
 export interface PrepublishItem {
+  /** M2: `carpoolPending` is no longer listed (carpool never enters the yearly round); kept for old data. */
   kind: 'openAppeal' | 'carpoolPending' | 'proofToCheck' | 'lateRequest';
   requestId: string;
   employee: { id: EmployeeId; name: string };
@@ -1289,8 +1290,12 @@ export interface CarpoolInvitation {
   requestStatus?: RequestStatus;
   /** The partner's share of the crew's price, split evenly. */
   priceShareChf?: Chf;
-  /** What confirming gives up: the partner's own permit ends the day before the carpool starts. */
-  givesUp: { grantId: string; offerId: string; offerName: Localized; endsOn: IsoDate }[];
+  /**
+   * What confirming gives up: the last day before riding (`endsOn`). M2: the partner's own permit
+   * goes on leave from the next day while they ride (`onLeave`) and comes back if they stop; an
+   * offer the company bars to passengers ends.
+   */
+  givesUp: { grantId: string; offerId: string; offerName: Localized; endsOn: IsoDate; onLeave?: boolean }[];
   invitedAt: IsoDateTime;
 }
 

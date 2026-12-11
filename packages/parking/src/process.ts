@@ -67,6 +67,11 @@ export {
   myCrewView,
   passengerGivesUp,
   passengerSeatsOf,
+  CARPOOL_LEAVE,
+  isCarpoolLeave,
+  liftCarpoolLeave,
+  onCarpoolLeave,
+  startsOnLeave,
   profileProblems,
   settleCrew,
   spacesFreedOf,
@@ -121,7 +126,7 @@ export {
   type SpaceNeeds,
   type SpaceSlot,
 } from './engine/spaces.js';
-export { consumeRelease, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
+export { consumeRelease, priceAtCarPark, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';
 export { clampToEmployment, employedOn, employmentOf, isSettled, leaverClosedSentence, leaverEffects, leaverEndsSentence, leavesLater, promotedFromSentence, startsLater, startsOnSentence, type Freed, type LeaverEffects } from './engine/employment.js';
 

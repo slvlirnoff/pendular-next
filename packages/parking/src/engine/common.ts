@@ -70,6 +70,16 @@ export function priceFor(offer: Offer, carParkId?: CarParkId): number | undefine
 }
 
 /**
+ * M2: the price of a permit at a car park the desk offered. The offer's own price there, else (a car
+ * park at another site, not in the offer) the price of an active offer of the same type that has it.
+ */
+export function priceAtCarPark(offer: Offer, offers: Offer[], carParkId: CarParkId | undefined): number | undefined {
+  if (!carParkId || offer.carParkIds.includes(carParkId)) return priceFor(offer, carParkId);
+  const there = offers.find((o) => o.active && o.type === offer.type && o.carParkIds.includes(carParkId));
+  return there ? priceFor(there, carParkId) : priceFor(offer, carParkId);
+}
+
+/**
  * B4 (QW7): the crew a person rides in whose driver does not drive on every one of these dates
  * (their space released): a day space then puts the passenger first in line (carpool tier).
  */
@@ -270,7 +280,8 @@ export function withinQuota(offer: Offer, ctx: ProcessContext, employeeId: strin
 export function giveUp(employeeId: string, offer: Offer, from: IsoDate, to: IsoDate, ctx: ProcessContext): Grant[] {
   const groups = (ctx.groups ?? []).filter((g) => g.rule === 'oneOf');
   if (!groups.length) return [];
-  const mine = ctx.grants.filter((g) => g.employeeId === employeeId && (g.endedOn ?? g.to) >= from);
+  // M2: a carpool passenger's grant is never given up here (their permit goes on leave instead).
+  const mine = ctx.grants.filter((g) => g.employeeId === employeeId && g.crewRole !== 'passenger' && (g.endedOn ?? g.to) >= from);
   const end = addDays(from, -1);
   return exclusivityConflicts(offer, groups, mine, [], { from, to }, ctx.offers)
     .filter((c) => c.grantId)
