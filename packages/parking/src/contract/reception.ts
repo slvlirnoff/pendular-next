@@ -476,12 +476,16 @@ function personHit(e: Employee, rows: ReceptionGateRow[], x: LookupExtras, typed
   const key = typed ? plateKey(typed) : '';
   const mine = x.date ? platesOn(e, x.date, x.replacedPlates) : platesOf(e);
   const own = key ? mine.find((p) => plateKey(p) === key) : undefined;
-  const plate = own ?? rel?.plate ?? mine[0];
+  // R3 (R-05): a plate that counts only from a later day is not shown as today's plate.
+  const later = new Map((x.laterPlates ?? []).filter((l) => l.employeeId === e.id).map((l) => [plateKey(l.plate), l.from] as const));
+  const plate = own ?? rel?.plate ?? mine.find((p) => !later.has(plateKey(p))) ?? mine[0];
+  // Only a later plate on file: it shows with its first day.
+  const from = !own && !rel?.plate && plate ? later.get(plateKey(plate)) : undefined;
   if (rel) {
     const free = rel.rebooked ? x.freeDaySpaces?.(rel.carParkId) : undefined;
     return { ...base, why: 'releasedToday', allowedToday: false, carParkId: rel.carParkId, ...(rel.space ? { space: rel.space } : {}), ...(plate ? { plate } : {}), released: { id: rel.id, rebooked: rel.rebooked }, ...(free !== undefined ? { freeDaySpaces: free } : {}) };
   }
-  return { ...base, why: 'none', allowedToday: false, ...(plate ? { plate } : {}) };
+  return { ...base, why: 'none', allowedToday: false, ...(plate ? { plate } : {}), ...(from ? { plateFrom: from } : {}) };
 }
 
 /**
@@ -503,14 +507,15 @@ export function plateLookup(plate: string, date: IsoDate, rows: ReceptionGateRow
     // Visitors on today's list first (their name is not a staff name), then staff.
     for (const r of rows) if (r.visitor && nameMatches(r.visitor, text)) out.push(rowHit(r, byId.get(r.employeeId)));
     for (const e of employees) {
-      if (out.length >= 8) break;
       if (!nameMatches(`${e.firstName} ${e.lastName}`, text)) continue;
       if (!(onList.has(e.id) || relIds.has(e.id) || !sites || sites.has(e.siteId))) continue;
       out.push(personHit(e, rows, x));
     }
-    const matches = out.slice(0, 8);
+    // R3 (R-05): people allowed today first (visitors stay ahead), and the cut at 8 says how many matched.
+    const ranked = out.map((f, i) => ({ f, i })).sort((a, b) => Number(b.f.allowedToday) - Number(a.f.allowedToday) || a.i - b.i).map((x) => x.f);
+    const matches = ranked.slice(0, 8);
     const only = matches.length === 1 ? matches[0]! : null;
-    return { plate: text, date, byName: true, found: only ? strip(only) : null, ...(only?.employeeId ? { employeeId: only.employeeId } : {}), matches };
+    return { plate: text, date, byName: true, found: only ? strip(only) : null, ...(only?.employeeId ? { employeeId: only.employeeId } : {}), matches, ...(out.length > 8 ? { total: out.length } : {}) };
   }
   const key = plateKey(text);
   const row = key ? rows.find((r) => r.plate && plateKey(r.plate) === key) : undefined;

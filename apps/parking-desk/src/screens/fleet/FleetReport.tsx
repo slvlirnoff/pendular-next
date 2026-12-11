@@ -52,8 +52,9 @@ export function FleetReportScreen() {
           {(r) => (
             <ScreenHead
               id="A18"
-              title={tr(t, r.headline)}
-              sub={t('d.fr.sub', { period: `${fmtDate(r.from, lang)} – ${fmtDate(r.to, lang)}`, n: r.trips, v: r.byVehicle.reduce((a, v) => a + (v.count ?? 1), 0) })}
+              // Run 5 F-07: the title is a noun with the period; the figures go under it.
+              title={t('d.r3.fr.title', { period: `${fmtDate(r.from, lang)} – ${fmtDate(r.to, lang)}` })}
+              sub={`${t('d.r3.fr.sub', { n: r.trips, v: r.byVehicle.reduce((a, v) => a + (v.count ?? 1), 0) })} · ${tr(t, r.headline)}`}
             />
           )}
         </Show>

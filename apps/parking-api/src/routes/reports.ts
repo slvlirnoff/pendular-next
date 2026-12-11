@@ -84,10 +84,10 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
 }
 
 /** B8 (Y9, F-02): permit holders a new price hits, per car park (a holder whose price stays the same is not hit). */
-function priceHoldersOf(permits: Pick<Grant, 'carParkId' | 'priceChf'>[], price: number): NonNullable<WhatIfResult['priceHolders']> {
+function priceHoldersOf(permits: Pick<Grant, 'carParkId' | 'priceChf'>[], price: number | ((was: number) => number)): NonNullable<WhatIfResult['priceHolders']> {
   const by = new Map<string, { holders: number; change: number }>();
   for (const g of permits) {
-    const d = price - (g.priceChf ?? 0);
+    const d = (typeof price === 'function' ? price(g.priceChf ?? 0) : price) - (g.priceChf ?? 0);
     if (!g.carParkId || Math.abs(d) < 0.005) continue;
     const x = by.get(g.carParkId) ?? { holders: 0, change: 0 };
     x.holders += 1;
@@ -297,6 +297,13 @@ export const reportRoutes: Handlers = {
     if (body?.permitPriceChf !== undefined) {
       for (const g of permits) out.revenueChangeChf += (body.permitPriceChf - (g.priceChf ?? 0)) * 12;
       out.priceHolders = priceHoldersOf(permits, body.permitPriceChf);
+    }
+    // Run 5 F-02: "+10" on every car park's price, each holder from their own price.
+    if (body?.permitPriceChangeChf !== undefined && body.permitPriceChf === undefined) {
+      const d = body.permitPriceChangeChf;
+      // A price cannot go below 0: a holder at CHF 5 with -10 loses 5, not 10.
+      for (const g of permits) if (g.carParkId) out.revenueChangeChf += (Math.max(0, (g.priceChf ?? 0) + d) - (g.priceChf ?? 0)) * 12;
+      out.priceHolders = priceHoldersOf(permits, (was) => Math.max(0, was + d));
     }
     if (body?.ptSubsidyPct !== undefined || body?.ptSubsidyCapChf !== undefined) {
       const holders = svc.db.all('grants').filter((g) => g.kind === 'subsidy' && svc.db.get('offers', g.offerId)?.type === 'ptSubsidy' && activeOn(g, today));

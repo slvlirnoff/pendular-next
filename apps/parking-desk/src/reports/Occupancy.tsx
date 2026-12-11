@@ -112,7 +112,7 @@ function OccupancyView({ today, carParks, pools, slots, first, gate }: { today: 
             </thead>
             <tbody>
               {carParks.map((c) => (
-                <CarParkRow key={c.id} carPark={c} week={week} days={days} picked={c.id === carParkId ? pick.date : null} onPick={(d) => pickCarPark(c.id, d)} fmtDay={fmtDay} />
+                <CarParkRow key={c.id} carPark={c} slot={slot ? (carParkSlots({ slotTypes: slots }, c).find((x) => x.id === slot.id) ?? null) : null} week={week} days={days} picked={c.id === carParkId ? pick.date : null} onPick={(d) => pickCarPark(c.id, d)} fmtDay={fmtDay} />
               ))}
             </tbody>
           </table>
@@ -178,6 +178,7 @@ function sumUse(cells: OccupancyCell[]): ReturnType<typeof useOf> {
 /** One car park in the compact table: in use of its spaces per day, the day's busiest moment. */
 function CarParkRow({
   carPark,
+  slot,
   week,
   days,
   picked,
@@ -185,6 +186,8 @@ function CarParkRow({
   fmtDay,
 }: {
   carPark: CarPark;
+  /** Run 5 D-08: the slot picked above (this car park's own slot of that id), or the day. */
+  slot: SlotType | null;
   week: string;
   days: string[];
   picked: string | null;
@@ -193,7 +196,7 @@ function CarParkRow({
 }) {
   const { t } = useRt();
   const res = useRoute('GET /api/occupancy', { query: { carParkId: carPark.id, from: week, to: addDays(week, 4) } });
-  const cells = res.state === 'ok' ? cellsForPart(res.data.cells, 'full') : [];
+  const cells = res.state === 'ok' ? cellsForSlot(res.data.cells, slot) : [];
   return (
     <tr aria-selected={picked !== null}>
       <td className="rp-pool">
@@ -216,6 +219,7 @@ function CarParkRow({
             <span className="rp-val">
               <b>{inUse(u)}</b>
               <span className="rp-cap">/{u.size}</span>
+              <Over used={inUse(u)} size={u.size} />
             </span>
             <Bar u={u} size={u.size} />
             {/* QW9: released that day, and how many stayed empty (not rebooked). */}
@@ -228,6 +232,17 @@ function CarParkRow({
         );
       })}
     </tr>
+  );
+}
+
+/** Run 5 D-08: more cars than spaces (Carpool 17/16) is flagged, not left for the reader to spot. */
+function Over({ used, size }: { used: number; size: number }) {
+  const { t } = useRt();
+  if (used <= size) return null;
+  return (
+    <span className="rp-over" title={t('d.r3.occ.over', { n: used - size })} aria-label={t('d.r3.occ.over', { n: used - size })} style={{ color: 'var(--signal)', fontWeight: 700, marginLeft: 3 }}>
+      +{used - size}
+    </span>
   );
 }
 
@@ -341,6 +356,7 @@ function Grid({
                     u.lent ? t('r.occ.u.lent', { n: u.lent }) : '',
                     ...(c.features ?? []).map((f) => t('r.occ.featUsed', { feature: t(`d.k4.f.${f.feature}`), used: f.used, n: f.spaces })),
                     c.closed ? t('r.occ.closed', { n: c.closed }) : '',
+                    used > u.size ? t('d.r3.occ.over', { n: used - u.size }) : '',
                   ]
                     .filter(Boolean)
                     .join(' · ');
@@ -349,6 +365,7 @@ function Grid({
                       <span className="rp-val">
                         <b>{used}</b>
                         <span className="rp-cap">/{u.size}</span>
+                        <Over used={used} size={u.size} />
                         {c.closed ? (
                           <sup className="rp-closed" aria-hidden="true" title={t('r.occ.closed', { n: c.closed })}>
                             −{c.closed}

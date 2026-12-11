@@ -85,7 +85,7 @@ export function AddressCard({ home }: { home: HomeAddress }) {
         </div>
       ) : last?.status === 'approved' && last.decidedAt && (!fix?.decidedAt || last.decidedAt > fix.decidedAt) ? (
         <div className="pd-banner" role="status">
-          {t('m.addr.approved', { date: sayDay(last.decidedAt.slice(0, 10), lang) })} {t('m.addr.flagged', { n: last.affects?.requestIds.length ?? 0 })}
+          {t(last.origin === 'upload' ? 'm.addr.fromHrFile' : 'm.addr.approved', { date: sayDay(last.decidedAt.slice(0, 10), lang) })} {t('m.addr.flagged', { n: last.affects?.requestIds.length ?? 0 })}
         </div>
       ) : null}
       {editing === 'move' ? (
@@ -117,7 +117,7 @@ export function AddressCard({ home }: { home: HomeAddress }) {
           <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
             {history.map((a) => (
               <li key={a.id} className="pd-k">
-                {t(isCorrection(a) ? `m.ag.hist.${a.origin === 'employee' || a.origin === 'ask' ? 'self' : a.origin === 'hr' ? 'hr' : 'desk'}` : 'm.ag.hist.move', { date: sayDay(a.appliedOn!, lang), address: line(a.requested) })}
+                {t(isCorrection(a) ? `m.ag.hist.${a.origin === 'employee' || a.origin === 'ask' ? 'self' : a.origin === 'hr' ? 'hr' : 'desk'}` : a.origin === 'upload' ? 'm.ag.hist.moveHr' : 'm.ag.hist.move', { date: sayDay(a.appliedOn!, lang), address: line(a.requested) })}
               </li>
             ))}
           </ul>

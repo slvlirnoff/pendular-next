@@ -19,18 +19,12 @@ export function ReadOnlyBanner() {
   if (ROLE_ACCESS[u.role]?.write.includes(area as DeskArea)) return null;
   // Dashboard: HR's rows are trips and claims, which it decides.
   if (area === 'inbox' && ROLE_ACCESS[u.role]?.write.some((a) => a === 'travel' || a === 'fleet')) return null;
-  // The person page: HR acts there (last day, long leave, asks on someone's behalf); the banner says what stays with the mobility manager.
+  // Run 5 H-03/H-07: HR acts on the person page (last day, long leave, asks on someone's behalf):
+  // no banner there; elsewhere the same short read-only line as finance, with no role narration.
+  if (hr && area === 'people') return null;
   return (
     <div className="pd-banner dk-readonly" role="note" data-testid="read-only-banner">
-      {hr ? (
-        <>
-          <b>{t('d.b5.hr.title')}</b> {t('d.b5.hr.body', { name: u.name })}
-        </>
-      ) : (
-        <>
-          <b>{t('d.ro.title')}</b> {t('d.ro.body', { name: u.name, role: t(`d.role.${u.role}`) })}
-        </>
-      )}
+      <b>{t('d.ro.title')}</b> {t('d.ro.body', { name: u.name, role: t(`d.role.${u.role}`) })}
     </div>
   );
 }
