@@ -156,7 +156,7 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
       // R6 (N-14, N-15): past the results day, or the period started, the dates are not repeated.
       else if (r.roundDates && r.roundDates.status !== 'published' && q.period && c.today >= q.period.from) main = { key: 'm.r6.notDecided', params: { year: q.period.from.slice(0, 4) } };
       else if (r.roundDates && r.roundDates.status !== 'published' && c.today > r.roundDates.resultsOn) main = { key: 'm.r6.resultsLate' };
-      else if (r.roundDates && r.roundDates.status !== 'published') main = isLate(q) || Date.parse(q.createdAt) > Date.parse(r.roundDates.closesAt) ? { key: 'm.b1.lateRound', dates: [r.roundDates.runsAt] } : r.roundDates.resultsOn === r.roundDates.runsAt.slice(0, 10)
+      else if (r.roundDates && r.roundDates.status !== 'published') main = isLate(q) || Date.parse(q.createdAt) > Date.parse(r.roundDates.closesAt) ? { key: 'm.b1.lateRound', dates: [r.roundDates.resultsOn] } : r.roundDates.resultsOn === r.roundDates.runsAt.slice(0, 10)
             ? { key: r.roundDates.runsAt.slice(0, 10) < c.today ? 'm.r4.ranRoundSameDay' : 'm.b1.waitRoundSameDay', dates: [r.roundDates.runsAt] }
             : // R4 (T-04): a round whose day is past reads in the past tense.
               { key: r.roundDates.runsAt.slice(0, 10) < c.today ? 'm.r4.ranRound' : 'm.b1.waitRound', dates: [r.roundDates.runsAt, r.roundDates.resultsOn] };

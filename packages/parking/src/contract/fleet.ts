@@ -30,6 +30,7 @@ import type {
   FleetVehicle,
   FleetVehicleId,
   FleetVehicleKind,
+  FleetVehicleShape,
   IsoDate,
   IsoDateTime,
   IsoMonth,
@@ -48,6 +49,8 @@ import type {
   VehicleReading,
 } from '../types.js';
 import type { Trip } from '@pareto/paths/types';
+import type { VehicleUse } from '../fleet/usage.js';
+import type { ContactDetails } from './dashboard.js';
 import type { RouteKey } from './routes.js';
 import type { PendingCtx } from './daily.js';
 
@@ -379,6 +382,72 @@ export interface FleetCalendarRow {
   bars: FleetBar[];
   /** Share of working hours booked over the shown days, %. */
   bookedPct: number;
+  /** Fleet screens: the row label shared by Week, Day and List. */
+  shape?: FleetVehicleShape;
+  electric?: boolean;
+  now?: FleetNow;
+}
+
+/** Fleet screens (11 Dec): a driver with the desk's call and mail links. */
+export interface FleetDriver extends FleetWho {
+  contact?: ContactDetails;
+}
+
+/**
+ * Fleet screens: a vehicle's state now, as the row chip says it. `until`: out or booked = planned
+ * return; free = start of the next booking (absent = none); off service = end of the block (null =
+ * until further notice).
+ */
+export interface FleetNow {
+  state: 'free' | 'out' | 'booked' | 'offService';
+  text: TextRef;
+  late?: boolean;
+  driver?: FleetDriver;
+  until?: IsoDateTime | null;
+  reason?: BlockReason;
+}
+
+/** Fleet screens: one thing the fleet manager decides, with what it takes to decide it. */
+export type FleetNeed = {
+  id: string;
+  vehicleId: FleetVehicleId;
+  vehicleName: string;
+  shape: FleetVehicleShape;
+  electric: boolean;
+  siteName: string;
+  space?: string;
+} & (
+  | {
+      kind: 'damage';
+      damageId: string;
+      severity: DamageReport['severity'];
+      description: string;
+      at: IsoDateTime;
+      /** Absent: logged by the desk. */
+      reportedBy?: FleetDriver;
+      /** The last trip that ended before the report (who to ask). */
+      lastTrip?: { bookingId: string; from: IsoDateTime; to: IsoDateTime; driver: FleetDriver; km?: number };
+      photoUrls: string[];
+      block?: { id: string; from: IsoDateTime; to: IsoDateTime | null; status: VehicleBlock['status'] };
+      /** Q9: the car takes no new booking until the desk applies a block or closes the report. */
+      stopsBookings: boolean;
+      /** Someone has the car now. */
+      inUse?: { driver: FleetDriver; until: IsoDateTime };
+    }
+  | { kind: 'late'; bookingId: string; driver: FleetDriver; since: IsoDateTime }
+  | { kind: 'due'; due: 'mfk' | 'service'; on?: IsoDate; inKm?: number; by: 'date' | 'km' }
+  | { kind: 'draftBlock'; blockId: string; from: IsoDateTime; to: IsoDateTime | null; reason: BlockReason; clashes: number }
+);
+
+/** GET /api/fleet/overview?siteId= : the Fleet screen's header (tiles and Needs you), the same in every view. */
+export interface FleetOverview {
+  vehicles: number;
+  byShape: Partial<Record<FleetVehicleShape, number>>;
+  out: { count: number; late: number; backBy?: IsoDateTime };
+  free: { count: number; noBookingToday: number };
+  offService: { count: number; vehicles: { vehicleId: FleetVehicleId; name: string; until: IsoDateTime | null; reason: BlockReason }[] };
+  /** Most urgent first: late returns, damage that stops bookings, other damage, due dates, draft blocks. */
+  needsYou: FleetNeed[];
 }
 
 /** GET /api/fleet/calendar?siteId=&kind=&from=&to= (A15). */
@@ -415,8 +484,13 @@ export interface FleetVehicleRow {
   siteName: string;
   carParkName: string;
   /** Now: free, out (with whom), off service (why). */
-  now: { state: 'free' | 'out' | 'booked' | 'offService'; text: TextRef };
+  now: FleetNow;
   bookedPct90: number;
+  /** Fleet screens: row label, next booking, use over the last 90 days against the shape's target. */
+  shape?: FleetVehicleShape;
+  electric?: boolean;
+  next?: { bookingId: string; from: IsoDateTime; to: IsoDateTime; who: FleetWho };
+  use90?: VehicleUse;
   due: { kind: 'mfk' | 'service' | 'tyres'; on?: IsoDate; inKm?: number }[];
   openDamage: number;
 }
@@ -427,7 +501,7 @@ export interface FleetVehicleRow {
  * `undefined`, so a PUT that leaves a field out keeps its value).
  */
 export type FleetVehicleBody = Omit<FleetVehicle, 'id' | 'odometerKm' | 'energyPct' | 'bookableByText' | OptionalVehicleField> & { odometerKm?: number } & { [K in OptionalVehicleField]?: FleetVehicle[K] | null };
-type OptionalVehicleField = 'plate' | 'poolId' | 'space' | 'seats' | 'rangeKm' | 'mfkDue' | 'serviceDue' | 'tyres' | 'note' | 'bookableBy';
+type OptionalVehicleField = 'plate' | 'poolId' | 'space' | 'seats' | 'rangeKm' | 'energy' | 'mfkDue' | 'serviceDue' | 'tyres' | 'note' | 'bookableBy';
 
 /** GET /api/fleet/vehicles/:id (A16). */
 export interface VehicleDetail {
@@ -679,7 +753,22 @@ export interface FleetReport {
   video: { trips: number; savedMin: number; savedChf: Chf };
   byMode: { mode: TripMode; trips: number }[];
   /** `vehicleId: null` = a group (the e-bikes, `count` of them). */
-  byVehicle: { vehicleId: FleetVehicleId | null; label: string; bookedPct: number; kind: FleetVehicleKind; count?: number }[];
+  byVehicle: {
+    vehicleId: FleetVehicleId | null;
+    label: string;
+    bookedPct: number;
+    kind: FleetVehicleKind;
+    count?: number;
+    /** Fleet screens (11 Dec): one row per vehicle (e-bikes too), with its shape, site and use against its shape's target. */
+    shape?: FleetVehicleShape;
+    electric?: boolean;
+    siteName?: string;
+    use?: VehicleUse;
+  }[];
+  /** Fleet screens: each shape's total (trips), its average use and target. */
+  byShape?: { shape: FleetVehicleShape; count: number; trips: number; measure: VehicleUse['measure']; value: number; target?: number; low: boolean }[];
+  /** Fleet screens: damage reported in the period and working days lost off service by reason. */
+  damage?: { reports: number; blocking: number; daysLost: { damage: number; service: number; other: number } };
   /** Below this share the report suggests moving or dropping vehicles. */
   idleBelowPct: number;
   idleText?: TextRef;
@@ -693,7 +782,7 @@ export interface FleetReport {
   /** G6: claims in the period by where they stand. */
   claims?: { sent: number; auto: number; waiting: number; approved: number; refused: number; refundedChf: Chf };
   /** G6: vehicles out of service (applied blocks) in the period, with the days lost. */
-  outOfService?: { vehicleId: FleetVehicleId; label: string; days: number; reasons: string[] }[];
+  outOfService?: { vehicleId: FleetVehicleId; label: string; days: number; reasons: string[]; shape?: FleetVehicleShape; siteName?: string }[];
 }
 
 /** F8: one cost centre in the fleet report and the category 6 workbook. */

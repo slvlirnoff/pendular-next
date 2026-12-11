@@ -54,6 +54,13 @@ export type PlaceId = Id;
 /** What a pool vehicle is. E-bikes and cargo bikes are booked like cars, in the same calendar. */
 export type FleetVehicleKind = 'car' | 'ev' | 'van' | 'ebike' | 'cargoBike';
 
+/**
+ * Fleet screens (11 Dec): what a vehicle looks like, apart from its energy. `kind` mixes the two
+ * (`ev` = an electric car); `shape` groups and icons, `energy` gives the EV tag.
+ */
+export type FleetVehicleShape = 'car' | 'van' | 'ebike' | 'cargoBike';
+export type VehicleEnergy = 'electric' | 'hybrid' | 'petrol' | 'diesel';
+
 /** Extras people filter on ("tow bar", "winter tyres"). */
 export type VehicleFeature = 'towBar' | 'winterTyres' | 'childSeat' | 'roofRack' | 'automatic' | 'fourByFour' | 'chargingCable';
 
@@ -98,6 +105,8 @@ export interface FleetVehicle {
   seats?: number;
   /** Electric range when full, km (EV, e-bike). */
   rangeKm?: number;
+  /** Fleet screens: electric, hybrid, petrol or diesel (cars and vans). Absent: electric when `kind` is `ev`. */
+  energy?: VehicleEnergy;
   features: VehicleFeature[];
   /** Internal price charged to the trip's cost centre. */
   internalPrice: { perKmChf: Chf; perHourChf?: Chf };
@@ -597,6 +606,11 @@ export interface TravelPolicy {
     /** Days a working day starts and ends for utilisation ("07:00-19:00"). */
     dayFrom: ClockTime;
     dayTo: ClockTime;
+    /**
+     * Fleet screens: how much each shape of vehicle should be used. Cars and vans: % of working
+     * hours booked. Bikes: trips per working day. Under it, a vehicle is "little used".
+     */
+    usageTarget?: Partial<Record<FleetVehicleShape, number>>;
   };
   categories: FleetCategory[];
   partners: TravelPartner[];

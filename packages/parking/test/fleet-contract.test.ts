@@ -42,12 +42,14 @@ describe('fleet contract (F0)', () => {
   const ROUTES_F5 = Object.fromEntries(ROUTES.filter((r) => r.path.startsWith('/api/fleet/') && r.key !== 'GET /api/fleet/bookings/:id').map((r) => [r.key, 1]));
   it('every fleet route has landed (F5-F8)', () => {
     const fleet = ROUTES.filter((r) => /\/api\/(fleet|travel|places|me\/(trips|fleet-bookings|claims|pt-pass|places))|reports\/fleet|scope3-cat6/.test(r.path));
-    expect(fleet.length).toBe(49);
+    expect(fleet.length).toBe(50);
     const landed = new Set<string>([
       'POST /api/travel/policy/preview',
       ...Object.keys(ROUTES_F5),
       // F8 fleet report and Scope 3 category 6.
       'GET /api/reports/fleet', 'GET /api/exports/scope3-cat6.xlsx',
+      // Fleet screens (11 Dec): the Fleet screen's header.
+      'GET /api/fleet/overview',
       // B7 Y10: driving licences.
       'GET /api/fleet/licences', 'PUT /api/fleet/licences/:employeeId', 'DELETE /api/fleet/licences/:employeeId',
       'GET /api/me/claims', 'POST /api/me/claims', 'POST /api/me/claims/:id/answer', 'PUT /api/me/pt-pass', 'GET /api/travel/inbox', 'GET /api/travel/claims', 'POST /api/travel/claims/:id/decide', 'GET /api/travel/trips', 'GET /api/travel/trips/:id', 'POST /api/travel/trips/:id/decide',

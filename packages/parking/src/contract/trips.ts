@@ -72,6 +72,8 @@ export interface TripStore {
   trips(): BusinessTrip[];
   putTrip(t: BusinessTrip): void;
   putDamage(d: DamageReport): void;
+  /** Q9: damage reports, so a car with blocking damage takes no new booking. Absent: not checked. */
+  damage?(): DamageReport[];
   /** F10: a claim of the trip (its kind and status), so a parking claim does not hide the ticket or km to claim. */
   claim?(id: string): { kind: string; status: string } | undefined;
   /** `BT-`, `FB-`, `DR-`, `PL-`: the store adds a unique suffix. */
@@ -211,7 +213,7 @@ function coveredText(legs: { line?: string; covered: boolean; coveredBy?: string
 export function tripOps(s: TripStore) {
   const policy = () => travelPolicyOf(s.config());
   const tz = () => s.config().timezone;
-  const state = (): FleetState => ({ vehicles: s.vehicles(), bookings: s.bookings(), blocks: s.blocks(), policy: policy() });
+  const state = (): FleetState => ({ vehicles: s.vehicles(), bookings: s.bookings(), blocks: s.blocks(), policy: policy(), ...(s.damage ? { damage: s.damage() } : {}) });
   const local = (date: IsoDate, t: string): IsoDateTime => `${date}T${t}:00${tzOffset(date, t, tz())}`;
   const employee = (id: string) => s.employee(id) ?? (() => { throw new TripError(404, 'notFound', `employee ${id}`); })();
   const tripOf = (id: string, employeeId?: string): BusinessTrip => {
