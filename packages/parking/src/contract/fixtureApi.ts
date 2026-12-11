@@ -1002,6 +1002,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     now: () => now,
     isWorkingDay: (d) => cal().isWorkingDay(d),
     blocks: () => fleet.blocks,
+    damage: () => fleet.damage,
   };
   const fleetRun = <T,>(f: () => T): T => {
     try {
@@ -2142,6 +2143,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/fleet/vehicles': (c) => {
       deskOrThrow(c, false);
       return fleetDesk.vehicleRows(c.query.get('siteId') ? { siteId: c.query.get('siteId')! } : {});
+    },
+    'GET /api/fleet/overview': (c) => {
+      deskOrThrow(c, false);
+      return fleetDesk.overview(c.query.get('siteId') ? { siteId: c.query.get('siteId')! } : {});
     },
     'POST /api/fleet/vehicles': (c) => {
       deskOrThrow(c, true);
@@ -4135,6 +4140,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       trips: () => fleet.trips,
       putTrip: (t) => putIn(fleet.trips, t),
       putDamage: (d) => putIn(fleet.damage, d),
+      damage: () => fleet.damage,
       claim: (id) => fleet.claims.find((c) => c.id === id),
       newId: (p) => `${p}M${String(++counter).padStart(4, '0')}`,
       ...(fx.businessTrip ? { recorded: (a: string, b: string) => fx.businessTrip!(a, b) } : {}),

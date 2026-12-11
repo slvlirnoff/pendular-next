@@ -7,7 +7,8 @@ import { travelPolicyOf } from '../config.js';
 import { tzOffset } from '../calendar.js';
 import { addDays } from '../engine/dates.js';
 import { fmtDate } from '../format.js';
-import { applyBlock, assignVehicle, blockImpact, bookedPct, isFree, kmDriven, ms, windowProblem, type FleetState } from '../fleet/index.js';
+import { applyBlock, assignVehicle, blockImpact, bookedPct, clashingBookings, isElectric, isFree, kmDriven, ms, shapeOf, stopsBookings, usageOf, windowProblem, type FleetState } from '../fleet/index.js';
+import { contactOf } from './dashboard.js';
 import { licenceProblem, licenceValid } from '../fleet/licence.js';
 import { plateKey } from './reception.js';
 import type {
@@ -41,6 +42,10 @@ import type {
   FleetBar,
   FleetCalendar,
   FleetCalendarRow,
+  FleetDriver,
+  FleetNeed,
+  FleetNow,
+  FleetOverview,
   FleetVehicleBody,
   FleetVehicleRow,
   FleetWho,
@@ -119,7 +124,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
   };
   const policy = (): TravelPolicy => travelPolicyOf(s.config());
   const tz = () => s.config().timezone;
-  const state = (): FleetState => ({ vehicles: s.vehicles().filter((v) => v.status === 'active'), bookings: s.bookings(), blocks: s.blocks(), policy: policy() });
+  const state = (): FleetState => ({ vehicles: s.vehicles().filter((v) => v.status === 'active'), bookings: s.bookings(), blocks: s.blocks(), policy: policy(), damage: s.damage() });
   const category = (id: string): FleetCategory => policy().categories.find((c) => c.id === id) ?? { id, label: L(id, id, id, id), kind: 'car' };
   const siteName = (id: string) => s.sites().find((x) => x.id === id)?.name ?? id;
   const carParkName = (id: string) => s.carParks().find((x) => x.id === id)?.name ?? id;
@@ -212,7 +217,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const vs = s
       .vehicles()
       .filter((v) => v.status === 'active' && (!q.siteId || v.siteId === q.siteId) && (!q.kind || v.kind === q.kind || category(v.categoryId).kind === q.kind))
-      .sort((a, b) => a.siteId.localeCompare(b.siteId) || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.id.localeCompare(b.id));
+      .sort(byShape);
     const ids = new Set(vs.map((v) => v.id));
     const inRange = (f: IsoDateTime, t: IsoDateTime | null) => ms(f) < end && (t === null || ms(t) > start);
     const bookings = s.bookings().filter((b) => ids.has(b.vehicleId) && b.status !== 'cancelled' && inRange(b.from, b.to));
@@ -247,7 +252,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
           .filter((b) => b.vehicleId === v.id)
           .map((b): FleetBar => ({ kind: 'block', id: b.id, from: b.from, to: b.to ?? localAt(addDays(to, 1), '00:00', tz()), label: b.note ?? b.reason, look: 'offService', reason: b.reason })),
       ].sort((a, b) => a.from.localeCompare(b.from));
-      return { vehicle: v, category: category(v.categoryId), siteName: siteName(v.siteId), bars, bookedPct: bookedPct(v.id, s.bookings(), from, to, p, s.isWorkingDay) };
+      return { vehicle: v, category: category(v.categoryId), siteName: siteName(v.siteId), bars, bookedPct: bookedPct(v.id, s.bookings(), from, to, p, s.isWorkingDay), shape: shapeOf(v.kind), electric: isElectric(v), now: nowOf(v) };
     });
     const st = state();
     const nowIso = s.now();
@@ -312,30 +317,135 @@ export function fleetDeskOps(s: FleetDeskStore) {
 
   // ------------------------------------------------------------------ A16 vehicles
 
-  const nowOf = (v: FleetVehicle): FleetVehicleRow['now'] => {
-    const bl = blockNow(v.id);
-    if (bl) return { state: 'offService', text: ref(`fleet.now.offService.${bl.reason}`, `Off service: ${bl.reason}`, { until: bl.to?.slice(0, 10) ?? '' }) };
-    const out = s.bookings().find((b) => b.vehicleId === v.id && b.status === 'out');
-    if (out) return { state: 'out', text: ref(isLate(out) ? 'fleet.now.late' : 'fleet.now.out', `Out with ${shortName(s.employee(out.employeeId), out.employeeId)} until ${hm(out.to)}`, { name: shortName(s.employee(out.employeeId), out.employeeId), until: hm(out.to) }) };
-    const booked = s.bookings().find((b) => b.vehicleId === v.id && b.status === 'confirmed' && ms(b.from) <= nowMs() && ms(b.to) > nowMs());
-    if (booked) return { state: 'booked', text: ref('fleet.now.booked', `Booked until ${hm(booked.to)}`, { until: hm(booked.to) }) };
-    return { state: 'free', text: ref('fleet.now.free', 'Free now') };
+  /** Fleet screens: a person the desk may call, with their phone and e-mail. */
+  const driver = (id: string): FleetDriver => {
+    const e = s.employee(id);
+    const c = e ? contactOf(e) : undefined;
+    return { ...who(id), ...(c && Object.keys(c).length ? { contact: c } : {}) };
   };
-  const rowOf = (v: FleetVehicle): FleetVehicleRow => ({
-    vehicle: v,
-    category: category(v.categoryId),
-    siteName: siteName(v.siteId),
-    carParkName: carParkName(v.carParkId),
-    now: nowOf(v),
-    bookedPct90: bookedPct(v.id, s.bookings(), addDays(s.today(), -90), s.today(), policy(), s.isWorkingDay),
-    due: due(v),
-    openDamage: s.damage().filter((d) => d.vehicleId === v.id && d.status === 'open').length,
-  });
+  /** Q9: open blocking damage, no block applied yet. */
+  const heldByDamage = (vehicleId: string) => s.damage().some((d) => d.vehicleId === vehicleId && ms(d.at) <= nowMs() && stopsBookings(d, s.blocks()));
+  const live = (b: FleetBooking) => b.status === 'confirmed' || b.status === 'out';
+  /** The next booking that has not started yet. */
+  const nextOf = (vehicleId: string): FleetBooking | undefined =>
+    s
+      .bookings()
+      .filter((b) => b.vehicleId === vehicleId && b.status === 'confirmed' && ms(b.from) > nowMs())
+      .sort((a, b) => a.from.localeCompare(b.from))[0];
+  const nowOf = (v: FleetVehicle): FleetNow => {
+    const bl = blockNow(v.id);
+    if (bl) return { state: 'offService', text: ref(`fleet.now.offService.${bl.reason}`, `Off service: ${bl.reason}`, { until: bl.to?.slice(0, 10) ?? '' }), until: bl.to, reason: bl.reason };
+    const out = s.bookings().find((b) => b.vehicleId === v.id && b.status === 'out');
+    if (out) {
+      const late = isLate(out);
+      return { state: 'out', text: ref(late ? 'fleet.now.late' : 'fleet.now.out', `Out with ${shortName(s.employee(out.employeeId), out.employeeId)} until ${hm(out.to)}`, { name: shortName(s.employee(out.employeeId), out.employeeId), until: hm(out.to) }), ...(late ? { late } : {}), driver: driver(out.employeeId), until: out.to };
+    }
+    if (heldByDamage(v.id)) {
+      return { state: 'offService', text: ref('fleet.now.offService.damage', 'Off service: damage', { until: '' }), until: null, reason: 'damage' };
+    }
+    const booked = s.bookings().find((b) => b.vehicleId === v.id && b.status === 'confirmed' && ms(b.from) <= nowMs() && ms(b.to) > nowMs());
+    if (booked) return { state: 'booked', text: ref('fleet.now.booked', `Booked until ${hm(booked.to)}`, { until: hm(booked.to) }), driver: driver(booked.employeeId), until: booked.to };
+    const next = nextOf(v.id);
+    return { state: 'free', text: ref('fleet.now.free', 'Free now'), ...(next ? { until: next.from } : {}) };
+  };
+  const rowOf = (v: FleetVehicle): FleetVehicleRow => {
+    const next = nextOf(v.id);
+    const p = policy();
+    return {
+      vehicle: v,
+      category: category(v.categoryId),
+      siteName: siteName(v.siteId),
+      carParkName: carParkName(v.carParkId),
+      now: nowOf(v),
+      bookedPct90: bookedPct(v.id, s.bookings(), addDays(s.today(), -90), s.today(), p, s.isWorkingDay),
+      due: due(v),
+      openDamage: s.damage().filter((d) => d.vehicleId === v.id && d.status === 'open').length,
+      shape: shapeOf(v.kind),
+      electric: isElectric(v),
+      ...(next ? { next: { bookingId: next.id, from: next.from, to: next.to, who: who(next.employeeId) } } : {}),
+      use90: usageOf(v, s.bookings(), addDays(s.today(), -90), s.today(), p, s.isWorkingDay),
+    };
+  };
+  const SHAPES = ['car', 'van', 'ebike', 'cargoBike'] as const;
+  /** Fleet screens: type, then site, then name, so same-type vehicles of a site sit together. */
+  const byShape = (a: FleetVehicle, b: FleetVehicle) => SHAPES.indexOf(shapeOf(a.kind)) - SHAPES.indexOf(shapeOf(b.kind)) || siteName(a.siteId).localeCompare(siteName(b.siteId)) || a.name.localeCompare(b.name, 'en', { numeric: true });
+
+  // ------------------------------------------------------------------ Fleet screens: header
+
+  const overview = (q: { siteId?: string }): FleetOverview => {
+    const vs = s.vehicles().filter((v) => v.status === 'active' && (!q.siteId || v.siteId === q.siteId));
+    const ids = new Set(vs.map((v) => v.id));
+    const st = state();
+    const nowIso = s.now();
+    const inAMinute = new Date(nowMs() + 60_000).toISOString();
+    // Out = taken out, or booked now and not yet checked out (the car is with someone either way).
+    const outs = s.bookings().filter((b) => ids.has(b.vehicleId) && (b.status === 'out' || (b.status === 'confirmed' && ms(b.from) <= nowMs() && ms(b.to) > nowMs())) && !blockNow(b.vehicleId));
+    const backBy = outs.map((b) => b.to).sort().pop();
+    const free = vs.filter((v) => isFree(v, { from: nowIso, to: inAMinute }, st));
+    const today = s.today();
+    const noBookingToday = free.filter((v) => !s.bookings().some((b) => b.vehicleId === v.id && live(b) && b.from.slice(0, 10) <= today && b.to.slice(0, 10) >= today && ms(b.to) > nowMs())).length;
+    const off = vs.flatMap((v) => {
+      const bl = blockNow(v.id);
+      if (bl) return [{ vehicleId: v.id, name: v.name, until: bl.to, reason: bl.reason }];
+      // Q9: blocking damage not yet turned into a block holds the vehicle too.
+      return heldByDamage(v.id) && !outs.some((b) => b.vehicleId === v.id) ? [{ vehicleId: v.id, name: v.name, until: null, reason: 'damage' as const }] : [];
+    });
+    const base = (v: FleetVehicle) => ({ vehicleId: v.id, vehicleName: v.name, shape: shapeOf(v.kind), electric: isElectric(v), siteName: siteName(v.siteId), ...(v.space ? { space: v.space } : {}) });
+    const vOf = (id: string) => vs.find((v) => v.id === id)!;
+    const late: FleetNeed[] = outs.filter(isLate).map((b) => ({ ...base(vOf(b.vehicleId)), id: `late-${b.id}`, kind: 'late', bookingId: b.id, driver: driver(b.employeeId), since: b.to }));
+    const damage: FleetNeed[] = s
+      .damage()
+      .filter((d) => d.status === 'open' && ids.has(d.vehicleId))
+      .sort((a, b) => b.at.localeCompare(a.at))
+      .map((d) => {
+        const v = vOf(d.vehicleId);
+        const ended = s
+          .bookings()
+          .filter((b) => b.vehicleId === d.vehicleId && b.status === 'returned' && ms(b.returned?.at ?? b.to) <= ms(d.at))
+          .sort((a, b) => (b.returned?.at ?? b.to).localeCompare(a.returned?.at ?? a.to))[0];
+        const own = d.bookingId ? s.bookings().find((b) => b.id === d.bookingId) : undefined;
+        const last = own ?? ended;
+        const km = last ? kmDriven(last) : null;
+        const bl = d.blockId ? s.blocks().find((b) => b.id === d.blockId) : undefined;
+        const out = s.bookings().find((b) => b.vehicleId === d.vehicleId && (b.status === 'out' || (b.status === 'confirmed' && ms(b.from) <= nowMs() && ms(b.to) > nowMs())));
+        return {
+          ...base(v),
+          id: `damage-${d.id}`,
+          kind: 'damage',
+          damageId: d.id,
+          severity: d.severity,
+          description: d.description,
+          at: d.at,
+          ...(d.employeeId ? { reportedBy: driver(d.employeeId) } : {}),
+          ...(last ? { lastTrip: { bookingId: last.id, from: last.checkOut?.at ?? last.from, to: last.returned?.at ?? last.to, driver: driver(last.employeeId), ...(km !== null ? { km } : {}) } } : {}),
+          photoUrls: d.photos.map((f) => s.fileUrl?.(f)).filter((u): u is string => !!u),
+          ...(bl ? { block: { id: bl.id, from: bl.from, to: bl.to, status: bl.status } } : {}),
+          stopsBookings: stopsBookings(d, s.blocks()),
+          ...(out ? { inUse: { driver: driver(out.employeeId), until: out.to } } : {}),
+        };
+      });
+    const dueNeeds: FleetNeed[] = vs.flatMap((v) => dueNow(v).flatMap((d) => (d.kind === 'tyres' ? [] : [{ ...base(v), id: `due-${v.id}-${d.kind}`, kind: 'due' as const, due: d.kind, ...(d.on ? { on: d.on } : {}), ...(d.inKm !== undefined ? { inKm: d.inKm } : {}), by: d.by }])));
+    const drafts: FleetNeed[] = s
+      .blocks()
+      .filter((b) => b.status === 'draft' && ids.has(b.vehicleId) && (b.to === null || ms(b.to) > nowMs()))
+      .map((b) => ({ ...base(vOf(b.vehicleId)), id: `draft-${b.id}`, kind: 'draftBlock', blockId: b.id, from: b.from, to: b.to, reason: b.reason, clashes: clashingBookings(b, st).length }));
+    const urgent = (n: FleetNeed) => (n.kind === 'damage' && n.severity === 'blocks' ? 0 : 1);
+    const counts: Partial<Record<(typeof SHAPES)[number], number>> = {};
+    for (const v of vs) counts[shapeOf(v.kind)] = (counts[shapeOf(v.kind)] ?? 0) + 1;
+    return {
+      vehicles: vs.length,
+      byShape: counts,
+      out: { count: outs.length, late: late.length, ...(backBy ? { backBy } : {}) },
+      free: { count: free.length, noBookingToday },
+      offService: { count: off.length, vehicles: off },
+      needsYou: [...late, ...[...damage].sort((a, b) => urgent(a) - urgent(b)).filter((n) => urgent(n) === 0), ...dueNeeds, ...drafts, ...damage.filter((n) => urgent(n) === 1)],
+    };
+  };
   const vehicleRows = (q: { siteId?: string }): FleetVehicleRow[] =>
     s
       .vehicles()
       .filter((v) => !q.siteId || v.siteId === q.siteId)
-      .sort((a, b) => a.siteId.localeCompare(b.siteId) || a.id.localeCompare(b.id))
+      .sort((a, b) => (a.status === b.status ? 0 : a.status === 'retired' ? 1 : -1) || byShape(a, b))
       .map(rowOf);
 
   const vehicleDetail = (id: string): VehicleDetail => {
@@ -394,6 +504,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     if (!b || typeof b !== 'object') return 'A vehicle is required';
     if (!b.name?.trim()) return 'The vehicle needs a name';
     if (!KINDS.includes(b.kind)) return `kind is one of ${KINDS.join(', ')}`;
+    if (b.energy != null && !['electric', 'hybrid', 'petrol', 'diesel'].includes(b.energy)) return 'energy is electric, hybrid, petrol or diesel';
     if (!policy().categories.some((c) => c.id === b.categoryId)) return `No vehicle category ${b.categoryId} in the travel policy`;
     if (!s.sites().some((x) => x.id === b.siteId)) return `No site ${b.siteId}`;
     if (!s.carParks().some((x) => x.id === b.carParkId)) return `No car park ${b.carParkId}`;
@@ -698,5 +809,5 @@ export function fleetDeskOps(s: FleetDeskStore) {
     s.removeVehicle(id);
     return { ok: true };
   };
-  return { calendar, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deleteVehicle, deskDamage, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
+  return { calendar, overview, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deleteVehicle, deskDamage, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
 }

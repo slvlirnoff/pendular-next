@@ -35,6 +35,7 @@ import type {
   FleetReport,
   FleetVehicleBody,
   FleetVehicleRow,
+  FleetOverview,
   MyClaims,
   MyFleetBookings,
   MyTrips,
@@ -525,6 +526,7 @@ export interface Api {
   // F0 / F5: fleet calendar (A15) and vehicle detail (A16)
   'GET /api/fleet/calendar': R<never, { siteId?: string; kind?: string; from?: IsoDate; to?: IsoDate } & Q, never, FleetCalendar>;
   'GET /api/fleet/vehicles': R<never, { siteId?: string } & Q, never, FleetVehicleRow[]>;
+  'GET /api/fleet/overview': R<never, { siteId?: string } & Q, never, FleetOverview>;
   'POST /api/fleet/vehicles': R<never, never, FleetVehicleBody, FleetVehicle>;
   'GET /api/fleet/vehicles/:id': R<P<'id'>, never, never, VehicleDetail>;
   'PUT /api/fleet/vehicles/:id': R<P<'id'>, never, FleetVehicleBody, FleetVehicle>;
@@ -804,6 +806,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/travel/trips/:id/decide', ['A17'], 'Approve or refuse a trip outside policy'),
   route('GET /api/fleet/calendar', ['A15'], 'Vehicles by day: bookings and blocks as bars, tiles'),
   route('GET /api/fleet/vehicles', ['A15', 'A16'], 'Pool vehicles with their state now'),
+  route('GET /api/fleet/overview', ['A15'], 'Fleet header: out, free, off service, and what needs the desk'),
   route('POST /api/fleet/vehicles', ['A16'], 'Add a pool vehicle'),
   route('GET /api/fleet/vehicles/:id', ['A16'], 'One vehicle: bookings, blocks, trips, damage, due dates'),
   route('PUT /api/fleet/vehicles/:id', ['A16'], 'Change a pool vehicle'),
