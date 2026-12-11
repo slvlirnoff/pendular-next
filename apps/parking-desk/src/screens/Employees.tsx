@@ -467,6 +467,14 @@ export function Upload({ onClose }: { onClose(): void }) {
                       <td>{x.name || '–'}</td>
                       <td className={x.outcome === 'error' ? 'pd-error' : undefined}>
                         {x.outcome === 'error' ? x.message : t(`d.up.${x.outcome}${result.dryRun ? 'Would' : ''}`)}
+                        {/* W2 (run 5 O-02): a line with a warning (same e-mail, odd plate) says so in the table too. */}
+                        {(result.r.warnings ?? [])
+                          .filter((w) => w.line === x.line)
+                          .map((w, i) => (
+                            <div key={i} className="pd-k" style={{ color: 'var(--signal)' }}>
+                              {t(`d.b2.up.w.${w.kind}`, w.params)}
+                            </div>
+                          ))}
                       </td>
                     </tr>
                   ))}
