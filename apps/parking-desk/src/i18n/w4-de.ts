@@ -100,7 +100,7 @@ export const DE: Dict = {
   'd.offers.texts': 'Für Mitarbeitende', 'd.offers.name': 'Name ({lang})', 'd.offers.description': 'Beschreibung ({lang})',
   'd.offers.frFallback': 'Fehlt eine Sprache, wird Französisch gezeigt.', 'd.offers.price': 'Preis, CHF', 'd.offers.per': 'Pro', 'd.offers.priceAt': 'In {name}, CHF',
   'd.offers.subPct': 'Bezahlter Anteil, %', 'd.offers.subCap': 'Höchstbetrag, CHF', 'd.offers.subFixed': 'Oder fester Betrag, CHF', 'd.offers.subPer': 'Pro',
-  'd.offerType.yearlyPermit': 'Jahresbewilligung', 'd.offerType.monthlyPermit': 'Monatsbewilligung', 'd.offerType.occasional': 'Gelegentliches Parkieren', 'd.offerType.carpool': 'Platz für Fahrgemeinschaft', 'd.offerType.visitor': 'Besucherplatz', 'd.offerType.motorbike': 'Motorrad-Tagesticket',
+  'd.offerType.yearlyPermit': 'Jahresbewilligung', 'd.offerType.monthlyPermit': 'Monatsbewilligung', 'd.offerType.temporaryPermit': 'Befristeter Platz', 'd.offerType.occasional': 'Gelegentliches Parkieren', 'd.offerType.carpool': 'Platz für Fahrgemeinschaft', 'd.offerType.visitor': 'Besucherplatz', 'd.offerType.motorbike': 'Motorrad-Tagesticket',
   'd.offerType.release': 'Platz freigeben', 'd.offerType.ptSubsidy': 'ÖV-Beitrag', 'd.offerType.bikeSubsidy': 'Velobeitrag', 'd.offerType.mobilityBudget': 'Mobilitätsbudget',
   'd.process.tieredRound': 'Runde nach Stufen, Büro bestätigt', 'd.process.instant': 'Sofort, wenn berechtigt', 'd.process.firstCome': 'Wer zuerst kommt', 'd.process.deskReview': 'Prüfung durch das Büro',
   'd.unit.month': 'Monat', 'd.unit.day': 'Tag', 'd.unit.halfDay': 'Halbtag', 'd.unit.year': 'Jahr', 'd.unit.oneOff': 'einmalig', 'd.unit.free': 'gratis',

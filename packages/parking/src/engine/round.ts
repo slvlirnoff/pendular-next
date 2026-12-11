@@ -1315,8 +1315,8 @@ const REFUSED = L('Refusé', 'Refused', 'Abgelehnt', 'Rifiutato');
 /**
  * Publish a round: grants for the granted (permits, or bookings for a daily round), waitlist
  * statuses, refusals for the not eligible, each with its decision sentence. Uses the round's
- * latest result, or runs it. Granted yearly permits wait for the employee's acceptance
- * (`dueOn`, setting `acceptWithinDays`).
+ * latest result, or runs it. A round result is not an offer to accept (process flows Q2, 11 Dec):
+ * only a space the desk offers waits for an answer (`acceptWithinDays`).
  */
 export function publishRound(round: Round, requests: ParkingRequest[], ctx: ProcessContext): ProcessResult[] {
   const offer = offerOf(ctx, round.offerId);
@@ -1470,14 +1470,13 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       space = pool.namedSpaces.find((x) => !takenSpaces.has(`${pool.id}|${x}`));
       if (space) takenSpaces.add(`${pool.id}|${space}`);
     }
-    const dueOn = round.kind === 'yearly' ? addDays(day, round.policy.acceptWithinDays ?? ctx.config.acceptWithinDays) : undefined;
     const version = versionFor(ctx, offer, r);
     // K2: a driver's request with a crew that has a riding passenger gets the carpool permit (carpool
     // rate, no split) and the passengers their grants.
     const crew = r.crewId ? ctx.crews?.find((c) => c.id === r.crewId) : undefined;
     if (crew && aboard(crew).length) {
       const res = grantCrew(r, version, crew, { id: `G-${round.id}-${r.employeeId}`, from: startsOn, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
-      out.push({ ...res, request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }) });
+      out.push({ ...res, request: decide(base, now, 'granted', p.sentence, { placement: p, inbox }) });
       continue;
     }
     const price = priceFor(version, carParkId);
@@ -1497,7 +1496,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     };
     const ended = giveUp(r.employeeId, offer, startsOn, round.covers.to, ctx);
     out.push({
-      request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),
+      request: decide(base, now, 'granted', p.sentence, { placement: p, inbox }),
       grants: [grant],
       bookings: [],
       ...(ended.length ? { ended } : {}),

@@ -13,9 +13,9 @@ import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
 import { appealOf, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
-import { QUOTA_SENTENCES, declinedWhy, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
+import { QUOTA_SENTENCES, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
-import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, runGrantAction, sentenceOf } from './grants.js';
+import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, revertGrantChange, runGrantAction, sentenceOf } from './grants.js';
 
 /** Requests waiting on the employee go below the ones the desk can act on. */
 const waitsLast = (r: ParkingRequest) => (r.waitingOn === 'employee' ? 1 : 0);
@@ -88,7 +88,7 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
       return { grants: [engine.extendedGrant(g, r, svc.now, r.decision?.by ?? 'desk')], bookings: [] };
     }
   }
-  if (['yearlyPermit', 'monthlyPermit'].includes(offer.type)) {
+  if (['yearlyPermit', 'monthlyPermit', 'temporaryPermit'].includes(offer.type)) {
     const carParkId = r.carParkId ?? offer.carParkIds[0]!;
     const e = svc.employee(r.employeeId);
     const pools = svc.db.all('pools').filter((p) => p.carParkId === carParkId);
@@ -330,6 +330,13 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const appeal = r.appeal ? { ...r.appeal, outcome: 'upheld' as const, decidedAt: svc.now } : undefined;
       // The appeal's documents were read for this answer: they no longer wait (R3).
       const base: ParkingRequest = { ...r, ...(appeal ? { appeal } : {}), proofs: checked(r, svc, by, true), inbox: r.inbox.filter((y) => y !== 'appeal' && y !== 'addressCorrected') };
+      if (r.appeal?.grant) {
+        // Q4 (process flows): an appeal against the desk ending or moving the permit: the change is reverted.
+        const { sentence } = revertGrantChange(svc, r.appeal.grant, by);
+        const decision = { at: svc.now, by, outcome: 'granted' as const, ...(reason ? { reason } : {}), sentence };
+        svc.db.put('requests', { ...base, status: 'granted', decision, history: [...r.history, event(svc, by, action, 'granted', reason)] });
+        return doneText(action, r.appeal.grant.action === 'end' ? 'revertedEnd' : 'revertedMove', undefined, r.appeal.grant.action === 'end' ? 'Appeal upheld: the permit runs again' : 'Appeal upheld: the permit is back in its car park');
+      }
       if (holdsFrom(svc, r)) {
         svc.db.put('requests', { ...base, status: 'granted', history: [...r.history, event(svc, by, action, 'granted', reason)] });
         return doneText(action, 'held', undefined, 'Appeal upheld: the person already holds it');
@@ -436,7 +443,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
 
 /** The "why" of a request in the inbox only for a message: what the employee wrote. */
 function messageWhy(svc: Service, r: ParkingRequest): TextRef {
-  if (threadOf(svc, r.id).some(isDeclinedOffer)) return declinedWhy(svc.employee(r.employeeId).firstName);
+  if (threadOf(svc, r.id).some(isDeclinedOffer)) return declinedWhy(svc.employee(r.employeeId).firstName, offerExpired(threadOf(svc, r.id)));
   const excerpt = lastEmployeeText(threadOf(svc, r.id));
   return { key: 'inbox.why.message', params: { excerpt }, fallback: `Message: ${excerpt}` };
 }

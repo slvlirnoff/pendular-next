@@ -30,7 +30,9 @@ describe('C2 upheld appeal outcome', () => {
     const o = { type: 'ptSubsidy' as const, appeal: { allowed: true, onUphold: 'subsidy' as const, withinDays: 10 } };
     expect(appealStillOpen(o, r, '2026-12-11')).toBe(true);
     expect(appealStillOpen(o, r, '2026-12-12')).toBe(false);
-    expect(appealStillOpen({ type: 'ptSubsidy' }, r, '2027-06-01')).toBe(true);
+    // Q3 (process flows): an offer that names no window gets the default, 14 days.
+    expect(appealStillOpen({ type: 'ptSubsidy' }, r, '2026-12-15')).toBe(true);
+    expect(appealStillOpen({ type: 'ptSubsidy' }, r, '2026-12-16')).toBe(false);
   });
 });
 

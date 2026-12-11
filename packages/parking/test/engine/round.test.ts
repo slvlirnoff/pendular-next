@@ -280,7 +280,8 @@ group('publish', () => {
     const by = Object.fromEntries(out.map((x) => [x.request.employeeId, x]));
     expect(by.A!.request.status).toBe('granted');
     expect(by.A!.grants[0]).toMatchObject({ kind: 'permit', carParkId: 'g', poolId: 'g-yearly', space: '-1/001', priceChf: 110, from: '2027-01-01', to: '2027-12-31' });
-    expect(by.A!.request.dueOn).toBe('2026-12-16');
+    // Q2 (process flows): a round result is not an offer to accept: no answer date.
+    expect(by.A!.request.dueOn).toBeUndefined();
     expect(by.A!.request.decision!.sentence.en).toMatch(/^Granted: your PT trip/);
     expect(by.B!.request.status).toBe('waitlisted');
     expect(by.B!.request.placement).toMatchObject({ tierId: null, rank: 1 });

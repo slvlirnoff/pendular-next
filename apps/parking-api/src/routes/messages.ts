@@ -3,7 +3,7 @@
  * a document or offers a space; the employee answers, sends documents, accepts or declines.
  * The rules are in `@pareto/parking/contract` (messages.ts), shared with the fixture API.
  */
-import { withOtherSite, withOfferPrice, otherSiteOfferable, actionRefusal, acceptedSentence, moveOfProposal, answeredByDesk, messageSummary, answerEvent, answerProblem, markRead, messageEvent, messageProblem, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide, type ProposalDays } from '@pareto/parking/contract';
+import { offersToExpire, expiredEvent, withOtherSite, withOfferPrice, otherSiteOfferable, actionRefusal, acceptedSentence, moveOfProposal, answeredByDesk, messageSummary, answerEvent, answerProblem, markRead, messageEvent, messageProblem, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide, type ProposalDays } from '@pareto/parking/contract';
 import { isDayOffer, weekdayOf, workCalendar } from '@pareto/parking';
 import type { InboxReason, ParkingRequest, RequestMessage } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, notFound, type Service, type Who } from '../service.js';
@@ -36,6 +36,24 @@ export function syncWaiting(svc: Service, id: string): ParkingRequest {
   const waitingOn = waitingOnOfRequest(r, threadOf(svc, id));
   if ((r.waitingOn ?? null) === waitingOn) return r;
   return svc.db.put('requests', { ...r, waitingOn });
+}
+
+/**
+ * Process flows Q2: spaces the desk offered and the person left unanswered past `acceptWithinDays`
+ * are withdrawn (the message reads "not answered", the request goes back to the desk). Runs when
+ * the demo clock moves.
+ */
+export function expireOffers(svc: Service): string[] {
+  const days = svc.config.acceptWithinDays;
+  const out: string[] = [];
+  for (const m of offersToExpire(svc.db.all('messages'), days, svc.today())) {
+    svc.db.put('messages', { ...m, answer: 'expired', answeredAt: svc.now });
+    const r = svc.db.get('requests', m.requestId);
+    if (r) svc.db.put('requests', { ...r, history: [...r.history, expiredEvent(m, svc.now, days)] });
+    if (r) syncWaiting(svc, r.id);
+    out.push(m.id);
+  }
+  return out;
 }
 
 /** Writes a desk message (also used by the desk's "Ask for a document" decision). */

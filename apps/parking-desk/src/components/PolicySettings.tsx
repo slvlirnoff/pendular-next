@@ -46,12 +46,7 @@ export function PolicySettings({ policy, onChange, company, offers, sites, readO
               <TimeField className="dk-input" disabled={readOnly} value={policy.leftoversUntil ?? cfg.leftoversUntil} onChange={(e) => set({ leftoversUntil: e.target.value || undefined })} />
             </label>
           </>
-        ) : (
-          <label className="dk-field">
-            <span className="pd-k">{t('d.pol.accept')}</span>
-            <input className="dk-input dk-num" type="number" min={1} disabled={readOnly} value={policy.acceptWithinDays ?? cfg.acceptWithinDays} onChange={(e) => set({ acceptWithinDays: e.target.value ? Number(e.target.value) : undefined })} />
-          </label>
-        )}
+        ) : null}
         <label className="dk-field">
           <span className="pd-k">{t('d.pol.tieBreak')}</span>
           <select className="pd-select" disabled={readOnly} value={policy.tieBreak ?? ''} onChange={(e) => set({ tieBreak: (e.target.value || undefined) as RoundPolicy['tieBreak'] })}>

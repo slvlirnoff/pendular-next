@@ -681,6 +681,12 @@ export interface SavedRule {
 export type OfferType =
   | 'yearlyPermit'
   | 'monthlyPermit'
+  /**
+   * A space for a set stay (medical certificate; process flows Q6, Cyprien 11 Dec). It takes a space
+   * like a permit but is not one: its holder can still book days, releases give no credit, and an
+   * upheld appeal grants it.
+   */
+  | 'temporaryPermit'
   | 'occasional'
   | 'carpool'
   | 'visitor'
@@ -863,7 +869,7 @@ export type AppealOutcome = 'grant' | 'reserveSpace' | 'topOfWaitlist' | 'subsid
 export interface OfferAppeal {
   allowed: boolean;
   onUphold: AppealOutcome;
-  /** Days after the decision an appeal is accepted. Absent = no limit. */
+  /** Days after the decision an appeal is accepted. Absent = 14 days (`DEFAULT_APPEAL_DAYS`, Q3 process flows). */
   withinDays?: number;
 }
 
@@ -1087,7 +1093,15 @@ export interface ParkingRequest {
    * An appeal is only against a published decision. Once decided (T1) `outcome` says how, and
    * the request's `decision` is the answer the employee reads.
    */
-  appeal?: { at: IsoDateTime; text: string; proofs: Proof[]; outcome?: 'upheld' | 'rejected'; decidedAt?: IsoDateTime };
+  appeal?: {
+    at: IsoDateTime;
+    text: string;
+    proofs: Proof[];
+    outcome?: 'upheld' | 'rejected';
+    decidedAt?: IsoDateTime;
+    /** Q4 (process flows, 11 Dec): an appeal against the desk ending or moving the permit; upheld = the change is reverted. */
+    grant?: { id: GrantId; action: 'end' | 'move'; changeAt: IsoDateTime };
+  };
   history: RequestEvent[];
 }
 
@@ -1264,7 +1278,7 @@ export interface RoundPolicy {
   runsAt?: ClockTime;
   /** Daily policy: days left after the round are first come until this time on the day. Absent = `CompanyConfig.leftoversUntil`. */
   leftoversUntil?: ClockTime;
-  /** Yearly policy: days a person has to accept a space offered from the waitlist. Absent = `CompanyConfig.acceptWithinDays`. */
+  /** Not read since process flows Q2 (11 Dec): round results and promotions need no acceptance; only a space the desk offers waits, for `CompanyConfig.acceptWithinDays`. */
   acceptWithinDays?: number;
 }
 
@@ -1678,7 +1692,8 @@ export interface RequestMessage {
   /** For `offerSpace`: what the desk proposes. */
   proposal?: { carParkId: CarParkId; spaceId?: string; dates?: IsoDate[]; period?: { from: IsoDate; to: IsoDate }; /** R5 review: the site's name when the car park is not at the person's own site (set by the API). */ otherSite?: string; /** M2: the price of a permit at that car park, for a permit request (set by the API). */ price?: { chf: number; unit: PriceUnit } };
   /** The employee's answer to `offerSpace` (or `askDocument` once a document came). */
-  answer?: 'accepted' | 'declined';
+  /** `expired`: not answered within `CompanyConfig.acceptWithinDays` (process flows Q2): the offer is withdrawn. */
+  answer?: 'accepted' | 'declined' | 'expired';
   answeredAt?: IsoDateTime;
   /** R5 (N-04): a declined offer waits on the desk until the desk writes or decides again. */
   followedUpAt?: IsoDateTime;
@@ -2030,7 +2045,7 @@ export interface RoundCampaign {
   reminder?: CampaignMessage;
   /** One per outcome; `{firstName}`, `{place}`, `{appealUntil}` are filled per person. */
   results?: Partial<Record<CampaignOutcome, CampaignMessage>>;
-  /** Days after results to appeal; feeds C2's `Offer.appeal.withinDays` when that is absent. */
+  /** Days after results to appeal: a copy of the offer's window (Q3, 11 Dec: the offer sets it; the campaign does not). */
   appealWithinDays?: number;
 }
 

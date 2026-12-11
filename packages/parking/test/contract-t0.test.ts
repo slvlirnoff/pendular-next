@@ -65,6 +65,8 @@ describe('proofs and appeals (T0 item 10)', () => {
     expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, as(nina), { amountChf: 1 })).status).toBe(403);
     expect((await call(api, 'PUT', `/api/requests/${r.body.id}/proofs/${pid}`, { 'X-Demo-User': 'desk-mobility' }, { amountChf: 1 })).status).toBe(200);
     const camille = fx.seed.requests.find((x) => x.inbox.includes('appeal'))!;
+    // Q3 (process flows): appeals close 14 days after the decision; the seed's decision is from Nov 2025, so the clock goes back to then.
+    await call(api, 'POST', '/api/demo/clock', { 'X-Demo-User': 'desk-mobility' }, { now: '2025-11-20T10:00:00+01:00' });
     const ap = await call<ParkingRequest>(api, 'POST', `/api/me/requests/${camille.id}/appeal`, as(camille.employeeId), { text: 'shift schedule attached', proofs: [{ kind: 'shiftSchedule', fileName: 'shifts.pdf' }] });
     expect(ap.body.appeal?.proofs).toHaveLength(1);
   });

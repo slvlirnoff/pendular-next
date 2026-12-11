@@ -286,6 +286,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
               {t('m.req.appeal')}
             </button>
           ) : null}
+          {r.grantAppeal ? <span className="pd-k">{t(r.grantAppeal.action === 'end' ? 'm.pf.appealEnd' : 'm.pf.appealMove', { date: fmtDay(r.grantAppeal.until, lang) })}</span> : null}
           {s.askAgain ? (
             <a className="pd-btn" href={s.askAgain === 'book' ? to.days('book') : to.offer(q.offerId)}>
               {t('m.rq.askAgain')}

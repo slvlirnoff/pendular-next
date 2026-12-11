@@ -165,6 +165,7 @@ export const GRANT_WORDS: Record<string, Full> = {
   'grant.change.suspend': { fr: 'Suspendu du {from} au {to} ({reason}).', en: 'Suspended {from} to {to} ({reason}).', de: 'Ausgesetzt vom {from} bis {to} ({reason}).', it: 'Sospeso dal {from} al {to} ({reason}).' },
   'grant.change.resume': { fr: 'Reprise dès le {from}.', en: 'Back from {from}.', de: 'Wieder ab {from}.', it: 'Ripresa dal {from}.' },
   'grant.change.end': { fr: 'Se termine le {lastDay} ({reason}).', en: 'Ends on {lastDay} ({reason}).', de: 'Endet am {lastDay} ({reason}).', it: 'Termina il {lastDay} ({reason}).' },
+  'grant.change.endReverted': { fr: 'Fin annulée après recours : court jusqu’au {to}.', en: 'End cancelled on appeal: runs to {to}.', de: 'Ende nach Einsprache aufgehoben: läuft bis {to}.', it: 'Fine annullata dopo ricorso: vale fino al {to}.' },
   'grant.change.review': { fr: 'Réexamen le {reviewOn}.', en: 'Review on {reviewOn}.', de: 'Überprüfung am {reviewOn}.', it: 'Riesame il {reviewOn}.' },
   'grant.change.reviewOff': { fr: 'Plus de date de réexamen.', en: 'No review date any more.', de: 'Kein Überprüfungsdatum mehr.', it: 'Nessuna data di riesame.' },
   'grant.change.conditionMet': { fr: 'Document reçu : {document}.', en: 'Document received: {document}.', de: 'Dokument erhalten: {document}.', it: 'Documento ricevuto: {document}.' },
@@ -614,6 +615,39 @@ export function applyGrantAction(g: Grant, b: GrantActionBody, env: ActionEnv): 
 /** Suspensions cut to [from, to]. */
 function clip(xs: GrantSuspension[] | undefined, from: IsoDate, to: IsoDate): GrantSuspension[] {
   return (xs ?? []).filter((s) => s.to >= from && s.from <= to).map((s) => ({ ...s, from: s.from < from ? from : s.from, to: s.to > to ? to : s.to }));
+}
+
+/**
+ * Q4 (process flows, Cyprien 11 Dec): an upheld appeal against the desk ending a permit. Every grant
+ * the same end touched (renewals too) runs again to the end it had; when the end has passed, the
+ * permit runs again from today (`<id>-r`, same car park, pool and price). Nothing is saved here.
+ */
+export function revertEnd(g: Grant, grants: Grant[], env: { today: IsoDate; now: IsoDateTime; by: string }): { save: Grant[]; grant: Grant; sentence: Full } {
+  const c = [...(g.changes ?? [])].reverse().find((x) => x.action === 'end');
+  const touched = c ? grants.filter((x) => x.endReason === 'withdrawn' && (x.changes ?? []).some((y) => y.action === 'end' && y.at === c.at)) : [];
+  if (!touched.some((x) => x.id === g.id)) touched.unshift(g);
+  const save: Grant[] = [];
+  let main: Grant | undefined;
+  for (const x of touched) {
+    const xc = [...(x.changes ?? [])].reverse().find((y) => y.action === 'end');
+    const was = xc?.before?.endedOn;
+    const to = typeof was === 'string' ? was : x.to;
+    const change: GrantChange = { at: env.now, by: env.by, action: 'end', from: env.today, text: ref('grant.change.endReverted', { to }), before: { endedOn: x.endedOn ?? null } };
+    const { endedOn: _e, endReason: _r, endedAt: _a, ...rest } = x;
+    if (!x.endedOn || x.endedOn >= env.today || x.from > env.today) {
+      const next: Grant = { ...rest, ...(typeof was === 'string' ? { endedOn: was } : {}), changes: [...(x.changes ?? []), change] };
+      save.push(next);
+      if (x.id === g.id) main = next;
+      continue;
+    }
+    // Ended already: it stays ended, and runs again from today.
+    const { changes: _c, replacedBy: _rb, suspensions: _s, ...carried } = rest;
+    const again: Grant = { ...carried, id: `${x.id}-r`, from: env.today, ...(typeof was === 'string' ? { endedOn: was } : {}), changes: [change] };
+    save.push(again);
+    if (x.id === g.id) main = again;
+  }
+  const grant = main ?? save[0]!;
+  return { save, grant, sentence: grantText(grant.changes!.at(-1)!.text, env.today) };
 }
 
 /** Conditions whose `endOn` has come without the document: the grants end then (ifMissing remindThenEnd). */

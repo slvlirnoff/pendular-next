@@ -1404,7 +1404,7 @@
       ],
       "declaredFields": [],
       "id": "temporary-medical",
-      "type": "monthlyPermit",
+      "type": "temporaryPermit",
       "name": {
         "fr": "Parking temporaire (médical)",
         "en": "Temporary parking (medical)",
@@ -1456,10 +1456,10 @@
         "pt-subsidy"
       ],
       "exception": {
-        "fr": "Le parking occasionnel reste ouvert, 4 jours par mois.",
-        "en": "Occasional parking stays open, up to 4 days a month.",
-        "de": "Gelegentliches Parkieren bleibt offen, bis 4 Tage pro Monat.",
-        "it": "Il parcheggio occasionale resta aperto, fino a 4 giorni al mese."
+        "fr": "Avec la subvention TP, le parking occasionnel reste ouvert, 4 jours par mois.",
+        "en": "With the PT subsidy, occasional parking stays open, up to 4 days a month.",
+        "de": "Mit dem ÖV-Beitrag bleibt gelegentliches Parkieren offen, bis 4 Tage pro Monat.",
+        "it": "Con il contributo TP il parcheggio occasionale resta aperto, fino a 4 giorni al mese."
       }
     }
   ],
@@ -1523,8 +1523,7 @@
           "poolIds": [
             "lhq-garage-yearly"
           ],
-          "ifNotGranted": "nextTier",
-          "grantAll": true
+          "ifNotGranted": "nextTier"
         },
         {
           "id": "t4-no-pt",
@@ -1561,8 +1560,7 @@
           "poolIds": [
             "lhq-garage-yearly"
           ],
-          "ifNotGranted": "nextTier",
-          "grantAll": true
+          "ifNotGranted": "nextTier"
         },
         {
           "id": "t5-dependants",
@@ -1598,8 +1596,7 @@
           "poolIds": [
             "lhq-garage-yearly"
           ],
-          "ifNotGranted": "nextTier",
-          "grantAll": true
+          "ifNotGranted": "nextTier"
         },
         {
           "id": "t6-open",
@@ -1836,8 +1833,7 @@
           "poolIds": [
             "renens-lot-yearly"
           ],
-          "ifNotGranted": "nextTier",
-          "grantAll": true
+          "ifNotGranted": "nextTier"
         },
         {
           "id": "t4-no-pt",
@@ -1874,8 +1870,7 @@
           "poolIds": [
             "renens-lot-yearly"
           ],
-          "ifNotGranted": "nextTier",
-          "grantAll": true
+          "ifNotGranted": "nextTier"
         },
         {
           "id": "t5-dependants",
@@ -1911,8 +1906,7 @@
           "poolIds": [
             "renens-lot-yearly"
           ],
-          "ifNotGranted": "nextTier",
-          "grantAll": true
+          "ifNotGranted": "nextTier"
         },
         {
           "id": "t6-open",

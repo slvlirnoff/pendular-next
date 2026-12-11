@@ -30,12 +30,13 @@ import type {
 import type { CampaignPreview, CampaignView, NotAskedSummary } from './daily.js';
 import type { FirstDays, RoundDatesView, YearlyAsk } from './dto.js';
 import { addDays } from '../engine/dates.js';
+import { DEFAULT_APPEAL_DAYS, appealDaysOf } from '../config.js';
 import { fillCampaign, longDate, NOTIFY_LANGS, type News } from './notify.js';
 
 export const CAMPAIGN_STEPS: CampaignStep[] = ['announce', 'reminder', 'close', 'results', 'appealsClose'];
 export const CAMPAIGN_OUTCOMES: CampaignOutcome[] = ['granted', 'waitlisted', 'refused', 'otherOffer'];
-/** Appeal window when neither the campaign nor the offer says (days after the results). */
-export const DEFAULT_APPEAL_DAYS = 14;
+/** Appeal window when the offer names none (days after the results). Q3: the offer's window is the only one. */
+export { DEFAULT_APPEAL_DAYS } from '../config.js';
 
 const L = (fr: string, en: string, de: string, it: string): Localized => ({ fr, en, de, it });
 
@@ -76,10 +77,10 @@ export const DEFAULT_MESSAGES: Required<Pick<RoundCampaign, 'announce' | 'remind
     waitlisted: {
       subject: L('Votre place de parc : liste d’attente', 'Your parking space: waitlist', 'Ihr Parkplatz: Warteliste', 'Il suo posto auto: lista d’attesa'),
       body: L(
-        '« {offer} » {year} : liste d’attente, place {place}. Dès qu’une place se libère, elle vous est proposée. Recours possible jusqu’au {appealUntil}.',
-        '"{offer}" {year}: waitlist, place {place}. As soon as a space frees up, it is offered to you. You can appeal until {appealUntil}.',
-        '«{offer}» {year}: Warteliste, Platz {place}. Sobald ein Platz frei wird, wird er Ihnen angeboten. Einsprache bis am {appealUntil} möglich.',
-        '«{offer}» {year}: lista d’attesa, posizione {place}. Appena si libera un posto, le viene proposto. Ricorso possibile fino al {appealUntil}.',
+        '« {offer} » {year} : liste d’attente, place {place}. Quand une place se libère et que vous êtes premier·ère, elle vous est attribuée et vous en êtes informé·e. Recours possible jusqu’au {appealUntil}.',
+        '"{offer}" {year}: waitlist, place {place}. When a space frees up and you are first in line, it is granted to you and you are told. You can appeal until {appealUntil}.',
+        '«{offer}» {year}: Warteliste, Platz {place}. Wird ein Platz frei und sind Sie zuvorderst, wird er Ihnen zugeteilt und Sie werden benachrichtigt. Einsprache bis am {appealUntil} möglich.',
+        '«{offer}» {year}: lista d’attesa, posizione {place}. Quando si libera un posto ed è il suo turno, le viene assegnato e ne riceve notizia. Ricorso possibile fino al {appealUntil}.',
       ),
     },
     refused: {
@@ -113,18 +114,22 @@ export function defaultCampaign(round: Pick<Round, 'id' | 'opensAt' | 'closesAt'
   };
 }
 
-/** The round's campaign, with the default messages where the desk left one out; dates in order. */
-export function campaignOf(round: Round): RoundCampaign {
+/**
+ * The round's campaign, with the default messages where the desk left one out; dates in order.
+ * With the offer, the appeal window is the offer's (Q3: one window, set on the offer).
+ */
+export function campaignOf(round: Round, offer?: Pick<Offer, 'type' | 'appeal'>): RoundCampaign {
   const base = defaultCampaign(round);
   const c = round.campaign;
-  if (!c) return base;
+  const days = offer ? appealDaysOf(offer) : undefined;
+  if (!c) return days === undefined ? base : { ...base, appealWithinDays: days };
   return {
     ...c,
     dates: sortDates(c.dates),
     announce: c.announce ?? base.announce!,
     reminder: c.reminder ?? base.reminder!,
     results: { ...base.results, ...c.results },
-    appealWithinDays: c.appealWithinDays ?? base.appealWithinDays!,
+    appealWithinDays: days ?? c.appealWithinDays ?? base.appealWithinDays!,
   };
 }
 
@@ -168,7 +173,6 @@ export function campaignProblem(body: unknown, current: RoundCampaign, today: Is
       if (!isMessage(m)) return `results.${k}: a subject and a text in French at least`;
     }
   }
-  if (c.appealWithinDays !== undefined && !(Number.isInteger(c.appealWithinDays) && c.appealWithinDays >= 0 && c.appealWithinDays <= 365)) return 'appealWithinDays is a whole number of days (0 to 365)';
   return null;
 }
 
@@ -185,7 +189,8 @@ export function cleanCampaign(body: RoundCampaign, current: RoundCampaign, round
     ...(body.announce ? { announce: body.announce } : current.announce ? { announce: current.announce } : {}),
     ...(body.reminder ? { reminder: body.reminder } : current.reminder ? { reminder: current.reminder } : {}),
     ...(body.results || current.results ? { results: { ...current.results, ...body.results } } : {}),
-    ...(body.appealWithinDays !== undefined ? { appealWithinDays: body.appealWithinDays } : current.appealWithinDays !== undefined ? { appealWithinDays: current.appealWithinDays } : {}),
+    // Q3: the appeal window is the offer's; the campaign only carries it (`current` = campaignOf(round, offer)).
+    ...(current.appealWithinDays !== undefined ? { appealWithinDays: current.appealWithinDays } : {}),
   };
 }
 
@@ -350,11 +355,11 @@ export function campaignPreviews(round: Round, c: RoundCampaign, data: CampaignD
 /** Last day to appeal: the results date (or publish day) plus the window. */
 function appealDay(round: Round, c: RoundCampaign, offer: Offer | undefined): IsoDate {
   const results = round.publishedAt ? dateOf(round.publishedAt) : (c.dates.find((d) => d.step === 'results')?.on ?? dateOf(round.runsAt));
-  return addDays(results, c.appealWithinDays ?? offer?.appeal?.withinDays ?? DEFAULT_APPEAL_DAYS);
+  return addDays(results, offer ? appealDaysOf(offer) : (c.appealWithinDays ?? DEFAULT_APPEAL_DAYS));
 }
 
 export function campaignView(round: Round, data: CampaignData, offer: Offer | undefined, nameOf?: (e: Employee) => string): CampaignView {
-  const campaign = campaignOf(round);
+  const campaign = campaignOf(round, offer);
   return { roundId: round.id, campaign, notAsked: notAskedOf(round, data, nameOf), previews: campaignPreviews(round, campaign, data, offer) };
 }
 

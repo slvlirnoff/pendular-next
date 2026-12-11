@@ -33,6 +33,7 @@ import type {
   Round,
 } from '../types.js';
 import { addDays } from '../engine/dates.js';
+import { appealOf } from '../config.js';
 import { fmtChf, fmtDate } from '../format.js';
 
 export const NOTIFY_LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
@@ -246,9 +247,9 @@ export function outcomeOf(r: Pick<ParkingRequest, 'decision'>): CampaignOutcome 
   return o === 'granted' || o === 'waitlisted' || o === 'refused' ? o : null;
 }
 
-/** Last day to appeal a round's result: publish day plus the campaign's window, else the offer's. */
-export function appealUntilOf(round: Pick<Round, 'publishedAt' | 'campaign'> | undefined, offer: Pick<Offer, 'appeal'> | undefined, decidedOn: IsoDate): IsoDate | undefined {
-  const days = round?.campaign?.appealWithinDays ?? offer?.appeal?.withinDays;
+/** Last day to appeal a decision: publish day (or decision day) plus the offer's window (Q3); none when the offer has no appeal. */
+export function appealUntilOf(round: Pick<Round, 'publishedAt' | 'campaign'> | undefined, offer: Pick<Offer, 'type' | 'appeal'> | undefined, decidedOn: IsoDate): IsoDate | undefined {
+  const days = offer ? appealOf(offer).withinDays : round?.campaign?.appealWithinDays;
   return days === undefined ? undefined : addDays((round?.publishedAt ?? decidedOn).slice(0, 10), days);
 }
 
@@ -260,7 +261,7 @@ export function decisionNews(r: ParkingRequest, offer: Offer | undefined, e: Pic
   const d = r.decision;
   if (!d || d.outcome === 'needsCheck') return null;
   const campaignMsg = round && r.roundId === round.id && d.by === 'system' ? round.campaign?.results?.[d.outcome] : undefined;
-  const appealable = d.outcome !== 'granted' && !!offer && (offer.appeal?.allowed ?? ['yearlyPermit', 'monthlyPermit'].includes(offer.type));
+  const appealable = d.outcome !== 'granted' && !!offer && (offer.appeal?.allowed ?? ['yearlyPermit', 'monthlyPermit', 'temporaryPermit'].includes(offer.type));
   const action: Notification['action'] = appealable && round && !r.appeal ? { kind: 'appeal', requestId: r.id, label: APPEAL } : { kind: 'open', requestId: r.id, label: SEE };
   const base = { employeeId: r.employeeId, kind: 'decision' as const, from: d.by !== 'system' || (round && r.roundId === round.id && round.publishedBy) ? ('desk' as const) : ('pendular' as const), requestId: r.id, action, ...(round && r.roundId === round.id ? { roundId: round.id } : {}), urgent: !!campaignMsg };
   if (campaignMsg) {

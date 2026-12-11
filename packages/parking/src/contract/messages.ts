@@ -70,7 +70,7 @@ export function waitingOnOf(messages: RequestMessage[]): MessageSide | null {
 }
 
 /** R5 (N-04): an offered space the person declined, the desk not back to them yet. */
-export const isDeclinedOffer = (m: RequestMessage): boolean => m.from === 'desk' && m.kind === 'offerSpace' && m.answer === 'declined' && !m.followedUpAt;
+export const isDeclinedOffer = (m: RequestMessage): boolean => m.from === 'desk' && m.kind === 'offerSpace' && (m.answer === 'declined' || m.answer === 'expired') && !m.followedUpAt;
 
 /** The employee's messages (and declined offers) a desk message or decision answers (they get `answeredAt` / `followedUpAt`). */
 export function answeredByDesk(messages: RequestMessage[], at: IsoDateTime): RequestMessage[] {
@@ -278,7 +278,23 @@ export function messageSummary(messages: RequestMessage[], requests: ParkingRequ
 }
 
 /** R5 (N-04): the inbox row's "why" when the person declined the space offered. */
-export const declinedWhy = (name: string): TextRef => ({ key: 'inbox.why.declinedOffer', params: { name }, fallback: `Declined the space offered: get back to ${name}` });
+export const declinedWhy = (name: string, expired = false): TextRef =>
+  expired ? { key: 'inbox.why.expiredOffer', params: { name }, fallback: `Space offered not answered in time: get back to ${name}` } : { key: 'inbox.why.declinedOffer', params: { name }, fallback: `Declined the space offered: get back to ${name}` };
+
+/** Whether the declined offer of a thread was withdrawn for no answer (process flows Q2). */
+export const offerExpired = (thread: RequestMessage[]): boolean => thread.some((m) => isDeclinedOffer(m) && m.answer === 'expired');
+
+/**
+ * Process flows Q2 (Cyprien 11 Dec): a space the desk offered and the person did not answer within
+ * `acceptWithinDays` days is withdrawn: the message reads "not answered" and the request goes back to
+ * the desk. Round results and waitlist promotions are not offers: they never expire.
+ */
+export function offersToExpire(messages: RequestMessage[], acceptWithinDays: number, today: string): RequestMessage[] {
+  return messages.filter((m) => m.from === 'desk' && m.kind === 'offerSpace' && !m.answer && addDays(m.at.slice(0, 10), acceptWithinDays) < today);
+}
+
+/** The history line of an offer withdrawn for no answer. */
+export const expiredEvent = (m: RequestMessage, at: IsoDateTime, days: number): RequestEvent => ({ at, by: 'system', kind: 'note', text: `Space offered on ${m.at.slice(0, 10)} not answered within ${days} days: withdrawn` });
 
 /** The last message of the employee, for the inbox row's "why" of a request that is only there for a message. */
 export function lastEmployeeText(messages: RequestMessage[]): string {

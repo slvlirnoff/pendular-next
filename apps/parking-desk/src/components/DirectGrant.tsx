@@ -26,6 +26,8 @@ export function defaultPeriod(o: Offer | undefined, today: IsoDate): { from: Iso
   const endOfYear = `${today.slice(0, 4)}-12-31`;
   if (!o) return { from: today, to: endOfYear };
   if (o.type === 'monthlyPermit') return { from: today, to: addDays(addMonth(today), -1) };
+  // Q6: a temporary space runs for its longest stay at most.
+  if (o.type === 'temporaryPermit') return { from: today, to: addDays(today, (o.maxStayDays ?? 30) - 1) };
   return { from: today, to: endOfYear };
 }
 

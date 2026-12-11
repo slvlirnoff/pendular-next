@@ -244,7 +244,7 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
       const price = priceFor(offer, pool?.carParkId);
       grant = {
         ...base,
-        kind: offer.type === 'yearlyPermit' || offer.type === 'monthlyPermit' ? 'permit' : 'subsidy',
+        kind: offer.type === 'yearlyPermit' || offer.type === 'monthlyPermit' || offer.type === 'temporaryPermit' ? 'permit' : 'subsidy',
         ...(pool ? { poolId: pool.id, carParkId: pool.carParkId } : {}),
         ...(price !== undefined ? { priceChf: price } : {}),
         ...(offer.subsidy?.fixedChf ? { subsidyChf: offer.subsidy.fixedChf } : {}),

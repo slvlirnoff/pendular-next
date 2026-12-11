@@ -106,7 +106,7 @@ export const EN: Dict = {
   'd.offers.texts': 'Shown to employees', 'd.offers.name': 'Name ({lang})', 'd.offers.description': 'Description ({lang})',
   'd.offers.frFallback': 'French is shown where a language is missing.', 'd.offers.price': 'Price, CHF', 'd.offers.per': 'Per', 'd.offers.priceAt': 'At {name}, CHF',
   'd.offers.subPct': 'Share paid, %', 'd.offers.subCap': 'Cap, CHF', 'd.offers.subFixed': 'Or a fixed amount, CHF', 'd.offers.subPer': 'Per',
-  'd.offerType.yearlyPermit': 'Yearly permit', 'd.offerType.monthlyPermit': 'Monthly permit', 'd.offerType.occasional': 'Occasional parking', 'd.offerType.carpool': 'Carpool space', 'd.offerType.visitor': 'Visitor space', 'd.offerType.motorbike': 'Motorbike day ticket',
+  'd.offerType.yearlyPermit': 'Yearly permit', 'd.offerType.monthlyPermit': 'Monthly permit', 'd.offerType.temporaryPermit': 'Temporary space', 'd.offerType.occasional': 'Occasional parking', 'd.offerType.carpool': 'Carpool space', 'd.offerType.visitor': 'Visitor space', 'd.offerType.motorbike': 'Motorbike day ticket',
   'd.offerType.release': 'Release a space', 'd.offerType.ptSubsidy': 'PT subsidy', 'd.offerType.bikeSubsidy': 'Bike subsidy', 'd.offerType.mobilityBudget': 'Mobility budget',
   'd.process.tieredRound': 'Round by tiers, desk confirms', 'd.process.instant': 'Instant if eligible', 'd.process.firstCome': 'First come, first served', 'd.process.deskReview': 'Desk review',
   'd.unit.month': 'month', 'd.unit.day': 'day', 'd.unit.halfDay': 'half day', 'd.unit.year': 'year', 'd.unit.oneOff': 'once', 'd.unit.free': 'free',

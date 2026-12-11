@@ -286,8 +286,11 @@ export function personQuotaOf(offer: Pick<Offer, 'id' | 'quota'>, config: Pick<C
   return hit ? hit.perMonth : quotaRuleOf(offer, config).perMonth;
 }
 
+/** Appeal window when the offer names none (days after the decision). */
+export const DEFAULT_APPEAL_DAYS = 14;
+
 /** Offer types appealable when the offer does not say. */
-const APPEALABLE_TYPES: Offer['type'][] = ['yearlyPermit', 'monthlyPermit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+const APPEALABLE_TYPES: Offer['type'][] = ['yearlyPermit', 'monthlyPermit', 'temporaryPermit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 
 /**
  * The appeal rule of an offer (X0): `offer.appeal` when set, else the tool default by type.
@@ -296,10 +299,22 @@ const APPEALABLE_TYPES: Offer['type'][] = ['yearlyPermit', 'monthlyPermit', 'ptS
  * C2 replaces the fallback once offers carry `appeal`.
  */
 export function appealOf(offer: Pick<Offer, 'type' | 'appeal'>): OfferAppeal {
-  if (offer.appeal) return offer.appeal;
+  // Q3 (process flows, 11 Dec): one appeal window, the offer's; an appealable offer that names none gets the default.
+  if (offer.appeal) return offer.appeal.allowed && offer.appeal.withinDays === undefined ? { ...offer.appeal, withinDays: DEFAULT_APPEAL_DAYS } : offer.appeal;
   const allowed = APPEALABLE_TYPES.includes(offer.type);
-  const onUphold: AppealOutcome = offer.type === 'yearlyPermit' || offer.type === 'monthlyPermit' ? 'reserveSpace' : allowed ? 'subsidy' : 'grant';
-  return { allowed, onUphold };
+  // Q6: a temporary space (medical) is granted on appeal: the desk judged the certificate again.
+  const onUphold: AppealOutcome = offer.type === 'yearlyPermit' || offer.type === 'monthlyPermit' ? 'reserveSpace' : offer.type === 'temporaryPermit' ? 'grant' : allowed ? 'subsidy' : 'grant';
+  return { allowed, onUphold, ...(allowed ? { withinDays: DEFAULT_APPEAL_DAYS } : {}) };
+}
+
+/** T12 / process flows G3: whether a person must answer the commute survey before asking for this offer. */
+export function surveyFirst(offer: Pick<Offer, 'requiresSurvey'>, config: Pick<CompanyConfig, 'surveyRequired'>, answered: boolean): boolean {
+  return !answered && !!(offer.requiresSurvey || config.surveyRequired);
+}
+
+/** Days after a decision to appeal it: the offer's window, else the default (14). */
+export function appealDaysOf(offer: Pick<Offer, 'type' | 'appeal'>): number {
+  return appealOf(offer).withinDays ?? DEFAULT_APPEAL_DAYS;
 }
 
 /**

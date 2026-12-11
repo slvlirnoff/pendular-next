@@ -708,7 +708,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const qi = r.kind === 'quotaIncrease' ? r.quotaIncrease : undefined;
   const [give, setGive] = useState<number>(qi?.askedPerMonth ?? 0);
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
-  const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), offer: d.offer, ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
+  const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), offer: d.offer, ...(r.appeal?.grant && !r.appeal.outcome ? { grantAppeal: true } : {}), ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
   const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */

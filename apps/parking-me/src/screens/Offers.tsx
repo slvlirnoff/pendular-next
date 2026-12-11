@@ -212,6 +212,12 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
           <a className="pd-btn pri" href={to.days('release')}>{t('m.offers.releaseDays')}</a>
         ) : asking ? (
           <RequestFormView m={m} co={co} today={today} onSent={onSent} />
+        ) : m.surveyRequired ? (
+          // G3 (process flows): the offer needs the commute survey first.
+          <section className="pd-card me-warn me-stack" role="note">
+            <span>{t('m.pf.surveyFirst')}</span>
+            <a className="pd-btn pri" href={to.survey()}>{t('m.pf.openSurvey')}</a>
+          </section>
         ) : (
           <button className="pd-btn pri" disabled={notOpen} onClick={() => setAsking(true)}>{t('m.offers.ask', { name: l(o.name) })}</button>
         )

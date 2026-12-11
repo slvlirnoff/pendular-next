@@ -100,7 +100,7 @@ export const IT: Dict = {
   'd.offers.texts': 'Mostrato ai collaboratori', 'd.offers.name': 'Nome ({lang})', 'd.offers.description': 'Descrizione ({lang})',
   'd.offers.frFallback': 'Se manca una lingua si mostra il francese.', 'd.offers.price': 'Prezzo, CHF', 'd.offers.per': 'Per', 'd.offers.priceAt': 'A {name}, CHF',
   'd.offers.subPct': 'Quota pagata, %', 'd.offers.subCap': 'Tetto, CHF', 'd.offers.subFixed': 'O un importo fisso, CHF', 'd.offers.subPer': 'Per',
-  'd.offerType.yearlyPermit': 'Permesso annuale', 'd.offerType.monthlyPermit': 'Permesso mensile', 'd.offerType.occasional': 'Parcheggio occasionale', 'd.offerType.carpool': 'Posto car pooling', 'd.offerType.visitor': 'Posto visitatore', 'd.offerType.motorbike': 'Biglietto giornaliero moto',
+  'd.offerType.yearlyPermit': 'Permesso annuale', 'd.offerType.monthlyPermit': 'Permesso mensile', 'd.offerType.temporaryPermit': 'Parcheggio temporaneo', 'd.offerType.occasional': 'Parcheggio occasionale', 'd.offerType.carpool': 'Posto car pooling', 'd.offerType.visitor': 'Posto visitatore', 'd.offerType.motorbike': 'Biglietto giornaliero moto',
   'd.offerType.release': 'Liberare un posto', 'd.offerType.ptSubsidy': 'Sussidio TP', 'd.offerType.bikeSubsidy': 'Sussidio bici', 'd.offerType.mobilityBudget': 'Budget mobilità',
   'd.process.tieredRound': 'Turno per livelli, confermato dall’ufficio', 'd.process.instant': 'Subito se ha i requisiti', 'd.process.firstCome': 'Chi prima arriva', 'd.process.deskReview': 'Esame dell’ufficio',
   'd.unit.month': 'mese', 'd.unit.day': 'giorno', 'd.unit.halfDay': 'mezza giornata', 'd.unit.year': 'anno', 'd.unit.oneOff': 'una volta', 'd.unit.free': 'gratis',
