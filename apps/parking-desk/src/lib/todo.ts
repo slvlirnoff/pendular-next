@@ -61,9 +61,12 @@ export function todoRows(x: TodoInput): TodoRow[] {
   const site = (id: string | null | undefined) => (id && x.siteOf ? x.siteOf(id) : null);
   const out: TodoRow[] = [];
   const inbox = x.inbox;
+  // A request held only by its address is the person's address check, not a second row.
+  const checked = new Set((x.addressChecks ?? []).map((c) => c.employeeId));
   if (inbox) {
     for (const i of inbox.items) {
       if (i.waitingOn === 'employee') continue;
+      if (checked.has(i.employee.id) && i.reasons.length > 0 && i.reasons.every((r) => r === 'addressFailed') && !isMessage(i)) continue;
       const chips: TodoChip[] = [...i.groups];
       if (isMessage(i)) chips.push('messages');
       out.push({ key: `r:${i.requestId}`, kind: 'request', item: i, chips, due: i.dueOn ?? null, siteId: i.employee.siteId, personId: i.employee.id });
