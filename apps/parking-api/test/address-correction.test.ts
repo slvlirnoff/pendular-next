@@ -25,14 +25,14 @@ type Call = <T = any>(method: string, path: string, body?: unknown, as?: string)
 function realApi(): Call {
   const app = createApp(fx);
   return async (method, path, body, as = DESK) => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': as }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': as }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as any };
   };
 }
 function mockApi(): Call {
   const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
   return async (method, path, body, as = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
+    const res = await api.handle({ method, url: path, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
     return { status: res.status, body: res.body as any };
   };
 }
@@ -244,7 +244,7 @@ describe('address corrections on the parking API (engine and geocoder)', () => {
     const round = svc.db.get('rounds', 'round-yearly-2026-lhq')!;
     const waiting = svc.db.all('requests').filter((r) => r.roundId === round.id && r.status === 'waitlisted');
     expect(waiting.length).toBeGreaterThan(0);
-    const h = { 'content-type': 'application/json', 'X-Demo-User': DESK };
+    const h = { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': DESK };
     let sent: string | undefined;
     for (const r of waiting) {
       const res = await api.app.request(`/api/desk/people/${r.employeeId}/address/correct`, { method: 'POST', headers: h, body: JSON.stringify({ address: 'Grand-Rue 40', postcode: '1530', town: 'Payerne', location: { lat: 46.8205, lon: 6.9385 } }) });
@@ -264,7 +264,7 @@ describe('address corrections on the parking API (engine and geocoder)', () => {
     // Léa's 2026 request, as if a correction had sent it to the desk.
     const r = svc.db.all('requests').find((x) => x.employeeId === LEA && x.roundId === 'round-yearly-2026-lhq')!;
     svc.db.put('requests', { ...r, inbox: ['addressCorrected'] } as ParkingRequest);
-    const res = await api.app.request('/api/desk/decide', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Demo-User': DESK }, body: JSON.stringify({ requestIds: [r.id], decision: 'keepResult' }) });
+    const res = await api.app.request('/api/desk/decide', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': DESK }, body: JSON.stringify({ requestIds: [r.id], decision: 'keepResult' }) });
     expect(res.status).toBe(200);
     expect(svc.db.get('requests', r.id)!.inbox).not.toContain('addressCorrected');
     expect(svc.db.get('requests', r.id)!.status).toBe(r.status);
@@ -311,7 +311,7 @@ describe('HR file versus the address on record (AG6)', () => {
 
   it('exports the corrections for HR as XLSX', async () => {
     const app = createApp(fx);
-    const h = { 'content-type': 'application/json', 'X-Demo-User': DESK };
+    const h = { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': DESK };
     const town = homeOf(TOWN_ONLY);
     const fix = await app.request(`/api/desk/people/${TOWN_ONLY}/address/correct`, { method: 'POST', headers: h, body: JSON.stringify({ address: 'Rue du Village 3', postcode: town.postcode, town: town.town, location: town.location ?? { lat: 46.6, lon: 6.7 } }) });
     expect(fix.status).toBe(200);
@@ -320,7 +320,7 @@ describe('HR file versus the address on record (AG6)', () => {
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]);
     const mock = createFixtureApi(fx, { seed: seedFileOf(fx) });
-    const m = await mock.handle({ method: 'GET', url: '/api/exports/address-corrections.xlsx', headers: { 'X-Demo-User': DESK } });
+    const m = await mock.handle({ method: 'GET', url: '/api/exports/address-corrections.xlsx', headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': DESK } });
     expect(m.status).toBe(200);
   });
 });

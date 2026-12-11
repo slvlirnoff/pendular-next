@@ -14,7 +14,7 @@ const DESK = 'desk-mobility';
 function client() {
   const app = createApp(fx);
   return async <T = any>(method: string, path: string, user: string = DESK, body?: unknown): Promise<{ status: number; body: T }> => {
-    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const text = await res.text();
     return { status: res.status, body: ((res.headers.get('content-type') ?? '').includes('json') ? JSON.parse(text) : text) as T };
   };
@@ -335,7 +335,7 @@ describe('U8 (Q1): a price rise for current holders, from a date (run 3, M-04)',
   it('mock mode follows the same rule', async () => {
     const { createFixtureApi } = await import('@pareto/parking/contract');
     const m = createFixtureApi(fx);
-    const h = (method: string, url: string, body?: unknown, user = DESK) => m.handle({ method, url, headers: { 'X-Demo-User': user }, body });
+    const h = (method: string, url: string, body?: unknown, user = DESK) => m.handle({ method, url, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user }, body });
     const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit-lhq')!;
     const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
     expect((await h('POST', '/api/offers/yearly-permit-lhq/versions', { ...yearly, price })).status).toBe(400);
@@ -379,7 +379,7 @@ describe('Q4: the viewer role reads the reports only, with no names', () => {
   it('downloads the climate and cat. 6 workbooks with no employee id on the trip lines (the desk keeps them)', async () => {
     const app = createApp(fx);
     const text = async (path: string, user: string) => {
-      const res = await app.request(path, { headers: { 'X-Demo-User': user } });
+      const res = await app.request(path, { headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user } });
       expect(res.status, path).toBe(200);
       const { sheets } = readXlsx(new Uint8Array(await res.arrayBuffer()));
       return JSON.stringify(sheets.map((x) => values(x)));

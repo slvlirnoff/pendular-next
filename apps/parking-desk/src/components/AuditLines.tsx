@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react';
 import type { AuditEventView } from '@pareto/parking/contract';
 import { DataTable, useI18n, type Column } from '@pareto/parking-ui';
 import { fmtDateTime } from '../lib/format.js';
+import { useDeskNames } from '../lib/data.js';
 
 type T = ReturnType<typeof useI18n>['t'];
 
@@ -16,18 +17,37 @@ const has = (t: T, key: string, params?: Record<string, string | number>): strin
   return s === key ? null : s;
 };
 
-/** "read.desk.people" → "Read: person page"; "request.decide" → "Request decided". Never the raw name. */
+const cap = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
+const lower = (s: string): string => (s && !/^[A-Z]{2}/.test(s) ? s[0]!.toLowerCase() + s.slice(1) : s);
+
+/** The words of a key or, failing that, of a shorter one: "desk.people.app" → "desk.people" → "desk". */
+const longest = (t: T, prefix: string, parts: string[]): string | null => {
+  for (let n = parts.length; n > 0; n--) {
+    const w = has(t, `${prefix}${parts.slice(0, n).join('.')}`);
+    if (w) return w;
+  }
+  return null;
+};
+
+/**
+ * R2 (run 5 A-02): one plain label per action, never the raw name. "request.decide" → "Request
+ * decided", "booking.cancel" → "Booking cancelled", "read.desk.people" → "Person page read",
+ * "system.settleGrants" → "Grants brought up to date". An action with its own words keeps them.
+ */
 export function actionWords(t: T, l: Pick<AuditEventView, 'action' | 'category' | 'file'>): string {
   const own = has(t, `d.audit.a.${l.action}`);
   if (own) return own;
-  const [head, ...rest] = l.action.split('.');
-  if (head === 'read') {
-    const what = rest.join('.');
-    return t('d.audit.a.read', { what: has(t, `d.audit.w.${what}`) ?? has(t, `d.audit.w.${rest[0]}`) ?? has(t, `d.audit.o.${rest.at(-1)}`) ?? t('d.audit.cat.access').toLowerCase() });
-  }
+  const parts = l.action.split('.');
+  const [head, ...rest] = parts;
+  if (head === 'read') return cap(t('d.audit.a.read', { what: longest(t, 'd.audit.w.', rest) ?? t('d.audit.w.page') }));
   if (head === 'export') return t('d.audit.a.export', { what: l.file?.name ?? rest.at(-1) ?? '' });
-  const what = has(t, `d.audit.o.${head}`) ?? t(`d.audit.cat.${l.category}`);
-  return t('d.audit.a.other', { what, category: t(`d.audit.cat.${l.category}`).toLowerCase() });
+  // The object: the longest known name ("round.override" before "round"), then what was done to it.
+  const objParts = parts.slice(0, -1);
+  const what = longest(t, 'd.audit.o.', objParts.length ? objParts : parts) ?? has(t, `d.audit.o.${head}`);
+  const done = has(t, `d.audit.v.${parts.at(-1)}`);
+  if (what && done && parts.length > 1) return cap(t('d.audit.a.objVerb', { what: lower(what), done }));
+  if (what) return what;
+  return t(`d.audit.cat.${l.category}`);
 }
 
 export function actorWords(t: T, l: AuditEventView): string {
@@ -37,11 +57,13 @@ export function actorWords(t: T, l: AuditEventView): string {
 }
 
 /** The people and items a line is about, short: "Anne Sauthier", or "Round · 120 items". */
-export function aboutWords(t: T, l: AuditEventView): string {
+export function aboutWords(t: T, l: AuditEventView, desk: Record<string, string> = {}): string {
   const people = Object.entries(l.names ?? {}).filter(([id]) => !(l.actor.kind === 'employee' && l.actor.id === id));
   const items = l.subjects.filter((s) => s.kind !== 'person');
   if (people.length === 1) return people[0]![1];
   if (people.length > 1) return t('d.audit.people', { n: people.length });
+  // R2: a desk user by name ("Martin Steiner", not "desk-hr").
+  if (items.length === 1 && items[0]!.kind === 'deskUser') return desk[items[0]!.id] ?? items[0]!.id;
   if (items.length === 1) return `${has(t, `d.audit.o.${items[0]!.kind}`) ?? ''} ${items[0]!.id}`.trim();
   if (items.length > 1) return t('d.audit.items', { n: items.length });
   return '';
@@ -50,31 +72,36 @@ export function aboutWords(t: T, l: AuditEventView): string {
 const when = (l: AuditEventView) => l.appAt ?? l.at;
 export const lineKey = (l: Pick<AuditEventView, 'stream' | 'seq'>) => `${l.stream}:${l.seq}`;
 
-export function Flags({ l }: { l: AuditEventView }) {
+/** Sensitivity and redaction chips, apart from the label (R2 A-03: never "Proof openedhealth"). Demo history only in the line's detail. */
+export function Flags({ l, detail }: { l: AuditEventView; detail?: boolean }) {
   const { t } = useI18n();
+  const any = !!l.sensitive?.length || !!l.redacted || (detail && l.ctx?.session === 'demo-history');
+  if (!any) return null;
   return (
-    <>
+    <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap', marginLeft: 8, verticalAlign: 'middle' }}>
+      <span className="pd-sr"> · </span>
       {(l.sensitive ?? []).map((s) => (
-        <span key={s} className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)', marginLeft: 4 }}>
+        <span key={s} className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>
           {t(`d.audit.sens.${s}`)}
         </span>
       ))}
       {l.redacted ? (
-        <span className="pd-pill" style={{ marginLeft: 4 }}>
+        <span className="pd-pill">
           {t(`d.audit.red.${l.redacted.why}`)}
         </span>
       ) : null}
-      {l.ctx?.session === 'demo-history' ? (
-        <span className="pd-pill" style={{ marginLeft: 4 }} title={l.source.app === 'import' ? t('d.audit.import') : undefined}>
+      {detail && l.ctx?.session === 'demo-history' ? (
+        <span className="pd-pill" title={l.source.app === 'import' ? t('d.audit.import') : undefined}>
           {t('d.audit.demoHistory')}
         </span>
       ) : null}
-    </>
+    </span>
   );
 }
 
 export function AuditTable({ rows, empty, maxHeight, compact }: { rows: AuditEventView[]; empty?: ReactNode; maxHeight?: number; compact?: boolean }) {
   const { t, lang } = useI18n();
+  const deskNames = useDeskNames();
   const [open, setOpen] = useState<AuditEventView | null>(null);
   const columns: Column<AuditEventView>[] = [
     { key: 'when', head: t('d.audit.col.when'), cell: (l) => fmtDateTime(when(l), lang), nowrap: true },
@@ -90,9 +117,8 @@ export function AuditTable({ rows, empty, maxHeight, compact }: { rows: AuditEve
       ),
       minWidth: 200,
     },
-    ...(compact ? [] : [{ key: 'about', head: t('d.audit.col.about'), cell: (l: AuditEventView) => aboutWords(t, l), minWidth: 120 }]),
+    ...(compact ? [] : [{ key: 'about', head: t('d.audit.col.about'), cell: (l: AuditEventView) => aboutWords(t, l, deskNames), minWidth: 120 }]),
     { key: 'outcome', head: t('d.audit.col.outcome'), cell: (l) => (l.outcome === 'ok' ? t('d.audit.out.ok') : <strong style={{ color: 'var(--signal)' }}>{t(`d.audit.out.${l.outcome}`)}</strong>), nowrap: true },
-    { key: 'id', head: '#', cell: (l) => l.id, nowrap: true },
   ];
   return (
     <>
@@ -119,7 +145,7 @@ export function AuditLineDetail({ l, onClose }: { l: AuditEventView; onClose(): 
       <div className="dk-modal pd-card" role="dialog" aria-modal="true" aria-labelledby="a4-line" onKeyDown={(e) => e.key === 'Escape' && onClose()} data-testid="audit-line" style={{ maxWidth: 760 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 12 }}>
           <h2 id="a4-line" style={{ margin: 0, fontSize: 18 }}>
-            {actionWords(t, l)} <Flags l={l} />
+            {actionWords(t, l)} <Flags l={l} detail />
           </h2>
           <button type="button" className="pd-btn dk-link" onClick={onClose} aria-label={t('d.audit.d.close')}>
             ✕
@@ -130,7 +156,7 @@ export function AuditLineDetail({ l, onClose }: { l: AuditEventView; onClose(): 
         </p>
         {row('appAt', l.appAt ? fmtDateTime(l.appAt, lang) : undefined)}
         {row('at', l.at.replace('T', ' ').replace(/\.\d+Z$/, ' UTC'))}
-        {row('actor', `${actorWords(t, l)}${l.actor.kind === 'system' ? ` · ${l.actor.id}` : ` · ${l.actor.id}`}`)}
+        {row('actor', l.actor.kind === 'system' ? actorWords(t, l) : `${actorWords(t, l)} · ${l.actor.id}`)}
         {row('role', l.actor.role ? t(`d.role.${l.actor.role}`) : undefined)}
         {row('onBehalfOf', l.onBehalfOf ? name(l.onBehalfOf) : undefined)}
         {row('viewAs', l.viewAs ? name(l.viewAs) : undefined)}
