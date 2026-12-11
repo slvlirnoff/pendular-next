@@ -12,7 +12,11 @@ CANTONS=${REGISTER_CANTONS:-VD,FR}
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 curl -fsSL --retry 3 -o "$tmp/r.zip" "$URL"
-unzip -q -o "$tmp/r.zip" -d "$tmp/x"
+if command -v unzip >/dev/null; then
+  unzip -q -o "$tmp/r.zip" -d "$tmp/x"
+else
+  python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" "$tmp/r.zip" "$tmp/x"
+fi
 csv=$(find "$tmp/x" -name '*.csv' | head -1)
 [ -n "$csv" ] || { echo "no CSV in $URL" >&2; exit 1; }
 mkdir -p data/register
