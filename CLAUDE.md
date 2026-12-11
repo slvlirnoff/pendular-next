@@ -105,7 +105,7 @@ Text on screen reads like a work tool, not a pitch. Applies to every new or chan
 - **Headings and column titles are plain nouns**: Reason, Payments, Open requests, Space assignment.
   Not "Why it is here", "What I pay and receive", "Which space for whom".
 - **No questions or slogans as titles** ("Something changed?" → Report a change). Questions are fine
-  in survey items, confirm dialogs ("Cancel this booking?") and placeholders.
+  in survey items, confirm dialogs ("Cancel this booking?") placeholders and the decision boxes of process diagrams (`flow.*`).
 - **No sentences that narrate the screen** ("What the tool wrote to employees", "Answer in one line"):
   drop the subtitle or keep only facts (counts, dates, scope).
 - **Greetings only where a person would say them** (an e-mail, not a screen title).
