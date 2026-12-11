@@ -25,6 +25,13 @@ const en = {
   'm.cp.partner.waiting': 'Waiting for {name} to confirm.',
   'm.cp.remind': 'Remind',
   'm.cp.remindHelp': 'They get a reminder in the app, once a day at most.',
+  'm.r1.firstDay': 'First day riding',
+  'm.r1.permitFrom': 'Carpool permit from',
+  'm.r1.sendAsk': 'Send the ask',
+  'm.r1.cancel': 'Cancel',
+  'm.r1.keepsNothing': 'You keep what you have: nothing ends.',
+  'm.r1.rideUntil': 'You ride with {name} until {date}.',
+  'm.r1.rideFrom': 'You ride with {name} from {date}.',
 };
 
 export type CarpoolKey = keyof typeof en;
@@ -55,6 +62,13 @@ const fr: Record<CarpoolKey, string> = {
   'm.cp.partner.waiting': 'En attente de la confirmation de {name}.',
   'm.cp.remind': 'Relancer',
   'm.cp.remindHelp': 'Un rappel dans l’app, au plus une fois par jour.',
+  'm.r1.firstDay': 'Premier jour en covoiturage',
+  'm.r1.permitFrom': 'Abonnement covoiturage dès le',
+  'm.r1.sendAsk': 'Envoyer la demande',
+  'm.r1.cancel': 'Annuler',
+  'm.r1.keepsNothing': 'Vous gardez ce que vous avez : rien ne se termine.',
+  'm.r1.rideUntil': 'Vous roulez avec {name} jusqu’au {date}.',
+  'm.r1.rideFrom': 'Vous roulez avec {name} dès le {date}.',
 };
 
 const de: Record<CarpoolKey, string> = {
@@ -83,6 +97,13 @@ const de: Record<CarpoolKey, string> = {
   'm.cp.partner.waiting': 'Warten auf die Bestätigung von {name}.',
   'm.cp.remind': 'Erinnern',
   'm.cp.remindHelp': 'Eine Erinnerung in der App, höchstens einmal pro Tag.',
+  'm.r1.firstDay': 'Erster Tag als Mitfahrer·in',
+  'm.r1.permitFrom': 'Fahrgemeinschafts-Bewilligung ab',
+  'm.r1.sendAsk': 'Anfrage senden',
+  'm.r1.cancel': 'Abbrechen',
+  'm.r1.keepsNothing': 'Sie behalten, was Sie haben: nichts endet.',
+  'm.r1.rideUntil': 'Sie fahren bis {date} mit {name}.',
+  'm.r1.rideFrom': 'Sie fahren ab {date} mit {name}.',
 };
 
 const it: Record<CarpoolKey, string> = {
@@ -111,6 +132,13 @@ const it: Record<CarpoolKey, string> = {
   'm.cp.partner.waiting': 'In attesa della conferma di {name}.',
   'm.cp.remind': 'Sollecita',
   'm.cp.remindHelp': 'Un promemoria nell’app, al massimo una volta al giorno.',
+  'm.r1.firstDay': 'Primo giorno in car pooling',
+  'm.r1.permitFrom': 'Permesso car pooling dal',
+  'm.r1.sendAsk': 'Inviare la richiesta',
+  'm.r1.cancel': 'Annullare',
+  'm.r1.keepsNothing': 'Tiene ciò che ha: non termina nulla.',
+  'm.r1.rideUntil': 'Viaggia con {name} fino al {date}.',
+  'm.r1.rideFrom': 'Viaggia con {name} dal {date}.',
 };
 
 export const CARPOOL_DICTS = { en, fr, de, it };

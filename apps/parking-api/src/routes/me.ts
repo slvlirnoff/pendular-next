@@ -573,6 +573,9 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
   }
   const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
   if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
+  // R1 (T-21): no day before the first working day or after the last.
+  const outside = dates.filter((d) => !engine.employedOn(e, d));
+  if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
   // Sites (10 Dec): days are booked at the person's own site only; B3 (QW2): a permit holder may
   // ask days at another site, and each day granted releases their own space that day.
   const pair = awayPair(svc, e, body.carParkId, dates);
@@ -771,9 +774,9 @@ export const meRoutes: Handlers = {
 
   // Carpool (K2): the driver invites opted-in colleagues; a passenger confirms or declines in their own app.
   'GET /api/me/carpool-invitations': ({ svc, who }) => carpool(svc).invitations(svc.employeeOf(who)),
-  'POST /api/me/requests/:id/confirm-carpool': ({ svc, who, params }) => {
+  'POST /api/me/requests/:id/confirm-carpool': ({ svc, who, params, body }) => {
     const e = svc.employeeOf(who);
-    return partnerView(carpool(svc).answer(e, params.id, true), e.id);
+    return partnerView(carpool(svc).answer(e, params.id, true, (body as { from?: string } | undefined)?.from), e.id);
   },
   'POST /api/me/requests/:id/decline-carpool': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
@@ -871,7 +874,8 @@ export const meRoutes: Handlers = {
       };
       out.push({
         date: d,
-        book: { state: closed ? 'closed' : d < today || (d === today && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(leftBySlot ? { leftBySlot } : {}), ...(d === today && todayRan ? { roundRan: true } : {}), ...featured },
+        // R1 (T-21): nothing to book outside the contract (a joiner's calendar starts on the first day).
+        book: { state: closed ? 'closed' : d < today || (d === today && !todayOpen) ? 'past' : !engine.employedOn(e, d) ? 'outside' : left > 0 ? 'free' : 'waitlist', left: engine.employedOn(e, d) ? left : 0, ...(leftBySlot ? { leftBySlot } : {}), ...(d === today && todayRan ? { roundRan: true } : {}), ...featured },
         mine: mineOf(),
       });
     }

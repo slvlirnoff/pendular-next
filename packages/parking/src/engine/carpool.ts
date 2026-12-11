@@ -102,6 +102,11 @@ export function crewOf(crews: CarpoolCrew[], me: EmployeeId, opts: { invited?: b
   return null;
 }
 
+/** R1 (K-06): a crew a passenger left with a last day still to come: they ride until then. */
+export function leavingCrewOf(crews: CarpoolCrew[], me: EmployeeId, today: IsoDate): CarpoolCrew | null {
+  return crews.find((c) => isLiveCrew(c) && c.passengers.some((p) => p.employeeId === me && p.state === 'left' && !!p.leftOn && p.leftOn >= today && (!p.joinedOn || p.joinedOn <= p.leftOn))) ?? null;
+}
+
 /** "Léo B." */
 export const displayNameOf = (e: Pick<Employee, 'firstName' | 'lastName'>): string => `${e.firstName} ${e.lastName.slice(0, 1)}.`;
 const fullName = (e: Pick<Employee, 'firstName' | 'lastName'>) => `${e.firstName} ${e.lastName}`;
@@ -168,7 +173,8 @@ export function crewGrants(driver: Grant, crew: CarpoolCrew, ctx: Pick<ProcessCo
   const ended: Grant[] = [];
   const passengers = crew.passengers.map((p) => {
     if (p.state !== 'confirmed') return p;
-    const from = p.joinedOn && p.joinedOn > driver.from ? p.joinedOn : driver.from;
+    // R1 (K-04): the later of the day the passenger chose, their join day and the permit's start.
+    const from = [driver.from, p.joinedOn, p.startOn].reduce<IsoDate>((a, b) => (b && b > a ? b : a), driver.from);
     const g = passengerGrant(driver, crew, p, from);
     grants.push(g);
     ended.push(...passengerGivesUp(p.employeeId, from, g.to, ctx));
@@ -240,6 +246,8 @@ export interface MatchWorld {
   commuteOf(e: Employee): CommuteRecord | null;
   crews: CarpoolCrew[];
   config: CarpoolConfig;
+  /** R1 (K-06): with today, a passenger riding to a last day still sees only their driver. */
+  today?: IsoDate;
 }
 
 interface Fit {
@@ -303,7 +311,8 @@ function fits(me: Employee, w: MatchWorld): Fit[] {
  * driver of another crew when I would drive them, not a driver whose car is full.
  */
 export function matchesOf(me: Employee, w: MatchWorld): CarpoolMatch[] {
-  const mine = crewOf(w.crews, me.id, { pending: true });
+  const leaving = w.today && !crewOf(w.crews, me.id, { pending: true }) ? leavingCrewOf(w.crews, me.id, w.today) : null;
+  const mine = crewOf(w.crews, me.id, { pending: true }) ?? (leaving ? { crew: leaving, me: 'passenger' as const } : null);
   // Riding in a crew: only my driver (nothing else on the list could be acted on).
   const riding = mine?.me === 'passenger' ? mine.crew.driverId : null;
   return fits(me, w).flatMap((f) => {
@@ -383,6 +392,10 @@ export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(i
     ...(role === 'driver' && args.driverPriceChf !== undefined ? { driverPriceChf: args.driverPriceChf } : {}),
     ...(role === 'passenger' && args.passengerDays !== undefined ? { passengerPerks: { occasionalDaysPerMonth: args.passengerDays } } : {}),
     seatsLeft: Math.max(0, crew.seats - holdingSeat(crew).length),
+    ...(() => {
+      const mine = role === 'passenger' ? crew.passengers.find((p) => p.employeeId === me) : undefined;
+      return mine?.state === 'left' && mine.leftOn && mine.leftOn >= args.today ? { leavesOn: mine.leftOn } : mine?.state === 'confirmed' && mine.joinedOn && mine.joinedOn > args.today ? { startsOn: mine.joinedOn } : {};
+    })(),
     ...(daysOffFrom(crew, args.today).length ? { daysOff: daysOffFrom(crew, args.today) } : {}),
   };
 }
@@ -439,8 +452,9 @@ export function leaveCrew(crew: CarpoolCrew, passengerId: EmployeeId, state: 'le
   const changed: Grant[] = [];
   const passengers = crew.passengers.map((p) => {
     if (p.employeeId !== passengerId || (p.state !== 'confirmed' && p.state !== 'invited')) return p;
-    const g = p.grantId ? grants.find((x) => x.id === p.grantId) : undefined;
-    if (g && !(g.endedOn && g.endedOn <= lastDay)) changed.push({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, endReason: state === 'removed' ? 'withdrawn' : 'returned' });
+    // R1 (K-06): every passenger grant of this crew that runs after the last day ends (next year's too).
+    const theirs = grants.filter((x) => x.employeeId === passengerId && x.crewRole === 'passenger' && (x.id === p.grantId || x.crewId === crew.id) && !(x.endedOn && x.endedOn < x.from));
+    for (const g of theirs) if (!(g.endedOn && g.endedOn <= lastDay) && g.to > lastDay) changed.push({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, endReason: state === 'removed' ? 'withdrawn' : 'returned' });
     const answered = p.state === 'invited' ? { answeredAt: now } : {};
     return { ...p, ...answered, state, ...(p.state === 'confirmed' ? { leftOn: lastDay } : {}) };
   });
@@ -455,8 +469,9 @@ export function leaveCrew(crew: CarpoolCrew, passengerId: EmployeeId, state: 'le
  */
 export function joinGranted(crew: CarpoolCrew, passengerId: EmployeeId, driver: Grant, today: IsoDate, ctx: Pick<ProcessContext, 'grants' | 'groups'>): { crew: CarpoolCrew; grants: Grant[]; ended: Grant[] } {
   const tomorrow = addDays(today, 1);
-  const from = driver.from > tomorrow ? driver.from : tomorrow;
   const p = crew.passengers.find((x) => x.employeeId === passengerId)!;
+  // R1 (K-02): from the day the passenger chose, never before tomorrow or the permit's start.
+  const from = [tomorrow, driver.from, p.startOn].reduce<IsoDate>((a, b) => (b && b > a ? b : a), tomorrow);
   const g = passengerGrant(driver, crew, p, from);
   const ended = passengerGivesUp(passengerId, from, g.to, ctx);
   const passengers = crew.passengers.map((x) => (x.employeeId === passengerId ? { ...x, state: 'confirmed' as const, joinedOn: from, grantId: g.id } : x));

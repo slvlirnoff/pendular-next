@@ -396,6 +396,11 @@ export interface PrepublishCheck {
    * clear: their permit ends on that day and the space goes down the waitlist at once.
    */
   leavers?: { requestId: string; employee: { id: EmployeeId; name: string }; lastDay: IsoDate }[];
+  /**
+   * R1 (D-07b): people in the round whose home may change their tier: a doubtful pin, a move or a
+   * correction waiting for the desk. Not items to clear: check them, or publish as is.
+   */
+  addresses?: { requestId: string; employee: { id: EmployeeId; name: string }; why: 'doubtfulHome' | 'pendingMove' | 'pendingCorrection' }[];
 }
 
 /**
@@ -1252,7 +1257,8 @@ export interface CalendarDay {
   date: IsoDate;
   /** For booking: spaces left, or waitlist, or closed (weekend, holiday). */
   book: {
-    state: 'free' | 'waitlist' | 'closed' | 'past';
+    /** R1 (T-21): `outside` = a day outside the person's contract (before the first day, after the last). */
+    state: 'free' | 'waitlist' | 'closed' | 'past' | 'outside';
     /** Spaces left for the full day. */
     left: number;
     /** T6: spaces left per slot the person can book (`CalendarView.slots`). */
@@ -1456,6 +1462,13 @@ export interface CarpoolMatch {
 export interface CrewInviteBody {
   matchId?: string;
   email?: string;
+  /** R1 (K-04), "Ask to ride": the first day riding (tomorrow at the earliest); the own permit ends the day before. */
+  from?: IsoDate;
+}
+
+/** R1 (K-02): POST /api/me/requests/:id/confirm-carpool: the first day riding (tomorrow at the earliest). */
+export interface CarpoolConfirmBody {
+  from?: IsoDate;
 }
 
 /**
@@ -1475,6 +1488,10 @@ export interface MyCrew {
   seatsLeft: number;
   /** B4 (QW7): days from today the driver does not drive (their space released that day). */
   daysOff?: IsoDate[];
+  /** R1 (K-06): a passenger who left with a last day still to come rides until this day. */
+  leavesOn?: IsoDate;
+  /** R1 (K-04): a passenger whose first day is still to come. */
+  startsOn?: IsoDate;
 }
 
 /** B4: POST /api/me/carpool/ask/withdraw: a passenger takes back an ask to ride (the match it was made from). */

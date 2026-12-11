@@ -857,8 +857,9 @@ function PublishCheck({
                       <a href={href('people', i.employee.id)} style={{ fontWeight: 600 }}>
                         {names[i.employee.id] ?? i.employee.name}
                       </a>{' '}
+                      {/* R1 (D-07b): the request by what it says, not its id. */}
                       <span className="pd-k">
-                        · <a href={href('requests', i.requestId)}>{i.requestId}</a> · {t(i.text.key, i.text.params)}
+                        · <a href={href('requests', i.requestId)}>{t(i.text.key, i.text.params)}</a>
                       </span>
                     </li>
                   ))}
@@ -879,6 +880,21 @@ function PublishCheck({
                   {names[x.employee.id] ?? x.employee.name}
                 </a>{' '}
                 <span className="pd-k">· {t('d.leave.lastDay', { day: fmtDate(x.lastDay, lang, 0) })}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {check.addresses?.length ? (
+        <div data-testid="prepublish-addresses">
+          <b>{t('d.r1.addresses', { n: check.addresses.length })}</b>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {check.addresses.map((x) => (
+              <li key={x.requestId}>
+                <a href={href('people', x.employee.id)} style={{ fontWeight: 600 }}>
+                  {names[x.employee.id] ?? x.employee.name}
+                </a>{' '}
+                <span className="pd-k">· {t(`d.r1.addr.${x.why}`)}</span>
               </li>
             ))}
           </ul>

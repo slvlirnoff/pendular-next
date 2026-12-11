@@ -4,7 +4,7 @@
  */
 import type { AddressChangeRequest, LatLon } from '@pareto/parking/types';
 import { addressCorrectionsWorkbook } from '@pareto/parking/report';
-import { affectedOf, correctionRows, correctionChecks, distanceM, openAsk, type AddressText } from '@pareto/parking/contract';
+import { affectedOf, correctionRows, correctionChecks, distanceM, openAsk, textOnlyCorrection, type AddressText } from '@pareto/parking/contract';
 import { type Service, type Who, HttpError, badRequest, notFound } from '../service.js';
 import { answerAsk, applyCorrection, askToConfirm, correctedHome, previewCorrection } from '../domain/correction.js';
 import type { Handlers } from './router.js';
@@ -34,6 +34,14 @@ export const correctionRoutes: Handlers = {
   'POST /api/me/address/correct': async ({ svc, who, body }) => {
     const e = svc.employeeOf(who);
     const { text, pin, note } = correctionText(body);
+    const ask0 = openAsk(svc.db.all('addressAsks'), e.id);
+    if (textOnlyCorrection(e.home, text, pin)) {
+      // R1 (E-22): only the spelling changes and the pin stays: taken at once, nothing else changes.
+      const same = { ...e.home, address: text.address, postcode: text.postcode || e.home.postcode, town: text.town, confirmed: { by: 'employee' as const, at: svc.now } };
+      const f = svc.commuteOf(e);
+      const figures = f ? { ptMin: f.modes.pt?.minutes ?? null, carMin: f.modes.car?.minutes ?? null, ptCarRatio: f.ptCarRatio } : null;
+      return applyCorrection(svc, e, same, `employee:${e.id}`, { origin: ask0 ? 'ask' : 'employee', ...(ask0 ? { askId: ask0.id } : {}), ...(note ? { note } : {}), preview: { home: same, before: figures, after: figures, movedM: 0, fromRegisterM: null, rules: [], rounds: [], resultsChange: false } });
+    }
     const g = await geocode(svc, text);
     const home = correctedHome(text, pin, g, 'employee', svc.now);
     if (!home.location) throw new HttpError(422, 'noPoint', 'The address was not found on the map: pick it in the search or place the pin');

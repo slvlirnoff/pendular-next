@@ -148,6 +148,7 @@ import type {
   CompanyConfigView,
   CrewAnswerBody,
   CrewInviteBody,
+  CarpoolConfirmBody,
   CrewAskWithdrawBody,
   VehiclesBody,
   CrewLeaveBody,
@@ -329,7 +330,7 @@ export interface Api {
   // E3 offers and request form
   'GET /api/me/offers': R<never, never, never, MyOffer[]>;
   'POST /api/me/requests': R<never, never, CreateRequestBody, ParkingRequest>;
-  'POST /api/me/requests/:id/confirm-carpool': R<P<'id'>, never, never, ParkingRequest>;
+  'POST /api/me/requests/:id/confirm-carpool': R<P<'id'>, never, CarpoolConfirmBody, ParkingRequest>;
   'POST /api/me/requests/:id/decline-carpool': R<P<'id'>, never, never, ParkingRequest>;
   'POST /api/me/requests/:id/remind-carpool': R<P<'id'>, never, { partnerId?: string } | undefined, ParkingRequest>;
   'GET /api/me/carpool-invitations': R<never, never, never, CarpoolInvitation[]>;
