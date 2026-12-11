@@ -2580,10 +2580,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const asked = r.period ?? (yearRound ? { ...yearRound.covers } : { from: `${y}-01-01`, to: `${y}-12-31` });
         const round = yearlyRoundAt(state.rounds, o.id, e.siteId, asked.from, company.carParks, asked.to);
         if (round) r.roundId = round.id;
-        // As the API: a late request waits unranked until the round is published (no waitlist place before).
-        if (r.late && r.status === 'waitlisted' && round?.status !== 'published') Object.assign(r, { status: routed.status });
         // B1 (Y13): no round takes the period yet: it waits and joins the round once there is one.
         else Object.assign(r, { period: asked, awaitsRound: true });
+        // As the API: a late request waits unranked until the round is published (no waitlist place before).
+        if (r.late && r.status === 'waitlisted' && round?.status !== 'published') Object.assign(r, { status: routed.status });
       }
       // K2: the driver's carpool permit starts a crew, granted once one passenger confirms.
       if (o.type === 'carpool') return carpool.askPermit(e, r);

@@ -135,6 +135,8 @@ describe('no round results before publish', () => {
     expect(asked).toBeDefined();
     expect(asked!.r.late).toBe(true);
     expect(asked!.r.status).not.toBe('waitlisted');
+    expect(asked!.r.roundId).toBe(ROUND);
+    expect(asked!.r.awaitsRound).toBeUndefined();
     expectNoResult((await call<MyRequest[]>('GET', '/api/me/requests', asked!.who)).body.find((x) => x.request.id === asked!.r.id));
   });
 });
