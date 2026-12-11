@@ -590,7 +590,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
           grantedUnits++;
           if (!tier.grantAll) cutOff = rank;
           grantedOrder.push({ members: [...u.members], cls, needs: lead.needs });
-        } else note = NOTE.noSpace;
+        } else if (daily && grid.segs.some((sg) => left('general', sg) > 0)) note = NOTE.noSpace;
       }
       unitGranted.push(granted);
       units.push({ unit: u, tier: ti, rank });
@@ -1090,7 +1090,7 @@ const T = {
     de: (cp: string, slot: string | null) => `Kein Platz mehr in ${cp}${slot ? ` (${slot})` : ''}.`,
     it: (cp: string, slot: string | null) => `Nessun posto libero a ${cp}${slot ? ` (${slot.toLowerCase()})` : ''}.`,
   },
-  allGiven: L('Toutes les places du jour sont attribuées.', 'All spaces of the day are given.', 'Alle Plätze des Tages sind vergeben.', 'Tutti i posti del giorno sono assegnati.'),
+  allGiven: L('Toutes les places du jour sont attribuées.', 'All spaces of the day are given.', 'Alle Plätze des Tages sind zugeteilt.', 'Tutti i posti del giorno sono assegnati.'),
   byDesk: L('accordé par le bureau mobilité', 'granted by the mobility desk', 'vom Mobilitätsbüro bewilligt', 'concesso dall’ufficio mobilità'),
   moved: L('dans un autre parking choisi par le bureau mobilité', 'in another car park chosen by the mobility desk', 'in einem anderen Parking, vom Mobilitätsbüro gewählt', 'in un altro parcheggio scelto dall’ufficio mobilità'),
   floor: L('au titre du minimum par département', 'under the department floor', 'über die Mindestquote pro Abteilung', 'grazie alla quota minima per reparto'),

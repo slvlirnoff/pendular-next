@@ -51,7 +51,7 @@ export const R6P: Dicts = {
     'd.r6.dash.late.results': '{name}: Ergebnisse für {results} versprochen, nicht veröffentlicht',
     'd.r6.dash.late.startsSoon': '{name}: nicht veröffentlicht, die Periode beginnt in {n, plural, one {# Tag} other {# Tagen}} ({from})',
     'd.r6.dash.late.started': '{name}: nicht veröffentlicht, die Periode hat am {from} begonnen. Die Inhaber des Vorjahres behalten ihren Platz bis zur Veröffentlichung.',
-    'd.r6.daily.unused': 'Nicht vergebene Plätze',
+    'd.r6.daily.unused': 'Nicht zugeteilte Plätze',
   },
   it: {
     'd.r6.bt.payslipToday': 'Rimborsi approvati ora: stipendio di {month} ({payOn}), il file si chiude oggi',
