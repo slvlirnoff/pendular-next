@@ -1,11 +1,11 @@
 import { currentRound } from '../lib/roundPick.js';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind, ProofItem, QuotaByCondition, RuleField, SpacePool } from '@pareto/parking';
-import { poolPurposeOf, RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
+import { poolPurposeOf, RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer, offerFlow } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
 import { isSubsidyType, slugOf, textProblems, withKindDefaults } from '@pareto/parking/contract';
 import { SettingsLock } from '../components/SettingsLock.js';
-import { href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
+import { CardHead, href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
 import { useAction, useCompany, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
@@ -13,6 +13,8 @@ import { fmtDate, fmtNum } from '../lib/format.js';
 import { FIELD_META, fieldLabel, opLabel, removeAt, replaceAt, setLocalized } from '../lib/rules.js';
 import { DOC_KINDS } from './Inbox.js';
 import { Groups, starterPolicy } from './Onboarding.js';
+import { FlowDiagram, FlowSettings } from '../components/FlowDiagram.js';
+import { useFlowInput } from './Processes.js';
 
 const TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'temporaryPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
 const PROCESSES: ProcessKind[] = ['tieredRound', 'instant', 'firstCome', 'deskReview'];
@@ -509,6 +511,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
           <span className="pd-k">{t('d.offers.frFallback')}</span>
         </section>
       </fieldset>
+      {/* PF1: the offer's process, drawn from the form as it stands (unsaved changes included). */}
+      <OfferProcess o={o} offer={offer} changed={changes.length > 0 || !offer} />
       {error ? <p className="pd-error">{error}</p> : null}
       {readOnly ? (
         <span className="pd-k">{t('d.readOnly')}</span>
@@ -569,6 +573,21 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
 }
 
 /** T7: the offer's versions, newest first: from when, in force or not, what changed, how many requests and running grants. */
+function OfferProcess({ o, offer, changed }: { o: Omit<Offer, 'id'> & { id?: string }; offer: Offer | null; changed: boolean }) {
+  const { t } = useI18n();
+  const draft = useMemo(() => ({ ...o, id: o.id ?? offer?.id ?? 'new', active: true }) as Offer, [o, offer]);
+  const input = useFlowInput();
+  const flow = useMemo(() => (input && draft.name.fr ? offerFlow(draft, { ...input, offers: input.offers.some((x) => x.id === draft.id) ? input.offers.map((x) => (x.id === draft.id ? draft : x)) : [...input.offers, draft] }) : null), [input, draft]);
+  if (!flow) return null;
+  return (
+    <section className="pd-card pd-stack" id="offer-process">
+      <CardHead title={t('d.offers.process')} note={changed ? t('d.offers.processDraft') : undefined} />
+      <FlowDiagram flow={flow} />
+      <FlowSettings flow={flow} />
+    </section>
+  );
+}
+
 function Versions({ versions }: { versions: OfferVersionInfo[] }) {
   const { t, lang } = useI18n();
   const byVersion = new Map(versions.map((x) => [x.version, x]));
