@@ -33,6 +33,7 @@ import type {
   Round,
 } from '../types.js';
 import { addDays } from '../engine/dates.js';
+import { fmtDate } from '../format.js';
 
 export const NOTIFY_LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
 
@@ -253,14 +254,27 @@ const MSG_ACTION: Record<RequestMessage['kind'], { kind: NonNullable<Notificatio
 };
 const ABOUT: Localized = { fr: 'Au sujet de : {offer}.', en: 'About: {offer}.', de: 'Betrifft: {offer}.', it: 'Riguardo a: {offer}.' };
 
-/** The news of a desk message: its text as written, and the one thing to do. Never names the desk user. */
-export function deskMessageNews(m: RequestMessage, r: ParkingRequest, offer: Offer | undefined): News | null {
+const OFFERED: Localized = { fr: 'Place proposée : {carPark}, {when}.', en: 'Space offered: {carPark}, {when}.', de: 'Angebotener Platz: {carPark}, {when}.', it: 'Posto proposto: {carPark}, {when}.' };
+const SPAN: Localized = { fr: 'du {from} au {to}', en: '{from} to {to}', de: '{from} bis {to}', it: 'dal {from} al {to}' };
+
+/** R5 (N-04): where and when an offered space is, in words ("Parking du Centre, Mon 14 Dec to Fri 18 Dec"). */
+function offeredLine(p: NonNullable<RequestMessage['proposal']>, carParkName: string, lang: Lang): string {
+  const day = (d: string) => fmtDate(d, lang, { weekday: 'short', month: 'short' }).replace(/,/g, '');
+  const when = p.dates?.length
+    ? p.dates.length <= 5 ? p.dates.map(day).join(', ') : pick(SPAN, lang).replace('{from}', day(p.dates[0]!)).replace('{to}', day(p.dates[p.dates.length - 1]!))
+    : p.period ? pick(SPAN, lang).replace('{from}', day(p.period.from)).replace('{to}', day(p.period.to)) : '';
+  return pick(OFFERED, lang).replace('{carPark}', carParkName).replace(when ? '{when}' : ', {when}', when);
+}
+
+/** The news of a desk message: its text as written, and the one thing to do. Never names the desk user. Signed by the desk. */
+export function deskMessageNews(m: RequestMessage, r: ParkingRequest, offer: Offer | undefined, carParkName?: (id: string) => string | undefined): News | null {
   if (m.from !== 'desk') return null;
   const about = fillLocalized(ABOUT, (lang) => ({ offer: name(offer, lang) }));
   const text = m.body.trim();
-  const body = each((lang) => (text ? `${text}\n${pick(about, lang)}` : pick(about, lang)));
+  const p = m.kind === 'offerSpace' ? m.proposal : undefined;
+  const body = each((lang) => [p ? offeredLine(p, carParkName?.(p.carParkId) ?? p.carParkId, lang) : '', text, pick(about, lang)].filter(Boolean).join('\n'));
   const a = MSG_ACTION[m.kind];
-  return { employeeId: r.employeeId, kind: m.kind === 'offerSpace' ? 'waitlistOffer' : 'deskMessage', title: MSG_TITLE[m.kind], body, requestId: r.id, action: { kind: a.kind, requestId: r.id, label: a.label }, urgent: m.kind === 'offerSpace' };
+  return { employeeId: r.employeeId, kind: m.kind === 'offerSpace' ? 'waitlistOffer' : 'deskMessage', title: MSG_TITLE[m.kind], body, requestId: r.id, action: { kind: a.kind, requestId: r.id, label: a.label }, urgent: m.kind === 'offerSpace', from: 'desk' };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -291,7 +305,7 @@ export function newsFromChanges(
     if (m.from !== 'desk') continue;
     const r = requests.find((x) => x.after.id === m.requestId)?.after;
     if (!r || r.employeeId === self) continue;
-    const n = deskMessageNews(m, r, look.offerOf(r));
+    const n = deskMessageNews(m, r, look.offerOf(r), look.carParkName);
     if (n) out.push(n);
   }
   for (const { before, after } of requests) {

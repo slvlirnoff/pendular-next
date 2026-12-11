@@ -1658,6 +1658,8 @@ export interface RequestMessage {
   /** The employee's answer to `offerSpace` (or `askDocument` once a document came). */
   answer?: 'accepted' | 'declined';
   answeredAt?: IsoDateTime;
+  /** R5 (N-04): a declined offer waits on the desk until the desk writes or decides again. */
+  followedUpAt?: IsoDateTime;
   /** When the other side read it. */
   readAt?: IsoDateTime;
 }

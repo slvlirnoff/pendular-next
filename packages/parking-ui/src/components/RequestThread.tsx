@@ -6,7 +6,7 @@
  * Opening the thread marks the other side's messages read, then refreshes the views so the
  * unread badges drop.
  */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RequestMessage } from '@pareto/parking';
 import type { MessageThread } from '@pareto/parking/contract';
 import { useApi, useRoute } from '../api.js';
@@ -94,6 +94,8 @@ function Message({ m, viewer, authorName, carParkName, fmtDay, onAnswer, busy }:
   const own = m.from === viewer;
   const who = viewer === 'employee' ? (own ? t('c.msg.you') : t('c.msg.desk')) : m.from === 'desk' ? `${authorName(m.by)} · ${t('c.msg.desk')}` : authorName(m.by);
   const p = m.proposal;
+  // R5 (N-04): declining asks to confirm first.
+  const [confirm, setConfirm] = useState(false);
   return (
     <li className={`pd-msg${own ? ' own' : ''}`}>
       <div className="pd-msg-head">
@@ -118,14 +120,26 @@ function Message({ m, viewer, authorName, carParkName, fmtDay, onAnswer, busy }:
           {m.answer ? (
             <span className={m.answer === 'accepted' ? 'pd-msg-ok' : 'pd-k'}>{t(`c.msg.answer.${m.answer}`, { date: m.answeredAt ? fmtStamp(m.answeredAt, lang) : '' })}</span>
           ) : viewer === 'employee' && onAnswer ? (
-            <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="pd-btn pri" disabled={busy} onClick={() => onAnswer(m, 'accepted')}>
-                {t('c.msg.accept')}
-              </button>
-              <button type="button" className="pd-btn" disabled={busy} onClick={() => onAnswer(m, 'declined')}>
-                {t('c.msg.decline')}
-              </button>
-            </span>
+            confirm ? (
+              <span role="group" aria-label={t('c.msg.declineAsk')} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                <span>{t('c.msg.declineAsk')}</span>
+                <button type="button" className="pd-btn" disabled={busy} onClick={() => (setConfirm(false), onAnswer(m, 'declined'))}>
+                  {t('c.msg.declineYes')}
+                </button>
+                <button type="button" className="pd-btn ghost" disabled={busy} onClick={() => setConfirm(false)}>
+                  {t('c.msg.declineNo')}
+                </button>
+              </span>
+            ) : (
+              <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="pd-btn pri" disabled={busy} onClick={() => onAnswer(m, 'accepted')}>
+                  {t('c.msg.accept')}
+                </button>
+                <button type="button" className="pd-btn" disabled={busy} onClick={() => setConfirm(true)}>
+                  {t('c.msg.decline')}
+                </button>
+              </span>
+            )
           ) : (
             <span className="pd-k">{t('c.msg.answer.none')}</span>
           )}

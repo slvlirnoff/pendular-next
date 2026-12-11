@@ -11,8 +11,9 @@
  *   stands still, so order is never read from the times.
  * - The employee never sees which desk user wrote: `by` reads "desk" on their side (T14).
  */
-import type { CarParkId, IsoDateTime, Localized, ParkingRequest, RequestEvent, RequestMessage } from '../types.js';
+import type { CarParkId, IsoDateTime, TextRef, Localized, ParkingRequest, RequestEvent, RequestMessage } from '../types.js';
 import type { MessageBody, MessageThread } from './dto.js';
+import { addDays } from '../engine/dates.js';
 
 export type MessageSide = 'desk' | 'employee';
 
@@ -24,8 +25,11 @@ export const MAX_MESSAGE = 2000;
 
 const KINDS: RequestMessage['kind'][] = ['text', 'askDocument', 'offerSpace', 'clarify'];
 
-/** Why a message cannot be written, or null. `carParks` = the car parks a proposal may name. */
-export function messageProblem(body: unknown, from: MessageSide, carParks: CarParkId[]): string | null {
+/**
+ * Why a message cannot be written, or null. `carParks` = the car parks a proposal may name (the
+ * person's site); `elsewhere` = the company's other car parks, refused with their name (R5, N-04).
+ */
+export function messageProblem(body: unknown, from: MessageSide, carParks: CarParkId[], elsewhere: { id: CarParkId; name: string }[] = []): string | null {
   const b = body as Partial<MessageBody> | undefined;
   if (!b || typeof b !== 'object') return 'A message needs a body';
   if (!b.kind || !KINDS.includes(b.kind)) return `kind is one of ${KINDS.join(', ')}`;
@@ -36,7 +40,10 @@ export function messageProblem(body: unknown, from: MessageSide, carParks: CarPa
   if (b.kind === 'offerSpace') {
     const p = b.proposal;
     if (!p?.carParkId) return 'Offer a space: name the car park';
-    if (!carParks.includes(p.carParkId)) return `Unknown car park ${p.carParkId}`;
+    if (!carParks.includes(p.carParkId)) {
+      const other = elsewhere.find((c) => c.id === p.carParkId);
+      return other ? `${other.name} is at another site: offer a car park at the person's own site` : `Unknown car park ${p.carParkId}`;
+    }
     if (p.dates && (!Array.isArray(p.dates) || p.dates.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d)))) return 'dates are YYYY-MM-DD';
     if (p.period && !(p.period.from <= p.period.to)) return 'The period ends before it starts';
   }
@@ -53,12 +60,15 @@ export function isOpenAsk(m: RequestMessage): boolean {
 /** Who answers next: an open desk ask waits on the employee, else an unanswered employee message on the desk. */
 export function waitingOnOf(messages: RequestMessage[]): MessageSide | null {
   if (messages.some(isOpenAsk)) return 'employee';
-  return messages.some((m) => m.from === 'employee' && !m.answeredAt) ? 'desk' : null;
+  return messages.some((m) => (m.from === 'employee' && !m.answeredAt) || isDeclinedOffer(m)) ? 'desk' : null;
 }
 
-/** The employee's messages a desk message or decision answers (they get `answeredAt`). */
+/** R5 (N-04): an offered space the person declined, the desk not back to them yet. */
+export const isDeclinedOffer = (m: RequestMessage): boolean => m.from === 'desk' && m.kind === 'offerSpace' && m.answer === 'declined' && !m.followedUpAt;
+
+/** The employee's messages (and declined offers) a desk message or decision answers (they get `answeredAt` / `followedUpAt`). */
 export function answeredByDesk(messages: RequestMessage[], at: IsoDateTime): RequestMessage[] {
-  return messages.filter((m) => m.from === 'employee' && !m.answeredAt).map((m) => ({ ...m, answeredAt: at }));
+  return messages.flatMap((m) => (m.from === 'employee' && !m.answeredAt ? [{ ...m, answeredAt: at }] : isDeclinedOffer(m) ? [{ ...m, followedUpAt: at }] : []));
 }
 
 /** Messages from the other side the viewer has not read. */
@@ -145,8 +155,35 @@ export function answerProblem(r: ParkingRequest, m: RequestMessage | undefined, 
   return null;
 }
 
-/** The request as granted from an accepted offer: the proposed car park, and its days or period when it names them. */
-export function requestOfProposal(r: ParkingRequest, p: NonNullable<RequestMessage['proposal']>): ParkingRequest {
+/** How a days request (occasional, motorbike, visitor) reads an offered period: as its working days. */
+export interface ProposalDays {
+  /** The request's offer is a day offer: its grant is a set of days, never a period. */
+  dayOffer: boolean;
+  /** The person's working days (company calendar and their own weekdays). */
+  isWorkingDay: (d: string) => boolean;
+  today: string;
+}
+
+/** R5 (N-04): the days an offered period gives on a days request: its working days from today. */
+export function daysOfProposal(p: NonNullable<RequestMessage['proposal']>, days: ProposalDays): string[] {
+  if (p.dates?.length) return p.dates.filter((d) => d >= days.today);
+  if (!p.period) return [];
+  const out: string[] = [];
+  for (let d = p.period.from > days.today ? p.period.from : days.today; d <= p.period.to; d = addDays(d, 1)) if (days.isWorkingDay(d)) out.push(d);
+  return out;
+}
+
+/**
+ * The request as granted from an accepted offer: the proposed car park, and its days or period when
+ * it names them. R5 (N-04): a days request takes an offered period as its working days (a period on
+ * a day offer granted nothing: "Granted for 0 days").
+ */
+export function requestOfProposal(r: ParkingRequest, p: NonNullable<RequestMessage['proposal']>, days?: ProposalDays): ParkingRequest {
+  if (days?.dayOffer) {
+    const dates = p.dates?.length || p.period ? daysOfProposal(p, days) : r.dates;
+    const { period: _p, ...rest } = r;
+    return { ...rest, carParkId: p.carParkId, ...(dates?.length ? { dates } : {}) };
+  }
   return { ...r, carParkId: p.carParkId, ...(p.dates?.length ? { dates: p.dates } : {}), ...(p.period ? { period: p.period } : {}) };
 }
 
@@ -193,6 +230,9 @@ export function messageSummary(messages: RequestMessage[], requests: ParkingRequ
   }
   return out;
 }
+
+/** R5 (N-04): the inbox row's "why" when the person declined the space offered. */
+export const declinedWhy = (name: string): TextRef => ({ key: 'inbox.why.declinedOffer', params: { name }, fallback: `Declined the space offered: get back to ${name}` });
 
 /** The last message of the employee, for the inbox row's "why" of a request that is only there for a message. */
 export function lastEmployeeText(messages: RequestMessage[]): string {

@@ -126,7 +126,7 @@ import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
 import { withDailyPolicy } from '../policies.js';
 import { appealOf, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
-import { tzOffset, workCalendar } from '../calendar.js';
+import { tzOffset, weekdayOf, workCalendar } from '../calendar.js';
 import { addDays, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
 import { employedOn, leaverEffects } from '../engine/employment.js';
@@ -147,7 +147,7 @@ import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
-import { acceptedSentence, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { acceptedSentence, declinedWhy, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
@@ -720,6 +720,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     r.waitingOn = waitingOnOfRequest(r, threadOf(r.id));
   };
   const messageWhy = (r: ParkingRequest): TextRef => {
+    if (threadOf(r.id).some(isDeclinedOffer)) return declinedWhy(empById.get(r.employeeId)?.firstName ?? r.employeeId);
     const excerpt = lastEmployeeText(threadOf(r.id));
     return { key: 'inbox.why.message', params: { excerpt }, fallback: `Message: ${excerpt}` };
   };
@@ -2935,7 +2936,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const { r, side, by, readOnly } = threadRequest(c);
       if (readOnly) throw new HttpError(403, 'readOnly', 'Read only: HR and finance see, the mobility desk decides');
       const site = empById.get(r.employeeId)?.siteId;
-      const problem = messageProblem(c.body, side, company.carParks.filter((x) => !site || x.siteId === site).map((x) => x.id));
+      const problem = messageProblem(c.body, side, company.carParks.filter((x) => !site || x.siteId === site).map((x) => x.id), company.carParks.filter((x) => site && x.siteId !== site));
       if (problem) throw new HttpError(400, 'badRequest', problem);
       const body = c.body as Parameters<typeof writeMessage>[2];
       if (side === 'desk' && body.attachments?.length) throw new HttpError(400, 'badRequest', 'The desk sends no documents here');
@@ -2977,7 +2978,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       } else if (answered.answer === 'accepted') {
         // As the API: the desk user who offered it grants it, on the proposed car park, days or period.
         const before = { carParkId: r.carParkId, dates: r.dates, period: r.period };
-        Object.assign(r, requestOfProposal(r, answered.proposal!));
+        // R5 (N-04): a days request takes an offered period as the person's working days.
+        const e = empById.get(r.employeeId)!;
+        const wc = workCalendar(config(), e.siteId);
+        const own = new Set(e.workPattern?.weekdays ?? []);
+        const next = requestOfProposal(r, answered.proposal!, { dayOffer: isDayOffer(offerOf(r)), today: today(), isWorkingDay: (d) => wc.isWorkingDay(d) && (!own.size || own.has(weekdayOf(d))) });
+        if (next.dates && !next.period && !next.dates.some((d) => d >= today())) throw new HttpError(409, 'noDays', 'The days offered are past: ask the desk for new ones');
+        if (!next.period) delete r.period;
+        Object.assign(r, next);
         r.inbox = [];
         const res = (await h['POST /api/desk/decide']!({ params: {}, query: new URLSearchParams(), body: { requestIds: [r.id], decision: 'grant' }, user: m!.by })) as { rejected: { why: string }[] };
         if (res.rejected.length) {
