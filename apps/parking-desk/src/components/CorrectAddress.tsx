@@ -7,12 +7,12 @@
 import { useState } from 'react';
 import type { HomeAddress, LatLon } from '@pareto/parking';
 import { addressOfLabel, pinLevel, type AddressText, type CorrectionPreview } from '@pareto/parking/contract';
-import { useI18n, useRoute } from '@pareto/parking-ui';
+import { useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
 import { fmtDate } from '../lib/format.js';
 import { AddressSearch } from './AddressSearch.js';
-import { addressLine } from './AddressChanges.js';
+import { addressLine, fmtDistance } from './AddressChanges.js';
 import { PinMap } from './DeskMap.js';
 
 const SIGNAL = { background: 'var(--signal-tint)', color: 'var(--signal)' };
@@ -30,14 +30,15 @@ export function PinPill({ home }: { home: HomeAddress }) {
 
 const fig = (f: CorrectionPreview['before'], t: (k: string) => string) => (f ? [f.ptMin !== null ? `${t('d.mode.pt')} ${f.ptMin} min` : null, f.carMin !== null ? `${t('d.mode.car')} ${f.carMin} min` : null].filter(Boolean).join(' · ') || '–' : '–');
 
-function Preview({ p }: { p: CorrectionPreview }) {
+/** The figures a correction changes (HR's dialog and the mobility manager's review of a pending change). */
+export function CorrectionPreviewNote({ p }: { p: CorrectionPreview }) {
   const { t, l } = useI18n();
   const changed = p.rules.filter((r) => r.before !== r.after);
   return (
     <div className="dk-note" role="status" data-testid="correction-preview" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span>
         <b>{t('d.ag.commute')}</b> {fig(p.before, t)} → {fig(p.after, t)}
-        {p.movedM !== null ? <span className="pd-k"> · {t('d.ag.moved', { m: p.movedM })}</span> : null}
+        {p.movedM !== null ? <span className="pd-k"> · {t('d.ag.moved', { dist: fmtDistance(p.movedM) })}</span> : null}
       </span>
       {changed.length ? (
         changed.map((r) => (
@@ -58,8 +59,9 @@ function Preview({ p }: { p: CorrectionPreview }) {
   );
 }
 
-export function CorrectAddress({ employeeId, name, home, appealOf, onClose }: { employeeId: string; name: string; home: HomeAddress; appealOf?: string; onClose(): void }) {
+export function CorrectAddress({ employeeId, name, home, appealOf, onClose: close }: { employeeId: string; name: string; home: HomeAddress; appealOf?: string; onClose(): void }) {
   const { t } = useI18n();
+  const { refresh } = useApi();
   const company = useCompany();
   const canWrite = useCanWrite('employees');
   const { run, busy, error } = useAction();
@@ -67,11 +69,16 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose }: { 
   const [pin, setPin] = useState<LatLon | null>(home.location ?? null);
   const [preview, setPreview] = useState<CorrectionPreview | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const onClose = () => {
+    if (done) refresh();
+    close();
+  };
   const at = pin ?? home.location ?? company?.sites[0]?.location ?? { lat: 46.52, lon: 6.63 };
   const body = () => ({ ...picked, ...(pin ? { location: pin } : {}) });
   const look = async () => setPreview(await run('POST /api/desk/people/:id/address/preview', { params: { id: employeeId }, body: body() }, { refresh: false }));
   const save = async () => {
-    const a = await run('POST /api/desk/people/:id/address/correct', { params: { id: employeeId }, body: { ...body(), ...(appealOf ? { appealOf } : {}) } });
+    // Run 5 C-03: the page behind refreshes when the dialog closes, so the confirmation stays in view.
+    const a = await run('POST /api/desk/people/:id/address/correct', { params: { id: employeeId }, body: { ...body(), ...(appealOf ? { appealOf } : {}) } }, { refresh: false });
     if (a) setDone(a.status === 'pending' ? t('d.ag.waits', { name }) : a.reviews?.length ? t('d.ag.savedReviews', { name, n: a.reviews.length }) : t('d.ag.saved', { name, address: addressLine(a.requested) }));
   };
   return (
@@ -113,7 +120,7 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose }: { 
             />
             <b>{addressLine(picked)}</b>
             <PinMap key={`${at.lat},${at.lon}`} at={at} value={pin} onMove={(p) => (setPin(p), setPreview(null))} height={240} />
-            {preview ? <Preview p={preview} /> : null}
+            {preview ? <CorrectionPreviewNote p={preview} /> : null}
             <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button type="button" className="pd-btn" onClick={onClose}>
                 {t('d.p2.cancel')}

@@ -35,6 +35,18 @@ export function mappingProblems(mapping: Record<string, UploadColumn>): { column
 const PLAIN_EMAIL = /^[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 export const plainEmail = (s: string): boolean => PLAIN_EMAIL.test(s);
 
+const CANTONS = new Set(['AG', 'AI', 'AR', 'BE', 'BL', 'BS', 'FR', 'GE', 'GL', 'GR', 'JU', 'LU', 'NE', 'NW', 'OW', 'SG', 'SH', 'SO', 'SZ', 'TG', 'TI', 'UR', 'VD', 'VS', 'ZG', 'ZH']);
+/**
+ * Run 5 H-04: a Swiss car plate is a canton's two letters and 1 to 6 digits ("VD 482 117").
+ * Anything else (7 digits, a foreign plate, a typo) is taken but warned, as an odd e-mail is.
+ */
+export function plainPlate(s: string): boolean {
+  const m = /^([A-Z]{2})\s*([0-9 ]+)$/.exec(s.trim().toUpperCase());
+  if (!m || !CANTONS.has(m[1]!)) return false;
+  const digits = m[2]!.replace(/\s/g, '');
+  return digits.length >= 1 && digits.length <= 6 && digits[0] !== '0';
+}
+
 
 export interface UploadRowFacts {
   /** Line in the file, the header being line 1. */
@@ -83,6 +95,7 @@ export function uploadWarnings(rows: UploadRowFacts[], existing: { id: string; e
       if (was && was.id !== r.id) out.push({ line: r.line, kind: 'duplicatePlate', text: `Plate ${r.plate} is also on line ${was.line} (${was.id})`, params: { plate: r.plate, other: was.line, otherId: was.id } });
       else if (!was && owner && owner !== r.id) out.push({ line: r.line, kind: 'plateTaken', text: `Plate ${r.plate} belongs to ${owner} already`, params: { plate: r.plate, otherId: owner } });
       if (!was) firstPlate.set(plate, { line: r.line, id: r.id });
+      if (!plainPlate(r.plate)) out.push({ line: r.line, kind: 'oddPlate', text: `Plate "${r.plate}" is not a Swiss plate (canton and up to 6 digits)`, params: { plate: r.plate } });
     }
   }
   return out;

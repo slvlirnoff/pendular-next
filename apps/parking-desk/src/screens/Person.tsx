@@ -25,6 +25,7 @@ import { GrantActions } from '../components/GrantActions.js';
 import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
 import { ChangeAddress } from '../components/ChangeAddress.js';
 import { AskAddress, CorrectAddress, PinPill, useOpenAsk } from '../components/CorrectAddress.js';
+import { addressLine } from '../components/AddressChanges.js';
 import { DirectGrant } from '../components/DirectGrant.js';
 import { LeavePanel } from './Employees.js';
 import { DeskNote } from '../components/DeskNote.js';
@@ -307,7 +308,7 @@ function Overview({ v }: { v: PersonView }) {
             <dl className="dk-dl">
               <dt className="pd-k">{t('d.person.home')}</dt>
               <dd>
-                {[e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', ')} <PinPill home={e.home} />
+                {addressLine(e.home)} <PinPill home={e.home} />
                 <HomeActions v={v} />
               </dd>
               {v.commute && v.commute.carMin !== null ? (
@@ -692,6 +693,9 @@ function HomeActions({ v }: { v: PersonView }) {
   const { t, lang } = useI18n();
   const canWrite = useCanWrite('employees');
   const ask = useOpenAsk(v.employee.id);
+  // Run 5 C-03: a correction or move waiting for the mobility manager shows on the Home line.
+  const pendingRes = useRoute('GET /api/desk/address-changes', { query: { status: 'pending' } });
+  const pending = pendingRes.state === 'ok' ? pendingRes.data.find((a) => a.employeeId === v.employee.id) : undefined;
   const [open, setOpen] = useState<null | 'correct' | 'ask'>(null);
   const e = v.employee;
   const name = `${e.firstName} ${e.lastName}`;
@@ -700,6 +704,11 @@ function HomeActions({ v }: { v: PersonView }) {
       {open === 'correct' ? <CorrectAddress employeeId={e.id} name={name} home={e.home} onClose={() => setOpen(null)} /> : null}
       {open === 'ask' ? <AskAddress employeeIds={[e.id]} label={t('d.ag.askTitle', { name })} onClose={() => setOpen(null)} /> : null}
       {e.home.confirmed ? <span className="pd-k">{t(`d.ag.confirmedBy.${e.home.confirmed.by}`, { date: fmtDate(e.home.confirmed.at.slice(0, 10), lang) })}</span> : null}
+      {pending ? (
+        <span className="pd-k" style={{ flexBasis: '100%' }} data-testid="person-address-pending">
+          {t(pending.kind === 'correction' ? 'd.r3.pp.correctionWaits' : 'd.r3.pp.moveWaits', { address: addressLine(pending.requested), date: fmtDate(pending.effectiveOn, lang) })}
+        </span>
+      ) : null}
       {ask ? <span className="pd-k" data-testid="person-address-ask">{t('d.ag.askedUntil', { date: fmtDate(ask.dueOn, lang) })}</span> : null}
       {canWrite ? (
         <>

@@ -222,7 +222,23 @@ export function fleetDeskOps(s: FleetDeskStore) {
           .map((b): FleetBar => {
             const look: FleetBar['look'] = isLate(b) ? 'late' : b.status === 'out' ? 'out' : b.moved?.length ? 'moved' : ms(b.createdAt) >= recent && ms(b.createdAt) <= nowMs() ? 'new' : 'booking';
             const to = tripTo(b);
-            return { kind: 'booking', id: b.id, from: b.from, to: b.to, label: `${shortName(s.employee(b.employeeId), b.employeeId)}${to ? ` · ${to}` : ''}`, look, employeeId: b.employeeId, status: b.status };
+            const e = s.employee(b.employeeId);
+            const phone = e?.mobilePhone ?? e?.internalPhone;
+            return {
+              kind: 'booking',
+              id: b.id,
+              from: b.from,
+              to: b.to,
+              label: `${shortName(e, b.employeeId)}${to ? ` · ${to}` : ''}`,
+              look,
+              employeeId: b.employeeId,
+              status: b.status,
+              ...(e ? { lastName: e.lastName, department: e.department } : {}),
+              ...(phone ? { phone } : {}),
+              ...(b.purpose ? { purpose: b.purpose } : {}),
+              ...(b.checkOut ? { pickedUpAt: b.checkOut.at } : {}),
+              ...(b.returned ? { returnedAt: b.returned.at } : {}),
+            };
           }),
         ...blocks
           .filter((b) => b.vehicleId === v.id)

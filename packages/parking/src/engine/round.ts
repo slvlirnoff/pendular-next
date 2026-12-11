@@ -94,6 +94,7 @@ export const NOTE = {
   onceChecked: 'would sit in a higher tier once the desk checks a declared field',
   ineligible: 'not eligible for the offer, granted as a desk exception',
   eligibleOnceChecked: 'eligible once the desk checks a declared field',
+  noSlot: 'no space left in the part of the day asked, though spaces are free at other times',
 } as const;
 
 /** One part of a placement note, for the apps to translate: `key` names a NOTE entry, "late", "crew" (params.ids) or "text" (params.text, kept as is). */
@@ -573,6 +574,8 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
           cls = 'over';
           note = NOTE.overCapacity;
         }
+        // Run 5 D-06: ranked within the spaces, but the half or slot asked for is full while others are free.
+        if (!cls && daily && grantedUnits < capLimit && Object.values(buckets.get('general') ?? {}).some((x) => (x as number) > 0)) note = NOTE.noSlot;
         if (cls) {
           granted = true;
           grantedUnits++;
@@ -1183,7 +1186,18 @@ export function runDailyRound(date: IsoDate, round: Round, requests: ParkingRequ
   for (const h of grid.segs) poolSpaces[h] = Math.max(0, (poolSpaces[h] ?? 0) - (own[h] ?? 0));
   for (const h of grid.segs) capacity[h] = Math.max(0, (poolSpaces[h] ?? 0) + (rel[h] ?? 0) + spare.reduce((a, f) => a + (f.free[h] ?? 0), 0));
   const dayRound: Round = { ...round, covers: { from: date, to: date } };
-  return withSentences(dayRound, allocate(dayRound, forDay, ctx, { capacity, featured, spare, poolSpaces, grid }), ctx);
+  // Run 5 D-06: where the spaces come from, at the busiest moment: the occasional pool, yearly and
+  // carpool spaces nobody holds that day, and spaces holders released (Occupancy's "released").
+  const peak = (f: (h: Seg) => number) => Math.max(0, ...grid.segs.map(f));
+  const sources = { pool: peak((h) => poolSpaces[h] ?? 0), unheld: peak((h) => spare.reduce((a, f) => a + (f.free[h] ?? 0), 0)), released: peak((h) => rel[h] ?? 0) };
+  const res = allocate(dayRound, forDay, ctx, { capacity, featured, spare, poolSpaces, grid });
+  // A later pass may still give the person a space: then the part of the day was not the reason.
+  for (const t of res.tiers) for (const p of t.placements) if (p.granted && p.note?.includes(NOTE.noSlot)) {
+    const rest = p.note.split('; ').filter((x) => x !== NOTE.noSlot).join('; ');
+    if (rest) p.note = rest;
+    else delete p.note;
+  }
+  return { ...withSentences(dayRound, res, ctx), sources };
 }
 
 /**

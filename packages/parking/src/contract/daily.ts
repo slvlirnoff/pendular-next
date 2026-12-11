@@ -642,6 +642,8 @@ export interface PlateLookup {
   /** B5 (Y4): the text was searched as a name: every match (at most 8), in reception's car parks. */
   byName?: boolean;
   matches?: PlateHit[];
+  /** R3 (R-05): how many matched in all, when more than the 8 shown ("8 of 11 shown: type more"). */
+  total?: number;
 }
 
 /** POST /api/reception/let-in (B5, Q3): let in a permit holder who released today. */

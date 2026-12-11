@@ -182,7 +182,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
       <span className="pd-k">{[t('m.req.sent', { date: fmtDay(q.createdAt.slice(0, 10), lang, long) }), when, part].filter(Boolean).join(' · ')}</span>
       <span className="me-req-now">{say(s.main)}</span>
       {/* U5 (B2): who made it, for whom, and each day's outcome when the days differ. */}
-      {r.byDesk ? <span className="pd-k">{t('m.ben.byDesk')}</span> : null}
+      {r.byDesk ? <span className="pd-k">{t(r.byHr ? 'm.ben.byHr' : 'm.ben.byDesk')}</span> : null}
       {r.visitor ? <span className="pd-k">{t('m.ben.visitor', { name: r.visitor })}</span> : null}
       {r.days && new Set(r.days.map((d) => d.state)).size > 1 ? (
         <span className="pd-k">{r.days.map((d) => `${fmtDay(d.date, lang)} ${t(`m.ben.day.${d.state}`)}`).join(' · ')}</span>
