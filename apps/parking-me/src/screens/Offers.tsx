@@ -465,6 +465,8 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           <span>{t('m.form.start')}</span>
           <DateField required value={f.start} min={minStart} onChange={(e) => set({ start: e.target.value, understood: false })} />
           <small className="pd-k">{giving.some((g) => g.endsOn) ? t('m.form.startHelpSwitch', { d0: sayDay(giving.find((g) => g.endsOn)!.endsOn!, lang) }) : t('m.form.startHelp')}</small>
+          {/* M2: not a calendar-year permit. */}
+          {o.type === 'carpool' ? <small className="pd-k" data-testid="carpool-runs">{t('m.ben.crewUntil')}</small> : null}
         </label>
       ) : null}
       {pick ? <SwitchMoney m={m} start={f.start} today={today} grants={grants.state === 'ok' ? grants.data : []} /> : null}

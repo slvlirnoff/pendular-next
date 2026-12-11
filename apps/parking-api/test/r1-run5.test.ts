@@ -72,7 +72,10 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       expect(r.status).toBe(200);
       expect(r.body.status).toBe('granted');
       const lea = (await call<MyGrant[]>('GET', '/api/me/grants', LEA)).body;
-      expect(lea.find((g) => g.kind === 'permit' && g.from <= '2026-12-09')).toMatchObject({ endedOn: '2026-12-13' });
+      // M2: the passenger's own permit goes on leave from her first day riding (not ended).
+      const leaPermit = lea.find((g) => g.kind === 'permit' && g.from <= '2026-12-09')!;
+      expect(leaPermit.endedOn).toBeUndefined();
+      expect(leaPermit.suspensions).toEqual([expect.objectContaining({ from: '2026-12-14', reason: 'carpool' })]);
       expect(lea.find((g) => g.crewRole === 'passenger')).toMatchObject({ from: '2026-12-14' });
       const celine = (await call<MyGrant[]>('GET', '/api/me/grants', CELINE)).body;
       expect(celine.find((g) => g.kind === 'permit' && g.from <= '2026-12-09')).toMatchObject({ endedOn: '2026-12-13' });

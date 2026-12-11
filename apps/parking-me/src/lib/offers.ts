@@ -126,9 +126,13 @@ export const asksPlate = (o: Pick<Offer, 'type' | 'declaredFields'>): boolean =>
 /** Offers granted at once for a period, and the carpool permit: the employee picks the start (T4, R1). Same rule as the API. */
 export const canPickStart = (o: Pick<Offer, 'process' | 'type' | 'calendar'>): boolean => (o.process === 'instant' || o.type === 'carpool') && o.calendar.period === 'calendarYear';
 
-/** The period from a start picked: to the end of that year (from December, to the end of the next). */
-export function periodFrom(start: string): { from: string; to: string } {
-  const y = Number(start.slice(0, 4)) + (start.slice(5, 7) === '12' ? 1 : 0);
+/**
+ * The period from a start picked: to the end of that year (from December, to the end of the next).
+ * M2: a carpool permit is not a calendar-year permit: it runs to the end of the start's year and is
+ * renewed each year while the crew rides, so no December rule (`carpool`).
+ */
+export function periodFrom(start: string, carpool = false): { from: string; to: string } {
+  const y = Number(start.slice(0, 4)) + (start.slice(5, 7) === '12' && !carpool ? 1 : 0);
   return { from: start, to: `${y}-12-31` };
 }
 
@@ -200,7 +204,7 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
   // A bike subsidy runs from the invoice date (R2, A9-02), not today to today.
   const bike = o.type === 'bikeSubsidy';
   // B1 (Y13): a round offer asks for the period of its site's round (the window says it), else the usual one.
-  const period = bike ? oneOffPeriod(o, f.invoiceDate || undefined, today) : asksStay(o) ? { from: f.start, to: f.until } : canPickStart(o) && f.start ? periodFrom(f.start) : (o.process === 'tieredRound' ? m.window?.period : undefined) ?? defaultPeriod(o, today);
+  const period = bike ? oneOffPeriod(o, f.invoiceDate || undefined, today) : asksStay(o) ? { from: f.start, to: f.until } : canPickStart(o) && f.start ? periodFrom(f.start, o.type === 'carpool') : (o.process === 'tieredRound' ? m.window?.period : undefined) ?? defaultPeriod(o, today);
   const proofs = bike ? f.proofs.map((p) => (p.kind === 'bikeInvoice' ? { ...p, ...(f.item ? { item: f.item as ProofItem } : {}), ...(f.invoiceDate ? { documentDate: f.invoiceDate } : {}) } : p)) : f.proofs;
   const declared: CreateRequestBody['declared'] = {};
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;

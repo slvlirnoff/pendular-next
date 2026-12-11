@@ -53,7 +53,8 @@ describe('publishing a round (T2)', () => {
     expect(CAMILLE_APPEAL.roundId).not.toBe(ROUND);
     expect(check.items.some((i) => i.requestId === CAMILLE_APPEAL.id)).toBe(false);
     expect(check.counts.openAppeal).toBe(0);
-    expect(check.items.some((i) => i.kind === 'carpoolPending' && i.requestId === SOFIA_CARPOOL.id)).toBe(true);
+    // M2: carpool never enters the yearly round: Sofia's carpool request is not an open item.
+    expect(check.items.some((i) => i.kind === 'carpoolPending' || i.requestId === SOFIA_CARPOOL.id)).toBe(false);
     for (const i of check.items) expect(i.link).toBe(`/requests/${i.requestId}`);
     const r = await call('POST', `/api/rounds/${ROUND}/publish`, {});
     expect(r.status).toBe(409);

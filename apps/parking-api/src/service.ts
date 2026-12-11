@@ -36,7 +36,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { carrySuspensions, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
+import { carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
@@ -463,7 +463,8 @@ export class Service {
         const conflicts = [g.employeeId].flatMap((emp) => {
           const live = this.requestsOf(emp).filter((x) => x.id !== r.id && isLive(x));
           return [
-            ...engine.exclusivityConflicts(offer, groups, this.grantsOf(emp).filter((x) => x.id !== g.id && (x.endedOn ?? x.to) >= g.from), [], { from: g.from, to: g.to }),
+            // M2: a passenger grant is never ended here (a permit granted while riding starts on leave instead).
+            ...engine.exclusivityConflicts(offer, groups, this.grantsOf(emp).filter((x) => x.id !== g.id && x.crewRole !== 'passenger' && (x.endedOn ?? x.to) >= g.from), [], { from: g.from, to: g.to }),
             ...engine.exclusivityConflicts(offer, groups, [], live, { from: g.from, to: live.reduce((m, x) => (x.period?.to && x.period.to > m ? x.period.to : m), g.to) }),
           ];
         });
@@ -478,7 +479,8 @@ export class Service {
       }
       // U8 (Q1): a price rise already applied to holders reaches a permit granted later too.
       // B5 (Y5): a long leave that ran past the person's last grant suspends this one too.
-      this.db.put('grants', carrySuspensions(withHolderPrice(this.withVersion(g), this.db.all('offerVersions')), this.db.all('grants')));
+      // M2: a permit granted to someone riding in a crew starts on leave for the days they ride.
+      this.db.put('grants', startsOnLeave(carrySuspensions(withHolderPrice(this.withVersion(g), this.db.all('offerVersions')), this.db.all('grants')), this.db.all('crews'), this.now));
     }
     for (const g of res.ended ?? []) this.db.put('grants', g);
     for (const c of res.crews ?? []) this.db.put('crews', c);

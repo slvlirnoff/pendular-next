@@ -134,17 +134,68 @@ export function driverRateChf(carpoolOffer: Offer | undefined, offers: Offer[], 
 
 // --- What joining costs a passenger -----------------------------------------------------------------
 
+/** M2: the suspension reason of a passenger's own permit while they ride. */
+export const CARPOOL_LEAVE = 'carpool';
+
+/** M2: a permit on leave from `from` to its own end while its holder rides in a crew (no fee, days go to the daily pool). */
+export function onCarpoolLeave(g: Grant, from: IsoDate, now?: string): Grant {
+  const end = g.endedOn ?? g.to;
+  const start = from > g.from ? from : g.from;
+  if (start > end) return g;
+  const kept = (g.suspensions ?? []).filter((s) => !(s.reason === CARPOOL_LEAVE && s.to >= start));
+  const s = { from: start, to: end, reason: CARPOOL_LEAVE, at: now ?? `${start}T00:00:00.000Z`, by: 'system' };
+  return { ...g, suspensions: [...kept, s].sort((a, b) => a.from.localeCompare(b.from)) };
+}
+
+/** M2: the person's permits whose carpool leave runs after `lastDay` come back the next day. */
+export function liftCarpoolLeave(grants: Grant[], employeeId: EmployeeId, lastDay: IsoDate): Grant[] {
+  const out: Grant[] = [];
+  for (const g of grants) {
+    if (g.employeeId !== employeeId || g.crewRole === 'passenger' || !(g.suspensions ?? []).some((s) => s.reason === CARPOOL_LEAVE && s.to > lastDay)) continue;
+    const suspensions = (g.suspensions ?? []).flatMap((s) => (s.reason !== CARPOOL_LEAVE || s.to <= lastDay ? [s] : s.from > lastDay ? [] : [{ ...s, to: lastDay }]));
+    const next: Grant = { ...g, suspensions };
+    if (!suspensions.length) delete next.suspensions;
+    out.push(next);
+  }
+  return out;
+}
+
 /**
- * What a passenger gives up from the day they join: their own permit (they ride instead), and
- * offers of a "one of" group that names the `carpoolPassenger` role (a company that forbids the
- * PT subsidy to passengers). Their other subsidies stay (Cyprien, Q5).
+ * What a passenger gives up from the day they join. Their own permit goes on leave while they ride
+ * (no fee, each day to the daily pool) and comes back if they leave the crew (M2). Offers of a
+ * "one of" group that names the `carpoolPassenger` role (a company that forbids the PT subsidy to
+ * passengers) end the day before. Their other subsidies stay (Cyprien, Q5).
  */
-export function passengerGivesUp(employeeId: EmployeeId, from: IsoDate, to: IsoDate, ctx: Pick<ProcessContext, 'grants' | 'groups'>): Grant[] {
+export function passengerGivesUp(employeeId: EmployeeId, from: IsoDate, to: IsoDate, ctx: Pick<ProcessContext, 'grants' | 'groups'>, now?: string): Grant[] {
   const barred = new Set((ctx.groups ?? []).filter((g) => g.rule === 'oneOf' && g.roles?.includes('carpoolPassenger')).flatMap((g) => g.offerIds));
   return ctx.grants
     .filter((g) => g.employeeId === employeeId && g.crewRole !== 'passenger' && !(g.endedOn && g.endedOn < g.from) && (g.endedOn ?? g.to) >= from && g.from <= to)
-    .filter((g) => isPermit(g) || barred.has(g.offerId))
-    .map((g) => ({ ...g, endedOn: addDays(from, -1), endReason: 'switched' as const }));
+    .filter((g) => (isPermit(g) && g.kind !== 'carpoolPermit') || barred.has(g.offerId))
+    .map((g) => (isPermit(g) && g.kind !== 'carpoolPermit' ? onCarpoolLeave(g, from, now) : { ...g, endedOn: addDays(from, -1), endReason: 'switched' as const }));
+}
+
+/** M2: whether `passengerGivesUp` put this grant on leave (rather than ending it). */
+export const isCarpoolLeave = (g: Pick<Grant, 'endedOn' | 'suspensions'>): boolean => !g.endedOn && (g.suspensions ?? []).some((s) => s.reason === CARPOOL_LEAVE);
+
+/**
+ * M2: a permit granted to someone who rides in a crew starts on leave for the days they ride
+ * (from the later of its start and their join day, to their last day if they leave).
+ */
+export function startsOnLeave(g: Grant, crews: CarpoolCrew[], now?: string): Grant {
+  if (!isPermit(g) || g.kind === 'carpoolPermit' || g.crewRole) return g;
+  for (const c of crews) {
+    if (c.status === 'ended') continue;
+    const p = c.passengers.find((x) => x.employeeId === g.employeeId && (x.state === 'confirmed' || (x.state === 'left' && !!x.leftOn)) && !!x.grantId);
+    if (!p) continue;
+    const from = p.joinedOn && p.joinedOn > g.from ? p.joinedOn : g.from;
+    const last = p.state === 'left' ? p.leftOn! : (g.endedOn ?? g.to);
+    if (from > last || from > (g.endedOn ?? g.to)) continue;
+    const on = onCarpoolLeave(g, from, now);
+    if (p.state !== 'left') return on;
+    const [lifted] = liftCarpoolLeave([on], g.employeeId, last);
+    return lifted ?? on;
+  }
+  return g;
 }
 
 /** A passenger's grant: no space, no price; it ends with the driver's permit. */
@@ -457,6 +508,8 @@ export function leaveCrew(crew: CarpoolCrew, passengerId: EmployeeId, state: 'le
     // R1 (K-06): every passenger grant of this crew that runs after the last day ends (next year's too).
     const theirs = grants.filter((x) => x.employeeId === passengerId && x.crewRole === 'passenger' && (x.id === p.grantId || x.crewId === crew.id) && !(x.endedOn && x.endedOn < x.from));
     for (const g of theirs) if (!(g.endedOn && g.endedOn <= lastDay) && g.to > lastDay) changed.push({ ...g, endedOn: lastDay < g.from ? addDays(g.from, -1) : lastDay, endReason: state === 'removed' ? 'withdrawn' : 'returned' });
+    // M2: their own permit, on leave while they rode, comes back the next day.
+    if (p.state === 'confirmed') changed.push(...liftCarpoolLeave(grants, passengerId, lastDay < (p.joinedOn ?? lastDay) ? addDays(p.joinedOn!, -1) : lastDay));
     const answered = p.state === 'invited' ? { answeredAt: now } : {};
     return { ...p, ...answered, state, ...(p.state === 'confirmed' ? { leftOn: lastDay } : {}) };
   });
@@ -482,34 +535,106 @@ export function joinGranted(crew: CarpoolCrew, passengerId: EmployeeId, driver: 
   return { crew: back ? { ...rest, status: 'active', passengers } : { ...crew, passengers }, grants: [g], ended };
 }
 
+/** M2: the last day of the year after a date's year ("2027-12-31" for any day of 2026). */
+const endOfNextYear = (d: IsoDate): IsoDate => `${Number(d.slice(0, 4)) + 1}-12-31`;
+
 /**
- * Settles crews on a date: a grace period that ran out moves the driver to the standard price (the
- * carpool permit ends on the last grace day, a standard permit takes the same space to the end),
- * and a crew whose driver no longer holds the permit ends with every passenger's grant.
+ * Settles crews on a date:
+ * - a passenger whose grant ended (the desk ended it, another grant replaced it) has left the crew
+ *   on its last day, and their own permit comes back (M2);
+ * - M2: a carpool permit is not a calendar-year permit: while the crew has a riding passenger (or
+ *   is in its grace period), it is extended by a year once its year ran out, with every riding
+ *   passenger's grant. A renewal already granted for the next year is taken over instead;
+ * - a grace period that ran out moves the driver to the standard price (the carpool permit ends on
+ *   the last grace day, a standard permit takes the same space to the end of that year, not renewed);
+ * - a crew whose driver no longer holds the permit ends with every passenger's grant.
  */
 export function settleCrew(crew: CarpoolCrew, today: IsoDate, ctx: Pick<ProcessContext, 'grants' | 'offers'> & { config: CarpoolConfig }): { crew: CarpoolCrew; grants: Grant[] } | null {
   if (!crew.grantId || crew.status === 'ended') return null;
-  const driver = ctx.grants.find((g) => g.id === crew.grantId);
+  let driver = ctx.grants.find((g) => g.id === crew.grantId);
   if (!driver) return null;
-  const end = driver.endedOn ?? driver.to;
   const out: Grant[] = [];
-  if (crew.status === 'grace' && crew.graceUntil && today > crew.graceUntil && end > crew.graceUntil) {
+  const put = (g: Grant) => {
+    const i = out.findIndex((x) => x.id === g.id);
+    if (i >= 0) out[i] = g;
+    else out.push(g);
+  };
+  const grantOf = (id: string | undefined) => (id ? (out.find((x) => x.id === id) ?? ctx.grants.find((x) => x.id === id)) : undefined);
+  let next: CarpoolCrew = crew;
+  let changed = false;
+
+  // M2: a passenger grant that ended before the driver's permit: that passenger left the crew.
+  const driverEnd = driver.endedOn ?? driver.to;
+  const gone: IsoDate[] = [];
+  next = {
+    ...next,
+    passengers: next.passengers.map((p) => {
+      if (p.state !== 'confirmed') return p;
+      const g = grantOf(p.grantId);
+      if (!g?.endedOn || g.endedOn >= driverEnd || (g.endedOn >= g.to)) return p;
+      const lastDay = g.endedOn < g.from ? addDays(g.from, -1) : g.endedOn;
+      for (const x of liftCarpoolLeave([...out, ...ctx.grants.filter((y) => !out.some((o) => o.id === y.id))], p.employeeId, lastDay)) put(x);
+      gone.push(lastDay);
+      changed = true;
+      return { ...p, state: 'left' as const, leftOn: lastDay };
+    }),
+  };
+  if (gone.length && (next.status === 'active' || next.status === 'forming') && aboard(next).length === 0) {
+    const last = gone.reduce((m, d) => (d > m ? d : m), gone[0]!);
+    next = { ...next, status: 'grace', graceUntil: addDays(last, ctx.config.graceDays) };
+  }
+
+  // M2: the yearly extension, while someone rides (or the grace period still runs into the new year).
+  while (!driver.endedOn && today > driver.to && (next.status === 'active' || (next.status === 'grace' && !!next.graceUntil && next.graceUntil > driver.to))) {
+    const from = addDays(driver.to, 1);
+    const renewal = ctx.grants.find((g) => g.employeeId === driver!.employeeId && g.crewRole === 'driver' && g.crewId === crew.id && g.from === from && !(g.endedOn && g.endedOn < g.from));
+    if (renewal) {
+      next = {
+        ...next,
+        grantId: renewal.id,
+        passengers: next.passengers.map((p) => {
+          if (p.state !== 'confirmed') return p;
+          const g = ctx.grants.find((x) => x.employeeId === p.employeeId && x.crewRole === 'passenger' && x.crewId === crew.id && x.from <= from && (x.endedOn ?? x.to) >= from && x.id !== p.grantId);
+          return g ? { ...p, grantId: g.id } : p;
+        }),
+      };
+      driver = renewal;
+    } else {
+      const to = endOfNextYear(driver.to);
+      for (const p of aboard(next)) {
+        const g = grantOf(p.grantId);
+        if (g && !g.endedOn && g.to === driver.to) put({ ...g, to });
+      }
+      driver = { ...driver, to };
+      put(driver);
+    }
+    changed = true;
+  }
+
+  const end = driver.endedOn ?? driver.to;
+  if (next.status === 'grace' && next.graceUntil && today > next.graceUntil && end > next.graceUntil) {
     const std = standardOfferFor(ctx.offers, driver.carParkId);
     const price = std ? priceFor(std, driver.carParkId) : undefined;
-    out.push({ ...driver, endedOn: crew.graceUntil, endReason: 'switched', replacedBy: `${driver.id}-std` });
+    put({ ...driver, endedOn: next.graceUntil, endReason: 'switched', replacedBy: `${driver.id}-std` });
     const { crewId: _c, crewRole: _r, crew: _m, priceChf: _p, ...base } = driver;
-    out.push({ ...base, id: `${driver.id}-std`, kind: 'permit', offerId: std?.id ?? driver.offerId, from: addDays(crew.graceUntil, 1), to: end, ...(price !== undefined ? { priceChf: price } : {}) });
-    return { crew: { ...crew, status: 'standardPrice' }, grants: out };
+    // M2: at the standard price to the end of the grace period's year, then the driver asks for a yearly permit.
+    const stdTo = `${next.graceUntil.slice(0, 4)}-12-31` < end ? `${next.graceUntil.slice(0, 4)}-12-31` : end;
+    put({ ...base, id: `${driver.id}-std`, kind: 'permit', offerId: std?.id ?? driver.offerId, from: addDays(next.graceUntil, 1), to: stdTo, ...(price !== undefined ? { priceChf: price } : {}) });
+    return { crew: { ...next, status: 'standardPrice' }, grants: out };
   }
   // The driver gave the permit back, or it ran out: the crew ends with it.
   if (driver.endedOn && driver.endedOn < today && !activeOn(driver, today)) {
-    for (const p of aboard(crew)) {
-      const g = p.grantId ? ctx.grants.find((x) => x.id === p.grantId) : undefined;
-      if (g && (g.endedOn ?? g.to) > driver.endedOn) out.push({ ...g, endedOn: driver.endedOn < g.from ? addDays(g.from, -1) : driver.endedOn, endReason: 'crewEnded' });
+    for (const p of aboard(next)) {
+      const g = grantOf(p.grantId);
+      if (g && (g.endedOn ?? g.to) > driver.endedOn) put({ ...g, endedOn: driver.endedOn < g.from ? addDays(g.from, -1) : driver.endedOn, endReason: 'crewEnded' });
+      // M2: the passenger's own permit comes back the next day.
+      for (const x of liftCarpoolLeave(ctx.grants, p.employeeId, driver.endedOn)) put(x);
     }
-    return { crew: { ...crew, status: 'ended', endedOn: driver.endedOn }, grants: out };
+    return { crew: { ...next, status: 'ended', endedOn: driver.endedOn }, grants: out };
   }
-  return null;
+  // M2: a permit that ran out and was not extended (no passenger, grace over): the crew ends.
+  if (!driver.endedOn && today > driver.to && next.status !== 'active') return { crew: { ...next, status: 'ended', endedOn: driver.to }, grants: out };
+  return changed ? { crew: next, grants: out } : null;
 }
 
 /** Checks a profile body; returns the problems (empty = fine). */

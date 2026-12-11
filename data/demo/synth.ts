@@ -39,7 +39,7 @@ import { applyLeavers, employmentPlan } from './employment.js';
 import { leaverEffects } from '../../packages/parking/src/engine/employment.js';
 import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
-import { contextFromFixtures, crewGrants, evaluate, featuredFree, NOTE, passengerSeatsOf, publishRound, runDailyRound, runTieredRound, seedForRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, crewGrants, evaluate, liftCarpoolLeave, featuredFree, NOTE, passengerSeatsOf, publishRound, runDailyRound, runTieredRound, seedForRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES, withPlaceSlots } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
@@ -1811,6 +1811,8 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       made = { ...made, passengers: made.passengers.map((p) => (p === leaver ? { ...p, state: 'left' as const, leftOn: story.leftOn } : p)) };
       const g = grants.find((x) => x.id === leaver.grantId);
       if (g) g.endedOn = story.leftOn;
+      // M2: their own permit, on leave while they rode, comes back the next day.
+      for (const x of liftCarpoolLeave(grants, leaver.employeeId, story.leftOn)) grants[grants.findIndex((y) => y.id === x.id)] = x;
       if (story.grace) made = { ...made, status: 'grace', graceUntil: addDay(story.leftOn, DEMO_CONFIG.carpool.graceDays) };
     }
     crews.push(made);

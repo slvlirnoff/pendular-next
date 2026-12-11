@@ -30,10 +30,6 @@ export const isCarpoolPending = (r: ParkingRequest, crew?: Pick<CarpoolCrew, 'pa
   return r.inbox.includes('carpoolPartner');
 };
 
-/** A request for the round's car parks (or any) over part of the period the round covers. */
-const overlaps = (r: ParkingRequest, round: Round): boolean =>
-  (!r.carParkId || round.carParkIds.includes(r.carParkId)) && !!r.period && r.period.from <= round.covers.to && r.period.to >= round.covers.from;
-
 /**
  * R6 (N-15): decided by the desk before the round published (granted or refused outside the round).
  * A round that has not published never set these statuses itself, so the round leaves them as they are.
@@ -95,8 +91,7 @@ export function prepublishCheck(
   /** R6 (N-15): the demo day, to say when the period has already started. */
   today?: string,
 ): PrepublishCheck {
-  const crewById = new Map<CrewId, Pick<CarpoolCrew, 'id' | 'passengers'>>(crews.map((c) => [c.id, c]));
-  const crewOf = (r: ParkingRequest) => (r.crewId ? crewById.get(r.crewId) : undefined);
+  void crews; // M2: carpool requests are not listed any more; the parameter stays for callers.
   const { onTime, late, appealed, toCheck, decided } = roundEntrants(round, requests);
   const inRound = [...onTime, ...late, ...appealed, ...toCheck];
   const item = (kind: PrepublishItem['kind'], r: ParkingRequest, fallback: string, params?: Record<string, string | number>): PrepublishItem => ({
@@ -117,10 +112,7 @@ export function prepublishCheck(
     // Appeals on this round's own requests only (Cyprien 10 Dec): an appeal on last year's round does
     // not change this one and must not hold its publication.
     ...appealed.filter((r) => once('openAppeal', r)).map((r) => item('openAppeal', r, 'Open appeal: decide it first, the round leaves it as it is')),
-    // Carpool requests waiting for a partner on this round, or on the same car parks and period (a crew takes spaces too).
-    ...requests
-      .filter((r) => isCarpoolPending(r, crewOf(r)) && (r.roundId === round.id || overlaps(r, round)) && once('carpoolPending', r))
-      .map((r) => item('carpoolPending', r, 'Carpool passenger has not confirmed: the round leaves the request as it is')),
+    // M2: carpool never enters the yearly round (granted once a passenger confirms): no carpool line here.
     ...inRound.filter((r) => r.inbox.includes('proofToCheck') && once('proofToCheck', r)).map((r) => item('proofToCheck', r, 'Proof to check: the round leaves this request out; once the proof is valid it goes in its tier')),
     ...late.map((r, i) => item('lateRequest', r, `Late request: end of the waitlist (${i + 1} of ${late.length})`, { n: i + 1, of: late.length })),
   ];
