@@ -23,12 +23,16 @@ export function LicencesScreen() {
   const [editing, setEditing] = useState<string | null>(null);
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
-        <ScreenHead id="A16" title={t('d.b7.lic.title')} />
-        <button type="button" className="pd-btn pri" disabled={!canWrite || editing === ''} onClick={() => setEditing('')}>
-          {t('d.b7.lic.record')}
-        </button>
-      </div>
+      {/* Same title as the Fleet tabs it sits under, like Rounds | Tier policies. */}
+      <ScreenHead
+        id="A16"
+        title={t('d.fl.title')}
+        actions={
+          <button type="button" className="pd-btn pri" disabled={!canWrite || editing === ''} onClick={() => setEditing('')}>
+            {t('d.b7.lic.record')}
+          </button>
+        }
+      />
       <FleetTabs at="licences" />
       {editing === '' ? <LicenceForm onDone={() => setEditing(null)} /> : null}
       <Show res={res}>

@@ -114,7 +114,7 @@ export function Grid({ c, find, canWrite, onOpen, label, groupOf }: { c: FleetCa
       return false;
     }
   };
-  const grid = { display: 'grid', gridTemplateColumns: `${label ? 270 : 180}px minmax(0, 1fr)` } as const;
+  const grid = { display: 'grid', gridTemplateColumns: `${label ? 310 : 180}px minmax(0, 1fr)` } as const;
   // Fleet screens: the Day view shows one day with an hour scale.
   const hours = ds.length === 1 ? Array.from({ length: Math.max(1, Math.round((to - from) / 60)) }, (_, i) => from + i * 60) : null;
   const cols = hours ? hours.length : ds.length;
@@ -193,13 +193,13 @@ export function Grid({ c, find, canWrite, onOpen, label, groupOf }: { c: FleetCa
         return (
           <div key={r.vehicle.id}>
             {line ? (
-              <div data-group style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted, #6B7280)', background: 'var(--bg-alt)', borderBottom: '1px solid var(--border)' }}>
+              <div data-group className="fs-group">
                 {group}
               </div>
             ) : null}
-          <div style={{ ...grid, borderBottom: '1px solid var(--border)', minHeight: 50 }}>
+          <div style={{ ...grid, borderBottom: '1px solid var(--border)', minHeight: label ? 68 : 50 }}>
             {label ? (
-              <div style={{ padding: '6px 10px', borderRight: '1px solid var(--border)', minWidth: 0 }}>{label(r)}</div>
+              <div style={{ padding: '8px 12px', borderRight: '1px solid var(--border)', minWidth: 0, display: 'flex', alignItems: 'center' }}>{label(r)}</div>
             ) : (
             <a href={href('fleet-vehicles', r.vehicle.id)} style={{ padding: '6px 10px', borderRight: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{r.vehicle.name}</div>
@@ -235,8 +235,8 @@ export function Grid({ c, find, canWrite, onOpen, label, groupOf }: { c: FleetCa
                       onClick={() => (b.kind === 'booking' ? onOpen(b.id) : (window.location.hash = `#fleet-vehicles/${r.vehicle.id}`))}
                       style={{
                         position: 'absolute',
-                        top: 4,
-                        bottom: 4,
+                        top: label ? 10 : 4,
+                        bottom: label ? 10 : 4,
                         left: `${sg.left}%`,
                         width: `${sg.width}%`,
                         background: look.bg,
