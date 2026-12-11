@@ -23,6 +23,7 @@ import type {
   PoolId,
   PoolPurpose,
   Round,
+  RoundPolicy,
   SpaceFeature,
   SpacePool,
   Tier,
@@ -52,10 +53,11 @@ export function holdsCars(p: SpacePool): boolean {
 }
 
 /**
- * Whether a pool's spaces nobody holds or booked on a day can be booked in the daily round (the
- * whole pool, 10 Dec): `openToDaily`, else on for yearly and carpool pools (Cyprien, 9 Dec), off
- * for visitor and reserve pools. The occasional pool is the daily round's own (always in); fleet
- * pools and pools that hold no car never.
+ * Whether a pool may lend its spaces nobody holds or booked on a day to the daily round (the
+ * whole pool, 10 Dec): `openToDaily`, else yes for yearly and carpool pools, no for visitor and
+ * reserve pools. Fleet pools and pools that hold no car never. Whether a daily round actually
+ * takes them is the tier policy's choice (`dailySources`, Cyprien 11 Dec): a pool that may lend
+ * only lends to a tier that ticks its purpose.
  */
 export function opensToDaily(p: SpacePool): boolean {
   if (!holdsCars(p)) return false;
@@ -124,6 +126,44 @@ export function tierPurposes(tier: Pick<Tier, 'poolIds' | 'poolPurposes'>, gener
       });
   const out = [...new Set(raw)].filter((x) => x !== 'visitor' && x !== 'reserve');
   return out.length ? out : [general];
+}
+
+/** Where a daily round's spaces come from (Cyprien, 11 Dec: only what the tier policy ticks). */
+export type DailySource = 'occasional' | 'yearly' | 'carpool' | 'reserve' | 'released';
+
+const DAILY_PURPOSES: readonly PoolPurpose[] = ['occasional', 'yearly', 'carpool', 'reserve'];
+
+/**
+ * The sources a daily tier draws from, in order: the purposes it ticks (`poolPurposes`, else read
+ * from its older `poolIds`): the occasional pool, then yearly, carpool or reserve spaces nobody
+ * holds that day; and, last, spaces holders released (`releasedSpaces`). A tier that names no
+ * purpose draws from the occasional pool, as `tierPurposes` does. Nothing else is added: the
+ * daily round takes only what the policy ticks.
+ */
+export function dailySources(tier: Pick<Tier, 'poolIds' | 'poolPurposes' | 'releasedSpaces'>, pools: SpacePool[]): DailySource[] {
+  const byId = new Map(pools.map((p) => [p.id, p]));
+  const raw: PoolPurpose[] = tier.poolPurposes?.length
+    ? tier.poolPurposes
+    : tier.poolIds.flatMap((id) => {
+        const p = byId.get(id);
+        if (!p) return [];
+        return [legacyFeatureOf(p) ? 'occasional' : poolPurposeOf(p)];
+      });
+  const purposes = [...new Set(raw)].filter((x) => DAILY_PURPOSES.includes(x)) as DailySource[];
+  const base: DailySource[] = purposes.length || tier.releasedSpaces ? purposes : ['occasional'];
+  return tier.releasedSpaces ? [...base, 'released'] : base;
+}
+
+/** Every source some tier of a daily policy draws from: what the round counts as its capacity. */
+export function dailySourcesOf(policy: Pick<RoundPolicy, 'tiers'>, pools: SpacePool[]): Set<DailySource> {
+  return new Set(policy.tiers.flatMap((t) => dailySources(t, pools)));
+}
+
+/** The daily source of a pool's spaces nobody holds (an older feature pool counts as the occasional pool's). */
+export function dailySourceOfPool(p: SpacePool): DailySource | null {
+  if (legacyFeatureOf(p)) return 'occasional';
+  const purpose = poolPurposeOf(p);
+  return (DAILY_PURPOSES as readonly string[]).includes(purpose) ? (purpose as DailySource) : null;
 }
 
 // --- One space at a time --------------------------------------------------------------------------

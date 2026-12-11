@@ -1,5 +1,5 @@
 import type { Condition, PoolPurpose, RankKey, RoundPolicy, SavedRule, SpacePool, Tier } from '@pareto/parking';
-import { purposesOf, ROUND_PURPOSES, togglePurpose } from '../lib/spaces.js';
+import { DAILY_PURPOSES, purposesOf, ROUND_PURPOSES, togglePurpose } from '../lib/spaces.js';
 import type { EligibilityCount } from '@pareto/parking/contract';
 import { href, useI18n } from '@pareto/parking-ui';
 import { fmtNum } from '../lib/format.js';
@@ -44,10 +44,14 @@ export function TierEditor({
   const { t, l, lang } = useI18n();
   const w = ruleWords(lang);
   const general = pools.find((p) => p.category === 'yearly') ?? pools[0];
-  const purposes = (tier: Tier) => purposesOf(tier, generalPurpose, pools);
-  const purposeWords = (tier: Tier) => purposes(tier).map((x) => t(`d.k4.draws.${x}`));
+  // Daily policies (11 Dec): the round takes only what each tier ticks, released spaces included.
+  const daily = generalPurpose === 'occasional';
+  const purposes = (tier: Tier) => purposesOf(tier, generalPurpose, pools).filter((x): x is PoolPurpose => x !== 'released');
+  const purposeWords = (tier: Tier) => purposesOf(tier, generalPurpose, pools).map((x) => t(`d.k4.draws.${x}`));
   // Purposes the round's car parks have spaces for, in a fixed order.
-  const offered = ROUND_PURPOSES.filter((x) => x === generalPurpose || pools.some((p) => (p.purpose ?? p.category) === x));
+  const offered = daily
+    ? DAILY_PURPOSES.filter((x) => x === generalPurpose || pools.some((p) => (p.purpose ?? p.category) === x && (x !== 'reserve' || p.openToDaily === true)))
+    : ROUND_PURPOSES.filter((x) => x === generalPurpose || pools.some((p) => (p.purpose ?? p.category) === x));
   const rankLabel = (f: RankKey['field']) => (f === 'requestedAt' ? w.rank.requestedAt : f === 'score' ? w.rank.score : fieldLabel(f, lang));
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -174,19 +178,25 @@ export function TierEditor({
 
                 <span className="pd-k">{t('d.tiers.pools')}</span>
                 <span style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                  {offered.map((x) => {
+                  {[...offered, ...(daily ? (['released'] as const) : [])].map((x) => {
                     const cur = purposes(tier);
-                    const at = cur.indexOf(x);
+                    const at = x === 'released' ? -1 : cur.indexOf(x);
+                    // Released spaces (daily, 11 Dec): a switch of their own, always drawn last.
+                    const toggle = (on: boolean) => {
+                      if (x !== 'released') return set({ poolPurposes: togglePurpose(cur, x, on) });
+                      const { releasedSpaces: _r, ...rest } = tier;
+                      onChange(replaceTier(policy, i, on ? { ...rest, releasedSpaces: true } : rest));
+                    };
                     return (
                       <label key={x} style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
-                        <input type="checkbox" checked={at >= 0} onChange={(e) => set({ poolPurposes: togglePurpose(cur, x, e.target.checked) })} />
+                        <input type="checkbox" checked={x === 'released' ? !!tier.releasedSpaces : at >= 0} onChange={(e) => toggle(e.target.checked)} />
                         {at >= 0 && cur.length > 1 ? <span className="dk-num-badge" style={{ width: 18, height: 18, fontSize: 11 }}>{at + 1}</span> : null}
                         {t(`d.k4.draws.${x}`)}
                       </label>
                     );
                   })}
                   <span className="pd-k" style={{ flexBasis: '100%' }}>
-                    {t('d.k4.drawsHint')}
+                    {t(daily ? 'd.k4.drawsHintDaily' : 'd.k4.drawsHint')}
                   </span>
                 </span>
 

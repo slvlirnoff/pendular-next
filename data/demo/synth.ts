@@ -68,6 +68,7 @@ import type {
   Placement,
   Release,
   Round,
+  PoolPurpose,
   RoundPolicy,
   SpacePool,
   SurveyAnswer,
@@ -608,14 +609,18 @@ function companyFile(): CompanyFile {
     kind: 'yearly',
     acceptWithinDays: 7,
   };
+  const DAILY_SOURCES: PoolPurpose[] = ['occasional', 'yearly', 'carpool'];
   const daily: RoundPolicy = {
     id: 'policy-daily',
     name: { fr: 'Tour quotidien', en: 'Daily round', de: 'Tagesrunde', it: 'Turno giornaliero' },
+    // Cyprien, 11 Dec: the daily round takes only what its tiers tick. Every tier ticks the
+    // occasional pool, then yearly and carpool spaces nobody holds that day, then released
+    // spaces (given last): the same spaces as before, now chosen in the policy, not in code.
     tiers: [
-      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier', grantAll: true },
-      { id: 'd3-carpool', name: { fr: 'Covoiturage', en: 'Carpool', de: 'Fahrgemeinschaft', it: 'Car pooling' }, who: { field: 'carpoolConfirmed', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
-      { id: 'd4-shift', name: { fr: 'Personnel en horaires', en: 'Shift staff', de: 'Schichtpersonal', it: 'Personale a turni' }, who: { field: 'shiftWork', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'nextTier' },
-      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], poolIds: ['lhq-garage-occasional'], ifNotGranted: 'waitlist' },
+      { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier', grantAll: true },
+      { id: 'd3-carpool', name: { fr: 'Covoiturage', en: 'Carpool', de: 'Fahrgemeinschaft', it: 'Car pooling' }, who: { field: 'carpoolConfirmed', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier' },
+      { id: 'd4-shift', name: { fr: 'Personnel en horaires', en: 'Shift staff', de: 'Schichtpersonal', it: 'Personale a turni' }, who: { field: 'shiftWork', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier' },
+      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'waitlist' },
     ],
     waitlistRankedBy: [{ field: 'requestedAt', dir: 'asc' }],
     renewalTier: false,

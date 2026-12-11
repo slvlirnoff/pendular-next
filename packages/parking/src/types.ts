@@ -1260,6 +1260,13 @@ export interface Tier {
   poolIds: PoolId[];
   /** K0: pool purposes it draws from, in order, on every car park of the round's site; replaces `poolIds` once K1 lands. */
   poolPurposes?: PoolPurpose[];
+  /**
+   * Daily rounds (Cyprien, 11 Dec): the tier also takes spaces holders released for the day, after
+   * the purposes it ticks (released spaces are given last). What a daily tier hands out comes only
+   * from its policy: the occasional pool, yearly, carpool or reserve spaces nobody holds that day
+   * (`poolPurposes`) and released spaces (this); nothing is added by the code.
+   */
+  releasedSpaces?: boolean;
   ifNotGranted: 'nextTier' | 'waitlist';
   /** Everyone in it is granted without ranking (reduced mobility). */
   grantAll?: boolean;
@@ -1376,6 +1383,8 @@ export interface SpaceAssignment {
   ev?: 'met' | 'listed';
   /** Reduced-mobility need on a standard space (accessible supply ran out). */
   accessibleOverflow?: boolean;
+  /** Daily round: the space is a holder's release (the tier ticks released spaces); publish books it on the release. */
+  released?: boolean;
 }
 
 export interface TierResult {

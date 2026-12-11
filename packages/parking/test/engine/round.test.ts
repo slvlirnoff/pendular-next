@@ -1,7 +1,7 @@
 import { describe as group, expect, it } from 'vitest';
 import { DESK_TIER_ID, diffResults, finalPlacements, NOTE, publishRound, runDailyRound, runTieredRound } from '../../src/process.js';
 import type { Grant, ParkingRequest, Release } from '../../src/types.js';
-import { context, type Person, POOLS_ALL_HELD, request, round, tier } from './build.js';
+import { ALL_DAILY, context, type Person, POOLS_ALL_HELD, request, round, tier } from './build.js';
 
 /** n people with distinct ratios, best first: id P001 has the highest ratio. */
 function crowd(prefix: string, n: number, top: number, extra: Partial<Person> = {}): Person[] {
@@ -301,8 +301,8 @@ group('daily round', () => {
   const date = '2026-12-10';
   const r = round(
     [
-      tier('d1', { who: { field: 'shiftWork', op: 'isTrue' }, poolIds: ['g-occasional'], rankedBy: [{ field: 'requestedAt', dir: 'asc' }] }),
-      tier('d5', { poolIds: ['g-occasional'], rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], ifNotGranted: 'waitlist' }),
+      tier('d1', { who: { field: 'shiftWork', op: 'isTrue' }, poolIds: ['g-occasional'], poolPurposes: ALL_DAILY, releasedSpaces: true, rankedBy: [{ field: 'requestedAt', dir: 'asc' }] }),
+      tier('d5', { poolIds: ['g-occasional'], poolPurposes: ALL_DAILY, releasedSpaces: true, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], ifNotGranted: 'waitlist' }),
     ],
     { id: 'rd', kind: 'daily', offerId: 'occasional', capacity: 1, closesAt: '2026-12-09T15:00:00+01:00', covers: { from: date, to: date } },
   );

@@ -310,6 +310,10 @@ export class Service {
       claims: this.db.all('expenseClaims'),
       subject: (emp) => this.subject(emp, byId.get(emp), on),
       dailyTimes: (cp) => this.dailyTimes(cp),
+      dailySources: (cp) => {
+        const policy = this.dailyPolicy(cp);
+        return policy ? engine.dailySourcesOf(policy, this.db.all('pools')) : undefined;
+      },
     };
   }
 

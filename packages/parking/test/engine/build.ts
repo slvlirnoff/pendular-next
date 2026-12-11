@@ -9,6 +9,7 @@ import type {
   Booking,
   CarpoolCrew,
   Employee,
+  PoolPurpose,
   ExclusivityGroup,
   Grant,
   Offer,
@@ -332,3 +333,6 @@ export function round(tiers: Tier[], extra: Partial<Round> = {}, policy: Partial
     ...extra,
   };
 }
+
+/** Cyprien, 11 Dec: a daily tier draws only from what it ticks. Test daily tiers tick every source. */
+export const ALL_DAILY: PoolPurpose[] = ['occasional', 'yearly', 'carpool', 'reserve'];

@@ -3,6 +3,7 @@
  * result of a process. Pure data; the caller (the parking API, mock mode, tests) builds them.
  */
 import type { DailyTimes } from '../policies.js';
+import type { DailySource } from './spaces.js';
 import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
@@ -88,6 +89,12 @@ export interface ProcessContext {
    * its site's daily policy (`dailyPolicyOf`). Absent = the company values for every car park.
    */
   dailyTimes?(carParkId: string | undefined): DailyTimes;
+  /**
+   * Cyprien, 11 Dec: the sources a car park's daily policy ticks (`dailySourcesOf`), so the days
+   * left after the round are handed out from the same sources. Absent = no policy: released spaces
+   * go last as before.
+   */
+  dailySources?(carParkId: string | undefined): ReadonlySet<DailySource> | undefined;
 }
 
 export interface ProcessResult {

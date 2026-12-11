@@ -93,6 +93,16 @@ group('first come, first served', () => {
     expect(tooLate.request.status).toBe('refused');
   });
 
+  it('occasional leftovers: a released space only when the daily policy ticks released spaces (Cyprien, 11 Dec)', () => {
+    const rel: Release = { id: 'L1', grantId: 'G-H', employeeId: 'H', carParkId: 'g', date: '2026-12-10', part: 'full', createdAt: '2026-12-08T18:00:00+01:00' };
+    const full: Booking[] = Array.from({ length: 3 }, (_, i) => ({ id: `B${i}`, employeeId: `O${i}`, carParkId: 'g', poolId: 'g-occasional', date: '2026-12-10', part: 'full', status: 'granted', createdAt: '2026-12-09T15:10:00+01:00' }));
+    const ctx = { ...context({ people: [{ id: 'A' }, { id: 'H' }], grants: [permit('H')], releases: [rel], bookings: full, now: '2026-12-09T16:00:00+01:00' }), dailySources: () => new Set(['occasional' as const]) };
+    const out = runFirstCome(request('A', 'occasional', { id: 'RA', dates: ['2026-12-10'] }), ctx);
+    expect(out.bookings).toEqual([expect.objectContaining({ status: 'waitlisted' })]);
+    const ticked = runFirstCome(request('A', 'occasional', { id: 'RA', dates: ['2026-12-10'] }), { ...ctx, dailySources: () => new Set(['occasional' as const, 'released' as const]) });
+    expect(ticked.bookings).toEqual([expect.objectContaining({ status: 'granted', releaseId: 'L1' })]);
+  });
+
   it('occasional: the pool fills, then the day is waitlisted', () => {
     const taken: Booking[] = Array.from({ length: 3 }, (_, i) => ({ id: `B${i}`, employeeId: `O${i}`, carParkId: 'g', poolId: 'g-occasional', date: '2026-12-14', part: 'full', status: 'granted', createdAt: '2026-12-11T15:10:00+01:00' }));
     const ctx = context({ people: [{ id: 'A' }], bookings: taken.slice(0, 2), now: '2026-12-11T16:00:00+01:00' });

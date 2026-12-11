@@ -443,7 +443,8 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
         break;
       }
     }
-    if (!placed && offer.type === 'occasional') {
+    // Released spaces last, and only when the car park's daily policy ticks them (11 Dec).
+    if (!placed && offer.type === 'occasional' && (offer.process !== 'tieredRound' || (ctx.dailySources?.(carParks[0]) ?? new Set(['released'])).has('released'))) {
       const rel = [...releases.values()].find((r) => r.date === d && carParks.includes(r.carParkId) && releaseFits(r, fields, ctx.config));
       if (rel) {
         placed = { id, employeeId: request.employeeId, carParkId: rel.carParkId, date: d, ...fields, status: 'granted', requestId: request.id, createdAt: ctx.now, releaseId: rel.id };

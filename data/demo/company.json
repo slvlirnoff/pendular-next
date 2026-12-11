@@ -1686,9 +1686,13 @@
               "dir": "asc"
             }
           ],
-          "poolIds": [
-            "lhq-garage-occasional"
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
           ],
+          "releasedSpaces": true,
           "ifNotGranted": "nextTier",
           "grantAll": true
         },
@@ -1710,9 +1714,13 @@
               "dir": "asc"
             }
           ],
-          "poolIds": [
-            "lhq-garage-occasional"
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
           ],
+          "releasedSpaces": true,
           "ifNotGranted": "nextTier"
         },
         {
@@ -1733,9 +1741,13 @@
               "dir": "asc"
             }
           ],
-          "poolIds": [
-            "lhq-garage-occasional"
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
           ],
+          "releasedSpaces": true,
           "ifNotGranted": "nextTier"
         },
         {
@@ -1755,9 +1767,13 @@
               "dir": "desc"
             }
           ],
-          "poolIds": [
-            "lhq-garage-occasional"
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
           ],
+          "releasedSpaces": true,
           "ifNotGranted": "waitlist"
         }
       ],
