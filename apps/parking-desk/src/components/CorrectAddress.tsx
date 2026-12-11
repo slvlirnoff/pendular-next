@@ -207,7 +207,7 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose: clos
         }
       >
         <div className="pd-panel-map">
-          <PinMap key={`${at.lat},${at.lon}`} at={at} {...(home.location ? { was: home.location } : {})} value={pin} onMove={(p) => (setPin(p), setPreview(null))} />
+          <PinMap key={employeeId} at={at} {...(home.location ? { was: home.location } : {})} value={pin} onMove={(p) => (setPin(p), setPreview(null))} />
         </div>
         <div className="pd-panel-aside">
           {done ? (
