@@ -292,7 +292,7 @@ export interface HomeAddress {
  * building register's candidate differs from the text on that field; fallback: the register had
  * nothing, another geocoder placed it; farFromTown: the point is far from the postcode's town.
  */
-export type AddressDoubt = 'postcode' | 'houseNumber' | 'noNumber' | 'street' | 'ambiguous' | 'fallback' | 'farFromTown';
+export type AddressDoubt = 'postcode' | 'houseNumber' | 'noNumber' | 'street' | 'ambiguous' | 'fallback' | 'farFromTown' | 'poBox' | 'abroad' | 'nearSite';
 
 export interface WorkPatternHr {
   weekdays: Weekday[];

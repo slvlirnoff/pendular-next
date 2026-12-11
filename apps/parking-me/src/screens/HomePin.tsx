@@ -1,11 +1,12 @@
 /**
  * AG2: the home pin on a small map. Read-only (where we placed you), or draggable to correct it.
- * MapLibre in the PathWorks map style the other maps use.
+ * swisstopo light base map (building outlines, house numbers; Q7), else the PathWorks style.
  */
 import { useEffect, useRef } from 'react';
 import maplibregl, { type Map as MlMap, type Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LatLon } from '@pareto/parking';
+import { fallBackTo, SWISS_CREDIT, SWISS_LIGHT_STYLE } from '@pareto/parking-ui';
 
 const STYLE = `${import.meta.env.BASE_URL}map/pwt-light.json`;
 
@@ -17,10 +18,12 @@ export function HomePin({ at, onMove, height = 200, label }: { at: LatLon; onMov
   move.current = onMove;
   useEffect(() => {
     if (!el.current) return;
-    const m = (map.current = new maplibregl.Map({ container: el.current, style: STYLE, center: [at.lon, at.lat], zoom: 15, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0 }));
+    const m = (map.current = new maplibregl.Map({ container: el.current, style: SWISS_LIGHT_STYLE, center: [at.lon, at.lat], zoom: 17, attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0 }));
     m.touchZoomRotate.disableRotation();
     m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
-    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap' }), 'bottom-right');
+    m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: SWISS_CREDIT }), 'bottom-right');
+    // Q7: swisstopo map with house numbers; the PathWorks style when geo.admin.ch cannot be reached.
+    fallBackTo(m, STYLE);
     // R4 (E-20): the credits start folded (the "i" button opens them), not over half the map.
     const fold = () => el.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
     fold();

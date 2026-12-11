@@ -55,7 +55,7 @@ export function homeToCheck(home: Pick<HomeAddress, 'quality' | 'doubts' | 'conf
 }
 
 /** The doubts in the order the screens list them. */
-export const DOUBT_ORDER: AddressDoubt[] = ['farFromTown', 'postcode', 'street', 'houseNumber', 'noNumber', 'ambiguous', 'fallback'];
+export const DOUBT_ORDER: AddressDoubt[] = ['abroad', 'poBox', 'nearSite', 'farFromTown', 'postcode', 'street', 'houseNumber', 'noNumber', 'ambiguous', 'fallback'];
 
 /** Why an employee's correction waits for the desk; empty = taken at once (Q1). */
 export function correctionChecks(x: { resultsChange: boolean; registerHouse: boolean; pinMovedM: number | null }): CorrectionCheck[] {
