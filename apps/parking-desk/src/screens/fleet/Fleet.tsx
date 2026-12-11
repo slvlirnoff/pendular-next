@@ -9,7 +9,7 @@ import { addDays } from '@pareto/parking/dates';
 import { mondayOf, type FleetCalendarRow, type FleetNow, type FleetOverview, type FleetVehicleRow } from '@pareto/parking/contract';
 import { formatToday, type FleetVehicleShape, type IsoDate } from '@pareto/parking';
 import { DataTable, DateField, href, ScreenHead, Show, StatTile, StatTiles, Tabs, useI18n, useRoute, VehicleIcon, type Column } from '@pareto/parking-ui';
-import { fmtDate } from '../../lib/format.js';
+import { fmtDate, fmtDay } from '../../lib/format.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
 import { VehicleForm } from './VehicleForm.js';
@@ -34,37 +34,44 @@ export function FleetScreen({ view: v }: { view?: string }) {
   const view = viewOf(v);
   const company = useCompany();
   const canWrite = useCanWrite('fleet');
+  const today = formatToday();
   const [siteId, setSiteId] = useState('');
   const [shape, setShape] = useState<FleetVehicleShape | ''>('');
   const [state, setState] = useState<StateFilter>('');
   const [find, setFind] = useState('');
   const [booking, setBooking] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [week, setWeek] = useState<IsoDate>(() => mondayOf(today));
+  const [day, setDay] = useState<IsoDate>(today);
   const site = siteId ? { siteId } : {};
   const ov = useRoute('GET /api/fleet/overview', { query: site });
   const o = ov.state === 'ok' ? ov.data : undefined;
   const marks = marksOf(o, t, lang);
   const toggle = (f: StateFilter) => setState((x) => (x === f ? '' : f));
   const filters = { shape, state, find, marks };
+  const isDay = view === 'day';
+  const step = (n: number) => (isDay ? setDay(addDays(day, n)) : setWeek(addDays(week, n * 7)));
   return (
-    <>
-      <ScreenHead
-        id="A15"
-        title={t('d.fl.title')}
-        actions={
-          <span style={{ display: 'flex', gap: 8 }}>
-            {view === 'list' ? (
-              <button type="button" className="pd-btn" disabled={!canWrite || adding} onClick={() => setAdding(true)}>
-                {t('d.fx.v.add')}
+    <div className="fs-stack">
+      <div>
+        <ScreenHead
+          id="A15"
+          title={t('d.fl.title')}
+          actions={
+            <span style={{ display: 'flex', gap: 8 }}>
+              {view === 'list' ? (
+                <button type="button" className="pd-btn" disabled={!canWrite || adding} onClick={() => setAdding(true)}>
+                  {t('d.fx.v.add')}
+                </button>
+              ) : null}
+              <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
+                {t('d.fl.bookFor')}
               </button>
-            ) : null}
-            <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
-              {t('d.fl.bookFor')}
-            </button>
-          </span>
-        }
-      />
-      <FleetTabs at="vehicles" />
+            </span>
+          }
+        />
+        <FleetTabs at="vehicles" />
+      </div>
       {booking ? <BookFor onDone={() => setBooking(false)} /> : null}
       {adding ? (
         <VehicleForm
@@ -76,28 +83,26 @@ export function FleetScreen({ view: v }: { view?: string }) {
       ) : null}
       {o ? <Header o={o} state={state} onState={toggle} /> : null}
       {o ? <NeedsYou items={o.needsYou} canWrite={canWrite} /> : null}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', margin: '12px 0 8px' }}>
+      <div className="fs-toolbar">
+        <Tabs label={t('d.fs.views')} value={view} items={VIEWS.map((x) => ({ id: x, label: t(`d.fs.view.${x}`), href: href('fleet', x) }))} />
         <Tabs
-          label={t('d.fs.views')}
-          value={view}
-          items={VIEWS.map((x) => ({ id: x, label: t(`d.fs.view.${x}`), href: href('fleet', x) }))}
+          label={t('d.fs.types')}
+          value={shape || 'all'}
+          onChange={(id) => setShape(id === 'all' ? '' : (id as FleetVehicleShape))}
+          items={[
+            { id: 'all', label: t('d.fs.shape.all') },
+            ...SHAPES.filter((s) => !o || o.byShape[s]).map((s) => ({
+              id: s,
+              label: (
+                <span className="fs-type">
+                  <VehicleIcon shape={s} size={20} />
+                  {t(`d.fs.shape.${s}`)}
+                </span>
+              ),
+              ...(o?.byShape[s] ? { count: o.byShape[s] } : {}),
+            })),
+          ]}
         />
-        <span role="group" aria-label={t('d.fs.types')} style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
-          {(['', ...SHAPES] as const).map((s) => (
-            <button
-              key={s || 'all'}
-              type="button"
-              className={`pd-chip${shape === s ? ' on' : ''}`}
-              aria-pressed={shape === s}
-              onClick={() => setShape(s)}
-              style={{ display: 'inline-flex', gap: 5, alignItems: 'center', cursor: 'pointer' }}
-            >
-              {s ? <VehicleIcon shape={s} /> : null}
-              {t(`d.fs.shape.${s || 'all'}`)}
-              {s && o?.byShape[s] ? <span className="pd-k">{o.byShape[s]}</span> : null}
-            </button>
-          ))}
-        </span>
         <select className="pd-select" aria-label={t('d.fl.site')} value={siteId} onChange={(e) => setSiteId(e.target.value)}>
           <option value="">{t('d.fl.allSites')}</option>
           {company?.sites.map((s) => (
@@ -106,10 +111,30 @@ export function FleetScreen({ view: v }: { view?: string }) {
             </option>
           ))}
         </select>
-        <input className="dk-input" type="search" aria-label={t('d.r3.fl.search')} placeholder={t('d.r3.fl.search')} value={find} onChange={(e) => setFind(e.target.value)} style={{ width: 180 }} />
+        <input className="dk-input" type="search" aria-label={t('d.r3.fl.search')} placeholder={t('d.r3.fl.search')} value={find} onChange={(e) => setFind(e.target.value)} />
       </div>
-      {view === 'list' ? <ListView siteId={siteId} f={filters} canWrite={canWrite} /> : <CalendarView view={view} siteId={siteId} f={filters} canWrite={canWrite} />}
-    </>
+      {view !== 'list' ? (
+          <div className="fs-nav">
+            <button type="button" className="pd-btn fs-arrow" aria-label={t(isDay ? 'd.fs.prevDay' : 'd.fl.prevWeek')} onClick={() => step(-1)}>
+              ‹
+            </button>
+            <button type="button" className="pd-btn" onClick={() => (isDay ? setDay(today) : setWeek(mondayOf(today)))}>
+              {t(isDay ? 'd.fs.today' : 'd.fl.thisWeek')}
+            </button>
+            <button type="button" className="pd-btn fs-arrow" aria-label={t(isDay ? 'd.fs.nextDay' : 'd.fl.nextWeek')} onClick={() => step(1)}>
+              ›
+            </button>
+            <DateField
+              className="dk-input"
+              aria-label={t(isDay ? 'd.fs.view.day' : 'd.r3.fl.week')}
+              value={isDay ? day : week}
+              onChange={(e) => e.target.value && (isDay ? setDay(e.target.value as IsoDate) : setWeek(mondayOf(e.target.value as IsoDate)))}
+            />
+            <span className="fs-nav-range">{isDay ? fmtDay(day, lang) : `${fmtDate(week, lang)} – ${fmtDate(addDays(week, 4), lang)}`}</span>
+          </div>
+      ) : null}
+      {view === 'list' ? <ListView siteId={siteId} f={filters} canWrite={canWrite} /> : <CalendarView from={isDay ? day : week} to={isDay ? day : addDays(week, 4)} siteId={siteId} f={filters} canWrite={canWrite} />}
+    </div>
   );
 }
 
@@ -136,65 +161,40 @@ function Header({ o, state, onState }: { o: FleetOverview; state: StateFilter; o
         active={state === 'out'}
         onClick={() => onState('out')}
       />
-      <StatTile label={t('d.fs.free')} value={o.free.count} sub={t('d.fs.freeSub', { n: o.free.noBookingToday })} tone="ok" active={state === 'free'} onClick={() => onState('free')} />
+      <StatTile label={t('d.fs.free')} value={o.free.count} sub={t('d.fs.freeSub', { n: o.free.noBookingToday })} active={state === 'free'} onClick={() => onState('free')} />
       <StatTile label={t('d.fs.off')} value={o.offService.count} sub={offNames || undefined} active={state === 'off'} onClick={() => onState('off')} />
     </StatTiles>
   );
 }
 
-function CalendarView({ view, siteId, f, canWrite }: { view: 'week' | 'day'; siteId: string; f: Filters; canWrite: boolean }) {
+function CalendarView({ from, to, siteId, f, canWrite }: { from: IsoDate; to: IsoDate; siteId: string; f: Filters; canWrite: boolean }) {
   const { t } = useI18n();
-  const today = formatToday();
-  const [week, setWeek] = useState<IsoDate>(() => mondayOf(today));
-  const [day, setDay] = useState<IsoDate>(today);
   const [open, setOpen] = useState<string | null>(null);
-  const range = view === 'day' ? { from: day, to: day } : { from: week, to: addDays(week, 4) };
-  const res = useRoute('GET /api/fleet/calendar', { query: { ...range, ...(siteId ? { siteId } : {}) } });
-  const step = (n: number) => (view === 'day' ? setDay(addDays(day, n)) : setWeek(addDays(week, n * 7)));
+  const res = useRoute('GET /api/fleet/calendar', { query: { from, to, ...(siteId ? { siteId } : {}) } });
   const q = squash(f.find);
   const keep = (r: FleetCalendarRow) => (!f.shape || r.shape === f.shape) && inState(r.now, f.state) && (!q || squash(`${r.vehicle.name} ${r.vehicle.plate ?? ''}`).includes(q));
   return (
-    <>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
-        <button type="button" className="pd-btn" aria-label={t(view === 'day' ? 'd.fs.prevDay' : 'd.fl.prevWeek')} onClick={() => step(-1)}>
-          ‹
-        </button>
-        <button type="button" className="pd-btn" onClick={() => (view === 'day' ? setDay(today) : setWeek(mondayOf(today)))}>
-          {t(view === 'day' ? 'd.fs.today' : 'd.fl.thisWeek')}
-        </button>
-        <button type="button" className="pd-btn" aria-label={t(view === 'day' ? 'd.fs.nextDay' : 'd.fl.nextWeek')} onClick={() => step(1)}>
-          ›
-        </button>
-        <DateField
-          className="dk-input"
-          aria-label={t(view === 'day' ? 'd.fs.view.day' : 'd.r3.fl.week')}
-          value={view === 'day' ? day : week}
-          onChange={(e) => e.target.value && (view === 'day' ? setDay(e.target.value as IsoDate) : setWeek(mondayOf(e.target.value as IsoDate)))}
-        />
-      </div>
-      <Show res={res}>
-        {(c) => {
-          const rows = c.rows.filter(keep);
-          const count = (s: FleetVehicleShape | undefined) => rows.filter((r) => r.shape === s).length;
-          const shown = { ...c, rows };
-          return (
-            <>
-              <Grid
-                c={shown}
-                find=""
-                canWrite={canWrite}
-                onOpen={setOpen}
-                groupOf={(r) => t('d.fs.group', { type: t(`d.fs.shape.${r.shape ?? 'car'}`), n: count(r.shape) })}
-                label={(r) => <VehicleLabel id={r.vehicle.id} name={r.vehicle.name} shape={r.shape} electric={r.electric} siteName={r.siteName} space={r.vehicle.space} now={r.now} marks={f.marks[r.vehicle.id]} />}
-              />
-              {f.find && !rows.length ? <p className="pd-k">{t('d.r3.fl.noMatch', { q: f.find.trim() })}</p> : null}
-              <Legend c={c} />
-              {open ? <BookingPanel id={open} c={c} canWrite={canWrite} onClose={() => setOpen(null)} /> : null}
-            </>
-          );
-        }}
-      </Show>
-    </>
+    <Show res={res}>
+      {(c) => {
+        const rows = c.rows.filter(keep);
+        const count = (s: FleetVehicleShape | undefined) => rows.filter((r) => r.shape === s).length;
+        return (
+          <div>
+            <Grid
+              c={{ ...c, rows }}
+              find=""
+              canWrite={canWrite}
+              onOpen={setOpen}
+              groupOf={(r) => t('d.fs.group', { type: t(`d.fs.shape.${r.shape ?? 'car'}`), n: count(r.shape) })}
+              label={(r) => <VehicleLabel id={r.vehicle.id} name={r.vehicle.name} shape={r.shape} electric={r.electric} siteName={r.siteName} space={r.vehicle.space} now={r.now} marks={f.marks[r.vehicle.id]} />}
+            />
+            {f.find && !rows.length ? <p className="pd-k">{t('d.r3.fl.noMatch', { q: f.find.trim() })}</p> : null}
+            <Legend c={c} />
+            {open ? <BookingPanel id={open} c={c} canWrite={canWrite} onClose={() => setOpen(null)} /> : null}
+          </div>
+        );
+      }}
+    </Show>
   );
 }
 
@@ -228,11 +228,9 @@ function ListView({ siteId, f, canWrite }: { siteId: string; f: Filters; canWrit
       minWidth: 170,
       cell: (r) =>
         r.next ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span style={{ whiteSpace: 'nowrap' }}>{when(r.next.from, lang)}</span>
-            <span className="pd-k" style={{ fontSize: 11 }}>
-              {r.next.who.name}
-            </span>
+          <div className="fs-next">
+            <span>{when(r.next.from, lang)}</span>
+            <span>{r.next.who.name}</span>
           </div>
         ) : (
           '–'
@@ -257,11 +255,11 @@ function ListView({ siteId, f, canWrite }: { siteId: string; f: Filters; canWrit
         const groups = SHAPES.map((s) => ({ s, rows: rows.filter((r) => (r.shape ?? 'car') === s) })).filter((g) => g.rows.length);
         if (!rows.length) return f.find ? <p className="pd-k">{t('d.r3.fl.noMatch', { q: f.find.trim() })}</p> : null;
         return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="fs-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {groups.map((g) => (
-              <section key={g.s} className="pd-card" style={{ padding: 0 }} aria-label={t(`d.fs.shape.${g.s}`)}>
-                <div data-group style={{ padding: '6px 12px', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted, #6B7280)', display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <VehicleIcon shape={g.s} /> {t('d.fs.group', { type: t(`d.fs.shape.${g.s}`), n: g.rows.length })}
+              <section key={g.s} className="pd-card" aria-label={t(`d.fs.shape.${g.s}`)}>
+                <div data-group className="fs-group">
+                  <VehicleIcon shape={g.s} size={20} /> {t('d.fs.group', { type: t(`d.fs.shape.${g.s}`), n: g.rows.length })}
                 </div>
                 <DataTable rows={g.rows} columns={columns} rowKey={(r) => r.vehicle.id} actions={actions} actionsLabel={t('d.fs.menu')} />
               </section>

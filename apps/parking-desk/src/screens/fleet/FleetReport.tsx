@@ -132,7 +132,7 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
                 key={m.mode}
                 label={
                   <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                    <ModeIcon mode={m.mode} />
+                    <ModeIcon mode={m.mode} size={20} />
                     {m.mode === 'partner' ? t('travel.mode.partners') : t(`travel.mode.${m.mode}`)}
                   </span>
                 }
@@ -160,7 +160,7 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
                       <tr key={o.vehicleId}>
                         <td>
                           <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-                            {o.shape ? <VehicleIcon shape={o.shape} /> : null}
+                            {o.shape ? <VehicleIcon shape={o.shape} size={20} /> : null}
                             {sees('fleet') ? <a href={href('fleet-vehicles', o.vehicleId)}>{o.label}</a> : o.label}
                           </span>
                           {o.siteName ? <div className="pd-k" style={{ fontSize: 11 }}>{o.siteName}</div> : null}
@@ -198,21 +198,24 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
             <h2 id="fr-vehicles">{r.byShape ? t('d.fr.useByType') : t('d.fr.vehicles')}</h2>
             {r.byShape
               ? r.byShape.map((g) => (
-                  <div key={g.shape} data-shape={g.shape} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', borderBottom: '1px solid var(--border)', paddingBottom: 4 }}>
-                      <VehicleIcon shape={g.shape} />
-                      <b style={{ fontSize: 13 }}>{t('d.fs.group', { type: t(`d.fs.shape.${g.shape}`), n: g.count })}</b>
-                      <span style={{ flex: 1 }} />
+                  <div key={g.shape} data-shape={g.shape} className="fs-rep-group">
+                    <div className="fs-rep-row head">
+                      <span className="fs-rep-name">
+                        <VehicleIcon shape={g.shape} size={24} />
+                        <b>{t('d.fs.group', { type: t(`d.fs.shape.${g.shape}`), n: g.count })}</b>
+                      </span>
                       <UseBar u={{ measure: g.measure, value: g.value, ...(g.target !== undefined ? { target: g.target } : {}), low: g.low, trips: g.trips, bookedPct: 0 }} />
                     </div>
                     {r.byVehicle
                       .filter((v) => v.shape === g.shape && v.use)
                       .map((v) => (
-                        <div key={v.vehicleId ?? v.label} style={{ display: 'flex', gap: 8, alignItems: 'center', paddingLeft: 30, fontSize: 13 }}>
-                          <span style={{ flex: 1, minWidth: 0 }}>
-                            {v.vehicleId && sees('fleet') ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : v.label}
-                            {v.electric ? <EvTag title={t('d.fs.ev')} /> : null}
-                            {v.siteName ? <span className="pd-k" style={{ fontSize: 11 }}> · {v.siteName}</span> : null}
+                        <div key={v.vehicleId ?? v.label} className="fs-rep-row">
+                          <span className="fs-rep-name sub">
+                            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                              {v.vehicleId && sees('fleet') ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : v.label}
+                              {v.electric ? <EvTag title={t('d.fs.ev')} /> : null}
+                            </span>
+                            {v.siteName ? <span className="fs-where">{v.siteName}</span> : null}
                           </span>
                           <UseBar u={v.use} />
                         </div>

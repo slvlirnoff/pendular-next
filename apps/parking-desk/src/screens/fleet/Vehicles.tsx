@@ -48,7 +48,7 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
               id="A16"
               title={
                 <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-                  {d.shape ? <VehicleIcon shape={d.shape} /> : null}
+                  {d.shape ? <VehicleIcon shape={d.shape} size={30} /> : null}
                   {`${d.vehicle.name}${d.vehicle.plate ? ` · ${d.vehicle.plate}` : ''}`}
                   {d.electric ? <EvTag title={t('d.fs.ev')} /> : null}
                 </span>
@@ -66,8 +66,8 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
             </span>
           </div>
           {d.now ? (
-            <div className="pd-card" data-testid="vehicle-now" style={{ marginTop: 8, padding: '8px 12px', display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' }}>
-              <NowLine now={d.now} />
+            <div className="pd-card fs-vnow fs-need" data-testid="vehicle-now" style={{ display: 'flex' }}>
+              <NowLine now={d.now} large />
               <NextBooking d={d} now={demoNow} />
             </div>
           ) : null}
@@ -313,14 +313,14 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
           <DamageFacts facts={d.damageFacts?.[x.id]} damageId={x.id} vehicleId={d.vehicle.id} />
           {canWrite && x.status === 'open' ? (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              <button type="button" className="pd-btn" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'noted' } }))}>
+              <button type="button" className="pd-btn pd-btn-s" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'noted' } }))}>
                 {t('d.fl.noted')}
               </button>
-              <button type="button" className="pd-btn" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'repaired' } }))}>
+              <button type="button" className="pd-btn pd-btn-s" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'repaired' } }))}>
                 {t('d.fl.repaired')}
               </button>
               {!x.blockId ? (
-                <button type="button" className="pd-btn" onClick={() => onBlock(x.id)}>
+                <button type="button" className="pd-btn pd-btn-s" onClick={() => onBlock(x.id)}>
                   {t('d.fl.takeOff')}
                 </button>
               ) : null}

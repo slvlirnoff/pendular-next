@@ -4,7 +4,8 @@
  * marks) and the Needs you block above the views.
  */
 import { useState, type ReactNode } from 'react';
-import type { FleetNeed, FleetNow, FleetOverview, FleetVehicleRow } from '@pareto/parking/contract';
+import './fleet.css';
+import type { ContactDetails, FleetNeed, FleetNow, FleetOverview, FleetVehicleRow } from '@pareto/parking/contract';
 
 type VehicleUse = NonNullable<FleetVehicleRow['use90']>;
 import { formatToday, type FleetVehicleShape } from '@pareto/parking';
@@ -47,51 +48,38 @@ function dueText(n: Extract<FleetNeed, { kind: 'due' }>, t: (k: string, p?: Reco
 }
 
 /** The Now line: who has it and until when (with a call button), free until when, or off service until when. */
-export function NowLine({ now, compact }: { now: FleetNow | undefined; compact?: boolean }) {
+export function NowLine({ now, large }: { now: FleetNow | undefined; large?: boolean }) {
   const { t, lang } = useI18n();
   if (!now) return null;
-  const color = now.state === 'offService' || now.late ? '#A84C2B' : now.state === 'free' ? 'var(--ok, #2F7D5B)' : 'var(--fg, inherit)';
   let text: string;
   if (now.state === 'free') text = now.until ? t('d.fs.freeUntil', { when: when(now.until, lang) }) : tr(t, now.text);
   else if (now.state === 'offService') text = `${tr(t, now.text)}${now.until ? ` · ${t('d.fs.until', { when: fmtDate(now.until.slice(0, 10), lang) })}` : ''}`;
   else if (now.late && now.until) text = `${now.driver?.name ?? ''} · ${t('d.fs.lateBack', { when: when(now.until, lang) })}`;
   else text = `${now.driver?.name ?? ''}${now.until ? ` · ${t('d.fs.back', { when: when(now.until, lang) })}` : ''}`;
   return (
-    <span data-now={now.state} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: compact ? 11.5 : 13, color, whiteSpace: compact ? 'normal' : 'nowrap', flexWrap: compact ? 'wrap' : undefined }}>
-      <span>
-        <span style={{ display: 'inline-block', width: 7, height: 7, borderRadius: 4, background: 'currentColor', marginRight: 6, verticalAlign: 1 }} aria-hidden="true" />
-        {text}
-      </span>
-      {now.driver?.contact ? (
-        <span style={{ color: 'var(--fg, inherit)' }}>
-          <ContactLinks employeeId={now.driver.id} name={now.driver.name} contact={now.driver.contact} />
-        </span>
-      ) : null}
+    <span data-now={now.state} className={`fs-now${now.late ? ' late' : ''}${large ? ' fs-now-l' : ''}`} title={text}>
+      <span className="fs-now-dot" aria-hidden="true" />
+      <span className="fs-now-text">{text}</span>
+      {now.driver?.contact ? <ContactLinks employeeId={now.driver.id} name={now.driver.name} contact={now.driver.contact} /> : null}
     </span>
   );
 }
 
-/** The marks on a row: damage to decide (red when it stops bookings), the next legal date. */
-export function Marks({ m }: { m: VehicleMarks | undefined }) {
+/** The damage mark beside a vehicle's name: damage to decide, or damage that stops bookings. */
+export function DamageMark({ m }: { m: VehicleMarks | undefined }) {
   const { t } = useI18n();
-  if (!m || (!m.damage && !m.due)) return null;
+  if (!m?.damage) return null;
   return (
-    <span style={{ display: 'inline-flex', gap: 4, flexWrap: 'wrap' }}>
-      {m.damage ? (
-        <span className="pd-chip" data-mark="damage" style={{ fontSize: 11, color: '#A84C2B', borderColor: '#E7C7B8', background: m.damage === 'stops' ? '#FBE3DA' : undefined }}>
-          {t(m.damage === 'stops' ? 'd.fs.mark.damageStops' : 'd.fs.mark.damage')}
-        </span>
-      ) : null}
-      {m.due ? (
-        <span className="pd-chip" data-mark="due" style={{ fontSize: 11 }}>
-          {m.due}
-        </span>
-      ) : null}
+    <span className="fs-chip" data-mark="damage">
+      {t(m.damage === 'stops' ? 'd.fs.mark.damageStops' : 'd.fs.mark.damage')}
     </span>
   );
 }
 
-/** The row label of a vehicle in every view. */
+/**
+ * The row label of a vehicle in every view, three lines of fixed height: name (EV tag, damage mark),
+ * where (site, space, next legal date), and the Now line (calendar views only; the List has a column).
+ */
 export function VehicleLabel({
   id,
   name,
@@ -114,27 +102,33 @@ export function VehicleLabel({
   extra?: ReactNode;
 }) {
   const { t } = useI18n();
+  const where = [siteName, space, extra].filter(Boolean);
   return (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', minWidth: 0 }}>
-      <span style={{ flex: 'none', marginTop: 1 }}>{shape ? <VehicleIcon shape={shape} /> : null}</span>
-      <div style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
-        <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          <a href={href('fleet-vehicles', id)} style={{ color: 'inherit' }}>
-            {name}
-          </a>
-          {electric ? <EvTag title={t('d.fs.ev')} /> : null}
-        </div>
-        <div className="pd-k" style={{ fontSize: 11 }}>
-          {[siteName, space, extra].filter(Boolean).map((x, i) => (
-            <span key={i}>
-              {i ? ' · ' : ''}
-              {x}
-            </span>
-          ))}
-        </div>
-        {now ? <NowLine now={now} compact /> : null}
-        <Marks m={marks} />
+    <div className="fs-row">
+      <span className="fs-row-icon">{shape ? <VehicleIcon shape={shape} size={24} /> : null}</span>
+      <div className="fs-row-name">
+        <a href={href('fleet-vehicles', id)}>{name}</a>
+        {electric ? <EvTag title={t('d.fs.ev')} /> : null} <DamageMark m={marks} />
       </div>
+      <div className="fs-row-where">
+        {where.map((x, i) => (
+          <span key={i}>
+            {i ? ' · ' : ''}
+            {x}
+          </span>
+        ))}
+        {marks?.due ? (
+          <span className="fs-mark-due" data-mark="due">
+            {' · '}
+            {marks.due}
+          </span>
+        ) : null}
+      </div>
+      {now ? (
+        <div className="fs-row-now">
+          <NowLine now={now} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -145,26 +139,24 @@ export function NeedsYou({ items, canWrite }: { items: FleetNeed[]; canWrite: bo
   const [all, setAll] = useState(false);
   const shown = all ? items : items.slice(0, 5);
   return (
-    <section id="fleet-needs" className="pd-card" aria-label={t('d.fs.needs')} style={{ padding: 0, ...(items.length ? { borderColor: '#E7C7B8' } : {}) }}>
-      <div style={{ padding: '10px 12px', fontWeight: 600, display: 'flex', gap: 8, alignItems: 'center' }}>
+    <section id="fleet-needs" className="pd-card fs-needs" aria-label={t('d.fs.needs')}>
+      <div className="fs-needs-head">
         {t('d.fs.needs')}
         {items.length ? <span className="pd-unread">{items.length}</span> : null}
       </div>
       {items.length === 0 ? (
-        <p className="pd-k" style={{ margin: 0, padding: '0 12px 10px' }}>
-          {t('d.fs.needs.none')}
-        </p>
+        <p className="fs-needs-empty">{t('d.fs.needs.none')}</p>
       ) : (
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+        <ul className="fs-needs-list">
           {shown.map((n) => (
             <Need key={n.id} n={n} canWrite={canWrite} />
           ))}
         </ul>
       )}
       {items.length > 5 ? (
-        <div style={{ padding: '6px 12px 10px' }}>
+        <div className="fs-more">
           <button type="button" className="pd-btn pd-btn-s" onClick={() => setAll((x) => !x)}>
-            {all ? t('d.fs.needs') : t('d.fs.showAll')} {all ? '' : `(${items.length})`}
+            {all ? t('d.fs.needs') : `${t('d.fs.showAll')} (${items.length})`}
           </button>
         </div>
       ) : null}
@@ -186,52 +178,25 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
     }
   };
   const urgent = n.kind === 'late' || (n.kind === 'damage' && n.stopsBookings);
-  const head = (body: ReactNode) => (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-      <VehicleIcon shape={n.shape} />
-      <a href={href('fleet-vehicles', n.vehicleId)} style={{ fontWeight: 600, color: 'inherit' }}>
-        {n.vehicleName}
-      </a>
-      {n.electric ? <EvTag title={t('d.fs.ev')} /> : null}
-      <span className="pd-k" style={{ fontSize: 12 }}>
-        {[n.siteName, n.space].filter(Boolean).join(' · ')}
-      </span>
-      <span>{body}</span>
-    </div>
-  );
   const facts: ReactNode[] = [];
   const actions: ReactNode[] = [];
-  let title: ReactNode = null;
+  let what: ReactNode = null;
+  let chip: ReactNode = null;
+  const who = (key: string, text: string, p: { id: string; name: string; contact?: ContactDetails }) => (
+    <span key={key}>
+      {text}
+      <ContactLinks employeeId={p.id} name={p.name} contact={p.contact} />
+    </span>
+  );
   if (n.kind === 'damage') {
-    title = (
-      <>
-        {n.description}{' '}
-        {n.severity === 'blocks' ? (
-          <span className="pd-chip" style={{ fontSize: 11, color: '#A84C2B', borderColor: '#E7C7B8' }}>
-            {t('d.fl.blocksCar')}
-          </span>
-        ) : null}
-      </>
-    );
-    facts.push(
-      n.reportedBy ? (
-        <span key="by">
-          {t('d.fs.reportedBy', { name: n.reportedBy.name, when: when(n.at, lang) })} <ContactLinks employeeId={n.reportedBy.id} name={n.reportedBy.name} contact={n.reportedBy.contact} />
-        </span>
-      ) : (
-        <span key="by">{t('d.fs.loggedByDesk', { when: when(n.at, lang) })}</span>
-      ),
-    );
+    what = n.description;
+    if (n.severity === 'blocks') chip = <span className="fs-chip">{t('d.fl.blocksCar')}</span>;
+    facts.push(n.reportedBy ? who('by', t('d.fs.reportedBy', { name: n.reportedBy.name, when: when(n.at, lang) }), n.reportedBy) : <span key="by">{t('d.fs.loggedByDesk', { when: when(n.at, lang) })}</span>);
     if (n.lastTrip && n.lastTrip.driver.id !== n.reportedBy?.id)
-      facts.push(
-        <span key="last">
-          {t('d.fs.lastTrip', { name: n.lastTrip.driver.name, span: fmtSpan(n.lastTrip.from, n.lastTrip.to, lang) })}
-          {n.lastTrip.km !== undefined ? `, ${t('d.fs.km', { km: n.lastTrip.km })}` : ''} <ContactLinks employeeId={n.lastTrip.driver.id} name={n.lastTrip.driver.name} contact={n.lastTrip.driver.contact} />
-        </span>,
-      );
+      facts.push(who('last', `${t('d.fs.lastTrip', { name: n.lastTrip.driver.name, span: fmtSpan(n.lastTrip.from, n.lastTrip.to, lang) })}${n.lastTrip.km !== undefined ? `, ${t('d.fs.km', { km: n.lastTrip.km })}` : ''}`, n.lastTrip.driver));
     if (n.inUse) facts.push(<span key="use">{t('d.fs.inUse', { name: n.inUse.driver.name, when: when(n.inUse.until, lang) })}</span>);
     if (n.block) facts.push(<span key="block">{t('d.fs.blockSet', { span: fmtSpan(n.block.from, n.block.to ?? n.block.from, lang) })}</span>);
-    if (n.stopsBookings) facts.push(<b key="stops" style={{ color: '#A84C2B' }}>{t('d.fs.stops')}</b>);
+    if (n.stopsBookings) facts.push(<span key="stops" className="fs-need-stop">{t('d.fs.stops')}</span>);
     n.photoUrls.forEach((u, i) =>
       facts.push(
         <a key={u} href={u} target="_blank" rel="noreferrer">
@@ -250,20 +215,16 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
       );
       if (!n.block)
         actions.push(
-          <a key="off" className="pd-btn pd-btn-s pri" href={href('fleet-vehicles', n.vehicleId, 'off', n.damageId)}>
+          <a key="off" className={`pd-btn pd-btn-s${n.stopsBookings ? ' pri' : ''}`} href={href('fleet-vehicles', n.vehicleId, 'off', n.damageId)}>
             {t('d.fl.takeOff')}
           </a>,
         );
     }
   } else if (n.kind === 'late') {
-    title = <b style={{ color: '#A84C2B' }}>{t('d.fs.late', { when: when(n.since, lang) })}</b>;
-    facts.push(
-      <span key="who">
-        {n.driver.name} <ContactLinks employeeId={n.driver.id} name={n.driver.name} contact={n.driver.contact} />
-      </span>,
-    );
+    what = <span className="fs-need-stop">{t('d.fs.late', { when: when(n.since, lang) })}</span>;
+    facts.push(who('who', n.driver.name, n.driver));
   } else if (n.kind === 'due') {
-    title = dueText(n, t, lang);
+    what = dueText(n, t, lang);
     if (canWrite)
       actions.push(
         <a key="plan" className="pd-btn pd-btn-s" href={href('fleet-vehicles', n.vehicleId, 'off')}>
@@ -271,7 +232,7 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
         </a>,
       );
   } else {
-    title = t('d.fs.draft', { span: fmtSpan(n.from, n.to ?? n.from, lang) });
+    what = t('d.fs.draft', { span: fmtSpan(n.from, n.to ?? n.from, lang) });
     if (n.clashes) facts.push(<span key="clash">{t('d.fs.draftClash', { n: n.clashes })}</span>);
     actions.push(
       <a key="open" className="pd-btn pd-btn-s" href={href('fleet-vehicles', n.vehicleId)}>
@@ -280,21 +241,24 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
     );
   }
   return (
-    <li data-need={n.kind} style={{ borderTop: '1px solid var(--border)', padding: '8px 12px', display: 'flex', gap: 10, alignItems: 'flex-start', ...(urgent ? { boxShadow: 'inset 3px 0 0 #A84C2B' } : {}) }}>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-        {head(title)}
-        {facts.length ? (
-          <div className="pd-k" style={{ fontSize: 12, display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-            {facts}
-          </div>
-        ) : null}
+    <li data-need={n.kind} className={`fs-need${urgent ? ' urgent' : ''}`}>
+      <VehicleIcon shape={n.shape} size={24} />
+      <div className="fs-need-body">
+        <div className="fs-need-title">
+          <a href={href('fleet-vehicles', n.vehicleId)}>{n.vehicleName}</a>
+          {n.electric ? <EvTag title={t('d.fs.ev')} /> : null}
+          <span className="fs-need-where">{[n.siteName, n.space].filter(Boolean).join(' · ')}</span>
+          {chip}
+        </div>
+        <div className="fs-need-what">{what}</div>
+        {facts.length ? <div className="fs-need-facts">{facts}</div> : null}
         {error ? (
           <p role="alert" className="pd-banner" style={{ margin: 0 }}>
             {error}
           </p>
         ) : null}
       </div>
-      {actions.length ? <div style={{ display: 'flex', gap: 6, flex: 'none', flexWrap: 'wrap', justifyContent: 'flex-end' }}>{actions}</div> : null}
+      <div className="fs-need-actions">{actions}</div>
     </li>
   );
 }
@@ -311,17 +275,20 @@ export function UseBar({ u }: { u: VehicleUse | undefined }) {
   const value = hours ? `${u.value} %` : t('d.fs.perDay', { n: u.value.toLocaleString('de-CH', { maximumFractionDigits: 2 }) });
   const target = u.target !== undefined ? (hours ? `${u.target} %` : t('d.fs.perDay', { n: u.target })) : '';
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 150 }} title={target ? t('d.fs.target', { v: target }) : undefined}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <span style={{ position: 'relative', width: 90, height: 8, borderRadius: 4, background: 'var(--bg-alt, #F1F3F6)', flex: 'none' }}>
-          <span style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${pct}%`, borderRadius: 4, background: u.low ? '#C9A227' : '#41618B' }} />
-          {tick !== null ? <span aria-hidden="true" style={{ position: 'absolute', left: `${tick}%`, top: -3, bottom: -3, width: 2, background: 'var(--fg, #1F2937)' }} /> : null}
-        </span>
-        <b style={{ fontSize: 12.5, whiteSpace: 'nowrap' }}>{value}</b>
-      </div>
-      <span className="pd-k" style={{ fontSize: 11 }}>
+    <div className="fs-use" title={target ? t('d.fs.target', { v: target }) : undefined}>
+      <span className="fs-use-bar">
+        <span className={`fs-use-fill${u.low ? ' low' : ''}`} style={{ width: `${pct}%` }} />
+        {tick !== null ? <span className="fs-use-tick" aria-hidden="true" style={{ left: `${tick}%` }} /> : null}
+      </span>
+      <span className="fs-use-v">{value}</span>
+      <span className="fs-use-sub">
         {t('d.fs.trips', { n: u.trips })}
-        {u.low ? <> · <span style={{ color: '#8A6D00' }}>{t('d.fs.low')}</span></> : null}
+        {u.low ? (
+          <>
+            {' · '}
+            <span className="fs-use-low">{t('d.fs.low')}</span>
+          </>
+        ) : null}
       </span>
     </div>
   );

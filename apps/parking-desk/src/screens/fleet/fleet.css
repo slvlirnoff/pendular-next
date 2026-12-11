@@ -1,0 +1,105 @@
+/*
+ * Fleet screens (11 Dec 2026, polish): one spacing scale (4/8/12/16), one control height (36 px in
+ * the toolbar), one row label (three lines, fixed height), small contact icons inside rows, fixed
+ * column widths so the List groups and the report line up.
+ */
+
+.fs-stack { display: flex; flex-direction: column; gap: 16px; }
+
+/* Toolbar: view switch, type switch, site, search, then the date navigation on the right. */
+.fs-toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.fs-toolbar .pd-select, .fs-toolbar .dk-input { min-height: 36px; font-size: 13px; }
+.fs-toolbar .dk-input[type='search'] { width: 200px; }
+.fs-toolbar .pd-tabs > button, .fs-toolbar .pd-tabs > a { min-height: 28px; padding: 4px 10px; font-size: 13px; }
+.fs-toolbar .pd-tabs { padding: 3px; }
+.fs-nav { display: flex; gap: 6px; align-items: center; }
+.fs-nav-range { margin-left: 6px; font-size: 14px; font-weight: 600; }
+.fs-nav .pd-btn { min-height: 36px; padding: 6px 12px; }
+.fs-nav .pd-btn.fs-arrow { width: 36px; padding: 0; justify-content: center; font-size: 16px; }
+.fs-nav .dk-input { min-height: 36px; width: 136px; }
+.fs-type { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Small contact icons inside rows (the desk's 26 px boxes are for person pages). */
+.fs-now .dk-contact, .fs-row .dk-contact, .fs-need .dk-contact { margin-left: 2px; gap: 2px; }
+.fs-now .dk-contact-ic, .fs-row .dk-contact-ic, .fs-need .dk-contact-ic { width: 20px; height: 20px; border-color: transparent; background: transparent; }
+.fs-now .dk-contact-ic svg, .fs-row .dk-contact-ic svg, .fs-need .dk-contact-ic svg { width: 13px; height: 13px; }
+.fs-now .dk-contact-ic:hover, .fs-row .dk-contact-ic:hover, .fs-need .dk-contact-ic:hover { border-color: var(--border); }
+
+/* Row label: icon column, then name / where and marks / now, one line each. */
+.fs-row { display: grid; grid-template-columns: 26px minmax(0, 1fr); column-gap: 8px; row-gap: 1px; align-items: center; min-width: 0; }
+.fs-row-icon { grid-row: 1 / span 3; align-self: start; padding-top: 1px; }
+.fs-row-name { font-size: 13px; font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-row-name a { color: var(--text); text-decoration: none; }
+.fs-row-name a:hover { color: var(--accent); text-decoration: underline; }
+.fs-row-where { font-size: 11.5px; line-height: 16px; color: var(--text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fs-row-now { line-height: 20px; min-height: 20px; }
+.fs-mark { font-weight: 600; color: var(--signal); }
+.fs-mark-due { font-weight: 600; color: var(--text-muted); }
+
+/* Now line. */
+.fs-now { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; max-width: 100%; min-width: 0; color: var(--text); }
+.fs-now-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fs-now-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.fs-now[data-now='free'] { color: var(--ok, #2f7d5b); }
+.fs-now[data-now='offService'], .fs-now.late { color: var(--signal); }
+.fs-now-l { font-size: 13px; }
+
+/* Needs you. */
+.fs-needs { padding: 0; overflow: hidden; }
+.fs-needs-head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; font-size: 14px; font-weight: 600; border-bottom: 1px solid var(--border); }
+.fs-needs-empty { margin: 0; padding: 12px 16px; font-size: 13px; color: var(--text-subtle); }
+.fs-needs-list { list-style: none; margin: 0; padding: 0; }
+.fs-need { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--border); }
+.fs-need:first-child { border-top: 0; }
+.fs-need.urgent { box-shadow: inset 3px 0 0 var(--signal); }
+.fs-need-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fs-need-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.fs-need-title a { font-weight: 600; color: var(--text); text-decoration: none; }
+.fs-need-title a:hover { color: var(--accent); text-decoration: underline; }
+.fs-need-where { font-size: 12px; color: var(--text-subtle); }
+.fs-need-what { font-size: 13px; }
+.fs-need-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 12px; color: var(--text-subtle); }
+.fs-need-facts > span { display: inline-flex; align-items: center; }
+.fs-need-stop { color: var(--signal); font-weight: 600; }
+.fs-need-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.fs-chip { display: inline-block; font-size: 11px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: 4px; color: var(--signal); background: color-mix(in srgb, var(--signal) 10%, transparent); }
+.fs-more { padding: 8px 16px 12px; border-top: 1px solid var(--border); }
+
+/* Calendar group line. */
+.fs-group { display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-subtle); background: var(--bg-alt); border-bottom: 1px solid var(--border); }
+
+/* List: same column widths in every type group. */
+.fs-list .pd-card { padding: 0; overflow: hidden; }
+.fs-list .pd-datatable { table-layout: fixed; width: 100%; }
+.fs-list .pd-datatable td { vertical-align: middle; padding-top: 10px; padding-bottom: 10px; }
+.fs-list .pd-datatable th:nth-child(1) { width: 30%; }
+.fs-list .pd-datatable th:nth-child(2) { width: 27%; }
+.fs-list .pd-datatable th:nth-child(3) { width: 19%; }
+.fs-list .pd-datatable th:nth-child(4) { width: 20%; }
+.fs-list .pd-datatable th.pd-col-actions { width: 56px; }
+.fs-next { display: flex; flex-direction: column; gap: 1px; font-size: 13px; }
+.fs-next span:last-child { font-size: 12px; color: var(--text-subtle); }
+
+/* Use bar: fixed widths so bars and values line up down a column. */
+.fs-use { display: grid; grid-template-columns: 88px 76px; column-gap: 10px; row-gap: 2px; align-items: center; }
+.fs-use-bar { position: relative; height: 6px; border-radius: 3px; background: var(--bg-alt); }
+.fs-use-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #41618b; }
+.fs-use-fill.low { background: #c9a227; }
+.fs-use-tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.fs-use-v { font-size: 13px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fs-use-sub { grid-column: 1 / span 2; font-size: 11.5px; color: var(--text-subtle); }
+.fs-use-low { color: #8a6d00; }
+
+/* Report: use by type. */
+.fs-rep-group { display: flex; flex-direction: column; }
+.fs-rep-row { display: grid; grid-template-columns: minmax(0, 1fr) 174px; column-gap: 12px; align-items: center; padding: 6px 0; border-top: 1px solid var(--border); }
+.fs-rep-row.head { border-top: 0; padding-top: 2px; }
+.fs-rep-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; }
+.fs-rep-name.sub { padding-left: 34px; }
+.fs-rep-name .fs-where { font-size: 12px; color: var(--text-subtle); white-space: nowrap; }
+.fs-rep-group + .fs-rep-group { margin-top: 10px; }
+
+/* Vehicle page. */
+.fs-vnow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; padding: 10px 16px; margin-top: 12px; }
+.fs-vnow .pd-k { font-size: 13px; }
+.fs-actions-s .pd-btn { min-height: 32px; padding: 6px 12px; font-size: 13px; }
