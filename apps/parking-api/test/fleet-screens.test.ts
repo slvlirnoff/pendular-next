@@ -95,6 +95,11 @@ describe.each([
     expect(item).toMatchObject({ stopsBookings: true, severity: 'blocks' });
     // Blocking damage goes before minor damage.
     expect(o.needsYou.findIndex((n: any) => n.vehicleId === 'FV-03')).toBeLessThan(o.needsYou.findIndex((n: any) => n.vehicleId === 'FV-02'));
+    // Held by the damage: off service in the header and on its row, unless someone has it out now.
+    const inUse = !!item.inUse;
+    expect(o.offService.vehicles.some((v: any) => v.vehicleId === 'FV-03' && v.reason === 'damage' && v.until === null)).toBe(!inUse);
+    const row = (await call('/api/fleet/vehicles')).body.find((r: any) => r.vehicle.id === 'FV-03');
+    if (!inUse) expect(row.now).toMatchObject({ state: 'offService', reason: 'damage', until: null });
     // Repaired: bookable again.
     expect((await call(`/api/fleet/damage/${d.body.id}/decide`, 'desk-mobility', 'POST', { action: 'repaired' })).status).toBe(200);
     expect((await book(T('15', '09:00'), T('15', '12:00'))).status).toBe(200);

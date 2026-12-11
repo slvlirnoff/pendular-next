@@ -323,6 +323,8 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const c = e ? contactOf(e) : undefined;
     return { ...who(id), ...(c && Object.keys(c).length ? { contact: c } : {}) };
   };
+  /** Q9: open blocking damage, no block applied yet. */
+  const heldByDamage = (vehicleId: string) => s.damage().some((d) => d.vehicleId === vehicleId && ms(d.at) <= nowMs() && stopsBookings(d, s.blocks()));
   const live = (b: FleetBooking) => b.status === 'confirmed' || b.status === 'out';
   /** The next booking that has not started yet. */
   const nextOf = (vehicleId: string): FleetBooking | undefined =>
@@ -337,6 +339,9 @@ export function fleetDeskOps(s: FleetDeskStore) {
     if (out) {
       const late = isLate(out);
       return { state: 'out', text: ref(late ? 'fleet.now.late' : 'fleet.now.out', `Out with ${shortName(s.employee(out.employeeId), out.employeeId)} until ${hm(out.to)}`, { name: shortName(s.employee(out.employeeId), out.employeeId), until: hm(out.to) }), ...(late ? { late } : {}), driver: driver(out.employeeId), until: out.to };
+    }
+    if (heldByDamage(v.id)) {
+      return { state: 'offService', text: ref('fleet.now.offService.damage', 'Off service: damage', { until: '' }), until: null, reason: 'damage' };
     }
     const booked = s.bookings().find((b) => b.vehicleId === v.id && b.status === 'confirmed' && ms(b.from) <= nowMs() && ms(b.to) > nowMs());
     if (booked) return { state: 'booked', text: ref('fleet.now.booked', `Booked until ${hm(booked.to)}`, { until: hm(booked.to) }), driver: driver(booked.employeeId), until: booked.to };
@@ -381,7 +386,9 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const noBookingToday = free.filter((v) => !s.bookings().some((b) => b.vehicleId === v.id && live(b) && b.from.slice(0, 10) <= today && b.to.slice(0, 10) >= today && ms(b.to) > nowMs())).length;
     const off = vs.flatMap((v) => {
       const bl = blockNow(v.id);
-      return bl ? [{ vehicleId: v.id, name: v.name, until: bl.to, reason: bl.reason }] : [];
+      if (bl) return [{ vehicleId: v.id, name: v.name, until: bl.to, reason: bl.reason }];
+      // Q9: blocking damage not yet turned into a block holds the vehicle too.
+      return heldByDamage(v.id) && !outs.some((b) => b.vehicleId === v.id) ? [{ vehicleId: v.id, name: v.name, until: null, reason: 'damage' as const }] : [];
     });
     const base = (v: FleetVehicle) => ({ vehicleId: v.id, vehicleName: v.name, shape: shapeOf(v.kind), electric: isElectric(v), siteName: siteName(v.siteId), ...(v.space ? { space: v.space } : {}) });
     const vOf = (id: string) => vs.find((v) => v.id === id)!;
