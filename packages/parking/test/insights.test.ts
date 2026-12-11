@@ -232,7 +232,7 @@ describe('carpool', () => {
 
   it('groups crews by corridor with the spaces they free', () => {
     const v = insightsView('hq', inp);
-    expect(v.carpool).toEqual([{ id: 'hq-north', name: 'North: Town F, Town M, Town N to HQ', people: 3, crews: [['F', 'M', 'N']], spacesFreed: 2, optedIn: 0 }]);
+    expect(v.carpool).toEqual([{ id: 'hq-north', name: 'North: Town F, Town M, Town N to HQ', nameParts: { direction: 'north', towns: ['Town F', 'Town M', 'Town N'], more: 0, site: 'HQ' }, people: 3, crews: [['F', 'M', 'N']], spacesFreed: 2, optedIn: 0 }]);
     expect(v.finders.find((f) => f.id === 'carpoolPotential')!.count).toBe(3);
   });
 });

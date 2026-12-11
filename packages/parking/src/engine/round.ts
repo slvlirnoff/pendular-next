@@ -1045,13 +1045,13 @@ const T = {
     en: (pt: number, car: number, r: string) => `your PT trip takes ${pt} min vs ${car} by car (ratio ${r})`,
     de: (pt: number, car: number, r: string) => `mit dem ÖV brauchen Sie ${pt} Min. statt ${car} mit dem Auto (Verhältnis ${r})`,
     it: (pt: number, car: number, r: string) => `coi mezzi pubblici le servono ${pt} min contro ${car} in auto (rapporto ${r})`,
-  },,
+  },
   tier: {
     fr: (n: number | null) => (n === null ? 'Palier de renouvellement' : `Palier ${n}`),
     en: (n: number | null) => (n === null ? 'Renewal tier' : `Tier ${n}`),
     de: (n: number | null) => (n === null ? 'Erneuerungsstufe' : `Stufe ${n}`),
     it: (n: number | null) => (n === null ? 'Livello di rinnovo' : `Livello ${n}`),
-  },,,,
+  },
   waitlist: {
     fr: (p: number) => `Vous êtes en liste d’attente, position ${p}.`,
     en: (p: number) => `You are on the waitlist, position ${p}.`,
