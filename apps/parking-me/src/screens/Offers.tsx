@@ -117,7 +117,7 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
               </span>
             </div>
             <div className="pd-k">
-              {[t(`m.process.${m.offer.process}`), price(m), m.status === 'eligible' ? win(m, today, true) : null].filter(Boolean).join(' · ')}
+              {[t(`m.process.${processKey(m.offer)}`), price(m), m.status === 'eligible' ? win(m, today, true) : null].filter(Boolean).join(' · ')}
               {m.status === 'notEligible' && m.reasons[0] ? ` · ${l(m.reasons[0])}` : ''}
             </div>
             {/* B3 (Y1): the motorbike ticket is open to all; its form asks for the plate. Days already held are listed. */}
@@ -129,6 +129,9 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
     </>
   );
 }
+
+/** R4 (E-15): an instant offer whose document the desk checks first is not "Instant". */
+const processKey = (o: Pick<MyOffer['offer'], 'type' | 'process' | 'documents' | 'proofTiming'>) => (routeOf(o) === 'deskChecksFirst' ? 'deskReview' : o.process);
 
 function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: CompanySetup; today: string; onSent(text: string, title?: string): void; inPane?: boolean }) {
   const { t, l, lang } = useI18n();
@@ -158,7 +161,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
       <section className="pd-card me-stack">
         <div>{l(o.description)}</div>
         <div className="pd-k">
-          {[price(m), t(`m.process.${o.process}`), (w?.closesOn ?? o.calendar.closesOn) && (w?.runsOn ?? o.calendar.runsOn) ? t('m.offers.roundDates', { d0: sayDay((w?.closesOn ?? o.calendar.closesOn)!, lang), d1: sayDay((w?.runsOn ?? o.calendar.runsOn)!, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
+          {[price(m), t(`m.process.${processKey(o)}`), (w?.closesOn ?? o.calendar.closesOn) && (w?.runsOn ?? o.calendar.runsOn) ? t('m.offers.roundDates', { d0: sayDay((w?.closesOn ?? o.calendar.closesOn)!, lang), d1: sayDay((w?.runsOn ?? o.calendar.runsOn)!, lang) }) : null, o.calendar.runsAt ? t('m.offers.runsAt', { time: o.calendar.runsAt }) : null, o.quota?.perMonth ? t('m.offers.quota', { n: o.quota.perMonth }) : null]
             .filter(Boolean)
             .join(' · ')}
         </div>
@@ -311,7 +314,7 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       const r = await c.call('POST /api/me/requests', { body: requestBody(m, { ...f, understood: tick && f.understood }, today) });
       // An open request: what happens next comes from the same routing as the form's line and the card (R2, A7-04).
       const open = r.status === 'submitted' || r.status === 'needsCheck';
-      const said = [r.status === 'waitlisted' && r.placement ? t('m.form.next.waitlistedRank', { name: l(o.name), n: r.placement.rank }) : open ? t(`m.next.${routeOf(o, r)}`, { name: l(o.name) }) : t(`m.form.next.${r.status}`, { name: l(o.name) })];
+      const said = [r.status === 'waitlisted' && r.placement ? t('m.form.next.waitlistedRank', { name: l(o.name), n: r.placement.rank }) : open ? t(`m.next.${routeOf(o, r)}`, { name: l(o.name) }) : r.status === 'granted' && routeOf(o) !== 'instantSpotCheck' ? t('m.r4.next.granted', { name: l(o.name) }) : t(`m.form.next.${r.status}`, { name: l(o.name) })];
       if (r.switchFrom) said.push(t('m.form.next.switch', { offer: l(giving.find((g) => g.offerId === r.switchFrom!.offerId)?.offerName) || r.switchFrom.offerId, d0: sayDay(r.switchFrom.endsOn, lang) }));
       onSent(said.join(' '));
     });
@@ -343,6 +346,12 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
             })}
           </select>
         </label>
+      ) : null}
+      {o.type === 'motorbike' && ownVehicles.length ? (
+        // R4 (E-17): several days at once in the calendar, as occasional days.
+        <a className="pd-btn" href={to.days('book', 'motorbike')} data-testid="moto-calendar">
+          {t('m.r4.moto.calendar')}
+        </a>
       ) : null}
       {o.type === 'motorbike' ? (
         <label>

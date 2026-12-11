@@ -147,13 +147,16 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
         if (route === 'partners') main = { key: 'm.rq.waitPartners' };
         else if (route === 'deskChecksFirst' || checking) main = due ? { key: 'm.rq.proofsChecking', dates: [due] } : { key: 'm.rq.proofsCheckingNoDate' };
         else main = due ? { key: 'm.rq.deskChecks', dates: [due] } : { key: 'm.rq.deskChecksNoDate' };
-        if (route === 'deskChecksFirst') next = { key: 'm.route.deskChecksFirst' };
+        // R4 (E-15): the line above already says the desk checks the documents (and by when): said once.
       }
       break;
     case 'submitted':
       if (daily) main = { key: 'm.rq.askedDay', params: { time: c.offer?.calendar.runsAt ?? '15:00' }, dates: [dayBefore(days[0]!)] };
       // B1 (QW4): the request's own round says when it runs and when results come (not the offer's template dates).
-      else if (r.roundDates && r.roundDates.status !== 'published') main = isLate(q) || Date.parse(q.createdAt) > Date.parse(r.roundDates.closesAt) ? { key: 'm.b1.lateRound', dates: [r.roundDates.runsAt] } : r.roundDates.resultsOn === r.roundDates.runsAt.slice(0, 10) ? { key: 'm.b1.waitRoundSameDay', dates: [r.roundDates.runsAt] } : { key: 'm.b1.waitRound', dates: [r.roundDates.runsAt, r.roundDates.resultsOn] };
+      else if (r.roundDates && r.roundDates.status !== 'published') main = isLate(q) || Date.parse(q.createdAt) > Date.parse(r.roundDates.closesAt) ? { key: 'm.b1.lateRound', dates: [r.roundDates.runsAt] } : r.roundDates.resultsOn === r.roundDates.runsAt.slice(0, 10)
+            ? { key: r.roundDates.runsAt.slice(0, 10) < c.today ? 'm.r4.ranRoundSameDay' : 'm.b1.waitRoundSameDay', dates: [r.roundDates.runsAt] }
+            : // R4 (T-04): a round whose day is past reads in the past tense.
+              { key: r.roundDates.runsAt.slice(0, 10) < c.today ? 'm.r4.ranRound' : 'm.b1.waitRound', dates: [r.roundDates.runsAt, r.roundDates.resultsOn] };
       else if (q.awaitsRound) main = { key: 'm.b1.awaitsRound' };
       else if (c.offer?.calendar.runsOn && c.offer.calendar.runsOn >= c.today) main = { key: 'm.rq.waitRound', dates: [c.offer.calendar.runsOn] };
       else main = { key: 'm.req.waiting.submitted' };

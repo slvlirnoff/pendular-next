@@ -361,3 +361,11 @@ a.me-pick, a.me-pick:hover { text-decoration: none; color: inherit; }
 .me-rule-notMet .me-rule-mark { color: #b42318; }
 .me-rule-pending .me-rule-mark { color: #a16207; }
 .me-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* R4 (E-03): a half day drawn as that half (morning left, afternoon right). */
+.me-day.released.half-am:not(.selected) { background: linear-gradient(90deg, var(--signal-tint) 50%, var(--accent-tint) 50%); }
+.me-day.released.half-pm:not(.selected) { background: linear-gradient(90deg, var(--accent-tint) 50%, var(--signal-tint) 50%); }
+.me-day.booked.half-am:not(.selected) { background: linear-gradient(90deg, var(--accent-tint) 50%, var(--surface) 50%); }
+.me-day.booked.half-pm:not(.selected) { background: linear-gradient(90deg, var(--surface) 50%, var(--accent-tint) 50%); }
+.me-day.asked.half-am:not(.selected) { background: linear-gradient(90deg, var(--accent-tint) 50%, var(--surface) 50%); }
+.me-day.asked.half-pm:not(.selected) { background: linear-gradient(90deg, var(--surface) 50%, var(--accent-tint) 50%); }

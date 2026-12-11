@@ -87,14 +87,17 @@ export function AddressCard({ home }: { home: HomeAddress }) {
         <CorrectionForm home={home} onDone={() => setEditing(null)} />
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {home.location && !home.confirmed && level !== 'notFound' && level !== 'town' ? (
+          {/* R4 (E-20): while a correction waits for the desk, only a move can be told. */}
+          {home.location && !home.confirmed && level !== 'notFound' && level !== 'town' && fix?.status !== 'pending' ? (
             <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/address/confirm', {}))} data-testid="address-confirm">
               {t('m.ag.confirm')}
             </button>
           ) : null}
-          <button type="button" className={level === 'town' || level === 'notFound' ? 'pd-btn pri' : 'pd-btn'} onClick={() => setEditing('fix')} data-testid="address-fix">
-            {t('m.ag.fix')}
-          </button>
+          {fix?.status !== 'pending' ? (
+            <button type="button" className={level === 'town' || level === 'notFound' ? 'pd-btn pri' : 'pd-btn'} onClick={() => setEditing('fix')} data-testid="address-fix">
+              {t('m.ag.fix')}
+            </button>
+          ) : null}
           <button type="button" className="pd-btn" onClick={() => setEditing('move')}>
             {t(last?.status === 'pending' ? 'm.addr.changeAgain' : 'm.addr.change')}
           </button>

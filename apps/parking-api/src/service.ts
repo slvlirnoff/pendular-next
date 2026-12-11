@@ -880,7 +880,8 @@ export class Service {
     };
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
     // B3 (Y6): each day counts its slot's weight (Company configuration: a half day 0.5).
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
+    // R4 (T-05): a permit holder's day at another site (paired with a release) is not counted.
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && !(b.requestId && this.db.get('requests', b.requestId)?.pairRelease) && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
     return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }
