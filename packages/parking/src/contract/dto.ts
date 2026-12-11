@@ -825,7 +825,10 @@ export interface GateList {
 
 export interface FinanceLine {
   kind: LedgerKind;
+  /** English, for exports and older clients; screens use `basisText`. */
   basis: string;
+  /** W2: the basis as a key and figures (`r.fin.b.*`), written in the screen's language. */
+  basisText?: TextRef;
   month: Chf;
   yearToDate: Chf;
   budget?: Chf;
@@ -886,8 +889,10 @@ export interface FinderResult {
 
 export interface CarpoolCorridor {
   id: string;
-  /** "Echallens to Lausanne HQ". */
+  /** "Echallens to Lausanne HQ" (English; screens build it from `nameParts`). */
   name: string;
+  /** W2: the name's parts, so the desk writes it in its language: sector key, top towns, places left out, site. */
+  nameParts?: { direction: string; towns: string[]; more: number; site: string };
   people: number;
   crews: EmployeeId[][];
   spacesFreed: number;

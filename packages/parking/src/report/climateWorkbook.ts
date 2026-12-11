@@ -16,6 +16,7 @@ const CLAIM_NAMES: Record<string, string> = { ptTicket: 'PT ticket', kmAllowance
 export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootprint[], meta: { generatedAt: string }): Uint8Array {
   const siteName = (id: string) => d.sites.find((s) => s.siteId === id)?.name ?? id;
   const total = v.commuting.tCo2e + v.travel.tCo2e + v.fleet.tCo2e;
+  const shareOf = (t: number) => (total ? Math.round((t / total) * 10000) / 10000 : 0);
   const totalDirect = v.commuting.tCo2eDirect + v.travel.tCo2eDirect + v.fleet.tCo2eDirect;
   const sheets: Sheet[] = [
     {
@@ -28,9 +29,9 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
         { header: 'Share (life cycle)', type: 'pct' },
       ],
       rows: [
-        ['Scope 3 cat. 7, employee commuting', v.commuting.pkm, v.commuting.tCo2e, v.commuting.tCo2eDirect, total ? v.commuting.tCo2e / total : 0],
-        ['Scope 3 cat. 6, business travel', v.travel.pkm, v.travel.tCo2e, v.travel.tCo2eDirect, total ? v.travel.tCo2e / total : 0],
-        ['Scope 1-2, pool vehicles', v.fleet.pkm, v.fleet.tCo2e, v.fleet.tCo2eDirect, total ? v.fleet.tCo2e / total : 0],
+        ['Scope 3 cat. 7, employee commuting', v.commuting.pkm, v.commuting.tCo2e, v.commuting.tCo2eDirect, shareOf(v.commuting.tCo2e)],
+        ['Scope 3 cat. 6, business travel', v.travel.pkm, v.travel.tCo2e, v.travel.tCo2eDirect, shareOf(v.travel.tCo2e)],
+        ['Scope 1-2, pool vehicles', v.fleet.pkm, v.fleet.tCo2e, v.fleet.tCo2eDirect, shareOf(v.fleet.tCo2e)],
       ],
       footer: [['Total', v.commuting.pkm + v.travel.pkm + v.fleet.pkm, Math.round(total * 100) / 100, Math.round(totalDirect * 100) / 100, 1]],
     },

@@ -8,7 +8,7 @@ import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { rideAsks, requestsWaiting } from '../lib/waiting.js';
 import { clock as hhmm, dayName, holdingText, type CompareResult, type HoldLine } from '../lib/home.js';
-import { fmtDay, sayDay, useAct } from '../lib/ui.js';
+import { fmtDay, fmtDayHead, sayDay, useAct } from '../lib/ui.js';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { News } from './News.js';
 import { Book } from './Book.js';
@@ -52,7 +52,7 @@ export function TodayScreen() {
             {(co) => (
               <>
                 <header className="me-head">
-                  <h1>{h.days[0] ? fmtDay(h.days[0].date, lang, { weekday: 'long', day: 'numeric', month: 'long' }) : t('m.today')}</h1>
+                  <h1>{h.days[0] ? fmtDayHead(h.days[0].date, lang, { weekday: 'long', day: 'numeric', month: 'long' }) : t('m.today')}</h1>
                 </header>
                 <div className="me-today-grid">
                   <div className="me-pane">
@@ -63,7 +63,7 @@ export function TodayScreen() {
                     {h.days[1] ? (
                       <section className="me-stack" aria-labelledby="next-day">
                         <h2 id="next-day" className="me-h2">
-                          {dayName(h.days[1].date, today) === 'tomorrow' ? t('m.tomorrow') : fmtDay(h.days[1].date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}
+                          {dayName(h.days[1].date, today) === 'tomorrow' ? t('m.tomorrow') : fmtDayHead(h.days[1].date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}
                         </h2>
                         <DayCard day={h.days[1]} co={co} today={today} onDone={setDone} />
                       </section>
@@ -130,7 +130,7 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: Ho
     <>
       {noHead ? null : (
         <header className="me-head">
-          <h1>{fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+          <h1>{fmtDayHead(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
         </header>
       )}
       {noHead ? null : (

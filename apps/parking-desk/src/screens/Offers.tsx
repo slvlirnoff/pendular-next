@@ -341,8 +341,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               </span>
             </div>}
             <span className="pd-k" style={{ gridColumn: '1 / -1' }} data-testid="offer-id">
-              {t('d.b2.offer.kindHint')} {idNow ? t('d.b2.offer.id', { id: idNow }) : null}
-              {idNow && unused ? ` (${t('d.b2.offer.idFollows')})` : null}
+              {t('d.b2.offer.kindHint')}
             </span>
             <div className="dk-field" style={{ gridColumn: '1 / -1' }}>
               <span className="pd-k">{t('d.offers.exclusivity')}</span>

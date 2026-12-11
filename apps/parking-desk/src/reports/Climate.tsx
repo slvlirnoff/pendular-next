@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { fmtNumber } from '@pareto/parking';
+import { fmtDate, fmtNumber, type Lang } from '@pareto/parking';
 import type { ClimateView, ModalSplitView, Scope3Row } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, StatTile, StatTiles, useApi, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
@@ -127,7 +127,7 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
               <Show res={climate}>
                 {(c) => (
                   <p className="pd-k">
-                    {t('r.cl.boundary', { out: c.boundary.out.map((o) => t(`r.cl.out.${o}`)).join(', ') })} · {t('r.ms.factors', { f: c.factors.lifecycle })}
+                    {t('r.cl.boundary', { out: c.boundary.out.map((o) => t(`r.cl.out.${o}`)).join(', ') })} · {t('r.ms.factors', { f: versionText(c.factors.lifecycle, lang) })}
                   </p>
                 )}
               </Show>
@@ -510,7 +510,7 @@ function Scope3({ year, coverage, siteId }: { year: number; coverage: SplitView[
                 </table>
               </div>
               <div className="rp-foot pd-k">
-                {t('r.ms.coverage', { s: cov.surveyedPct, m: cov.modelledPct, e: cov.extrapolatedPct })} · {t('r.ms.factors', { f: factors })}
+                {t('r.ms.coverage', { s: cov.surveyedPct, m: cov.modelledPct, e: cov.extrapolatedPct })} · {t('r.ms.factors', { f: versionText(factors, lang) })}
               </div>
             </>
           );
@@ -531,4 +531,9 @@ export function groupScope3(rows: Scope3Row[]): { mode: ModeKey; pkm: number; t:
     m.set(k, x);
   }
   return SCOPE3_ORDER.filter((k) => m.has(k)).map((k) => m.get(k)!);
+}
+
+/** W2: a factor version's ISO date as the screens write dates ("mobitool-Faktoren v3.1 (8 Apr 2025)"). */
+function versionText(v: string, lang: Lang): string {
+  return v.replace(/\d{4}-\d\d-\d\d/g, (d) => fmtDate(d, lang, { year: true }));
 }

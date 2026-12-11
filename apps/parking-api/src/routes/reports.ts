@@ -1,6 +1,6 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
-import { bookingPlateOn, replacedPlatesOf, dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
+import { financeBasisText, bookingPlateOn, replacedPlatesOf, dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
@@ -128,6 +128,8 @@ function insightsInputAll(svc: Service): InsightsInput {
   };
 }
 
+const withText = (t: ReturnType<typeof financeBasisText>) => (t ? { basisText: t } : {});
+
 /** A8 finance for a month: lines, cost centres, months, holders (also the payroll workbook's summary). */
 function financeView(svc: Service, month: string): FinanceView {
   const year = Number(month.slice(0, 4));
@@ -166,7 +168,26 @@ function financeView(svc: Service, month: string): FinanceView {
     }
   };
   // P6: closure credits show only in a year that has some.
-  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
+  const basisText = (kind: LedgerKind) => {
+    const ls = ledger.get(month)!.filter((l) => l.kind === kind);
+    const perCarPark = new Map<string, Set<string>>();
+    if (kind === 'permitFee') for (const l of ls) {
+      const g = l.ref ? svc.db.get('grants', l.ref) : undefined;
+      const cp = g?.carParkId ? svc.db.get('carParks', g.carParkId)?.name ?? g.carParkId : '?';
+      perCarPark.set(cp, (perCarPark.get(cp) ?? new Set()).add(l.employeeId ?? ''));
+    }
+    const sub = svc.db.all('offers').find((o) => o.type === 'ptSubsidy')?.subsidy;
+    return financeBasisText(kind, {
+      people: new Set(ls.map((l) => l.employeeId)).size,
+      lines: ls.length,
+      perCarPark: [...perCarPark].sort((a, b) => b[1].size - a[1].size).map(([cp, set]) => [cp, set.size] as [string, number]),
+      releaseCreditChf: svc.config.releaseCredit.chf,
+      rebooked: svc.config.releaseCredit.onlyWhenRebooked,
+      ...(sub?.pct !== undefined ? { ptPct: sub.pct } : {}),
+      ...(sub?.capChf !== undefined ? { ptCapChf: sub.capChf } : {}),
+    });
+  };
+  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', ...withText(basisText(kind)), month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
   const holdersAt = (d: string) => {
     const g = svc.db.all('grants').filter((x) => activeOn(x, d));
     const offerType = (id: string) => svc.db.get('offers', id)?.type;

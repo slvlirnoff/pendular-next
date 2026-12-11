@@ -8,7 +8,7 @@ import type { CompanySetup, HomeDay, HomeView } from '@pareto/parking/contract';
 import { DataAge, type Freshness, formatChf, Show, spaceLabel, useI18n, useRoute } from '@pareto/parking-ui';
 import type { TripsAnswer } from '@pareto/paths/types';
 import { clock, heldMode, legRows, pathsLinks, matchNote, orderChips, pathsHref, tripFor, type CompareResult, type End, type HomeMode, type ShownTrip } from '../lib/home.js';
-import { Chip, fmtDay } from '../lib/ui.js';
+import { Chip, fmtDay, fmtDayHead } from '../lib/ui.js';
 import { to } from '../lib/nav.js';
 
 export function homeEnd(h: { address: string; location?: { lat: number; lon: number } }): End | null {
@@ -53,7 +53,7 @@ function DayBody({ h, co, date, pareto, from }: { h: HomeView; co: CompanySetup;
     <>
       <header className="me-head">
         <div>
-          <h1>{fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+          <h1>{fmtDayHead(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
           <div className="pd-k">{[site?.name, t('m.arriveBy', { time: h.arriveBy })].filter(Boolean).join(' · ')}</div>
         </div>
       </header>

@@ -344,6 +344,8 @@ export class Writer {
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** "9 December 2026": one date format in the report. */
 export const day = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+/** W2: a factor version with its ISO date written out ("mobitool-Faktoren v3.1 (8 April 2025)"). */
+const versionText = (v: string) => v.replace(/\d{4}-\d\d-\d\d/g, (x) => day(x));
 /** "9 Sep" */
 const dayShort = (iso: string) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]!.slice(0, 3)}`;
 
@@ -365,7 +367,7 @@ function cover(w: Writer, standard: string, purpose: string, co2 = true) {
     ...(co2 ? [['Base year', `${d.baseYear} (first year on record)`] as [string, string]] : []),
     ['Report date', day(d.today)],
     ['Standard', standard],
-    ...(co2 ? [['Emission factors', `${d.factorVersion}; full life cycle for the headline, direct only alongside; pool vehicles as Scope 1 and 2`] as [string, string]] : []),
+    ...(co2 ? [['Emission factors', `${versionText(d.factorVersion)}; full life cycle for the headline, direct only alongside; pool vehicles as Scope 1 and 2`] as [string, string]] : []),
     ['Prepared for', purpose],
   ];
   for (const [k, v] of rows) {
@@ -766,7 +768,7 @@ function co2(w: Writer) {
       ['Total', `Category 7: ${nf(d.co2.total, 1)} t CO2e (life cycle), ${nf(d.co2.totalDirect, 1)} t direct only.${c ? ` Category 6: ${nf(c.travel.tCo2e, 2)} t (${nf(c.travel.tCo2eDirect, 2)} t direct)${ty && ty.factor > 1 ? `, trips from ${day(ty.from)} only` : ''}. Pool vehicles: Scope 1 ${nf(c.fleet.scope1T, 2)} t, Scope 2 ${nf(c.fleet.scope2T, 2)} t (location-based).` : ''} No offsets netted.`],
       ['Method', 'Distance-based: commuting one-way routed km x 2 x days a year by mode x factor per person-km; business travel km of each trip x factor per km'],
       ['Out of the boundary', 'Flights, hotels and trips booked outside the trip search (no import yet); visitors; telework home energy'],
-      ['Factors', `${d.factorVersion}, GWP100a`],
+      ['Factors', `${versionText(d.factorVersion)}, GWP100a`],
       ['Data', `Survey (${pct(d.split.coverage.surveyedPct, 1)} answered), grants (${pct(d.split.coverage.benefitPct, 1)} of staff), HR file, routed home addresses`],
       ['Primary data', `${pct(d.co2.bySource.surveyed + d.co2.bySource.benefit, 1)} of the commuting tonnes from people's own survey answers or grants (survey ${pct(d.co2.bySource.surveyed, 1)}, grant ${pct(d.co2.bySource.benefit, 1)}), ${pct(d.co2.bySource.extrapolated, 1)} extrapolated${d.co2.bySource.modelled ? `, ${pct(d.co2.bySource.modelled, 1)} modelled` : ''}`],
       ['Base year', `${d.baseYear}; recalculated when headcount or the boundary changes by more than 5%, or the factor version changes`],
@@ -878,7 +880,7 @@ function method(w: Writer) {
     'Mode per person, in this order: the survey week; overridden by a grant the person got after answering (permit: car alone; carpool permit: carpool; PT subsidy: PT; bike subsidy: bike or e-bike), on their days on site with their own telework; without an answer, the grant they have (telework share of similar colleagues); else the survey shares of similar people (same site, PT segment, permit or not); else the best modelled option.',
     `Car: factor per vehicle-km, 1 occupant alone, the survey's occupants in a carpool (else ${d.options.carpoolOccupants}), electric when declared. PT: ${Object.entries(d.options.ptMix).map(([k, v]) => `${Math.round(v * 100)}% ${k}`).join(', ')}, as legs are not known per person. Park and Rail: car to the station, then regional train.`,
     'Business travel: trips planned in the trip search. Km from the pool vehicle odometer, else the trip search as shown, else road km estimated. Train and bus as Swiss rail (regional, long-distance from 40 km one way); own car and car sharing per vehicle-km with one person. Pool vehicles: Scope 1 = fuel (direct), Scope 2 = electricity (energy chain), vans as cars. Trips up to the report date.',
-    `Emission factors: ${d.factorVersion}, GWP100a, all Kyoto gases. Headline: full life cycle (column "sum": direct, energy chain, vehicle, maintenance, end of life, road), as SBB reports. Alongside: direct only (columns "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports. The car's life-cycle factor is 65% above its direct one; trains and trams are almost all upstream.`,
+    `Emission factors: ${versionText(d.factorVersion)}, GWP100a, all Kyoto gases. Headline: full life cycle (column "sum": direct, energy chain, vehicle, maintenance, end of life, road), as SBB reports. Alongside: direct only (columns "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports. The car's life-cycle factor is 65% above its direct one; trains and trams are almost all upstream.`,
     'Pool vehicles are disclosed as Scope 1 and 2 (fuel burnt, electricity used), with their life cycle beside them. Any total across the three (commuting, business travel, pool vehicles) and the CO2 per person use the life cycle for all three, so they add on one basis.',
     ...(d.prism.length
       ? [`Site access (section 4 and annex): Prism's field of each site, weekday timetable of ${d.prism.map((p) => day(p.field.meta.date)).filter((x, i, xs) => xs.indexOf(x) === i).join(', ')}, by hectare (100 m): each staff home takes the times of its hectare, or of the nearest inhabited one within 300 m. Limits from the company's settings: ${d.prism[0]!.view.D} min door to door; on foot ${d.prism[0]!.view.walk}, bike ${d.prism[0]!.view.bike}, e-bike ${d.prism[0]!.view.ebike} min${d.prism[0]!.view.bikeOn || d.prism[0]!.view.ebikeOn ? '' : ' (bike and e-bike in the reach chart only, not as best way)'}; good PT at most ${d.prism[0]!.view.cap} change${d.prism[0]!.view.cap === 1 ? '' : 's'}${d.prism[0]!.view.freq ? `, ${d.prism[0]!.view.freq} connections an hour` : ''}; ${d.prism[0]!.field.meta.parkMin} min to park at the site. Public transport: the fastest connection in the arrival window, searched every 5 minutes; car with rush-hour traffic; on foot and by bike along the paths, slopes counted. Timetable and car parks: opentransportdata.swiss; roads and paths: OpenStreetMap contributors.`]
@@ -923,7 +925,7 @@ function appendix(w: Writer) {
     d.factors.map((f) => [f.label, nf(f.lifecycle, 2), nf(f.direct, 2)]),
     { size: 8 },
   );
-  w.note(`${d.factorVersion}. Car rows per vehicle-km: mobitool's value per person-km times its load of 1.6 people, so a car driven alone counts its whole vehicle-km. The others per person-km. Pool vehicles, Scope 1 and 2, g per vehicle-km: fuel car and van 180.78 (direct), electric car 30.77 and e-bike 0.96 (energy chain).`);
+  w.note(`${versionText(d.factorVersion)}. Car rows per vehicle-km: mobitool's value per person-km times its load of 1.6 people, so a car driven alone counts its whole vehicle-km. The others per person-km. Pool vehicles, Scope 1 and 2, g per vehicle-km: fuel car and van 180.78 (direct), electric car 30.77 and e-bike 0.96 (energy chain).`);
   w.h2('Glossary');
   w.table(
     [
@@ -978,7 +980,7 @@ function supplyAndUse(w: Writer) {
   }
   w.tiles([
     { label: 'Spaces per 100 FTE', value: nf(pk.spacesPer100Fte, 1), sub: `${nf(d.totals.spaces)} spaces`, accent: true },
-    { label: 'Mean occupancy', value: pct(pk.byCarPark.reduce((a, c) => a + c.avgOccupancyPct * c.spaces, 0) / (pk.byCarPark.reduce((a, c) => a + c.spaces, 0) || 1)), sub: `Working days ${pk.from} to ${pk.to}` },
+    { label: 'Mean occupancy', value: pct(pk.byCarPark.reduce((a, c) => a + c.avgOccupancyPct * c.spaces, 0) / (pk.byCarPark.reduce((a, c) => a + c.spaces, 0) || 1)), sub: `Working days ${day(pk.from)} to ${day(pk.to)}` },
     { label: 'Released space-days', value: nf(pk.releases.released), sub: `${nf(pk.releases.rebooked)} used again (${pct((pk.releases.rebooked / (pk.releases.released || 1)) * 100)})` },
     { label: 'On the waitlist', value: nf(pk.waitlist), sub: 'Permit requests waiting today' },
   ]);
@@ -1005,7 +1007,7 @@ function supplyAndUse(w: Writer) {
 function costs(w: Writer) {
   const d = w.d;
   const pk = d.parking;
-  w.section(3, `Money, year to date ${d.today}`);
+  w.section(3, `Money, year to date (${day(d.today)})`);
   if (pk) {
     w.h2('Money, year to date');
     const KIND: Record<string, string> = { permitFee: 'Permit fees', occasionalFee: 'Occasional days', visitorCharge: 'Visitor charges', releaseCredit: 'Release credits', closureCredit: 'Closure credits', ptSubsidy: 'PT subsidies', bikeSubsidy: 'Bike subsidies', mobilityBudget: 'Mobility budgets', travelRefund: 'Business travel refunds', rentedSpaces: 'Rented spaces' };

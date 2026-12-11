@@ -68,11 +68,11 @@ export function PersonAudit({ id }: { id: string }) {
           ) : null}
           <section className="pd-card">
             <h2 style={{ marginBottom: 8 }}>{t('d.audit.p.changes')}</h2>
-            <AuditTable rows={v.changes} compact maxHeight={420} />
+            <AuditTable rows={v.changes} compact maxHeight={420} empty={t('d.audit.none')} />
           </section>
           <section className="pd-card">
             <h2 style={{ marginBottom: 8 }}>{t('d.audit.p.reads')}</h2>
-            <AuditTable rows={v.reads} compact maxHeight={420} />
+            <AuditTable rows={v.reads} compact maxHeight={420} empty={t('d.audit.none')} />
             <p className="pd-k" style={{ marginTop: 8 }}>
               {t('d.audit.p.kept', { n: v.readsKeptMonths })}
             </p>

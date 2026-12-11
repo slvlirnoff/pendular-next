@@ -718,6 +718,13 @@ function TodoLine({
       action = link(href('travel', x.trip.id));
       break;
     }
+    case 'round': {
+      const y = r.line.yearly!;
+      what = t('d.dash.roundToPublish');
+      why = <span className="pd-k">{t('d.dash.roundToPublishWhy', { name: l(y.name), granted: y.granted, waitlisted: y.waitlisted })}</span>;
+      action = link(href('rounds', y.roundId));
+      break;
+    }
     case 'incident': {
       const x = r.incident;
       const i = x.incident;

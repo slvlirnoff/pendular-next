@@ -40,8 +40,8 @@ export interface NotesSheet {
 export type Sheet = TableSheet | NotesSheet;
 
 // Style ids in cellXfs (see STYLES below).
-const S = { text: 0, header: 1, int: 2, num1: 3, num2: 4, chf: 5, date: 6, time: 7, pct: 8, quoted: 9, title: 10, label: 11, wrap: 12, totalText: 13, totalNum2: 14, totalChf: 15, totalInt: 16 } as const;
-const TOTAL_STYLE: Partial<Record<ColType, number>> = { text: S.totalText, int: S.totalInt, num1: S.totalNum2, num2: S.totalNum2, chf: S.totalChf };
+const S = { text: 0, header: 1, int: 2, num1: 3, num2: 4, chf: 5, date: 6, time: 7, pct: 8, quoted: 9, title: 10, label: 11, wrap: 12, totalText: 13, totalNum2: 14, totalChf: 15, totalInt: 16, totalPct: 17 } as const;
+const TOTAL_STYLE: Partial<Record<ColType, number>> = { text: S.totalText, int: S.totalInt, num1: S.totalNum2, num2: S.totalNum2, chf: S.totalChf, pct: S.totalPct };
 
 /** Text a spreadsheet would read as a formula. */
 export const RISKY_TEXT = /^[=+\-@\t\r]/;
@@ -149,7 +149,7 @@ const STYLES =
   `<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEFF4FF"/><bgColor indexed="64"/></patternFill></fill></fills>` +
   `<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top style="thin"><color rgb="FF94A3B8"/></top><bottom/><diagonal/></border></borders>` +
   `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="17">` +
+  `<cellXfs count="18">` +
   `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` + // 0 text
   `<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>` + // 1 header
   `<xf numFmtId="3" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>` + // 2 int
@@ -167,6 +167,7 @@ const STYLES =
   `<xf numFmtId="4" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyNumberFormat="1"/>` + // 14 total num2
   `<xf numFmtId="164" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyNumberFormat="1"/>` + // 15 total chf
   `<xf numFmtId="3" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyNumberFormat="1"/>` + // 16 total int
+  `<xf numFmtId="167" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyNumberFormat="1"/>` + // 17 total pct
   `</cellXfs>` +
   `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
   `</styleSheet>`;

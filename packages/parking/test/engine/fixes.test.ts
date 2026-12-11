@@ -159,7 +159,7 @@ group('rounds: pins, car parks, crews', () => {
     const res = runTieredRound(r, people.map((p) => request(p.id, 'yearly')), context({ people }));
     const a = finalPlacements(res).get('A')!;
     expect(a).toMatchObject({ tierId: DESK_TIER_ID, granted: true, poolId: 'g-yearly' });
-    expect(a.sentence.en).toBe('Granted: granted by the mobility desk.');
+    expect(a.sentence.en).toBe('Granted by the mobility desk.');
     // The pin took the only space.
     expect(finalPlacements(res).get('B')!.granted).toBe(false);
     expect(publishRound({ ...r, result: res }, people.map((p) => request(p.id, 'yearly')), context({ people })).find((x) => x.request.employeeId === 'A')!.grants).toHaveLength(1);

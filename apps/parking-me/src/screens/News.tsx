@@ -1,27 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { HomeView, MySettings } from '@pareto/parking/contract';
-import { senderOf } from '@pareto/parking/contract';
+import { newsPath, senderOf } from '@pareto/parking/contract';
 import type { EmailPreference, Lang, Notification } from '@pareto/parking';
 import { href, Show, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { to } from '../lib/nav.js';
 import { sayDay, useAct } from '../lib/ui.js';
 
-/** Where a news card's one action goes in the app. */
-function actionHref(n: Notification): string {
-  const a = n.action;
-  // P9: a desk message outside any request opens "Ask the desk".
-  if (n.kind === 'deskMessage' && !n.requestId && !a?.requestId) return to.messages();
-  // B4: carpool news opens the crew; a driver's day off opens Book a day.
-  if (n.kind === 'carpool' && !n.requestId) return a?.kind === 'request' ? to.days('book') : to.carpool();
-  if (!a) return to.requests(n.requestId);
-  if (a.kind === 'request') return to.offers();
-  if (a.kind === 'statement') return to.payments();
-  if (a.kind === 'claim') return to.claims();
-  if (a.kind === 'fleetBooking' && n.fleetBookingId) return href('trips', 'booking', n.fleetBookingId);
-  if (a.kind === 'trip') return n.tripId ? href('trips', n.tripId) : to.myTrips();
-  const id = a.requestId ?? n.requestId;
-  return to.requests(id);
-}
+/** Where a news card's one action goes in the app (the same link as its e-mail, W2). */
+const actionHref = (n: Notification): string => newsPath(n);
 
 /** "Today 09:20" / "Mon 7 December 09:20": the time is the site's (the stamp carries its offset). */
 function when(at: string, today: string, lang: Lang, t: (k: string) => string): string {

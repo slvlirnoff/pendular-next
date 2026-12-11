@@ -6,7 +6,7 @@ import type { Dicts } from '@pareto/parking-ui';
  */
 export const POLICIES: Dicts = {
   fr: {
-    'd.cps.noShift': 'Aucun',
+    'd.cps.noShift': 'Sans équipe',
     'd.cfg.tab.sites': 'Sites',
     'd.cps.title': 'Créneaux',
     'd.cps.hours': 'Heures',
@@ -105,7 +105,7 @@ export const POLICIES: Dicts = {
     'd.pol.auto': 'Les tours annuels se créent seuls : chaque site avec une offre annuelle active et sa politique de paliers a son prochain tour.',
   },
   en: {
-    'd.cps.noShift': 'None',
+    'd.cps.noShift': 'No shift',
     'd.cfg.tab.sites': 'Sites',
     'd.cps.title': 'Slots',
     'd.cps.hours': 'Hours',
@@ -204,7 +204,7 @@ export const POLICIES: Dicts = {
     'd.pol.auto': 'Yearly rounds are made on their own: each site with an active yearly offer and its tier policy has its next round.',
   },
   de: {
-    'd.cps.noShift': 'Keine',
+    'd.cps.noShift': 'Keine Schicht',
     'd.cfg.tab.sites': 'Standorte',
     'd.cps.title': 'Zeitfenster',
     'd.cps.hours': 'Zeiten',
@@ -303,7 +303,7 @@ export const POLICIES: Dicts = {
     'd.pol.auto': 'Jahresrunden entstehen von selbst: Jeder Standort mit einem aktiven Jahresangebot und seiner Stufenregel hat seine nächste Runde.',
   },
   it: {
-    'd.cps.noShift': 'Nessuno',
+    'd.cps.noShift': 'Nessun turno',
     'd.cfg.tab.sites': 'Sedi',
     'd.cps.title': 'Fasce',
     'd.cps.hours': 'Orari',

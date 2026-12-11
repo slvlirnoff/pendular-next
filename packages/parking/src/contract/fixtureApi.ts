@@ -77,6 +77,7 @@ import type {
 import { offerWindow } from './offerWindow.js';
 import { payrollAfterRename, renamedOfferId } from './offerDefaults.js';
 import { mappingProblems, uploadWarnings } from './uploadChecks.js';
+import { financeBasisText } from './financeBasis.js';
 import { followingCampaign, nextYearlyPeriod, offerRoundDates, roundDatesProblem, roundWindow, sameRoundDates, withRoundDates, yearlyRoundName, yearlyRoundNow } from './nextRound.js';
 import type { CreateRoundBody, NextRoundView } from './dto.js';
 import type { SettingsLock, Site } from '../types.js';
@@ -1114,7 +1115,19 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         default: return ls.map((l) => l.basis).join(', ');
       }
     };
-    return kinds.map((kind) => ({ kind, basis: basis(kind), month: sum([month], kind), yearToDate: sum(months, kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
+    const basisText = (k: LedgerKind) => {
+      const ls = ledger.get(month)!.filter((l) => l.kind === k);
+      const sub = company.offers.find((o) => o.type === 'ptSubsidy')?.subsidy;
+      return financeBasisText(k, {
+        people: new Set(ls.map((l) => l.employeeId)).size,
+        lines: ls.length,
+        releaseCreditChf: cfg.releaseCredit.chf,
+        rebooked: cfg.releaseCredit.onlyWhenRebooked,
+        ...(sub?.pct !== undefined ? { ptPct: sub.pct } : {}),
+        ...(sub?.capChf !== undefined ? { ptCapChf: sub.capChf } : {}),
+      });
+    };
+    return kinds.map((kind) => { const bt = basisText(kind); return { kind, basis: basis(kind), ...(bt ? { basisText: bt } : {}), month: sum([month], kind), yearToDate: sum(months, kind) }; }).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
   };
 
   // --- E1 home --------------------------------------------------------------------------------
@@ -2447,7 +2460,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         record: r,
         pareto,
         current: holdsPermit(e.id) ? 'car' : activeGrants(e.id).some((g) => g.offerId === idOf('ptSubsidy')) ? 'pt' : null,
-        effects: r ? [{ offerId: idOf('ptSubsidy'), sentence: L(`With the PT subsidy your pass costs ${fmtChf(pass - sub)} instead of ${fmtChf(pass)}.`, `Avec la subvention TP, votre abonnement coûte ${fmtChf(pass - sub)} au lieu de ${fmtChf(pass)}.`, `Mit dem ÖV-Beitrag kostet Ihr Abo ${fmtChf(pass - sub)} statt ${fmtChf(pass)}.`, `Con il contributo TP il suo abbonamento costa ${fmtChf(pass - sub)} invece di ${fmtChf(pass)}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub }] : [],
+        effects: r ? [{ offerId: idOf('ptSubsidy'), sentence: L(`With the PT subsidy your pass costs ${fmtChf(pass - sub)} a year instead of ${fmtChf(pass)}.`, `Avec la subvention TP, votre abonnement coûte ${fmtChf(pass - sub)} par an au lieu de ${fmtChf(pass)}.`, `Mit dem ÖV-Beitrag kostet Ihr Abo ${fmtChf(pass - sub)} pro Jahr statt ${fmtChf(pass)}.`, `Con il contributo TP il suo abbonamento costa ${fmtChf(pass - sub)} all’anno invece di ${fmtChf(pass)}.`), yearlyChfBefore: pass, yearlyChfAfter: pass - sub }] : [],
       };
     },
     'GET /api/me/offers': (c) => {
@@ -3944,7 +3957,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       a.affects = moved(e, by);
       const ask = openAsk(addressAsks, e.id);
       if (ask) Object.assign(ask, { status: 'answered', answer: 'corrected', answeredAt: now, changeId: a.id });
-      notifyOne(correctionNews(e.id, origin === 'employee' || origin === 'ask' ? 'self' : origin === 'hr' ? 'hr' : 'desk', homeLine(home)));
+      notifyOne(correctionNews(e.id, by === e.id || by === `employee:${e.id}` ? 'self' : origin === 'hr' ? 'hr' : 'desk', homeLine(home)));
       return a;
     };
     const roleOfUser = (user: string | null | undefined): 'hr' | 'desk' => (company.deskUsers.find((u) => u.id === user)?.role === 'hr' ? 'hr' : 'desk');

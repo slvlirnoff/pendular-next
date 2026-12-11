@@ -6,7 +6,7 @@
 const en = {
   'm.rq.endsOn': 'It now ends on {d0}.', 'm.rq.endedOn': 'It ended on {d0}.',
   'm.holding.requested': 'Asked', 'm.holding.waitlisted': 'Waitlist',
-  'm.hold.bookingNoNumber': 'Space booked in {carPark}. The space number comes with the round.', 'm.hold.bookingSub': 'Your plate opens the barrier.',
+  'm.hold.bookingNoNumber': 'Space booked in {carPark}.', 'm.hold.bookingSub': 'Your plate opens the barrier.',
   'm.hold.releasedBefore': 'You released your space for this day.', 'm.hold.releasedAfter': 'You released your space for this day. It is offered to colleagues.',
   'm.hold.takeBackUntil': 'You can take it back until {time} on {d0}, when the round runs.', 'm.hold.takeBackToday': 'You can take it back until {time} today.',
   'm.hold.credit': 'You get {chf} back for this day.', 'm.hold.creditIfRebooked': 'You get {chf} back if a colleague books it.',
@@ -48,7 +48,7 @@ type Key = keyof typeof en;
 const fr: Record<Key, string> = {
   'm.rq.endsOn': 'Il prend fin désormais le {d0}.', 'm.rq.endedOn': 'Il a pris fin le {d0}.',
   'm.holding.requested': 'Demandé', 'm.holding.waitlisted': 'Liste d’attente',
-  'm.hold.bookingNoNumber': 'Place réservée à {carPark}. Le numéro de place vient avec le tour.', 'm.hold.bookingSub': 'Votre plaque ouvre la barrière.',
+  'm.hold.bookingNoNumber': 'Place réservée à {carPark}.', 'm.hold.bookingSub': 'Votre plaque ouvre la barrière.',
   'm.hold.releasedBefore': 'Vous avez libéré votre place ce jour-là.', 'm.hold.releasedAfter': 'Vous avez libéré votre place ce jour-là. Elle est proposée aux collègues.',
   'm.hold.takeBackUntil': 'Vous pouvez la reprendre jusqu’à {time} le {d0}, quand le tour a lieu.', 'm.hold.takeBackToday': 'Vous pouvez la reprendre jusqu’à {time} aujourd’hui.',
   'm.hold.credit': 'Vous recevez {chf} pour ce jour.', 'm.hold.creditIfRebooked': 'Vous recevez {chf} si un·e collègue la réserve.',
@@ -88,7 +88,7 @@ const fr: Record<Key, string> = {
 const de: Record<Key, string> = {
   'm.rq.endsOn': 'Es endet neu am {d0}.', 'm.rq.endedOn': 'Es endete am {d0}.',
   'm.holding.requested': 'Angefragt', 'm.holding.waitlisted': 'Warteliste',
-  'm.hold.bookingNoNumber': 'Platz in {carPark} gebucht. Die Platznummer kommt mit der Runde.', 'm.hold.bookingSub': 'Ihr Kennzeichen öffnet die Schranke.',
+  'm.hold.bookingNoNumber': 'Platz in {carPark} gebucht.', 'm.hold.bookingSub': 'Ihr Kennzeichen öffnet die Schranke.',
   'm.hold.releasedBefore': 'Sie haben Ihren Platz für diesen Tag freigegeben.', 'm.hold.releasedAfter': 'Sie haben Ihren Platz für diesen Tag freigegeben. Er wird Kolleginnen und Kollegen angeboten.',
   'm.hold.takeBackUntil': 'Sie können ihn bis {time} am {d0} zurücknehmen, wenn die Runde läuft.', 'm.hold.takeBackToday': 'Sie können ihn heute bis {time} zurücknehmen.',
   'm.hold.credit': 'Sie erhalten {chf} für diesen Tag zurück.', 'm.hold.creditIfRebooked': 'Sie erhalten {chf} zurück, wenn jemand ihn bucht.',
@@ -128,7 +128,7 @@ const de: Record<Key, string> = {
 const it: Record<Key, string> = {
   'm.rq.endsOn': 'Ora termina il {d0}.', 'm.rq.endedOn': 'È terminato il {d0}.',
   'm.holding.requested': 'Richiesto', 'm.holding.waitlisted': 'Lista d’attesa',
-  'm.hold.bookingNoNumber': 'Posto prenotato a {carPark}. Il numero arriva con il turno.', 'm.hold.bookingSub': 'La targa apre la sbarra.',
+  'm.hold.bookingNoNumber': 'Posto prenotato a {carPark}.', 'm.hold.bookingSub': 'La targa apre la sbarra.',
   'm.hold.releasedBefore': 'Ha liberato il suo posto per questo giorno.', 'm.hold.releasedAfter': 'Ha liberato il suo posto per questo giorno. È offerto ai colleghi.',
   'm.hold.takeBackUntil': 'Può riprenderlo fino alle {time} di {d0}, quando si svolge il turno.', 'm.hold.takeBackToday': 'Può riprenderlo fino alle {time} di oggi.',
   'm.hold.credit': 'Riceve {chf} per questo giorno.', 'm.hold.creditIfRebooked': 'Riceve {chf} se un collega lo prenota.',

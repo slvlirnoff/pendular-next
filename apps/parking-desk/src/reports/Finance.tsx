@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/contract';
 import { formatChf, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { useAccess } from '../lib/roles.js';
+import { tr } from '../lib/task.js';
 import { LOCALE, useRt } from './i18n.js';
 import { useCompany, useNames } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
@@ -94,7 +95,7 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
                 {f.lines.map((l) => (
                   <tr key={l.kind}>
                     <td>{t(`r.ledger.${l.kind}`)}</td>
-                    <td className="pd-k">{l.basis}</td>
+                    <td className="pd-k">{l.basisText ? tr(t, { ...l.basisText, fallback: l.basis }) : l.basis}</td>
                     <td className="num">
                       <Money chf={l.month} lang={lang} />
                     </td>
