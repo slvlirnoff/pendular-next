@@ -13,3 +13,5 @@ The script finds Playwright in the npx cache by itself, and folds map credits to
 
 Options: `--only a,b`, `--out dir` (default `scripts/product-screens/out`, not committed), `--scale 2`,
 `--desk URL`, `--me URL`.
+
+Optional per entry: `wait`, `settle` (ms), `click` (selectors in order), `fill` + `after`, `scrollTo` (a selector brought to the top before the shot, for details under a list).

@@ -48,6 +48,10 @@ for (const s of list) {
     try { await page.click(c, { timeout: 3000 }); await page.waitForTimeout(1200); } catch { console.warn(`${s.name}: could not click ${c}`); }
   }
   if (s.settle) await page.waitForTimeout(s.settle);
+  // Scroll a part of a long page to the top of the shot (e.g. an offer's details under the list).
+  if (s.scrollTo) {
+    try { await page.locator(s.scrollTo).first().evaluate((el) => el.scrollIntoView({ block: 'start' })); await page.waitForTimeout(600); } catch { console.warn(`${s.name}: could not scroll to ${s.scrollTo}`); }
+  }
   // Fold the map credits to their (i) button so they do not cover a small map; they stay one tap away.
   await page.evaluate(() => {
     for (const el of document.querySelectorAll('.maplibregl-ctrl-attrib, .mapboxgl-ctrl-attrib')) {
