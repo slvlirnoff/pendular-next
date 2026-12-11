@@ -431,9 +431,9 @@ export function yearlyAskOf(
   if (round.status === 'published') return { ...base, state: 'proofWait' };
   // R6 (N-15): the period started and the round is still not published.
   if (today && today >= round.covers.from) return { ...base, state: 'notDecided', year: round.covers.from.slice(0, 4), ...(carried ? { carried } : {}) };
-  if (open.late || Date.parse(open.createdAt) > Date.parse(round.closesAt)) return { ...base, state: 'late' };
   // R6 (N-14): past the results day the date is not repeated: the results are late.
   if (today && today > roundDatesOf(round).resultsOn) return { ...base, state: 'resultsLate' };
+  if (open.late || Date.parse(open.createdAt) > Date.parse(round.closesAt)) return { ...base, state: 'late' };
   return { ...base, state: 'round' };
 }
 
