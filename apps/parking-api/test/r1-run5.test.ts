@@ -131,16 +131,16 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       expect((await row('2026-12-10'))?.plate).toBe('VD 300 400');
       expect((await row('2026-12-14'))?.plate).toBe('VD 482 118');
     });
-    it('E-22: a correction that only changes the case and keeps the pin is taken at once', async () => {
+    it('E-22 (11 Dec): even a spelling-only correction waits for the desk; the home stays until it decides', async () => {
       const call = await open();
       const INES = 'E-0001';
       const was = fx.employees.employees.find((e) => e.id === INES)!.home;
       const a = await call<{ status: string; kind: string; needsDesk?: string[] }>('POST', '/api/me/address/correct', INES, { address: was.address.toUpperCase(), postcode: was.postcode, town: was.town });
       expect(a.status, JSON.stringify(a.body)).toBe(200);
-      expect(a.body).toMatchObject({ status: 'approved', kind: 'correction' });
-      expect(a.body.needsDesk).toBeUndefined();
+      expect(a.body).toMatchObject({ status: 'pending', kind: 'correction' });
+      expect(a.body.needsDesk).toContain('employeeStated');
       const home = (await call<{ employee: { home: { address: string; location: unknown } } }>('GET', `/api/employees/${INES}`)).body.employee.home;
-      expect(home.address).toBe(was.address.toUpperCase());
+      expect(home.address).toBe(was.address);
       expect(home.location).toEqual(was.location);
     });
     it('D-12: a suspension by the desk is news from the mobility desk and names the part on the next permit', async () => {

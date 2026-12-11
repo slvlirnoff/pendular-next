@@ -787,6 +787,17 @@ once (no date) and rounds not yet published read it; a move keeps T8's date rule
 | AG0/AG2 employee | `POST /api/me/address/correct`, `POST /api/me/address/confirm`, `GET /api/me/address/ask` |
 | AG4/AG5 desk and HR | `POST /api/desk/people/:id/address/preview`, `POST /api/desk/people/:id/address/correct` (`appealOf` from an appeal) |
 | AG3 asks | `GET /api/desk/address-asks`, `POST /api/desk/address-asks`, `POST /api/desk/address-asks/:id/cancel` |
+| Address checks (11 Dec) | `GET /api/desk/address-checks` (`AddressCheckItem[]`: statements waiting for the desk and doubtful homes a request depends on, by due date), `POST /api/desk/people/:id/address/ask-hr` (`HrAskBody`; an `AddressAsk` with `to: 'hr'`), `POST /api/desk/address-asks/:id/answer` (`HrAnswerBody`, HR answers) |
+
+Address checks (Cyprien 11 Dec 2026, review https://claude.ai/artifact/VKwuwkzT2ZYcDVycUappVg):
+the address on record decides permits, so only the desk or HR sets it. `POST /api/me/address/correct`
+never applies: it is a statement the desk checks (`needsDesk` always holds `employeeStated`; no pin
+is taken from the employee). `POST /api/me/address/confirm` answers an ask, and does not mark the
+home checked (`pinLevel` ignores `confirmed.by: 'employee'`). An appeal may carry `address`
+("my address on record is wrong"): a pending correction with `origin: 'appeal'` and `appealOf`.
+`readsCommute(offer, policy)` (contract/addressCheck.ts): rules or round tiers read a commute field;
+a desk-reviewed request under such an offer with a doubtful home gets `addressFailed`. Subsidies
+are never recomputed on an address change.
 | AG6 HR | `GET /api/exports/address-corrections.xlsx` (`since`, default 1 Jan; corrections for HR to apply; no write-back). Upload keeps a file address that is the same place spelled otherwise, or an approved move waiting for its date (`UploadResult.addressesKept`); a real change is a move from today (`origin: 'upload'`), requests checked again once located |
 
 ## Audit log (A0, 10 Dec 2026)

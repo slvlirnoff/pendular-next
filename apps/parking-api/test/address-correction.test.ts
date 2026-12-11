@@ -5,7 +5,7 @@
  * and the geocoder, so those checks run on the parking API only.
  */
 import { describe, expect, it } from 'vitest';
-import { correctionChecks, createFixtureApi, homeToCheck, pinLevel, sameAddressText, type CorrectionPreview, type EmployeeDetail, type FixQueueItem } from '@pareto/parking/contract';
+import { correctionChecks, createFixtureApi, type AddressCheckItem, homeToCheck, pinLevel, sameAddressText, type CorrectionPreview, type EmployeeDetail, type FixQueueItem } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { AddressAsk, AddressChangeRequest, HomeAddress, Notification, ParkingRequest } from '@pareto/parking/types';
 import { createApp, openApp } from '../src/app.js';
@@ -46,7 +46,9 @@ describe('pin levels and checks (contract)', () => {
     expect(pinLevel({ ...base, quality: 'locality' })).toBe('town');
     expect(pinLevel({ ...base, doubts: ['farFromTown'] })).toBe('doubtful');
     expect(pinLevel({ ...base, quality: 'failed', location: undefined })).toBe('notFound');
-    expect(pinLevel({ ...base, quality: 'locality', confirmed: { by: 'employee', at: '2026-12-09T08:00:00Z' } })).toBe('confirmed');
+    // 11 Dec: an employee's own word is not a check; the desk's is.
+    expect(pinLevel({ ...base, quality: 'locality', confirmed: { by: 'employee', at: '2026-12-09T08:00:00Z' } })).toBe('town');
+    expect(pinLevel({ ...base, quality: 'locality', confirmed: { by: 'desk', at: '2026-12-09T08:00:00Z' } })).toBe('confirmed');
     expect(homeToCheck(base)).toBe(false);
     expect(homeToCheck({ ...base, quality: 'street' })).toBe(true);
   });
@@ -68,13 +70,56 @@ describe.each([
     expect(q.find((x) => x.employeeId === TOWN_ONLY)!.name).toBeTruthy();
   });
 
-  it('the employee confirms their home: it leaves the list', async () => {
+  it('the employee says their home is right: a statement, it stays on the list (11 Dec)', async () => {
     const call = make();
     const h = await call<HomeAddress>('POST', '/api/me/address/confirm', undefined, TOWN_ONLY);
     expect(h.status).toBe(200);
-    expect(h.body.confirmed).toMatchObject({ by: 'employee' });
+    expect(h.body.confirmed).toBeUndefined();
     const q = (await call<FixQueueItem[]>('GET', '/api/geocode/queue')).body;
-    expect(q.some((x) => x.employeeId === TOWN_ONLY)).toBe(false);
+    expect(q.some((x) => x.employeeId === TOWN_ONLY)).toBe(true);
+  });
+
+  it('Fix my address waits for the desk, with the text only (11 Dec); it is an Address to check', async () => {
+    const call = make();
+    const was = homeOf(FREE);
+    const a = await call<AddressChangeRequest>('POST', '/api/me/address/correct', { address: 'Chemin du Brit 4', postcode: was.postcode, town: was.town, location: { lat: 46.9, lon: 7.4 }, note: 'Number 4, not 2' }, FREE);
+    expect(a.status).toBe(200);
+    expect(a.body).toMatchObject({ kind: 'correction', origin: 'employee', status: 'pending', note: 'Number 4, not 2' });
+    expect(a.body.needsDesk).toContain('employeeStated');
+    expect(a.body.requested.location).not.toEqual({ lat: 46.9, lon: 7.4 });
+    expect(a.body.requested.geocoder).not.toBe('employee');
+    expect((await call<EmployeeDetail>('GET', `/api/employees/${FREE}`)).body.employee.home).toEqual(was);
+    const checks = (await call<AddressCheckItem[]>('GET', '/api/desk/address-checks')).body;
+    const item = checks.find((x) => x.employeeId === FREE)!;
+    expect(item).toMatchObject({ source: 'employee', stated: { changeId: a.body.id, address: `Chemin du Brit 4, ${was.postcode} ${was.town}`, note: 'Number 4, not 2' } });
+    expect(item.dueOn).toBeTruthy();
+    // The employee's own app never shows the desk's list.
+    expect((await call('GET', '/api/desk/address-checks', undefined, FREE)).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('an appeal may say the address on record is wrong: a statement linked to the appeal (11 Dec)', async () => {
+    const call = make();
+    // A waitlisted 2027 yearly request of the seed (appealable on both APIs).
+    const WHO = 'E-0759';
+    const r = { id: 'R-00297' };
+    const ap = await call<ParkingRequest>('POST', `/api/me/requests/${r.id}/appeal`, { text: 'My address is wrong', address: { address: 'Grand-Rue 51', postcode: '1530', town: 'Payerne', note: 'Not 15' } }, WHO);
+    expect(ap.status, JSON.stringify(ap.body)).toBe(200);
+    expect(ap.body.appeal).toBeTruthy();
+    const mineChanges = (await call<AddressChangeRequest[]>('GET', '/api/me/address', undefined, WHO)).body;
+    expect(mineChanges.find((x) => x.status === 'pending')).toMatchObject({ kind: 'correction', origin: 'appeal', appealOf: r.id });
+    const checks = (await call<AddressCheckItem[]>('GET', '/api/desk/address-checks')).body;
+    expect(checks.find((x) => x.employeeId === WHO)).toMatchObject({ source: 'appeal', stated: { appealOf: r.id, note: 'Not 15' } });
+  });
+
+  it('Ask HR: a question only HR answers, never shown to the employee (11 Dec)', async () => {
+    const call = make();
+    const q = await call<AddressAsk>('POST', `/api/desk/people/${TOWN_ONLY}/address/ask-hr`, { text: 'Which house number?' });
+    expect(q.body).toMatchObject({ to: 'hr', status: 'open', text: 'Which house number?' });
+    expect((await call<AddressAsk>('POST', `/api/desk/people/${TOWN_ONLY}/address/ask-hr`, {})).body.id).toBe(q.body.id);
+    expect((await call<AddressAsk | null>('GET', '/api/me/address/ask', undefined, TOWN_ONLY)).body).toBeNull();
+    const ans = await call<AddressAsk>('POST', `/api/desk/address-asks/${q.body.id}/answer`, { text: 'Rue du Moulin 12' }, 'desk-hr');
+    expect(ans.body).toMatchObject({ status: 'answered', answerText: 'Rue du Moulin 12', answeredBy: 'desk-hr' });
+    expect((await call('POST', `/api/desk/address-asks/${q.body.id}/answer`, { text: 'again' }, 'desk-hr')).status).toBe(409);
   });
 
   it('asks people to confirm, once each; the employee sees it and answers by confirming', async () => {
@@ -165,31 +210,20 @@ describe('address corrections on the parking API (engine and geocoder)', () => {
     expect(e.employee.home).toEqual(was);
   });
 
-  it("an employee's correction of their own house is taken at once when nothing changes", async () => {
-    const call = realApi();
-    const was = homeOf(FREE);
-    const a = await call<AddressChangeRequest>('POST', '/api/me/address/correct', { address: was.address, postcode: was.postcode, town: was.town, location: { lat: was.location!.lat + 0.0005, lon: was.location!.lon }, note: 'Entrance on the back' }, FREE);
-    expect(a.status).toBe(200);
-    expect(a.body).toMatchObject({ kind: 'correction', origin: 'employee', status: 'approved', note: 'Entrance on the back' });
-    const e = (await call<EmployeeDetail>('GET', `/api/employees/${FREE}`)).body;
-    expect(e.employee.home.confirmed).toMatchObject({ by: 'employee' });
-    expect(e.employee.home.geocoder).toBe('employee');
-  });
-
-  it('a pin moved far from the register waits for the desk; approving applies it at once (no move date)', async () => {
+  it('the desk sets a stated address where it places the pin; the home is then checked by the desk', async () => {
     const call = realApi();
     const was = homeOf(FREE);
     const far = { lat: was.location!.lat + 0.02, lon: was.location!.lon };
     const a = await call<AddressChangeRequest>('POST', '/api/me/address/correct', { address: was.address, postcode: was.postcode, town: was.town, location: far }, FREE);
     expect(a.body).toMatchObject({ kind: 'correction', status: 'pending' });
-    expect(a.body.needsDesk).toContain('pinMoved');
     expect((await call<EmployeeDetail>('GET', `/api/employees/${FREE}`)).body.employee.home.location).toEqual(was.location);
-    const ok = await call<AddressChangeRequest>('POST', `/api/desk/address-changes/${a.body.id}/decide`, { approve: true });
+    const ok = await call<AddressChangeRequest>('POST', `/api/desk/address-changes/${a.body.id}/decide`, { approve: true, location: far });
     expect(ok.body).toMatchObject({ status: 'approved', appliedOn: '2026-12-09', kind: 'correction' });
     expect(ok.body.needsDesk).toBeUndefined();
     const e = (await call<EmployeeDetail>('GET', `/api/employees/${FREE}`)).body;
     expect(e.employee.home.location).toEqual(far);
     expect(e.employee.home.confirmed).toMatchObject({ by: 'desk' });
+    expect((await call<AddressCheckItem[]>('GET', '/api/desk/address-checks')).body.some((x) => x.employeeId === FREE)).toBe(false);
   });
 
   it('a refused correction leaves the home and tells the employee', async () => {

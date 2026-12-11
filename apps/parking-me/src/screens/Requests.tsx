@@ -144,6 +144,9 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
   const [files, setFiles] = useState<ProofInput[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [text, setText] = useState('');
+  // 11 Dec: "my address on record is wrong" in the appeal: the stated address goes to the desk with it.
+  const [wrongAddr, setWrongAddr] = useState(false);
+  const [addr, setAddr] = useState({ address: '', postcode: '', town: '', note: '' });
   const { busy, error, run } = useAct();
   const q = r.request;
   // T18: the thread opens by itself when the desk wrote something new or waits on an answer.
@@ -244,7 +247,7 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
             e.preventDefault();
             if (text.trim().length < 10) return;
             void run(
-              (c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim(), ...(files.length ? { proofs: files } : {}) } }),
+              (c) => c.call('POST /api/me/requests/:id/appeal', { params: { id: q.id }, body: { text: text.trim(), ...(files.length ? { proofs: files } : {}), ...(wrongAddr && addr.address.trim() && addr.town.trim() ? { address: { address: addr.address.trim(), postcode: addr.postcode.trim(), town: addr.town.trim(), ...(addr.note.trim() ? { note: addr.note.trim() } : {}) } } : {}) } }),
               () => {
                 setAppealing(false);
                 onDone(t('m.rq.doneAppeal', { name: offerName }));
@@ -257,9 +260,36 @@ function RequestCard({ r, all, offer, grants, slots = [], today, now, onDone }: 
             <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} />
             <small className="pd-k">{t('m.req.appealHelp')}</small>
           </label>
+          <label className="me-check">
+            <input type="checkbox" checked={wrongAddr} onChange={(e) => setWrongAddr(e.target.checked)} data-testid="appeal-wrong-address" />
+            <span>{t('m.req.appealAddr')}</span>
+          </label>
+          {wrongAddr ? (
+            <>
+              <small className="pd-k">{t('m.req.appealAddrHelp')}</small>
+              <label>
+                <span className="pd-k">{t('m.addr.street')}</span>
+                <input value={addr.address} onChange={(e) => setAddr({ ...addr, address: e.target.value })} autoComplete="street-address" required />
+              </label>
+              <div className="me-postrow">
+                <label>
+                  <span className="pd-k">{t('m.addr.postcode')}</span>
+                  <input value={addr.postcode} onChange={(e) => setAddr({ ...addr, postcode: e.target.value })} inputMode="numeric" pattern="\d{4}" autoComplete="postal-code" />
+                </label>
+                <label>
+                  <span className="pd-k">{t('m.addr.town')}</span>
+                  <input value={addr.town} onChange={(e) => setAddr({ ...addr, town: e.target.value })} autoComplete="address-level2" required />
+                </label>
+              </div>
+              <label>
+                <span className="pd-k">{t('m.ag.note')}</span>
+                <input value={addr.note} onChange={(e) => setAddr({ ...addr, note: e.target.value })} maxLength={500} />
+              </label>
+            </>
+          ) : null}
           <Attachments kind="other" value={files} onChange={setFiles} />
           <div className="me-row">
-            <button className="pd-btn pri" type="submit" disabled={busy || text.trim().length < 10}>
+            <button className="pd-btn pri" type="submit" disabled={busy || text.trim().length < 10 || (wrongAddr && (!addr.address.trim() || !addr.town.trim()))}>
               {t('m.req.appealSend')}
             </button>
             <button className="pd-btn" type="button" onClick={() => setAppealing(false)}>

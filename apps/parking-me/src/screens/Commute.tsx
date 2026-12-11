@@ -101,7 +101,13 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
   const list = (
     <>
       <div className="me-stack" style={{ gap: 2 }}>
-        <span className="pd-k">{t('m.commute.from', { address: `${c.employee.home.address}, ${c.employee.home.town}` })}</span>
+        <span className="pd-k">
+          {t('m.commute.from', { address: `${c.employee.home.address}, ${c.employee.home.town}` })}{' '}
+          {/* 11 Dec: people notice a wrong address here; the desk checks what they report. */}
+          <a href={to.address()} className="pd-linkbtn" data-testid="report-wrong-address">
+            {t('m.ag.fix')}
+          </a>
+        </span>
         {site && window ? <span className="pd-k">{t('m.commute.to', { site: site.name, time: window.to })}</span> : null}
         <DataAge employeeId={c.employee.id} what={['commute', 'pareto']} data={c.pareto ?? c.record} style={{ marginTop: 2 }} />
       </div>
