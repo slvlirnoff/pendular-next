@@ -27,7 +27,7 @@ import { Reception } from './screens/Reception.js';
 import { DeskUsers } from './screens/DeskUsers.js';
 import { TravelPolicyScreen } from './screens/fleet/TravelPolicy.js';
 import { FleetReportScreen } from './screens/fleet/FleetReport.js';
-import { FleetCalendarScreen } from './screens/fleet/FleetCalendar.js';
+import { FleetScreen } from './screens/fleet/Fleet.js';
 import { LicencesScreen } from './screens/fleet/Licences.js';
 import { VehiclesScreen } from './screens/fleet/Vehicles.js';
 import { BusinessTrips } from './screens/fleet/BusinessTrips.js';
@@ -53,8 +53,8 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   travel: ({ rest }) => <BusinessTrips rest={rest} />,
   'fleet-report': () => <FleetReportScreen />,
   'travel-policy': () => <TravelPolicyScreen />,
-  fleet: () => <FleetCalendarScreen />,
-  'fleet-vehicles': ({ rest }) => <VehiclesScreen id={rest[0]} />,
+  fleet: ({ rest }) => <FleetScreen view={rest[0]} />,
+  'fleet-vehicles': ({ rest }) => <VehiclesScreen id={rest[0]} action={rest[1]} arg={rest[2]} />,
   'fleet-licences': () => <LicencesScreen />,
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   reception: () => <Reception />,

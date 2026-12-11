@@ -3,9 +3,9 @@ import type { Dicts } from '@pareto/parking-ui';
 
 export const F5: Dicts = {
   en: {
-    "d.nav.fleet": "Fleet calendar",
+    "d.nav.fleet": "Fleet",
     "d.nav.fleetVehicles": "Pool vehicles",
-    "d.fl.title": "Fleet calendar",
+    "d.fl.title": "Fleet",
     "d.fl.sub": "{n} vehicles · week of {week} · {pct} % of working hours booked",
     "d.fl.site": "Site",
     "d.fl.allSites": "All sites",
@@ -145,9 +145,9 @@ export const F5: Dicts = {
     "fleet.block.noClash": "No booking clashes.",
   },
   fr: {
-    "d.nav.fleet": "Calendrier de la flotte",
+    "d.nav.fleet": "Flotte",
     "d.nav.fleetVehicles": "Véhicules de pool",
-    "d.fl.title": "Calendrier de la flotte",
+    "d.fl.title": "Flotte",
     "d.fl.sub": "{n} véhicules · semaine du {week} · {pct} % des heures ouvrées réservées",
     "d.fl.site": "Site",
     "d.fl.allSites": "Tous les sites",
@@ -287,9 +287,9 @@ export const F5: Dicts = {
     "fleet.block.noClash": "Aucune réservation touchée.",
   },
   de: {
-    "d.nav.fleet": "Flottenkalender",
+    "d.nav.fleet": "Flotte",
     "d.nav.fleetVehicles": "Poolfahrzeuge",
-    "d.fl.title": "Flottenkalender",
+    "d.fl.title": "Flotte",
     "d.fl.sub": "{n} Fahrzeuge · Woche vom {week} · {pct} % der Arbeitszeit gebucht",
     "d.fl.site": "Standort",
     "d.fl.allSites": "Alle Standorte",
@@ -429,9 +429,9 @@ export const F5: Dicts = {
     "fleet.block.noClash": "Keine Buchung betroffen.",
   },
   it: {
-    "d.nav.fleet": "Calendario della flotta",
+    "d.nav.fleet": "Flotta",
     "d.nav.fleetVehicles": "Veicoli aziendali",
-    "d.fl.title": "Calendario della flotta",
+    "d.fl.title": "Flotta",
     "d.fl.sub": "{n} veicoli · settimana del {week} · {pct} % delle ore lavorative prenotate",
     "d.fl.site": "Sede",
     "d.fl.allSites": "Tutte le sedi",

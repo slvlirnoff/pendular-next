@@ -21,9 +21,10 @@ describe('menu per role', () => {
     expect(sees('finance', 'employees')).toBe(false);
     for (const p of ['inbox', 'reception', 'users', 'company']) expect(sees('mobilityManager', p)).toBe(true);
   });
-  it('the fleet manager lands on the dashboard and sees the fleet, not parking (Dashboard Q4)', () => {
+  it('the fleet manager lands on Fleet (no Dashboard, Cyprien 11 Dec) and sees the fleet, not parking', () => {
     const m = flatMenu(menuFor(ROLE_ACCESS.fleetManager.see, 'fleetManager')).map((i) => i.path);
-    expect(m[0]).toBe('inbox');
+    expect(m[0]).toBe('fleet');
+    expect(m).not.toContain('inbox');
     for (const p of ['fleet', 'fleet-vehicles', 'people']) expect(sees('fleetManager', p), p).toBe(true);
     // Cyprien 10 Dec (later): no trips and claims, no finance. Y10 (run 4): the fleet report is in the
     // fleet manager's menu; the API answers it without claims, costs per cost centre or employee ids.

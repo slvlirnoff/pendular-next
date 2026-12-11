@@ -103,7 +103,8 @@ export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyM
   const can = (p: string) => canSeePath(see, p, role as DeskRole | null);
   const on = (i: MenuItem) => !i.modules || !modules || i.modules.some((m) => modules[m]);
   return {
-    inbox: can('inbox') ? INBOX : null,
+    // Fleet screens (Cyprien 11 Dec): the fleet manager has no Dashboard; the Fleet screen holds all of it.
+    inbox: can('inbox') && role !== 'fleetManager' ? INBOX : null,
     pinned: role === 'reception' ? [] : PINNED.filter((i) => can(i.path)),
     groups: GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.path) && on(i)) })).filter((g) => g.items.length > 0),
     reception: role === 'reception' && can('reception') ? RECEPTION : null,
@@ -132,7 +133,7 @@ export function flatMenu(m: ReturnType<typeof menuFor>): MenuItem[] {
  * first item (Dashboard, Reception).
  */
 // R2 (run 5 A-01): the auditor lands on the audit log.
-const LANDING: Partial<Record<DeskRole, string>> = { finance: 'finance', viewer: 'insights', auditor: 'audit' };
+const LANDING: Partial<Record<DeskRole, string>> = { finance: 'finance', viewer: 'insights', auditor: 'audit', fleetManager: 'fleet' };
 
 export function landingOf(m: ReturnType<typeof menuFor>, role: string | null): MenuItem | null {
   const flat = flatMenu(m);

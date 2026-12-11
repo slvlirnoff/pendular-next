@@ -4,20 +4,17 @@
  * vehicle of the same kind, cancel); it can also be dragged onto another row of the same kind.
  * "Book for someone" books for a colleague who called. Rules: `contract/fleetDesk.ts`.
  */
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { addDays } from '@pareto/parking/dates';
-import { ApiCallError, categoryLabel, localAt, mondayOf, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
-import { companyConfigOf, formatToday, travelPolicyOf, type FleetVehicleKind, type IsoDate } from '@pareto/parking';
-import { href, ScreenHead, Show, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
+import { ApiCallError, categoryLabel, localAt, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
+import { companyConfigOf, formatToday, travelPolicyOf, type IsoDate } from '@pareto/parking';
+import { href, useApi, useI18n, DateField, TimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate, fmtDateTime, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
 import { useCompany, useStaff } from '../../lib/data.js';
-import { useCanWrite } from '../../lib/roles.js';
 import { PersonPick } from '../../components/PersonPick.js';
-import { FleetTabs } from './FleetTabs.js';
 
-const KINDS: FleetVehicleKind[] = ['car', 'ev', 'van', 'ebike', 'cargoBike'];
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 export const LOOK: Record<FleetBar['look'], { bg: string; fg: string; border: string }> = {
@@ -29,105 +26,6 @@ export const LOOK: Record<FleetBar['look'], { bg: string; fg: string; border: st
   offService: { bg: '#F6ECE7', fg: '#A84C2B', border: '1px solid #E7C7B8' },
 };
 
-export function FleetCalendarScreen() {
-  const { t, lang } = useI18n();
-  const company = useCompany();
-  const [week, setWeek] = useState<IsoDate>(() => mondayOf(formatToday()));
-  const [siteId, setSiteId] = useState('');
-  const [kind, setKind] = useState('');
-  const [open, setOpen] = useState<string | null>(null);
-  const [booking, setBooking] = useState(false);
-  /** R3 (T-46): find a vehicle by name or plate when a driver calls about one. */
-  const [find, setFind] = useState('');
-  const query = { from: week, to: addDays(week, 4), ...(siteId ? { siteId } : {}), ...(kind ? { kind } : {}) };
-  const res = useRoute('GET /api/fleet/calendar', { query });
-  const canWrite = useCanWrite('fleet');
-  return (
-    <>
-      <ScreenHead id="A15" title={t('d.fl.title')} sub={res.state === 'ok' ? t('d.fl.sub', { n: res.data.rows.length, week: fmtDate(week, lang), pct: res.data.tiles.bookedPct }) : undefined} />
-      <FleetTabs at="calendar" />
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <select className="pd-select" aria-label={t('d.fl.site')} value={siteId} onChange={(e) => setSiteId(e.target.value)}>
-          <option value="">{t('d.fl.allSites')}</option>
-          {company?.sites.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-        <select className="pd-select" aria-label={t('d.fl.kind')} value={kind} onChange={(e) => setKind(e.target.value)}>
-          <option value="">{t('d.fl.allKinds')}</option>
-          {KINDS.map((k) => (
-            <option key={k} value={k}>
-              {t(`d.fl.kind.${k}`)}
-            </option>
-          ))}
-        </select>
-        <span style={{ display: 'inline-flex', gap: 4 }}>
-          <button type="button" className="pd-btn" aria-label={t('d.fl.prevWeek')} onClick={() => setWeek(addDays(week, -7))}>
-            ‹
-          </button>
-          <button type="button" className="pd-btn" onClick={() => setWeek(mondayOf(formatToday()))}>
-            {t('d.fl.thisWeek')}
-          </button>
-          <button type="button" className="pd-btn" aria-label={t('d.fl.nextWeek')} onClick={() => setWeek(addDays(week, 7))}>
-            ›
-          </button>
-        </span>
-        <DateField className="dk-input" aria-label={t('d.r3.fl.week')} value={week} onChange={(e) => e.target.value && setWeek(mondayOf(e.target.value as IsoDate))} />
-        <input className="dk-input" type="search" aria-label={t('d.r3.fl.search')} placeholder={t('d.r3.fl.search')} value={find} onChange={(e) => setFind(e.target.value)} style={{ width: 180 }} />
-        <span style={{ flex: 1 }} />
-        <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
-          {t('d.fl.bookFor')}
-        </button>
-      </div>
-      {booking ? <BookFor onDone={() => setBooking(false)} /> : null}
-      <Show res={res}>
-        {(c) => (
-          <>
-            <Tiles c={c} />
-            <Grid c={c} find={find} canWrite={canWrite} onOpen={setOpen} />
-            <Legend c={c} />
-            {open ? <BookingPanel id={open} c={c} canWrite={canWrite} onClose={() => setOpen(null)} /> : null}
-          </>
-        )}
-      </Show>
-    </>
-  );
-}
-
-function Tiles({ c }: { c: FleetCalendar }) {
-  const { t } = useI18n();
-  const x = c.tiles;
-  const tile = (label: string, value: string, sub?: string, warn = false, link?: string) => {
-    const body = (
-      <>
-        <div className="pd-k">{label}</div>
-        <div style={{ fontSize: 20, fontWeight: 700, ...(warn ? { color: '#A84C2B' } : {}) }}>{value}</div>
-        {sub ? <div className="pd-k">{sub}</div> : null}
-      </>
-    );
-    const style = { padding: '10px 12px', ...(warn ? { borderColor: '#E7C7B8' } : {}) };
-    return link ? (
-      <a className="pd-card" href={link} style={{ ...style, color: 'inherit', textDecoration: 'none' }}>
-        {body}
-      </a>
-    ) : (
-      <div className="pd-card" style={style}>
-        {body}
-      </div>
-    );
-  };
-  return (
-    <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10, margin: '12px 0' }} aria-label={t('d.fl.tiles')}>
-      {tile(t('d.fl.freeNow'), t('d.fl.nOfM', { n: x.freeNow.free, m: x.freeNow.of }))}
-      {tile(t('d.fl.offService'), String(x.offService.count), x.offService.text)}
-      {tile(t('d.fl.bookings'), String(x.bookings.count), t('d.fl.movedByDesk', { n: x.bookings.movedByDesk }))}
-      <ToDo n={x.needsYou} />
-    </section>
-  );
-}
-
 /** "L. Rossier" -> "LR", "Damage repair" -> "DR": what a chip too narrow for the name shows (the full label is its tooltip). */
 const initials = (x: string) =>
   x
@@ -136,39 +34,6 @@ const initials = (x: string) =>
     .slice(0, 2)
     .map((w) => w[0]!.toUpperCase())
     .join('');
-
-/** The "To do" tile: each thing to do on its own line, linked to the vehicle where it is done. */
-function ToDo({ n }: { n: FleetCalendar['tiles']['needsYou'] }) {
-  const { t, lang } = useI18n();
-  const items = n.items ?? [];
-  const text = (r: (typeof items)[number]['text']) => tr(t, { ...r, ...(r.params && typeof r.params.date === 'string' ? { params: { ...r.params, date: fmtDate(r.params.date, lang) } } : {}) });
-  return (
-    <div className="pd-card" style={{ padding: '10px 12px', gridColumn: 'span 2', ...(n.count ? { borderColor: '#E7C7B8' } : {}) }}>
-      <div className="pd-k">
-        {t('d.fl.needsYou')} {n.count ? <b style={{ color: '#A84C2B' }}>{n.count}</b> : null}
-      </div>
-      {items.length ? (
-        <ul style={{ margin: '4px 0 0', paddingLeft: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {items.slice(0, 4).map((i, k) => (
-            <li key={`${i.vehicleId}-${k}`} style={{ fontSize: 13 }}>
-              <a href={href('fleet-vehicles', i.vehicleId)}>
-                <b>{i.vehicleName}</b>
-              </a>
-              : {text(i.text)}
-            </li>
-          ))}
-          {items.length > 4 ? (
-            <li className="pd-k">
-              <a href={href('fleet-vehicles')}>{t('d.fx.todo.more', { n: items.length - 4 })}</a>
-            </li>
-          ) : null}
-        </ul>
-      ) : (
-        <div style={{ fontSize: 13, marginTop: 4 }}>{t('d.fx.todo.none')}</div>
-      )}
-    </div>
-  );
-}
 
 function days(c: FleetCalendar): IsoDate[] {
   const out: IsoDate[] = [];
@@ -204,7 +69,7 @@ const UNDO_MS = 10_000;
 /** Lower case, no spaces, dots or dashes: "VD 123 456" and "vd123456" match. */
 const squash = (x: string) => x.toLowerCase().replace(/[\s.\-]+/g, '');
 
-function Grid({ c, find, canWrite, onOpen }: { c: FleetCalendar; find: string; canWrite: boolean; onOpen(id: string): void }) {
+export function Grid({ c, find, canWrite, onOpen, label, groupOf }: { c: FleetCalendar; find: string; canWrite: boolean; onOpen(id: string): void; /** Fleet screens: the shared row label. */ label?(r: FleetCalendarRow): ReactNode; /** Fleet screens: a line before each group (vehicle type). */ groupOf?(r: FleetCalendarRow): string }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const [drag, setDrag] = useState<{ id: string; categoryId: string; vehicleId: string; employeeId?: string } | null>(null);
@@ -249,7 +114,11 @@ function Grid({ c, find, canWrite, onOpen }: { c: FleetCalendar; find: string; c
       return false;
     }
   };
-  const grid = { display: 'grid', gridTemplateColumns: '180px minmax(0, 1fr)' } as const;
+  const grid = { display: 'grid', gridTemplateColumns: `${label ? 270 : 180}px minmax(0, 1fr)` } as const;
+  // Fleet screens: the Day view shows one day with an hour scale.
+  const hours = ds.length === 1 ? Array.from({ length: Math.max(1, Math.round((to - from) / 60)) }, (_, i) => from + i * 60) : null;
+  const cols = hours ? hours.length : ds.length;
+  let lastGroup: string | undefined;
   const q = squash(find);
   const rows = q ? c.rows.filter((r) => squash(`${r.vehicle.name} ${r.vehicle.plate ?? ''}`).includes(q) || squash(r.vehicle.plate ?? '').includes(q)) : c.rows;
   return (
@@ -297,11 +166,17 @@ function Grid({ c, find, canWrite, onOpen }: { c: FleetCalendar; find: string; c
       <div style={{ ...grid, background: 'var(--bg-alt)', borderBottom: '1px solid var(--border)' }}>
         <div style={{ padding: '6px 10px', fontSize: 12, fontWeight: 600 }}>{t('d.fl.vehicle')}</div>
         <div style={{ display: 'flex' }}>
-          {ds.map((d) => (
-            <div key={d} style={{ flex: 1, padding: '6px 8px', fontSize: 12, fontWeight: 600, color: d === today ? 'var(--accent, #1D4ED8)' : undefined }}>
-              {fmtDate(d, lang)}
-            </div>
-          ))}
+          {hours
+            ? hours.map((m) => (
+                <div key={m} style={{ flex: 1, padding: '6px 4px', fontSize: 11, fontWeight: 600, color: 'var(--muted, #6B7280)' }}>
+                  {`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`}
+                </div>
+              ))
+            : ds.map((d) => (
+                <div key={d} style={{ flex: 1, padding: '6px 8px', fontSize: 12, fontWeight: 600, color: d === today ? 'var(--accent, #1D4ED8)' : undefined }}>
+                  {fmtDate(d, lang)}
+                </div>
+              ))}
         </div>
       </div>
       {q && !rows.length ? (
@@ -312,21 +187,34 @@ function Grid({ c, find, canWrite, onOpen }: { c: FleetCalendar; find: string; c
       {rows.map((r) => {
         const target = drag && drag.categoryId === r.vehicle.categoryId;
         const wrongKind = !!drag && !target;
+        const group = groupOf?.(r);
+        const line = group !== undefined && group !== lastGroup;
+        lastGroup = group;
         return (
-          <div key={r.vehicle.id} style={{ ...grid, borderBottom: '1px solid var(--border)', minHeight: 50 }}>
+          <div key={r.vehicle.id}>
+            {line ? (
+              <div data-group style={{ padding: '4px 10px', fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted, #6B7280)', background: 'var(--bg-alt)', borderBottom: '1px solid var(--border)' }}>
+                {group}
+              </div>
+            ) : null}
+          <div style={{ ...grid, borderBottom: '1px solid var(--border)', minHeight: 50 }}>
+            {label ? (
+              <div style={{ padding: '6px 10px', borderRight: '1px solid var(--border)', minWidth: 0 }}>{label(r)}</div>
+            ) : (
             <a href={href('fleet-vehicles', r.vehicle.id)} style={{ padding: '6px 10px', borderRight: '1px solid var(--border)', color: 'inherit', textDecoration: 'none' }}>
               <div style={{ fontWeight: 600, fontSize: 13 }}>{r.vehicle.name}</div>
               <div className="pd-k" style={{ fontSize: 11 }}>
                 {[r.vehicle.plate, categoryLabel(r.category, lang), r.siteName, `${r.bookedPct} %`].filter(Boolean).join(' · ')}
               </div>
             </a>
+            )}
             <div
               data-row={r.vehicle.id}
               onDragOver={(e) => (target || wrongKind) && e.preventDefault()}
               onDrop={(e) => drop(r, e)}
               style={{
                 position: 'relative',
-                background: `repeating-linear-gradient(90deg, transparent 0, transparent calc(${100 / ds.length}% - 1px), var(--border) calc(${100 / ds.length}% - 1px), var(--border) ${100 / ds.length}%)`,
+                background: `repeating-linear-gradient(90deg, transparent 0, transparent calc(${100 / cols}% - 1px), var(--border) calc(${100 / cols}% - 1px), var(--border) ${100 / cols}%)`,
                 ...(target ? { outline: '2px dashed var(--accent, #1D4ED8)', outlineOffset: -2 } : {}),
               }}
             >
@@ -381,13 +269,14 @@ function Grid({ c, find, canWrite, onOpen }: { c: FleetCalendar; find: string; c
               )}
             </div>
           </div>
+          </div>
         );
       })}
     </section>
   );
 }
 
-function Legend({ c }: { c: FleetCalendar }) {
+export function Legend({ c }: { c: FleetCalendar }) {
   const { t } = useI18n();
   const item = (look: FleetBar['look']) => (
     <span key={look} style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
@@ -407,7 +296,7 @@ function Legend({ c }: { c: FleetCalendar }) {
 }
 
 /** A booking's panel: who, when, where; move to another vehicle of the same kind; cancel. */
-function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: FleetCalendar; canWrite: boolean; onClose(): void }) {
+export function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: FleetCalendar; canWrite: boolean; onClose(): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const { names } = useStaff();
@@ -494,7 +383,7 @@ function Fact({ k, v }: { k: string; v: ReactNode }) {
 }
 
 /** "Book for someone": a colleague who called; the vehicle is picked unless the desk names one. */
-function BookFor({ onDone }: { onDone(): void }) {
+export function BookFor({ onDone }: { onDone(): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const company = useCompany();
