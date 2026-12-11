@@ -123,6 +123,7 @@ import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings,
 import { contactOf, inboxSites } from './dashboard.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
+import { asEmployeeSeesIt } from './roundPrivacy.js';
 import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
@@ -137,8 +138,8 @@ import { ROLE_ACCESS, type DeskArea } from './daily.js';
 import { moduleRefusal } from './modules.js';
 import { dueVersion, editInPlace, holderPriceChanges, withHolderPrice, holdersFromProblem, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { crewNews, priceChangeNews, welcomesDue } from './deskNews.js';
-import { withDayOff } from '../engine/carpool.js';
-import { isPermit } from '../engine/common.js';
+import { startsOnLeave, withDayOff } from '../engine/carpool.js';
+import { isPermit, priceAtCarPark } from '../engine/common.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 import { homeLabel, nameTripEnds, withTripSpans } from '../trips.js';
 import { buildReportData } from '../report/data.js';
@@ -149,7 +150,7 @@ import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
-import { acceptedSentence, declinedWhy, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { acceptedSentence, declinedWhy, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
@@ -617,6 +618,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   const reqById = (id: string) => state.requests.find((r) => r.id === id) ?? notFound(`request ${id}`);
   const roundById = (id: string) => state.rounds.find((r) => r.id === id) ?? notFound(`round ${id}`);
+  /** An employee's requests as they see them: no round result before the round is published (as the API). */
+  const seenBy = (employeeId: string): ParkingRequest[] =>
+    state.requests.filter((r) => r.employeeId === employeeId).map((r) => asEmployeeSeesIt(r, r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined));
 
   // --- gate list (R5): one row a person and slot, like the API's; arrival/leaves for the XLSX ---
   type GateRowTimed = GateRow & { arrival: string | null; leaves: string | null };
@@ -1023,7 +1027,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     else state.requests.push(res.request);
     for (const g0 of [...res.grants, ...(res.ended ?? [])]) {
       // U8 (Q1), as the API: a price rise already applied to holders reaches a permit granted later.
-      const g = res.grants.includes(g0) ? carrySuspensions(withHolderPrice(g0, offerVersions), state.grants) : g0;
+      // M2, as the API: a permit granted to someone riding in a crew starts on leave.
+      const g = res.grants.includes(g0) ? startsOnLeave(carrySuspensions(withHolderPrice(g0, offerVersions), state.grants), crews, now) : g0;
       const j = state.grants.findIndex((x) => x.id === g.id);
       if (j >= 0) state.grants[j] = g;
       else state.grants.push(g);
@@ -1353,7 +1358,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const p = period(r);
         const from = p.from > today() ? p.from : today();
         const kind: Grant['kind'] = isPermitOffer(o) ? 'permit' : o.type === 'mobilityBudget' ? 'budget' : 'subsidy';
-        state.grants.push({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' ? { carParkId: cp, poolId: `${cp}-yearly` } : {}), from, to: p.to });
+        // M2, as the API: the price at the car park (another site's when the desk offered one); a permit granted while riding starts on leave.
+        const price = kind === 'permit' ? priceAtCarPark(o, company.offers, cp) : undefined;
+        state.grants.push(startsOnLeave({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' ? { carParkId: cp, poolId: `${cp}-yearly`, ...(price !== undefined ? { priceChf: price } : {}) } : {}), from, to: p.to }, crews, now));
       };
       const takeBack = (r: ParkingRequest) => {
         // Taken back from today: the last day held is yesterday (endedOn is inclusive).
@@ -2446,7 +2453,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const site = company.sites.find((s) => s.id === e.siteId)!;
       const msgs = [...msgCounts('employee', state.requests.filter((x) => x.employeeId === e.id)).entries()];
       // B1 (QW4), as the API: the open yearly request and a joiner's first days.
-      const yearlyAsk = yearlyAskOf(state.requests.filter((x) => x.employeeId === e.id), company.offers, state.rounds, now.slice(0, 10));
+      const yearlyAsk = yearlyAskOf(seenBy(e.id), company.offers, state.rounds, now.slice(0, 10));
       const start = e.employment?.from && e.employment.from > today() ? e.employment.from : today();
       const dayOffer = company.offers.find((o) => o.type === 'occasional' && o.active && offerAtSite(o, e.siteId, company.carParks));
       const firstDays = firstDaysOf({ employment: e.employment, today: today(), hasSpace: activeGrants(e.id, start).some((g) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger'), ...(dayOffer ? { dayOffer } : {}), ...(yearlyAsk ? { yearlyRequestId: yearlyAsk.requestId } : {}) });
@@ -2532,7 +2539,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           })());
         if ((o.process === 'instant' || o.type === 'carpool') && o.calendar.period === 'calendarYear' && c.body.period && c.body.period.from <= today()) throw new HttpError(400, 'badRequest', 'The start date is tomorrow at the earliest');
         const group = company.exclusivityGroups.find((g) => g.rule === 'oneOf' && g.offerIds.includes(o.id));
-        const held = group ? state.grants.find((g) => g.employeeId === e.id && g.offerId !== o.id && group.offerIds.includes(g.offerId) && g.from < asked.from && (g.endedOn ?? g.to) >= asked.from) : undefined;
+        // M2, as the API: a carpool passenger's ride is not given up.
+        const held = group ? state.grants.find((g) => g.employeeId === e.id && g.crewRole !== 'passenger' && g.offerId !== o.id && group.offerIds.includes(g.offerId) && g.from < asked.from && (g.endedOn ?? g.to) >= asked.from) : undefined;
         if (held) {
           if (!c.body.acknowledgedGivesUp) throw new HttpError(409, 'acknowledge', `Tick that you understand: your ${offerOf(held).name.en ?? held.offerId} ends on ${addDays(asked.from, -1)}`);
           switchFrom = { grantId: held.id, offerId: held.offerId, endsOn: addDays(asked.from, -1) };
@@ -2583,6 +2591,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (round) r.roundId = round.id;
         // B1 (Y13): no round takes the period yet: it waits and joins the round once there is one.
         else Object.assign(r, { period: asked, awaitsRound: true });
+        // As the API: a late request waits unranked until the round is published (no waitlist place before).
+        if (r.late && r.status === 'waitlisted' && round?.status !== 'published') Object.assign(r, { status: routed.status });
       }
       // K2: the driver's carpool permit starts a crew, granted once one passenger confirms.
       if (o.type === 'carpool') return carpool.askPermit(e, r);
@@ -2887,8 +2897,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/requests': (c) => {
       const e = me(c);
       const msgs = msgCounts('employee', state.requests.filter((r) => r.employeeId === e.id));
-      return state.requests
-        .filter((r) => r.employeeId === e.id && r.createdAt >= '2026-01-01')
+      return seenBy(e.id)
+        .filter((r) => r.createdAt >= '2026-01-01')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((r) => ({
           request: r,
@@ -2998,10 +3008,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // R5 review: on a days request any company car park may be offered (it then says "other site");
       // a permit stays at the person's site.
       const site = empById.get(r.employeeId)?.siteId;
-      const ok = (x: { siteId: string }) => !site || x.siteId === site || isDayOffer(offerOf(r));
+      // M2, as the API: medical and yearly requests not granted yet too.
+      const ok = (x: { siteId: string }) => !site || x.siteId === site || otherSiteOfferable(offerOf(r), r);
       const problem = messageProblem(c.body, side, company.carParks.filter(ok).map((x) => x.id), company.carParks.filter((x) => !ok(x)));
       if (problem) throw new HttpError(400, 'badRequest', problem);
-      const body = withOtherSite(c.body as Parameters<typeof writeMessage>[2], site, company.carParks, (id) => company.sites.find((x) => x.id === id)?.name);
+      const body = withOfferPrice(withOtherSite(c.body as Parameters<typeof writeMessage>[2], site, company.carParks, (id) => company.sites.find((x) => x.id === id)?.name), offerOf(r), company.offers);
       if (side === 'desk' && body.attachments?.length) throw new HttpError(400, 'badRequest', 'The desk sends no documents here');
       if (side === 'desk') return deskMessage(r, by, body);
       const attachments = (body.attachments ?? []).map(proofOf(by));

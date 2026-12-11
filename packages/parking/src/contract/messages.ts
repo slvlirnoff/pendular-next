@@ -11,7 +11,10 @@
  *   stands still, so order is never read from the times.
  * - The employee never sees which desk user wrote: `by` reads "desk" on their side (T14).
  */
-import type { CarParkId, IsoDateTime, TextRef, Localized, ParkingRequest, RequestEvent, RequestMessage } from '../types.js';
+import type { CarParkId, IsoDateTime, TextRef, Localized, Offer, ParkingRequest, RequestEvent, RequestMessage } from '../types.js';
+import { priceAtCarPark } from '../engine/common.js';
+import { isDayOffer } from '../sites.js';
+import { isTemporaryOffer } from '../engine/temporary.js';
 import type { MessageBody, MessageThread } from './dto.js';
 import { addDays } from '../engine/dates.js';
 
@@ -152,6 +155,28 @@ export function withOtherSite<B extends { kind?: RequestMessage['kind']; proposa
   return { ...body, proposal: personSiteId && at && at !== personSiteId ? { ...p, otherSite: siteName(at) ?? at } : p };
 }
 
+/**
+ * M2 (Cyprien, 11 Dec: "ok I have a spot in Renens, would that help already?"): the requests on
+ * which the desk may offer a car park of another site. Day requests (R5), and temporary (medical)
+ * and yearly permit requests not granted yet. A granted permit moves within its site only.
+ */
+export function otherSiteOfferable(offer: Pick<Offer, 'type' | 'calendar' | 'maxStayDays'>, r: Pick<ParkingRequest, 'status'>): boolean {
+  if (isDayOffer(offer)) return true;
+  return (offer.type === 'yearlyPermit' || isTemporaryOffer(offer)) && r.status !== 'granted';
+}
+
+/**
+ * M2: an offered space on a permit request carries the price at that car park (`priceAtCarPark`),
+ * shown in the message. Day requests carry none; any price the caller sent is dropped.
+ */
+export function withOfferPrice<B extends { kind?: RequestMessage['kind']; proposal?: RequestMessage['proposal'] }>(body: B, offer: Offer, offers: Offer[]): B {
+  if (body.kind !== 'offerSpace' || !body.proposal) return body;
+  const { price: _drop, ...p } = body.proposal;
+  if (isDayOffer(offer) || !offer.price) return { ...body, proposal: p };
+  const chf = priceAtCarPark(offer, offers, p.carParkId);
+  return { ...body, proposal: chf === undefined ? p : { ...p, price: { chf, unit: offer.price.unit } } };
+}
+
 function cleanProposal(p: NonNullable<RequestMessage['proposal']>): NonNullable<RequestMessage['proposal']> {
   return {
     carParkId: p.carParkId,
@@ -159,6 +184,7 @@ function cleanProposal(p: NonNullable<RequestMessage['proposal']>): NonNullable<
     ...(p.dates?.length ? { dates: [...new Set(p.dates)].sort() } : {}),
     ...(p.period ? { period: { from: p.period.from, to: p.period.to } } : {}),
     ...(p.otherSite ? { otherSite: p.otherSite } : {}),
+    ...(p.price ? { price: { chf: p.price.chf, unit: p.price.unit } } : {}),
   };
 }
 

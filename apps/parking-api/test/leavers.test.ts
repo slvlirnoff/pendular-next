@@ -124,14 +124,16 @@ describe('T13: the desk sets a last day', () => {
 });
 
 describe('T13: joiners ask before their first day', () => {
-  it('a late permit request starts on the first day and goes to the end of the waitlist', async () => {
+  it('a late permit request starts on the first day and waits for the round, unranked', async () => {
     const call = client();
     const j = JOINERS[0]!;
     const r = await call<ParkingRequest>('POST', '/api/me/requests', j.id, { offerId: 'yearly-permit-lhq', carParkId: 'lhq-garage', plate: 'VD 300 300', declared: {} });
     expect(r.status).toBe(200);
     expect(r.body.period).toEqual({ from: j.employment!.from, to: '2027-12-31' });
-    expect(r.body.status).toBe('waitlisted');
+    // The 2027 round is not published: no waitlist place yet (it ends the waitlist at publish).
+    expect(r.body.status).toBe('submitted');
     expect(r.body.late).toBe(true);
+    expect(r.body.placement).toBeUndefined();
   });
 
   it('a PT subsidy runs from the first day; a day before it cannot be booked', async () => {

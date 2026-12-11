@@ -60,7 +60,8 @@ describe('B1-01, B8-01: one capacity truth', () => {
 
 describe('A7-03, A8-04, A9-01: exclusivity and once-every-n-years in the seed', () => {
   it('holds no two main commute benefits over the same days', () => {
-    for (const [emp, gs] of byEmp(C.grants.filter((g) => MAIN.includes(g.offerId)))) {
+    // M2: a carpool passenger's ride sits beside their own permit, which is on leave while they ride.
+    for (const [emp, gs] of byEmp(C.grants.filter((g) => MAIN.includes(g.offerId) && g.crewRole !== 'passenger'))) {
       for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) expect(overlap({ from: gs[i]!.from, to: end(gs[i]!) }, { from: gs[j]!.from, to: end(gs[j]!) }), `${emp}: ${gs[i]!.offerId} and ${gs[j]!.offerId}`).toBe(false);
     }
   });

@@ -15,22 +15,23 @@ import { addDays, nextWorkingDay } from '@pareto/parking/dates';
  * R1 (K-02, K-04): before riding, the person picks the first day (tomorrow at the earliest, the next
  * working day by default) and reads what ends the day before. `ends` names what stops.
  */
-function StartChoice({ label, from, setFrom, min, ends }: { label: string; from: string; setFrom(v: string): void; min: string; ends: { key: string; name: string }[] }) {
+function StartChoice({ label, from, setFrom, min, ends }: { label: string; from: string; setFrom(v: string): void; min: string; ends: { key: string; name: string; onLeave?: boolean }[] }) {
   const { t, lang } = useI18n();
   const before = from ? fmtDay(addDays(from, -1), lang, LONG) : '';
+  const first = from ? fmtDay(from, lang, LONG) : '';
   return (
     <div className="me-stack" data-testid="start-choice">
       <label className="me-stack" style={{ gap: 4 }}>
         <span className="pd-k">{label}</span>
         <DateField className="pd-input" value={from} min={min} onChange={(e) => setFrom(e.target.value)} />
       </label>
-      <ul className="me-ul">{ends.length ? ends.map((x) => <li key={x.key}>{t('m.cp.givesUp', { offer: x.name, date: before })}</li>) : <li>{t('m.r1.keepsNothing')}</li>}</ul>
+      <ul className="me-ul">{ends.length ? ends.map((x) => <li key={x.key}>{x.onLeave ? t('m.cp.onLeave', { offer: x.name, date: first }) : t('m.cp.givesUp', { offer: x.name, date: before })}</li>) : <li>{t('m.r1.keepsNothing')}</li>}</ul>
     </div>
   );
 }
 
-/** My permits that would end if I rode from `from` (a passenger rides instead of parking). */
-function useOwnPermits(from: string): { key: string; name: string }[] {
+/** My permits that would pause (M2: on leave while riding) or end if I rode from `from`. */
+function useOwnPermits(from: string): { key: string; name: string; onLeave?: boolean }[] {
   const { l } = useI18n();
   const grants = useRoute('GET /api/me/grants', {});
   const offers = useRoute('GET /api/me/offers', {});
@@ -38,7 +39,7 @@ function useOwnPermits(from: string): { key: string; name: string }[] {
   const name = (id: string) => (offers.state === 'ok' ? offers.data.find((o) => o.offer.id === id)?.offer.name : undefined);
   return grants.data
     .filter((g) => (g.kind === 'permit' || (g.kind === 'carpoolPermit' && g.crewRole !== 'passenger')) && !(g.endedOn && g.endedOn < g.from) && (g.endedOn ?? g.to) >= from)
-    .map((g) => ({ key: g.id, name: (name(g.offerId) && l(name(g.offerId)!)) || g.offerId }));
+    .map((g) => ({ key: g.id, name: (name(g.offerId) && l(name(g.offerId)!)) || g.offerId, ...(g.kind === 'permit' ? { onLeave: true } : {}) }));
 }
 
 const LONG = { day: 'numeric', month: 'short', year: 'numeric' } as const;
@@ -96,13 +97,13 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
           <li>{t('m.crew.perk.free')}</li>
           {passengerDays !== undefined ? <li>{t('m.crew.perk.days', { n: passengerDays })}</li> : null}
           {state === 'granted' || state === 'pending' ? null : inv.givesUp.length ? (
-            inv.givesUp.map((g) => <li key={g.grantId}>{t('m.cp.givesUp', { offer: l(g.offerName), date: fmtDay(g.endsOn, lang, LONG) })}</li>)
+            inv.givesUp.map((g) => <li key={g.grantId}>{g.onLeave ? t('m.cp.onLeave', { offer: l(g.offerName), date: fmtDay(addDays(g.endsOn, 1), lang, LONG) }) : t('m.cp.givesUp', { offer: l(g.offerName), date: fmtDay(g.endsOn, lang, LONG) })}</li>)
           ) : (
             <li>{t('m.cp.givesUpNothing')}</li>
           )}
         </ul>
       ) : null}
-      {state === 'pending' && earliest ? <StartChoice label={t('m.r1.firstDay')} from={from1} setFrom={setStart} min={earliest} ends={inv.givesUp.map((g) => ({ key: g.grantId, name: l(g.offerName) }))} /> : null}
+      {state === 'pending' && earliest ? <StartChoice label={t('m.r1.firstDay')} from={from1} setFrom={setStart} min={earliest} ends={inv.givesUp.map((g) => ({ key: g.grantId, name: l(g.offerName), ...(g.onLeave ? { onLeave: true } : {}) }))} /> : null}
       <span className="pd-k">{t(`m.cp.after.${state}`)}</span>
       {state === 'pending' ? (
         <div className="me-row">
@@ -357,8 +358,8 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
     return {
       offerId: o.id,
       ...(o.carParkIds.length ? { carParkId: o.carParkIds[0]! } : {}),
-      // From December the permit runs to the end of next year (as the offer page): the next year is not lost.
-      ...(permitFrom ? { period: periodFrom(permitFrom) } : canPickStart(o) && offer!.earliestStart ? { period: periodFrom(offer!.earliestStart) } : {}),
+      // M2: to the end of the start's year; renewed each year while the crew rides.
+      ...(permitFrom ? { period: periodFrom(permitFrom, true) } : canPickStart(o) && offer!.earliestStart ? { period: periodFrom(offer!.earliestStart, true) } : {}),
       ...(crew.crew.plate ? { plate: crew.crew.plate, declared: { plates: [crew.crew.plate] } } : { declared: {} }),
       ...(offer!.givesUp.length ? { acknowledgedGivesUp: true } : {}),
     };
@@ -372,6 +373,16 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
   // B4 (QW7): a day the driver does not drive releases the crew's space that day; passengers are told.
   const notDriving = (d: string) => void run((c) => c.call('POST /api/me/releases', { body: { dates: [d] } }), () => setOffDay(''));
   const rows = crew.passengers.filter((p) => !p.isMe || driver);
+  // M2: a driver who holds or asked for a yearly permit reads what a passenger's yes does to it.
+  const myGrants = useRoute('GET /api/me/grants', {});
+  const myRequests = useRoute('GET /api/me/requests', {});
+  const offers = useRoute('GET /api/me/offers', {});
+  const yearly = (id: string) => offers.state === 'ok' && offers.data.some((o) => o.offer.id === id && o.offer.type === 'yearlyPermit');
+  const hasYearly =
+    driver &&
+    !crew.crew.grantId &&
+    ((myGrants.state === 'ok' && myGrants.data.some((g) => g.kind === 'permit' && yearly(g.offerId) && !(g.endedOn && g.endedOn < g.from) && (!today || (g.endedOn ?? g.to) >= today))) ||
+      (myRequests.state === 'ok' && myRequests.data.some((r) => yearly(r.request.offerId) && ['draft', 'submitted', 'needsCheck', 'waitlisted'].includes(r.request.status))));
   const daysOff = crew.daysOff ?? [];
   return (
     <section className="pd-card me-stack" aria-labelledby="crew-title" style={{ borderColor: 'var(--accent-tint-strong)' }}>
@@ -395,6 +406,7 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
       {pending ? (
         <>
           {crew.driverPriceChf !== undefined ? <span className="pd-k">{t('m.crew.price', { chf: formatChf(crew.driverPriceChf, lang) })}</span> : null}
+          {hasYearly ? <span className="pd-k" data-testid="crew-yearly-ends">{t('m.crew.yearlyEnds')}</span> : null}
           {canAsk && today ? <StartChoice label={t('m.r1.permitFrom')} from={permitFrom} setFrom={setPermitStart} min={permitMin} ends={offer!.givesUp.map((g) => ({ key: g.offerId, name: g.offerName ? l(g.offerName) : l(g.sentence) }))} /> : null}
           {!canAsk ? <span className="pd-k">{t('m.b4.notEligible')}</span> : null}
         </>
@@ -402,6 +414,8 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
         <ul className="me-ul">
           {crew.crew.plate ? <li>{t('m.crew.plate', { plate: crew.crew.plate })}</li> : null}
           {crew.driverPriceChf !== undefined ? <li>{t('m.crew.price', { chf: formatChf(crew.driverPriceChf, lang) })}</li> : null}
+          {st === 'active' || st === 'forming' ? <li>{t('m.crew.renews')}</li> : null}
+          {hasYearly ? <li data-testid="crew-yearly-ends">{t('m.crew.yearlyEnds')}</li> : null}
           <li>{t('m.crew.seatsLeft', { n: crew.seatsLeft, seats: crew.crew.seats })}</li>
         </ul>
       ) : crew.passengerPerks ? (

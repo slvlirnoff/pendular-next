@@ -14,8 +14,11 @@ const DESK = 'desk-mobility';
 const ROUND = 'round-yearly-2027-lhq';
 const MARCO = 'E-0003';
 const MARCO_PROOF = fx.seed.requests.find((r) => r.employeeId === MARCO && r.inbox.includes('proofToCheck') && r.roundId === ROUND)!.id;
-/** A Lausanne HQ employee with a car and no request in the 2027 round (stands in for Tobias, a joiner). */
-const JOINER = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && e.vehicles?.length && !fx.seed.requests.some((r) => r.employeeId === e.id))!.id;
+/**
+ * A Lausanne HQ employee with a car and no request in the 2027 round (stands in for Tobias, a joiner),
+ * living outside the exclusion zone (else the request goes to the desk by hand and not on the late list).
+ */
+const JOINER = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && e.vehicles?.length && !fx.seed.requests.some((r) => r.employeeId === e.id) && (fx.commutes.records.find((c) => c.employeeId === e.id)?.homeKm ?? 0) > 5)!.id;
 type Call = <T = any>(method: string, path: string, body?: unknown) => Promise<{ status: number; body: T }>;
 
 async function api(): Promise<{ call: Call; grants(id: string): Grant[] }> {
