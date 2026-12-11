@@ -82,6 +82,43 @@ export function addressDecisionNews(employeeId: EmployeeId, approved: boolean, a
   };
 }
 
+/** Run 5 C-05: HR's staff file gave a new home; the person did not ask, so the news names the file. */
+export function uploadMoveNews(employeeId: EmployeeId, address: string): News {
+  return {
+    employeeId,
+    kind: 'deskAction',
+    from: 'desk',
+    title: { fr: 'Adresse mise à jour par les RH', en: 'Address updated from the HR file', de: 'Adresse aus der HR-Datei übernommen', it: 'Indirizzo aggiornato dal file HR' },
+    body: each((l) => ({
+      fr: `Le fichier du personnel des RH donne une nouvelle adresse : ${address}. Vos trajets sont recalculés. Si elle est fausse, corrigez-la dans Mon adresse.`,
+      en: `The HR staff file gives a new address: ${address}. Your trips are worked out again. If it is wrong, correct it in My address.`,
+      de: `Die Personaldatei der HR nennt eine neue Adresse: ${address}. Ihre Wege werden neu berechnet. Ist sie falsch, korrigieren Sie sie unter Meine Adresse.`,
+      it: `Il file del personale delle HR indica un nuovo indirizzo: ${address}. I suoi tragitti sono ricalcolati. Se è sbagliato, lo corregga in Il mio indirizzo.`,
+    })[l]),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
+/** Run 5 H-03: HR set the last working day; the person reads it in their news too, not only on Today. */
+export function lastDayNews(employeeId: EmployeeId, lastDay: IsoDate, today?: IsoDate): News {
+  return {
+    employeeId,
+    kind: 'deskAction',
+    from: 'desk',
+    title: { fr: 'Dernier jour de travail enregistré', en: 'Last working day set', de: 'Letzter Arbeitstag erfasst', it: 'Ultimo giorno di lavoro registrato' },
+    body: each((l) => {
+      const on = day(lastDay, l, yearOf(lastDay, today), 'long');
+      return {
+        fr: `Votre dernier jour de travail est le ${on}. Vos autorisations se terminent ce jour-là ; les demandes pour plus tard sont fermées.`,
+        en: `Your last working day is ${on}. Your grants end that day; requests for later are closed.`,
+        de: `Ihr letzter Arbeitstag ist ${on}. Ihre Bewilligungen enden an diesem Tag; spätere Anträge sind geschlossen.`,
+        it: `Il suo ultimo giorno di lavoro è ${on}. I suoi permessi terminano quel giorno; le richieste per dopo sono chiuse.`,
+      }[l];
+    }),
+    action: { kind: 'open', label: SEE },
+  };
+}
+
 /** U5: a passenger confirmed: the passenger reads where they stand, the driver who joined. */
 export function crewConfirmedNews(passengerId: EmployeeId, driverId: EmployeeId, names: { driver: string; passenger: string }, from: IsoDate, today?: IsoDate): News[] {
   return [

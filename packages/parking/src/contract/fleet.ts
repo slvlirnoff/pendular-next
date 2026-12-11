@@ -362,6 +362,14 @@ export interface FleetBar {
   employeeId?: EmployeeId;
   status?: FleetBooking['status'];
   reason?: BlockReason;
+  /** R3 (T-46): booking panel facts: the driver's surname (bars too narrow for the label), department, phone, purpose. */
+  lastName?: string;
+  department?: string;
+  phone?: string;
+  purpose?: string;
+  /** Taken out and brought back (the readings' times). */
+  pickedUpAt?: IsoDateTime;
+  returnedAt?: IsoDateTime;
 }
 
 export interface FleetCalendarRow {

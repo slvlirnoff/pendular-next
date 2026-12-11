@@ -66,6 +66,11 @@ export function affectedOf(requests: ParkingRequest[], grants: Grant[], today: I
   };
 }
 
+/** Run 5 C-01: what a person holds today, for the desk's row of a pending change: grants not ended, open requests. */
+export function holdsCount(requests: ParkingRequest[], grants: Grant[], today: IsoDate): { grants: number; requests: number } {
+  return { grants: grants.filter((g) => (g.endedOn ?? g.to) >= today).length, requests: requests.filter((r) => OPEN.has(r.status)).length };
+}
+
 /** The note on a request sent to the desk after a move (the employee reads it on the request). */
 export function movedSentence(failing: Localized[]): Localized {
   const pick = (k: keyof Localized) => failing.map((f) => f[k] ?? f.fr).join('; ');

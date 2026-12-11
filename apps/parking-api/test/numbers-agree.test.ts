@@ -123,6 +123,21 @@ describe('what-if: who is affected (R4, B8-01)', () => {
   });
 });
 
+describe('what-if: price change in CHF (run 5 F-02)', () => {
+  it('a step adds to each holder\'s own price, and the revenue line agrees with the holders', async () => {
+    const api = realApi();
+    const up = await api<any>('/api/finance/whatif', 'desk-mobility', 'POST', { permitPriceChangeChf: 10 });
+    const holders = up.priceHolders.reduce((a: number, x: any) => a + x.holders, 0);
+    expect(holders).toBeGreaterThan(0);
+    for (const x of up.priceHolders) expect(x.monthlyChangeChf).toBe(10);
+    expect(up.revenueChangeChf).toBeCloseTo(holders * 10 * 12, 2);
+    // A price never goes below 0: a cut bigger than any price loses each holder's own price only.
+    const down = await api<any>('/api/finance/whatif', 'desk-mobility', 'POST', { permitPriceChangeChf: -100000 });
+    const lost = down.priceHolders.reduce((a: number, x: any) => a + x.monthlyChangeChf * x.holders * 12, 0);
+    expect(down.revenueChangeChf).toBeCloseTo(lost, 0);
+  });
+});
+
 describe('server formats follow the demo clock (R4)', () => {
   it('a date in the demo year has no year, whatever the real date', async () => {
     const { fmtDate } = await import('@pareto/parking/format');

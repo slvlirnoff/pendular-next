@@ -4,11 +4,11 @@
  * saves the new home and goes through `moveHome` (commute again, saved trips forgotten, requests
  * re-checked).
  */
-import { addressDecisionNews, awaitingMove, homeLine, sameAddressText, contactOf, hrFieldsFromUpload, mappingProblems, mergeConfig, plateKey, staffRecordProblems, uploadWarnings, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
+import { addressDecisionNews, awaitingMove, homeLine, sameAddressText, contactOf, hrFieldsFromUpload, lastDayNews, uploadMoveNews, mappingProblems, mergeConfig, plateKey, staffRecordProblems, uploadWarnings, welcomeNews, withStaffRecord } from '@pareto/parking/contract';
 import { notifyEmployee } from '../notify.js';
 import { approveMove, moveHome } from '../domain/address.js';
 import { answerAsk, applyCorrection, recordPinFix } from '../domain/correction.js';
-import { affectedOf, checkAddressBody, correctionNews, homeToCheck, isCorrection, openAsk, type FixQueueItem, type AddressText, type EmployeeDetail, type EmployeeRow, type LeaveResult, type UploadColumn, type UploadPerson, type UploadResult } from '@pareto/parking/contract';
+import { affectedOf, holdsCount, checkAddressBody, correctionNews, homeToCheck, isCorrection, openAsk, type FixQueueItem, type AddressText, type EmployeeDetail, type EmployeeRow, type LeaveResult, type UploadColumn, type UploadPerson, type UploadResult } from '@pareto/parking/contract';
 import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, HrFieldKey, HrFieldMapping, LatLon, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, HttpError, badRequest, notFound } from '../service.js';
 import { engine } from '../domain/engine.js';
@@ -273,7 +273,8 @@ export const employeeRoutes: Handlers = {
         continue;
       }
       const pctText = col(row, 'contractPct').replace('%', '');
-      const contractPct = pctText ? Number(pctText) : 100;
+      // Run 5 C-05: a field whose column the file does not map keeps the value on record.
+      const contractPct = pctText ? Number(pctText) : (svc.db.get('employees', id)?.contractPct ?? 100);
       if (!(contractPct >= 10 && contractPct <= 100)) {
         out.errors.push({ line, message: `Work rate "${pctText}" is not between 10 and 100` });
         continue;
@@ -330,7 +331,10 @@ export const employeeRoutes: Handlers = {
       const shiftWork = yes('shiftWork', old?.hr.shiftWork);
       const companyCar = yes('companyCar', old?.hr.companyCar);
       const reducedMobility = yes('reducedMobility', (old?.hr as { reducedMobility?: boolean } | undefined)?.reducedMobility);
+      // Run 5 C-05: start from the record, so fields the file has no column for (internal phone,
+      // mobile, licence, PT pass, e-mail choice…) keep their value; only mapped columns change.
       const e: Employee = {
+        ...(old ?? {}),
         id,
         firstName: col(row, 'firstName') || old?.firstName || '',
         lastName: col(row, 'lastName') || old?.lastName || '',
@@ -369,6 +373,7 @@ export const employeeRoutes: Handlers = {
       if (moved && old) {
         for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === id && awaitingMove(y))) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
         svc.db.put('addressChanges', { id: svc.db.nextId('AC'), employeeId: id, createdAt: svc.now, current: old.home, requested: home, effectiveOn: today, status: 'approved', kind: 'move', origin: 'upload', decidedAt: svc.now, decidedBy: svc.deskWrite(who), appliedOn: today });
+        notifyEmployee(svc, uploadMoveNews(id, homeLine(home)));
       }
       // Q3 (Cyprien 10 Dec): a joiner hears from us on upload (e-mail), before they ever open the app.
       if (!old && employment.from && employment.from > today) notifyEmployee(svc, welcomeNews(e, employment.from, 'upload', today));
@@ -421,7 +426,10 @@ export const employeeRoutes: Handlers = {
     const dry = !!body?.dryRun;
     const by = dry ? (svc.deskRead(who), 'system') : svc.deskWrite(who);
     if (typeof body?.lastDay !== 'string') badRequest('lastDay is required');
-    return leave(svc, params.id, body.lastDay, dry, by);
+    const out = leave(svc, params.id, body.lastDay, dry, by);
+    // Run 5 H-03: the person hears it in their news, not only on Today.
+    if (!dry) notifyEmployee(svc, lastDayNews(params.id, body.lastDay, svc.today()));
+    return out;
   },
 
   // B5 (Q2): HR's staff record, one person at a time: contract % and a joiner's first day.
@@ -438,6 +446,8 @@ export const employeeRoutes: Handlers = {
     svc.deskRead(who);
     // AG4: every home not confirmed and not a clean house match, people in an open yearly round first.
     const asks = new Map(svc.db.all('addressAsks').filter((a) => a.status === 'open').map((a) => [a.employeeId, a]));
+    // Run 5 C-02: people already asked who answered say so (Anna Meier), latest answer per person.
+    const answered = new Map(svc.db.all('addressAsks').filter((a) => a.status === 'answered').sort((a, b) => (a.answeredAt ?? '').localeCompare(b.answeredAt ?? '')).map((a) => [a.employeeId, a]));
     const openRounds = new Set(svc.db.all('rounds').filter((r) => r.kind === 'yearly' && r.status !== 'published').map((r) => r.id));
     const inRound = new Set(svc.db.all('requests').filter((r) => r.roundId && openRounds.has(r.roundId) && r.status !== 'cancelled' && r.status !== 'expired').map((r) => r.employeeId));
     return svc.db
@@ -456,6 +466,10 @@ export const employeeRoutes: Handlers = {
           ...(e.home.doubts?.length ? { doubts: e.home.doubts } : {}),
           ...(e.home.farFromTownKm ? { farFromTownKm: e.home.farFromTownKm } : {}),
           ...(ask ? { ask: { id: ask.id, createdAt: ask.createdAt, dueOn: ask.dueOn, ...(ask.remindedAt ? { remindedAt: ask.remindedAt } : {}) } } : {}),
+          ...(() => {
+            const x = ask ? undefined : answered.get(e.id);
+            return x ? { answered: { id: x.id, createdAt: x.createdAt, ...(x.answeredAt ? { answeredAt: x.answeredAt } : {}), ...(x.answer ? { answer: x.answer } : {}) } } : {};
+          })(),
           ...(inRound.has(e.id) ? { inOpenRound: true } : {}),
         };
       })
@@ -512,7 +526,9 @@ export const employeeRoutes: Handlers = {
     return svc.db
       .all('addressChanges')
       .filter((a) => !status || a.status === status)
-      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      // Run 5 C-01: a pending row says what the person holds now (Valérie: a 2026 permit and a 2027 request).
+      .map((a) => (a.status === 'pending' ? { ...a, holds: holdsCount(svc.requestsOf(a.employeeId), svc.grantsOf(a.employeeId).filter((g) => g.employeeId === a.employeeId), svc.today()) } : a));
   },
   'POST /api/desk/address-changes/:id/decide': async ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);
