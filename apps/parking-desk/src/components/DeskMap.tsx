@@ -92,20 +92,25 @@ export function PinMap({ at, value, onMove, height = 260, was }: { at: LatLon; v
   const pin = useRef<Marker | null>(null);
   const move = useRef(onMove);
   move.current = onMove;
-  // A picked address (keyboard) moves the pin too.
+  // A picked address (register, search) moves the pin, and the map when the pin is out of view.
+  // The map itself is never made again: a new style and tiles take seconds.
   useEffect(() => {
-    if (value && pin.current) pin.current.setLngLat([value.lon, value.lat]);
+    if (!value || !pin.current) return;
+    pin.current.setLngLat([value.lon, value.lat]);
+    const m = map.current;
+    if (m && !m.getBounds().contains([value.lon, value.lat])) m.easeTo({ center: [value.lon, value.lat], zoom: Math.max(m.getZoom(), HOUSE_ZOOM - 1) });
   }, [value]);
   useEffect(() => {
     if (!el.current) return;
-    const m = (map.current = newMap(el.current, at, HOUSE_ZOOM, true));
+    const m = (map.current = newMap(el.current, value ?? at, HOUSE_ZOOM, true));
     // Run 5 C-01: the pin on record stays as a grey marker next to the new one; both in view when close.
     if (was) {
       new maplibregl.Marker({ color: '#9CA3AF' }).setLngLat([was.lon, was.lat]).addTo(m);
       const apart = Math.hypot((was.lat - at.lat) * 111, (was.lon - at.lon) * 76);
       if (apart > 0 && apart < FRAME_BOTH_KM) m.fitBounds([[Math.min(was.lon, at.lon), Math.min(was.lat, at.lat)], [Math.max(was.lon, at.lon), Math.max(was.lat, at.lat)]], { padding: 60, maxZoom: HOUSE_ZOOM, duration: 0 });
     }
-    const marker = (pin.current = new maplibregl.Marker({ draggable: true, color: '#1D4ED8' }).setLngLat([at.lon, at.lat]).addTo(m));
+    const start = value ?? at;
+    const marker = (pin.current = new maplibregl.Marker({ draggable: true, color: '#1D4ED8' }).setLngLat([start.lon, start.lat]).addTo(m));
     marker.on('dragend', () => {
       const p = marker.getLngLat();
       move.current({ lat: Number(p.lat.toFixed(6)), lon: Number(p.lng.toFixed(6)) });
@@ -118,7 +123,7 @@ export function PinMap({ at, value, onMove, height = 260, was }: { at: LatLon; v
       m.remove();
       map.current = null;
     };
-    // Made once per pin to fix; the parent keys it by employee.
+    // Made once per person (the parent keys it by employee); later pins come through `value`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const pick = (b: string) => {

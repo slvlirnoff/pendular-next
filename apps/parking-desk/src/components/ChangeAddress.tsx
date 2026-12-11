@@ -53,7 +53,7 @@ export function ChangeAddress({ employeeId, name, home, onClose }: { employeeId:
       }
     >
       <div className="pd-panel-map">
-        <PinMap key={`${at.lat},${at.lon}`} at={at} value={pin} onMove={setPin} />
+        <PinMap key={employeeId} at={at} value={pin} onMove={setPin} />
       </div>
       <div className="pd-panel-aside">
         {done !== null ? (
