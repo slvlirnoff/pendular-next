@@ -861,7 +861,7 @@ function PublishCheck({
     <section className="pd-card" aria-label={t('d.rounds.checkTitle')} style={{ display: 'flex', flexDirection: 'column', gap: 10, borderLeft: `4px solid ${open ? 'var(--signal)' : 'var(--success)'}` }}>
       <h2>{t('d.rounds.checkTitle')}</h2>
       <p className="pd-k" style={{ margin: 0 }}>
-        {simulated ? t('d.rounds.checkSim') : t('d.rounds.checkStored')}
+        {t(simulated ? 'd.rounds.checkSim' : 'd.rounds.checkStored', { date: result?.ranAt ? fmtDateTime(result.ranAt, lang) : '–', n: told.granted + told.waitlisted + told.refused })}
       </p>
       {open === 0 ? (
         <p style={{ margin: 0 }}>{t('d.rounds.checkClear')}</p>
