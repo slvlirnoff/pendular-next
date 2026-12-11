@@ -14,7 +14,9 @@ describe('B7 Y11 desk navigation', () => {
     expect(land('viewer')).toBe('insights');
     expect(land('mobilityManager')).toBe('inbox');
     expect(land('hr')).toBe('inbox');
-    expect(land('fleetManager')).toBe('inbox');
+    expect(land('fleetManager')).toBe('fleet');
+    expect(menuFor(ROLE_ACCESS.fleetManager.see, 'fleetManager').inbox).toBeNull();
+    expect(menuFor(ROLE_ACCESS.hr.see, 'hr').inbox?.path).toBe('inbox');
     expect(land('reception')).toBe('reception');
   });
 

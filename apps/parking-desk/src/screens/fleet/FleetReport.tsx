@@ -8,7 +8,8 @@ import { useMemo, useState } from 'react';
 import type { FleetReport as Report } from '@pareto/parking/contract';
 import { defaultReportPeriod } from '@pareto/parking/contract';
 import { fmtChf } from '@pareto/parking';
-import { href, ScreenHead, Show, Stat, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { EvTag, href, ModeIcon, ScreenHead, Show, Stat, useApi, useI18n, useRoute, DateField, VehicleIcon } from '@pareto/parking-ui';
+import { UseBar } from './FleetParts.js';
 import { tr } from '../../lib/task.js';
 import { fmtDate, fmtNum } from '../../lib/format.js';
 import { useCompany } from '../../lib/data.js';
@@ -98,9 +99,9 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
   const maxModes = Math.max(1, ...r.byMode.map((m) => m.trips));
   const maxDest = Math.max(1, ...r.destinations.map((d) => d.trips));
   const vehicleLabel = (v: Report['byVehicle'][number]) => (v.vehicleId ? v.label : t('d.fr.ebikes', { n: v.count ?? 0 }));
-  const idle = r.byVehicle.filter((v) => v.bookedPct < r.idleBelowPct);
-  // The idle sentence names the vehicles in the reader's language (e-bikes are a group).
-  const idleText = r.idleText ? tr(t, { ...r.idleText, params: { ...r.idleText.params, names: idle.map(vehicleLabel).join(', ') } }) : t('d.fr.allBusy', { pct: r.idleBelowPct });
+  // Fleet screens: the server names the vehicles under target (one row per vehicle, e-bikes too).
+  const idle = r.byVehicle.filter((v) => (v.use ? v.use.low : v.bookedPct < r.idleBelowPct));
+  const idleText = r.idleText ? tr(t, r.byShape ? r.idleText : { ...r.idleText, params: { ...r.idleText.params, names: idle.map(vehicleLabel).join(', ') } }) : t('d.fr.allBusy', { pct: r.idleBelowPct });
   const ids = r.permitDrivers.employeeIds;
   // HR and finance see this report but not every screen it links to.
   const access = useAccess();
@@ -129,7 +130,12 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
             {r.byMode.map((m) => (
               <Bar
                 key={m.mode}
-                label={m.mode === 'partner' ? t('travel.mode.partners') : t(`travel.mode.${m.mode}`)}
+                label={
+                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    <ModeIcon mode={m.mode} />
+                    {m.mode === 'partner' ? t('travel.mode.partners') : t(`travel.mode.${m.mode}`)}
+                  </span>
+                }
                 pct={(m.trips / maxModes) * 100}
                 value={`${r.trips ? Math.round((m.trips / r.trips) * 100) : 0} % · ${fmtNum(m.trips, lang)}`}
                 colour={MODE_COLOUR[m.mode] ?? '#41618B'}
@@ -152,7 +158,13 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
                   <tbody>
                     {r.outOfService.map((o) => (
                       <tr key={o.vehicleId}>
-                        <td>{sees('fleet') ? <a href={href('fleet-vehicles', o.vehicleId)}>{o.label}</a> : o.label}</td>
+                        <td>
+                          <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                            {o.shape ? <VehicleIcon shape={o.shape} /> : null}
+                            {sees('fleet') ? <a href={href('fleet-vehicles', o.vehicleId)}>{o.label}</a> : o.label}
+                          </span>
+                          {o.siteName ? <div className="pd-k" style={{ fontSize: 11 }}>{o.siteName}</div> : null}
+                        </td>
                         <td>{o.reasons.map((x) => t(`d.fl.reason.${x}`)).join(', ')}</td>
                         <td className="num">{fmtNum(o.days, lang)}</td>
                       </tr>
@@ -162,6 +174,13 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
               ) : (
                 <span className="pd-k">{t('d.fr.outNone')}</span>
               )}
+              {r.damage ? (
+                <div data-testid="fr-damage" style={{ borderTop: '1px solid var(--border)', paddingTop: 6, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <b>{t('d.fr.damage')}</b>
+                  <span>{t('d.fr.damageLine', { n: r.damage.reports, b: r.damage.blocking })}</span>
+                  <span className="pd-k">{t('d.fr.daysLost', { d: r.damage.daysLost.damage, s: r.damage.daysLost.service, o: r.damage.daysLost.other })}</span>
+                </div>
+              ) : null}
             </section>
           ) : null}
           <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-labelledby="fr-drivers">
@@ -175,17 +194,40 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
           </section>
           </div>
           <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-vehicles">
-            <h2 id="fr-vehicles">{t('d.fr.vehicles')}</h2>
-            {r.byVehicle.map((v) => (
-              <Bar
-                key={v.vehicleId ?? v.kind}
-                label={v.vehicleId && sees('fleet') ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : vehicleLabel(v)}
-                pct={v.bookedPct}
-                value={`${v.bookedPct} %`}
-                colour={v.bookedPct >= r.idleBelowPct ? '#1D4ED8' : '#A84C2B'}
-              />
-            ))}
+          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-labelledby="fr-vehicles">
+            <h2 id="fr-vehicles">{r.byShape ? t('d.fr.useByType') : t('d.fr.vehicles')}</h2>
+            {r.byShape
+              ? r.byShape.map((g) => (
+                  <div key={g.shape} data-shape={g.shape} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', borderBottom: '1px solid var(--border)', paddingBottom: 4 }}>
+                      <VehicleIcon shape={g.shape} />
+                      <b style={{ fontSize: 13 }}>{t('d.fs.group', { type: t(`d.fs.shape.${g.shape}`), n: g.count })}</b>
+                      <span style={{ flex: 1 }} />
+                      <UseBar u={{ measure: g.measure, value: g.value, ...(g.target !== undefined ? { target: g.target } : {}), low: g.low, trips: g.trips, bookedPct: 0 }} />
+                    </div>
+                    {r.byVehicle
+                      .filter((v) => v.shape === g.shape && v.use)
+                      .map((v) => (
+                        <div key={v.vehicleId ?? v.label} style={{ display: 'flex', gap: 8, alignItems: 'center', paddingLeft: 30, fontSize: 13 }}>
+                          <span style={{ flex: 1, minWidth: 0 }}>
+                            {v.vehicleId && sees('fleet') ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : v.label}
+                            {v.electric ? <EvTag title={t('d.fs.ev')} /> : null}
+                            {v.siteName ? <span className="pd-k" style={{ fontSize: 11 }}> · {v.siteName}</span> : null}
+                          </span>
+                          <UseBar u={v.use} />
+                        </div>
+                      ))}
+                  </div>
+                ))
+              : r.byVehicle.map((v) => (
+                  <Bar
+                    key={v.vehicleId ?? v.kind}
+                    label={v.vehicleId && sees('fleet') ? <a href={href('fleet-vehicles', v.vehicleId)} title={t('d.fr.openVehicle', { name: v.label })}>{v.label}</a> : vehicleLabel(v)}
+                    pct={v.bookedPct}
+                    value={`${v.bookedPct} %`}
+                    colour={v.bookedPct >= r.idleBelowPct ? '#1D4ED8' : '#A84C2B'}
+                  />
+                ))}
             <span className="pd-k">{idleText}</span>
           </section>
           <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-dest">

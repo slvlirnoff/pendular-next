@@ -459,6 +459,10 @@ export function fleetDeskOps(s: FleetDeskStore) {
       category: category(v.categoryId),
       siteName: siteName(v.siteId),
       carParkName: carParkName(v.carParkId),
+      ...(v.status === 'active' ? { now: nowOf(v) } : {}),
+      shape: shapeOf(v.kind),
+      electric: isElectric(v),
+      use90: usageOf(v, s.bookings(), addDays(today, -90), today, policy(), s.isWorkingDay),
       upcoming: mine
         .filter((b) => (b.status === 'confirmed' || b.status === 'out') && ms(b.to) >= nowMs())
         .sort((a, b) => a.from.localeCompare(b.from))
