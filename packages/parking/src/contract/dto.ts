@@ -997,11 +997,28 @@ export interface Scope3Row {
 // Employee front (E1 to E6)
 // ---------------------------------------------------------------------------------------------
 
+/** R4 (T-05): the day at another site that a release is paired with. */
+export interface AwayDay {
+  carParkId: string;
+  /** The holder's own car park, released that day. */
+  homeCarParkId: string;
+  state: 'requested' | 'waitlisted' | 'granted';
+  /** When the round deciding it runs (requested). */
+  decidedAt?: IsoDateTime;
+  bookingId?: string;
+  requestId?: string;
+  space?: string;
+}
+
 /** What the person holds on a day: decides which trip E1 shows. */
 export type DayHolding =
   | { kind: 'space'; carParkId: string; space?: string; grantId: string }
   /** `byDesk`: the desk released the day for the person (U5), so Home says so. */
-  | { kind: 'released'; grantId: string; releaseId: string; byDesk?: boolean }
+  /**
+   * R4 (T-05): `away` = the release is paired with a day asked at another site's car park: the space
+   * is released while that day is decided (`requested`), and comes back if it is not granted.
+   */
+  | { kind: 'released'; grantId: string; releaseId: string; byDesk?: boolean; away?: AwayDay }
   | { kind: 'booking'; carParkId: string; space?: string; bookingId: string; byDesk?: boolean }
   /** U5: the permit is suspended that day (a leave): no space, no fee, back on `until` + 1. */
   | { kind: 'suspended'; grantId: string; from: IsoDate; until: IsoDate; reason?: string }
@@ -1030,6 +1047,8 @@ export interface HomeDay {
   trip: Fresh<TripsAnswer> | null;
   chips: ModeChip[];
   actions: ('release' | 'undoRelease' | 'book' | 'cancelBooking')[];
+  /** R4 (E-07): the person's visitors that day (granted visitor spaces), with the arrival time given. */
+  visitors?: { name: string; carParkId: string; arrival?: ClockTime }[];
 }
 
 export interface HomeView {
@@ -1279,6 +1298,8 @@ export interface CalendarDay {
     /** B3 (QW11, QW2): spaces with a charger, and accessible spaces, a day booking can still get (all day). */
     ev?: number;
     accessible?: number;
+    /** R4 (K-03): the person's carpool driver does not drive that day: as a passenger they come first for a day space. */
+    carpoolFirst?: boolean;
   };
   /**
    * For a permit holder: their space that day. `requested`: asked, decided by the daily round at
@@ -1379,6 +1400,8 @@ export interface MyRequest {
   days?: { date: IsoDate; state: 'granted' | 'refused' | 'waiting' | 'waitlisted' | 'cancelled' }[];
   /** U5: the visitor a visitor booking is for. */
   visitor?: string;
+  /** R4 (E-07): the visitor's arrival time, when given. */
+  visitorArrival?: ClockTime;
   /** U5: made by the desk for the person (a call, an e-mail), not by them. */
   byDesk?: boolean;
   /**

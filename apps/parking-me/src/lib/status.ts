@@ -147,7 +147,7 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
         if (route === 'partners') main = { key: 'm.rq.waitPartners' };
         else if (route === 'deskChecksFirst' || checking) main = due ? { key: 'm.rq.proofsChecking', dates: [due] } : { key: 'm.rq.proofsCheckingNoDate' };
         else main = due ? { key: 'm.rq.deskChecks', dates: [due] } : { key: 'm.rq.deskChecksNoDate' };
-        if (route === 'deskChecksFirst') next = { key: 'm.route.deskChecksFirst' };
+        // R4 (E-15): the line above already says the desk checks the documents (and by when): said once.
       }
       break;
     case 'submitted':
@@ -156,7 +156,10 @@ export function requestStatus(r: MyRequest, c: StatusContext): RequestStatusView
       // R6 (N-14, N-15): past the results day, or the period started, the dates are not repeated.
       else if (r.roundDates && r.roundDates.status !== 'published' && q.period && c.today >= q.period.from) main = { key: 'm.r6.notDecided', params: { year: q.period.from.slice(0, 4) } };
       else if (r.roundDates && r.roundDates.status !== 'published' && c.today > r.roundDates.resultsOn) main = { key: 'm.r6.resultsLate' };
-      else if (r.roundDates && r.roundDates.status !== 'published') main = isLate(q) || Date.parse(q.createdAt) > Date.parse(r.roundDates.closesAt) ? { key: 'm.b1.lateRound', dates: [r.roundDates.runsAt] } : r.roundDates.resultsOn === r.roundDates.runsAt.slice(0, 10) ? { key: 'm.b1.waitRoundSameDay', dates: [r.roundDates.runsAt] } : { key: 'm.b1.waitRound', dates: [r.roundDates.runsAt, r.roundDates.resultsOn] };
+      else if (r.roundDates && r.roundDates.status !== 'published') main = isLate(q) || Date.parse(q.createdAt) > Date.parse(r.roundDates.closesAt) ? { key: 'm.b1.lateRound', dates: [r.roundDates.runsAt] } : r.roundDates.resultsOn === r.roundDates.runsAt.slice(0, 10)
+            ? { key: r.roundDates.runsAt.slice(0, 10) < c.today ? 'm.r4.ranRoundSameDay' : 'm.b1.waitRoundSameDay', dates: [r.roundDates.runsAt] }
+            : // R4 (T-04): a round whose day is past reads in the past tense.
+              { key: r.roundDates.runsAt.slice(0, 10) < c.today ? 'm.r4.ranRound' : 'm.b1.waitRound', dates: [r.roundDates.runsAt, r.roundDates.resultsOn] };
       else if (q.awaitsRound) main = { key: 'm.b1.awaitsRound' };
       else if (c.offer?.calendar.runsOn && c.offer.calendar.runsOn >= c.today) main = { key: 'm.rq.waitRound', dates: [c.offer.calendar.runsOn] };
       else main = { key: 'm.req.waiting.submitted' };
