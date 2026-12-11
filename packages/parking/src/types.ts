@@ -1773,7 +1773,13 @@ export interface CompanyConfig {
   /** D0 (P7): wage types, cut-off and pay day, export layout of the payroll system. */
   payroll?: PayrollConfig;
   /** D0 (P5): e-mail defaults and the desk's answer time shown on "Ask the desk". */
-  notifications?: { defaultEmail: EmailPreference; digestAt?: ClockTime; deskAnswerWorkingDays: number };
+  notifications?: {
+    defaultEmail: EmailPreference;
+    digestAt?: ClockTime;
+    deskAnswerWorkingDays: number;
+    /** W2: the employee app's address the e-mails link to (absent: the demo's `https://pendular.demo/`). */
+    appUrl?: string;
+  };
   /** F0: travel policy and fleet setup. Read it with `travelPolicyOf(config)`, which fills the tool defaults. */
   travel?: TravelPolicy;
   /**

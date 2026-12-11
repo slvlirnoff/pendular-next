@@ -13,6 +13,7 @@
 import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { isTemporaryOffer } from '../engine/temporary.js';
 import { INBOX_GROUPS } from '../types.js';
+import { formatToday } from '../format.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary, RequestRound } from './dto.js';
 import { quotaDaysRefusal } from './quota.js';
@@ -376,8 +377,10 @@ export function addressOfLabel(label: string | undefined): Pick<HomeAddress, 'ad
 
 /** U5: days in a sentence, "Fri 11 December, Mon 14 December" in the language (never ISO dates). */
 export function dayList(dates: string[], lang: 'fr' | 'en' | 'de' | 'it'): string {
-  const f = new Intl.DateTimeFormat(`${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
-  return dates.map((d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? f.format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '') : d)).join(', ');
+  // W2: the year when a day is not in the demo clock's year ("Fri 1 January 2027").
+  const year = formatToday().slice(0, 4);
+  const f = (d: string) => new Intl.DateTimeFormat(`${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
+  return dates.map((d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? f(d).replace(/,/g, '') : d)).join(', ');
 }
 
 /** A request's round as its page shows it (perf H): name, status, tier names and cut-offs. */

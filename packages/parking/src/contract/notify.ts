@@ -96,7 +96,7 @@ export function notify(news: News, ctx: NotifyCtx): { notification: Notification
     at: ctx.now,
     kind: news.kind,
     title: news.title,
-    body: news.body,
+    body: withoutEcho(news.title, news.body),
     ...(news.requestId ? { requestId: news.requestId } : {}),
     ...(news.grantId ? { grantId: news.grantId } : {}),
     ...(news.roundId ? { roundId: news.roundId } : {}),
@@ -108,7 +108,7 @@ export function notify(news: News, ctx: NotifyCtx): { notification: Notification
     ...(news.from ? { from: news.from } : {}),
     ...(mailNow ? { emailedAt: ctx.now } : {}),
   };
-  const email = mailNow ? emailOf(notification, ctx.employee, ctx.emailId, ctx.now, news.emailRoundId ?? news.roundId) : null;
+  const email = mailNow ? emailOf(notification, ctx.employee, ctx.emailId, ctx.now, news.emailRoundId ?? news.roundId, ctx.config.notifications?.appUrl) : null;
   return { notification, email };
 }
 
@@ -123,13 +123,59 @@ const SIGN: Localized = { fr: 'Le bureau de la mobilité', en: 'The mobility des
 const SIGN_TOOL: Localized = { fr: 'Pendular', en: 'Pendular', de: 'Pendular', it: 'Pendular' };
 
 /** The e-mail of one notification, in the person's language. */
-export function emailOf(n: Notification, e: Employee, id: string, at: IsoDateTime, roundId?: string): OutboxEmail {
+export function emailOf(n: Notification, e: Employee, id: string, at: IsoDateTime, roundId?: string, appUrl?: string): OutboxEmail {
   const lang = e.language;
   const lines = [fill(pick(HELLO, lang), { firstName: e.firstName }), '', pick(n.body, lang), ''];
-  // Run 5 W1: one action line, the label as the button text (no second "Open in Pendular" label).
-  if (n.action) lines.push(`→ ${pick(n.action.label, lang)}`, '');
+  // Run 5 W1: one action line, the label as the button text; W2: the line carries the link.
+  if (n.action) lines.push(`→ ${pick(n.action.label, lang)}${lang === 'fr' ? '\u202f:' : ':'} ${newsLink(n, appUrl)}`, '');
   lines.push(pick(senderOf(n) === 'desk' ? SIGN : SIGN_TOOL, lang), '', '—', pick(FOOTER, lang));
   return { id, employeeId: e.id, to: e.email, lang, subject: pick(n.title, lang), body: lines.join('\n'), at, notificationId: n.id, ...(roundId ? { roundId } : {}) };
+}
+
+/** The demo's employee app address, when the company sets none (`notifications.appUrl`). */
+export const DEMO_APP_URL = 'https://pendular.demo/';
+
+const seg = (...parts: string[]) => '#/' + parts.map(encodeURIComponent).join('/');
+
+/** W2: where a piece of news opens in the employee app (hash path), the same place its card links to. */
+export function newsPath(n: Pick<Notification, 'kind' | 'action' | 'requestId' | 'fleetBookingId' | 'tripId'>): string {
+  const a = n.action;
+  if (n.kind === 'deskMessage' && !n.requestId && !a?.requestId) return seg('me', 'messages');
+  if (n.kind === 'carpool' && !n.requestId) return a?.kind === 'request' ? seg('today', 'days', 'book') : seg('commute', 'carpool');
+  const req = (id?: string) => seg('benefits', 'requests', ...(id ? [id] : []));
+  if (!a) return req(n.requestId);
+  if (a.kind === 'request') return seg('benefits', 'ask');
+  if (a.kind === 'statement') return seg('benefits', 'payments');
+  if (a.kind === 'claim') return seg('trips', 'claims');
+  if (a.kind === 'fleetBooking' && n.fleetBookingId) return seg('trips', 'booking', n.fleetBookingId);
+  if (a.kind === 'trip') return n.tripId ? seg('trips', n.tripId) : seg('trips', 'mine');
+  return req(a.requestId ?? n.requestId);
+}
+
+/** The full link of a piece of news for an e-mail. */
+export function newsLink(n: Pick<Notification, 'kind' | 'action' | 'requestId' | 'fleetBookingId' | 'tripId'>, appUrl?: string): string {
+  const base = (appUrl?.trim() || DEMO_APP_URL).replace(/\/?$/, '/');
+  return `${base}${newsPath(n)}`;
+}
+
+/**
+ * W2 (run 5): the body does not open with the title's first words again ("Accordé : Parking
+ * occasionnel" then "Accordé : ven. 11 décembre"): the repeated head is dropped from the body.
+ */
+export function withoutEcho(title: Localized, body: Localized): Localized {
+  const out = { ...body } as Record<string, string | undefined>;
+  for (const lang of NOTIFY_LANGS) {
+    const t = title[lang];
+    const b = body[lang];
+    if (!t || !b) continue;
+    const head = t.split(/\s*[:\u202f]\s*:|\s*:/)[0]!.trim();
+    if (!head || head === t.trim()) continue;
+    const m = b.match(new RegExp(`^${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\u00a0\\u202f]*:\\s*`));
+    if (!m) continue;
+    const rest = b.slice(m[0].length);
+    if (rest) out[lang] = rest.charAt(0).toLocaleUpperCase() + rest.slice(1);
+  }
+  return out as Localized;
 }
 
 const DIGEST_SUBJECT: Localized = { fr: 'Vos nouvelles du bureau de la mobilité', en: 'Your news from the mobility desk', de: 'Ihre Neuigkeiten vom Mobilitätsbüro', it: 'Le sue novità dall’ufficio mobilità' };

@@ -3939,7 +3939,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       a.affects = moved(e, by);
       const ask = openAsk(addressAsks, e.id);
       if (ask) Object.assign(ask, { status: 'answered', answer: 'corrected', answeredAt: now, changeId: a.id });
-      notifyOne(correctionNews(e.id, origin === 'employee' || origin === 'ask' ? 'self' : origin === 'hr' ? 'hr' : 'desk', homeLine(home)));
+      notifyOne(correctionNews(e.id, by === e.id || by === `employee:${e.id}` ? 'self' : origin === 'hr' ? 'hr' : 'desk', homeLine(home)));
       return a;
     };
     const roleOfUser = (user: string | null | undefined): 'hr' | 'desk' => (company.deskUsers.find((u) => u.id === user)?.role === 'hr' ? 'hr' : 'desk');
