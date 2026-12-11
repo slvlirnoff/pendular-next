@@ -52,26 +52,23 @@ export function FleetScreen({ view: v }: { view?: string }) {
   const isDay = view === 'day';
   const step = (n: number) => (isDay ? setDay(addDays(day, n)) : setWeek(addDays(week, n * 7)));
   return (
-    <div className="fs-stack">
-      <div>
-        <ScreenHead
+    <>
+      <ScreenHead
           id="A15"
           title={t('d.fl.title')}
           actions={
             <span style={{ display: 'flex', gap: 8 }}>
-              {view === 'list' ? (
-                <button type="button" className="pd-btn" disabled={!canWrite || adding} onClick={() => setAdding(true)}>
-                  {t('d.fx.v.add')}
-                </button>
-              ) : null}
-              <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
+              {/* Same actions in every view (Cyprien 11 Dec): no button that appears only with the List. */}
+            <button type="button" className="pd-btn" disabled={!canWrite || adding} onClick={() => setAdding(true)}>
+              {t('d.fx.v.add')}
+            </button>
+            <button type="button" className="pd-btn pri" disabled={!canWrite} onClick={() => setBooking((x) => !x)}>
                 {t('d.fl.bookFor')}
               </button>
             </span>
           }
         />
-        <FleetTabs at="vehicles" />
-      </div>
+      <FleetTabs at="vehicles" />
       {booking ? <BookFor onDone={() => setBooking(false)} /> : null}
       {adding ? (
         <VehicleForm
@@ -134,7 +131,7 @@ export function FleetScreen({ view: v }: { view?: string }) {
           </div>
       ) : null}
       {view === 'list' ? <ListView siteId={siteId} f={filters} canWrite={canWrite} /> : <CalendarView from={isDay ? day : week} to={isDay ? day : addDays(week, 4)} siteId={siteId} f={filters} canWrite={canWrite} />}
-    </div>
+    </>
   );
 }
 

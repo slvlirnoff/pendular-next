@@ -192,6 +192,21 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
               </a>
             ) : null}
           </section>
+          {/* Cyprien 11 Dec: destinations sit in the left column, beside the long use-by-type card. */}
+          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-dest">
+            <h2 id="fr-dest">{t('d.fr.dest')}</h2>
+            {r.destinations.slice(0, 8).map((d) => (
+              <Bar key={d.label} label={d.label} pct={(d.trips / maxDest) * 100} value={t('d.fr.trips', { n: d.trips })} colour="#41618B" />
+            ))}
+            {r.destinations.length ? (
+              <>
+                <DestinationMap sites={sites} points={r.destinations} height={240} />
+                <span className="pd-k">{t('d.fr.destMap')}</span>
+              </>
+            ) : (
+              <span className="pd-k">{t('d.fr.noDest')}</span>
+            )}
+          </section>
           </div>
           <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-labelledby="fr-vehicles">
@@ -232,20 +247,6 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
                   />
                 ))}
             <span className="pd-k">{idleText}</span>
-          </section>
-          <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-dest">
-            <h2 id="fr-dest">{t('d.fr.dest')}</h2>
-            {r.destinations.slice(0, 8).map((d) => (
-              <Bar key={d.label} label={d.label} pct={(d.trips / maxDest) * 100} value={t('d.fr.trips', { n: d.trips })} colour="#41618B" />
-            ))}
-            {r.destinations.length ? (
-              <>
-                <DestinationMap sites={sites} points={r.destinations} height={240} />
-                <span className="pd-k">{t('d.fr.destMap')}</span>
-              </>
-            ) : (
-              <span className="pd-k">{t('d.fr.noDest')}</span>
-            )}
           </section>
           </div>
       </div>
