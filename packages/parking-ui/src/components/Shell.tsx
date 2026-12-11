@@ -36,14 +36,18 @@ export function Show<T>({ res, children }: { res: Loaded<T>; children: (data: T)
 
 /**
  * The head of a screen: its title, an optional line under it and the screen's own buttons on the
- * right. The screen id (A1…) is not printed (N0): it stays as `data-screen` for tests and scripts.
+ * right (layout review: `crumb` is the way back above the title, `status` a chip after it). The screen id (A1…) is not printed (N0): it stays as `data-screen` for tests and scripts.
  */
-export function ScreenHead({ id, title, sub, owner, actions }: { id?: string; title: ReactNode; sub?: ReactNode; owner?: string; actions?: ReactNode }) {
+export function ScreenHead({ id, title, sub, owner, actions, crumb, status }: { id?: string; title: ReactNode; sub?: ReactNode; owner?: string; actions?: ReactNode; crumb?: ReactNode; status?: ReactNode }) {
   const { t } = useI18n();
   return (
     <header className="pd-screenhead" data-screen={id}>
       <div className="pd-screenhead-text">
-        <h1>{title}</h1>
+        {crumb}
+        <div className="pd-screenhead-title">
+          <h1>{title}</h1>
+          {status ? <span className="pd-screenhead-status">{status}</span> : null}
+        </div>
         {sub ? <span className="pd-k">{sub}</span> : null}
         {owner ? <span className="pd-guess">{t('c.todo', { owner })}</span> : null}
       </div>

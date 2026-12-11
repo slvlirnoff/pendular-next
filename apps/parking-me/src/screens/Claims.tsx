@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { claimTitle, type ClaimPrompt, type ClaimResult, type MyClaims, type PtPassBody } from '@pareto/parking/contract';
 import type { ClaimKind, PricedLeg, PtPass, TextRef } from '@pareto/parking';
-import { formatChf, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { formatChf, Show, useApi, useI18n, useRoute, DateField, FileInput } from '@pareto/parking-ui';
 import { fmtDay, fmtMonth, useAct } from '../lib/ui.js';
 import { to } from '../lib/nav.js';
 import { usePanes } from '../lib/layout.js';
@@ -116,13 +116,13 @@ function Receipt({ value, onChange }: { value: { fileId: string; fileName: strin
     }
   };
   return (
-    <label className="me-stack" style={{ gap: 4 }}>
+    <div className="me-stack me-file" style={{ gap: 4 }}>
       <span className="pd-k">{t('m.cl.receipt')}</span>
-      <input type="file" accept={PROOF_ACCEPT} capture="environment" onChange={(e) => void pick(e.target.files?.[0])} disabled={state === 'busy'} />
+      <FileInput accept={PROOF_ACCEPT} capture="environment" onFiles={(f) => void pick(f[0])} disabled={state === 'busy'} />
       {state === 'busy' ? <small className="pd-k">{t('m.cl.uploading')}</small> : null}
       {state !== 'idle' && state !== 'busy' ? <small className="pd-error" role="alert">{t(state)}</small> : null}
       {value ? <small className="me-up-ok">✓ {value.fileName}</small> : null}
-    </label>
+    </div>
   );
 }
 

@@ -301,6 +301,7 @@ export function App() {
   const path = SCREENS[first] ? first : (landing?.path ?? 'inbox');
   // Nothing until the role is known, so no screen asks for what the role may not see.
   const off = moduleOffAt(path, modules);
+  const blocked = !!access && (!!off || !canSeePath(access.see, path, role));
   const screen = !access ? () => null : off ? () => <ModuleOff modules={off} /> : canSeePath(access.see, path, role) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
   const active = ACTIVE_OF[path] ?? path;
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
@@ -345,7 +346,8 @@ export function App() {
             </span>
           </div>
           <MockBanner />
-          <ReadOnlyBanner />
+          {/* L8: no read-only line above a screen the role cannot open (it says so itself). */}
+          {blocked ? null : <ReadOnlyBanner />}
           <DataJobsBanner />
           {screen({ rest })}
         </main>

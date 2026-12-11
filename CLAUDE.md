@@ -115,6 +115,33 @@ numbers on one line, row actions in a menu), `Money`/`Num` (never wrap), `DateFi
 API errors reach screens as plain sentences (`errors.ts`, `i18n-errors.ts`): show `e.message`,
 add a code there when a new error needs its own sentence.
 
+## Layout rules (layout review, Cyprien 11 Dec 2026)
+
+Review page: https://claude.ai/artifact/1WnwtHEvMi4X3q99mCrMdn. Pieces live in `packages/parking-ui` (`Layout.tsx`, `Kit.tsx`).
+
+- **Page order**: `ScreenHead` (`crumb` = way back on detail pages, title 24 px / 22 px phone, never a link,
+  `status` chip after the title, actions on the right, at most one blue button), then `Tabs` if the screen
+  has sub-pages, then the filters, then content. Nothing above the title but the crumb.
+- **Pick one**: `Tabs` for places and sub-pages; `Segmented` for a few views of the same data or a field
+  with few values; `FilterChips` (with counts) for filters over a list; a select past five values.
+  No rows of buttons as pickers, no underline tabs.
+- **Buttons**: `pd-btn` 36 px, `pd-btn-s` 28 px in rows and card heads, `pd-linkbtn` for a text action.
+  "Cancel" leaves a form, "Close" closes something read only.
+- **Forms (desk)**: a form about one thing opens in `Panel` (side, 480 px on the right); forms built
+  around a map open `kind="wide"` (map at full height, fields beside it); `kind="dialog"` only for a short
+  confirmation with a reason. Buttons in `FormActions`: Cancel, then the main button, bottom right.
+- **Forms (employee)**: phone: the form's main button is full width at its end; desktop: single-column
+  pages are at most 760 px wide.
+- **Lists**: `ListCard` (title + count, `FilterBar`, table flush with the card), 50 rows a page (`Pager`,
+  `usePaged`). Items with an id (R-, G-, E-, trips) start with the id column; the id links to the item's
+  page; a person's name links to their person page. Row actions go in the row's ⋯ (`RowMenu`); no "Open"
+  buttons, no "Change" links.
+- **Fields**: one height (`--field-h`: 36 px desk, 40 px employee); dates `DateField`; files `FileInput`.
+- **Type**: 11 (column heads), 12 (meta, help), 13 (body), 15 (card titles), 24/22 (page title).
+  **Spacing**: 4, 8, 12, 16, 24 (`pd-stack`, `pd-row`). New code puts no spacing or font size in
+  `style={{…}}`: `apps/parking-desk/test/layout-rules.test.ts` fails if a file gains inline styles.
+- **Notes**: `Notice` (info, warn, locked) for information to read.
+
 ## Not built yet (todo)
 
 - **Outreach campaigns from insights** (Cyprien, 10 Dec 2026): pick a finder's people and contact

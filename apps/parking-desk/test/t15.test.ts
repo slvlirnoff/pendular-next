@@ -27,7 +27,8 @@ describe('T15 words', () => {
   });
   it('puts the read-only banner in the shell, so every screen has it', () => {
     const app = readFileSync(join(import.meta.dirname, '../src/App.tsx'), 'utf8');
-    expect(app).toMatch(/<ReadOnlyBanner \/>\s*(<DataJobsBanner \/>\s*)?\{screen\(/);
+    // L8 (layout review): hidden above a screen the role cannot open.
+    expect(app).toMatch(/\{blocked \? null : <ReadOnlyBanner \/>\}\s*(<DataJobsBanner \/>\s*)?\{screen\(/);
   });
 });
 

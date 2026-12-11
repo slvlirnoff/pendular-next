@@ -5,7 +5,7 @@
  */
 import { useState } from 'react';
 import type { FleetBookingView } from '@pareto/parking/contract';
-import { href, Show, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { href, Show, useI18n, useRoute, TimeField, FileInput } from '@pareto/parking-ui';
 import { fmtDay, useAct } from '../../lib/ui.js';
 import { to } from '../../lib/nav.js';
 import { useUpload } from '../../lib/upload.js';
@@ -173,10 +173,10 @@ function Damage({ b }: { b: FleetBookingView }) {
         <span className="pd-k">{t('m.tr.damageWhat')}</span>
         <textarea className="tr-input" rows={3} value={text} placeholder={t('m.tr.damagePh')} onChange={(e) => setText(e.target.value)} />
       </label>
-      <label className="tr-field">
+      <div className="tr-field">
         <span>{t('m.tr.photo')}</span>
-        <input type="file" accept="image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-      </label>
+        <FileInput accept="image/jpeg,image/png" onFiles={(f) => setFile(f[0] ?? null)} />
+      </div>
       <label className="me-check">
         <input type="checkbox" checked={blocks} onChange={(e) => setBlocks(e.target.checked)} /> {t('m.tr.notDrivable')}
       </label>
