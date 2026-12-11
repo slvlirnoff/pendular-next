@@ -48,7 +48,7 @@ const RENENS = fx.employees.employees.find(
 )!.id;
 const PLATE = emp.get(RENENS)!.declared.plates![0]!;
 const LHQ = 'E-0001';
-/** B3 (QW2): a permit holder may ask a day at another site; someone at Lausanne HQ without a permit may not. */
+/** Someone at Lausanne HQ without a permit: may ask a day at another site too (Cyprien, 11 Dec). */
 const LHQ_NO_PERMIT = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && !fx.seed.grants.some((g) => g.employeeId === e.id && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.to >= '2026-12-14'))!.id;
 
 describe('sites: helpers', () => {
@@ -116,11 +116,10 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect((await call('POST', '/api/me/requests', LHQ, { offerId: 'occasional', carParkId: 'renens-lot', dates: ['2026-12-11'] })).status).toBe(409);
     });
 
-    it('refuses a day booked at another site, a second yearly round for a site and period, and a round move to another site', async () => {
+    it('lets anyone book a day at another site (11 Dec); refuses a second yearly round for a site and period, and a round move to another site', async () => {
       const call = await open();
       const day = await call('POST', '/api/me/bookings', LHQ_NO_PERMIT, { carParkId: 'renens-lot', dates: ['2026-12-14'] });
-      expect(day.status, JSON.stringify(day.body)).toBe(409);
-      expect((day.body as { code?: string }).code ?? (day.body as { error?: string }).error).toBe('otherSite');
+      expect(day.status, JSON.stringify(day.body)).toBe(200);
       const twin = await call('POST', '/api/rounds', DESK, { kind: 'yearly', siteId: 'renens', policyId: fx.company.roundPolicies[0]!.id, covers: { from: '2027-01-01', to: '2027-12-31' }, opensAt: '2026-10-01T00:00:00+01:00', closesAt: '2026-10-31T23:59:00+01:00', runsAt: '2026-11-15T06:00:00+01:00' });
       expect(twin.status, JSON.stringify(twin.body)).toBe(409);
       const move = await call('POST', '/api/rounds/round-yearly-2027-lhq/overrides', DESK, { employeeId: LHQ, action: 'moveCarPark', carParkId: 'renens-lot', reason: 'test' });

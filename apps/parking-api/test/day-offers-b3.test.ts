@@ -100,8 +100,8 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       expect(day((await cal(call, HOLDER, 'carParkId=renens-lot')).body).mine).toMatchObject({ state: 'booked' });
       expect((await call('DELETE', `/api/me/bookings/${r.body[0]!.id}`, HOLDER)).status).toBe(200);
       expect(day((await cal(call, HOLDER, 'carParkId=lhq-garage')).body).mine.state).toBe('mySpace');
-      // Someone without a permit stays at their own site.
-      expect((await call('POST', '/api/me/bookings', NO_PERMIT, { carParkId: 'renens-lot', dates: [DAY] })).status).toBe(409);
+      // Someone without a permit may ask a day at another site too (Cyprien, 11 Dec): a plain day there.
+      expect((await call('POST', '/api/me/bookings', NO_PERMIT, { carParkId: 'renens-lot', dates: [DAY] })).status).toBe(200);
     });
 
     it('QW2 (Cyprien): with a daily round, asking the day at Renens releases the HQ space in the same step', async () => {
