@@ -3,7 +3,7 @@
  * car parks the user works for. Shows the minimum of each person: name, department, internal phone,
  * why the car may park today and the space. Never commute, address, payroll or history.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { PlateHit, PlateLookup, ReceptionRow } from '@pareto/parking/contract';
 import type { Incident } from '@pareto/parking/types';
 import { ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
@@ -35,6 +35,17 @@ export function filterRows(rows: ReceptionRow[], f: Filter, q: string): Receptio
   );
 }
 
+/**
+ * Today's list under a search (B5 Y4, run 5 W1): rows that match, or the whole list when nothing
+ * matches. `kept` (the "Nobody on today's list matches" line) only when the plate lookup found
+ * nobody either: a person found elsewhere (released today, another car park) is shown above.
+ */
+export function listView(rows: ReceptionRow[], f: Filter, q: string, found: boolean): { rows: ReceptionRow[]; kept: boolean } {
+  const narrowed = filterRows(rows, f, q);
+  if (q.trim() === '' || narrowed.length) return { rows: narrowed, kept: false };
+  return { rows: filterRows(rows, f, ''), kept: !found };
+}
+
 export function Reception() {
   const { t, lang } = useI18n();
   const me = useRoute('GET /api/me', {});
@@ -45,6 +56,8 @@ export function Reception() {
   const [picked, setPicked] = useState<string>('');
   // N3: one search box: typing narrows today's list, Find looks the plate up everywhere.
   const [plate, setPlate] = useState('');
+  // The plate lookup found someone (shown in its card): the list then drops the "Nobody matches" line.
+  const [found, setFound] = useState(false);
   const carParkId = picked || parks[0]?.id || '';
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : undefined;
   const parkName = (id?: string) => company?.carParks.find((c) => c.id === id)?.name ?? id ?? '';
@@ -71,17 +84,14 @@ export function Reception() {
           </select>
         </label>
       ) : null}
-      <PlateSearch carParkId={carParkId} parkName={parkName} plate={plate} setPlate={setPlate} />
-      <TodayList carParkId={carParkId} q={plate} />
+      <PlateSearch carParkId={carParkId} parkName={parkName} plate={plate} setPlate={setPlate} onFound={setFound} />
+      <TodayList carParkId={carParkId} q={plate} found={found} />
       <Incidents carParkId={carParkId} />
-      <p className="pd-k" style={{ fontSize: 12 }}>
-        {t('d.p8.privacy')}
-      </p>
     </>
   );
 }
 
-function PlateSearch({ carParkId, parkName, plate, setPlate }: { carParkId: string; parkName: (id?: string) => string; plate: string; setPlate(v: string): void }) {
+function PlateSearch({ carParkId, parkName, plate, setPlate, onFound }: { carParkId: string; parkName: (id?: string) => string; plate: string; setPlate(v: string): void; onFound(found: boolean): void }) {
   const { t } = useI18n();
   const { client } = useApi();
   const [hit, setHit] = useState<PlateLookup | null>(null);
@@ -106,6 +116,7 @@ function PlateSearch({ carParkId, parkName, plate, setPlate }: { carParkId: stri
     }
   };
   const hits = hit ? (hit.byName ? (hit.matches ?? []) : hit.found ? [hit.found] : []) : [];
+  useEffect(() => onFound(hits.length > 0), [hits.length, onFound]);
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="plate-lookup">
       <form
@@ -132,7 +143,7 @@ function PlateSearch({ carParkId, parkName, plate, setPlate }: { carParkId: stri
       {hit ? (
         hits.length ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-testid="plate-result">
-            {hit.byName && hits.length > 1 ? <span className="pd-k">{t('d.b5.rec.matches', { n: hits.length })}</span> : null}
+            {hit.byName && hit.total ? <span className="pd-k">{t('d.r3.rec.cut', { n: hits.length, of: hit.total })}</span> : hit.byName && hits.length > 1 ? <span className="pd-k">{t('d.b5.rec.matches', { n: hits.length })}</span> : null}
             {hits.map((f, i) => (
               <HitCard key={`${f.name}-${i}`} f={f} carParkId={carParkId} parkName={parkName} searched={hit.byName ? null : hit.plate} onLog={() => setLogging((x) => !x)} logging={logging} onLetIn={look} />
             ))}
@@ -283,7 +294,7 @@ function IncidentForm({ carParkId, plate: first, onDone }: { carParkId: string; 
   );
 }
 
-function TodayList({ carParkId, q }: { carParkId: string; q: string }) {
+function TodayList({ carParkId, q, found }: { carParkId: string; q: string; found: boolean }) {
   const { t } = useI18n();
   const users = useRoute('GET /api/desk-users', {});
   const deskName = (id: string) => (users.state === 'ok' ? users.data.find((u) => u.id === id)?.name : undefined) ?? id;
@@ -293,9 +304,7 @@ function TodayList({ carParkId, q }: { carParkId: string; q: string }) {
     <Show res={res}>
       {(l) => {
         // B5 (Y4): a search that matches nobody on today's list leaves the whole list in view.
-        const narrowed = filterRows(l.rows, f, q);
-        const kept = q.trim() !== '' && narrowed.length === 0;
-        const rows = kept ? filterRows(l.rows, f, '') : narrowed;
+        const { rows, kept } = listView(l.rows, f, q, found);
         const n = {
           all: l.counts.all,
           visitor: l.counts.visitors,

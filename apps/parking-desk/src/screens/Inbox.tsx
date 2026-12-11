@@ -5,12 +5,12 @@ import type { FleetCalendar, InboxSiteLine, TravelInbox } from '@pareto/parking/
 import { cutAtWord, formatChf, href, ScreenHead, UnreadBadge, useApi, useI18n } from '@pareto/parking-ui';
 import { useAction, useCompany, useReadOnly, useRouteIf, useStaff, type Staff } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
-import { AddressChangeReview, addressLine } from '../components/AddressChanges.js';
+import { AddressChangeReview, changeHolds, changeWhat } from '../components/AddressChanges.js';
 import { ContactLinks } from '../components/ContactLinks.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { refusalText } from '../lib/words.js';
 import { fmtDate, fmtDay, fmtWhen } from '../lib/format.js';
-import { LastContactCell, PersonName, WaitingList } from '../components/InboxM5.js';
+import { LastContactCell, PersonName, useOpenAsks, WaitingList } from '../components/InboxM5.js';
 import { chipCounts, ofSite, TODO_CHIPS, type TodoChip, type TodoRow } from '../lib/todo.js';
 import { CloseIncident } from './Reception.js';
 import { useTodo } from '../lib/useTodo.js';
@@ -97,7 +97,8 @@ export function Dashboard() {
   const chips = TODO_CHIPS.filter((c) => counts[c] && chipOn(c, modules.carpool));
   const chip: TodoChip | 'all' = prefs.chip !== 'all' && counts[prefs.chip] ? prefs.chip : 'all';
   const rows = chip === 'all' ? siteRows : siteRows.filter((r) => r.chips.includes(chip));
-  const nWaiting = inbox?.waiting?.length ?? 0;
+  const openAsks = useOpenAsks(sources.parking);
+  const nWaiting = (inbox?.waiting?.length ?? 0) + openAsks.length;
   const today = inbox?.today ?? (demoNow ?? '').slice(0, 10);
 
   // Bulk decide on the request rows, as before.
@@ -416,8 +417,11 @@ function SiteStrip({ lines }: { lines: InboxSiteLine[] }) {
                   </td>
                   <td>
                     {y ? (
+                      <>
                       <a href={href('rounds', y.roundId)}>
-                        {y.status === 'simulated' || y.status === 'published'
+                        {y.opensOn
+                          ? t('d.r6.dash.opens', { name: l(y.name), day: fmtDay(y.opensOn, lang) })
+                          : y.status === 'simulated' || y.status === 'published'
                           ? t('d.dash.yearlyResult', {
                               name: l(y.name),
                               status: t(`d.roundStatus.${y.status}`),
@@ -432,6 +436,12 @@ function SiteStrip({ lines }: { lines: InboxSiteLine[] }) {
                               s: y.spaces,
                             })}
                       </a>
+                      {y.late ? (
+                        <div role="alert" data-testid="dash-yearly-late" style={{ color: 'var(--signal)', fontWeight: 600 }}>
+                          {t(`d.r6.dash.late.${y.late.kind}`, { name: l(y.name), results: fmtDay(y.late.resultsOn, lang), from: fmtDay(y.late.periodFrom, lang), n: y.late.days ?? 0 })}
+                        </div>
+                      ) : null}
+                      </>
                     ) : (
                       <span className="pd-k">{t('d.dash.none')}</span>
                     )}
@@ -634,11 +644,8 @@ function TodoLine({
         id: a.employeeId,
         name: staff.names[a.employeeId] ?? a.employeeId,
       };
-      what = t('d.dash.addrChange', {
-        to: addressLine(a.requested),
-        date: fmtDate(a.effectiveOn, lang),
-      });
-      why = <span className="pd-k">{t('d.ac.affects', { n: a.affects?.requestIds.length ?? 0 })}</span>;
+      what = changeWhat(a, t, lang);
+      why = <span className="pd-k">{changeHolds(a, t)}</span>;
       action = (
         <button type="button" className="pd-btn" style={{ padding: '5px 10px', minHeight: 32 }} aria-expanded={open} onClick={onOpen}>
           {t(open ? 'd.dash.close' : 'd.dash.open')}
@@ -693,6 +700,8 @@ function TodoLine({
           name: r.damage.who.name,
           department: r.damage.who.department,
         };
+      // R5 (N-06): who reported it, or who is late back, even without the damage list.
+      else if (f.employeeId) person = { id: f.employeeId, name: staff.names[f.employeeId] ?? f.employeeId };
       action = link(href('fleet-vehicles', f.vehicleId));
       break;
     }
@@ -707,6 +716,13 @@ function TodoLine({
         </span>
       );
       action = link(href('travel', x.trip.id));
+      break;
+    }
+    case 'round': {
+      const y = r.line.yearly!;
+      what = t('d.dash.roundToPublish');
+      why = <span className="pd-k">{t('d.dash.roundToPublishWhy', { name: l(y.name), granted: y.granted, waitlisted: y.waitlisted })}</span>;
+      action = link(href('rounds', y.roundId));
       break;
     }
     case 'incident': {

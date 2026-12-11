@@ -77,10 +77,11 @@ type Loaded = { state: 'none' } | { state: 'loading' } | { state: 'ok'; url: str
  * The file as a blob: URL the page may show and open; fetched with the demo user's header.
  * A5 (Q11): a proof of a person with no open request needs a reason (asked, then sent with it).
  */
-export function useFile(fileUrl: string | undefined): Loaded {
+export function useFile(fileUrl: string | undefined, context?: string): Loaded {
   const { user } = useApi();
   const [res, setRes] = useState<Loaded>({ state: fileUrl ? 'loading' : 'none' });
-  const [reason, setReason] = useState<string | null>(null);
+  // R5 (N-10): opened from a request's page, the request is the reason (no failed read in the background).
+  const [reason, setReason] = useState<string | null>(context ?? null);
   useEffect(() => {
     if (!fileUrl) return setRes({ state: 'none' });
     let live = true;
@@ -126,7 +127,7 @@ export function ProofViewer({ request, offer, readOnly, factsApart }: { request:
 
 function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly, factsApart }: { requestId: string; proof: Proof; fromAppeal: boolean; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean; factsApart: boolean }) {
   const { t, lang } = useI18n();
-  const file = useFile(p.fileUrl);
+  const file = useFile(p.fileUrl, `Request ${requestId}`);
   const ask = useAskReason();
   const [open, setOpen] = useState(true);
   return (

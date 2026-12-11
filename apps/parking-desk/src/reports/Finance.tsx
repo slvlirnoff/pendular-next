@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/contract';
 import { formatChf, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { useAccess } from '../lib/roles.js';
+import { tr } from '../lib/task.js';
 import { LOCALE, useRt } from './i18n.js';
 import { useCompany, useNames } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
@@ -94,7 +95,7 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
                 {f.lines.map((l) => (
                   <tr key={l.kind}>
                     <td>{t(`r.ledger.${l.kind}`)}</td>
-                    <td className="pd-k">{l.basis}</td>
+                    <td className="pd-k">{l.basisText ? tr(t, { ...l.basisText, fallback: l.basis }) : l.basis}</td>
                     <td className="num">
                       <Money chf={l.month} lang={lang} />
                     </td>
@@ -353,9 +354,10 @@ function WhatIf() {
         body.spacesPct = spacesToPct(Number(spaces), base);
         levers.push(t(Number(spaces) < 0 ? 'd.wi.askFewer' : 'd.wi.askMore', { n: Math.abs(Number(spaces)) }));
       }
-      if (price !== '') {
-        body.permitPriceChf = Number(price);
-        levers.push(t('d.wi.askPrice', { chf: formatChf(Number(price), lang) }));
+      // Run 5 F-02: the lever is a change ("+10"), added to each car park's own price.
+      if (price !== '' && Number(price) !== 0) {
+        body.permitPriceChangeChf = Number(price);
+        levers.push(t('d.wi.askPrice', { chf: formatChf(Number(price), lang, { sign: true }) }));
       }
       if (ptPct !== '') {
         body.ptSubsidyPct = Number(ptPct);
@@ -392,7 +394,7 @@ function WhatIf() {
         }}
       >
         {field(t('d.wi.spaces'), t('d.wi.spacesHint'), spaces, setSpaces, '-20')}
-        {field(t('d.wi.price'), '', price, setPrice, '110')}
+        {field(t('d.wi.price'), '', price, setPrice, '+10')}
         {field(t('d.wi.ptPct'), '', ptPct, setPtPct, '50')}
         {field(t('d.wi.ptCap'), '', ptCap, setPtCap, '600')}
         <button type="submit" className="pd-btn pri" disabled={busy || (spaces === '' && price === '' && ptPct === '' && ptCap === '')}>
@@ -430,6 +432,9 @@ function WhatIf() {
               {res.priceHolders.map((x) => (
                 <li key={x.carParkId}>{t(x.monthlyChangeChf >= 0 ? 'd.b8.wi.payMore' : 'd.b8.wi.payLess', { carPark: carParkName(x.carParkId), n: x.holders, chf: formatChf(Math.abs(x.monthlyChangeChf), lang) })}</li>
               ))}
+              <li className="pd-k" style={{ listStyle: 'none', marginLeft: -18 }}>
+                {t('d.r3.wi.holdersToday')}
+              </li>
             </ul>
           ) : null}
           {people.length === 0 && res.priceHolders?.length ? null : people.length === 0 ? (

@@ -62,6 +62,9 @@ function HrHint() {
 
 function PayLine({ l }: { l: Pick<TripList, 'payMonth' | 'payrollClosesOn' | 'payOn'> }) {
   const { t, lang } = useI18n();
+  const { demoNow } = useApi();
+  // R6 (N-14): on the cut-off day the file closes today, not on a date.
+  if (l.payrollClosesOn && demoNow && demoNow.slice(0, 10) === l.payrollClosesOn) return <>{t('d.r6.bt.payslipToday', { month: monthText(l.payMonth, lang), payOn: l.payOn ? fmtDate(l.payOn, lang) : '' })}</>;
   return <>{t('d.bt.payslip', { month: monthText(l.payMonth, lang), payOn: l.payOn ? fmtDate(l.payOn, lang) : '', closes: l.payrollClosesOn ? fmtDate(l.payrollClosesOn, lang) : '–' })}</>;
 }
 

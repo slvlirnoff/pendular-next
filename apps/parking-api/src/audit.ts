@@ -439,7 +439,7 @@ export class AuditLog {
       const last = inPeriod.at(-1) ?? all.at(-1);
       const lastSeal = seals.at(-1);
       const row: AuditChainStatus['streams'][number] = { stream, verifiedSeq: check.ok ? (last?.seq ?? 0) : check.seq - 1, verifiedAt: this.now() };
-      if (lastSeal) row.lastSeal = { day: lastSeal.day, lastSeq: lastSeal.lastSeq, hash: lastSeal.hash, signedAt: lastSeal.signedAt };
+      if (lastSeal) row.lastSeal = await this.sealView(company, lastSeal, all.find((l) => l.seq === lastSeal.lastSeq));
       if (!check.ok) {
         row.problem = { seq: check.seq, why: check.why };
         // A5: a broken chain or seal is an alert (once per line and reason).
@@ -452,6 +452,23 @@ export class AuditLog {
     return { ok: streams.every((s) => !s.problem), streams };
   }
 
+  private sealDays = new Map<string, string | null>();
+  /**
+   * A seal as the screens show it. R2 (A-06): seals follow server days, the screens the tool's
+   * clock: `toolDay` is the tool's day of the sealed line, so the demo never shows a seal dated
+   * after its own today.
+   */
+  private async sealView(company: string, seal: AuditSeal, line?: AuditEvent): Promise<NonNullable<AuditChainStatus['streams'][number]['lastSeal']>> {
+    const key = `${company}|${seal.stream}|${seal.lastSeq}`;
+    let toolDay = this.sealDays.get(key);
+    if (toolDay === undefined) {
+      const l = line ?? (await this.store.lines(company, seal.stream, seal.lastSeq, 1))[0];
+      toolDay = l?.seq === seal.lastSeq && l.appAt ? l.appAt.slice(0, 10) : null;
+      this.sealDays.set(key, toolDay);
+    }
+    return { day: seal.day, lastSeq: seal.lastSeq, hash: seal.hash, signedAt: seal.signedAt, ...(toolDay ? { toolDay } : {}) };
+  }
+
   /** GET /api/audit/status: the last check and seal per chain (checks now when never checked). */
   async status(company: string): Promise<AuditChainStatus> {
     if (AUDIT_STREAMS.some((s) => !this.checked.has(`${company}|${s}`))) return this.verify(company);
@@ -460,7 +477,7 @@ export class AuditLog {
       const c = this.checked.get(`${company}|${stream}`)!;
       const lastSeal = (await this.store.seals(company, stream)).at(-1);
       const row: AuditChainStatus['streams'][number] = { stream, verifiedSeq: c.seq, verifiedAt: c.at };
-      if (lastSeal) row.lastSeal = { day: lastSeal.day, lastSeq: lastSeal.lastSeq, hash: lastSeal.hash, signedAt: lastSeal.signedAt };
+      if (lastSeal) row.lastSeal = await this.sealView(company, lastSeal);
       if (c.problem) row.problem = c.problem;
       streams.push(row);
     }

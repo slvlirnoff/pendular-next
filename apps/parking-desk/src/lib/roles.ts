@@ -1,5 +1,5 @@
 /** P8: what the signed-in desk role sees and changes (ROLE_ACCESS, sent by GET /api/me). */
-import { peopleScope, type DeskArea } from '@pareto/parking/contract';
+import { peopleScope, routeAccess, type DeskArea } from '@pareto/parking/contract';
 import type { DeskRole } from '@pareto/parking';
 import { useRoute } from '@pareto/parking-ui';
 
@@ -72,4 +72,11 @@ export function useAccess(): { see: DeskArea[]; write: DeskArea[] } | null {
 /** May the signed-in user change this area? False while loading. */
 export function useCanWrite(area: DeskArea): boolean {
   return useAccess()?.write.includes(area) ?? false;
+}
+
+/** R2 (run 5 A-01): may the signed-in desk user open a person's app ("Open their app", read only)? As the API's viewerOf. */
+export function useCanSeeApp(): boolean {
+  const me = useRoute('GET /api/me', {});
+  if (me.state !== 'ok' || me.data.kind !== 'desk') return me.state === 'error';
+  return routeAccess(me.data.user.role, 'GET /api/desk/people/:id/app').ok;
 }

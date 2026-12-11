@@ -328,6 +328,23 @@ export function payrollWorkbook(
   return writeXlsx(sheets, { title: `Payroll ${meta.month}`, created: meta.generatedAt });
 }
 
+const FACTOR_SHORT: Record<string, string> = {
+  car: 'Car', car_electric: 'Electric car', rail_regional: 'Regional train', rail_long: 'Long-distance train', bus_city: 'City bus',
+  tram: 'Tram', ebike: 'E-bike', bike: 'Bike', walk: 'Walk',
+};
+
+/** W2 (run 5): a factor key in words: "rail_regional 80% + bus_city 20%" → "Regional train 80 % + city bus 20 %", "car/2" → "Car, 2 people". */
+export function factorName(key: string): string {
+  const parts = key.split(' + ').map((part, i) => {
+    const m = part.trim().match(/^([a-z_]+)(?:\/(\d+))?(?:\s+(\d+)%)?$/);
+    if (!m) return part;
+    const base = FACTOR_SHORT[m[1]!] ?? m[1]!;
+    const word = i === 0 ? base : base.charAt(0).toLowerCase() + base.slice(1);
+    return `${word}${m[2] ? `, ${m[2]} people` : ''}${m[3] ? ` ${m[3]} %` : ''}`;
+  });
+  return parts.join(' + ');
+}
+
 const share = (pct: number) => Math.round(pct * 10) / 1000;
 const pctOf = (r: Scope3Row) => [share(r.coverage.surveyedPct), share(r.coverage.benefitPct ?? 0), share(r.coverage.extrapolatedPct), share(r.coverage.modelledPct)];
 
@@ -347,9 +364,9 @@ function scope3Sheet(name: string, rows: Scope3Row[], siteName: (id: string) => 
       { header: 'Modelled', type: 'pct' },
       { header: 'Factor', type: 'text', width: 34 },
       { header: 'Factor version', type: 'text' },
-      { header: 'Method', type: 'text' },
     ],
-    rows: rows.map((r) => [siteName(r.siteId), MODE_NAMES[r.mode] ?? r.mode, r.personKm, r.days, r.tCo2e, r.factor.gPerPkm, ...pctOf(r), r.factor.key, r.factor.version, r.method]),
+    // W2: the factor in words; the method is said once, on the Notes sheet.
+    rows: rows.map((r) => [siteName(r.siteId), MODE_NAMES[r.mode] ?? r.mode, r.personKm, r.days, r.tCo2e, r.factor.gPerPkm, ...pctOf(r), factorName(r.factor.key), r.factor.version]),
     footer: [['Total', null, rows.reduce((a, r) => a + r.personKm, 0), rows.reduce((a, r) => a + r.days, 0), sum(rows.map((r) => r.tCo2e))]],
   };
 }
@@ -486,8 +503,18 @@ export function addressCorrectionsWorkbook(rows: AddressCorrectionRow[], meta: {
         ],
         rows: [...rows].sort((a, b) => a.on.localeCompare(b.on) || a.employeeId.localeCompare(b.employeeId)).map((r) => [r.on, r.employeeId, r.name, r.before, r.address, r.postcode, r.town, r.lat?.toFixed(6), r.lon?.toFixed(6), r.by, ORIGIN[r.origin] ?? r.origin]),
       },
-      { kind: 'notes', name: 'Notes', title: `Addresses corrected in the tool, ${meta.company}`, lines: [['Since', meta.since], ['Generated', meta.generatedAt], ['Rows', rows.length], ['A correction was always true (a wrong spelling or a wrong pin), unlike a move. Apply them in the HR system so the next file matches.']] },
+      // R2 (run 5 C-04): dates as dd.mm.yyyy, the time in Zurich time.
+      { kind: 'notes', name: 'Notes', title: `Addresses corrected in the tool, ${meta.company}`, lines: [['Since', swissDay(meta.since)], ['Generated', swissDateTime(meta.generatedAt)], ['Rows', rows.length], ['A correction was always true (a wrong spelling or a wrong pin), unlike a move. Apply them in the HR system so the next file matches.']] },
     ],
     { title: 'Address corrections', created: meta.generatedAt },
   );
+}
+
+/** "2026-01-01" → "01.01.2026". */
+export const swissDay = (d: string): string => (/^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10).split('-').reverse().join('.') : d);
+
+/** An instant as "09.12.2026 10:00", Zurich time. */
+export function swissDateTime(iso: string): string {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('de-CH', { timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
+  return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}`;
 }

@@ -16,8 +16,8 @@ import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime, fmtPeriod } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
 import { fmtMonth, say } from '../lib/person.js';
-import { useAction, useCompany, useIsHr, useReadOnly, useRoWhy } from '../lib/data.js';
-import { useCanWrite } from '../lib/roles.js';
+import { useAction, useCompany, useIsHr, useReadOnly } from '../lib/data.js';
+import { useCanSeeApp, useCanWrite } from '../lib/roles.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { LogContact, type Turn } from '../components/LogContact.js';
 import { StatementCard } from '../reports/Payroll.js';
@@ -25,6 +25,7 @@ import { GrantActions } from '../components/GrantActions.js';
 import { focusPersonThread, PersonThread } from '../components/PersonThread.js';
 import { ChangeAddress } from '../components/ChangeAddress.js';
 import { AskAddress, CorrectAddress, PinPill, useOpenAsk } from '../components/CorrectAddress.js';
+import { addressLine } from '../components/AddressChanges.js';
 import { DirectGrant } from '../components/DirectGrant.js';
 import { LeavePanel } from './Employees.js';
 import { DeskNote } from '../components/DeskNote.js';
@@ -307,7 +308,7 @@ function Overview({ v }: { v: PersonView }) {
             <dl className="dk-dl">
               <dt className="pd-k">{t('d.person.home')}</dt>
               <dd>
-                {[e.home.address, e.home.postcode, e.home.town].filter(Boolean).join(', ')} <PinPill home={e.home} />
+                {addressLine(e.home)} <PinPill home={e.home} />
                 <HomeActions v={v} />
               </dd>
               {v.commute && v.commute.carMin !== null ? (
@@ -648,6 +649,8 @@ function NewMenu({ v }: { v: PersonView }) {
     { id: 'visitor', on: v.actions.includes('visitor') },
   ];
   if (!items.some((i) => i.on)) return null;
+  // R2 (run 5 A-01): a role that can do none of it (auditor, finance, viewer) sees no button.
+  if (!items.some((i) => i.on && may(i.id))) return null;
   const held = v.holds.map((h) => h.offer.id);
   return (
     <div className="dk-menu">
@@ -692,6 +695,9 @@ function HomeActions({ v }: { v: PersonView }) {
   const { t, lang } = useI18n();
   const canWrite = useCanWrite('employees');
   const ask = useOpenAsk(v.employee.id);
+  // Run 5 C-03: a correction or move waiting for the mobility manager shows on the Home line.
+  const pendingRes = useRoute('GET /api/desk/address-changes', { query: { status: 'pending' } });
+  const pending = pendingRes.state === 'ok' ? pendingRes.data.find((a) => a.employeeId === v.employee.id) : undefined;
   const [open, setOpen] = useState<null | 'correct' | 'ask'>(null);
   const e = v.employee;
   const name = `${e.firstName} ${e.lastName}`;
@@ -700,6 +706,11 @@ function HomeActions({ v }: { v: PersonView }) {
       {open === 'correct' ? <CorrectAddress employeeId={e.id} name={name} home={e.home} onClose={() => setOpen(null)} /> : null}
       {open === 'ask' ? <AskAddress employeeIds={[e.id]} label={t('d.ag.askTitle', { name })} onClose={() => setOpen(null)} /> : null}
       {e.home.confirmed ? <span className="pd-k">{t(`d.ag.confirmedBy.${e.home.confirmed.by}`, { date: fmtDate(e.home.confirmed.at.slice(0, 10), lang) })}</span> : null}
+      {pending ? (
+        <span className="pd-k" style={{ flexBasis: '100%' }} data-testid="person-address-pending">
+          {t(pending.kind === 'correction' ? 'd.r3.pp.correctionWaits' : 'd.r3.pp.moveWaits', { address: addressLine(pending.requested), date: fmtDate(pending.effectiveOn, lang) })}
+        </span>
+      ) : null}
       {ask ? <span className="pd-k" data-testid="person-address-ask">{t('d.ag.askedUntil', { date: fmtDate(ask.dueOn, lang) })}</span> : null}
       {canWrite ? (
         <>
@@ -722,7 +733,6 @@ function MoreMenu({ v }: { v: PersonView }) {
   const { t } = useI18n();
   const { mock, user } = useApi();
   const readOnly = useReadOnly();
-  const roWhy = useRoWhy();
   // B5 (Q2): HR writes staff records: last day, contract % and first day.
   const staffWrite = useCanWrite('employees');
   const [open, setOpen] = useState(false);
@@ -730,6 +740,10 @@ function MoreMenu({ v }: { v: PersonView }) {
   const [leave, setLeave] = useState(false);
   const [record, setRecord] = useState(false);
   const e = v.employee;
+  // R2 (run 5 A-01): only what the role can use; no "⋯" when nothing is left.
+  const canAddress = !readOnly && v.actions.includes('changeAddress');
+  const canApp = useCanSeeApp();
+  if (!canAddress && !staffWrite && !canApp) return null;
   return (
     <div className="dk-menu">
       {leave ? <LeaveDialog v={v} onClose={() => setLeave(false)} /> : null}
@@ -740,21 +754,30 @@ function MoreMenu({ v }: { v: PersonView }) {
       </button>
       {open ? (
         <div className="dk-menu-pop pd-card" role="menu" style={{ right: 0, left: 'auto' }} onKeyDown={(x) => x.key === 'Escape' && setOpen(false)}>
-          <button type="button" role="menuitem" disabled={readOnly || !v.actions.includes('changeAddress')} title={roWhy} onClick={() => (setOpen(false), setAddress(true))}>
-            {t('d.person.act.changeAddress')}
-            {roWhy ? <span className="pd-k" style={{ display: 'block' }}>{roWhy}</span> : null}
-          </button>
-          <button type="button" role="menuitem" disabled={!staffWrite} onClick={() => (setOpen(false), setRecord(true))}>
-            {t('d.b5.rec.staffRecord')}
-            <span className="pd-k" style={{ display: 'block' }}>{staffWrite ? t('d.b5.rec.staffRecordHint') : t('d.ro.employees')}</span>
-          </button>
-          <button type="button" role="menuitem" disabled={!staffWrite} onClick={() => (setOpen(false), setLeave(true))}>
-            {t('d.leave.title')}
-            {staffWrite ? null : <span className="pd-k" style={{ display: 'block' }}>{t('d.ro.employees')}</span>}
-          </button>
-          <a role="menuitem" href={theirAppUrl(e.id, mock, user)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
-            {t('d.person.seeApp')}
-          </a>
+          {canAddress ? (
+            <button type="button" role="menuitem" onClick={() => (setOpen(false), setAddress(true))}>
+              {t('d.person.act.changeAddress')}
+            </button>
+          ) : null}
+          {staffWrite ? (
+            <>
+              <button type="button" role="menuitem" onClick={() => (setOpen(false), setRecord(true))}>
+                {t('d.b5.rec.staffRecord')}
+                <span className="pd-k" style={{ display: 'block' }}>
+                  <span className="pd-sr"> · </span>
+                  {t('d.b5.rec.staffRecordHint')}
+                </span>
+              </button>
+              <button type="button" role="menuitem" onClick={() => (setOpen(false), setLeave(true))}>
+                {t('d.leave.title')}
+              </button>
+            </>
+          ) : null}
+          {canApp ? (
+            <a role="menuitem" href={theirAppUrl(e.id, mock, user)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
+              {t('d.person.seeApp')}
+            </a>
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -916,7 +939,7 @@ function HistoryLine({ h, who }: { h: PersonHistoryItem & { detail?: PersonHisto
     return (
       <li>
         <span className="pd-k">{when}</span> {h.event.action ? t(`d.act.${h.event.action}`) : t(`d.event.${h.event.kind}`)}
-        {h.event.status && !h.event.action ? ` (${t(`d.status.${h.event.status}`)})` : ''} · {h.offer ? l(h.offer.name) : ''}{' '}
+        {h.event.status && !h.event.action && t(`d.status.${h.event.status}`) !== t(`d.event.${h.event.kind}`) ? ` (${t(`d.status.${h.event.status}`)})` : ''} · {h.offer ? l(h.offer.name) : ''}{' '}
         {h.requestId ? <a href={href('requests', h.requestId)}>{h.requestId}</a> : null} · {who(h.by ?? 'system')}
         {extra ? <div className="pd-k">{extra}</div> : null}
         {h.detail ? <div className="pd-k">{say(t, lang, h.detail)}</div> : null}
@@ -1015,6 +1038,8 @@ function YearlyCompare({ c }: { c: NonNullable<PersonView['commute']> }) {
 /** One grant: name and dates on the left, request id and Change on the right; the change panel opens below. */
 function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
   const { t, lang } = useI18n();
+  // R2 (run 5 A-01): no "Change…" for a role that decides nothing.
+  const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
   return (
     <li className="dk-hold" data-testid="hold-row">
@@ -1028,7 +1053,7 @@ function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
         <a className="pd-k dk-nowrap" href={href('grants', h.grant.id)}>
           {h.grant.id}
         </a>
-        {h.actions.length ? (
+        {h.actions.length && !readOnly ? (
           <button type="button" className="pd-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
             {t('d.p3.changeGrant')}
           </button>

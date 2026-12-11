@@ -8,7 +8,7 @@ import type { Dicts } from '@pareto/parking-ui';
 export const T15: Dicts = {
   en: {
     'd.ro.title': 'Read only.',
-    'd.ro.body': 'You are signed in as {name} ({role}): you see the screens of your role, and only the mobility manager can change or decide anything.',
+    'd.ro.body': 'Signed in as {name} ({role}). You can read this screen, not change it.',
     'd.ro.action': 'Read only: the mobility manager does this.',
     'd.ro.setup': 'Read only: the mobility manager adds and edits car parks.',
     'd.ro.employees': 'Read only: HR and the mobility manager change staff records.',
@@ -33,7 +33,6 @@ export const T15: Dicts = {
     'd.offers.noRound': 'No round runs this offer yet. Rounds are set up in',
 
     'd.ins.saveRule': 'Save as a rule',
-    'd.ins.pickFinder': 'Pick a finder on the left first.',
     'd.ins.openOffers': 'Open Offers',
 
     'd.segmentLong.goodPt': 'good PT: PT under 1.6× the car and 50 min or less',
@@ -49,7 +48,7 @@ export const T15: Dicts = {
 
     'd.up.checked': 'Check only: nothing was saved.',
     'd.up.sent': 'Uploaded.',
-    'd.up.wouldResult': '{rows} rows: {added} would be added, {updated} updated, {errors} with an error.',
+    'd.up.wouldResult': '{rows, plural, one {# row} other {# rows}}: {added} would be added, {updated} updated, {errors} with an error.',
     'd.up.lines': 'Result per line',
     'd.up.line': 'Line',
     'd.up.outcome': 'Result',
@@ -60,12 +59,12 @@ export const T15: Dicts = {
 
     'd.wi.spaces': 'Spaces for permits (+/−)',
     'd.wi.spacesHint': 'e.g. −20 for 20 fewer spaces: the permits of those with the best PT go first.',
-    'd.wi.price': 'Permit price, CHF a month',
+    'd.wi.price': 'Permit price change, CHF a month',
     'd.wi.ptPct': 'PT subsidy, % of the pass',
     'd.wi.ptCap': 'PT subsidy cap, CHF a year',
     'd.wi.askFewer': '{n, plural, one {# fewer space} other {# fewer spaces}}',
     'd.wi.askMore': '{n, plural, one {# more space} other {# more spaces}}',
-    'd.wi.askPrice': 'permit at {chf} a month',
+    'd.wi.askPrice': 'permit price {chf} a month at every car park',
     'd.wi.askPtPct': 'PT subsidy at {n}%',
     'd.wi.askPtCap': 'PT subsidy capped at {chf}',
     'd.wi.if': 'With {levers}, over a year:',
@@ -98,7 +97,7 @@ export const T15: Dicts = {
   },
   fr: {
     'd.ro.title': 'Lecture seule.',
-    'd.ro.body': 'Vous êtes connecté·e comme {name} ({role}) : vous voyez les écrans de votre rôle, et seul·e le·la responsable mobilité peut modifier ou décider.',
+    'd.ro.body': 'Connecté·e comme {name} ({role}). Vous pouvez lire cet écran, pas le modifier.',
     'd.ro.action': 'Lecture seule : le·la responsable mobilité s’en charge.',
     'd.ro.setup': 'Lecture seule : le·la responsable mobilité ajoute et modifie les parkings.',
     'd.ro.employees': 'Lecture seule : les RH et le·la responsable mobilité modifient les données du personnel.',
@@ -123,7 +122,6 @@ export const T15: Dicts = {
     'd.offers.noRound': 'Aucun tour ne traite encore cette offre. Les tours se règlent dans',
 
     'd.ins.saveRule': 'Enregistrer comme règle',
-    'd.ins.pickFinder': 'Choisissez d’abord un filtre à gauche.',
     'd.ins.openOffers': 'Ouvrir Offres',
 
     'd.segmentLong.goodPt': 'bons TP : TP moins de 1,6× la voiture et 50 min au plus',
@@ -139,7 +137,7 @@ export const T15: Dicts = {
 
     'd.up.checked': 'Vérification seule : rien n’a été enregistré.',
     'd.up.sent': 'Importé.',
-    'd.up.wouldResult': '{rows} lignes : {added} seraient ajoutées, {updated} mises à jour, {errors} en erreur.',
+    'd.up.wouldResult': '{rows, plural, one {# ligne} other {# lignes}} : {added} à ajouter, {updated} à mettre à jour, {errors} en erreur.',
     'd.up.lines': 'Résultat par ligne',
     'd.up.line': 'Ligne',
     'd.up.outcome': 'Résultat',
@@ -150,12 +148,12 @@ export const T15: Dicts = {
 
     'd.wi.spaces': 'Places pour abonnements (+/−)',
     'd.wi.spacesHint': 'p. ex. −20 pour 20 places de moins : les abonnements des personnes les mieux desservies en TP partent d’abord.',
-    'd.wi.price': 'Prix de l’abonnement, CHF par mois',
+    'd.wi.price': 'Variation du prix de l’abonnement, CHF par mois',
     'd.wi.ptPct': 'Subvention TP, % de l’abonnement',
     'd.wi.ptCap': 'Plafond subvention TP, CHF par an',
     'd.wi.askFewer': '{n, plural, one {# place de moins} other {# places de moins}}',
     'd.wi.askMore': '{n, plural, one {# place de plus} other {# places de plus}}',
-    'd.wi.askPrice': 'abonnement à {chf} par mois',
+    'd.wi.askPrice': 'prix de l’abonnement {chf} par mois dans chaque parking',
     'd.wi.askPtPct': 'subvention TP à {n} %',
     'd.wi.askPtCap': 'subvention TP plafonnée à {chf}',
     'd.wi.if': 'Avec {levers}, sur une année :',
@@ -188,7 +186,7 @@ export const T15: Dicts = {
   },
   de: {
     'd.ro.title': 'Nur Lesen.',
-    'd.ro.body': 'Sie sind als {name} ({role}) angemeldet: Sie sehen die Ansichten Ihrer Rolle, und nur das Mobilitätsmanagement kann ändern oder entscheiden.',
+    'd.ro.body': 'Angemeldet als {name} ({role}). Sie können diese Ansicht lesen, nicht ändern.',
     'd.ro.action': 'Nur Lesen: das macht das Mobilitätsmanagement.',
     'd.ro.setup': 'Nur Lesen: das Mobilitätsmanagement erfasst und ändert Parkplätze.',
     'd.ro.employees': 'Nur Lesen: HR und das Mobilitätsmanagement ändern Personaldaten.',
@@ -213,7 +211,6 @@ export const T15: Dicts = {
     'd.offers.noRound': 'Noch keine Runde vergibt dieses Angebot. Runden werden eingerichtet unter',
 
     'd.ins.saveRule': 'Als Regel speichern',
-    'd.ins.pickFinder': 'Wählen Sie zuerst links einen Filter.',
     'd.ins.openOffers': 'Angebote öffnen',
 
     'd.segmentLong.goodPt': 'gute ÖV: ÖV unter 1,6× Auto und höchstens 50 min',
@@ -229,7 +226,7 @@ export const T15: Dicts = {
 
     'd.up.checked': 'Nur geprüft: nichts wurde gespeichert.',
     'd.up.sent': 'Hochgeladen.',
-    'd.up.wouldResult': '{rows} Zeilen: {added} würden hinzugefügt, {updated} aktualisiert, {errors} mit Fehler.',
+    'd.up.wouldResult': '{rows, plural, one {# Zeile} other {# Zeilen}}: {added} würden hinzugefügt, {updated} aktualisiert, {errors} mit Fehler.',
     'd.up.lines': 'Ergebnis pro Zeile',
     'd.up.line': 'Zeile',
     'd.up.outcome': 'Ergebnis',
@@ -240,12 +237,12 @@ export const T15: Dicts = {
 
     'd.wi.spaces': 'Plätze für Bewilligungen (+/−)',
     'd.wi.spacesHint': 'z. B. −20 für 20 Plätze weniger: zuerst fallen die Bewilligungen der Personen mit dem besten ÖV weg.',
-    'd.wi.price': 'Preis der Bewilligung, CHF pro Monat',
+    'd.wi.price': 'Preisänderung der Bewilligung, CHF pro Monat',
     'd.wi.ptPct': 'ÖV-Beitrag, % des Abos',
     'd.wi.ptCap': 'Obergrenze ÖV-Beitrag, CHF pro Jahr',
     'd.wi.askFewer': '{n, plural, one {# Platz weniger} other {# Plätze weniger}}',
     'd.wi.askMore': '{n, plural, one {# Platz mehr} other {# Plätze mehr}}',
-    'd.wi.askPrice': 'Bewilligung zu {chf} pro Monat',
+    'd.wi.askPrice': 'Preis der Bewilligung {chf} pro Monat in jedem Parkplatz',
     'd.wi.askPtPct': 'ÖV-Beitrag von {n} %',
     'd.wi.askPtCap': 'ÖV-Beitrag höchstens {chf}',
     'd.wi.if': 'Mit {levers}, über ein Jahr:',
@@ -278,7 +275,7 @@ export const T15: Dicts = {
   },
   it: {
     'd.ro.title': 'Sola lettura.',
-    'd.ro.body': 'Ha effettuato l’accesso come {name} ({role}): vede le schermate del suo ruolo, e solo il responsabile mobilità può modificare o decidere.',
+    'd.ro.body': 'Accesso come {name} ({role}). Può leggere questa schermata, non modificarla.',
     'd.ro.action': 'Sola lettura: se ne occupa il responsabile mobilità.',
     'd.ro.setup': 'Sola lettura: il responsabile mobilità aggiunge e modifica i parcheggi.',
     'd.ro.employees': 'Sola lettura: le HR e il responsabile mobilità modificano i dati del personale.',
@@ -303,7 +300,6 @@ export const T15: Dicts = {
     'd.offers.noRound': 'Nessun turno assegna ancora questa offerta. I turni si impostano in',
 
     'd.ins.saveRule': 'Salva come regola',
-    'd.ins.pickFinder': 'Scelga prima un filtro a sinistra.',
     'd.ins.openOffers': 'Apri Offerte',
 
     'd.segmentLong.goodPt': 'buoni TP: TP meno di 1,6× l’auto e al massimo 50 min',
@@ -319,7 +315,7 @@ export const T15: Dicts = {
 
     'd.up.checked': 'Solo verifica: nulla è stato salvato.',
     'd.up.sent': 'Caricato.',
-    'd.up.wouldResult': '{rows} righe: {added} sarebbero aggiunte, {updated} aggiornate, {errors} con un errore.',
+    'd.up.wouldResult': '{rows, plural, one {# riga} other {# righe}}: {added} sarebbero aggiunte, {updated} aggiornate, {errors} con un errore.',
     'd.up.lines': 'Risultato per riga',
     'd.up.line': 'Riga',
     'd.up.outcome': 'Risultato',
@@ -330,12 +326,12 @@ export const T15: Dicts = {
 
     'd.wi.spaces': 'Posti per permessi (+/−)',
     'd.wi.spacesHint': 'p. es. −20 per 20 posti in meno: partono prima i permessi di chi ha i TP migliori.',
-    'd.wi.price': 'Prezzo del permesso, CHF al mese',
+    'd.wi.price': 'Variazione del prezzo del permesso, CHF al mese',
     'd.wi.ptPct': 'Contributo TP, % dell’abbonamento',
     'd.wi.ptCap': 'Tetto contributo TP, CHF all’anno',
     'd.wi.askFewer': '{n, plural, one {# posto in meno} other {# posti in meno}}',
     'd.wi.askMore': '{n, plural, one {# posto in più} other {# posti in più}}',
-    'd.wi.askPrice': 'permesso a {chf} al mese',
+    'd.wi.askPrice': 'prezzo del permesso {chf} al mese in ogni parcheggio',
     'd.wi.askPtPct': 'contributo TP al {n} %',
     'd.wi.askPtCap': 'contributo TP fino a {chf}',
     'd.wi.if': 'Con {levers}, su un anno:',

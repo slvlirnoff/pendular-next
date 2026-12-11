@@ -34,13 +34,33 @@ export const isCarpoolPending = (r: ParkingRequest, crew?: Pick<CarpoolCrew, 'pa
 const overlaps = (r: ParkingRequest, round: Round): boolean =>
   (!r.carParkId || round.carParkIds.includes(r.carParkId)) && !!r.period && r.period.from <= round.covers.to && r.period.to >= round.covers.from;
 
-/** The requests of a round that a run looks at: its own, not cancelled, not under appeal. */
-export function roundEntrants(round: Round, requests: ParkingRequest[]): { onTime: ParkingRequest[]; late: ParkingRequest[]; appealed: ParkingRequest[] } {
+/**
+ * R6 (N-15): decided by the desk before the round published (granted or refused outside the round).
+ * A round that has not published never set these statuses itself, so the round leaves them as they are.
+ */
+export const decidedOutside = (r: ParkingRequest, round: Pick<Round, 'status'>): boolean =>
+  round.status !== 'published' && (r.status === 'granted' || r.status === 'refused') && !hasOpenAppeal(r);
+
+/**
+ * R6 (N-15): a yearly request whose proof the desk has not checked yet. The round leaves it out
+ * (it is not ranked, granted or waitlisted); once the proof is valid the desk places it in its
+ * tier (a reserve space, else the top of the waitlist), as for an upheld appeal.
+ */
+export const waitsForProof = (r: ParkingRequest, round: Pick<Round, 'kind'>): boolean =>
+  round.kind !== 'daily' && r.inbox.includes('proofToCheck') && r.status !== 'granted' && r.status !== 'refused';
+
+/** The requests of a round that a run looks at: its own, not cancelled, not under appeal, not decided by the desk, no proof waiting. */
+export function roundEntrants(
+  round: Round,
+  requests: ParkingRequest[],
+): { onTime: ParkingRequest[]; late: ParkingRequest[]; appealed: ParkingRequest[]; toCheck: ParkingRequest[]; decided: ParkingRequest[] } {
   const own = requests.filter((r) => r.roundId === round.id && r.status !== 'cancelled' && r.status !== 'expired');
   const appealed = own.filter(hasOpenAppeal);
-  const rest = own.filter((r) => !hasOpenAppeal(r));
+  const decided = own.filter((r) => decidedOutside(r, round));
+  const toCheck = own.filter((r) => !hasOpenAppeal(r) && !decidedOutside(r, round) && waitsForProof(r, round));
+  const rest = own.filter((r) => !hasOpenAppeal(r) && !decidedOutside(r, round) && !waitsForProof(r, round));
   const late = rest.filter((r) => isLateFor(r, round)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-  return { onTime: rest.filter((r) => !isLateFor(r, round)), late, appealed };
+  return { onTime: rest.filter((r) => !isLateFor(r, round)), late, appealed, toCheck, decided };
 }
 
 /** Where a result leaves people: granted, waitlisted (late ones included), and who has no place. */
@@ -64,11 +84,21 @@ export function outcomeCounts(result: RoundResult | undefined, onTime: ParkingRe
  * the round's stored one); `nameOf` gives the employee's name; `crews` the K2 crews (K4: a crew
  * request is pending on its crew's passengers, not on the old T3 partner list).
  */
-export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf: (id: EmployeeId) => string, result: RoundResult | undefined = round.result, crews: Pick<CarpoolCrew, 'id' | 'passengers'>[] = []): PrepublishCheck {
+export function prepublishCheck(
+  round: Round,
+  requests: ParkingRequest[],
+  nameOf: (id: EmployeeId) => string,
+  result: RoundResult | undefined = round.result,
+  crews: Pick<CarpoolCrew, 'id' | 'passengers'>[] = [],
+  /** R1 (D-07b): whose home may change their tier (a doubtful pin, a move or correction waiting). */
+  homeDoubt: (id: EmployeeId) => 'doubtfulHome' | 'pendingMove' | 'pendingCorrection' | null = () => null,
+  /** R6 (N-15): the demo day, to say when the period has already started. */
+  today?: string,
+): PrepublishCheck {
   const crewById = new Map<CrewId, Pick<CarpoolCrew, 'id' | 'passengers'>>(crews.map((c) => [c.id, c]));
   const crewOf = (r: ParkingRequest) => (r.crewId ? crewById.get(r.crewId) : undefined);
-  const { onTime, late, appealed } = roundEntrants(round, requests);
-  const inRound = [...onTime, ...late, ...appealed];
+  const { onTime, late, appealed, toCheck, decided } = roundEntrants(round, requests);
+  const inRound = [...onTime, ...late, ...appealed, ...toCheck];
   const item = (kind: PrepublishItem['kind'], r: ParkingRequest, fallback: string, params?: Record<string, string | number>): PrepublishItem => ({
     kind,
     requestId: r.id,
@@ -91,12 +121,18 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
     ...requests
       .filter((r) => isCarpoolPending(r, crewOf(r)) && (r.roundId === round.id || overlaps(r, round)) && once('carpoolPending', r))
       .map((r) => item('carpoolPending', r, 'Carpool passenger has not confirmed: the round leaves the request as it is')),
-    ...inRound.filter((r) => r.inbox.includes('proofToCheck') && once('proofToCheck', r)).map((r) => item('proofToCheck', r, 'Proof to check: without it the request stays to check')),
+    ...inRound.filter((r) => r.inbox.includes('proofToCheck') && once('proofToCheck', r)).map((r) => item('proofToCheck', r, 'Proof to check: the round leaves this request out; once the proof is valid it goes in its tier')),
     ...late.map((r, i) => item('lateRequest', r, `Late request: end of the waitlist (${i + 1} of ${late.length})`, { n: i + 1, of: late.length })),
   ];
   const counts: PrepublishCheck['counts'] = { openAppeal: 0, carpoolPending: 0, proofToCheck: 0, lateRequest: 0 };
   for (const i of items) counts[i.kind]++;
   const check: PrepublishCheck = { roundId: round.id, clear: items.length === 0, items, counts, notifies: outcomeCounts(result, onTime) };
+  // R6 (N-15): decided by the desk outside the round: the round leaves them as they are (count only).
+  if (decided.length) {
+    const granted = decided.filter((r) => r.status === 'granted').length;
+    check.outside = { granted, refused: decided.length - granted };
+  }
+  if (today && round.kind !== 'daily' && today > round.covers.from && today <= round.covers.to) check.late = { today, periodFrom: round.covers.from };
   const a = assignmentCheck(result);
   if (a) check.assignment = a;
   // T13: a request shortened to a last day inside the period (engine/employment.ts leaverEffects).
@@ -104,6 +140,13 @@ export function prepublishCheck(round: Round, requests: ParkingRequest[], nameOf
     .filter((r) => r.period && r.period.to < round.covers.to && r.period.to >= round.covers.from)
     .map((r) => ({ requestId: r.id, employee: { id: r.employeeId, name: nameOf(r.employeeId) }, lastDay: r.period!.to }));
   if (leavers.length) check.leavers = leavers;
+  const seenPeople = new Set<EmployeeId>();
+  const addresses = [...onTime, ...late].flatMap((r) => {
+    const why = seenPeople.has(r.employeeId) ? null : homeDoubt(r.employeeId);
+    seenPeople.add(r.employeeId);
+    return why ? [{ requestId: r.id, employee: { id: r.employeeId, name: nameOf(r.employeeId) }, why }] : [];
+  });
+  if (addresses.length) check.addresses = addresses;
   return check;
 }
 

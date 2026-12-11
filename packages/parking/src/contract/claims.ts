@@ -275,7 +275,7 @@ function approvedBody(c: ExpenseClaim, chf: number, month: IsoMonth, note: strin
         it: ` Il rimborso segue il prezzo Paths di questo viaggio, invece dei ${claimed} richiesti.`,
       }
     : {
-        fr: ` Le bureau mobilité a remboursé une partie des ${claimed} demandés.`,
+        fr: ` Le bureau de la mobilité a remboursé une partie des ${claimed} demandés.`,
         en: ` The mobility desk refunded part of the ${claimed} claimed.`,
         de: ` Das Mobilitätsbüro hat einen Teil der beantragten ${claimed} erstattet.`,
         it: ` L’ufficio mobilità ha rimborsato una parte dei ${claimed} richiesti.`,
@@ -360,6 +360,8 @@ export function claimOps(s: ClaimStore) {
   /** What sending did, in words. */
   const doneText = (c: ExpenseClaim): TextRef => {
     if (c.coveredByPass) return ref('travel.claims.done.covered', 'Recorded: covered by your pass, nothing to refund.');
+    // R6 (N-14): a km claim has no Paths price to match: it is the km allowance.
+    if (c.status === 'approved' && c.kind === 'kmAllowance') return ref('travel.claims.done.approvedKm', `Km allowance approved, ${chfText(c.approvedChf ?? 0)} paid with the ${monthName(c.payrollMonth!)} salary.`, { month: c.payrollMonth!, chf: chfText(c.approvedChf ?? 0) });
     if (c.status === 'approved') return ref('travel.claims.done.approved', `Matches the Paths price: approved, paid with the ${monthName(c.payrollMonth!)} salary.`, { month: c.payrollMonth!, chf: chfText(c.approvedChf ?? 0) });
     return ref('travel.claims.done.waiting', 'Sent. It differs from the Paths price, so the desk checks it.');
   };

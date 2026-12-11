@@ -164,7 +164,8 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       // The driver removes Ryan; Nina leaves on Friday: alone, 30 days of grace.
       const removed = await call<MyCrew>('POST', '/api/me/carpool/crew/leave', DRIVER, { passengerDisplayName: nameOf(RYAN).short });
       expect(removed.body.passengers.map((p) => p.state)).toEqual(['confirmed']);
-      expect((await call('POST', '/api/me/carpool/crew/leave', NINA, { lastDay: '2027-01-15' })).body).toBeNull();
+      // R1 (K-06): Nina rides until Friday, so her crew still shows until then.
+      expect((await call<MyCrew>('POST', '/api/me/carpool/crew/leave', NINA, { lastDay: '2027-01-15' })).body.leavesOn).toBe('2027-01-15');
       const grace = (await call<MyCrew>('GET', '/api/me/carpool/crew', DRIVER)).body;
       expect(grace.crew).toMatchObject({ status: 'grace', graceUntil: '2027-02-14' });
       expect(grace.driverPriceChf).toBe(55);

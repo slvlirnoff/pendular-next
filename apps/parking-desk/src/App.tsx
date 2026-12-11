@@ -32,7 +32,7 @@ import { LicencesScreen } from './screens/fleet/Licences.js';
 import { VehiclesScreen } from './screens/fleet/Vehicles.js';
 import { BusinessTrips } from './screens/fleet/BusinessTrips.js';
 import { canSeePath, useAccess } from './lib/roles.js';
-import { ACTIVE_OF, flatMenu, groupOf, landingOf, menuFor, openGroups, type MenuGroup, type MenuItem } from './lib/menu.js';
+import { ACTIVE_OF, moduleOffAt, flatMenu, groupOf, landingOf, menuFor, openGroups, type MenuGroup, type MenuItem } from './lib/menu.js';
 import { useModules } from './lib/modules.js';
 import { LogContactButton } from './components/LogContact.js';
 import { GrantsList } from './screens/Grants.js';
@@ -177,6 +177,19 @@ function Clock() {
 }
 
 /** P8: a screen the signed-in role does not see (a link from elsewhere, or a role switch). */
+/** R5 (N-09): a switched-off module's screen, reached by its address. */
+function ModuleOff({ modules }: { modules: string[] }) {
+  const { t } = useI18n();
+  return (
+    <section className="pd-card" role="note" data-testid="module-off">
+      <p style={{ margin: 0 }}>{t('d.r5.moduleOff', { module: modules.map((m) => t(`d.mod.${m}`)).join(', ') })}</p>
+      <p style={{ margin: '8px 0 0' }}>
+        <a href={href('onboarding')}>{t('d.r5.moduleOffGo')}</a>
+      </p>
+    </section>
+  );
+}
+
 function NotForRole({ first }: { first?: MenuItem }) {
   const { t } = useI18n();
   const me = useRoute('GET /api/me', {});
@@ -287,7 +300,8 @@ export function App() {
   const first = hashFirst || (landing?.path ?? 'inbox');
   const path = SCREENS[first] ? first : (landing?.path ?? 'inbox');
   // Nothing until the role is known, so no screen asks for what the role may not see.
-  const screen = !access ? () => null : canSeePath(access.see, path, role) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
+  const off = moduleOffAt(path, modules);
+  const screen = !access ? () => null : off ? () => <ModuleOff modules={off} /> : canSeePath(access.see, path, role) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
   const active = ACTIVE_OF[path] ?? path;
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {
@@ -310,7 +324,7 @@ export function App() {
         {access ? <Menu menu={menu} active={active} /> : null}
         <div className="foot">
           <span className="pd-k">
-            {t('d.switchTo')} <a href={meUrl()} style={{ display: 'inline', padding: 0 }}>{t('d.employeeView')}</a>
+            <a href={meUrl()} style={{ display: 'inline', padding: 0 }}>{t('d.employeeView')}</a>
           </span>
           <span className="pd-k" style={{ fontSize: 10 }}>
             {t('c.credit')}

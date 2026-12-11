@@ -45,7 +45,9 @@ export function afterWrite(svc: Service, who: Who): void {
     const all = [...requests, ...[...touched].filter((id) => !requests.some((r) => r.after.id === id)).flatMap((id) => (svc.db.get('requests', id) ? [{ before: svc.db.get('requests', id), after: svc.db.get('requests', id)! }] : []))];
     const self = who.kind === 'employee' ? who.employee.id : undefined;
     const news = newsFromChanges(all, newMessages, { offerOf: (r) => svc.db.get('offers', r.offerId), employee: (id) => svc.db.get('employees', id), round: (id) => roundForNews(svc.db.get('rounds', id)), carParkName: (id) => svc.db.get('carParks', id)?.name }, self);
-    for (const n of news) notifyEmployee(svc, n);
+    // Run 5 H-04 (K-02b rule): news about a request a desk user made for the person is signed by the desk.
+    const byDesk = (n: (typeof news)[number]) => !n.from && who.kind === 'desk' && !!n.requestId && !!svc.db.get('requests', n.requestId)?.madeBy;
+    for (const n of news) notifyEmployee(svc, byDesk(n) ? { ...n, from: 'desk' } : n);
     // A round published by this write: its results step reads sent.
     for (const { before, after } of svc.db.changesOf('rounds')) {
       if (after.kind !== 'yearly' || after.status !== 'published' || before?.status === 'published') continue;

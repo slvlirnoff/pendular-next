@@ -20,6 +20,7 @@ function client() {
   const call = async <T = any>(method: string, path: string, user: string | null = DESK, body?: unknown): Promise<{ status: number; body: T; type: string }> => {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (user) headers['X-Demo-User'] = user;
+    headers['X-Audit-Reason'] ??= 'test';
     const res = await app.request(path, { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     const type = res.headers.get('content-type') ?? '';
     const text = await res.text();
@@ -222,7 +223,7 @@ describe('yearly round', () => {
     const cut = ran.body.result!.tiers.find((t) => t.cutOffRank !== null)!;
     expect(cut).toBeDefined();
     const out = cut.placements.find((p) => !p.granted)!;
-    expect(out.sentence.en).toMatch(/tier \d+, rank \d+[;,] the cut-off was rank \d+/);
+    expect(out.sentence.en).toMatch(/Tier \d+, [^:]+: rank \d+ of \d+; the spaces went to the first \d+/);
 
     const sim = await call('POST', '/api/rounds/round-yearly-2027-lhq/simulate', DESK, { capacity: 200 });
     expect(sim.body.diff.changed.length).toBe(granted - 200);

@@ -439,6 +439,8 @@ export interface TripFacts {
   bike: { durationMin: number; km: number } | null;
   /** Pool car and van categories at the trip's site, in the order to offer them. */
   fleetCars: FleetFact[];
+  /** R5 (N-06): why there is no pool car at all ('licence': none on file; 'module': the fleet module is off). */
+  noFleetCar?: 'licence' | 'module';
   /** Pool e-bike and cargo bike categories. */
   fleetBikes: FleetFact[];
   /** Hours the pool vehicle would be booked (for a price per hour). */

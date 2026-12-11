@@ -40,7 +40,7 @@ import type {
   TieBreak,
   WeightedScore,
 } from '../types.js';
-import { type Counts, coverOn, type Grid, gridFor, mayTouch, type Seg, segsOf, slotFields, slotFor, slotIdOf, uniform } from './slots.js';
+import { companySlots, type Counts, coverOn, type Grid, gridFor, mayTouch, type Seg, segsOf, slotFields, slotFor, slotIdOf, uniform } from './slots.js';
 import {
   chf,
   consumeRelease,
@@ -94,6 +94,8 @@ export const NOTE = {
   onceChecked: 'would sit in a higher tier once the desk checks a declared field',
   ineligible: 'not eligible for the offer, granted as a desk exception',
   eligibleOnceChecked: 'eligible once the desk checks a declared field',
+  /** Run 5 D-06 / R6: spaces were left, but none in the part of the day this person asked for. */
+  noSlot: 'no space left in the part of the day asked, though spaces are free at other times',
 } as const;
 
 /** One part of a placement note, for the apps to translate: `key` names a NOTE entry, "late", "crew" (params.ids) or "text" (params.text, kept as is). */
@@ -313,6 +315,16 @@ export function roundRequests(round: Round, requests: ParkingRequest[], carParkI
     if (!prev || prev.createdAt < r.createdAt) latest.set(r.employeeId, r);
   }
   return [...latest.values()];
+}
+
+/**
+ * R6 (N-15): the first tier of the round's policy a request meets now (renewal tier aside), or null.
+ * Used once the desk checked a proof the published round left out.
+ */
+export function tierOf(round: Round, r: ParkingRequest, ctx: ProcessContext): number | null {
+  const subject = subjectWith(ctx, r);
+  const i = round.policy.tiers.findIndex((t) => t.id !== RENEWAL_TIER_ID && passes(t.who, subject));
+  return i >= 0 ? i : null;
 }
 
 /** Holds a grant of the round's offer that runs until the day before the round's period. */
@@ -573,6 +585,8 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
           cls = 'over';
           note = NOTE.overCapacity;
         }
+        // Run 5 D-06: ranked within the spaces, but the half or slot asked for is full while others are free.
+        if (!cls && daily && grantedUnits < capLimit && Object.values(buckets.get('general') ?? {}).some((x) => (x as number) > 0)) note = NOTE.noSlot;
         if (cls) {
           granted = true;
           grantedUnits++;
@@ -645,7 +659,12 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
       for (const m of u.members) {
         const s = st(m);
         const p = s.placements.find((x) => x.tierId === tiers[ti]!.id);
-        if (p) p.granted = true;
+        if (p) {
+          p.granted = true;
+          // R6: granted after all, on a featured space.
+          if (p.note) p.note = p.note.split('; ').filter((x) => x !== NOTE.noSlot).join('; ') || undefined;
+          if (!p.note) delete p.note;
+        }
         s.granted = true;
         s.cls = cls;
       }
@@ -748,6 +767,16 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
     waitlist.push({ employeeId: c.employeeId, requestId: c.request.id, tierId: null, rank: waitlist.length + 1, key: '–', granted: false, note: NOTE.pinnedOut, sentence: { fr: '' } });
   }
 
+  // R6 (N-13, D-06): per time segment of a daily round, the spaces left and who waits for a full one,
+  // so the desk sees why spaces stay unused while people wait.
+  const segments = daily
+    ? grid.segs.map((seg) => ({
+        seg,
+        free: Math.max(0, left('general', seg)),
+        waiting: notGranted.filter((c) => c.parts.includes(seg) && left('general', seg) <= 0).length,
+      }))
+    : undefined;
+
   return {
     roundId: round.id,
     ranAt: ctx.now,
@@ -757,6 +786,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
     waitlist,
     lottery: { seed, draws },
     assignment: { accessibleOverflow: assignment.accessibleOverflow, evList: assignment.evList },
+    ...(segments ? { segments } : {}),
   };
 }
 
@@ -1016,39 +1046,11 @@ const T = {
     de: (pt: number, car: number, r: string) => `mit dem ÖV brauchen Sie ${pt} Min. statt ${car} mit dem Auto (Verhältnis ${r})`,
     it: (pt: number, car: number, r: string) => `coi mezzi pubblici le servono ${pt} min contro ${car} in auto (rapporto ${r})`,
   },
-  tierRank: {
-    fr: (t: string, r: number) => `${t}, rang ${r}`,
-    en: (t: string, r: number) => `${t}, rank ${r}`,
-    de: (t: string, r: number) => `${t}, Rang ${r}`,
-    it: (t: string, r: number) => `${t}, posizione ${r}`,
-  },
   tier: {
     fr: (n: number | null) => (n === null ? 'Palier de renouvellement' : `Palier ${n}`),
     en: (n: number | null) => (n === null ? 'Renewal tier' : `Tier ${n}`),
     de: (n: number | null) => (n === null ? 'Erneuerungsstufe' : `Stufe ${n}`),
     it: (n: number | null) => (n === null ? 'Livello di rinnovo' : `Livello ${n}`),
-  },
-  cutOff: {
-    fr: (c: number) => `dernier rang retenu ${c}`,
-    en: (c: number) => `cut-off rank ${c}`,
-    de: (c: number) => `letzter berücksichtigter Rang ${c}`,
-    it: (c: number) => `ultima posizione accolta ${c}`,
-  },
-  score: {
-    fr: (s: number) => `score ${s}`,
-    en: (s: number) => `score ${s}`,
-    de: (s: number) => `Punktzahl ${s}`,
-    it: (s: number) => `punteggio ${s}`,
-  },
-  inTier: {
-    fr: (n: number | null, r: number, c: number | null) =>
-      `Vous êtes au ${n === null ? 'palier de renouvellement' : `palier ${n}`}, rang ${r}${c !== null ? ` ; le dernier rang retenu était ${c}` : ' ; les places ont manqué avant ce palier'}.`,
-    en: (n: number | null, r: number, c: number | null) =>
-      `You are in ${n === null ? 'the renewal tier' : `tier ${n}`}, rank ${r}${c !== null ? `, the cut-off was rank ${c}` : '; the spaces ran out before this tier'}.`,
-    de: (n: number | null, r: number, c: number | null) =>
-      `Sie sind in ${n === null ? 'der Erneuerungsstufe' : `Stufe ${n}`}, Rang ${r}${c !== null ? `; der letzte berücksichtigte Rang war ${c}` : '; die Plätze waren vor dieser Stufe belegt'}.`,
-    it: (n: number | null, r: number, c: number | null) =>
-      `È al ${n === null ? 'livello di rinnovo' : `livello ${n}`}, posizione ${r}${c !== null ? `; l’ultima posizione accolta era la ${c}` : '; i posti sono finiti prima di questo livello'}.`,
   },
   waitlist: {
     fr: (p: number) => `Vous êtes en liste d’attente, position ${p}.`,
@@ -1056,6 +1058,13 @@ const T = {
     de: (p: number) => `Sie stehen auf der Warteliste, Position ${p}.`,
     it: (p: number) => `È in lista d’attesa, posizione ${p}.`,
   },
+  noSpaceFor: {
+    fr: (cp: string, slot: string | null) => `Plus de place à ${cp}${slot ? ` (${slot.toLowerCase()})` : ''}.`,
+    en: (cp: string, slot: string | null) => `No space left at ${cp}${slot ? ` for the ${slot.toLowerCase()}` : ''}.`,
+    de: (cp: string, slot: string | null) => `Kein Platz mehr in ${cp}${slot ? ` (${slot})` : ''}.`,
+    it: (cp: string, slot: string | null) => `Nessun posto libero a ${cp}${slot ? ` (${slot.toLowerCase()})` : ''}.`,
+  },
+  allGiven: L('Toutes les places du jour sont attribuées.', 'All spaces of the day are given.', 'Alle Plätze des Tages sind zugeteilt.', 'Tutti i posti del giorno sono assegnati.'),
   byDesk: L('accordé par le bureau mobilité', 'granted by the mobility desk', 'vom Mobilitätsbüro bewilligt', 'concesso dall’ufficio mobilità'),
   moved: L('dans un autre parking choisi par le bureau mobilité', 'in another car park chosen by the mobility desk', 'in einem anderen Parking, vom Mobilitätsbüro gewählt', 'in un altro parcheggio scelto dall’ufficio mobilità'),
   floor: L('au titre du minimum par département', 'under the department floor', 'über die Mindestquote pro Abteilung', 'grazie alla quota minima per reparto'),
@@ -1074,63 +1083,136 @@ function commuteBit(commute: CommuteRecord | null, lang: Lang): string | null {
   return T.commute[lang](Math.round(pt), Math.round(car), num(commute.ptCarRatio, 1));
 }
 
+/** "Tier 5, Other employees" (or the renewal tier), as the employee reads it. */
+function tierLabel(round: Round, tierId: string | null, lang: Lang): string {
+  if (tierId === RENEWAL_TIER_ID) return T.tier[lang](null);
+  const n = tierNumber(round, tierId);
+  const name = round.policy.tiers.find((x) => x.id === tierId)?.name;
+  const text = name ? (name[lang] ?? name.fr ?? name.en ?? '') : '';
+  return text ? `${T.tier[lang](n)}, ${text}` : T.tier[lang](n);
+}
+
+const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+
+/** Colon as each language writes it (French: narrow no-break space before). */
+const colon = (lang: Lang) => (lang === 'fr' ? '\u202f:' : ':');
+const semi = (lang: Lang) => (lang === 'fr' ? '\u202f;' : ';');
+
 /**
- * The employee's sentence for a placement: "Granted: your PT trip takes 82 min vs 28 by car
- * (ratio 2.9). Tier 4, rank 12, cut-off rank 184." or "You are in tier 4, rank 191, the cut-off
- * was rank 184." or the waitlist position. Cut-offs come from `round.result` when it is there.
+ * W2 (run 5): a yearly or monthly result explains itself in words, without score or cut-off keys:
+ * "Granted: your PT trip takes 82 min vs 28 by car (ratio 2.9). Tier 4, Other employees: rank 12 of 280."
+ * or "Tier 4, Other employees: rank 191 of 280; the spaces went to the first 184. On the waitlist, place 3."
  */
-export function placementSentence(placement: Placement, round: Round, commute: CommuteRecord | null): Localized {
+const Y = {
+  rankOf: {
+    fr: (t: string, r: number, of: number) => `${t}${colon('fr')} rang ${r} sur ${of}`,
+    en: (t: string, r: number, of: number) => `${t}: rank ${r} of ${of}`,
+    de: (t: string, r: number, of: number) => `${t}: Rang ${r} von ${of}`,
+    it: (t: string, r: number, of: number) => `${t}: posizione ${r} su ${of}`,
+  },
+  wentTo: {
+    fr: (c: number) => (c === 1 ? 'la place est allée au premier' : `les places sont allées aux ${c} premiers`),
+    en: (c: number) => (c === 1 ? 'the space went to the first' : `the spaces went to the first ${c}`),
+    de: (c: number) => (c === 1 ? 'der Platz ging an die erste Person' : `die Plätze gingen an die ersten ${c}`),
+    it: (c: number) => (c === 1 ? 'il posto è andato al primo' : `i posti sono andati ai primi ${c}`),
+  },
+  noneLeft: L('aucune place n’est restée pour ce palier', 'no space was left for this tier', 'für diese Stufe blieb kein Platz', 'per questo livello non è rimasto alcun posto'),
+  waitlist: {
+    fr: (p: number) => `En liste d’attente, place ${p}.`,
+    en: (p: number) => `On the waitlist, place ${p}.`,
+    de: (p: number) => `Auf der Warteliste, Platz ${p}.`,
+    it: (p: number) => `In lista d’attesa, posto ${p}.`,
+  },
+};
+
+/**
+ * The employee's sentence for a placement. Yearly and monthly rounds: see `Y` (tier by name, rank
+ * out of the people ranked in it; no score, no cut-off key). Daily rounds: `dailySentence` (R6).
+ * Cut-offs come from `round.result` when it is there.
+ */
+export function placementSentence(placement: Placement, round: Round, commute: CommuteRecord | null, day?: DayWords): Localized {
   const result = round.result;
   const tierRes = (id: string | null) => result?.tiers.find((t) => t.tierId === id);
   const note = placement.note ?? '';
   if (note.includes(NOTE.pinnedOut)) return T.pinnedOut;
+  // R6 (N-13): a day request reads no tier or rank: granted, or why not and the waitlist place.
+  if (round.kind === 'daily') return dailySentence(placement, round, note, day);
+
+  const ranked = (id: string | null, r: number, l: Lang) => {
+    const count = tierRes(id)?.placements.length ?? 0;
+    return Y.rankOf[l](tierLabel(round, id, l), r, Math.max(count, r));
+  };
+  const missed = (id: string | null, l: Lang) => {
+    const cut = tierRes(id)?.cutOffRank ?? null;
+    return cut !== null && cut > 0 ? Y.wentTo[l](cut) : Y.noneLeft[l];
+  };
 
   if (placement.tierId === null) {
     const firstId = placement.fellFrom?.[0];
     const first = firstId ? tierRes(firstId)?.placements.find((p) => p.employeeId === placement.employeeId) : undefined;
     return each((l) => {
-      const wl = T.waitlist[l](placement.rank);
+      const wl = Y.waitlist[l](placement.rank);
       if (!first || !firstId) return wl;
-      const n = firstId === RENEWAL_TIER_ID ? null : tierNumber(round, firstId);
-      return `${T.inTier[l](n, first.rank, tierRes(firstId)?.cutOffRank ?? null)} ${wl}`;
+      return `${ranked(firstId, first.rank, l)}${semi(l)} ${missed(firstId, l)}. ${wl}`;
     });
   }
 
   if (placement.tierId === DESK_TIER_ID) {
-    return each((l) => `${T.granted[l]}: ${note.includes(NOTE.moved) ? T.moved[l] : T.byDesk[l]}.`);
+    return each((l) => (note.includes(NOTE.moved) ? `${T.granted[l]}${colon(l)} ${T.moved[l]}.` : `${cap(T.byDesk[l])}.`));
   }
-  const n = placement.tierId === RENEWAL_TIER_ID ? null : tierNumber(round, placement.tierId);
-  const cut = tierRes(placement.tierId)?.cutOffRank ?? null;
   if (!placement.granted) {
-    return each((l) => {
-      let s = T.inTier[l](n, placement.rank, cut);
-      if (placement.score) s = s.replace(/\.$/, `, ${T.score[l](placement.score.total)}.`);
-      return s;
-    });
+    return each((l) => `${ranked(placement.tierId, placement.rank, l)}${semi(l)} ${missed(placement.tierId, l)}.`);
   }
-  // The PT vs car times explain a grant only when the tier ranks on them; a score or another key says its own part (R6).
   const first = round.policy.tiers.find((x) => x.id === placement.tierId)?.rankedBy[0]?.field;
   const onCommute = !placement.score && (first === 'ptCarRatio' || first === 'ptMin' || first === 'carMin');
   return each((l) => {
-    const bits: string[] = [];
-    const how = note.includes(NOTE.moved) ? T.moved[l] : note.includes(NOTE.pinnedIn) ? T.byDesk[l] : note.includes(NOTE.floorIn) ? T.floor[l] : onCommute ? commuteBit(commute, l) : null;
-    const head = how ? `${T.granted[l]}: ${how}.` : `${T.granted[l]}.`;
-    bits.push(T.tierRank[l](T.tier[l](n), placement.rank));
-    if (placement.score) bits.push(T.score[l](placement.score.total));
-    if (cut !== null) bits.push(T.cutOff[l](cut));
-    return `${head} ${bits.join(', ')}.`;
+    const how = note.includes(NOTE.moved) ? T.moved[l] : note.includes(NOTE.floorIn) ? T.floor[l] : onCommute ? commuteBit(commute, l) : null;
+    const head = note.includes(NOTE.pinnedIn) && !note.includes(NOTE.moved) ? `${cap(T.byDesk[l])}.` : how ? `${T.granted[l]}${colon(l)} ${how}.` : `${T.granted[l]}.`;
+    return `${head} ${ranked(placement.tierId, placement.rank, l)}.`;
   });
 }
 
-function withSentences(round: Round, result: RoundResult, ctx: ProcessContext): RoundResult {
+/** R6 (N-13): what a daily round's sentence names: the car park and the slot of each request. */
+interface DayWords {
+  carPark: string;
+  slot(requestId: string): Localized | null;
+}
+
+function dailySentence(placement: Placement, round: Round, note: string, day?: DayWords): Localized {
+  if (placement.granted) {
+    if (placement.tierId === DESK_TIER_ID) return each((l) => `${T.granted[l]}: ${note.includes(NOTE.moved) ? T.moved[l] : T.byDesk[l]}.`);
+    return each((l) => `${T.granted[l]}.`);
+  }
+  const full = note.includes(NOTE.noSlot);
+  const slot = day?.slot(placement.requestId) ?? null;
+  return each((l) => {
+    const why = full && day ? T.noSpaceFor[l](day.carPark, slot ? (slot[l] ?? slot.en ?? slot.fr ?? '') : null) : T.allGiven[l];
+    return placement.tierId === null ? `${why} ${T.waitlist[l](placement.rank)}` : why;
+  });
+}
+
+function withSentences(round: Round, result: RoundResult, ctx: ProcessContext, requests: ParkingRequest[] = []): RoundResult {
   const r = { ...round, result };
   const commute = new Map<EmployeeId, CommuteRecord | null>();
   const c = (id: EmployeeId) => {
     if (!commute.has(id)) commute.set(id, ctx.subject(id).commute);
     return commute.get(id) ?? null;
   };
-  for (const t of result.tiers) for (const p of t.placements) p.sentence = placementSentence(p, r, c(p.employeeId));
-  for (const p of result.waitlist) p.sentence = placementSentence(p, r, c(p.employeeId));
+  let day: DayWords | undefined;
+  if (round.kind === 'daily') {
+    const cp = round.carParkIds[0];
+    const slots = companySlots(ctx.config);
+    const byId = new Map(requests.map((q) => [q.id, q]));
+    day = {
+      carPark: ctx.carParks.find((x) => x.id === cp)?.name ?? cp ?? '',
+      slot: (id) => {
+        const q = byId.get(id);
+        return q ? (slots.find((x) => x.id === slotIdOf(q))?.label ?? null) : null;
+      },
+    };
+  }
+  for (const t of result.tiers) for (const p of t.placements) p.sentence = placementSentence(p, r, c(p.employeeId), day);
+  for (const p of result.waitlist) p.sentence = placementSentence(p, r, c(p.employeeId), day);
   return result;
 }
 
@@ -1142,7 +1224,7 @@ function withSentences(round: Round, result: RoundResult, ctx: ProcessContext): 
  * draws. Pure: nothing is saved; `publishRound` turns a result into grants and statuses.
  */
 export function runTieredRound(round: Round, requests: ParkingRequest[], ctx: ProcessContext): RoundResult {
-  return withSentences(round, allocate(round, requests, ctx), ctx);
+  return withSentences(round, allocate(round, requests, ctx), ctx, requests);
 }
 
 /** Released spaces for a date in some car parks, per time segment (T6), not undone and not rebooked yet. */
@@ -1183,7 +1265,19 @@ export function runDailyRound(date: IsoDate, round: Round, requests: ParkingRequ
   for (const h of grid.segs) poolSpaces[h] = Math.max(0, (poolSpaces[h] ?? 0) - (own[h] ?? 0));
   for (const h of grid.segs) capacity[h] = Math.max(0, (poolSpaces[h] ?? 0) + (rel[h] ?? 0) + spare.reduce((a, f) => a + (f.free[h] ?? 0), 0));
   const dayRound: Round = { ...round, covers: { from: date, to: date } };
-  return withSentences(dayRound, allocate(dayRound, forDay, ctx, { capacity, featured, spare, poolSpaces, grid }), ctx);
+  // Run 5 D-06: where the spaces come from, at the busiest moment: the occasional pool, yearly and
+  // carpool spaces nobody holds that day, and spaces holders released (Occupancy's "released").
+  // All three are read at the same moment (the busiest), so they add up to that moment's capacity.
+  const at = grid.segs.reduce<Seg | undefined>((b, h) => (b === undefined || (capacity[h] ?? 0) > (capacity[b] ?? 0) ? h : b), undefined);
+  const sources = at === undefined ? { pool: 0, unheld: 0, released: 0 } : { pool: poolSpaces[at] ?? 0, unheld: spare.reduce((a, f) => a + (f.free[at] ?? 0), 0), released: rel[at] ?? 0 };
+  const res = allocate(dayRound, forDay, ctx, { capacity, featured, spare, poolSpaces, grid });
+  // A later pass may still give the person a space: then the part of the day was not the reason.
+  for (const t of res.tiers) for (const p of t.placements) if (p.granted && p.note?.includes(NOTE.noSlot)) {
+    const rest = p.note.split('; ').filter((x) => x !== NOTE.noSlot).join('; ');
+    if (rest) p.note = rest;
+    else delete p.note;
+  }
+  return { ...withSentences(dayRound, res, ctx, forDay), sources };
 }
 
 /**
@@ -1291,6 +1385,9 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     }
   }
 
+  // R6 (N-15): a yearly round published after its period started gives permits from the publish day
+  // (the fee is prorated by the grant's dates; last year's permits ran on until then, see carry-over).
+  const startsOn = !daily && day > round.covers.from && day <= round.covers.to ? day : round.covers.from;
   const out: ProcessResult[] = [];
   const decided = daily ? dailyRequests(date, round, requests) : requests;
   const quotaCtx = daily ? { ...ctx, bookings: ctx.bookings.filter((b) => b.roundId !== round.id) } : ctx;
@@ -1379,7 +1476,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
     // rate, no split) and the passengers their grants.
     const crew = r.crewId ? ctx.crews?.find((c) => c.id === r.crewId) : undefined;
     if (crew && aboard(crew).length) {
-      const res = grantCrew(r, version, crew, { id: `G-${round.id}-${r.employeeId}`, from: round.covers.from, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
+      const res = grantCrew(r, version, crew, { id: `G-${round.id}-${r.employeeId}`, from: startsOn, to: round.covers.to, ...(carParkId ? { carParkId } : {}), ...(p.poolId ? { poolId: p.poolId } : {}), ...(space ? { space } : {}) }, ctx);
       out.push({ ...res, request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }) });
       continue;
     }
@@ -1390,7 +1487,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       employeeId: r.employeeId,
       offerId: round.offerId,
       kind: 'permit',
-      from: round.covers.from,
+      from: startsOn,
       to: round.covers.to,
       ...(carParkId ? { carParkId } : {}),
       ...(p.poolId ? { poolId: p.poolId } : {}),
@@ -1398,7 +1495,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       ...(price !== undefined ? { priceChf: chf(price) } : {}),
       ...(p.assigned?.features.length ? { features: [...p.assigned.features] } : {}),
     };
-    const ended = giveUp(r.employeeId, offer, round.covers.from, round.covers.to, ctx);
+    const ended = giveUp(r.employeeId, offer, startsOn, round.covers.to, ctx);
     out.push({
       request: decide(base, now, 'granted', p.sentence, { placement: p, inbox, ...(dueOn ? { dueOn } : {}) }),
       grants: [grant],
@@ -1418,10 +1515,18 @@ const QUOTA_REACHED = {
 
 const DIFF = {
   none: L('Aucun changement.', 'No change.', 'Keine Änderung.', 'Nessun cambiamento.'),
-  fr: (n: number, gain: number, lose: number, moved: number) => `Change ${n} personne${n > 1 ? 's' : ''} : ${gain} obtiennent une place, ${lose} la perdent, ${moved} changent de palier ou de parking.`,
+  // R5 (N-03): singular for 0 and 1 in French, for 1 in German and Italian.
+  fr: (n: number, gain: number, lose: number, moved: number) => `Change ${n} personne${n > 1 ? 's' : ''} : ${gain} ${gain > 1 ? 'obtiennent' : 'obtient'} une place, ${lose} ${lose > 1 ? 'la perdent' : 'la perd'}, ${moved} ${moved > 1 ? 'changent' : 'change'} de palier ou de parking.`,
   en: (n: number, gain: number, lose: number, moved: number) => `Changes ${n} ${n === 1 ? 'person' : 'people'}: ${gain} now granted, ${lose} no longer granted, ${moved} in another tier or car park.`,
-  de: (n: number, gain: number, lose: number, moved: number) => `Betrifft ${n} Person${n === 1 ? '' : 'en'}: ${gain} erhalten neu einen Platz, ${lose} verlieren ihn, ${moved} wechseln Stufe oder Parking.`,
-  it: (n: number, gain: number, lose: number, moved: number) => `Cambia per ${n} persone: ${gain} ottengono un posto, ${lose} lo perdono, ${moved} cambiano livello o parcheggio.`,
+  de: (n: number, gain: number, lose: number, moved: number) => `Betrifft ${n} Person${n === 1 ? '' : 'en'}: ${gain} ${gain === 1 ? 'erhält' : 'erhalten'} neu einen Platz, ${lose} ${lose === 1 ? 'verliert' : 'verlieren'} ihn, ${moved} ${moved === 1 ? 'wechselt' : 'wechseln'} Stufe oder Parking.`,
+  it: (n: number, gain: number, lose: number, moved: number) => `Cambia per ${n} ${n === 1 ? 'persona' : 'persone'}: ${gain} ${gain === 1 ? 'ottiene' : 'ottengono'} un posto, ${lose} ${lose === 1 ? 'lo perde' : 'lo perdono'}, ${moved} ${moved === 1 ? 'cambia' : 'cambiano'} livello o parcheggio.`,
+  /** R5 (N-03): why people change when the desk changed nothing in the round: grants made outside it hold spaces. */
+  outside: {
+    fr: (k: number) => ` ${k} demande${k > 1 ? 's' : ''} du tour ${k > 1 ? 'ont été accordées' : 'a été accordée'} hors du tour et ${k > 1 ? 'tiennent' : 'tient'} une place.`,
+    en: (k: number) => ` ${k} ${k === 1 ? 'request' : 'requests'} of the round ${k === 1 ? 'was' : 'were'} granted outside it and ${k === 1 ? 'holds a space' : 'hold spaces'}.`,
+    de: (k: number) => ` ${k} ${k === 1 ? 'Antrag' : 'Anträge'} der Runde ${k === 1 ? 'wurde' : 'wurden'} ausserhalb bewilligt und ${k === 1 ? 'belegt einen Platz' : 'belegen Plätze'}.`,
+    it: (k: number) => ` ${k} ${k === 1 ? 'richiesta' : 'richieste'} del turno ${k === 1 ? 'è stata concessa' : 'sono state concesse'} fuori dal turno e ${k === 1 ? 'occupa un posto' : 'occupano posti'}.`,
+  },
 };
 
 /**
@@ -1429,7 +1534,7 @@ const DIFF = {
  * people"): everyone whose outcome changed, that is granted or not, tier, or car park. Rank moves
  * inside the same outcome are not counted.
  */
-export function diffResults(before: RoundResult, after: RoundResult): RoundDiff {
+export function diffResults(before: RoundResult, after: RoundResult, opts: { grantedOutside?: number } = {}): RoundDiff {
   const a = finalPlacements(before);
   const b = finalPlacements(after);
   const ids = [...new Set([...a.keys(), ...b.keys()])].sort();
@@ -1452,7 +1557,9 @@ export function diffResults(before: RoundResult, after: RoundResult): RoundDiff 
     }
   }
   const n = changed.length;
-  const summary: Localized = n === 0 ? DIFF.none : { fr: DIFF.fr(n, gain, lose, moved), en: DIFF.en(n, gain, lose, moved), de: DIFF.de(n, gain, lose, moved), it: DIFF.it(n, gain, lose, moved) };
+  const k = opts.grantedOutside ?? 0;
+  const why = (l: 'fr' | 'en' | 'de' | 'it') => (n === 0 || !k ? '' : DIFF.outside[l](k));
+  const summary: Localized = n === 0 ? DIFF.none : { fr: DIFF.fr(n, gain, lose, moved) + why('fr'), en: DIFF.en(n, gain, lose, moved) + why('en'), de: DIFF.de(n, gain, lose, moved) + why('de'), it: DIFF.it(n, gain, lose, moved) + why('it') };
   return { changed, summary };
 }
 

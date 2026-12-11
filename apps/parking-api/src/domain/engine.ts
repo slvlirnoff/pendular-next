@@ -38,6 +38,7 @@ export const engine = {
   oneOffPeriod: W2.oneOffPeriod,
   invoiceOf: W2.invoiceOf,
   runTieredRound: W2.runTieredRound,
+  tierOf: W2.tierOf,
   placementSentence: W2.placementSentence,
   publishRound: W2.publishRound,
   diffResults: W2.diffResults,

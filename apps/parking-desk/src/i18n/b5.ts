@@ -4,8 +4,6 @@ import type { Dicts } from '@pareto/parking-ui';
 export const B5: Dicts = {
   fr: {
     'd.b5.hr.notHr': 'Le·la responsable mobilité s’en charge.',
-    'd.b5.hr.title': 'RH.',
-    'd.b5.hr.body': 'Connecté·e comme {name}. Les RH modifient les données du personnel (import, arrivées, dernier jour, taux d’activité, congé long) et la paie, et décident des voyages et notes de frais. Attributions, tours, offres et décisions sur les demandes : responsable mobilité.',
     'd.b5.rec.matches': '{n} personnes',
     'd.b5.rec.noName': 'Personne de vos parkings ne s’appelle « {name} ».',
     'd.b5.rec.tookBack': '{name} entre : la libération d’aujourd’hui est annulée, sans crédit.',
@@ -40,8 +38,6 @@ export const B5: Dicts = {
   },
   en: {
     'd.b5.hr.notHr': 'The mobility manager does this.',
-    'd.b5.hr.title': 'HR.',
-    'd.b5.hr.body': 'Signed in as {name}. HR changes staff records (upload, joiners, last day, contract %, long leave) and payroll, and decides trips and claims. Grants, rounds, offers and request decisions: the mobility manager.',
     'd.b5.rec.matches': '{n} people',
     'd.b5.rec.noName': 'Nobody in your car parks is called “{name}”.',
     'd.b5.rec.tookBack': '{name} comes in: today’s release is taken back, no credit.',
@@ -76,8 +72,6 @@ export const B5: Dicts = {
   },
   de: {
     'd.b5.hr.notHr': 'Das macht das Mobilitätsmanagement.',
-    'd.b5.hr.title': 'HR.',
-    'd.b5.hr.body': 'Angemeldet als {name}. HR ändert Personaldaten (Import, Eintritte, letzter Arbeitstag, Pensum, langer Urlaub) und die Lohnabrechnung und entscheidet über Reisen und Spesen. Zuteilungen, Runden, Angebote und Entscheide zu Anträgen: Mobilitätsmanagement.',
     'd.b5.rec.matches': '{n} Personen',
     'd.b5.rec.noName': 'In Ihren Parkings heisst niemand «{name}».',
     'd.b5.rec.tookBack': '{name} fährt ein: die heutige Freigabe ist zurückgenommen, ohne Gutschrift.',
@@ -112,8 +106,6 @@ export const B5: Dicts = {
   },
   it: {
     'd.b5.hr.notHr': 'Se ne occupa il responsabile mobilità.',
-    'd.b5.hr.title': 'HR.',
-    'd.b5.hr.body': 'Accesso come {name}. Le HR modificano i dati del personale (import, arrivi, ultimo giorno, grado d’occupazione, congedo lungo) e le paghe, e decidono viaggi e note spese. Assegnazioni, turni, offerte e decisioni sulle richieste: responsabile mobilità.',
     'd.b5.rec.matches': '{n} persone',
     'd.b5.rec.noName': 'Nessuno nei suoi parcheggi si chiama «{name}».',
     'd.b5.rec.tookBack': '{name} entra: la liberazione di oggi è annullata, senza credito.',

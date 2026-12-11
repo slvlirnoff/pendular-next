@@ -457,6 +457,11 @@ export interface AddressChangeRequest {
    * (rules no longer pass, or the address was waiting for a fix).
    */
   affects?: { requestIds: RequestId[]; grantIds: GrantId[] };
+  /**
+   * Run 5 C-01: on the desk's list of pending changes only, what the person holds today: grants
+   * not ended and open requests (counted when the list is read, so it is never stale).
+   */
+  holds?: { grants: number; requests: number };
 }
 
 export type VehicleKind = 'car' | 'ev' | 'phev' | 'motorbike';
@@ -521,6 +526,8 @@ export interface CrewPassenger {
   answeredAt?: IsoDateTime;
   /** First day in the crew; the passenger's own permit ends the day before. */
   joinedOn?: IsoDate;
+  /** R1 (K-04): the first day the passenger chose when asking or confirming (tomorrow at the earliest). */
+  startOn?: IsoDate;
   /** Last day in the crew. */
   leftOn?: IsoDate;
   /** The passenger grant, once joined. */
@@ -1193,6 +1200,11 @@ export interface Grant {
   quota?: { perMonth: number; offerId?: OfferId; groupId?: QuotaGroupId };
   /** B6 (Y3): the "ends in five days" reminder of a temporary grant was sent. */
   endReminderAt?: IsoDateTime;
+  /**
+   * R6 (N-15): last year's permit runs on day by day (same space, same fee) while the yearly round of
+   * the new period is not published. `since` is its own last day; publishing the round ends it.
+   */
+  carriedOver?: { roundId: RoundId; since: IsoDate };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1284,6 +1296,8 @@ export interface Round {
   /** The latest simulation or the published result. */
   result?: RoundResult;
   publishedAt?: IsoDateTime;
+  /** R6 (N-13): the desk user who published it; absent when the clock did (daily rounds). The results news is signed by the desk then. */
+  publishedBy?: string;
   /** D0 (P5): announce, reminders, close, results and appeal window, with their messages. */
   campaign?: RoundCampaign;
   /**
@@ -1363,6 +1377,11 @@ export interface RoundResult {
   late?: Placement[];
   /** Id of the simulation this result is (T2): publish names it so it applies what the desk saw. */
   simulationId?: string;
+  /**
+   * Run 5 D-06, daily rounds: where the capacity comes from at the busiest moment of the day: the
+   * occasional pool, yearly and carpool spaces nobody holds that day, spaces holders released.
+   */
+  sources?: { pool: number; unheld: number; released: number };
   /** K0: overflow of the assignment pass, for the pre-publish check. */
   assignment?: {
     /** Reduced-mobility holders on standard spaces. */
@@ -1370,6 +1389,11 @@ export interface RoundResult {
     /** EV wishes on a standard space, in round order (the EV waitlist). */
     evList: EmployeeId[];
   };
+  /**
+   * R6 (N-13, D-06), daily rounds: per time segment ("07:00-12:00"), the round's spaces left and
+   * how many people not granted needed that segment while it was full.
+   */
+  segments?: { seg: string; free: number; waiting: number }[];
 }
 
 /** Two results of the same round compared: "moving carpool above shift workers changes 9 people". */
@@ -1559,7 +1583,9 @@ export interface LedgerLine {
    * the rate (a half day, an evening slot) and the full-day rate, so a statement can say "2 days at
    * CHF 4 and 1 half day" instead of "3 days".
    */
-  dayParts?: { full: number; part: number; rateChf: Chf };
+  dayParts?: { full: number; part: number; rateChf: Chf; /** R1 (E-17): of `part`, the days at half the rate. */ half?: number };
+  /** R1 (E-17): the offer a day line is priced with (occasional, motorbike): Payments has one line per offer. */
+  offerId?: OfferId;
 }
 
 /** One row of the payroll CSV: net per employee and month. */
@@ -1650,10 +1676,12 @@ export interface RequestMessage {
   /** For `askDocument`: the kind of document asked for. */
   document?: DocumentKind;
   /** For `offerSpace`: what the desk proposes. */
-  proposal?: { carParkId: CarParkId; spaceId?: string; dates?: IsoDate[]; period?: { from: IsoDate; to: IsoDate } };
+  proposal?: { carParkId: CarParkId; spaceId?: string; dates?: IsoDate[]; period?: { from: IsoDate; to: IsoDate }; /** R5 review: the site's name when the car park is not at the person's own site (set by the API). */ otherSite?: string };
   /** The employee's answer to `offerSpace` (or `askDocument` once a document came). */
   answer?: 'accepted' | 'declined';
   answeredAt?: IsoDateTime;
+  /** R5 (N-04): a declined offer waits on the desk until the desk writes or decides again. */
+  followedUpAt?: IsoDateTime;
   /** When the other side read it. */
   readAt?: IsoDateTime;
 }
@@ -1759,7 +1787,13 @@ export interface CompanyConfig {
   /** D0 (P7): wage types, cut-off and pay day, export layout of the payroll system. */
   payroll?: PayrollConfig;
   /** D0 (P5): e-mail defaults and the desk's answer time shown on "Ask the desk". */
-  notifications?: { defaultEmail: EmailPreference; digestAt?: ClockTime; deskAnswerWorkingDays: number };
+  notifications?: {
+    defaultEmail: EmailPreference;
+    digestAt?: ClockTime;
+    deskAnswerWorkingDays: number;
+    /** W2: the employee app's address the e-mails link to (absent: the demo's `https://pendular.demo/`). */
+    appUrl?: string;
+  };
   /** F0: travel policy and fleet setup. Read it with `travelPolicyOf(config)`, which fills the tool defaults. */
   travel?: TravelPolicy;
   /**

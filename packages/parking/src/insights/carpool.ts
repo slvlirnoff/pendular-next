@@ -231,6 +231,7 @@ export function corridorsOf(ctx: Context, crews: Crew[], withIds = true): Carpoo
     out.push({
       id: `${siteId}-${direction}`,
       name: `${direction[0]!.toUpperCase()}${direction.slice(1)}: ${shown}${more > 0 ? ` and ${more} more place${more > 1 ? 's' : ''}` : ''} to ${siteName.get(siteId) ?? siteId}`,
+      nameParts: { direction, towns: ranked.slice(0, 3), more: Math.max(0, more), site: siteName.get(siteId) ?? siteId },
       people,
       crews: withIds && ctx.ids && people >= ctx.minGroup ? list.map((x) => x.members) : list.map(() => []),
       spacesFreed: people - list.length,

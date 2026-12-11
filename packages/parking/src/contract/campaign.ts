@@ -408,7 +408,15 @@ export function roundDatesOf(round: Round): RoundDatesView {
  * B1 (QW4): the Today card of a person's open yearly request (the newest one), or undefined.
  * Waiting for its round, waiting for a round to exist, late, or on the waitlist (with its place).
  */
-export function yearlyAskOf(requests: readonly ParkingRequest[], offers: readonly Pick<Offer, 'id' | 'name' | 'type' | 'process'>[], rounds: readonly Round[]): YearlyAsk | undefined {
+export function yearlyAskOf(
+  requests: readonly ParkingRequest[],
+  offers: readonly Pick<Offer, 'id' | 'name' | 'type' | 'process'>[],
+  rounds: readonly Round[],
+  /** R6 (N-14, N-15): the demo day, to say when results are late or the period started undecided. */
+  today?: IsoDate,
+  /** R6 (N-15): last year's permit carried over day by day while the round is not published. */
+  carried?: { carParkName: string } | null,
+): YearlyAsk | undefined {
   const byId = new Map(offers.map((o) => [o.id, o]));
   const open = requests
     .filter((r) => byId.get(r.offerId)?.process === 'tieredRound' && byId.get(r.offerId)?.type !== 'occasional' && !r.dates?.length && (r.status === 'submitted' || r.status === 'needsCheck' || r.status === 'waitlisted'))
@@ -419,7 +427,13 @@ export function yearlyAskOf(requests: readonly ParkingRequest[], offers: readonl
   const base = { requestId: open.id, offer: { id: o.id, name: o.name }, ...(round ? { round: roundDatesOf(round) } : {}) };
   if (open.status === 'waitlisted') return { ...base, state: 'waitlisted', ...(open.placement && !open.placement.granted ? { position: open.placement.rank } : {}) };
   if (!round) return { ...base, state: 'noRound' };
+  // R6 (N-15): a proof still to check after the round published: the round left the request out.
+  if (round.status === 'published') return { ...base, state: 'proofWait' };
+  // R6 (N-15): the period started and the round is still not published.
+  if (today && today >= round.covers.from) return { ...base, state: 'notDecided', year: round.covers.from.slice(0, 4), ...(carried ? { carried } : {}) };
   if (open.late || Date.parse(open.createdAt) > Date.parse(round.closesAt)) return { ...base, state: 'late' };
+  // R6 (N-14): past the results day the date is not repeated: the results are late.
+  if (today && today > roundDatesOf(round).resultsOn) return { ...base, state: 'resultsLate' };
   return { ...base, state: 'round' };
 }
 

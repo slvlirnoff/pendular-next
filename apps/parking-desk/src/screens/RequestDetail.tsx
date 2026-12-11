@@ -10,7 +10,7 @@ import { addressOfLabel, isPermitOffer, type AddressText, type RequestDetail as 
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { DataAge, formatChf, href, Show, StatusChip, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
-import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
+import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { CorrectAddress } from '../components/CorrectAddress.js';
@@ -25,7 +25,7 @@ import { Facts, factsProofs, ProofViewer } from '../components/ProofViewer.js';
 import { PtConnections } from '../components/PtConnections.js';
 import { DeskNote } from '../components/DeskNote.js';
 import { DeskMessages } from '../components/DeskMessages.js';
-import { arrivalsIn, certificateCover, fmtRatio, isTemporaryOffer, ptConnectionsOf, ptWindowOf, stayDays } from '@pareto/parking';
+import { arrivalsIn, certificateCover, certifiedPeriod, fmtRatio, isTemporaryOffer, ptConnectionsOf, ptWindowOf, stayDays } from '@pareto/parking';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { GrantActions } from '../components/GrantActions.js';
 import { say } from '../lib/person.js';
@@ -120,7 +120,6 @@ function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; 
           {cardOrder(reason0).map((c) => cards[c])}
         </div>
       </div>
-      <AuditTrail kind="request" id={r.id} />
     </>
   );
 }
@@ -136,6 +135,7 @@ function PersonBlock({ d }: { d: Detail }) {
   const e = d.employee;
   const r = d.request;
   const pv = useRoute('GET /api/desk/people/:id', { params: { id: e.id } });
+  const readOnly = useReadOnly();
   const site = company?.sites.find((s) => s.id === e.siteId);
   const shift = site?.shifts.find((s) => s.id === e.workPattern.shiftId);
   const plates = (e.vehicles ?? []).map((v) => v.plate);
@@ -219,7 +219,7 @@ function PersonBlock({ d }: { d: Detail }) {
                           {say(t, lang, h.line)}
                         </span>
                       </span>
-                      {h.actions.length ? (
+                      {h.actions.length && !readOnly ? (
                         <details style={{ flexBasis: '100%' }}>
                           <summary style={{ cursor: 'pointer' }}>{t('d.p3.changeGrant')}</summary>
                           <GrantActions grantId={h.grant.id} firstName={e.firstName} />
@@ -259,12 +259,6 @@ function PersonBlock({ d }: { d: Detail }) {
       </Show>
     </section>
   );
-}
-
-/** Desk user id to name, for the history ("by Claire Dubois", not "by desk-mobility"). */
-function useDeskNames(): Record<string, string> {
-  const res = useRoute('GET /api/demo/users', {});
-  return res.state === 'ok' ? Object.fromEntries(res.data.desk.map((u) => [u.id, u.name])) : {};
 }
 
 /** The task card shows the full proof viewer (T11) when checking a document is the task. */
@@ -585,6 +579,7 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
         ) : null}
         {p.fellFrom?.length ? <span>{t('d.rounds.fellFrom', { tiers: p.fellFrom.map((id) => l(tiers.find((x) => x.id === id)?.name) || id).join(', ') })}</span> : null}
         {p.note ? <span>{noteText(p.note, t)}</span> : null}
+        {d.round?.drawn ? <span data-testid="placement-lottery">{t('d.r5.tieDrawn', { seed: d.round.drawn.seed })}</span> : null}
         {p.granted && p.assigned ? (
           <span>
             {t('d.k4.space')}{' '}
@@ -628,11 +623,13 @@ function History({ d, names, deskNames, offerName }: { d: Detail; names: Record<
         {d.request.history.map((h, i) => (
           <li key={i}>
             <span className="pd-k">{fmtDateTime(h.at, lang)}</span> {h.action ? t(`d.act.${h.action}`) : t(`d.event.${h.kind}`)}
-            {h.status ? ` (${t(`d.status.${h.status}`)})` : ''} · {who(h.by)}
+            {h.status && t(`d.status.${h.status}`) !== (h.action ? t(`d.act.${h.action}`) : t(`d.event.${h.kind}`)) ? ` (${t(`d.status.${h.status}`)})` : ''} · {who(h.by)}
             {historyText(h, t, l) ? <div className="pd-k">{historyText(h, t, l)}</div> : null}
           </li>
         ))}
       </ol>
+      {/* R2 (run 5 A-10): one History card; the audit log's lines (this request and its grants) on demand. */}
+      <AuditTrail kind="request" id={d.request.id} />
     </section>
   );
 }
@@ -720,12 +717,17 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
-  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number };
+  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number; terms?: { from?: string; to?: string } };
   const [confirming, setConfirming] = useState<{ a: DeskAction; extra: Extra } | null>(null);
   // P3: a grant over a period opens the terms form (car park, space, dates, review, condition, preview).
   const [terms, setTerms] = useState(false);
   const withTerms = !r.dates?.length && d.offer.type !== 'carpool' && r.kind !== 'quotaIncrease' && r.kind !== 'suspension';
-  const ask = (a: DeskAction, extra: Extra = {}) => (a === 'grant' && withTerms ? (setConfirming(null), setTerms(true)) : needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra));
+  // R1 (D-16): an offer the desk decides (deskReview) gets a plain Grant: the dates asked, cut to what the
+  // certificate covers when it covers less; an extension keeps the same grant and space. Terms stay one click away.
+  const certified = withTerms && d.offer.process === 'deskReview' && r.period ? certifiedPeriod(r.proofs, r.period) : null;
+  const plain = certified ? { terms: certified.cut ? (r.extendsGrantId ? { to: certified.to } : { from: certified.from, to: certified.to }) : undefined, hint: r.extendsGrantId ? t('d.p3.grantExtend', { to: fmtDate(certified.to, lang, 0) }) : t(certified.cut ? 'd.p3.grantCut' : 'd.p3.grantAsked', { from: fmtDate(certified.from, lang, 0), to: fmtDate(certified.to, lang, 0) }) } : null;
+  const ask = (a: DeskAction, extra: Extra = {}) =>
+    a === 'grant' && plain ? decide(a, plain.terms ? { ...extra, terms: plain.terms } : extra) : a === 'grant' && withTerms ? (setConfirming(null), setTerms(true)) : needsConfirm(a) ? setConfirming({ a, extra }) : decide(a, extra);
   // The document content typed beside the decision is saved with it (Cyprien 10 Dec: one flow, no second Save).
   const savers = useRef(new Map<string, () => Promise<boolean>>());
   const factsList = viewerInTask(d) ? factsProofs(r) : [];
@@ -753,18 +755,23 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     }
   };
   const button = (a: DeskAction, primary: boolean, extra?: Extra, disabled = false) => {
-    const hint = actionHint(a, ctx);
+    const hint = a === 'grant' && plain ? { key: 'd.p3.plain', params: {} } : actionHint(a, ctx);
     const blocked = needsReason(a) && !reason.trim();
     return (
       <div key={a} className="dk-action">
         <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
-          {a === 'grant' && r.kind === 'suspension' ? t('d.p9.grantLeave') : a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
+          {a === 'grant' && r.kind === 'suspension' ? t('d.p9.grantLeave') : a === 'grant' && plain ? t('d.act.grant') : a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
         </button>
         {/* The document picker under its button, so every button of the row sits on one line. */}
         {a === 'askDocument' ? <DocSelect value={doc} onChange={setDoc} disabled={readOnly} /> : null}
+        {a === 'grant' && plain ? (
+          <button type="button" className="pd-btn" disabled={busy || readOnly} title={roWhy} onClick={() => (setConfirming(null), setTerms(true))}>
+            {t('d.p3.terms')}
+          </button>
+        ) : null}
         {hint ? (
           <span className="pd-k dk-action-hint">
-            {t(hint.key, hint.params)}
+            {a === 'grant' && plain ? plain.hint : t(hint.key, hint.params)}
             {needsReason(a) ? ` · ${t('d.task.reasonNeeded')}` : ''}
           </span>
         ) : null}
@@ -923,7 +930,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
             </>
           ) : null}
         </>
-      ) : undecided ? (
+      ) : undecided && !other.length ? (
+        // R5 (N-02): never "nothing left to do" above the "Other decision" buttons.
         <p className="pd-k" style={{ margin: 0 }}>
           {t('d.task.none')}
         </p>
@@ -945,12 +953,16 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           {r.grantIds?.length ? (
             <>
               {t('d.rq.viaGrant')}{' '}
-              {r.grantIds.map((g, i) => (
-                <span key={g}>
-                  {i ? ', ' : ''}
-                  <a href={href('grants', g)}>{g}</a>
-                </span>
-              ))}
+              {r.grantIds.map((g, i) => {
+                // R1 (D-16): the grant by what it is and its dates, not its id.
+                const x = [...d.holdings, ...(d.coming ?? [])].find((y) => y.id === g);
+                return (
+                  <span key={g}>
+                    {i ? ', ' : ''}
+                    <a href={href('grants', g)}>{x ? `${l(d.offer.name)}, ${fmtDate(x.from, lang, 0)} – ${fmtDate(x.endedOn ?? x.to, lang, 0)}` : t('d.rq.theGrant')}</a>
+                  </span>
+                );
+              })}
             </>
           ) : (
             <span className="pd-k">{t('d.rq.closedNoGrant')}</span>

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CarpoolProfile, Vehicle, VehicleKind } from '@pareto/parking/types';
 import { searchAddress, useI18n, useRoute, type AddressHit, TimeField, DateField } from '@pareto/parking-ui';
-import { CAR_OFFER_TYPES, pendingCarRequest } from '@pareto/parking/contract';
+import { CAR_OFFER_TYPES, normalPlate, pendingCarRequest } from '@pareto/parking/contract';
 import { carsOf, drives, profileBody, profileDraft, profileMissing, seatsMaxOf, shownAs, WEEKDAYS, type ProfileDraft } from '../lib/carpool.js';
 import { carRow, emptyRow, isTemporaryRow, loosesCheck, motoRow, rowsOf, temporaryRow, vehiclesBody, vehiclesMissing, type VehicleRow } from '../lib/vehicles.js';
 import { Chip, sayDay, useAct } from '../lib/ui.js';
@@ -36,7 +36,7 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
   const [rows, setRows] = useState<VehicleRow[]>(() => rowsOf(saved));
   const [editing, setEditing] = useState(false);
   const [tried, setTried] = useState(false);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const { busy, error, run } = useAct();
   useEffect(() => {
     if (!editing) setRows(rowsOf(saved));
@@ -46,10 +46,20 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
   const save = () => {
     setTried(true);
     if (miss.length) return;
+    // R4 (T-03): the saved line names what changed: a car for some days and its dates, new plates, or nothing for the gate.
+    const before = new Set(saved.map((v) => normalPlate(v.plate)));
+    const fresh = rows.filter((r) => !before.has(normalPlate(r.plate)));
+    const temp = fresh.find((r) => isTemporaryRow(r) && r.from && r.until);
+    const tomorrow = new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const said = temp
+      ? t('m.r4.veh.savedTemp', { plate: normalPlate(temp.plate), d0: sayDay(temp.from! > tomorrow ? temp.from! : tomorrow, lang), d1: sayDay(temp.until!, lang) })
+      : fresh.length
+        ? t('m.b8.veh.saved', { day: sayDay(tomorrow, lang) })
+        : t('m.r4.veh.savedKind');
     void run((c) => c.call('PUT /api/me/vehicles', { body: vehiclesBody(rows) }), () => {
       setEditing(false);
       setTried(false);
-      setDone(true);
+      setDone(said);
     });
   };
   return (
@@ -57,7 +67,7 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
       <div className="me-opt-head">
         <b id="veh-title">{t('m.veh.title')}</b>
         {!editing ? (
-          <button className="pd-btn" onClick={() => (setEditing(true), setDone(false))}>
+          <button className="pd-btn" onClick={() => (setEditing(true), setDone(null))}>
             {t('m.veh.edit')}
           </button>
         ) : null}
@@ -77,7 +87,16 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
         ) : (
           <span className="pd-k">{t('m.veh.none')}</span>
         )
-      ) : (
+      ) : null}
+      {/* R4 (T-03): a car for some days is added from the list, not only after Change. */}
+      {!editing && saved.filter((v) => v.from || v.until).length < 3 ? (
+        <div className="me-row">
+          <button className="pd-btn" onClick={() => (setRows([...rowsOf(saved), temporaryRow(today, addDaysIso(today, 6))]), setEditing(true), setDone(null))} data-testid="veh-add-temp">
+            {t('m.b3.veh.addTemp')}
+          </button>
+        </div>
+      ) : null}
+      {!editing ? null : (
         <form
           className="me-form"
           onSubmit={(e) => {
@@ -157,7 +176,7 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
               </button>
             ) : null}
           </div>
-          <small className="pd-k">{t('m.veh.one')}</small>
+          <small className="pd-k">{t('m.veh.one')} {t('m.r4.veh.tempMax')}</small>
           <small className="pd-k">{t('m.veh.help')}</small>
           {tried && miss.length ? (
             <ul className="me-ul pd-error" role="alert">
@@ -180,7 +199,7 @@ function VehiclesForm({ saved, keepCar }: { saved: Vehicle[]; keepCar: boolean }
       {done ? (
         <span className="pd-k" role="status">
           {/* B8 (Y9, E-06): when the barrier knows the new plate (from tomorrow, as on the gate list). */}
-          {t('m.b8.veh.saved', { day: sayDay(new Date(Date.parse(`${today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10), lang) })}
+          {done}
         </span>
       ) : null}
     </section>

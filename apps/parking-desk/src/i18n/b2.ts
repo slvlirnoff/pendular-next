@@ -5,8 +5,6 @@ export const B2: Dicts = {
   en: {
     'd.b2.offer.kindHint': 'The kind fills the allocation, period, price unit, car parks and documents.',
     'd.b2.offer.twoSites': 'A yearly round decides one site: keep one site here and make a second offer for the other.',
-    'd.b2.offer.id': 'Id: {id}',
-    'd.b2.offer.idFollows': 'follows the name until the first request',
     'd.b2.offer.newPolicy': 'New tier policy for this offer',
     'd.b2.offer.policyName': '{offer}: tiers',
     'd.b2.offer.itemCaps': 'Cap per item, CHF',
@@ -45,8 +43,6 @@ export const B2: Dicts = {
   fr: {
     'd.b2.offer.kindHint': 'Le type remplit l’attribution, la période, l’unité de prix, les parkings et les documents.',
     'd.b2.offer.twoSites': 'Un tour annuel décide pour un seul site : gardez un site ici et créez une deuxième offre pour l’autre.',
-    'd.b2.offer.id': 'Identifiant : {id}',
-    'd.b2.offer.idFollows': 'suit le nom jusqu’à la première demande',
     'd.b2.offer.newPolicy': 'Nouvelle politique de paliers pour cette offre',
     'd.b2.offer.policyName': '{offer} : paliers',
     'd.b2.offer.itemCaps': 'Plafond par article, CHF',
@@ -85,8 +81,6 @@ export const B2: Dicts = {
   de: {
     'd.b2.offer.kindHint': 'Die Art füllt Vergabe, Zeitraum, Preiseinheit, Parkplätze und Unterlagen aus.',
     'd.b2.offer.twoSites': 'Eine Jahresrunde entscheidet für einen Standort: hier einen Standort lassen und für den anderen ein zweites Angebot erstellen.',
-    'd.b2.offer.id': 'Kennung: {id}',
-    'd.b2.offer.idFollows': 'folgt dem Namen bis zum ersten Antrag',
     'd.b2.offer.newPolicy': 'Neue Stufenregel für dieses Angebot',
     'd.b2.offer.policyName': '{offer}: Stufen',
     'd.b2.offer.itemCaps': 'Höchstbetrag pro Artikel, CHF',
@@ -125,8 +119,6 @@ export const B2: Dicts = {
   it: {
     'd.b2.offer.kindHint': 'Il tipo compila assegnazione, periodo, unità di prezzo, parcheggi e documenti.',
     'd.b2.offer.twoSites': 'Un turno annuale decide per una sola sede: tenere una sede qui e creare una seconda offerta per l’altra.',
-    'd.b2.offer.id': 'Identificativo: {id}',
-    'd.b2.offer.idFollows': 'segue il nome fino alla prima richiesta',
     'd.b2.offer.newPolicy': 'Nuova politica a livelli per questa offerta',
     'd.b2.offer.policyName': '{offer}: livelli',
     'd.b2.offer.itemCaps': 'Tetto per articolo, CHF',

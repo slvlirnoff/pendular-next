@@ -11,6 +11,12 @@ export function useNames(): Record<string, string> {
   return useStaff().names;
 }
 
+/** Desk user id to name ("Claire Dubois", not "desk-mobility"); empty while loading. */
+export function useDeskNames(): Record<string, string> {
+  const res = useRoute('GET /api/demo/users', {});
+  return useMemo(() => (res.state === 'ok' ? Object.fromEntries(res.data.desk.map((u) => [u.id, u.name])) : {}), [res]);
+}
+
 /**
  * Names and the departments of the whole staff list. The API serves at most 2000 rows a page, so
  * every page is loaded: with one page, people after the 500th showed as bare ids (R4, B8-01).
@@ -125,6 +131,31 @@ export function poolNamer(company: CompanySetup | null, cat: (c: string) => stri
   };
 }
 
+/** A 400 that asks for a reason (Q11): the call can go again with one. */
+export const asksReason = (e: unknown): boolean => e instanceof ApiCallError && e.status === 400 && typeof e.body !== 'string' && e.body.error === 'reasonRequired';
+
+/**
+ * Calls a route; when the API says the change needs a reason (frozen settings, Q11), asks for it
+ * and calls again. Null when the reason was not given. For forms that run their own busy state.
+ */
+export function useCallWithReason() {
+  const { client } = useApi();
+  const askReason = useAskReason();
+  return useCallback(
+    async <K extends RouteKey>(key: K, args: CallArgs<K>): Promise<Api[K]['res'] | null> => {
+      try {
+        return await client.call(key, args);
+      } catch (e) {
+        if (!asksReason(e)) throw e;
+        const reason = await askReason();
+        if (!reason) return null;
+        return client.call(key, { ...args, reason });
+      }
+    },
+    [client, askReason],
+  );
+}
+
 /**
  * Calls one route for a button: busy while it runs, the error in words if it fails, and the
  * loaded views refresh after it worked.
@@ -145,7 +176,7 @@ export function useAction() {
         try {
           res = await client.call(key, args);
         } catch (e) {
-          if (!(e instanceof ApiCallError) || e.status !== 400 || typeof e.body === 'string' || e.body.error !== 'reasonRequired') throw e;
+          if (!asksReason(e)) throw e;
           const reason = await askReason();
           if (!reason) return null;
           res = await client.call(key, { ...args, reason });

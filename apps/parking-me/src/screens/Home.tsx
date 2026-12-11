@@ -8,7 +8,7 @@ import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { rideAsks, requestsWaiting } from '../lib/waiting.js';
 import { clock as hhmm, dayName, holdingText, type CompareResult, type HoldLine } from '../lib/home.js';
-import { fmtDay, sayDay, useAct } from '../lib/ui.js';
+import { fmtDay, fmtDayHead, sayDay, useAct } from '../lib/ui.js';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { News } from './News.js';
 import { Book } from './Book.js';
@@ -52,7 +52,7 @@ export function TodayScreen() {
             {(co) => (
               <>
                 <header className="me-head">
-                  <h1>{h.days[0] ? fmtDay(h.days[0].date, lang, { weekday: 'long', day: 'numeric', month: 'long' }) : t('m.today')}</h1>
+                  <h1>{h.days[0] ? fmtDayHead(h.days[0].date, lang, { weekday: 'long', day: 'numeric', month: 'long' }) : t('m.today')}</h1>
                 </header>
                 <div className="me-today-grid">
                   <div className="me-pane">
@@ -63,7 +63,7 @@ export function TodayScreen() {
                     {h.days[1] ? (
                       <section className="me-stack" aria-labelledby="next-day">
                         <h2 id="next-day" className="me-h2">
-                          {dayName(h.days[1].date, today) === 'tomorrow' ? t('m.tomorrow') : fmtDay(h.days[1].date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}
+                          {dayName(h.days[1].date, today) === 'tomorrow' ? t('m.tomorrow') : fmtDayHead(h.days[1].date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}
                         </h2>
                         <DayCard day={h.days[1]} co={co} today={today} onDone={setDone} />
                       </section>
@@ -130,7 +130,7 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: Ho
     <>
       {noHead ? null : (
         <header className="me-head">
-          <h1>{fmtDay(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+          <h1>{fmtDayHead(day.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
         </header>
       )}
       {noHead ? null : (
@@ -142,9 +142,10 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: Ho
       <Employment e={h.employee.employment} today={today} />
       {dayIx === 0 ? <FirstDaysCard h={h} /> : null}
       <DayCard day={day} co={co} today={today} onDone={onDone} />
-      {dayIx === 0 ? <YearlyAskCard h={h} /> : null}
+      {dayIx === 0 ? <YearlyAskCard h={h} today={today} /> : null}
       {/* B5 (QW1, QW6): on the day itself, a taken space or a full car park, and the help line. */}
-      {day.date === today ? <ReportProblem co={co} siteId={h.employee.siteId} {...('carParkId' in day.holding && day.holding.carParkId ? { carParkId: day.holding.carParkId } : {})} {...('space' in day.holding && typeof day.holding.space === 'string' ? { space: day.holding.space } : {})} /> : null}
+      {/* R1 (T-21): not before the first working day (nor after the last). */}
+      {day.date === today && (!h.employee.employment?.from || h.employee.employment.from <= today) && (!h.employee.employment?.to || h.employee.employment.to >= today) ? <ReportProblem co={co} siteId={h.employee.siteId} {...('carParkId' in day.holding && day.holding.carParkId ? { carParkId: day.holding.carParkId } : {})} {...('space' in day.holding && typeof day.holding.space === 'string' ? { space: day.holding.space } : {})} /> : null}
       {/* F6: today's and tomorrow's pool vehicle, with the key box code. */}
       {(h.fleetToday ?? []).filter((b) => b.booking.from.slice(0, 10) === day.date).map((b) => (
         <FleetTodayCard key={b.booking.id} b={b} />
@@ -161,7 +162,8 @@ function DayCard({ day, co, today, onDone }: { day: HomeDay; co: CompanySetup; t
   const h = day.holding;
   const cp = 'carParkId' in h ? (co.carParks.find((c) => c.id === h.carParkId)?.name ?? h.carParkId) : '';
   const st = companyConfigOf(co.company);
-  const x = holdingText(day, today, st, cp);
+  const cpName = (id: string) => co.carParks.find((c) => c.id === id)?.name ?? id;
+  const x = holdingText(day, today, st, cp, cpName);
   const say = (l: HoldLine) => t(l.key, { ...l.params, ...(l.params.space ? { space: spaceLabel(String(l.params.space), lang) } : {}), ...(typeof l.params.chf === 'number' ? { chf: formatChf(l.params.chf, lang) } : {}), ...Object.fromEntries((l.dates ?? []).map((d, i) => [`d${i}`, sayDay(d, lang)])) });
   return (
     <section className={`pd-card me-daycard${x.strong ? ' on' : ''}`} aria-label={t('m.home.day')} data-testid="day-card">
@@ -172,6 +174,12 @@ function DayCard({ day, co, today, onDone }: { day: HomeDay; co: CompanySetup; t
       {x.sub.map((l) => (
         <span key={l.key} className="pd-k">
           {say(l)}
+        </span>
+      ))}
+      {/* R4 (E-07): the person's visitors that day, with the arrival time. */}
+      {(day.visitors ?? []).map((v, i) => (
+        <span key={`v${i}`} data-testid="day-visitor">
+          {v.arrival ? t('m.r4.visitorAt', { name: v.name, carPark: cpName(v.carParkId), time: v.arrival }) : t('m.r4.visitorNoTime', { name: v.name, carPark: cpName(v.carParkId) })}
         </span>
       ))}
       <QuickActions day={day} isToday={day.date <= today} co={co} onDone={(s) => onDone(s)} />
@@ -285,15 +293,29 @@ function DeskMessageCard() {
 }
 
 /** B1 (QW4): the open yearly request: when its round runs and its results come, or the waitlist place. */
-function YearlyAskCard({ h }: { h: HomeView }) {
+function YearlyAskCard({ h, today }: { h: HomeView; today: string }) {
   const { t, l, lang } = useI18n();
   const a = h.yearlyAsk;
   if (!a) return null;
+  // R4 (T-04): a round whose day is past reads in the past tense.
+  const ran = !!a.round && a.round.runsAt.slice(0, 10) < today;
   const line =
-    a.state === 'round' && a.round
+    a.state === 'round' && a.round && ran
+      ? a.round.resultsOn === a.round.runsAt.slice(0, 10)
+        ? t('m.r4.ranRoundSameDay', { d0: sayDay(a.round.runsAt, lang) })
+        : t('m.r4.ranRound', { d0: sayDay(a.round.runsAt, lang), d1: sayDay(a.round.resultsOn, lang) })
+      : a.state === 'round' && a.round
       ? a.round.resultsOn === a.round.runsAt.slice(0, 10)
         ? t('m.b1.ask.roundSameDay', { d0: sayDay(a.round.runsAt, lang) })
         : t('m.b1.ask.round', { d0: sayDay(a.round.runsAt, lang), d1: sayDay(a.round.resultsOn, lang) })
+      : a.state === 'resultsLate'
+        ? t('m.r6.resultsLate')
+      : a.state === 'notDecided'
+        ? a.carried
+          ? t('m.r6.notDecidedKept', { year: a.year ?? '', carPark: a.carried.carParkName })
+          : t('m.r6.notDecided', { year: a.year ?? '' })
+      : a.state === 'proofWait'
+        ? t('m.r6.proofWait')
       : a.state === 'late' && a.round
         ? t('m.b1.ask.late', { d0: sayDay(a.round.runsAt, lang) })
         : a.state === 'waitlisted'
@@ -361,16 +383,21 @@ function QuickActions({ day, isToday, co, onDone }: { day: HomeDay; isToday: boo
   const when = fmtDay(day.date, lang);
   const st = companyConfigOf(co.company);
   const credit = formatChf(st.releaseCredit.chf, lang);
-  const cancellable = h.kind === 'booking' || h.kind === 'requested' || h.kind === 'waitlisted';
+  // R4 (T-05): a release paired with a day at another site: that day is what can be cancelled.
+  const away = h.kind === 'released' ? h.away : undefined;
+  const cpName = (id: string) => co.carParks.find((c) => c.id === id)?.name ?? id;
+  const awayNames = away ? { away: cpName(away.carParkId), home: cpName(away.homeCarParkId), day: when } : null;
+  const cancellable = h.kind === 'booking' || h.kind === 'requested' || h.kind === 'waitlisted' || !!away;
+  const target = away ?? h;
   const cancel = () =>
     void run(
       (c) =>
-        h.kind === 'booking' || ((h.kind === 'requested' || h.kind === 'waitlisted') && h.bookingId)
-          ? c.call('DELETE /api/me/bookings/:id', { params: { id: (h as { bookingId: string }).bookingId } })
-          : c.call('POST /api/me/requests/:id/cancel', { params: { id: (h as { requestId: string }).requestId } }),
+        'bookingId' in target && target.bookingId
+          ? c.call('DELETE /api/me/bookings/:id', { params: { id: target.bookingId } })
+          : c.call('POST /api/me/requests/:id/cancel', { params: { id: (target as { requestId: string }).requestId } }),
       () => {
         setConfirming(false);
-        onDone(t(h.kind === 'booking' ? 'm.done.cancelBooking' : 'm.done.cancelAsk', { day: when }));
+        onDone(awayNames ? t('m.r4.away.cancelled', awayNames) : t(h.kind === 'booking' ? 'm.done.cancelBooking' : 'm.done.cancelAsk', { day: when }));
       },
     );
   return (
@@ -393,7 +420,7 @@ function QuickActions({ day, isToday, co, onDone }: { day: HomeDay; isToday: boo
       {day.actions.includes('cancelBooking') && cancellable ? (
         confirming ? (
           <span className="me-confirm" role="alertdialog" aria-label={t('m.rq.confirmTitle')}>
-            <span>{t(h.kind === 'booking' ? 'm.act.confirmCancelBooking' : 'm.act.confirmCancelAsk', { day: when })}</span>
+            <span>{awayNames ? t('m.r4.away.confirm', awayNames) : t(h.kind === 'booking' ? 'm.act.confirmCancelBooking' : 'm.act.confirmCancelAsk', { day: when })}</span>
             <span className="me-row">
               <button className="pd-btn danger" disabled={busy} onClick={cancel}>
                 {t(h.kind === 'booking' ? 'm.rq.yesCancelBooking' : 'm.rq.yesCancel')}
@@ -405,7 +432,7 @@ function QuickActions({ day, isToday, co, onDone }: { day: HomeDay; isToday: boo
           </span>
         ) : (
           <button className="pd-btn" disabled={busy} onClick={() => setConfirming(true)}>
-            {t(h.kind === 'booking' ? 'm.act.cancelBooking' : 'm.act.cancelAsk')}
+            {awayNames ? t('m.r4.away.cancel', awayNames) : t(h.kind === 'booking' ? 'm.act.cancelBooking' : 'm.act.cancelAsk')}
           </button>
         )
       ) : null}

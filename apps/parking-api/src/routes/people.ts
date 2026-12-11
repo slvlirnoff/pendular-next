@@ -5,7 +5,7 @@
  */
 import { forEmployee, personDays, personHistory, personView, requestList, requestListQuery, search, type EmployeeAppView, type PersonSource } from '@pareto/parking/contract';
 import type { Employee } from '@pareto/parking/types';
-import { hectareZones, type ZoneLookup } from '@pareto/parking';
+import { hectareZones, modulesOf, type ZoneLookup } from '@pareto/parking';
 import type { Service, Who } from '../service.js';
 import { gate } from './reports.js';
 import { meRoutes } from './me.js';
@@ -62,7 +62,8 @@ async function asEmployee<K extends 'GET /api/me/home' | 'GET /api/me/offers' | 
 export const peopleRoutes: Handlers = {
   'GET /api/desk/search': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return search(personSource(svc), query.get('q') ?? '', Number(query.get('limit')) || undefined);
+    const fleetOn = modulesOf(svc.config).fleet;
+    return search(personSource(svc), query.get('q') ?? '', Number(query.get('limit')) || undefined, fleetOn ? svc.db.all('fleetVehicles') : undefined);
   },
 
   'GET /api/desk/people/:id': async ({ svc, who, params }) => {

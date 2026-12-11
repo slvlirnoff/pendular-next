@@ -10,7 +10,7 @@
  * page (P1) mounts `LogContact` with `employeeId`.
  */
 import { useEffect, useMemo, useState } from 'react';
-import type { ContactBody, OnBehalfCheck, ProofInput } from '@pareto/parking/contract';
+import { plainPlate, type ContactBody, type OnBehalfCheck, type ProofInput } from '@pareto/parking/contract';
 import type { ContactChannel, Employee, IsoDate, Offer, SpaceFeature, TextRef } from '@pareto/parking/types';
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
 import { addDays } from '@pareto/parking/dates';
@@ -34,6 +34,18 @@ async function readBase64(file: File): Promise<string> {
     r.readAsDataURL(file);
   });
   return url.slice(url.indexOf(',') + 1);
+}
+
+const iso = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+/** Run 5 H-04: the period an offer is asked for by default, as the employee app: a yearly round the next calendar year, a monthly permit next month. */
+function offerPeriod(o: Offer, today: IsoDate): { from: IsoDate; to: IsoDate } | undefined {
+  if (!today) return undefined;
+  const [y, m] = today.split('-').map(Number) as [number, number];
+  const ny = m === 12 ? y + 1 : y;
+  const nm = m === 12 ? 1 : m + 1;
+  if (o.calendar.period === 'calendarYear') return o.process === 'tieredRound' ? { from: iso(y + 1, 1, 1), to: iso(y + 1, 12, 31) } : { from: iso(ny, nm, 1), to: iso(ny, 12, 31) };
+  if (o.calendar.period === 'month') return { from: iso(ny, nm, 1), to: addDays(iso(nm === 12 ? ny + 1 : ny, nm === 12 ? 1 : nm + 1, 1), -1) };
+  return undefined;
 }
 
 /** Working days from..to (weekends left out), at most 31. */
@@ -160,18 +172,26 @@ export function LogContact({
   }, [client, who]);
   const offers = useMemo(() => allOffers.filter((o) => ASKABLE(o) && (!emp || o.siteIds.includes(emp.siteId))), [allOffers, emp]);
   const [offerId, setOfferId] = useState('');
-  const offer = offers.find((o) => o.id === offerId) ?? offers.find((o) => o.id === 'temporary-medical') ?? offers[0];
+  // Run 5 H-04: no offer is picked for the desk (it was "Temporary parking (medical)" for everyone).
+  const offer = offers.find((o) => o.id === offerId);
   const nextDay = today ? addDays(today, 1) : '';
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const start = from || nextDay;
-  const end = to || start;
+  // Run 5 H-04: dates start at the offer's period (a yearly permit: next year) and never before a joiner's first day.
+  const firstDay = emp?.employment?.from && emp.employment.from > nextDay ? emp.employment.from : nextDay;
+  const period = turn === 'request' && offer ? offerPeriod(offer, today) : undefined;
+  const defFrom = period && period.from > firstDay ? period.from : firstDay;
+  const defTo = period && period.to >= defFrom ? period.to : defFrom;
+  const start = from || defFrom;
+  const end = to || (from ? start : defTo);
   const [carParkId, setCarParkId] = useState('');
   const [feature, setFeature] = useState<SpaceFeature | ''>('');
   const [visitor, setVisitor] = useState('');
   const [plate, setPlate] = useState('');
   const [arrival, setArrival] = useState('');
   const carParks = company?.carParks ?? [];
+  // Run 5 H-04: a plate on file that is not a Swiss plate is pointed out, as the upload's checks do.
+  const oddPlates = (emp?.vehicles ?? []).map((v) => v.plate).filter((p) => p && !plainPlate(p));
   const parksFor = turn === 'request' ? (offer?.carParkIds ?? []) : carParks.filter((c) => !emp || c.siteId === emp.siteId).map((c) => c.id);
   const park = parksFor.includes(carParkId) ? carParkId : (parksFor.find((id) => carParks.find((c) => c.id === id)?.siteId === emp?.siteId) ?? parksFor[0] ?? '');
   const offerName = (id: string) => l(allOffers.find((o) => o.id === id)?.name) || id;
@@ -489,7 +509,18 @@ export function LogContact({
                 {turn === 'request' ? (
                   <label className="dk-field">
                     <span className="pd-k">{t('d.p2.offer')}</span>
-                    <select className="pd-select" value={offer?.id ?? ''} onChange={(e) => setOfferId(e.target.value)}>
+                    <select
+                      className="pd-select"
+                      value={offer?.id ?? ''}
+                      onChange={(e) => {
+                        setOfferId(e.target.value);
+                        setFrom('');
+                        setTo('');
+                      }}
+                    >
+                      <option value="" disabled>
+                        {t('d.r3.lc.pickOffer')}
+                      </option>
                       {offers.map((o) => (
                         <option key={o.id} value={o.id}>
                           {l(o.name)}
@@ -541,6 +572,7 @@ export function LogContact({
                   <label className="dk-field">
                     <span className="pd-k">{t('d.b4.visitorPlate')}</span>
                     <input className="dk-input" value={plate} placeholder="VD 000 000" onChange={(e) => setPlate(e.target.value)} maxLength={20} style={{ width: 140 }} />
+                    {plate.trim() && !plainPlate(plate) ? <span className="pd-error">{t('d.r3.lc.oddPlate')}</span> : null}
                   </label>
                 ) : null}
                 {turn === 'visitor' ? (
@@ -551,6 +583,7 @@ export function LogContact({
                 ) : null}
               </div>
             }
+            {turn === 'request' && oddPlates.length ? <span className="pd-error">{t('d.r3.lc.oddPlateOnFile', { plate: oddPlates.join(', ') })}</span> : null}
             {turn !== 'request' && start ? <span className="pd-k">{t('d.p2.days', { n: weekdays(start, end).length })}</span> : null}
             {check ? (
               <div className="dk-note" aria-live="polite">

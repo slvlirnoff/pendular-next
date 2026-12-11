@@ -352,56 +352,73 @@ export function Outbox({ roundId, employeeId, title, bare, hideNote }: { roundId
       {bare ? null : <h2 style={{ margin: 0 }}>{title ?? t('d.outbox.title')}</h2>}
       {hideNote ? null : <span className="pd-k">{t('d.outbox.demo')}</span>}
       <Show res={res}>
-        {(mails: OutboxEmail[]) =>
-          mails.length ? (
-            <>
-              <table className="pd-table">
-                <thead>
-                  <tr>
-                    <th>{t('d.outbox.at')}</th>
-                    <th>{t('d.outbox.to')}</th>
-                    <th>{t('d.campaign.subject')}</th>
+        {(all: OutboxEmail[]) => {
+          // R5 (N-10): digests not sent yet go under "To be sent", never among the sent e-mails.
+          const scheduled = all.filter((m) => m.scheduled);
+          const mails = all.filter((m) => !m.scheduled);
+          const table = (rows: OutboxEmail[]) => (
+            <table className="pd-table">
+              <thead>
+                <tr>
+                  <th>{t('d.outbox.at')}</th>
+                  <th>{t('d.outbox.to')}</th>
+                  <th>{t('d.campaign.subject')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((m) => (
+                  <tr key={m.id}>
+                    <td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(m.at, lang)}</td>
+                    <td>
+                      {m.to}
+                      <div className="pd-k">
+                        {m.employeeId} · {m.lang.toUpperCase()}
+                        {m.digest ? ` · ${t('d.outbox.digest')}` : ''}
+                      </div>
+                    </td>
+                    <td>
+                      <details>
+                        <summary>{m.subject}</summary>
+                        <pre
+                          style={{
+                            whiteSpace: 'pre-wrap',
+                            font: 'inherit',
+                            margin: '6px 0 0',
+                          }}
+                        >
+                          {m.body}
+                        </pre>
+                      </details>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {mails.slice(0, limit).map((m) => (
-                    <tr key={m.id}>
-                      <td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(m.at, lang)}</td>
-                      <td>
-                        {m.to}
-                        <div className="pd-k">
-                          {m.employeeId} · {m.lang.toUpperCase()}
-                          {m.digest ? ` · ${t('d.outbox.digest')}` : ''}
-                        </div>
-                      </td>
-                      <td>
-                        <details>
-                          <summary>{m.subject}</summary>
-                          <pre
-                            style={{
-                              whiteSpace: 'pre-wrap',
-                              font: 'inherit',
-                              margin: '6px 0 0',
-                            }}
-                          >
-                            {m.body}
-                          </pre>
-                        </details>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {mails.length > limit ? (
-                <button type="button" className="pd-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setLimit(limit + 50)}>
-                  {t('d.outbox.more', { n: mails.length - limit })}
-                </button>
+                ))}
+              </tbody>
+            </table>
+          );
+          return (
+            <>
+              {scheduled.length ? (
+                <div data-testid="outbox-scheduled" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <b>{t('d.r5.toBeSent', { time: fmtDateTime(scheduled[0]!.at, lang) })}</b>
+                  {table(scheduled)}
+                </div>
               ) : null}
+              {mails.length ? (
+                <>
+                  {scheduled.length ? <b>{t('d.r5.sent')}</b> : null}
+                  {table(mails.slice(0, limit))}
+                  {mails.length > limit ? (
+                    <button type="button" className="pd-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setLimit(limit + 50)}>
+                      {t('d.outbox.more', { n: mails.length - limit })}
+                    </button>
+                  ) : null}
+                </>
+              ) : scheduled.length ? null : (
+                <p className="pd-k">{t('d.outbox.none')}</p>
+              )}
             </>
-          ) : (
-            <p className="pd-k">{t('d.outbox.none')}</p>
-          )
-        }
+          );
+        }}
       </Show>
     </section>
   );

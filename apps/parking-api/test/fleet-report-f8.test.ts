@@ -18,7 +18,7 @@ type Call = (path: string, user?: string) => Promise<Res>;
 const real = (): Call => {
   const app = createApp(fx);
   return async (path, user = 'desk-mobility') => {
-    const res = await app.request(path, { headers: { 'X-Demo-User': user } });
+    const res = await app.request(path, { headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user } });
     if (res.headers.get('content-type')?.includes('spreadsheet')) return { status: res.status, body: null, bytes: new Uint8Array(await res.arrayBuffer()) };
     return { status: res.status, body: await res.json() };
   };
@@ -26,7 +26,7 @@ const real = (): Call => {
 const mock = (): Call => {
   const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
   return async (url, user = 'desk-mobility') => {
-    const r = await api.handle({ method: 'GET', url, headers: { 'X-Demo-User': user }, body: undefined });
+    const r = await api.handle({ method: 'GET', url, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user }, body: undefined });
     return r.body instanceof Uint8Array ? { status: r.status, body: null, bytes: r.body } : { status: r.status, body: r.body };
   };
 };

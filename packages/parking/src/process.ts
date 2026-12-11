@@ -51,6 +51,7 @@ export {
   crewGrants,
   grantCrew,
   crewOf,
+  leavingCrewOf,
   crewStatusOn,
   deskCrewRow,
   displayNameOf,
@@ -90,6 +91,7 @@ export {
   roundRequests,
   runDailyRound,
   runTieredRound,
+  tierOf,
   withTieBreak,
 } from './engine/round.js';
 
@@ -153,7 +155,7 @@ export {
   type Seg,
   type SlotRef,
 } from './engine/slots.js';
-export { GRANT_WORDS, applyGrantAction, carrySuspensions, conditionMessage, conditionsDue, requestWithTerms, grantActionProblem, grantActionsOf, grantDateRanges, renewalsOf, chainLastDay, type DateRange, grantNews, grantPreviewOf, grantText, grantedChange, grantLastDay, pickSpace, plateOn, poolFor, suspendedDays, suspendedOn, suspensionOn, termsEffects, termsProblem, termsSentence, whereText, withTerms, type ActionEnv, type ActionOutcome, type TermsEnv } from './engine/grantActions.js';
+export { GRANT_WORDS, applyGrantAction, carrySuspensions, conditionMessage, conditionsDue, extensionTerms, requestWithTerms, grantActionProblem, grantActionsOf, grantDateRanges, renewalsOf, chainLastDay, type DateRange, grantNews, grantPreviewOf, grantText, grantedChange, grantLastDay, pickSpace, plateOn, poolFor, suspendedDays, suspendedOn, suspensionOn, termsEffects, termsProblem, termsSentence, whereText, withTerms, type ActionEnv, type ActionOutcome, type TermsEnv } from './engine/grantActions.js';
 export {
   PAYROLL_KINDS,
   closeMonth,

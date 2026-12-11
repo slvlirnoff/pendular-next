@@ -27,6 +27,8 @@ export function AddressCard({ home }: { home: HomeAddress }) {
   const res = useRoute('GET /api/me/address', {});
   const askRes = useRoute('GET /api/me/address/ask', {});
   const [editing, setEditing] = useState<null | 'move' | 'fix'>(null);
+  // R1 (E-22): a correction taken at once says so.
+  const [savedFix, setSavedFix] = useState<string | null>(null);
   const { busy, error, run } = useAct();
   const list = res.state === 'ok' ? res.data : [];
   const ask = askRes.state === 'ok' ? askRes.data : null;
@@ -52,6 +54,11 @@ export function AddressCard({ home }: { home: HomeAddress }) {
       {level === 'street' || level === 'town' || level === 'doubtful' || level === 'notFound' ? <p className="pd-k" style={{ margin: 0 }}>{t(`m.ag.levelText.${level}`, { town: home.town })}</p> : null}
       {home.location && editing !== 'fix' ? <HomePin at={home.location} label={t('m.ag.mapLabel')} height={170} /> : null}
       {home.confirmed ? <span className="pd-k">{t('m.ag.confirmedOn', { date: sayDay(home.confirmed.at, lang) })}</span> : null}
+      {savedFix && fix?.status === 'approved' ? (
+        <div className="pd-banner" role="status" data-testid="correction-saved">
+          {t('m.ag.saved', { address: savedFix })}
+        </div>
+      ) : null}
       {fix?.status === 'pending' ? (
         <div className="pd-banner" role="status">
           {t('m.ag.pending', { address: line(fix.requested) })}
@@ -78,23 +85,26 @@ export function AddressCard({ home }: { home: HomeAddress }) {
         </div>
       ) : last?.status === 'approved' && last.decidedAt && (!fix?.decidedAt || last.decidedAt > fix.decidedAt) ? (
         <div className="pd-banner" role="status">
-          {t('m.addr.approved', { date: sayDay(last.decidedAt.slice(0, 10), lang) })} {t('m.addr.flagged', { n: last.affects?.requestIds.length ?? 0 })}
+          {t(last.origin === 'upload' ? 'm.addr.fromHrFile' : 'm.addr.approved', { date: sayDay(last.decidedAt.slice(0, 10), lang) })} {t('m.addr.flagged', { n: last.affects?.requestIds.length ?? 0 })}
         </div>
       ) : null}
       {editing === 'move' ? (
         <AddressForm onDone={() => setEditing(null)} />
       ) : editing === 'fix' ? (
-        <CorrectionForm home={home} onDone={() => setEditing(null)} />
+        <CorrectionForm home={home} onDone={() => setEditing(null)} onSaved={(x) => setSavedFix(x.status === 'approved' ? line(x.requested) : null)} />
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {home.location && !home.confirmed && level !== 'notFound' && level !== 'town' ? (
+          {/* R4 (E-20): while a correction waits for the desk, only a move can be told. */}
+          {home.location && !home.confirmed && level !== 'notFound' && level !== 'town' && fix?.status !== 'pending' ? (
             <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/address/confirm', {}))} data-testid="address-confirm">
               {t('m.ag.confirm')}
             </button>
           ) : null}
-          <button type="button" className={level === 'town' || level === 'notFound' ? 'pd-btn pri' : 'pd-btn'} onClick={() => setEditing('fix')} data-testid="address-fix">
-            {t('m.ag.fix')}
-          </button>
+          {fix?.status !== 'pending' ? (
+            <button type="button" className={level === 'town' || level === 'notFound' ? 'pd-btn pri' : 'pd-btn'} onClick={() => setEditing('fix')} data-testid="address-fix">
+              {t('m.ag.fix')}
+            </button>
+          ) : null}
           <button type="button" className="pd-btn" onClick={() => setEditing('move')}>
             {t(last?.status === 'pending' ? 'm.addr.changeAgain' : 'm.addr.change')}
           </button>
@@ -107,7 +117,7 @@ export function AddressCard({ home }: { home: HomeAddress }) {
           <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
             {history.map((a) => (
               <li key={a.id} className="pd-k">
-                {t(isCorrection(a) ? `m.ag.hist.${a.origin === 'employee' || a.origin === 'ask' ? 'self' : a.origin === 'hr' ? 'hr' : 'desk'}` : 'm.ag.hist.move', { date: sayDay(a.appliedOn!, lang), address: line(a.requested) })}
+                {t(isCorrection(a) ? `m.ag.hist.${a.origin === 'employee' || a.origin === 'ask' ? 'self' : a.origin === 'hr' ? 'hr' : 'desk'}` : a.origin === 'upload' ? 'm.ag.hist.moveHr' : 'm.ag.hist.move', { date: sayDay(a.appliedOn!, lang), address: line(a.requested) })}
               </li>
             ))}
           </ul>
@@ -121,7 +131,7 @@ export function AddressCard({ home }: { home: HomeAddress }) {
  * AG2 "Fix my address on record": not a move, no date. The register search gives the point; the
  * pin can be dragged to the entrance. Taken at once when nothing changes, else the desk confirms.
  */
-function CorrectionForm({ home, onDone }: { home: HomeAddress; onDone(): void }) {
+function CorrectionForm({ home, onDone, onSaved }: { home: HomeAddress; onDone(): void; onSaved(x: AddressChangeRequest): void }) {
   const { t } = useI18n();
   const { busy, error, run } = useAct();
   const [address, setAddress] = useState(home.address);
@@ -159,7 +169,7 @@ function CorrectionForm({ home, onDone }: { home: HomeAddress; onDone(): void })
     setPinOf(textKey(a.address, a.postcode, a.town));
     setHits([]);
   };
-  const send = () => run((c) => c.call('POST /api/me/address/correct', { body: { address: address.trim(), postcode: postcode.trim(), town: town.trim(), ...(pin && pinOf === current ? { location: pin } : {}), ...(note.trim() ? { note: note.trim() } : {}) } }), onDone);
+  const send = () => run(async (c) => onSaved(await c.call('POST /api/me/address/correct', { body: { address: address.trim(), postcode: postcode.trim(), town: town.trim(), ...(pin && pinOf === current ? { location: pin } : {}), ...(note.trim() ? { note: note.trim() } : {}) } })), onDone);
   return (
     <form
       className="me-form"
@@ -185,12 +195,12 @@ function CorrectionForm({ home, onDone }: { home: HomeAddress; onDone(): void })
           ))}
         </div>
       ) : null}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <label style={{ flex: '0 0 110px' }}>
+      <div className="me-postrow">
+        <label>
           <span className="pd-k">{t('m.addr.postcode')}</span>
           <input value={postcode} onChange={(e) => setPostcode(e.target.value)} inputMode="numeric" pattern="\d{4}" autoComplete="postal-code" />
         </label>
-        <label style={{ flex: 1 }}>
+        <label>
           <span className="pd-k">{t('m.addr.town')}</span>
           <input value={town} onChange={(e) => setTown(e.target.value)} autoComplete="address-level2" required />
         </label>
@@ -274,12 +284,12 @@ function AddressForm({ onDone }: { onDone(): void }) {
           ))}
         </div>
       ) : null}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <label style={{ flex: '0 0 110px' }}>
+      <div className="me-postrow">
+        <label>
           <span className="pd-k">{t('m.addr.postcode')}</span>
           <input value={postcode} onChange={(e) => setPostcode(e.target.value)} inputMode="numeric" pattern="\d{4}" autoComplete="postal-code" />
         </label>
-        <label style={{ flex: 1 }}>
+        <label>
           <span className="pd-k">{t('m.addr.town')}</span>
           <input value={town} onChange={(e) => setTown(e.target.value)} autoComplete="address-level2" required />
         </label>

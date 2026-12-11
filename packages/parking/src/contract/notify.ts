@@ -33,6 +33,7 @@ import type {
   Round,
 } from '../types.js';
 import { addDays } from '../engine/dates.js';
+import { fmtDate } from '../format.js';
 
 export const NOTIFY_LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
 
@@ -96,7 +97,7 @@ export function notify(news: News, ctx: NotifyCtx): { notification: Notification
     at: ctx.now,
     kind: news.kind,
     title: news.title,
-    body: news.body,
+    body: withoutEcho(news.title, news.body),
     ...(news.requestId ? { requestId: news.requestId } : {}),
     ...(news.grantId ? { grantId: news.grantId } : {}),
     ...(news.roundId ? { roundId: news.roundId } : {}),
@@ -108,12 +109,11 @@ export function notify(news: News, ctx: NotifyCtx): { notification: Notification
     ...(news.from ? { from: news.from } : {}),
     ...(mailNow ? { emailedAt: ctx.now } : {}),
   };
-  const email = mailNow ? emailOf(notification, ctx.employee, ctx.emailId, ctx.now, news.emailRoundId ?? news.roundId) : null;
+  const email = mailNow ? emailOf(notification, ctx.employee, ctx.emailId, ctx.now, news.emailRoundId ?? news.roundId, ctx.config.notifications?.appUrl) : null;
   return { notification, email };
 }
 
 const HELLO: Localized = { fr: 'Bonjour {firstName},', en: 'Hello {firstName},', de: 'Guten Tag {firstName},', it: 'Buongiorno {firstName},' };
-const OPEN: Localized = { fr: 'Ouvrir dans Pendular', en: 'Open in Pendular', de: 'In Pendular öffnen', it: 'Apri in Pendular' };
 const FOOTER: Localized = {
   fr: 'Vous recevez cet e-mail pour les nouvelles du bureau de la mobilité. Modifiez ce choix dans Pendular, Réglages.',
   en: 'You get this e-mail for news from the mobility desk. Change this in Pendular, Settings.',
@@ -124,12 +124,59 @@ const SIGN: Localized = { fr: 'Le bureau de la mobilité', en: 'The mobility des
 const SIGN_TOOL: Localized = { fr: 'Pendular', en: 'Pendular', de: 'Pendular', it: 'Pendular' };
 
 /** The e-mail of one notification, in the person's language. */
-export function emailOf(n: Notification, e: Employee, id: string, at: IsoDateTime, roundId?: string): OutboxEmail {
+export function emailOf(n: Notification, e: Employee, id: string, at: IsoDateTime, roundId?: string, appUrl?: string): OutboxEmail {
   const lang = e.language;
   const lines = [fill(pick(HELLO, lang), { firstName: e.firstName }), '', pick(n.body, lang), ''];
-  if (n.action) lines.push(`${pick(n.action.label, lang)}: ${pick(OPEN, lang)}`, '');
+  // Run 5 W1: one action line, the label as the button text; W2: the line carries the link.
+  if (n.action) lines.push(`→ ${pick(n.action.label, lang)}${lang === 'fr' ? '\u202f:' : ':'} ${newsLink(n, appUrl)}`, '');
   lines.push(pick(senderOf(n) === 'desk' ? SIGN : SIGN_TOOL, lang), '', '—', pick(FOOTER, lang));
   return { id, employeeId: e.id, to: e.email, lang, subject: pick(n.title, lang), body: lines.join('\n'), at, notificationId: n.id, ...(roundId ? { roundId } : {}) };
+}
+
+/** The demo's employee app address, when the company sets none (`notifications.appUrl`). */
+export const DEMO_APP_URL = 'https://pendular.demo/';
+
+const seg = (...parts: string[]) => '#/' + parts.map(encodeURIComponent).join('/');
+
+/** W2: where a piece of news opens in the employee app (hash path), the same place its card links to. */
+export function newsPath(n: Pick<Notification, 'kind' | 'action' | 'requestId' | 'fleetBookingId' | 'tripId'>): string {
+  const a = n.action;
+  if (n.kind === 'deskMessage' && !n.requestId && !a?.requestId) return seg('me', 'messages');
+  if (n.kind === 'carpool' && !n.requestId) return a?.kind === 'request' ? seg('today', 'days', 'book') : seg('commute', 'carpool');
+  const req = (id?: string) => seg('benefits', 'requests', ...(id ? [id] : []));
+  if (!a) return req(n.requestId);
+  if (a.kind === 'request') return seg('benefits', 'ask');
+  if (a.kind === 'statement') return seg('benefits', 'payments');
+  if (a.kind === 'claim') return seg('trips', 'claims');
+  if (a.kind === 'fleetBooking' && n.fleetBookingId) return seg('trips', 'booking', n.fleetBookingId);
+  if (a.kind === 'trip') return n.tripId ? seg('trips', n.tripId) : seg('trips', 'mine');
+  return req(a.requestId ?? n.requestId);
+}
+
+/** The full link of a piece of news for an e-mail. */
+export function newsLink(n: Pick<Notification, 'kind' | 'action' | 'requestId' | 'fleetBookingId' | 'tripId'>, appUrl?: string): string {
+  const base = (appUrl?.trim() || DEMO_APP_URL).replace(/\/?$/, '/');
+  return `${base}${newsPath(n)}`;
+}
+
+/**
+ * W2 (run 5): the body does not open with the title's first words again ("Accordé : Parking
+ * occasionnel" then "Accordé : ven. 11 décembre"): the repeated head is dropped from the body.
+ */
+export function withoutEcho(title: Localized, body: Localized): Localized {
+  const out = { ...body } as Record<string, string | undefined>;
+  for (const lang of NOTIFY_LANGS) {
+    const t = title[lang];
+    const b = body[lang];
+    if (!t || !b) continue;
+    const head = t.split(/\s*[:\u202f]\s*:|\s*:/)[0]!.trim();
+    if (!head || head === t.trim()) continue;
+    const m = b.match(new RegExp(`^${head.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\u00a0\\u202f]*:\\s*`));
+    if (!m) continue;
+    const rest = b.slice(m[0].length);
+    if (rest) out[lang] = rest.charAt(0).toLocaleUpperCase() + rest.slice(1);
+  }
+  return out as Localized;
 }
 
 const DIGEST_SUBJECT: Localized = { fr: 'Vos nouvelles du bureau de la mobilité', en: 'Your news from the mobility desk', de: 'Ihre Neuigkeiten vom Mobilitätsbüro', it: 'Le sue novità dall’ufficio mobilità' };
@@ -215,7 +262,7 @@ export function decisionNews(r: ParkingRequest, offer: Offer | undefined, e: Pic
   const campaignMsg = round && r.roundId === round.id && d.by === 'system' ? round.campaign?.results?.[d.outcome] : undefined;
   const appealable = d.outcome !== 'granted' && !!offer && (offer.appeal?.allowed ?? ['yearlyPermit', 'monthlyPermit'].includes(offer.type));
   const action: Notification['action'] = appealable && round && !r.appeal ? { kind: 'appeal', requestId: r.id, label: APPEAL } : { kind: 'open', requestId: r.id, label: SEE };
-  const base = { employeeId: r.employeeId, kind: 'decision' as const, from: d.by === 'system' ? ('pendular' as const) : ('desk' as const), requestId: r.id, action, ...(round && r.roundId === round.id ? { roundId: round.id } : {}), urgent: !!campaignMsg };
+  const base = { employeeId: r.employeeId, kind: 'decision' as const, from: d.by !== 'system' || (round && r.roundId === round.id && round.publishedBy) ? ('desk' as const) : ('pendular' as const), requestId: r.id, action, ...(round && r.roundId === round.id ? { roundId: round.id } : {}), urgent: !!campaignMsg };
   if (campaignMsg) {
     const until = appealUntilOf(round, offer, d.at.slice(0, 10));
     const place = r.placement?.rank;
@@ -253,14 +300,29 @@ const MSG_ACTION: Record<RequestMessage['kind'], { kind: NonNullable<Notificatio
 };
 const ABOUT: Localized = { fr: 'Au sujet de : {offer}.', en: 'About: {offer}.', de: 'Betrifft: {offer}.', it: 'Riguardo a: {offer}.' };
 
-/** The news of a desk message: its text as written, and the one thing to do. Never names the desk user. */
-export function deskMessageNews(m: RequestMessage, r: ParkingRequest, offer: Offer | undefined): News | null {
+const OFFERED: Localized = { fr: 'Place proposée : {carPark}, {when}.', en: 'Space offered: {carPark}, {when}.', de: 'Angebotener Platz: {carPark}, {when}.', it: 'Posto proposto: {carPark}, {when}.' };
+const OTHER_SITE: Localized = { fr: '{carPark} (autre site : {site})', en: '{carPark} (other site: {site})', de: '{carPark} (anderer Standort: {site})', it: '{carPark} (altra sede: {site})' };
+const SPAN: Localized = { fr: 'du {from} au {to}', en: '{from} to {to}', de: '{from} bis {to}', it: 'dal {from} al {to}' };
+
+/** R5 (N-04): where and when an offered space is, in words ("Parking du Centre, Mon 14 Dec to Fri 18 Dec"). */
+function offeredLine(p: NonNullable<RequestMessage['proposal']>, carParkName: string, lang: Lang): string {
+  const day = (d: string) => fmtDate(d, lang, { weekday: 'short', month: 'short' }).replace(/,/g, '');
+  const when = p.dates?.length
+    ? p.dates.length <= 5 ? p.dates.map(day).join(', ') : pick(SPAN, lang).replace('{from}', day(p.dates[0]!)).replace('{to}', day(p.dates[p.dates.length - 1]!))
+    : p.period ? pick(SPAN, lang).replace('{from}', day(p.period.from)).replace('{to}', day(p.period.to)) : '';
+  const where = p.otherSite ? pick(OTHER_SITE, lang).replace('{carPark}', carParkName).replace('{site}', p.otherSite) : carParkName;
+  return pick(OFFERED, lang).replace('{carPark}', where).replace(when ? '{when}' : ', {when}', when);
+}
+
+/** The news of a desk message: its text as written, and the one thing to do. Never names the desk user. Signed by the desk. */
+export function deskMessageNews(m: RequestMessage, r: ParkingRequest, offer: Offer | undefined, carParkName?: (id: string) => string | undefined): News | null {
   if (m.from !== 'desk') return null;
   const about = fillLocalized(ABOUT, (lang) => ({ offer: name(offer, lang) }));
   const text = m.body.trim();
-  const body = each((lang) => (text ? `${text}\n${pick(about, lang)}` : pick(about, lang)));
+  const p = m.kind === 'offerSpace' ? m.proposal : undefined;
+  const body = each((lang) => [p ? offeredLine(p, carParkName?.(p.carParkId) ?? p.carParkId, lang) : '', text, pick(about, lang)].filter(Boolean).join('\n'));
   const a = MSG_ACTION[m.kind];
-  return { employeeId: r.employeeId, kind: m.kind === 'offerSpace' ? 'waitlistOffer' : 'deskMessage', title: MSG_TITLE[m.kind], body, requestId: r.id, action: { kind: a.kind, requestId: r.id, label: a.label }, urgent: m.kind === 'offerSpace' };
+  return { employeeId: r.employeeId, kind: m.kind === 'offerSpace' ? 'waitlistOffer' : 'deskMessage', title: MSG_TITLE[m.kind], body, requestId: r.id, action: { kind: a.kind, requestId: r.id, label: a.label }, urgent: m.kind === 'offerSpace', from: 'desk' };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -291,7 +353,7 @@ export function newsFromChanges(
     if (m.from !== 'desk') continue;
     const r = requests.find((x) => x.after.id === m.requestId)?.after;
     if (!r || r.employeeId === self) continue;
-    const n = deskMessageNews(m, r, look.offerOf(r));
+    const n = deskMessageNews(m, r, look.offerOf(r), look.carParkName);
     if (n) out.push(n);
   }
   for (const { before, after } of requests) {

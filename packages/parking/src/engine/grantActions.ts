@@ -189,10 +189,12 @@ export const GRANT_WORDS: Record<string, Full> = {
   'grant.effect.priceOf': { fr: 'Tarif {afterChf} (selon l’offre).', en: 'Fee {afterChf} (from the offer).', de: 'Gebühr {afterChf} (gemäss Angebot).', it: 'Tariffa {afterChf} (secondo l’offerta).' },
   'grant.effect.space': { fr: 'Place {space} attribuée.', en: 'Space {space} given.', de: 'Platz {space} zugeteilt.', it: 'Posto {space} assegnato.' },
   'grant.effect.carriesOn': { fr: 'Le reste du congé, du {from} au {to}, suspend aussi l’abonnement suivant dès qu’il est accordé.', en: 'The rest of the leave, {from} to {to}, also suspends the next permit as soon as it is granted.', de: 'Der Rest des Urlaubs, vom {from} bis {to}, setzt auch die nächste Zuteilung aus, sobald sie bewilligt ist.', it: 'Il resto del congedo, dal {from} al {to}, sospende anche il permesso successivo appena concesso.' },
+  'grant.news.renewal': { fr: 'Aussi du {from} au {to} sur votre abonnement suivant.', en: 'Also from {from} to {to} on your next permit.', de: 'Auch vom {from} bis {to} auf Ihrer nächsten Bewilligung.', it: 'Anche dal {from} al {to} sul suo permesso successivo.' },
+  'grant.news.carriesOn': { fr: 'Aussi du {from} au {to} sur votre abonnement suivant, dès qu’il est accordé.', en: 'Also from {from} to {to} on your next permit, once it is granted.', de: 'Auch vom {from} bis {to} auf Ihrer nächsten Bewilligung, sobald sie bewilligt ist.', it: 'Anche dal {from} al {to} sul suo permesso successivo, appena concesso.' },
   'grant.effect.renewalSuspended': { fr: 'Aussi suspendu sur la suite du {from} au {to}.', en: 'Also suspended on the renewal, {from} to {to}.', de: 'Auch auf der Verlängerung ausgesetzt, {from} bis {to}.', it: 'Sospeso anche sul rinnovo, dal {from} al {to}.' },
   'grant.effect.renewalEnds': { fr: 'La suite ({from} au {to}) se termine le {lastDay}.', en: 'The renewal ({from} to {to}) ends on {lastDay}.', de: 'Die Verlängerung ({from} bis {to}) endet am {lastDay}.', it: 'Il rinnovo (dal {from} al {to}) termina il {lastDay}.' },
   'grant.effect.renewalNeverRuns': { fr: 'La suite ({from} au {to}) ne commence pas.', en: 'The renewal ({from} to {to}) does not start.', de: 'Die Verlängerung ({from} bis {to}) beginnt nicht.', it: 'Il rinnovo (dal {from} al {to}) non inizia.' },
-  'grant.effect.anySpace': { fr: 'Place selon les règles du parking (aucune place nommée libre).', en: 'A space by the car park’s rules (no named space free).', de: 'Platz nach den Regeln des Parkings (kein benannter Platz frei).', it: 'Posto secondo le regole del parcheggio (nessun posto nominato libero).' },
+  'grant.effect.anySpace': { fr: 'Place selon les règles du parking.', en: 'A space by the car park’s rules.', de: 'Platz nach den Regeln des Parkings.', it: 'Posto secondo le regole del parcheggio.' },
 };
 
 const DATE_PARAMS = new Set(['from', 'to', 'lastDay', 'by', 'reviewOn', 'endOn', 'back']);
@@ -356,7 +358,7 @@ function askParts(c: GrantCondition, lang: Lang, today: IsoDate): { ask: string;
       : // U5: the person always reads what happens if the document does not come.
         c.ifMissing === 'askDesk'
         ? { fr: ' Sans ce document, le bureau de la mobilité réexamine votre place.', en: ' Without it, the mobility desk looks at your space again.', de: ' Ohne dieses Dokument prüft das Mobilitätsbüro Ihren Platz erneut.', it: ' Senza questo documento, l’ufficio mobilità riesamina il suo posto.' }[lang]
-        : { fr: ' Sans ce document, nous vous le rappelons ; la place reste.', en: ' Without it, we remind you; the space stays.', de: ' Ohne dieses Dokument erinnern wir Sie daran; der Platz bleibt.', it: ' Senza questo documento, glielo ricordiamo; il posto resta.' }[lang];
+        : { fr: ' Sans ce document, vous recevez un rappel ; la place reste.', en: ' Without it, you get a reminder; the space stays.', de: ' Ohne dieses Dokument erhalten Sie eine Erinnerung; der Platz bleibt.', it: ' Senza questo documento, riceve un promemoria; il posto resta.' }[lang];
   return { ask, end };
 }
 
@@ -619,6 +621,16 @@ export function conditionsDue(grants: Grant[], today: IsoDate): Grant[] {
   return grants.filter((g) => g.condition && !g.condition.metAt && g.condition.ifMissing === 'remindThenEnd' && g.condition.endOn && g.condition.endOn <= today && grantLastDay(g) > g.condition.endOn);
 }
 
+/**
+ * R1 (D-16): the terms an extension takes. The same grant runs on (B6), so it keeps its first day,
+ * car park and space; only Until, review and condition come from the terms.
+ */
+export function extensionTerms(r: Pick<ParkingRequest, 'extendsGrantId'>, t: GrantTerms | undefined): GrantTerms | undefined {
+  if (!t || !r.extendsGrantId) return t;
+  const { from: _f, carParkId: _c, poolId: _p, space: _s, ...rest } = t;
+  return rest;
+}
+
 /** The request as the desk's terms ask it granted: car park and period (what the desk's grant reads). */
 export function requestWithTerms(r: ParkingRequest, t: GrantTerms | undefined, today: IsoDate): ParkingRequest {
   if (!t) return r;
@@ -650,13 +662,23 @@ export function grantPreviewOf(requestId: string, g: Grant | undefined, t: Grant
  * The news a grant action gives its holder (P5 `notify()`): the same sentence the desk read, under
  * "Your parking changed". None for a review date (the desk's own). No names in it.
  */
-export function grantNews(g: Grant, action: GrantActionKind, sentence: Full): { employeeId: string; kind: 'grantChange'; title: Full; body: Full; requestId: string; grantId: string; action: { kind: 'open'; requestId: string; label: Full } } | null {
+export function grantNews(
+  g: Grant,
+  action: GrantActionKind,
+  sentence: Full,
+  opts: { byDesk?: boolean; effects?: TextRef[]; today?: IsoDate } = {},
+): { employeeId: string; kind: 'grantChange'; from?: 'desk' | 'pendular'; title: Full; body: Full; requestId: string; grantId: string; action: { kind: 'open'; requestId: string; label: Full } } | null {
   if (action === 'review') return null;
+  // R1 (D-12): a suspension that runs on into the next permit says so in the news.
+  const more = (opts.effects ?? []).filter((e) => e.key === 'grant.effect.renewalSuspended' || e.key === 'grant.effect.carriesOn').map((e) => grantText({ ...e, key: e.key === 'grant.effect.carriesOn' ? 'grant.news.carriesOn' : 'grant.news.renewal' }, opts.today ?? g.from));
+  const body = more.length ? (Object.fromEntries(LANGS.map((l) => [l, [sentence[l], ...more.map((m) => m[l])].join(' ')])) as Full) : sentence;
   return {
     employeeId: g.employeeId,
     kind: 'grantChange',
+    // R1 (D-12, K-02b): a desk user acted: the news is from the mobility desk.
+    ...(opts.byDesk ? { from: 'desk' as const } : {}),
     title: { fr: 'Votre stationnement change', en: 'Your parking changed', de: 'Ihr Parkplatz ändert sich', it: 'Il suo parcheggio cambia' },
-    body: sentence,
+    body,
     requestId: g.requestId,
     grantId: g.id,
     action: { kind: 'open', requestId: g.requestId, label: { fr: 'Voir', en: 'See it', de: 'Ansehen', it: 'Vedere' } },

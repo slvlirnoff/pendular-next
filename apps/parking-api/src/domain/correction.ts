@@ -94,8 +94,10 @@ export async function previewCorrection(svc: Service, e: Employee, home: HomeAdd
   for (const r of svc.requestsOf(e.id)) {
     if (!(OPEN.has(r.status) || (r.status === 'granted' && held.has(r.id)))) continue;
     const offer = svc.offerOf(r);
-    const was = word(engine.evaluate(offer.eligibility, svc.subject(e.id, r)));
-    const s = engine.subjectFor({ employee: moved, commute: after, grants: svc.activeGrants(e.id).filter((g) => g.requestId !== r.id), offers: svc.db.all('offers'), config: svc.config, requests: svc.requestsOf(e.id), request: r });
+    // R1 (E-22): before and after are worked out the same way, so only the home can make them differ.
+    const subjectAt = (employee: Employee, commute: CommuteRecord | null) => engine.subjectFor({ employee, commute, grants: svc.activeGrants(e.id).filter((g) => g.requestId !== r.id), offers: svc.db.all('offers'), config: svc.config, requests: svc.requestsOf(e.id), request: r });
+    const was = word(engine.evaluate(offer.eligibility, subjectAt(e, beforeC)));
+    const s = subjectAt(moved, after);
     const now = word(engine.evaluate(offer.eligibility, s));
     rules.push({ requestId: r.id, offerName: offer.name, before: was, after: now });
   }
@@ -117,7 +119,8 @@ export async function previewCorrection(svc: Service, e: Employee, home: HomeAdd
 }
 
 /** Who corrected, as the employee reads it. */
-const whoOf = (origin: AddressChangeOrigin): 'self' | 'desk' | 'hr' => (origin === 'employee' || origin === 'ask' ? 'self' : origin === 'hr' ? 'hr' : 'desk');
+/** W2: who the news names is who applied the correction: the person only when they did it themselves (a desk approval reads "The mobility desk corrected"). */
+const whoOf = (origin: AddressChangeOrigin, by: string, employeeId: string): 'self' | 'desk' | 'hr' => (by === employeeId || by === `employee:${employeeId}` ? 'self' : origin === 'hr' ? 'hr' : 'desk');
 
 /**
  * Saves a correction (at once, no date) and what follows. `existing`: an employee's correction
@@ -161,7 +164,7 @@ export async function applyCorrection(svc: Service, e: Employee, home: HomeAddre
   svc.db.put('addressChanges', record);
   const ask = (opts.askId ? svc.db.get('addressAsks', opts.askId) : undefined) ?? openAsk(svc.db.all('addressAsks'), e.id);
   if (ask && ask.status === 'open') answerAsk(svc, ask, 'corrected', record.id);
-  notifyEmployee(svc, correctionNews(e.id, whoOf(record.origin!), homeLine(home), { reviews: reviews.length }));
+  notifyEmployee(svc, correctionNews(e.id, whoOf(record.origin!, by, e.id), homeLine(home), { reviews: reviews.length }));
   return record;
 }
 

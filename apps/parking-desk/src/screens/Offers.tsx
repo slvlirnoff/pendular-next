@@ -4,6 +4,7 @@ import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, Pe
 import { poolPurposeOf, RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
 import { isSubsidyType, slugOf, textProblems, withKindDefaults } from '@pareto/parking/contract';
+import { SettingsLock } from '../components/SettingsLock.js';
 import { href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
@@ -38,6 +39,8 @@ export function Offers({ id }: { id?: string }) {
           </a>
         )}
       </header>
+      {/* R2 (run 5 A-09): offers are settings; frozen, each change says why. */}
+      {readOnly ? null : <SettingsLock />}
       <Tabs
         label={t('d.offers.title')}
         value={id === 'groups' ? 'groups' : 'offers'}
@@ -205,7 +208,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   };
   // T7: the offer's versions; new terms on an offer with requests ask for a date first.
   const versions = offer ? (v.versions ?? []).filter((x) => x.offerId === offer.id) : [];
-  const usage = { r: versions.reduce((a, x) => a + x.requests, 0), h: versions.reduce((a, x) => a + x.grants + (x.days ?? 0), 0) };
+  const usage = { r: versions.reduce((a, x) => a + x.requests, 0), h: versions.reduce((a, x) => a + x.grants + (x.days ?? 0), 0), permits: versions.reduce((a, x) => a + x.grants, 0), now: versions.reduce((a, x) => a + (x.holdersNow ?? 0), 0), days: versions.reduce((a, x) => a + (x.days ?? 0), 0) };
   const waiting = versions.find((x) => x.status === 'scheduled');
   const [asking, setAsking] = useState<string | null>(null);
   const changes = offer ? offerChanges(offer, o as Offer) : [];
@@ -253,6 +256,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
   const saveVersion = async (validFrom: string) => {
     const { id, ...body } = o;
     if (!id) return;
+    // R2 (run 5 A-09): saving again replaces the version still waiting for its date: say so first.
+    if (waiting && !window.confirm(t('d.ver.replaceConfirm', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) }))) return;
     const r = await run('POST /api/offers/:id/versions', { params: { id }, body: { ...body, validFrom, ...(holders && priceChanged && permit && holdersFrom ? { holders: { from: holdersFrom } } : {}) } });
     if (r) {
       setAsking(null);
@@ -336,8 +341,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               </span>
             </div>}
             <span className="pd-k" style={{ gridColumn: '1 / -1' }} data-testid="offer-id">
-              {t('d.b2.offer.kindHint')} {idNow ? t('d.b2.offer.id', { id: idNow }) : null}
-              {idNow && unused ? ` (${t('d.b2.offer.idFollows')})` : null}
+              {t('d.b2.offer.kindHint')}
             </span>
             <div className="dk-field" style={{ gridColumn: '1 / -1' }}>
               <span className="pd-k">{t('d.offers.exclusivity')}</span>
@@ -511,7 +515,8 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
         <>
           {asking !== null && offer ? (
             <section className="pd-card dk-note" role="group" aria-labelledby="ver-ask" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <b id="ver-ask">{t('d.ver.need', { r: usage.r, h: usage.h, v: offer.version ?? 1, next: waiting?.version ?? (offer.version ?? 1) + 1, fields: changes.filter((c) => !IN_PLACE_FIELDS.includes(c)).map((c) => t(`d.ver.f.${c}`)).join(', ') })}</b>
+              {/* Run 5 D-10: a permit offer counts permits and today's holders, not "grants or days". */}
+              <b id="ver-ask">{t(permit && !usage.days ? 'd.r3.ver.needPermits' : 'd.ver.need', { r: usage.r, h: permit && !usage.days ? usage.permits : usage.h, now: usage.now, v: offer.version ?? 1, next: waiting?.version ?? (offer.version ?? 1) + 1, fields: changes.filter((c) => !IN_PLACE_FIELDS.includes(c)).map((c) => t(`d.ver.f.${c}`)).join(', ') })}</b>
               {waiting ? <span className="pd-k">{t('d.ver.replacesWaiting', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) })}</span> : null}
               <label className="dk-field" style={{ maxWidth: 240 }}>
                 <span className="pd-k">{t('d.ver.fromLabel')}</span>
@@ -529,7 +534,9 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
                       <DateInput className="dk-input" min={asking || formatToday()} value={holdersFrom} required onChange={(e) => setHoldersFrom(e.target.value)} />
                     </label>
                   ) : null}
-                  <span className="pd-k" style={{ paddingLeft: 22 }}>{holders ? t('d.b4.ver.holdersTold') : t('d.b4.ver.holdersKeep')}</span>
+                  <span className="pd-k" style={{ paddingLeft: 22 }}>
+                    {holders ? `${t('d.r3.ver.holdersPayMore', { n: usage.now })} ${t('d.b4.ver.holdersTold')}` : t('d.b4.ver.holdersKeep')}
+                  </span>
                 </div>
               ) : null}
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

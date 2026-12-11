@@ -39,7 +39,13 @@ export function Book() {
                 const occasional = offers.state === 'ok' ? offers.data.offers.find((o) => o.type === 'occasional') : undefined;
                 // B3 (Y1): people who declared a motorbike book its day ticket here too.
                 const moto = offers.state === 'ok' && vehicles.state === 'ok' && vehicles.data.some((v) => v.kind === 'motorbike') ? offers.data.offers.find((o) => o.type === 'motorbike' && o.active) : undefined;
-                return <BookBody key={`${mode}-${dateIn ?? ''}`} done={done} onDone={setDone} mode={mode} hasPermit={!!permit} permitCarPark={permit?.carParkId} today={today} start={dateIn} co={co} siteId={siteId} occasional={occasional} moto={moto} />;
+                // R1 (T-21): a joiner's calendar opens on their first day.
+                const firstDay = me.state === 'ok' && me.data.kind === 'employee' ? me.data.employee.employment?.from : undefined;
+                // R4 (E-17): #today/days/book/motorbike opens the motorbike days.
+                const motoIn = dateIn === 'motorbike' && !!moto;
+                const dateAt = dateIn === 'motorbike' ? undefined : dateIn;
+                const start = dateAt ?? (firstDay && firstDay > today ? firstDay : undefined);
+                return <BookBody key={`${mode}-${dateIn ?? ''}`} done={done} onDone={setDone} mode={mode} hasPermit={!!permit} permitCarPark={permit?.carParkId} today={today} start={start} co={co} siteId={siteId} occasional={occasional} moto={moto} motoFirst={motoIn} />;
               }}
             </Show>
           )}
@@ -50,10 +56,10 @@ export function Book() {
   );
 }
 
-function BookBody(p: { done: string | null; onDone(text: string | null): void; mode: BookMode; hasPermit: boolean; permitCarPark?: string; today: string; start?: string; co: CompanySetup; siteId?: string; occasional?: Offer; moto?: Offer }) {
+function BookBody(p: { done: string | null; onDone(text: string | null): void; mode: BookMode; hasPermit: boolean; permitCarPark?: string; today: string; start?: string; co: CompanySetup; siteId?: string; occasional?: Offer; moto?: Offer; motoFirst?: boolean }) {
   const { t, lang } = useI18n();
   const [month, setMonth] = useState((p.start ?? p.today).slice(0, 7));
-  const [vehicle, setVehicle] = useState<'car' | 'motorbike'>('car');
+  const [vehicle, setVehicle] = useState<'car' | 'motorbike'>(p.motoFirst ? 'motorbike' : 'car');
   const siteOf = (id?: string) => p.co.carParks.find((c) => c.id === id)?.siteId;
   // B3 (QW2): a permit holder may also book a day at another site's car parks (it releases their own space that day).
   const homeSite = siteOf(p.permitCarPark) ?? p.siteId;
@@ -121,7 +127,10 @@ function BookBody(p: { done: string | null; onDone(text: string | null): void; m
 /** What the save did, scrolled into view above the phone's tab bar (B3, run 4 E-02). */
 function Done({ text }: { text: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
-  useEffect(() => ref.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), [text]);
+  // R4: braces, so the effect returns nothing (Chromium's scrollIntoView now returns a promise, which React took for a cleanup and crashed on).
+  useEffect(() => {
+    void ref.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [text]);
   return (
     <p role="status" className="pd-card me-ok" ref={ref}>
       {text}
@@ -174,7 +183,8 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
   // A cancelled booking frees its day of the quota for a new one in the same save.
   // T6: a slot counts its weight against the quota (a half day 0.5).
   // B3 (Y6): each day counts its slot's weight; a day asked for the round counts too (the API's quota does), so cancelling it frees it.
-  const left = quotaLeft(c, sets.book.length * slot.weight - sets.cancel.filter((d) => ['booked', 'requested'].includes(byDate.get(d)?.mine.state ?? '')).reduce((a, d) => a + weightOfDay(byDate.get(d)!), 0));
+  // R4 (T-05): days at another site do not count against the monthly days.
+  const left = quotaLeft(c, (away ? 0 : sets.book.length * slot.weight) - sets.cancel.filter((d) => ['booked', 'requested'].includes(byDate.get(d)?.mine.state ?? '')).reduce((a, d) => a + weightOfDay(byDate.get(d)!), 0));
   // R1: days over the quota follow the offer's policy. Desk approval (default): the button stays on and the extra days go to the desk.
   const over = left != null && left < 0 ? Math.min(Math.ceil(-left / (slot.weight || 1)), sets.book.length) : 0;
   const within = sets.book.length - over;
@@ -217,7 +227,14 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
       () => {
         const out: string[] = [];
         const undone = sets.undo.filter((d) => !rebooked.includes(d));
-        if (sets.release.length) out.push(t(c.releaseCredit.onlyWhenRebooked ? 'm.book.doneReleasedIfRebooked' : 'm.book.doneReleased', { days: days(sets.release), chf: formatChf(credit, lang) }));
+        if (sets.release.length) {
+          // R4 (E-03): one slot says which ("CHF 2 back for this afternoon"); one day says no "per day".
+          const rb = c.releaseCredit.onlyWhenRebooked ? 'IfRebooked' : '';
+          const one = sets.release.length === 1;
+          const p0 = { days: days(sets.release), chf: formatChf(credit, lang) };
+          if (relSlot && relSlotWeight !== 1) out.push(t(`m.r4.doneSlot${one ? '1' : ''}${rb}`, { ...p0, slot: lang === 'de' ? l(relSlot.label) : l(relSlot.label).toLowerCase() }));
+          else out.push(one ? t(`m.r4.doneReleased1${rb}`, p0) : t(c.releaseCredit.onlyWhenRebooked ? 'm.book.doneReleasedIfRebooked' : 'm.book.doneReleased', p0));
+        }
         if (motoSaid) out.push(motoSaid);
         if (undone.length) out.push(t('m.book.doneUndo', { days: days(undone) }));
         if (rebooked.length) out.push(t('m.book.alreadyRebooked', { days: days(rebooked) }));
@@ -232,7 +249,7 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
         }
         if (charger && by('requested').length) out.push(t('m.b3.chargerAsked'));
         if (away && by('granted').length) out.push(t('m.b3.awayReleased', { home: cpName(c.otherSite!.permitCarParkId), days: days(by('granted').map((b) => b.date)) }));
-        if (away && by('requested').length) out.push(t('m.b3.awayWaits', { home: cpName(c.otherSite!.permitCarParkId) }));
+        if (away && by('requested').length) out.push(t('m.b3.awayWaits', { home: cpName(c.otherSite!.permitCarParkId), away: cpName(c.carParkId), days: days(by('requested').map((b) => b.date)) }));
         // Asked days wait for the daily round; days over the quota (no round) wait for the desk.
         const toDesk = by('requested').filter((b) => !b.roundId && b.requestId);
         const toRound = by('requested').filter((b) => !toDesk.includes(b));
@@ -246,8 +263,15 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
     );
   };
   const label = saveLabel(sets);
+  const firstDays = c.days.filter((d) => d.book.carpoolFirst && d.date >= today).map((d) => d.date);
   // The credit per released day: the company's credit times the weight of what is released (T6).
   const credit = c.releaseCredit.chf * relSlotWeight;
+  // R4 (E-03): a released, booked or asked slot that is a morning or an afternoon is drawn as that half.
+  const halfSide = (d: CalendarDay): 'am' | 'pm' | null => {
+    const x = d.mine.slotId ? [...slots, ...releaseSlots].find((y) => y.id === d.mine.slotId) : undefined;
+    if (!x || (x.weight ?? 1) >= 1) return null;
+    return x.from >= '12:00' ? 'pm' : x.to <= '13:00' ? 'am' : null;
+  };
   const slotName = (id: string) => l([...(c.slots ?? []), ...(c.release?.releaseSlots ?? [])].find((x) => x.id === id)?.label) || id;
   const counted = dayParts(releasedNow);
   const slotLine = (x: BookableSlot) => t(x.chf ? 'm.book.slotPrice' : 'm.book.slotFree', { slot: l(x.label), from: x.from, to: x.to, chf: formatChf(x.chf ?? 0, lang) });
@@ -271,12 +295,12 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
               const tag = !on && away && d.mine.state === 'mySpace' && cell.pickable ? { key: 'm.b3.cal.swap' } : !on && mode === 'book' && (look === 'free' || look === 'waitlist') && charger ? { key: 'm.b3.cal.ev', params: { n: d.book.ev ?? 0 } } : !on && mode === 'book' && (look === 'free' || look === 'waitlist') && accessible ? { key: 'm.b3.cal.accessible', params: { n: d.book.accessible ?? 0 } } : tag0;
               // Y6: a half day says which half.
               const half = d.mine.slotId ? slotName(d.mine.slotId) : '';
-              const extra = [half, d.mine.charger ? t('m.b3.cal.charger') : '', d.mine.awayAt && d.mine.awayAt !== c.carParkId ? cpName(d.mine.awayAt) : ''].filter(Boolean).join(' · ');
+              const extra = [half, !on && mode === 'book' && d.book.carpoolFirst && cell.pickable ? t('m.r4.cal.first') : '', d.mine.charger ? t('m.b3.cal.charger') : '', d.mine.awayAt && d.mine.awayAt !== c.carParkId ? cpName(d.mine.awayAt) : ''].filter(Boolean).join(' · ');
               return (
                 <button
                   key={d.date}
                   type="button"
-                  className={`me-day ${look}${d.date === today ? ' today' : ''}`}
+                  className={`me-day ${look}${d.date === today ? ' today' : ''}${halfSide(d) ? ` half-${halfSide(d)}` : ''}`}
                   disabled={!cell.pickable || busy}
                   aria-pressed={on}
                   aria-label={`${fmtDay(d.date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}, ${t(tag.key, tag.params)}${extra ? `, ${extra}` : ''}`}
@@ -314,6 +338,11 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
           ) : null}
         </div>
       ) : null}
+      {/* R4 (T-06): what the chips do, on screen. */}
+      {mode === 'book' && !moto && c.needs?.ev ? <small className="pd-k">{t('m.b3.chargerHelp')}</small> : null}
+      {mode === 'book' && !moto && c.needs?.accessible ? <small className="pd-k">{t('m.b3.accessibleHelp')}</small> : null}
+      {/* R4 (K-03): a carpool passenger on the driver's days off comes first. */}
+      {mode === 'book' && !moto && firstDays.length ? <p className="pd-card me-warn" role="note" data-testid="carpool-first">{t('m.r4.carpoolFirst', { days: days(firstDays) })}</p> : null}
       {mode === 'book' && moto ? <p className="pd-k">{t('m.b3.motoLegend')}</p> : null}
       {mode === 'book' && !moto && slots.length > 1 ? (
         <div className="me-row" role="group" aria-label={t('m.book.slot')}>
@@ -350,11 +379,13 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
             ? relSlotWeight !== 1 && relSlot
               ? t(c.releaseCredit.onlyWhenRebooked ? 'm.b3.creditSlotRebooked' : 'm.b3.creditSlot', { chf: formatChf(credit, lang), slot: lang === 'de' ? l(relSlot.label) : l(relSlot.label).toLowerCase(), full: formatChf(c.releaseCredit.chf, lang) })
               : t(c.releaseCredit.onlyWhenRebooked ? 'm.book.creditRebooked' : 'm.book.credit', { chf: formatChf(credit, lang) })
-            : left == null
+            : away
+              ? t('m.r4.awayNoQuota')
+              : left == null
               ? t('m.book.noQuota')
               : t('m.book.quota', { left: Math.max(0, left), total: c.quota.perMonth ?? 0 })}
         </span>
-        {mode === 'book' && left != null ? <QuotaIncreaseAsk status={c.quotaStatus} offerId={occasional?.id} today={today} /> : null}
+        {mode === 'book' && left != null && !away ? <QuotaIncreaseAsk status={c.quotaStatus} offerId={occasional?.id} today={today} /> : null}
         {strict ? (
           <span className="pd-error">{t('m.book.overQuotaStrict', { total: c.quota.perMonth ?? 0 })}</span>
         ) : over > 0 ? (
@@ -377,8 +408,9 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
             </button>
           </div>
         </div>
-      ) : (
-        <button className="pd-btn pri" disabled={busy || sel.length === 0 || strict} onClick={() => void save()}>
+      ) : sel.length === 0 ? null : (
+        // R4 (E-03): no "Save (0)" bar when nothing is picked (after a save too).
+        <button className="pd-btn pri" disabled={busy || strict} onClick={() => void save()}>
           {label.key.startsWith('m.book.saveBook') && over > 0 && within === 0 ? t(over === 1 ? 'm.book.askDesk1' : 'm.book.askDesk', { n: over }) : t(label.key, { n: label.n })}
         </button>
       )}

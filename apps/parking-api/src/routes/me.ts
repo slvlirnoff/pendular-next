@@ -1,7 +1,7 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
 import { firstDaysOf, homeNews, plateKey, roundDatesOf, yearlyAskOf } from '@pareto/parking/contract';
 import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, featuredLeftOnDay, heldDaysOf, motorbikeLeftOnDay, hasEv, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems, pendingCarRequest, motorbikePlate } from '@pareto/parking/contract';
-import type { BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyGrant, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
+import type { AwayDay, BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyGrant, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Localized, Booking, Grant, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, Round, SurveyAnswer } from '@pareto/parking/types';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, isPermitGrant, notFound, dateParam } from '../service.js';
@@ -68,7 +68,10 @@ function holdingOn(svc: Service, e: Employee, date: IsoDate): DayHolding {
   const permit = g.find(isPermitGrant);
   if (permit) {
     const rel = svc.db.all('releases').find((r) => r.grantId === permit.id && r.date === date && !r.undoneAt);
-    if (rel) return { kind: 'released', grantId: permit.id, releaseId: rel.id, ...(rel.madeBy ? { byDesk: true } : {}) };
+    if (rel) {
+      const away = rel.pairedWith ? awayDayOf(svc, e, rel.pairedWith, date, rel.carParkId) : undefined;
+      return { kind: 'released', grantId: permit.id, releaseId: rel.id, ...(rel.madeBy ? { byDesk: true } : {}), ...(away ? { away } : {}) };
+    }
     const sus = suspensionOn(permit, date);
     if (sus) return { kind: 'suspended', grantId: permit.id, from: sus.from, until: sus.to };
     return { kind: 'space', carParkId: permit.carParkId!, ...(permit.space ? { space: permit.space } : {}), grantId: permit.id };
@@ -83,6 +86,19 @@ function holdingOn(svc: Service, e: Employee, date: IsoDate): DayHolding {
 }
 
 const OCCASIONAL_LIVE = new Set(['submitted', 'needsCheck', 'waitlisted']);
+
+/** R4 (T-05): the other-site day a release is paired with: asked, waitlisted or granted. */
+function awayDayOf(svc: Service, e: Employee, requestId: string, date: IsoDate, homeCarParkId: string): AwayDay | undefined {
+  const r = svc.db.get('requests', requestId);
+  if (!r) return undefined;
+  const b = svc.bookingsOf(e.id).find((x) => x.requestId === r.id && x.date === date && x.status !== 'cancelled');
+  const carParkId = b?.carParkId ?? r.carParkId;
+  if (!carParkId) return undefined;
+  const ids = { homeCarParkId, ...(b ? { bookingId: b.id } : {}), requestId: r.id };
+  if (b?.status === 'granted') return { carParkId, state: 'granted', ...ids, ...(b.space ? { space: b.space } : {}) };
+  if (b?.status === 'waitlisted' || r.status === 'waitlisted') return { carParkId, state: 'waitlisted', ...ids };
+  return { carParkId, state: 'requested', ...ids, decidedAt: b?.decidedAt ?? dailyDecidedAt(svc, date, carParkId) };
+}
 
 /** When the daily round deciding a day runs: the working day before, at the company's round time. */
 function dailyDecidedAt(svc: Service, date: IsoDate, carParkId: string): string {
@@ -221,8 +237,9 @@ function bookDays(svc: Service, e: Employee, offer: Offer, carParkId: string, da
   let policy: 'strict' | 'deskApproval' = 'deskApproval';
   for (const month of [...new Set(dates.map((d) => d.slice(0, 7)))].sort()) {
     const q = svc.quota(e.id, month, offer.id);
-    // P2: days the desk books for the person skip their quota.
-    if (act) {
+    // P2: days the desk books for the person skip their quota. R4 (T-05): so does a permit holder's
+    // day at another site: it swaps their own space for one there, it is not an extra day.
+    if (act || more.pairRelease) {
       within.push(...dates.filter((d) => d.slice(0, 7) === month));
       continue;
     }
@@ -354,7 +371,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
       svc.grantsOf(e.id).some((g) => g.offerId === offer.id && g.employeeId === e.id && !(g.endedOn && g.endedOn < g.from) && overlaps({ from: g.from, to: g.endedOn ?? g.to })) ||
       grantedAhead(svc, e.id, today).some((r) => r.offerId === offer.id && (r.kind ?? 'offer') === 'offer' && overlaps(r.period!))
     )
-      conflict('alreadyHeld', 'You already hold this offer for that period');
+      conflict('alreadyHeld', heldText(offer, svc.grantsOf(e.id).filter((g) => g.offerId === offer.id && !(g.endedOn && g.endedOn < g.from))));
     if (b.period) {
       if (!DATE.test(b.period.from) || !DATE.test(b.period.to) || b.period.to < b.period.from) badRequest('period is { from, to } as YYYY-MM-DD');
       if (canPickStart(offer) && b.period.from <= today) badRequest('The start date is tomorrow at the earliest');
@@ -453,8 +470,8 @@ function dayFacts(svc: Service, r: ParkingRequest): Pick<MyRequest, 'days' | 'vi
     const state: NonNullable<MyRequest['days']>[number]['state'] = q === 'refused' ? 'refused' : q === 'cancelled' || b?.status === 'cancelled' ? 'cancelled' : b?.status === 'granted' ? 'granted' : b?.status === 'waitlisted' ? 'waitlisted' : r.status === 'refused' ? 'refused' : 'waiting';
     return { date, state };
   });
-  const visitor = mine.find((b) => b.visitor && b.visitor !== 'visitor')?.visitor;
-  return { days, ...(visitor ? { visitor } : {}) };
+  const vb = mine.find((b) => b.visitor && b.visitor !== 'visitor');
+  return { days, ...(vb?.visitor ? { visitor: vb.visitor } : {}), ...(vb?.arrival ? { visitorArrival: vb.arrival } : {}) };
 }
 
 /** B6 (Y8): a PT subsidy's yearly amount for the person (their pass, the offer's share and cap). */
@@ -553,7 +570,8 @@ const nextMonth = (d: IsoDate) => {
 };
 
 /** Offers granted at once for a period: the employee picks the start (a switch from a permit ends it the day before). */
-const canPickStart = (o: Offer) => o.process === 'instant' && o.calendar.period === 'calendarYear';
+// R1: the carpool permit too (the driver's own permit ends the day before the start picked).
+const canPickStart = (o: Offer) => (o.process === 'instant' || o.type === 'carpool') && o.calendar.period === 'calendarYear';
 
 /** The request window (T4): shared with the fixture API and the employee app. */
 const windowOf = offerWindow;
@@ -573,6 +591,9 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
   }
   const offer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active) ?? notFound('occasional offer');
   if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
+  // R1 (T-21): no day before the first working day or after the last.
+  const outside = dates.filter((d) => !engine.employedOn(e, d));
+  if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
   // Sites (10 Dec): days are booked at the person's own site only; B3 (QW2): a permit holder may
   // ask days at another site, and each day granted releases their own space that day.
   const pair = awayPair(svc, e, body.carParkId, dates);
@@ -632,6 +653,19 @@ export function releaseFor(svc: Service, e: Employee, body: ReleaseBody, act?: A
   return out;
 }
 
+/** R5 (N-05): a held one-off subsidy can be asked again the day after it ends. */
+function nextFromOf(held: { to: IsoDate; endedOn?: IsoDate }[]): { nextFrom?: IsoDate } {
+  const last = held.map((g) => g.endedOn ?? g.to).sort().pop();
+  return last ? { nextFrom: addDays(last, 1) } : {};
+}
+
+/** R5 (N-05): the refusal names the rule ("One every 3 years: you can ask again from 2028-04-02"). */
+export function heldText(offer: { subsidy?: { everyYears?: number } }, held: { to: IsoDate; endedOn?: IsoDate }[]): string {
+  const every = offer.subsidy?.everyYears;
+  const next = nextFromOf(held).nextFrom;
+  return every && next ? `One every ${every} years: you can ask again from ${next}` : 'You already hold this offer for that period';
+}
+
 export const meRoutes: Handlers = {
   'GET /api/me/home': async ({ svc, who, query, save }) => {
     const e = svc.employeeOf(who);
@@ -656,8 +690,11 @@ export const meRoutes: Handlers = {
         { mode: 'bike', priceChf: 0, minutes: r?.modes.bike?.minutes ?? null, available: !!r?.modes.bike },
       ];
       const roundRan = svc.dailyRoundRan(d, holding.kind === 'space' ? holding.carParkId : svc.carParkFor(e.siteId));
-      const actions: HomeDay['actions'] = holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (svc.db.get('releases', holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' || holding.kind === 'requested' || holding.kind === 'waitlisted' ? ['cancelBooking'] : ['book'];
-      out.push({ date: d, holding, trip: shown, chips, actions: roundRan && holding.kind === 'released' ? actions.filter((a) => a !== 'undoRelease' || !svc.db.get('releases', holding.releaseId)?.rebookedBy) : actions });
+      // R4 (T-05): a release paired with a day at another site: the day there is what can be cancelled.
+      const actions: HomeDay['actions'] = holding.kind === 'released' && holding.away ? ['cancelBooking'] : holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (svc.db.get('releases', holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' || holding.kind === 'requested' || holding.kind === 'waitlisted' ? ['cancelBooking'] : ['book'];
+      // R4 (E-07): the visitors the person hosts that day.
+      const visitors = svc.bookingsOf(e.id).filter((b) => b.date === d && b.status === 'granted' && b.visitor && b.visitor !== 'visitor').map((b) => ({ name: b.visitor!, carParkId: b.carParkId, ...(b.arrival ? { arrival: b.arrival } : {}) }));
+      out.push({ date: d, holding, trip: shown, chips, ...(visitors.length ? { visitors } : {}), actions: roundRan && holding.kind === 'released' ? actions.filter((a) => a !== 'undoRelease' || !svc.db.get('releases', holding.releaseId)?.rebookedBy) : actions });
       d = nextWorkingDay(d, svc.holidays);
     }
     const site = svc.site(e.siteId);
@@ -665,7 +702,10 @@ export const meRoutes: Handlers = {
     const msgs = [...messageCounts(svc, svc.requestsOf(e.id), 'employee').entries()];
     const fleetToday = fleetTodayOf(svc, e.id, [svc.today(), addDays(svc.today(), 1)]); // calendar days: a pool car on a Saturday too
     // B1 (QW4): the open yearly request (round dates or waitlist place) and a joiner's first days.
-    const yearlyAsk = yearlyAskOf(svc.requestsOf(e.id), svc.db.all('offers'), svc.db.all('rounds'));
+    // R6 (N-15): last year's permit carried over while the round is a draft (its car park on the card).
+    const carriedGrant = svc.activeGrants(e.id).find((g) => g.carriedOver);
+    const carried = carriedGrant ? { carParkName: carriedGrant.carParkId ? (svc.db.get('carParks', carriedGrant.carParkId)?.name ?? carriedGrant.carParkId) : '' } : null;
+    const yearlyAsk = yearlyAskOf(svc.requestsOf(e.id), svc.db.all('offers'), svc.db.all('rounds'), svc.today(), carried);
     const start = e.employment?.from && e.employment.from > svc.today() ? e.employment.from : svc.today();
     const allParks = svc.db.all('carParks');
     const dayOffer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active && engine.offerAtSite(o, e.siteId, allParks));
@@ -758,6 +798,7 @@ export const meRoutes: Handlers = {
           ...(switchable && joinsOn && joinsOn > earliest ? { earliestStart: joinsOn } : {}),
           ...(price ? { priceLine: price } : {}),
           ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}),
+          ...(status === 'held' && o.subsidy?.everyYears ? nextFromOf(kept.filter((g) => g.offerId === o.id)) : {}),
           ...yearlyOf(o, subject.commute?.modes.pt?.yearlyChf),
         };
       });
@@ -771,9 +812,9 @@ export const meRoutes: Handlers = {
 
   // Carpool (K2): the driver invites opted-in colleagues; a passenger confirms or declines in their own app.
   'GET /api/me/carpool-invitations': ({ svc, who }) => carpool(svc).invitations(svc.employeeOf(who)),
-  'POST /api/me/requests/:id/confirm-carpool': ({ svc, who, params }) => {
+  'POST /api/me/requests/:id/confirm-carpool': ({ svc, who, params, body }) => {
     const e = svc.employeeOf(who);
-    return partnerView(carpool(svc).answer(e, params.id, true), e.id);
+    return partnerView(carpool(svc).answer(e, params.id, true, (body as { from?: string } | undefined)?.from), e.id);
   },
   'POST /api/me/requests/:id/decline-carpool': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
@@ -841,6 +882,8 @@ export const meRoutes: Handlers = {
     const away = vehicle === 'car' && !!homeCp && siteOf(homeCp) !== cpRow?.siteId;
     const part = (x: { slotId?: string; part?: DayPart }) => halfOf(svc, x);
     const charger = (b: Booking) => (b.id.endsWith(featuredBookingMark('ev')) ? { charger: true } : {});
+    // R4 (K-03): the driver's days off, when the person rides as a confirmed passenger.
+    const driverOff = new Set(svc.db.all('crews').filter((c) => c.status !== 'ended' && c.passengers.some((x) => x.employeeId === e.id && x.state === 'confirmed')).flatMap((c) => c.daysOff ?? []));
     const out: CalendarDay[] = [];
     for (const d of days(firstOfMonth(month), lastOfMonth(month))) {
       const closed = !isWorkingDay(d, svc.holidays);
@@ -871,7 +914,8 @@ export const meRoutes: Handlers = {
       };
       out.push({
         date: d,
-        book: { state: closed ? 'closed' : d < today || (d === today && !todayOpen) ? 'past' : left > 0 ? 'free' : 'waitlist', left, ...(leftBySlot ? { leftBySlot } : {}), ...(d === today && todayRan ? { roundRan: true } : {}), ...featured },
+        // R1 (T-21): nothing to book outside the contract (a joiner's calendar starts on the first day).
+        book: { state: closed ? 'closed' : d < today || (d === today && !todayOpen) ? 'past' : !engine.employedOn(e, d) ? 'outside' : left > 0 ? 'free' : 'waitlist', left: engine.employedOn(e, d) ? left : 0, ...(leftBySlot ? { leftBySlot } : {}), ...(d === today && todayRan ? { roundRan: true } : {}), ...featured, ...(!moto && driverOff.has(d) ? { carpoolFirst: true } : {}) },
         mine: mineOf(),
       });
     }
@@ -953,6 +997,7 @@ export const meRoutes: Handlers = {
         nextBest: (r.status === 'refused' || r.status === 'waitlisted') && !r.dates?.length ? nextBest(svc, e) : [],
         ...dayFacts(svc, r),
         ...(r.madeBy ? { byDesk: true } : {}),
+        ...(r.madeBy && svc.db.meta.deskUsers.find((u) => u.id === r.madeBy!.deskUserId)?.role === 'hr' ? { byHr: true } : {}),
         ...(r.placement?.score ? { scoreWords: engine.scoreWords(r.placement.score.parts, subject) } : {}),
         ...roundDatesFor(svc, r),
       }));

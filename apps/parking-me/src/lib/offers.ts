@@ -123,8 +123,8 @@ export const firstPlate = (vehicles: Pick<Vehicle, 'plate' | 'kind'>[], motorbik
 /** Whether the form asks for a plate: offers that declare one, and the motorbike day ticket (Cyprien, 10 Dec). */
 export const asksPlate = (o: Pick<Offer, 'type' | 'declaredFields'>): boolean => o.type === 'motorbike' || o.declaredFields.includes('hasPlate');
 
-/** Offers granted at once for a period: the employee picks the start (T4). Same rule as the API. */
-export const canPickStart = (o: Offer): boolean => o.process === 'instant' && o.calendar.period === 'calendarYear';
+/** Offers granted at once for a period, and the carpool permit: the employee picks the start (T4, R1). Same rule as the API. */
+export const canPickStart = (o: Pick<Offer, 'process' | 'type' | 'calendar'>): boolean => (o.process === 'instant' || o.type === 'carpool') && o.calendar.period === 'calendarYear';
 
 /** The period from a start picked: to the end of that year (from December, to the end of the next). */
 export function periodFrom(start: string): { from: string; to: string } {
@@ -230,7 +230,9 @@ export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRe
 
 /** The price or subsidy line as a translator key with values. */
 export function priceLine(o: Offer, carParkId?: string): { key: string; params: Record<string, string | number> } | null {
-  if (o.price && o.price.unit !== 'free') {
+  // W2 (run 5 O-03): an offer with a subsidy shows its rate, not a price of CHF 0 left on it by the form.
+  const zeroPrice = !!o.price && o.price.unit !== 'free' && !o.price.chf && !Object.values(o.price.byCarPark ?? {}).some((x) => x > 0);
+  if (o.price && o.price.unit !== 'free' && !(zeroPrice && o.subsidy)) {
     const chf = (carParkId && o.price.byCarPark?.[carParkId]) ?? o.price.chf;
     const range = o.price.byCarPark && !carParkId ? Object.values(o.price.byCarPark) : null;
     if (range && Math.min(...range) !== Math.max(...range)) return { key: `m.price.range.${o.price.unit}`, params: { lo: Math.min(...range), hi: Math.max(...range) } };

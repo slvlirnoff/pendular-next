@@ -1,6 +1,6 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
-import { dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
+import { financeBasisText, bookingPlateOn, replacedPlatesOf, dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
 import type { FinanceLine, FinanceView, GateRow, InsightsView, WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
@@ -32,6 +32,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const full = fullSlot(svc.config);
   const releasedGrants = new Set(svc.db.all('releases').filter((r) => r.date === date && r.carParkId === carParkId && !r.undoneAt && slotWithin(svc.config, { slotId: full.id }, r)).map((r) => r.grantId));
   const pools = new Map(svc.db.all('pools').map((p) => [p.id, p]));
+  const replaced = replacedPlatesOf(svc.db.all('grants'), date);
   const plateOf = (emp: string, requestId?: string) => (requestId ? svc.db.get('requests', requestId)?.plate : undefined) ?? svc.employee(emp).declared.plates?.[0] ?? null;
   const cp = svc.db.get('carParks', carParkId);
   const site = cp ? svc.db.meta.sites.find((s) => s.id === cp.siteId) : undefined;
@@ -75,7 +76,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
   for (const b of bookings) {
     const e = svc.employee(b.employeeId);
-    push({ plate: b.visitor ? (b.plate ?? null) : (b.plate ?? temporaryCarOn(e.vehicles, date)?.plate ?? plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });
+    push({ plate: b.visitor ? (b.plate ?? null) : bookingPlateOn(e, date, b.plate, replaced, plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });
   }
   // Cyprien 10 Dec: plates reception added for the day.
   for (const r of dayAccessRows(svc.db.meta.dayAccess ?? [], carParkId, date, (id) => (svc.db.get('employees', id) ? svc.nameOf(svc.employee(id)) : undefined))) rows.push(r);
@@ -83,10 +84,10 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
 }
 
 /** B8 (Y9, F-02): permit holders a new price hits, per car park (a holder whose price stays the same is not hit). */
-function priceHoldersOf(permits: Pick<Grant, 'carParkId' | 'priceChf'>[], price: number): NonNullable<WhatIfResult['priceHolders']> {
+function priceHoldersOf(permits: Pick<Grant, 'carParkId' | 'priceChf'>[], price: number | ((was: number) => number)): NonNullable<WhatIfResult['priceHolders']> {
   const by = new Map<string, { holders: number; change: number }>();
   for (const g of permits) {
-    const d = price - (g.priceChf ?? 0);
+    const d = (typeof price === 'function' ? price(g.priceChf ?? 0) : price) - (g.priceChf ?? 0);
     if (!g.carParkId || Math.abs(d) < 0.005) continue;
     const x = by.get(g.carParkId) ?? { holders: 0, change: 0 };
     x.holders += 1;
@@ -127,6 +128,8 @@ function insightsInputAll(svc: Service): InsightsInput {
   };
 }
 
+const withText = (t: ReturnType<typeof financeBasisText>) => (t ? { basisText: t } : {});
+
 /** A8 finance for a month: lines, cost centres, months, holders (also the payroll workbook's summary). */
 function financeView(svc: Service, month: string): FinanceView {
   const year = Number(month.slice(0, 4));
@@ -165,7 +168,26 @@ function financeView(svc: Service, month: string): FinanceView {
     }
   };
   // P6: closure credits show only in a year that has some.
-  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
+  const basisText = (kind: LedgerKind) => {
+    const ls = ledger.get(month)!.filter((l) => l.kind === kind);
+    const perCarPark = new Map<string, Set<string>>();
+    if (kind === 'permitFee') for (const l of ls) {
+      const g = l.ref ? svc.db.get('grants', l.ref) : undefined;
+      const cp = g?.carParkId ? svc.db.get('carParks', g.carParkId)?.name ?? g.carParkId : '?';
+      perCarPark.set(cp, (perCarPark.get(cp) ?? new Set()).add(l.employeeId ?? ''));
+    }
+    const sub = svc.db.all('offers').find((o) => o.type === 'ptSubsidy')?.subsidy;
+    return financeBasisText(kind, {
+      people: new Set(ls.map((l) => l.employeeId)).size,
+      lines: ls.length,
+      perCarPark: [...perCarPark].sort((a, b) => b[1].size - a[1].size).map(([cp, set]) => [cp, set.size] as [string, number]),
+      releaseCreditChf: svc.config.releaseCredit.chf,
+      rebooked: svc.config.releaseCredit.onlyWhenRebooked,
+      ...(sub?.pct !== undefined ? { ptPct: sub.pct } : {}),
+      ...(sub?.capChf !== undefined ? { ptCapChf: sub.capChf } : {}),
+    });
+  };
+  const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', ...withText(basisText(kind)), month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
   const holdersAt = (d: string) => {
     const g = svc.db.all('grants').filter((x) => activeOn(x, d));
     const offerType = (id: string) => svc.db.get('offers', id)?.type;
@@ -275,6 +297,13 @@ export const reportRoutes: Handlers = {
     if (body?.permitPriceChf !== undefined) {
       for (const g of permits) out.revenueChangeChf += (body.permitPriceChf - (g.priceChf ?? 0)) * 12;
       out.priceHolders = priceHoldersOf(permits, body.permitPriceChf);
+    }
+    // Run 5 F-02: "+10" on every car park's price, each holder from their own price.
+    if (body?.permitPriceChangeChf !== undefined && body.permitPriceChf === undefined) {
+      const d = body.permitPriceChangeChf;
+      // A price cannot go below 0: a holder at CHF 5 with -10 loses 5, not 10.
+      for (const g of permits) if (g.carParkId) out.revenueChangeChf += (Math.max(0, (g.priceChf ?? 0) + d) - (g.priceChf ?? 0)) * 12;
+      out.priceHolders = priceHoldersOf(permits, (was) => Math.max(0, was + d));
     }
     if (body?.ptSubsidyPct !== undefined || body?.ptSubsidyCapChf !== undefined) {
       const holders = svc.db.all('grants').filter((g) => g.kind === 'subsidy' && svc.db.get('offers', g.offerId)?.type === 'ptSubsidy' && activeOn(g, today));

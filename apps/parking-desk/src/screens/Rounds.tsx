@@ -16,7 +16,7 @@ import { AssignmentCard } from '../components/AssignmentCard.js';
 import { RoundDates } from '../components/RoundDates.js';
 import { Campaign, RoundTabs } from './Campaign.js';
 import { TiersStep } from './Onboarding.js';
-import { policyDiff } from '@pareto/parking';
+import { noteParts, policyDiff } from '@pareto/parking';
 import './parking.css';
 
 /** Tier colours in the "where the spaces go" bar: one blue family, darkest first. */
@@ -229,7 +229,8 @@ function RoundBody({ round }: { round: Round }) {
             {l(round.name)}
           </h1>
           <span className="pd-k">
-            {carParks.map((c) => c.name).join(', ')} · {result ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
+            {carParks.map((c) => c.name).join(', ')} · {/* Run 5 D-06: a simulation did not run the round: the header keeps "runs 9 Dec, 15:00". */}
+            {result && (!sim || published) ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })} · <RoundStatus status={shown.status} />
             {sim ? (
               <>
                 {' · '}
@@ -284,7 +285,7 @@ function RoundBody({ round }: { round: Round }) {
       ) : null}
 
 
-      {result ? <SpacesBar result={result} pools={daily ? [] : (company?.pools ?? [])} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily ? Math.max(0, result.capacity - shown.capacity) : 0} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
+      {result ? <SpacesBar result={result} pools={daily ? [] : (company?.pools ?? [])} policy={shown.policy} ownPoolIds={ownPoolIds} ownGranted={ownGranted} poolName={poolName} released={daily && !result.sources ? Math.max(0, result.capacity - shown.capacity) : 0} daily={daily} carParkName={carParks.map((c) => c.name).join(', ')} /> : <p className="pd-k">{t(daily ? 'd.rounds.noResultDaily' : 'd.rounds.noResult')}</p>}
 
       {editing ? (
         <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -385,6 +386,7 @@ function RoundBody({ round }: { round: Round }) {
           pools={pools}
           allPools={company?.pools ?? []}
           lottery={result?.lottery}
+          fullResult={result}
           carParkName={(cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid}
           enumNames={enumNames(enums)}
           tierName={(tid) => {
@@ -397,9 +399,27 @@ function RoundBody({ round }: { round: Round }) {
 
       {result ? <AssignmentCard result={result} policy={shown.policy} names={names} carParkName={(cid) => company?.carParks.find((c) => c.id === cid)?.name ?? cid} /> : null}
 
-      <Overrides round={round} names={names} readOnly={readOnly || published} />
+      <Overrides round={round} names={names} readOnly={readOnly || published} displaced={displacedByPins(result, round.overrides)} />
     </>
   );
+}
+
+/**
+ * R5 (N-02): who loses a space because of the desk's pins: for each person pinned in and granted,
+ * the next one in line (tiers in order, then rank) who is not granted and not pinned out.
+ */
+export function displacedByPins(result: Pick<NonNullable<Round['result']>, 'tiers'> | null | undefined, overrides: RoundOverride[]): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!result) return out;
+  const all = result.tiers.flatMap((x) => x.placements);
+  const pinned = overrides.filter((o) => o.action === 'pinIn' && all.some((p) => p.employeeId === o.employeeId && p.granted)).map((o) => o.employeeId);
+  const pinnedOut = new Set(overrides.filter((o) => o.action !== 'pinIn').map((o) => o.employeeId));
+  const next = all.filter((p) => !p.granted && !pinnedOut.has(p.employeeId) && !pinned.includes(p.employeeId));
+  pinned.forEach((id, i) => {
+    const lost = next[i];
+    if (lost) out.set(lost.employeeId, id);
+  });
+  return out;
 }
 
 function enumNames(enums: ReturnType<typeof useRuleEnums>): Record<string, string> {
@@ -407,7 +427,7 @@ function enumNames(enums: ReturnType<typeof useRuleEnums>): Record<string, strin
 }
 
 /** "Where the N spaces go": granted per tier from the round's capacity, then what is left. */
-function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, released }: { result: NonNullable<Round['result']>; pools: SpacePool[]; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number }) {
+function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, released, daily, carParkName }: { result: NonNullable<Round['result']>; pools: SpacePool[]; policy: RoundPolicy; ownPoolIds: Set<string>; ownGranted: number; poolName(id: string): string; released: number; daily?: boolean; carParkName: string }) {
   const { t, l, lang } = useI18n();
   const parts = result.tiers
     .map((tr) => {
@@ -419,25 +439,69 @@ function SpacesBar({ result, pools, policy, ownPoolIds, ownGranted, poolName, re
   const used = parts.reduce((a, p) => a + p.n, 0);
   const left = Math.max(0, result.capacity - used);
   const notGiven = notGivenOf(left, result.tiers.flatMap((tr) => tr.placements), pools);
+  // Run 5 D-06: a daily round says why spaces stay free while people wait, and why more people than spaces are granted.
+  const waiting = stillWaiting(result.waitlist);
+  const noSlot = result.waitlist.filter((p) => noteParts(p.note).some((x) => x.key === 'noSlot')).length;
+  const people = result.tiers.reduce((a, tr) => a + tr.granted, 0);
+  const why = daily
+    ? [
+        notGiven.other && !waiting ? t('d.r3.rounds.nobodyElse', { n: notGiven.other }) : null,
+        notGiven.other && noSlot ? t('d.r3.rounds.slotFull', { w: noSlot, n: notGiven.other }) : null,
+        notGiven.other && waiting && !noSlot ? t('d.r3.rounds.leftOther', { n: notGiven.other }) : null,
+        people > result.capacity ? t('d.r3.rounds.halves', { people, spaces: result.capacity }) : null,
+      ].filter((x): x is string => !!x)
+    : [];
   return (
     <section className="pd-card" aria-label={t('d.rounds.whereGo', { n: result.capacity })}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
         <b>{t('d.b4.rounds.bar', { n: fmtNum(result.capacity, lang) })}</b>
         <span className="pd-k">
           {notGiven.kept.map((k) => `${t(`d.rounds.keptFree.${k.feature}`, { n: k.n })} · `).join('')}
-          {notGiven.other ? `${t('d.rounds.notGiven', { n: notGiven.other })} · ` : ''}
+          {notGiven.other && !daily ? `${t('d.rounds.notGiven', { n: notGiven.other })} · ` : ''}
           {released ? `${t('d.rounds.releasedNote', { pool: fmtNum(result.capacity - released, lang), n: released })} · ` : ''}
           {t('d.rounds.waitNote', { n: stillWaiting(result.waitlist) })}
           {result.late?.length ? ` · ${t('d.rounds.lateNote', { n: result.late.length })}` : ''}
-          {ownGranted ? ` · ${t('d.rounds.ownPools', { n: ownGranted, pools: [...ownPoolIds].map(poolName).join(', ') })}` : ''}
+          {ownGranted && !daily ? ` · ${t('d.rounds.ownPools', { n: ownGranted, pools: [...ownPoolIds].map(poolName).join(', ') })}` : ''}
         </span>
       </div>
+      {why.length ? (
+        <ul className="pd-k" style={{ margin: '0 0 8px', paddingLeft: 18 }} data-testid="round-why">
+          {why.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      ) : null}
       <div className="pd-bar" style={{ height: 16 }} aria-hidden="true">
         {parts.map((p) => (
           <span key={p.label} style={{ width: `${(p.n / Math.max(1, result.capacity)) * 100}%`, background: p.colour }} />
         ))}
       </div>
+      <SegmentsLeft result={result} carParkName={carParkName} />
     </section>
+  );
+}
+
+/**
+ * R6 (N-13, D-06): a daily round that left spaces while people wait: per time of day, what is free
+ * and what is full, so the reason shows (the waiting people asked for a full time).
+ */
+function SegmentsLeft({ result, carParkName }: { result: NonNullable<Round['result']>; carParkName: string }) {
+  const { t } = useI18n();
+  const segs = result.segments ?? [];
+  if (!segs.some((x) => x.free > 0) || !stillWaiting(result.waitlist)) return null;
+  return (
+    <div data-testid="segments-left" style={{ marginTop: 8 }}>
+      <b>
+        {t('d.r6.daily.unused')} · {carParkName}
+      </b>
+      <div className="pd-k">{t('d.r6.daily.unusedNote')}</div>
+      <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+        {segs.map((x) => {
+          const [from = '', to = ''] = x.seg.split('-');
+          return <li key={x.seg}>{x.free > 0 ? t('d.r6.daily.segFree', { from, to, n: x.free }) : t('d.r6.daily.segFull', { from, to, w: x.waiting })}</li>;
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -462,7 +526,10 @@ function TierDetail({
   lottery,
   carParkName,
   shadow,
+  fullResult,
 }: {
+  /** The whole simulation shown (R5: who a pin pushes out may sit in a later tier). */
+  fullResult?: Round['result'] | null;
   allPools: import('@pareto/parking').SpacePool[];
   lottery?: NonNullable<Round['result']>['lottery'];
   carParkName(id: string): string;
@@ -497,6 +564,7 @@ function TierDetail({
   const carParkOf = (p: Placement) => p.carParkId ?? (p.poolId ? poolCarPark.get(p.poolId) : undefined);
   const [open, setOpen] = useState<string | null>(null);
   const drawn = drawnIn(lottery, tier?.id ?? null);
+  const displaced = displacedByPins(fullResult ?? null, round.overrides);
   // N3: the space column shows exceptions only: the car park when the round has several, and flags.
   const manyParks = carParks.length > 1;
   const spaceShown = (p: Placement) => !!p.granted && !!p.assigned && (manyParks || !!p.assigned.space || assignmentParts(p.assigned, carParkName, t).flags.length > 0);
@@ -509,6 +577,12 @@ function TierDetail({
       setGranting(null);
       setPending({ employeeId: p.employeeId, action, ...(carParkId ? { carParkId } : {}) });
       setReason('');
+      // R5 (N-02): the form opens under the row; bring it into view and focus the reason.
+      setTimeout(() => {
+        const el = document.getElementById(`override-${p.employeeId}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        (el?.querySelector('input') as HTMLInputElement | null)?.focus();
+      }, 50);
     };
     const out: RowAction[] = [];
     if (!readOnly) {
@@ -517,7 +591,8 @@ function TierDetail({
       if (manyParks) for (const c of carParks.filter((c) => c.id !== carParkOf(p))) out.push({ label: t('d.override.moveTo', { name: c.name }), onClick: pick('moveCarPark', c.id) });
     }
     // The desk's override outside the round (it was "Other decision" on the request page): a grant now, with its terms.
-    if (!p.granted && !late && canGrant) out.push({ label: t('d.b4.rounds.grantOutside'), onClick: () => { setPending(null); setGranting(p); setTimeout(() => document.getElementById('grant-outside')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); } });
+    // R5 (N-02): late requests too (they wait for no round).
+    if (!p.granted && canGrant) out.push({ label: t('d.b4.rounds.grantOutside'), onClick: () => { setPending(null); setGranting(p); setTimeout(() => document.getElementById('grant-outside')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 50); } });
     out.push({ label: t('d.b4.rounds.openRequest', { name }), href: href('requests', p.requestId) });
     return out;
   };
@@ -622,6 +697,7 @@ function TierDetail({
                         <span className="pd-pill" title={l(p.sentence)} style={p.granted ? { background: 'var(--accent-tint)', color: 'var(--accent)' } : { background: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
                           {p.granted ? t('d.rounds.grantedPill') : t('d.rounds.notGrantedPill')}
                         </span>
+                        {o ? ' ' : null}
                         {o ? (
                           <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)', marginLeft: 4 }} title={o.reason}>
                             {t(`d.override.${o.action}`)}
@@ -641,7 +717,7 @@ function TierDetail({
                             {t('d.k4.drawn', { seed: lottery?.seed ?? 0 })}
                           </span>
                         ) : null}
-                        {[p.note === 'late' ? t('d.rounds.lateTag') : noteText(p.note, t, names), p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : ''].filter(Boolean).join(' · ')}
+                        {[p.note === 'late' ? t('d.rounds.lateTag') : noteText(p.note, t, names), p.fellFrom?.length ? t('d.rounds.fellFrom', { tiers: p.fellFrom.map(tierName).join(', ') }) : '', displaced.has(p.employeeId) ? t('d.r5.lostToPin', { name: names[displaced.get(p.employeeId)!] ?? displaced.get(p.employeeId)! }) : ''].filter(Boolean).join(' · ')}
                         </div>
                       </td>
                       <td className="pd-col-actions">
@@ -656,7 +732,7 @@ function TierDetail({
                       </tr>
                     ) : null}
                     {isPending ? (
-                      <tr>
+                      <tr id={`override-${p.employeeId}`}>
                         <td colSpan={cols} style={{ background: 'var(--bg-alt)' }}>
                           <form
                             style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
@@ -720,9 +796,13 @@ function TierDetail({
   );
 }
 
-function Overrides({ round, names, readOnly }: { round: Round; names: Record<string, string>; readOnly: boolean }) {
+function Overrides({ round, names, readOnly, displaced }: { round: Round; names: Record<string, string>; readOnly: boolean; displaced: Map<string, string> }) {
   const { t, lang } = useI18n();
   const { run, busy } = useAction();
+  // R5 (N-02): the desk user's name, not their id.
+  const users = useRoute('GET /api/demo/users', {});
+  const deskName = (id: string) => (users.state === 'ok' ? users.data.desk.find((u) => u.id === id)?.name : undefined) ?? id;
+  const lostTo = new Map([...displaced].map(([lost, pinned]) => [pinned, lost]));
   if (round.overrides.length === 0) return null;
   return (
     <section className="pd-card" aria-label={t('d.rounds.overrides')}>
@@ -736,9 +816,16 @@ function Overrides({ round, names, readOnly }: { round: Round; names: Record<str
             <tr key={o.employeeId}>
               <td style={{ fontWeight: 600 }}>{names[o.employeeId] ?? o.employeeId}</td>
               <td>{t(`d.override.${o.action}`)}</td>
-              <td>{o.reason}</td>
+              <td>
+                {o.reason}
+                {lostTo.has(o.employeeId) ? (
+                  <div className="pd-k" data-testid="pin-displaces">
+                    {t('d.r5.pinTakes', { name: names[lostTo.get(o.employeeId)!] ?? lostTo.get(o.employeeId)! })}
+                  </div>
+                ) : null}
+              </td>
               <td className="pd-k">
-                {o.by} · {fmtDateTime(o.at, lang)}
+                {deskName(o.by)} · {fmtDateTime(o.at, lang)}
               </td>
               <td style={{ textAlign: 'right' }}>
                 {readOnly ? null : (
@@ -795,7 +882,11 @@ function DailyInfo({ round, shown }: { round: Round; shown: Round }) {
         {round.status === 'published' ? t('d.rounds.dailyRan', { at: fmtWhen(round.runsAt, lang, t) }) : t('d.rounds.dailyRuns', { at: fmtWhen(round.runsAt, lang, t) })}
       </div>
       <div className="pd-k">
-        {released === null ? t('d.rounds.dailySpacesBefore', { pool: shown.capacity }) : t('d.rounds.dailySpaces', { pool: shown.capacity, n: released, total: shown.capacity + released })}
+        {released === null
+          ? t('d.rounds.dailySpacesBefore', { pool: shown.capacity })
+          : shown.result?.sources
+            ? t('d.r3.rounds.dailySources', { ...shown.result.sources, total: shown.result.capacity })
+            : t('d.rounds.dailySpaces', { pool: shown.capacity, n: released, total: shown.capacity + released })}
       </div>
     </section>
   );
@@ -837,7 +928,7 @@ function PublishCheck({
     <section className="pd-card" aria-label={t('d.rounds.checkTitle')} style={{ display: 'flex', flexDirection: 'column', gap: 10, borderLeft: `4px solid ${open ? 'var(--signal)' : 'var(--success)'}` }}>
       <h2>{t('d.rounds.checkTitle')}</h2>
       <p className="pd-k" style={{ margin: 0 }}>
-        {simulated ? t('d.rounds.checkSim') : t('d.rounds.checkStored')}
+        {t(simulated ? 'd.rounds.checkSim' : 'd.rounds.checkStored', { date: result?.ranAt ? fmtDateTime(result.ranAt, lang) : '–', n: told.granted + told.waitlisted + told.refused })}
       </p>
       {open === 0 ? (
         <p style={{ margin: 0 }}>{t('d.rounds.checkClear')}</p>
@@ -857,8 +948,9 @@ function PublishCheck({
                       <a href={href('people', i.employee.id)} style={{ fontWeight: 600 }}>
                         {names[i.employee.id] ?? i.employee.name}
                       </a>{' '}
+                      {/* R1 (D-07b): the request by what it says, not its id. */}
                       <span className="pd-k">
-                        · <a href={href('requests', i.requestId)}>{i.requestId}</a> · {t(i.text.key, i.text.params)}
+                        · <a href={href('requests', i.requestId)}>{t(i.text.key, i.text.params)}</a>
                       </span>
                     </li>
                   ))}
@@ -882,6 +974,33 @@ function PublishCheck({
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+      {check.addresses?.length ? (
+        <div data-testid="prepublish-addresses">
+          <b>{t('d.r1.addresses', { n: check.addresses.length })}</b>
+          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+            {check.addresses.map((x) => (
+              <li key={x.requestId}>
+                <a href={href('people', x.employee.id)} style={{ fontWeight: 600 }}>
+                  {names[x.employee.id] ?? x.employee.name}
+                </a>{' '}
+                <span className="pd-k">· {t(`d.r1.addr.${x.why}`)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {check.outside ? (
+        <div data-testid="prepublish-outside">
+          <b>{t('d.r6.outside', { n: check.outside.granted + check.outside.refused })}</b>{' '}
+          <span className="pd-k">· {t('d.r6.outsideNote', check.outside)}</span>
+        </div>
+      ) : null}
+      {check.late ? (
+        <div role="note" data-testid="prepublish-late" style={{ borderLeft: '4px solid var(--signal)', paddingLeft: 10 }}>
+          <b>{t('d.r6.lateStart', { today: fmtDate(check.late.today, lang, 0), from: fmtDate(check.late.periodFrom, lang, 0) })}</b>
+          <div className="pd-k">{t('d.r6.lateStartNote')}</div>
         </div>
       ) : null}
       {check.assignment ? (

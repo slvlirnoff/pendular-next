@@ -148,6 +148,7 @@ import type {
   CompanyConfigView,
   CrewAnswerBody,
   CrewInviteBody,
+  CarpoolConfirmBody,
   CrewAskWithdrawBody,
   VehiclesBody,
   CrewLeaveBody,
@@ -329,7 +330,7 @@ export interface Api {
   // E3 offers and request form
   'GET /api/me/offers': R<never, never, never, MyOffer[]>;
   'POST /api/me/requests': R<never, never, CreateRequestBody, ParkingRequest>;
-  'POST /api/me/requests/:id/confirm-carpool': R<P<'id'>, never, never, ParkingRequest>;
+  'POST /api/me/requests/:id/confirm-carpool': R<P<'id'>, never, CarpoolConfirmBody, ParkingRequest>;
   'POST /api/me/requests/:id/decline-carpool': R<P<'id'>, never, never, ParkingRequest>;
   'POST /api/me/requests/:id/remind-carpool': R<P<'id'>, never, { partnerId?: string } | undefined, ParkingRequest>;
   'GET /api/me/carpool-invitations': R<never, never, never, CarpoolInvitation[]>;
@@ -407,7 +408,7 @@ export interface Api {
   'GET /api/desk/search': R<never, { q: string; limit?: number }, never, SearchResult>;
   'GET /api/desk/people/:id': R<P<'id'>, never, never, PersonView>;
   'GET /api/desk/people/:id/days': R<P<'id'>, { month?: string }, never, PersonDays>;
-  'GET /api/desk/requests': R<never, { state?: RequestListState; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; limit?: number }, never, RequestList>;
+  'GET /api/desk/requests': R<never, { state?: RequestListState; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; year?: number; limit?: number; offset?: number }, never, RequestList>;
   'GET /api/desk/people/:id/history': R<P<'id'>, { kind?: string; before?: string; limit?: number } & Q, never, PersonHistory>;
   'GET /api/desk/people/:id/app': R<P<'id'>, never, never, EmployeeAppView>;
 
@@ -421,7 +422,7 @@ export interface Api {
   'POST /api/desk/people/:id/releases': R<P<'id'>, never, OnBehalfReleaseBody, Release[]>;
 
   // D0 / P3: grant terms (DecideBody.terms) and grant actions (M4)
-  'GET /api/grants': R<never, { state?: GrantListState; kind?: GrantListKind; offerId?: string; siteId?: string; carParkId?: string; q?: string; limit?: number }, never, GrantList>;
+  'GET /api/grants': R<never, { state?: GrantListState; kind?: GrantListKind; offerId?: string; siteId?: string; carParkId?: string; q?: string; year?: number; limit?: number; offset?: number }, never, GrantList>;
   'GET /api/grants/:id': R<P<'id'>, never, never, GrantPage>;
   'POST /api/grants/:id/actions': R<P<'id'>, never, GrantActionBody, GrantActionResult>;
 

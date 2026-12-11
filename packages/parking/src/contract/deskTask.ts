@@ -13,6 +13,7 @@
 import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { isTemporaryOffer } from '../engine/temporary.js';
 import { INBOX_GROUPS } from '../types.js';
+import { formatToday } from '../format.js';
 import { appealOf } from '../config.js';
 import type { AskedSummary, RequestRound } from './dto.js';
 import { quotaDaysRefusal } from './quota.js';
@@ -352,6 +353,14 @@ export const DECIDED = {
   },
   subsidyOnAppeal: { en: 'Appeal upheld: the subsidy is granted.', fr: 'Recours admis : la subvention est accordée.', de: 'Einsprache gutgeheissen: der Beitrag wird bewilligt.', it: 'Ricorso accolto: il sussidio è concesso.' },
   reserve: (carPark: string): Localized => ({ en: `Granted on appeal: a reserve space at ${carPark}.`, fr: `Accordé sur recours : une place de réserve à ${carPark}.`, de: `Auf Einsprache hin bewilligt: ein Reserveplatz in ${carPark}.`, it: `Concesso su ricorso: un posto di riserva a ${carPark}.` }),
+  /** R6 (N-15): a proof checked after the round published, its tier fully granted: a reserve space, else first on the waitlist. */
+  proofReserve: (carPark: string): Localized => ({ en: `Granted: your document is checked, a reserve space at ${carPark}.`, fr: `Accordé : votre justificatif est vérifié, une place de réserve à ${carPark}.`, de: `Bewilligt: Ihr Nachweis ist geprüft, ein Reserveplatz in ${carPark}.`, it: `Concesso: il suo documento è verificato, un posto di riserva a ${carPark}.` }),
+  proofTop: {
+    en: 'Your document is checked. No reserve space is free: you are first on the waitlist.',
+    fr: 'Votre justificatif est vérifié. Aucune place de réserve libre : vous êtes premier·ère en liste d’attente.',
+    de: 'Ihr Nachweis ist geprüft. Kein Reserveplatz frei: Sie sind zuoberst auf der Warteliste.',
+    it: 'Il suo documento è verificato. Nessun posto di riserva libero: è in cima alla lista d’attesa.',
+  },
   /** R1: a quota request with some days allowed and some refused. */
   daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${dayList(allowed, 'en')}. Not granted: ${dayList(refused, 'en')}.`, fr: `Accordé : ${dayList(allowed, 'fr')}. Pas accordé : ${dayList(refused, 'fr')}.`, de: `Bewilligt: ${dayList(allowed, 'de')}. Nicht bewilligt: ${dayList(refused, 'de')}.`, it: `Concesso: ${dayList(allowed, 'it')}. Non concesso: ${dayList(refused, 'it')}.` }),
   days: (dates: string[]): Localized => ({ en: `Granted: ${dayList(dates, 'en')}.`, fr: `Accordé : ${dayList(dates, 'fr')}.`, de: `Bewilligt: ${dayList(dates, 'de')}.`, it: `Concesso: ${dayList(dates, 'it')}.` }),
@@ -376,12 +385,17 @@ export function addressOfLabel(label: string | undefined): Pick<HomeAddress, 'ad
 
 /** U5: days in a sentence, "Fri 11 December, Mon 14 December" in the language (never ISO dates). */
 export function dayList(dates: string[], lang: 'fr' | 'en' | 'de' | 'it'): string {
-  const f = new Intl.DateTimeFormat(`${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' });
-  return dates.map((d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? f.format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '') : d)).join(', ');
+  // W2: the year when a day is not in the demo clock's year ("Fri 1 January 2027").
+  const year = formatToday().slice(0, 4);
+  const f = (d: string) => new Intl.DateTimeFormat(`${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'long', ...(d.slice(0, 4) !== year ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`));
+  return dates.map((d) => (/^\d{4}-\d\d-\d\d$/.test(d) ? f(d).replace(/,/g, '') : d)).join(', ');
 }
 
 /** A request's round as its page shows it (perf H): name, status, tier names and cut-offs. */
-export function requestRound(round: Round): RequestRound {
+export function requestRound(round: Round, employeeId?: string): RequestRound {
   const cut = new Map((round.result?.tiers ?? []).map((t) => [t.tierId, t.cutOffRank ?? null]));
-  return { id: round.id, name: round.name, status: round.status, tiers: round.policy.tiers.map((t) => ({ id: t.id, name: t.name, cutOffRank: cut.get(t.id) ?? null })) };
+  // R5 (N-03): the person's tie was decided by the round's seeded lottery.
+  const lot = round.result?.lottery;
+  const drawn = employeeId && lot?.draws.some((d) => d.employeeIds.includes(employeeId)) ? { drawn: { seed: lot.seed } } : {};
+  return { id: round.id, name: round.name, status: round.status, tiers: round.policy.tiers.map((t) => ({ id: t.id, name: t.name, cutOffRank: cut.get(t.id) ?? null })), ...drawn };
 }

@@ -7,7 +7,7 @@ import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { PolicySettings } from '../components/PolicySettings.js';
-import { poolNamer, useAction, useReadOnly, useRuleEnums, useStaff } from '../lib/data.js';
+import { poolNamer, useAction, useReadOnly, useRouteIf, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
 import { CONFIG_GROUPS, ConfigValues, subLabel, TOOL_ONLY_SUBS, valueWords } from './CompanyConfig.js';
 import { fmtDate } from '../lib/format.js';
@@ -381,6 +381,10 @@ function ModulesCard({ c }: { c: CompanySetup }) {
   useEffect(() => setMods(modulesOf(c.company.config)), [c.company]);
   const [saved, setSaved] = useState(false);
   const { run, busy, error } = useAction();
+  // R5 (N-09): switching pool vehicles off says how many bookings are ahead and what happens to them.
+  const was = modulesOf(c.company.config);
+  const fleetCal = useRouteIf(was.fleet, 'GET /api/fleet/calendar', {});
+  const ahead = fleetCal.state === 'ok' ? (fleetCal.data.tiles.bookings.ahead ?? 0) : null;
   return (
     <form
       className="pd-card dk-form"
@@ -405,6 +409,11 @@ function ModulesCard({ c }: { c: CompanySetup }) {
             <span className="pd-k" style={{ display: 'block' }}>
               {t(`d.mod.${m}Help`)}
             </span>
+            {m === 'fleet' && was.fleet && !mods.fleet && ahead !== null ? (
+              <span role="alert" className="dk-note" style={{ display: 'block', marginTop: 4, borderLeft: '4px solid var(--signal)' }} data-testid="fleet-off-warning">
+                {t(ahead ? 'd.r5.fleetOffAhead' : 'd.r5.fleetOffNone', { n: ahead })}
+              </span>
+            ) : null}
           </span>
         </label>
       ))}
@@ -436,7 +445,7 @@ export function SitesStep({ c }: { c: CompanySetup }) {
         ) : (
           <section key={s.id} className="pd-card" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div>
-              <b>{s.name}</b> <code className="pd-k">{s.id}</code>
+              <b>{s.name}</b>
               <div className="pd-k">{s.address}</div>
               <div className="pd-k">
                 {t('d.onb.siteLine', { open: `${s.openingHours.from}–${s.openingHours.to}`, arrive: `${s.arrivalWindow.from}–${s.arrivalWindow.to}`, shifts: s.shifts.map((x) => `${x.name[lang] ?? x.name.fr} ${x.start}–${x.end}`).join(', ') || '–', canton: config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton ?? '–' })}
@@ -896,7 +905,7 @@ function HrStep({ c }: { c: CompanySetup }) {
                   {t(`d.onb.hr.${k}`)}
                 </th>
                 <td>
-                  <select className="pd-select" disabled={ro} value={m?.source ?? ''} onChange={(e) => set(k, e.target.value ? { source: e.target.value as HrFieldMapping['source'], ...(m?.column ? { column: m.column } : {}) } : null)}>
+                  <select className="pd-select" aria-label={`${t(`d.onb.hr.${k}`)}: ${t('d.onb.hrSource')}`} disabled={ro} value={m?.source ?? ''} onChange={(e) => set(k, e.target.value ? { source: e.target.value as HrFieldMapping['source'], ...(m?.column ? { column: m.column } : {}) } : null)}>
                     {SOURCES.map((s) => (
                       <option key={s} value={s}>
                         {t(`d.onb.src.${s || 'unset'}`)}
@@ -904,7 +913,7 @@ function HrStep({ c }: { c: CompanySetup }) {
                     ))}
                   </select>
                 </td>
-                <td>{m && m.source !== 'none' ? <input className="dk-input" disabled={ro} value={m.column ?? ''} placeholder={t('d.onb.columnPh')} onChange={(e) => set(k, { ...m, column: e.target.value })} /> : <span className="pd-k">–</span>}</td>
+                <td>{m && m.source !== 'none' ? <input className="dk-input" aria-label={`${t(`d.onb.hr.${k}`)}: ${t('d.onb.hrColumn')}`} disabled={ro} value={m.column ?? ''} placeholder={t('d.onb.columnPh')} onChange={(e) => set(k, { ...m, column: e.target.value })} /> : <span className="pd-k">–</span>}</td>
               </tr>
             );
           })}
