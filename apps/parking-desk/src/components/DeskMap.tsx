@@ -6,13 +6,14 @@ import { useEffect, useRef } from 'react';
 import maplibregl, { type Map as MlMap, type Marker } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { LatLon } from '@pareto/parking';
+import { fallBackTo, SWISS_AERIAL_STYLE, SWISS_CREDIT, SWISS_LIGHT_STYLE, useI18n } from '@pareto/parking-ui';
 
 const STYLE = `${import.meta.env.BASE_URL}map/pwt-light.json`;
 
-function newMap(el: HTMLElement, center: LatLon, zoom: number): MlMap {
+function newMap(el: HTMLElement, center: LatLon, zoom: number, swiss = false): MlMap {
   const m = new maplibregl.Map({
     container: el,
-    style: STYLE,
+    style: swiss ? SWISS_LIGHT_STYLE : STYLE,
     center: [center.lon, center.lat],
     zoom,
     attributionControl: false,
@@ -22,7 +23,8 @@ function newMap(el: HTMLElement, center: LatLon, zoom: number): MlMap {
   });
   m.touchZoomRotate.disableRotation();
   m.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'bottom-right');
-  m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: '© OpenStreetMap · OpenFreeMap' }), 'bottom-right');
+  m.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: swiss ? SWISS_CREDIT : '© OpenStreetMap · OpenFreeMap' }), 'bottom-right');
+  if (swiss) fallBackTo(m, STYLE);
   return m;
 }
 
@@ -76,8 +78,36 @@ export function CarParkMap({ points, selected, onPick, height = 320 }: { points:
   return <div ref={el} className="dk-map" style={{ height }} role="region" aria-label="Map" />;
 }
 
-/** One draggable pin: where the desk says the home is. */
+/** Q7: Map / Aerial on the swisstopo maps (a MapLibre control, top left). */
+class BaseSwitch {
+  private box: HTMLDivElement | null = null;
+  constructor(private labels: { plan: string; aerial: string }) {}
+  onAdd(m: MlMap): HTMLElement {
+    const box = (this.box = document.createElement('div'));
+    box.className = 'maplibregl-ctrl maplibregl-ctrl-group dk-map-base';
+    box.setAttribute('role', 'group');
+    const make = (label: string, style: string, on: boolean) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.setAttribute('aria-pressed', String(on));
+      b.addEventListener('click', () => {
+        for (const x of box.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+        m.setStyle(style);
+      });
+      return b;
+    };
+    box.append(make(this.labels.plan, SWISS_LIGHT_STYLE, true), make(this.labels.aerial, SWISS_AERIAL_STYLE, false));
+    return box;
+  }
+  onRemove(): void {
+    this.box?.remove();
+  }
+}
+
+/** One draggable pin: where the desk says the home is. swisstopo map with building numbers, and the aerial view (Q7). */
 export function PinMap({ at, value, onMove, height = 260, was }: { at: LatLon; value?: LatLon | null; onMove(p: LatLon): void; height?: number; was?: LatLon | null }) {
+  const { t } = useI18n();
   const el = useRef<HTMLDivElement>(null);
   const pin = useRef<Marker | null>(null);
   const move = useRef(onMove);
@@ -88,11 +118,12 @@ export function PinMap({ at, value, onMove, height = 260, was }: { at: LatLon; v
   }, [value]);
   useEffect(() => {
     if (!el.current) return;
-    const m = newMap(el.current, at, 14);
+    const m = newMap(el.current, at, 17, true);
+    m.addControl(new BaseSwitch({ plan: t('d.map.plan'), aerial: t('d.map.aerial') }), 'top-left');
     // Run 5 C-01: the pin on record stays as a grey marker next to the new one; both in view.
     if (was) {
       new maplibregl.Marker({ color: '#9CA3AF' }).setLngLat([was.lon, was.lat]).addTo(m);
-      if (was.lat !== at.lat || was.lon !== at.lon) m.fitBounds([[Math.min(was.lon, at.lon), Math.min(was.lat, at.lat)], [Math.max(was.lon, at.lon), Math.max(was.lat, at.lat)]], { padding: 50, maxZoom: 15, duration: 0 });
+      if (was.lat !== at.lat || was.lon !== at.lon) m.fitBounds([[Math.min(was.lon, at.lon), Math.min(was.lat, at.lat)], [Math.max(was.lon, at.lon), Math.max(was.lat, at.lat)]], { padding: 50, maxZoom: 17, duration: 0 });
     }
     const marker = (pin.current = new maplibregl.Marker({ draggable: true, color: '#1D4ED8' }).setLngLat([at.lon, at.lat]).addTo(m));
     marker.on('dragend', () => {
