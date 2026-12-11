@@ -419,12 +419,13 @@ function addressFlow(x: FlowInput): Flow {
       n('src', 0, 1, 'step', ft('ad.sources', 'Appeal with an address, HR file, doubtful geocode')),
       n('chk', 1, 0, 'desk', ft('ad.check', 'Desk: address to check (ask the employee or HR)')),
       n('set', 2, 0, 'ok', ft('ad.set', 'Desk sets the address: commute computed again')),
+      n('keep', 2, 1, 'end', ft('ad.keep', 'Kept as is, with a reason')),
       n('mv', 0, 2, 'emp', ft('ad.move', 'Employee reports a move with its date')),
       n('ap', 1, 2, 'desk', ft('ad.approve', 'Desk approves')),
       n('on', 2, 2, 'step', ft('ad.onDate', 'New home on the move date; rounds read the home on their first day')),
       n('re', 3, 2, 'desk', ft('ad.recheck', 'Requests and permits whose rules no longer pass go to the desk')),
     ],
-    edges: [e('fix', 'chk', undefined, 'h'), e('src', 'chk', undefined, 'hv'), e('chk', 'set', undefined, 'h'), e('mv', 'ap', undefined, 'h'), e('ap', 'on', undefined, 'h'), e('on', 're', undefined, 'h')],
+    edges: [e('fix', 'chk', undefined, 'h'), e('src', 'chk', undefined, 'hv'), e('chk', 'set', undefined, 'h'), e('chk', 'keep', undefined, 'vh', { so: 20 }), e('mv', 'ap', undefined, 'h'), e('ap', 'on', undefined, 'h'), e('on', 're', undefined, 'h')],
     settings: [set(ft('s.subsidyKept', 'Subsidies after an address change'), ft('s.notRecomputed', 'not computed again'), 'tool')],
   };
 }

@@ -3,6 +3,7 @@ import type { Dicts } from '@pareto/parking-ui';
 /** PF1 (process flows, Cyprien 11 Dec): the texts of the flows drawn from `processFlows` (packages/parking/src/flows.ts). */
 export const FLOWS: Dicts = {
   fr: {
+    "flow.ad.keep": "Gardée telle quelle, avec un motif",
     "flow.g.suspendResume": "suspendre, reprendre",
     "flow.cp.graceOver": "délai écoulé",
     "flow.s.raw": "{v}",
@@ -192,7 +193,7 @@ export const FLOWS: Dicts = {
     "flow.s.autoPct": "Approuvée à l’envoi dans les",
     "flow.s.pct": "{n} %",
     "flow.fl.title": "Une réservation de véhicule de service",
-    "flow.fl.licence": "Permis vu par le bureau, pas échu ?",
+    "flow.fl.licence": "Permis de conduire vu par le bureau, pas échu ?",
     "flow.fl.noBook": "Pas de réservation possible",
     "flow.fl.confirmed": "Confirmée (jusqu’à {n} jours)",
     "flow.fl.out": "Départ : km, énergie",
@@ -202,6 +203,7 @@ export const FLOWS: Dicts = {
     "flow.s.maxDays": "Réservation la plus longue",
   },
   en: {
+    "flow.ad.keep": "Kept as is, with a reason",
     "flow.g.suspendResume": "suspend, resume",
     "flow.cp.graceOver": "grace over",
     "flow.s.raw": "{v}",
@@ -401,6 +403,7 @@ export const FLOWS: Dicts = {
     "flow.s.maxDays": "Longest booking",
   },
   de: {
+    "flow.ad.keep": "Unverändert belassen, mit Begründung",
     "flow.g.suspendResume": "aussetzen, wieder aufnehmen",
     "flow.cp.graceOver": "Frist abgelaufen",
     "flow.s.raw": "{v}",
@@ -542,7 +545,7 @@ export const FLOWS: Dicts = {
     "flow.rel.holder": "Die Bewilligungsinhaberin gibt einen Tag frei",
     "flow.rel.credit": "Gutschrift CHF {chf} bei Freigabe",
     "flow.rel.creditRebooked": "Gutschrift CHF {chf}, wenn jemand dort parkiert",
-    "flow.rel.pool": "Der Tag geht in den Pool für gelegentliches Parkieren, zuletzt vergeben",
+    "flow.rel.pool": "Der Tag geht in den Pool für gelegentliches Parkieren, zuletzt zugeteilt",
     "flow.rel.undo": "Rückgängig, solange niemand ihn nahm",
     "flow.s.credit": "Gutschrift für Freigabe",
     "flow.s.chf": "CHF {chf}",
@@ -600,6 +603,7 @@ export const FLOWS: Dicts = {
     "flow.s.maxDays": "Längste Buchung",
   },
   it: {
+    "flow.ad.keep": "Lasciato così, con un motivo",
     "flow.g.suspendResume": "sospendere, riprendere",
     "flow.cp.graceOver": "periodo scaduto",
     "flow.s.raw": "{v}",
