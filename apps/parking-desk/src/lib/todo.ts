@@ -8,6 +8,7 @@
  * fleet brings the pool vehicles, writing travel (HR) brings trips and claims.
  */
 import type { AddressChangeRequest, Contact, InboxGroup } from '@pareto/parking';
+import type { InboxSiteLine } from '@pareto/parking/contract';
 import type { ClaimRowDesk, DamageRowDesk, DeskArea, DueItem, FleetCalendar, Inbox, InboxIncident, InboxItem, ThreadSummary, TravelInbox, TripRowDesk } from '@pareto/parking/contract';
 
 /** The filter chips, in their order on screen. Request groups first, then the other kinds. */
@@ -26,6 +27,7 @@ export type TodoRow = { key: string; chips: TodoChip[]; due: string | null; site
   | { kind: 'trip'; trip: TripRowDesk }
   | { kind: 'claim'; claim: ClaimRowDesk; closesOn: string | null }
   | { kind: 'incident'; incident: InboxIncident }
+  | { kind: 'round'; line: InboxSiteLine }
 );
 
 export interface TodoInput {
@@ -71,6 +73,8 @@ export function todoRows(x: TodoInput): TodoRow[] {
       out.push({ key: `d:${d.kind}:${d.grantId ?? d.requestId ?? d.employee.id}:${d.on}`, kind: 'date', due_: d, chips: ['dates'], due: d.on, siteId: d.employee.siteId ?? null, personId: d.employee.id });
     }
     // B5 (QW1): open incidents (a taken space, a full area, reception's reports).
+    // W2 (run 5 O-04): a yearly round run and not published is work for the desk, not "Nothing to do".
+    for (const line of inbox.sites ?? []) if (line.yearly?.status === 'simulated') out.push({ key: `y:${line.yearly.roundId}`, kind: 'round', line, chips: ['dates'], due: null, siteId: line.siteId, personId: null });
     for (const i of inbox.incidents ?? []) out.push({ key: `i:${i.incident.id}`, kind: 'incident', incident: i, chips: ['incidents'], due: i.incident.at.slice(0, 10), siteId: i.employee?.siteId ?? null, personId: i.employee?.id ?? null });
   }
   for (const a of x.addressChanges ?? []) {
