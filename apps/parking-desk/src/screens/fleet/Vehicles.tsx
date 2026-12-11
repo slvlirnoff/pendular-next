@@ -3,10 +3,10 @@
  * `#fleet-vehicles/<id>` is one vehicle: Take off service (dates, reason, the clashing bookings and
  * where each goes), upcoming bookings, blocks, last trips, damage to decide, what is due.
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { categoryLabel, localAt, type BlockImpact, type VehicleDetail } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, formatToday, type BlockFix, type BlockReason, type DamageReport, type VehicleBlock } from '@pareto/parking';
-import { Crumb, EvTag, href, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField, VehicleIcon } from '@pareto/parking-ui';
+import { CardHead, Crumb, EvTag, FormActions, href, Panel, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField, VehicleIcon } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
@@ -33,9 +33,7 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
   const [blocking, setBlocking] = useState<{ damageId?: string } | null>(action === 'off' ? (arg ? { damageId: arg } : {}) : null);
   const [done, setDone] = useState<BlockDone | null>(null);
   const [editing, setEditing] = useState(action === 'edit');
-  useEffect(() => {
-    if (action === 'damage') setTimeout(() => document.getElementById('vehicle-damage-new')?.focus(), 300);
-  }, [action]);
+  const [reporting, setReporting] = useState(action === 'damage');
   return (
     <Show res={res}>
       {(d) => (
@@ -85,7 +83,8 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
                 />
               ) : null}
               {/* Fleet screens: what needs the desk first (damage, due dates), then what is coming, then what happened. */}
-              <Damage d={d} canWrite={canWrite} onBlock={(damageId) => setBlocking({ damageId })} />
+              <Damage d={d} canWrite={canWrite} onBlock={(damageId) => setBlocking({ damageId })} onReport={() => setReporting(true)} />
+              {reporting ? <ReportDamage d={d} onDone={() => setReporting(false)} /> : null}
               <Upcoming d={d} />
               <Blocks d={d} canWrite={canWrite} />
               <LastTrips d={d} />
@@ -214,7 +213,7 @@ function LastTrips({ d }: { d: VehicleDetail }) {
               <td>{x.who.name}</td>
               <td>{x.toLabel ?? '–'}</td>
               <td style={{ textAlign: 'right' }}>{x.km !== undefined ? `${x.km} km` : '–'}</td>
-              <td>{x.damage ? <span className="pd-chip">{x.damage}</span> : <span className="pd-k">{t('d.fl.noDamage')}</span>}</td>
+              <td>{x.damage ? <span className="pd-pill">{x.damage}</span> : <span className="pd-k">{t('d.fl.noDamage')}</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -277,11 +276,9 @@ function DamagePhoto({ url, context }: { url: string; context: string }) {
   return <span className="pd-k">{t('d.r5.photo')}…</span>;
 }
 
-function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean; onBlock(damageId: string): void }) {
+function Damage({ d, canWrite, onBlock, onReport }: { d: VehicleDetail; canWrite: boolean; onBlock(damageId: string): void; onReport(): void }) {
   const { t, lang } = useI18n();
   const { client, refresh, demoNow } = useApi();
-  const [text, setText] = useState('');
-  const [severity, setSeverity] = useState<DamageReport['severity']>('minor');
   const [error, setError] = useState<string | null>(null);
   const run = async (f: () => Promise<unknown>): Promise<boolean> => {
     setError(null);
@@ -295,13 +292,19 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
     }
   };
   return (
-    <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t('d.fl.damage')}>
-      <div style={{ fontWeight: 600 }}>{t('d.fl.damage')}</div>
+    <section className="pd-card pd-stack" aria-label={t('d.fl.damage')}>
+      <CardHead title={t('d.fl.damage')}>
+        {canWrite ? (
+          <button type="button" className="pd-btn pd-btn-s" onClick={onReport}>
+            {t('d.lay.reportDamage')}
+          </button>
+        ) : null}
+      </CardHead>
       {d.damage.length === 0 ? <span className="pd-k">{t('d.fl.noDamageYet')}</span> : null}
       {d.damage.map((x) => (
-        <div key={x.id} style={{ borderTop: '1px solid var(--border)', paddingTop: 6, display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div key={x.id} className="pd-stack fs-damage-row">
           <div>
-            {x.description} {x.severity === 'blocks' ? <span className="pd-chip">{t('d.fl.blocksCar')}</span> : null}
+            {x.description} {x.severity === 'blocks' ? <span className="pd-pill">{t('d.fl.blocksCar')}</span> : null}
           </div>
           <div className="pd-k">
             {fmtDate(x.at.slice(0, 10), lang)} · {t(`d.fl.damageStatus.${x.status}`)}
@@ -310,7 +313,7 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
           {/* R5 (N-06): who reported it, on which booking, and the photos sent. */}
           <DamageFacts facts={d.damageFacts?.[x.id]} damageId={x.id} vehicleId={d.vehicle.id} />
           {canWrite && x.status === 'open' ? (
-            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            <div className="pd-row">
               <button type="button" className="pd-btn pd-btn-s" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'noted' } }))}>
                 {t('d.fl.noted')}
               </button>
@@ -326,32 +329,71 @@ function Damage({ d, canWrite, onBlock }: { d: VehicleDetail; canWrite: boolean;
           ) : null}
         </div>
       ))}
-      {canWrite ? (
-        <form
-          style={{ display: 'flex', flexDirection: 'column', gap: 6, borderTop: '1px solid var(--border)', paddingTop: 8 }}
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(() => client.call('POST /api/fleet/vehicles/:id/damage', { params: { id: d.vehicle.id }, body: { description: text, severity } })).then((ok) => ok && setText(''));
-          }}
-        >
-          <input id="vehicle-damage-new" className="dk-input" required value={text} aria-label={t('d.fl.newDamage')} placeholder={t('d.fl.newDamage')} onChange={(e) => setText(e.target.value)} />
-          <span style={{ display: 'flex', gap: 6 }}>
-            <select className="pd-select" aria-label={t('d.fl.severity')} value={severity} onChange={(e) => setSeverity(e.target.value as DamageReport['severity'])}>
-              <option value="minor">{t('d.fl.severity.minor')}</option>
-              <option value="blocks">{t('d.fl.severity.blocks')}</option>
-            </select>
-            <button type="submit" className="pd-btn">
-              {t('d.fl.report')}
-            </button>
-          </span>
-        </form>
-      ) : null}
       {error ? (
         <p role="alert" className="pd-banner">
           {error}
         </p>
       ) : null}
     </section>
+  );
+}
+
+/** Layout round 2 (M1): damage the desk saw, reported from a side panel. */
+function ReportDamage({ d, onDone }: { d: VehicleDetail; onDone(): void }) {
+  const { t } = useI18n();
+  const { client, refresh } = useApi();
+  const [text, setText] = useState('');
+  const [severity, setSeverity] = useState<DamageReport['severity']>('minor');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      await client.call('POST /api/fleet/vehicles/:id/damage', { params: { id: d.vehicle.id }, body: { description: text, severity } });
+      refresh();
+      onDone();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel
+      title={t('d.lay.reportDamage')}
+      sub={d.vehicle.name}
+      onClose={onDone}
+      testId="report-damage"
+      footer={
+        <FormActions onCancel={onDone} cancelLabel={t('d.p2.cancel')} note={error ? <span className="pd-error">{error}</span> : null}>
+          <button type="submit" form="report-damage-form" className="pd-btn pri" disabled={busy || !text.trim()}>
+            {t('d.fl.report')}
+          </button>
+        </FormActions>
+      }
+    >
+      <form
+        id="report-damage-form"
+        className="pd-stack"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <label className="dk-field">
+          <span className="pd-k">{t('d.lay.what')}</span>
+          <input id="vehicle-damage-new" className="dk-input" required value={text} aria-label={t('d.fl.newDamage')} onChange={(e) => setText(e.target.value)} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.fl.severity')}</span>
+          <select className="pd-select" value={severity} onChange={(e) => setSeverity(e.target.value as DamageReport['severity'])}>
+            <option value="minor">{t('d.fl.severity.minor')}</option>
+            <option value="blocks">{t('d.fl.severity.blocks')}</option>
+          </select>
+        </label>
+      </form>
+    </Panel>
   );
 }
 
@@ -443,17 +485,45 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
     });
   const n = impact?.clashes.length ?? 0;
   return (
-    <form
-      className="pd-card"
-      aria-label={t('d.fl.takeOff')}
-      style={{ display: 'flex', flexDirection: 'column', gap: 10, border: '1.5px solid var(--accent, #1D4ED8)' }}
-      onSubmit={(e) => {
-        e.preventDefault();
-        void check();
-      }}
+    <Panel
+      title={t('d.fl.takeOff')}
+      sub={d.vehicle.name}
+      onClose={() => onDone()}
+      testId="take-off"
+      footer={
+        <FormActions
+          onCancel={() => onDone()}
+          cancelLabel={t('d.p2.cancel')}
+          note={error ? <span className="pd-error">{error}</span> : t('d.fl.eachTold')}
+          danger={
+            impact ? (
+              <button type="button" className="pd-linkbtn" disabled={busy} onClick={() => void save(false)}>
+                {t('d.fl.saveDraft')}
+              </button>
+            ) : null
+          }
+        >
+          {impact ? (
+            <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void save(true)}>
+              {n ? t('d.fl.applyMove', { n }) : t('d.fl.apply')}
+            </button>
+          ) : (
+            <button type="submit" form="take-off-form" className="pd-btn pri" disabled={busy}>
+              {t('d.fl.check')}
+            </button>
+          )}
+        </FormActions>
+      }
     >
-      <div style={{ fontWeight: 700, fontSize: 15 }}>{t('d.fl.takeOff')}</div>
-      <div className="dk-grid2">
+      <form
+        id="take-off-form"
+        className="pd-stack"
+        aria-label={t('d.fl.takeOff')}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void check();
+        }}
+      >
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.from')}</span>
           <DateTimeField className="dk-input" required value={from} onChange={(e) => (setFrom(e.target.value), setImpact(null))} />
@@ -461,12 +531,10 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.backOn')}</span>
           <DateTimeField className="dk-input" disabled={open} required={!open} value={to} min={from} onChange={(e) => (setTo(e.target.value), setImpact(null))} />
-          <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-            <input type="checkbox" id="fl-open" checked={open} onChange={(e) => (setOpen(e.target.checked), setImpact(null))} />
-            <label htmlFor="fl-open" className="pd-k">
-              {t('d.fl.untilNotice')}
-            </label>
-          </span>
+        </label>
+        <label className="pd-row pd-check">
+          <input type="checkbox" checked={open} onChange={(e) => (setOpen(e.target.checked), setImpact(null))} />
+          <span className="pd-k">{t('d.fl.untilNotice')}</span>
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.reason')}</span>
@@ -478,79 +546,55 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
             ))}
           </select>
         </label>
-        <label className="dk-field" style={{ gridColumn: '1 / -1' }}>
+        <label className="dk-field">
           <span className="pd-k">{t('d.fl.note')}</span>
           <input className="dk-input" value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
-      </div>
-      {impact ? (
-        <>
-          <div style={{ fontWeight: 600 }}>{n ? t('d.fl.clashes', { n }) : t('d.fl.noClash')}</div>
-          {n ? (
-            <div style={{ overflowX: 'auto' }}>
-              <table className="pd-table" style={{ width: '100%' }}>
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: 'left' }}>{t('d.fl.when')}</th>
-                    <th style={{ textAlign: 'left' }}>{t('d.fl.who')}</th>
-                    <th style={{ textAlign: 'left' }}>{t('d.fl.moveTo')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {impact.clashes.map((c) => {
-                    const value = fixes[c.booking.id] ?? (c.proposed.action === 'move' ? c.proposed.toVehicleId! : 'cancel');
-                    return (
-                      <tr key={c.booking.id}>
-                        <td>
-                          {fmtSpan(c.booking.from, c.booking.to, lang)}
-                        </td>
-                        <td>
-                          {c.who.name}
-                          {c.toLabel ? <div className="pd-k">{c.toLabel}</div> : null}
-                        </td>
-                        <td>
-                          <select className="pd-select" aria-label={t('d.fl.moveToFor', { name: c.who.name })} value={value} onChange={(e) => setFixes((x) => ({ ...x, [c.booking.id]: e.target.value }))}>
-                            {c.moveTo.map((m) => (
-                              <option key={m.vehicleId} value={m.vehicleId}>
-                                {m.name}
-                                {m.sameSite ? '' : ` (${m.siteName})`}
-                              </option>
-                            ))}
-                            <option value="cancel">{t('d.fl.cancelAndTell')}</option>
-                          </select>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
-        </>
-      ) : null}
-      {error ? (
-        <p role="alert" className="pd-banner">
-          {error}
-        </p>
-      ) : null}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span className="pd-k">{t('d.fl.eachTold')}</span>
-        <span style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="pd-btn" onClick={() => onDone()}>
-            {t('d.fl.close')}
-          </button>
-          <button type="submit" className="pd-btn" disabled={busy}>
-            {t('d.fl.check')}
-          </button>
-          <button type="button" className="pd-btn" disabled={busy || !impact} onClick={() => void save(false)}>
-            {t('d.fl.saveDraft')}
-          </button>
-          <button type="button" className="pd-btn pri" disabled={busy || !impact} onClick={() => void save(true)}>
-            {n ? t('d.fl.applyMove', { n }) : t('d.fl.apply')}
-          </button>
-        </span>
-      </div>
-    </form>
+        {impact ? (
+          <>
+            <div className="pd-strong">{n ? t('d.fl.clashes', { n }) : t('d.fl.noClash')}</div>
+            {n ? (
+              <div className="pd-tablebox">
+                <table className="pd-table">
+                  <thead>
+                    <tr>
+                      <th>{t('d.fl.when')}</th>
+                      <th>{t('d.fl.who')}</th>
+                      <th>{t('d.fl.moveTo')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {impact.clashes.map((c) => {
+                      const value = fixes[c.booking.id] ?? (c.proposed.action === 'move' ? c.proposed.toVehicleId! : 'cancel');
+                      return (
+                        <tr key={c.booking.id}>
+                          <td>{fmtSpan(c.booking.from, c.booking.to, lang)}</td>
+                          <td>
+                            {c.who.name}
+                            {c.toLabel ? <div className="pd-k">{c.toLabel}</div> : null}
+                          </td>
+                          <td>
+                            <select className="pd-select" aria-label={t('d.fl.moveToFor', { name: c.who.name })} value={value} onChange={(e) => setFixes((x) => ({ ...x, [c.booking.id]: e.target.value }))}>
+                              {c.moveTo.map((m) => (
+                                <option key={m.vehicleId} value={m.vehicleId}>
+                                  {m.name}
+                                  {m.sameSite ? '' : ` (${m.siteName})`}
+                                </option>
+                              ))}
+                              <option value="cancel">{t('d.fl.cancelAndTell')}</option>
+                            </select>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+      </form>
+    </Panel>
   );
 }
 

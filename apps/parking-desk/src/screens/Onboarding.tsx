@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SettingsLock } from '../components/SettingsLock.js';
 import { COMPANY_MODULES, companyConfigOf, modulesOf, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { DateField, href, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { CardHead, DateField, FormActions, href, Panel, ScreenHead, Show, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
+import { PinMap } from '../components/DeskMap.js';
 import { TierEditor } from '../components/TierEditor.js';
 import { PolicySettings } from '../components/PolicySettings.js';
 import { poolNamer, useAction, useReadOnly, useRouteIf, useRuleEnums, useStaff } from '../lib/data.js';
@@ -435,37 +436,34 @@ const blankSite = (): SiteInput => ({ name: '', address: '', location: { lat: 0,
 export function SitesStep({ c }: { c: CompanySetup }) {
   const { t, lang } = useI18n();
   const ro = useReadOnly();
-  const [editing, setEditing] = useState<string | null>(c.sites.length ? null : 'new');
+  const [editing, setEditing] = useState<string | null>(null);
   const config = companyConfigOf(c.company);
+  const site = editing && editing !== 'new' ? c.sites.find((s) => s.id === editing) : undefined;
   return (
     <>
-      {c.sites.map((s) =>
-        editing === s.id ? (
-          <SiteForm key={s.id} c={c} site={s} onDone={() => setEditing(null)} />
-        ) : (
-          <section key={s.id} className="pd-card" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-            <div>
-              <b>{s.name}</b>
-              <div className="pd-k">{s.address}</div>
-              <div className="pd-k">
-                {t('d.onb.siteLine', { open: `${s.openingHours.from}–${s.openingHours.to}`, arrive: `${s.arrivalWindow.from}–${s.arrivalWindow.to}`, shifts: s.shifts.map((x) => `${x.name[lang] ?? x.name.fr} ${x.start}–${x.end}`).join(', ') || '–', canton: config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton ?? '–' })}
-              </div>
-            </div>
+      {c.sites.map((s) => (
+        <section key={s.id} className="pd-card pd-stack-1 pd-stack">
+          <CardHead title={s.name}>
             {ro ? null : (
-              <button type="button" className="pd-btn" onClick={() => setEditing(s.id)}>
+              <button type="button" className="pd-btn pd-btn-s" onClick={() => setEditing(s.id)}>
                 {t('d.onb.edit')}
               </button>
             )}
-          </section>
-        ),
+          </CardHead>
+          <div className="pd-k">{s.address}</div>
+          <div className="pd-k">
+            {t('d.onb.siteLine', { open: `${s.openingHours.from}–${s.openingHours.to}`, arrive: `${s.arrivalWindow.from}–${s.arrivalWindow.to}`, shifts: s.shifts.map((x) => `${x.name[lang] ?? x.name.fr} ${x.start}–${x.end}`).join(', ') || '–', canton: config.holidayCalendar.bySite?.[s.id] ?? config.holidayCalendar.canton ?? '–' })}
+          </div>
+        </section>
+      ))}
+      {ro ? null : (
+        <div className="pd-row">
+          <button type="button" className="pd-btn pri" onClick={() => setEditing('new')}>
+            {t('d.onb.addSite')}
+          </button>
+        </div>
       )}
-      {editing === 'new' ? (
-        <SiteForm c={c} onDone={() => setEditing(null)} />
-      ) : ro ? null : (
-        <button type="button" className="pd-btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => setEditing('new')}>
-          {t('d.onb.addSite')}
-        </button>
-      )}
+      {editing ? <SiteForm key={editing} c={c} site={site} onDone={() => setEditing(null)} /> : null}
     </>
   );
 }
@@ -497,8 +495,37 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
   const remove = async () => {
     if (site && (await run('DELETE /api/sites/:id', { params: { id: site.id } }))) onDone();
   };
+  const placed = !!(d.location.lat || d.location.lon);
+  const pinAt = placed ? d.location : (c.sites[0]?.location ?? { lat: 46.52, lon: 6.63 });
   return (
-    <section className="pd-card dk-form" style={{ display: 'flex', flexDirection: 'column', gap: 12 }} aria-label={site ? site.name : t('d.onb.addSite')}>
+    <Panel
+      kind="wide"
+      title={site ? site.name : t('d.onb.addSite')}
+      onClose={onDone}
+      testId="site-form"
+      footer={
+        <FormActions
+          onCancel={onDone}
+          cancelLabel={t('d.p2.cancel')}
+          note={error ? <span className="pd-error">{error}</span> : null}
+          danger={
+            site ? (
+              <button type="button" className="pd-linkbtn" disabled={busy} onClick={remove}>
+                {t('d.onb.removeSite')}
+              </button>
+            ) : null
+          }
+        >
+          <button type="button" className="pd-btn pri" disabled={busy} onClick={save}>
+            {t('d.onb.save')}
+          </button>
+        </FormActions>
+      }
+    >
+      <div className="pd-panel-map">
+        <PinMap at={pinAt} value={placed ? d.location : null} onMove={(p) => set({ location: p })} />
+      </div>
+      <div className="pd-panel-aside pd-panel-aside-l">
       <div className="dk-grid2">
         <label className="dk-field">
           <span className="pd-k">{t('d.onb.siteName')}</span>
@@ -573,21 +600,8 @@ function SiteForm({ c, site, onDone }: { c: CompanySetup; site?: Site; onDone():
           {t('d.onb.addShift')}
         </button>
       </fieldset>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <button type="button" className="pd-btn pri" disabled={busy} onClick={save}>
-          {t('d.onb.save')}
-        </button>
-        <button type="button" className="pd-btn dk-link" onClick={onDone}>
-          {t('d.close')}
-        </button>
-        {site ? (
-          <button type="button" className="pd-btn dk-link" disabled={busy} onClick={remove}>
-            {t('d.onb.removeSite')}
-          </button>
-        ) : null}
-        <SaveLine busy={busy} error={error} saved={false} />
       </div>
-    </section>
+    </Panel>
   );
 }
 

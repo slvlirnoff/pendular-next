@@ -4,8 +4,8 @@
  * asking, each carrying it); Freeze closes them, and each later change asks for its own reason.
  */
 import { useState } from 'react';
-import { useApi, useI18n, useRoute } from '@pareto/parking-ui';
-import { useAskReason } from './ReasonPrompt.js';
+import { Notice, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { useAskReason, useConfirm } from './ReasonPrompt.js';
 import { useCanWrite } from '../lib/roles.js';
 import { fmtDateTime } from '../lib/format.js';
 
@@ -16,7 +16,10 @@ export function SettingsLock() {
   const users = useRoute('GET /api/demo/users', {});
   const canWrite = useCanWrite('config');
   const askReason = useAskReason();
+  const confirm = useConfirm();
   const [error, setError] = useState<string | null>(null);
+  // Layout round 2 (M3): the note keeps its place while it loads.
+  if (lock.state === 'loading') return <div className="dk-lock-ph" aria-hidden="true" />;
   if (lock.state !== 'ok') return null;
   const l = lock.data;
   const open = l.state === 'open';
@@ -30,7 +33,7 @@ export function SettingsLock() {
         if (!reason) return;
         await client.call('POST /api/settings/open', { body: { reason } });
       } else {
-        if (!window.confirm(t('d.lock.freezeConfirm'))) return;
+        if (!(await confirm({ title: t('d.lock.freezeConfirm'), go: t('d.lock.freeze') }))) return;
         await client.call('POST /api/settings/freeze', { body: {} });
       }
       refresh();
@@ -39,17 +42,22 @@ export function SettingsLock() {
     }
   };
   return (
-    <div className="pd-card" data-testid="settings-lock" data-state={l.state} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: '10px 14px', marginBottom: 12, background: open ? 'var(--signal-tint)' : undefined }}>
-      <strong>{open ? t('d.lock.open') : t('d.lock.frozen')}</strong>
-      <span className="pd-k" style={{ flex: 1, minWidth: 200 }}>
+    <div className="dk-lock" data-state={l.state}>
+      <Notice
+        tone={open ? 'warn' : 'locked'}
+        testId="settings-lock"
+        title={open ? t('d.lock.open') : t('d.lock.frozen')}
+        action={
+          canWrite ? (
+            <button type="button" className={open ? 'pd-btn pri' : 'pd-btn'} onClick={() => act(open ? 'freeze' : 'open')} data-testid="settings-lock-toggle">
+              {open ? t('d.lock.freeze') : t('d.lock.openFor')}
+            </button>
+          ) : null
+        }
+      >
         {[l.at && by ? t('d.lock.since', { when: fmtDateTime(l.at, lang), by }) : open ? t('d.lock.firstSetup') : null, open && l.reason ? `« ${l.reason} »` : null, open ? t('d.lock.openNote') : t('d.lock.frozenNote')].filter(Boolean).join(' · ')}
-      </span>
-      {canWrite ? (
-        <button type="button" className={open ? 'pd-btn pri' : 'pd-btn'} onClick={() => act(open ? 'freeze' : 'open')} data-testid="settings-lock-toggle">
-          {open ? t('d.lock.freeze') : t('d.lock.openFor')}
-        </button>
-      ) : null}
-      {error ? <span className="pd-error">{error}</span> : null}
+        {error ? <span className="pd-error"> {error}</span> : null}
+      </Notice>
     </div>
   );
 }

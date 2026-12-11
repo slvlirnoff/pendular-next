@@ -47,8 +47,8 @@ export function PersonAudit({ id }: { id: string }) {
   const [erased, setErased] = useState<number | null>(null);
   // R2 (run 5 A-07): erasing cannot be undone: asked plainly first, then why (the reason goes in the body).
   const erase = async () => {
-    if (!window.confirm(t('d.audit.erase.confirm'))) return;
-    const reason = await askReason({ title: t('d.audit.erase.why'), note: t('d.audit.erase.whyNote'), go: t('d.audit.erase') });
+    // Layout round 2 (M1): one desk dialog says it cannot be undone and asks why.
+    const reason = await askReason({ title: t('d.audit.erase.why'), note: `${t('d.audit.erase.confirm')} ${t('d.audit.erase.whyNote')}`, go: t('d.audit.erase') });
     if (!reason) return;
     const x = await act.run('POST /api/audit/people/:id/erase', { params: { id }, body: { reason } });
     if (x) setErased(x.lines);

@@ -75,7 +75,7 @@ select.pd-select { font: inherit; padding: 6px 8px; border: 1px solid var(--bord
 /* N0 shared pieces (focus review, fix round 4). */
 .pd-nw { white-space: nowrap; }
 .pd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.pd-screenhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.pd-screenhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; min-height: 36px; }
 .pd-screenhead-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pd-screenhead-text .pd-guess { align-self: flex-start; }
 .pd-screenhead-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -154,6 +154,8 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-stack { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .pd-stack-1 { gap: var(--sp-1); } .pd-stack-2 { gap: var(--sp-2); } .pd-stack-4 { gap: var(--sp-4); } .pd-stack-5 { gap: var(--sp-5); }
 .pd-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.pd-strong { font-weight: 600; }
+.pd-check { gap: var(--sp-2); cursor: pointer; }
 .pd-row-3 { gap: var(--sp-3); } .pd-row-4 { gap: var(--sp-4); }
 .pd-row-end { margin-left: auto; }
 .pd-m0 { margin: 0; }
@@ -232,6 +234,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-panel-map { flex: 1 1 auto; min-width: 0; position: relative; min-height: 360px; }
 .pd-panel-map > * { position: absolute; inset: 0; height: 100% !important; }
 .pd-panel-aside { flex: 0 0 380px; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; border-left: 1px solid var(--border); }
+.pd-panel-aside-l { flex-basis: 560px; }
 @media (max-width: 900px) { .pd-panel-wide .pd-panel-body { flex-direction: column; } .pd-panel-aside { flex: none; border-left: 0; border-top: 1px solid var(--border); } .pd-panel-map { min-height: 50vh; } }
 .pd-formactions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .pd-formactions-note { flex: 1 1 200px; min-width: 0; }
@@ -256,4 +259,4 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 /* A list reloading for a new tab or filter keeps its last rows, dimmed, so the page does not jump. */
 .pd-listcard[aria-busy='true'] .pd-listcard-body { opacity: 0.55; transition: opacity 0.15s; }
 .pd-screenhead-sub-empty { visibility: hidden; }
-.pd-filterbar-main select.pd-select { min-width: 150px; }
+.pd-filterbar select.pd-select { width: 170px; text-overflow: ellipsis; } /* Layout round 2 (M3): options arrive with the data; a fixed width keeps the row from wrapping later. */

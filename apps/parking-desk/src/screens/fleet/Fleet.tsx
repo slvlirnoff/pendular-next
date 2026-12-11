@@ -45,7 +45,7 @@ export function FleetScreen({ view: v }: { view?: string }) {
   const [week, setWeek] = useState<IsoDate>(() => mondayOf(today));
   const [day, setDay] = useState<IsoDate>(today);
   const site = siteId ? { siteId } : {};
-  const ov = useRoute('GET /api/fleet/overview', { query: site });
+  const ov = useRoute('GET /api/fleet/overview', { query: site }, { keep: true });
   const o = ov.state === 'ok' ? ov.data : undefined;
   const marks = marksOf(o, t, lang);
   const toggle = (f: StateFilter) => setState((x) => (x === f ? '' : f));
@@ -58,7 +58,7 @@ export function FleetScreen({ view: v }: { view?: string }) {
       <ScreenHead
         id="A15"
         title={t('d.fl.title')}
-        sub={total === undefined ? undefined : t('d.fs.sub', { n: total })}
+        sub={total === undefined ? '\u00a0' : t('d.fs.sub', { n: total })}
         actions={
           <>
             {/* Same actions in every view (Cyprien 11 Dec): no button that appears only with the List. */}
@@ -81,6 +81,11 @@ export function FleetScreen({ view: v }: { view?: string }) {
           }}
         />
       ) : null}
+      {/* Layout round 2 (M3): tiles, Needs you, filters and the list show together, so nothing moves on load. */}
+      {!o && ov.state !== 'error' ? (
+        <p className="pd-k">…</p>
+      ) : (
+      <>
       {o ? <Header o={o} state={state} onState={toggle} /> : null}
       {o ? <NeedsYou items={o.needsYou} canWrite={canWrite} /> : null}
       {/* Filter row as on Requests and Grants: search first, then selects; week arrows as on Occupancy. */}
@@ -129,6 +134,8 @@ export function FleetScreen({ view: v }: { view?: string }) {
         ) : null}
       </div>
       {view === 'list' ? <ListView siteId={siteId} f={filters} canWrite={canWrite} /> : <CalendarView from={isDay ? day : week} to={isDay ? day : addDays(week, 4)} siteId={siteId} f={filters} canWrite={canWrite} />}
+      </>
+      )}
     </>
   );
 }

@@ -152,7 +152,7 @@ export function GrantsList() {
               ))
             : null}
         </select>
-        {sites.length > 1 ? (
+        {!company || sites.length > 1 ? (
           <select className="pd-select" value={siteId} aria-label={t('d.gr.allSites')} onChange={(e) => set({ siteId: e.target.value, carParkId: '' })}>
             <option value="">{t('d.gr.allSites')}</option>
             {sites.map((s) => (

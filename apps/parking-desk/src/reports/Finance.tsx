@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/contract';
-import { formatChf, Money, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
+import { FormActions, formatChf, Money, Panel, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { useAccess } from '../lib/roles.js';
 import { tr } from '../lib/task.js';
 import { LOCALE, useRt } from './i18n.js';
@@ -51,7 +51,7 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
         </div>
       </div>
       {canPayroll ? <FinanceTabs value="finance" /> : null}
-      {whatIf ? <WhatIf /> : null}
+      {whatIf ? <WhatIf onClose={() => setWhatIf(false)} /> : null}
       <Show res={res}>{(f) => <FinanceBody f={f} month={month} onMonth={setMonth} monthName={monthName} />}</Show>
     </>
   );
@@ -323,7 +323,7 @@ function niceStep(max: number): number {
   return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
 }
 
-function WhatIf() {
+function WhatIf({ onClose }: { onClose(): void }) {
   const { t, lang } = useRt();
   const { client } = useApi();
   const names = useNames();
@@ -339,7 +339,7 @@ function WhatIf() {
   const [busy, setBusy] = useState(false);
   const field = (label: string, hint: string, v: string, set: (v: string) => void, placeholder: string) => (
     <Field label={label}>
-      <input className="dk-input" type="number" value={v} placeholder={placeholder} title={hint} onChange={(e) => set(e.target.value)} style={{ width: 120 }} />
+      <input className="dk-input" type="number" value={v} placeholder={placeholder} title={hint} onChange={(e) => set(e.target.value)} />
     </Field>
   );
   const run = async () => {
@@ -384,10 +384,40 @@ function WhatIf() {
   };
   const sub = (l: WhatIfLine) => (l.key === 'permits' ? '' : l.value === 0 ? t('d.wi.noChange') : t(`d.wi.${l.key}.${l.value > 0 ? 'up' : 'down'}`));
   return (
-    <section className="pd-card rp-whatif">
-      <CardHead title={t('r.fin.whatif')} note={t('r.fin.wi.hint')} />
+    <Panel
+      title={t('r.fin.whatif')}
+      sub={t('r.fin.wi.hint')}
+      onClose={onClose}
+      testId="whatif"
+      footer={
+        <FormActions
+          onCancel={onClose}
+          cancelLabel={t('d.p3.close')}
+          danger={
+            <button
+              type="button"
+              className="pd-linkbtn"
+              onClick={() => {
+                setSpaces('');
+                setPrice('');
+                setPtPct('');
+                setPtCap('');
+                setRes(null);
+              }}
+            >
+              {t('r.fin.wi.reset')}
+            </button>
+          }
+        >
+          <button type="submit" form="whatif-form" className="pd-btn pri" disabled={busy || (spaces === '' && price === '' && ptPct === '' && ptCap === '')}>
+            {t('r.fin.wi.run')}
+          </button>
+        </FormActions>
+      }
+    >
       <form
-        className="rp-filters"
+        id="whatif-form"
+        className="dk-grid2"
         onSubmit={(e) => {
           e.preventDefault();
           void run();
@@ -397,22 +427,6 @@ function WhatIf() {
         {field(t('d.wi.price'), '', price, setPrice, '+10')}
         {field(t('d.wi.ptPct'), '', ptPct, setPtPct, '50')}
         {field(t('d.wi.ptCap'), '', ptCap, setPtCap, '600')}
-        <button type="submit" className="pd-btn pri" disabled={busy || (spaces === '' && price === '' && ptPct === '' && ptCap === '')}>
-          {t('r.fin.wi.run')}
-        </button>
-        <button
-          type="button"
-          className="pd-btn"
-          onClick={() => {
-            setSpaces('');
-            setPrice('');
-            setPtPct('');
-            setPtCap('');
-            setRes(null);
-          }}
-        >
-          {t('r.fin.wi.reset')}
-        </button>
       </form>
       {err ? <p className="pd-error">{err}</p> : null}
       {res ? (
@@ -457,6 +471,6 @@ function WhatIf() {
           )}
         </>
       ) : null}
-    </section>
+    </Panel>
   );
 }

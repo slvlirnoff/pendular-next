@@ -30,7 +30,7 @@ export function Employees({ tab }: { tab?: string }) {
       <ScreenHead
         id="A6"
         title={t('d.employees.title')}
-        sub={all.state === 'ok' ? t('d.employees.sub', { n: fmtNum(all.data.total, lang) }) : undefined}
+        sub={all.state === 'ok' ? t('d.employees.sub', { n: fmtNum(all.data.total, lang) }) : '\u00a0'}
         actions={readOnly ? <span className="pd-k">{t('d.ro.employees')}</span> : null}
       />
       <Tabs

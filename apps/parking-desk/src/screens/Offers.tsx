@@ -5,6 +5,7 @@ import { poolPurposeOf, RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, forma
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
 import { isSubsidyType, slugOf, textProblems, withKindDefaults } from '@pareto/parking/contract';
 import { SettingsLock } from '../components/SettingsLock.js';
+import { useConfirm } from '../components/ReasonPrompt.js';
 import { CardHead, href, LANGS, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
 import './parking.css';
 import { RulesBuilder } from '../components/RulesBuilder.js';
@@ -251,6 +252,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
     }
   };
   // U8 (Q1): a price change may also apply to current holders, from a date (they are told).
+  const confirm = useConfirm();
   const [holders, setHolders] = useState(false);
   const [holdersFrom, setHoldersFrom] = useState('');
   const priceChanged = changes.includes('price');
@@ -259,7 +261,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
     const { id, ...body } = o;
     if (!id) return;
     // R2 (run 5 A-09): saving again replaces the version still waiting for its date: say so first.
-    if (waiting && !window.confirm(t('d.ver.replaceConfirm', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) }))) return;
+    if (waiting && !(await confirm({ title: t('d.ver.replaceConfirm', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) }), go: t('d.onb.save') }))) return;
     const r = await run('POST /api/offers/:id/versions', { params: { id }, body: { ...body, validFrom, ...(holders && priceChanged && permit && holdersFrom ? { holders: { from: holdersFrom } } : {}) } });
     if (r) {
       setAsking(null);

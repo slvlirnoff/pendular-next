@@ -15,6 +15,15 @@ export interface AskWords {
 type Ask = (words?: AskWords) => Promise<string | null>;
 const Ctx = createContext<Ask | null>(null);
 
+/** Layout round 2 (M1): a yes/no question in the desk's own dialog, not the browser's. */
+type Confirm = (words: { title: string; note?: string; go: string }) => Promise<boolean>;
+const ConfirmCtx = createContext<Confirm | null>(null);
+
+/** Asks a yes/no question; false when cancelled. Without the provider (tests), resolves false at once. */
+export function useConfirm(): Confirm {
+  return useContext(ConfirmCtx) ?? (async () => false);
+}
+
 /** Asks for a reason; null when cancelled. Without the provider (tests), resolves null at once. */
 export function useAskReason(): Ask {
   return useContext(Ctx) ?? (async () => null);
@@ -41,10 +50,43 @@ export function ReasonProvider({ children }: { children: ReactNode }) {
     done.current?.(v);
     done.current = null;
   };
+  const [question, setQuestion] = useState<{ title: string; note?: string; go: string } | null>(null);
+  const answer = useRef<((v: boolean) => void) | null>(null);
+  const confirm = useCallback<Confirm>(
+    (w) =>
+      new Promise((resolve) => {
+        answer.current = resolve;
+        setQuestion(w);
+      }),
+    [],
+  );
+  const reply = (v: boolean) => {
+    setQuestion(null);
+    answer.current?.(v);
+    answer.current = null;
+  };
   const ok = text.trim().length >= 3;
   return (
     <Ctx.Provider value={ask}>
+      <ConfirmCtx.Provider value={confirm}>
       {children}
+      {question ? (
+        <Panel
+          kind="dialog"
+          title={question.title}
+          onClose={() => reply(false)}
+          testId="confirm-prompt"
+          footer={
+            <FormActions onCancel={() => reply(false)} cancelLabel={t('d.reason.cancel')}>
+              <button type="button" className="pd-btn pri" autoFocus onClick={() => reply(true)} data-testid="confirm-go">
+                {question.go}
+              </button>
+            </FormActions>
+          }
+        >
+          {question.note ? <p className="pd-k pd-m0">{question.note}</p> : null}
+        </Panel>
+      ) : null}
       {open ? (
         <Panel
           kind="dialog"
@@ -75,6 +117,7 @@ export function ReasonProvider({ children }: { children: ReactNode }) {
           </form>
         </Panel>
       ) : null}
+      </ConfirmCtx.Provider>
     </Ctx.Provider>
   );
 }

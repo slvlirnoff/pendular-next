@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
-import { href, LangSwitch, MockBanner, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { href, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
@@ -184,12 +184,12 @@ function Clock() {
 function ModuleOff({ modules }: { modules: string[] }) {
   const { t } = useI18n();
   return (
-    <section className="pd-card" role="note" data-testid="module-off">
-      <p style={{ margin: 0 }}>{t('d.r5.moduleOff', { module: modules.map((m) => t(`d.mod.${m}`)).join(', ') })}</p>
-      <p style={{ margin: '8px 0 0' }}>
-        <a href={href('onboarding')}>{t('d.r5.moduleOffGo')}</a>
-      </p>
-    </section>
+    <>
+      <ScreenHead title={t('d.lay.moduleOff')} />
+      <Notice tone="locked" testId="module-off" action={<a className="pd-btn" href={href('onboarding')}>{t('d.r5.moduleOffGo')}</a>}>
+        {t('d.r5.moduleOff', { module: modules.map((m) => t(`d.mod.${m}`)).join(', ') })}
+      </Notice>
+    </>
   );
 }
 
@@ -198,14 +198,12 @@ function NotForRole({ first }: { first?: MenuItem }) {
   const me = useRoute('GET /api/me', {});
   const role = me.state === 'ok' && me.data.kind === 'desk' ? t(`d.role.${me.data.user.role}`) : '';
   return (
-    <section className="pd-card" role="note" data-testid="not-for-role">
-      <p style={{ margin: 0 }}>{t('d.p8.notForRole', { role })}</p>
-      {first ? (
-        <p style={{ margin: '8px 0 0' }}>
-          <a href={href(first.path)}>{t('d.p8.notForRoleGo', { screen: t(first.key) })}</a>
-        </p>
-      ) : null}
-    </section>
+    <>
+      <ScreenHead title={t('d.lay.notOpen')} />
+      <Notice tone="locked" testId="not-for-role" action={first ? <a className="pd-btn" href={href(first.path)}>{t('d.p8.notForRoleGo', { screen: t(first.key) })}</a> : undefined}>
+        {t('d.p8.notForRole', { role })}
+      </Notice>
+    </>
   );
 }
 

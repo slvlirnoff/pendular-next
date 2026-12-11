@@ -7,6 +7,7 @@ import { useAction, useCompany, useReadOnly, useRouteIf, useStaff, type Staff } 
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { AddressChangeReview, changeHolds, changeWhat } from '../components/AddressChanges.js';
 import { CorrectAddress } from '../components/CorrectAddress.js';
+import { CallBackMenu, CallBackPanel } from '../components/CallBack.js';
 import { ContactLinks } from '../components/ContactLinks.js';
 import { askedLine, bulkActions, dueState, needsReason, tr } from '../lib/task.js';
 import { refusalText } from '../lib/words.js';
@@ -135,7 +136,8 @@ export function Dashboard() {
     }
   };
 
-  if (!todo.ready && !todo.rows.length) return <p className="pd-k">…</p>;
+  // Layout round 2 (M3): the head shows at once; the rest waits for every source, so nothing below it moves or reorders.
+  const loading = !todo.ready || (sources.parking && (!inbox || !staff.ready)) || (!sources.parking && sources.travel && !todo.travel) || (!sources.parking && !sources.travel && sources.fleet && !todo.fleet);
   const cols = 5 + (canBulk ? 1 : 0) + (sources.parking ? 1 : 0);
   return (
     <>
@@ -155,6 +157,10 @@ export function Dashboard() {
           ) : null
         }
       />
+      {loading ? (
+        <p className="pd-k">…</p>
+      ) : (
+      <>
       {sources.parking && !readOnly ? <SetupCard /> : null}
       {sources.parking ? (
         <SiteStrip lines={siteId ? lines.filter((s) => s.siteId === siteId) : lines} />
@@ -284,7 +290,7 @@ export function Dashboard() {
               </p>
             ) : null}
             <div style={{ overflowX: 'auto' }}>
-              <table className="pd-table" data-testid="todo">
+              <table className="pd-table dk-todo" data-testid="todo">
                 <thead>
                   <tr>
                     {canBulk ? (
@@ -298,8 +304,8 @@ export function Dashboard() {
                         />
                       </th>
                     ) : null}
-                    <th>{t('d.dash.col.who')}</th>
                     <th>{t('d.dash.col.what')}</th>
+                    <th>{t('d.dash.col.who')}</th>
                     <th>{t('d.col.why')}</th>
                     {sources.parking ? <th>{t('d.m5.col.lastContact')}</th> : null}
                     <th>{t('d.col.due')}</th>
@@ -356,6 +362,8 @@ export function Dashboard() {
           </>
         )}
       </section>
+      </>
+      )}
     </>
   );
 }
@@ -677,9 +685,14 @@ function TodoLine({
         id: c.employeeId,
         name: staff.names[c.employeeId] ?? c.employeeId,
       };
-      what = t('d.dash.callBack', { date: fmtDate(c.at, lang) });
+      // Cyprien 11 Dec: a call-back can be marked done, moved or removed (panel, or the row's ⋯).
+      what = (
+        <button type="button" className="pd-linkbtn dk-what" aria-expanded={open} onClick={onOpen} data-testid="call-back-row">
+          {t('d.dash.callBack', { date: fmtDate(c.at, lang) })}
+        </button>
+      );
       why = <span className="pd-k">{c.summary}</span>;
-      action = link(href('people', c.employeeId));
+      action = <CallBackMenu c={c} readOnly={readOnly} onOpen={onOpen} />;
       break;
     }
     case 'thread': {
@@ -778,28 +791,17 @@ function TodoLine({
   const vehicle = r.kind === 'fleet' ? r.fleet : null;
   return (
     <>
-      <tr data-kind={r.kind}>
+      <tr
+        data-kind={r.kind}
+        className={target || r.kind === 'addressCheck' || r.kind === 'addressChange' || r.kind === 'call' ? 'pd-row-click' : undefined}
+        onClick={(e) => {
+          // Dashboard rows (Cyprien 11 Dec): a click anywhere but on another link or button opens the task.
+          if ((e.target as HTMLElement).closest('a, button, input, select, label, textarea, summary')) return;
+          if (target) location.hash = target.replace(/^#/, '');
+          else if (r.kind === 'addressCheck' || r.kind === 'addressChange' || r.kind === 'call') onOpen();
+        }}
+      >
         {pick ? <td>{pick === 'empty' ? null : <input type="checkbox" aria-label={t('d.inbox.pick', { name: person?.name ?? '' })} checked={pick.checked} onChange={(e) => pick.set(e.target.checked)} />}</td> : null}
-        <td>
-          {vehicle ? <div style={{ fontWeight: 600 }}>{vehicle.vehicleName}</div> : null}
-          {person ? (
-            <>
-              <div
-                style={{
-                  fontWeight: vehicle ? 400 : 600,
-                  display: 'flex',
-                  gap: 4,
-                  alignItems: 'center',
-                }}
-                className="dk-nowrap"
-              >
-                <PersonName id={person.id} name={person.name} />
-                <ContactLinks employeeId={person.id} name={person.name} contact={staff.contacts[person.id]} {...(requestId ? { requestId } : {})} />
-              </div>
-              {person.department ? <div className="pd-k">{person.department}</div> : null}
-            </>
-          ) : null}
-        </td>
         <td className="dk-what-cell">
           {target ? (
             <a className="dk-what" href={target}>
@@ -808,6 +810,18 @@ function TodoLine({
           ) : (
             what
           )}
+        </td>
+        <td>
+          {vehicle ? <div>{vehicle.vehicleName}</div> : null}
+          {person ? (
+            <>
+              <div className="dk-nowrap dk-todo-who">
+                <PersonName id={person.id} name={person.name} />
+                <ContactLinks employeeId={person.id} name={person.name} contact={staff.contacts[person.id]} {...(requestId ? { requestId } : {})} />
+              </div>
+              {person.department ? <div className="pd-k">{person.department}</div> : null}
+            </>
+          ) : null}
         </td>
         <td>{why}</td>
         {lastContactCol ? <td>{r.kind === 'request' ? <LastContactCell c={r.item.lastContact} today={today} /> : null}</td> : null}
@@ -829,6 +843,7 @@ function TodoLine({
         <td style={{ textAlign: 'right' }}>{action}</td>
       </tr>
       {open && r.kind === 'addressCheck' ? <CorrectAddress employeeId={r.check.employeeId} name={r.check.name} home={r.check.home} {...(r.check.stated?.appealOf ? { appealOf: r.check.stated.appealOf } : {})} onClose={onOpen} /> : null}
+      {open && r.kind === 'call' ? <CallBackPanel c={r.contact} name={person?.name ?? ''} readOnly={readOnly} onClose={onOpen} /> : null}
       {open && r.kind === 'addressChange' ? <AddressChangeReview a={r.change} name={person?.name ?? ''} readOnly={readOnly} onDone={onDone} onClose={onOpen} /> : null}
     </>
   );
