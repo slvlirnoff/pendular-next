@@ -123,6 +123,7 @@ import { PENDING_GET_NEEDS, PENDING_GETS, type EmployeeAppView, type MySettings,
 import { contactOf, inboxSites } from './dashboard.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
+import { asEmployeeSeesIt } from './roundPrivacy.js';
 import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
@@ -617,6 +618,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   };
   const reqById = (id: string) => state.requests.find((r) => r.id === id) ?? notFound(`request ${id}`);
   const roundById = (id: string) => state.rounds.find((r) => r.id === id) ?? notFound(`round ${id}`);
+  /** An employee's requests as they see them: no round result before the round is published (as the API). */
+  const seenBy = (employeeId: string): ParkingRequest[] =>
+    state.requests.filter((r) => r.employeeId === employeeId).map((r) => asEmployeeSeesIt(r, r.roundId ? state.rounds.find((x) => x.id === r.roundId) : undefined));
 
   // --- gate list (R5): one row a person and slot, like the API's; arrival/leaves for the XLSX ---
   type GateRowTimed = GateRow & { arrival: string | null; leaves: string | null };
@@ -2444,7 +2448,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const site = company.sites.find((s) => s.id === e.siteId)!;
       const msgs = [...msgCounts('employee', state.requests.filter((x) => x.employeeId === e.id)).entries()];
       // B1 (QW4), as the API: the open yearly request and a joiner's first days.
-      const yearlyAsk = yearlyAskOf(state.requests.filter((x) => x.employeeId === e.id), company.offers, state.rounds, now.slice(0, 10));
+      const yearlyAsk = yearlyAskOf(seenBy(e.id), company.offers, state.rounds, now.slice(0, 10));
       const start = e.employment?.from && e.employment.from > today() ? e.employment.from : today();
       const dayOffer = company.offers.find((o) => o.type === 'occasional' && o.active && offerAtSite(o, e.siteId, company.carParks));
       const firstDays = firstDaysOf({ employment: e.employment, today: today(), hasSpace: activeGrants(e.id, start).some((g) => (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger'), ...(dayOffer ? { dayOffer } : {}), ...(yearlyAsk ? { yearlyRequestId: yearlyAsk.requestId } : {}) });
@@ -2582,6 +2586,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (round) r.roundId = round.id;
         // B1 (Y13): no round takes the period yet: it waits and joins the round once there is one.
         else Object.assign(r, { period: asked, awaitsRound: true });
+        // As the API: a late request waits unranked until the round is published (no waitlist place before).
+        if (r.late && r.status === 'waitlisted' && round?.status !== 'published') Object.assign(r, { status: routed.status });
       }
       // K2: the driver's carpool permit starts a crew, granted once one passenger confirms.
       if (o.type === 'carpool') return carpool.askPermit(e, r);
@@ -2886,8 +2892,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/me/requests': (c) => {
       const e = me(c);
       const msgs = msgCounts('employee', state.requests.filter((r) => r.employeeId === e.id));
-      return state.requests
-        .filter((r) => r.employeeId === e.id && r.createdAt >= '2026-01-01')
+      return seenBy(e.id)
+        .filter((r) => r.createdAt >= '2026-01-01')
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map((r) => ({
           request: r,

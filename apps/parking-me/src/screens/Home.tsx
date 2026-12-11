@@ -317,7 +317,7 @@ function YearlyAskCard({ h, today }: { h: HomeView; today: string }) {
       : a.state === 'proofWait'
         ? t('m.r6.proofWait')
       : a.state === 'late' && a.round
-        ? t('m.b1.ask.late', { d0: sayDay(a.round.runsAt, lang) })
+        ? t('m.b1.ask.late', { d0: sayDay(a.round.resultsOn, lang) })
         : a.state === 'waitlisted'
           ? a.position
             ? t('m.b1.ask.waitlisted', { n: a.position })

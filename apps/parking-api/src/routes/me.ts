@@ -1,5 +1,5 @@
 /** The employee app: E1 home, E2 commute, E3 offers and requests, E4 book and release, E5 my requests, E6 survey. */
-import { firstDaysOf, homeNews, plateKey, roundDatesOf, yearlyAskOf } from '@pareto/parking/contract';
+import { asEmployeeSeesIt, firstDaysOf, homeNews, plateKey, roundDatesOf, yearlyAskOf } from '@pareto/parking/contract';
 import { quotaDayStates, appealStillOpen, madeByText, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, calendarSlots, leftOnDay, featuredLeftOnDay, heldDaysOf, motorbikeLeftOnDay, hasEv, needsAndWishesOf, offerWindow, yearlyRoundNow, splitOverQuota, vehiclesAfter, vehiclesProblems, pendingCarRequest, motorbikePlate } from '@pareto/parking/contract';
 import type { AwayDay, BookBody, CalendarDay, CreateRequestBody, ReleaseBody, DayHolding, HomeDay, ModeChip, MyGrant, MyOffer, MyRequest, OfferEffect } from '@pareto/parking/contract';
 import type { Localized, Booking, Grant, ContactChannel, DayPart, MadeByDesk, Employee, EmployeeId, IsoDate, MainMode, Offer, OfferType, ParkingRequest, Release, Round, SurveyAnswer } from '@pareto/parking/types';
@@ -112,6 +112,8 @@ function waitlistPosition(svc: Service, r: ParkingRequest | undefined, own?: num
   if (r?.placement && r.placement.tierId === null && !r.placement.granted) return r.placement.rank;
   if (!r?.roundId) return null;
   const round = svc.db.get('rounds', r.roundId);
+  // A round's result is the desk's until it is published.
+  if (round?.status !== 'published') return null;
   const order = [...(round?.result?.waitlist ?? []), ...(round?.result?.late ?? [])].map((p) => p.requestId);
   const waiting = order.filter((id) => svc.db.get('requests', id)?.status === 'waitlisted');
   const ix = waiting.indexOf(r.id);
@@ -441,8 +443,11 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     const onTime: ParkingRequest['countsOnTime'] =
       round.status !== 'published' && ms(svc.now) > ms(round.closesAt) && (engine.fieldValue('reducedMobility', subject) === true || rules.needsCheck.includes('reducedMobility')) ? 'need' : undefined;
     if (onTime) return svc.db.put('requests', { ...base, roundId: round.id, countsOnTime: onTime, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
-    if (round.status === 'published' || ms(svc.now) > ms(round.closesAt)) {
-      // Late: straight to the end of the waitlist, promoted when a permit comes back.
+    // Late, before the round is published: no rank, no waitlist place yet (results stay with the
+    // desk until publish). Publishing puts it at the end of the waitlist in arrival order.
+    if (round.status !== 'published' && ms(svc.now) > ms(round.closesAt)) return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
+    if (round.status === 'published') {
+      // Late after publish: straight to the end of the waitlist, promoted when a permit comes back.
       const rank = (round.result?.waitlist.length ?? 0) + svc.roundRequests(round).filter((x) => x.status === 'waitlisted' && !x.placement).length + 1;
       const sentence = L(`The round has run: you are number ${rank} on the waitlist.`, `Le tour a eu lieu : vous êtes numéro ${rank} sur la liste d’attente.`, `Die Runde ist gelaufen: Sie sind Nummer ${rank} auf der Warteliste.`, `Il turno è stato eseguito: è il numero ${rank} in lista d’attesa.`);
       return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
@@ -493,6 +498,11 @@ export function myGrants(svc: Service, grants: Grant[]): MyGrant[] {
     const gap = engine.coversCommute(g, type) && g.from > today ? engine.gapBefore(g.from, grants, type, today, g.id) : null;
     return { ...g, ...(pay ? { pay } : {}), ...(gap ? { gapBefore: gap } : {}) };
   });
+}
+
+/** Requests as their employee sees them: no round result before the round is published. */
+function seen(svc: Service, rs: ParkingRequest[]): ParkingRequest[] {
+  return rs.map((r) => asEmployeeSeesIt(r, r.roundId ? svc.db.get('rounds', r.roundId) : undefined));
 }
 
 /** B1 (QW4): a yearly request's round: when it runs and when its results come. */
@@ -706,7 +716,7 @@ export const meRoutes: Handlers = {
     // R6 (N-15): last year's permit carried over while the round is a draft (its car park on the card).
     const carriedGrant = svc.activeGrants(e.id).find((g) => g.carriedOver);
     const carried = carriedGrant ? { carParkName: carriedGrant.carParkId ? (svc.db.get('carParks', carriedGrant.carParkId)?.name ?? carriedGrant.carParkId) : '' } : null;
-    const yearlyAsk = yearlyAskOf(svc.requestsOf(e.id), svc.db.all('offers'), svc.db.all('rounds'), svc.today(), carried);
+    const yearlyAsk = yearlyAskOf(seen(svc, svc.requestsOf(e.id)), svc.db.all('offers'), svc.db.all('rounds'), svc.today(), carried);
     const start = e.employment?.from && e.employment.from > svc.today() ? e.employment.from : svc.today();
     const allParks = svc.db.all('carParks');
     const dayOffer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active && engine.offerAtSite(o, e.siteId, allParks));
@@ -808,7 +818,7 @@ export const meRoutes: Handlers = {
   'POST /api/me/requests': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);
     if (!body?.offerId) badRequest('offerId is required');
-    return createRequest(svc, e, body);
+    return seen(svc, [createRequest(svc, e, body)])[0]!;
   },
 
   // Carpool (K2): the driver invites opted-in colleagues; a passenger confirms or declines in their own app.
@@ -984,7 +994,7 @@ export const meRoutes: Handlers = {
   'GET /api/me/requests': ({ svc, who }) => {
     const e = svc.employeeOf(who);
     const since = `${Number(svc.today().slice(0, 4)) - 1}-01-01`;
-    const mine = svc.requestsOf(e.id);
+    const mine = seen(svc, svc.requestsOf(e.id));
     const msgs = messageCounts(svc, mine, 'employee');
     const subject = mine.some((r) => r.placement?.score) ? svc.subject(e.id) : null;
     return mine
