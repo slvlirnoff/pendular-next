@@ -214,7 +214,8 @@ export interface PoolFeatureCount {
  *   goes to anyone the pool serves (the yearly round for a yearly pool, the daily round for an
  *   occasional pool, visitors for a visitor pool). Default for EV, wide and covered.
  * - `daily`: kept out of the pool's yearly round (only people with the need hold them); on a day
- *   nobody holds one, the daily round books it, people with the need first, then anyone.
+ *   nobody holds one, the daily round books it like any space, in rank order (people with the
+ *   need are put on it first among those granted; nobody jumps the ranking, Cyprien 11 Dec).
  * - `keep`: kept free for people with the need, in every round. Default for accessible and motorbike.
  */
 export type UnusedGoesTo = 'keep' | 'daily' | 'general';
