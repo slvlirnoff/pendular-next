@@ -6,13 +6,12 @@
  * stays the to-do list.
  */
 import { REQUEST_LIST_STATES, type RequestListState, type RequestRow } from '@pareto/parking/contract';
-import { DataTable, href, ScreenHead, Show, StatusChip, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { DataTable, FilterBar, href, ListCard, PAGE_SIZE, Pager, ScreenHead, Show, StatusChip, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { useCompany } from '../lib/data.js';
 import { fmtDate, fmtPeriod } from '../lib/format.js';
 import { useHashQuery } from '../lib/hashQuery.js';
-import { Pager } from '../components/Pager.js';
 
-const PAGE = 300;
+const PAGE = PAGE_SIZE;
 
 export function RequestsList() {
   const { t, l, lang } = useI18n();
@@ -37,7 +36,7 @@ export function RequestsList() {
       nowrap: true,
       cell: (r) => (
         <>
-          <a href={href('requests', r.id)} onClick={(e) => e.stopPropagation()}>
+          <a className="pd-idlink" href={href('requests', r.id)} onClick={(e) => e.stopPropagation()}>
             {r.id}
           </a>
           {r.hasNote ? <div className="pd-k">{t('d.note.title')}</div> : null}
@@ -50,7 +49,7 @@ export function RequestsList() {
       minWidth: 160,
       cell: (r) => (
         <>
-          <a href={href('people', r.employee.id)} style={{ fontWeight: 600 }} onClick={(e) => e.stopPropagation()}>
+          <a className="dk-person-link" href={href('people', r.employee.id)} onClick={(e) => e.stopPropagation()}>
             {r.employee.name}
           </a>
           {sites.length > 1 ? <div className="pd-k">{sites.find((s) => s.id === r.employee.siteId)?.name ?? r.employee.siteId}</div> : null}
@@ -126,8 +125,13 @@ export function RequestsList() {
         onChange={(x) => set({ state: x })}
         items={REQUEST_LIST_STATES.map((s) => ({ id: s, label: t(`d.rq.state.${s}`), ...(res.state === 'ok' ? { count: res.data.counts[s] } : {}) }))}
       />
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="request-filters">
-        <input className="dk-input" style={{ minWidth: 240 }} type="search" value={q} placeholder={t('d.rq.search')} aria-label={t('d.rq.search')} onChange={(e) => set({ q: e.target.value })} />
+      <ListCard
+        title={t(`d.rq.state.${state}`)}
+        count={res.state === 'ok' ? res.data.total : undefined}
+        filters={
+          <FilterBar>
+            <span className="pd-row" data-testid="request-filters">
+        <input className="dk-input dk-search-field" type="search" value={q} placeholder={t('d.rq.search')} aria-label={t('d.rq.search')} onChange={(e) => set({ q: e.target.value })} />
         <select className="pd-select" value={offerId} aria-label={t('d.gr.allOffers')} onChange={(e) => set({ offerId: e.target.value })}>
           <option value="">{t('d.gr.allOffers')}</option>
           {res.state === 'ok'
@@ -168,16 +172,18 @@ export function RequestsList() {
               ))
             : null}
         </select>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <label className="pd-row">
           <input type="checkbox" checked={byDesk} onChange={(e) => set({ byDesk: e.target.checked ? '1' : '' })} />
           {t('d.rq.byDesk')}
         </label>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <label className="pd-row">
           <input type="checkbox" checked={days} onChange={(e) => set({ days: e.target.checked ? '1' : '' })} />
           {t('d.pp.req.days')}
         </label>
-      </div>
-      <section className="pd-card" style={{ padding: 0 }}>
+            </span>
+          </FilterBar>
+        }
+      >
         <Show res={res}>
           {(d) => (
             <>
@@ -186,14 +192,13 @@ export function RequestsList() {
                 columns={columns}
                 rowKey={(r) => r.id}
                 onRowClick={(r) => (location.hash = href('requests', r.id))}
-                empty={<span style={{ display: 'block', padding: 16 }}>{t('d.rq.none')}</span>}
-                maxHeight={640}
+                empty={t('d.rq.none')}
               />
               <Pager total={d.total} offset={d.offset} shown={d.rows.length} pageSize={PAGE} onPage={(p) => setF({ page: String(p) })} />
             </>
           )}
         </Show>
-      </section>
+      </ListCard>
     </>
   );
 }

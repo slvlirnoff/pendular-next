@@ -5,13 +5,12 @@
  */
 import type { GrantState } from '@pareto/parking';
 import { GRANT_LIST_KINDS, GRANT_LIST_STATES, type GrantListKind, type GrantListState, type GrantRow } from '@pareto/parking/contract';
-import { DataTable, href, Money, ScreenHead, Show, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { DataTable, FilterBar, href, ListCard, Money, PAGE_SIZE, Pager, ScreenHead, Show, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { useCompany } from '../lib/data.js';
 import { fmtDate, fmtPeriod } from '../lib/format.js';
 import { useHashQuery } from '../lib/hashQuery.js';
-import { Pager } from '../components/Pager.js';
 
-const PAGE = 300;
+const PAGE = PAGE_SIZE;
 
 /** The state pill's colours: ended greyed, suspended and starting in the signal tint. */
 export function GrantStatePill({ state }: { state: GrantState }) {
@@ -46,12 +45,22 @@ export function GrantsList() {
 
   const columns: Column<GrantRow>[] = [
     {
+      key: 'id',
+      head: t('d.lay.id'),
+      nowrap: true,
+      cell: (r) => (
+        <a className="pd-idlink" href={href('grants', r.id)} onClick={(e) => e.stopPropagation()}>
+          {r.id}
+        </a>
+      ),
+    },
+    {
       key: 'person',
       head: t('d.gr.col.person'),
       minWidth: 170,
       cell: (r) => (
         <>
-          <a href={href('people', r.employee.id)} style={{ fontWeight: 600 }} onClick={(e) => e.stopPropagation()}>
+          <a className="dk-person-link" href={href('people', r.employee.id)} onClick={(e) => e.stopPropagation()}>
             {r.employee.name}
           </a>
           {sites.length > 1 ? <div className="pd-k">{sites.find((s) => s.id === r.employee.siteId)?.name ?? r.employee.siteId}</div> : null}
@@ -64,11 +73,8 @@ export function GrantsList() {
       minWidth: 200,
       cell: (r) => (
         <>
-          <a href={href('grants', r.id)} onClick={(e) => e.stopPropagation()}>
-            {l(r.offer.name)}
-          </a>
+          {l(r.offer.name)}
           {r.crewRole ? <span className="pd-k"> · {t(r.crewRole === 'driver' ? 'd.gr.driver' : 'd.gr.passenger')}</span> : null}
-          <div className="pd-k pd-nw">{r.id}</div>
         </>
       ),
     },
@@ -121,8 +127,13 @@ export function GrantsList() {
         onChange={(x) => set({ state: x })}
         items={GRANT_LIST_STATES.map((s) => ({ id: s, label: t(`d.gr.state.${s}`), ...(res.state === 'ok' ? { count: res.data.counts[s] } : {}) }))}
       />
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="grant-filters">
-        <input className="dk-input" style={{ minWidth: 240 }} type="search" value={q} placeholder={t('d.gr.search')} aria-label={t('d.gr.search')} onChange={(e) => set({ q: e.target.value })} />
+      <ListCard
+        title={t(`d.gr.state.${state}`)}
+        count={res.state === 'ok' ? res.data.total : undefined}
+        filters={
+          <FilterBar>
+            <span className="pd-row" data-testid="grant-filters">
+        <input className="dk-input dk-search-field" type="search" value={q} placeholder={t('d.gr.search')} aria-label={t('d.gr.search')} onChange={(e) => set({ q: e.target.value })} />
         <select className="pd-select" value={kind} aria-label={t('d.gr.kind.all')} onChange={(e) => set({ kind: e.target.value })}>
           {GRANT_LIST_KINDS.map((k) => (
             <option key={k} value={k}>
@@ -172,8 +183,10 @@ export function GrantsList() {
               ))
             : null}
         </select>
-      </div>
-      <section className="pd-card" style={{ padding: 0 }}>
+            </span>
+          </FilterBar>
+        }
+      >
         <Show res={res}>
           {(d) => (
             <>
@@ -182,14 +195,13 @@ export function GrantsList() {
                 columns={columns}
                 rowKey={(r) => r.id}
                 onRowClick={(r) => (location.hash = href('grants', r.id))}
-                empty={<span style={{ display: 'block', padding: 16 }}>{t('d.gr.none')}</span>}
-                maxHeight={640}
+                empty={t('d.gr.none')}
               />
               <Pager total={d.total} offset={d.offset} shown={d.rows.length} pageSize={PAGE} onPage={(p) => setF({ page: String(p) })} />
             </>
           )}
         </Show>
-      </section>
+      </ListCard>
     </>
   );
 }

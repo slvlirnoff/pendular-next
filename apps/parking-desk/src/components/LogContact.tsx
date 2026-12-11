@@ -14,7 +14,7 @@ import { plainPlate, type ContactBody, type OnBehalfCheck, type ProofInput } fro
 import type { ContactChannel, Employee, IsoDate, Offer, SpaceFeature, TextRef } from '@pareto/parking/types';
 import { MAX_PROOF_BYTES, PROOF_ACCEPT, PROOF_MIMES, type ProofMime } from '@pareto/parking/proofs';
 import { addDays } from '@pareto/parking/dates';
-import { href, useApi, useI18n, useRoute, DateField, DateTimeField, TimeField, FileInput, FormActions, Notice, Panel } from '@pareto/parking-ui';
+import { href, useApi, useI18n, useRoute, DateField, DateTimeField, TimeField, FileInput, FormActions, Notice, Panel, Segmented } from '@pareto/parking-ui';
 import { useAction, useCompany, useIsHr, useReadOnly, useStaff } from '../lib/data.js';
 import { DirectGrant } from './DirectGrant.js';
 import { fmtDate } from '../lib/format.js';
@@ -445,22 +445,10 @@ export function LogContact({
         {action ? null : (
           <>
             <div className="dk-grid2">
-              <fieldset className="dk-plain" style={{ gap: 6 }}>
+              <fieldset className="dk-plain pd-stack pd-stack-2">
                 <legend className="pd-k">{t('d.p2.channel')}</legend>
-                <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                  {CHANNELS.map((c) => (
-                    <button key={c} type="button" className="dk-chip" aria-pressed={channel === c} onClick={() => setChannel(c)}>
-                      {t(`d.p2.ch.${c}`)}
-                    </button>
-                  ))}
-                </span>
-                <span style={{ display: 'flex', gap: 6 }} hidden={channel === 'none'}>
-                  {(['in', 'out'] as const).map((d) => (
-                    <button key={d} type="button" className="dk-chip" aria-pressed={direction === d} onClick={() => setDirection(d)}>
-                      {t(`d.p2.dir.${d}`)}
-                    </button>
-                  ))}
-                </span>
+                <Segmented size="s" label={t('d.p2.channel')} value={channel} onChange={(c) => setChannel(c as typeof channel)} items={CHANNELS.map((c) => ({ id: c, label: t(`d.p2.ch.${c}`) }))} />
+                {channel === 'none' ? null : <Segmented size="s" label={t('d.p2.channel')} value={direction} onChange={(d) => setDirection(d as typeof direction)} items={(['in', 'out'] as const).map((d) => ({ id: d, label: t(`d.p2.dir.${d}`) }))} />}
               </fieldset>
               <label className="dk-field" hidden={channel === 'none'}>
                 <span className="pd-k">{direction === 'in' ? t('d.p2.received') : t('d.p2.sent')}</span>

@@ -7,7 +7,7 @@ import { useState } from 'react';
 import type { DocumentKind, RequestMessage } from '@pareto/parking';
 import { otherSiteOfferable } from '@pareto/parking/contract';
 import type { MessageBody, RequestDetail as Detail } from '@pareto/parking/contract';
-import { RequestThread, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { RequestThread, Segmented, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { DocSelect } from '../screens/Inbox.js';
@@ -100,13 +100,7 @@ export function DeskMessages({ d }: { d: Detail }) {
             <b>{t('d.msg.write', { name: first })}</b>
             <span className="pd-k" data-testid="msg-about">{t('d.b3.msg.about', { what: `${l(d.offer.name)} · ${r.id}` })}</span>
           </span>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }} role="group" aria-label={t('d.msg.kind')}>
-            {KINDS.map((k) => (
-              <button key={k} type="button" className="dk-chip" aria-pressed={kind === k} onClick={() => (setKind(k), setSent(false))} disabled={readOnly}>
-                {t(`d.msg.kind.${k}`)}
-              </button>
-            ))}
-          </div>
+          <Segmented size="s" label={t('d.msg.kind')} value={kind} onChange={(k) => (setKind(k as typeof kind), setSent(false))} items={KINDS.map((k) => ({ id: k, label: t(`d.msg.kind.${k}`), disabled: readOnly }))} />
           {kind === 'askDocument' ? (
             <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <DocSelect value={doc} onChange={setDoc} disabled={readOnly} />

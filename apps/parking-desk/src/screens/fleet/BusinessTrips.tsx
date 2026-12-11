@@ -4,10 +4,11 @@
  * the route and fares, every claim decided on its own (no bulk: the desk checks each ticket), the
  * pool vehicle the company paid, and the history. HR decides; the other roles read.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ClaimRowDesk, TripDeskView, TripEvent, TripList, TripListRow, TripListView } from '@pareto/parking/contract';
 import { fmtChf, type TextRef } from '@pareto/parking';
-import { DataTable, href, ScreenHead, Show, Tabs, useApi, useI18n, useRoute, type T } from '@pareto/parking-ui';
+import { DataTable, href, ScreenHead, Show, Tabs, useApi, useI18n, usePaged, useRoute, type T } from '@pareto/parking-ui';
+import { PersonName } from '../../components/InboxM5.js';
 import { errorText } from '../../lib/errors.js';
 import { tr } from '../../lib/task.js';
 import { fmtDate } from '../../lib/format.js';
@@ -117,18 +118,29 @@ function TripsList({ view }: { view: TripListView }) {
                 {error}
               </p>
             ) : null}
-            <section className="pd-card" style={{ padding: 0 }} data-testid="trip-list">
+            <TripList rows={l.rows}>
+              {(rows) => (
               <DataTable<TripListRow>
-                rows={l.rows}
+                rows={rows}
                 rowKey={(r) => r.id}
-                empty={<span style={{ display: 'block', padding: 16 }}>{t(view === 'todo' ? 'd.bt.noneTodo' : 'd.bt.none')}</span>}
+                empty={t(view === 'todo' ? 'd.bt.noneTodo' : 'd.bt.none')}
                 onRowClick={(r) => open(r.id)}
                 actionsLabel={t('d.bt.actions')}
                 actions={(r) => [
                   ...(canWrite && r.check === 'approval' && r.phase !== 'cancelled' ? [{ label: t('d.bt.approve'), onClick: () => void approve(r.id) }] : []),
-                  { label: r.needsYou && canWrite ? (r.waiting ? t('d.bt.check') : t('d.bt.refuseOpen')) : t('d.bt.open'), href: href('travel', r.id) },
+                  ...(r.needsYou && canWrite ? [{ label: r.waiting ? t('d.bt.check') : t('d.bt.refuseOpen'), href: href('travel', r.id) }] : []),
                 ]}
                 columns={[
+                  {
+                    key: 'id',
+                    head: t('d.lay.id'),
+                    nowrap: true,
+                    cell: (r) => (
+                      <a className="pd-idlink" href={href('travel', r.id)} onClick={(e) => e.stopPropagation()}>
+                        {r.id}
+                      </a>
+                    ),
+                  },
                   { key: 'date', head: t('d.bt.col.date'), nowrap: true, cell: (r) => fmtDate(r.date, lang) },
                   {
                     key: 'who',
@@ -136,7 +148,9 @@ function TripsList({ view }: { view: TripListView }) {
                     minWidth: 150,
                     cell: (r) => (
                       <>
-                        <b>{r.who.name}</b>
+                        <span onClick={(e) => e.stopPropagation()}>
+                          <PersonName id={r.who.id} name={r.who.name} />
+                        </span>
                         <div className="pd-k">{r.who.department}</div>
                       </>
                     ),
@@ -178,11 +192,23 @@ function TripsList({ view }: { view: TripListView }) {
                   { key: 'state', head: t('d.bt.col.state'), minWidth: 130, cell: (r) => <StateText r={r} /> },
                 ]}
               />
-            </section>
+              )}
+            </TripList>
           </>
         )}
       </Show>
     </>
+  );
+}
+
+/** The trips in a list card, 50 a page. */
+function TripList({ rows, children }: { rows: TripListRow[]; children(rows: TripListRow[]): ReactNode }) {
+  const page = usePaged(rows, String(rows.length));
+  return (
+    <section className="pd-card pd-listcard" data-testid="trip-list">
+      <div className="pd-listcard-body">{children(page.rows)}</div>
+      {page.pager}
+    </section>
   );
 }
 
