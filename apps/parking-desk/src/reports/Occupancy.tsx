@@ -105,7 +105,7 @@ function OccupancyView({ today, carParks, pools, slots, first, gate }: { today: 
                 <th>{t('r.occ.carParks')}</th>
                 {days.map((d) => (
                   <th key={d} className="num rp-day" aria-current={d === today ? 'date' : undefined}>
-                    {fmtDay(d, { weekday: 'short', day: 'numeric' })}
+                    {headCase(fmtDay(d, { weekday: 'short', day: 'numeric' }))}
                   </th>
                 ))}
               </tr>
@@ -321,7 +321,7 @@ function Grid({
               <th>{t('r.occ.pool')}</th>
               {days.map((d) => (
                 <th key={d} className="num rp-day rp-click" aria-current={d === today ? 'date' : undefined} {...keys({ date: d, poolId: null })}>
-                  {fmtDay(d, { weekday: 'short', day: 'numeric' })}
+                  {headCase(fmtDay(d, { weekday: 'short', day: 'numeric' }))}
                 </th>
               ))}
             </tr>
@@ -437,7 +437,7 @@ function Detail({
   const { t } = useRt();
   const pool = pick.poolId ? pools.find((p) => p.id === pick.poolId) : undefined;
   const mine = pool ? cells.filter((c) => c.poolId === pool.id) : cells;
-  const head = `${fmtDay(pick.date, { weekday: 'short', day: 'numeric', month: 'short' })} · ${pool ? t(`r.pool.${pool.category}`) : carParkName}`;
+  const head = `${headCase(fmtDay(pick.date, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${pool ? t(`r.pool.${pool.category}`) : carParkName}`;
   if (!mine.length)
     return (
       <aside className="rp-detail" aria-live="polite">
@@ -532,7 +532,7 @@ function Gate({
           {options.map((d) => (
             <option key={d} value={d}>
               {d === today ? `${t('d.gate.today')} · ` : ''}
-              {fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' })}
+              {headCase(fmtDay(d, { weekday: 'short', day: 'numeric', month: 'short' }))}
             </option>
           ))}
         </select>
@@ -600,4 +600,9 @@ function GateTable({ rows, q }: { rows: GateRow[]; q: string }) {
       <div className="rp-foot pd-k">{t('r.occ.rows', { n: shown.length })}</div>
     </>
   );
+}
+
+/** W2: a date opening a heading or column title starts upper case ("Mer. 9 déc."). */
+function headCase(x: string): string {
+  return x.charAt(0).toLocaleUpperCase() + x.slice(1);
 }

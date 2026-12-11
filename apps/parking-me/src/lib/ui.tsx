@@ -10,6 +10,10 @@ const LOCALE: Record<Lang, string> = { fr: 'fr-CH', de: 'de-CH', it: 'it-CH', en
 export const fmtDay = (date: string, lang: Lang, opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short' }) =>
   new Intl.DateTimeFormat(LOCALE[lang], { ...opts, ...(opts.year === undefined && opts.day && date.slice(0, 4) !== formatToday().slice(0, 4) ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(new Date(`${date}T12:00:00Z`));
 
+/** W2: a date that opens a heading starts upper case in every language ("Mercredi 9 décembre"). */
+export const fmtDayHead = (date: string, lang: Lang, opts?: Intl.DateTimeFormatOptions) => upFirst(fmtDay(date, lang, opts));
+export const upFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
+
 export const fmtMonth = (month: string, lang: Lang) => new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));
 
 /** "1’944", "2.5": Swiss style in every language (R4). */
