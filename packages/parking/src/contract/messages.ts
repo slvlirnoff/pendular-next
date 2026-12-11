@@ -26,8 +26,11 @@ export const MAX_MESSAGE = 2000;
 const KINDS: RequestMessage['kind'][] = ['text', 'askDocument', 'offerSpace', 'clarify'];
 
 /**
- * Why a message cannot be written, or null. `carParks` = the car parks a proposal may name (the
- * person's site); `elsewhere` = the company's other car parks, refused with their name (R5, N-04).
+ * Why a message cannot be written, or null. `carParks` = the car parks a proposal may name;
+ * `elsewhere` = the company's other car parks, refused with their name. R5 review: on a days request
+ * (occasional, motorbike, visitor) the desk may offer any company car park, like other-site days and
+ * visitor bookings, and the offer says "other site"; a permit stays at the person's site (grant moves
+ * and rounds never cross sites).
  */
 export function messageProblem(body: unknown, from: MessageSide, carParks: CarParkId[], elsewhere: { id: CarParkId; name: string }[] = []): string | null {
   const b = body as Partial<MessageBody> | undefined;
@@ -42,7 +45,7 @@ export function messageProblem(body: unknown, from: MessageSide, carParks: CarPa
     if (!p?.carParkId) return 'Offer a space: name the car park';
     if (!carParks.includes(p.carParkId)) {
       const other = elsewhere.find((c) => c.id === p.carParkId);
-      return other ? `${other.name} is at another site: offer a car park at the person's own site` : `Unknown car park ${p.carParkId}`;
+      return other ? `${other.name} is at another site: a permit stays at the person's own site` : `Unknown car park ${p.carParkId}`;
     }
     if (p.dates && (!Array.isArray(p.dates) || p.dates.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d)))) return 'dates are YYYY-MM-DD';
     if (p.period && !(p.period.from <= p.period.to)) return 'The period ends before it starts';
@@ -133,12 +136,29 @@ export function writeMessage(
   return { message, answered };
 }
 
+/**
+ * R5 review: the body with its offered space marked `otherSite` (the site's name) when the car park is
+ * not at the person's site; any `otherSite` the caller sent is dropped.
+ */
+export function withOtherSite<B extends { kind?: RequestMessage['kind']; proposal?: RequestMessage['proposal'] }>(
+  body: B,
+  personSiteId: string | undefined,
+  carParks: { id: CarParkId; siteId: string }[],
+  siteName: (id: string) => string | undefined,
+): B {
+  if (body.kind !== 'offerSpace' || !body.proposal) return body;
+  const { otherSite: _drop, ...p } = body.proposal;
+  const at = carParks.find((c) => c.id === p.carParkId)?.siteId;
+  return { ...body, proposal: personSiteId && at && at !== personSiteId ? { ...p, otherSite: siteName(at) ?? at } : p };
+}
+
 function cleanProposal(p: NonNullable<RequestMessage['proposal']>): NonNullable<RequestMessage['proposal']> {
   return {
     carParkId: p.carParkId,
     ...(p.spaceId?.trim() ? { spaceId: p.spaceId.trim() } : {}),
     ...(p.dates?.length ? { dates: [...new Set(p.dates)].sort() } : {}),
     ...(p.period ? { period: { from: p.period.from, to: p.period.to } } : {}),
+    ...(p.otherSite ? { otherSite: p.otherSite } : {}),
   };
 }
 

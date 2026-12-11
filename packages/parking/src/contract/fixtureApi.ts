@@ -148,7 +148,7 @@ import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
-import { acceptedSentence, declinedWhy, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { acceptedSentence, declinedWhy, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
@@ -2962,10 +2962,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/requests/:id/messages': (c) => {
       const { r, side, by, readOnly } = threadRequest(c);
       if (readOnly) throw new HttpError(403, 'readOnly', 'Read only: HR and finance see, the mobility desk decides');
+      // R5 review: on a days request any company car park may be offered (it then says "other site");
+      // a permit stays at the person's site.
       const site = empById.get(r.employeeId)?.siteId;
-      const problem = messageProblem(c.body, side, company.carParks.filter((x) => !site || x.siteId === site).map((x) => x.id), company.carParks.filter((x) => site && x.siteId !== site));
+      const ok = (x: { siteId: string }) => !site || x.siteId === site || isDayOffer(offerOf(r));
+      const problem = messageProblem(c.body, side, company.carParks.filter(ok).map((x) => x.id), company.carParks.filter((x) => !ok(x)));
       if (problem) throw new HttpError(400, 'badRequest', problem);
-      const body = c.body as Parameters<typeof writeMessage>[2];
+      const body = withOtherSite(c.body as Parameters<typeof writeMessage>[2], site, company.carParks, (id) => company.sites.find((x) => x.id === id)?.name);
       if (side === 'desk' && body.attachments?.length) throw new HttpError(400, 'badRequest', 'The desk sends no documents here');
       if (side === 'desk') return deskMessage(r, by, body);
       const attachments = (body.attachments ?? []).map(proofOf(by));

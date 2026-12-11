@@ -255,6 +255,7 @@ const MSG_ACTION: Record<RequestMessage['kind'], { kind: NonNullable<Notificatio
 const ABOUT: Localized = { fr: 'Au sujet de : {offer}.', en: 'About: {offer}.', de: 'Betrifft: {offer}.', it: 'Riguardo a: {offer}.' };
 
 const OFFERED: Localized = { fr: 'Place proposée : {carPark}, {when}.', en: 'Space offered: {carPark}, {when}.', de: 'Angebotener Platz: {carPark}, {when}.', it: 'Posto proposto: {carPark}, {when}.' };
+const OTHER_SITE: Localized = { fr: '{carPark} (autre site : {site})', en: '{carPark} (other site: {site})', de: '{carPark} (anderer Standort: {site})', it: '{carPark} (altra sede: {site})' };
 const SPAN: Localized = { fr: 'du {from} au {to}', en: '{from} to {to}', de: '{from} bis {to}', it: 'dal {from} al {to}' };
 
 /** R5 (N-04): where and when an offered space is, in words ("Parking du Centre, Mon 14 Dec to Fri 18 Dec"). */
@@ -263,7 +264,8 @@ function offeredLine(p: NonNullable<RequestMessage['proposal']>, carParkName: st
   const when = p.dates?.length
     ? p.dates.length <= 5 ? p.dates.map(day).join(', ') : pick(SPAN, lang).replace('{from}', day(p.dates[0]!)).replace('{to}', day(p.dates[p.dates.length - 1]!))
     : p.period ? pick(SPAN, lang).replace('{from}', day(p.period.from)).replace('{to}', day(p.period.to)) : '';
-  return pick(OFFERED, lang).replace('{carPark}', carParkName).replace(when ? '{when}' : ', {when}', when);
+  const where = p.otherSite ? pick(OTHER_SITE, lang).replace('{carPark}', carParkName).replace('{site}', p.otherSite) : carParkName;
+  return pick(OFFERED, lang).replace('{carPark}', where).replace(when ? '{when}' : ', {when}', when);
 }
 
 /** The news of a desk message: its text as written, and the one thing to do. Never names the desk user. Signed by the desk. */

@@ -5,6 +5,7 @@
  */
 import { useState } from 'react';
 import type { DocumentKind, RequestMessage } from '@pareto/parking';
+import { isDayOffer } from '@pareto/parking';
 import type { MessageBody, RequestDetail as Detail } from '@pareto/parking/contract';
 import { RequestThread, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { useAction, useCompany, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
@@ -51,8 +52,12 @@ export function DeskMessages({ d }: { d: Detail }) {
   const users = useRoute('GET /api/demo/users', {});
   const deskNames: Record<string, string> = users.state === 'ok' ? Object.fromEntries(users.data.desk.map((u) => [u.id, u.name])) : {};
   const myId = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.id : '';
-  // R5 (N-04): only the person's own site (staff never park at the other site; the API refuses it).
-  const carParks = (company?.carParks ?? []).filter((c) => !d.employee.siteId || c.siteId === d.employee.siteId);
+  // R5 review: on a days request any company car park, the person's own site first (another site's
+  // say so); a permit stays at the person's site, as the API checks.
+  const own = (c: { siteId: string }) => !d.employee.siteId || c.siteId === d.employee.siteId;
+  const anySite = isDayOffer(d.offer);
+  const carParks = (company?.carParks ?? []).filter((c) => anySite || own(c)).sort((a, b) => Number(own(b)) - Number(own(a)));
+  const siteName = (id: string) => company?.sites?.find((s) => s.id === id)?.name ?? id;
   const [kind, setKind] = useState<Kind>('clarify');
   const [text, setText] = useState('');
   const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');
@@ -114,7 +119,7 @@ export function DeskMessages({ d }: { d: Detail }) {
                 <select className="pd-select" value={offer.carParkId} onChange={(e) => setOffer({ ...offer, carParkId: e.target.value })} disabled={readOnly}>
                   {carParks.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name}
+                      {own(c) ? c.name : t('d.msg.otherSiteOption', { carPark: c.name, site: siteName(c.siteId) })}
                     </option>
                   ))}
                 </select>

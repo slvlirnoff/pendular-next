@@ -64,12 +64,25 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       }
     });
 
-    it('a car park at the other site is refused with its name', async () => {
+    it('a car park at the other site can be offered: the offer says other site, and accepting grants it there', async () => {
       const call = await open();
       const id = await dayAsk(call);
-      const o = await call<{ message: string }>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot' } });
-      expect(o.status).toBe(400);
-      expect(o.body.message).toBe("Renens surface lot is at another site: offer a car park at the person's own site");
+      const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot', dates: ['2026-12-14'], otherSite: 'forged' } });
+      expect(o.status).toBe(200);
+      expect(o.body.proposal).toMatchObject({ carParkId: 'renens-lot', otherSite: 'Renens' });
+      const news = await call<{ items: Notification[] }>('GET', '/api/me/notifications', CAMILLE);
+      expect(news.body.items.find((x) => x.requestId === id)!.body.en).toContain('Renens surface lot (other site: Renens)');
+      expect((await call('POST', `/api/requests/${id}/messages/${o.body.id}/answer`, CAMILLE, { answer: 'accepted' })).status).toBe(200);
+      const g = (await call<Grant[]>('GET', '/api/me/grants', CAMILLE)).body.find((x) => x.requestId === id)!;
+      expect(g).toMatchObject({ kind: 'days', carParkId: 'renens-lot', dates: ['2026-12-14'] });
+    });
+
+    it('a space at her own site carries no other-site mark', async () => {
+      const call = await open();
+      const id = await dayAsk(call);
+      const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'centre-public', dates: ['2026-12-14'], otherSite: 'forged' } });
+      expect(o.status).toBe(200);
+      expect(o.body.proposal?.otherSite).toBeUndefined();
     });
 
     it('a declined offer puts the request back on the desk list until the desk writes again', async () => {

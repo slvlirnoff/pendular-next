@@ -1654,7 +1654,7 @@ export interface RequestMessage {
   /** For `askDocument`: the kind of document asked for. */
   document?: DocumentKind;
   /** For `offerSpace`: what the desk proposes. */
-  proposal?: { carParkId: CarParkId; spaceId?: string; dates?: IsoDate[]; period?: { from: IsoDate; to: IsoDate } };
+  proposal?: { carParkId: CarParkId; spaceId?: string; dates?: IsoDate[]; period?: { from: IsoDate; to: IsoDate }; /** R5 review: the site's name when the car park is not at the person's own site (set by the API). */ otherSite?: string };
   /** The employee's answer to `offerSpace` (or `askDocument` once a document came). */
   answer?: 'accepted' | 'declined';
   answeredAt?: IsoDateTime;

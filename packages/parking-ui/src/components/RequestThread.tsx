@@ -115,6 +115,7 @@ function Message({ m, viewer, authorName, carParkName, fmtDay, onAnswer, busy }:
       {p ? (
         <div className="pd-offer">
           <b>{p.spaceId ? t('c.msg.offerSpaceAt', { space: spaceLabel(p.spaceId, lang), carPark: carParkName(p.carParkId) }) : t('c.msg.offerAt', { carPark: carParkName(p.carParkId) })}</b>
+          {p.otherSite ? <span className="pd-pill" data-testid="offer-other-site">{t('c.msg.otherSite', { site: p.otherSite })}</span> : null}
           {p.period ? <span>{t('c.msg.offerPeriod', { from: fmtDay(p.period.from), to: fmtDay(p.period.to) })}</span> : null}
           {p.dates?.length ? <span>{t('c.msg.offerDays', { days: p.dates.map(fmtDay).join(', ') })}</span> : null}
           {m.answer ? (
