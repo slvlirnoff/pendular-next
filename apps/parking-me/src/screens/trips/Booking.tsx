@@ -169,7 +169,10 @@ function Damage({ b }: { b: FleetBookingView }) {
   return (
     <section className="pd-card tr-form">
       <b>{t('m.tr.damageQ')}</b>
-      <textarea className="tr-input" rows={3} value={text} placeholder={t('m.tr.damagePh')} onChange={(e) => setText(e.target.value)} />
+      <label className="me-stack">
+        <span className="pd-k">{t('m.tr.damageWhat')}</span>
+        <textarea className="tr-input" rows={3} value={text} placeholder={t('m.tr.damagePh')} onChange={(e) => setText(e.target.value)} />
+      </label>
       <label className="tr-field">
         <span>{t('m.tr.photo')}</span>
         <input type="file" accept="image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />

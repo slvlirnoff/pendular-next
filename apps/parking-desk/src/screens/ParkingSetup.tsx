@@ -122,7 +122,7 @@ function CarParkCard({ c, park, selected, onSelect, onEdit }: { c: CompanySetup;
         <div>
           <h2>{park.name}</h2>
           <div className="pd-k">
-            {park.address} · {site?.name} · {hours} · {t('d.setup.walk', { n: park.walkToSiteMin })}
+            {[park.address, site?.name, hours, t('d.setup.walk', { n: park.walkToSiteMin })].filter(Boolean).join(' · ')}
           </div>
         </div>
         <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>

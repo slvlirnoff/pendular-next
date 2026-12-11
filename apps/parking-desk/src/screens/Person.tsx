@@ -939,7 +939,7 @@ function HistoryLine({ h, who }: { h: PersonHistoryItem & { detail?: PersonHisto
     return (
       <li>
         <span className="pd-k">{when}</span> {h.event.action ? t(`d.act.${h.event.action}`) : t(`d.event.${h.event.kind}`)}
-        {h.event.status && !h.event.action ? ` (${t(`d.status.${h.event.status}`)})` : ''} · {h.offer ? l(h.offer.name) : ''}{' '}
+        {h.event.status && !h.event.action && t(`d.status.${h.event.status}`) !== t(`d.event.${h.event.kind}`) ? ` (${t(`d.status.${h.event.status}`)})` : ''} · {h.offer ? l(h.offer.name) : ''}{' '}
         {h.requestId ? <a href={href('requests', h.requestId)}>{h.requestId}</a> : null} · {who(h.by ?? 'system')}
         {extra ? <div className="pd-k">{extra}</div> : null}
         {h.detail ? <div className="pd-k">{say(t, lang, h.detail)}</div> : null}

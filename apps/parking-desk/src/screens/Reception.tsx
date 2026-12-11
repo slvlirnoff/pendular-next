@@ -87,9 +87,6 @@ export function Reception() {
       <PlateSearch carParkId={carParkId} parkName={parkName} plate={plate} setPlate={setPlate} onFound={setFound} />
       <TodayList carParkId={carParkId} q={plate} found={found} />
       <Incidents carParkId={carParkId} />
-      <p className="pd-k" style={{ fontSize: 12 }}>
-        {t('d.p8.privacy')}
-      </p>
     </>
   );
 }
