@@ -119,10 +119,15 @@ const minDate = (ds: (IsoDate | undefined)[]): IsoDate | undefined => ds.filter(
 export function addressChecks(x: AddressCheckInput): AddressCheckItem[] {
   const pending = new Map<string, AddressChangeRequest>();
   for (const c of x.changes) if (c.status === 'pending' && isCorrection(c)) pending.set(c.employeeId, c);
+  // One pass over the requests: thousands of people times thousands of requests otherwise.
+  const byEmp = new Map<string, ParkingRequest[]>();
+  for (const r of x.requests) if (OPEN.has(r.status)) (byEmp.get(r.employeeId) ?? byEmp.set(r.employeeId, []).get(r.employeeId)!).push(r);
   const out: AddressCheckItem[] = [];
   for (const e of x.employees) {
     const stated = pending.get(e.id);
-    const waiting = waitingOnAddress(e, x);
+    const mine = byEmp.get(e.id);
+    if (!stated && (!mine || !homeToCheck(e.home))) continue;
+    const waiting = mine ? waitingOnAddress(e, { ...x, requests: mine }) : [];
     if (!stated && !(waiting.length && homeToCheck(e.home))) continue;
     const hrAll = x.asks.filter((a) => a.employeeId === e.id && a.to === 'hr' && a.status !== 'cancelled').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     const hr = openHrAsk(x.asks, e.id) ?? hrAll.at(-1);
