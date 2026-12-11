@@ -110,6 +110,7 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-tablebox { max-width: 100%; overflow-x: auto; }
 .pd-tablebox > .pd-table { min-width: 100%; width: max-content; }
 .pd-datatable td.pd-col-actions, .pd-datatable th.pd-col-actions { width: 1%; text-align: right; white-space: nowrap; }
+.pd-datatable td.pd-col-actions { padding-top: 4px; padding-bottom: 4px; vertical-align: middle; }
 .pd-datatable tr.pd-row-click { cursor: pointer; }
 .pd-datatable tr.pd-row-click:hover td, .pd-datatable tr.on td { background: var(--bg-alt); }
 .pd-btn-s { padding: 4px 10px; min-height: 28px; font-size: 12px; }
@@ -165,9 +166,10 @@ button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); back
 .pd-crumb { font-size: 12px; color: var(--text-subtle); display: flex; flex-wrap: wrap; gap: 0; }
 .pd-crumb a { color: var(--text-subtle); }
 .pd-crumb a:hover { color: var(--accent); }
+.pd-crumb-sep { padding: 0 6px; }
 
 /* Segmented: views of the same data or a field with few values (both apps). */
-.pd-segc { display: inline-flex; max-width: 100%; border: 1px solid var(--border-control); border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
+.pd-segc { display: inline-flex; max-width: 100%; align-self: flex-start; border: 1px solid var(--border-control); border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
 .pd-segc > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-left: 1px solid var(--border-control); background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 500; padding: 0 12px; min-height: 34px; cursor: pointer; white-space: nowrap; }
 .pd-segc > button:first-child { border-left: 0; }
 .pd-segc > button:hover { color: var(--text); background: var(--bg-alt); }

@@ -297,7 +297,7 @@ export function Crumb({ items }: { items: { label: ReactNode; href?: string }[] 
     <nav className="pd-crumb" aria-label="breadcrumb">
       {items.map((it, i) => (
         <span key={i}>
-          {i > 0 ? <span className="pd-crumb-sep" aria-hidden="true"> / </span> : null}
+          {i > 0 ? <span className="pd-crumb-sep" aria-hidden="true">/</span> : null}
           {it.href ? <a href={it.href}>{it.label}</a> : <span>{it.label}</span>}
         </span>
       ))}
