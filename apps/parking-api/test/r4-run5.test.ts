@@ -1,7 +1,7 @@
 /**
  * R4 (run 5, employee screens), on the parking API and the fixture API (`?mock=1`):
  * - T-05: Today names the day asked at the other site (not a plain release), offers to cancel it,
- *   and the day does not use the holder's monthly days;
+ *   and the day uses one of the holder's monthly days (M1, Cyprien 11 Dec);
  * - E-07: the host's Today lists the visitor with the arrival time, and the request carries it.
  */
 import { describe, expect, it } from 'vitest';
@@ -33,7 +33,7 @@ async function mock(): Promise<Call> {
 
 for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', mock]] as const) {
   describe(`R4 employee screens on the ${label}`, () => {
-    it('T-05: the day asked at Renens shows on Tomorrow as that day, with its cancel, and uses no monthly day', async () => {
+    it('T-05: the day asked at Renens shows on Tomorrow as that day, with its cancel, and uses one monthly day (M1)', async () => {
       const call = await open();
       const before = (await call<CalendarView>('GET', '/api/me/calendar?month=2026-12&carParkId=renens-lot', HOLDER)).body.quota.used;
       const r = await call<Booking[]>('POST', '/api/me/bookings', HOLDER, { carParkId: 'renens-lot', dates: [DAY] });
@@ -45,7 +45,7 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       expect(h.away).toMatchObject({ carParkId: 'renens-lot', homeCarParkId: 'lhq-garage' });
       expect(['requested', 'granted']).toContain(h.away!.state);
       expect(home.days[0]!.actions).toEqual(['cancelBooking']);
-      expect((await call<CalendarView>('GET', '/api/me/calendar?month=2026-12&carParkId=renens-lot', HOLDER)).body.quota.used).toBe(before);
+      expect((await call<CalendarView>('GET', '/api/me/calendar?month=2026-12&carParkId=renens-lot', HOLDER)).body.quota.used).toBe(before + 1);
     });
 
     it('T-05: cancelling the day at Renens from Tomorrow gives the home space back', async () => {

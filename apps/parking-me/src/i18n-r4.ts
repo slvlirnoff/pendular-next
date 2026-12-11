@@ -41,7 +41,6 @@ const en = {
   'm.r4.moto.calendar': 'Pick several days in the calendar',
   'm.r4.next.granted': '{name}: granted at once.',
   // T-05: other-site days and the monthly days.
-  'm.r4.awayNoQuota': 'Days at another site do not count against your monthly days.',
 };
 
 export type R4Key = keyof typeof en;
@@ -79,7 +78,6 @@ const fr: Record<R4Key, string> = {
   'm.r4.cal.first': 'prioritaire',
   'm.r4.moto.calendar': 'Choisir plusieurs jours dans le calendrier',
   'm.r4.next.granted': '{name} : accordé tout de suite.',
-  'm.r4.awayNoQuota': 'Les jours sur un autre site ne comptent pas dans vos jours du mois.',
 };
 
 const de: Record<R4Key, string> = {
@@ -115,7 +113,6 @@ const de: Record<R4Key, string> = {
   'm.r4.cal.first': 'Vorrang',
   'm.r4.moto.calendar': 'Mehrere Tage im Kalender wählen',
   'm.r4.next.granted': '{name}: sofort bewilligt.',
-  'm.r4.awayNoQuota': 'Tage an einem anderen Standort zählen nicht zu Ihren Tagen im Monat.',
 };
 
 const it: Record<R4Key, string> = {
@@ -151,7 +148,6 @@ const it: Record<R4Key, string> = {
   'm.r4.cal.first': 'precedenza',
   'm.r4.moto.calendar': 'Scegliere più giorni nel calendario',
   'm.r4.next.granted': '{name}: concesso subito.',
-  'm.r4.awayNoQuota': 'I giorni in un’altra sede non contano nei suoi giorni del mese.',
 };
 
 export const R4_DICTS = { en, fr, de, it };

@@ -183,8 +183,7 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
   // A cancelled booking frees its day of the quota for a new one in the same save.
   // T6: a slot counts its weight against the quota (a half day 0.5).
   // B3 (Y6): each day counts its slot's weight; a day asked for the round counts too (the API's quota does), so cancelling it frees it.
-  // R4 (T-05): days at another site do not count against the monthly days.
-  const left = quotaLeft(c, (away ? 0 : sets.book.length * slot.weight) - sets.cancel.filter((d) => ['booked', 'requested'].includes(byDate.get(d)?.mine.state ?? '')).reduce((a, d) => a + weightOfDay(byDate.get(d)!), 0));
+  const left = quotaLeft(c, sets.book.length * slot.weight - sets.cancel.filter((d) => ['booked', 'requested'].includes(byDate.get(d)?.mine.state ?? '')).reduce((a, d) => a + weightOfDay(byDate.get(d)!), 0));
   // R1: days over the quota follow the offer's policy. Desk approval (default): the button stays on and the extra days go to the desk.
   const over = left != null && left < 0 ? Math.min(Math.ceil(-left / (slot.weight || 1)), sets.book.length) : 0;
   const within = sets.book.length - over;
@@ -379,13 +378,11 @@ function Calendar({ c, mode, today, start, occasional, onDone, cpName }: { onDon
             ? relSlotWeight !== 1 && relSlot
               ? t(c.releaseCredit.onlyWhenRebooked ? 'm.b3.creditSlotRebooked' : 'm.b3.creditSlot', { chf: formatChf(credit, lang), slot: lang === 'de' ? l(relSlot.label) : l(relSlot.label).toLowerCase(), full: formatChf(c.releaseCredit.chf, lang) })
               : t(c.releaseCredit.onlyWhenRebooked ? 'm.book.creditRebooked' : 'm.book.credit', { chf: formatChf(credit, lang) })
-            : away
-              ? t('m.r4.awayNoQuota')
-              : left == null
+            : left == null
               ? t('m.book.noQuota')
               : t('m.book.quota', { left: Math.max(0, left), total: c.quota.perMonth ?? 0 })}
         </span>
-        {mode === 'book' && left != null && !away ? <QuotaIncreaseAsk status={c.quotaStatus} offerId={occasional?.id} today={today} /> : null}
+        {mode === 'book' && left != null ? <QuotaIncreaseAsk status={c.quotaStatus} offerId={occasional?.id} today={today} /> : null}
         {strict ? (
           <span className="pd-error">{t('m.book.overQuotaStrict', { total: c.quota.perMonth ?? 0 })}</span>
         ) : over > 0 ? (
