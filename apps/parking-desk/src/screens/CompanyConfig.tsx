@@ -8,7 +8,7 @@ import { fmtDate } from '../lib/format.js';
 /**
  * Top-level keys by Company configuration tab (Cyprien 10 Dec). Daily round time, leftover deadline,
  * days to accept and tie-break are set on each tier policy; renewal tier and department floor too.
- * Not shown: surveyRequired (parked), renewalTier, departmentFloorPct (the policy's count),
+ * Not shown: surveyRequired (no screen until the survey work package, R5 N-11), renewalTier, departmentFloorPct (the policy's count),
  * defaultSiteId, mainCarParkId.
  */
 export const CONFIG_GROUPS: { id: string; keys: (keyof CompanyConfig)[] }[] = [

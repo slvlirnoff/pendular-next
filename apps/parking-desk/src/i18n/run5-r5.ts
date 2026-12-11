@@ -3,6 +3,10 @@ import type { Dicts } from '@pareto/parking-ui';
 /** Run 5 fix bundle R5 (desk offers, fleet, modules): the desk's new words. */
 export const RUN5_R5: Dicts = {
   fr: {
+    'd.r5.moduleOff': 'Le module {module} est désactivé pour l’entreprise : cet écran n’est pas disponible.',
+    'd.r5.moduleOffGo': 'Configuration de l’entreprise › Modules',
+    'd.r5.fleetOffAhead': '{n, plural, one {# réservation de véhicule de pool est prévue} other {# réservations de véhicules de pool sont prévues}}. Elles restent réservées : les personnes gardent leur véhicule et voient la réservation, mais le bureau ne voit plus le calendrier de la flotte tant que le module est désactivé. Annulez-les d’abord dans le calendrier si les véhicules ne sont plus disponibles.',
+    'd.r5.fleetOffNone': 'Aucune réservation de véhicule de pool n’est prévue.',
     'd.r5.byDesk': 'Saisi par le bureau de la mobilité',
     'd.r5.reportedBy': 'Signalé par {name}',
     'd.r5.onBooking': 'réservation du {when}',
@@ -23,6 +27,10 @@ export const RUN5_R5: Dicts = {
     'd.r5.lostToPin': 'perd sa place : {name} forcé·e dedans',
   },
   en: {
+    'd.r5.moduleOff': 'The {module} module is off for the company: this screen is not available.',
+    'd.r5.moduleOffGo': 'Company configuration › Modules',
+    'd.r5.fleetOffAhead': '{n, plural, one {# pool vehicle booking is ahead} other {# pool vehicle bookings are ahead}}. They stay booked: people keep their vehicle and see the booking, but the desk no longer sees the fleet calendar while the module is off. Cancel them first in the fleet calendar if the vehicles will not be there.',
+    'd.r5.fleetOffNone': 'No pool vehicle booking is ahead.',
     'd.r5.byDesk': 'Entered by the mobility desk',
     'd.r5.reportedBy': 'Reported by {name}',
     'd.r5.onBooking': 'booking {when}',
@@ -43,6 +51,10 @@ export const RUN5_R5: Dicts = {
     'd.r5.lostToPin': 'loses the space: {name} pinned in',
   },
   de: {
+    'd.r5.moduleOff': 'Das Modul {module} ist für das Unternehmen ausgeschaltet: Diese Ansicht ist nicht verfügbar.',
+    'd.r5.moduleOffGo': 'Unternehmenskonfiguration › Module',
+    'd.r5.fleetOffAhead': '{n, plural, one {# Poolfahrzeug-Buchung steht an} other {# Poolfahrzeug-Buchungen stehen an}}. Sie bleiben gebucht: Die Personen behalten ihr Fahrzeug und sehen die Buchung, das Büro sieht den Flottenkalender aber nicht mehr, solange das Modul aus ist. Stornieren Sie sie zuerst im Flottenkalender, wenn die Fahrzeuge nicht verfügbar sind.',
+    'd.r5.fleetOffNone': 'Keine Poolfahrzeug-Buchung steht an.',
     'd.r5.byDesk': 'Vom Mobilitätsbüro erfasst',
     'd.r5.reportedBy': 'Gemeldet von {name}',
     'd.r5.onBooking': 'Buchung {when}',
@@ -63,6 +75,10 @@ export const RUN5_R5: Dicts = {
     'd.r5.lostToPin': 'verliert den Platz: {name} fix hinein',
   },
   it: {
+    'd.r5.moduleOff': 'Il modulo {module} è disattivato per l’azienda: questa schermata non è disponibile.',
+    'd.r5.moduleOffGo': 'Configurazione aziendale › Moduli',
+    'd.r5.fleetOffAhead': '{n, plural, one {# prenotazione di veicolo aziendale è in programma} other {# prenotazioni di veicoli aziendali sono in programma}}. Restano prenotate: le persone tengono il veicolo e vedono la prenotazione, ma l’ufficio non vede più il calendario della flotta finché il modulo è spento. Annullatele prima nel calendario se i veicoli non saranno disponibili.',
+    'd.r5.fleetOffNone': 'Nessuna prenotazione di veicolo aziendale in programma.',
     'd.r5.byDesk': 'Inserito dall’ufficio mobilità',
     'd.r5.reportedBy': 'Segnalato da {name}',
     'd.r5.onBooking': 'prenotazione {when}',

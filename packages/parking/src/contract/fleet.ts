@@ -384,7 +384,7 @@ export interface FleetCalendar {
   tiles: {
     freeNow: { free: number; of: number };
     offService: { count: number; text?: string };
-    bookings: { count: number; movedByDesk: number };
+    bookings: { count: number; movedByDesk: number; /** R5 (N-09): every booking from now on, all vehicles (the modules switch warns with it). */ ahead?: number };
     needsYou: {
       count: number;
       damage: number;

@@ -286,7 +286,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
       tiles: {
         freeNow: { free: freeNow, of: vs.length },
         offService: { count: off.length, ...(off.length ? { text: off.map((v) => `${v.name} (${blockNow(v.id)!.reason})`).join(', ') } : {}) },
-        bookings: { count: bookings.filter((b) => b.status !== 'noShow').length, movedByDesk: bookings.filter((b) => b.moved?.length).length },
+        bookings: { count: bookings.filter((b) => b.status !== 'noShow').length, movedByDesk: bookings.filter((b) => b.moved?.length).length, ahead: s.bookings().filter((b) => (b.status === 'confirmed' || b.status === 'out') && ms(b.to) >= nowMs()).length },
         needsYou: { count: openDamage + inspection + late, damage: openDamage, inspectionDue: inspection, lateReturns: late, items },
         bookedPct: pct,
       },
