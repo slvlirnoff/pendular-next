@@ -15,7 +15,9 @@ OUT=docs/usability/sim/pilot-out
 mkdir -p "$OUT"
 
 # Playwright is not a repo dependency: a global install, the repo's, or NODE_PATH pointing at one.
-node -e "require('playwright')" 2>/dev/null || { echo "Playwright not found: install it globally or run with NODE_PATH=<dir holding node_modules/playwright>"; exit 1; }
+# It must be recent enough for page.ariaSnapshot({ mode: 'ai' }) (1.49 is not).
+node -e "require('playwright').chromium.launch().then(async (b) => { const p = await b.newPage(); await p.ariaSnapshot({ mode: 'ai' }); await b.close(); })" >/dev/null 2>&1 \
+  || { echo "No usable Playwright: install a recent one (npm i -g playwright && npx playwright install chromium) or run with NODE_PATH=<dir holding node_modules/playwright>"; exit 1; }
 
 [ -f data/demo/company.json ] || pnpm demo:synth
 if [ -z "${PARKING_LIVE_API_URL+x}" ] && curl -fsS -m 2 http://127.0.0.1:8787/api/health >/dev/null 2>&1; then
