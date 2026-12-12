@@ -231,7 +231,17 @@ async function main() {
     seed();
     await api('POST', '/api/demo/clock', { now: cfg.start });
   }
-  for (const a of cfg.cast) await fetch(`${BROWSER}/open`, { method: 'POST', body: JSON.stringify({ actor: a.id, user: a.user, app: a.app, device: a.device }) });
+  // Preflight: every actor's screen must load with clickable refs before any turn runs.
+  for (const a of cfg.cast) {
+    const r = await fetch(`${BROWSER}/open`, { method: 'POST', body: JSON.stringify({ actor: a.id, user: a.user, app: a.app, device: a.device }) });
+    const page = await r.text();
+    const refs = (page.match(/\[ref=/g) ?? []).length;
+    if (!r.ok || refs < 5) {
+      world(`Preflight failed for ${a.id} (${a.app}, ${a.user}): ${refs} refs\n${page.slice(0, 600)}`);
+      throw new Error(`screen did not load for ${a.id}: no turn was run`);
+    }
+    world(`  preflight ${a.id}: ${page.split('\n')[0]} · ${refs} refs`);
+  }
   const end = ms(cfg.end);
   let day = null;
   while (state.queue.length && state.turns < (cfg.maxTurns ?? 80)) {
