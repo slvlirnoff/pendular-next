@@ -12,11 +12,11 @@
  * GET  /health
  */
 import { createServer } from 'node:http';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { trim } from './trim.mjs';
-import { createRequire } from 'node:module';
 import { pdfText } from './pdftext.mjs';
+import { createRequire } from 'node:module';
 // Playwright as installed on the machine (global install or the repo's), loaded the CommonJS way.
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
@@ -32,37 +32,46 @@ const browser = await chromium.launch();
 const actors = new Map();
 const MAX_SNAPSHOT = 24_000;
 
-/** Text of the PDFs shown in the page's frames (blank in headless Chromium), read from inside the page. */
-async function framePdfs(page) {
-  const srcs = await page.$$eval('iframe[src], embed[src], object[data]', (els) => els.map((e) => ({ src: e.getAttribute('src') ?? e.getAttribute('data'), title: e.getAttribute('title') ?? '' }))).catch(() => []);
-  const out = [];
-  for (const { src, title } of srcs.slice(0, 3)) {
-    const b64 = await page.evaluate(async (u) => {
-      const r = await fetch(u);
-      const buf = new Uint8Array(await r.arrayBuffer());
-      let s = '';
-      for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
-      return btoa(s);
-    }, src).catch(() => null);
-    const text = b64 ? pdfText(Buffer.from(b64, 'base64')) : null;
-    if (text !== null) out.push(`[PDF shown in the frame${title ? ` "${title}"` : ''}]\n${text || '(no text: a scanned image)'}`);
-  }
-  return out;
-}
-
 async function look(page, opts = {}) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   let tree = trim(await page.ariaSnapshot({ mode: 'ai' }), opts);
-  const pdfs = [...(await framePdfs(page)), ...(pending.get(page) ?? [])];
-  pending.delete(page);
-  if (pdfs.length) tree += `\n${pdfs.join('\n')}`;
   // Long lists: keep the head, say what was cut (an actor scrolls or filters like a person).
   if (tree.length > MAX_SNAPSHOT) tree = `${tree.slice(0, MAX_SNAPSHOT)}\n… (page continues, ${tree.length - MAX_SNAPSHOT} more characters: scroll or filter)`;
-  return `${await page.title()} · ${new URL(page.url()).hash || '/'}\n${tree}`;
+  return `${await page.title()} · ${new URL(page.url()).hash || '/'}\n${tree}${await shownPdfs(page)}`;
 }
 
-/** PDFs that opened in a new tab since the last look, per actor page. */
-const pending = new Map();
+/** A file's bytes as the page sees it (blob: and the API's own URLs need the page's session). */
+async function bytesIn(page, src) {
+  const b64 = await page
+    .evaluate(async (u) => {
+      const r = await fetch(u);
+      if (!r.ok) return null;
+      const blob = await r.blob();
+      return await new Promise((ok) => {
+        const fr = new FileReader();
+        fr.onload = () => ok(String(fr.result).split(',')[1] ?? '');
+        fr.readAsDataURL(blob);
+      });
+    }, src)
+    .catch(() => null);
+  return b64 ? Buffer.from(b64, 'base64') : null;
+}
+
+const pdfBlock = (label, bytes) => {
+  const text = bytes ? pdfText(bytes) : '';
+  return `\n[${label}]\n${text ? text.slice(0, 4000) : '(a PDF whose text cannot be shown here)'}`;
+};
+
+/** Headless Chromium draws no PDF: what a person would read in an embedded PDF preview, as text. */
+async function shownPdfs(page) {
+  const srcs = await page.$$eval('iframe[src], embed[src], object[data]', (els) => els.map((e) => ({ src: e.getAttribute('src') ?? e.getAttribute('data'), title: e.getAttribute('title') ?? '' }))).catch(() => []);
+  let out = '';
+  for (const { src, title } of srcs.slice(0, 3)) {
+    const bytes = await bytesIn(page, src);
+    if (bytes && bytes.subarray(0, 5).toString('latin1') === '%PDF-') out += pdfBlock(`PDF shown in the page${title ? `: ${title}` : ''}`, bytes);
+  }
+  return out;
+}
 
 const log = (row) => appendFileSync(join(OUT, 'actions.jsonl'), `${JSON.stringify({ t: new Date().toISOString(), ...row })}\n`);
 
@@ -72,21 +81,10 @@ async function open({ actor, user, app, device }) {
   const opts = device === 'phone' ? { ...devices['iPhone 13'] } : { viewport: { width: 1440, height: 900 } };
   const ctx = await browser.newContext({ ...opts, locale: 'fr-CH', timezoneId: 'Europe/Zurich' });
   const page = await ctx.newPage();
-  // "Open" on a file opens a tab: read it as text for the actor, then close it (they stay on their page).
-  ctx.on('page', async (tab) => {
-    if (tab === page) return;
-    try {
-      await tab.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
-      const u = tab.url();
-      const bytes = u.startsWith('blob:')
-        ? await tab.evaluate(async (x) => Array.from(new Uint8Array(await (await fetch(x)).arrayBuffer())), u).catch(() => null)
-        : await ctx.request.get(u).then((r) => r.body(), () => null);
-      const text = bytes ? pdfText(Buffer.from(bytes)) : null;
-      pending.set(page, [...(pending.get(page) ?? []), text !== null ? `[PDF opened in a new tab]\n${text || '(no text: a scanned image)'}` : `[A new tab opened on ${new URL(u).pathname} and was closed]`]);
-    } finally {
-      await tab.close().catch(() => {});
-    }
-  });
+  // Headless Chromium has no PDF viewer: a PDF link is read in act() instead of followed. Anything
+  // else that still turns into a download or a new tab is dropped (the person stays on the tool).
+  page.on('download', (d) => void d.cancel().catch(() => {}));
+  ctx.on('page', (tab) => void (tab === page ? null : tab.close().catch(() => {})));
   // Only the tool's own addresses load: the actor cannot reach the API or anything else by URL.
   await ctx.route('**/*', (route) => {
     const u = route.request().url();
@@ -129,9 +127,17 @@ async function act({ actor, cmd, ref, text, value, key }) {
       // Turn start: the page shows what the data says now (the clock moved while the person was away).
       await page.reload();
       break;
-    case 'click':
+    case 'click': {
+      // A link to a PDF (open or download): the person reads the document and is back on the page.
+      const link = await el().evaluate((n) => { const x = n.closest('a'); return x ? { href: x.href, download: x.getAttribute('download'), name: x.textContent?.trim() } : null; }, undefined, { timeout: 5000 }).catch(() => null);
+      const bytes = link && /^blob:|\/api\/files\/|\.pdf(\?|$)/i.test(link.href) ? await bytesIn(page, link.href) : null;
+      if (bytes && bytes.subarray(0, 5).toString('latin1') === '%PDF-') {
+        note = pdfBlock(link.download ? `Downloaded ${link.download} and opened it` : "Opened the PDF in a new tab (you are back on the page after reading it)", bytes).trimStart();
+        break;
+      }
       await el().click({ timeout: 5000 });
       break;
+    }
     case 'type':
       await el().fill(String(text ?? ''), { timeout: 5000 });
       break;
