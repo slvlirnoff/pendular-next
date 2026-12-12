@@ -21,8 +21,9 @@ const cfgPath = resolve(process.argv[2] ?? join(HERE, 'pilot.json'));
 const DRY = process.argv.includes('--dry');
 const RESUME = process.argv.includes('--resume');
 const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
-const API = cfg.api ?? 'http://127.0.0.1:8789';
-const BROWSER = `http://127.0.0.1:${cfg.browserPort ?? 8799}`;
+const API = process.env.SIM_API ?? cfg.api ?? 'http://127.0.0.1:8789';
+const BROWSER_PORT = Number(process.env.SIM_PORT ?? cfg.browserPort ?? 8799);
+const BROWSER = `http://127.0.0.1:${BROWSER_PORT}`;
 const OUT = resolve(dirname(cfgPath), cfg.out ?? 'sim-out');
 const TZ = '+01:00';
 mkdirSync(join(OUT, 'diaries'), { recursive: true });
@@ -116,7 +117,7 @@ async function unreadMail(a, since) {
 }
 
 function runClaude(a, prompt) {
-  const mcp = JSON.stringify({ mcpServers: { browser: { command: process.execPath, args: [join(HERE, 'browser-mcp.mjs')], env: { SIM_ACTOR: a.id, SIM_PORT: String(cfg.browserPort ?? 8799) } } } });
+  const mcp = JSON.stringify({ mcpServers: { browser: { command: process.execPath, args: [join(HERE, 'browser-mcp.mjs')], env: { SIM_ACTOR: a.id, SIM_PORT: String(BROWSER_PORT) } } } });
   const args = ['-p', prompt, '--system-prompt', systemPrompt(a), '--setting-sources', '', '--strict-mcp-config', '--mcp-config', mcp, '--tools', '', '--allowedTools', 'mcp__browser__browser', '--model', a.model ?? cfg.model ?? 'claude-sonnet-5-5', '--max-turns', String(cfg.maxActions ?? 45), '--output-format', 'json', '--no-session-persistence'];
   return new Promise((res) => {
     const started = Date.now();

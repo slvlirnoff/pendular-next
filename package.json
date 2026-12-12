@@ -12,6 +12,7 @@
     "dev:paths": "pnpm --filter @pareto/paths-web dev",
     "dev:prisme": "pnpm --filter @pareto/prisme-web dev",
     "build": "pnpm -r build",
+    "sim:pilot": "bash scripts/sim-pilot.sh",
     "dev:parking": "scripts/dev-parking.sh",
     "dev:parking-api": "pnpm --filter @pareto/parking-api dev",
     "dev:parking-desk": "pnpm --filter @pareto/parking-desk dev",
