@@ -1,0 +1,431 @@
+{
+ "queue": [
+  {
+   "at": 1797238800000,
+   "actor": "claire",
+   "kind": "msg",
+   "text": "An e-mail from Martin Steiner: \"Claire Dubois (mobility desk), e-mail: \"Bonjour Claire, je vois dans la note d'Anne Sauthier (E-0010) que tu attends une réponse RH/paie sur la subvention TP pendant son arrêt maladie. De mon côté j'attendais ta réponse, donc on s'attendait l'un l'autre. Je vérifie avec la paie et je te réponds d'ici jeudi. Je n'ai pas encore sa date de reprise ni son taux, je te les envoie dès que son manager me les donne. Pour décembre, ses lignes de paie (subvention 30.45 + déplacement 18.80) et celle d'Alessandro Costa (abonnement 110) me paraissent correctes. Merci, Martin\"\""
+  },
+  {
+   "at": 1797242400000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: book the Jogger if Renens gave a name"
+  },
+  {
+   "at": 1797246000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: check whether Ines replied, before the round runs 15.12 06:00"
+  },
+  {
+   "at": 1797246000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: check whether Ines, Marta or Marco answered before the round"
+  },
+  {
+   "at": 1797247800000,
+   "actor": "sofia",
+   "kind": "wake",
+   "text": "You planned: check whether Léo confirmed"
+  },
+  {
+   "at": 1797251400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797251400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: check whether Marco uploaded his card and Marta answered, and search the plate Nadia sends"
+  },
+  {
+   "at": 1797251400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: check whether Marco uploaded his card and Marta gave her number, and search the plate Nadia sends"
+  },
+  {
+   "at": 1797253200000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797253200000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: check whether Renens answered and log the Jogger trip"
+  },
+  {
+   "at": 1797260400000,
+   "actor": "claire",
+   "kind": "event",
+   "text": "The 2027 round closes tonight at 23:59. Your director asks: \"Everyone who needs a space has asked, right?\""
+  },
+  {
+   "at": 1797260400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check on Marco's card before the round runs 15 Dec 06:00"
+  },
+  {
+   "at": 1797260400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check on Marco's card before the round runs"
+  },
+  {
+   "at": 1797260400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check on Marco's card before the round"
+  },
+  {
+   "at": 1797260400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: check Marco Bianchi's disability card before the round closes"
+  },
+  {
+   "at": 1797260400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check before the round runs"
+  },
+  {
+   "at": 1797260400000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: check the Zoe tyre entry before Girard's trip tomorrow"
+  },
+  {
+   "at": 1797260400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: enter Marta's number / check Marco's upload before the round"
+  },
+  {
+   "at": 1797260400000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: mark the Zoe tyre entry after checking the pressure at F2"
+  },
+  {
+   "at": 1797262200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797262200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check before the 15.12 06:00 round"
+  },
+  {
+   "at": 1797262200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check before the round"
+  },
+  {
+   "at": 1797262200000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: mark the Zoe tyre check after I've been to F2"
+  },
+  {
+   "at": 1797264000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check before the round"
+  },
+  {
+   "at": 1797264000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check before the round at 06:00"
+  },
+  {
+   "at": 1797271200000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: send my exact address in the request's Messages box before the 23:59 deadline"
+  },
+  {
+   "at": 1797274800000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: send my exact address to Claire from home"
+  },
+  {
+   "at": 1797274800000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: send the address to Claire from home"
+  },
+  {
+   "at": 1797311700000,
+   "actor": "camille",
+   "kind": "event",
+   "text": "Strike on the regional buses today, announced last night. You are driving in for your 06:00 shift... you are already late."
+  },
+  {
+   "at": 1797316200000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797318000000,
+   "actor": "sofia",
+   "kind": "wake",
+   "text": "You planned: check again and press Relancer if still pending"
+  },
+  {
+   "at": 1797318000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: check round results and Ines's address"
+  },
+  {
+   "at": 1797318900000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797319800000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797319800000,
+   "actor": "claire",
+   "kind": "event",
+   "text": "The 2027 rounds ran at 06:00 this morning. Results are announced for Thursday 17 December."
+  },
+  {
+   "at": 1797321600000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797325200000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "You planned: check whether Claire answered about the subsidy"
+  },
+  {
+   "at": 1797334200000,
+   "actor": "sofia",
+   "kind": "event",
+   "text": "Léo says he still cannot find anything to confirm in his app. You want to know whether the carpool will be on for January."
+  },
+  {
+   "at": 1797337800000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797339600000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797348600000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797402600000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797405300000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797406200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797408000000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797408000000,
+   "actor": "claire",
+   "kind": "event",
+   "text": "Your director wants a one-page summary of the 2027 round for tomorrow's management meeting: how many asked, how many get a space, who is left out and why."
+  },
+  {
+   "at": 1797413400000,
+   "actor": "daniel",
+   "kind": "event",
+   "text": "You hear colleagues talk about the 2027 permits. You never asked for one. You wonder whether you should, now that you take the car more often."
+  },
+  {
+   "at": 1797424200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797426000000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797435000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797487200000,
+   "actor": "camille",
+   "kind": "wake",
+   "text": "You planned: check the 2027 permit result"
+  },
+  {
+   "at": 1797487200000,
+   "actor": "camille",
+   "kind": "wake",
+   "text": "You planned: check the 2027 permit result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "You planned: check before payroll closes on 18 Dec"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the result of my 2027 parking request"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the permit result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the parking result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the 2027 parking result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "You planned: last check of payroll lines before Friday close and answer Claire on Anne's subsidy"
+  },
+  {
+   "at": 1797505200000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the parking request result"
+  },
+  {
+   "at": 1797505200000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the 2027 parking result"
+  },
+  {
+   "at": 1797580800000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "You planned: payroll closing check"
+  },
+  {
+   "at": 1797238800000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "You planned: check the inbox and phone Claire"
+  },
+  {
+   "at": 1797262200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: last check before the round (Ines's address, Marco's card, Marta's number, Nadia's plate)"
+  },
+  {
+   "at": 1797237900000,
+   "actor": "ines",
+   "kind": "msg",
+   "text": "A call from Claire Dubois: \"Ines Bovet, 079 555 28 95: \"Ines, your e-mail came through blank again, only brackets. Please give me your street, house number, NPA in Villars-le-Terroir and the date you moved, by phone now or by replying in the tool before tonight. Otherwise tomorrow's round uses St-Légier.\"\""
+  }
+ ],
+ "turns": 111,
+ "lastTurnAt": {
+  "claire": "2026-12-14T09:30:00+01:00",
+  "martin": "2026-12-14T09:00:00+01:00",
+  "marc": "2026-12-14T09:00:00+01:00",
+  "ines": "2026-12-14T08:45:00+01:00",
+  "camille": "2026-12-13T21:30:00+01:00",
+  "sofia": "2026-12-14T08:00:00+01:00",
+  "nadia": "2026-12-14T09:30:00+01:00",
+  "daniel": "2026-12-14T07:30:00+01:00"
+ },
+ "done": true,
+ "sentPerDay": {
+  "2026-12-10:nadia>claire": 2,
+  "2026-12-10:claire>nadia": 2,
+  "2026-12-11:nadia>claire": 2,
+  "2026-12-11:claire>nadia": 2,
+  "2026-12-11:martin>claire": 1,
+  "2026-12-11:claire>ines": 2,
+  "2026-12-11:ines>claire": 2,
+  "2026-12-14:nadia>claire": 2,
+  "2026-12-14:ines>claire": 2,
+  "2026-12-14:claire>ines": 2,
+  "2026-12-14:martin>claire": 1
+ },
+ "snapshot": "pilot-2026-12-13"
+}
