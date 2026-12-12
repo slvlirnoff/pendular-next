@@ -32,3 +32,7 @@ Output in `pilot-out/`: `world.log`, `turns.jsonl` (wake note, end block, cost, 
 - **PDFs as text**: a PDF in a preview frame or opened in a tab is read with `pdftext.mjs` and shown after the tree.
 - **Fewer empty turns**: a wake with only messages may skip the tool; an employee plans at most one
   check of their own a day. The run stops at `cfg.budgetUsd` (and `maxTurns`).
+- **Live phone calls** (`cfg.liveCalls`, default on; `cfg.callLines`, default 8): a CONTACT "… by phone" runs at once
+  at the same demo time. The one called answers line by line (they may look in the tool meanwhile), the caller
+  answers without the tool, either hangs up. Not reachable (1 in 6 at work, 1 in 3 when off) = voicemail.
+  Both diaries get the transcript (`calls.jsonl`); the one called then gets a turn to do what was agreed.

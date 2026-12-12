@@ -150,9 +150,9 @@ async function unreadMail(a, since) {
   }
 }
 
-function runClaude(a, prompt) {
+function runClaude(a, prompt, maxTurns) {
   const mcp = JSON.stringify({ mcpServers: { browser: { command: process.execPath, args: [join(HERE, 'browser-mcp.mjs')], env: { SIM_ACTOR: a.id, SIM_PORT: String(BROWSER_PORT), ...(OTHERS && a.id === OTHERS.id ? { SIM_CAN_BECOME: '1' } : {}) } } } });
-  const args = ['-p', prompt, '--system-prompt', systemPrompt(a), '--setting-sources', '', '--strict-mcp-config', '--mcp-config', mcp, '--tools', '', '--allowedTools', 'mcp__browser__browser', '--model', a.model ?? cfg.model ?? 'claude-sonnet-5-5', '--max-turns', String(cfg.maxActions ?? 45), '--output-format', 'json', '--no-session-persistence'];
+  const args = ['-p', prompt, '--system-prompt', systemPrompt(a), '--setting-sources', '', '--strict-mcp-config', '--mcp-config', mcp, '--tools', '', '--allowedTools', 'mcp__browser__browser', '--model', a.model ?? cfg.model ?? 'claude-sonnet-5-5', '--max-turns', String(maxTurns ?? cfg.maxActions ?? 45), '--output-format', 'json', '--no-session-persistence'];
   return new Promise((res) => {
     const started = Date.now();
     const p = spawn(cfg.claude ?? 'claude', args, { cwd: EMPTY, env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } });
@@ -174,7 +174,7 @@ function runClaude(a, prompt) {
   });
 }
 
-const FIELDS = ['DIARY', 'FELT', 'FRICTION', 'INTENTS', 'CONTACT', 'NEXT', 'MEMORY', 'REPLIES', 'DID', 'LATER', 'NOTES'];
+const FIELDS = ['SAY', 'END', 'DIARY', 'FELT', 'FRICTION', 'INTENTS', 'CONTACT', 'NEXT', 'MEMORY', 'REPLIES', 'DID', 'LATER', 'NOTES'];
 function parseEnd(text) {
   const out = {};
   const re = new RegExp(`^\\s*\\**(${FIELDS.join('|')})\\**:\\s*`, 'm');
@@ -208,11 +208,13 @@ function routeContact(from, contact, t) {
       const m = new RegExp(`\\b${first}\\b(?:\\s+([\\p{L}][\\p{L}-]*))?`, 'iu').exec(raw);
       return m && (!m[1] || m[1].toLowerCase() === last || m[1][0] !== m[1][0].toUpperCase());
     });
+    if (!to && fold(raw).startsWith(fold(from.name))) continue; // writing to oneself
     if (!to) {
       // Someone outside the cast: "everyone else" gets it (phone sooner than e-mail).
       if (!OTHERS || from.id === OTHERS.id) continue;
       const phone = /phone|call|appel|téléphon|sms|text/i.test(part.split(':')[0]);
-      push({ at: t + (phone ? 15 : 30) * 60_000, actor: OTHERS.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name} (${from.user}): "${part.trim()}"` });
+      if (phone && cfg.liveCalls !== false) push({ at: t, actor: OTHERS.id, kind: 'call', from: from.id, callee: part.split(':')[0].replace(/\s+by\s+.*$/i, '').trim(), text: part.slice(part.indexOf(':') + 1).trim() || part.trim() });
+      else push({ at: t + (phone ? 15 : 30) * 60_000, actor: OTHERS.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name} (${from.user}): "${part.trim()}"` });
       if (!sent.includes(OTHERS.id)) sent.push(OTHERS.id);
       continue;
     }
@@ -222,8 +224,9 @@ function routeContact(from, contact, t) {
       continue;
     }
     state.sentPerDay[key] = (state.sentPerDay[key] ?? 0) + 1;
-    const phone = /phone|call|appel|téléphon/i.test(part);
-    push({ at: t + (phone ? 15 : 60) * 60_000, actor: to.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name}: "${part.trim()}"` });
+    const phone = /phone|call|appel|téléphon/i.test(part.split(':')[0]);
+    if (phone && cfg.liveCalls !== false) push({ at: t, actor: to.id, kind: 'call', from: from.id, text: part.slice(part.indexOf(':') + 1).trim() || part.trim() });
+    else push({ at: t + (phone ? 15 : 60) * 60_000, actor: to.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name}: "${part.trim()}"` });
     if (!sent.includes(to.id)) sent.push(to.id);
   }
   return sent;
@@ -330,6 +333,66 @@ function record(res) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Live phone calls: the caller's opening line, then the two sides answer each other line by line
+// (each line a short turn of its own; the one called may look in the tool while on the phone).
+// Afterwards both remember the call; the one called gets a turn to do what was agreed.
+// ---------------------------------------------------------------------------------------------
+const reachable = (callee, from, t) => {
+  if (callee.offDays?.includes(weekday(t)) || !isWorkday(t)) return (hash(`${callee.id}${from.id}${t}`) % 3) !== 0; // off: picks up 2 in 3
+  return (hash(`${callee.id}${from.id}${t}`) % 6) !== 0; // at work: 5 in 6
+};
+function hash(x) {
+  let h = 0;
+  for (const c of String(x)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h;
+}
+
+async function phoneCall(c, t) {
+  const caller = actors[c.from];
+  const callee = actors[c.actor];
+  const calleeName = callee.id === OTHERS?.id ? c.callee : callee.name;
+  if (!reachable(callee, caller, t)) {
+    world(`  call ${caller.id} -> ${calleeName}: no answer, voicemail`);
+    push({ at: t + 15 * 60_000, actor: callee.id, kind: 'msg', text: `A voicemail from ${caller.name}${callee.id === OTHERS?.id ? ` for ${calleeName}` : ''}: "${c.text}"` });
+    return;
+  }
+  const lines = [`${caller.name}: ${c.text}`];
+  const speak = async (who, other) => {
+    const self = who.id === OTHERS?.id ? `${calleeName} (played by you, everyone else)` : who.name;
+    const note = [
+      `PHONE CALL, ${human(t)}. You are ${self}, on the phone with ${who === caller ? calleeName : caller.name}. This is not a normal turn.`,
+      'What has been said so far:',
+      ...lines.map((l) => `  ${l}`),
+      '',
+      who === callee ? 'You may look something up in the tool while on the phone (a few actions at most), as a person would.' : 'You are on the phone: do not use the tool now.',
+      'Answer with your next spoken line, short and natural, in the language of the call. End with exactly:',
+      'SAY: <your line>',
+      'END: <yes if you hang up after this line, else no>',
+      '',
+      `${who.id === OTHERS?.id ? 'YOUR NOTES' : 'YOUR DIARY'} SO FAR:\n${readFileSync(diaryPath(who.id), 'utf8')}`,
+    ].join('\n');
+    if (DRY) return { SAY: '(dry)', END: 'yes', cost: 0 };
+    const r = await runClaude(who, note, who === callee ? 8 : 1);
+    const end = parseEnd(r.json?.result ?? r.raw);
+    return { ...end, cost: r.json?.total_cost_usd ?? 0 };
+  };
+  let cost = 0;
+  for (let i = 0; i < (cfg.callLines ?? 8); i++) {
+    const who = i % 2 === 0 ? callee : caller;
+    const said = await speak(who, i % 2 === 0 ? caller : callee);
+    cost += said.cost;
+    lines.push(`${who === callee ? calleeName : caller.name}: ${said.SAY ?? '…'}`);
+    if (/^yes/i.test(said.END ?? 'yes')) break;
+  }
+  state.cost = (state.cost ?? 0) + cost;
+  const transcript = lines.join('\n');
+  for (const who of [caller, callee]) appendFileSync(diaryPath(who.id), `\n## ${human(t)}, phone call${who === callee && callee.id === OTHERS?.id ? ` (as ${calleeName})` : ''}\n${transcript}\n`);
+  appendFileSync(join(OUT, 'calls.jsonl'), `${JSON.stringify({ at: iso(t), from: caller.id, to: callee.id, callee: calleeName, lines, costUsd: cost })}\n`);
+  world(`  call ${caller.id} -> ${calleeName}: ${lines.length} lines, $${cost.toFixed(2)}`);
+  push({ at: t + 15 * 60_000, actor: callee.id, kind: 'msg', text: `You just had this phone call${callee.id === OTHERS?.id ? ` as ${calleeName}` : ''} (now do what was agreed, if anything):\n${transcript}` });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Training morning: the listed actors read their role's guide and practise; then everything they
 // did is undone (snapshot before, restore after). What they keep is their own MEMORY notes.
 // ---------------------------------------------------------------------------------------------
@@ -418,6 +481,22 @@ async function main() {
     }
     // Everyone due now, one turn each (their items merged); a routine look within an hour of
     // another wake of the same person is dropped.
+    const calls = state.queue.filter((q) => q.at === t && q.kind === 'call');
+    state.queue = state.queue.filter((q) => !(q.at === t && q.kind === 'call'));
+    if (calls.length) {
+      // One call per person at a time: the others wait for the next slot (line busy).
+      const busy = new Set();
+      const now = [];
+      for (const c of calls) {
+        if (now.length < (cfg.parallel ?? 4) && !busy.has(c.from) && !busy.has(c.actor)) {
+          now.push(c);
+          busy.add(c.from).add(c.actor);
+        } else push({ ...c, at: t + 15 * 60_000 });
+      }
+      await Promise.all(now.map((c) => phoneCall(c, t)));
+      saveState();
+      continue;
+    }
     const due = state.queue.filter((q) => q.at === t);
     state.queue = state.queue.filter((q) => q.at !== t);
     const byActor = new Map();
