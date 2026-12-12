@@ -14,13 +14,18 @@ CONFIG=${SIM_CONFIG:-docs/usability/sim/pilot.json}
 OUT=docs/usability/sim/pilot-out
 mkdir -p "$OUT"
 
+# Playwright is not a repo dependency: a global install, the repo's, or NODE_PATH pointing at one.
+node -e "require('playwright')" 2>/dev/null || { echo "Playwright not found: install it globally or run with NODE_PATH=<dir holding node_modules/playwright>"; exit 1; }
+
 [ -f data/demo/company.json ] || pnpm demo:synth
 if [ -z "${PARKING_LIVE_API_URL+x}" ] && curl -fsS -m 2 http://127.0.0.1:8787/api/health >/dev/null 2>&1; then
   export PARKING_LIVE_API_URL=http://127.0.0.1:8787
 fi
 
 pids=()
-trap 'kill "${pids[@]}" 2>/dev/null || true' EXIT INT TERM
+# pnpm and tsx watch start children of their own: kill the whole tree, or the API stays on its port.
+killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null || true; }
+trap 'for p in "${pids[@]}"; do killtree "$p"; done' EXIT INT TERM
 PARKING_API_PORT=$API_PORT pnpm --filter @pareto/parking-api dev >"$OUT/api.log" 2>&1 & pids+=($!)
 PARKING_API_URL=http://127.0.0.1:$API_PORT pnpm --filter @pareto/parking-desk exec vite --port "$DESK_PORT" --strictPort >"$OUT/desk.log" 2>&1 & pids+=($!)
 PARKING_API_URL=http://127.0.0.1:$API_PORT pnpm --filter @pareto/parking-me exec vite --port "$ME_PORT" --strictPort >"$OUT/me.log" 2>&1 & pids+=($!)
