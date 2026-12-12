@@ -321,6 +321,8 @@ function record(res) {
     if (!at || at <= t) continue;
     // Employees look at the app at most once a day on their own (messages and events still wake them).
     if (a.app === 'me' && state.queue.some((q) => q.actor === a.id && q.planned && dayOf(q.at) === dayOf(at))) continue;
+    // Desk staff re-check on their own at most every 2 hours (run 2: reception looked every 30 min for a reply).
+    if (a.app === 'desk' && state.queue.some((q) => q.actor === a.id && (q.planned || q.routine) && Math.abs(q.at - at) < 2 * 3600_000)) continue;
     push({ at: Math.max(at, t + 15 * 60_000), actor: a.id, kind: 'wake', planned: true, text: `You planned: ${n.replace(/^\s*[\d.]+\s+\d{1,2}[:h]\d{2}\s*/, '')}` });
   }
   const routed = routeContact(a, end.CONTACT, t);
