@@ -41,6 +41,7 @@ pnpm test / pnpm typecheck       # whole repo
 URL flags (both sites): `?mock=1` answers every route in the browser from the fixtures, no API
 (`?mock=0` off; sticks for the session). `?as=desk-mobility` (also `desk-hr`, `desk-finance`, `desk-fleet`,
 read only) or `?as=E-0001` picks the demo user (sent as `X-Demo-User`; no sign-in).
+`?sim=1` (sticks for the session) hides the role switchers and the desk clock control (organic simulation, S0).
 Desk routes are hash routes (`#inbox`, `#rounds`, …).
 
 Env (API): `PARKING_API_PORT`, `PARKING_API_HOST`, `PARKING_DEMO_DIR`, `PARKING_DATABASE_URL`

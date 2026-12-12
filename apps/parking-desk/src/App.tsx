@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
-import { href, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { href, isSimMode, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
@@ -141,6 +141,17 @@ function Clock() {
     if (r) setRan(r.ran ?? []);
   };
   const [open, setOpen] = useState(false);
+  // S0: in a simulation the director moves time; the desk only reads the clock.
+  if (isSimMode())
+    return (
+      <Show res={clock}>
+        {(c) => (
+          <span className="pd-k dk-top-control" data-testid="demo-clock">
+            🕓 {fmtDateTime(c.now, lang)}
+          </span>
+        )}
+      </Show>
+    );
   return (
     <Show res={clock}>
       {(c) => {
@@ -342,7 +353,8 @@ export function App() {
             {access?.write.includes('people') ? <LogContactButton /> : null}
             <span className="dk-topbar-right">
               <Clock />
-              <UserSwitch meUrl={meUrl} />
+              {/* S0: an agent playing one desk user stays that user. */}
+              {isSimMode() ? null : <UserSwitch meUrl={meUrl} />}
               <LangSwitch />
             </span>
           </div>
