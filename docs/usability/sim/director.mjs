@@ -150,17 +150,40 @@ function parseEnd(text) {
 }
 
 /** CONTACT "phone Claire Dubois to …" -> a message on the named actor's next wake. */
+const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+/**
+ * CONTACT may hold several messages ("A: ... · B: ..."). Each goes only to the cast member it is
+ * addressed to: the name before its first ":", matched in full (or an alias), or by a first name
+ * not followed by another surname. A surname alone never routes: the demo company has its own
+ * Morels and Kellers. At most 2 messages a day from one actor to another, so a misunderstanding
+ * cannot turn into a call every 15 minutes.
+ */
 function routeContact(from, contact, t) {
   if (!contact || /^none\b/i.test(contact)) return [];
   const sent = [];
-  for (const a of cfg.cast) {
-    if (a.id === from.id) continue;
-    const names = [a.name, ...(a.aliases ?? [])].flatMap((n) => n.split(' ')).filter((n) => n.length > 2);
-    if (names.some((n) => new RegExp(`\\b${n}\\b`, 'i').test(contact))) {
-      const phone = /phone|call|appel|téléphon/i.test(contact);
-      push({ at: t + (phone ? 15 : 60) * 60_000, actor: a.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name}: "${contact}"` });
-      sent.push(a.id);
+  const day = dayOf(t);
+  state.sentPerDay ??= {};
+  for (const part of contact.split(/\s+·\s+|\n+/).filter((x) => x.trim())) {
+    const raw = part.split(':')[0].slice(0, 80).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const head = raw.toLowerCase();
+    const to = cfg.cast.find((a) => {
+      if (a.id === from.id) return false;
+      if ([a.name, ...(a.aliases ?? [])].some((n) => new RegExp(`\\b${fold(n)}\\b`).test(head))) return true;
+      const [first, last] = fold(a.name).split(' ');
+      // "Claire at the desk" is Claire; "Inès Morel" is not Ines Bovet.
+      const m = new RegExp(`\\b${first}\\b(?:\\s+([\\p{L}][\\p{L}-]*))?`, 'iu').exec(raw);
+      return m && (!m[1] || m[1].toLowerCase() === last || m[1][0] !== m[1][0].toUpperCase());
+    });
+    if (!to) continue;
+    const key = `${day}:${from.id}>${to.id}`;
+    if ((state.sentPerDay[key] ?? 0) >= 2) {
+      world(`  (${from.id} -> ${to.id} dropped: already 2 messages today)`);
+      continue;
     }
+    state.sentPerDay[key] = (state.sentPerDay[key] ?? 0) + 1;
+    const phone = /phone|call|appel|téléphon/i.test(part);
+    push({ at: t + (phone ? 15 : 60) * 60_000, actor: to.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name}: "${part.trim()}"` });
+    if (!sent.includes(to.id)) sent.push(to.id);
   }
   return sent;
 }
