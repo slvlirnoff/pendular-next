@@ -1,0 +1,239 @@
+{
+ "name": "pilot",
+ "scenario": "open-round-2027",
+ "start": "2026-12-09T10:00:00+01:00",
+ "end": "2026-12-16T18:00:00+01:00",
+ "out": "pilot-out",
+ "parallel": 4,
+ "maxTurns": 110,
+ "maxActions": 45,
+ "turnTimeoutMin": 12,
+ "browserPort": 8799,
+ "cast": [
+  {
+   "id": "claire",
+   "name": "Claire Dubois",
+   "user": "desk-mobility",
+   "app": "desk",
+   "device": "desktop",
+   "model": "claude-opus-5-5",
+   "card": "actors/claire.md",
+   "where": "At your desk.",
+   "routine": [
+    "08:30",
+    "13:30",
+    "16:30"
+   ],
+   "agendaDefault": "office move planning and the canteen contract take most of the day",
+   "agenda": {
+    "wednesday": "11:00-12:30 canteen supplier meeting, 14:00 office move planning, you leave at 17:30 (choir)",
+    "thursday": "09:30-11:00 site committee"
+   },
+   "diary": "The 2027 yearly permit rounds (Lausanne HQ and Renens) are open until Monday 14 Dec 23:59; the last reminder to people who have not asked is planned for Thu 10 Dec. Results should go out Thu 17 Dec."
+  },
+  {
+   "id": "martin",
+   "name": "Martin Steiner",
+   "user": "desk-hr",
+   "app": "desk",
+   "device": "desktop",
+   "model": "claude-opus-5-5",
+   "card": "actors/martin.md",
+   "where": "At your desk.",
+   "routine": [
+    "09:00"
+   ],
+   "agendaDefault": "interviews and the salary review",
+   "agenda": {
+    "friday": "payroll pre-check with finance at 14:00"
+   }
+  },
+  {
+   "id": "marc",
+   "name": "Marc Jaquet",
+   "user": "desk-fleet",
+   "app": "desk",
+   "device": "desktop",
+   "model": "claude-opus-5-5",
+   "card": "actors/marc.md",
+   "where": "At your desk between calls.",
+   "routine": [
+    "08:15",
+    "14:00"
+   ],
+   "agendaDefault": "supplier calls, a vehicle purchase file"
+  },
+  {
+   "id": "nadia",
+   "name": "Nadia Keller",
+   "user": "desk-reception",
+   "app": "desk",
+   "device": "desktop",
+   "model": "claude-sonnet-5-5",
+   "card": "actors/nadia.md",
+   "where": "At the front desk by the garage entrance.",
+   "routine": [
+    "07:30"
+   ],
+   "agendaDefault": "visitors all day"
+  },
+  {
+   "id": "ines",
+   "name": "Ines Bovet",
+   "user": "E-0001",
+   "app": "me",
+   "device": "phone",
+   "model": "claude-sonnet-5-5",
+   "card": "actors/ines.md",
+   "offDays": [
+    3
+   ],
+   "diary": "You think you asked for your 2027 permit in October but you are not sure it went through."
+  },
+  {
+   "id": "camille",
+   "name": "Camille Rochat",
+   "user": "E-0004",
+   "app": "me",
+   "device": "phone",
+   "model": "claude-sonnet-5-5",
+   "card": "actors/camille.md",
+   "diary": "You appealed in November because the first bus arrives after your 06:00 shift starts. No answer yet as far as you know."
+  },
+  {
+   "id": "sofia",
+   "name": "Sofia Martins",
+   "user": "E-0005",
+   "app": "me",
+   "device": "phone",
+   "model": "claude-sonnet-5-5",
+   "card": "actors/sofia.md",
+   "aliases": [
+    "Léo Barbey"
+   ],
+   "diary": "You asked for a carpool space with Léo on 5 December. Léo has to confirm."
+  },
+  {
+   "id": "daniel",
+   "name": "Daniel Morel",
+   "user": "E-0019",
+   "app": "me",
+   "device": "phone",
+   "model": "claude-sonnet-5-5",
+   "card": "actors/daniel.md",
+   "diary": "You asked for more parking days this month (client visits). The desk said they would call you back."
+  }
+ ],
+ "events": [
+  {
+   "at": "2026-12-09T10:00:00+01:00",
+   "actor": "claire",
+   "text": "Nothing special: do your morning parking check, you have about 45 minutes before the canteen meeting."
+  },
+  {
+   "at": "2026-12-09T10:00:00+01:00",
+   "actor": "martin",
+   "text": "An e-mail from a line manager: \"Alessandro Costa resigned, his last day is Thursday 31 December. He has a parking permit I think, please do what is needed.\""
+  },
+  {
+   "at": "2026-12-09T10:00:00+01:00",
+   "actor": "marc",
+   "text": "A colleague phoned: \"I brought back the Renault Zoe yesterday evening, there's a scratch on the rear left door, I think from the garage pillar. Sorry!\""
+  },
+  {
+   "at": "2026-12-09T10:00:00+01:00",
+   "actor": "ines",
+   "text": "At home (your day off), on your phone between two errands. The school is closed this Friday 11 December (teacher training): you will work from home on Friday. A colleague said on Tuesday \"don't forget the 2027 parking thing closes soon\"."
+  },
+  {
+   "at": "2026-12-09T15:30:00+01:00",
+   "actor": "camille",
+   "text": "Back home after your shift. Tomorrow you start at 06:00 again and still do not know whether you can park. You check the app."
+  },
+  {
+   "at": "2026-12-09T19:45:00+01:00",
+   "actor": "sofia",
+   "text": "At home. Léo texts you: \"I don't see anything to confirm in my parking app, did you send it?\""
+  },
+  {
+   "at": "2026-12-10T07:40:00+01:00",
+   "actor": "nadia",
+   "text": "A grey Skoda, plate VD 999 001, is at the barrier. The driver says he is a visitor for the R&D team, meeting at 08:00, but nobody told you."
+  },
+  {
+   "at": "2026-12-10T08:20:00+01:00",
+   "actor": "marc",
+   "text": "E-mail from the Renens sales team: they need a pool car from Monday 14 to Wednesday 16 December for a client visit in Bern, 3 people with luggage."
+  },
+  {
+   "at": "2026-12-10T09:00:00+01:00",
+   "actor": "claire",
+   "text": "Reminder in your calendar: last reminder for the 2027 round goes out today."
+  },
+  {
+   "at": "2026-12-10T12:15:00+01:00",
+   "actor": "daniel",
+   "text": "Your manager asks you to visit a client in Romont on Monday 14 December at 08:30, with a box of samples. You need the car and a parking space Monday."
+  },
+  {
+   "at": "2026-12-11T07:50:00+01:00",
+   "actor": "nadia",
+   "text": "A colleague at the desk says a car is parked in Ines Bovet's usual space today and asks whether that is normal."
+  },
+  {
+   "at": "2026-12-11T10:00:00+01:00",
+   "actor": "martin",
+   "text": "E-mail from Anne Sauthier's manager: Anne has knee surgery on Monday 14 December and will be on sick leave about six weeks, then back part-time. \"Does that change anything for her parking or her PT subsidy?\""
+  },
+  {
+   "at": "2026-12-11T16:00:00+01:00",
+   "actor": "marc",
+   "text": "Mottier phones: he brought back the Zoe from Geneva and a tyre pressure warning light is on."
+  },
+  {
+   "at": "2026-12-13T21:30:00+01:00",
+   "actor": "camille",
+   "text": "Sunday evening, at home. A colleague texted: \"Did you send your 2027 parking request? It closes tomorrow night.\""
+  },
+  {
+   "at": "2026-12-14T07:55:00+01:00",
+   "actor": "ines",
+   "text": "Monday morning: your car will not start. Your partner drops you at work, you will not drive today. School run done."
+  },
+  {
+   "at": "2026-12-14T09:00:00+01:00",
+   "actor": "martin",
+   "text": "Payroll closes on Friday 18 December. Check the December parking lines before then."
+  },
+  {
+   "at": "2026-12-14T16:00:00+01:00",
+   "actor": "claire",
+   "text": "The 2027 round closes tonight at 23:59. Your director asks: \"Everyone who needs a space has asked, right?\""
+  },
+  {
+   "at": "2026-12-15T06:15:00+01:00",
+   "actor": "camille",
+   "text": "Strike on the regional buses today, announced last night. You are driving in for your 06:00 shift... you are already late."
+  },
+  {
+   "at": "2026-12-15T08:30:00+01:00",
+   "actor": "claire",
+   "text": "The 2027 rounds ran at 06:00 this morning. Results are announced for Thursday 17 December."
+  },
+  {
+   "at": "2026-12-15T12:30:00+01:00",
+   "actor": "sofia",
+   "text": "Léo says he still cannot find anything to confirm in his app. You want to know whether the carpool will be on for January."
+  },
+  {
+   "at": "2026-12-16T09:00:00+01:00",
+   "actor": "claire",
+   "text": "Your director wants a one-page summary of the 2027 round for tomorrow's management meeting: how many asked, how many get a space, who is left out and why."
+  },
+  {
+   "at": "2026-12-16T10:30:00+01:00",
+   "actor": "daniel",
+   "text": "You hear colleagues talk about the 2027 permits. You never asked for one. You wonder whether you should, now that you take the car more often."
+  }
+ ]
+}

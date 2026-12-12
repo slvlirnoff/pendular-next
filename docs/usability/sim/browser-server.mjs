@@ -8,11 +8,13 @@
  *   SIM_DESK=http://localhost:5177/ SIM_ME=http://localhost:5178/ SIM_API=http://127.0.0.1:8789
  *
  * POST /open  {actor, user, app: "desk"|"me", device: "phone"|"desktop"}
- * POST /do    {actor, cmd: "look"|"click"|"type"|"select"|"press"|"scroll"|"back"|"shot"|"mail", ref?, text?, value?, key?}
+ * POST /do    {actor, cmd: "look"|"menu"|"click"|"type"|"select"|"press"|"scroll"|"back"|"shot"|"mail"|"reload", ref?, text?, value?, key?}
+ * GET  /health
  */
 import { createServer } from 'node:http';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { trim } from './trim.mjs';
 import { createRequire } from 'node:module';
 // Playwright as installed on the machine (global install or the repo's), loaded the CommonJS way.
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
@@ -29,9 +31,9 @@ const browser = await chromium.launch();
 const actors = new Map();
 const MAX_SNAPSHOT = 24_000;
 
-async function look(page) {
+async function look(page, opts = {}) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
-  let tree = await page.ariaSnapshot({ mode: 'ai' });
+  let tree = trim(await page.ariaSnapshot({ mode: 'ai' }), opts);
   // Long lists: keep the head, say what was cut (an actor scrolls or filters like a person).
   if (tree.length > MAX_SNAPSHOT) tree = `${tree.slice(0, MAX_SNAPSHOT)}\n… (page continues, ${tree.length - MAX_SNAPSHOT} more characters: scroll or filter)`;
   return `${await page.title()} · ${new URL(page.url()).hash || '/'}\n${tree}`;
@@ -68,6 +70,13 @@ async function act({ actor, cmd, ref, text, value, key }) {
   switch (cmd) {
     case 'look':
       break;
+    case 'menu':
+      await page.waitForTimeout(50);
+      break;
+    case 'reload':
+      // Turn start: the page shows what the data says now (the clock moved while the person was away).
+      await page.reload();
+      break;
     case 'click':
       await el().click({ timeout: 5000 });
       break;
@@ -96,8 +105,9 @@ async function act({ actor, cmd, ref, text, value, key }) {
       // The person's mailbox: what the tool e-mailed them (the outbox), newest first. Desk users get none.
       const r = await fetch(`${API}/api/desk/outbox?employeeId=${encodeURIComponent(a.user)}`, { headers: { 'X-Demo-User': 'desk-mobility' } });
       const list = r.ok ? await r.json() : [];
-      const items = (Array.isArray(list) ? list : (list.items ?? list.rows ?? [])).slice(0, 8);
-      const out = items.length ? items.map((m) => `— ${m.sentAt ?? m.at ?? ''} ${m.subject ?? ''}\n${String(m.body ?? m.text ?? '').slice(0, 1200)}`).join('\n\n') : 'No e-mail.';
+      const now = (await (await fetch(`${API}/api/demo/clock`)).json()).now;
+      const items = (Array.isArray(list) ? list : []).filter((m) => !m.scheduled && m.at <= now).slice(0, 8);
+      const out = items.length ? items.map((m) => `— ${new Date(m.at).toLocaleString('fr-CH', { timeZone: 'Europe/Zurich', dateStyle: 'short', timeStyle: 'short' })} · ${m.subject}\n${String(m.body).slice(0, 1500)}`).join('\n\n') : 'No e-mail.';
       log({ actor, cmd, chars: out.length, ms: Date.now() - started });
       return out;
     }
@@ -105,7 +115,7 @@ async function act({ actor, cmd, ref, text, value, key }) {
       throw new Error(`unknown command ${cmd}`);
   }
   await page.waitForTimeout(250);
-  const out = (note ? `${note}\n` : '') + (cmd === 'shot' ? '' : await look(page));
+  const out = (note ? `${note}\n` : '') + (cmd === 'shot' ? '' : await look(page, { menu: cmd === 'menu' }));
   log({ actor, cmd, ref, chars: out.length, ms: Date.now() - started });
   return out;
 }
@@ -115,6 +125,7 @@ createServer(async (req, res) => {
   for await (const c of req) body += c;
   try {
     const b = body ? JSON.parse(body) : {};
+    if (req.method === 'GET') return void res.writeHead(200).end('ok');
     const out = req.url === '/open' ? await open(b) : req.url === '/do' ? await act(b) : (() => { throw new Error('POST /open or /do'); })();
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(out);
   } catch (e) {
