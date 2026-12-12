@@ -219,8 +219,10 @@ async function main() {
   await fetch(`${BROWSER}/health`).catch(() => {
     throw new Error(`browser server not reachable on ${BROWSER}`);
   });
-  if (RESUME && existsSync(statePath)) {
-    state = JSON.parse(readFileSync(statePath, 'utf8'));
+  // A state never seeded (a run that stopped before its first turn) is started afresh.
+  const saved = RESUME && existsSync(statePath) ? JSON.parse(readFileSync(statePath, 'utf8')) : null;
+  if (saved && (saved.turns > 0 || saved.queue.length)) {
+    state = saved;
     world(`Resumed at turn ${state.turns}${state.snapshot ? `, state ${state.snapshot}` : ''}`);
     if (state.snapshot) await api('POST', '/api/demo/restore', { name: state.snapshot });
   } else {
