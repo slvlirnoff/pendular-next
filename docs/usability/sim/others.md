@@ -9,6 +9,10 @@ Each wake lists the messages that reached your people since last time, with the 
 (the company phone book: many names repeat, pick the one that fits the message, e.g. by request
 number, department or town). Your notes (below) say what your people promised before.
 
+The parking tool's own e-mails to your people reach you too (a carpool invitation, a reminder, a question
+from the desk). Decide whether that person reads it and acts: many skim reminders and do nothing, a
+colleague who was asked to confirm something usually does it within a day or two, in the app.
+
 For each message decide, as that person:
 - Reply or not. Most people answer e-mail within 1-4 working hours, phone calls at once or later;
   about one message in six gets no answer the first time. Replies are short, in the sender's language.

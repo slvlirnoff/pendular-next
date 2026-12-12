@@ -333,6 +333,54 @@ function record(res) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The tool's own e-mails to people outside the cast (a carpool partner's invitation, a reminder, a
+// desk question) reach "everyone else", who decides whether that person reacts. Cast members read
+// theirs with the browser's mail action. Mass mailings are cut down to the people already in play.
+// ---------------------------------------------------------------------------------------------
+const NAMES = new Map();
+try {
+  for (const e of JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')).employees) NAMES.set(e.id, `${e.firstName} ${e.lastName} (${e.id}, ${e.department})`);
+} catch {
+  /* phone book already warned */
+}
+const ACTIONABLE = /covoiturage|carpool|fahrgemeinschaft|confirm|propos|offer|offre|angebot|justificatif|document|proof|adresse|address|question|répond|reply|message|visite|visitor/i;
+
+async function toolMail(t, { seedOnly = false } = {}) {
+  if (!OTHERS) return;
+  state.mailSeen ??= [];
+  const seen = new Set(state.mailSeen);
+  let list;
+  try {
+    list = await api('GET', '/api/desk/outbox');
+  } catch {
+    return;
+  }
+  const now = iso(t);
+  const cast = new Set(cfg.cast.map((a) => a.user));
+  const fresh = list.filter((m) => !m.scheduled && m.at <= now && !seen.has(m.id));
+  for (const m of fresh) state.mailSeen.push(m.id);
+  if (seedOnly) return;
+  const outside = fresh.filter((m) => m.employeeId && !cast.has(m.employeeId));
+  if (!outside.length) return;
+  const inPlay = [
+    ...[OTHERS.id, ...cfg.cast.map((a) => a.id)].map((id) => (existsSync(diaryPath(id)) ? readFileSync(diaryPath(id), 'utf8') : '')),
+    ...cfg.cast.map((a) => readFileSync(join(HERE, a.card), 'utf8')),
+  ].join('\n');
+  const named = (m) => inPlay.includes(m.employeeId) || inPlay.includes((NAMES.get(m.employeeId) ?? '').split(' (')[0]);
+  // A mass mailing (a round reminder to hundreds) is not played person by person: the people already in
+  // the story get theirs, plus a few drawn at random (cfg.crowdSample) to stand for the crowd's reaction.
+  const mass = outside.length > (cfg.mailCap ?? 8);
+  const drawn = mass ? outside.filter((m) => !named(m)).sort((a, b) => hash(a.id + t) - hash(b.id + t)).slice(0, cfg.crowdSample ?? 3) : [];
+  const pick = [...outside.filter((m) => named(m) || (!mass && ACTIONABLE.test(m.subject))), ...drawn].slice(0, cfg.mailCap ?? 8);
+  const left = outside.length - pick.length;
+  if (left) world(`  (tool e-mails: ${left} to staff outside the story not passed on)`);
+  for (const m of pick) {
+    push({ at: t + 30 * 60_000, actor: OTHERS.id, kind: 'msg', text: `An e-mail from the parking tool (Pendular) to ${NAMES.get(m.employeeId) ?? m.employeeId}: "${m.subject}"\n${String(m.body).slice(0, 900)}` });
+  }
+  if (pick.length) world(`  tool e-mails to ${pick.map((m) => m.employeeId).join(', ')} passed to everyone else`);
+}
+
+// ---------------------------------------------------------------------------------------------
 // Live phone calls: the caller's opening line, then the two sides answer each other line by line
 // (each line a short turn of its own; the one called may look in the tool while on the phone).
 // Afterwards both remember the call; the one called gets a turn to do what was agreed.
@@ -447,6 +495,7 @@ async function main() {
     world(`Start state ${s.name}: ${s.requestsTakenBack} requests taken back`);
     seed();
     await training();
+    await toolMail(ms(cfg.start), { seedOnly: true });
     await api('POST', '/api/demo/clock', { now: cfg.start });
   }
   // Preflight: every actor's screen must load with clickable refs before any turn runs.
@@ -479,6 +528,7 @@ async function main() {
       const moved = await api('POST', '/api/demo/clock', { now: iso(t) });
       world(`${human(t)}${moved.ran?.length ? ` · the tool ran ${moved.ran.join(', ')}` : ''}`);
     }
+    await toolMail(t);
     // Everyone due now, one turn each (their items merged); a routine look within an hour of
     // another wake of the same person is dropped.
     const calls = state.queue.filter((q) => q.at === t && q.kind === 'call');
@@ -511,6 +561,7 @@ async function main() {
       const results = await Promise.all(batch.map((j) => turn(j.a, t, j.items)));
       for (const res of results) record(res);
     }
+    await toolMail(t);
     saveState();
   }
   if (day) {

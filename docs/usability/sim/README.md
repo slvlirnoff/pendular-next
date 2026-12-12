@@ -36,3 +36,6 @@ Output in `pilot-out/`: `world.log`, `turns.jsonl` (wake note, end block, cost, 
   at the same demo time. The one called answers line by line (they may look in the tool meanwhile), the caller
   answers without the tool, either hangs up. Not reachable (1 in 6 at work, 1 in 3 when off) = voicemail.
   Both diaries get the transcript (`calls.jsonl`); the one called then gets a turn to do what was agreed.
+- **The tool's e-mails** to staff outside the cast (a carpool invitation to Léo, a desk question) go to
+  everyone else after each clock move and each round of turns, who decides whether that person acts. A mass
+  mailing (more than `mailCap`, 8) is cut to the people already in the story plus `crowdSample` (3) drawn at random.
