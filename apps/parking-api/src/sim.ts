@@ -89,7 +89,8 @@ export type ScenarioName = (typeof SCENARIOS)[number];
 /** Share of eligible people whose 2027 request is taken back, so they still have to ask during the run. */
 const NOT_ASKED_SHARE = 0.3;
 
-const OPEN = { opensOn: '2026-11-16', closesOn: '2026-12-14', runsOn: '2026-12-15', resultsOn: '2026-12-17', appealsCloseOn: '2026-12-31', reminderOn: '2026-11-30', secondReminderOn: '2026-12-10' };
+// Open since 1 Oct as in the seed (requests are dated October), the close moved to 14 Dec.
+const OPEN = { opensOn: '2026-10-01', closesOn: '2026-12-14', runsOn: '2026-12-15', resultsOn: '2026-12-17', appealsCloseOn: '2026-12-31', reminders: ['2026-10-28', '2026-11-30'], lastReminderOn: '2026-12-10' };
 
 /** A stable number in [0, 1) from a string (same people left out on every run). */
 function unit(s: string): number {
@@ -102,8 +103,9 @@ function unit(s: string): number {
  * From the seed, the state the simulation starts on. `open-round-2027`: Wed 9 Dec 2026 10:00 with
  * both 2027 yearly rounds still open (Cyprien, 12 Dec): requests close Mon 14 Dec 23:59, the rounds
  * run Tue 15 Dec 06:00, results planned Thu 17 Dec, appeals to 31 Dec. The draft results are gone,
- * about 30% of the people who had asked have not asked yet, the announce went out on 16 Nov, the
- * first reminder on 30 Nov, the second (people who have not asked) is due 10 Dec and not sent.
+ * about 30% of the people who had asked have not asked yet. The round opened 1 Oct (announce), reminders
+ * went out 28 Oct and 30 Nov with the new closing date, the last one (people who have not asked) is due
+ * 10 Dec and not sent.
  */
 export function applyScenario(svc: Service, name: unknown): { name: ScenarioName; rounds: string[]; requestsTakenBack: number; announced: number } {
   if (!SCENARIOS.includes(name as ScenarioName)) throw new HttpError(400, 'badRequest', `Unknown scenario; one of ${SCENARIOS.join(', ')}`);
@@ -162,23 +164,27 @@ export function applyScenario(svc: Service, name: unknown): { name: ScenarioName
     // The tool sends on those days: the clock is set back for the sends, then forward again.
     db.meta.now = at(OPEN.opensOn, '08:00');
     const ann = sendCampaignStep(svc, open, 'announce', staff.map((e) => e.id));
-    db.meta.now = at(OPEN.reminderOn, '08:00');
-    const remindTo = staff.filter((e) => holders.has(e.id) && !asked(e.id, r.id)).map((e) => e.id);
-    const rem = sendCampaignStep(svc, open, 'reminder', remindTo);
+    // A reminder reaches 2026 holders who had not asked by that day (request dates are kept).
+    const askedBy = (empId: string, on: string) => db.all('requests').some((q) => q.employeeId === empId && q.roundId === r.id && q.createdAt.slice(0, 10) <= on);
+    const sent = OPEN.reminders.map((on) => {
+      db.meta.now = at(on, '08:00');
+      return sendCampaignStep(svc, open, 'reminder', staff.filter((e) => holders.has(e.id) && !askedBy(e.id, on)).map((e) => e.id));
+    });
+    const rem = sent.flat();
     db.meta.now = now;
     announced += ann.length;
     // News of people who have asked since are read.
     for (const id of [...ann, ...rem]) {
       const n = db.get('notifications', id);
-      if (n && asked(n.employeeId, r.id)) db.put('notifications', { ...n, readAt: at(OPEN.reminderOn, '12:10') });
+      if (n && asked(n.employeeId, r.id)) db.put('notifications', { ...n, readAt: n.at });
     }
     const c = r.campaign;
     open.campaign = {
       ...(c ?? {}),
       dates: [
         { id: `${r.id}-announce`, step: 'announce', on: OPEN.opensOn, sentAt: at(OPEN.opensOn, '08:00'), reached: ann.length },
-        { id: `${r.id}-reminder-1`, step: 'reminder', on: OPEN.reminderOn, audience: 'notAsked', sentAt: at(OPEN.reminderOn, '08:00'), reached: rem.length },
-        { id: `${r.id}-reminder-2`, step: 'reminder', on: OPEN.secondReminderOn, audience: 'notAsked' },
+        ...OPEN.reminders.map((on, i) => ({ id: `${r.id}-reminder-${i + 1}`, step: 'reminder' as const, on, audience: 'notAsked' as const, sentAt: at(on, '08:00'), reached: sent[i]!.length })),
+        { id: `${r.id}-reminder-${OPEN.reminders.length + 1}`, step: 'reminder', on: OPEN.lastReminderOn, audience: 'notAsked' },
         { id: `${r.id}-close`, step: 'close', on: OPEN.closesOn },
         { id: `${r.id}-results`, step: 'results', on: OPEN.resultsOn },
         { id: `${r.id}-appealsClose`, step: 'appealsClose', on: OPEN.appealsCloseOn },
