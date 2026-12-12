@@ -4,7 +4,7 @@
  * no longer takes a row on every screen).
  */
 import type { ReactNode } from 'react';
-import { LangSwitch, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { isSimMode, LangSwitch, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { fmtDay } from '../lib/ui.js';
 import { useWide } from '../lib/layout.js';
@@ -86,7 +86,8 @@ function MeMenu() {
           <LangSwitch />
         </div>
       </section>
-      <DemoBox />
+      {/* S0: an agent playing one employee stays that employee. */}
+      {isSimMode() ? null : <DemoBox />}
     </>
   );
 }

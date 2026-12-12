@@ -35,6 +35,7 @@ import { notificationRoutes } from './routes/notifications.js';
 import { afterWrite } from './notify.js';
 import { DataJobs } from './dataJobs.js';
 import { blankSnapshot, onboardingRoutes } from './routes/onboarding.js';
+import { applyScenario, listSnapshots, restoreSnapshot, saveSnapshot } from './sim.js';
 import { grantRoutes } from './routes/grants.js';
 import { threadRoutes } from './routes/thread.js';
 import { noteRoutes } from './routes/notes.js';
@@ -239,6 +240,52 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       // A1: the log outlives the reset; the reset is a line of it.
       await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who, action: 'demo.reset', route: 'POST /api/demo/reset' })]);
       return c.json({ ok: true as const });
+    }),
+  );
+
+  // S1/S1b (organic usage simulation, demo only, outside the contract: the screens never call them).
+  // Save the state under a name, list, restore one, or load a start state from the seed.
+  const simBody = async (c: Context): Promise<Record<string, unknown>> => {
+    try {
+      return JSON.parse((await c.req.text()) || '{}') as Record<string, unknown>;
+    } catch {
+      throw new HttpError(400, 'badRequest', 'The body is not valid JSON');
+    }
+  };
+  app.get('/api/demo/snapshots', (c) => c.json(listSnapshots()));
+  app.post('/api/demo/snapshot', (c) =>
+    serial(async () => {
+      try {
+        return c.json(saveSnapshot(svc, (await simBody(c)).name));
+      } catch (err) {
+        return fail(c, err);
+      }
+    }),
+  );
+  app.post('/api/demo/restore', (c) =>
+    serial(async () => {
+      try {
+        const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
+        const out = restoreSnapshot(svc, (await simBody(c)).name);
+        await store.replace(svc.db.snapshot());
+        await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who, action: 'demo.restore', reason: out.name })]);
+        return c.json(out);
+      } catch (err) {
+        return fail(c, err);
+      }
+    }),
+  );
+  app.post('/api/demo/scenario', (c) =>
+    serial(async () => {
+      try {
+        const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
+        const out = applyScenario(svc, (await simBody(c)).name);
+        await store.replace(svc.db.snapshot());
+        await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who, action: 'demo.scenario', reason: out.name })]);
+        return c.json(out);
+      } catch (err) {
+        return fail(c, err);
+      }
     }),
   );
 
