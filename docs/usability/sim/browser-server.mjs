@@ -16,6 +16,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { trim } from './trim.mjs';
 import { createRequire } from 'node:module';
+import { pdfText } from './pdftext.mjs';
 // Playwright as installed on the machine (global install or the repo's), loaded the CommonJS way.
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 
@@ -31,13 +32,37 @@ const browser = await chromium.launch();
 const actors = new Map();
 const MAX_SNAPSHOT = 24_000;
 
+/** Text of the PDFs shown in the page's frames (blank in headless Chromium), read from inside the page. */
+async function framePdfs(page) {
+  const srcs = await page.$$eval('iframe[src], embed[src], object[data]', (els) => els.map((e) => ({ src: e.getAttribute('src') ?? e.getAttribute('data'), title: e.getAttribute('title') ?? '' }))).catch(() => []);
+  const out = [];
+  for (const { src, title } of srcs.slice(0, 3)) {
+    const b64 = await page.evaluate(async (u) => {
+      const r = await fetch(u);
+      const buf = new Uint8Array(await r.arrayBuffer());
+      let s = '';
+      for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return btoa(s);
+    }, src).catch(() => null);
+    const text = b64 ? pdfText(Buffer.from(b64, 'base64')) : null;
+    if (text !== null) out.push(`[PDF shown in the frame${title ? ` "${title}"` : ''}]\n${text || '(no text: a scanned image)'}`);
+  }
+  return out;
+}
+
 async function look(page, opts = {}) {
   await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
   let tree = trim(await page.ariaSnapshot({ mode: 'ai' }), opts);
+  const pdfs = [...(await framePdfs(page)), ...(pending.get(page) ?? [])];
+  pending.delete(page);
+  if (pdfs.length) tree += `\n${pdfs.join('\n')}`;
   // Long lists: keep the head, say what was cut (an actor scrolls or filters like a person).
   if (tree.length > MAX_SNAPSHOT) tree = `${tree.slice(0, MAX_SNAPSHOT)}\n… (page continues, ${tree.length - MAX_SNAPSHOT} more characters: scroll or filter)`;
   return `${await page.title()} · ${new URL(page.url()).hash || '/'}\n${tree}`;
 }
+
+/** PDFs that opened in a new tab since the last look, per actor page. */
+const pending = new Map();
 
 const log = (row) => appendFileSync(join(OUT, 'actions.jsonl'), `${JSON.stringify({ t: new Date().toISOString(), ...row })}\n`);
 
@@ -47,6 +72,21 @@ async function open({ actor, user, app, device }) {
   const opts = device === 'phone' ? { ...devices['iPhone 13'] } : { viewport: { width: 1440, height: 900 } };
   const ctx = await browser.newContext({ ...opts, locale: 'fr-CH', timezoneId: 'Europe/Zurich' });
   const page = await ctx.newPage();
+  // "Open" on a file opens a tab: read it as text for the actor, then close it (they stay on their page).
+  ctx.on('page', async (tab) => {
+    if (tab === page) return;
+    try {
+      await tab.waitForLoadState('domcontentloaded', { timeout: 5000 }).catch(() => {});
+      const u = tab.url();
+      const bytes = u.startsWith('blob:')
+        ? await tab.evaluate(async (x) => Array.from(new Uint8Array(await (await fetch(x)).arrayBuffer())), u).catch(() => null)
+        : await ctx.request.get(u).then((r) => r.body(), () => null);
+      const text = bytes ? pdfText(Buffer.from(bytes)) : null;
+      pending.set(page, [...(pending.get(page) ?? []), text !== null ? `[PDF opened in a new tab]\n${text || '(no text: a scanned image)'}` : `[A new tab opened on ${new URL(u).pathname} and was closed]`]);
+    } finally {
+      await tab.close().catch(() => {});
+    }
+  });
   // Only the tool's own addresses load: the actor cannot reach the API or anything else by URL.
   await ctx.route('**/*', (route) => {
     const u = route.request().url();
@@ -60,7 +100,19 @@ async function open({ actor, user, app, device }) {
   return out;
 }
 
+// Cast members' own accounts: the "everyone else" player may never act as them.
+const FORBID = new Set((process.env.SIM_FORBID ?? '').split(',').filter(Boolean));
+
 async function act({ actor, cmd, ref, text, value, key }) {
+  if (cmd === 'as') {
+    // "Everyone else" becomes another employee: their phone app, a fresh browser.
+    const user = String(text ?? '').trim().toUpperCase();
+    if (!/^E-\d{4}$/.test(user)) throw new Error('as needs an employee id like E-0044');
+    if (FORBID.has(user)) throw new Error(`${user} is a main character: you cannot act for them`);
+    const out = await open({ actor, user, app: 'me', device: 'phone' });
+    log({ actor, cmd, user });
+    return `You are now ${user} on their phone.\n${out}`;
+  }
   const a = actors.get(actor);
   if (!a) throw new Error(`open ${actor} first`);
   const { page } = a;

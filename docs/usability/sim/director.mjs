@@ -28,6 +28,9 @@ const OUT = resolve(dirname(cfgPath), cfg.out ?? 'sim-out');
 const TZ = '+01:00';
 mkdirSync(join(OUT, 'diaries'), { recursive: true });
 const RULES = readFileSync(join(HERE, 'actor-rules.md'), 'utf8');
+const COMPANY = readFileSync(join(HERE, 'company.md'), 'utf8');
+const DEMO_DIR = process.env.PARKING_DEMO_DIR ?? join(HERE, '..', '..', '..', 'data', 'demo');
+mkdirSync(join(OUT, 'memory'), { recursive: true });
 const EMPTY = join(tmpdir(), 'pendular-sim-actor');
 mkdirSync(EMPTY, { recursive: true });
 
@@ -71,6 +74,31 @@ const statePath = join(OUT, 'state.json');
 /** queue items: { at, actor, kind: 'wake'|'event'|'msg', text } */
 let state = { queue: [], turns: 0, lastTurnAt: {}, done: false };
 const actors = Object.fromEntries(cfg.cast.map((a) => [a.id, a]));
+/** "Everyone else": plays every person outside the cast (others.md). */
+const OTHERS = cfg.others ? { app: 'me', device: 'phone', ...cfg.others } : null;
+if (OTHERS) actors[OTHERS.id] = OTHERS;
+const memoryPath = (id) => join(OUT, 'memory', `${id}.md`);
+
+/** The company phone book (demo employees), for "everyone else" to know who a name may be. */
+const foldName = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const PHONEBOOK = new Map();
+try {
+  const emps = JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')).employees;
+  const cast = new Set(cfg.cast.map((a) => a.user));
+  for (const e of emps) {
+    const key = foldName(`${e.firstName} ${e.lastName}`);
+    PHONEBOOK.set(key, [...(PHONEBOOK.get(key) ?? []), `${e.id} ${e.firstName} ${e.lastName} (${e.department}, ${e.siteId}, lives in ${e.home?.town ?? '?'})${cast.has(e.id) ? ' MAIN CHARACTER, not yours' : ''}`]);
+  }
+} catch (e) {
+  console.warn(`No phone book: ${e}`);
+}
+/** Phone-book lines for every "First Last" in a text. */
+function whoMayBe(text) {
+  const words = foldName(text).replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(Boolean);
+  const hits = new Set();
+  for (let i = 0; i < words.length - 1; i++) for (const k of [`${words[i]} ${words[i + 1]}`]) for (const l of PHONEBOOK.get(k) ?? []) hits.add(l);
+  return [...hits];
+}
 const diaryPath = (id) => join(OUT, 'diaries', `${id}.md`);
 const saveState = () => writeFileSync(statePath, JSON.stringify(state, null, 1));
 
@@ -96,13 +124,19 @@ function seed() {
     }
   }
   for (const e of cfg.events) push({ at: ms(e.at), actor: e.actor, kind: 'event', text: e.text });
+  if (OTHERS) writeFileSync(diaryPath(OTHERS.id), '# Notes of everyone else\n\n(nothing yet)\n');
 }
 
 // ---------------------------------------------------------------------------------------------
 // One actor turn
 // ---------------------------------------------------------------------------------------------
 function systemPrompt(a) {
-  return `${RULES}\n\n# Who you are\n\n${readFileSync(join(HERE, a.card), 'utf8')}\n\nYour browser tool is called "browser". Your name for the tool's commands: look, menu, click, type, select, press, scroll, back, shot, mail.`;
+  const memory = existsSync(memoryPath(a.id)) ? `\n\n# How the tool works for you (your own notes from the training morning)\n\n${readFileSync(memoryPath(a.id), 'utf8')}` : '';
+  if (OTHERS && a.id === OTHERS.id) {
+    const cast = cfg.cast.map((c) => `- ${c.name} (${c.user}): main character, not yours`).join('\n');
+    return `${readFileSync(join(HERE, a.card), 'utf8')}\n\n# The cast (never play them)\n\n${cast}\n\n${COMPANY}\n\nYour browser tool is called "browser".`;
+  }
+  return `${RULES}\n\n${COMPANY}\n\n# Who you are\n\n${readFileSync(join(HERE, a.card), 'utf8')}${memory}\n\nYour browser tool is called "browser". Your name for the tool's commands: look, menu, click, type, select, press, scroll, back, shot, mail.`;
 }
 
 async function unreadMail(a, since) {
@@ -117,7 +151,7 @@ async function unreadMail(a, since) {
 }
 
 function runClaude(a, prompt) {
-  const mcp = JSON.stringify({ mcpServers: { browser: { command: process.execPath, args: [join(HERE, 'browser-mcp.mjs')], env: { SIM_ACTOR: a.id, SIM_PORT: String(BROWSER_PORT) } } } });
+  const mcp = JSON.stringify({ mcpServers: { browser: { command: process.execPath, args: [join(HERE, 'browser-mcp.mjs')], env: { SIM_ACTOR: a.id, SIM_PORT: String(BROWSER_PORT), ...(OTHERS && a.id === OTHERS.id ? { SIM_CAN_BECOME: '1' } : {}) } } } });
   const args = ['-p', prompt, '--system-prompt', systemPrompt(a), '--setting-sources', '', '--strict-mcp-config', '--mcp-config', mcp, '--tools', '', '--allowedTools', 'mcp__browser__browser', '--model', a.model ?? cfg.model ?? 'claude-sonnet-5-5', '--max-turns', String(cfg.maxActions ?? 45), '--output-format', 'json', '--no-session-persistence'];
   return new Promise((res) => {
     const started = Date.now();
@@ -140,7 +174,7 @@ function runClaude(a, prompt) {
   });
 }
 
-const FIELDS = ['DIARY', 'FELT', 'FRICTION', 'INTENTS', 'CONTACT', 'NEXT'];
+const FIELDS = ['DIARY', 'FELT', 'FRICTION', 'INTENTS', 'CONTACT', 'NEXT', 'MEMORY', 'REPLIES', 'DID', 'LATER', 'NOTES'];
 function parseEnd(text) {
   const out = {};
   const re = new RegExp(`^\\s*\\**(${FIELDS.join('|')})\\**:\\s*`, 'm');
@@ -174,7 +208,14 @@ function routeContact(from, contact, t) {
       const m = new RegExp(`\\b${first}\\b(?:\\s+([\\p{L}][\\p{L}-]*))?`, 'iu').exec(raw);
       return m && (!m[1] || m[1].toLowerCase() === last || m[1][0] !== m[1][0].toUpperCase());
     });
-    if (!to) continue;
+    if (!to) {
+      // Someone outside the cast: "everyone else" gets it (phone sooner than e-mail).
+      if (!OTHERS || from.id === OTHERS.id) continue;
+      const phone = /phone|call|appel|téléphon|sms|text/i.test(part.split(':')[0]);
+      push({ at: t + (phone ? 15 : 30) * 60_000, actor: OTHERS.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name} (${from.user}): "${part.trim()}"` });
+      if (!sent.includes(OTHERS.id)) sent.push(OTHERS.id);
+      continue;
+    }
     const key = `${day}:${from.id}>${to.id}`;
     if ((state.sentPerDay[key] ?? 0) >= 2) {
       world(`  (${from.id} -> ${to.id} dropped: already 2 messages today)`);
@@ -188,7 +229,27 @@ function routeContact(from, contact, t) {
   return sent;
 }
 
+async function othersTurn(a, t, items) {
+  const msgs = items.map((i) => `- ${i.text}`);
+  const book = [...new Set(items.flatMap((i) => whoMayBe(i.text.slice(i.text.indexOf('"')))))];
+  const note = [
+    `WAKE NOTE: ${human(t)}.`,
+    `Messages and things due for your people:\n${msgs.join('\n')}`,
+    book.length ? `Phone book, people these may be:\n${book.map((b) => `- ${b}`).join('\n')}` : '',
+    `YOUR NOTES SO FAR:\n${readFileSync(diaryPath(a.id), 'utf8')}`,
+    'End with the block described in your rules.',
+  ].filter(Boolean).join('\n\n');
+  if (DRY) {
+    world(`  [dry] ${a.id}: ${msgs.join(' | ')}${book.length ? ` · book: ${book.length}` : ''}`);
+    return { a, t, note, end: {}, dry: true };
+  }
+  const r = await runClaude(a, note);
+  const text = r.json?.result ?? r.raw;
+  return { a, t, note, r, text, end: parseEnd(text) };
+}
+
 async function turn(a, t, items) {
+  if (OTHERS && a.id === OTHERS.id) return othersTurn(a, t, items);
   const since = state.lastTurnAt[a.id];
   const mails = await unreadMail(a, since);
   const agenda = (a.agenda ?? {})[DAYS[weekday(t)].toLowerCase()] ?? a.agendaDefault ?? '';
@@ -201,7 +262,9 @@ async function turn(a, t, items) {
     '',
     `YOUR DIARY SO FAR:\n${readFileSync(diaryPath(a.id), 'utf8')}`,
     '',
-    'Start with look. End with the block described in your rules.',
+    items.every((i) => i.kind === 'msg')
+      ? 'Only messages reached you. Open the tool only if this needs it; otherwise just answer. End with the block described in your rules.'
+      : 'Start with look. End with the block described in your rules.',
   ]
     .filter((l) => l !== '')
     .join('\n');
@@ -216,15 +279,46 @@ async function turn(a, t, items) {
   return { a, t, note, r, text, end };
 }
 
-function record({ a, t, note, r, text, end, dry }) {
+function recordOthers({ a, t, note, r, text, end }) {
+  const replies = [];
+  for (const line of (end.REPLIES ?? '').split('\n').map((l) => l.trim().replace(/^[-•]\s*/, '')).filter((l) => l && !/^none\b/i.test(l))) {
+    const head = foldName(line.split(':')[0]);
+    const to = cfg.cast.find((c) => head.startsWith(foldName(c.name)));
+    if (!to) { world(`  (others: no cast member in "${line.slice(0, 80)}")`); continue; }
+    const hours = Number(/\bin\s+([\d.]+)\s*h/i.exec(line)?.[1] ?? 1);
+    const phone = /\bphone\b|call|sms|text/i.test(line.split(':')[0]);
+    const rest = line.split(':').slice(1);
+    const who = rest.length > 1 ? rest[0].trim() : 'someone';
+    const said = (rest.length > 1 ? rest.slice(1) : rest).join(':').trim();
+    push({ at: t + Math.max(0.25, hours) * 3600_000, actor: to.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${who}: "${said}"` });
+    replies.push(to.id);
+  }
+  for (const line of (end.LATER ?? '').split('\n').map((l) => l.trim().replace(/^[-•]\s*/, '')).filter((l) => l && !/^none\b/i.test(l))) {
+    const at = parseWhen(line, t);
+    if (at && at > t) push({ at, actor: a.id, kind: 'wake', text: `Due now: ${line.replace(/^\s*[\d.]+\s+\d{1,2}[:h]\d{2}\s*/, '')}` });
+  }
+  appendFileSync(diaryPath(a.id), `\n## ${human(t)}\n${end.NOTES ?? '(no notes)'}\n`);
+  const u = r?.json?.usage ?? {};
+  state.cost = (state.cost ?? 0) + (r?.json?.total_cost_usd ?? 0);
+  appendFileSync(join(OUT, 'turns.jsonl'), `${JSON.stringify({ n: state.turns, actor: a.id, at: iso(t), model: a.model ?? cfg.model, seconds: r?.seconds, exit: r?.code, actions: r?.json?.num_turns, costUsd: r?.json?.total_cost_usd, usage: { in: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, out: u.output_tokens }, wake: note.split('\nYOUR NOTES')[0], end, routed: replies, error: r?.code ? r.err : undefined, result: end.NOTES ? undefined : String(text).slice(0, 3000) })}\n`);
+  world(`  ${a.id} done in ${r?.seconds}s, ${r?.json?.num_turns ?? '?'} steps, $${(r?.json?.total_cost_usd ?? 0).toFixed(2)} · did ${(end.DID ?? '-').slice(0, 160)}${replies.length ? ` · replied to ${replies.join(', ')}` : ''}`);
+}
+
+function record(res) {
+  const { a, t, note, r, text, end, dry } = res;
   state.turns++;
   state.lastTurnAt[a.id] = iso(t);
   if (dry) return;
+  if (OTHERS && a.id === OTHERS.id) return recordOthers(res);
+  state.cost = (state.cost ?? 0) + (r?.json?.total_cost_usd ?? 0);
   appendFileSync(diaryPath(a.id), `\n## ${human(t)}\n${end.DIARY ?? '(no diary written)'}\n`);
   const next = (end.NEXT ?? '').split(/[;\n]|,(?=\s*\d)/).map((s) => s.trim()).filter(Boolean);
   for (const n of next) {
     const at = parseWhen(n, t);
-    if (at && at > t) push({ at: Math.max(at, t + 15 * 60_000), actor: a.id, kind: 'wake', text: `You planned: ${n.replace(/^\s*[\d.]+\s+\d{1,2}[:h]\d{2}\s*/, '')}` });
+    if (!at || at <= t) continue;
+    // Employees look at the app at most once a day on their own (messages and events still wake them).
+    if (a.app === 'me' && state.queue.some((q) => q.actor === a.id && q.planned && dayOf(q.at) === dayOf(at))) continue;
+    push({ at: Math.max(at, t + 15 * 60_000), actor: a.id, kind: 'wake', planned: true, text: `You planned: ${n.replace(/^\s*[\d.]+\s+\d{1,2}[:h]\d{2}\s*/, '')}` });
   }
   const routed = routeContact(a, end.CONTACT, t);
   const u = r?.json?.usage ?? {};
@@ -233,6 +327,43 @@ function record({ a, t, note, r, text, end, dry }) {
     `${JSON.stringify({ n: state.turns, actor: a.id, at: iso(t), model: a.model ?? cfg.model, seconds: r?.seconds, exit: r?.code, actions: r?.json?.num_turns, costUsd: r?.json?.total_cost_usd, usage: { in: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, out: u.output_tokens }, wake: note.split('\nYOUR DIARY')[0], end, routed, error: r?.code ? r.err : undefined, result: end.DIARY ? undefined : String(text).slice(0, 3000) })}\n`,
   );
   world(`  ${a.id} done in ${r?.seconds}s, ${r?.json?.num_turns ?? '?'} steps, $${(r?.json?.total_cost_usd ?? 0).toFixed(2)} · felt ${end.FELT ?? '?'} · next ${end.NEXT ?? '-'}${routed.length ? ` · contacted ${routed.join(', ')}` : ''}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Training morning: the listed actors read their role's guide and practise; then everything they
+// did is undone (snapshot before, restore after). What they keep is their own MEMORY notes.
+// ---------------------------------------------------------------------------------------------
+async function training() {
+  const who = (cfg.training ?? []).map((id) => actors[id]).filter(Boolean);
+  if (!who.length) return;
+  await api('POST', '/api/demo/snapshot', { name: 'pre-training' });
+  world(`Training morning for ${who.map((a) => a.id).join(', ')}`);
+  for (let i = 0; i < who.length; i += cfg.parallel ?? 4) {
+    const batch = who.slice(i, i + (cfg.parallel ?? 4));
+    await Promise.all(
+      batch.map(async (a) => {
+        await fetch(`${BROWSER}/open`, { method: 'POST', body: JSON.stringify({ actor: a.id, user: a.user, app: a.app, device: a.device }) });
+        const guide = cfg.guides?.[a.app === 'me' ? 'me' : a.user];
+        const note = [
+          'TRAINING MORNING, Tuesday 8 December. The trainer gives you the user guide for your role (below) and',
+          `the tool to practise in. Nothing you do today counts: it is all reset afterwards. Try the things your job needs, in at most ${cfg.trainingActions ?? 20} actions.`,
+          'This is not a normal turn: end with only this, in English:',
+          'MEMORY: <at most 20 short lines: where things are and how you do your usual tasks in this tool, in your words>',
+          '',
+          guide ? `THE GUIDE:\n${readFileSync(join(HERE, guide), 'utf8')}` : '(no guide for your role)',
+        ].join('\n');
+        if (DRY) return world(`  [dry] training ${a.id} with ${guide ?? 'no guide'}`);
+        const r = await runClaude(a, note);
+        const end = parseEnd(r.json?.result ?? r.raw);
+        state.cost = (state.cost ?? 0) + (r.json?.total_cost_usd ?? 0);
+        writeFileSync(memoryPath(a.id), `${end.MEMORY ?? '(no notes)'}\n`);
+        appendFileSync(join(OUT, 'turns.jsonl'), `${JSON.stringify({ n: 0, actor: a.id, at: 'training', model: a.model ?? cfg.model, seconds: r.seconds, exit: r.code, actions: r.json?.num_turns, costUsd: r.json?.total_cost_usd, end })}\n`);
+        world(`  trained ${a.id} in ${r.seconds}s, ${r.json?.num_turns ?? '?'} steps, $${(r.json?.total_cost_usd ?? 0).toFixed(2)}`);
+      }),
+    );
+  }
+  await api('POST', '/api/demo/restore', { name: 'pre-training' });
+  world('Training done; demo state restored.');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -252,10 +383,12 @@ async function main() {
     const s = await api('POST', '/api/demo/scenario', { name: cfg.scenario ?? 'open-round-2027' });
     world(`Start state ${s.name}: ${s.requestsTakenBack} requests taken back`);
     seed();
+    await training();
     await api('POST', '/api/demo/clock', { now: cfg.start });
   }
   // Preflight: every actor's screen must load with clickable refs before any turn runs.
   for (const a of cfg.cast) {
+    if (!a.user) continue;
     const r = await fetch(`${BROWSER}/open`, { method: 'POST', body: JSON.stringify({ actor: a.id, user: a.user, app: a.app, device: a.device }) });
     const page = await r.text();
     const refs = (page.match(/\[ref=/g) ?? []).length;
@@ -267,7 +400,7 @@ async function main() {
   }
   const end = ms(cfg.end);
   let day = null;
-  while (state.queue.length && state.turns < (cfg.maxTurns ?? 80)) {
+  while (state.queue.length && state.turns < (cfg.maxTurns ?? 80) && (state.cost ?? 0) < (cfg.budgetUsd ?? Infinity)) {
     state.queue.sort((x, y) => x.at - y.at);
     const t = state.queue[0].at;
     if (t > end) break;
@@ -307,7 +440,7 @@ async function main() {
   }
   state.done = true;
   saveState();
-  world(`Done: ${state.turns} turns.`);
+  world(`Done: ${state.turns} turns, $${(state.cost ?? 0).toFixed(2)}${(state.cost ?? 0) >= (cfg.budgetUsd ?? Infinity) ? ' (budget reached)' : ''}.`);
 }
 
 main().catch((e) => {
