@@ -1,35 +1,35 @@
 Run 3 started 2026-12-12T23:09Z (round 2 harness: training, everyone else, live calls, tool e-mails, $40 cap)
-updated 2026-12-12T23:34:31Z · turns.jsonl: 99 lines · calls: 12 · turn cost $14.78 · running
+updated 2026-12-12T23:54:34Z · turns.jsonl: 194 lines · calls: 22 · turn cost $26.73 · running
 
 ```
-Thursday 10 December 2026, 16:00
-  wakes: martin, others, marc
-  martin done in 10s, 3 steps, $0.05 · felt 4 The tool didn't get in my way. It just had nothing new for me. · next 17.12 09:00 check the Salaires lines and the drop against November before closing; 18.12 09:00 close December payroll
-  others done in 9s, 1 steps, $0.04 · did nothing · replied to marc
-  marc done in 15s, 3 steps, $0.14 · felt 3 The tool shows me everything about the cars, but nothing about who entered things, so I keep waiting on other people. · next 10.12 17:00 Nadia's F5 check, then call Emil Frey and the insurer; 11.12 08:30 Pendular audit log, Renens sales driver, Renault Prilly confirm or release by noon · contacted nadia, others
-  call marc -> Nadia Keller: 2 lines, $0.02
-Thursday 10 December 2026, 16:15
-  wakes: nadia
-  nadia done in 8s, 1 steps, $0.02 · felt 2 I keep promising to check and the day keeps swallowing it, and the tool can't help with this one. · next 10.12 16:30 go to F5 and the key box, then call Marc Jaquet on 4300
-Thursday 10 December 2026, 16:30
-  wakes: claire, marc, others, nadia
-  claire done in 20s, 4 steps, $0.17 · felt 3 Pendular says it's fixed, but my screen still shows the street only and nothing in the history, so I can't trust it until I see it. · next 11.12 12:30 check Pendular's confirmation and R-01150 shows number 23; 11.12 14:00 Marta Pereira's R-01027 and Valérie Girard's address before the 15.12 round · contacted others
-  marc done in 10s, 1 steps, $0.07 · felt 3 Didn't need the tool this time. The day is mostly waiting on other people. · next 10.12 18:15 read Inès's report on the Zoe and record any new damage; 11.12 08:30 check Pendular's audit log, Nadia's F5 check and the Bern driver, then call Emil Frey and the insurer before Renault Prilly's noon deadline
-  others done in 10s, 1 steps, $0.04 · did nothing · replied to marc
-  nadia done in 10s, 2 steps, $0.03 · felt 2 The tool can't tell me what Marc and Claire are asking, and I keep putting off the real checks. · next 10.12 16:45 go to F5 and the key box, then call Marc on 4300 and Claire on 4100 · contacted marc
-  call nadia -> Marc Jaquet: 2 lines, $0.07
-Thursday 10 December 2026, 16:45
-  wakes: nadia, marc
-  (nadia -> claire dropped: already 2 messages today)
-  nadia done in 9s, 2 steps, $0.04 · felt 2 The tool couldn't tell me who the visitor's host was, and the day went by without me getting to the real checks. · next 11.12 07:15 start of shift, check the list and ask any unannounced visitor for name and host
-  marc done in 18s, 2 steps, $0.10 · felt 3 The tool won't tell me where a car or its key actually is, so I have to walk down to the garage and look myself. · next 10.12 17:15 after checking F5 and the key box, update the Corolla in the tool and call Emil Frey Crissier and the insurer; 10.12 18:15 compare Inès Mottier's Zoe check with the two open scratches; 11.12 09:00 check mail for Pendular and Renens sales, and confirm or release the Renault Prilly slot before noon · contacted claire, others
-Thursday 10 December 2026, 17:00
-  wakes: others, marc
-  others done in 10s, 1 steps, $0.04 · did nothing · replied to claire
-  marc done in 17s, 1 steps, $0.09 · felt 3 At least the log gives a name now, but the tool happily took a damage report and a garage booking from someone who never drove the car. · next 10.12 17:15 after checking F5 and the key box myself, call Emil Frey Crissier and the insurer; 10.12 18:15 hear Inès Mottier on the Zoe's left side; 11.12 08:30 read E-0164's answer, then confirm or release the Renault Prilly slot before 12:00 · contacted others, claire
-Thursday 10 December 2026, 17:15
-  wakes: others
-  others done in 9s, 1 steps, $0.04 · did nothing · replied to marc
-Thursday 10 December 2026, 17:30
+  wakes: claire
+  claire done in 11s, 1 steps, $0.14 · felt 3 Pendular support answers well, but I can't save an address myself, so every fix goes through them days before a round. · next 14.12 10:00 check Pendular's screenshots and my own screen for Marta Pereira R-01027 and Valérie Girard E-0408; 14.12 12:00 E-0164 login list and Inès Morel no. 23 (R-01150); 14.12 14:00 final check before the 15.12 06:00 round, then e-mail Marta and Inès
+— end of 2026-12-11: snapshot pilot-2026-12-11
+Sunday 13 December 2026, 21:30
+  wakes: camille
+  camille done in 9s, 3 steps, $0.02 · felt 4 The home page and the request page showed my status clearly, so it was quick to check. · next 17.12 06:30 check the 2027 parking result
+— end of 2026-12-13: snapshot pilot-2026-12-13
+Monday 14 December 2026, 07:30
+  wakes: nadia, daniel
+  nadia done in 9s, 2 steps, $0.05 · felt 3 The tool is fine for checking plates, but it can't show spaces or hosts, so the open questions stay on the phone and at the garage. · next 14.12 09:00 check the desk for Marc's call about the Zoe, and ask visitors for their name and host
+  daniel done in 9s, 3 steps, $0.02 · felt 4 Everything I needed was where I expected it, and the check took very little time. · next none
+Monday 14 December 2026, 08:00
+  wakes: ines
+  ines done in 8s, 2 steps, $0.01 · felt 3 I only glanced at it and the status is clear, but the move warning is worrying. · next 17.12 08:30 check the draw result for R-00607
+Monday 14 December 2026, 08:15
+  wakes: marc
+  marc done in 31s, 7 steps, $0.43 · felt 3 The week view showed me straight away what's going on, but the tool still can't tell me whether a booking is part of a 3-day trip or which site the team is at. · next 14.12 09:30 after F5/F2 check and Emil Frey call, update Corolla and Zoe in the tool; 14.12 11:30 confirm or release the Renault Prilly slot before noon and fix the Bern booking · contacted others
+  call marc -> Christophe Thévenaz: no answer, voicemail
+Monday 14 December 2026, 08:30
+  wakes: claire, others
+  claire done in 39s, 11 steps, $0.55 · felt 3 Marta's address is finally there, but the tool says my message went out and doesn't show it, and her request still looks stuck waiting for her. · next 14.12 12:15 Pendular's screenshots (Inès no. 23, Valérie Girard), E-0164 login list, check Marta's request is in the round; 14.12 15:00 last check of both rounds before the 15.12 06:00 run, then e-mail Inès · contacted others
+  others done in 12s, 1 steps, $0.08 · did nothing · replied to marc
+  tool e-mails to E-0020 passed to everyone else
+Monday 14 December 2026, 09:00
+  wakes: martin, others, nadia
+  martin done in 20s, 3 steps, $0.06 · felt 4 Quick and clear today: the payroll page opened straight away with the same figures as Friday. · next 15.12 14:00 read Pendular support's answer on the Jours amounts and pass it to finance; 17.12 09:00 check Salaires before closing; 18.12 09:00 close December payroll
+  others done in 13s, 1 steps, $0.08 · did nothing · replied to claire, claire
+  nadia done in 14s, 2 steps, $0.06 · felt 3 The tool doesn't help with the Zoe or the spaces, so I just waited for Marc's call. · next 14.12 10:00 check the desk for Marc's call about the Zoe
+Monday 14 December 2026, 09:30
   wakes: marc, others
 ```
