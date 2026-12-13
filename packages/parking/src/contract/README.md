@@ -272,6 +272,7 @@ A route used by several screens is listed under each.
 | `POST /api/desk/decide` | Grant, refuse, ask for a document, waitlist; one or many |
 | `GET /api/requests/:id` | A request with employee, commute evidence, placement, history |
 | `PUT /api/requests/:id/proofs/:proofId` | The desk types what a proof says (amount, date, item, period) |
+| `PUT /api/requests/:id/decision/reason` | The desk corrects the wording of a decided request's reason (`{ reason }`); the decision stays, the history keeps both wordings |
 | `GET /api/files/:id` | The proof file itself (bytes, not JSON): desk or owner only |
 | `GET /api/employees/:id/trips` | Paths trips home to site on a date |
 | `GET /api/employees/:id/pareto` | Pareto's yearly comparison for the person |

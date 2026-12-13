@@ -5,7 +5,7 @@
 import type { AddressAsk, AddressChangeOrigin, AddressChangeRequest, CorrectionCheck, Employee, LatLon } from '@pareto/parking/types';
 import { policyIdOf, workCalendar, DESK_REVIEW_WORKING_DAYS } from '@pareto/parking';
 import { addressCorrectionsWorkbook } from '@pareto/parking/report';
-import { addressChecks, affectedOf, correctionRows, correctionChecks, openAsk, openHrAsk, type AddressText } from '@pareto/parking/contract';
+import { addressChecks, affectedOf, askDueOn, correctionRows, correctionChecks, openAsk, openHrAsk, type AddressText } from '@pareto/parking/contract';
 import { type Service, type Who, HttpError, badRequest, notFound } from '../service.js';
 import { answerAsk, applyCorrection, askToConfirm, correctedHome, previewCorrection } from '../domain/correction.js';
 import type { Handlers } from './router.js';
@@ -119,13 +119,15 @@ export const correctionRoutes: Handlers = {
       const r = svc.db.get('requests', appealOf) ?? notFound(`request ${appealOf}`);
       if (r.employeeId !== e.id) badRequest('appealOf must be a request of this person');
     }
-    const g = await geocode(svc, text);
+    // Sim run 3 (Claire, "the save button greys out"): with a pin picked in the register or placed by
+    // hand, the geocoder only adds its quality words; a slow live geocoder must not hold the save.
+    const g = pin ? await within(STATED_WAIT_MS.geocode, geocode(svc, text)) : await geocode(svc, text);
     const role = roleOf(who);
     const home = correctedHome(text, pin, g, role, svc.now, by);
     if (!home.location) throw new HttpError(422, 'noPoint', 'The address was not found on the map: pick it in the search or place the pin');
     // Q2: HR corrects at once unless a rule, tier or round result changes; then the mobility manager confirms.
     if (role === 'hr' && !appealOf) {
-      const { preview } = await previewCorrection(svc, e, home, g);
+      const { preview, commute } = await previewCorrection(svc, e, home, g);
       if (preview.resultsChange) {
         for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === e.id && y.status === 'pending' && y.kind === 'correction')) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
         const a: AddressChangeRequest = {
@@ -143,7 +145,7 @@ export const correctionRoutes: Handlers = {
         };
         return svc.db.put('addressChanges', a);
       }
-      return applyCorrection(svc, e, home, by, { origin: 'hr', preview });
+      return applyCorrection(svc, e, home, by, { origin: 'hr', preview, commute });
     }
     return applyCorrection(svc, e, home, by, { origin: appealOf ? 'appeal' : role === 'hr' ? 'hr' : 'desk', ...(appealOf ? { appealOf } : {}) });
   },
@@ -197,7 +199,7 @@ export const correctionRoutes: Handlers = {
     const open = openHrAsk(svc.db.all('addressAsks'), e.id);
     if (open) return open;
     const text = typeof (body as { text?: unknown })?.text === 'string' && (body as { text: string }).text.trim() ? (body as { text: string }).text.trim().slice(0, 500) : undefined;
-    const ask: AddressAsk = { id: svc.db.nextId('AA'), employeeId: e.id, createdAt: svc.now, by, to: 'hr', dueOn: workCalendar(svc.config, e.siteId).add(svc.today(), svc.config.deskReviewWorkingDays ?? DESK_REVIEW_WORKING_DAYS), status: 'open', ...(text ? { text } : {}) };
+    const ask: AddressAsk = { id: svc.db.nextId('AA'), employeeId: e.id, createdAt: svc.now, by, to: 'hr', dueOn: askDueOn(workCalendar(svc.config, e.siteId).add(svc.today(), svc.config.deskReviewWorkingDays ?? DESK_REVIEW_WORKING_DAYS), svc.today(), svc.requestsOf(e.id), svc.db.all('rounds'), e), status: 'open', ...(text ? { text } : {}) };
     return svc.db.put('addressAsks', ask);
   },
   'POST /api/desk/address-asks/:id/answer': ({ svc, who, params, body }) => {

@@ -82,6 +82,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/employees/refresh': { employeeIds: [ines] },
     'POST /api/files': { fileName: 'card.pdf', mimeType: 'application/pdf', dataBase64: 'JVBERi0xLjQK' },
     'PUT /api/requests/:id/proofs/:proofId': { amountChf: 120, documentDate: '2026-12-01' },
+    'PUT /api/requests/:id/decision/reason': { reason: 'Client visits on 11 and 14 Dec.' },
     'POST /api/requests/:id/messages': { kind: 'clarify', body: 'Is your shift still 06:00?' },
     'POST /api/requests/:id/messages/:mid/answer': { answer: 'declined' },
     'POST /api/me/address': { address: 'Rue du Lac 3', postcode: '1110', town: 'Morges', effectiveOn: '2027-01-01' },

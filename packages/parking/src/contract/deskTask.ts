@@ -437,3 +437,27 @@ export function requestRound(round: Round, employeeId?: string): RequestRound {
   const drawn = employeeId && lot?.draws.some((d) => d.employeeIds.includes(employeeId)) ? { drawn: { seed: lot.seed } } : {};
   return { id: round.id, name: round.name, status: round.status, tiers: round.policy.tiers.map((t) => ({ id: t.id, name: t.name, cutOffRank: cut.get(t.id) ?? null })), ...drawn };
 }
+
+/** Longest reason the desk writes on a decision. */
+export const DECISION_REASON_MAX = 1000;
+
+/**
+ * Sim run 3 (Claire, R-01146: "audit" for client visits): the desk corrects the wording of a decided
+ * request's reason. The decision (outcome, sentence, date, grants) stays; the history keeps the old
+ * and the new wording. A problem in words for a 400/409, else the request to save.
+ */
+export function correctedReason(r: ParkingRequest, body: unknown, by: string, at: string): { problem: string; status: 400 | 409 } | { request: ParkingRequest } {
+  const reason = typeof (body as { reason?: unknown } | null)?.reason === 'string' ? (body as { reason: string }).reason.trim() : '';
+  if (!reason) return { problem: 'reason: the corrected wording', status: 400 };
+  if (reason.length > DECISION_REASON_MAX) return { problem: `reason: at most ${DECISION_REASON_MAX} characters`, status: 400 };
+  if (!r.decision || r.decision.outcome === 'needsCheck') return { problem: 'The request has no decision to correct', status: 409 };
+  const was = r.decision.reason ?? '';
+  if (was === reason) return { request: r };
+  return {
+    request: {
+      ...r,
+      decision: { ...r.decision, reason },
+      history: [...r.history, { at, by, kind: 'note', status: r.status, text: `Reason corrected: "${was}" → "${reason}"`, say: { key: 'reasonCorrected', params: { was, now: reason } } }],
+    },
+  };
+}

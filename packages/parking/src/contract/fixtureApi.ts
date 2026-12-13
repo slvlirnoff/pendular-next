@@ -86,9 +86,9 @@ import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { DECIDED, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { DECIDED, correctedReason, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
-import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
+import { ADDRESS_ASK_WORKING_DAYS, askDueOn, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
 import { addressChecks } from './addressCheck.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
@@ -1697,6 +1697,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = empById.get(r.employeeId)!;
       const task = deskTask(r);
       return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, ...(r.roundId && state.rounds.some((x) => x.id === r.roundId) ? { round: requestRound(roundById(r.roundId), e.id) } : {}), related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
+    },
+    'PUT /api/requests/:id/decision/reason': (c) => {
+      // As the API (deskWrite): the mobility desk only.
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const r = reqById(c.params.id!);
+      const res = correctedReason(r, c.body, d.id, now);
+      if ('problem' in res) throw new HttpError(res.status, res.status === 400 ? 'badRequest' : 'conflict', res.problem);
+      Object.assign(r, res.request);
+      return r;
     },
     'PUT /api/requests/:id/proofs/:proofId': (c) => {
       // As the API (deskWrite): the mobility desk only; HR and finance read.
@@ -4100,7 +4111,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const e = person(id);
         const open = openAsk(addressAsks, e.id);
         if (open) return open;
-        const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, dueOn: workCalendar(config(), e.siteId).add(today(), ADDRESS_ASK_WORKING_DAYS), status: 'open', ...(text ? { text } : {}) };
+        const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, dueOn: askDueOn(workCalendar(config(), e.siteId).add(today(), ADDRESS_ASK_WORKING_DAYS), today(), state.requests, state.rounds, e), status: 'open', ...(text ? { text } : {}) };
         addressAsks.push(ask);
         notifyOne(askNews(ask));
         return ask;
@@ -4137,7 +4148,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const open = openHrAsk(addressAsks, e.id);
       if (open) return open;
       const text = typeof c.body?.text === 'string' && c.body.text.trim() ? c.body.text.trim().slice(0, 500) : undefined;
-      const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, to: 'hr', dueOn: workCalendar(config(), e.siteId).add(today(), config().deskReviewWorkingDays), status: 'open', ...(text ? { text } : {}) };
+      const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, to: 'hr', dueOn: askDueOn(workCalendar(config(), e.siteId).add(today(), config().deskReviewWorkingDays), today(), state.requests, state.rounds, e), status: 'open', ...(text ? { text } : {}) };
       addressAsks.push(ask);
       return ask;
     };
