@@ -1506,7 +1506,9 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       }
       continue;
     }
-    const inbox = (p.note ?? '').includes(NOTE.tieAtCutOff) ? [...new Set([...r.inbox, 'tieAtCutOff' as const])] : r.inbox.filter((x) => x !== 'tieAtCutOff');
+    // Cyprien 13 Dec: a tie at the cut-off is settled by the policy's tie-break (lottery or seniority) and
+    // noted on the placement; there is nothing left for the desk to do, so it no longer goes to the inbox.
+    const inbox = r.inbox.filter((x) => x !== 'tieAtCutOff');
     if (!p.granted) {
       out.push({ request: decide(base, now, 'waitlisted', p.sentence, { placement: p, inbox }), grants: [], bookings: [] });
       continue;

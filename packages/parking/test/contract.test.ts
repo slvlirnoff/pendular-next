@@ -54,7 +54,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/exclusivity-groups': fx.company.exclusivityGroups,
     'POST /api/rounds': { kind: 'yearly', siteId: 'renens', policyId: fx.company.roundPolicies[0]!.id, covers: { from: '2028-01-01', to: '2028-12-31' }, opensAt: '2027-10-01T00:00:00+01:00', closesAt: '2027-10-31T23:59:00+01:00', runsAt: '2027-11-15T06:00:00+01:00' },
     'PUT /api/carparks/:id': { ...cp, pools: [{ category: 'yearly', spaces: 10 }] },
-    'POST /api/desk/decide': { requestIds: [req.id], decision: 'grant', reason: 'ok' },
+    'POST /api/desk/decide': { requestIds: [req.id], decision: 'upholdAppeal', reason: 'ok' },
     'PUT /api/rounds/:id/policy': round.policy,
     'POST /api/rounds/:id/simulate': { capacity: 192 },
     'POST /api/grants/:id/actions': { action: 'review', reviewOn: '2026-12-20', dryRun: true },

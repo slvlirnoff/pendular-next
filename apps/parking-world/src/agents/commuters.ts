@@ -1,9 +1,11 @@
 /**
  * W1: every employee, every working day. Two moments a day:
  *
- * - `plan` (10:00): for the next working day (and holidays coming up), a permit holder who will not
- *   come by car releases the space; someone without a permit who wants the car asks for a day (the
- *   tool's daily round decides at 15:00).
+ * - `plan` (10:00): a permit holder releases the days they will not come by car (holidays and planned
+ *   home-office days ahead, other days the day before). Someone without a permit plans their car days
+ *   once a week, on their own planning day, for the whole next week (kids, sport, appointments: Cyprien
+ *   13 Dec), adds a day or two later as plans change, and cancels a booked day they no longer need.
+ *   The tool's daily round decides each day at 15:00 the day before.
  * - `arrive` (07:30): who comes, how, and where the cars go. The world counts cars per car park; when
  *   more arrive than there are spaces, the ones left over report it as the tool lets them.
  *
@@ -14,6 +16,7 @@ import { grantStateOn, workCalendar } from '@pareto/parking';
 import type { Tool } from '../api.js';
 import { type Mode, type Person, type World, weekdayOf } from '../model.js';
 import { stream } from '../rng.js';
+import { addDays } from '@pareto/parking/dates';
 import { ensureVehicles } from './life.js';
 
 /** What the tool holds for a person on a day, read once per step. */
@@ -85,10 +88,11 @@ export function modeOn(w: World, p: Person, d: IsoDate, h: Holdings | undefined)
 export const parkOf = (p: Person) => (p.siteId === 'renens' ? 'renens-lot' : 'lhq-garage');
 
 /** 10:00: plan the next working day: releases and day requests. */
-export async function plan(tool: Tool, w: World, today: IsoDate, leave: Set<string> = new Set()): Promise<{ released: number; asked: number }> {
+export async function plan(tool: Tool, w: World, today: IsoDate, leave: Set<string> = new Set()): Promise<{ released: number; asked: number; cancelled: number }> {
   const config = tool.service.config;
   let released = 0;
   let asked = 0;
+  let cancelled = 0;
   const byDay = new Map<IsoDate, Map<string, Holdings>>();
   const hold = (d: IsoDate) => byDay.get(d) ?? (byDay.set(d, holdingsOn(tool, d)), byDay.get(d)!);
   for (const p of w.people.values()) {
@@ -108,6 +112,14 @@ export async function plan(tool: Tool, w: World, today: IsoDate, leave: Set<stri
         }
         continue;
       }
+      // Regular home-office days of the next week, released when the week is planned (one in two does).
+      if (weekdayOf(today) === planDayOf(w, p) && stream(w.seed, p.id, today, 'releaseWeek').chance(0.5)) {
+        const days = nextWeek(today).filter((d) => cal.isWorkingDay(d) && hold(d).get(p.id)?.permit && !hold(d).get(p.id)?.released && presence(w, p, d, cal.isWorkingDay, true) === 'home');
+        if (days.length) {
+          const r = await tool.call('POST', '/api/me/releases', p.id, { dates: days });
+          if (r.status === 200) (released += days.length, days.forEach((d) => (hold(d).get(p.id)!.released = true)));
+        }
+      }
       if (h.released) continue;
       const comesByCar = where === 'work' && modeOn(w, p, next, h) === 'car';
       if (!comesByCar && where !== 'off' && stream(w.seed, p.id, next, 'release').chance(0.7)) {
@@ -116,13 +128,50 @@ export async function plan(tool: Tool, w: World, today: IsoDate, leave: Set<stri
       }
       continue;
     }
-    if (where !== 'work' || h?.booking || h?.passenger || !p.car) continue;
-    if (modeOn(w, p, next, h) !== 'car') continue;
-    await ensureVehicles(tool, p);
-    const r = await tool.call('POST', '/api/me/bookings', p.id, { carParkId: parkOf(p), dates: [next] });
-    if (r.status === 200) asked++;
+    if (h?.passenger || !p.car) continue;
+    // A booked day the plan no longer needs (home office, holiday, the car stays home): cancelled.
+    if (h?.booking && h.booking.status !== 'cancelled' && h.booking.requestId && !carDay(w, p, next, h, cal.isWorkingDay)) {
+      const r = await tool.call('DELETE', `/api/me/bookings/${h.booking.id}`, p.id);
+      if (r.status === 200) cancelled++;
+      continue;
+    }
+    // The weekly plan: on their planning day, the car days of the next week, in one request.
+    if (weekdayOf(today) === planDayOf(w, p)) {
+      const week = nextWeek(today).filter((d) => cal.isWorkingDay(d) && !adHoc(w, p, d) && !hold(d).get(p.id)?.booking && carDay(w, p, d, hold(d).get(p.id), cal.isWorkingDay));
+      if (week.length) {
+        await ensureVehicles(tool, p);
+        const r = await tool.call('POST', '/api/me/bookings', p.id, { carParkId: parkOf(p), dates: week });
+        if (r.status === 200) (asked += week.length, week.forEach((d) => (hold(d).get(p.id) ?? (hold(d).set(p.id, { released: false }), hold(d).get(p.id)!)).booking = { id: 'planned', status: 'requested' } as Booking));
+      }
+    }
+    // Extra days decided later (1 to 3 working days ahead), and any car day still without a request
+    // the day before (a joiner, a week planned before they had a car).
+    for (let d = next, i = 1; i <= 3; i++, d = cal.next(d)) {
+      const hd = hold(d).get(p.id);
+      if (hd?.booking || hd?.passenger || hd?.permit) continue;
+      const due = adHoc(w, p, d) ? i === leadOf(w, p, d) : i === 1;
+      if (!due || !carDay(w, p, d, hd, cal.isWorkingDay)) continue;
+      await ensureVehicles(tool, p);
+      const r = await tool.call('POST', '/api/me/bookings', p.id, { carParkId: parkOf(p), dates: [d] });
+      if (r.status === 200) asked++;
+    }
   }
-  return { released, asked };
+  return { released, asked, cancelled };
+}
+
+/** A day the person plans to come by car (known ahead: not sickness). */
+const carDay = (w: World, p: Person, d: IsoDate, h: Holdings | undefined, isWorkingDay: (d: IsoDate) => boolean) => presence(w, p, d, isWorkingDay, true) === 'work' && modeOn(w, p, d, h) === 'car';
+/** The weekday a person plans the next week (most on Thursday or Friday). */
+const planDayOf = (w: World, p: Person) => stream(w.seed, p.id, 'planDay').pick(['wed', 'thu', 'thu', 'fri', 'fri', 'fri']);
+/** One car day in five is decided later than the weekly plan, 1 to 3 working days ahead. */
+const adHoc = (w: World, p: Person, d: IsoDate) => stream(w.seed, p.id, d, 'adHoc').chance(0.2);
+const leadOf = (w: World, p: Person, d: IsoDate) => stream(w.seed, p.id, d, 'lead').int(1, 3);
+/** Monday to Friday of the week after `today`'s. */
+function nextWeek(today: IsoDate): IsoDate[] {
+  let d = today;
+  do d = addDays(d, 1);
+  while (weekdayOf(d) !== 'mon');
+  return [0, 1, 2, 3, 4].map((i) => addDays(d, i));
 }
 
 /** 07:30: who comes and how; cars into car parks; the ones that find it full say so. */

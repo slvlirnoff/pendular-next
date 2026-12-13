@@ -87,7 +87,7 @@ import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { DECIDED, correctedReason, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { DECIDED, correctedReason, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, freePermitPool, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { ADDRESS_ASK_WORKING_DAYS, addressSetSentence, askDueOn, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
 import { addressChecks } from './addressCheck.js';
@@ -1397,9 +1397,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const p = period(r);
         const from = p.from > today() ? p.from : today();
         const kind: Grant['kind'] = isPermitOffer(o) ? 'permit' : o.type === 'mobilityBudget' ? 'budget' : 'subsidy';
+        // Cyprien 13 Dec, as the API: a free space of the pool, else of the reserve, never over capacity (reduced mobility aside).
+        const rm = r.declared.reducedMobility || empById.get(r.employeeId)?.declared.reducedMobility;
+        const poolId = kind === 'permit' ? (rm ? `${cp}-yearly` : freePermitPool(company.pools, state.grants, `${cp}-yearly`, cp ?? '', from, p.to)) : undefined;
+        if (poolId === null) throw new HttpError(409, 'full', `No free space at ${cp} from ${from}, the reserve included: put the request on the waitlist`);
         // M2, as the API: the price at the car park (another site's when the desk offered one); a permit granted while riding starts on leave.
         const price = kind === 'permit' ? priceAtCarPark(o, company.offers, cp) : undefined;
-        state.grants.push(startsOnLeave({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' ? { carParkId: cp, poolId: `${cp}-yearly`, ...(price !== undefined ? { priceChf: price } : {}) } : {}), from, to: p.to }, crews, now));
+        state.grants.push(startsOnLeave({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' ? { carParkId: cp, poolId: poolId!, ...(price !== undefined ? { priceChf: price } : {}) } : {}), from, to: p.to }, crews, now));
       };
       const takeBack = (r: ParkingRequest) => {
         // Taken back from today: the last day held is yesterday (endedOn is inclusive).
@@ -1507,11 +1511,20 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
               text = doneText(a, 'suspended');
               break;
             }
+            const before = { proofs: r.proofs, inbox: r.inbox };
             check(r, true);
             r.inbox = [];
             // P3: the desk's terms (car park, period) as the API; then space, review, condition, sentence.
             const n = state.grants.length;
-            give(b.terms && o.type !== 'carpool' ? requestWithTerms(r, b.terms, today()) : r);
+            try {
+              give(b.terms && o.type !== 'carpool' ? requestWithTerms(r, b.terms, today()) : r);
+            } catch (err) {
+              // As the API: no free space (or another refusal) leaves the request as it was.
+              if (!(err instanceof HttpError)) throw err;
+              Object.assign(r, before);
+              rejected.push({ requestId: id, why: err.message });
+              continue;
+            }
             decide(r, 'granted', DECIDED.granted);
             putTerms(r, b.terms, by, state.grants.slice(n));
             break;

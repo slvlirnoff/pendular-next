@@ -37,7 +37,8 @@ export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
 };
 
 /** Actions that need a reason the employee reads. */
-export const ACTIONS_NEEDING_REASON: DeskAction[] = ['refuse', 'proofInvalid', 'withdraw', 'rejectAppeal', 'refuseDays'];
+// Cyprien 13 Dec: upholding an appeal also says why (the new fact it brought); the reason is kept.
+export const ACTIONS_NEEDING_REASON: DeskAction[] = ['refuse', 'proofInvalid', 'withdraw', 'rejectAppeal', 'upholdAppeal', 'refuseDays'];
 
 /** Lines of the checklist per reason; the screen translates `inbox.check.<reason>.<n>`. */
 export const CHECK_LINES: Record<InboxReason, number> = {
@@ -180,7 +181,9 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
 /** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
 export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number }; grantedPerMonth?: number; terms?: unknown; preview?: boolean }, bookings?: Booking[]): string | null {
   if (r.status === 'cancelled' || r.status === 'expired') return `The request is ${r.status}`;
-  if (ACTIONS_NEEDING_REASON.includes(action) && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
+  // AG4: upholding the result of an address correction needs no reason (the correction is the reason).
+  const ag4 = action === 'upholdAppeal' && r.inbox.includes('addressCorrected') && !r.inbox.includes('appeal');
+  if (ACTIONS_NEEDING_REASON.includes(action) && !ag4 && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
   // P4: a quota increase is granted (all or part) or refused, once.
   const qi = quotaIncreaseRefusal(r, action, body.grantedPerMonth);
   if (qi) return qi;
@@ -216,6 +219,24 @@ export function reserveFree(pools: SpacePool[], grants: Grant[], on: string, car
     free += left;
   }
   return poolId ? { free, poolId } : { free };
+}
+
+/** The most permits a pool holds on any day of a period (a day a permit starts is where the count can rise). */
+export function peakHeld(grants: readonly Grant[], poolId: string, from: string, to: string): number {
+  const inPool = grants.filter((g) => g.poolId === poolId && (g.kind === 'permit' || g.kind === 'carpoolPermit') && g.from <= to && (g.endedOn ?? g.to) >= from && !(g.endedOn && g.endedOn < g.from));
+  const days = [from, ...inPool.map((g) => g.from).filter((d) => d > from && d <= to)];
+  return Math.max(0, ...days.map((d) => inPool.filter((g) => g.from <= d && d <= (g.endedOn ?? g.to)).length));
+}
+
+/**
+ * Cyprien 13 Dec: a permit the desk grants by hand takes a free space, never one over capacity: its
+ * pool when a space is free over the whole period, else a free reserve space of the car park, else
+ * null (the desk waitlists it). Both APIs; reduced mobility stays the one need granted over capacity.
+ */
+export function freePermitPool(pools: readonly SpacePool[], grants: readonly Grant[], poolId: string | undefined, carParkId: string, from: string, to: string): string | null {
+  const own = poolId ? pools.find((p) => p.id === poolId) : undefined;
+  if (own && peakHeld(grants, own.id, from, to) < own.spaces) return own.id;
+  return pools.find((p) => p.carParkId === carParkId && p.category === 'reserve' && peakHeld(grants, p.id, from, to) < p.spaces)?.id ?? null;
 }
 
 /** Where a request stands in its round: tier number (1-based) and rank against the cut-off, or its waitlist rank. */
@@ -423,6 +444,13 @@ export const DECIDED = {
   },
   /** R1: a quota request with some days allowed and some refused. */
   daysSome: (allowed: string[], refused: string[]): Localized => ({ en: `Granted: ${dayList(allowed, 'en')}. Not granted: ${dayList(refused, 'en')}.`, fr: `Accordé : ${dayList(allowed, 'fr')}. Pas accordé : ${dayList(refused, 'fr')}.`, de: `Bewilligt: ${dayList(allowed, 'de')}. Nicht bewilligt: ${dayList(refused, 'de')}.`, it: `Concesso: ${dayList(allowed, 'it')}. Non concesso: ${dayList(refused, 'it')}.` }),
+  /** Cyprien 13 Dec: days the desk allowed over the quota that found no free space wait on that day's waitlist. */
+  daysWaiting: (granted: string[], waiting: string[], refused: string[]): Localized => ({
+    en: [granted.length ? `Granted: ${dayList(granted, 'en')}.` : '', `On the waitlist: ${dayList(waiting, 'en')}.`, refused.length ? `Not granted: ${dayList(refused, 'en')}.` : ''].filter(Boolean).join(' '),
+    fr: [granted.length ? `Accordé : ${dayList(granted, 'fr')}.` : '', `En liste d’attente : ${dayList(waiting, 'fr')}.`, refused.length ? `Pas accordé : ${dayList(refused, 'fr')}.` : ''].filter(Boolean).join(' '),
+    de: [granted.length ? `Bewilligt: ${dayList(granted, 'de')}.` : '', `Auf der Warteliste: ${dayList(waiting, 'de')}.`, refused.length ? `Nicht bewilligt: ${dayList(refused, 'de')}.` : ''].filter(Boolean).join(' '),
+    it: [granted.length ? `Concesso: ${dayList(granted, 'it')}.` : '', `In lista d’attesa: ${dayList(waiting, 'it')}.`, refused.length ? `Non concesso: ${dayList(refused, 'it')}.` : ''].filter(Boolean).join(' '),
+  }),
   days: (dates: string[]): Localized => ({ en: `Granted: ${dayList(dates, 'en')}.`, fr: `Accordé : ${dayList(dates, 'fr')}.`, de: `Bewilligt: ${dayList(dates, 'de')}.`, it: `Concesso: ${dayList(dates, 'it')}.` }),
   /** The decision appealed against stands: its own sentence, else a plain one. */
   stands: (r: ParkingRequest): Localized => r.decision?.sentence ?? { en: 'The decision stands.', fr: 'La décision est maintenue.', de: 'Der Entscheid bleibt.', it: 'La decisione resta valida.' },
