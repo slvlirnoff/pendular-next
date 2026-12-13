@@ -11,4 +11,4 @@ booked day gives a space somewhere in a car park, never a particular spot. Conta
 - Any other employee: by full name, e-mail first.last@demo-sa.ch; their manager by "manager of <name>".
 - IT helpdesk: int. 4444, helpdesk@demo-sa.ch (logins, phones, laptops; they do not run the parking tool)
 - Pendular support (the parking tool's supplier): support@pendular.example, answers within a working day
-- Garage Renault Prilly (pool car service and repairs): 021 620 40 40
+- Garages: Renault Prilly (service of the Renault cars): 021 620 40 40; Emil Frey Crissier (Toyota and VW, repairs): 021 631 11 11
