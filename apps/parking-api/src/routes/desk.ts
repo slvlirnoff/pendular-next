@@ -1,6 +1,6 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
 import { recordPinFix } from '../domain/correction.js';
-import { DECIDED, requestRound, comingOf, actionRefusal, inboxSites, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
+import { DECIDED, requestRound, comingOf, actionRefusal, inboxSites, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, roundWaitlistWithAt, placeOnWaitlist, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, HomeAddress, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, notFound, dateParam } from '../service.js';
@@ -11,9 +11,9 @@ import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
-import { appealOf, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf } from '@pareto/parking';
+import { appealOf, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf, rankInTier, tierOf, withTieBreak } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
-import { QUOTA_SENTENCES, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
+import { QUOTA_SENTENCES, correctedReason, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
 import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, revertGrantChange, runGrantAction, sentenceOf } from './grants.js';
 
@@ -238,6 +238,37 @@ const readBy = (r: ParkingRequest, svc: Service, by: string) => r.proofs.map((p)
 const checked = (r: ParkingRequest, svc: Service, by: string, ok: boolean, note?: string) => r.proofs.map((p) => (p.checkedAt && p.ok !== undefined ? p : { ...p, checkedAt: svc.now, checkedBy: by, ok, ...(note && !ok ? { checkNote: note } : {}) }));
 
 /** Applies one desk action to one request (already checked by `actionRefusal`); returns the Saved message. */
+/**
+ * Cyprien 13 Dec: a request of a published yearly round the desk decides (a joiner, someone who moved)
+ * goes on that round's waitlist at the place the desk picks: the top, where its ranking puts it among
+ * the people waiting, or the end. Not for other requests (undefined: the plain waitlist).
+ */
+function placeAt(svc: Service, r: ParkingRequest, by: string, reason: string | undefined, at: DecideBody['waitlistAt']): TextRef | undefined {
+  const round = r.roundId ? svc.db.get('rounds', r.roundId) : undefined;
+  if (!round || round.kind === 'daily' || round.status !== 'published') return undefined;
+  const queue = svc.roundRequests(round).filter((x) => x.id !== r.id && x.status === 'waitlisted' && x.placement?.tierId === null).sort((a, b) => a.placement!.rank - b.placement!.rank);
+  const last = Math.max(round.result?.waitlist.length ?? 0, ...queue.map((x) => x.placement!.rank));
+  let rank = last + 1;
+  if (at === 'top') rank = 1;
+  if (at === 'ranked' && queue.length) {
+    // The ranking of the tier the request would sit in (else the waitlist's own), with the round's tie-break.
+    const ctx = svc.ctx([r, ...queue]);
+    const ti = tierOf(round, r, ctx);
+    const base = ti !== null ? round.policy.tiers[ti]! : { id: 'waitlist', name: { fr: '' }, who: { all: [] }, rankedBy: round.policy.waitlistRankedBy, poolIds: [], ifNotGranted: 'waitlist' as const };
+    const tier = withTieBreak(base, round.policy.tieBreak ?? svc.config.tieBreak);
+    const order = rankInTier(tier, [r, ...queue].map((x) => ({ request: x, subject: svc.subject(x.employeeId, x) })), round.policy.lotterySeed).map((x) => x.requestId);
+    const ahead = order.slice(0, order.indexOf(r.id));
+    const firstBehind = queue.find((x) => !ahead.includes(x.id));
+    rank = firstBehind ? firstBehind.placement!.rank : last + 1;
+  }
+  const sentence = L(`Vous êtes sur la liste d’attente : numéro ${rank}.`, `You are on the waitlist: number ${rank}.`, `Sie sind auf der Warteliste: Nummer ${rank}.`, `È in lista d’attesa: numero ${rank}.`);
+  const res = placeOnWaitlist({ ...r, inbox: [] }, svc.db.all('requests'), rank, sentence);
+  for (const x of res.shifted) svc.db.put('requests', x);
+  svc.db.put('requests', { ...res.request, decision: { at: svc.now, by, outcome: 'waitlisted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, event(svc, by, 'waitlist', 'waitlisted', reason)] });
+  svc.db.put('rounds', roundWaitlistWithAt(round, res.request.placement!));
+  return doneText('waitlist', 'at', { rank }, `On the waitlist: number ${rank}`);
+}
+
 export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAction, by: string, body: DecideBody): Promise<TextRef> {
   const reason = body.reason?.trim();
   const offer = svc.offerOf(r);
@@ -277,6 +308,8 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       refuseNow(svc, r, by, reason!, action, { proofs: checked(r, svc, by, false, reason) });
       return doneText(action, undefined, undefined, 'Refused; the employee reads your reason');
     case 'waitlist': {
+      const placed = placeAt(svc, r, by, reason, body.waitlistAt);
+      if (placed) return placed;
       const next: ParkingRequest = { ...r, status: 'waitlisted', inbox: [], decision: { at: svc.now, by, outcome: 'waitlisted', ...(reason ? { reason } : {}), sentence: DECIDED.waitlisted }, history: [...r.history, event(svc, by, action, 'waitlisted', reason)] };
       svc.db.put('requests', next);
       return doneText(action, undefined, undefined, 'On the waitlist');
@@ -287,7 +320,8 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const s = settle(svc, { ...r, proofs: checked(r, svc, by, true), inbox: drop('proofToCheck'), history: [...r.history, event(svc, by, action, undefined, reason)] });
       // Outside a round, a valid proof is what an instant or desk-reviewed offer waited for (a bike invoice): it is granted.
       if (s.variant === 'decide' && !isPermitOffer(offer)) {
-        grantNow(svc, { ...s.request, inbox: [] }, by, DECIDED.grantedProofOk, action);
+        // The desk's reason goes with the decision the person reads (T-006), in one history line.
+        grantNow(svc, { ...s.request, history: r.history, inbox: [] }, by, DECIDED.grantedProofOk, action, reason);
         return doneText(action, 'granted', undefined, 'Proof valid: granted');
       }
       // R6 (N-15): a published round left this request out while its proof waited: it goes in its tier now.
@@ -320,9 +354,13 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       svc.db.put('requests', { ...r, inbox: drop('addressCorrected'), history: [...r.history, event(svc, by, action, r.status, reason)] });
       return doneText(action, undefined, undefined, 'Result kept as published');
     }
-    case 'receiptOk':
-      svc.db.put('requests', { ...r, proofs: checked(r, svc, by, true), inbox: drop('spotCheck'), history: [...r.history, event(svc, by, action, r.status, reason)] });
+    case 'receiptOk': {
+      const next: ParkingRequest = { ...r, proofs: checked(r, svc, by, true), inbox: drop('spotCheck'), history: [...r.history, event(svc, by, action, r.status, reason)] };
+      // The amount stays (a share of the route planner fare, not of the receipt); the person reads the desk's reason.
+      const decision = r.decision && reason ? { ...r.decision, at: svc.now, by, reason } : r.decision;
+      svc.db.put('requests', { ...next, ...(decision ? { decision } : {}) });
       return doneText(action, undefined, undefined, 'Receipt OK: the subsidy stays');
+    }
     case 'withdraw':
       refuseNow(svc, r, by, reason!, action, { proofs: checked(r, svc, by, false, reason) });
       return doneText(action, undefined, undefined, 'Subsidy withdrawn from today');
@@ -570,6 +608,13 @@ export const deskRoutes: Handlers = {
     return out;
   },
 
+  // Sim run 3: the wording of a decided request's reason, corrected (audit-logged as request.reason.correct).
+  'PUT /api/requests/:id/decision/reason': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const res = correctedReason(svc.request(params.id), body, by, svc.now);
+    if ('problem' in res) throw new HttpError(res.status, res.status === 400 ? 'badRequest' : 'conflict', res.problem);
+    return svc.db.put('requests', res.request);
+  },
   'POST /api/desk/decide': async ({ svc, who, body }) => {
     const by = svc.deskWrite(who);
     const out: DecideResult = { updated: [], rejected: [], done: [] };

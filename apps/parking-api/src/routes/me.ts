@@ -360,7 +360,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   // T13: a joiner's offers start on their first day, a leaver's end on their last.
   if (engine.isDayOffer(offer)) {
     const outside = (b.dates ?? []).filter((d) => !engine.employedOn(e, d));
-    if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
+    if (outside.length) conflict('notEmployed', `Outside your contract dates (${e.employment?.from ?? '…'} to ${e.employment?.to ?? '…'}): ${outside.join(', ')}`);
   } else if (e.employment && offer.type !== 'bikeSubsidy') {
     const asked = b.period ?? requestPeriod(offer, svc.today(), yearRound);
     const cut = engine.clampToEmployment(asked, e);
@@ -449,11 +449,23 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     // Late, before the round is published: no rank, no waitlist place yet (results stay with the
     // desk until publish). Publishing puts it at the end of the waitlist in arrival order.
     if (round.status !== 'published' && ms(svc.now) > ms(round.closesAt)) return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
+    if (round.status === 'published' && round.policy.lateRequests === 'desk') {
+      // Cyprien 13 Dec: the company lets the desk decide requests after the round (a joiner, someone who
+      // moved): a free space, or the waitlist at the place the desk picks.
+      const why = L('Demandé après le tour : le service mobilité décide.', 'Asked after the round: the mobility desk decides.', 'Nach der Runde gestellt: Der Mobilitätsdienst entscheidet.', 'Chiesto dopo il turno: decide il servizio mobilità.');
+      return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: 'needsCheck', inbox: ['lateRequest', ...(inbox.length ? (['proofToCheck'] as const) : [])], history: [...base.history, { at: svc.now, by: 'system', kind: 'note', status: 'needsCheck', text: why.en, sentence: why }] });
+    }
     if (round.status === 'published') {
       // Late after publish: straight to the end of the waitlist, promoted when a permit comes back.
-      const rank = (round.result?.waitlist.length ?? 0) + svc.roundRequests(round).filter((x) => x.status === 'waitlisted' && !x.placement).length + 1;
+      // World run (13 Dec): after the waitlist and the late requests already placed behind it (each read
+      // "number 1" before: placed late requests were not counted).
+      const waiting = svc.roundRequests(round).filter((x) => x.status === 'waitlisted');
+      const rank = Math.max(round.result?.waitlist.length ?? 0, ...waiting.map((x) => x.placement?.rank ?? 0)) + waiting.filter((x) => !x.placement).length + 1;
       const sentence = L(`The round has run: you are number ${rank} on the waitlist.`, `Le tour a eu lieu : vous êtes numéro ${rank} sur la liste d’attente.`, `Die Runde ist gelaufen: Sie sind Nummer ${rank} auf der Warteliste.`, `Il turno è stato eseguito: è il numero ${rank} in lista d’attesa.`);
-      return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
+      const placed = svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
+      // Cyprien 13 Dec: a space the round left free goes to it now (still after anyone waiting on time).
+      svc.fillFreePermits(round);
+      return svc.db.get('requests', placed.id) ?? placed;
     }
     return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
   }
@@ -607,7 +619,7 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
   if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
   // R1 (T-21): no day before the first working day or after the last.
   const outside = dates.filter((d) => !engine.employedOn(e, d));
-  if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
+  if (outside.length) conflict('notEmployed', `Outside your contract dates (${e.employment?.from ?? '…'} to ${e.employment?.to ?? '…'}): ${outside.join(', ')}`);
   // Days at any site of the company (Cyprien, 11 Dec: anyone may need to park at the other site);
   // B3 (QW2): for a permit holder each day granted there releases their own space that day.
   const pair = awayPair(svc, e, body.carParkId, dates);
@@ -668,6 +680,20 @@ export function releaseFor(svc: Service, e: Employee, body: ReleaseBody, act?: A
     out.push(svc.db.get('releases', rel.id)!);
   }
   return out;
+}
+
+/**
+ * A yearly permit held now, none held or granted for `period` (the open round's): the last day held,
+ * and whether a live request already asks for that period.
+ */
+function nextPeriodOf(svc: Service, emp: EmployeeId, offerId: string, kept: Grant[], period: { from: IsoDate; to: IsoDate }, today: IsoDate): { heldUntil: IsoDate; asked: boolean } | undefined {
+  const overlaps = (x: { from: IsoDate; to: IsoDate }) => x.from <= period.to && x.to >= period.from;
+  const mine = kept.filter((g) => g.offerId === offerId && g.crewRole !== 'passenger');
+  if (!mine.length || mine.some((g) => overlaps({ from: g.from, to: g.endedOn ?? g.to }))) return undefined;
+  if (grantedAhead(svc, emp, today).some((r) => r.offerId === offerId && (r.kind ?? 'offer') === 'offer' && overlaps(r.period!))) return undefined;
+  const heldUntil = mine.map((g) => g.endedOn ?? g.to).sort().pop()!;
+  const asked = svc.requestsOf(emp).some((r) => r.offerId === offerId && (r.kind ?? 'offer') === 'offer' && isLive(r) && !r.dates?.length && (!r.period || overlaps(r.period)));
+  return { heldUntil, asked };
 }
 
 /** R5 (N-05): a held one-off subsidy can be asked again the day after it ends. */
@@ -787,9 +813,12 @@ export const meRoutes: Handlers = {
         const rules = engine.evaluate(o.eligibility, subject);
         // The motorbike day ticket is open to all: the form asks for the plate (Cyprien, 10 Dec).
         const ev = rules;
-        const status = heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
         const yearRound = siteRound(svc, o, e.siteId);
         const period = requestPeriod(o, today, yearRound);
+        // Usage sim (run 3): this year's permit runs, next year's round is open: held is for the
+        // round's period, so the next year's permit can be asked for (once: a live ask shows as requested).
+        const nextYear = heldIds.has(o.id) && yearRound && windowOf(o, today, yearRound)?.open ? nextPeriodOf(svc, e.id, o.id, kept, period, today) : undefined;
+        const status = nextYear ? (nextYear.asked ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible') : heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
         const switchable = canPickStart(o);
         // A switch can start tomorrow: what the person holds from then on may be given up.
         const span = switchable ? { from: earliest, to: period.to } : period;
@@ -818,6 +847,7 @@ export const meRoutes: Handlers = {
           ...(price ? { priceLine: price } : {}),
           ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}),
           ...(status === 'held' && o.subsidy?.everyYears ? nextFromOf(kept.filter((g) => g.offerId === o.id)) : {}),
+          ...(nextYear ? { heldUntil: nextYear.heldUntil } : {}),
           ...yearlyOf(o, subject.commute?.modes.pt?.yearlyChf),
         };
       });

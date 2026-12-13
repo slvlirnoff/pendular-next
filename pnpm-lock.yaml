@@ -150,6 +150,15 @@ importers:
         specifier: ^5.4.11
         version: 5.4.21(@types/node@22.20.5)
 
+  apps/parking-world:
+    dependencies:
+      '@pareto/parking':
+        specifier: workspace:*
+        version: link:../../packages/parking
+      '@pareto/parking-api':
+        specifier: workspace:*
+        version: link:../parking-api
+
   apps/paths:
     dependencies:
       '@pareto/engine':

@@ -403,6 +403,19 @@ export function movedClose(round: Round, campaign: RoundCampaign): { closesAt: s
   return { closesAt: `${close.on}${round.closesAt.slice(10)}` };
 }
 
+/**
+ * The campaign of a round with its results step on `on` (added when missing), to send with
+ * PUT /api/rounds/:id/campaign. Build it from the round as it is after its dates moved (the
+ * PUT /dates answer): a campaign read before carries the old close step, and saving it moved
+ * the close back (Claire, 14 Dec: "requests until" did not save the first time).
+ */
+export function campaignWithResults(round: Round, on: string): RoundCampaign {
+  const c = campaignOf(round);
+  const has = c.dates.some((x) => x.step === 'results');
+  const dates = has ? c.dates.map((x) => (x.step === 'results' ? { ...x, on } : x)) : [...c.dates, { id: 'results', step: 'results' as const, on }];
+  return { ...c, dates };
+}
+
 /** B1 (QW4): a round's dates as a person sees them on a request: results on the campaign's results day. */
 export function roundDatesOf(round: Round): RoundDatesView {
   const results = campaignOf(round).dates.find((d) => d.step === 'results')?.on ?? dateOf(round.runsAt);

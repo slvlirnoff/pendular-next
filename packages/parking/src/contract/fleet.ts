@@ -59,6 +59,8 @@ export interface FleetWho {
   id: EmployeeId;
   name: string;
   department: string;
+  /** Marc (run 3): the person's site, so two people of the same name (two Jonas Weber) are told apart. */
+  siteName?: string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -96,6 +98,21 @@ export interface PlaceBody {
   town: string;
   location?: LatLon;
   costCentre?: string;
+  contact?: { name?: string; phone?: string; email?: string };
+}
+
+/** PUT /api/places/:id (desk): the same fields; `archived` takes the place off the search (or puts it back). */
+export interface PlaceEditBody extends Partial<PlaceBody> {
+  archived?: boolean;
+}
+
+/** GET /api/desk/places: a company place with what was made there. */
+export interface DeskPlaceRow {
+  place: Place;
+  /** Trips there, not cancelled: done or planned. */
+  trips: number;
+  upcoming: number;
+  lastTripOn?: IsoDate;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -373,6 +390,8 @@ export interface FleetBar {
   /** Taken out and brought back (the readings' times). */
   pickedUpAt?: IsoDateTime;
   returnedAt?: IsoDateTime;
+  /** Run 5 (T-001): when and how the booking was made: by the person (from a trip for work or not) or by a desk user (name). */
+  booked?: { at: IsoDateTime; by: 'self'; fromTrip: boolean } | { at: IsoDateTime; by: 'desk'; deskName: string };
 }
 
 export interface FleetCalendarRow {
@@ -512,10 +531,40 @@ export interface VehicleDetail {
   upcoming: (FleetBooking & { who: FleetWho })[];
   blocks: VehicleBlock[];
   /** Last returned trips: day, who, where to, km, damage. */
-  lastTrips: { bookingId: string; day: IsoDate; /** Y10: the booking's hours (local date-times). */ from?: IsoDateTime; to?: IsoDateTime; who: FleetWho; toLabel?: string; km?: number; damage?: string }[];
+  lastTrips: {
+    bookingId: string;
+    day: IsoDate;
+    /** Y10: the booking's hours (local date-times). */ from?: IsoDateTime;
+    to?: IsoDateTime;
+    who: FleetWho;
+    toLabel?: string;
+    km?: number;
+    /** Damage reported on this booking. */
+    damage?: string;
+    /**
+     * Marc (run 3): damage reported on the vehicle (by the desk or on no booking) after this trip
+     * ended and before the next one started: the trip is the last one before it was seen.
+     */
+    damageAfter?: { id: string; description: string; at: IsoDateTime }[];
+  }[];
   damage: DamageReport[];
-  /** R5 (N-06): per damage id, who reported it, the booking it was reported on, its photos. */
-  damageFacts?: Record<string, { who?: FleetWho; booking?: { id: string; from: IsoDateTime; to: IsoDateTime; vehicleId: string }; photoUrls: string[] }>;
+  /**
+   * R5 (N-06): per damage id, who reported it, the booking it was reported on, its photos. Marc
+   * (run 3): the desk user who entered it, closed it, and its corrections, by name.
+   */
+  damageFacts?: Record<
+    string,
+    {
+      who?: FleetWho;
+      booking?: { id: string; from: IsoDateTime; to: IsoDateTime; vehicleId: string };
+      photoUrls: string[];
+      enteredBy?: string;
+      closedBy?: string;
+      corrections?: { at: IsoDateTime; byName: string; description: string }[];
+    }
+  >;
+  /** Marc (run 3): per block id, the desk user who entered the off-service period and when. */
+  blockFacts?: Record<string, { byName: string; at: IsoDateTime }>;
   due: FleetVehicleRow['due'];
   /** "Licence B seen by the desk, staff at Lausanne HQ and Renens." */
   bookableByText: TextRef;
@@ -551,6 +600,8 @@ export interface BlockImpact {
     /** Free vehicles of the same category for that window, best first (same site first). */
     moveTo: { vehicleId: FleetVehicleId; name: string; siteName: string; sameSite: boolean }[];
     proposed: BlockFix;
+    /** Marc (run 3): the proposed vehicle is at another site than the blocked one (its site's name): the person must go there. */
+    proposedOtherSite?: string;
   }[];
   /** "3 bookings clash. Proposed: a free car of the same kind." */
   text: TextRef;
@@ -582,9 +633,16 @@ export interface DeskFleetBookingChange {
   notify?: boolean;
 }
 
+/** PUT /api/fleet/damage/:id (Marc, run 2): the desk corrects an open report's text or severity; the old text is kept. */
+export interface DamageCorrectBody {
+  description?: string;
+  severity?: DamageReport['severity'];
+}
+
 /** POST /api/fleet/damage/:id/decide. */
 export interface DamageDecideBody {
-  action: 'noted' | 'repaired' | 'block';
+  /** Run 4: `reopen` opens a noted or repaired report again (its block, if cancelled, stays cancelled). */
+  action: 'noted' | 'repaired' | 'block' | 'reopen';
   /** For `block`: the block to make (dates and reason; the damage id is filled in). */
   block?: Omit<BlockBody, 'vehicleId' | 'damageId'>;
   note?: string;

@@ -47,6 +47,15 @@ export function PolicySettings({ policy, onChange, company, offers, sites, readO
             </label>
           </>
         ) : null}
+        {kind === 'yearly' ? (
+          <label className="dk-field">
+            <span className="pd-k">{t('d.pol.late')}</span>
+            <select className="pd-select" disabled={readOnly} value={policy.lateRequests ?? 'waitlist'} onChange={(e) => set({ lateRequests: e.target.value === 'desk' ? 'desk' : undefined })}>
+              <option value="waitlist">{t('d.pol.late.waitlist')}</option>
+              <option value="desk">{t('d.pol.late.desk')}</option>
+            </select>
+          </label>
+        ) : null}
         <label className="dk-field">
           <span className="pd-k">{t('d.pol.tieBreak')}</span>
           <select className="pd-select" disabled={readOnly} value={policy.tieBreak ?? ''} onChange={(e) => set({ tieBreak: (e.target.value || undefined) as RoundPolicy['tieBreak'] })}>

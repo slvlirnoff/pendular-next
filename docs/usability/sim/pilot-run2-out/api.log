@@ -1,0 +1,8 @@
+
+> @pareto/parking-api@0.1.0 dev /home/cyprien/code/pendular-sim/apps/parking-api
+> tsx watch src/server.ts
+
+parking API on http://127.0.0.1:8790 (memory store, data from data/demo, live data from http://127.0.0.1:8787, proof files in /home/cyprien/code/pendular-sim/apps/parking-api/.files/)
+/home/cyprien/code/pendular-sim/apps/parking-api:
+ ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL  @pareto/parking-api@0.1.0 dev: `tsx watch src/server.ts`
+Command failed with signal "SIGTERM"

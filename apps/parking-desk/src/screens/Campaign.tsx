@@ -4,6 +4,7 @@ import { remindProblem, type CampaignView } from '@pareto/parking/contract';
 import { Crumb, href, ScreenHead, Show, StickyActions, Tabs, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import './parking.css';
 import { useAction, useReadOnly, useRoWhy } from '../lib/data.js';
+import { shownDraft } from '../lib/draft.js';
 import { fmtDate, fmtDateTime, fmtNum } from '../lib/format.js';
 
 const LANGS: Lang[] = ['fr', 'en', 'de', 'it'];
@@ -64,11 +65,12 @@ function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
   const readOnly = useReadOnly();
   const roWhy = useRoWhy();
   const { run, busy, error } = useAction();
-  const [draft, setDraft] = useState<RoundCampaign>(v.campaign);
+  // T-005: null while the desk has edited nothing, so a reload (e.g. after "Remind now") is never an unsaved change.
+  const [edit, setDraft] = useState<RoundCampaign | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [showPeople, setShowPeople] = useState(false);
-  useEffect(() => setDraft(v.campaign), [v.campaign]);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(v.campaign);
+  useEffect(() => setDraft(null), [v.campaign]);
+  const { draft, dirty } = shownDraft(edit, v.campaign);
   const published = round.status === 'published';
   const closesOn = round.closesAt.slice(0, 10);
   const clock = useRoute('GET /api/demo/clock', {});
@@ -224,7 +226,7 @@ function CampaignBody({ round, v }: { round: Round; v: CampaignView }) {
       {error ? <p className="pd-error">{error}</p> : null}
       {dirty && !readOnly ? (
         <StickyActions note={t('d.campaign.unsaved')}>
-          <button type="button" className="pd-btn" onClick={() => setDraft(v.campaign)}>
+          <button type="button" className="pd-btn" onClick={() => setDraft(null)}>
             {t('d.cancel')}
           </button>
           <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void save()}>

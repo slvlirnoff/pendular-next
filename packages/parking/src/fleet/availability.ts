@@ -44,6 +44,15 @@ export function holds(b: FleetBooking): boolean {
   return b.status === 'confirmed' || b.status === 'out' || b.status === 'returned';
 }
 
+/**
+ * Bookings nobody took out by their end: they can no longer be picked up, so they close as no-shows
+ * ("Not picked up" for the person, counted on the vehicle page). Runs when the clock moves.
+ */
+export function noShowsDue(bookings: readonly FleetBooking[], now: IsoDateTime): FleetBooking[] {
+  const t = ms(now);
+  return bookings.filter((b) => b.status === 'confirmed' && ms(b.to) < t);
+}
+
 /** Minutes blocked after a booking of this kind. */
 export function bufferMin(kind: FleetVehicleKind, policy: TravelPolicy): number {
   return policy.fleet.bufferMin[kind] ?? 0;

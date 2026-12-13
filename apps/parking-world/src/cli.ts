@@ -1,0 +1,94 @@
+/**
+ * pnpm world:run --from 2026-12-09 --to 2026-12-18 [--seed 7] [--out out/world]
+ *
+ * Runs the world over the dates against an in-process tool loaded with the demo data, then writes
+ * days.jsonl (one line a day), log.json (writes by route, refusals) and state.json (the tool's db).
+ */
+import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { addDays } from '@pareto/parking/dates';
+import { tzOffset } from '@pareto/parking';
+import { loadFixtures } from '@pareto/parking/node';
+import { Tool } from './api.js';
+import { buildWorld } from './model.js';
+import { defaultSteps, runWorld } from './run.js';
+import { CAST, setPool, startOn } from './start.js';
+import { holdNextRoundOpen, setUp } from './year.js';
+
+const arg = (k: string, d?: string) => {
+  const i = process.argv.indexOf(`--${k}`);
+  return i > 0 ? process.argv[i + 1]! : d;
+};
+const from = arg('from', '2026-12-09')!;
+const to = arg('to', '2026-12-18')!;
+const seed = Number(arg('seed', '7'));
+const out = arg('out', 'out/world')!;
+const pools: string[] = [];
+
+mkdirSync(out, { recursive: true });
+const fmt = (u?: { capacity: number; cars: number; permits: number; released: number; rebooked: number; dayGranted: number; dayWaitlisted: number }) => (u ? `cars ${u.cars}/${u.capacity} permits ${u.permits} rel ${u.released} reb ${u.rebooked} day ${u.dayGranted} wait ${u.dayWaitlisted}` : '');
+const fx = loadFixtures();
+const t0 = Date.now();
+// --state <state.json>: go on from a saved state (a world run's end) instead of the seed.
+const tool = await Tool.open(fx, arg('state'));
+const scenario = arg('scenario');
+if (scenario) {
+  const r = await tool.call('POST', '/api/demo/scenario', 'desk-mobility', { name: scenario });
+  if (r.status !== 200) throw new Error(`scenario ${scenario}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+}
+// W4: --year sets Demo SA up from an empty company on 5 Jan 2026 and lives from there.
+const year = process.argv.includes('--year');
+const poolArgs = process.argv.flatMap((a, i) => (a === '--pool' ? [process.argv[i + 1]!] : []));
+// Year mode: HQ sized so the year has some friction (run 4, 13 Dec: day waitlist on ~1 day in 5, half the releases taken again).
+const YEAR_POOLS: Record<string, number> = { 'lhq-garage-yearly': 170, 'lhq-garage-occasional': 10 };
+if (year) console.log('setup:', JSON.stringify(await setUp(tool, fx, undefined, { ...YEAR_POOLS, ...Object.fromEntries(poolArgs.map((p) => [p.split('=')[0]!, Number(p.split('=')[1])])) })));
+// W4: --start drops the seed's synthetic daily layer from `from` on and starts the clock there.
+const leave = new Set<string>();
+if (process.argv.includes('--start')) {
+  console.log('start:', JSON.stringify(await startOn(tool, from)));
+  for (const id of CAST) leave.add(id);
+}
+// --pool lhq-garage-occasional=20 (repeatable): the desk sets a pool's size first.
+if (!year) pools.push(...poolArgs);
+for (const p of pools) {
+  const [id, n] = p.split('=');
+  await setPool(tool, id!, Number(n));
+}
+const world = buildWorld(fx, seed, { from, to });
+// Places made through the tool get the tool's ids: the world's customers follow them by name.
+for (const c of [...world.customers.values()]) {
+  const p = (tool.db.all('places') as { id: string; name: string }[]).find((x) => x.name === c.name);
+  if (p && p.id !== c.placeId) (world.customers.delete(c.placeId), world.customers.set(p.id, { ...c, placeId: p.id }));
+}
+console.log(`world: ${world.people.size} people, ${world.customers.size} customers, tool at ${tool.now} (${Date.now() - t0} ms)`);
+const days = join(out, 'days.jsonl');
+writeFileSync(days, '');
+const steps = await defaultSteps(tool, world, leave);
+if (year) {
+  steps.unshift({ at: '06:30', name: 'year', run: async (t) => ({ held: (await holdNextRoundOpen(t)).length }) });
+}
+await runWorld(tool, world, from, to, steps, (log) => {
+  appendFileSync(days, `${JSON.stringify(log)}\n`);
+  const a = log.arrive;
+  const s = log.steps.plan as { released?: number; asked?: number } | undefined;
+  console.log(
+    `${log.date} ${log.working ? '' : '(off) '}` +
+      (a ? `present ${a.present} car ${a.byMode.car} pt ${a.byMode.pt} bike ${a.byMode.bike} home ${a.byMode.home} sick ${a.byMode.sick} cars ${JSON.stringify(a.carsByPark)} away ${a.turnedAway}` : '') +
+      (s ? ` | released ${s.released} asked ${s.asked}` : '') +
+      (log.steps.ask && Object.keys(log.steps.ask).length ? ` | ask ${JSON.stringify(log.steps.ask)}` : '') +
+      (log.bookings ? ` | days ${JSON.stringify(log.bookings)}` : '') +
+      (log.ran.length ? ` | ran ${log.ran.join(',')}` : '') +
+      (['go', 'go2', 'go3', 'trips', 'back', 'travelDesk'].map((k) => (log.steps[k] && Object.keys(log.steps[k]!).length ? ` | ${k} ${JSON.stringify(log.steps[k])}` : '')).join('')) +
+      (log.steps.desk ? ` | desk ${JSON.stringify(log.steps.desk)}` : '') +
+      (log.usage ? ` | HQ ${fmt(log.usage['lhq-garage'])} | Renens ${fmt(log.usage['renens-lot'])}` : '') +
+      ` | ${Math.round((Date.now() - t0) / 1000)} s`,
+  );
+});
+// --wake 07:00: the demo opens on the morning after the last day (the day itself is left to people).
+const wake = arg('wake', '');
+if (wake) await tool.clock(`${addDays(to, 1)}T${wake}:00${tzOffset(addDays(to, 1), wake, 'Europe/Zurich')}`);
+writeFileSync(join(out, 'log.json'), JSON.stringify(tool.log, null, 1));
+// The tool's whole state at the end (what POST /api/demo/restore can load, W4).
+writeFileSync(join(out, 'state.json'), JSON.stringify(tool.db.snapshot()));
+console.log(`writes: ${JSON.stringify(tool.log.calls)}`);
+console.log(`refusals: ${tool.log.refusals.length}`);

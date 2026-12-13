@@ -28,6 +28,7 @@ export const REASON_LOOK: Record<InboxReason, [string, string]> = {
   spotCheck: ['var(--bg-alt)', 'var(--text-muted)'],
   quota: ['#E8EDF4', 'var(--slate)'],
   manualProcess: ['var(--bg-alt)', 'var(--text-muted)'],
+  lateRequest: ['var(--bg-alt)', 'var(--text-muted)'],
   tieAtCutOff: ['var(--accent-tint)', 'var(--accent-dark)'],
 };
 
@@ -674,7 +675,7 @@ function TodoLine({
       why = (
         <>
           <div>{src}</div>
-          <div className="pd-k">{c.waiting.length ? t('d.dash.addrWaits', { list: c.waiting.map((w) => l(w.offerName)).join(', ') }) : t('d.dash.addrNone')}</div>
+          <div className="pd-k">{c.waiting.length ? t('d.dash.addrWaits', { list: waitList(c.waiting.map((w) => l(w.offerName))) }) : t('d.dash.addrNone')}</div>
         </>
       );
       break;
@@ -884,4 +885,11 @@ function WhyText({ text }: { text: TextRef }) {
       ) : null}
     </div>
   );
+}
+
+/** World year run (13 Dec): one name per offer, with a count when it repeats ("Occasional parking ×88"), not one per request. */
+function waitList(names: string[]): string {
+  const n = new Map<string, number>();
+  for (const x of names) n.set(x, (n.get(x) ?? 0) + 1);
+  return [...n].map(([x, k]) => (k > 1 ? `${x} ×${k}` : x)).join(', ');
 }

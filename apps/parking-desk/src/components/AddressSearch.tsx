@@ -17,6 +17,20 @@ interface Props {
   autoFocus?: boolean;
 }
 
+/**
+ * Sim run 3 (Claire, "Avenue de Gratta-Paille 23"): the house number typed (1 to 3 digits, an
+ * optional letter; a 4-digit postcode is not one), when no address offered has it. The register
+ * then offers other numbers of the street: none is pre-selected, and the desk is told.
+ */
+export function missingNumber(query: string, hits: readonly { label: string; kind: string }[]): string | null {
+  const street = query.split(',')[0] ?? '';
+  const m = /(?:^|\s)(\d{1,3}[a-z]?)(?=\s|$)/i.exec(street.trim());
+  if (!m) return null;
+  const n = m[1]!.toLowerCase();
+  const has = hits.some((h) => h.kind === 'address' && new RegExp(`(?:^|\\s)${n}(?:\\s|$)`, 'i').test((h.label.split(',')[0] ?? '').trim()));
+  return has ? null : m[1]!;
+}
+
 export function AddressSearch({ label, value, onPick, onText, search = searchAddress, autoFocus }: Props) {
   const { t } = useI18n();
   const id = useId();
@@ -40,7 +54,8 @@ export function AddressSearch({ label, value, onPick, onText, search = searchAdd
       search(q, ctl.signal)
         .then((r) => {
           setHits(r);
-          setActive(0);
+          // Nothing pre-selected when the typed number is not among them (Enter would pick another house).
+          setActive(missingNumber(q, r) ? -1 : 0);
           setState('done');
         })
         .catch((e: unknown) => {
@@ -58,6 +73,7 @@ export function AddressSearch({ label, value, onPick, onText, search = searchAdd
     onPick(h);
   };
   const showList = typing && (state === 'done' || state === 'offline');
+  const missing = showList && state === 'done' && hits.length ? missingNumber(q, hits) : null;
 
   return (
     <div className="dk-field dk-addr">
@@ -90,13 +106,13 @@ export function AddressSearch({ label, value, onPick, onText, search = searchAdd
           if (!showList || !hits.length) return;
           if (e.key === 'ArrowDown') {
             e.preventDefault();
-            setActive((a) => (a + 1) % hits.length);
+            setActive((a) => (a + 1 + hits.length) % hits.length);
           } else if (e.key === 'ArrowUp') {
             e.preventDefault();
-            setActive((a) => (a - 1 + hits.length) % hits.length);
+            setActive((a) => (a <= 0 ? hits.length - 1 : a - 1));
           } else if (e.key === 'Enter') {
             e.preventDefault();
-            choose(hits[active]!);
+            if (hits[active]) choose(hits[active]!);
           }
         }}
       />
@@ -107,7 +123,13 @@ export function AddressSearch({ label, value, onPick, onText, search = searchAdd
           ) : hits.length === 0 ? (
             <li className="dk-addr-note">{t('d.addr.none')}</li>
           ) : (
-            hits.map((h, i) => (
+            <>
+            {missing ? (
+              <li className="dk-addr-note" data-testid="addr-no-number">
+                {t('d.s3.noNumber', { number: missing })}
+              </li>
+            ) : null}
+            {hits.map((h, i) => (
               <li
                 key={h.label}
                 id={`${id}-o${i}`}
@@ -123,7 +145,8 @@ export function AddressSearch({ label, value, onPick, onText, search = searchAdd
                 <span>{h.label}</span>
                 {h.kind !== 'address' ? <span className="pd-k">{t(`d.addr.kind.${h.kind}`)}</span> : null}
               </li>
-            ))
+            ))}
+            </>
           )}
         </ul>
       ) : null}

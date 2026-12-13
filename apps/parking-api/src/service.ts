@@ -27,8 +27,10 @@ import type {
   RuleField,
 } from '@pareto/parking/types';
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
-import { Db, type CollectionName } from './state.js';
+import { Db, type CollectionName, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
 import type { FileBlobs } from './files/blobs.js';
@@ -36,7 +38,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
+import { poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
@@ -65,6 +67,11 @@ export const conflict = (code: string, message: string): never => {
 export const LEDGER_DEPS: readonly CollectionName[] = ['grants', 'bookings', 'releases', 'offers', 'offerVersions', 'closures', 'expenseClaims', 'employees', 'pools', 'requests', 'carParks'];
 
 export type Who = { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' };
+
+/** Seeded state per fixtures object (see Service.seeded). */
+/** W4: saved start states by path, as text (each reset parses its own copy). */
+const STARTS = new Map<string, string>();
+const SEEDED = new WeakMap<Fixtures, string>();
 
 const LIVE: RequestStatus[] = ['submitted', 'needsCheck', 'waitlisted'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -99,6 +106,12 @@ export interface ServiceOptions {
   businessTrips?: (q: EstimateInput) => Promise<BusinessTripFile | null>;
   /** Place search as you type from the live Paths (MOTIS): stops, addresses, places. */
   placeSuggest?: (q: string, near: LatLon | null, lang?: string) => Promise<PlaceSuggestion[]>;
+  /**
+   * W4 (Cyprien 13 Dec): the demo starts from a saved state (the world's year run, a .json or .json.gz
+   * snapshot) instead of the seed built from data/demo; a reset goes back to it. server.ts:
+   * PARKING_DEMO_STATE (default data/demo/world/state.json.gz when present; `classic` = the seed).
+   */
+  startState?: string;
 }
 
 export class Service {
@@ -113,20 +126,37 @@ export class Service {
     readonly opts: ServiceOptions,
     db?: Db,
   ) {
-    this.db = db ?? new Db(buildSeed(fx));
-    if (!db) {
-      this.ensureDailyRounds();
-      ensureYearlyRounds(this);
-      this.freezeSeededPayroll();
-    }
+    this.db = db ?? this.seeded();
   }
 
-  /** Back to the seed; the store is told by the caller (it is async). */
-  reset(): void {
+  /**
+   * The seeded state: built once per fixtures object (seed, rounds, frozen payroll take ~0.5 s),
+   * then a deep copy each time (a reset, a new app on the same fixtures, every API test).
+   */
+  private seeded(): Db {
+    if (this.opts.startState) {
+      const path = this.opts.startState;
+      let kept = STARTS.get(path);
+      if (!kept) {
+        const raw = readFileSync(path);
+        kept = (path.endsWith('.gz') ? gunzipSync(raw) : raw).toString('utf8');
+        STARTS.set(path, kept);
+      }
+      return new Db(JSON.parse(kept) as Snapshot);
+    }
+    const kept = SEEDED.get(this.fx);
+    if (kept) return new Db(JSON.parse(kept) as Snapshot);
     this.db = new Db(buildSeed(this.fx));
     this.ensureDailyRounds();
     ensureYearlyRounds(this);
     this.freezeSeededPayroll();
+    SEEDED.set(this.fx, JSON.stringify(this.db.snapshot()));
+    return this.db;
+  }
+
+  /** Back to the seed; the store is told by the caller (it is async). */
+  reset(): void {
+    this.db = this.seeded();
     this.db.commit();
   }
 
@@ -143,11 +173,23 @@ export class Service {
    * The company configuration (C1): the one source of every company rule. Sets the time zone the
    * date helpers use from it.
    */
+  private configMemo?: { db: unknown; company: unknown; cfg: unknown; sites: unknown; key: string; c: ReturnType<typeof withPlaceSlots> };
   get config() {
+    // World run (13 Dec): built once per change of the company, its sites, car parks or offers (it was
+    // rebuilt on every read, and screens and rounds read it thousands of times a day).
+    const m = this.configMemo;
+    const meta = this.db.meta;
+    const key = this.db.versionKey(['carParks', 'offers']).replace(/^m\d+\|/, '');
+    if (m && m.db === this.db && m.company === meta.company && m.cfg === meta.company.config && m.sites === meta.sites && m.key === key) {
+      setTimeZone(m.c.timezone);
+      setNoUsablePtRatio(m.c.badPt.noUsablePtRatio);
+      return m.c;
+    }
     // Cyprien 10 Dec: each car park's slots and the release offer's rules, merged in for the engine.
     const c = withPlaceSlots(companyConfigOf(this.db.meta.company), { carParks: this.db.all('carParks'), sites: this.db.meta.sites, offers: this.db.all('offers') });
     setTimeZone(c.timezone);
     setNoUsablePtRatio(c.badPt.noUsablePtRatio);
+    this.configMemo = { db: this.db, company: meta.company, cfg: meta.company.config, sites: meta.sites, key, c };
     return c;
   }
   /** Working days of the company (C1): its workdays, its canton's holidays and closing days. */
@@ -833,7 +875,32 @@ export class Service {
     // T13: a permit granted past a leaver's last day ends then, and the space goes down the new waitlist.
     this.settleLeavers();
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
-    return this.db.put('rounds', { ...ran, ...signed, status: 'published', publishedAt: this.now });
+    const published = this.db.put('rounds', { ...ran, ...signed, status: 'published', publishedAt: this.now });
+    this.fillFreePermits(published);
+    return published;
+  }
+
+  /**
+   * Cyprien 13 Dec: a published yearly round with spaces left hands them down its waitlist: on-time
+   * requests first, then late ones in arrival order (late requests come after anyone who asked on time,
+   * but do not wait while a space stays empty). Runs at publish and when a late request arrives.
+   */
+  fillFreePermits(round: Round): void {
+    if (round.kind === 'daily' || round.status !== 'published') return;
+    const day = [round.covers.from, this.today()].sort().at(-1)!;
+    if (day > round.covers.to) return;
+    const carParkIds = roundCarParkIds(round, { carParks: this.db.all('carParks') });
+    const pools = this.db.all('pools').filter((p) => carParkIds.includes(p.carParkId) && poolPurposeOf(p) === 'yearly' && holdsCars(p));
+    const waiting = () => this.roundRequests(round).filter((r) => r.status === 'waitlisted').length;
+    for (const pool of pools) {
+      const held = this.db.all('grants').filter((g) => isPermitGrant(g) && (g.poolId ? g.poolId === pool.id : g.carParkId === pool.carParkId && pools.filter((x) => x.carParkId === pool.carParkId).length === 1) && grantStateOn(g, day) !== 'ended' && g.from <= round.covers.to).length;
+      for (let free = pool.spaces - held; free > 0; free--) {
+        const before = waiting();
+        if (!before) return;
+        this.promote({ carParkId: pool.carParkId, poolId: pool.id, from: day });
+        if (waiting() === before) break;
+      }
+    }
   }
 
   /**

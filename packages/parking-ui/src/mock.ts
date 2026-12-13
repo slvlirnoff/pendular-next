@@ -15,6 +15,19 @@ export function isMockMode(): boolean {
   return sessionStorage.getItem('pendular.mock') === '1';
 }
 
+/**
+ * S0 (organic usage simulation): ?sim=1 (kept for the session) hides the demo's role switchers and
+ * clock controls, so an agent playing one person stays that person and the director alone moves time.
+ */
+export function isSimMode(): boolean {
+  if (typeof location === 'undefined') return false;
+  const hashQuery = location.hash.includes('?') ? location.hash.slice(location.hash.indexOf('?') + 1) : '';
+  const q = new URLSearchParams(location.search).get('sim') ?? new URLSearchParams(hashQuery).get('sim');
+  if (q === '1') sessionStorage.setItem('pendular.sim', '1');
+  if (q === '0') sessionStorage.removeItem('pendular.sim');
+  return sessionStorage.getItem('pendular.sim') === '1';
+}
+
 const json = async <T>(p: Promise<{ default: unknown }>): Promise<T | null> => {
   try {
     return (await p).default as T;

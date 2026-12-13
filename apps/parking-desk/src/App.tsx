@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
-import { href, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { href, isSimMode, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { useAction, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
@@ -141,6 +141,17 @@ function Clock() {
     if (r) setRan(r.ran ?? []);
   };
   const [open, setOpen] = useState(false);
+  // S0: in a simulation the director moves time; the desk only reads the clock.
+  if (isSimMode())
+    return (
+      <Show res={clock}>
+        {(c) => (
+          <span className="pd-k dk-top-control" data-testid="demo-clock">
+            🕓 {fmtDateTime(c.now, lang)}
+          </span>
+        )}
+      </Show>
+    );
   return (
     <Show res={clock}>
       {(c) => {
@@ -304,7 +315,8 @@ export function App() {
   const off = moduleOffAt(path, modules);
   const blocked = !!access && (!!off || !canSeePath(access.see, path, role));
   const screen = !access ? () => null : off ? () => <ModuleOff modules={off} /> : canSeePath(access.see, path, role) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
-  const active = ACTIVE_OF[path] ?? path;
+  // A screen with its own menu item (HR's Payroll) lights that item, not the one it is a tab of.
+  const active = flat.some((i) => i.path === path) ? path : (ACTIVE_OF[path] ?? path);
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {
     const q = new URLSearchParams();
@@ -342,7 +354,8 @@ export function App() {
             {access?.write.includes('people') ? <LogContactButton /> : null}
             <span className="dk-topbar-right">
               <Clock />
-              <UserSwitch meUrl={meUrl} />
+              {/* S0: an agent playing one desk user stays that user. */}
+              {isSimMode() ? null : <UserSwitch meUrl={meUrl} />}
               <LangSwitch />
             </span>
           </div>

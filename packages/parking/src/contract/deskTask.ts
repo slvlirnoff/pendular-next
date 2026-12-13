@@ -8,7 +8,7 @@
  *   inbox.check.<reason>.<n>    one line of the checklist, n from 1
  *   inbox.standing.<kind>       tier | tierCut | waitlist | instant | firstCome | deskReview | pending
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
- *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
+ *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | addressToFix | notInRound | lateRequest
  */
 import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { isTemporaryOffer } from '../engine/temporary.js';
@@ -32,6 +32,8 @@ export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
   quota: ['allowOverQuota', 'refuseDays'],
   tieAtCutOff: ['grant', 'waitlist'],
   manualProcess: ['grant', 'refuse', 'askDocument'],
+  // Cyprien 13 Dec: asked after its yearly round, the policy lets the desk decide (a joiner, someone who moved).
+  lateRequest: ['waitlist', 'grant', 'refuse'],
 };
 
 /** Actions that need a reason the employee reads. */
@@ -49,11 +51,12 @@ export const CHECK_LINES: Record<InboxReason, number> = {
   quota: 2,
   tieAtCutOff: 2,
   manualProcess: 2,
+  lateRequest: 2,
 };
 
 const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   proofToCheck: ['The document is readable and in the person’s name', 'It is valid on the dates asked', 'It proves what the request declares'],
-  spotCheck: ['The receipt is in the person’s name', 'Amount and period match the subsidy paid', 'The pass is valid now'],
+  spotCheck: ['The receipt is in the person’s name', 'The pass costs at least the pass priced for the commute and covers the subsidy period', 'The pass is valid now'],
   appeal: ['What the appeal says that the decision did not know', 'Proofs attached to the appeal', 'What upholding gives for this offer (under Uphold)'],
   addressFailed: ['Where the address really is', 'Move the pin, the commute is computed again'],
   addressChange: ['Which rule the new address no longer meets', 'Keep it as it is, or refuse it (a parking permit is withdrawn from today)'],
@@ -62,6 +65,7 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   quota: ['Days over the monthly quota', 'Free spaces on each day'],
   tieAtCutOff: ['The tie-breakers of the tier', 'Spaces left at the cut-off'],
   manualProcess: ['The offer’s rules', 'What the person declared'],
+  lateRequest: ['Spaces the round left free', 'Where they go on the waitlist: top, ranked or end'],
 };
 
 /**
@@ -231,6 +235,24 @@ export function topOfWaitlist(r: ParkingRequest, others: ParkingRequest[], sente
   const base = r.placement ?? { employeeId: r.employeeId, requestId: r.id, key: '–', granted: false, rank: 1, tierId: null, sentence };
   const placement = { ...base, tierId: null, rank: 1, granted: false, note: 'top of the waitlist on appeal', sentence, ...(r.placement?.tierId ? { fellFrom: [...(r.placement.fellFrom ?? []), r.placement.tierId] } : {}) };
   return { request: { ...r, status: 'waitlisted', placement }, shifted };
+}
+
+/**
+ * Cyprien 13 Dec: the desk puts a request on a round's waitlist at a place it picks (a joiner, someone
+ * who moved): `rank` 1 = top. The others from that place move one lower.
+ */
+export function placeOnWaitlist(r: ParkingRequest, others: ParkingRequest[], rank: number, sentence: Localized): { request: ParkingRequest; shifted: ParkingRequest[] } {
+  const sameQueue = (x: ParkingRequest) => x.id !== r.id && x.status === 'waitlisted' && x.placement?.tierId === null && (r.roundId ? x.roundId === r.roundId : x.offerId === r.offerId && x.carParkId === r.carParkId);
+  const shifted = others.filter(sameQueue).filter((x) => x.placement!.rank >= rank).map((x) => ({ ...x, placement: { ...x.placement!, rank: x.placement!.rank + 1 } }));
+  const base = r.placement ?? { employeeId: r.employeeId, requestId: r.id, key: '–', granted: false, rank, tierId: null, sentence };
+  return { request: { ...r, status: 'waitlisted', placement: { ...base, tierId: null, rank, granted: false, sentence } }, shifted };
+}
+
+/** The round's own waitlist with the request at its place and the others from there one lower. */
+export function roundWaitlistWithAt(round: Round, at: Placement): Round {
+  if (!round.result) return round;
+  const rest = round.result.waitlist.filter((p) => p.requestId !== at.requestId).map((p) => (p.rank >= at.rank ? { ...p, rank: p.rank + 1 } : p));
+  return { ...round, result: { ...round.result, waitlist: [...rest, at].sort((a, b) => a.rank - b.rank) } };
 }
 
 /** The round's own waitlist with the request first and the others one lower (the employee app reads this order). */
@@ -436,4 +458,28 @@ export function requestRound(round: Round, employeeId?: string): RequestRound {
   const lot = round.result?.lottery;
   const drawn = employeeId && lot?.draws.some((d) => d.employeeIds.includes(employeeId)) ? { drawn: { seed: lot.seed } } : {};
   return { id: round.id, name: round.name, status: round.status, tiers: round.policy.tiers.map((t) => ({ id: t.id, name: t.name, cutOffRank: cut.get(t.id) ?? null })), ...drawn };
+}
+
+/** Longest reason the desk writes on a decision. */
+export const DECISION_REASON_MAX = 1000;
+
+/**
+ * Sim run 3 (Claire, R-01146: "audit" for client visits): the desk corrects the wording of a decided
+ * request's reason. The decision (outcome, sentence, date, grants) stays; the history keeps the old
+ * and the new wording. A problem in words for a 400/409, else the request to save.
+ */
+export function correctedReason(r: ParkingRequest, body: unknown, by: string, at: string): { problem: string; status: 400 | 409 } | { request: ParkingRequest } {
+  const reason = typeof (body as { reason?: unknown } | null)?.reason === 'string' ? (body as { reason: string }).reason.trim() : '';
+  if (!reason) return { problem: 'reason: the corrected wording', status: 400 };
+  if (reason.length > DECISION_REASON_MAX) return { problem: `reason: at most ${DECISION_REASON_MAX} characters`, status: 400 };
+  if (!r.decision || r.decision.outcome === 'needsCheck') return { problem: 'The request has no decision to correct', status: 409 };
+  const was = r.decision.reason ?? '';
+  if (was === reason) return { request: r };
+  return {
+    request: {
+      ...r,
+      decision: { ...r.decision, reason },
+      history: [...r.history, { at, by, kind: 'note', status: r.status, text: `Reason corrected: "${was}" → "${reason}"`, say: { key: 'reasonCorrected', params: { was, now: reason } } }],
+    },
+  };
 }

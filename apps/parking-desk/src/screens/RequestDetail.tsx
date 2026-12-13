@@ -4,19 +4,19 @@ import { AuditTrail } from '../components/AuditTrail.js';
 import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { AUDIT_REASON_HEADER, contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Localized, Proof, Site } from '@pareto/parking';
 import { isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { PersonName } from '../components/InboxM5.js';
-import { Crumb, DataAge, formatChf, href, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { Crumb, DataAge, formatChf, href, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField, Segmented } from '@pareto/parking-ui';
 import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { CorrectAddress } from '../components/CorrectAddress.js';
 import { addressLine } from '../components/AddressChanges.js';
-import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
+import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsReason, OTHER_DECISIONS, shownDetail, tr, type ActionContext, type CardId, type SavedDecision } from '../lib/task.js';
 import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { historyText, keyText, noteText } from '../lib/words.js';
@@ -37,11 +37,19 @@ const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 export function RequestDetail({ id }: { id: string }) {
   const res = useRoute('GET /api/requests/:id', { params: { id } });
   // The Saved message outlives the reload that follows a decision.
-  const [saved, setSaved] = useState<{ id: string; lines: string[] } | null>(null);
-  return <Show res={res}>{(d) => <DetailBody d={d} saved={saved?.id === id ? saved.lines : null} onSaved={(lines) => setSaved({ id, lines })} />}</Show>;
+  // Sim run 5 (T-001): until the reload lands, the page shows the request as the decision saved it.
+  const [saved, setSaved] = useState<SavedDecision | null>(null);
+  return (
+    <Show res={res}>
+      {(data) => {
+        const d = shownDetail(data, saved);
+        return <DetailBody d={d} saved={saved?.id === id ? saved.lines : null} onSaved={(lines, request) => setSaved({ id, lines, ...(request ? { request } : {}), base: data })} />;
+      }}
+    </Show>
+  );
 }
 
-function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; onSaved(lines: string[]): void }) {
+function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; onSaved(lines: string[], request?: Detail['request']): void }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const names = useNames();
@@ -463,7 +471,7 @@ function Declared({ d }: { d: Detail }) {
           ))}
         </div>
       ) : null}
-      {viewerInTask(d) ? null : r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
+      {viewerInTask(d) ? null : r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} fareChf={d.commute?.modes.pt?.yearlyChf} /> : null}
     </section>
   );
 }
@@ -672,6 +680,12 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
         {p.tierId ? t('d.request.placedTier', { n: tierIdx + 1, name: tierIdx >= 0 ? l(tiers[tierIdx]!.name) : p.tierId, rank: p.rank }) : t('d.request.placedWait', { rank: p.rank })}
       </h2>
       <p style={{ margin: '0 0 8px' }}>{l(p.sentence)}</p>
+      {/* Sim run 3 (Claire: "still said rang 4"): a later desk decision overtook the round's placement. */}
+      {d.request.decision && d.request.decision.by !== 'system' && d.request.decision.outcome !== 'needsCheck' && (d.request.decision.outcome === 'granted') !== p.granted ? (
+        <p className="dk-note dk-s3-overtaken" data-testid="placement-overtaken">
+          {t('d.s3.placementThen', { status: t(`d.status.${d.request.status}`), date: fmtDate(d.request.decision.at, lang, 0) })}
+        </p>
+      ) : null}
       <div className="dk-facts">
         <span>
           {t('d.request.key')} <b>{keyText(p.key, lang)}</b>
@@ -795,7 +809,7 @@ function Steps({ d, roundName }: { d: Detail; roundName: string | undefined }) {
  * actions that fit the reason; the older four decisions wait behind "Other decision". A request
  * with nothing to do shows only those.
  */
-function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; carParkName: string | undefined; inOpenRound: boolean; saved: string[] | null; onSaved(lines: string[]): void }) {
+function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; carParkName: string | undefined; inOpenRound: boolean; saved: string[] | null; onSaved(lines: string[], request?: Detail['request']): void }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const readOnly = useReadOnly();
@@ -816,9 +830,17 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
   const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), offer: d.offer, ...(r.appeal?.grant && !r.appeal.outcome ? { grantAppeal: true } : {}), ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
   const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
+  // Sim run 3 (Claire: "the button went grey with no message"): the Saved note comes into view.
+  const savedRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (saved) savedRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [saved]);
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
-  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number; terms?: { from?: string; to?: string } };
+  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number; terms?: { from?: string; to?: string }; waitlistAt?: 'top' | 'ranked' | 'end' };
+  // Cyprien 13 Dec: a request made after its yearly round (a joiner, someone who moved) goes on the waitlist where the desk picks.
+  const [waitAt, setWaitAt] = useState<'top' | 'ranked' | 'end'>('end');
+  const lateYearly = !!r.late && !!r.roundId && d.offer.type === 'yearlyPermit';
   const [confirming, setConfirming] = useState<{ a: DeskAction; extra: Extra } | null>(null);
   // P3: a grant over a period opens the terms form (car park, space, dates, review, condition, preview).
   const [terms, setTerms] = useState(false);
@@ -851,7 +873,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     for (const save of [...savers.current.values()]) if (!(await save())) return;
     const res = await run('POST /api/desk/decide', { body: { requestIds: [r.id], decision, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(decision === 'askDocument' ? { document: doc } : {}), ...extra } });
     if (res) {
-      onSaved([...(res.done ?? []).map((x) => tr(t, x.text)), ...res.rejected.map((x) => x.why)]);
+      onSaved([...(res.done ?? []).map((x) => tr(t, x.text)), ...res.rejected.map((x) => x.why)], res.updated.find((x) => x.id === r.id));
       setReason('');
     }
   };
@@ -860,8 +882,12 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     const blocked = needsReason(a) && !reason.trim();
     // Layout round 2 (R2): a read-only role sees the facts, not buttons it cannot use.
     if (readOnly) return null;
+    if (a === 'waitlist' && lateYearly && !extra) extra = { waitlistAt: waitAt };
     return (
       <div key={a} className="dk-action">
+        {a === 'waitlist' && lateYearly ? (
+          <Segmented size="s" label={t('d.wl.at')} value={waitAt} onChange={(v) => setWaitAt(v as 'top' | 'ranked' | 'end')} items={(['top', 'ranked', 'end'] as const).map((id) => ({ id, label: t(`d.wl.at.${id}`) }))} />
+        ) : null}
         <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
           {a === 'grant' && r.kind === 'suspension' ? t('d.p9.grantLeave') : a === 'grant' && plain ? t('d.act.grant') : a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
         </button>
@@ -935,7 +961,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
               {factsList.map((p) => (
                 <div key={p.id}>
                   {factsList.length > 1 ? <span className="pd-k">{t(`d.doc.${p.kind}`)} · {p.fileName}</span> : null}
-                  <Facts requestId={r.id} proof={p} offer={d.offer} readOnly={readOnly} bind={binders[p.id]} />
+                  <Facts requestId={r.id} proof={p} offer={d.offer} readOnly={readOnly} bind={binders[p.id]} fareChf={d.commute?.modes.pt?.yearlyChf} />
                 </div>
               ))}
               {readOnly ? null : <span className="pd-k">{t('d.proof.savedWith')}</span>}
@@ -1045,6 +1071,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           <span>
             {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(r.decision.sentence)}</q>
           </span>
+          {r.decision.outcome !== 'needsCheck' ? <DecisionReason r={r} name={d.employee.firstName} readOnly={readOnly} /> : null}
         </p>
       ) : null}
       {/* Q7 (Cyprien 10 Dec): nothing to press on a decided request; later changes go through its grant. */}
@@ -1117,12 +1144,19 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           </span>
         </div>
       ) : null}
+      {busy ? (
+        <p className="dk-note dk-s3-flush" role="status" data-testid="task-saving">
+          {t('d.s3.saving')}
+        </p>
+      ) : null}
       {saved ? (
-        <div className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div ref={savedRef} className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="task-saved">
           <b>{t('d.saved')}</b>
           {saved.map((x, i) => (
             <span key={i}>{x}</span>
           ))}
+          {/* Sim run 3: the status after the reload, so "it worked" reads on the spot. */}
+          <span className="pd-k">{t('d.s3.savedStatus', { status: t(`d.status.${r.status}`) })}</span>
           <span>
             {next ? <a href={href('requests', next.requestId)}>{t('d.task.next', { name: next.employee.name })}</a> : null}
             {next ? ' · ' : ''}
@@ -1134,6 +1168,52 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
       </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Sim run 3 (Claire, R-01146: "audit" for client visits): the reason the person reads, and a small
+ * "Correct the reason" for its wording; the decision stays (the API keeps both wordings in the
+ * history and the audit log).
+ */
+function DecisionReason({ r, name, readOnly }: { r: Detail['request']; name: string; readOnly: boolean }) {
+  const { t } = useI18n();
+  const { run, busy, error } = useAction();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(r.decision?.reason ?? '');
+  const [done, setDone] = useState(false);
+  const save = async () => {
+    const res = await run('PUT /api/requests/:id/decision/reason', { params: { id: r.id }, body: { reason: text.trim() } });
+    if (res) (setOpen(false), setDone(true));
+  };
+  return (
+    <span className="pd-stack pd-stack-1" data-testid="decision-reason">
+      <span>
+        {t('d.s3.reason', { name })} {r.decision?.reason ? <q>{r.decision.reason}</q> : <span className="pd-k">{t('d.s3.reasonNone')}</span>}{' '}
+        {readOnly || open ? null : (
+          <button type="button" className="pd-linkbtn" onClick={() => (setText(r.decision?.reason ?? ''), setOpen(true), setDone(false))} data-testid="reason-fix">
+            {t('d.s3.reasonFix')}
+          </button>
+        )}
+      </span>
+      {open ? (
+        <span className="pd-stack pd-stack-1">
+          <textarea className="dk-input" rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} aria-label={t('d.s3.reasonFix')} />
+          <span className="pd-k">{t('d.s3.reasonFixHint', { name })}</span>
+          <span className="pd-row">
+            <button type="button" className="pd-btn pri" disabled={busy || !text.trim() || text.trim() === (r.decision?.reason ?? '')} onClick={() => void save()} data-testid="reason-save">
+              {t('d.s3.reasonSave')}
+            </button>
+            <button type="button" className="pd-btn" onClick={() => setOpen(false)}>
+              {t('d.cancel')}
+            </button>
+          </span>
+          {busy ? <span role="status" className="pd-k">{t('d.s3.saving')}</span> : null}
+        </span>
+      ) : null}
+      {done ? <span role="status">{t('d.s3.reasonSaved')}</span> : null}
+      {error ? <span className="pd-error">{error}</span> : null}
+    </span>
   );
 }
 

@@ -192,7 +192,7 @@ export interface PersonView {
   scope?: 'basic';
 }
 
-export type PersonHistoryKind = 'contact' | 'message' | 'thread' | 'decision' | 'request' | 'payment' | 'grant' | 'incident' | 'notification';
+export type PersonHistoryKind = 'contact' | 'message' | 'thread' | 'decision' | 'request' | 'payment' | 'grant' | 'incident' | 'notification' | 'address';
 
 /** One line of M2's history: calls, e-mails, messages, decisions, payroll lines on one timeline. */
 export interface PersonHistoryItem {

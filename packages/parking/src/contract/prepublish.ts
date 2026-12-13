@@ -7,6 +7,9 @@
  * - Late requests (made after the round closed) are never ranked: they go to the end of the
  *   waitlist in arrival order. Daily rounds have no late list (later requests go first come).
  * - A carpool request waiting for a partner stays as it is; the check lists it.
+ * - A request of the round's offer and period that is not in the round yet (its address could not
+ *   be placed, or the desk still has to look at it) is not ranked: the check lists it with why,
+ *   so the check is never clear while a request is left out (Claire, 14 Dec).
  */
 import type { CarpoolCrew, CrewId, EmployeeId, ParkingRequest, Placement, Round, RoundResult, TextRef } from '../types.js';
 import type { PrepublishCheck, PrepublishItem } from './dto.js';
@@ -44,6 +47,25 @@ export const decidedOutside = (r: ParkingRequest, round: Pick<Round, 'status'>):
  */
 export const waitsForProof = (r: ParkingRequest, round: Pick<Round, 'kind'>): boolean =>
   round.kind !== 'daily' && r.inbox.includes('proofToCheck') && r.status !== 'granted' && r.status !== 'refused';
+
+/**
+ * Requests for the round's offer, car parks and period that a run does not look at because they
+ * are not in the round (no `roundId`): an address the geocoders could not place keeps a yearly
+ * request out until the desk fixes it, then it goes back with its original date (domain/address).
+ */
+export function outsideRound(round: Round, requests: ParkingRequest[]): ParkingRequest[] {
+  if (round.kind === 'daily') return [];
+  return requests.filter(
+    (r) =>
+      !r.roundId &&
+      r.offerId === round.offerId &&
+      (!r.kind || r.kind === 'offer') &&
+      LIVE.includes(r.status) &&
+      !r.dates?.length &&
+      (!r.carParkId || round.carParkIds.includes(r.carParkId)) &&
+      (!r.period || (r.period.from <= round.covers.to && r.period.to >= round.covers.from)),
+  );
+}
 
 /** The requests of a round that a run looks at: its own, not cancelled, not under appeal, not decided by the desk, no proof waiting. */
 export function roundEntrants(
@@ -114,9 +136,19 @@ export function prepublishCheck(
     ...appealed.filter((r) => once('openAppeal', r)).map((r) => item('openAppeal', r, 'Open appeal: decide it first, the round leaves it as it is')),
     // M2: carpool never enters the yearly round (granted once a passenger confirms): no carpool line here.
     ...inRound.filter((r) => r.inbox.includes('proofToCheck') && once('proofToCheck', r)).map((r) => item('proofToCheck', r, 'Proof to check: the round leaves this request out; once the proof is valid it goes in its tier')),
-    ...late.map((r, i) => item('lateRequest', r, `Late request: end of the waitlist (${i + 1} of ${late.length})`, { n: i + 1, of: late.length })),
+    ...outsideRound(round, requests).map((r) =>
+      r.inbox.includes('addressFailed')
+        ? item('addressToFix', r, 'Address not found: this request is not in the round until the address is fixed; then it goes back with its original date')
+        : item('notInRound', r, 'Not in the round: the desk decides this request first, the round leaves it out'),
+    ),
+    // Run 4 (Claire): the place the waitlist table shows (after the on-time waitlist), not the rank among late requests.
+    ...late.map((r, i) => {
+      const total = (result?.waitlist.length ?? 0) + Math.max(result?.late?.length ?? 0, late.length);
+      const place = result?.late?.find((p) => p.requestId === r.id)?.rank ?? (result?.waitlist.length ?? 0) + i + 1;
+      return item('lateRequest', r, `Late request: end of the waitlist, place ${place} of ${total}`, { n: place, of: total });
+    }),
   ];
-  const counts: PrepublishCheck['counts'] = { openAppeal: 0, carpoolPending: 0, proofToCheck: 0, lateRequest: 0 };
+  const counts: PrepublishCheck['counts'] = { openAppeal: 0, carpoolPending: 0, proofToCheck: 0, addressToFix: 0, notInRound: 0, lateRequest: 0 };
   for (const i of items) counts[i.kind]++;
   const check: PrepublishCheck = { roundId: round.id, clear: items.length === 0, items, counts, notifies: outcomeCounts(result, onTime) };
   // R6 (N-15): decided by the desk outside the round: the round leaves them as they are (count only).

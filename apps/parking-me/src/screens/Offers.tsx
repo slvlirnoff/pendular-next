@@ -105,6 +105,7 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
   const mods = useModules();
   const win = useWindowText();
   const price = usePrice();
+  const heldUntilText = useHeldUntilText();
   return (
     <>
       <div className="me-list">
@@ -125,12 +126,22 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
             {/* B3 (Y1): the motorbike ticket is open to all; its form asks for the plate. Days already held are listed. */}
             {m.offer.type === 'motorbike' && m.status === 'eligible' ? <div className="pd-k">{t('m.b3.motoPlate')}</div> : null}
             {m.heldDays?.length ? <div className="pd-k">{t('m.b3.heldDaysShort', { n: m.heldDays.length })}</div> : null}
+            {m.heldUntil ? <div className="pd-k" data-testid="held-until">{heldUntilText(m)}</div> : null}
             {m.nextFrom ? <div className="pd-k" data-testid="next-from">{t('m.r5.nextFrom', { date: dayY(m.nextFrom, lang), n: m.offer.subsidy?.everyYears ?? 1 })}</div> : null}
           </a>
         ))}
       </div>
     </>
   );
+}
+
+/** Usage sim (run 3): this year's permit runs; the ask is for the period of the round now open. */
+function useHeldUntilText() {
+  const { t, lang } = useI18n();
+  return (m: MyOffer): string => {
+    const p = m.window?.period;
+    return t('m.us.heldUntil', { date: dayY(m.heldUntil ?? '', lang), from: p ? dayY(p.from, lang) : '', to: p ? dayY(p.to, lang) : '' });
+  };
 }
 
 /** R4 (E-15): an instant offer whose document the desk checks first is not "Instant". */
@@ -144,6 +155,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
   const where = askWhere(o);
   const period = defaultPeriod(o, today);
   const win = useWindowText();
+  const heldUntilText = useHeldUntilText();
   const w = windowOf(m, today);
   const windowText = m.status === 'eligible' ? win(m, today) : null;
   // Not open yet (monthly permit before the 15th): nothing to ask. Closed with a waitlist: asking still works.
@@ -201,6 +213,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
         <ExclusivityNote offerId={o.id} boxed />
       ) : null}
       {m.heldDays?.length ? <HeldDays m={m} /> : null}
+      {m.heldUntil ? <p className="pd-k" data-testid="held-until">{heldUntilText(m)}</p> : null}
       {m.nextFrom ? <p className="pd-k">{t('m.r5.nextFrom', { date: dayY(m.nextFrom, lang), n: o.subsidy?.everyYears ?? 1 })}</p> : null}
       {m.status === 'held' ? (
         <HeldActions m={m} />

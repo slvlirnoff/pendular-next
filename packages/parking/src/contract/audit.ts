@@ -228,6 +228,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'PUT /api/carparks/:id': ['carPark.change', 'config'],
   'POST /api/desk/decide': ['request.decide', 'decision'],
   'PUT /api/requests/:id/proofs/:proofId': ['request.proof.read', 'money'],
+  'PUT /api/requests/:id/decision/reason': ['request.reason.correct', 'decision'],
   'POST /api/desk/address-changes/:id/decide': ['addressChange.decide', 'decision'],
   'PUT /api/rounds/:id/policy': ['round.policy.change', 'config'],
   'PUT /api/rounds/:id/dates': ['round.dates.change', 'config'],
@@ -321,6 +322,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/desk/address-asks/:id/answer': ['address.askHr.answer', 'change'],
   'PUT /api/desk/notes/:kind/:id': ['note.save', 'change'],
   'POST /api/places': ['place.create', 'config'],
+  'PUT /api/places/:id': ['place.change', 'config'],
   'POST /api/me/places': ['place.createOwn', 'change'],
   'POST /api/me/trips/search': ['trip.search', 'change'],
   'POST /api/me/trips/:id/choose': ['trip.choose', 'change'],
@@ -346,6 +348,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'PUT /api/fleet/bookings/:id': ['fleetBooking.move', 'change'],
   'DELETE /api/fleet/bookings/:id': ['fleetBooking.cancelByDesk', 'change'],
   'POST /api/fleet/damage/:id/decide': ['damage.decide', 'decision'],
+  'PUT /api/fleet/damage/:id': ['damage.correct', 'change'],
   'PUT /api/fleet/licences/:employeeId': ['licence.record', 'change'],
   'DELETE /api/fleet/licences/:employeeId': ['licence.remove', 'change'],};
 
@@ -465,6 +468,7 @@ export const AUDIT_READS: Partial<Record<RouteKey, AuditReadClass>> = {
   'GET /api/desk/notes/:kind/:id': NAMES,
   'GET /api/desk/people/:id/notes': NAMES,
   'GET /api/places': N,
+  'GET /api/desk/places': N,
   'GET /api/me/trips': OWN,
   'GET /api/me/trips/:id': OWN,
   'GET /api/me/trips/:id/fleet': OWN,

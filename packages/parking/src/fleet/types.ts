@@ -232,6 +232,12 @@ export interface DamageReport {
   blockId?: VehicleBlockId;
   closedAt?: IsoDateTime;
   closedBy?: DeskUserId;
+  /** Marc (run 3): the desk user who entered it at the desk (absent on older records and employee reports). */
+  enteredBy?: DeskUserId;
+  /** Marc (run 2): the desk corrected the text or severity; what it said before, who and when. */
+  corrections?: { at: IsoDateTime; by: DeskUserId; description: string; severity: 'minor' | 'blocks' }[];
+  /** Run 4 (Marc, Claire): a report closed by mistake ("Noted, keep driving") opened again; what it was, who and when. */
+  reopenings?: { at: IsoDateTime; by: DeskUserId; was: 'noted' | 'repaired'; closedBy?: DeskUserId }[];
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -250,6 +256,10 @@ export interface Place {
   owner: 'company' | EmployeeId;
   /** Default cost centre or project code for trips there. */
   costCentre?: string;
+  /** Who people see or call there (a customer's contact, a supplier's desk). */
+  contact?: { name?: string; phone?: string; email?: string };
+  /** Archived by the desk: off the search for new trips; past trips keep it. */
+  archivedOn?: IsoDate;
 }
 
 /** How a trip for work is made. `video` = held by video call instead (always an option). */

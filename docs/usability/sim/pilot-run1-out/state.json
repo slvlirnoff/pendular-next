@@ -1,0 +1,958 @@
+{
+ "queue": [
+  {
+   "at": 1796908500000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "You planned: revoir les mails et voir si un hôte se manifeste pour la Skoda"
+  },
+  {
+   "at": 1796909400000,
+   "actor": "claire",
+   "kind": "msg",
+   "text": "An e-mail from Nadia Keller: \"Claire Dubois (mobility desk): je lui dirais que je n'ai pas de date de correction pour le routage par numéro d'employé. Je lui demanderais de relancer l'IT helpdesk pour qu'ils la donnent directement à Ines Bovet, Daniel Morel et moi. Elle aura aussi le nom de l'hôte de la Skoda si quelqu'un se manifeste.\""
+  },
+  {
+   "at": 1796909400000,
+   "actor": "ines",
+   "kind": "msg",
+   "text": "An e-mail from Nadia Keller: \"Claire Dubois (mobility desk): je lui dirais que je n'ai pas de date de correction pour le routage par numéro d'employé. Je lui demanderais de relancer l'IT helpdesk pour qu'ils la donnent directement à Ines Bovet, Daniel Morel et moi. Elle aura aussi le nom de l'hôte de la Skoda si quelqu'un se manifeste.\""
+  },
+  {
+   "at": 1796909400000,
+   "actor": "daniel",
+   "kind": "msg",
+   "text": "An e-mail from Nadia Keller: \"Claire Dubois (mobility desk): je lui dirais que je n'ai pas de date de correction pour le routage par numéro d'employé. Je lui demanderais de relancer l'IT helpdesk pour qu'ils la donnent directement à Ines Bovet, Daniel Morel et moi. Elle aura aussi le nom de l'hôte de la Skoda si quelqu'un se manifeste.\""
+  },
+  {
+   "at": 1796910300000,
+   "actor": "claire",
+   "kind": "msg",
+   "text": "An e-mail from Ines Bovet: \"Je préviendrais l'IT helpdesk par e-mail: «Claire Dubois (mobilité) a besoin de la date de bascule du routage pour E-0019 Daniel Morel et E-0001 Ines Bovet. Merci de répondre à Claire et à Nadia Keller.»\""
+  },
+  {
+   "at": 1796910300000,
+   "actor": "nadia",
+   "kind": "msg",
+   "text": "An e-mail from Ines Bovet: \"Je préviendrais l'IT helpdesk par e-mail: «Claire Dubois (mobilité) a besoin de la date de bascule du routage pour E-0019 Daniel Morel et E-0001 Ines Bovet. Merci de répondre à Claire et à Nadia Keller.»\""
+  },
+  {
+   "at": 1796910300000,
+   "actor": "daniel",
+   "kind": "msg",
+   "text": "An e-mail from Ines Bovet: \"Je préviendrais l'IT helpdesk par e-mail: «Claire Dubois (mobilité) a besoin de la date de bascule du routage pour E-0019 Daniel Morel et E-0001 Ines Bovet. Merci de répondre à Claire et à Nadia Keller.»\""
+  },
+  {
+   "at": 1796910300000,
+   "actor": "nadia",
+   "kind": "msg",
+   "text": "An e-mail from Daniel Morel: \"Nadia Keller: je ne suis pas l'hôte de la Skoda VD 999 001 et je n'ai pas de date de correction. Il faut demander à l'IT directement.\""
+  },
+  {
+   "at": 1796914800000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: vérifier les e-mails et la réponse de l'IT"
+  },
+  {
+   "at": 1796916600000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1796970600000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1796970600000,
+   "actor": "sofia",
+   "kind": "wake",
+   "text": "You planned: check the carpool status again"
+  },
+  {
+   "at": 1796972400000,
+   "actor": "nadia",
+   "kind": "event",
+   "text": "A colleague at the desk says a car is parked in Ines Bovet's usual space today and asks whether that is normal."
+  },
+  {
+   "at": 1796972400000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: vérifier que la place est bien là avant l'audit"
+  },
+  {
+   "at": 1796972400000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking réservé, y aller en voiture"
+  },
+  {
+   "at": 1796973300000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1796974200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1796974200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: réponse de Marta Pereira (échéance)"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking accordé, venir en voiture"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: check that my parking place is ready for Friday"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking accordé, venir en voiture"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: jour de parking accordé, aller au garage du HQ"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking accordé, à vérifier le matin"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking accordé, je prends la voiture"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking accordé, je viens en voiture"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking day granted, drive in"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking day granted, check the reservation"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: jour de parking accordé, vendredi"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking vendredi accordé, y aller en voiture"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: jour de parking accordé, vérifier la place"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: jour de parking accordé (vendredi)"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking accordé, vérifier la place au garage du HQ"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking accordé pour vendredi"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: check if IT gave a correction date before Daniel calls, phone Inès Morel for her house number, check Marta Pereira's reply"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: appeler Inès Morel pour son numéro de rue (R-01150), voir la réponse de Marta Pereira et la date de l'IT"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: jour de parking accordé, vérifier la place"
+  },
+  {
+   "at": 1796975100000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: voir si l'IT a donné une date et vérifier ma place de parking"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: échéance de Marta Pereira, l'appeler si toujours rien"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: échéance Marta Pereira"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: Marta Pereira's address deadline"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: Marta Pereira address deadline"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: Inès Morel callback for the house number, Marta Pereira deadline"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: Marta Pereira's address and Inès Morel's callback"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: Inès Morel callback (house number) and Marta Pereira's answer"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: rappel Inès Morel (numéro de rue pour R-01150) et réponse de Marta Pereira"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: callback Inès Morel for her house number, and Marta Pereira's deadline"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: call Inès Morel back for her house number, and Marta Pereira's deadline"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: call Inès Morel back for her house number before the 15 Dec round, and check Marta Pereira's reply"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: Inès Morel callback and Marta Pereira deadline"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: call Inès Morel back for her house number before the 15 Dec round, and check for Marta Pereira's answer"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: call Inès Morel back for her house number (R-01150), check Marta Pereira's address"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: rappeler Inès Morel pour son numéro de rue (R-01150) et vérifier si Marta Pereira a répondu"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: call Inès Morel back for her house number (R-01150) and check Marta Pereira's reply"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: call Inès Morel back for her house number (R-01150) and check Marta Pereira's reply"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: rappeler Inès Morel pour son numéro de rue (R-01150) et relancer Marta Pereira"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: rappeler Inès Morel pour son numéro de rue (R-01150), vérifier la réponse de Marta Pereira et celle de l'IT"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: rappeler Inès Morel pour le numéro de rue de R-01150, et vérifier la réponse de Marta Pereira"
+  },
+  {
+   "at": 1796976000000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: Voir si l'IT m'a donné la date, et vérifier mon parking du vendredi"
+  },
+  {
+   "at": 1796979600000,
+   "actor": "martin",
+   "kind": "event",
+   "text": "E-mail from Anne Sauthier's manager: Anne has knee surgery on Monday 14 December and will be on sick leave about six weeks, then back part-time. \"Does that change anything for her parking or her PT subsidy?\""
+  },
+  {
+   "at": 1796992200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1796994000000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797001200000,
+   "actor": "marc",
+   "kind": "event",
+   "text": "Mottier phones: he brought back the Zoe from Geneva and a tyre pressure warning light is on."
+  },
+  {
+   "at": 1797003000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797193800000,
+   "actor": "camille",
+   "kind": "event",
+   "text": "Sunday evening, at home. A colleague texted: \"Did you send your 2027 parking request? It closes tomorrow night.\""
+  },
+  {
+   "at": 1797229800000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797231600000,
+   "actor": "ines",
+   "kind": "event",
+   "text": "Monday morning: your car will not start. Your partner drops you at work, you will not drive today. School run done."
+  },
+  {
+   "at": 1797231600000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: départ pour Romont en voiture avec les échantillons, place au HQ ensuite"
+  },
+  {
+   "at": 1797232500000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797233400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797233400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: document de Marco Bianchi et dernier jour des demandes"
+  },
+  {
+   "at": 1797235200000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797235200000,
+   "actor": "martin",
+   "kind": "event",
+   "text": "Payroll closes on Friday 18 December. Check the December parking lines before then."
+  },
+  {
+   "at": 1797235200000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: follow up with Claire on the alternative request"
+  },
+  {
+   "at": 1797235200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: Marco Bianchi's document"
+  },
+  {
+   "at": 1797235200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: document de Marco Bianchi, contrôle avant le tour du 15 déc."
+  },
+  {
+   "at": 1797235200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: check Marco Bianchi's document"
+  },
+  {
+   "at": 1797235200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: document de Marco Bianchi"
+  },
+  {
+   "at": 1797246000000,
+   "actor": "sofia",
+   "kind": "wake",
+   "text": "You planned: deadline for 2027 parking requests, if still unconfirmed"
+  },
+  {
+   "at": 1797246000000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: si le temps le permet, voir Claire pour la subvention TP"
+  },
+  {
+   "at": 1797251400000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797253200000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797260400000,
+   "actor": "claire",
+   "kind": "event",
+   "text": "The 2027 round closes tonight at 23:59. Your director asks: \"Everyone who needs a space has asked, right?\""
+  },
+  {
+   "at": 1797260400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: après la livraison, contacter Claire pour le TP et le parking occasionnel"
+  },
+  {
+   "at": 1797262200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797310800000,
+   "actor": "camille",
+   "kind": "wake",
+   "text": "You planned: check the draw"
+  },
+  {
+   "at": 1797311700000,
+   "actor": "camille",
+   "kind": "event",
+   "text": "Strike on the regional buses today, announced last night. You are driving in for your 06:00 shift... you are already late."
+  },
+  {
+   "at": 1797316200000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797318900000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797319800000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797319800000,
+   "actor": "claire",
+   "kind": "event",
+   "text": "The 2027 rounds ran at 06:00 this morning. Results are announced for Thursday 17 December."
+  },
+  {
+   "at": 1797321600000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797321600000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the round"
+  },
+  {
+   "at": 1797321600000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the round"
+  },
+  {
+   "at": 1797321600000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: round day, check Pendular"
+  },
+  {
+   "at": 1797321600000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: round day, check the 2027 result"
+  },
+  {
+   "at": 1797321600000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: round day, check the result"
+  },
+  {
+   "at": 1797334200000,
+   "actor": "sofia",
+   "kind": "event",
+   "text": "Léo says he still cannot find anything to confirm in his app. You want to know whether the carpool will be on for January."
+  },
+  {
+   "at": 1797337800000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797339600000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797348600000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797400800000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: Zoe goes to Renault Prilly, ask them to quote both scratches"
+  },
+  {
+   "at": 1797402600000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797404400000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: Zoe service at Renault Prilly, sort out the bodywork quote"
+  },
+  {
+   "at": 1797404400000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: Zoe goes to Renault Prilly, ask for a quote on both scratches"
+  },
+  {
+   "at": 1797405300000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797406200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797408000000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797408000000,
+   "actor": "claire",
+   "kind": "event",
+   "text": "Your director wants a one-page summary of the 2027 round for tomorrow's management meeting: how many asked, how many get a space, who is left out and why."
+  },
+  {
+   "at": 1797408000000,
+   "actor": "martin",
+   "kind": "wake",
+   "text": "You planned: check the December parking lines before payroll closes on 18.12"
+  },
+  {
+   "at": 1797413400000,
+   "actor": "daniel",
+   "kind": "event",
+   "text": "You hear colleagues talk about the 2027 permits. You never asked for one. You wonder whether you should, now that you take the car more often."
+  },
+  {
+   "at": 1797424200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797426000000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797435000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "Your usual look at the tool.",
+   "routine": true
+  },
+  {
+   "at": 1797483600000,
+   "actor": "camille",
+   "kind": "wake",
+   "text": "You planned: check the 2027 permit result"
+  },
+  {
+   "at": 1797489000000,
+   "actor": "camille",
+   "kind": "wake",
+   "text": "You planned: check the 2027 permit result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the parking permit result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the 2027 result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the round result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the round result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the results"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check my 2027 parking result in Pendular"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the 2027 permit result"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: results due"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check the result and the TP subsidy"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: consulter le résultat du tour 2027"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: résultats du tour annuel"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: résultats du tour annuel"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: vérifier le résultat du tour 2027"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: consulter le résultat du tour annuel"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: résultats du tour annuel"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: résultats du tour annuel 2027"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: voir le résultat du tour 2027 et régler TP/parking occasionnel avec Claire"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: vérifier les résultats du tour 2027"
+  },
+  {
+   "at": 1797498000000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: check results"
+  },
+  {
+   "at": 1797505200000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: consulter le résultat du tour de parking"
+  },
+  {
+   "at": 1797840000000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: Corolla back from the garage, mark the damage as repaired"
+  },
+  {
+   "at": 1796916600000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: check for the Renens driver's name and book the Jogger"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "marc",
+   "kind": "wake",
+   "text": "You planned: book the Jogger if the name arrives overnight"
+  },
+  {
+   "at": 1796974200000,
+   "actor": "claire",
+   "kind": "wake",
+   "text": "You planned: call Inès Morel for her house number and check Marta Pereira's reply and IT's answer"
+  },
+  {
+   "at": 1796908500000,
+   "actor": "nadia",
+   "kind": "wake",
+   "text": "You planned: contrôle de la liste et des mails"
+  },
+  {
+   "at": 1796908500000,
+   "actor": "claire",
+   "kind": "msg",
+   "text": "A call from Nadia Keller: \"Claire Dubois, par téléphone: «Je n'ai pas de date de correction pour le routage par prénom. Merci de la demander à l'IT/Pendular et de la donner directement à Daniel Morel (E-0019) et à moi. Aucun hôte ne s'est annoncé pour la Skoda VD 999 001.»\""
+  },
+  {
+   "at": 1796908500000,
+   "actor": "daniel",
+   "kind": "msg",
+   "text": "A call from Nadia Keller: \"Claire Dubois, par téléphone: «Je n'ai pas de date de correction pour le routage par prénom. Merci de la demander à l'IT/Pendular et de la donner directement à Daniel Morel (E-0019) et à moi. Aucun hôte ne s'est annoncé pour la Skoda VD 999 001.»\""
+  },
+  {
+   "at": 1797321600000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: jour du tour"
+  },
+  {
+   "at": 1797494400000,
+   "actor": "ines",
+   "kind": "wake",
+   "text": "You planned: résultats attendus"
+  },
+  {
+   "at": 1796911200000,
+   "actor": "claire",
+   "kind": "msg",
+   "text": "An e-mail from Ines Bovet: \"Claire Dubois / IT helpdesk: je n'ai pas de date de correction pour le routage par numéro d'employé. Il faut s'adresser à Daniel Morel (E-0019) directement.\""
+  },
+  {
+   "at": 1796911200000,
+   "actor": "daniel",
+   "kind": "msg",
+   "text": "An e-mail from Ines Bovet: \"Claire Dubois / IT helpdesk: je n'ai pas de date de correction pour le routage par numéro d'employé. Il faut s'adresser à Daniel Morel (E-0019) directement.\""
+  },
+  {
+   "at": 1796975100000,
+   "actor": "daniel",
+   "kind": "wake",
+   "text": "You planned: parking réservé vendredi"
+  },
+  {
+   "at": 1796908500000,
+   "actor": "claire",
+   "kind": "msg",
+   "text": "A call from Daniel Morel: \"Claire Dubois (IT helpdesk): je lui dirais que je n'ai aucune date de correction. Les appels pour Nadia Keller et Inès Morel arrivent encore chez moi et chez Ines Bovet, et c'est à l'IT de donner la date.\""
+  },
+  {
+   "at": 1796908500000,
+   "actor": "nadia",
+   "kind": "msg",
+   "text": "A call from Daniel Morel: \"Claire Dubois (IT helpdesk): je lui dirais que je n'ai aucune date de correction. Les appels pour Nadia Keller et Inès Morel arrivent encore chez moi et chez Ines Bovet, et c'est à l'IT de donner la date.\""
+  },
+  {
+   "at": 1796908500000,
+   "actor": "ines",
+   "kind": "msg",
+   "text": "A call from Daniel Morel: \"Claire Dubois (IT helpdesk): je lui dirais que je n'ai aucune date de correction. Les appels pour Nadia Keller et Inès Morel arrivent encore chez moi et chez Ines Bovet, et c'est à l'IT de donner la date.\""
+  }
+ ],
+ "turns": 110,
+ "lastTurnAt": {
+  "claire": "2026-12-10T14:00:00+01:00",
+  "martin": "2026-12-10T09:00:00+01:00",
+  "marc": "2026-12-10T14:00:00+01:00",
+  "ines": "2026-12-10T14:00:00+01:00",
+  "daniel": "2026-12-10T14:00:00+01:00",
+  "camille": "2026-12-10T04:45:00+01:00",
+  "sofia": "2026-12-10T07:30:00+01:00",
+  "nadia": "2026-12-10T14:00:00+01:00"
+ },
+ "done": true,
+ "snapshot": "pilot-2026-12-09"
+}

@@ -492,7 +492,7 @@ function companyFile(): CompanyFile {
       id: 'pt-subsidy',
       type: 'ptSubsidy',
       name: { fr: 'Subvention abonnement TP', en: 'PT subscription subsidy', de: 'ÖV-Abo-Beitrag', it: 'Sussidio abbonamento TP' },
-      description: { fr: "50 % de votre abonnement, jusqu'à CHF 600 par an. Accordée de suite, contrôlée par sondage.", en: '50% of your pass, up to CHF 600 a year. Granted at once, spot-checked.', de: '50 % Ihres Abos, bis CHF 600 pro Jahr. Sofort bewilligt, stichprobenweise geprüft.', it: '50 % del suo abbonamento, fino a CHF 600 all’anno. Concesso subito, controllato a campione.' },
+      description: { fr: "50 % de l'abonnement annuel calculé pour votre trajet, jusqu'à CHF 600 par an. Accordée de suite ; sur contrôle, la quittance doit montrer un abonnement au moins aussi cher.", en: '50% of the yearly pass priced for your commute, up to CHF 600 a year. Granted at once; if checked, the receipt must show a pass that costs at least as much.', de: '50 % des für Ihren Arbeitsweg berechneten Jahresabos, bis CHF 600 pro Jahr. Sofort bewilligt; bei einer Kontrolle muss die Quittung ein mindestens so teures Abo zeigen.', it: '50 % dell’abbonamento annuale calcolato per il suo tragitto, fino a CHF 600 all’anno. Concesso subito; in caso di controllo, la ricevuta deve mostrare un abbonamento che costa almeno altrettanto.' },
       carParkIds: [],
       eligibility: null,
       exclusivityGroupId: permitGroup,
@@ -2016,10 +2016,13 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     overrides: [],
   };
   const asking = people.employees.filter((e) => e.siteId === 'lausanne-hq' && !holders.has(e.id) && e.declared.plates && rec.has(e.id) && e.id !== daniel?.id);
+  // Shift workers ask for their shift's slot (Camille's early shift starts at 06:00, before the am slot opens).
+  const lhqSlots = new Set((company.carParks.find((c) => c.id === 'lhq-garage') as { slots?: { id: string }[] } | undefined)?.slots?.map((s) => s.id) ?? []);
   const ask = (e: Employee, dates: string[], createdAt: string, part: 'full' | 'am', extra: Partial<ParkingRequest>) => {
-    const r = req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt, dates, part, carParkId: 'lhq-garage', ...extra });
+    const shift = e.workPattern.shiftId && lhqSlots.has(e.workPattern.shiftId) ? e.workPattern.shiftId : undefined;
+    const r = req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt, dates, part: shift ? 'full' : part, carParkId: 'lhq-garage', ...(shift ? { slotId: shift } : {}), ...extra });
     // A pending booking per day, as the API makes them, so the calendar shows the day as asked.
-    for (const d of dates) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'lhq-garage', date: d, part, status: 'requested', requestId: r.id, ...(r.roundId ? { roundId: r.roundId } : {}), createdAt });
+    for (const d of dates) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'lhq-garage', date: d, part: r.part ?? part, ...(shift ? { slotId: shift } : {}), status: 'requested', requestId: r.id, ...(r.roundId ? { roundId: r.roundId } : {}), createdAt });
     return r;
   };
   // The round also hands out yearly, carpool and EV spaces nobody holds tomorrow (K1); ask for those too.
@@ -2155,7 +2158,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       by: 'desk-mobility',
       loggedAt: at(TODAY, '08:52'),
       // B8 (Y12): the desk writes its notes in French, the company's working language.
-      summary: 'Opération du genou le lun 14 déc. Ne peut pas prendre le train pendant 6 semaines. Demande une place près de l’entrée. Certificat médical joint.',
+      summary: 'Opération du genou le lun 14 déc. Ne peut pas prendre le train pendant 6 semaines. Demande à pouvoir venir en voiture et se garer au garage pendant cette période. Certificat médical joint.',
       files: [{ id: 'C-0001-F1', kind: 'medicalCertificate', fileName: 'certificat_medical.pdf', uploadedAt: at(TODAY, '08:52'), documentDate: '2026-12-08', coversPeriod: { from: '2026-12-14', to: '2027-01-22' } }],
     });
   if (camille)

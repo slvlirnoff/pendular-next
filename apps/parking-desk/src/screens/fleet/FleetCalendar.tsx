@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'rea
 import { addDays } from '@pareto/parking/dates';
 import { ApiCallError, categoryLabel, localAt, type FleetBar, type FleetCalendar, type FleetCalendarRow } from '@pareto/parking/contract';
 import { companyConfigOf, formatToday, travelPolicyOf, type IsoDate } from '@pareto/parking';
-import { FormActions, Panel, href, useApi, useI18n, DateField, TimeField } from '@pareto/parking-ui';
+import { FormActions, Panel, href, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate, fmtDateTime, fmtSpan } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
@@ -342,6 +342,16 @@ export function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: Flee
         {bar.department ? <Fact k={t('d.r3.fl.department')} v={bar.department} /> : null}
         {bar.phone ? <Fact k={t('d.r3.fl.phone')} v={<a href={`tel:${bar.phone.replace(/\s+/g, '')}`}>{bar.phone}</a>} /> : null}
         {bar.purpose ? <Fact k={t('d.r3.fl.purpose')} v={bar.purpose} /> : null}
+        {bar.booked ? (
+          <Fact
+            k={t('d.r3.fl.booked')}
+            v={
+              bar.booked.by === 'desk'
+                ? t('d.r3.fl.booked.desk', { date: fmtDateTime(bar.booked.at, lang), name: bar.booked.deskName })
+                : t(bar.booked.fromTrip ? 'd.r3.fl.booked.trip' : 'd.r3.fl.booked.self', { date: fmtDateTime(bar.booked.at, lang) })
+            }
+          />
+        ) : null}
         <Fact k={t('d.r3.fl.pickedUp')} v={bar.pickedUpAt ? fmtDateTime(bar.pickedUpAt, lang) : t('d.r3.fl.notYet')} />
         <Fact k={t('d.r3.fl.returned')} v={bar.returnedAt ? fmtDateTime(bar.returnedAt, lang) : t('d.r3.fl.notYet')} />
       </dl>
@@ -382,7 +392,11 @@ function Fact({ k, v }: { k: string; v: ReactNode }) {
   );
 }
 
-/** "Book for someone": a colleague who called; the vehicle is picked unless the desk names one. */
+/**
+ * "Book for someone": a colleague who called; the vehicle is picked unless the desk names one.
+ * Marc (run 3): a trip of several days is one booking (first day to last day, up to the policy's
+ * longest booking), and the desk may pin the vehicle (the Dacia Jogger for 3 days in Bern).
+ */
 export function BookFor({ onDone }: { onDone(): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
@@ -395,6 +409,10 @@ export function BookFor({ onDone }: { onDone(): void }) {
   const [elsewhere, setElsewhere] = useState<string | null>(null);
   const [cat, setCat] = useState(policy.categories[0]?.id ?? '');
   const [day, setDay] = useState(formatToday());
+  const [toDay, setToDay] = useState(formatToday());
+  const [vehicleId, setVehicleId] = useState('');
+  const vehicles = useRoute('GET /api/fleet/vehicles', {});
+  const choices = vehicles.state === 'ok' ? vehicles.data.filter((r) => r.vehicle.status === 'active' && r.vehicle.categoryId === cat) : [];
   const [from, setFrom] = useState('09:00');
   const [to, setTo] = useState('12:00');
   const [purpose, setPurpose] = useState('');
@@ -406,7 +424,8 @@ export function BookFor({ onDone }: { onDone(): void }) {
     setError(null);
     setBusy(true);
     try {
-      await client.call('POST /api/fleet/bookings', { body: { employeeId, categoryId: cat, from: localAt(day, from, config.timezone), to: localAt(day, to, config.timezone), ...(purpose.trim() ? { purpose: purpose.trim() } : {}), channel, ...(otherSiteOk ? { otherSiteOk: true } : {}) } });
+      const last = toDay < day ? day : toDay;
+      await client.call('POST /api/fleet/bookings', { body: { employeeId, categoryId: cat, ...(vehicleId ? { vehicleId } : {}), from: localAt(day, from, config.timezone), to: localAt(last, to, config.timezone), ...(purpose.trim() ? { purpose: purpose.trim() } : {}), channel, ...(otherSiteOk ? { otherSiteOk: true } : {}) } });
       setElsewhere(null);
       refresh();
       onDone();
@@ -443,7 +462,7 @@ export function BookFor({ onDone }: { onDone(): void }) {
         <PersonPick value={employeeId} onChange={(id) => (setEmployeeId(id), setElsewhere(null))} label={t('d.fl.who')} placeholder={t('d.fl.whoHint')} />
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.category')}</span>
-          <select className="pd-select" value={cat} onChange={(e) => setCat(e.target.value)}>
+          <select className="pd-select" value={cat} onChange={(e) => (setCat(e.target.value), setVehicleId(''))}>
             {policy.categories.map((c) => (
               <option key={c.id} value={c.id}>
                 {categoryLabel(c, lang)}
@@ -453,7 +472,22 @@ export function BookFor({ onDone }: { onDone(): void }) {
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.day')}</span>
-          <DateField className="dk-input" required value={day} onChange={(e) => setDay(e.target.value)} />
+          <DateField className="dk-input" required value={day} onChange={(e) => (setDay(e.target.value), toDay < e.target.value && setToDay(e.target.value))} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.r3f.toDay')}</span>
+          <DateField className="dk-input" required value={toDay} min={day} max={addDays(day as IsoDate, Math.max(0, policy.fleet.maxBookingDays - 1))} onChange={(e) => setToDay(e.target.value)} />
+        </label>
+        <label className="dk-field">
+          <span className="pd-k">{t('d.r3f.vehicle')}</span>
+          <select className="pd-select" value={vehicleId} onChange={(e) => (setVehicleId(e.target.value), setElsewhere(null))}>
+            <option value="">{t('d.r3f.vehicleAuto')}</option>
+            {choices.map((r) => (
+              <option key={r.vehicle.id} value={r.vehicle.id}>
+                {`${r.vehicle.name}${r.vehicle.plate ? ` · ${r.vehicle.plate}` : ''} · ${r.siteName}${r.vehicle.space ? `, ${r.vehicle.space}` : ''}`}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="dk-field">
           <span className="pd-k">{t('d.fl.fromTo')}</span>
@@ -477,6 +511,7 @@ export function BookFor({ onDone }: { onDone(): void }) {
           </select>
         </label>
       </div>
+      {toDay > day ? <p className="pd-k">{t('d.r3f.multiDay', { from, to, n: policy.fleet.maxBookingDays })}</p> : null}
       {elsewhere ? (
         <div role="alert" className="pd-banner pd-stack pd-stack-2">
           <b>{t('d.b7.otherSite.title')}</b>

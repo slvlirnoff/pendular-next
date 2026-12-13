@@ -194,8 +194,20 @@ function offsetMinutesAt(instant: number, tz: string): number {
   return (m[1] === '-' ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] ?? 0));
 }
 
-/** "+01:00" / "+02:00": the offset of a time zone at a local date and time ("15:00"). */
+const OFFSETS = new Map<string, string>();
+
+/** "+01:00" / "+02:00": the offset of a time zone at a local date and time ("15:00"). Kept: Intl is slow and the answer never changes. */
 export function tzOffset(date: IsoDate, time: string, tz: string): string {
+  const key = `${tz}|${date}|${time}`;
+  let hit = OFFSETS.get(key);
+  if (hit === undefined) {
+    if (OFFSETS.size > 200_000) OFFSETS.clear();
+    OFFSETS.set(key, (hit = computeOffset(date, time, tz)));
+  }
+  return hit;
+}
+
+function computeOffset(date: IsoDate, time: string, tz: string): string {
   const naive = Date.parse(`${date}T${time.length === 5 ? `${time}:00` : time}Z`);
   const first = offsetMinutesAt(naive, tz);
   const min = offsetMinutesAt(naive - first * 60_000, tz);

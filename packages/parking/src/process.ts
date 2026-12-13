@@ -36,7 +36,7 @@ export {
 } from './engine/rules.js';
 
 // Processes
-export { DESK_REVIEW_WORKING_DAYS, runCarpool, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute } from './engine/processes.js';
+export { DESK_REVIEW_WORKING_DAYS, runCarpool, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute, ptSubsidyOf } from './engine/processes.js';
 export { backToRound, pullIntoRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
 
 // Carpool (K2): driver-led crews

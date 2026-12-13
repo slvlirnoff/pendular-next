@@ -1,0 +1,227 @@
+/**
+ * W0: the world's facts, the ones the tool does not hold. Built once from the demo fixtures and a
+ * seed, never changed by the tool: the truth about where people live, their household, their car and
+ * habits, their days off, and the company's customers with their contacts and the staff who visit
+ * them. The tool only learns what people tell it (through the API).
+ */
+import type { CommuteRecord, Fixtures } from '@pareto/parking/fixtures';
+import type { Employee, IsoDate, LatLon } from '@pareto/parking/types';
+import type { Place } from '@pareto/parking/types';
+import { addDays } from '@pareto/parking/dates';
+import { stream } from './rng.js';
+
+export type Mode = 'car' | 'pt' | 'bike' | 'walk';
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+
+export interface Person {
+  id: string;
+  name: string;
+  siteId: string;
+  department: string;
+  language: string;
+  contractPct: number;
+  weekdays: Weekday[];
+  /** First and last working day at the company (joiners, leavers). */
+  employment: { from?: IsoDate; to?: IsoDate };
+  start: string;
+  shift?: string;
+  /** Where they really live. `hr` is what the HR file says (may lack the number, or be wrong). */
+  home: { street: string; postcode: string; town: string; location?: LatLon; hr: string; hrQuality: string; truthDiffers: boolean };
+  household: { dependants: number; partnerWorks: boolean; schoolRun: boolean };
+  car: { plate?: string; seats: number } | null;
+  /** The way they come when nothing else decides it, and how strongly. */
+  habit: { mode: Mode; strength: number; carDaysPerWeek: number };
+  /** Chance to work from home on a given worked day. */
+  homeOffice: number;
+  commute: CommuteRecord | null;
+  /** Days off already planned (holidays, the Christmas week), working days only. */
+  daysOff: Set<IsoDate>;
+  /** Customers this person visits for work (W3). */
+  accounts: string[];
+  phone: string;
+}
+
+export interface Customer {
+  placeId: string;
+  name: string;
+  kind: Place['kind'];
+  town: string;
+  location: LatLon;
+  contact: { name: string; phone: string; email: string };
+  /** People from the customer who come to Demo SA, with their car. */
+  visitors: { name: string; plate: string }[];
+  /** Demo SA staff who go there. */
+  hostIds: string[];
+  /** Trips there a month (all hosts together). */
+  visitsPerMonth: number;
+  /** Visits of theirs to Demo SA a month. */
+  comesPerMonth: number;
+}
+
+export interface World {
+  seed: number;
+  people: Map<string, Person>;
+  customers: Map<string, Customer>;
+}
+
+/** Where the HR file is known to be wrong, and what the person really says (sim people list, 13 Dec). */
+const TRUTH: Record<string, { street: string; postcode: string; town: string }> = {
+  'E-0020': { street: 'Chemin du Blessoney 3', postcode: '1092', town: 'Belmont-sur-Lausanne' },
+  'E-0044': { street: 'Avenue de Gratta-Paille 5', postcode: '1018', town: 'Lausanne' },
+};
+
+const FIRST = ['Anne', 'Marc', 'Sandra', 'Pierre', 'Nicole', 'Thomas', 'Isabelle', 'Laurent', 'Sophie', 'Patrick', 'Claudia', 'Stefan', 'Martina', 'Olivier', 'Valérie', 'Reto'];
+const LAST = ['Pittet', 'Rossier', 'Favre', 'Bonvin', 'Schmid', 'Chevalley', 'Meier', 'Jaquier', 'Brodard', 'Gerber', 'Monney', 'Vuilleumier', 'Kälin', 'Roulin', 'Perrin', 'Zbinden'];
+const CANTON: Record<string, string> = { '1': 'VD', '2': 'NE', '3': 'BE', '4': 'BS', '6': 'LU', '8': 'ZH', '9': 'SG' };
+
+function plateFor(postcode: string, n: number): string {
+  const p = postcode || '1000';
+  const canton = p.startsWith('16') || p.startsWith('17') || p.startsWith('15') ? 'FR' : p.startsWith('19') || p.startsWith('39') ? 'VS' : p.startsWith('12') ? 'GE' : (CANTON[p[0]!] ?? 'VD');
+  return `${canton} ${String(100000 + (n % 899999)).replace(/(\d{3})(\d{3})/, '$1 $2')}`;
+}
+
+const DAYS: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+export const weekdayOf = (d: IsoDate): Weekday => DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]!;
+
+const HOME_OFFICE: Record<string, number> = { IT: 0.3, Finance: 0.22, HR: 0.2, Marketing: 0.25, Legal: 0.2, 'R&D': 0.2, Sales: 0.12, Operations: 0.04, Logistics: 0.02 };
+
+/** The habit from the commute: car when PT takes far longer, PT when it is close, bike or walk when short. */
+function habitOf(e: Employee, c: CommuteRecord | null, hasCar: boolean, seed: number): Person['habit'] {
+  const r = stream(seed, e.id, 'habit');
+  if (!c) return { mode: hasCar ? 'car' : 'pt', strength: 0.8, carDaysPerWeek: hasCar ? 4 : 0 };
+  const ratio = c.ptCarRatio ?? (c.modes.pt && c.modes.car ? c.modes.pt.minutes / c.modes.car.minutes : 9);
+  if (c.modes.walk && c.modes.walk.minutes <= 20 && r.chance(0.7)) return { mode: 'walk', strength: 0.8, carDaysPerWeek: 0 };
+  const bikeMin = Math.min(c.modes.bike?.minutes ?? 999, c.modes.ebike?.minutes ?? 999);
+  if (e.persona === 'cyclist' || (bikeMin <= 30 && r.chance(0.3))) return { mode: 'bike', strength: 0.7, carDaysPerWeek: 0 };
+  if (!hasCar) return { mode: 'pt', strength: 0.9, carDaysPerWeek: 0 };
+  // Calibration (13 Dec, Cyprien: the car parks must see some pressure): about a third of staff
+  // drive by habit, as in Swiss regional centres; the worse the train, the more.
+  if (ratio >= 1.6 || !c.modes.pt) return { mode: 'car', strength: 0.9, carDaysPerWeek: 5 };
+  if (ratio >= 1.2) return r.chance(0.65) ? { mode: 'car', strength: 0.7, carDaysPerWeek: r.int(3, 5) } : { mode: 'pt', strength: 0.6, carDaysPerWeek: r.int(0, 2) };
+  return r.chance(0.25) ? { mode: 'car', strength: 0.6, carDaysPerWeek: r.int(2, 4) } : { mode: 'pt', strength: 0.8, carDaysPerWeek: r.chance(0.2) ? 1 : 0 };
+}
+
+/** Days off for the run's span: the Christmas week for most, a week or two elsewhere, by contract. */
+function daysOffOf(e: Employee, seed: number, from: IsoDate, to: IsoDate): Set<IsoDate> {
+  const r = stream(seed, e.id, 'daysOff');
+  const out = new Set<IsoDate>();
+  const add = (a: IsoDate, n: number) => {
+    for (let i = 0, d = a; i < n; i++, d = addDays(d, 1)) out.add(d);
+  };
+  for (let y = Number(from.slice(0, 4)); y <= Number(to.slice(0, 4)); y++) {
+    // Christmas: three in five take the week between, some the week before too.
+    if (r.chance(0.6)) add(`${y}-12-28`, 4);
+    if (r.chance(0.35)) add(`${y}-12-21`, 5);
+    // Summer: two weeks in July or August.
+    add(addDays(`${y}-07-01`, 7 * r.int(0, 7)), 14);
+    // Spring and autumn: a week each, for most.
+    if (r.chance(0.7)) add(addDays(`${y}-02-09`, 7 * r.int(0, 10)), 7);
+    if (r.chance(0.7)) add(addDays(`${y}-09-21`, 7 * r.int(0, 6)), 7);
+  }
+  return out;
+}
+
+/**
+ * The days a person really works. Shift rotas come from the HR file; otherwise the world draws them
+ * from the contract: a 60 % contract works three days, and the days off fall on Mondays and Fridays
+ * more than mid-week (the synthetic HR file spreads them unevenly, and the tool does not need them).
+ */
+const OFF_WEIGHT: Record<string, number> = { mon: 0.3, tue: 0.1, wed: 0.2, thu: 0.1, fri: 0.3 };
+function weekdaysOf(e: Employee, seed: number): Weekday[] {
+  const week: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+  if (e.workPattern?.shiftId) return e.workPattern.weekdays as Weekday[];
+  const days = Math.min(5, Math.max(1, Math.round((e.contractPct ?? 100) / 20)));
+  const r = stream(seed, e.id, 'weekdays');
+  const on = [...week];
+  while (on.length > days) {
+    const total = on.reduce((a, d) => a + OFF_WEIGHT[d]!, 0);
+    let x = r.next() * total;
+    const i = on.findIndex((d) => (x -= OFF_WEIGHT[d]!) <= 0);
+    on.splice(i < 0 ? on.length - 1 : i, 1);
+  }
+  return on;
+}
+
+export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to: IsoDate }): World {
+  const commutes = new Map(fx.commutes.records.map((c) => [`${c.employeeId}|${c.siteId}`, c]));
+  const people = new Map<string, Person>();
+  fx.employees.employees.forEach((e, i) => {
+    const r = stream(seed, e.id, 'person');
+    const c = commutes.get(`${e.id}|${e.siteId}`) ?? null;
+    const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared?.plates?.[0];
+    const hasCar = !!plate || r.chance(0.55);
+    const hr = `${e.home.address ?? ''}, ${e.home.postcode ?? ''} ${e.home.town ?? ''}`.trim();
+    const fixed = TRUTH[e.id];
+    // The HR file sometimes lacks the house number: the person knows it.
+    const street = fixed?.street ?? (/\d/.test(e.home.address ?? '') ? e.home.address! : `${e.home.address || 'Route principale'} ${r.int(1, 48)}`);
+    const dependants = e.declared?.dependants ?? (r.chance(0.35) ? r.int(1, 3) : 0);
+    people.set(e.id, {
+      id: e.id,
+      name: `${e.firstName} ${e.lastName}`,
+      siteId: e.siteId,
+      department: e.department,
+      language: e.language,
+      contractPct: e.contractPct,
+      weekdays: weekdaysOf(e, seed),
+      employment: { ...(e.employment?.from ? { from: e.employment.from } : {}), ...(e.employment?.to ? { to: e.employment.to } : {}) },
+      start: e.workPattern?.start ?? '08:00',
+      ...(e.workPattern?.shiftId ? { shift: e.workPattern.shiftId } : {}),
+      home: {
+        street,
+        postcode: fixed?.postcode ?? e.home.postcode ?? '',
+        town: fixed?.town ?? e.home.town ?? '',
+        ...(e.home.location ? { location: e.home.location } : {}),
+        hr,
+        hrQuality: e.home.quality ?? 'exact',
+        truthDiffers: !!fixed || street !== e.home.address,
+      },
+      household: { dependants, partnerWorks: r.chance(0.7), schoolRun: dependants > 0 && r.chance(0.4) },
+      car: hasCar ? { ...(plate ? { plate } : { plate: plateFor(e.home.postcode ?? '', i * 7919 + 13) }), seats: r.chance(0.1) ? 7 : 5 } : null,
+      habit: habitOf(e, c, hasCar, seed),
+      homeOffice: (HOME_OFFICE[e.department] ?? 0.1) * (e.workPattern?.shiftId ? 0 : 1),
+      commute: c,
+      daysOff: daysOffOf(e, seed, span.from, span.to),
+      accounts: [],
+      phone: `+41 ${r.pick(['21', '24', '26', '79', '78', '76'])} ${r.int(100, 999)} ${r.int(10, 99)} ${r.int(10, 99)}`,
+    });
+  });
+
+  // Customers and suppliers: the company's places, with a contact, visitors and a team that goes there.
+  const customers = new Map<string, Customer>();
+  const trips = fx.fleet?.trips ?? [];
+  for (const p of (fx.fleet?.places ?? []).filter((x) => x.owner === 'company' && (x.kind === 'customer' || x.kind === 'supplier'))) {
+    const r = stream(seed, p.id, 'customer');
+    const name = () => `${r.pick(FIRST)} ${r.pick(LAST)}`;
+    const contactName = p.contact?.name ?? name();
+    const domain = p.name.toLowerCase().replace(/\b(sa|sàrl|ag|gmbh)\b/g, '').normalize('NFD').replace(/[^a-z]/g, '') || 'client';
+    const past = trips.filter((t) => t.to.placeId === p.id);
+    const hosts = [...new Set(past.map((t) => t.employeeId))];
+    // Hosts: those who went there before, else people of Sales and Operations.
+    const pool = hosts.length ? hosts : [...people.values()].filter((x) => x.department === (p.kind === 'supplier' ? 'Operations' : 'Sales')).map((x) => x.id);
+    const hostIds = hosts.length ? hosts.slice(0, 8) : Array.from({ length: Math.min(4, pool.length) }, () => r.pick(pool));
+    const months = Math.max(1, new Set(past.map((t) => t.date.slice(0, 7))).size);
+    customers.set(p.id, {
+      placeId: p.id,
+      name: p.name,
+      kind: p.kind,
+      town: p.town,
+      location: p.location,
+      contact: { name: contactName, phone: p.contact?.phone ?? `+41 ${r.int(21, 91)} ${r.int(100, 999)} ${r.int(10, 99)} ${r.int(10, 99)}`, email: p.contact?.email ?? `${contactName.split(' ')[0]!.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}@${domain}.ch` },
+      visitors: Array.from({ length: r.int(1, 3) }, (_, k) => ({ name: name(), plate: plateFor(p.address.match(/\b\d{4}\b/)?.[0] ?? '1000', hash(`${p.id}${k}`)) })),
+      hostIds: [...new Set(hostIds)],
+      visitsPerMonth: Math.max(1, Math.round(past.length / months)),
+      comesPerMonth: p.kind === 'customer' ? r.int(1, 3) : r.int(0, 2),
+    });
+    for (const h of hostIds) people.get(h)?.accounts.push(p.id);
+  }
+  return { seed, people, customers };
+}
+
+function hash(s: string): number {
+  let h = 7;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/** The address a person gives when asked (the truth, in full). */
+export const fullAddress = (p: Person) => `${p.home.street}, ${p.home.postcode} ${p.home.town}`;

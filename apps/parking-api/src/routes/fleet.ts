@@ -1,6 +1,7 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
-import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
+import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type DamageCorrectBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
 import { scope3Cat6Workbook } from '@pareto/parking/report';
+import { noShowsDue } from '@pareto/parking/fleet';
 import { HttpError, type Service } from '../service.js';
 import { isWorkingDay } from '../util.js';
 import { notifyEmployee } from '../notify.js';
@@ -29,6 +30,7 @@ function ops(svc: Service) {
     now: () => svc.now,
     today: () => svc.today(),
     isWorkingDay: (d) => isWorkingDay(d, svc.holidays),
+    deskUserName: (id) => svc.db.meta.deskUsers.find((u) => u.id === id)?.name,
   };
   return fleetDeskOps(store);
 }
@@ -43,6 +45,13 @@ function run<T>(f: () => T): T {
 }
 
 const opt = (q: URLSearchParams, k: string) => (q.get(k) ? { [k]: q.get(k)! } : {});
+
+/** T-012: pool-car bookings nobody took out by their end close as no-shows. Runs when the demo clock moves. */
+export function closeNoShows(svc: Service): string[] {
+  const due = noShowsDue(svc.db.all('fleetBookings'), svc.now);
+  for (const b of due) svc.db.put('fleetBookings', { ...b, status: 'noShow' });
+  return due.map((b) => b.id);
+}
 
 export const fleetRoutes: Handlers = {
   'GET /api/fleet/calendar': ({ svc, who, query }) => {
@@ -74,8 +83,12 @@ export const fleetRoutes: Handlers = {
     return run(() => ops(svc).deleteVehicle(params.id));
   },
   'POST /api/fleet/vehicles/:id/damage': ({ svc, who, params, body }) => {
-    svc.deskWrite(who, 'fleet');
-    return run(() => ops(svc).deskDamage(params.id, body as DamageBody));
+    const by = svc.deskWrite(who, 'fleet');
+    return run(() => ops(svc).deskDamage(params.id, body as DamageBody, by));
+  },
+  'PUT /api/fleet/damage/:id': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who, 'fleet');
+    return run(() => ops(svc).correctDamage(params.id, body as DamageCorrectBody, by));
   },
   'GET /api/fleet/blocks': ({ svc, who, query }) => {
     svc.deskRead(who);

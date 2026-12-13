@@ -46,6 +46,14 @@ export function listView(rows: ReceptionRow[], f: Filter, q: string, found: bool
   return { rows: filterRows(rows, f, ''), kept: !found };
 }
 
+/**
+ * The gate's incident card (run 5 T-004): today's incidents and every one still open from an
+ * earlier day (Friday's "parked with no right" stays in view on Monday until someone closes it).
+ */
+export function gateIncidents(list: Incident[], today: string | undefined): Incident[] {
+  return list.filter((i) => !i.closedAt || (today !== undefined && i.at.slice(0, 10) === today));
+}
+
 export function Reception() {
   const { t, lang } = useI18n();
   const me = useRoute('GET /api/me', {});
@@ -368,9 +376,7 @@ function Incidents({ carParkId }: { carParkId: string }) {
   const { t, lang } = useI18n();
   const clock = useRoute('GET /api/demo/clock', {});
   const date = clock.state === 'ok' ? clock.data.now.slice(0, 10) : undefined;
-  const res = useRoute('GET /api/reception/incidents', {
-    query: { carParkId, ...(date ? { date } : {}) },
-  });
+  const res = useRoute('GET /api/reception/incidents', { query: { carParkId } });
   const [adding, setAdding] = useState(false);
   return (
     <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} data-testid="reception-incidents">
@@ -382,8 +388,9 @@ function Incidents({ carParkId }: { carParkId: string }) {
       </div>
       {adding ? <IncidentForm carParkId={carParkId} onDone={() => setAdding(false)} /> : null}
       <Show res={res}>
-        {(list) =>
-          list.length === 0 ? (
+        {(all) => {
+          const list = gateIncidents(all, date);
+          return list.length === 0 ? (
             <span className="pd-k">{t('d.p8.noIncidents')}</span>
           ) : (
             <ul
@@ -407,8 +414,8 @@ function Incidents({ carParkId }: { carParkId: string }) {
                 </li>
               ))}
             </ul>
-          )
-        }
+          );
+        }}
       </Show>
     </section>
   );

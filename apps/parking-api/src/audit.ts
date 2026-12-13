@@ -330,8 +330,9 @@ export class AuditLog {
   }
 
   /** Demo reset or blank company: one line, no diff (the whole state is replaced). */
-  demoEvent(i: { company: string; appAt: string; who: Who; action: 'demo.reset' | 'demo.blank'; route: RouteKey }): AuditDraft {
-    return { at: this.now(), appAt: i.appAt, company: i.company, stream: 'changes', actor: actorOf(i.who), action: i.action, category: 'system', outcome: 'ok', source: { app: i.who.kind === 'desk' ? 'desk' : 'api', route: i.route }, subjects: [] };
+  demoEvent(i: { company: string; appAt: string; who: Who; action: 'demo.reset' | 'demo.blank' | 'demo.restore' | 'demo.scenario'; route?: RouteKey; reason?: string }): AuditDraft {
+    // S1 (simulation): a restore or start state replaces the state like a reset; those routes are demo tools outside the contract.
+    return { at: this.now(), appAt: i.appAt, company: i.company, stream: 'changes', actor: actorOf(i.who), action: i.action, category: 'system', outcome: 'ok', source: { app: i.who.kind === 'desk' ? 'desk' : 'api', ...(i.route ? { route: i.route } : {}) }, subjects: [], ...(i.reason ? { reason: i.reason } : {}) };
   }
 
   /** Q9: the demo's user switcher as a sign-in (SSO is a later package). */

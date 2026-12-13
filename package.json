@@ -12,13 +12,15 @@
     "dev:paths": "pnpm --filter @pareto/paths-web dev",
     "dev:prisme": "pnpm --filter @pareto/prisme-web dev",
     "build": "pnpm -r build",
+    "sim:pilot": "bash scripts/sim-pilot.sh",
     "dev:parking": "scripts/dev-parking.sh",
     "dev:parking-api": "pnpm --filter @pareto/parking-api dev",
     "dev:parking-desk": "pnpm --filter @pareto/parking-desk dev",
     "dev:parking-me": "pnpm --filter @pareto/parking-me dev",
     "demo:synth": "tsx data/demo/synth.ts",
     "demo:onboard": "tsx data/demo/onboard.ts",
-    "register:update": "scripts/register-update.sh"
+    "register:update": "scripts/register-update.sh",
+    "world:run": "pnpm --filter @pareto/parking-world run run"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

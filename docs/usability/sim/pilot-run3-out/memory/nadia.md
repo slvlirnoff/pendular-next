@@ -1,0 +1,10 @@
+- The Reception page opens on my car park (Lausanne HQ garage) and today's date. It's in French, and the FR/EN/DE/IT buttons are at the top.
+- To check a car, I type the plate or a name in the "Plaque" box and click "Chercher". The button stays greyed out until I've typed something.
+- The result card shows name and department, the right today ("autorisé aujourd'hui"), the reason (e.g. Réservation) and the internal phone number. I call that number if in doubt.
+- The card has a "Noter un incident" button. I didn't try "Let in" because the test plate was already authorised.
+- "Liste du jour" is below the search. It has the filters Tous (all), Visiteurs (visitors, 9 today) and Réservations (bookings). It shows 50 rows per page, with Suivantes/Précédentes buttons.
+- The "Ajouter une plaque pour aujourd'hui" button, above the list, adds a car with no booking. I give a reason when I use it. I didn't open it.
+- "Incidents du jour" is at the bottom of the page, with its own "Noter un incident" button.
+- The incident form asks for a plate, a type, and a description of what is happening. The types are: blocking an exit or space, parked with no right, damage, other. "Enregistrer" stays greyed out until the form is filled in.
+- The incident goes into the person's history and the mobility desk sees it.
+- I didn't save anything. For parking doubts I call Claire Dubois (int. 4100).

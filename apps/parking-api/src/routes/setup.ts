@@ -10,8 +10,9 @@ import { applyDueMoves } from '../domain/address.js';
 import { remindAsks } from '../domain/correction.js';
 import { remindEnds } from './grants.js';
 import { expireOffers } from './messages.js';
+import { closeNoShows } from './fleet.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
-import { slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
+import { yearlyRoundSpaces, slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
 import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
@@ -134,7 +135,9 @@ function personalOnly(c: Condition): boolean {
 export const setupRoutes: Handlers = {
   'GET /api/demo/users': ({ svc }) => {
     const personas = Object.entries(svc.fx.employees.personas).map(([p, id]) => ({ p: p as PersonaId, e: svc.db.get('employees', id) })).filter((x) => x.e);
-    const others = svc.db.all('employees').filter((e) => !e.persona).slice(0, 12);
+    // A start state made through uploads (the world's year run) keeps no persona field: the ids decide.
+    const cast = new Set(Object.values(svc.fx.employees.personas));
+    const others = svc.db.all('employees').filter((e) => !e.persona && !cast.has(e.id)).slice(0, 12);
     return {
       desk: svc.db.meta.deskUsers,
       employees: [
@@ -157,6 +160,8 @@ export const setupRoutes: Handlers = {
     remindEnds(svc);
     // Process flows Q2: a space the desk offered and nobody answered in time is withdrawn.
     expireOffers(svc);
+    // T-012: a pool-car booking nobody took out by its end reads "Not picked up", no longer "Booked".
+    closeNoShows(svc);
     return { now: svc.now, ran };
   },
   'GET /api/me': ({ who }) => {
@@ -197,9 +202,15 @@ export const setupRoutes: Handlers = {
     const drop = svc.db.all('pools').filter((x) => x.carParkId === cp.id && !keep.has(x.id));
     // Checked before any write.
     for (const p of drop) if (svc.db.all('grants').some((g) => g.poolId === p.id && (g.endedOn ?? g.to) >= svc.today())) badRequest(`Pool ${p.id} still has permits: move them before removing it`);
+    // World run (13 Dec): a yearly round not yet run hands out the car park's yearly spaces as they are
+    // now; it kept the figure from when it was drafted (236 permits for 200 spaces). A figure the desk
+    // typed itself (differs from the old pools) stays.
+    const notRun = svc.db.all('rounds').filter((r) => r.kind === 'yearly' && r.status === 'open' && r.carParkIds.includes(cp.id));
+    const before = new Map(notRun.map((r) => [r.id, yearlyRoundSpaces(svc.db.all('pools'), r.carParkIds)]));
     svc.db.put('carParks', cp);
     for (const p of drop) svc.db.remove('pools', p.id);
     for (const p of pools) svc.db.put('pools', { ...p, id: `${cp.id}-${p.category}`, carParkId: cp.id } as SpacePool);
+    for (const r of notRun) if (r.capacity === before.get(r.id)) svc.db.put('rounds', { ...r, capacity: yearlyRoundSpaces(svc.db.all('pools'), r.carParkIds) });
     ensureYearlyRounds(svc);
     return cp;
   },

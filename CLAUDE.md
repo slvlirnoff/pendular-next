@@ -41,6 +41,7 @@ pnpm test / pnpm typecheck       # whole repo
 URL flags (both sites): `?mock=1` answers every route in the browser from the fixtures, no API
 (`?mock=0` off; sticks for the session). `?as=desk-mobility` (also `desk-hr`, `desk-finance`, `desk-fleet`,
 read only) or `?as=E-0001` picks the demo user (sent as `X-Demo-User`; no sign-in).
+`?sim=1` (sticks for the session) hides the role switchers and the desk clock control (organic simulation, S0).
 Desk routes are hash routes (`#inbox`, `#rounds`, …).
 
 Env (API): `PARKING_API_PORT`, `PARKING_API_HOST`, `PARKING_DEMO_DIR`, `PARKING_DATABASE_URL`
@@ -58,6 +59,11 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 - Stay in the files your task owns; say in the PR if you had to touch another task's area.
 
 ## Demo data
+
+- **Start state (W4, Cyprien 13 Dec)**: `pnpm dev:parking` starts from the world's year run, `data/demo/world/state.json.gz`
+  (blank company on 5 Jan 2026, a year of use through the API, opens Wed 9 Dec 07:30; `apps/parking-world`, year mode).
+  `PARKING_DEMO_STATE=classic` gives the demo as it was before (seed built from `data/demo`); tests and `?mock=1`
+  always use the classic seed. Reset goes back to whichever start state the API started from.
 
 - Every `data/demo/*.json` has a header `source: "synthetic" | "recorded"`. **Never overwrite or
   hand-edit a recorded file**; `company.json` and `seed.json` are synthetic by design (edit `synth.ts`,
@@ -80,7 +86,9 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
   open appeals, proofs, late requests. Appeals only follow a published decision;
   upheld appeal = reserve a space, else top of the waitlist; upheld while the request's round has not
   run (refused by the desk before it) = back in that round (Cyprien 11 Dec, PR 189).
-- Late requests go to the **end of the waitlist**.
+- Late requests go to the **end of the waitlist**, after everyone who asked on time; after publish a space the round left
+  free goes to them at once (Cyprien 13 Dec). A yearly policy may set `lateRequests: 'desk'` (joiners, people who moved):
+  inbox `lateRequest`, the desk grants a free space or waitlists at the top, ranked or at the end (`waitlistAt`).
 - Process flows (Cyprien 11 Dec): the appeal window is the offer's `appeal.withinDays` (default 14), the same
   in rounds and campaign messages. A holder can appeal the desk **ending or moving** their permit; upheld = the
   change is reverted. A space the desk offers expires after `acceptWithinDays` without an answer (back to the
@@ -159,6 +167,10 @@ Review page: https://claude.ai/artifact/1WnwtHEvMi4X3q99mCrMdn. Pieces live in `
 - **Outreach campaigns from insights** (Cyprien, 10 Dec 2026): pick a finder's people and contact
   them (e.g. "could switch" → PT subsidy offer). The Insights button was removed; the API still
   saves `campaignList` (store `campaigns`), which nothing reads. Round campaigns (P5) are a separate, working feature.
+- **Part-time and telework days** (Cyprien, 13 Dec 2026): the tool stores work days (`workPattern.weekdays`) but
+  only shows them on the request detail and uses them for carpool matching. Todo: handle part-time days properly
+  and suggest (or offer to set up) automatic releases of a permit holder's part-time and regular telework days in
+  the employee app. The demo also has many part-timers (half the staff below 100 %); consider fewer.
 - **Named spaces** (Cyprien, 10 Dec 2026): a list of numbered spaces per pool ("-2/105"), the rounds
   handing them out, a release passing the space to the rebooker, gate list / employee app / search
   showing them, a space map. Until then the demo names no space and the desk has no space inputs;

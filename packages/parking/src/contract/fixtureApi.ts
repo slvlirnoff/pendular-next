@@ -8,6 +8,7 @@
  * running in the browser on the memory store.
  */
 import { licenceValid } from '../fleet/licence.js';
+import { noShowsDue } from '../fleet/availability.js';
 import type { BusinessTrip, DamageReport, FleetBooking, FleetVehicle, Place, VehicleBlock } from '../types.js';
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
 import { hectareZones, type ZoneLookup } from '../paretoOptions.js';
@@ -86,9 +87,9 @@ import { inboxExtras, reminderOf, remindPlan } from './inboxExtras.js';
 import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
-import { DECIDED, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { DECIDED, correctedReason, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
-import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
+import { ADDRESS_ASK_WORKING_DAYS, addressSetSentence, askDueOn, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
 import { addressChecks } from './addressCheck.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
@@ -151,7 +152,7 @@ import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
-import { acceptedSentence, declinedWhy, offerExpired, offersToExpire, expiredEvent, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { acceptedSentence, answeredByAddress, declinedWhy, offerExpired, offersToExpire, expiredEvent, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
@@ -159,7 +160,7 @@ import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import { licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody } from './licences.js';
-import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageCorrectBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { personDays, requestList, requestListQuery } from './requestList.js';
 import { dayAsksOf } from './occupancyAsks.js';
@@ -574,6 +575,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const waiting = mine.filter((r) => r.inbox.includes('addressFailed'));
     for (const x of waiting) {
       x.inbox = x.inbox.filter((y) => y !== 'addressFailed' && y !== 'manualProcess');
+      // Sim run 5 (T-007): as the API, the history says the address was saved and the desk's open question on it is answered.
+      const sentence = addressSetSentence(e.home);
+      x.history.push({ at: now, by, kind: 'note', status: x.status, text: sentence.en, sentence });
+      answeredByAddress(threadOf(x.id), now).forEach(putMessage);
       const back = offerById.get(x.offerId)?.process === 'tieredRound' && !['granted', 'refused', 'waitlisted'].includes(x.status) ? backToRound(x, state.rounds) : null;
       if (back) Object.assign(x, back);
       else if (!x.inbox.length && !['granted', 'refused', 'waitlisted'].includes(x.status)) {
@@ -581,6 +586,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (round && round.status !== 'published') x.status = 'submitted';
         else Object.assign(x, { status: 'needsCheck', inbox: ['manualProcess'] });
       }
+      syncWaiting(x);
     }
     const flagged = recheckAfterMove({ employee: e, commute: commuteOf.get(e.id) ?? null, requests: mine, grants: activeGrants(e.id), offers: [...offerById.values()], now, by, config: config(), offerOf: (r) => (offerById.has(r.offerId) ? offerOf(r) : undefined) });
     for (const f of flagged) Object.assign(mine.find((r) => r.id === f.id)!, f);
@@ -1003,6 +1009,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     now: () => now,
     today,
     isWorkingDay: (d) => cal().isWorkingDay(d),
+    deskUserName: (id) => company.deskUsers.find((u) => u.id === id)?.name,
   });
   const fleetReportStore: FleetReportStore = {
     trips: () => fleet.trips,
@@ -1218,6 +1225,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         putGrant({ ...g, endReminderAt: now });
         notifyOne(endReminderNews(g));
       }
+      // T-012: as the API, a pool-car booking nobody took out by its end closes as a no-show.
+      for (const b of noShowsDue(fleet.bookings, now)) upsert(fleet.bookings, { ...b, status: 'noShow' as const });
       return { now, ran: [] };
     },
     'POST /api/demo/reset': () => {
@@ -1250,8 +1259,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (cp.slots?.length) bad(slotListProblems(cp.slots.map(({ carParkIds: _c, ...x }: import('../types.js').SlotType) => x), [{ id: 'this', accessHours: cp.accessHours ?? '24h' }]));
       company.carParks[i] = { ...cp, id: c.params.id! };
       if (pools) {
+        // As the API: a yearly round not yet run follows the new yearly spaces, unless the desk typed its own figure.
+        const notRun = state.rounds.filter((r) => r.kind === 'yearly' && r.status === 'open' && r.carParkIds.includes(c.params.id!));
+        const before = new Map(notRun.map((r) => [r.id, yearlyRoundSpaces(company.pools, r.carParkIds)]));
         for (let k = company.pools.length - 1; k >= 0; k--) if (company.pools[k]!.carParkId === c.params.id) company.pools.splice(k, 1);
         for (const p of pools) company.pools.push({ ...p, id: `${c.params.id}-${p.category}`, carParkId: c.params.id! });
+        for (const r of notRun) if (r.capacity === before.get(r.id)) r.capacity = yearlyRoundSpaces(company.pools, r.carParkIds);
       }
       return company.carParks[i];
     },
@@ -1541,7 +1554,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             }
             break;
           }
-          case 'receiptOk': check(r, true); drop('spotCheck'); break;
+          case 'receiptOk': {
+            check(r, true);
+            drop('spotCheck');
+            // The amount stays (a share of the route planner fare); the person reads the desk's reason.
+            if (r.decision && reason) r.decision = { ...r.decision, at: now, by, reason };
+            break;
+          }
           case 'keepResult': drop('addressCorrected'); break;
           case 'keepAfterMove': drop('addressChange'); if (!r.inbox.length && r.status === 'needsCheck') r.status = 'submitted'; break;
           case 'withdraw': check(r, false); r.inbox = []; decide(r, 'refused', refusedSentence(r, a, today())); takeBack(r); break;
@@ -1675,8 +1694,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             // Every request waiting on the address goes where its offer says (R2): a yearly permit back to its round, original date kept.
             for (const x of state.requests.filter((y) => y.employeeId === e.id && y.inbox.includes('addressFailed'))) {
               x.inbox = x.inbox.filter((y) => y !== 'addressFailed' && y !== 'manualProcess');
+              answeredByAddress(threadOf(x.id), now).forEach(putMessage);
               const back = offerById.get(x.offerId)?.process === 'tieredRound' && !['granted', 'refused', 'waitlisted'].includes(x.status) ? backToRound(x, state.rounds) : null;
               const s = back ? (Object.assign(x, back), back.inbox.length ? 'stays' : 'round') : settle(x);
+              syncWaiting(x);
               if (x.id === r.id) v = s;
             }
             text = doneText(a, v);
@@ -1697,6 +1718,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = empById.get(r.employeeId)!;
       const task = deskTask(r);
       return { request: r, employee: e, offer: offerOf(r), commute: commuteOf.get(e.id) ?? null, holdings: activeGrants(e.id).filter(isPeriodGrant), placement: r.placement ?? null, ...(r.roundId && state.rounds.some((x) => x.id === r.roundId) ? { round: requestRound(roundById(r.roundId), e.id) } : {}), related: state.requests.filter((x) => x.employeeId === e.id && x.id !== r.id), ...(task ? { task } : {}) };
+    },
+    'PUT /api/requests/:id/decision/reason': (c) => {
+      // As the API (deskWrite): the mobility desk only.
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
+      if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const r = reqById(c.params.id!);
+      const res = correctedReason(r, c.body, d.id, now);
+      if ('problem' in res) throw new HttpError(res.status, res.status === 400 ? 'badRequest' : 'conflict', res.problem);
+      Object.assign(r, res.request);
+      return r;
     },
     'PUT /api/requests/:id/proofs/:proofId': (c) => {
       // As the API (deskWrite): the mobility desk only; HR and finance read.
@@ -2222,7 +2254,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'POST /api/fleet/vehicles/:id/damage': (c) => {
       deskOrThrow(c, true);
-      return fleetRun(() => fleetDesk.deskDamage(c.params.id!, c.body as DamageBody));
+      return fleetRun(() => fleetDesk.deskDamage(c.params.id!, c.body as DamageBody, c.user ?? undefined));
+    },
+    'PUT /api/fleet/damage/:id': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.correctDamage(c.params.id!, c.body as DamageCorrectBody, c.user!));
     },
     'GET /api/fleet/blocks': (c) => {
       deskOrThrow(c, false);
@@ -2820,7 +2856,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const pair = holder && !c.body.visitor && cpRow && cpRow.siteId !== (holderSite ?? e.siteId) ? { grantId: holder.id } : undefined;
       // R1 (T-21), as the API: no day outside the contract (a visitor day is the host's, it counts too).
       const outside = ((c.body.dates ?? []) as string[]).filter((d) => !employedOn(e, d));
-      if (!c.body.visitor && outside.length) throw new HttpError(409, 'notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
+      if (!c.body.visitor && outside.length) throw new HttpError(409, 'notEmployed', `Outside your contract dates (${e.employment?.from ?? '…'} to ${e.employment?.to ?? '…'}): ${outside.join(', ')}`);
       // As the API (`checkDaysFree`): one day asked or held at a time, whatever the site.
       if (!c.body.visitor) {
         for (const d of (c.body.dates ?? []) as string[]) {
@@ -4100,7 +4136,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const e = person(id);
         const open = openAsk(addressAsks, e.id);
         if (open) return open;
-        const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, dueOn: workCalendar(config(), e.siteId).add(today(), ADDRESS_ASK_WORKING_DAYS), status: 'open', ...(text ? { text } : {}) };
+        const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, dueOn: askDueOn(workCalendar(config(), e.siteId).add(today(), ADDRESS_ASK_WORKING_DAYS), today(), state.requests, state.rounds, e), status: 'open', ...(text ? { text } : {}) };
         addressAsks.push(ask);
         notifyOne(askNews(ask));
         return ask;
@@ -4137,7 +4173,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const open = openHrAsk(addressAsks, e.id);
       if (open) return open;
       const text = typeof c.body?.text === 'string' && c.body.text.trim() ? c.body.text.trim().slice(0, 500) : undefined;
-      const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, to: 'hr', dueOn: workCalendar(config(), e.siteId).add(today(), config().deskReviewWorkingDays), status: 'open', ...(text ? { text } : {}) };
+      const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, to: 'hr', dueOn: askDueOn(workCalendar(config(), e.siteId).add(today(), config().deskReviewWorkingDays), today(), state.requests, state.rounds, e), status: 'open', ...(text ? { text } : {}) };
       addressAsks.push(ask);
       return ask;
     };
@@ -4168,6 +4204,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     rounds: state.rounds,
     messages,
     notifications,
+    addressChanges,
     incidents,
     contacts,
     deskThread,
@@ -4261,11 +4298,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       throw e;
     }
   };
+  /** Company places: a desk role that writes config, fleet or travel (as the API). */
+  const placeWriter = (c: Ctx) => {
+    const d = deskOrThrow(c, false);
+    const u = company.deskUsers.find((x) => x.id === c.user);
+    if (u && !(['config', 'fleet'] as const).some((a) => ROLE_ACCESS[u.role].write.includes(a))) throw new HttpError(403, 'readOnly', `${u.name} has read-only access`);
+    return d;
+  };
   Object.assign(h, {
     'GET /api/places': (c: Ctx) => tripRun(() => trips().listPlaces(c.query.get('q'), c.query.get('near'), c.user && empById.has(c.user) ? { employeeId: c.user } : (deskOrThrow(c, false), { desk: true as const }))),
     'POST /api/places': (c: Ctx) => {
-      deskOrThrow(c, 'fleet');
+      placeWriter(c);
       return tripRun(() => trips().createPlace(c.body, 'company'));
+    },
+    'PUT /api/places/:id': (c: Ctx) => {
+      placeWriter(c);
+      return tripRun(() => trips().updatePlace(c.params.id!, c.body));
+    },
+    'GET /api/desk/places': (c: Ctx) => {
+      deskOrThrow(c, false);
+      return tripRun(() => trips().deskPlaces(c.query.get('q'), c.query.get('kind'), c.query.get('archived') === '1'));
     },
     'POST /api/me/places': (c: Ctx) => tripRun(() => trips().createPlace(c.body, me(c).id)),
     'POST /api/me/trips/search': (c: Ctx) => tripRun(() => trips().search(me(c).id, c.body)),

@@ -176,7 +176,13 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
           <History id={e.id} who={who} kinds="contact,message" title={t('d.pp.calls')} />
         </div>
       ) : null}
-      {tab === 'requests' ? <RequestsTab v={v} /> : null}
+      {tab === 'requests' ? (
+        <>
+          <RequestsTab v={v} />
+          {/* Run 4 (Claire): who asked an address change, from what to what, and who decided. */}
+          <History id={e.id} who={who} kinds="address" title={t('d.r4.addressHistory')} />
+        </>
+      ) : null}
       {tab === 'payments' ? <PaymentsTab v={v} who={who} /> : null}
       {tab === 'audit' && seesAudit ? <PersonAudit id={e.id} /> : null}
     </>

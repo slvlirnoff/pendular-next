@@ -378,6 +378,14 @@ export function buildSeed(fx: Fixtures): Snapshot {
  * history the API seeds, the browser shows the API's occupancy, quotas and first-screen numbers.
  */
 export function seedFileOf(fx: Fixtures): Fixtures['seed'] {
+  // Built once per fixtures object, a fresh copy each call (the mock changes what it is given).
+  let kept = SEED_FILES.get(fx);
+  if (kept === undefined) SEED_FILES.set(fx, (kept = JSON.stringify(buildSeedFile(fx))));
+  return JSON.parse(kept) as Fixtures['seed'];
+}
+const SEED_FILES = new WeakMap<Fixtures, string>();
+
+function buildSeedFile(fx: Fixtures): Fixtures['seed'] {
   const c = buildSeed(fx).collections;
   return { ...fx.seed, requests: c.requests, grants: c.grants, rounds: c.rounds, bookings: c.bookings, releases: c.releases, survey: c.survey, addressChanges: c.addressChanges, ...(c.crews.length ? { crews: c.crews } : {}), ...(c.closures.length ? { closures: c.closures } : {}), ...(c.contacts.length ? { contacts: c.contacts } : {}), ...(c.payrollMonths.length ? { payrollMonths: c.payrollMonths.map(({ lines: _l, frozen: _f, ...m }) => m) } : {}) } as Fixtures['seed'];
 }

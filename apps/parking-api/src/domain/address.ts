@@ -4,7 +4,8 @@
  * back to its round with its original submission date (not late), out of the inbox.
  */
 import type { AddressChangeRequest, Employee, HomeAddress, ParkingRequest, RequestEvent } from '@pareto/parking/types';
-import { awaitingMove, correctedSentence, dueMoves, recheckAfterMove } from '@pareto/parking/contract';
+import type { CommuteRecord } from '@pareto/parking/fixtures';
+import { addressSetSentence, answeredByAddress, awaitingMove, correctedSentence, dueMoves, recheckAfterMove, waitingOnOfRequest } from '@pareto/parking/contract';
 import { engine } from './engine.js';
 import type { Service } from '../service.js';
 import { forgetSaved } from '../saved.js';
@@ -13,10 +14,16 @@ import { L } from '../util.js';
 
 export type AfterAddress = 'round' | 'decide' | 'granted' | 'refused' | 'stays';
 
+const threadOf = (svc: Service, id: string) => svc.db.by('messages', 'request', (m) => m.requestId).get(id) ?? [];
+
 /** Routes one request once its address is fixed; returns where it went. */
 function routeOne(svc: Service, x: ParkingRequest, event: RequestEvent | undefined, by: string): AfterAddress {
   const offer = svc.offerOf(x);
-  const r: ParkingRequest = { ...x, inbox: x.inbox.filter((y) => y !== 'addressFailed'), history: event ? [...x.history, event] : x.history };
+  // Sim run 5 (T-007): the history says the address was saved, and the desk's open question on it is answered.
+  const sentence = addressSetSentence(svc.employee(x.employeeId).home);
+  const set: RequestEvent = event ?? { at: svc.now, by, kind: 'note', status: x.status, text: sentence.en, sentence };
+  for (const m of answeredByAddress(threadOf(svc, x.id), svc.now)) svc.db.put('messages', m);
+  const r: ParkingRequest = { ...x, inbox: x.inbox.filter((y) => y !== 'addressFailed'), history: [...x.history, set] };
   if (r.status === 'granted' || r.status === 'refused' || r.status === 'waitlisted') {
     svc.db.put('requests', r);
     return 'stays';
@@ -53,6 +60,9 @@ export function afterAddressFix(svc: Service, employeeId: string, by: string, fo
   for (const x of svc.requestsOf(employeeId).filter((y) => y.inbox.includes('addressFailed'))) {
     const v = routeOne(svc, x, event, by);
     if (x.id === focus) out = v;
+    const r = svc.request(x.id);
+    const waitingOn = waitingOnOfRequest(r, threadOf(svc, x.id));
+    if ((r.waitingOn ?? null) !== waitingOn) svc.db.put('requests', { ...r, waitingOn });
   }
   return out;
 }
@@ -70,13 +80,14 @@ export async function commuteFrom(svc: Service, e: Employee) {
  * and sends to the desk the open and granted requests whose rules no longer pass (a notice, not
  * a withdrawal). Returns where `focus` went and what went to the desk.
  */
-export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { focus?: string; event?: RequestEvent; corrected?: boolean } = {}): Promise<{ variant: AfterAddress; affects: { requestIds: string[]; grantIds: string[] } }> {
+export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { focus?: string; event?: RequestEvent; corrected?: boolean; commute?: CommuteRecord | null } = {}): Promise<{ variant: AfterAddress; affects: { requestIds: string[]; grantIds: string[] } }> {
   // B2: a point the desk or the person placed (or confirmed) is no longer "far from its town".
   const { farFromTownKm: _far, ...placed } = home;
   const next: Employee = { ...e, home: home.geocoder === 'desk' || home.geocoder === 'employee' || home.confirmed ? placed : home };
   svc.db.put('employees', next);
   forgetSaved(svc, e.id);
-  const rec = await commuteFrom(svc, next);
+  // Sim run 3: a correction just previewed passes the commute it computed (a live Paths answer can take long).
+  const rec = opts.commute !== undefined ? opts.commute : await commuteFrom(svc, next);
   for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);
   if (rec) svc.db.put('commutes', rec);
   const waiting = svc.requestsOf(e.id).filter((r) => r.inbox.includes('addressFailed')).map((r) => r.id);

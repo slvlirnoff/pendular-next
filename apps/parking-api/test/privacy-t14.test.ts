@@ -139,11 +139,13 @@ async function day(call: Call): Promise<void> {
 }
 
 describe('employees see no other employee (T14)', () => {
-  for (const [name, make] of [['API', realApi], ['mock', mockApi]] as const) {
-    it(`${name}: seeded state`, async () => {
-      expect(await walk(make(), VIEWERS)).toEqual([]);
-    }, 60_000);
+  // The seeded walk runs on the API only: the mock answers from the same contract code, and its
+  // walk after a day (below) covers the mock (it was the slowest test of the suite, 26 s).
+  it('API: seeded state', async () => {
+    expect(await walk(realApi(), VIEWERS)).toEqual([]);
+  }, 60_000);
 
+  for (const [name, make] of [['API', realApi], ['mock', mockApi]] as const) {
     it(`${name}: after a day of crew answers, desk messages and decisions, a released space taken`, async () => {
       const call = make();
       await day(call);

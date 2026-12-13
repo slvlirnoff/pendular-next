@@ -197,7 +197,9 @@ function RoundBody({ round }: { round: Round }) {
   /** Publish step 1: the result on screen must name a simulation (an old stored run is run again), then the check. */
   const preparePublish = async () => {
     setAnyway(false);
-    if (!result?.simulationId) {
+    // Run 4 (Claire): a stored run (e.g. the 06:00 one) goes stale once a request changes, and publishing it
+    // was refused with "simulation changed" again and again. Publish always starts from a fresh simulation.
+    if (!sim || !result?.simulationId) {
       const s = await simulate({ capacity: shown.capacity, ...(editing ? { policy: draft } : {}) });
       if (!s) return;
     }
@@ -213,7 +215,11 @@ function RoundBody({ round }: { round: Round }) {
     if (r) {
       setCheck(null);
       setSim(null);
+      return;
     }
+    // Refused (e.g. a request changed meanwhile): the error stays; the next "Publish" simulates again.
+    setSim(null);
+    setCheck(null);
   };
   // Cyprien 10 Dec: no "fewer spaces" what-if and no Compare; a simulation runs on today's spaces.
   const capacity = round.capacity;
@@ -842,7 +848,9 @@ type TFn = (k: string, v?: Record<string, string | number>) => string;
 /** Why a tier placed nobody (B3-04). */
 function emptyTierWhy(tier: Tier, tr: TierResult | null, t: TFn): string {
   if (tier.poolIds.length === 0 && !tier.poolPurposes?.length) return t('d.rounds.whyNoPool');
-  if (!tr || tr.candidates === 0) return t('d.rounds.whyNoOne');
+  // Not run or simulated yet: say so, not "nobody meets the rule" (Claire: tier 1 empty until Simulate).
+  if (!tr) return t('d.rounds.whyNotRun');
+  if (tr.candidates === 0) return t('d.rounds.whyNoOne');
   return t('d.rounds.whyNoSpace', { n: tr.candidates });
 }
 
@@ -890,7 +898,7 @@ function DailyInfo({ round, shown }: { round: Round; shown: Round }) {
 /** First letter up: "today at 15:00" opening a table cell. */
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-const KIND_ORDER: PrepublishItem['kind'][] = ['openAppeal', 'carpoolPending', 'proofToCheck', 'lateRequest'];
+const KIND_ORDER: PrepublishItem['kind'][] = ['openAppeal', 'carpoolPending', 'proofToCheck', 'addressToFix', 'notInRound', 'lateRequest'];
 
 /** Publish step 2 (A1-05, B3-06): what to clear first, who is told, and that it cannot be undone. */
 function PublishCheck({
