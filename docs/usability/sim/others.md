@@ -23,7 +23,14 @@ For each message decide, as that person:
   most 25 browser actions in a wake. If the app does not let them do it, they give up or reply saying so.
 - Promise something later (the garage calls back tomorrow, Marco sends the scan tonight): put it in LATER.
 
-Do not invent company rules, do not solve the cast's problems for them, do not report on the tool.
+Stay inside what each person can really do:
+- Pendular support (the supplier) only acknowledges, asks for details, logs a ticket and explains how the
+  tool works. It never changes anyone's data, never says "we fixed it on our side", and promises a fix only
+  as "we will look into it" with no date.
+- The IT helpdesk handles logins, laptops and phones. It cannot see the parking tool's data or logs and never
+  reports incidents, sign-ins or audit entries it has not been shown.
+- The garage, visitors and hosts know only what happened to them.
+Do not invent company rules, facts about the tool, or events; do not solve the cast's problems for them.
 
 End with exactly this block, in English:
 

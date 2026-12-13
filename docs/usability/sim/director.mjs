@@ -197,7 +197,13 @@ function routeContact(from, contact, t) {
   const sent = [];
   const day = dayOf(t);
   state.sentPerDay ??= {};
-  for (const part of contact.split(/\s+·\s+|\n+/).filter((x) => x.trim())) {
+  // A line that does not start with a name (a quoted sentence, a continuation) belongs to the line before.
+  const parts = [];
+  for (const p of contact.split(/\s+·\s+|\n+/).map((x) => x.trim().replace(/^[-•]\s*/, '')).filter(Boolean)) {
+    if (parts.length && (/^["«“'(]/.test(p) || !/^\p{Lu}/u.test(p) || !p.includes(':'))) parts[parts.length - 1] += ` ${p}`;
+    else parts.push(p);
+  }
+  for (const part of parts) {
     const raw = part.split(':')[0].slice(0, 80).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const head = raw.toLowerCase();
     const to = cfg.cast.find((a) => {
@@ -376,6 +382,10 @@ async function toolMail(t, { seedOnly = false } = {}) {
   const pick = [...outside.filter((m) => named(m) || (!mass && ACTIONABLE.test(m.subject))), ...drawn].slice(0, cfg.mailCap ?? 8);
   const left = outside.length - pick.length;
   if (left) world(`  (tool e-mails: ${left} to staff outside the story not passed on)`);
+  const byPerson = new Map();
+  for (const m of pick) byPerson.set(m.employeeId, [...(byPerson.get(m.employeeId) ?? []), m]);
+  pick.length = 0;
+  for (const [, ms_] of byPerson) pick.push({ ...ms_[0], body: ms_.map((m) => `${m.subject}\n${m.body}`).join('\n\n---\n'), subject: ms_.length > 1 ? `${ms_.length} e-mails` : ms_[0].subject });
   for (const m of pick) {
     push({ at: t + 30 * 60_000, actor: OTHERS.id, kind: 'msg', text: `An e-mail from the parking tool (Pendular) to ${NAMES.get(m.employeeId) ?? m.employeeId}: "${m.subject}"\n${String(m.body).slice(0, 900)}` });
   }
