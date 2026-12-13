@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { CarpoolInvitation, CarpoolMatch, MyCrew, MyOffer } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
 import { formatChf, useI18n, useRoute } from '@pareto/parking-ui';
 import { to } from '../lib/nav.js';
 import { usePanes } from '../lib/layout.js';
 import { CarpoolProfileCard } from './CarpoolProfile.js';
-import { crewRows, invitationState, isPending, matchAction, remindState, sortMatches, toAnswer } from '../lib/carpool.js';
+import { crewRows, invitationState, isPending, matchAction, remindAgainAt, remindedNow, remindState, sortMatches, toAnswer } from '../lib/carpool.js';
 import { canPickStart, periodFrom } from '../lib/offers.js';
 import { fmtDay, sayDay, useAct } from '../lib/ui.js';
 import { DateField } from '@pareto/parking-ui';
@@ -122,34 +122,80 @@ function InvitationCard({ inv, carPark }: { inv: CarpoolInvitation; carPark: str
 
 /** The crew on the driver's carpool request card: each passenger's answer, a reminder, and the way to the crew screen. */
 export function CarpoolCrew({ r }: { r: ParkingRequest }) {
-  const { t } = useI18n();
-  const { busy, error, run } = useAct();
+  const { t, lang } = useI18n();
   const res = useRoute('GET /api/me/carpool/crew', {});
   const crew = res.state === 'ok' && res.data?.crew.permitRequestId && res.data.crew.permitRequestId === r.id ? res.data : null;
   const rows = crewRows(crew);
   const remind = remindState(r, crew);
+  const manage = (
+    <a className="pd-btn" href={to.carpool()}>
+      {t('m.crew.manage')}
+    </a>
+  );
   return (
     <div className="me-stack">
       {rows.length ? (
         <ul className="me-ul">
           {rows.map((p) => (
-            <li key={p.name}>{t(`m.cp.partner.${p.state}`, { name: p.name })}</li>
+            <li key={p.name}>
+              {t(`m.cp.partner.${p.state}`, { name: p.name })}
+              {p.state === 'waiting' ? <InvitedWhen invitedAt={p.invitedAt} remindedAt={p.remindedAt} lang={lang} /> : null}
+            </li>
           ))}
         </ul>
       ) : (
         <span className="pd-k">{t('m.crew.noneYet')}</span>
       )}
+      {remind.can && crew ? <RemindCrew requestId={r.id} crew={crew}>{manage}</RemindCrew> : <div className="me-row">{manage}</div>}
+    </div>
+  );
+}
+
+/** Usage sim (run 3): when the invitation went out and when it was last reminded, after the passenger's line. */
+function InvitedWhen({ invitedAt, remindedAt, lang }: { invitedAt?: string | undefined; remindedAt?: string | undefined; lang: Parameters<typeof sayDay>[1] }) {
+  const { t } = useI18n();
+  if (!invitedAt) return null;
+  return (
+    <span className="pd-k" data-testid="invited-when">
+      {' · '}
+      {t('m.us.invitedOn', { day: sayDay(invitedAt, lang) })}
+      {remindedAt ? ` · ${t('m.us.remindedOn', { day: sayDay(remindedAt, lang), time: remindedAt.slice(11, 16) })}` : ''}
+    </span>
+  );
+}
+
+/**
+ * Usage sim (run 3, Sofia): Remind says who it reached and when; reminded in the last day, it waits
+ * and says from when it works again (the API refuses sooner).
+ */
+function RemindCrew({ requestId, crew, children }: { requestId: string; crew: MyCrew; children?: ReactNode }) {
+  const { t, lang } = useI18n();
+  const clock = useRoute('GET /api/demo/clock', {});
+  const now = clock.state === 'ok' ? clock.data.now : '';
+  const { busy, error, run } = useAct();
+  const [sent, setSent] = useState<{ names: string[]; at: string } | null>(null);
+  const again = remindAgainAt(crew, now);
+  const remind = () => {
+    const names = remindedNow(crew, now);
+    void run((c) => c.call('POST /api/me/requests/:id/remind-carpool', { params: { id: requestId } }), () => setSent({ names, at: now }));
+  };
+  return (
+    <div className="me-stack">
       <div className="me-row">
-        {remind.can ? (
-          <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/requests/:id/remind-carpool', { params: { id: r.id } }))}>
-            {t('m.cp.remind')}
-          </button>
-        ) : null}
-        <a className="pd-btn" href={to.carpool()}>
-          {t('m.crew.manage')}
-        </a>
+        <button className="pd-btn" disabled={busy || !now || !!again} onClick={remind} data-testid="remind">
+          {t('m.cp.remind')}
+        </button>
+        {children}
       </div>
-      {remind.can ? <span className="pd-k">{t('m.cp.remindHelp')}</span> : null}
+      {sent ? (
+        <span role="status" data-testid="remind-sent">
+          {t('m.us.remindSent', { names: sent.names.join(', '), day: sayDay(sent.at, lang), time: sent.at.slice(11, 16) })}
+        </span>
+      ) : again ? (
+        <span className="pd-k">{t('m.us.remindAgain', { day: sayDay(again, lang), time: again.slice(11, 16) })}</span>
+      ) : (
+        <span className="pd-k">{t('m.cp.remindHelp')}</span>
+      )}
       {error ? <span className="pd-error">{error}</span> : null}
     </div>
   );
@@ -438,6 +484,7 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
                       : pending && p.state === 'confirmed'
                         ? t('m.b4.aboardRow', { name })
                         : t(`m.crew.p.${p.state}`, { name, d0: p.joinedOn ? sayDay(p.joinedOn, lang) : '' })}
+                    {driver && p.state === 'invited' ? <InvitedWhen invitedAt={p.invitedAt} remindedAt={p.remindedAt} lang={lang} /> : null}
                     {p.state === 'asked' && p.startOn ? ` ${t('m.r1.askedFrom', { date: sayDay(p.startOn, lang) })}` : ''}
                   </span>
                   {driver && p.state === 'asked' ? (
@@ -487,14 +534,7 @@ function CrewCard({ crew, offer }: { crew: MyCrew; offer?: MyOffer }) {
         </button>
       ) : null}
       {driver && !pending && crew.seatsLeft > 0 ? <span className="pd-k">{t('m.crew.inviteMore')}</span> : null}
-      {driver && !pending && remindable(crew) ? (
-        <div className="me-row">
-          <button className="pd-btn" disabled={busy} onClick={() => void run((c) => c.call('POST /api/me/requests/:id/remind-carpool', { params: { id: crew.crew.permitRequestId! } }))}>
-            {t('m.cp.remind')}
-          </button>
-          <span className="pd-k">{t('m.cp.remindHelp')}</span>
-        </div>
-      ) : null}
+      {driver && !pending && remindable(crew) && crew.crew.permitRequestId ? <RemindCrew requestId={crew.crew.permitRequestId} crew={crew} /> : null}
       {daysOff.length && driver ? <span className="pd-k">{t('m.b4.daysOff', { days: daysOff.map((d) => sayDay(d, lang)).join(', ') })}</span> : null}
       {!driver
         ? daysOff.map((d) => (

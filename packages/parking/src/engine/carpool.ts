@@ -439,6 +439,8 @@ export function myCrewView(crew: CarpoolCrew, me: EmployeeId, args: { employee(i
         ...(p.joinedOn ? { joinedOn: p.joinedOn } : {}),
         // R1: the first day a rider asked for, so the driver sees it before taking them along.
         ...((p.state === 'asked' || p.state === 'invited') && p.startOn ? { startOn: p.startOn } : {}),
+        // Usage sim (run 3): the driver sees when an invitation went out and when it was last reminded.
+        ...(role === 'driver' && p.state === 'invited' ? { invitedAt: p.invitedAt, ...(p.remindedAt ? { remindedAt: p.remindedAt } : {}) } : {}),
         ...(p.employeeId === me ? { isMe: true } : {}),
       };
     }),
