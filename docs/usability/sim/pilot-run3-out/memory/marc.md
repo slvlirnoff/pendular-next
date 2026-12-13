@@ -1,0 +1,15 @@
+- The tool opens in French. The FR/EN/DE/IT buttons are at the top right. The side menu ("menu") only has "Flotte" and "Rapport flotte et déplacements". The guide calls these Dashboard and Fleet calendar, but here they are the same page.
+- The Flotte page has 3 counters: Sortis (out now), Libres (free) and Hors service (off service). Under them is "À traiter" (to do), with damage reports to decide using "Noté, on peut rouler" (noted, OK to drive), "Réparé" (repaired) or "Mettre hors service" (take off service).
+- The Flotte tabs are Semaine (week), Jour (day), Liste (list) and Permis de conduire (licences). The week view shows one row per vehicle. Click a booking bar to open it, or drag it to another vehicle of the same kind.
+- Fleet: 8 cars, 2 vans, 5 e-bikes and 1 cargo bike. HQ garage spaces are F1–F6, Renens spaces are R7–R10. Bikes are on racks 1–6.
+- Book for someone: button "Réserver pour quelqu’un". Fill in Qui (who), Type, Jour (day), Dès/Jusqu’à (from/to), Motif (purpose) and Demandé par (phone, e-mail or at the desk).
+- Names repeat (for example two Jonas Weber: E-0018 at HQ and E-0164 at Renens). Always pick by employee number and site.
+- If the person has no licence on file, the booking is blocked with the message "Aucun permis de conduire enregistré" (no licence recorded). I have to record the licence first.
+- Licences: Flotte > Permis de conduire. Filters: Échus (3 expired), Échéance dans 60 jours (6 ending soon). Button "Enregistrer un permis de conduire": fill in who, categories (B, BE) and valid until (leave empty if no end date).
+- Vehicle page: click the car name. It shows plate, key box number, damage ("Signaler un dégât" to report one), upcoming bookings, off-service periods ("Remettre en service" puts it back), last trips with km, MFK and service dates, and the % booked against the 30% target.
+- Take off service: from and back dates with times, or "jusqu’à nouvel avis" (until further notice). Reasons: Réparation (repair), Service, Expertise MFK, Changement de pneus (tyres), Autre (other). There is a note for the garage log.
+- Then click "Vérifier les réservations" (check bookings). It lists the bookings that clash and proposes a replacement car, or "Annuler et prévenir" (cancel and tell the person). You can also save a draft.
+- Watch out: in the test, the replacement it proposed for an HQ booking was the Fiat 500e at Renens. It did not warn me clearly that this is the other site, so I need to check the site myself.
+- Practice data: the Corolla repair (until 21.12) is listed at "garage Emil Frey Crissier", not our Renault Prilly. If that happens for real, check it.
+- Practice data: the Zoe scratch was entered by the desk, but Jonas Weber's 8.12 trip shows "aucun dégât" (no damage). If that happens for real, ask the driver.
+- Report: menu "Rapport flotte et déplacements". Choose dates (Du/Au) and site. It was slow to load ("Chargement…").
