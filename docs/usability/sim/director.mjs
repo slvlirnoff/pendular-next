@@ -523,7 +523,8 @@ async function training() {
           'TRAINING MORNING, Tuesday 8 December. The trainer gives you the user guide for your role (below) and',
           `the tool to practise in. Nothing you do today counts: it is all reset afterwards. Try the things your job needs, in at most ${cfg.trainingActions ?? 20} actions.`,
           'This is not a normal turn: end with only this, in English:',
-          'MEMORY: <at most 20 short lines: where things are and how you do your usual tasks in this tool, in your words>',
+          'MEMORY: <at most 20 short lines: where things are and how you do your usual tasks in this tool, in your words. Only how the tool works: no people, no cases, no request numbers, no figures you saw today>',
+          'Practise on what you find, but do not decide or save anything about a real person: open forms and cancel them.',
           '',
           guide ? `THE GUIDE:\n${readFileSync(join(HERE, guide), 'utf8')}` : '(no guide for your role)',
         ].join('\n');
@@ -531,7 +532,11 @@ async function training() {
         const r = await runClaude(a, note);
         const end = parseEnd(r.json?.result ?? r.raw);
         state.cost = (state.cost ?? 0) + (r.json?.total_cost_usd ?? 0);
-        writeFileSync(memoryPath(a.id), `${end.MEMORY ?? '(no notes)'}\n`);
+        // Keep only how the tool works: a line naming a person, a request, an employee number or an amount is
+        // a case seen in training, which would give the actor a head start on the week (run 3: Marc, Martin).
+        const kept = (end.MEMORY ?? '').split('\n').filter((l) => !/\b[RGE]-\d{4,5}\b|CHF\s?[\d']|\d[\d']*\.\d{2}\b/.test(l) && !whoMayBe(l).length);
+        writeFileSync(memoryPath(a.id), `${kept.join('\n') || '(no notes)'}\n`);
+        world(`  ${a.id}: ${kept.length} training notes kept, ${(end.MEMORY ?? '').split('\n').length - kept.length} about cases dropped`);
         appendFileSync(join(OUT, 'turns.jsonl'), `${JSON.stringify({ n: 0, actor: a.id, at: 'training', model: a.model ?? cfg.model, seconds: r.seconds, exit: r.code, actions: r.json?.num_turns, costUsd: r.json?.total_cost_usd, end })}\n`);
         world(`  trained ${a.id} in ${r.seconds}s, ${r.json?.num_turns ?? '?'} steps, $${(r.json?.total_cost_usd ?? 0).toFixed(2)}`);
       }),
