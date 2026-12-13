@@ -1,0 +1,15 @@
+- The tool opens in French with the header "Bureau mobilité". The side menu has Tableau de bord, Attributions, Stationnement, Déplacements professionnels, Collaborateurs and Rapports. There is no payroll item in the menu.
+- To reach payroll, click the cut-off date link ("ven. 18 déc.") on the Dashboard. The payroll page is called "Salaires".
+- On Salaires: pick the month and the export format (Abacus was preselected), then "Exporter les changements (XLSX)" or "Exporter le mois". The "Clôturer décembre" button is on the same page.
+- The Salaires tabs are Montants fixes, Jours, Corrections, Remboursements de déplacements and Année. Each line shows the person, wage code (5410 parking permit, 6120 public transport subsidy), last month, this month and the reason.
+- The tiles compare this month with last month. In December deductions were CHF 6,540 lower than November. I should check why before I close on 18.12.
+- Corrections tab: Paul Rapin's subsidy ended 16 Nov but was decided after November closed, so −15.20 is taken back in December.
+- To find someone: Collaborateurs, then type the name in the search box. Many people share a name, so check the E-number. Leavers show "Part le …" next to their name.
+- Last working day: on the person page, use the "⋯ Plus" menu and "Dernier jour de travail", enter a date, then "Voir ce qui change" to see what ends. The same menu has "Données RH" (contract %, first day).
+- Long leave: on the person page, under Attributions, click "Suspendre" next to the grant. Fill in from-date, last day of absence and reason, then "Vérifier" before saving.
+- Statement ("why was this deducted"): person page, "Paiements" tab. It shows month by month what was paid and deducted, prorata and release credits.
+- Address questions: "Vérifier l'adresse" next to Domicile on the person page.
+- Business trips: Déplacements professionnels. Claims to check have a "Vérifier" link, and trips outside the policy have "⋯ Actions". Approved refunds go on the December payroll (file closes 18.12).
+- Dashboard "À faire" currently has 4 items: Camille Pasche's own car to Morges on 16.12 (decide before the trip), and claims from Léa Favre (no half-fare card), Olivia Smith (1st class) and Ines Bovet (more than 5% over the reference price).
+- Possible oddity: Léa Thévenaz works 40% but pays the full CHF 110 parking. If it comes up, ask Claire Dubois; it is not my decision.
+- Some clicks time out. Do "look" again and use the new ref.

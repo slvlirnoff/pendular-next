@@ -302,12 +302,12 @@ async function turn(a, t, items) {
   await fetch(`${BROWSER}/do`, { method: 'POST', body: JSON.stringify({ actor: a.id, cmd: 'reload' }) }).catch(() => {});
   if (DRY) {
     world(`  [dry] ${a.id}: ${note.split('\n')[0]} | ${lines.join(' | ')}`);
-    return { a, t, note, end: { NEXT: '' }, dry: true };
+    return { a, t, note, end: { NEXT: '' }, dry: true, items };
   }
   const r = await runClaude(a, note);
   const text = r.json?.result ?? r.raw;
   const end = parseEnd(text);
-  return { a, t, note, r, text, end, unknownIds: await unknownIds(`${end.DIARY ?? ''}\n${end.CONTACT ?? ''}`) };
+  return { a, t, note, r, text, end, items, unknownIds: await unknownIds(`${end.DIARY ?? ''}\n${end.CONTACT ?? ''}`) };
 }
 
 function recordOthers({ a, t, note, r, text, end }) {
@@ -344,11 +344,25 @@ function record(res) {
   state.cost = (state.cost ?? 0) + (r?.json?.total_cost_usd ?? 0);
   appendFileSync(diaryPath(a.id), `\n## ${human(t)}\n${end.DIARY ?? '(no diary written)'}\n`);
   const next = (end.NEXT ?? '').split(/[;\n]|,(?=\s*\d)/).map((s) => s.trim()).filter(Boolean);
+  // Loop guard (run 3: reception re-planned "go and read the plate" every 30 min for a day). A turn woken
+  // only by the actor's own plan that did little (few actions, nobody contacted) counts as idle; after two
+  // idle turns in a row the actor plans nothing more that day: only messages, events and routine wake them.
+  state.idle ??= {};
+  const selfOnly = (res.items ?? []).length > 0 && res.items.every((i) => i.kind === 'wake' && i.planned);
+  const contacted = (end.CONTACT ?? '').trim() && !/^none\b/i.test((end.CONTACT ?? '').trim());
+  state.idle[a.id] = selfOnly && (r?.json?.num_turns ?? 0) <= 3 && !contacted ? (state.idle[a.id] ?? 0) + 1 : 0;
+  const stuck = state.idle[a.id] >= 2;
+  if (stuck) world(`  (${a.id}: two idle self-planned turns in a row, no more self-planned wakes today)`);
   for (const n of next) {
     const at = parseWhen(n, t);
     if (!at || at <= t) continue;
     if (state.letGo?.[a.id] === dayOf(at)) continue;
+    if (stuck && dayOf(at) === dayOf(t)) continue;
+    // Desk staff re-check on their own at most every 2 hours, counted from now too (run 3: the queue-only
+    // check below let a re-check 30 min after the last one through, once that one had left the queue).
+    if (a.app === 'desk' && at - t < 2 * 3600_000) continue;
     // Employees look at the app at most once a day on their own (messages and events still wake them).
+    if (a.app === 'me' && (res.items ?? []).some((i) => i.planned) && dayOf(at) === dayOf(t)) continue;
     if (a.app === 'me' && state.queue.some((q) => q.actor === a.id && q.planned && dayOf(q.at) === dayOf(at))) continue;
     // Desk staff re-check on their own at most every 2 hours (run 2: reception looked every 30 min for a reply).
     if (a.app === 'desk' && state.queue.some((q) => q.actor === a.id && (q.planned || q.routine) && Math.abs(q.at - at) < 2 * 3600_000)) continue;

@@ -24,7 +24,7 @@ const SPACE = /\b(space|place|spot)\s*(n[o°]|#|number|\d)|\b(her|his|my|their|y
 
 function check(where, text, persona) {
   for (const p of text.match(/\b[A-Z]{2} \d{3} \d{3}\b/g) ?? []) {
-    if (!plates.has(p) && !/visitor|visiteur|Skoda/i.test(text)) problems.push(`${where}: plate ${p} is in no employee or pool car`);
+    if (!plates.has(p) && !/visitor|visiteur|never seen|unknown|inconnu/i.test(text)) problems.push(`${where}: plate ${p} is in no employee or pool car`);
     if (persona && plates.get(p) && plates.get(p).id && plates.get(p).id !== persona.id) problems.push(`${where}: plate ${p} belongs to ${plates.get(p).id}, not ${persona.id}`);
   }
   for (const id of text.match(/\bE-\d{4}\b/g) ?? []) if (!byId.has(id)) problems.push(`${where}: no employee ${id}`);

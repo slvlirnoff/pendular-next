@@ -49,3 +49,14 @@ Output in `pilot-out/`: `world.log`, `turns.jsonl` (wake note, end block, cost, 
 - A person who does three turns in a day on the same open point with nothing done loses their own re-checks
   for that day (messages and events still wake them). A request number an actor wrote that the tool does not
   have is logged (`unknownIds` in turns.jsonl, "which the tool does not have" in world.log).
+## Round 3 additions (after pilot run 3)
+
+- **Stick to what you know** (`actor-rules.md`): no guessed plates, numbers, logs or who-did-what; believe
+  the screen over hearsay; the car parks have no numbered spaces. Off-screen tasks (walk to the garage) are
+  done in the same turn, not re-planned; no NEXT just to see whether someone answered.
+- **Everyone else** answers only from what that person saw or was told, skips thank-yous and repeats.
+- **Loop guard** (`director.mjs`): two idle self-planned turns in a row (≤3 actions, nobody contacted) stop
+  self-planned wakes for the rest of the day; a desk re-check is at least 2 h after the turn that plans it;
+  an employee's self-planned look is not re-planned the same day.
+- Cards and events checked against the demo data (Daniel's EV and audit days, Camille's 2 Dec appeal, the
+  Zoe's front-left scratch, Emily Smith with the Zoe on 11 Dec, Léo's pending invitation, Anne at 80 %).
