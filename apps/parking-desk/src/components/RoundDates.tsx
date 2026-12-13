@@ -6,7 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import type { Round } from '@pareto/parking';
-import { campaignOf, roundDatesOf } from '@pareto/parking/contract';
+import { campaignWithResults, roundDatesOf } from '@pareto/parking/contract';
 import { DateField, useI18n } from '@pareto/parking-ui';
 import { useAction, useReadOnly, useRoWhy } from '../lib/data.js';
 import { fmtDateTime, fmtDay } from '../lib/format.js';
@@ -20,6 +20,7 @@ export function RoundDates({ round }: { round: Round }) {
   const roWhy = useRoWhy();
   const { run, busy, error } = useAction();
   const [edit, setEdit] = useState(false);
+  const [saved, setSaved] = useState(false);
   // Run 5 D-07b: the results date employees read ("results on …") is the campaign's results step.
   const resultsOn = roundDatesOf(round).resultsOn;
   const init = () => ({ opens: round.opensAt.slice(0, 10), closes: round.closesAt.slice(0, 10), runs: round.runsAt.slice(0, 10), results: resultsOn, from: round.covers.from, to: round.covers.to });
@@ -30,18 +31,19 @@ export function RoundDates({ round }: { round: Round }) {
   if (round.kind !== 'yearly') return null;
   const ran = round.status !== 'open';
   const save = async () => {
-    const ok = await run('PUT /api/rounds/:id/dates', {
+    setSaved(false);
+    const moved = await run('PUT /api/rounds/:id/dates', {
       params: { id: round.id },
       body: { opensAt: withDay(d.opens, round.opensAt), closesAt: withDay(d.closes, round.closesAt), runsAt: withDay(d.runs, round.runsAt), covers: { from: d.from, to: d.to } },
     });
-    if (!ok) return;
-    if (d.results !== resultsOn) {
-      const c = campaignOf(round);
-      const has = c.dates.some((x) => x.step === 'results');
-      const dates = has ? c.dates.map((x) => (x.step === 'results' ? { ...x, on: d.results } : x)) : [...c.dates, { id: 'results', step: 'results' as const, on: d.results }];
-      if (!(await run('PUT /api/rounds/:id/campaign', { params: { id: round.id }, body: { ...c, dates } }))) return;
+    if (!moved) return;
+    // The campaign of the round as it is now (its close step on the new closing day): the one
+    // read before the save carried the old close and moved it back (Claire, 14 Dec).
+    if (d.results !== roundDatesOf(moved).resultsOn) {
+      if (!(await run('PUT /api/rounds/:id/campaign', { params: { id: round.id }, body: campaignWithResults(moved, d.results) }))) return;
     }
     setEdit(false);
+    setSaved(true);
   };
   const field = (k: keyof typeof d, label: string) => (
     <label key={k} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -76,14 +78,19 @@ export function RoundDates({ round }: { round: Round }) {
           {ran ? (
             <span className="pd-k">{t('d.b1.dates.ran')}</span>
           ) : (
-            <button type="button" className="pd-btn" disabled={busy || readOnly} title={roWhy} onClick={() => setEdit(true)}>
+            <button type="button" className="pd-btn" disabled={busy || readOnly} title={roWhy} onClick={() => { setSaved(false); setEdit(true); }}>
               {t('d.b1.dates.change')}
             </button>
           )}
           {round.runsAt.slice(0, 10) >= round.covers.from && !ran ? <span className="pd-guess" style={{ flexBasis: '100%' }}>{t('d.b1.dates.runsLate', { from: fmtDay(round.covers.from, lang) })}</span> : null}
         </>
       )}
-      {error ? <p className="pd-error" style={{ flexBasis: '100%' }}>{error}</p> : null}
+      {saved && !edit && !error ? (
+        <p role="status" className="pd-k" style={{ flexBasis: '100%', margin: 0, color: 'var(--success)' }}>
+          {t('d.b1.dates.saved', { closes: fmtDay(round.closesAt, lang), runs: fmtDateTime(round.runsAt, lang) })}
+        </p>
+      ) : null}
+      {error ? <p role="alert" className="pd-error" style={{ flexBasis: '100%' }}>{error}</p> : null}
     </section>
   );
 }
