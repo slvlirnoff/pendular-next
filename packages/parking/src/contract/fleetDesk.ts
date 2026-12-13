@@ -36,6 +36,7 @@ import type {
   BlockBody,
   BlockImpact,
   DamageBody,
+  DamageCorrectBody,
   DamageDecideBody,
   DeskFleetBookingBody,
   DeskFleetBookingChange,
@@ -77,6 +78,8 @@ export interface FleetDeskStore {
   now(): IsoDateTime;
   today(): IsoDate;
   isWorkingDay(d: IsoDate): boolean;
+  /** Marc (run 3): a desk user's name, to say who entered an off-service period or a damage report. Absent: the id is shown. */
+  deskUserName?(id: DeskUserId): string | undefined;
 }
 
 /** An answer the route turns into an HTTP error. */
@@ -140,8 +143,9 @@ export function fleetDeskOps(s: FleetDeskStore) {
   };
   const who = (id: string): FleetWho => {
     const e = s.employee(id);
-    return { id, name: e ? `${e.firstName} ${e.lastName}` : id, department: e?.department ?? '' };
+    return { id, name: e ? `${e.firstName} ${e.lastName}` : id, department: e?.department ?? '', ...(e ? { siteName: siteName(e.siteId) } : {}) };
   };
+  const deskName = (id: DeskUserId) => s.deskUserName?.(id) ?? id;
   const tripTo = (b: Pick<FleetBooking, 'tripId' | 'purpose'>): string | undefined => {
     const t = b.tripId ? s.trips().find((x) => x.id === b.tripId) : undefined;
     return t ? t.to.label.split(',').pop()!.trim() : b.purpose;
@@ -476,7 +480,26 @@ export function fleetDeskOps(s: FleetDeskStore) {
           const km = kmDriven(b);
           const d = damage.find((x) => x.bookingId === b.id);
           const to = tripTo(b);
-          return { bookingId: b.id, day: b.from.slice(0, 10), from: b.checkOut?.at ?? b.from, to: b.returned?.at ?? b.to, who: who(b.employeeId), ...(to ? { toLabel: to } : {}), ...(km !== null ? { km } : {}), ...(d ? { damage: d.description } : {}) };
+          // Marc (run 3): damage seen on the car (on no booking) after this trip and before the next one taken out.
+          const end = ms(b.returned?.at ?? b.to);
+          const nextStart = mine
+            .filter((x) => x.id !== b.id && (x.status === 'out' || x.status === 'returned') && ms(x.checkOut?.at ?? x.from) >= end)
+            .map((x) => ms(x.checkOut?.at ?? x.from))
+            .sort((x, y) => x - y)[0];
+          const after = damage
+            .filter((x) => !x.bookingId && ms(x.at) >= end && (nextStart === undefined || ms(x.at) < nextStart))
+            .map((x) => ({ id: x.id, description: x.description, at: x.at }));
+          return {
+            bookingId: b.id,
+            day: b.from.slice(0, 10),
+            from: b.checkOut?.at ?? b.from,
+            to: b.returned?.at ?? b.to,
+            who: who(b.employeeId),
+            ...(to ? { toLabel: to } : {}),
+            ...(km !== null ? { km } : {}),
+            ...(d ? { damage: d.description } : {}),
+            ...(after.length ? { damageAfter: after } : {}),
+          };
         }),
       damage,
       // R5 (N-06): who reported each damage, on which booking, and its photos.
@@ -484,9 +507,21 @@ export function fleetDeskOps(s: FleetDeskStore) {
         damage.map((d) => {
           const b = d.bookingId ? s.bookings().find((x) => x.id === d.bookingId) : undefined;
           const photoUrls = d.photos.map((f) => s.fileUrl?.(f)).filter((u): u is string => !!u);
-          return [d.id, { ...(d.employeeId ? { who: who(d.employeeId) } : {}), ...(b ? { booking: { id: b.id, from: b.from, to: b.to, vehicleId: b.vehicleId } } : {}), photoUrls }];
+          return [
+            d.id,
+            {
+              ...(d.employeeId ? { who: who(d.employeeId) } : {}),
+              ...(b ? { booking: { id: b.id, from: b.from, to: b.to, vehicleId: b.vehicleId } } : {}),
+              photoUrls,
+              ...(d.enteredBy ? { enteredBy: deskName(d.enteredBy) } : {}),
+              ...(d.closedBy ? { closedBy: deskName(d.closedBy) } : {}),
+              ...(d.corrections?.length ? { corrections: d.corrections.map((c) => ({ at: c.at, byName: deskName(c.by), description: c.description })) } : {}),
+            },
+          ];
         }),
       ),
+      // Marc (run 3): who entered each off-service period, and when.
+      blockFacts: Object.fromEntries(s.blocks().filter((b) => b.vehicleId === id && b.by).map((b) => [b.id, { byName: deskName(b.by), at: b.createdAt }])),
       due: due(v),
       bookableByText:
         v.bookableByText ??
@@ -559,13 +594,27 @@ export function fleetDeskOps(s: FleetDeskStore) {
   // ------------------------------------------------------------------ damage
 
   const damageProblem = (b: DamageBody | undefined) => (!b?.description?.trim() ? 'Say what is damaged' : !['minor', 'blocks'].includes(b.severity) ? 'severity is minor or blocks' : null);
-  const deskDamage = (vehicleId: string, b: DamageBody): DamageReport => {
+  const deskDamage = (vehicleId: string, b: DamageBody, by?: DeskUserId): DamageReport => {
     vehicle(vehicleId);
     const p = damageProblem(b);
     if (p) throw new FleetDeskError(400, 'badRequest', p);
-    const d: DamageReport = { id: fresh('DR-'), vehicleId, at: s.now(), description: b.description.trim(), photos: b.photos ?? [], severity: b.severity, status: 'open' };
+    const d: DamageReport = { id: fresh('DR-'), vehicleId, at: s.now(), description: b.description.trim(), photos: b.photos ?? [], severity: b.severity, status: 'open', ...(by ? { enteredBy: by } : {}) };
     s.putDamage(d);
     return d;
+  };
+  /** Marc (run 2): an open report's text or severity is corrected; what it said before stays on the record. */
+  const correctDamage = (id: string, b: DamageCorrectBody, by: DeskUserId): DamageReport => {
+    const d = s.damage().find((x) => x.id === id);
+    if (!d) throw new FleetDeskError(404, 'notFound', `No damage report ${id}`);
+    if (d.status !== 'open') throw new FleetDeskError(409, 'damageClosed', `Damage report ${id} is ${d.status}: only an open report is corrected`);
+    const description = b?.description === undefined ? d.description : b.description.trim();
+    const severity = b?.severity ?? d.severity;
+    const p = damageProblem({ description, severity });
+    if (p) throw new FleetDeskError(400, 'badRequest', p);
+    if (description === d.description && severity === d.severity) return d;
+    const next: DamageReport = { ...d, description, severity, corrections: [...(d.corrections ?? []), { at: s.now(), by, description: d.description, severity: d.severity }] };
+    s.putDamage(next);
+    return next;
   };
 
   // ------------------------------------------------------------------ blocks
@@ -603,6 +652,10 @@ export function fleetDeskOps(s: FleetDeskStore) {
           ...(to ? { toLabel: to } : {}),
           moveTo: c.moveTo.map((x) => ({ vehicleId: x.id, name: x.name, siteName: siteName(x.siteId), sameSite: x.siteId === v.siteId })),
           proposed: c.proposed,
+          ...(() => {
+            const to = c.proposed.toVehicleId ? s.vehicles().find((x) => x.id === c.proposed.toVehicleId) : undefined;
+            return to && to.siteId !== v.siteId ? { proposedOtherSite: siteName(to.siteId) } : {};
+          })(),
         };
       }),
       text: clashes.length
@@ -813,5 +866,5 @@ export function fleetDeskOps(s: FleetDeskStore) {
     s.removeVehicle(id);
     return { ok: true };
   };
-  return { calendar, overview, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deleteVehicle, deskDamage, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
+  return { calendar, overview, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deleteVehicle, deskDamage, correctDamage, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
 }

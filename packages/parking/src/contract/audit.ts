@@ -346,6 +346,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'PUT /api/fleet/bookings/:id': ['fleetBooking.move', 'change'],
   'DELETE /api/fleet/bookings/:id': ['fleetBooking.cancelByDesk', 'change'],
   'POST /api/fleet/damage/:id/decide': ['damage.decide', 'decision'],
+  'PUT /api/fleet/damage/:id': ['damage.correct', 'change'],
   'PUT /api/fleet/licences/:employeeId': ['licence.record', 'change'],
   'DELETE /api/fleet/licences/:employeeId': ['licence.remove', 'change'],};
 

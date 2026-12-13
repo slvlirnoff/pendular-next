@@ -13,7 +13,7 @@ The desk opens on the **Dashboard**: the payroll month with its cut-off date, th
 
 ## Payroll month
 
-**Payroll** shows the month, its cut-off date and the payslip it goes on.
+**Payroll** (in the side menu, under the Dashboard; also the cut-off date link on the Dashboard) shows the month, its cut-off date and the payslip it goes on.
 
 - Tabs: **Fixed amounts** (permits and subsidies: joiners, leavers, new and ended grants, prorated months), **Days** (occasional days and release credits), **Corrections** (decided after a closed month), **Travel refunds**, and **Year** (one line per person, for the salary certificate). A yearly subsidy pays a twelfth each month, rounded up to 5 rappen, so the amount is the same every month.
 - Each line has the person, cost centre, wage code, amount and reason.

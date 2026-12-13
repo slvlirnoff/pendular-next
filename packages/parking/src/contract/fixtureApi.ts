@@ -159,7 +159,7 @@ import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import { licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody } from './licences.js';
-import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageCorrectBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { personDays, requestList, requestListQuery } from './requestList.js';
 import { dayAsksOf } from './occupancyAsks.js';
@@ -1003,6 +1003,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     now: () => now,
     today,
     isWorkingDay: (d) => cal().isWorkingDay(d),
+    deskUserName: (id) => company.deskUsers.find((u) => u.id === id)?.name,
   });
   const fleetReportStore: FleetReportStore = {
     trips: () => fleet.trips,
@@ -2222,7 +2223,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'POST /api/fleet/vehicles/:id/damage': (c) => {
       deskOrThrow(c, true);
-      return fleetRun(() => fleetDesk.deskDamage(c.params.id!, c.body as DamageBody));
+      return fleetRun(() => fleetDesk.deskDamage(c.params.id!, c.body as DamageBody, c.user ?? undefined));
+    },
+    'PUT /api/fleet/damage/:id': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.correctDamage(c.params.id!, c.body as DamageCorrectBody, c.user!));
     },
     'GET /api/fleet/blocks': (c) => {
       deskOrThrow(c, false);

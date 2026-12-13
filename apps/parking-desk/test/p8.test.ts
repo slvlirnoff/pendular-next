@@ -36,6 +36,11 @@ describe('menu per role', () => {
     expect(flatMenu(menuFor(ROLE_ACCESS.hr.see, 'hr'))[0]?.path).toBe('inbox');
     expect(flatMenu(menuFor(ROLE_ACCESS.finance.see, 'finance'))[0]?.path).not.toBe('inbox');
   });
+  it('Martin (HR, run 3): Payroll is in HR\'s menu, not only behind the Dashboard link', () => {
+    const hr = flatMenu(menuFor(ROLE_ACCESS.hr.see, 'hr')).map((i) => i.path);
+    expect(hr).toContain('payroll');
+    expect(flatMenu(menuFor(ROLE_ACCESS.fleetManager.see, 'fleetManager')).map((i) => i.path)).not.toContain('payroll');
+  });
   it('offers and car parks sit under Settings (Cyprien 10 Dec)', () => {
     expect(groupOf('offers')).toBe('settings');
     expect(groupOf('setup')).toBe('settings');

@@ -232,6 +232,10 @@ export interface DamageReport {
   blockId?: VehicleBlockId;
   closedAt?: IsoDateTime;
   closedBy?: DeskUserId;
+  /** Marc (run 3): the desk user who entered it at the desk (absent on older records and employee reports). */
+  enteredBy?: DeskUserId;
+  /** Marc (run 2): the desk corrected the text or severity; what it said before, who and when. */
+  corrections?: { at: IsoDateTime; by: DeskUserId; description: string; severity: 'minor' | 'blocks' }[];
 }
 
 // ---------------------------------------------------------------------------------------------

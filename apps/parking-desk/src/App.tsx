@@ -315,7 +315,8 @@ export function App() {
   const off = moduleOffAt(path, modules);
   const blocked = !!access && (!!off || !canSeePath(access.see, path, role));
   const screen = !access ? () => null : off ? () => <ModuleOff modules={off} /> : canSeePath(access.see, path, role) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
-  const active = ACTIVE_OF[path] ?? path;
+  // A screen with its own menu item (HR's Payroll) lights that item, not the one it is a tab of.
+  const active = flat.some((i) => i.path === path) ? path : (ACTIVE_OF[path] ?? path);
   const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
   const meUrl = (as?: string) => {
     const q = new URLSearchParams();

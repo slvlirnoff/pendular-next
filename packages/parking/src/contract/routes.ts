@@ -25,6 +25,7 @@ import type {
   TripList,
   ClaimResult,
   DamageBody,
+  DamageCorrectBody,
   DamageDecideBody,
   DeskFleetBookingBody,
   DeskFleetBookingChange,
@@ -549,6 +550,7 @@ export interface Api {
   'PUT /api/fleet/bookings/:id': R<P<'id'>, never, DeskFleetBookingChange, FleetBooking>;
   'DELETE /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBooking>;
   'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
+  'PUT /api/fleet/damage/:id': R<P<'id'>, never, DamageCorrectBody, DamageReport>;
   // Y10: driving licences the desk has seen, with their end date (A16 Driving licences tab)
   'GET /api/fleet/licences': R<never, never, never, LicenceList>;
   'PUT /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, LicenceBody, LicenceRow>;
@@ -832,6 +834,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/fleet/bookings/:id', ['A15'], 'One booking as the desk sees it'),
   route('PUT /api/fleet/bookings/:id', ['A15'], 'Move a booking to another vehicle or time'),
   route('DELETE /api/fleet/bookings/:id', ['A15'], 'Cancel a booking and tell the person'),
+  route('PUT /api/fleet/damage/:id', ['A16'], 'The desk corrects an open damage report (text, severity)'),
   route('POST /api/fleet/damage/:id/decide', ['A16', 'A17'], 'Damage noted, repaired, or block the vehicle'),
   route('GET /api/reports/fleet', ['A18'], 'Fleet use, idle vehicles, approvals, claims, destinations'),
   route('GET /api/exports/scope3-cat6.xlsx', ['A18'], 'Scope 3 category 6 (business travel) workbook'),

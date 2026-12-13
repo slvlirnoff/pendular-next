@@ -303,11 +303,12 @@ function whyOf(month: IsoMonth, kind: LedgerKind, emp: Employee | undefined, pre
   const last = lastOfMonth(month);
   const days = daysInMonth(month);
   if (DAY_KINDS.includes(kind)) {
+    // Martin (run 3): a day count, never `prev` (which the desk shows as CHF): "(1 day last month)".
     const d = daysOf(now?.basis);
     const was = daysOf(prev?.basis);
     return kind === 'occasionalFee'
-      ? ref('payroll.why.occasionalDays', `${d} days this month (${was} last month)`, { n: d, prev: was })
-      : ref('payroll.why.releasedDays', `${d} released days this month (${was} last month)`, { n: d, prev: was });
+      ? ref('payroll.why.occasionalDays', `Days this month: ${d} · last month: ${was}`, { n: d, prevDays: was })
+      : ref('payroll.why.releasedDays', `Released days this month: ${d} · last month: ${was}`, { n: d, prevDays: was });
   }
   const leaves = emp?.employment?.to;
   if (leaves && leaves >= first && leaves < last) {
