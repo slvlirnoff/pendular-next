@@ -105,7 +105,7 @@ import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } fro
 import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew, Contact, SpaceFeature } from '../types.js';
 import { freeSpaces, occupancy as engineOccupancy } from '../engine/occupancy.js';
-import { backToRound, invoiceOf, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
+import { backToRound, lastDayHeld, oneOffPeriod, routeOf } from '../engine/routing.js';
 import { bookableSlots, slotListProblems, fullSlot, releaseRulesOf, slotFields, slotFor, slotIdOf, slotWithin, weightOf, type SlotRef } from '../engine/slots.js';
 import { featuredBookingMark } from '../engine/spaces.js';
 import { endReminderNews, endRemindersDue, extendedGrant, extensionClash, extensionProblem, extensionStart, isTemporaryOffer, stayProblem, stayProblemText } from '../engine/temporary.js';
@@ -2649,9 +2649,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         : route === 'deskChecksFirst' ? { status: 'needsCheck', inbox: ['proofToCheck'], dueOn: cal().add(today(), config().deskReviewWorkingDays) }
         : route === 'deskReview' ? { status: 'needsCheck', inbox: proofsIn.length ? ['manualProcess', 'proofToCheck'] : ['manualProcess'], dueOn: cal().add(today(), config().deskReviewWorkingDays) }
         : { status: 'submitted', inbox: proofsIn.length ? ['proofToCheck'] : [] };
-      // A bike subsidy covers three years from the invoice date (A9-02).
-      const inv = o.type === 'bikeSubsidy' ? invoiceOf(proofsIn) : undefined;
-      const period = o.type === 'bikeSubsidy' ? oneOffPeriod(o, inv?.documentDate, today()) : c.body.period;
+      // A bike subsidy covers `everyYears` years from the day it is decided; until then, from today (Cyprien 13 Dec).
+      const period = o.type === 'bikeSubsidy' ? oneOffPeriod(o, today()) : c.body.period;
       const r: ParkingRequest = {
         id: nid('R'),
         employeeId: e.id,

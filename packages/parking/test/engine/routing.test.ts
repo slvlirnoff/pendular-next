@@ -44,7 +44,7 @@ describe('dates and addresses', () => {
     expect(lastDayHeld({ from: '2027-01-01' }, '2026-12-09')).toBe('2026-12-31');
     expect(lastDayHeld({ from: '2026-01-01' }, '2026-12-09', '2026-12-31')).toBe('2026-12-31');
   });
-  it('a bike subsidy runs 3 years from the invoice', () => expect(oneOffPeriod({ subsidy: { capChf: 600, per: 'purchase', everyYears: 3 } }, '2026-11-30', '2026-12-09')).toEqual({ from: '2026-11-30', to: '2029-11-29' }));
+  it('a bike subsidy runs 3 years from the day it is decided', () => expect(oneOffPeriod({ subsidy: { capChf: 600, per: 'purchase', everyYears: 3 } }, '2026-12-09')).toEqual({ from: '2026-12-09', to: '2029-12-08' }));
   it('keeps the house number of a picked address', () => {
     expect(addressOfLabel('Rue de Bourg 27, 1003 Lausanne')).toEqual({ address: 'Rue de Bourg 27', postcode: '1003', town: 'Lausanne' });
     expect(addressOfLabel('Lausanne')).toBeNull();

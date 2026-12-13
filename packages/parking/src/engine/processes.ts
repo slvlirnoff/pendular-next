@@ -89,7 +89,7 @@ function sameMonth(request: ParkingRequest, offer: Offer, from: IsoDate, to: Iso
 }
 
 function periodOf(request: ParkingRequest, offer: Offer, ctx: ProcessContext): { from: IsoDate; to: IsoDate } {
-  if (offer.calendar.period === 'oneOff' && offer.type === 'bikeSubsidy') return oneOffPeriod(offer, invoiceOf(request.proofs)?.documentDate ?? request.period?.from, today(ctx));
+  if (offer.calendar.period === 'oneOff' && offer.type === 'bikeSubsidy') return oneOffPeriod(offer, today(ctx));
   return request.period ?? defaultPeriod(offer, today(ctx));
 }
 
@@ -240,9 +240,9 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
     case 'bikeSubsidy': {
       const again = bikeAgain(request, offer, ctx);
       if (again) return again;
-      // The period runs from the invoice date (R2, A9-02); the amount is the invoice's, up to the item's cap.
+      // The period runs from the decision day (Cyprien 13 Dec); the amount is the invoice's, up to the item's cap.
       const inv = invoiceOf(request.proofs);
-      const period = oneOffPeriod(offer, inv?.documentDate, today(ctx));
+      const period = oneOffPeriod(offer, today(ctx));
       const cap = itemCapOf(offer, inv?.item);
       const amount = offer.subsidy?.fixedChf ?? (inv?.amountChf !== undefined && cap !== undefined ? Math.min(inv.amountChf, cap) : cap) ?? 0;
       grant = { ...base, from: period.from, to: period.to, kind: 'subsidy', subsidyChf: amount };
@@ -264,7 +264,7 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
     }
   }
   const ended = giveUp(request.employeeId, offer, from, to, ctx);
-  return { request: decide(request, now, 'granted', grantSentence(offer, extra), { inbox }), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
+  return { request: decide(request, now, 'granted', grantSentence(offer, extra), { inbox, ...(offer.type === 'bikeSubsidy' ? { period: { from: grant.from, to: grant.to } } : {}) }), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
 }
 
 const TOO_LATE = {

@@ -38,15 +38,15 @@ describe.each([
   ['parking API', realApi],
   ['fixture API (mock mode)', mockApi],
 ])('routing on the %s', (_name, make) => {
-  it('a bike invoice goes to the desk before the grant; the period is 3 years from the invoice (A9-02)', async () => {
+  it('a bike invoice goes to the desk before the grant; the grant runs 3 years from the decision day (Cyprien 13 Dec)', async () => {
     const call = make();
     const r = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'bike-subsidy', proofs: [invoice] }, LEO);
     expect(r.status).toBeLessThan(300);
-    expect(r.body).toMatchObject({ status: 'needsCheck', inbox: ['proofToCheck'], period: { from: '2026-11-30', to: '2029-11-29' } });
+    expect(r.body).toMatchObject({ status: 'needsCheck', inbox: ['proofToCheck'], period: { from: TODAY, to: '2029-12-08' } });
     expect(r.body.dueOn).toBe('2026-12-16');
     const d = await decide(call, { requestIds: [r.body.id], decision: 'proofValid' });
     expect(d).toMatchObject({ rejected: [] });
-    expect(d.updated[0]).toMatchObject({ status: 'granted', inbox: [] });
+    expect(d.updated[0]).toMatchObject({ status: 'granted', inbox: [], period: { from: TODAY, to: '2029-12-08' } });
   });
 
   it('a PT subsidy with its receipt is granted at once (spot-checked later)', async () => {
@@ -74,7 +74,7 @@ describe('routing on the parking API only', () => {
     const r = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'bike-subsidy', proofs: [invoice] }, LEO);
     await call('POST', '/api/desk/decide', { requestIds: [r.body.id], decision: 'proofValid' });
     const g = (await call<Grant[]>('GET', '/api/me/grants', undefined, LEO)).body.find((x) => x.requestId === r.body.id)!;
-    expect(g).toMatchObject({ subsidyChf: 300, from: '2026-11-30', to: '2029-11-29' });
+    expect(g).toMatchObject({ subsidyChf: 300, from: TODAY, to: '2029-12-08' });
   });
 
   it('a pin inside the exclusion zone refuses the permit with the rule (fixAddress re-runs eligibility)', async () => {
