@@ -170,6 +170,7 @@ export const GRANT_WORDS: Record<string, Full> = {
   'grant.change.reviewOff': { fr: 'Plus de date de réexamen.', en: 'No review date any more.', de: 'Kein Überprüfungsdatum mehr.', it: 'Nessuna data di riesame.' },
   'grant.change.conditionMet': { fr: 'Document reçu : {document}.', en: 'Document received: {document}.', de: 'Dokument erhalten: {document}.', it: 'Documento ricevuto: {document}.' },
   'grant.change.terms': { fr: 'Conditions modifiées : jusqu’au {to}.', en: 'Terms changed: until {to}.', de: 'Bedingungen geändert: bis {to}.', it: 'Condizioni modificate: fino al {to}.' },
+  'grant.change.amount': { fr: 'Montant fixé à {afterChf} d’après la quittance vérifiée.', en: 'Amount set to {afterChf} from the checked receipt.', de: 'Betrag auf {afterChf} festgelegt (geprüfte Quittung).', it: 'Importo fissato a {afterChf} in base alla ricevuta verificata.' },
   'grant.change.extended': { fr: 'Prolongé jusqu’au {to} (nouveau certificat).', en: 'Extended to {to} (new certificate).', de: 'Verlängert bis {to} (neues Zeugnis).', it: 'Prorogato fino al {to} (nuovo certificato).' },
   'grant.change.granted': { fr: 'Attribué : {where}, du {from} au {to}.', en: 'Granted: {where}, {from} to {to}.', de: 'Zugeteilt: {where}, {from} bis {to}.', it: 'Assegnato: {where}, dal {from} al {to}.' },
   // Effects (what the desk reads before and after)

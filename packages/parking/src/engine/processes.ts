@@ -5,7 +5,7 @@
  */
 import { homeToCheck } from '../contract/addressCorrection.js';
 import { readsCommute } from '../contract/addressCheck.js';
-import type { Booking, CarpoolCrew, DayPart, Grant, InboxReason, IsoDate, Lang, Localized, Offer, ParkingRequest, Release } from '../types.js';
+import type { Booking, CarpoolCrew, DayPart, Grant, GrantChange, InboxReason, IsoDate, Lang, Localized, Offer, ParkingRequest, Release } from '../types.js';
 import { aboard, carpoolConfigOf, driverRateChf, grantCrew } from './carpool.js';
 import {
   activeOn,
@@ -104,9 +104,62 @@ function bikeAgain(request: ParkingRequest, offer: Offer, ctx: ProcessContext): 
   return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
 }
 
+/** The amount on the PT receipt (not judged invalid), if the request has one. */
+export function receiptChf(request: Pick<ParkingRequest, 'proofs'>): number | undefined {
+  return request.proofs.find((p) => p.kind === 'ptReceipt' && p.amountChf !== undefined && Number.isFinite(p.amountChf) && p.ok !== false)?.amountChf;
+}
+
+/**
+ * The PT subsidy for a pass price (C1: the offer's share, up to its cap) and the words of the
+ * decision the person reads; a start during the year says the prorated amount (B6, Y8, Q6).
+ */
+export function ptSubsidyOf(offer: Pick<Offer, 'subsidy' | 'name'>, passChf: number, from: IsoDate, to: IsoDate, todayIso: IsoDate): { amount: number; extra: Record<Lang, string>; sentence: Localized } {
+  const pct = offer.subsidy?.pct ?? 0;
+  const cap = offer.subsidy?.capChf ?? Number.POSITIVE_INFINITY;
+  const amount = chf(offer.subsidy?.fixedChf ?? Math.min((passChf * pct) / 100, cap));
+  let extra: Record<Lang, string> = {
+    fr: `${fmtChf(amount)} par an pour votre abonnement`,
+    en: `${fmtChf(amount)} a year towards your pass`,
+    de: `${fmtChf(amount)} pro Jahr an Ihr Abonnement`,
+    it: `${fmtChf(amount)} all’anno per il suo abbonamento`,
+  };
+  const held = yearlyAmountFor(amount, from, to, todayIso);
+  if (held?.prorated) {
+    const d = (x: string, l: Lang) => fmtDate(x, l, { year: true });
+    extra = {
+      fr: `${fmtChf(held.heldChf)} du ${d(from, 'fr')} au ${d(to, 'fr')} pour votre abonnement (${fmtChf(amount)} par an, au prorata des jours)`,
+      en: `${fmtChf(held.heldChf)} from ${d(from, 'en')} to ${d(to, 'en')} towards your pass (${fmtChf(amount)} a year, prorated by day)`,
+      de: `${fmtChf(held.heldChf)} vom ${d(from, 'de')} bis ${d(to, 'de')} an Ihr Abonnement (${fmtChf(amount)} pro Jahr, anteilig nach Tagen)`,
+      it: `${fmtChf(held.heldChf)} dal ${d(from, 'it')} al ${d(to, 'it')} per il suo abbonamento (${fmtChf(amount)} all’anno, pro rata dei giorni)`,
+    };
+  }
+  return { amount, extra, sentence: grantSentence(offer, extra) };
+}
+
+/**
+ * T-008: a PT subsidy granted at once was worked out from the fare the routing estimates; the
+ * receipt the desk checks sets it. The request's live subsidy grants that change take the offer's
+ * share of the receipt, the change kept with the amount before (closed payroll months stay as they
+ * were). `sentence` is the decision with the new amount, when one changed.
+ */
+export function subsidyFromReceipt(request: Pick<ParkingRequest, 'id' | 'proofs'>, offer: Pick<Offer, 'type' | 'subsidy' | 'name'>, grants: Grant[], at: { now: string; today: IsoDate; by: string }): { grants: Grant[]; sentence?: Localized } {
+  const pass = receiptChf(request);
+  if (offer.type !== 'ptSubsidy' || pass === undefined) return { grants: [] };
+  const out: Grant[] = [];
+  let sentence: Localized | undefined;
+  for (const g of grants.filter((x) => x.requestId === request.id && x.kind === 'subsidy' && x.subsidyChf !== undefined && !(x.endedOn && x.endedOn < at.today))) {
+    const pt = ptSubsidyOf(offer, pass, g.from, g.to, at.today);
+    if (pt.amount === g.subsidyChf) continue;
+    const change: GrantChange = { at: at.now, by: at.by, action: 'terms', from: g.from > at.today ? g.from : at.today, text: { key: 'grant.change.amount', params: { afterChf: pt.amount } }, before: { subsidyChf: g.subsidyChf ?? null } };
+    out.push({ ...g, subsidyChf: pt.amount, changes: [...(g.changes ?? []), change] });
+    sentence = pt.sentence;
+  }
+  return { grants: out, ...(sentence ? { sentence } : {}) };
+}
+
 const GRANTED = L('Accordé', 'Granted', 'Bewilligt', 'Concesso');
 
-function grantSentence(offer: Offer, extra: Record<Lang, string> | null): Localized {
+function grantSentence(offer: Pick<Offer, 'name'>, extra: Record<Lang, string> | null): Localized {
   return each((l) => (extra ? `${GRANTED[l]}: ${extra[l]}.` : `${GRANTED[l]}: ${offer.name[l] ?? offer.name.fr}.`));
 }
 
@@ -202,29 +255,11 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
 
   switch (offer.type) {
     case 'ptSubsidy': {
-      const pass = s.commute?.modes.pt?.yearlyChf ?? 0;
-      // The offer is the one source of the PT subsidy (C1): share of the pass, up to its cap.
-      const pct = offer.subsidy?.pct ?? 0;
-      const cap = offer.subsidy?.capChf ?? Number.POSITIVE_INFINITY;
-      const amount = chf(offer.subsidy?.fixedChf ?? Math.min((pass * pct) / 100, cap));
-      grant = { ...base, kind: 'subsidy', subsidyChf: amount };
-      extra = {
-        fr: `${fmtChf(amount)} par an pour votre abonnement`,
-        en: `${fmtChf(amount)} a year towards your pass`,
-        de: `${fmtChf(amount)} pro Jahr an Ihr Abonnement`,
-        it: `${fmtChf(amount)} all’anno per il suo abbonamento`,
-      };
-      // B6 (Y8, Q6): a start during the year pays the days held, prorated by day: say the amount.
-      const held = yearlyAmountFor(amount, from, to, today(ctx));
-      if (held?.prorated) {
-        const d = (x: string, l: Lang) => fmtDate(x, l, { year: true });
-        extra = {
-          fr: `${fmtChf(held.heldChf)} du ${d(from, 'fr')} au ${d(to, 'fr')} pour votre abonnement (${fmtChf(amount)} par an, au prorata des jours)`,
-          en: `${fmtChf(held.heldChf)} from ${d(from, 'en')} to ${d(to, 'en')} towards your pass (${fmtChf(amount)} a year, prorated by day)`,
-          de: `${fmtChf(held.heldChf)} vom ${d(from, 'de')} bis ${d(to, 'de')} an Ihr Abonnement (${fmtChf(amount)} pro Jahr, anteilig nach Tagen)`,
-          it: `${fmtChf(held.heldChf)} dal ${d(from, 'it')} al ${d(to, 'it')} per il suo abbonamento (${fmtChf(amount)} all’anno, pro rata dei giorni)`,
-        };
-      }
+      // T-008: the pass price is the receipt's once there is one, else the fare the routing estimates.
+      const pass = receiptChf(request) ?? s.commute?.modes.pt?.yearlyChf ?? 0;
+      const pt = ptSubsidyOf(offer, pass, from, to, today(ctx));
+      grant = { ...base, kind: 'subsidy', subsidyChf: pt.amount };
+      extra = pt.extra;
       break;
     }
     case 'bikeSubsidy': {
