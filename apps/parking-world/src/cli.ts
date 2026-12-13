@@ -29,7 +29,8 @@ mkdirSync(out, { recursive: true });
 const fmt = (u?: { capacity: number; cars: number; permits: number; released: number; rebooked: number; dayGranted: number; dayWaitlisted: number }) => (u ? `cars ${u.cars}/${u.capacity} permits ${u.permits} rel ${u.released} reb ${u.rebooked} day ${u.dayGranted} wait ${u.dayWaitlisted}` : '');
 const fx = loadFixtures();
 const t0 = Date.now();
-const tool = await Tool.open(fx);
+// --state <state.json>: go on from a saved state (a world run's end) instead of the seed.
+const tool = await Tool.open(fx, arg('state'));
 const scenario = arg('scenario');
 if (scenario) {
   const r = await tool.call('POST', '/api/demo/scenario', 'desk-mobility', { name: scenario });

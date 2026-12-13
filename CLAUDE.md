@@ -60,6 +60,11 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 
 ## Demo data
 
+- **Start state (W4, Cyprien 13 Dec)**: `pnpm dev:parking` starts from the world's year run, `data/demo/world/state.json.gz`
+  (blank company on 5 Jan 2026, a year of use through the API, opens Wed 9 Dec 07:30; `apps/parking-world`, year mode).
+  `PARKING_DEMO_STATE=classic` gives the demo as it was before (seed built from `data/demo`); tests and `?mock=1`
+  always use the classic seed. Reset goes back to whichever start state the API started from.
+
 - Every `data/demo/*.json` has a header `source: "synthetic" | "recorded"`. **Never overwrite or
   hand-edit a recorded file**; `company.json` and `seed.json` are synthetic by design (edit `synth.ts`,
   not the JSON: a test checks synthetic files match the generator).

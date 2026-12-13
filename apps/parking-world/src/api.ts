@@ -23,9 +23,10 @@ export class Tool {
   readonly log: ToolLog = { calls: {}, refusals: [] };
   private constructor(readonly api: ParkingApi) {}
 
-  static async open(fx: Fixtures): Promise<Tool> {
+  static async open(fx: Fixtures, startState?: string): Promise<Tool> {
     // The in-process API: memory store, recorded commutes and geocoder, no live services.
-    return new Tool(await openApp(fx, {}));
+    // startState: a saved state (a world run's state.json) instead of the seed.
+    return new Tool(await openApp(fx, startState ? { startState } : {}));
   }
 
   get db() {

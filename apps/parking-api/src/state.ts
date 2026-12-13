@@ -268,6 +268,8 @@ export class Db {
   private metaDirty = false;
   private metaBefore: string | null = null;
   private indexes = new Map<string, Map<string, unknown[]>>();
+  /** Per index: its key function and the keys each document sits under (kept up to date on put and remove). */
+  private indexMeta = new Map<string, { coll: CollectionName; key: (d: never) => string | readonly string[] | undefined; keysOf: Map<string, string[]> }>();
   /** Goes up on every write: lets callers cache what they compute from the state. */
   version = 0;
   /** Perf F (10 Dec): goes up on each write to one collection, so a cache drops only when what it read changed. */
@@ -312,7 +314,7 @@ export class Db {
     const id = docId(coll, doc);
     this.mark(coll, id, false);
     this.maps[coll].set(id, doc);
-    this.dropIndexes(coll);
+    this.reindex(coll, id, doc);
     this.bump(coll);
     return doc;
   }
@@ -320,8 +322,43 @@ export class Db {
   remove(coll: CollectionName, id: string): void {
     this.mark(coll, id, true);
     this.maps[coll].delete(id);
-    this.dropIndexes(coll);
+    this.reindex(coll, id, undefined);
     this.bump(coll);
+  }
+
+  /**
+   * Perf (world year run, 13 Dec): a write moves the one document in the collection's indexes
+   * instead of dropping them (rebuilding an index of 30,000 requests after each write made a
+   * simulated day slow down from 1 s to 6 s over the year).
+   */
+  private reindex(coll: CollectionName, id: string, doc: unknown): void {
+    for (const [k, m] of this.indexMeta) {
+      if (m.coll !== coll) continue;
+      const idx = this.indexes.get(k)!;
+      const was = m.keysOf.get(id) ?? [];
+      const v = doc === undefined ? undefined : m.key(doc as never);
+      const now = v === undefined ? [] : typeof v === 'string' ? [v] : [...v];
+      for (const key of was) {
+        const list = idx.get(key);
+        if (!list) continue;
+        const at = list.findIndex((x) => docId(coll, x as never) === id);
+        if (at < 0) continue;
+        // Same key: the document keeps its place in the list (the order a rebuild gives).
+        if (now.includes(key)) list[at] = doc;
+        else {
+          list.splice(at, 1);
+          if (!list.length) idx.delete(key);
+        }
+      }
+      for (const key of now) {
+        if (was.includes(key)) continue;
+        const list = idx.get(key);
+        if (list) list.push(doc);
+        else idx.set(key, [doc]);
+      }
+      if (now.length) m.keysOf.set(id, now);
+      else m.keysOf.delete(id);
+    }
   }
 
   /** Ids written (put or removed) in a collection since the last commit. */
@@ -370,22 +407,26 @@ export class Db {
     let idx = this.indexes.get(k) as Map<string, Collections[K][]> | undefined;
     if (!idx) {
       idx = new Map();
-      for (const d of this.maps[coll].values()) {
+      const keysOf = new Map<string, string[]>();
+      for (const [id, d] of this.maps[coll]) {
         const v = key(d);
         if (v === undefined) continue;
-        for (const one of typeof v === 'string' ? [v] : v) {
+        const keys = typeof v === 'string' ? [v] : [...v];
+        if (keys.length) keysOf.set(id, keys);
+        for (const one of keys) {
           const list = idx.get(one);
           if (list) list.push(d);
           else idx.set(one, [d]);
         }
       }
       this.indexes.set(k, idx as Map<string, unknown[]>);
+      this.indexMeta.set(k, { coll, key: key as (d: never) => string | readonly string[] | undefined, keysOf });
     }
     return idx;
   }
 
   private dropIndexes(coll: CollectionName) {
-    for (const k of [...this.indexes.keys()]) if (k.startsWith(`${coll}:`)) this.indexes.delete(k);
+    for (const k of [...this.indexes.keys()]) if (k.startsWith(`${coll}:`)) (this.indexes.delete(k), this.indexMeta.delete(k));
   }
 
   /** The next id with a prefix, e.g. "R-W0001". */

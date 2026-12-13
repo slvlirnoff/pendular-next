@@ -19,6 +19,7 @@ import { liveBusinessTrips, liveCommutes, liveGeocoder, livePlaces } from './liv
 import { diskBlobs } from './files/disk.js';
 import { fileRegister, registerGeocoder } from './register.js';
 import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
 import { exportWorker } from './exportWorker.js';
 
 const port = Number(process.env.PARKING_API_PORT ?? 8789);
@@ -26,6 +27,11 @@ const url = process.env.PARKING_DATABASE_URL;
 const store = url ? await (await import('./store/postgres.js')).postgresStore(url) : memoryStore();
 const fixtures = loadFixtures(process.env.PARKING_DEMO_DIR);
 const live = process.env.PARKING_LIVE_API_URL;
+// W4 (Cyprien 13 Dec): the demo starts from the world's year run when its state is there; PARKING_DEMO_STATE=classic
+// keeps the seed built from data/demo (the demo before 13 Dec), or names another saved state file.
+const worldState = fileURLToPath(new URL('../../../data/demo/world/state.json.gz', import.meta.url));
+const demoState = process.env.PARKING_DEMO_STATE;
+const startState = demoState === 'classic' ? undefined : demoState || (existsSync(worldState) ? worldState : undefined);
 const sources = live ? { commutes: liveCommutes({ apiUrl: live }, recordedCommutes(fixtures)), geocoder: liveGeocoder({ apiUrl: live }, recordedGeocoder(fixtures)), businessTrips: liveBusinessTrips({ apiUrl: live }), placeSuggest: livePlaces({ apiUrl: live, timeoutMs: 4000 }) } : {};
 // Q6: the building address directory (scripts/register-update.sh) is geocoder step one; text checks always.
 const registerFile = process.env.PARKING_REGISTER_FILE ?? fileURLToPath(new URL('../../../data/register/building-addresses.csv', import.meta.url));
@@ -39,7 +45,7 @@ const auditKey = process.env.PARKING_AUDIT_KEY;
 // Perf E: reports and exports in a worker thread (PARKING_EXPORT_WORKER=0 keeps them here).
 const offload = process.env.PARKING_EXPORT_WORKER === '0' ? undefined : exportWorker({ demoDir: process.env.PARKING_DEMO_DIR });
 let svcRef: { db: { meta: import('./state.js').Snapshot['meta'] } } | null = null;
-const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef!.db.meta) : store, files, ...sources, geocoder, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}), auditHistory: true });
+const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef!.db.meta) : store, files, ...sources, geocoder, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}), auditHistory: !startState, ...(startState ? { startState } : {}) });
 // The nightly seal and chain check: every hour, sealing the finished days not sealed yet.
 setInterval(() => void service.auditLog?.sealDue(service.db.meta.company.id).catch((err) => console.error('audit seal', err)), 60 * 60 * 1000).unref();
 svcRef = service;
@@ -50,5 +56,5 @@ const root = new Hono();
 root.use(compress());
 root.route('/', app);
 serve({ fetch: root.fetch, port, hostname: process.env.PARKING_API_HOST ?? '127.0.0.1' }, (info) => {
-  console.log(`parking API on http://${info.address}:${info.port} (${store.kind} store, data from data/demo${live ? `, live data from ${live}` : ', recorded data only'}, proof files in ${files.dir})`);
+  console.log(`parking API on http://${info.address}:${info.port} (${store.kind} store, ${startState ? `start state ${startState}` : 'seed from data/demo'}${live ? `, live data from ${live}` : ', recorded data only'}, proof files in ${files.dir})`);
 });

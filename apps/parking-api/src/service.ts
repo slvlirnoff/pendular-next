@@ -29,6 +29,8 @@ import type {
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
 import { Db, type CollectionName, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
 import type { FileBlobs } from './files/blobs.js';
@@ -67,6 +69,8 @@ export const LEDGER_DEPS: readonly CollectionName[] = ['grants', 'bookings', 're
 export type Who = { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' };
 
 /** Seeded state per fixtures object (see Service.seeded). */
+/** W4: saved start states by path, as text (each reset parses its own copy). */
+const STARTS = new Map<string, string>();
 const SEEDED = new WeakMap<Fixtures, string>();
 
 const LIVE: RequestStatus[] = ['submitted', 'needsCheck', 'waitlisted'];
@@ -102,6 +106,12 @@ export interface ServiceOptions {
   businessTrips?: (q: EstimateInput) => Promise<BusinessTripFile | null>;
   /** Place search as you type from the live Paths (MOTIS): stops, addresses, places. */
   placeSuggest?: (q: string, near: LatLon | null, lang?: string) => Promise<PlaceSuggestion[]>;
+  /**
+   * W4 (Cyprien 13 Dec): the demo starts from a saved state (the world's year run, a .json or .json.gz
+   * snapshot) instead of the seed built from data/demo; a reset goes back to it. server.ts:
+   * PARKING_DEMO_STATE (default data/demo/world/state.json.gz when present; `classic` = the seed).
+   */
+  startState?: string;
 }
 
 export class Service {
@@ -124,6 +134,16 @@ export class Service {
    * then a deep copy each time (a reset, a new app on the same fixtures, every API test).
    */
   private seeded(): Db {
+    if (this.opts.startState) {
+      const path = this.opts.startState;
+      let kept = STARTS.get(path);
+      if (!kept) {
+        const raw = readFileSync(path);
+        kept = (path.endsWith('.gz') ? gunzipSync(raw) : raw).toString('utf8');
+        STARTS.set(path, kept);
+      }
+      return new Db(JSON.parse(kept) as Snapshot);
+    }
     const kept = SEEDED.get(this.fx);
     if (kept) return new Db(JSON.parse(kept) as Snapshot);
     this.db = new Db(buildSeed(this.fx));
