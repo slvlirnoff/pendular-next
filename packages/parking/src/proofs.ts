@@ -77,6 +77,24 @@ export function payableFor(offer: Pick<Offer, 'type' | 'subsidy'>, proof: Pick<P
   return { chf, beforeCapChf: before, ...(cap !== undefined ? { capChf: cap } : {}), ...(s.pct !== undefined ? { pct: s.pct } : {}), capped: cap !== undefined && before > cap };
 }
 
+/**
+ * A PT subsidy's spot check (Demo SA policy, Cyprien 13 Dec): the subsidy is the offer's share of the
+ * yearly pass the route planner prices for the commute (up to the cap), never of the pass bought.
+ * The receipt only has to show a pass that costs at least that fare; a cheaper pass means the
+ * subsidy is withdrawn. `covers` is null while the receipt has no amount.
+ */
+export interface PtPassCheck {
+  fareChf: Chf;
+  subsidyChf: Chf;
+  covers: boolean | null;
+}
+export function ptPassCheck(offer: Pick<Offer, 'type' | 'subsidy'>, receiptChf: number | null | undefined, fareChf: number | null | undefined): PtPassCheck | null {
+  if (offer.type !== 'ptSubsidy' || !offer.subsidy || offer.subsidy.fixedChf !== undefined || !fareChf || fareChf <= 0) return null;
+  const share = offer.subsidy.pct !== undefined ? (fareChf * offer.subsidy.pct) / 100 : fareChf;
+  const subsidyChf = Math.round(Math.min(share, offer.subsidy.capChf ?? Number.POSITIVE_INFINITY) * 100) / 100;
+  return { fareChf, subsidyChf, covers: receiptChf === null || receiptChf === undefined || !Number.isFinite(receiptChf) ? null : receiptChf >= fareChf };
+}
+
 /** The documents that carry an amount and a date for the desk to type. */
 export const HAS_AMOUNT: DocumentKind[] = ['bikeInvoice', 'ptReceipt'];
 

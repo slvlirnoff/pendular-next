@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react';
 import type { DocumentKind, Offer, ParkingRequest, Proof, ProofItem } from '@pareto/parking';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type ProofFactsBody } from '@pareto/parking/contract';
-import { HAS_AMOUNT, payableFor, type Payable } from '@pareto/parking/proofs';
+import { HAS_AMOUNT, payableFor, ptPassCheck, type Payable } from '@pareto/parking/proofs';
 
 /** Documents the desk reads facts from: amounts and dates, and (B6, Y3) the dates a medical certificate covers. */
 const HAS_FACTS: DocumentKind[] = [...HAS_AMOUNT, 'medicalCertificate'];
@@ -112,20 +112,20 @@ export function useFile(fileUrl: string | undefined, context?: string): Loaded {
  * (Cyprien 10 Dec: the fields sat under the document, out of view of "Proof valid"), so the card
  * here shows the file only.
  */
-export function ProofViewer({ request, offer, readOnly, factsApart }: { request: Pick<ParkingRequest, 'id' | 'proofs' | 'appeal'>; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly?: boolean; factsApart?: boolean }) {
+export function ProofViewer({ request, offer, readOnly, factsApart, fareChf }: { request: Pick<ParkingRequest, 'id' | 'proofs' | 'appeal'>; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly?: boolean; factsApart?: boolean; fareChf?: number | null }) {
   const { t } = useI18n();
   const list = proofsOf(request);
   if (!list.length) return <p className="pd-k">{t('d.proof.none')}</p>;
   return (
     <div className="dk-proofs">
       {list.map(({ proof, fromAppeal }) => (
-        <ProofCard key={proof.id} requestId={request.id} proof={proof} fromAppeal={fromAppeal} offer={offer} readOnly={!!readOnly} factsApart={!!factsApart} />
+        <ProofCard key={proof.id} requestId={request.id} proof={proof} fromAppeal={fromAppeal} offer={offer} readOnly={!!readOnly} factsApart={!!factsApart} fareChf={fareChf} />
       ))}
     </div>
   );
 }
 
-function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly, factsApart }: { requestId: string; proof: Proof; fromAppeal: boolean; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean; factsApart: boolean }) {
+function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly, factsApart, fareChf }: { requestId: string; proof: Proof; fromAppeal: boolean; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean; factsApart: boolean; fareChf?: number | null }) {
   const { t, lang } = useI18n();
   const file = useFile(p.fileUrl, `Request ${requestId}`);
   const ask = useAskReason();
@@ -172,7 +172,7 @@ function ProofCard({ requestId, proof: p, fromAppeal, offer, readOnly, factsApar
       {p.checkNote ? <p className="pd-k">{t('d.proof.note', { note: p.checkNote })}</p> : null}
       <div className="dk-proof-body">
         {open ? <Preview file={file} name={p.fileName} /> : null}
-        {HAS_FACTS.includes(p.kind) && !factsApart ? <Facts requestId={requestId} proof={p} offer={offer} readOnly={readOnly} /> : null}
+        {HAS_FACTS.includes(p.kind) && !factsApart ? <Facts requestId={requestId} proof={p} offer={offer} readOnly={readOnly} fareChf={fareChf} /> : null}
       </div>
     </article>
   );
@@ -196,7 +196,7 @@ export const factsProofs = (r: Pick<ParkingRequest, 'proofs' | 'appeal'>): Proof
  * `bind` (task card): the card saves unsaved content with the decision, so this form has no Save of
  * its own; it hands up a save function while there is something to save, null when not.
  */
-export function Facts({ requestId, proof: p, offer, readOnly, bind }: { requestId: string; proof: Proof; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean; bind?: (save: (() => Promise<boolean>) | null) => void }) {
+export function Facts({ requestId, proof: p, offer, readOnly, bind, fareChf }: { requestId: string; proof: Proof; offer: Pick<Offer, 'type' | 'subsidy'>; readOnly: boolean; bind?: (save: (() => Promise<boolean>) | null) => void; /** The yearly pass the route planner prices for the commute (PT subsidy spot check). */ fareChf?: number | null }) {
   const { t, lang } = useI18n();
   const { run, busy, error } = useAction();
   const [d, setD] = useState<FactsDraft>(() => draftOf(p));
@@ -208,6 +208,9 @@ export function Facts({ requestId, proof: p, offer, readOnly, bind }: { requestI
   };
   const amount = parseChf(d.amount);
   const pay = amount !== null ? payableFor(offer, { amountChf: amount, ...(d.item ? { item: d.item as ProofItem } : {}) }) : null;
+  // A PT subsidy is a share of the commute's pass, not of the receipt: the receipt only has to cost at least that.
+  const pt = p.kind === 'ptReceipt' ? ptPassCheck(offer, amount, fareChf) : null;
+  const chfText = (n: number) => formatChf(n, lang, { decimals: Number.isInteger(n) ? 0 : 2 });
   const dirty = JSON.stringify(d) !== JSON.stringify(draftOf(p));
   const bad = d.amount.trim() !== '' && amount === null;
   const items = ITEMS_FOR[p.kind] ?? [];
@@ -264,7 +267,19 @@ export function Facts({ requestId, proof: p, offer, readOnly, bind }: { requestI
       ) : null}
       {p.kind === 'medicalCertificate' ? null : (
         <p className="dk-proof-pay" aria-live="polite">
-          {bad ? <span className="pd-error">{t('d.proof.badAmount')}</span> : pay && amount !== null ? payLine(pay, amount, lang, t) : t('d.proof.typeAmount')}
+          {bad ? (
+            <span className="pd-error">{t('d.proof.badAmount')}</span>
+          ) : pt ? (
+            <>
+              {t('d.proof.ptBasis', { fare: chfText(pt.fareChf), sub: chfText(pt.subsidyChf) })}
+              <br />
+              {pt.covers === null ? t('d.proof.ptType') : pt.covers ? t('d.proof.ptCovers') : <span className="pd-error">{t('d.proof.ptBelow')}</span>}
+            </>
+          ) : pay && amount !== null ? (
+            payLine(pay, amount, lang, t)
+          ) : (
+            t('d.proof.typeAmount')
+          )}
         </p>
       )}
       {readOnly || bind ? null : (

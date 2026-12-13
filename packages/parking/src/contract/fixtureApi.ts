@@ -100,7 +100,7 @@ import { hasEv, motorbikePlate, temporaryCarOn, needsAndWishesOf, pendingCarRequ
 import { contextFromFixtures } from '../engine/fixtureContext.js';
 import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, revertEnd, carrySuspensions, conditionMessage, grantNews, conditionsDue, extensionTerms, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
-import { promoteWaitlist, subsidyFromReceipt } from '../engine/processes.js';
+import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
 import type { ProcessContext, ProcessResult } from '../engine/context.js';
 import type { CarpoolCrew, Contact, SpaceFeature } from '../types.js';
@@ -1553,10 +1553,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           case 'receiptOk': {
             check(r, true);
             drop('spotCheck');
-            // T-008: the checked receipt sets the PT subsidy; the person reads it with the desk's reason.
-            const fixed = subsidyFromReceipt(r, o, state.grants, { now, today: today(), by });
-            for (const g of fixed.grants) state.grants[state.grants.findIndex((x) => x.id === g.id)] = g;
-            if (r.decision && (fixed.sentence || reason)) r.decision = { ...r.decision, at: now, by, ...(reason ? { reason } : {}), ...(fixed.sentence ? { sentence: fixed.sentence } : {}) };
+            // The amount stays (a share of the route planner fare); the person reads the desk's reason.
+            if (r.decision && reason) r.decision = { ...r.decision, at: now, by, reason };
             break;
           }
           case 'keepResult': drop('addressCorrected'); break;

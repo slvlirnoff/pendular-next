@@ -5,7 +5,7 @@
  */
 import { homeToCheck } from '../contract/addressCorrection.js';
 import { readsCommute } from '../contract/addressCheck.js';
-import type { Booking, CarpoolCrew, DayPart, Grant, GrantChange, InboxReason, IsoDate, Lang, Localized, Offer, ParkingRequest, Release } from '../types.js';
+import type { Booking, CarpoolCrew, DayPart, Grant, InboxReason, IsoDate, Lang, Localized, Offer, ParkingRequest, Release } from '../types.js';
 import { aboard, carpoolConfigOf, driverRateChf, grantCrew } from './carpool.js';
 import {
   activeOn,
@@ -104,11 +104,6 @@ function bikeAgain(request: ParkingRequest, offer: Offer, ctx: ProcessContext): 
   return { request: decide(request, ctx.now, 'refused', why), grants: [], bookings: [] };
 }
 
-/** The amount on the PT receipt (not judged invalid), if the request has one. */
-export function receiptChf(request: Pick<ParkingRequest, 'proofs'>): number | undefined {
-  return request.proofs.find((p) => p.kind === 'ptReceipt' && p.amountChf !== undefined && Number.isFinite(p.amountChf) && p.ok !== false)?.amountChf;
-}
-
 /**
  * The PT subsidy for a pass price (C1: the offer's share, up to its cap) and the words of the
  * decision the person reads; a start during the year says the prorated amount (B6, Y8, Q6).
@@ -134,27 +129,6 @@ export function ptSubsidyOf(offer: Pick<Offer, 'subsidy' | 'name'>, passChf: num
     };
   }
   return { amount, extra, sentence: grantSentence(offer, extra) };
-}
-
-/**
- * T-008: a PT subsidy granted at once was worked out from the fare the routing estimates; the
- * receipt the desk checks sets it. The request's live subsidy grants that change take the offer's
- * share of the receipt, the change kept with the amount before (closed payroll months stay as they
- * were). `sentence` is the decision with the new amount, when one changed.
- */
-export function subsidyFromReceipt(request: Pick<ParkingRequest, 'id' | 'proofs'>, offer: Pick<Offer, 'type' | 'subsidy' | 'name'>, grants: Grant[], at: { now: string; today: IsoDate; by: string }): { grants: Grant[]; sentence?: Localized } {
-  const pass = receiptChf(request);
-  if (offer.type !== 'ptSubsidy' || pass === undefined) return { grants: [] };
-  const out: Grant[] = [];
-  let sentence: Localized | undefined;
-  for (const g of grants.filter((x) => x.requestId === request.id && x.kind === 'subsidy' && x.subsidyChf !== undefined && !(x.endedOn && x.endedOn < at.today))) {
-    const pt = ptSubsidyOf(offer, pass, g.from, g.to, at.today);
-    if (pt.amount === g.subsidyChf) continue;
-    const change: GrantChange = { at: at.now, by: at.by, action: 'terms', from: g.from > at.today ? g.from : at.today, text: { key: 'grant.change.amount', params: { afterChf: pt.amount } }, before: { subsidyChf: g.subsidyChf ?? null } };
-    out.push({ ...g, subsidyChf: pt.amount, changes: [...(g.changes ?? []), change] });
-    sentence = pt.sentence;
-  }
-  return { grants: out, ...(sentence ? { sentence } : {}) };
 }
 
 const GRANTED = L('Accordé', 'Granted', 'Bewilligt', 'Concesso');
@@ -255,8 +229,9 @@ export function runInstant(request: ParkingRequest, ctx: ProcessContext): Proces
 
   switch (offer.type) {
     case 'ptSubsidy': {
-      // T-008: the pass price is the receipt's once there is one, else the fare the routing estimates.
-      const pass = receiptChf(request) ?? s.commute?.modes.pt?.yearlyChf ?? 0;
+      // Demo SA policy (Cyprien 13 Dec): the share is of the yearly pass the route planner prices for the
+      // commute, never of the pass bought. The spot check only confirms the pass bought costs at least that.
+      const pass = s.commute?.modes.pt?.yearlyChf ?? 0;
       const pt = ptSubsidyOf(offer, pass, from, to, today(ctx));
       grant = { ...base, kind: 'subsidy', subsidyChf: pt.amount };
       extra = pt.extra;

@@ -91,23 +91,21 @@ describe.each([
     expect((await decide(call, { requestIds: [other], decision: 'receiptOk' })).rejected).toHaveLength(1);
   });
 
-  it('a passed spot check sets the PT subsidy from the receipt, with the reason the person reads (T-008)', async () => {
+  it('a passed spot check keeps the PT subsidy (a share of the commute fare, not of the receipt); the person reads the reason', async () => {
     const call = make();
     const before = await request(call, SPOT);
     const proof = before.request.proofs.find((p) => p.kind === 'ptReceipt')!;
     const grantPage = (id: string) => call<{ grant: Grant }>('GET', `/api/grants/${id}`).then((r) => r.body.grant);
     const grant = await grantPage(fx.seed.grants.find((g) => g.requestId === SPOT)!.id);
-    expect(grant.subsidyChf).not.toBe(445);
-    const put = await call('PUT', `/api/requests/${SPOT}/proofs/${proof.id}`, { amountChf: 890, documentDate: '2026-12-06', item: null, coversPeriod: grant.from <= '2027-01-01' ? { from: grant.from, to: grant.to } : null });
+    const put = await call('PUT', `/api/requests/${SPOT}/proofs/${proof.id}`, { amountChf: 2890, documentDate: '2026-12-06', item: null, coversPeriod: { from: grant.from, to: grant.to } });
     expect(put.status).toBe(200);
-    await decide(call, { requestIds: [SPOT], decision: 'receiptOk', reason: 'Quittance CHF 890 : 50 %, soit CHF 445.' });
+    await decide(call, { requestIds: [SPOT], decision: 'receiptOk', reason: 'Abonnement CHF 2890, au moins celui du trajet.' });
     const after = await request(call, SPOT);
-    expect(after.request.decision?.reason).toBe('Quittance CHF 890 : 50 %, soit CHF 445.');
-    expect(after.request.decision?.sentence.fr).toContain('445');
-    expect(after.request.decision?.sentence.fr).not.toContain(String(grant.subsidyChf));
+    expect(after.request.decision?.reason).toBe('Abonnement CHF 2890, au moins celui du trajet.');
+    expect(after.request.decision?.sentence).toEqual(before.request.decision?.sentence);
     const g = await grantPage(grant.id);
-    expect(g.subsidyChf).toBe(445);
-    expect(g.changes?.at(-1)).toMatchObject({ text: { key: 'grant.change.amount', params: { afterChf: 445 } }, before: { subsidyChf: grant.subsidyChf } });
+    expect(g.subsidyChf).toBe(grant.subsidyChf);
+    expect(g.changes ?? []).toEqual(grant.changes ?? []);
   });
 
   it('an upheld appeal on a permit gives a reserve space when one is free', async () => {

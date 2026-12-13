@@ -27,7 +27,7 @@ import type {
   RuleField,
 } from '@pareto/parking/types';
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
-import { Db, type CollectionName } from './state.js';
+import { Db, type CollectionName, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
@@ -65,6 +65,9 @@ export const conflict = (code: string, message: string): never => {
 export const LEDGER_DEPS: readonly CollectionName[] = ['grants', 'bookings', 'releases', 'offers', 'offerVersions', 'closures', 'expenseClaims', 'employees', 'pools', 'requests', 'carParks'];
 
 export type Who = { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' };
+
+/** Seeded state per fixtures object (see Service.seeded). */
+const SEEDED = new WeakMap<Fixtures, string>();
 
 const LIVE: RequestStatus[] = ['submitted', 'needsCheck', 'waitlisted'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -113,20 +116,27 @@ export class Service {
     readonly opts: ServiceOptions,
     db?: Db,
   ) {
-    this.db = db ?? new Db(buildSeed(fx));
-    if (!db) {
-      this.ensureDailyRounds();
-      ensureYearlyRounds(this);
-      this.freezeSeededPayroll();
-    }
+    this.db = db ?? this.seeded();
   }
 
-  /** Back to the seed; the store is told by the caller (it is async). */
-  reset(): void {
+  /**
+   * The seeded state: built once per fixtures object (seed, rounds, frozen payroll take ~0.5 s),
+   * then a deep copy each time (a reset, a new app on the same fixtures, every API test).
+   */
+  private seeded(): Db {
+    const kept = SEEDED.get(this.fx);
+    if (kept) return new Db(JSON.parse(kept) as Snapshot);
     this.db = new Db(buildSeed(this.fx));
     this.ensureDailyRounds();
     ensureYearlyRounds(this);
     this.freezeSeededPayroll();
+    SEEDED.set(this.fx, JSON.stringify(this.db.snapshot()));
+    return this.db;
+  }
+
+  /** Back to the seed; the store is told by the caller (it is async). */
+  reset(): void {
+    this.db = this.seeded();
     this.db.commit();
   }
 

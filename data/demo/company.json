@@ -1328,10 +1328,10 @@
         "it": "Sussidio abbonamento TP"
       },
       "description": {
-        "fr": "50 % de votre abonnement, jusqu'à CHF 600 par an. Accordée de suite, contrôlée par sondage.",
-        "en": "50% of your pass, up to CHF 600 a year. Granted at once, spot-checked.",
-        "de": "50 % Ihres Abos, bis CHF 600 pro Jahr. Sofort bewilligt, stichprobenweise geprüft.",
-        "it": "50 % del suo abbonamento, fino a CHF 600 all’anno. Concesso subito, controllato a campione."
+        "fr": "50 % de l'abonnement annuel calculé pour votre trajet, jusqu'à CHF 600 par an. Accordée de suite ; sur contrôle, la quittance doit montrer un abonnement au moins aussi cher.",
+        "en": "50% of the yearly pass priced for your commute, up to CHF 600 a year. Granted at once; if checked, the receipt must show a pass that costs at least as much.",
+        "de": "50 % des für Ihren Arbeitsweg berechneten Jahresabos, bis CHF 600 pro Jahr. Sofort bewilligt; bei einer Kontrolle muss die Quittung ein mindestens so teures Abo zeigen.",
+        "it": "50 % dell’abbonamento annuale calcolato per il suo tragitto, fino a CHF 600 all’anno. Concesso subito; in caso di controllo, la ricevuta deve mostrare un abbonamento che costa almeno altrettanto."
       },
       "carParkIds": [],
       "eligibility": null,

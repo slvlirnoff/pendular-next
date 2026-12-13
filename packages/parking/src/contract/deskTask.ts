@@ -53,7 +53,7 @@ export const CHECK_LINES: Record<InboxReason, number> = {
 
 const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   proofToCheck: ['The document is readable and in the person’s name', 'It is valid on the dates asked', 'It proves what the request declares'],
-  spotCheck: ['The receipt is in the person’s name', 'Amount and period match the subsidy paid', 'The pass is valid now'],
+  spotCheck: ['The receipt is in the person’s name', 'The pass costs at least the pass priced for the commute and covers the subsidy period', 'The pass is valid now'],
   appeal: ['What the appeal says that the decision did not know', 'Proofs attached to the appeal', 'What upholding gives for this offer (under Uphold)'],
   addressFailed: ['Where the address really is', 'Move the pin, the commute is computed again'],
   addressChange: ['Which rule the new address no longer meets', 'Keep it as it is, or refuse it (a parking permit is withdrawn from today)'],

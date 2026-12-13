@@ -471,7 +471,7 @@ function Declared({ d }: { d: Detail }) {
           ))}
         </div>
       ) : null}
-      {viewerInTask(d) ? null : r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} /> : null}
+      {viewerInTask(d) ? null : r.proofs.length || r.appeal?.proofs.length ? <ProofViewer request={r} offer={d.offer} readOnly={readOnly} fareChf={d.commute?.modes.pt?.yearlyChf} /> : null}
     </section>
   );
 }
@@ -954,7 +954,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
               {factsList.map((p) => (
                 <div key={p.id}>
                   {factsList.length > 1 ? <span className="pd-k">{t(`d.doc.${p.kind}`)} · {p.fileName}</span> : null}
-                  <Facts requestId={r.id} proof={p} offer={d.offer} readOnly={readOnly} bind={binders[p.id]} />
+                  <Facts requestId={r.id} proof={p} offer={d.offer} readOnly={readOnly} bind={binders[p.id]} fareChf={d.commute?.modes.pt?.yearlyChf} />
                 </div>
               ))}
               {readOnly ? null : <span className="pd-k">{t('d.proof.savedWith')}</span>}
