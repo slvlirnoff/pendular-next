@@ -95,8 +95,8 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect(mine).toMatchObject({ me: 'driver', crew: { status: 'forming' }, driverPriceChf: 55, seatsLeft: 2 });
       // Invited colleagues show as first name and initial only.
       expect(mine.passengers).toEqual([
-        { displayName: nameOf(NINA).short, state: 'invited' },
-        { displayName: nameOf(SOPHIE).short, state: 'invited' },
+        { displayName: nameOf(NINA).short, state: 'invited', invitedAt: expect.any(String) },
+        { displayName: nameOf(SOPHIE).short, state: 'invited', invitedAt: expect.any(String) },
       ]);
       expect((await call('POST', '/api/me/carpool/crew/invite', DRIVER, { email: emailOf(NINA) })).body.error).toBe('alreadyInvited');
 
@@ -190,6 +190,12 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect((await call('POST', `/api/me/requests/${r.id}/remind-carpool`, DRIVER, {})).status).toBe(200);
       expect((await call('POST', `/api/me/requests/${r.id}/remind-carpool`, DRIVER, {})).status).toBe(429);
       expect((await call('POST', `/api/me/requests/${r.id}/remind-carpool`, NINA, {})).status).toBe(404);
+      // Usage sim (run 3): the driver reads when the invitation went out and when it was reminded; the passenger does not.
+      const mine = (await call<MyCrew>('GET', '/api/me/carpool/crew', DRIVER)).body.passengers.find((p) => p.state === 'invited')!;
+      expect(mine.invitedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(mine.remindedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      const hers = (await call<MyCrew | null>('GET', '/api/me/carpool/crew', NINA)).body;
+      expect((hers?.passengers ?? []).every((p) => !p.invitedAt && !p.remindedAt)).toBe(true);
     });
 
     it('a passenger asks a driver on their way; the driver takes them along or declines (10 Dec, Ask to ride)', async () => {
