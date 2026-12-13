@@ -66,8 +66,9 @@ export const GROUPS: MenuGroup[] = [
       { path: 'insights', key: 'd.nav.insights', also: 'prism map carte' },
       { path: 'climate', key: 'd.nav.modalSplit', also: 'co2 scope 3 climat klima modal split survey enquête' },
       { path: 'fleet-report', key: 'd.nav.fleetReport', also: 'fleet travel report', modules: ['fleet'] },
-      // G7: Payroll is a tab of Finance.
-      { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus cost centre centre de coûts payroll salary salaires lohn export abacus' },
+      // G7: Payroll is a tab of Finance. Sim run 3 (13 Dec): HR looked for it in the menu, so it has its own line too.
+      { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus cost centre centre de coûts' },
+      { path: 'payroll', key: 'd.nav.payroll', also: 'payroll salary salaires lohn salari export abacus' },
     ],
   },
   {
@@ -97,7 +98,6 @@ export const ACTIVE_OF: Record<string, string> = {
   'fleet-licences': 'fleet',
   company: 'onboarding',
   'modal-split': 'climate',
-  payroll: 'finance',
 };
 
 /** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. A switched-off module's screens go too. */

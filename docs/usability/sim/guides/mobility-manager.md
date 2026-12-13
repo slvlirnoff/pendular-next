@@ -104,7 +104,7 @@ Rules saved from **Insights** ("Save as a rule") can be added to an offer's elig
 
 ## Business travel
 
-**Business travel** › **Fleet calendar**, **Business trips** and **Travel policy**: the mobility manager reads trips and claims; HR decides them. The fleet is described in the fleet manager guide.
+**Business travel** › **Fleet**, **Trips and claims** and **Travel policy**: the mobility manager reads trips and claims; HR decides them. The fleet is described in the fleet manager guide.
 
 ## Reports
 

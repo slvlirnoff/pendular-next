@@ -12,4 +12,10 @@ describe('M1 payroll reasons', () => {
     expect(s).toMatch(/30\.05/);
     expect(whyText({ key: 'payroll.why.amount', fallback: '', params: { prev: 50, now: 25 } }, t, 'en')).toMatch(/50\.00.*25\.00/);
   });
+
+  it('a day count stays a number of days, not an amount (sim run 3)', () => {
+    const s = whyText({ key: 'payroll.why.occasionalDays', fallback: '', params: { n: 3, was: 1 } }, t, 'en');
+    expect(s).toBe('3 days this month (1 last month)');
+    expect(s).not.toMatch(/CHF/);
+  });
 });

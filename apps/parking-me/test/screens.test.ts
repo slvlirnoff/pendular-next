@@ -143,7 +143,9 @@ describe('E3 offers and request form', () => {
     expect(priceLine(offer('release'))?.key).toBe('m.subsidy.release');
     const mine = await get<MyOffer[]>('/api/me/offers', 'E-0001');
     const s = sortOffers(mine).map((m) => m.status);
-    expect(s[0]).toBe('held');
+    // Ines holds her 2026 permit and asked for 2027: the permit shows as asked, not held (sim run 3).
+    expect(s[0]).toBe('requested');
+    expect(s.indexOf('requested')).toBeLessThan(s.indexOf('eligible'));
     expect(s.indexOf('notEligible')).toBeGreaterThan(s.lastIndexOf('eligible'));
   });
 });

@@ -306,8 +306,8 @@ function whyOf(month: IsoMonth, kind: LedgerKind, emp: Employee | undefined, pre
     const d = daysOf(now?.basis);
     const was = daysOf(prev?.basis);
     return kind === 'occasionalFee'
-      ? ref('payroll.why.occasionalDays', `${d} days this month (${was} last month)`, { n: d, prev: was })
-      : ref('payroll.why.releasedDays', `${d} released days this month (${was} last month)`, { n: d, prev: was });
+      ? ref('payroll.why.occasionalDays', `${d} days this month (${was} last month)`, { n: d, was })
+      : ref('payroll.why.releasedDays', `${d} released days this month (${was} last month)`, { n: d, was });
   }
   const leaves = emp?.employment?.to;
   if (leaves && leaves >= first && leaves < last) {

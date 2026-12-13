@@ -176,3 +176,15 @@ function group<T>(xs: T[], key: (x: T) => string | undefined): Map<string, T[]> 
   }
   return m;
 }
+
+/**
+ * Whether a person already holds an offer for the period they would ask for now (run 3 of the organic
+ * simulation): a 2026 permit that ends on 31 December does not hold the 2027 one, so a holder can ask in the
+ * open 2027 round. A subsidy given once every few years stays held while any grant of it runs.
+ */
+export const holdsFor = (
+  grants: readonly Pick<Grant, 'offerId' | 'kind' | 'to' | 'endedOn' | 'crewRole'>[],
+  offer: { id: string; subsidy?: { everyYears?: number } },
+  periodFrom: string,
+): boolean =>
+  grants.some((g) => g.offerId === offer.id && g.crewRole !== 'passenger' && isPeriodGrant(g) && (offer.subsidy?.everyYears || (g.endedOn ?? g.to) >= periodFrom));

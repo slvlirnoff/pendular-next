@@ -17,7 +17,7 @@ import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
 import { withDayOff } from '@pareto/parking';
-import { surveyFirst, isPeriodGrant, suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, featuredBookingMark, fmtChf, fullSlot, reducedMobilityOf, releaseRulesOf, slotFields, slotFor, slotIdOf, slotsOverlap } from '@pareto/parking';
+import { holdsFor, surveyFirst, isPeriodGrant, suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, featuredBookingMark, fmtChf, fullSlot, reducedMobilityOf, releaseRulesOf, slotFields, slotFor, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -769,7 +769,17 @@ export const meRoutes: Handlers = {
     const mine = svc.requestsOf(e.id).filter(isLive);
     // A granted request for a period still to come counts as held too (a 2027 permit before its grant starts).
     // B3 (Y1): only a benefit for a period is "held"; a day offer (occasional, motorbike, visitor) can always be asked again.
-    const heldIds = new Set([...kept.filter((g) => g.crewRole !== 'passenger' && isPeriodGrant(g)).map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
+    // Held = a grant for the period one would ask for now (a 2026 permit does not hold the 2027 one).
+    const ahead = grantedAhead(svc, e.id, today);
+    const heldIds = new Set(
+      svc.db
+        .all('offers')
+        .filter((o) => {
+          const from = requestPeriod(o, today, siteRound(svc, o, e.siteId)).from;
+          return ahead.some((r) => r.offerId === o.id && (!!o.subsidy?.everyYears || r.period!.to >= from)) || holdsFor(kept, o, from);
+        })
+        .map((o) => o.id),
+    );
     const answeredSurvey = svc.db.all('survey').some((a) => a.employeeId === e.id);
     const heldDays = heldDaysOf(svc.bookingsOf(e.id), svc.requestsOf(e.id), today);
     const asked = new Set(mine.filter((r) => !r.dates?.length).map((r) => r.offerId));

@@ -145,7 +145,11 @@ describe('A1-01: the offer card and the submit read the same rules', () => {
     const check = await call<PrepublishCheck>('GET', '/api/rounds/round-yearly-2027-lhq/prepublish');
     const leftOut = check.body.counts.proofToCheck;
     expect(leftOut).toBeGreaterThanOrEqual(1);
-    expect(list.body.find((r) => r.id === 'round-yearly-2027-lhq')!.requests).toBe(onPage + leftOut);
+    // Sim run 3: Marta's request (address not found, no commute figures) is in the round and listed under
+    // the check's addresses, but has no tier until the desk places her home.
+    const noFigures = (check.body.addresses ?? []).filter((a) => a.why === 'doubtfulHome' && a.requestId === 'R-01027').length;
+    expect(noFigures).toBe(1);
+    expect(list.body.find((r) => r.id === 'round-yearly-2027-lhq')!.requests).toBe(onPage + leftOut + noFigures);
   });
 });
 

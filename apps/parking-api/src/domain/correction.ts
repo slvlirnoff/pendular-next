@@ -12,7 +12,7 @@
  */
 import type { CommuteRecord } from '@pareto/parking/fixtures';
 import type { AddressAsk, AddressChangeOrigin, AddressChangeRequest, Employee, HomeAddress, LatLon, ParkingRequest, RequestEvent, Round } from '@pareto/parking/types';
-import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, distanceM, homeLine, openAsk, asksToRemind, reviewSentence, type CommuteFigures, type CorrectionPreview } from '@pareto/parking/contract';
+import { ADDRESS_ASK_WORKING_DAYS, askDueOn, askNews, correctionNews, distanceM, homeLine, openAsk, asksToRemind, reviewSentence, type CommuteFigures, type CorrectionPreview } from '@pareto/parking/contract';
 import { finalPlacements, workCalendar } from '@pareto/parking';
 import { moveBy, roundEntrants } from '@pareto/parking/contract';
 import { engine } from './engine.js';
@@ -177,7 +177,7 @@ export function answerAsk(svc: Service, ask: AddressAsk, answer: NonNullable<Add
 export function askToConfirm(svc: Service, e: Employee, by: string, text?: string): AddressAsk {
   const open = openAsk(svc.db.all('addressAsks'), e.id);
   if (open) return open;
-  const dueOn = workCalendar(svc.config, e.siteId).add(svc.today(), ADDRESS_ASK_WORKING_DAYS);
+  const dueOn = askDueOn(workCalendar(svc.config, e.siteId).add(svc.today(), ADDRESS_ASK_WORKING_DAYS), svc.today(), svc.requestsOf(e.id), svc.db.all('rounds'));
   const ask: AddressAsk = { id: svc.db.nextId('AA'), employeeId: e.id, createdAt: svc.now, by, dueOn, status: 'open', ...(text?.trim() ? { text: text.trim() } : {}) };
   svc.db.put('addressAsks', ask);
   notifyEmployee(svc, askNews(ask));

@@ -14,13 +14,27 @@
  *
  * Pure helpers shared by the parking API and the fixture API.
  */
-import type { AddressAsk, AddressChangeRequest, AddressDoubt, CorrectionCheck, EmployeeId, HomeAddress, IsoDate, Lang, LatLon, Localized } from '../types.js';
+import type { AddressAsk, AddressChangeRequest, AddressDoubt, CorrectionCheck, EmployeeId, HomeAddress, IsoDate, Lang, LatLon, Localized, ParkingRequest, Round } from '../types.js';
 import type { News } from './notify.js';
 
 /** An employee may move the pin this far from the register's point without the desk (Q1). */
 export const CORRECTION_PIN_MAX_M = 200;
 /** Working days an employee has to answer an ask before the one reminder (Q7). */
 export const ADDRESS_ASK_WORKING_DAYS = 5;
+
+/**
+ * Sim run 3 (13 Dec): the date an address ask is due. The usual working days, but never after the close
+ * of an open round the person's live request is in (the round reads the home on its run).
+ */
+export function askDueOn(usual: IsoDate, today: IsoDate, mine: readonly Pick<ParkingRequest, 'roundId' | 'status'>[], rounds: readonly Pick<Round, 'id' | 'status' | 'closesAt'>[]): IsoDate {
+  const live = new Set(mine.filter((r) => r.roundId && !['cancelled', 'expired', 'refused', 'granted'].includes(r.status)).map((r) => r.roundId!));
+  const closes = rounds
+    .filter((r) => live.has(r.id) && r.status !== 'published' && r.closesAt)
+    .map((r) => r.closesAt.slice(0, 10))
+    .filter((d) => d >= today)
+    .sort();
+  return closes[0] && closes[0] < usual ? closes[0] : usual;
+}
 /** A point further than this from its postcode's town is doubtful (`farFromTown`). */
 export const FAR_FROM_TOWN_M = 8000;
 

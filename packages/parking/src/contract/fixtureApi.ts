@@ -88,7 +88,7 @@ import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIn
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
-import { ADDRESS_ASK_WORKING_DAYS, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
+import { ADDRESS_ASK_WORKING_DAYS, askDueOn, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
 import { addressChecks } from './addressCheck.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
@@ -97,7 +97,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { hasEv, motorbikePlate, temporaryCarOn, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
+import { aboard, grantCrew, holdsCars, holdsFor, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, revertEnd, carrySuspensions, conditionMessage, grantNews, conditionsDue, extensionTerms, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -2535,7 +2535,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       // As the API (B4): a passenger's grant is not the carpool permit.
       // B3 (Y1), as the API: only a benefit for a period is "held"; day offers can be asked again.
-      const held = new Set(activeGrants(e.id).filter((g) => g.crewRole !== 'passenger' && isPeriodGrant(g)).map((g) => g.offerId));
+      // As the API: held = a grant for the period one would ask for now (a 2026 permit does not hold 2027).
+      const nextYear = `${Number(today().slice(0, 4)) + 1}-01-01`;
+      const periodFrom = (o: (typeof company.offers)[number]) => siteRound(o, e.siteId)?.covers.from ?? (o.calendar.period === 'calendarYear' ? (o.process === 'tieredRound' ? nextYear : `${(() => { const [y, m] = today().split('-').map(Number) as [number, number]; return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`; })()}-01`) : today());
+      const held = new Set(company.offers.filter((o) => holdsFor(activeGrants(e.id), o, periodFrom(o))).map((o) => o.id));
+      // What runs now (given up by a switch), whatever period one would ask for.
+      const holdingNow = new Set(activeGrants(e.id).filter((g) => g.crewRole !== 'passenger' && isPeriodGrant(g)).map((g) => g.offerId));
       const heldDays = heldDaysOf(state.bookings.filter((b) => b.employeeId === e.id), state.requests.filter((r) => r.employeeId === e.id), today());
       const asked = new Set(state.requests.filter((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)).map((r) => r.offerId));
       const group = company.exclusivityGroups[0]!;
@@ -2547,7 +2552,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const earliest = nextWorkingDay(today());
         const givesUp = group.offerIds.includes(o.id)
           ? group.offerIds
-              .filter((x) => x !== o.id && held.has(x))
+              .filter((x) => x !== o.id && holdingNow.has(x))
               .map((x) => {
                 const g = activeGrants(e.id).find((y) => y.offerId === x);
                 return { offerId: x, sentence: L(`You give up: ${offerById.get(x)!.name.en}`, `Vous renoncez à : ${offerById.get(x)!.name.fr}`, `Sie verzichten auf: ${offerById.get(x)!.name.de ?? offerById.get(x)!.name.fr}`, `Rinuncia a: ${offerById.get(x)!.name.it ?? offerById.get(x)!.name.fr}`), offerName: offerById.get(x)!.name, ...(g ? { grantId: g.id, endsOn: addDays(earliest, -1) } : {}) };
@@ -4100,7 +4105,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const e = person(id);
         const open = openAsk(addressAsks, e.id);
         if (open) return open;
-        const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, dueOn: workCalendar(config(), e.siteId).add(today(), ADDRESS_ASK_WORKING_DAYS), status: 'open', ...(text ? { text } : {}) };
+        const ask: AddressAsk = { id: nid('AA'), employeeId: e.id, createdAt: now, by: c.user!, dueOn: askDueOn(workCalendar(config(), e.siteId).add(today(), ADDRESS_ASK_WORKING_DAYS), today(), state.requests.filter((r) => r.employeeId === e.id), state.rounds), status: 'open', ...(text ? { text } : {}) };
         addressAsks.push(ask);
         notifyOne(askNews(ask));
         return ask;

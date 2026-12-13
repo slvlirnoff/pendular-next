@@ -6,13 +6,13 @@ lead: For whoever runs the pool cars and bikes.
 
 ## What you see
 
-The menu has the **Dashboard**, the **Fleet calendar** and the **Fleet and travel report**. Of employees you see only name, department, site, contact and driving licence.
+The menu has **Fleet** and the **Fleet and travel report**. Of employees you see only name, department, site, contact and driving licence.
 
-The **Dashboard** shows the fleet today (vehicles, free now, off service, bookings, % booked) and **To do**: damage to decide, inspections or services due, late returns.
+**Fleet** is your landing: the fleet today (vehicles, free now, off service, bookings, % booked), **To do** (damage to decide, inspections or services due, late returns) and the bookings as **Week**, **Day** or **List**.
 
 
 
-## Fleet calendar
+## Fleet: Week, Day, List
 
 A week per vehicle with its bookings. Click a booking to open it; drag it to another vehicle of the same kind. The person gets a message.
 
