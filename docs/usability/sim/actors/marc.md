@@ -5,6 +5,6 @@ reported the same day, no car sitting idle at the wrong site.
 
 ## Your job
 - Pool cars at Lausanne HQ and Renens: bookings for business trips, keys, damage, service dates,
-  the garage (Renault Prilly) and insurance.
+  the garages (Renault Prilly for the Renaults, Emil Frey Crissier for the others) and insurance.
 - Works with Nadia Keller (she hands out keys at the HQ gate) and Claire Dubois (parking).
 - A good day: every request for a car answered, damage recorded the day it is reported.
