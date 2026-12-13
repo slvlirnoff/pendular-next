@@ -18,6 +18,10 @@ import type { IsoDate, Offer, Round } from '@pareto/parking';
 import type { Tool } from './api.js';
 import { at } from './run.js';
 import { setPool } from './start.js';
+import { addDays } from '@pareto/parking/dates';
+import type { Place } from '@pareto/parking/types';
+import { LOCAL_PLACES } from './model.js';
+import { stream } from './rng.js';
 
 export interface YearPlan {
   setupOn: IsoDate;
@@ -61,6 +65,9 @@ export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026
     const cur = tool.db.get('offers', occasional.id) as Offer;
     await must(tool, 'POST', `/api/offers/${cur.id}/versions`, 'desk-mobility', { ...cur, quota: occasional.quota, validFrom: plan.firstRound.permitsFrom });
   }
+  // Renens: joiners and people who moved ask the desk after the round (Cyprien 13 Dec, lateRequests 'desk').
+  const renens = tool.db.get('roundPolicies', 'policy-yearly-renens') as Record<string, unknown> | undefined;
+  if (renens) await must(tool, 'PUT', '/api/round-policies/policy-yearly-renens', 'desk-mobility', { ...renens, lateRequests: 'desk' });
   // Pool sizes the desk sets before the first round (the round's capacity follows them).
   for (const [id, n] of Object.entries(pools)) await setPool(tool, id, n);
   // The first yearly round of each site, from the yearly offers.
@@ -92,6 +99,33 @@ export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026
     if (r.status === 200) licences++;
   }
   return { employees: tool.db.all('employees').length, rounds: tool.db.all('rounds').length, vehicles, places, licences };
+}
+
+/**
+ * Staff turnover in 2026 (world run gaps, 13 Dec): 115 people join during the year already (HR's hire
+ * dates); some leave (HR records it a few weeks before). The demo's stories keep theirs.
+ */
+export function turnover(fx: Fixtures, seed: number, keep: Set<string>): { joiners: string[]; leavers: Map<string, IsoDate> } {
+  const r = stream(seed, 'turnover');
+  const pool = fx.employees.employees.filter((e) => !keep.has(e.id) && Number(e.id.slice(2)) > 20 && !e.persona && !e.employment?.from && !e.employment?.to && !(e.hr?.hiredOn && e.hr.hiredOn > '2026-01-05') && !e.declared?.reducedMobility && !e.carpool?.optedIn);
+  const joiners: string[] = [];
+  const leavers = new Map<string, IsoDate>();
+  while (leavers.size < 18) {
+    const e = r.pick(pool);
+    if (joiners.includes(e.id) || leavers.has(e.id)) continue;
+    const m = r.int(3, 11);
+    const end = new Date(Date.UTC(2026, m, 0)).toISOString().slice(0, 10);
+    leavers.set(e.id, end);
+  }
+  return { joiners, leavers };
+}
+
+/** Places near the sites the desk adds on setup (short trips, the pool e-bikes). */
+export function addLocalPlaces(fx: Fixtures): void {
+  const places = (fx.fleet?.places ?? []) as Place[];
+  LOCAL_PLACES.forEach((p, i) => {
+    if (!places.some((x) => x.name === p.name)) places.push({ ...p, id: `PL-local-${i + 1}`, owner: 'company' });
+  });
 }
 
 /** After the first round is published: the drafted next round stays open until the plan's date. */

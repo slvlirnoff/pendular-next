@@ -14,6 +14,7 @@ import { grantStateOn, workCalendar } from '@pareto/parking';
 import type { Tool } from '../api.js';
 import { type Mode, type Person, type World, weekdayOf } from '../model.js';
 import { stream } from '../rng.js';
+import { ensureVehicles } from './life.js';
 
 /** What the tool holds for a person on a day, read once per step. */
 export interface Holdings {
@@ -117,6 +118,7 @@ export async function plan(tool: Tool, w: World, today: IsoDate, leave: Set<stri
     }
     if (where !== 'work' || h?.booking || h?.passenger || !p.car) continue;
     if (modeOn(w, p, next, h) !== 'car') continue;
+    await ensureVehicles(tool, p);
     const r = await tool.call('POST', '/api/me/bookings', p.id, { carParkId: parkOf(p), dates: [next] });
     if (r.status === 200) asked++;
   }

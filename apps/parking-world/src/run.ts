@@ -17,6 +17,7 @@ import { arrive, plan, usageOn, type DayStats, type ParkUsage } from './agents/c
 import { Desk } from './agents/desk.js';
 import { ask } from './agents/requests.js';
 import { Travel } from './agents/trips.js';
+import { Life } from './agents/life.js';
 
 export interface Step {
   at: string;
@@ -39,19 +40,22 @@ export interface DayLog {
 }
 
 /** The usual day. `desk` keeps who it saw when, so build the steps once per run. */
-export async function defaultSteps(tool: Tool, w: World, leave = new Set<string>()): Promise<Step[]> {
-  const desk = new Desk(w, leave);
+export async function defaultSteps(tool: Tool, w: World, leave = new Set<string>(), span?: { from: IsoDate; to: IsoDate; quietFrom?: IsoDate }): Promise<Step[]> {
+  const desk = new Desk(w, leave, 'desk-mobility', span?.quietFrom);
   await desk.init(tool);
   const travel = new Travel(w, leave);
+  const life = new Life(w, leave, span ?? { from: tool.now.slice(0, 10), to: addDays(tool.now.slice(0, 10), 30) });
   return [
     { at: '07:30', name: 'arrive', run: async () => undefined },
     { at: '08:00', name: 'go', run: (t, _w, d) => travel.go(t, d) },
     { at: '08:30', name: 'desk', run: (t, _w, d) => desk.work(t, d) },
     { at: '08:45', name: 'travelDesk', run: (t, _w, d) => travel.desk(t, d) },
     { at: '09:00', name: 'trips', run: (t, _w, d) => travel.plan(t, d) },
+    { at: '09:15', name: 'deskLife', run: (t, _w, d) => life.desk(t, d) },
     { at: '09:30', name: 'go2', run: (t, _w, d) => travel.go(t, d) },
     { at: '10:00', name: 'plan', run: (t, w2, d) => plan(t, w2, d, leave) },
     { at: '11:00', name: 'ask', run: (t, w2, d) => ask(t, w2, d, leave) },
+    { at: '11:30', name: 'life', run: (t, _w, d) => life.people(t, d) },
     { at: '12:30', name: 'go3', run: (t, _w, d) => travel.go(t, d) },
     { at: '14:00', name: 'desk2', run: (t, _w, d) => desk.work(t, d, true) },
     // HR closes last month's payroll on the first working day from the 5th (when the tool lets it).

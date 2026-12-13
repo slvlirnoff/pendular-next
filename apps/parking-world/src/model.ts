@@ -5,7 +5,7 @@
  * them. The tool only learns what people tell it (through the API).
  */
 import type { CommuteRecord, Fixtures } from '@pareto/parking/fixtures';
-import type { Employee, IsoDate, LatLon } from '@pareto/parking/types';
+import type { CarpoolProfile, Employee, IsoDate, LatLon, Vehicle } from '@pareto/parking/types';
 import type { Place } from '@pareto/parking/types';
 import { addDays } from '@pareto/parking/dates';
 import { stream } from './rng.js';
@@ -29,6 +29,15 @@ export interface Person {
   home: { street: string; postcode: string; town: string; location?: LatLon; hr: string; hrQuality: string; truthDiffers: boolean };
   household: { dependants: number; partnerWorks: boolean; schoolRun: boolean };
   car: { plate?: string; seats: number } | null;
+  /** What they drive and ride (the tool learns it when they declare it). */
+  vehicles: Vehicle[];
+  /** Open to carpooling (the demo's corridors), as they would fill the form. */
+  carpool?: Omit<CarpoolProfile, 'updatedAt'>;
+  /** Reduced mobility, with a card to show. */
+  reducedMobility: boolean;
+  email: string;
+  /** Moved home on this day (the world's truth follows the move). */
+  movedOn?: IsoDate;
   /** The way they come when nothing else decides it, and how strongly. */
   habit: { mode: Mode; strength: number; carDaysPerWeek: number };
   /** Chance to work from home on a given worked day. */
@@ -79,6 +88,16 @@ function plateFor(postcode: string, n: number): string {
   const canton = p.startsWith('16') || p.startsWith('17') || p.startsWith('15') ? 'FR' : p.startsWith('19') || p.startsWith('39') ? 'VS' : p.startsWith('12') ? 'GE' : (CANTON[p[0]!] ?? 'VD');
   return `${canton} ${String(100000 + (n % 899999)).replace(/(\d{3})(\d{3})/, '$1 $2')}`;
 }
+
+/** Places near the sites (added by the desk in year mode): trips there a month. */
+export const LOCAL_PLACES: Omit<Place, 'id' | 'owner'>[] = [
+  { name: 'CHUV, service des achats', kind: 'customer', address: 'Rue du Bugnon 46, 1011 Lausanne', town: 'Lausanne', location: { lat: 46.5255, lon: 6.6418 } },
+  { name: 'EPFL Innovation Park', kind: 'customer', address: 'Route J.-D. Colladon, 1015 Lausanne', town: 'Ecublens', location: { lat: 46.5173, lon: 6.5627 } },
+  { name: 'Prilly Techno SA', kind: 'customer', address: 'Route de Cossonay 40, 1008 Prilly', town: 'Prilly', location: { lat: 46.5362, lon: 6.6043 } },
+  { name: 'Imprimerie du Flon SA', kind: 'supplier', address: 'Rue de Genève 7, 1003 Lausanne', town: 'Lausanne', location: { lat: 46.521, lon: 6.628 } },
+  { name: 'Fiduciaire d’Ouchy Sàrl', kind: 'supplier', address: 'Avenue d’Ouchy 60, 1006 Lausanne', town: 'Lausanne', location: { lat: 46.509, lon: 6.627 } },
+];
+const LOCAL_VISITS: Record<string, number> = { 'CHUV, service des achats': 12, 'EPFL Innovation Park': 15, 'Prilly Techno SA': 9, 'Imprimerie du Flon SA': 6, 'Fiduciaire d’Ouchy Sàrl': 4 };
 
 const DAYS: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 export const weekdayOf = (d: IsoDate): Weekday => DAYS[new Date(`${d}T12:00:00Z`).getUTCDay()]!;
@@ -163,7 +182,11 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
       language: e.language,
       contractPct: e.contractPct,
       weekdays: weekdaysOf(e, seed),
-      employment: { ...(e.employment?.from ? { from: e.employment.from } : {}), ...(e.employment?.to ? { to: e.employment.to } : {}) },
+      // First day: HR's employment dates, else the hire date when it falls in the run (115 people join during 2026).
+      employment: (() => {
+        const from = e.employment?.from ?? (e.hr?.hiredOn && e.hr.hiredOn > span.from ? e.hr.hiredOn : undefined);
+        return { ...(from ? { from } : {}), ...(e.employment?.to ? { to: e.employment.to } : {}) };
+      })(),
       start: e.workPattern?.start ?? '08:00',
       ...(e.workPattern?.shiftId ? { shift: e.workPattern.shiftId } : {}),
       home: {
@@ -177,6 +200,10 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
       },
       household: { dependants, partnerWorks: r.chance(0.7), schoolRun: dependants > 0 && r.chance(0.4) },
       car: hasCar ? { ...(plate ? { plate } : { plate: plateFor(e.home.postcode ?? '', i * 7919 + 13) }), seats: r.chance(0.1) ? 7 : 5 } : null,
+      vehicles: e.vehicles?.length ? e.vehicles.map(({ checkedAt: _c, ...v }) => v) : hasCar ? [{ plate: plate ?? plateFor(e.home.postcode ?? '', i * 7919 + 13), kind: 'car' }] : [],
+      ...(e.carpool?.optedIn ? { carpool: (({ updatedAt: _u, ...x }) => x)(e.carpool) } : {}),
+      reducedMobility: !!e.declared?.reducedMobility || e.persona === 'reducedMobility',
+      email: e.email,
       habit: habitOf(e, c, hasCar, seed),
       homeOffice: (HOME_OFFICE[e.department] ?? 0.1) * (e.workPattern?.shiftId ? 0 : 1),
       commute: c,
@@ -186,20 +213,37 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
     });
   });
 
-  // Customers and suppliers: the company's places, with a contact, visitors and a team that goes there.
+  // Customers, suppliers and the other site: the company's places, with a contact, visitors and a team that goes there.
   const customers = new Map<string, Customer>();
   const trips = fx.fleet?.trips ?? [];
-  for (const p of (fx.fleet?.places ?? []).filter((x) => x.owner === 'company' && (x.kind === 'customer' || x.kind === 'supplier'))) {
+  const all = [...people.values()];
+  const load = new Map<string, number>();
+  for (const p of (fx.fleet?.places ?? []).filter((x) => x.owner === 'company' && (x.kind === 'customer' || x.kind === 'supplier' || x.kind === 'site'))) {
     const r = stream(seed, p.id, 'customer');
     const name = () => `${r.pick(FIRST)} ${r.pick(LAST)}`;
+    const site = p.kind === 'site';
+    // The other site: staff of this site go there for meetings (HQ <-> Renens, often by pool e-bike).
+    const siteId = site ? (/renens/i.test(p.name) ? 'renens' : 'lausanne-hq') : undefined;
     const contactName = p.contact?.name ?? name();
     const domain = p.name.toLowerCase().replace(/\b(sa|sàrl|ag|gmbh)\b/g, '').normalize('NFD').replace(/[^a-z]/g, '') || 'client';
     const past = trips.filter((t) => t.to.placeId === p.id);
-    const hosts = [...new Set(past.map((t) => t.employeeId))];
-    // Hosts: those who went there before, else people of Sales and Operations.
-    const pool = hosts.length ? hosts : [...people.values()].filter((x) => x.department === (p.kind === 'supplier' ? 'Operations' : 'Sales')).map((x) => x.id);
-    const hostIds = hosts.length ? hosts.slice(0, 8) : Array.from({ length: Math.min(4, pool.length) }, () => r.pick(pool));
+    // Hosts (world run 13 Dec: one person made 170 trips): up to three who went before, then a team
+    // of the departments that deal with them, the least busy first, so the trips spread.
+    const depts = site ? ['IT', 'Finance', 'HR', 'Operations', 'R&D', 'Marketing', 'Sales', 'Logistics'] : p.kind === 'supplier' ? ['Operations', 'Logistics', 'Finance'] : ['Sales', 'Operations', 'R&D'];
+    const pool = all.filter((x) => depts.includes(x.department) && (!siteId || x.siteId !== siteId) && !x.shift);
+    const want = site ? 16 : r.int(4, 7);
+    const hostIds = [...new Set(past.map((t) => t.employeeId))].slice(0, 3);
+    for (let guard = 0; hostIds.length < want && pool.length && guard < 400; guard++) {
+      const a = r.pick(pool);
+      const b = r.pick(pool);
+      const x = (load.get(a.id) ?? 0) <= (load.get(b.id) ?? 0) ? a : b;
+      if (!hostIds.includes(x.id)) hostIds.push(x.id);
+    }
+    for (const h of hostIds) load.set(h, (load.get(h) ?? 0) + 1);
     const months = Math.max(1, new Set(past.map((t) => t.date.slice(0, 7))).size);
+    // Business travel (13 Dec, Cyprien: the pool was far too big for the trips): customers about twice
+    // what the old trips showed, local places a few times a month, the other site most working days.
+    const perMonth = site ? (siteId === 'renens' ? 60 : 35) : LOCAL_VISITS[p.name] ?? Math.max(2, Math.round((2 * past.length) / months));
     customers.set(p.id, {
       placeId: p.id,
       name: p.name,
@@ -207,10 +251,10 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
       town: p.town,
       location: p.location,
       contact: { name: contactName, phone: p.contact?.phone ?? `+41 ${r.int(21, 91)} ${r.int(100, 999)} ${r.int(10, 99)} ${r.int(10, 99)}`, email: p.contact?.email ?? `${contactName.split(' ')[0]!.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '')}@${domain}.ch` },
-      visitors: Array.from({ length: r.int(1, 3) }, (_, k) => ({ name: name(), plate: plateFor(p.address.match(/\b\d{4}\b/)?.[0] ?? '1000', hash(`${p.id}${k}`)) })),
-      hostIds: [...new Set(hostIds)],
-      visitsPerMonth: Math.max(1, Math.round(past.length / months)),
-      comesPerMonth: p.kind === 'customer' ? r.int(1, 3) : r.int(0, 2),
+      visitors: site ? [] : Array.from({ length: r.int(1, 3) }, (_, k) => ({ name: name(), plate: plateFor(p.address.match(/\b\d{4}\b/)?.[0] ?? '1000', hash(`${p.id}${k}`)) })),
+      hostIds,
+      visitsPerMonth: perMonth,
+      comesPerMonth: site ? 0 : p.kind === 'customer' ? r.int(1, 3) : r.int(0, 2),
     });
     for (const h of hostIds) people.get(h)?.accounts.push(p.id);
   }
