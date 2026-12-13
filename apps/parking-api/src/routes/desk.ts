@@ -11,7 +11,7 @@ import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
-import { appealOf, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf } from '@pareto/parking';
+import { appealOf, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, subsidyFromReceipt, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
 import { QUOTA_SENTENCES, correctedReason, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
@@ -321,9 +321,15 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       svc.db.put('requests', { ...r, inbox: drop('addressCorrected'), history: [...r.history, event(svc, by, action, r.status, reason)] });
       return doneText(action, undefined, undefined, 'Result kept as published');
     }
-    case 'receiptOk':
-      svc.db.put('requests', { ...r, proofs: checked(r, svc, by, true), inbox: drop('spotCheck'), history: [...r.history, event(svc, by, action, r.status, reason)] });
+    case 'receiptOk': {
+      const next: ParkingRequest = { ...r, proofs: checked(r, svc, by, true), inbox: drop('spotCheck'), history: [...r.history, event(svc, by, action, r.status, reason)] };
+      // T-008: the checked receipt sets the PT subsidy (it was the routed fare until then); the person reads it with the desk's reason.
+      const { grants, sentence } = subsidyFromReceipt(next, offer, svc.grantsOf(r.employeeId), { now: svc.now, today: svc.today(), by });
+      for (const g of grants) svc.db.put('grants', g);
+      const decision = r.decision && (sentence || reason) ? { ...r.decision, at: svc.now, by, ...(reason ? { reason } : {}), ...(sentence ? { sentence } : {}) } : r.decision;
+      svc.db.put('requests', { ...next, ...(decision ? { decision } : {}) });
       return doneText(action, undefined, undefined, 'Receipt OK: the subsidy stays');
+    }
     case 'withdraw':
       refuseNow(svc, r, by, reason!, action, { proofs: checked(r, svc, by, false, reason) });
       return doneText(action, undefined, undefined, 'Subsidy withdrawn from today');
