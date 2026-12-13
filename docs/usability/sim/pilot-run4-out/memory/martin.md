@@ -1,0 +1,17 @@
+- The desk opens on the Dashboard (French by default; FR/EN/DE/IT buttons are top right). The side menu is folded, so use `menu` to see it.
+- Side menu entries: Tableau de bord (Dashboard), Attributions, Salaires (Payroll), Stationnement (Occupation, Covoiturage), Déplacements professionnels, Collaborateurs (People), Rapports.
+- The Dashboard shows the payroll month with its cut-off date link. It also shows the expense claims (count and total) and how many were approved without review.
+- "À faire" on the Dashboard lists the trips and claims waiting for a decision. Each row has a link to the trip or claim, the person, the reason it needs a decision, and a due date.
+- Payroll (Salaires) has a month selector and a format selector (generic, Abacus, SAP, SwissSalary). It also has "Exporter les changements (XLSX)" and "Exporter le mois" buttons.
+- The "Clôturer <month>" button on Payroll closes the month. The page says closing is done there.
+- Payroll tiles show total deductions and total paid to staff, each compared with last month.
+- Payroll tabs: Montants fixes (permits and subsidies, with the reason for each line), Jours, Corrections, Remboursements de déplacements, Année.
+- Each payroll line shows the person with their employee number, the wage code, last month's amount, this month's amount, and the reason. Amounts: minus is deducted, plus is paid to the person.
+- A person's name in a payroll line opens their page.
+- A person page shows the department, site, contract percentage, working hours and contact details, then a summary.
+- A person page also has grants (with a Suspendre button), open requests, the home address with "Vérifier l’adresse", the commute, vehicles, and the year's totals.
+- The "⋯ Plus" menu on a person page has: HR data (contract percentage, first day), "Dernier jour de travail" (last working day), and "Ouvrir son app".
+- "Dernier jour de travail" opens a dialog with a date field (jj.mm.aaaa). "Voir ce qui change" previews what ends. The × button closes the dialog.
+- "Nouveau ▾" on a person page is for creating things on their behalf. I did not open it.
+- Clicking a dashboard link right after navigating can time out. Run `look` again to refresh the refs, then click.
+- I did not find the Statement, the long leave form, or the staff file Upload (Collaborateurs). I did not open the business trip pages either.

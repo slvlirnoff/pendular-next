@@ -1,0 +1,17 @@
+- The side menu is folded. Use "menu" to open it. It has two items: Flotte and Rapport flotte et déplacements.
+- The Flotte tabs (Semaine, Jour, Liste, Permis de conduire) also only show once the menu is open.
+- Flotte opens on the week grid, one row per vehicle. At the top: Sortis / Libres / Hors service counters and the "À traiter" list.
+- Above the grid: filters for type and site, a plate search, and week arrows or a "Semaine du" date.
+- "À traiter" holds open damage with buttons: "Noté, on peut rouler", "Réparé", and sometimes "Mettre hors service".
+- Click a vehicle name for its page. It shows Dégâts, Réservations à venir, Hors service (who entered it, with "Remettre en service"), Derniers trajets (damage shows on the trip before it) and Échéances (MFK, service, tyres).
+- "Signaler un dégât" (vehicle page): you type what you saw and pick a severity (Léger, roulable / Ne pas rouler). "Corriger" is on each open damage report.
+- "Mettre hors service": from date/time, back date/time or "jusqu'à nouvel avis", reason, and a note for the garage log.
+- Then "Vérifier les réservations" lists clashes. For each one you can move it to a free vehicle or pick "Annuler et prévenir".
+- If the replacement is at the other site, it is marked "autre site". Phone the person before applying.
+- After checking you can save as draft ("Enregistrer le brouillon") or apply ("Mettre hors service et déplacer N réservation(s)"). "Annuler" closes without saving.
+- "Réserver pour quelqu'un" (top right on Flotte): who, vehicle type, first and last day, times, vehicle (or picked automatically, same site first), purpose, and how they asked (Téléphone / E-mail / Au guichet).
+- The "Réserver" button stays greyed out until a person is chosen.
+- Permis de conduire tab: filter buttons Enregistrés / Échus / Échéance dans 60 jours. 50 rows per page with a pager.
+- To change a licence, use the "⋯" on its row (Modifier / Retirer du dossier). For a new one, use "Enregistrer un permis de conduire".
+- Report: pick dates and a site. It shows % of fleet booked, trips by mode, off-service days, top destinations, use per vehicle against the target, and suggestions to move a car. It can say "Chargement…" for a moment, so look again.
+- "Ajouter un véhicule" is on the Flotte header. I did not try it today.

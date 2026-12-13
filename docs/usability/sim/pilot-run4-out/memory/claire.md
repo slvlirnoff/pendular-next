@@ -1,0 +1,17 @@
+- The tool is in French: FR/EN/DE/IT buttons at the top. "🕓" is the demo clock. The search box finds people, plates, requests and spots. "＋ Noter un appel ou un e-mail" is at the top of every page.
+- Tableau de bord: a row for each site shows occupancy %, the gate list ("Liste de la barrière"), the next daily round and the yearly round's state. Each link opens that item.
+- "À faire" lists everything waiting for me, earliest deadline first, with filter chips (Justificatifs, Contrôles, Recours, Quotas, Adresses, Appels à rendre, Véhicules de pool…). The second tab is "En attente du collaborateur".
+- Click the offer link in a row to open the request. Click the person's name to open their page. Address rows have an "Adresse à vérifier" button that opens the address panel.
+- Request page: the document is shown inline as a PDF, with a checklist. Write the reason in "Motif montré à …" first, because "non valable" and "Refuser" stay greyed out until it is filled. The buttons are "Justificatif valable / non valable" and "Demander un document" (pick the document type).
+- "Autre décision" folds open to show "Accorder avec conditions…" (outside the round and the rules), "Refuser" and "Mettre en attente" (end of the waitlist).
+- The request page also has a Messages box (Message / Question / Demander un document / Proposer une place), an internal note that the employee never sees, the commute table and a Paths date check.
+- Person page: "Nouveau ▾" is the guide's "Do for": Accorder (no rules), Demander pour la personne (offer rules apply), Réserver des jours, Libérer des jours, Visiteur.
+- Person page "⋯ Plus": Enregistrer un déménagement, Données RH, Dernier jour de travail, Ouvrir son app. The tabs are Aperçu / Jours / Échanges / Demandes / Paiements, and the statement is under Paiements.
+- The "⋯" on a grant row gives: Terminer plus tôt, Modifier les conditions, Changer de véhicule, Suspendre (a Lausanne grant has no Move).
+- The address panel opens from "Vérifier l'adresse" next to Domicile. It has the swisstopo map with a Photo aérienne option, register entries with "Utiliser", manual street/NPA/town fields, "Demander à [person]", "Demander aux RH", "Voir ce qui change" and "Enregistrer l'adresse". Annuler closes it.
+- Rounds: Stationnement › Tours d'attribution, or the dashboard link. "Changer les dates" is at the top and the tiers are listed in order ("Modifier les paliers"). Click a tier to see its ranking. "⋯ Exception pour …" on a row places a person by hand.
+- "Simuler" shows a draft that is not saved. "Publier…" opens the "Avant de publier" check: documents to check, addresses not found (these are left out of the round), pending moves. To publish with open points you must tick "Publier quand même". "Annuler" backs out. Publishing cannot be undone.
+- The round page has a "Campagne" tab for announce/reminder texts and who has not asked yet.
+- Menu groups: Stationnement (Tours, Occupation, Covoiturage), Personnes (Collaborateurs, E-mails), Rapports, Réglages (Configuration, Offres, Fonctionnement, Parkings, Utilisateurs du bureau).
+- Closing spaces for works should be under Réglages › Parkings › open the car park › "Close spaces…" (I did not try it). The addresses-to-check list should be under Personnes › Collaborateurs.
+- Clicking a link inside the publish check timed out once. Go through the person or request instead.
