@@ -10,7 +10,7 @@
  * Needs: the parking stack (pnpm dev:parking), browser-server.mjs running, `claude` signed in.
  * Writes to <out>/: turns.jsonl, diaries/<actor>.md, world.log, shots/ (browser server), snapshots via the API.
  */
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -140,7 +140,8 @@ function systemPrompt(a) {
   const memory = existsSync(memoryPath(a.id)) ? `\n\n# How the tool works for you (your own notes from the training morning)\n\n${readFileSync(memoryPath(a.id), 'utf8')}` : '';
   if (OTHERS && a.id === OTHERS.id) {
     const cast = cfg.cast.map((c) => `- ${c.name} (${c.user}): main character, not yours`).join('\n');
-    return `${readFileSync(join(HERE, a.card), 'utf8')}\n\n# The cast (never play them)\n\n${cast}\n\n${COMPANY}\n\nYour browser tool is called "browser".`;
+    const support = cfg.support ? '\n\nPendular support is not yours in this run: it answers its own tickets.' : '';
+    return `${readFileSync(join(HERE, a.card), 'utf8')}${support}\n\n# The cast (never play them)\n\n${cast}\n\n${COMPANY}\n\nYour browser tool is called "browser".`;
   }
   return `${RULES}\n\n${COMPANY}\n\n# Who you are\n\n${readFileSync(join(HERE, a.card), 'utf8')}${memory}\n\nYour browser tool is called "browser". Your name for the tool's commands: look, menu, click, type, select, press, scroll, back, shot, mail.`;
 }
@@ -221,6 +222,13 @@ function routeContact(from, contact, t) {
       return m && (!m[1] || m[1].toLowerCase() === last || m[1][0] !== m[1][0].toUpperCase());
     });
     if (!to && fold(raw).startsWith(fold(from.name))) continue; // writing to oneself
+    if (!to && cfg.support && /pendular|support|supplier|fournisseur|lieferant|fornitore/i.test(raw)) {
+      // Cyprien 13 Dec: Pendular support is a real developer session (Opus in the repository), not a role
+      // of "everyone else". The clock waits while it investigates, answers and, for a clear bug, fixes it.
+      push({ at: t, actor: 'support', kind: 'support', from: from.id, text: part.slice(part.indexOf(':') + 1).trim() || part.trim(), phone: /phone|call|appel|téléphon/i.test(raw) });
+      if (!sent.includes('support')) sent.push('support');
+      continue;
+    }
     if (!to) {
       // Someone outside the cast: "everyone else" gets it (phone sooner than e-mail).
       if (!OTHERS || from.id === OTHERS.id) continue;
@@ -555,6 +563,84 @@ async function training() {
 // ---------------------------------------------------------------------------------------------
 // Main loop
 // ---------------------------------------------------------------------------------------------
+// ---------------------------------------------------------------------------------------------
+// Pendular support (Cyprien 13 Dec): a developer session with the repository and the running stack.
+// The demo clock waits while it works. It answers the ticket, may propose a workaround, and may fix a
+// clear bug for real (code + test + commit). The API restarts on a code change (tsx watch) and loses its
+// memory store, so the director snapshots the state before and restores it after.
+// ---------------------------------------------------------------------------------------------
+const REPO = resolve(HERE, '..', '..', '..');
+const SUPPORT_RULES = existsSync(join(HERE, 'support.md')) ? readFileSync(join(HERE, 'support.md'), 'utf8') : '';
+
+function runSupport(prompt) {
+  const sc = cfg.support ?? {};
+  const args = ['-p', prompt, '--append-system-prompt', SUPPORT_RULES, '--model', sc.model ?? 'claude-opus-5-5', '--max-turns', String(sc.maxTurns ?? 80), '--allowedTools', 'Read Grep Glob Edit Write Bash', '--output-format', 'json', '--no-session-persistence'];
+  return new Promise((res) => {
+    const started = Date.now();
+    const p = spawn(cfg.claude ?? 'claude', args, { cwd: REPO, env: { ...process.env, SIM_API: API } });
+    let out = '';
+    let err = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (err += d));
+    const kill = setTimeout(() => p.kill('SIGTERM'), (sc.timeoutMin ?? 40) * 60_000);
+    p.on('close', (code) => {
+      clearTimeout(kill);
+      let json = null;
+      try {
+        json = JSON.parse(out);
+      } catch {
+        /* not json */
+      }
+      res({ code, json, raw: out, err: err.slice(-2000), seconds: Math.round((Date.now() - started) / 1000) });
+    });
+  });
+}
+
+const gitHead = () => {
+  const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' });
+  return r.stdout.trim();
+};
+
+async function supportTicket(item, t) {
+  const from = actors[item.from];
+  const id = `T-${String((state.tickets = (state.tickets ?? 0) + 1)).padStart(3, '0')}`;
+  const past = existsSync(join(OUT, 'support.jsonl')) ? readFileSync(join(OUT, 'support.jsonl'), 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter((x) => x.from === item.from).slice(-5) : [];
+  const prompt = [
+    `Ticket ${id}, ${human(t)} (demo time; the clock waits for you).`,
+    `From: ${from?.name ?? item.from} (${from?.user ?? '?'}, ${from?.app === 'desk' ? `desk role ${from?.user}` : 'employee'}), by ${item.phone ? 'phone' : 'e-mail'}.`,
+    `Message: "${item.text}"`,
+    past.length ? `Earlier tickets from this person:\n${past.map((x) => `- ${x.id} ${x.at}: "${x.text.slice(0, 300)}" -> answered "${String(x.reply).slice(0, 300)}"`).join('\n')}` : '',
+    `Running stack: API ${API} (send X-Demo-User: desk-mobility, E-xxxx, ...). Demo data: data/demo. This run's notes and diaries: ${OUT}.`,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  if (DRY) {
+    world(`  [dry] support ${id} from ${item.from}: ${item.text.slice(0, 80)}`);
+    return;
+  }
+  const snap = `support-${id}`;
+  await api('POST', '/api/demo/snapshot', { name: snap }).catch(() => {});
+  const before = gitHead();
+  world(`  support ${id} from ${item.from} (clock waits)`);
+  const r = await runSupport(prompt);
+  const text = r.json?.result ?? r.raw;
+  const end = parseEnd(text);
+  state.cost = (state.cost ?? 0) + (r.json?.total_cost_usd ?? 0);
+  const after = gitHead();
+  if (after !== before) {
+    // Code changed: wait for the API to come back, then put the state (and clock) back.
+    for (let i = 0; i < 60; i++) {
+      if (await fetch(`${API}/api/health`).then((x) => x.ok).catch(() => false)) break;
+      await new Promise((ok) => setTimeout(ok, 2000));
+    }
+    await api('POST', '/api/demo/restore', { name: snap }).catch((e) => world(`  (restore after support fix failed: ${e.message})`));
+  }
+  const reply = end.REPLY ?? String(text).slice(0, 1500);
+  if (from && !/^none\b/i.test(reply)) push({ at: t + (item.phone ? 0 : 15 * 60_000), actor: from.id, kind: 'msg', text: `${item.phone ? 'Pendular support called back' : 'An e-mail from Pendular support'} (ticket ${id}): "${reply}"` });
+  appendFileSync(join(OUT, 'support.jsonl'), `${JSON.stringify({ id, at: iso(t), from: item.from, text: item.text, reply, fixed: end.FIXED ?? 'none', notes: end.NOTES, commits: after !== before ? `${before.slice(0, 8)}..${after.slice(0, 8)}` : null, seconds: r.seconds, costUsd: r.json?.total_cost_usd, exit: r.code, error: r.code ? r.err : undefined })}\n`);
+  world(`  support ${id} answered in ${r.seconds}s, $${(r.json?.total_cost_usd ?? 0).toFixed(2)}${after !== before ? ` · fixed: ${end.FIXED ?? after.slice(0, 8)}` : ''}`);
+}
+
 async function main() {
   if (!process.argv.includes('--force')) {
     const { status, stdout } = (await import('node:child_process')).spawnSync(process.execPath, [join(HERE, 'check-coherence.mjs'), cfgPath], { encoding: 'utf8', env: { ...process.env, SIM_API: API } });
@@ -611,6 +697,10 @@ async function main() {
     await toolMail(t);
     // Everyone due now, one turn each (their items merged); a routine look within an hour of
     // another wake of the same person is dropped.
+    // Support tickets first, one at a time, with the clock waiting (a fix may restart the API).
+    const tickets = state.queue.filter((q) => q.at === t && q.kind === 'support');
+    state.queue = state.queue.filter((q) => !(q.at === t && q.kind === 'support'));
+    for (const k of tickets) await supportTicket(k, t);
     const calls = state.queue.filter((q) => q.at === t && q.kind === 'call');
     state.queue = state.queue.filter((q) => !(q.at === t && q.kind === 'call'));
     if (calls.length) {

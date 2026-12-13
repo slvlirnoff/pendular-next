@@ -254,5 +254,10 @@
     "model": "claude-sonnet-5-5",
     "card": "others.md",
     "device": "phone"
+  },
+  "support": {
+    "model": "claude-opus-5-5",
+    "maxTurns": 80,
+    "timeoutMin": 40
   }
 }

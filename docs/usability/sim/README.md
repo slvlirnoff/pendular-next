@@ -60,3 +60,20 @@ Output in `pilot-out/`: `world.log`, `turns.jsonl` (wake note, end block, cost, 
   an employee's self-planned look is not re-planned the same day.
 - Cards and events checked against the demo data (Daniel's EV and audit days, Camille's 2 Dec appeal, the
   Zoe's front-left scratch, Emily Smith with the Zoe on 11 Dec, Léo's pending invitation, Anne at 80 %).
+
+## Pendular support (after run 4)
+
+A CONTACT line to "Pendular support" (or support, supplier) no longer goes to "everyone else". It opens a
+ticket for a real developer session: Opus with the repository (`claude -p` in the repo root, rules in
+`support.md`, tools Read/Grep/Glob/Edit/Write/Bash, `cfg.support` sets model, maxTurns, timeoutMin).
+
+- The clock waits while a ticket is open; tickets due at the same time are answered one after another.
+- The session checks the running stack (`SIM_API`), the actors' diaries and `actions.jsonl`, and the code.
+  A how-to question gets an explanation; a small, clear bug gets a real fix with a test, committed locally
+  as `sim support: …` (never pushed); a bigger change or a product decision gets a workaround and a note.
+- Before the ticket the director saves snapshot `support-T-nnn`. If the session committed, the API
+  restarts (tsx watch), so the director waits for it and restores that snapshot.
+- The reply reaches the sender 15 minutes later by e-mail, or at once for a phone call.
+- Every ticket is logged in `<out>/support.jsonl` (question, reply, fix, notes, commits, seconds, cost);
+  its cost counts toward `budgetUsd`.
+- After the run, push the `sim support:` commits (or list them in the report) so they can be reviewed.
