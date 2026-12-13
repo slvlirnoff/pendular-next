@@ -86,11 +86,11 @@ export function RoundDates({ round }: { round: Round }) {
         </>
       )}
       {saved && !edit && !error ? (
-        <p role="status" className="pd-k" style={{ flexBasis: '100%', margin: 0, color: 'var(--success)' }}>
+        <p role="status" className="pd-k pd-row-note pd-row-note--ok">
           {t('d.b1.dates.saved', { closes: fmtDay(round.closesAt, lang), runs: fmtDateTime(round.runsAt, lang) })}
         </p>
       ) : null}
-      {error ? <p role="alert" className="pd-error" style={{ flexBasis: '100%' }}>{error}</p> : null}
+      {error ? <p role="alert" className="pd-error pd-row-note">{error}</p> : null}
     </section>
   );
 }

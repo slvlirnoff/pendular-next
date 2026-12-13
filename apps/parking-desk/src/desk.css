@@ -295,3 +295,7 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
 .dk-addr-street { flex: 2 1 180px; }
 .dk-addr-postcode { flex: 0 1 80px; }
 .dk-addr-town { flex: 1 1 120px; }
+
+/* A note under a row of fields (round dates saved / refused). */
+.pd-row-note { flex-basis: 100%; margin: 0; }
+.pd-row-note--ok { color: var(--success); }
