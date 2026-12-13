@@ -65,10 +65,13 @@ describe.each([
     expect(marco.proofs.every((p) => p.ok)).toBe(true);
     expect(marco.roundId).toBe('round-yearly-2027-lhq');
 
-    const n = await decide(call, { requestIds: [NINA_BIKE], decision: 'proofValid' });
+    const n = await decide(call, { requestIds: [NINA_BIKE], decision: 'proofValid', reason: 'CHF 300: plafond vélo' });
     expect(n.done?.[0]?.text.key).toBe('desk.done.proofValid.granted');
     const nina = await request(call, NINA_BIKE);
     expect(nina.request.status).toBe('granted');
+    // T-006: the reason reaches the decision the employee reads, once in the history.
+    expect(nina.request.decision?.reason).toBe('CHF 300: plafond vélo');
+    expect(nina.request.history.filter((h) => h.text === 'CHF 300: plafond vélo')).toHaveLength(1);
     expect(nina.holdings.some((g) => g.requestId === NINA_BIKE)).toBe(true);
     expect(await inboxIds(call)).not.toContain(NINA_BIKE);
   });
