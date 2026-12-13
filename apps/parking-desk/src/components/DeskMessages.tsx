@@ -13,7 +13,9 @@ import { fmtDate } from '../lib/format.js';
 import { DocSelect } from '../screens/Inbox.js';
 
 type Kind = RequestMessage['kind'];
-const KINDS: Kind[] = ['clarify', 'askDocument', 'offerSpace', 'text'];
+// Sim run 3 (Claire, R-01027): a plain message first and by default; a question, a document asked or a
+// space offered make the request wait for the person, and the Sent line says so.
+const KINDS: Kind[] = ['text', 'clarify', 'askDocument', 'offerSpace'];
 
 /** Days typed as "2026-12-14, 2026-12-15": the valid ones, sorted. */
 export function parseDays(s: string): string[] {
@@ -59,11 +61,11 @@ export function DeskMessages({ d }: { d: Detail }) {
   const anySite = otherSiteOfferable(d.offer, r);
   const carParks = (company?.carParks ?? []).filter((c) => anySite || own(c)).sort((a, b) => Number(own(b)) - Number(own(a)));
   const siteName = (id: string) => company?.sites?.find((s) => s.id === id)?.name ?? id;
-  const [kind, setKind] = useState<Kind>('clarify');
+  const [kind, setKind] = useState<Kind>('text');
   const [text, setText] = useState('');
   const [doc, setDoc] = useState<DocumentKind>(d.offer.documents[0] ?? 'other');
   const [offer, setOffer] = useState({ carParkId: r.carParkId ?? d.offer.carParkIds[0] ?? carParks[0]?.id ?? '', spaceId: '', from: r.period?.from ?? '', to: r.period?.to ?? '', days: r.dates?.join(', ') ?? '' });
-  const [sent, setSent] = useState(false);
+  const [sent, setSent] = useState<Kind | null>(null);
   const [pick, setPick] = useState('');
   const picked = parseDays(offer.days);
   const setDays = (days: string[]) => setOffer({ ...offer, days: [...new Set(days)].sort().join(', ') });
@@ -75,7 +77,7 @@ export function DeskMessages({ d }: { d: Detail }) {
     const res = await run('POST /api/requests/:id/messages', { params: { id: r.id }, body: messageBody(kind, text, doc, offer) });
     if (res) {
       setText('');
-      setSent(true);
+      setSent(kind);
     }
   };
 
@@ -101,7 +103,7 @@ export function DeskMessages({ d }: { d: Detail }) {
             <b>{t('d.msg.write', { name: first })}</b>
             <span className="pd-k" data-testid="msg-about">{t('d.b3.msg.about', { what: `${l(d.offer.name)} · ${r.id}` })}</span>
           </span>
-          <Segmented size="s" label={t('d.msg.kind')} value={kind} onChange={(k) => (setKind(k as typeof kind), setSent(false))} items={KINDS.map((k) => ({ id: k, label: t(`d.msg.kind.${k}`), disabled: readOnly }))} />
+          <Segmented size="s" label={t('d.msg.kind')} value={kind} onChange={(k) => (setKind(k as typeof kind), setSent(null))} items={KINDS.map((k) => ({ id: k, label: t(`d.msg.kind.${k}`), disabled: readOnly }))} />
           {kind === 'askDocument' ? (
             <span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <DocSelect value={doc} onChange={setDoc} disabled={readOnly} />
@@ -152,15 +154,15 @@ export function DeskMessages({ d }: { d: Detail }) {
           ) : null}
           <label style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span className="pd-k">{t('d.msg.body', { name: first })}</span>
-            <textarea className="dk-input" rows={2} value={text} placeholder={roWhy ?? t(`d.msg.bodyPh.${kind}`)} title={roWhy} onChange={(e) => (setText(e.target.value), setSent(false))} disabled={readOnly} />
+            <textarea className="dk-input" rows={2} value={text} placeholder={roWhy ?? t(`d.msg.bodyPh.${kind}`)} title={roWhy} onChange={(e) => (setText(e.target.value), setSent(null))} disabled={readOnly} />
           </label>
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <button type="submit" className="pd-btn pri" disabled={!canSend} title={roWhy}>
               {t('d.msg.send')}
             </button>
-            {sent ? (
-              <span role="status" className="pd-k">
-                {t('d.msg.sent', { name: first })}
+            {sent && !busy ? (
+              <span role="status" className="pd-k" data-testid="msg-sent">
+                {t(sent === 'text' ? 'd.s3.msgSentText' : 'd.s3.msgSentAsk', { name: first })}
               </span>
             ) : null}
           </span>

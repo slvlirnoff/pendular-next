@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CarpoolInvitation, MyCrew } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
-import { crewRows, invitationState, remindState, toAnswer } from '../src/lib/carpool.js';
+import { crewRows, invitationState, remindAgainAt, remindedNow, remindState, toAnswer } from '../src/lib/carpool.js';
 
 const inv = (x: Partial<CarpoolInvitation>): CarpoolInvitation => ({ requestId: 'R1', from: { employeeId: 'E-0005', name: 'Sofia Martins' }, offer: { id: 'carpool', name: { fr: 'Place covoiturage' } }, status: 'pending', requestStatus: 'needsCheck', givesUp: [], invitedAt: '2026-12-05T08:20:00+01:00', ...x });
 const req = (status: ParkingRequest['status']): ParkingRequest => ({ id: 'R1', employeeId: 'E-0005', offerId: 'carpool', status, createdAt: '2026-12-05T08:20:00+01:00', declared: {}, proofs: [], inbox: [], history: [], crewId: 'C1' });
@@ -41,5 +41,20 @@ describe('carpool crew for the driver (K2)', () => {
     expect(remindState(req('needsCheck'), crew(['confirmed']))).toEqual({ can: false });
     expect(remindState(req('refused'), crew(['invited']))).toEqual({ can: false });
     expect(remindState(req('needsCheck'), crew(['invited'], 'passenger'))).toEqual({ can: false });
+  });
+  // Usage sim (run 3, Sofia): Remind said nothing; a second tap within a day was refused with a raw time.
+  it('says who a reminder reaches, and from when Remind works again', () => {
+    const c = crew(['invited', 'invited']);
+    c.passengers[0] = { ...c.passengers[0]!, invitedAt: '2026-12-05T08:20:00+01:00', remindedAt: '2026-12-09T19:45:00+01:00' };
+    c.passengers[1] = { ...c.passengers[1]!, invitedAt: '2026-12-05T08:20:00+01:00' };
+    expect(crewRows(c)[0]).toMatchObject({ state: 'waiting', invitedAt: '2026-12-05T08:20:00+01:00', remindedAt: '2026-12-09T19:45:00+01:00' });
+    // One invitee not reminded yet: Remind works now, and reaches that one only.
+    expect(remindAgainAt(c, '2026-12-09T20:00:00+01:00')).toBeNull();
+    expect(remindedNow(c, '2026-12-09T20:00:00+01:00')).toEqual(['P1 X.']);
+    // Both reminded: Remind waits until a day after the earliest reminder.
+    c.passengers[1] = { ...c.passengers[1]!, remindedAt: '2026-12-09T20:00:00+01:00' };
+    expect(remindAgainAt(c, '2026-12-09T20:05:00+01:00')).toBe('2026-12-10T19:45:00+01:00');
+    expect(remindAgainAt(c, '2026-12-10T19:45:00+01:00')).toBeNull();
+    expect(remindAgainAt(crew(['confirmed']), '2026-12-09T20:00:00+01:00')).toBeNull();
   });
 });

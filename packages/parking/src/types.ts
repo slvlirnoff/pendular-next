@@ -1009,7 +1009,7 @@ export interface RequestEvent {
 }
 
 /** History lines the API writes as keys (desk words d.hist.*). */
-export type HistoryKey = 'replacedBy' | 'askedFor' | 'reminded' | 'proofChecked' | 'proofCleared';
+export type HistoryKey = 'replacedBy' | 'askedFor' | 'reminded' | 'proofChecked' | 'proofCleared' | 'reasonCorrected';
 
 export interface Decision {
   at: IsoDateTime;

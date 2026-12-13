@@ -189,7 +189,7 @@ export {
   type CloseProblem,
   type PayrollInputs,
 } from './engine/payroll.js';
-export { DAY_GRANT_KINDS, endGrant, grantStateOn, holdsFor, isPeriodGrant, requestGrantId, settleAll, settleRequest, type SettleInput, type Settled } from './engine/grantModel.js';
+export { DAY_GRANT_KINDS, endGrant, grantStateOn, isPeriodGrant, requestGrantId, settleAll, settleRequest, type SettleInput, type Settled } from './engine/grantModel.js';
 
 // Y7: rules in plain words (offers, requests, desk tier text)
 export { checkSentence, isBoolField, ruleAsks, type RuleCheck, type RuleReader } from './engine/ruleWords.js';

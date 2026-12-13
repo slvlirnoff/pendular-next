@@ -32,6 +32,12 @@ export const PINNED: MenuItem[] = [
   { path: 'grants', key: 'd.nav.grants', also: 'grants attributions zuteilungen permits holders titulaires abonnements subsidies' },
 ];
 
+/**
+ * Martin (HR, run 3): payroll is HR's main job, yet it sat as a tab of Finance inside the folded
+ * Reports group, found only through the Dashboard's cut-off date link. HR gets it pinned.
+ */
+export const PAYROLL: MenuItem = { path: 'payroll', key: 'd.nav.payroll', also: 'payroll salary salaires lohn paie export abacus' };
+
 export const GROUPS: MenuGroup[] = [
   {
     id: 'parking',
@@ -66,9 +72,8 @@ export const GROUPS: MenuGroup[] = [
       { path: 'insights', key: 'd.nav.insights', also: 'prism map carte' },
       { path: 'climate', key: 'd.nav.modalSplit', also: 'co2 scope 3 climat klima modal split survey enquête' },
       { path: 'fleet-report', key: 'd.nav.fleetReport', also: 'fleet travel report', modules: ['fleet'] },
-      // G7: Payroll is a tab of Finance. Sim run 3 (13 Dec): HR looked for it in the menu, so it has its own line too.
-      { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus cost centre centre de coûts' },
-      { path: 'payroll', key: 'd.nav.payroll', also: 'payroll salary salaires lohn salari export abacus' },
+      // G7: Payroll is a tab of Finance.
+      { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus cost centre centre de coûts payroll salary salaires lohn export abacus' },
     ],
   },
   {
@@ -98,6 +103,7 @@ export const ACTIVE_OF: Record<string, string> = {
   'fleet-licences': 'fleet',
   company: 'onboarding',
   'modal-split': 'climate',
+  payroll: 'finance',
 };
 
 /** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. A switched-off module's screens go too. */
@@ -107,7 +113,7 @@ export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyM
   return {
     // Fleet screens (Cyprien 11 Dec): the fleet manager has no Dashboard; the Fleet screen holds all of it.
     inbox: can('inbox') && role !== 'fleetManager' ? INBOX : null,
-    pinned: role === 'reception' ? [] : PINNED.filter((i) => can(i.path)),
+    pinned: role === 'reception' ? [] : [...PINNED.filter((i) => can(i.path)), ...(role === 'hr' && can(PAYROLL.path) ? [PAYROLL] : [])],
     groups: GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.path) && on(i)) })).filter((g) => g.items.length > 0),
     reception: role === 'reception' && can('reception') ? RECEPTION : null,
   };

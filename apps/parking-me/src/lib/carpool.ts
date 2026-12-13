@@ -32,6 +32,9 @@ export interface CrewRow {
   name: string;
   state: PartnerState;
   isMe?: boolean;
+  /** The driver's view of an invitation not answered yet: when it went out and when it was last reminded. */
+  invitedAt?: string;
+  remindedAt?: string;
 }
 
 /** The driver's crew (K2: `GET /api/me/carpool/crew`), one row per passenger. */
@@ -41,7 +44,31 @@ export function crewRows(crew: MyCrew | null): CrewRow[] {
     name: p.name ?? p.displayName,
     state: p.state === 'confirmed' ? 'confirmed' : p.state === 'invited' ? 'waiting' : 'declined',
     ...(p.isMe ? { isMe: true } : {}),
+    ...(p.invitedAt ? { invitedAt: p.invitedAt } : {}),
+    ...(p.remindedAt ? { remindedAt: p.remindedAt } : {}),
   }));
+}
+
+/**
+ * Usage sim (run 3): a reminder goes to every invited passenger not reminded in the last
+ * REMIND_EVERY_H hours. When none is due, the time the first one is due again (the button waits);
+ * else null (Remind works now).
+ */
+export function remindAgainAt(crew: MyCrew | null, now: string): string | null {
+  const waiting = (crew?.passengers ?? []).filter((p) => p.state === 'invited');
+  if (!waiting.length || !now) return null;
+  const t = Date.parse(now);
+  const due = waiting.map((p) => (p.remindedAt ? Date.parse(p.remindedAt) + REMIND_EVERY_H * 3600_000 : 0));
+  if (due.some((d) => d <= t)) return null;
+  // The same wall-clock time a day later, in the reminder's own offset (what the person reads).
+  const first = waiting.map((p) => p.remindedAt!).sort((a, b) => Date.parse(a) - Date.parse(b))[0]!;
+  return new Date(Date.parse(first.slice(0, 10) + 'T12:00:00Z') + 86_400_000).toISOString().slice(0, 10) + first.slice(10);
+}
+
+/** The invited passengers a reminder now goes to (first name and initial). */
+export function remindedNow(crew: MyCrew | null, now: string): string[] {
+  const t = Date.parse(now);
+  return (crew?.passengers ?? []).filter((p) => p.state === 'invited' && (!p.remindedAt || Date.parse(p.remindedAt) + REMIND_EVERY_H * 3600_000 <= t)).map((p) => p.displayName);
 }
 
 /**

@@ -17,7 +17,7 @@ import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
 import { withDayOff } from '@pareto/parking';
-import { holdsFor, surveyFirst, isPeriodGrant, suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, featuredBookingMark, fmtChf, fullSlot, reducedMobilityOf, releaseRulesOf, slotFields, slotFor, slotIdOf, slotsOverlap } from '@pareto/parking';
+import { surveyFirst, isPeriodGrant, suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, featuredBookingMark, fmtChf, fullSlot, reducedMobilityOf, releaseRulesOf, slotFields, slotFor, slotIdOf, slotsOverlap } from '@pareto/parking';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PARTS: DayPart[] = ['full', 'am', 'pm', 'shift'];
@@ -670,6 +670,20 @@ export function releaseFor(svc: Service, e: Employee, body: ReleaseBody, act?: A
   return out;
 }
 
+/**
+ * A yearly permit held now, none held or granted for `period` (the open round's): the last day held,
+ * and whether a live request already asks for that period.
+ */
+function nextPeriodOf(svc: Service, emp: EmployeeId, offerId: string, kept: Grant[], period: { from: IsoDate; to: IsoDate }, today: IsoDate): { heldUntil: IsoDate; asked: boolean } | undefined {
+  const overlaps = (x: { from: IsoDate; to: IsoDate }) => x.from <= period.to && x.to >= period.from;
+  const mine = kept.filter((g) => g.offerId === offerId && g.crewRole !== 'passenger');
+  if (!mine.length || mine.some((g) => overlaps({ from: g.from, to: g.endedOn ?? g.to }))) return undefined;
+  if (grantedAhead(svc, emp, today).some((r) => r.offerId === offerId && (r.kind ?? 'offer') === 'offer' && overlaps(r.period!))) return undefined;
+  const heldUntil = mine.map((g) => g.endedOn ?? g.to).sort().pop()!;
+  const asked = svc.requestsOf(emp).some((r) => r.offerId === offerId && (r.kind ?? 'offer') === 'offer' && isLive(r) && !r.dates?.length && (!r.period || overlaps(r.period)));
+  return { heldUntil, asked };
+}
+
 /** R5 (N-05): a held one-off subsidy can be asked again the day after it ends. */
 function nextFromOf(held: { to: IsoDate; endedOn?: IsoDate }[]): { nextFrom?: IsoDate } {
   const last = held.map((g) => g.endedOn ?? g.to).sort().pop();
@@ -769,17 +783,7 @@ export const meRoutes: Handlers = {
     const mine = svc.requestsOf(e.id).filter(isLive);
     // A granted request for a period still to come counts as held too (a 2027 permit before its grant starts).
     // B3 (Y1): only a benefit for a period is "held"; a day offer (occasional, motorbike, visitor) can always be asked again.
-    // Held = a grant for the period one would ask for now (a 2026 permit does not hold the 2027 one).
-    const ahead = grantedAhead(svc, e.id, today);
-    const heldIds = new Set(
-      svc.db
-        .all('offers')
-        .filter((o) => {
-          const from = requestPeriod(o, today, siteRound(svc, o, e.siteId)).from;
-          return ahead.some((r) => r.offerId === o.id && (!!o.subsidy?.everyYears || r.period!.to >= from)) || holdsFor(kept, o, from);
-        })
-        .map((o) => o.id),
-    );
+    const heldIds = new Set([...kept.filter((g) => g.crewRole !== 'passenger' && isPeriodGrant(g)).map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
     const answeredSurvey = svc.db.all('survey').some((a) => a.employeeId === e.id);
     const heldDays = heldDaysOf(svc.bookingsOf(e.id), svc.requestsOf(e.id), today);
     const asked = new Set(mine.filter((r) => !r.dates?.length).map((r) => r.offerId));
@@ -797,9 +801,12 @@ export const meRoutes: Handlers = {
         const rules = engine.evaluate(o.eligibility, subject);
         // The motorbike day ticket is open to all: the form asks for the plate (Cyprien, 10 Dec).
         const ev = rules;
-        const status = heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
         const yearRound = siteRound(svc, o, e.siteId);
         const period = requestPeriod(o, today, yearRound);
+        // Usage sim (run 3): this year's permit runs, next year's round is open: held is for the
+        // round's period, so the next year's permit can be asked for (once: a live ask shows as requested).
+        const nextYear = heldIds.has(o.id) && yearRound && windowOf(o, today, yearRound)?.open ? nextPeriodOf(svc, e.id, o.id, kept, period, today) : undefined;
+        const status = nextYear ? (nextYear.asked ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible') : heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
         const switchable = canPickStart(o);
         // A switch can start tomorrow: what the person holds from then on may be given up.
         const span = switchable ? { from: earliest, to: period.to } : period;
@@ -828,6 +835,7 @@ export const meRoutes: Handlers = {
           ...(price ? { priceLine: price } : {}),
           ...(heldDays.get(o.id)?.length ? { heldDays: heldDays.get(o.id) } : {}),
           ...(status === 'held' && o.subsidy?.everyYears ? nextFromOf(kept.filter((g) => g.offerId === o.id)) : {}),
+          ...(nextYear ? { heldUntil: nextYear.heldUntil } : {}),
           ...yearlyOf(o, subject.commute?.modes.pt?.yearlyChf),
         };
       });

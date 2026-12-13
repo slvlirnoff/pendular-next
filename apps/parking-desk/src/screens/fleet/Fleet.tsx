@@ -16,7 +16,7 @@ import { useCanWrite } from '../../lib/roles.js';
 import { VehicleForm } from './VehicleForm.js';
 import { BookFor, BookingPanel, Grid, Legend } from './FleetCalendar.js';
 import { FleetTabs } from './FleetTabs.js';
-import { marksOf, NeedsYou, NowLine, SHAPES, UseBar, VehicleLabel, when, type VehicleMarks } from './FleetParts.js';
+import { marksOf, NeedsYou, NowLine, SHAPES, UseBar, VehicleLabel, when, whoText, type VehicleMarks } from './FleetParts.js';
 
 export type FleetView = 'week' | 'day' | 'list';
 type StateFilter = '' | 'out' | 'free' | 'off';
@@ -234,7 +234,7 @@ function ListView({ siteId, f, canWrite }: { siteId: string; f: Filters; canWrit
         r.next ? (
           <div className="fs-next">
             <span>{when(r.next.from, lang)}</span>
-            <span>{r.next.who.name}</span>
+            <span>{whoText(r.next.who)}</span>
           </div>
         ) : (
           '–'

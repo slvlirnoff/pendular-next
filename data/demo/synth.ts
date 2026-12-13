@@ -1796,7 +1796,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   // commute figures, so no tier yet). Someone whose recorded address really is poor.
   const poor = (e: Employee) => (e.home.quality === 'failed' || e.home.quality === 'locality') && e.siteId === 'lausanne-hq' && !e.hr.companyCar && !!e.declared.plates && !roundReqs.has(e.id);
   const addressCase = [named('Marta', 'Pereira'), ...people.employees].find((e): e is Employee => !!e && poor(e));
-  if (addressCase) req({ employeeId: addressCase.id, offerId: 'yearly-permit-lhq', status: 'needsCheck', createdAt: at('2026-10-20', '12:10'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', roundId: round.id, declared: addressCase.declared, plate: addressCase.declared.plates![0], ...needsAndWishes(addressCase), inbox: ['addressFailed'], dueOn: '2026-12-11' });
+  if (addressCase) req({ employeeId: addressCase.id, offerId: 'yearly-permit-lhq', status: 'needsCheck', createdAt: at('2026-10-20', '12:10'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', declared: addressCase.declared, plate: addressCase.declared.plates![0], inbox: ['addressFailed'], dueOn: '2026-12-11' });
   req({ employeeId: P.carpool, offerId: 'carpool', status: 'needsCheck', createdAt: at('2026-12-05', '08:20'), period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', inbox: ['carpoolPartner'], dueOn: '2026-12-19', plate: 'VD 771 204', crewId: 'CREW-0001' });
   const crews = sofiaCrewOf(requests.find((r) => r.crewId === 'CREW-0001')!, sofiaCrew, byId, company.company.config!);
   req({ employeeId: P.cyclist, offerId: 'bike-subsidy', status: 'needsCheck', createdAt: at('2026-12-08', '19:02'), proofs: [{ id: 'P-3', kind: 'bikeInvoice', fileName: 'facture_velo.pdf', uploadedAt: at('2026-12-08', '19:02') }], inbox: ['proofToCheck'], dueOn: '2026-12-16' });
@@ -2016,10 +2016,13 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     overrides: [],
   };
   const asking = people.employees.filter((e) => e.siteId === 'lausanne-hq' && !holders.has(e.id) && e.declared.plates && rec.has(e.id) && e.id !== daniel?.id);
+  // Shift workers ask for their shift's slot (Camille's early shift starts at 06:00, before the am slot opens).
+  const lhqSlots = new Set((company.carParks.find((c) => c.id === 'lhq-garage') as { slots?: { id: string }[] } | undefined)?.slots?.map((s) => s.id) ?? []);
   const ask = (e: Employee, dates: string[], createdAt: string, part: 'full' | 'am', extra: Partial<ParkingRequest>) => {
-    const r = req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt, dates, part, carParkId: 'lhq-garage', ...extra });
+    const shift = e.workPattern.shiftId && lhqSlots.has(e.workPattern.shiftId) ? e.workPattern.shiftId : undefined;
+    const r = req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt, dates, part: shift ? 'full' : part, carParkId: 'lhq-garage', ...(shift ? { slotId: shift } : {}), ...extra });
     // A pending booking per day, as the API makes them, so the calendar shows the day as asked.
-    for (const d of dates) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'lhq-garage', date: d, part, status: 'requested', requestId: r.id, ...(r.roundId ? { roundId: r.roundId } : {}), createdAt });
+    for (const d of dates) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'lhq-garage', date: d, part: r.part ?? part, ...(shift ? { slotId: shift } : {}), status: 'requested', requestId: r.id, ...(r.roundId ? { roundId: r.roundId } : {}), createdAt });
     return r;
   };
   // The round also hands out yearly, carpool and EV spaces nobody holds tomorrow (K1); ask for those too.

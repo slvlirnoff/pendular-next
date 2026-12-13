@@ -4,7 +4,7 @@ import { AuditTrail } from '../components/AuditTrail.js';
 import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { AUDIT_REASON_HEADER, contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
-import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { DeskAction, DocumentKind, Employee, LatLon, Localized, Proof, Site } from '@pareto/parking';
 import { isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
@@ -672,6 +672,12 @@ function PlacementCard({ d, roundId }: { d: Detail; roundId: string }) {
         {p.tierId ? t('d.request.placedTier', { n: tierIdx + 1, name: tierIdx >= 0 ? l(tiers[tierIdx]!.name) : p.tierId, rank: p.rank }) : t('d.request.placedWait', { rank: p.rank })}
       </h2>
       <p style={{ margin: '0 0 8px' }}>{l(p.sentence)}</p>
+      {/* Sim run 3 (Claire: "still said rang 4"): a later desk decision overtook the round's placement. */}
+      {d.request.decision && d.request.decision.by !== 'system' && d.request.decision.outcome !== 'needsCheck' && (d.request.decision.outcome === 'granted') !== p.granted ? (
+        <p className="dk-note dk-s3-overtaken" data-testid="placement-overtaken">
+          {t('d.s3.placementThen', { status: t(`d.status.${d.request.status}`), date: fmtDate(d.request.decision.at, lang, 0) })}
+        </p>
+      ) : null}
       <div className="dk-facts">
         <span>
           {t('d.request.key')} <b>{keyText(p.key, lang)}</b>
@@ -816,6 +822,11 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const cpName = (id: string) => company?.carParks.find((c) => c.id === id)?.name ?? id;
   const ctx: ActionContext = { inOpenRound, permitOffer: isPermitOffer(d.offer), offer: d.offer, ...(r.appeal?.grant && !r.appeal.outcome ? { grantAppeal: true } : {}), ...(task ? { task } : {}), ...(carParkName ? { carParkName } : task?.appealCapacity?.carParkId ? { carParkName: cpName(task.appealCapacity.carParkId) } : {}) };
   const next = inbox.state === 'ok' ? inbox.data.items.find((i) => i.requestId !== r.id) : undefined;
+  // Sim run 3 (Claire: "the button went grey with no message"): the Saved note comes into view.
+  const savedRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (saved) savedRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [saved]);
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
   type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number; terms?: { from?: string; to?: string } };
@@ -1045,6 +1056,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           <span>
             {t('d.confirm.reads', { name: d.employee.firstName })} <q>{l(r.decision.sentence)}</q>
           </span>
+          {r.decision.outcome !== 'needsCheck' ? <DecisionReason r={r} name={d.employee.firstName} readOnly={readOnly} /> : null}
         </p>
       ) : null}
       {/* Q7 (Cyprien 10 Dec): nothing to press on a decided request; later changes go through its grant. */}
@@ -1117,12 +1129,19 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           </span>
         </div>
       ) : null}
+      {busy ? (
+        <p className="dk-note dk-s3-flush" role="status" data-testid="task-saving">
+          {t('d.s3.saving')}
+        </p>
+      ) : null}
       {saved ? (
-        <div className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div ref={savedRef} className="dk-note" role="status" style={{ display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="task-saved">
           <b>{t('d.saved')}</b>
           {saved.map((x, i) => (
             <span key={i}>{x}</span>
           ))}
+          {/* Sim run 3: the status after the reload, so "it worked" reads on the spot. */}
+          <span className="pd-k">{t('d.s3.savedStatus', { status: t(`d.status.${r.status}`) })}</span>
           <span>
             {next ? <a href={href('requests', next.requestId)}>{t('d.task.next', { name: next.employee.name })}</a> : null}
             {next ? ' · ' : ''}
@@ -1134,6 +1153,52 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
       </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * Sim run 3 (Claire, R-01146: "audit" for client visits): the reason the person reads, and a small
+ * "Correct the reason" for its wording; the decision stays (the API keeps both wordings in the
+ * history and the audit log).
+ */
+function DecisionReason({ r, name, readOnly }: { r: Detail['request']; name: string; readOnly: boolean }) {
+  const { t } = useI18n();
+  const { run, busy, error } = useAction();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState(r.decision?.reason ?? '');
+  const [done, setDone] = useState(false);
+  const save = async () => {
+    const res = await run('PUT /api/requests/:id/decision/reason', { params: { id: r.id }, body: { reason: text.trim() } });
+    if (res) (setOpen(false), setDone(true));
+  };
+  return (
+    <span className="pd-stack pd-stack-1" data-testid="decision-reason">
+      <span>
+        {t('d.s3.reason', { name })} {r.decision?.reason ? <q>{r.decision.reason}</q> : <span className="pd-k">{t('d.s3.reasonNone')}</span>}{' '}
+        {readOnly || open ? null : (
+          <button type="button" className="pd-linkbtn" onClick={() => (setText(r.decision?.reason ?? ''), setOpen(true), setDone(false))} data-testid="reason-fix">
+            {t('d.s3.reasonFix')}
+          </button>
+        )}
+      </span>
+      {open ? (
+        <span className="pd-stack pd-stack-1">
+          <textarea className="dk-input" rows={2} maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} aria-label={t('d.s3.reasonFix')} />
+          <span className="pd-k">{t('d.s3.reasonFixHint', { name })}</span>
+          <span className="pd-row">
+            <button type="button" className="pd-btn pri" disabled={busy || !text.trim() || text.trim() === (r.decision?.reason ?? '')} onClick={() => void save()} data-testid="reason-save">
+              {t('d.s3.reasonSave')}
+            </button>
+            <button type="button" className="pd-btn" onClick={() => setOpen(false)}>
+              {t('d.cancel')}
+            </button>
+          </span>
+          {busy ? <span role="status" className="pd-k">{t('d.s3.saving')}</span> : null}
+        </span>
+      ) : null}
+      {done ? <span role="status">{t('d.s3.reasonSaved')}</span> : null}
+      {error ? <span className="pd-error">{error}</span> : null}
+    </span>
   );
 }
 

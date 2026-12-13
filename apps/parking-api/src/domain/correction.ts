@@ -126,12 +126,15 @@ const whoOf = (origin: AddressChangeOrigin, by: string, employeeId: string): 'se
  * Saves a correction (at once, no date) and what follows. `existing`: an employee's correction
  * the desk now approves (its record is updated, not a new one).
  */
-export async function applyCorrection(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { origin: AddressChangeOrigin; appealOf?: string; askId?: string; note?: string; existing?: AddressChangeRequest; preview?: CorrectionPreview; event?: RequestEvent }): Promise<AddressChangeRequest> {
-  const preview = opts.preview ?? (await previewCorrection(svc, e, home)).preview;
+export async function applyCorrection(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { origin: AddressChangeOrigin; appealOf?: string; askId?: string; note?: string; existing?: AddressChangeRequest; preview?: CorrectionPreview; commute?: CommuteRecord | null; event?: RequestEvent }): Promise<AddressChangeRequest> {
+  // The commute the preview computed from the new home is the one saved (computed once, not twice).
+  const computed = opts.preview ? null : await previewCorrection(svc, e, home);
+  const preview = opts.preview ?? computed!.preview;
+  const commute = computed ? computed.commute : opts.commute;
   const today = svc.today();
   // Another correction of the person still waiting is replaced by this one.
   for (const x of svc.db.all('addressChanges').filter((y) => y.employeeId === e.id && y.status === 'pending' && y.kind === 'correction' && y.id !== opts.existing?.id)) svc.db.put('addressChanges', { ...x, status: 'cancelled' });
-  const moved = await moveHome(svc, e, home, by, { corrected: true, ...(opts.event ? { event: opts.event } : {}) });
+  const moved = await moveHome(svc, e, home, by, { corrected: true, ...(opts.event ? { event: opts.event } : {}), ...(commute !== undefined ? { commute } : {}) });
   // Published results that would now be better: to the desk (Q3), not the appealed request (decided in the appeal).
   const reviews: string[] = [];
   for (const x of preview.rounds) {
@@ -177,7 +180,8 @@ export function answerAsk(svc: Service, ask: AddressAsk, answer: NonNullable<Add
 export function askToConfirm(svc: Service, e: Employee, by: string, text?: string): AddressAsk {
   const open = openAsk(svc.db.all('addressAsks'), e.id);
   if (open) return open;
-  const dueOn = askDueOn(workCalendar(svc.config, e.siteId).add(svc.today(), ADDRESS_ASK_WORKING_DAYS), svc.today(), svc.requestsOf(e.id), svc.db.all('rounds'));
+  // Sim run 3: never after the run of the round the person's request waits for.
+  const dueOn = askDueOn(workCalendar(svc.config, e.siteId).add(svc.today(), ADDRESS_ASK_WORKING_DAYS), svc.today(), svc.requestsOf(e.id), svc.db.all('rounds'), e);
   const ask: AddressAsk = { id: svc.db.nextId('AA'), employeeId: e.id, createdAt: svc.now, by, dueOn, status: 'open', ...(text?.trim() ? { text: text.trim() } : {}) };
   svc.db.put('addressAsks', ask);
   notifyEmployee(svc, askNews(ask));

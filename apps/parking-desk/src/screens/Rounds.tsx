@@ -842,7 +842,9 @@ type TFn = (k: string, v?: Record<string, string | number>) => string;
 /** Why a tier placed nobody (B3-04). */
 function emptyTierWhy(tier: Tier, tr: TierResult | null, t: TFn): string {
   if (tier.poolIds.length === 0 && !tier.poolPurposes?.length) return t('d.rounds.whyNoPool');
-  if (!tr || tr.candidates === 0) return t('d.rounds.whyNoOne');
+  // Not run or simulated yet: say so, not "nobody meets the rule" (Claire: tier 1 empty until Simulate).
+  if (!tr) return t('d.rounds.whyNotRun');
+  if (tr.candidates === 0) return t('d.rounds.whyNoOne');
   return t('d.rounds.whyNoSpace', { n: tr.candidates });
 }
 
@@ -890,7 +892,7 @@ function DailyInfo({ round, shown }: { round: Round; shown: Round }) {
 /** First letter up: "today at 15:00" opening a table cell. */
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-const KIND_ORDER: PrepublishItem['kind'][] = ['openAppeal', 'carpoolPending', 'proofToCheck', 'lateRequest'];
+const KIND_ORDER: PrepublishItem['kind'][] = ['openAppeal', 'carpoolPending', 'proofToCheck', 'addressToFix', 'notInRound', 'lateRequest'];
 
 /** Publish step 2 (A1-05, B3-06): what to clear first, who is told, and that it cannot be undone. */
 function PublishCheck({

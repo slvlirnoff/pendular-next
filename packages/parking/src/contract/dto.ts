@@ -370,8 +370,12 @@ export interface Simulation {
 
 /** One thing to clear before publishing a round (T2). */
 export interface PrepublishItem {
-  /** M2: `carpoolPending` is no longer listed (carpool never enters the yearly round); kept for old data. */
-  kind: 'openAppeal' | 'carpoolPending' | 'proofToCheck' | 'lateRequest';
+  /**
+   * M2: `carpoolPending` is no longer listed (carpool never enters the yearly round); kept for old data.
+   * `addressToFix` / `notInRound`: a request of the round's offer and period left out of the round
+   * (its address could not be placed / the desk decides it first).
+   */
+  kind: 'openAppeal' | 'carpoolPending' | 'proofToCheck' | 'addressToFix' | 'notInRound' | 'lateRequest';
   requestId: string;
   employee: { id: EmployeeId; name: string };
   /** "Appeal against the eligibility refusal of 2 Dec", to translate (keys `prepublish.<kind>`). */
@@ -1167,6 +1171,11 @@ export interface MyOffer {
   window?: { open: boolean; opensOn?: IsoDate; closesOn?: IsoDate; runsOn?: IsoDate; period?: { from: IsoDate; to: IsoDate }; whenClosed?: 'waitlistEnd' | 'nextRound' | 'refused' };
   /** R5 (N-05): a held one-off subsidy (a bike every 3 years): the first day it can be asked again. */
   nextFrom?: IsoDate;
+  /**
+   * A yearly permit held until this day while the round for the next period (`window.period`) is
+   * open: the status is that of the next period (eligible, requested), so it can be asked for.
+   */
+  heldUntil?: IsoDate;
   /** The survey must be answered first (T12). */
   surveyRequired?: boolean;
   /** X0: the quota that applies this month (the offer's or its group's) and what happens over it. */
@@ -1556,7 +1565,7 @@ export interface MyCrew {
   crew: Pick<CarpoolCrew, 'id' | 'status' | 'seats' | 'graceUntil' | 'plate' | 'permitRequestId' | 'grantId'>;
   me: 'driver' | 'passenger';
   driver: { name: string };
-  passengers: { displayName: string; name?: string; state: CrewPassenger['state']; joinedOn?: IsoDate; /** R1: the first day a rider asked for. */ startOn?: IsoDate; isMe?: boolean }[];
+  passengers: { displayName: string; name?: string; state: CrewPassenger['state']; joinedOn?: IsoDate; /** R1: the first day a rider asked for. */ startOn?: IsoDate; /** The driver's view of an invitation not answered yet: sent, and last reminded (at most once every REMIND_EVERY_H hours). */ invitedAt?: IsoDateTime; remindedAt?: IsoDateTime; isMe?: boolean }[];
   /** What the driver pays a month (carpool rate, or standard after the grace period). Passengers pay nothing. */
   driverPriceChf?: Chf;
   /** For a passenger: occasional days a month and rides home left this year. */

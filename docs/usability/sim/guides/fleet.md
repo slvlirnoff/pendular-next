@@ -6,33 +6,31 @@ lead: For whoever runs the pool cars and bikes.
 
 ## What you see
 
-The menu has **Fleet** and the **Fleet and travel report**. Of employees you see only name, department, site, contact and driving licence.
+The menu has two items: **Fleet** (Flotte) and the **Fleet and travel report** (Rapport flotte et déplacements). You land on **Fleet**; there is no separate dashboard or calendar screen. Of employees you see only name, department, site, contact and driving licence. People are shown with their employee number and site (for example Jonas Weber (E-0018, Lausanne HQ)), because some names repeat.
 
-**Fleet** is your landing: the fleet today (vehicles, free now, off service, bookings, % booked), **To do** (damage to decide, inspections or services due, late returns) and the bookings as **Week**, **Day** or **List**.
+## Fleet
 
+The top of the **Fleet** screen shows the fleet now: **Out now**, **Free now** and **Off service**. Under them, **Needs you** (À traiter) lists what needs you: damage to decide (**Noted, keep driving**, **Repaired** or **Take off service**), inspections or services due, late returns and draft off-service periods.
 
+The tabs are **Week**, **Day**, **List** and **Driving licences**. Week and Day show one row per vehicle with its bookings: click a booking to open it; drag it to another vehicle of the same kind. The person gets a message. List shows every vehicle with its state, next booking and % booked.
 
-## Fleet: Week, Day, List
-
-A week per vehicle with its bookings. Click a booking to open it; drag it to another vehicle of the same kind. The person gets a message.
-
-**Book for someone**: pick the person, the kind of vehicle, the day and times, the purpose and how they asked (phone, e-mail, at the desk). A free vehicle of that kind is picked, same site first. If the only free one is at another site, you are told before booking. A person whose driving licence has ended cannot be booked.
+**Book for someone**: pick the person, the kind of vehicle, the first and last day (a trip of several days is one booking, up to the policy's longest booking) and the times, the vehicle (or let it be picked, same site first), the purpose and how they asked (phone, e-mail, at the desk). If the vehicle is at another site than the person's, you are told before booking. A person with no driving licence on file, or whose licence has ended, cannot be booked.
 
 ## Vehicles
 
-Open a vehicle for its details, bookings, km, damage reports and service dates.
+Click a vehicle's name for its page: details, upcoming bookings, off-service periods (with who entered each and when), last trips with km and damage, damage reports (who reported or entered each, who closed it) and service dates.
 
-- **Take off service**: from, back in service (or until further notice), reason (damage repair, service, MFK inspection, tyre change, other). **Check the bookings** lists clashes and proposes a free vehicle of the same kind for each, or cancels and tells the person.
+- **Take off service**: from, back in service (or until further notice), reason (damage repair, service, MFK inspection, tyre change, other). **Check the bookings** lists clashes and proposes a free vehicle of the same kind for each (same site first), or cancels and tells the person. A replacement at the other site is marked **Other site** with the site's name: check with the person before applying.
 - Add a vehicle with its plate, kind, site and space. Delete it only while it has no booking, off-service period or damage report; after that, take it off service.
 
 
 ## Damage
 
-Employees report damage from their booking with a photo. Open it from To do, decide (repair, no action) and take the vehicle off service if needed.
+Employees report damage from their booking with a photo; the desk reports what it sees with **Report damage** on the vehicle page. Open it from Needs you or the vehicle page, decide (**Noted, keep driving**, **Repaired**) and take the vehicle off service if needed. **Correct** fixes the text or severity of an open report; the old text stays visible. On the vehicle's last trips, damage logged after a trip (and before the next one) shows on that trip's line.
 
 ## Licences
 
-**Licences** lists each driver's licence category, when it was seen and when it ends. Update it when a person shows a new licence.
+**Driving licences** (a tab of Fleet) lists each driver's licence category, when it was seen and when it ends. Update it when a person shows a new licence.
 
 
 ## Fleet and travel report

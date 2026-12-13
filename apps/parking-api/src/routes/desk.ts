@@ -13,7 +13,7 @@ import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
 import { appealOf, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
-import { QUOTA_SENTENCES, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
+import { QUOTA_SENTENCES, correctedReason, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
 import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, revertGrantChange, runGrantAction, sentenceOf } from './grants.js';
 
@@ -570,6 +570,13 @@ export const deskRoutes: Handlers = {
     return out;
   },
 
+  // Sim run 3: the wording of a decided request's reason, corrected (audit-logged as request.reason.correct).
+  'PUT /api/requests/:id/decision/reason': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who);
+    const res = correctedReason(svc.request(params.id), body, by, svc.now);
+    if ('problem' in res) throw new HttpError(res.status, res.status === 400 ? 'badRequest' : 'conflict', res.problem);
+    return svc.db.put('requests', res.request);
+  },
   'POST /api/desk/decide': async ({ svc, who, body }) => {
     const by = svc.deskWrite(who);
     const out: DecideResult = { updated: [], rejected: [], done: [] };

@@ -13,9 +13,13 @@ describe('M1 payroll reasons', () => {
     expect(whyText({ key: 'payroll.why.amount', fallback: '', params: { prev: 50, now: 25 } }, t, 'en')).toMatch(/50\.00.*25\.00/);
   });
 
-  it('a day count stays a number of days, not an amount (sim run 3)', () => {
-    const s = whyText({ key: 'payroll.why.occasionalDays', fallback: '', params: { n: 3, was: 1 } }, t, 'en');
-    expect(s).toBe('3 days this month (1 last month)');
+  it('Martin (run 3): the days line counts last month in days, not CHF', () => {
+    const fr = ((k: string, p: Record<string, string | number> = {}) => (DICTS.fr[k] ?? k).replace(/\{(\w+)\}/g, (_, x: string) => String(p[x] ?? ''))) as never;
+    const why = { key: 'payroll.why.occasionalDays', fallback: '', params: { n: 3, prevDays: 1 } };
+    expect(whyText(why, t, 'en')).toBe('Days this month: 3 · last month: 1');
+    const s = whyText(why, fr, 'fr');
+    expect(s).toBe('Jours ce mois : 3 · mois passé : 1');
     expect(s).not.toMatch(/CHF/);
+    expect(whyText({ key: 'payroll.why.releasedDays', fallback: '', params: { n: 0, prevDays: 4 } }, fr, 'fr')).not.toMatch(/CHF/);
   });
 });

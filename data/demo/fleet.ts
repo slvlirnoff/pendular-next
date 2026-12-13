@@ -538,7 +538,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     lastCorolla.damageIds = [corollaDamage.id];
   }
   damage.push(corollaDamage);
-  const zoeScratch: DamageReport = { id: 'DR-0002', vehicleId: 'FV-02', at: at('2026-12-09', '08:40'), description: 'Petite rayure sur l’aile avant gauche.', photos: [], severity: 'minor', status: 'open' };
+  const zoeScratch: DamageReport = { id: 'DR-0002', vehicleId: 'FV-02', at: at('2026-12-09', '08:20'), description: 'Petite rayure sur l’aile avant gauche.', photos: [], severity: 'minor', status: 'open' };
   damage.push(zoeScratch);
   damage.push({ id: 'DR-0003', vehicleId: 'FV-12', at: at('2026-11-18', '12:05'), description: 'Pneu arrière crevé.', photos: [], severity: 'blocks', status: 'repaired', closedAt: at('2026-11-19', '15:00'), closedBy: 'desk-mobility', blockId: 'VB-0003' });
   blocks.push({ id: 'VB-0003', vehicleId: 'FV-12', from: at('2026-11-18', '12:30'), to: at('2026-11-19', '15:00'), reason: 'damage', damageId: 'DR-0003', status: 'ended', createdAt: at('2026-11-18', '12:30'), by: 'desk-mobility', appliedAt: at('2026-11-18', '12:30'), fixes: [] });

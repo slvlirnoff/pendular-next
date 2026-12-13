@@ -25,6 +25,7 @@ import type {
   TripList,
   ClaimResult,
   DamageBody,
+  DamageCorrectBody,
   DamageDecideBody,
   DeskFleetBookingBody,
   DeskFleetBookingChange,
@@ -249,6 +250,7 @@ export interface Api {
   'POST /api/desk/decide': R<never, never, DecideBody, DecideResult>;
   'GET /api/requests/:id': R<P<'id'>, never, never, RequestDetail>;
   'PUT /api/requests/:id/proofs/:proofId': R<P<'id' | 'proofId'>, never, ProofFactsBody, ParkingRequest>;
+  'PUT /api/requests/:id/decision/reason': R<P<'id'>, never, { reason: string }, ParkingRequest>;
   'GET /api/employees/:id/trips': R<P<'id'>, { date: IsoDate; mode?: 'pt' | 'car' }, never, Fresh<TripsAnswer> | null>;
   'GET /api/employees/:id/pareto': R<P<'id'>, never, never, Fresh<CompareResult> | null>;
   'GET /api/desk/address-changes': R<never, { status?: AddressChangeRequest['status'] } & Q, never, AddressChangeRequest[]>;
@@ -549,6 +551,7 @@ export interface Api {
   'PUT /api/fleet/bookings/:id': R<P<'id'>, never, DeskFleetBookingChange, FleetBooking>;
   'DELETE /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBooking>;
   'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
+  'PUT /api/fleet/damage/:id': R<P<'id'>, never, DamageCorrectBody, DamageReport>;
   // Y10: driving licences the desk has seen, with their end date (A16 Driving licences tab)
   'GET /api/fleet/licences': R<never, never, never, LicenceList>;
   'PUT /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, LicenceBody, LicenceRow>;
@@ -607,6 +610,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/desk/decide', ['A1', 'A2'], 'Grant, refuse, ask for a document, waitlist; one or many'),
   route('GET /api/requests/:id', ['A2'], 'A request with employee, commute evidence, placement, history'),
   route('PUT /api/requests/:id/proofs/:proofId', ['A2', 'A8'], 'The desk types what a proof says: amount, date, item, period'),
+  route('PUT /api/requests/:id/decision/reason', ['A2'], "Correct the wording of a decided request's reason; the decision stays"),
   route('GET /api/employees/:id/trips', ['A2', 'E1'], 'Paths trips home to site on a date'),
   route('GET /api/employees/:id/pareto', ['A2', 'E2'], "Pareto's yearly comparison for the person"),
   route('GET /api/desk/address-changes', ['A1', 'A6'], 'Address changes asked by employees'),
@@ -620,7 +624,7 @@ export const ROUTES: RouteInfo[] = [
   route('DELETE /api/rounds/:id/overrides/:employeeId', ['A3'], 'Remove an override'),
   route('GET /api/rounds/:id/compare', ['A3'], 'Diff with the previous simulation or the published result'),
   route('POST /api/rounds/:id/run', ['A3'], 'Run or re-run the round (before publishing)'),
-  route('GET /api/rounds/:id/prepublish', ['A3'], 'Pre-publish check: open appeals, pending carpools, proofs, late requests'),
+  route('GET /api/rounds/:id/prepublish', ['A3'], 'Pre-publish check: open appeals, pending carpools, proofs, requests left out of the round, late requests'),
   route('POST /api/rounds/:id/publish', ['A3'], 'Publish the simulation on screen: grants, waitlist, decision sentences'),
   route('GET /api/offers', ['A5', 'E3'], 'Offers, exclusivity groups, saved rules'),
   route('GET /api/offers/:id', ['A5'], 'One offer'),
@@ -832,6 +836,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/fleet/bookings/:id', ['A15'], 'One booking as the desk sees it'),
   route('PUT /api/fleet/bookings/:id', ['A15'], 'Move a booking to another vehicle or time'),
   route('DELETE /api/fleet/bookings/:id', ['A15'], 'Cancel a booking and tell the person'),
+  route('PUT /api/fleet/damage/:id', ['A16'], 'The desk corrects an open damage report (text, severity)'),
   route('POST /api/fleet/damage/:id/decide', ['A16', 'A17'], 'Damage noted, repaired, or block the vehicle'),
   route('GET /api/reports/fleet', ['A18'], 'Fleet use, idle vehicles, approvals, claims, destinations'),
   route('GET /api/exports/scope3-cat6.xlsx', ['A18'], 'Scope 3 category 6 (business travel) workbook'),

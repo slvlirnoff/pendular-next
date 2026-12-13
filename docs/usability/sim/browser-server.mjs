@@ -135,6 +135,13 @@ async function act({ actor, cmd, ref, text, value, key }) {
         note = pdfBlock(link.download ? `Downloaded ${link.download} and opened it` : "Opened the PDF in a new tab (you are back on the page after reading it)", bytes).trimStart();
         break;
       }
+      // A native drop-down opens outside the page in headless Chromium, so clicking it shows nothing (run 3:
+      // Daniel clicked the car type list and gave up). Show its options, as the opened list would.
+      const opts = await el().evaluate((n) => (n.tagName === 'SELECT' ? [...n.options].map((o) => o.label || o.text) : null), undefined, { timeout: 5000 }).catch(() => null);
+      if (opts) {
+        note = `The list opens: ${opts.map((o) => `"${o}"`).join(', ')}. Pick one with select <ref> <option>.`;
+        break;
+      }
       await el().click({ timeout: 5000 });
       break;
     }
