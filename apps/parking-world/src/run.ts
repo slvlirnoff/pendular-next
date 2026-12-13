@@ -13,7 +13,7 @@ import { addDays } from '@pareto/parking/dates';
 import { tzOffset, workCalendar, type Booking, type IsoDate } from '@pareto/parking';
 import type { Tool } from './api.js';
 import type { World } from './model.js';
-import { arrive, plan, type DayStats } from './agents/commuters.js';
+import { arrive, plan, usageOn, type DayStats, type ParkUsage } from './agents/commuters.js';
 import { Desk } from './agents/desk.js';
 import { ask } from './agents/requests.js';
 import { Travel } from './agents/trips.js';
@@ -32,6 +32,8 @@ export interface DayLog {
   arrive?: DayStats;
   /** The day's own bookings (not visitors) by status, at 07:30. */
   bookings?: Record<string, number>;
+  /** Per car park at 07:30. */
+  usage?: Record<string, ParkUsage>;
   steps: Record<string, Record<string, unknown>>;
   ran: string[];
 }
@@ -48,7 +50,7 @@ export async function defaultSteps(tool: Tool, w: World, leave = new Set<string>
     { at: '08:45', name: 'travelDesk', run: (t, _w, d) => travel.desk(t, d) },
     { at: '09:00', name: 'trips', run: (t, _w, d) => travel.plan(t, d) },
     { at: '09:30', name: 'go2', run: (t, _w, d) => travel.go(t, d) },
-    { at: '10:00', name: 'plan', run: (t, w2, d) => plan(t, w2, d) },
+    { at: '10:00', name: 'plan', run: (t, w2, d) => plan(t, w2, d, leave) },
     { at: '11:00', name: 'ask', run: (t, w2, d) => ask(t, w2, d, leave) },
     { at: '12:30', name: 'go3', run: (t, _w, d) => travel.go(t, d) },
     { at: '14:00', name: 'desk2', run: (t, _w, d) => desk.work(t, d, true) },
@@ -74,6 +76,7 @@ export async function runWorld(tool: Tool, w: World, from: IsoDate, to: IsoDate,
         const by: Record<string, number> = {};
         for (const b of tool.db.all('bookings') as Booking[]) if (b.date === d && !b.visitor) by[b.status] = (by[b.status] ?? 0) + 1;
         log.bookings = by;
+        log.usage = usageOn(tool, d, log.arrive.carsByPark);
       }
       else {
         const r = await s.run(tool, w, d);

@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { loadFixtures } from '@pareto/parking/node';
 import { Tool } from './api.js';
 import { buildWorld } from './model.js';
-import { runWorld } from './run.js';
+import { defaultSteps, runWorld } from './run.js';
+import { CAST, setPool, startOn } from './start.js';
 
 const arg = (k: string, d?: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -19,8 +20,10 @@ const from = arg('from', '2026-12-09')!;
 const to = arg('to', '2026-12-18')!;
 const seed = Number(arg('seed', '7'));
 const out = arg('out', 'out/world')!;
+const pools: string[] = [];
 
 mkdirSync(out, { recursive: true });
+const fmt = (u?: { capacity: number; cars: number; permits: number; released: number; rebooked: number; dayGranted: number; dayWaitlisted: number }) => (u ? `cars ${u.cars}/${u.capacity} permits ${u.permits} rel ${u.released} reb ${u.rebooked} day ${u.dayGranted} wait ${u.dayWaitlisted}` : '');
 const fx = loadFixtures();
 const t0 = Date.now();
 const tool = await Tool.open(fx);
@@ -29,11 +32,25 @@ if (scenario) {
   const r = await tool.call('POST', '/api/demo/scenario', 'desk-mobility', { name: scenario });
   if (r.status !== 200) throw new Error(`scenario ${scenario}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
 }
+// W4: --start drops the seed's synthetic daily layer from `from` on and starts the clock there.
+const leave = new Set<string>();
+if (process.argv.includes('--start')) {
+  console.log('start:', JSON.stringify(await startOn(tool, from)));
+  for (const id of CAST) leave.add(id);
+}
+// --pool lhq-garage-occasional=20 (repeatable): the desk sets a pool's size first.
+process.argv.forEach((a, i) => {
+  if (a === '--pool') pools.push(process.argv[i + 1]!);
+});
+for (const p of pools) {
+  const [id, n] = p.split('=');
+  await setPool(tool, id!, Number(n));
+}
 const world = buildWorld(fx, seed, { from, to });
 console.log(`world: ${world.people.size} people, ${world.customers.size} customers, tool at ${tool.now} (${Date.now() - t0} ms)`);
 const days = join(out, 'days.jsonl');
 writeFileSync(days, '');
-await runWorld(tool, world, from, to, undefined, (log) => {
+await runWorld(tool, world, from, to, await defaultSteps(tool, world, leave), (log) => {
   appendFileSync(days, `${JSON.stringify(log)}\n`);
   const a = log.arrive;
   const s = log.steps.plan as { released?: number; asked?: number } | undefined;
@@ -46,6 +63,7 @@ await runWorld(tool, world, from, to, undefined, (log) => {
       (log.ran.length ? ` | ran ${log.ran.join(',')}` : '') +
       (['go', 'go2', 'go3', 'trips', 'back', 'travelDesk'].map((k) => (log.steps[k] && Object.keys(log.steps[k]!).length ? ` | ${k} ${JSON.stringify(log.steps[k])}` : '')).join('')) +
       (log.steps.desk ? ` | desk ${JSON.stringify(log.steps.desk)}` : '') +
+      (log.usage ? ` | HQ ${fmt(log.usage['lhq-garage'])} | Renens ${fmt(log.usage['renens-lot'])}` : '') +
       ` | ${Math.round((Date.now() - t0) / 1000)} s`,
   );
 });

@@ -84,13 +84,14 @@ export function modeOn(w: World, p: Person, d: IsoDate, h: Holdings | undefined)
 export const parkOf = (p: Person) => (p.siteId === 'renens' ? 'renens-lot' : 'lhq-garage');
 
 /** 10:00: plan the next working day: releases and day requests. */
-export async function plan(tool: Tool, w: World, today: IsoDate): Promise<{ released: number; asked: number }> {
+export async function plan(tool: Tool, w: World, today: IsoDate, leave: Set<string> = new Set()): Promise<{ released: number; asked: number }> {
   const config = tool.service.config;
   let released = 0;
   let asked = 0;
   const byDay = new Map<IsoDate, Map<string, Holdings>>();
   const hold = (d: IsoDate) => byDay.get(d) ?? (byDay.set(d, holdingsOn(tool, d)), byDay.get(d)!);
   for (const p of w.people.values()) {
+    if (leave.has(p.id)) continue;
     const cal = workCalendar(config, p.siteId);
     const next = cal.next(today);
     const h = hold(next).get(p.id);
@@ -154,4 +155,36 @@ export async function arrive(tool: Tool, w: World, today: IsoDate): Promise<DayS
     if (over > 0) stats.turnedAway += over;
   }
   return stats;
+}
+
+/** Per car park on a day (read at 07:30, after the day's round): what the tool gave out and how full it got. */
+export interface ParkUsage {
+  capacity: number;
+  occasionalPool: number;
+  permits: number;
+  released: number;
+  rebooked: number;
+  dayGranted: number;
+  dayWaitlisted: number;
+  visitors: number;
+  cars: number;
+}
+
+export function usageOn(tool: Tool, d: IsoDate, cars: Record<string, number>): Record<string, ParkUsage> {
+  const out: Record<string, ParkUsage> = {};
+  const pools = tool.db.all('pools') as { carParkId: string; purpose: string; category: string; spaces: number }[];
+  for (const cp of tool.db.all('carParks') as { id: string }[]) {
+    const mine = pools.filter((x) => x.carParkId === cp.id);
+    out[cp.id] = { capacity: mine.filter((x) => x.purpose !== 'fleet' && x.purpose !== 'visitor').reduce((s, x) => s + x.spaces, 0), occasionalPool: mine.filter((x) => x.category === 'occasional').reduce((s, x) => s + x.spaces, 0), permits: 0, released: 0, rebooked: 0, dayGranted: 0, dayWaitlisted: 0, visitors: 0, cars: cars[cp.id] ?? 0 };
+  }
+  for (const g of tool.db.all('grants') as Grant[]) if ((g.kind === 'permit' || (g.kind === 'carpoolPermit' && g.crewRole !== 'passenger')) && g.carParkId && out[g.carParkId] && active(g, d)) out[g.carParkId]!.permits++;
+  for (const r of tool.db.all('releases') as Release[]) if (r.date === d && !r.undoneAt && out[r.carParkId]) (out[r.carParkId]!.released++, r.rebookedBy && out[r.carParkId]!.rebooked++);
+  for (const b of tool.db.all('bookings') as Booking[]) {
+    if (b.date !== d || !out[b.carParkId]) continue;
+    const u = out[b.carParkId]!;
+    if (b.visitor) b.status === 'granted' && u.visitors++;
+    else if (b.status === 'granted') u.dayGranted++;
+    else if (b.status === 'waitlisted' || b.status === 'requested') u.dayWaitlisted++;
+  }
+  return out;
 }
