@@ -1,0 +1,11 @@
+- I couldn't practise today. The browser tool wasn't available in this session, so every call failed.
+- I haven't seen the tool's screens. Everything below comes from the guide only, and I haven't tried any of it.
+- Reception opens on the Reception page for my car park and today's date.
+- Each person's card shows name, department, internal phone and the reason a car may be here today.
+- To check a car, I type the plate or a name and click Find. The card shows their right today: permit, booked day, visitor, released today, or no right.
+- Temporary plates count on their days only.
+- Let in is for a permit holder who released today and came anyway. If nobody rebooked the day, the release is taken back. If someone did, they get a free day space, charged as a booked day.
+- Today's list has the tabs All, Visitors (with host and arrival time) and Bookings.
+- Add a plate for today lets in a car with no booking, such as a new joiner or a contractor. I have to give a reason.
+- Log an incident asks for the plate, the kind (blocking, parked with no right, damage, other) and a description. It goes into the person's history and the mobility desk sees it.
+- If I'm in doubt, I call the person on the internal number shown on the card, or Claire Dubois at the mobility desk.

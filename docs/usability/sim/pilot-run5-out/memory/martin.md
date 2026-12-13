@@ -1,0 +1,13 @@
+- The tool opens on the Dashboard (Tableau de bord). It shows the payroll month with its cut-off date link, the claims count and CHF total, and a "To do" list. Each To do row is a trip or claim with a reason and a due date.
+- The side menu is folded by default. Use `menu` to unfold it. It has Dashboard, Assignments, Payroll (Salaires), Parking, Business travel, People (Collaborateurs) and Reports.
+- The language buttons FR, EN, DE and IT are at the top right. The search box at the top finds a person, plate, request or space.
+- Payroll (Salaires) has a month selector, a format selector (generic, Abacus, SAP, SwissSalary), an "Export changes (XLSX)" button and an "Export the month" button.
+- The payroll page shows tiles for deductions and amounts paid, each compared with last month. The "Close the month" button sits above them. It is enabled for the HR role.
+- Payroll tabs are Fixed amounts, Days, Corrections, Travel refunds and Year. Each fixed-amount row shows the person (a link to their page), the wage code, last month's amount, this month's amount and the reason (prorated, ended, and so on).
+- A person page has a header with contact links, a "New" menu and a "⋯" menu. It also has a summary, the grants (each with a Suspend button), open requests, the commute and cost panel, vehicles and a this-year summary.
+- The "⋯" menu has HR data (contract percentage, first day), Last working day and Open their app.
+- Last working day opens a dialog with a date field and a "See what changes" preview button. The button stays disabled until a date is typed. Close the dialog with ×.
+- The address panel has a "Check address" button. That is where Ask HR questions are answered.
+- I did not find a Statement link on the person page. I did not look for it in the "New" menu or lower on the page.
+- Trips and claims: Business travel in the menu, or a To do row on the Dashboard. I could not open a trip link by clicking its row (click timed out). I would unfold the menu and go through Business travel instead.
+- The staff-file upload ("Check only") should be under People. I did not open it.

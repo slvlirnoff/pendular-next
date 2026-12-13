@@ -1,0 +1,18 @@
+- The tool is in French by default (FR/EN/DE/IT buttons at the top). The left menu folds away. Use "menu" to see it again. The groups are Stationnement (parking), Déplacements pro (business travel), Personnes (people), Rapports (reports) and Réglages (settings).
+- Tableau de bord (dashboard): the top table shows each site's occupancy, the gate list ("Liste de la barrière"), the next daily round and the yearly round. Below it is "À faire" (to do), with filter chips by kind, and a second tab, "En attente du collaborateur" (waiting on the employee).
+- Each to-do row has a person link, a link to the request, a reason, the last contact and a due date. The first column is a button or link that opens the item (an address panel, a call-back, a request).
+- Request page: the document opens inline under "Justificatif à vérifier". Buttons: "Justificatif valable" (proof valid), "Justificatif non valable" (needs a reason), "Demander un document" (with a list of document types).
+- "Autre décision" on a request unfolds: grant with conditions (outside the round and the rules), refuse (needs a reason), put on the waitlist (goes to the end).
+- The reason the person reads is typed in "Motif montré à …", above the decision buttons.
+- Messages section at the bottom of a request: message, question, ask for a document, offer a space ("Proposer une place").
+- The request page also shows the person's card, an internal desk note (never shown to them) and commute figures. "Vérifier une date avec Paths" checks real train times for a date.
+- Rounds: Stationnement › Tours d'attribution. Open the yearly round to see its dates ("Changer les dates"), the tiers ("Modifier les paliers"), Simuler and Publier…
+- Simuler shows a draft only (nothing is saved). Click a tier to see who is ranked in it. "⋯" on a row is the exception (manual placement).
+- Publier… opens the pre-publish check: documents still to check, addresses not found, moves pending. To publish anyway you have to tick a box first. Annuler closes it safely. Publishing is final.
+- The round page also has a "Campagne" tab (announce and reminder texts, who has not asked yet).
+- The address panel shows the address on record, a search of the building register, a swisstopo map or aerial photo, and editable street/postcode/town fields. Buttons: ask the employee, ask HR, see what changes, set the address. Annuler closes it without saving.
+- Person page: click any name. It shows a summary line, grants, open requests with their status, a desk note, commute, vehicles and the year's payments.
+- "Nouveau ▾" on a person page = act for them: grant (desk decides, no rules), request for them (offer rules apply), book days, visitor. "⋯" has more actions.
+- "＋ Noter un appel ou un e-mail" at the top logs a call. The search box finds people, plates, requests and spaces.
+- Not tried yet: closing spaces for works (Réglages › Car parks › Close spaces…), Occupation, Covoiturage, Offers.
+- Clicks sometimes time out on links from an old page. Reopen the menu or the page and click again.
