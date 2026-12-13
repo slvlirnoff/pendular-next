@@ -36,7 +36,9 @@ if (scenario) {
 // W4: --year sets Demo SA up from an empty company on 5 Jan 2026 and lives from there.
 const year = process.argv.includes('--year');
 const poolArgs = process.argv.flatMap((a, i) => (a === '--pool' ? [process.argv[i + 1]!] : []));
-if (year) console.log('setup:', JSON.stringify(await setUp(tool, fx, undefined, Object.fromEntries(poolArgs.map((p) => [p.split('=')[0]!, Number(p.split('=')[1])])))));
+// Year mode: HQ sized so the year has some friction (run 4, 13 Dec: day waitlist on ~1 day in 5, half the releases taken again).
+const YEAR_POOLS: Record<string, number> = { 'lhq-garage-yearly': 170, 'lhq-garage-occasional': 10 };
+if (year) console.log('setup:', JSON.stringify(await setUp(tool, fx, undefined, { ...YEAR_POOLS, ...Object.fromEntries(poolArgs.map((p) => [p.split('=')[0]!, Number(p.split('=')[1])])) })));
 // W4: --start drops the seed's synthetic daily layer from `from` on and starts the clock there.
 const leave = new Set<string>();
 if (process.argv.includes('--start')) {

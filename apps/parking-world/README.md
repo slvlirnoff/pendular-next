@@ -24,3 +24,11 @@ About one second a simulated working day.
 | `src/agents/trips.ts` | W3 business trips to customers (search, choose, pool car out/back, damage, claims), visitor bookings by hosts, travel desk (approvals, claims) |
 
 Not yet: W4 demo data from the world, W5 hybrid run (LLM actors on top), W6 customer scenarios.
+
+## Year mode
+
+`pnpm world:run -- --year --from 2026-01-05 --to 2026-12-09 --out out/2026` starts from a blank company on
+5 Jan 2026: an onboarding month with day requests only (no monthly quota) while the first yearly round
+collects (12-31 Jan, run 9 Feb, permits from 1 Mar), PT and bike subsidies from day one. HQ is sized to
+170 yearly and 10 day spaces (override with `--pool id=n`). About 25 minutes for the year.
+Month table: `npx tsx src/report.ts out/2026`.
