@@ -118,3 +118,31 @@ describe('sim run 3: addresses', () => {
     expect((await call2('GET', `/api/requests/${MARTA}`)).body.request.waitingOn ?? null).toBe(null);
   }, 60000);
 });
+
+describe('sim run 5 (T-007): the desk saves the address a request waited on', () => {
+  const body = { address: 'Chemin du Blessoney 3', postcode: '1092', town: 'Belmont-sur-Lausanne', location: { lat: 46.520802, lon: 6.682093 } };
+  const check = (d: { request: ParkingRequest }, thread: { messages: { kind: string; answer?: string }[]; waitingOn: string | null }) => {
+    expect(d.request.inbox).not.toContain('addressFailed');
+    expect(d.request.waitingOn ?? null).toBe(null);
+    expect(d.request.history.at(-1)).toMatchObject({ kind: 'note', sentence: { fr: 'Adresse enregistrée : Chemin du Blessoney 3, 1092 Belmont-sur-Lausanne.' } });
+    expect(thread.messages.find((m) => m.kind === 'clarify')?.answer).toBe('accepted');
+    expect(thread.waitingOn).toBe(null);
+  };
+
+  it('answers the desk’s open question on it and says so in the history (API)', async () => {
+    const call = await sim();
+    await call('POST', `/api/requests/${MARTA}/messages`, { kind: 'clarify', body: 'Quel est votre numéro ?' });
+    expect((await call('GET', `/api/requests/${MARTA}`)).body.request.waitingOn).toBe('employee');
+    expect((await call('POST', `/api/desk/people/${MARTA_ID}/address/correct`, body)).status).toBe(200);
+    check((await call('GET', `/api/requests/${MARTA}`)).body, (await call('GET', `/api/requests/${MARTA}/messages`)).body);
+  }, 60000);
+
+  it('the fixture API does the same', async () => {
+    const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
+    const call = async (method: string, url: string, b?: unknown) => (await api.handle({ method, url, headers: { 'X-Demo-User': DESK }, ...(b !== undefined ? { body: b } : {}) })).body as any;
+    await call('POST', '/api/demo/scenario', { name: 'open-round-2027' });
+    await call('POST', `/api/requests/${MARTA}/messages`, { kind: 'clarify', body: 'Quel est votre numéro ?' });
+    await call('POST', `/api/desk/people/${MARTA_ID}/address/correct`, body);
+    check(await call('GET', `/api/requests/${MARTA}`), await call('GET', `/api/requests/${MARTA}/messages`));
+  });
+});
