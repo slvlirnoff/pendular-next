@@ -123,6 +123,8 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
       const raw = readFileSync(opts.startAudit);
       const lines = (JSON.parse((opts.startAudit.endsWith('.gz') ? gunzipSync(raw) : raw).toString('utf8')) as AuditEvent[]).filter((l) => l.company === company);
       for (let i = 0; i < lines.length; i += 5000) await store.audit.append(lines.slice(i, i + 5000));
+      // Lines written beside the log: a tail it may have read already no longer holds.
+      api.service.auditLog?.forget();
     }
   } else if (opts.auditHistory) {
     const meta = api.service.db.meta;
