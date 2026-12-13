@@ -141,7 +141,12 @@ export function prepublishCheck(
         ? item('addressToFix', r, 'Address not found: this request is not in the round until the address is fixed; then it goes back with its original date')
         : item('notInRound', r, 'Not in the round: the desk decides this request first, the round leaves it out'),
     ),
-    ...late.map((r, i) => item('lateRequest', r, `Late request: end of the waitlist (${i + 1} of ${late.length})`, { n: i + 1, of: late.length })),
+    // Run 4 (Claire): the place the waitlist table shows (after the on-time waitlist), not the rank among late requests.
+    ...late.map((r, i) => {
+      const total = (result?.waitlist.length ?? 0) + Math.max(result?.late?.length ?? 0, late.length);
+      const place = result?.late?.find((p) => p.requestId === r.id)?.rank ?? (result?.waitlist.length ?? 0) + i + 1;
+      return item('lateRequest', r, `Late request: end of the waitlist, place ${place} of ${total}`, { n: place, of: total });
+    }),
   ];
   const counts: PrepublishCheck['counts'] = { openAppeal: 0, carpoolPending: 0, proofToCheck: 0, addressToFix: 0, notInRound: 0, lateRequest: 0 };
   for (const i of items) counts[i.kind]++;

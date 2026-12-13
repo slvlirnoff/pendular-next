@@ -9,6 +9,7 @@ import { grantActionsOf, grantDateRanges } from '../engine/grantActions.js';
 import { isPeriodGrant } from '../engine/grantModel.js';
 import { priceOn } from '../offerVersions.js';
 import type {
+  AddressChangeRequest,
   Booking,
   Contact,
   DeskThreadMessage,
@@ -49,6 +50,8 @@ export interface PersonSource {
   deskThread?: DeskThreadMessage[];
   incidents?: Incident[];
   notifications?: Notification[];
+  /** Run 4: address changes (moves, corrections), for the history: who asked, from what to what, who decided. */
+  addressChanges?: AddressChangeRequest[];
   commuteOf: (e: Employee) => CommuteRecord | undefined;
   /** Zone count and pass price by home hectare, for records recorded without Pareto's zones (paretoOptions.ts). */
   hectareZones?: (siteId: string) => ZoneLookup | undefined;
@@ -136,6 +139,8 @@ export function waitingOf(src: PersonSource, r: ParkingRequest): PersonWaiting {
   else if (r.waitingOn === 'employee') kind = 'onEmployee';
   else if (r.status === 'waitlisted') kind = place ? 'waitlist' : 'waitlistNoPlace';
   else if (roundWaits && round!.kind === 'daily') kind = nextAt ? 'dailyRound' : 'dailyRan';
+  // Run 4 (Daniel): a request made after the round closed is not ranked; it goes to the end of the waitlist.
+  else if (roundWaits && round!.status !== 'open' && round!.kind !== 'daily' && !r.countsOnTime && (!!r.late || Date.parse(r.createdAt) > Date.parse(round!.closesAt))) kind = 'roundLate';
   else if (roundWaits) kind = round!.status === 'open' ? 'round' : 'roundResults';
   else if (r.inbox.length || r.status === 'needsCheck') kind = r.dueOn ? 'deskDue' : 'desk';
   else kind = 'pending';
@@ -336,6 +341,17 @@ export function historyItems(src: PersonSource, e: Employee): PersonHistoryItem[
       out.push({ at: h.at, kind, text: { key: `person.hist.${h.action ? `act.${h.action}` : h.kind}`, params: { id: r.id }, fallback: h.text ?? h.kind }, by: h.by, requestId: r.id, offer, event: h });
     }
     if (!r.history.length) out.push({ at: r.createdAt, kind: 'request', text: { key: 'person.hist.created', params: { id: r.id }, fallback: `Request ${r.id}` }, by: e.id, requestId: r.id, offer });
+  }
+  // Run 4 (Claire): an address change shows who asked it, the old and new address, and who decided.
+  const line = (h: { address: string; postcode: string; town: string }) => [h.address, `${h.postcode} ${h.town}`.trim()].filter(Boolean).join(', ');
+  for (const a of src.addressChanges ?? []) {
+    if (a.employeeId !== e.id) continue;
+    const kind = a.kind ?? 'move';
+    const params = { from: line(a.current), to: line(a.requested), date: a.effectiveOn };
+    const asker = !a.origin || a.origin === 'employee' || a.origin === 'ask' || a.origin === 'appeal' ? e.id : a.origin === 'upload' ? 'system' : (a.decidedBy ?? 'system');
+    out.push({ at: a.createdAt, kind: 'address', text: { key: `person.hist.address.${kind}.${a.origin ?? 'employee'}`, params, fallback: `Address ${kind} asked: ${params.from} → ${params.to}` }, by: asker });
+    if (a.decidedAt && (a.status === 'approved' || a.status === 'refused'))
+      out.push({ at: a.decidedAt, kind: 'address', text: { key: `person.hist.address.${a.status}`, params, fallback: `Address change ${a.status}: ${params.from} → ${params.to}` }, by: a.decidedBy ?? 'system' });
   }
   const reqIds = new Map(mine.map((r) => [r.id, r]));
   for (const m of src.messages) {

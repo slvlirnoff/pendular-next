@@ -48,6 +48,20 @@ for (const e of cfg.events) check(`event ${e.at.slice(5, 16)} ${e.actor}`, e.tex
 for (const f of ['company.md', 'actor-rules.md', 'others.md']) check(f, readFileSync(join(HERE, f), 'utf8').replace(/no numbered or personal spaces[^.]*\./i, ''), null);
 for (const e of cfg.events) for (const v of fleet.vehicles) if (e.text.includes(v.name ?? '\u0000') && v.plate && /VD \d/.test(e.text) && !e.text.includes(v.plate) && e.text.match(/VD \d{3} \d{3}/)?.some?.((p) => plates.get(p)?.fleet)) problems.push(`event ${e.at}: ${v.name} with another car's plate`);
 
+// Run 4 (Ines): a change the demo makes at start (a move waiting for the desk) must be on the person's card.
+try {
+  const api = process.env.SIM_API ?? 'http://127.0.0.1:8790';
+  const res = await fetch(`${api}/api/desk/address-changes?status=pending`, { headers: { 'X-Demo-User': 'desk-mobility' }, signal: AbortSignal.timeout(3000) });
+  const changes = res.ok ? await res.json() : [];
+  for (const a of cfg.cast) {
+    const card = readFileSync(join(HERE, a.card), 'utf8');
+    for (const c of (Array.isArray(changes) ? changes : []).filter((x) => x.employeeId === a.user))
+      if (!fold(card).includes(fold(c.requested.address))) problems.push(`${a.card}: the demo has a ${c.kind ?? 'move'} to ${c.requested.address} waiting (${c.id}) that the card does not mention`);
+  }
+} catch {
+  console.log('(API not reachable: address changes not checked)');
+}
+
 if (problems.length) {
   console.log(`Coherence problems (${problems.length}):\n- ${problems.join('\n- ')}`);
   process.exit(1);

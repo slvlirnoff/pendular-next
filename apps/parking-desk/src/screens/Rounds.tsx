@@ -197,7 +197,9 @@ function RoundBody({ round }: { round: Round }) {
   /** Publish step 1: the result on screen must name a simulation (an old stored run is run again), then the check. */
   const preparePublish = async () => {
     setAnyway(false);
-    if (!result?.simulationId) {
+    // Run 4 (Claire): a stored run (e.g. the 06:00 one) goes stale once a request changes, and publishing it
+    // was refused with "simulation changed" again and again. Publish always starts from a fresh simulation.
+    if (!sim || !result?.simulationId) {
       const s = await simulate({ capacity: shown.capacity, ...(editing ? { policy: draft } : {}) });
       if (!s) return;
     }
@@ -213,7 +215,11 @@ function RoundBody({ round }: { round: Round }) {
     if (r) {
       setCheck(null);
       setSim(null);
+      return;
     }
+    // Refused (e.g. a request changed meanwhile): the error stays; the next "Publish" simulates again.
+    setSim(null);
+    setCheck(null);
   };
   // Cyprien 10 Dec: no "fewer spaces" what-if and no Compare; a simulation runs on today's spaces.
   const capacity = round.capacity;

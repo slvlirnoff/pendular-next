@@ -38,6 +38,7 @@ export function personSource(svc: Service): PersonSource {
     deskThread: svc.db.all('deskThread'),
     incidents: svc.db.all('incidents'),
     notifications: svc.db.all('notifications'),
+    addressChanges: svc.db.all('addressChanges'),
     commuteOf: (e) => svc.commuteOf(e) ?? undefined,
     hectareZones: (siteId) => zoneCache.get(svc.fx)?.get(siteId) ?? undefined,
     ledger: (m) => svc.ledger(m),

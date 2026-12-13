@@ -624,7 +624,8 @@ export interface DamageCorrectBody {
 
 /** POST /api/fleet/damage/:id/decide. */
 export interface DamageDecideBody {
-  action: 'noted' | 'repaired' | 'block';
+  /** Run 4: `reopen` opens a noted or repaired report again (its block, if cancelled, stays cancelled). */
+  action: 'noted' | 'repaired' | 'block' | 'reopen';
   /** For `block`: the block to make (dates and reason; the damage id is filled in). */
   block?: Omit<BlockBody, 'vehicleId' | 'damageId'>;
   note?: string;

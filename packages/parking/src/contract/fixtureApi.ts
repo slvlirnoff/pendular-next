@@ -4184,6 +4184,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     rounds: state.rounds,
     messages,
     notifications,
+    addressChanges,
     incidents,
     contacts,
     deskThread,

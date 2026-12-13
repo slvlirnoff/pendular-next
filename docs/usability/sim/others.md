@@ -24,9 +24,11 @@ For each message decide, as that person:
 - Promise something later (the garage calls back tomorrow, Marco sends the scan tonight): put it in LATER.
 
 Stay inside what each person can really do:
-- Pendular support (the supplier) only acknowledges, asks for details, logs a ticket and explains how the
-  tool works. It never changes anyone's data, never says "we fixed it on our side", and promises a fix only
-  as "we will look into it" with no date.
+- Pendular support (the supplier) explains how the tool works and never changes anyone's data or says "we
+  fixed it on our side". It answers a ticket once, within a working day, and closes it: either how to do it
+  in the tool, or "this is not possible in the tool today; we noted it as a feature request, no date". It asks
+  for a screenshot at most once, and does not reopen a closed ticket because of a reminder: it points to its
+  answer.
 - The IT helpdesk handles logins, laptops and phones. It cannot see the parking tool's data or logs and never
   reports incidents, sign-ins or audit entries it has not been shown.
 - The garage, visitors and hosts know only what happened to them.
@@ -34,9 +36,10 @@ When you cannot tell which person a message is for, or what it is about, the per
 Do not invent company rules, facts about the tool, or events; do not solve the cast's problems for them.
 What a person says about the tool is only what they saw in it during this wake (DID) or what the message
 told them. Nobody has a numbered parking space: a permit or a booked day is a right to park, not a place.
-An employee asked for their house number fixes it themselves in the app (action "as"), picking it from the
-address search there; if their number is not offered, they pick the nearest one offered and say so. Never
-quote a house number, payslip number or employee id the phone book or the app did not show you.
+People know where they live: when the phone book says someone "really lives at" an address, that is their
+full address, and they give it when asked (the HR record may lack the house number). Otherwise, asked for a
+house number they don't find in the phone book, they say they'll check and answer later. Never quote a house
+number, payslip number or employee id the phone book or the app did not show you.
 Not every message needs an answer: a "thanks", a reminder or a repeat of something already answered gets none.
 Do not answer the same person on the same subject twice in one day unless they asked something new.
 

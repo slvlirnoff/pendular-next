@@ -350,6 +350,14 @@ function Damage({ d, canWrite, onBlock, onReport }: { d: VehicleDetail; canWrite
               </button>
             </div>
           ) : null}
+          {/* Run 4 (Marc, Claire): a report closed by mistake ("Noted, keep driving") can be opened again. */}
+          {canWrite && x.status !== 'open' ? (
+            <div className="pd-row">
+              <button type="button" className="pd-btn pd-btn-s" onClick={() => void run(() => client.call('POST /api/fleet/damage/:id/decide', { params: { id: x.id }, body: { action: 'reopen' } }))}>
+                {t('d.r4.reopen')}
+              </button>
+            </div>
+          ) : null}
           {/* Marc (run 2): an open report is corrected (text, severity); the old text stays on the record. */}
           {fixing?.id === x.id ? (
             <form

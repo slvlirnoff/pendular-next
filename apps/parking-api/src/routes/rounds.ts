@@ -119,7 +119,10 @@ export const roundRoutes: Handlers = {
   },
   'GET /api/rounds/:id/prepublish': ({ svc, who, params }) => {
     svc.deskRead(who);
-    return svc.prepublish(svc.round(params.id));
+    const r = svc.round(params.id);
+    // Run 4 (Claire): the check reads the round as it would run now (requests may have changed since the
+    // stored run), so its places and counts match the simulation that publish applies.
+    return svc.prepublish(r, r.status === 'published' || r.kind === 'daily' ? r.result : svc.computeRound(r));
   },
   'POST /api/rounds/:id/publish': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);

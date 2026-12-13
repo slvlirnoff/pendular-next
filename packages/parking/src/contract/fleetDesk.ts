@@ -838,7 +838,15 @@ export function fleetDeskOps(s: FleetDeskStore) {
   const decideDamage = (id: string, body: DamageDecideBody, by: DeskUserId): DamageReport => {
     const d = s.damage().find((x) => x.id === id);
     if (!d) throw new FleetDeskError(404, 'notFound', `No damage report ${id}`);
-    if (!body || !['noted', 'repaired', 'block'].includes(body.action)) throw new FleetDeskError(400, 'badRequest', 'action is noted, repaired or block');
+    if (!body || !['noted', 'repaired', 'block', 'reopen'].includes(body.action)) throw new FleetDeskError(400, 'badRequest', 'action is noted, repaired, block or reopen');
+    if (body.action === 'reopen') {
+      if (d.status === 'open') throw new FleetDeskError(409, 'alreadyOpen', 'This damage report is open');
+      const { closedAt: _a, closedBy: _b, ...rest } = d;
+      void _a;
+      const next: DamageReport = { ...rest, status: 'open', reopenings: [...(d.reopenings ?? []), { at: s.now(), by, was: d.status, ...(d.closedBy ? { closedBy: d.closedBy } : {}) }] };
+      s.putDamage(next);
+      return next;
+    }
     if (body.action === 'block') {
       if (!body.block) throw new FleetDeskError(400, 'badRequest', 'A block needs from, to and reason');
       const block = createBlock({ ...body.block, vehicleId: d.vehicleId, damageId: d.id }, by);

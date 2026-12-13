@@ -85,9 +85,15 @@ const PHONEBOOK = new Map();
 try {
   const emps = JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')).employees;
   const cast = new Set(cfg.cast.map((a) => a.user));
+  // Run 4: what a person knows about themselves when the HR record is short (Marta's house number).
+  let truth = {};
+  try {
+    truth = JSON.parse(readFileSync(join(HERE, 'people.json'), 'utf8'));
+  } catch {}
   for (const e of emps) {
     const key = foldName(`${e.firstName} ${e.lastName}`);
-    PHONEBOOK.set(key, [...(PHONEBOOK.get(key) ?? []), `${e.id} ${e.firstName} ${e.lastName} (${e.department}, ${e.siteId}, lives in ${e.home?.town ?? '?'})${cast.has(e.id) ? ' MAIN CHARACTER, not yours' : ''}`]);
+    const home = truth[e.id]?.home ? `, really lives at ${truth[e.id].home} (HR's record: ${[e.home?.address, e.home?.postcode, e.home?.town].filter(Boolean).join(' ')})` : '';
+    PHONEBOOK.set(key, [...(PHONEBOOK.get(key) ?? []), `${e.id} ${e.firstName} ${e.lastName} (${e.department}, ${e.siteId}, lives in ${e.home?.town ?? '?'}${home})${cast.has(e.id) ? ' MAIN CHARACTER, not yours' : ''}`]);
   }
 } catch (e) {
   console.warn(`No phone book: ${e}`);
@@ -551,7 +557,7 @@ async function training() {
 // ---------------------------------------------------------------------------------------------
 async function main() {
   if (!process.argv.includes('--force')) {
-    const { status, stdout } = (await import('node:child_process')).spawnSync(process.execPath, [join(HERE, 'check-coherence.mjs'), cfgPath], { encoding: 'utf8' });
+    const { status, stdout } = (await import('node:child_process')).spawnSync(process.execPath, [join(HERE, 'check-coherence.mjs'), cfgPath], { encoding: 'utf8', env: { ...process.env, SIM_API: API } });
     world(stdout.trim());
     if (status) throw new Error('cards or events disagree with the demo data (fix them, or run with --force)');
   }

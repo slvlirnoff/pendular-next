@@ -236,6 +236,8 @@ export interface DamageReport {
   enteredBy?: DeskUserId;
   /** Marc (run 2): the desk corrected the text or severity; what it said before, who and when. */
   corrections?: { at: IsoDateTime; by: DeskUserId; description: string; severity: 'minor' | 'blocks' }[];
+  /** Run 4 (Marc, Claire): a report closed by mistake ("Noted, keep driving") opened again; what it was, who and when. */
+  reopenings?: { at: IsoDateTime; by: DeskUserId; was: 'noted' | 'repaired'; closedBy?: DeskUserId }[];
 }
 
 // ---------------------------------------------------------------------------------------------
