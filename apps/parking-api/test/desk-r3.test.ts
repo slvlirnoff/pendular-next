@@ -82,4 +82,16 @@ describe('R3 fleet calendar (T-46)', () => {
     expect(bar.department).toBeTruthy();
     expect(bar.label).toContain(bar.lastName);
   });
+
+  it('says who made a booking: the person from their trip, or the desk by name (run 5, T-001)', async () => {
+    const { call } = await app();
+    const bars = async () => (await call('GET', '/api/fleet/calendar?from=2026-12-07&to=2026-12-18', undefined, 'desk-fleet')).body.rows.flatMap((r: any) => r.bars);
+    const own = (await bars()).find((b: any) => b.id === 'FB-00424');
+    expect(own.booked).toEqual({ at: '2026-12-02T08:04:00+01:00', by: 'self', fromTrip: true });
+    const made = await call('POST', '/api/fleet/bookings', { employeeId: 'E-0001', categoryId: 'large-ev', from: '2026-12-15T09:00:00+01:00', to: '2026-12-15T12:00:00+01:00', channel: 'phone' }, 'desk-mobility');
+    expect(made.status).toBe(200);
+    const desk = (await bars()).find((b: any) => b.id === made.body.id);
+    expect(desk.booked.by).toBe('desk');
+    expect(desk.booked.deskName).toBe('Claire Dubois');
+  });
 });

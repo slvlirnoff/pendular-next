@@ -250,6 +250,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
               ...(b.purpose ? { purpose: b.purpose } : {}),
               ...(b.checkOut ? { pickedUpAt: b.checkOut.at } : {}),
               ...(b.returned ? { returnedAt: b.returned.at } : {}),
+              booked: b.madeBy ? { at: b.madeBy.at, by: 'desk', deskName: deskName(b.madeBy.deskUserId) } : { at: b.createdAt, by: 'self', fromTrip: !!b.tripId },
             };
           }),
         ...blocks
