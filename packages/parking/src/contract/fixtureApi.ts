@@ -4294,11 +4294,26 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       throw e;
     }
   };
+  /** Company places: a desk role that writes config, fleet or travel (as the API). */
+  const placeWriter = (c: Ctx) => {
+    const d = deskOrThrow(c, false);
+    const u = company.deskUsers.find((x) => x.id === c.user);
+    if (u && !(['config', 'fleet', 'travel'] as const).some((a) => ROLE_ACCESS[u.role].write.includes(a))) throw new HttpError(403, 'readOnly', `${u.name} has read-only access`);
+    return d;
+  };
   Object.assign(h, {
     'GET /api/places': (c: Ctx) => tripRun(() => trips().listPlaces(c.query.get('q'), c.query.get('near'), c.user && empById.has(c.user) ? { employeeId: c.user } : (deskOrThrow(c, false), { desk: true as const }))),
     'POST /api/places': (c: Ctx) => {
-      deskOrThrow(c, 'fleet');
+      placeWriter(c);
       return tripRun(() => trips().createPlace(c.body, 'company'));
+    },
+    'PUT /api/places/:id': (c: Ctx) => {
+      placeWriter(c);
+      return tripRun(() => trips().updatePlace(c.params.id!, c.body));
+    },
+    'GET /api/desk/places': (c: Ctx) => {
+      deskOrThrow(c, false);
+      return tripRun(() => trips().deskPlaces(c.query.get('q'), c.query.get('kind'), c.query.get('archived') === '1'));
     },
     'POST /api/me/places': (c: Ctx) => tripRun(() => trips().createPlace(c.body, me(c).id)),
     'POST /api/me/trips/search': (c: Ctx) => tripRun(() => trips().search(me(c).id, c.body)),

@@ -316,6 +316,12 @@ describe('contract', () => {
         s.body = (v.body as { campaign: unknown }).campaign;
         s.headers = desk;
       }
+      if (r.key === 'PUT /api/places/:id') {
+        // Business trips › Places: a seeded company place, renamed.
+        const res = await api.handle({ method: 'PUT', url: '/api/places/PL-yverdon-atelier-nord', headers: desk, body: { name: 'Atelier Nord' } });
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        continue;
+      }
       if (r.key === 'POST /api/demo/blank') {
         const fresh = createFixtureApi(fx);
         expect((await fresh.handle({ method: 'POST', url: s.url, headers: desk, body: { name: 'Acme' } })).status).toBe(200);

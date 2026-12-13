@@ -256,6 +256,10 @@ export interface Place {
   owner: 'company' | EmployeeId;
   /** Default cost centre or project code for trips there. */
   costCentre?: string;
+  /** Who people see or call there (a customer's contact, a supplier's desk). */
+  contact?: { name?: string; phone?: string; email?: string };
+  /** Archived by the desk: off the search for new trips; past trips keep it. */
+  archivedOn?: IsoDate;
 }
 
 /** How a trip for work is made. `video` = held by video call instead (always an option). */

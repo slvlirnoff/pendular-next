@@ -45,7 +45,7 @@ import { aroundTrip, freeVehicles, isFree, MIN, ms, windowProblem, type FleetSta
 import { co2PerKm, policyOptions } from '../fleet/policy.js';
 import { refundReference } from '../fleet/refund.js';
 import { internalCharge } from '../fleet/usage.js';
-import type { CheckOutBody, ChooseTripBody, ChooseTripResult, DamageBody, FleetBookingChangeBody, FleetBookingView, FleetChoice, MyFleetBookings, MyTrips, PlaceBody, PlaceHit, PlaceSuggestion, ReturnBody, TripConnection, TripRowMe, TripSearchBody, TripView } from './fleet.js';
+import type { CheckOutBody, ChooseTripBody, ChooseTripResult, DamageBody, FleetBookingChangeBody, FleetBookingView, FleetChoice, MyFleetBookings, MyTrips, PlaceBody, PlaceEditBody, DeskPlaceRow, PlaceHit, PlaceSuggestion, ReturnBody, TripConnection, TripRowMe, TripSearchBody, TripView } from './fleet.js';
 import { fleetBookingView, whereTextOf } from './fleetView.js';
 import { distanceFacts, estimateBusinessTrip, type EstimateInput } from './tripEstimate.js';
 
@@ -236,7 +236,7 @@ export function tripOps(s: TripStore) {
 
   const listPlaces = async (q: string | null | undefined, near: string | null | undefined, who: { employeeId: string } | { desk: true }, lang?: string | null): Promise<PlaceHit[]> => {
     // An employee sees the company's places and their own; only the desk sees everyone's.
-    const mine = (p: Place) => p.owner === 'company' || ('desk' in who ? true : p.owner === who.employeeId);
+    const mine = (p: Place) => !p.archivedOn && (p.owner === 'company' || ('desk' in who ? true : p.owner === who.employeeId));
     const words = fold(q ?? '').split(/\s+/).filter(Boolean);
     const match = (p: Place) => words.every((w) => fold(`${p.name} ${p.town} ${p.address}`).includes(w));
     let list = s.places().filter((p) => mine(p) && match(p));
@@ -279,9 +279,61 @@ export function tripOps(s: TripStore) {
     if (location !== undefined && !isLatLon(location)) bad('location is { lat, lon }');
     if (!location && s.geocode) location = (await s.geocode(`${b!.address}, ${b!.town}`).catch(() => []))[0]?.location;
     if (!location) bad('Give the place a location (no geocoder answered)');
-    const p: Place = { id: s.newId('PL-'), name: b!.name.trim(), kind: b!.kind, address: b!.address.trim(), town: b!.town.trim(), location: location!, owner, ...(b!.costCentre?.trim() ? { costCentre: b!.costCentre.trim() } : {}) };
+    const p: Place = { id: s.newId('PL-'), name: b!.name.trim(), kind: b!.kind, address: b!.address.trim(), town: b!.town.trim(), location: location!, owner, ...(b!.costCentre?.trim() ? { costCentre: b!.costCentre.trim() } : {}), ...contactOf(b!.contact) };
     s.putPlace(p);
     return p;
+  };
+
+  /** A contact with at least one field, trimmed; nothing when empty. */
+  const contactOf = (c: PlaceBody['contact'] | undefined): Pick<Place, 'contact'> => {
+    if (c === undefined || c === null) return {};
+    if (typeof c !== 'object') bad('contact is { name, phone, email }');
+    const out = Object.fromEntries((['name', 'phone', 'email'] as const).map((k) => [k, typeof c[k] === 'string' ? c[k]!.trim() : '']).filter(([, v]) => v)) as NonNullable<Place['contact']>;
+    return Object.keys(out).length ? { contact: out } : {};
+  };
+
+  /** The desk changes a company place, or archives it (off the search for new trips; past trips keep it). */
+  const updatePlace = async (id: string, b: PlaceEditBody | undefined): Promise<Place> => {
+    const p = s.places().find((x) => x.id === id && x.owner === 'company');
+    if (!p) throw new TripError(404, 'notFound', `place ${id}`);
+    if (!b || typeof b !== 'object') bad('A change is required');
+    const kinds: Place['kind'][] = ['customer', 'supplier', 'site', 'event', 'other'];
+    if (b!.kind !== undefined && !kinds.includes(b!.kind)) bad(`kind is one of ${kinds.join(', ')}`);
+    for (const k of ['name', 'address', 'town'] as const) if (b![k] !== undefined && !String(b![k]).trim()) bad(`A place needs a ${k}`);
+    if (b!.location !== undefined && !isLatLon(b!.location)) bad('location is { lat, lon }');
+    const address = b!.address?.trim() ?? p.address;
+    const town = b!.town?.trim() ?? p.town;
+    let location = b!.location ?? p.location;
+    // A new address without a point: find it again, else keep the old point only if the address did not move.
+    if (!b!.location && (address !== p.address || town !== p.town)) {
+      const found = s.geocode ? (await s.geocode(`${address}, ${town}`).catch(() => []))[0]?.location : undefined;
+      if (!found) bad('Give the place a location (no geocoder answered)');
+      location = found!;
+    }
+    const { contact: _c, costCentre: _cc, archivedOn: _a, ...rest } = p;
+    const costCentre = b!.costCentre !== undefined ? b!.costCentre.trim() : (p.costCentre ?? '');
+    const contact = b!.contact !== undefined ? contactOf(b!.contact) : p.contact ? { contact: p.contact } : {};
+    const archivedOn = b!.archived === undefined ? p.archivedOn : b!.archived ? (p.archivedOn ?? s.today()) : undefined;
+    const next: Place = { ...rest, name: b!.name?.trim() ?? p.name, kind: b!.kind ?? p.kind, address, town, location, ...(costCentre ? { costCentre } : {}), ...contact, ...(archivedOn ? { archivedOn } : {}) };
+    s.putPlace(next);
+    return next;
+  };
+
+  /** Business trips › Places: the company's places with their trips, archived ones apart. */
+  const deskPlaces = (q: string | null | undefined, kind: string | null | undefined, archived: boolean): DeskPlaceRow[] => {
+    const words = fold(q ?? '').split(/\s+/).filter(Boolean);
+    const today = s.today();
+    const byPlace = new Map<string, BusinessTrip[]>();
+    for (const t of s.trips()) if (t.to.placeId && t.status !== 'cancelled' && t.status !== 'draft') byPlace.set(t.to.placeId, [...(byPlace.get(t.to.placeId) ?? []), t]);
+    return s
+      .places()
+      .filter((p) => p.owner === 'company' && !!p.archivedOn === archived && (!kind || p.kind === kind) && words.every((w) => fold(`${p.name} ${p.town} ${p.address} ${p.costCentre ?? ''}`).includes(w)))
+      .map((place) => {
+        const ts = byPlace.get(place.id) ?? [];
+        const past = ts.filter((t) => t.date <= today).map((t) => t.date).sort();
+        return { place, trips: ts.length, upcoming: ts.filter((t) => t.date > today).length, ...(past.length ? { lastTripOn: past.at(-1)! } : {}) };
+      })
+      .sort((a, b) => a.place.name.localeCompare(b.place.name));
   };
 
   // -------------------------------------------------------------------------------------------
@@ -295,7 +347,7 @@ export function tripOps(s: TripStore) {
     if (b.to && 'placeId' in b.to) {
       const pid = (b.to as { placeId: string }).placeId;
       place = s.places().find((p) => p.id === pid) ?? null;
-      if (!place || (place.owner !== 'company' && place.owner !== e.id)) throw new TripError(404, 'notFound', `place ${(b.to as { placeId: string }).placeId}`);
+      if (!place || place.archivedOn || (place.owner !== 'company' && place.owner !== e.id)) throw new TripError(404, 'notFound', `place ${(b.to as { placeId: string }).placeId}`);
       to = { kind: 'place', placeId: place.id, label: `${place.name}, ${place.town}`, location: place.location };
     } else if (b.to && 'label' in b.to && isLatLon(b.to.location) && b.to.label?.trim()) {
       to = { kind: 'address', label: b.to.label.trim(), location: b.to.location };
@@ -881,6 +933,8 @@ export function tripOps(s: TripStore) {
   return {
     listPlaces,
     createPlace,
+    updatePlace,
+    deskPlaces,
     search,
     trip: async (employeeId: string, id: string) => viewOf(tripOf(id, employeeId)),
     myTrips,

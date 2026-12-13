@@ -14,6 +14,7 @@ import { tr } from '../../lib/task.js';
 import { fmtDate } from '../../lib/format.js';
 import { useCanWrite } from '../../lib/roles.js';
 import { FileLink } from '../../components/FileLink.js';
+import { Places } from './Places.js';
 
 const chf = (x: number) => fmtChf(x, { decimals: 2 });
 const VIEWS: TripListView[] = ['todo', 'upcoming', 'travelled', 'all'];
@@ -36,9 +37,30 @@ function trDeep(t: T, lang: string, x: TextRef | undefined): string {
 export function BusinessTrips({ rest }: { rest: string[] }) {
   const first = rest[0];
   if (first && first.startsWith('BT-')) return <TripPage id={first} />;
+  if (first === 'places') return <PlacesPage />;
   // Older links: #travel/trips and #travel/claims were the two halves of "To decide".
   const view: TripListView = first === 'upcoming' || first === 'travelled' || first === 'all' ? first : 'todo';
   return <TripsList view={view} />;
+}
+
+/** Business trips › Places: the same head and tabs as the trip lists. */
+function PlacesPage() {
+  const { t } = useI18n();
+  return (
+    <>
+      <ScreenHead id="A17" title={t('d.bt.title')} />
+      <Tabs label={t('d.bt.title')} value="places" items={tabItems(t)} />
+      <Places />
+    </>
+  );
+}
+
+/** The trip lists, then Places (Cyprien 13 Dec). */
+function tabItems(t: T, counts?: Partial<Record<TripListView, number>>) {
+  return [
+    ...VIEWS.map((v) => ({ id: v, label: t(`d.bt.view.${v}`), href: href('travel', v), ...(counts?.[v] && (v === 'todo' || v === 'upcoming') ? { count: counts[v] } : {}) })),
+    { id: 'places', label: t('d.pl.tab'), href: href('travel', 'places') },
+  ];
 }
 
 function CheckPill({ r }: { r: Pick<TripListRow, 'check'> }) {
@@ -100,7 +122,7 @@ function TripsList({ view }: { view: TripListView }) {
             <ScreenHead id="A17" title={t('d.bt.title')} sub={<PayLine l={l} />} />
             <HrHint />
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', margin: '8px 0' }}>
-              <Tabs label={t('d.bt.title')} value={view} items={VIEWS.map((v) => ({ id: v, label: t(`d.bt.view.${v}`), href: href('travel', v), ...(l.counts[v] && (v === 'todo' || v === 'upcoming') ? { count: l.counts[v] } : {}) }))} />
+              <Tabs label={t('d.bt.title')} value={view} items={tabItems(t, l.counts)} />
               {view === 'travelled' || view === 'all' ? (
                 <span style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }} role="group" aria-label={t('d.tc.month')}>
                   <button type="button" className="pd-btn" onClick={() => shift(-1)} aria-label={t('d.tc.prev')}>

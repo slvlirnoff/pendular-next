@@ -41,6 +41,8 @@ import type {
   MyFleetBookings,
   MyTrips,
   PlaceBody,
+  PlaceEditBody,
+  DeskPlaceRow,
   PlaceHit,
   PolicyPreview,
   PolicyPreviewBody,
@@ -500,6 +502,8 @@ export interface Api {
   // F0: fleet and business trips (contract/fleet.ts). Places: company places, mine, addresses.
   'GET /api/places': R<never, { q?: string; near?: string; lang?: string } & Q, never, PlaceHit[]>;
   'POST /api/places': R<never, never, PlaceBody, Place>;
+  'PUT /api/places/:id': R<P<'id'>, never, PlaceEditBody, Place>;
+  'GET /api/desk/places': R<never, { q?: string; kind?: string; archived?: '1' } & Q, never, DeskPlaceRow[]>;
   'POST /api/me/places': R<never, never, PlaceBody, Place>;
 
   // F0 / F6: trip for work (E8) and my vehicle booking (E9)
@@ -791,7 +795,9 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/desk/people/:id/notes', ['A13'], "The person's notes: their own, their requests' and their grants'"),
   // F0: fleet and business trips
   route('GET /api/places', ['E8', 'A15', 'A19'], 'Company places, my own places, then addresses'),
-  route('POST /api/places', ['A19'], 'Add a company place (customer, supplier, site)'),
+  route('POST /api/places', ['A19', 'A17'], 'Add a company place (customer, supplier, site)'),
+  route('PUT /api/places/:id', ['A17'], 'Change a company place, or archive it (off the search for new trips)'),
+  route('GET /api/desk/places', ['A17'], 'Company places with their trips (Business trips › Places); archived ones with archived=1'),
   route('POST /api/me/places', ['E8'], 'Save a place of my own'),
   route('POST /api/me/trips/search', ['E8'], 'Search a trip for work: options under the travel policy, PT connections'),
   route('GET /api/me/trips', ['E8'], 'My trips, upcoming and past'),

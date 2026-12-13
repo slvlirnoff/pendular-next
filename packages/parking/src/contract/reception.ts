@@ -82,7 +82,9 @@ const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
   'POST /api/settings/open': ['config', 'setup', 'onboarding'],
   'POST /api/settings/freeze': ['config', 'setup', 'onboarding'],
   // F0: company places are set up with the travel policy; the list is read by fleet and trip screens.
-  'POST /api/places': ['config', 'fleet'],
+  'POST /api/places': ['config', 'fleet', 'travel'],
+  'PUT /api/places/:id': ['config', 'fleet', 'travel'],
+  'GET /api/desk/places': ['fleet', 'travel', 'config'],
   'GET /api/places': ['fleet', 'travel', 'config'],
   // Fleet manager (Cyprien 10 Dec): the fleet report and the category 6 workbook hold trip and claim
   // costs per cost centre: roles that read trips and claims (the viewer keeps them through VIEWER_ROUTES).

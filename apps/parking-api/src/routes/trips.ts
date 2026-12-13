@@ -2,9 +2,9 @@
  * Trips for work (F6, E8) and my vehicle booking (E9), places, and the desk's view of one booking.
  * Rules in `@pareto/parking/contract` (trips.ts), shared with mock mode.
  */
-import { TripError, tripOps, type EstimateInput, type TripStore } from '@pareto/parking/contract';
+import { TripError, canWrite, tripOps, type EstimateInput, type TripStore } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
-import { HttpError, type Service } from '../service.js';
+import { HttpError, type Service, type Who } from '../service.js';
 import type { Handlers } from './router.js';
 
 /**
@@ -80,12 +80,26 @@ async function run<T>(f: () => T | Promise<T>): Promise<T> {
   }
 }
 
+/** Who may add or change a company place: a desk role that writes config, fleet or travel. */
+function placeWriter(svc: Service, who: Who): void {
+  if (who.kind === 'desk' && !(['config', 'fleet', 'travel'] as const).some((a) => canWrite(who.user, a))) throw new HttpError(403, 'readOnly', `${who.user.name} has read-only access`);
+  svc.deskWrite(who, (['config', 'fleet', 'travel'] as const).find((a) => who.kind === 'desk' && canWrite(who.user, a)));
+}
+
 export const tripRoutes: Handlers = {
   'GET /api/places': ({ svc, who, query }) => run(() => tripOps(store(svc)).listPlaces(query.get('q'), query.get('near'), who.kind === 'employee' ? { employeeId: who.employee.id } : (svc.deskRead(who), { desk: true as const }), query.get('lang'))),
   'POST /api/places': ({ svc, who, body }) => {
-    // Company places are fleet setup (the mobility desk), not a travel decision HR may take.
-    svc.deskWrite(who, 'fleet');
+    // Company places (customers, suppliers): the mobility desk, the fleet manager and HR (Business trips › Places).
+    placeWriter(svc, who);
     return run(() => tripOps(store(svc)).createPlace(body as never, 'company'));
+  },
+  'PUT /api/places/:id': ({ svc, who, params, body }) => {
+    placeWriter(svc, who);
+    return run(() => tripOps(store(svc)).updatePlace(params.id!, body as never));
+  },
+  'GET /api/desk/places': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return run(async () => tripOps(store(svc)).deskPlaces(query.get('q'), query.get('kind'), query.get('archived') === '1'));
   },
   'POST /api/me/places': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);

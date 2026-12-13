@@ -98,6 +98,21 @@ export interface PlaceBody {
   town: string;
   location?: LatLon;
   costCentre?: string;
+  contact?: { name?: string; phone?: string; email?: string };
+}
+
+/** PUT /api/places/:id (desk): the same fields; `archived` takes the place off the search (or puts it back). */
+export interface PlaceEditBody extends Partial<PlaceBody> {
+  archived?: boolean;
+}
+
+/** GET /api/desk/places: a company place with what was made there. */
+export interface DeskPlaceRow {
+  place: Place;
+  /** Trips there, not cancelled: done or planned. */
+  trips: number;
+  upcoming: number;
+  lastTripOn?: IsoDate;
 }
 
 // ---------------------------------------------------------------------------------------------
