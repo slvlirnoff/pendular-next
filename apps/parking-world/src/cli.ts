@@ -88,7 +88,7 @@ await runWorld(tool, world, from, to, steps, (log) => {
       (log.steps.ask && Object.keys(log.steps.ask).length ? ` | ask ${JSON.stringify(log.steps.ask)}` : '') +
       (log.bookings ? ` | days ${JSON.stringify(log.bookings)}` : '') +
       (log.ran.length ? ` | ran ${log.ran.join(',')}` : '') +
-      (['go', 'go2', 'go3', 'trips', 'back', 'travelDesk', 'life', 'deskLife'].map((k) => (log.steps[k] && Object.keys(log.steps[k]!).length ? ` | ${k} ${JSON.stringify(log.steps[k])}` : '')).join('')) +
+      (['go', 'go2', 'go3', 'trips', 'back', 'travelDesk', 'life', 'deskLife', 'facilities'].map((k) => (log.steps[k] && Object.keys(log.steps[k]!).length ? ` | ${k} ${JSON.stringify(log.steps[k])}` : '')).join('')) +
       (log.steps.desk ? ` | desk ${JSON.stringify(log.steps.desk)}` : '') +
       (log.usage ? ` | HQ ${fmt(log.usage['lhq-garage'])} | Renens ${fmt(log.usage['renens-lot'])}` : '') +
       ` | ${Math.round((Date.now() - t0) / 1000)} s`,

@@ -85,6 +85,35 @@ const CALLS: { summary: string; followUp?: boolean }[] = [
   { summary: 'Barrière du garage bloquée ce matin, a dû attendre la réception.' },
 ];
 
+/**
+ * Contractors the facilities team books visitor spaces for (Cyprien 13 Dec: the visitor spaces were
+ * hardly used). `days`: the weekdays they come every week, booked on the Monday before; `perDay`:
+ * the chance of an ad hoc call-out on a working day, booked one to five days ahead; `months` limits
+ * seasonal work; `vans` = spaces a visit takes.
+ */
+const CONTRACTORS: { company: string; who: string; site: 'lausanne-hq' | 'renens'; days?: string[]; perDay?: number; months?: number[]; vans?: number; nth?: number; arrival: string }[] = [
+  { company: 'Net Plus Nettoyage SA', who: 'équipe nettoyage', site: 'lausanne-hq', days: ['mon', 'tue', 'wed', 'thu', 'fri'], vans: 2, arrival: '06:30' },
+  { company: 'Net Plus Nettoyage SA', who: 'équipe nettoyage', site: 'renens', days: ['tue', 'thu'], arrival: '06:30' },
+  { company: 'Lémanic IT Services Sàrl', who: 'technicien', site: 'lausanne-hq', days: ['tue', 'thu'], arrival: '08:30' },
+  { company: 'Copy Léman Sàrl', who: 'technicien imprimantes', site: 'lausanne-hq', nth: 1, days: ['wed'], arrival: '09:00' },
+  { company: 'Copy Léman Sàrl', who: 'technicien imprimantes', site: 'renens', nth: 1, days: ['thu'], arrival: '09:00' },
+  { company: 'Ascenseurs Riviera SA', who: 'maintenance ascenseurs', site: 'lausanne-hq', nth: 2, days: ['mon'], arrival: '07:30' },
+  { company: 'Jardins du Jorat Sàrl', who: 'jardiniers', site: 'renens', days: ['wed'], months: [4, 5, 6, 7, 8, 9, 10], arrival: '07:00' },
+  { company: 'Jardins du Jorat Sàrl', who: 'jardiniers', site: 'lausanne-hq', days: ['fri'], months: [4, 5, 6, 7, 8, 9, 10], arrival: '07:00' },
+  { company: 'Climatec Vaud SA', who: 'technicien ventilation', site: 'lausanne-hq', nth: 3, days: ['wed'], months: [1, 4, 7, 10], arrival: '08:00' },
+  { company: 'Sanitaire Morand SA', who: 'plombier', site: 'lausanne-hq', perDay: 0.12, arrival: '08:00' },
+  { company: 'Sanitaire Morand SA', who: 'plombier', site: 'renens', perDay: 0.04, arrival: '08:00' },
+  { company: 'Électricité Bovay SA', who: 'électricien', site: 'lausanne-hq', perDay: 0.15, arrival: '07:30' },
+  { company: 'Électricité Bovay SA', who: 'électricien', site: 'renens', perDay: 0.05, arrival: '07:30' },
+  { company: 'Serrurerie du Flon', who: 'serrurier', site: 'lausanne-hq', perDay: 0.04, arrival: '10:00' },
+];
+/** Painters: a week at a time, twice a year at HQ, once at Renens. */
+const PAINTERS = [
+  { site: 'lausanne-hq', week: '2026-03-23', vans: 2 },
+  { site: 'renens', week: '2026-07-13', vans: 1 },
+  { site: 'lausanne-hq', week: '2026-08-10', vans: 2 },
+];
+
 const MAIN = ['carAlone', 'carpool', 'pt', 'parkRail', 'bike', 'ebike', 'walk', 'motorbike', 'telework', 'off'] as const;
 type MainMode = (typeof MAIN)[number];
 
@@ -97,6 +126,8 @@ export class Life {
   private services: { vehicleId: string; on: IsoDate }[] = [];
   private followUps = new Map<string, IsoDate>();
   private leaversTold = new Set<string>();
+  /** The facilities team (Operations): who books the contractors at each site. */
+  private facilities = new Map<string, string[]>();
   constructor(
     private readonly w: World,
     private readonly leave: Set<string> = new Set(),
@@ -121,10 +152,21 @@ export class Life {
       if (p.habit.mode === 'car' || this.medical.has(p.id)) continue;
       this.medical.set(p.id, addDays(opts.from, r.int(30, span - 3)));
     }
+    // Facilities: two coordinators at HQ, one at Renens, from Operations, at work all year.
+    for (const [site, n] of [['lausanne-hq', 2], ['renens', 1]] as const) {
+      const ops = people.filter((p) => p.siteId === site && p.department === 'Operations' && !p.shift && p.contractPct >= 80).sort((a, b) => a.id.localeCompare(b.id));
+      const team: string[] = [];
+      for (let i = 0; i < 50 && team.length < n && ops.length; i++) {
+        const x = r.pick(ops);
+        if (!team.includes(x.id)) team.push(x.id);
+      }
+      this.facilities.set(site, team);
+    }
     // Carpool opt-ins: Sofia and Léo first, the others during the spring.
     for (const p of w.people.values()) {
       if (!p.carpool) continue;
-      this.optIn.set(p.id, p.id === 'E-0005' || p.id === 'E-0006' ? '2026-02-16' : addDays('2026-02-16', stream(w.seed, p.id, 'optIn').int(0, 130)));
+      // Sofia and Léo (the carpool persona pair) a fortnight before the others, so Sofia's invitation is Léo's first.
+      this.optIn.set(p.id, p.id === 'E-0005' || p.id === 'E-0006' ? '2026-02-16' : addDays('2026-03-02', stream(w.seed, p.id, 'optIn').int(0, 115)));
     }
   }
 
@@ -311,10 +353,12 @@ export class Life {
         const inv = await tool.call('POST', '/api/me/carpool/crew/invite', id, { matchId: free[0]!.matchId });
         bump(inv.status === 200 ? 'invited' : 'inviteFailed');
       } else {
-        const invs = await tool.call<{ requestId: string; status: string }[]>('GET', '/api/me/carpool-invitations', id);
+        const invs = await tool.call<{ requestId: string; status: string; from?: { employeeId?: string } }[]>('GET', '/api/me/carpool-invitations', id);
         for (const inv of (invs.body ?? []).filter((x) => x.status === 'pending')) {
           if (!r.chance(0.45)) continue;
-          const yes = stream(this.w.seed, id, inv.requestId, 'answer').chance(0.85);
+          // The persona pair (Sofia drives Léo) always says yes; others now and then decline.
+          const pair = id === 'E-0006' && (inv as { from?: { employeeId?: string } }).from?.employeeId === 'E-0005';
+          const yes = pair || stream(this.w.seed, id, inv.requestId, 'answer').chance(0.85);
           const res = yes ? await tool.call('POST', `/api/me/requests/${inv.requestId}/confirm-carpool`, id, { from: next }) : await tool.call('POST', `/api/me/requests/${inv.requestId}/decline-carpool`, id);
           bump(res.status === 200 ? (yes ? 'confirmed' : 'declined') : 'answerFailed');
         }
@@ -325,6 +369,59 @@ export class Life {
           bump(res.status === 200 ? 'leftCrew' : 'leaveFailed');
         }
       }
+    }
+    return out;
+  }
+
+  /** The facilities team's coordinators, by site (for the report and the persona cards). */
+  get facilityTeam(): Map<string, string[]> {
+    return this.facilities;
+  }
+
+  /**
+   * 09:45: the facilities team books visitor spaces for contractors: the regular ones each Monday
+   * for the week after, call-outs a few days ahead; HR books job interviews.
+   */
+  async contractors(tool: Tool, today: IsoDate): Promise<Counts> {
+    const out: Counts = {};
+    const bump = bumper(out);
+    const cal = workCalendar(tool.service.config);
+    const plateOf = (company: string, k: number) => `VD ${100_000 + (stream(this.w.seed, company, 'plate', k).int(0, 899_999))}`.replace(/(\d{3})(\d{3})$/, '$1 $2');
+    const book = async (site: string, dates: IsoDate[], visitor: string, plate: string, arrival: string, kind: string) => {
+      const team = (this.facilities.get(site) ?? []).filter((id) => !this.leave.has(id));
+      const host = team.find((id) => presence(this.w, this.w.people.get(id)!, today, cal.isWorkingDay, true) === 'work') ?? team[0];
+      const days = dates.filter((d) => cal.isWorkingDay(d));
+      if (!host || !days.length) return;
+      const res = await tool.call('POST', '/api/me/bookings', host, { carParkId: site === 'renens' ? 'renens-lot' : 'lhq-garage', dates: days, visitor, plate, arrival });
+      bump(res.status === 200 ? kind : `${kind}Refused`);
+    };
+    // Mondays: next week's regular visits.
+    if (weekdayOf(today) === 'mon') {
+      const week = Array.from({ length: 5 }, (_, i) => addDays(today, 7 + i));
+      for (const c of CONTRACTORS.filter((x) => x.days)) {
+        const dates = week.filter((d) => c.days!.includes(weekdayOf(d)) && (!c.months || c.months.includes(Number(d.slice(5, 7)))) && (!c.nth || Math.ceil(Number(d.slice(8, 10)) / 7) === c.nth));
+        if (!dates.length) continue;
+        for (let k = 0; k < (c.vans ?? 1); k++) await book(c.site, dates, `${c.company}, ${c.who}${(c.vans ?? 1) > 1 ? ` ${k + 1}` : ''}`, plateOf(c.company, k), c.arrival, 'contractor');
+      }
+      for (const p of PAINTERS) {
+        if (p.week !== addDays(today, 14)) continue;
+        for (let k = 0; k < p.vans; k++) await book(p.site, Array.from({ length: 5 }, (_, i) => addDays(p.week, i)), `Peinture Chevalley Frères, peintres${p.vans > 1 ? ` ${k + 1}` : ''}`, plateOf('Peinture Chevalley', k), '07:00', 'painters');
+      }
+    }
+    // Call-outs.
+    for (const c of CONTRACTORS.filter((x) => x.perDay)) {
+      const r = stream(this.w.seed, c.company, c.site, today, 'callout');
+      if (r.chance(c.perDay!)) await book(c.site, [cal.add(today, r.int(1, 5))], `${c.company}, ${c.who}`, plateOf(c.company, r.int(0, 2)), c.arrival, 'callout');
+    }
+    // HR: job interviews, two to four a week at HQ, one a week at Renens.
+    const r = stream(this.w.seed, 'interviews', today);
+    for (const [site, pr] of [['lausanne-hq', 0.6], ['renens', 0.2]] as const) {
+      if (!r.chance(pr)) continue;
+      const hr = [...this.w.people.values()].filter((p) => p.department === 'HR' && p.siteId === site && !this.leave.has(p.id) && presence(this.w, p, today, cal.isWorkingDay, true) === 'work');
+      const host = hr.length ? r.pick(hr) : undefined;
+      if (!host) continue;
+      const res = await tool.call('POST', '/api/me/bookings', host.id, { carParkId: site === 'renens' ? 'renens-lot' : 'lhq-garage', dates: [cal.add(today, r.int(2, 6))], visitor: `${r.pick(['Laura', 'Kevin', 'Sarah', 'Yannick', 'Mélanie', 'Luca', 'Aline', 'David'])} ${r.pick(['Rochat', 'Pasche', 'Cuendet', 'Berset', 'Mettraux', 'Golay', 'Aubert', 'Ducret'])} (entretien)`, plate: plateOf('candidate', r.int(0, 999)), arrival: r.pick(['09:00', '10:30', '14:00', '15:30']) });
+      bump(res.status === 200 ? 'interview' : 'interviewRefused');
     }
     return out;
   }

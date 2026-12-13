@@ -254,7 +254,7 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
       visitors: site ? [] : Array.from({ length: r.int(1, 3) }, (_, k) => ({ name: name(), plate: plateFor(p.address.match(/\b\d{4}\b/)?.[0] ?? '1000', hash(`${p.id}${k}`)) })),
       hostIds,
       visitsPerMonth: perMonth,
-      comesPerMonth: site ? 0 : p.kind === 'customer' ? r.int(1, 3) : r.int(0, 2),
+      comesPerMonth: site ? 0 : p.kind === 'customer' ? r.int(3, 6) : r.int(1, 3),
     });
     for (const h of hostIds) people.get(h)?.accounts.push(p.id);
   }

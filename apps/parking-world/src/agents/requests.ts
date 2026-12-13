@@ -88,7 +88,7 @@ export async function ask(tool: Tool, w: World, today: IsoDate, leave: Set<strin
     if (p.habit.mode === 'bike' && !has('bike-subsidy') && stream(w.seed, p.id, today, 'bikeSub').chance(0.02)) {
       const b = stream(w.seed, p.id, 'bikeInvoice');
       const ebike = (p.commute?.modes.bike?.minutes ?? 99) > 25 || b.chance(0.5);
-      const invoice = await proof(tool, p.id, 'bikeInvoice', ebike ? 'facture-velo-electrique.pdf' : 'facture-velo.pdf', { amountChf: ebike ? b.int(2400, 5200) : b.int(700, 1900), documentDate: addDays(today, -b.int(3, 60)), item: ebike ? 'ebike' : 'bike' });
+      const invoice = await proof(tool, p.id, 'bikeInvoice', ebike ? 'facture-velo-electrique.pdf' : 'facture-velo.pdf', { amountChf: ebike ? b.int(2400, 5200) : b.int(700, 1900), documentDate: [addDays(today, -b.int(3, 60)), '2026-01-05'].sort().at(-1)!, item: ebike ? 'ebike' : 'bike' });
       const res = await tool.call('POST', '/api/me/requests', p.id, { offerId: 'bike-subsidy', proofs: [invoice] });
       bump(res.status === 200 ? 'bikeSubsidy' : 'bikeSubsidyRefused');
     }

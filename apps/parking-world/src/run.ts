@@ -52,6 +52,7 @@ export async function defaultSteps(tool: Tool, w: World, leave = new Set<string>
     { at: '08:45', name: 'travelDesk', run: (t, _w, d) => travel.desk(t, d) },
     { at: '09:00', name: 'trips', run: (t, _w, d) => travel.plan(t, d) },
     { at: '09:15', name: 'deskLife', run: (t, _w, d) => life.desk(t, d) },
+    { at: '09:20', name: 'facilities', run: (t, _w, d) => life.contractors(t, d) },
     { at: '09:30', name: 'go2', run: (t, _w, d) => travel.go(t, d) },
     { at: '10:00', name: 'plan', run: (t, w2, d) => plan(t, w2, d, leave) },
     { at: '11:00', name: 'ask', run: (t, w2, d) => ask(t, w2, d, leave) },
@@ -106,6 +107,16 @@ async function closePayroll(tool: Tool, today: string): Promise<Record<string, n
   // Nothing to pay before the company used the tool.
   if (!(tool.db.all('grants') as { from: string }[]).some((g) => g.from <= `${month}-31`)) return {};
   if ((tool.db.all('payrollMonths') as { month: string; status: string }[]).some((m) => m.month === month && m.status === 'closed')) return {};
-  const res = await tool.call('POST', `/api/payroll/${month}/close`, 'desk-hr');
-  return { [res.status === 200 ? 'closed' : `refused${res.status}`]: 1 };
+  // Months close in order: an earlier month still open with lines goes first.
+  for (let back = 3; back >= 0; back--) {
+    const m = new Date(`${month}-01T12:00:00Z`);
+    m.setUTCMonth(m.getUTCMonth() - back);
+    const id = m.toISOString().slice(0, 7);
+    if ((tool.db.all('payrollMonths') as { month: string; status: string }[]).some((x) => x.month === id && x.status === 'closed')) continue;
+    // Not the months before the company used the tool.
+    if (back > 0 && !(tool.db.all('grants') as { from: string }[]).some((g) => g.from <= `${id}-31`)) continue;
+    const res = await tool.call('POST', `/api/payroll/${id}/close`, 'desk-hr');
+    if (back === 0) return { [res.status === 200 ? 'closed' : `refused${res.status}`]: 1 };
+  }
+  return {};
 }

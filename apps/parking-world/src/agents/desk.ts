@@ -103,7 +103,11 @@ export class Desk {
         // No space free after all: the waitlist, by rank.
         const again = await tool.call<{ rejected: unknown[] }>('POST', '/api/desk/decide', this.user, { requestIds: [it.requestId], decision: 'waitlist', waitlistAt: 'ranked' });
         bump(again.status === 200 && !again.body.rejected.length ? 'waitlist' : 'refused');
-      } else bump('refused');
+      } else {
+        bump('refused');
+        const why = res.status === 200 ? (res.body.rejected[0] as { why?: string } | undefined)?.why ?? '' : String(res.status);
+        if (tool.log.refusals.filter((x) => x.route === `decide ${choice.decision}`).length < 3) tool.log.refusals.push({ at: tool.now, who: this.user, route: `decide ${choice.decision}`, status: res.status, error: why });
+      }
     }
     return done;
   }
