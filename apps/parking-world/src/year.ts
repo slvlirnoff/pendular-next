@@ -17,6 +17,7 @@ import type { Fixtures } from '@pareto/parking/fixtures';
 import type { IsoDate, Offer, Round } from '@pareto/parking';
 import type { Tool } from './api.js';
 import { at } from './run.js';
+import { setPool } from './start.js';
 
 export interface YearPlan {
   setupOn: IsoDate;
@@ -36,7 +37,7 @@ const must = async (tool: Tool, method: string, path: string, who: string, body?
   return r.body;
 };
 
-export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026): Promise<Record<string, number>> {
+export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026, pools: Record<string, number> = {}): Promise<Record<string, number>> {
   await tool.clock(at(plan.setupOn, '07:00'));
   let occasional: Offer | undefined;
   for (const c of demoOnboardingCalls(fx)) {
@@ -53,6 +54,13 @@ export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026
     await must(tool, method, fillPath(path, c.params), 'desk-mobility', body);
   }
   await tool.service.dataJobs?.idle();
+  // The monthly quota of day requests starts with the permits: a new version of the offer from that day.
+  if (occasional?.quota) {
+    const cur = tool.db.get('offers', occasional.id) as Offer;
+    await must(tool, 'POST', `/api/offers/${cur.id}/versions`, 'desk-mobility', { ...cur, quota: occasional.quota, validFrom: plan.firstRound.permitsFrom });
+  }
+  // Pool sizes the desk sets before the first round (the round's capacity follows them).
+  for (const [id, n] of Object.entries(pools)) await setPool(tool, id, n);
   // The first yearly round of each site, from the yearly offers.
   const f = plan.firstRound;
   for (const o of fx.company.offers.filter((x) => x.type === 'yearlyPermit' && x.active)) {
@@ -61,7 +69,7 @@ export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026
       const existing = (tool.db.all('rounds') as Round[]).find((r) => r.kind === 'yearly' && r.siteId === siteId);
       const dates = { opensAt: at(f.opensOn, '00:00'), closesAt: at(f.closesOn, '23:59'), runsAt: at(f.runsOn, '06:00'), covers: { from: f.permitsFrom, to: `${f.permitsFrom.slice(0, 4)}-12-31` } };
       if (existing) await must(tool, 'PUT', `/api/rounds/${existing.id}/dates`, 'desk-mobility', dates);
-      else await must(tool, 'POST', '/api/rounds', 'desk-mobility', { kind: 'yearly', id: `round-yearly-${f.permitsFrom.slice(0, 4)}-${siteId}`, siteId, offerId: o.id, policyId: seedRound?.policy.id ?? o.roundPolicyId, ...dates, ...(seedRound ? { capacity: seedRound.capacity, carParkIds: seedRound.carParkIds } : {}) });
+      else await must(tool, 'POST', '/api/rounds', 'desk-mobility', { kind: 'yearly', id: `round-yearly-${f.permitsFrom.slice(0, 4)}-${siteId}`, siteId, offerId: o.id, policyId: seedRound?.policy.id ?? o.roundPolicyId, ...dates, ...(seedRound ? { carParkIds: seedRound.carParkIds } : {}) });
     }
   }
   // Pool cars and their bays, company places, driving licences seen by the fleet manager.
@@ -81,16 +89,7 @@ export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026
     const r = await tool.call('PUT', `/api/fleet/licences/${id}`, 'desk-mobility', { categories: (l as { categories: string[] }).categories, ...((l as { expiresOn?: string }).expiresOn ? { expiresOn: (l as { expiresOn?: string }).expiresOn } : {}) });
     if (r.status === 200) licences++;
   }
-  (tool as unknown as { occasional?: Offer }).occasional = occasional;
   return { employees: tool.db.all('employees').length, rounds: tool.db.all('rounds').length, vehicles, places, licences };
-}
-
-/** On the first permit day: the occasional offer's monthly quota comes in (as set at onboarding). */
-export async function quotaOn(tool: Tool, occasional: Offer | undefined): Promise<number> {
-  if (!occasional?.quota) return 0;
-  const cur = tool.db.get('offers', occasional.id) as Offer;
-  const r = await tool.call('PUT', `/api/offers/${cur.id}`, 'desk-mobility', { ...cur, quota: occasional.quota });
-  return r.status;
 }
 
 /** After the first round is published: the drafted next round stays open until the plan's date. */

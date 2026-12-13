@@ -94,9 +94,11 @@ function habitOf(e: Employee, c: CommuteRecord | null, hasCar: boolean, seed: nu
   const bikeMin = Math.min(c.modes.bike?.minutes ?? 999, c.modes.ebike?.minutes ?? 999);
   if (e.persona === 'cyclist' || (bikeMin <= 30 && r.chance(0.3))) return { mode: 'bike', strength: 0.7, carDaysPerWeek: 0 };
   if (!hasCar) return { mode: 'pt', strength: 0.9, carDaysPerWeek: 0 };
-  if (ratio >= 1.8 || !c.modes.pt) return { mode: 'car', strength: 0.9, carDaysPerWeek: 5 };
-  if (ratio >= 1.3) return r.chance(0.55) ? { mode: 'car', strength: 0.6, carDaysPerWeek: r.int(1, 3) } : { mode: 'pt', strength: 0.6, carDaysPerWeek: r.int(0, 2) };
-  return { mode: 'pt', strength: 0.8, carDaysPerWeek: r.chance(0.2) ? 1 : 0 };
+  // Calibration (13 Dec, Cyprien: the car parks must see some pressure): about a third of staff
+  // drive by habit, as in Swiss regional centres; the worse the train, the more.
+  if (ratio >= 1.6 || !c.modes.pt) return { mode: 'car', strength: 0.9, carDaysPerWeek: 5 };
+  if (ratio >= 1.2) return r.chance(0.65) ? { mode: 'car', strength: 0.7, carDaysPerWeek: r.int(3, 5) } : { mode: 'pt', strength: 0.6, carDaysPerWeek: r.int(0, 2) };
+  return r.chance(0.25) ? { mode: 'car', strength: 0.6, carDaysPerWeek: r.int(2, 4) } : { mode: 'pt', strength: 0.8, carDaysPerWeek: r.chance(0.2) ? 1 : 0 };
 }
 
 /** Days off for the run's span: the Christmas week for most, a week or two elsewhere, by contract. */
@@ -147,7 +149,7 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
     const r = stream(seed, e.id, 'person');
     const c = commutes.get(`${e.id}|${e.siteId}`) ?? null;
     const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared?.plates?.[0];
-    const hasCar = !!plate || r.chance(0.15);
+    const hasCar = !!plate || r.chance(0.55);
     const hr = `${e.home.address ?? ''}, ${e.home.postcode ?? ''} ${e.home.town ?? ''}`.trim();
     const fixed = TRUTH[e.id];
     // The HR file sometimes lacks the house number: the person knows it.

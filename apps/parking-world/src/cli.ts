@@ -11,7 +11,7 @@ import { Tool } from './api.js';
 import { buildWorld } from './model.js';
 import { defaultSteps, runWorld } from './run.js';
 import { CAST, setPool, startOn } from './start.js';
-import { YEAR_2026, holdNextRoundOpen, quotaOn, setUp } from './year.js';
+import { holdNextRoundOpen, setUp } from './year.js';
 
 const arg = (k: string, d?: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -35,7 +35,8 @@ if (scenario) {
 }
 // W4: --year sets Demo SA up from an empty company on 5 Jan 2026 and lives from there.
 const year = process.argv.includes('--year');
-if (year) console.log('setup:', JSON.stringify(await setUp(tool, fx)));
+const poolArgs = process.argv.flatMap((a, i) => (a === '--pool' ? [process.argv[i + 1]!] : []));
+if (year) console.log('setup:', JSON.stringify(await setUp(tool, fx, undefined, Object.fromEntries(poolArgs.map((p) => [p.split('=')[0]!, Number(p.split('=')[1])])))));
 // W4: --start drops the seed's synthetic daily layer from `from` on and starts the clock there.
 const leave = new Set<string>();
 if (process.argv.includes('--start')) {
@@ -43,9 +44,7 @@ if (process.argv.includes('--start')) {
   for (const id of CAST) leave.add(id);
 }
 // --pool lhq-garage-occasional=20 (repeatable): the desk sets a pool's size first.
-process.argv.forEach((a, i) => {
-  if (a === '--pool') pools.push(process.argv[i + 1]!);
-});
+if (!year) pools.push(...poolArgs);
 for (const p of pools) {
   const [id, n] = p.split('=');
   await setPool(tool, id!, Number(n));
@@ -61,8 +60,7 @@ const days = join(out, 'days.jsonl');
 writeFileSync(days, '');
 const steps = await defaultSteps(tool, world, leave);
 if (year) {
-  const occasional = (tool as unknown as { occasional?: never }).occasional;
-  steps.unshift({ at: '06:30', name: 'year', run: async (t, _w, d) => ({ ...(d === YEAR_2026.firstRound.permitsFrom || (d > YEAR_2026.firstRound.permitsFrom && d <= '2026-03-03' && !(t.db.get('offers', 'occasional') as { quota?: unknown })?.quota) ? { quota: await quotaOn(t, occasional) } : {}), held: (await holdNextRoundOpen(t)).length }) });
+  steps.unshift({ at: '06:30', name: 'year', run: async (t) => ({ held: (await holdNextRoundOpen(t)).length }) });
 }
 await runWorld(tool, world, from, to, steps, (log) => {
   appendFileSync(days, `${JSON.stringify(log)}\n`);
@@ -82,5 +80,7 @@ await runWorld(tool, world, from, to, steps, (log) => {
   );
 });
 writeFileSync(join(out, 'log.json'), JSON.stringify(tool.log, null, 1));
+// The tool's whole state at the end (what POST /api/demo/restore can load, W4).
+writeFileSync(join(out, 'state.json'), JSON.stringify(tool.db.snapshot()));
 console.log(`writes: ${JSON.stringify(tool.log.calls)}`);
 console.log(`refusals: ${tool.log.refusals.length}`);

@@ -12,7 +12,7 @@ import { remindEnds } from './grants.js';
 import { expireOffers } from './messages.js';
 import { closeNoShows } from './fleet.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
-import { slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
+import { yearlyRoundSpaces, slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
 import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
@@ -200,9 +200,15 @@ export const setupRoutes: Handlers = {
     const drop = svc.db.all('pools').filter((x) => x.carParkId === cp.id && !keep.has(x.id));
     // Checked before any write.
     for (const p of drop) if (svc.db.all('grants').some((g) => g.poolId === p.id && (g.endedOn ?? g.to) >= svc.today())) badRequest(`Pool ${p.id} still has permits: move them before removing it`);
+    // World run (13 Dec): a yearly round not yet run hands out the car park's yearly spaces as they are
+    // now; it kept the figure from when it was drafted (236 permits for 200 spaces). A figure the desk
+    // typed itself (differs from the old pools) stays.
+    const notRun = svc.db.all('rounds').filter((r) => r.kind === 'yearly' && r.status === 'open' && r.carParkIds.includes(cp.id));
+    const before = new Map(notRun.map((r) => [r.id, yearlyRoundSpaces(svc.db.all('pools'), r.carParkIds)]));
     svc.db.put('carParks', cp);
     for (const p of drop) svc.db.remove('pools', p.id);
     for (const p of pools) svc.db.put('pools', { ...p, id: `${cp.id}-${p.category}`, carParkId: cp.id } as SpacePool);
+    for (const r of notRun) if (r.capacity === before.get(r.id)) svc.db.put('rounds', { ...r, capacity: yearlyRoundSpaces(svc.db.all('pools'), r.carParkIds) });
     ensureYearlyRounds(svc);
     return cp;
   },

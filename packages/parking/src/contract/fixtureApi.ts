@@ -1259,8 +1259,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (cp.slots?.length) bad(slotListProblems(cp.slots.map(({ carParkIds: _c, ...x }: import('../types.js').SlotType) => x), [{ id: 'this', accessHours: cp.accessHours ?? '24h' }]));
       company.carParks[i] = { ...cp, id: c.params.id! };
       if (pools) {
+        // As the API: a yearly round not yet run follows the new yearly spaces, unless the desk typed its own figure.
+        const notRun = state.rounds.filter((r) => r.kind === 'yearly' && r.status === 'open' && r.carParkIds.includes(c.params.id!));
+        const before = new Map(notRun.map((r) => [r.id, yearlyRoundSpaces(company.pools, r.carParkIds)]));
         for (let k = company.pools.length - 1; k >= 0; k--) if (company.pools[k]!.carParkId === c.params.id) company.pools.splice(k, 1);
         for (const p of pools) company.pools.push({ ...p, id: `${c.params.id}-${p.category}`, carParkId: c.params.id! });
+        for (const r of notRun) if (r.capacity === before.get(r.id)) r.capacity = yearlyRoundSpaces(company.pools, r.carParkIds);
       }
       return company.carParks[i];
     },

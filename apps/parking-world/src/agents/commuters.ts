@@ -47,7 +47,7 @@ export function holdingsOn(tool: Tool, date: IsoDate): Map<string, Holdings> {
     const h = of(g.employeeId);
     if ((g.kind === 'permit' || g.kind === 'carpoolPermit') && g.crewRole !== 'passenger') h.permit = g;
     else if (g.kind === 'carpoolPermit' && g.crewRole === 'passenger') h.passenger = g;
-    else if (g.kind === 'subsidy') h.subsidy ??= g;
+    else if (g.kind === 'subsidy' && !g.offerId.startsWith('bike')) h.subsidy ??= g;
   }
   for (const r of tool.db.all('releases') as Release[]) if (r.date === date && !r.undoneAt) of(r.employeeId).released = true;
   for (const b of tool.db.all('bookings') as Booking[]) if (b.date === date && !b.visitor && b.status !== 'cancelled') of(b.employeeId).booking = b;

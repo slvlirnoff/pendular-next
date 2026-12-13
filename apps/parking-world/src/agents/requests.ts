@@ -28,7 +28,9 @@ export async function ask(tool: Tool, w: World, today: IsoDate, leave: Set<strin
     const round = open.find((r) => r.siteId === p.siteId);
     if (round && p.car && (p.habit.mode === 'car' || p.habit.carDaysPerWeek >= 3) && !mine.some((r) => r.offerId === round.offerId || (r.offerId.startsWith('yearly-permit') && (r.period?.from ?? '') >= round.covers.from))) {
       const days = Math.max(1, Math.round((Date.parse(round.closesAt!) - Date.parse(tool.now)) / 86_400_000));
-      if (stream(w.seed, p.id, today, 'yearly').chance(Math.min(1, 0.15 / days + 0.02))) {
+      // Most regular drivers ask while the round is open, more of them near its end.
+      const keen = p.habit.mode === 'car' ? 0.25 : 0.08;
+      if (stream(w.seed, p.id, today, 'yearly').chance(Math.min(1, keen / days + keen / 3))) {
         const res = await tool.call('POST', '/api/me/requests', p.id, { offerId: round.offerId || yearlyOfferFor(p.siteId) });
         bump(res.status === 200 ? 'yearly' : 'yearlyRefused');
       }
@@ -46,7 +48,7 @@ export async function ask(tool: Tool, w: World, today: IsoDate, leave: Set<strin
     // Appeals: within the window after a refusal or waitlist from a published yearly round.
     for (const r of mine) {
       if (r.status !== 'refused' && r.status !== 'waitlisted') continue;
-      if (r.appeal || !r.decision?.at || !r.roundId || !r.offerId.startsWith('yearly-permit')) continue;
+      if (r.appeal || !r.decision?.at || !r.roundId || !r.offerId.startsWith('yearly-permit') || r.late) continue;
       const age = (Date.parse(tool.now) - Date.parse(r.decision.at)) / 86_400_000;
       if (age < 0.5 || age > 10) continue;
       const s = stream(w.seed, p.id, r.id, today, 'appeal');
