@@ -133,3 +133,23 @@ export function appealSentence(a: DeskAction, d: Pick<RequestDetail, 'request' |
   const outcome = upholdOutcomeOf(d.offer, { reserveFree, ...(carParkId ?? carParkName ? { carParkId: carParkId ?? carParkName } : {}) });
   return upholdSentence(outcome, d.offer, carParkName);
 }
+
+/**
+ * Sim run 5 (T-001, Claire: "Enregistré" but the status still read "À vérifier"): what A2 shows right
+ * after a decision. The decide answer carries the request as saved; until the page's reload lands
+ * (the data is still the object the decision was taken on), the request is the saved one, so the
+ * status chip, the steps and the "Status now" line agree with the decision at once.
+ */
+export interface SavedDecision {
+  id: string;
+  lines: string[];
+  /** The request as the decide answer returned it. */
+  request?: RequestDetail['request'];
+  /** The page data the decision was taken on. */
+  base?: RequestDetail;
+}
+
+export function shownDetail(data: RequestDetail, saved: SavedDecision | null): RequestDetail {
+  if (!saved?.request || saved.id !== data.request.id || saved.base !== data) return data;
+  return { ...data, request: saved.request };
+}
