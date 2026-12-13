@@ -123,7 +123,7 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
 
 function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi {
   const store = opts.store ?? memoryStore();
-  const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs(), ...(opts.businessTrips ? { businessTrips: opts.businessTrips } : {}), ...(opts.placeSuggest ? { placeSuggest: opts.placeSuggest } : {}) }, db ?? undefined);
+  const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs(), ...(opts.businessTrips ? { businessTrips: opts.businessTrips } : {}), ...(opts.placeSuggest ? { placeSuggest: opts.placeSuggest } : {}), ...(opts.startState ? { startState: opts.startState } : {}) }, db ?? undefined);
   svc.db.commit();
   const auditLog = new AuditLog(store.audit, {
     ...(opts.auditKey ? { sealKey: opts.auditKey } : {}),

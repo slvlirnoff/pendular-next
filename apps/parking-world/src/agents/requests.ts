@@ -20,7 +20,8 @@ export async function ask(tool: Tool, w: World, today: IsoDate, leave: Set<strin
   const rounds = tool.db.all('rounds') as Round[];
   const bySite = new Map<string, ParkingRequest[]>();
   for (const r of requests) (bySite.get(r.employeeId) ?? bySite.set(r.employeeId, []).get(r.employeeId)!).push(r);
-  const open = rounds.filter((r) => r.kind === 'yearly' && r.status === 'open' && r.closesAt && Date.parse(r.closesAt) > Date.parse(tool.now));
+  // Open now: from its opening date (a drafted next round is 'open' long before people can see it) to its close.
+  const open = rounds.filter((r) => r.kind === 'yearly' && r.status === 'open' && r.closesAt && Date.parse(r.closesAt) > Date.parse(tool.now) && (!r.opensAt || Date.parse(r.opensAt) <= Date.parse(tool.now)));
   for (const p of w.people.values()) {
     if (leave.has(p.id)) continue;
     const mine = bySite.get(p.id) ?? [];
