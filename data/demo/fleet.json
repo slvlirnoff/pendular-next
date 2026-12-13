@@ -494,7 +494,7 @@
   ],
   "damage": [
     {"id":"DR-0001","vehicleId":"FV-05","at":"2026-12-08T17:40:00+01:00","description":"Pare-chocs arrière enfoncé, feu arrière fêlé (pilier du parking).","photos":[],"severity":"blocks","status":"open","blockId":"VB-0001","bookingId":"FB-00389","employeeId":"E-0018"},
-    {"id":"DR-0002","vehicleId":"FV-02","at":"2026-12-09T16:20:00+01:00","description":"Petite rayure sur l’aile avant gauche.","photos":[],"severity":"minor","status":"open"},
+    {"id":"DR-0002","vehicleId":"FV-02","at":"2026-12-09T08:20:00+01:00","description":"Petite rayure sur l’aile avant gauche.","photos":[],"severity":"minor","status":"open"},
     {"id":"DR-0003","vehicleId":"FV-12","at":"2026-11-18T12:05:00+01:00","description":"Pneu arrière crevé.","photos":[],"severity":"blocks","status":"repaired","closedAt":"2026-11-19T15:00:00+01:00","closedBy":"desk-mobility","blockId":"VB-0003"}
   ],
   "trips": [

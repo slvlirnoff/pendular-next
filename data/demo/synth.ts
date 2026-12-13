@@ -2016,10 +2016,13 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     overrides: [],
   };
   const asking = people.employees.filter((e) => e.siteId === 'lausanne-hq' && !holders.has(e.id) && e.declared.plates && rec.has(e.id) && e.id !== daniel?.id);
+  // Shift workers ask for their shift's slot (Camille's early shift starts at 06:00, before the am slot opens).
+  const lhqSlots = new Set((company.carParks.find((c) => c.id === 'lhq-garage') as { slots?: { id: string }[] } | undefined)?.slots?.map((s) => s.id) ?? []);
   const ask = (e: Employee, dates: string[], createdAt: string, part: 'full' | 'am', extra: Partial<ParkingRequest>) => {
-    const r = req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt, dates, part, carParkId: 'lhq-garage', ...extra });
+    const shift = e.workPattern.shiftId && lhqSlots.has(e.workPattern.shiftId) ? e.workPattern.shiftId : undefined;
+    const r = req({ employeeId: e.id, offerId: 'occasional', status: 'submitted', createdAt, dates, part: shift ? 'full' : part, carParkId: 'lhq-garage', ...(shift ? { slotId: shift } : {}), ...extra });
     // A pending booking per day, as the API makes them, so the calendar shows the day as asked.
-    for (const d of dates) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'lhq-garage', date: d, part, status: 'requested', requestId: r.id, ...(r.roundId ? { roundId: r.roundId } : {}), createdAt });
+    for (const d of dates) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: 'lhq-garage', date: d, part: r.part ?? part, ...(shift ? { slotId: shift } : {}), status: 'requested', requestId: r.id, ...(r.roundId ? { roundId: r.roundId } : {}), createdAt });
     return r;
   };
   // The round also hands out yearly, carpool and EV spaces nobody holds tomorrow (K1); ask for those too.
