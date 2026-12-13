@@ -10,6 +10,7 @@ import { applyDueMoves } from '../domain/address.js';
 import { remindAsks } from '../domain/correction.js';
 import { remindEnds } from './grants.js';
 import { expireOffers } from './messages.js';
+import { closeNoShows } from './fleet.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
@@ -157,6 +158,8 @@ export const setupRoutes: Handlers = {
     remindEnds(svc);
     // Process flows Q2: a space the desk offered and nobody answered in time is withdrawn.
     expireOffers(svc);
+    // T-012: a pool-car booking nobody took out by its end reads "Not picked up", no longer "Booked".
+    closeNoShows(svc);
     return { now: svc.now, ran };
   },
   'GET /api/me': ({ who }) => {

@@ -1,6 +1,7 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
 import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type DamageCorrectBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
 import { scope3Cat6Workbook } from '@pareto/parking/report';
+import { noShowsDue } from '@pareto/parking/fleet';
 import { HttpError, type Service } from '../service.js';
 import { isWorkingDay } from '../util.js';
 import { notifyEmployee } from '../notify.js';
@@ -44,6 +45,13 @@ function run<T>(f: () => T): T {
 }
 
 const opt = (q: URLSearchParams, k: string) => (q.get(k) ? { [k]: q.get(k)! } : {});
+
+/** T-012: pool-car bookings nobody took out by their end close as no-shows. Runs when the demo clock moves. */
+export function closeNoShows(svc: Service): string[] {
+  const due = noShowsDue(svc.db.all('fleetBookings'), svc.now);
+  for (const b of due) svc.db.put('fleetBookings', { ...b, status: 'noShow' });
+  return due.map((b) => b.id);
+}
 
 export const fleetRoutes: Handlers = {
   'GET /api/fleet/calendar': ({ svc, who, query }) => {
