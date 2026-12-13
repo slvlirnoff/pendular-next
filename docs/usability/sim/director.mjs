@@ -610,7 +610,7 @@ async function supportTicket(item, t) {
     `From: ${from?.name ?? item.from} (${from?.user ?? '?'}, ${from?.app === 'desk' ? `desk role ${from?.user}` : 'employee'}), by ${item.phone ? 'phone' : 'e-mail'}.`,
     `Message: "${item.text}"`,
     past.length ? `Earlier tickets from this person:\n${past.map((x) => `- ${x.id} ${x.at}: "${x.text.slice(0, 300)}" -> answered "${String(x.reply).slice(0, 300)}"`).join('\n')}` : '',
-    `Running stack: API ${API} (send X-Demo-User: desk-mobility, E-xxxx, ...). Demo data: data/demo. This run's notes and diaries: ${OUT}.`,
+    `Running stack: API ${API} (send X-Demo-User: desk-mobility, E-xxxx, ...). Demo data: data/demo. This run's notes and diaries: ${OUT}. Browser actions of every actor: ${process.env.SIM_OUT ?? OUT}/actions.jsonl.`,
   ]
     .filter(Boolean)
     .join('\n\n');

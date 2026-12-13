@@ -43,4 +43,4 @@ SIM_FORBID=$(node -e "console.log(require('./$CONFIG').cast.map(a=>a.user).filte
   node docs/usability/sim/browser-server.mjs >"$OUT/browser.log" 2>&1 & pids+=($!)
 for _ in $(seq 1 30); do curl -fsS -m 2 "http://127.0.0.1:$BROWSER_PORT/health" >/dev/null 2>&1 && break; sleep 1; done
 
-SIM_API=http://127.0.0.1:$API_PORT SIM_PORT=$BROWSER_PORT node docs/usability/sim/director.mjs "$CONFIG" "$@" 2>&1 | tee -a "$OUT/director.log"
+SIM_OUT=$OUT SIM_API=http://127.0.0.1:$API_PORT SIM_PORT=$BROWSER_PORT node docs/usability/sim/director.mjs "$CONFIG" "$@" 2>&1 | tee -a "$OUT/director.log"
