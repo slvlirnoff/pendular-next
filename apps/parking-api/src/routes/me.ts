@@ -334,8 +334,8 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   if (b.carParkId && !engine.anySiteOffer(offer) && engine.siteOfCarPark(b.carParkId, carParks) !== e.siteId) conflict('otherSite', `${b.carParkId} is not a car park of your site`);
   // K2: passengers are invited from the driver's carpool matches (opted-in colleagues), never picked from the staff list.
   if (b.carpoolPartnerIds?.length) badRequest('Carpool passengers are invited from your carpool matches (POST /api/me/carpool/crew/invite)');
-  // A bike subsidy covers `everyYears` years from the invoice date, not the day it is asked (R2, A9-02).
-  if (offer.type === 'bikeSubsidy') b = { ...b, period: engine.oneOffPeriod(offer, engine.invoiceOf(b.proofs ?? [])?.documentDate, svc.today()) };
+  // A bike subsidy covers `everyYears` years from the day it is decided; until then, from today (Cyprien 13 Dec).
+  if (offer.type === 'bikeSubsidy') b = { ...b, period: engine.oneOffPeriod(offer, svc.today()) };
   // B6 (Y3): a temporary offer (medical parking) runs From to Until, at most the offer's longest stay.
   // An extension starts the day after the grant it extends, on the same car park.
   if (engine.isTemporaryOffer(offer)) {

@@ -26,7 +26,16 @@ export class Tool {
   static async open(fx: Fixtures, startState?: string): Promise<Tool> {
     // The in-process API: memory store, recorded commutes and geocoder, no live services.
     // startState: a saved state (a world run's state.json) instead of the seed.
-    return new Tool(await openApp(fx, startState ? { startState } : {}));
+    // The audit trail is stamped with the demo clock (the year's dates), not the machine's.
+    const ref: { api?: ParkingApi } = {};
+    ref.api = await openApp(fx, { ...(startState ? { startState } : {}), auditClock: () => new Date(ref.api ? ref.api.service.now : Date.now()) });
+    return new Tool(ref.api);
+  }
+
+  /** Every audit line the run wrote (W4: saved next to the state, loaded by the API at start). */
+  async auditLines(): Promise<unknown[]> {
+    await this.api.service.auditLog?.flush();
+    return (this.api.store.audit as { saved?: unknown[] }).saved ?? [];
   }
 
   get db() {
@@ -53,7 +62,7 @@ export class Tool {
       // a file or plain text
     }
     if (method !== 'GET') {
-      const route = `${method} ${path.replace(/\?.*$/, '').replace(/\/(R|G|E|BT|FB|EC|DR|PL|B|L|M|T)-[\w-]+/g, '/:id')}`;
+      const route = `${method} ${path.replace(/\?.*$/, '').replace(/\/(R|G|E|BT|FB|EC|DR|PL|B|L|M|T|C|VB|CL)-[\w-]+|\/AC[\w-]+/g, '/:id')}`;
       const key = `${route} ${res.status}`;
       this.log.calls[key] = (this.log.calls[key] ?? 0) + 1;
       if (res.status >= 400) {

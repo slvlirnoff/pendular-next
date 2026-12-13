@@ -201,10 +201,10 @@ export const normalPlate = (p: string): string => p.trim().toUpperCase().replace
 
 export function requestBody(m: MyOffer, f: RequestForm, today: string): CreateRequestBody {
   const o = m.offer;
-  // A bike subsidy runs from the invoice date (R2, A9-02), not today to today.
+  // A bike subsidy runs from the day it is decided; the request asks from today (Cyprien 13 Dec).
   const bike = o.type === 'bikeSubsidy';
   // B1 (Y13): a round offer asks for the period of its site's round (the window says it), else the usual one.
-  const period = bike ? oneOffPeriod(o, f.invoiceDate || undefined, today) : asksStay(o) ? { from: f.start, to: f.until } : canPickStart(o) && f.start ? periodFrom(f.start, o.type === 'carpool') : (o.process === 'tieredRound' ? m.window?.period : undefined) ?? defaultPeriod(o, today);
+  const period = bike ? oneOffPeriod(o, today) : asksStay(o) ? { from: f.start, to: f.until } : canPickStart(o) && f.start ? periodFrom(f.start, o.type === 'carpool') : (o.process === 'tieredRound' ? m.window?.period : undefined) ?? defaultPeriod(o, today);
   const proofs = bike ? f.proofs.map((p) => (p.kind === 'bikeInvoice' ? { ...p, ...(f.item ? { item: f.item as ProofItem } : {}), ...(f.invoiceDate ? { documentDate: f.invoiceDate } : {}) } : p)) : f.proofs;
   const declared: CreateRequestBody['declared'] = {};
   if (o.declaredFields.includes('dependants')) declared.dependants = f.dependants;

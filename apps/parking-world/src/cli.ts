@@ -13,7 +13,10 @@ import { Tool } from './api.js';
 import { buildWorld } from './model.js';
 import { defaultSteps, runWorld } from './run.js';
 import { CAST, setPool, startOn } from './start.js';
-import { holdNextRoundOpen, setUp } from './year.js';
+import { addLocalPlaces, holdNextRoundOpen, setUp, turnover } from './year.js';
+import { gzipSync } from 'node:zlib';
+import type { AuditEvent } from '@pareto/parking/contract';
+import { cleanAudit } from './audit.js';
 
 const arg = (k: string, d?: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -30,6 +33,9 @@ const fmt = (u?: { capacity: number; cars: number; permits: number; released: nu
 const fx = loadFixtures();
 const t0 = Date.now();
 // --state <state.json>: go on from a saved state (a world run's end) instead of the seed.
+// Year mode: staff turnover and the places near the sites, before the company is set up.
+const turn = process.argv.includes('--year') ? turnover(fx, seed, CAST) : null;
+if (process.argv.includes('--year')) addLocalPlaces(fx);
 const tool = await Tool.open(fx, arg('state'));
 const scenario = arg('scenario');
 if (scenario) {
@@ -55,6 +61,8 @@ for (const p of pools) {
   await setPool(tool, id!, Number(n));
 }
 const world = buildWorld(fx, seed, { from, to });
+for (const [id, end] of turn?.leavers ?? []) world.people.get(id)!.employment.to = end;
+if (turn) console.log(`turnover: ${turn.joiners.length} joiners, ${turn.leavers.size} leavers`);
 // Places made through the tool get the tool's ids: the world's customers follow them by name.
 for (const c of [...world.customers.values()]) {
   const p = (tool.db.all('places') as { id: string; name: string }[]).find((x) => x.name === c.name);
@@ -63,7 +71,9 @@ for (const c of [...world.customers.values()]) {
 console.log(`world: ${world.people.size} people, ${world.customers.size} customers, tool at ${tool.now} (${Date.now() - t0} ms)`);
 const days = join(out, 'days.jsonl');
 writeFileSync(days, '');
-const steps = await defaultSteps(tool, world, leave);
+// --quiet-from 2026-12-03: from that day the desk leaves new things open (work waiting on the demo morning).
+const quietFrom = arg('quiet-from', year ? '2026-12-03' : undefined);
+const steps = await defaultSteps(tool, world, leave, { from, to, ...(quietFrom ? { quietFrom } : {}) });
 if (year) {
   steps.unshift({ at: '06:30', name: 'year', run: async (t) => ({ held: (await holdNextRoundOpen(t)).length }) });
 }
@@ -78,7 +88,7 @@ await runWorld(tool, world, from, to, steps, (log) => {
       (log.steps.ask && Object.keys(log.steps.ask).length ? ` | ask ${JSON.stringify(log.steps.ask)}` : '') +
       (log.bookings ? ` | days ${JSON.stringify(log.bookings)}` : '') +
       (log.ran.length ? ` | ran ${log.ran.join(',')}` : '') +
-      (['go', 'go2', 'go3', 'trips', 'back', 'travelDesk'].map((k) => (log.steps[k] && Object.keys(log.steps[k]!).length ? ` | ${k} ${JSON.stringify(log.steps[k])}` : '')).join('')) +
+      (['go', 'go2', 'go3', 'trips', 'back', 'travelDesk', 'life', 'deskLife', 'facilities'].map((k) => (log.steps[k] && Object.keys(log.steps[k]!).length ? ` | ${k} ${JSON.stringify(log.steps[k])}` : '')).join('')) +
       (log.steps.desk ? ` | desk ${JSON.stringify(log.steps.desk)}` : '') +
       (log.usage ? ` | HQ ${fmt(log.usage['lhq-garage'])} | Renens ${fmt(log.usage['renens-lot'])}` : '') +
       ` | ${Math.round((Date.now() - t0) / 1000)} s`,
@@ -90,5 +100,10 @@ if (wake) await tool.clock(`${addDays(to, 1)}T${wake}:00${tzOffset(addDays(to, 1
 writeFileSync(join(out, 'log.json'), JSON.stringify(tool.log, null, 1));
 // The tool's whole state at the end (what POST /api/demo/restore can load, W4).
 writeFileSync(join(out, 'state.json'), JSON.stringify(tool.db.snapshot()));
+// The audit trail of the run (the API loads audit.json.gz from beside its start state).
+// The run's audit trail, without the world's own marks (src/audit.ts).
+const audit = await cleanAudit((await tool.auditLines()) as AuditEvent[]);
+writeFileSync(join(out, 'audit.json.gz'), gzipSync(JSON.stringify(audit)));
+console.log(`audit lines: ${audit.length}`);
 console.log(`writes: ${JSON.stringify(tool.log.calls)}`);
 console.log(`refusals: ${tool.log.refusals.length}`);

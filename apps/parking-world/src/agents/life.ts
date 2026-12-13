@@ -1,0 +1,569 @@
+/**
+ * World run gaps (13 Dec): what people and the desk do beyond the daily car days, so the year leaves
+ * the same kinds of records as the demo's stories. Everything through the tool's own routes.
+ *
+ * People (`people`, 11:30 on working days):
+ * - declare their vehicles the first time they ask for something with a car (the gate needs the plate);
+ * - carpool: the colleagues open to it (the corridors of `profiles.json`) opt in during the spring, a
+ *   driver asks for the carpool permit once a passenger is on the way and invites them, passengers
+ *   confirm (or decline), now and then one stops riding;
+ * - motorbike riders take day tickets; a few people move (the desk approves, the world follows the
+ *   move) and some correct an address the HR file has wrong or without the house number; they answer
+ *   the desk's asks; the yearly survey from 3 November.
+ *
+ * Desk (`desk`, 09:15): address changes and the address checks list (the register or an ask), damage
+ * reports (a block for repair, then repaired), services of the pool vehicles, closures planned ahead,
+ * medical permits after an e-mail with a certificate, calls logged with a call-back, HR's leavers.
+ *
+ * `quietFrom`: from that day the desk leaves new things open (the demo morning has work waiting).
+ */
+import { addDays } from '@pareto/parking/dates';
+import { workCalendar, type IsoDate } from '@pareto/parking';
+import type { AddressChangeRequest, Employee, Grant, ParkingRequest} from '@pareto/parking/types';
+import type { DamageReport, FleetVehicle, VehicleBlock } from '@pareto/parking/types';
+import type { Tool } from '../api.js';
+import { type Person, type World, weekdayOf } from '../model.js';
+import { stream } from '../rng.js';
+import { parkOf, presence } from './commuters.js';
+import { CAST } from '../start.js';
+
+type Counts = Record<string, number>;
+const bumper = (out: Counts) => (k: string) => (out[k] = (out[k] ?? 0) + 1);
+const L = (fr: string, en: string, de: string, it: string) => ({ fr, en, de, it });
+
+/** Declare the vehicles the person has, once, before the first thing that needs a plate. */
+export async function ensureVehicles(tool: Tool, p: Person): Promise<void> {
+  if (!p.vehicles.length) return;
+  const e = tool.db.get('employees', p.id) as Employee | undefined;
+  if (!e || e.vehicles?.length) return;
+  await tool.call('PUT', '/api/me/vehicles', p.id, { vehicles: p.vehicles });
+}
+
+/** A tiny valid PDF: the document a person scans or photographs. */
+const PDF = Buffer.from('%PDF-1.1\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n').toString('base64');
+
+/** Upload a document (the person, or the desk for them with `employeeId`); its file id, or undefined. */
+export async function upload(tool: Tool, who: string, fileName: string, employeeId?: string): Promise<string | undefined> {
+  const r = await tool.call<{ fileId?: string; id?: string }>('POST', '/api/files', who, { fileName, mimeType: 'application/pdf', dataBase64: PDF, ...(employeeId ? { employeeId } : {}) });
+  return r.status === 200 ? (r.body.fileId ?? r.body.id) : undefined;
+}
+
+/** A proof as the form sends it: the file uploaded first. */
+export async function proof(tool: Tool, who: string, kind: string, fileName: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  const fileId = await upload(tool, who, fileName);
+  return { kind, fileName, ...(fileId ? { fileId } : {}), ...extra };
+}
+
+const at = (d: IsoDate, hm: string) => `${d}T${hm}:00+01:00`;
+
+interface Move {
+  id: string;
+  on: IsoDate;
+  to: Person;
+  effectiveOn?: IsoDate;
+  changeId?: string;
+}
+
+/** Closures the desk plans (created two weeks ahead, applied; the last one a draft on 8 Dec). */
+const CLOSURES = [
+  { carParkId: 'lhq-garage', spaces: 40, from: '2026-04-21', to: '2026-04-22', reason: L('Nettoyage annuel du garage, niveau -2', 'Yearly garage cleaning, level -2', 'Jährliche Garagenreinigung, Ebene -2', 'Pulizia annuale del garage, livello -2') },
+  { carParkId: 'renens-lot', spaces: 12, from: '2026-08-17', to: '2026-08-21', reason: L('Marquage au sol, rangées A et B', 'Line marking, rows A and B', 'Bodenmarkierung, Reihen A und B', 'Segnaletica orizzontale, file A e B') },
+  { carParkId: 'lhq-garage', spaces: 25, from: '2026-10-02', to: '2026-10-02', reason: L('Journée portes ouvertes : places pour les exposants', 'Open day: spaces for exhibitors', 'Tag der offenen Tür: Plätze für Aussteller', 'Porte aperte: posti per gli espositori') },
+  { carParkId: 'lhq-garage', spaces: 30, from: '2026-11-10', to: '2026-11-11', reason: L('Nettoyage d’automne, niveau -1', 'Autumn cleaning, level -1', 'Herbstreinigung, Ebene -1', 'Pulizia autunnale, livello -1') },
+];
+const DRAFT_CLOSURE = { carParkId: 'renens-lot', spaces: 12, from: '2026-12-14', to: '2026-12-18', reason: L('Réfection du revêtement, rangée C', 'Resurfacing of row C', 'Belagserneuerung, Reihe C', 'Rifacimento della pavimentazione, fila C'), createdOn: '2026-12-08' };
+
+const CALLS: { summary: string; followUp?: boolean }[] = [
+  { summary: 'Demande comment libérer sa place pour toute la semaine de vacances.' },
+  { summary: 'Question sur le prix de l’autorisation 2027 et la déduction sur salaire.' },
+  { summary: 'Ne trouve pas où annoncer sa nouvelle plaque, voiture de remplacement du garage.', followUp: true },
+  { summary: 'Demande pourquoi sa demande de jour est en liste d’attente.' },
+  { summary: 'Signale une voiture sans autorisation sur une place du garage.', followUp: true },
+  { summary: 'Veut savoir si l’abonnement demi-tarif compte pour la subvention TP.' },
+  { summary: 'Demande de rappel : changement de taux d’activité au 1er du mois, quelles conséquences.', followUp: true },
+  { summary: 'Question sur le covoiturage : comment inviter un collègue.' },
+  { summary: 'Barrière du garage bloquée ce matin, a dû attendre la réception.' },
+];
+
+/**
+ * Contractors the facilities team books visitor spaces for (Cyprien 13 Dec: the visitor spaces were
+ * hardly used). `days`: the weekdays they come every week, booked on the Monday before; `perDay`:
+ * the chance of an ad hoc call-out on a working day, booked one to five days ahead; `months` limits
+ * seasonal work; `vans` = spaces a visit takes.
+ */
+const CONTRACTORS: { company: string; who: string; site: 'lausanne-hq' | 'renens'; days?: string[]; perDay?: number; months?: number[]; vans?: number; nth?: number; arrival: string }[] = [
+  { company: 'Net Plus Nettoyage SA', who: 'équipe nettoyage', site: 'lausanne-hq', days: ['mon', 'tue', 'wed', 'thu', 'fri'], vans: 2, arrival: '06:30' },
+  { company: 'Net Plus Nettoyage SA', who: 'équipe nettoyage', site: 'renens', days: ['tue', 'thu'], arrival: '06:30' },
+  { company: 'Lémanic IT Services Sàrl', who: 'technicien', site: 'lausanne-hq', days: ['tue', 'thu'], arrival: '08:30' },
+  { company: 'Copy Léman Sàrl', who: 'technicien imprimantes', site: 'lausanne-hq', nth: 1, days: ['wed'], arrival: '09:00' },
+  { company: 'Copy Léman Sàrl', who: 'technicien imprimantes', site: 'renens', nth: 1, days: ['thu'], arrival: '09:00' },
+  { company: 'Ascenseurs Riviera SA', who: 'maintenance ascenseurs', site: 'lausanne-hq', nth: 2, days: ['mon'], arrival: '07:30' },
+  { company: 'Jardins du Jorat Sàrl', who: 'jardiniers', site: 'renens', days: ['wed'], months: [4, 5, 6, 7, 8, 9, 10], arrival: '07:00' },
+  { company: 'Jardins du Jorat Sàrl', who: 'jardiniers', site: 'lausanne-hq', days: ['fri'], months: [4, 5, 6, 7, 8, 9, 10], arrival: '07:00' },
+  { company: 'Climatec Vaud SA', who: 'technicien ventilation', site: 'lausanne-hq', nth: 3, days: ['wed'], months: [1, 4, 7, 10], arrival: '08:00' },
+  { company: 'Sanitaire Morand SA', who: 'plombier', site: 'lausanne-hq', perDay: 0.12, arrival: '08:00' },
+  { company: 'Sanitaire Morand SA', who: 'plombier', site: 'renens', perDay: 0.04, arrival: '08:00' },
+  { company: 'Électricité Bovay SA', who: 'électricien', site: 'lausanne-hq', perDay: 0.15, arrival: '07:30' },
+  { company: 'Électricité Bovay SA', who: 'électricien', site: 'renens', perDay: 0.05, arrival: '07:30' },
+  { company: 'Serrurerie du Flon', who: 'serrurier', site: 'lausanne-hq', perDay: 0.04, arrival: '10:00' },
+];
+/** Painters: a week at a time, twice a year at HQ, once at Renens. */
+const PAINTERS = [
+  { site: 'lausanne-hq', week: '2026-03-23', vans: 2 },
+  { site: 'renens', week: '2026-07-13', vans: 1 },
+  { site: 'lausanne-hq', week: '2026-08-10', vans: 2 },
+];
+
+const MAIN = ['carAlone', 'carpool', 'pt', 'parkRail', 'bike', 'ebike', 'walk', 'motorbike', 'telework', 'off'] as const;
+type MainMode = (typeof MAIN)[number];
+
+export class Life {
+  private moves: Move[] = [];
+  private medical = new Map<string, IsoDate>();
+  private optIn = new Map<string, IsoDate>();
+  private seenChange = new Map<string, IsoDate>();
+  private seenDamage = new Map<string, IsoDate>();
+  private services: { vehicleId: string; on: IsoDate }[] = [];
+  private followUps = new Map<string, IsoDate>();
+  private leaversTold = new Set<string>();
+  /** The facilities team (Operations): who books the contractors at each site. */
+  private facilities = new Map<string, string[]>();
+  constructor(
+    private readonly w: World,
+    private readonly leave: Set<string> = new Set(),
+    private readonly opts: { quietFrom?: IsoDate; from: IsoDate; to: IsoDate } = { from: '2026-01-05', to: '2026-12-08' },
+  ) {
+    const span = Math.max(1, Math.round((Date.parse(opts.to) - Date.parse(opts.from)) / 86_400_000));
+    const people = [...w.people.values()].filter((p) => !CAST.has(p.id) && !leave.has(p.id) && !p.employment.to && !p.employment.from);
+    const r = stream(w.seed, 'life', 'plan');
+    // Moves: about one in a hundred a year, to a colleague's town (a home the geocoder knows).
+    const n = Math.round((people.length * 1.2 * span) / 36_500);
+    for (let i = 0; i < n * 3 && this.moves.length < n; i++) {
+      const p = r.pick(people);
+      const to = r.pick(people);
+      if (this.moves.some((m) => m.id === p.id) || to.id === p.id || to.siteId !== p.siteId || to.home.town === p.home.town || !to.home.location || !to.commute) continue;
+      const on = addDays(opts.from, r.int(Math.min(55, span - 1), Math.max(56, span - 25)));
+      this.moves.push({ id: p.id, on, to });
+    }
+    // Medical permits: a few injuries a year among people who come by train or bike.
+    const m = Math.round((people.length * 0.7 * span) / 36_500);
+    for (let i = 0; i < m * 4 && this.medical.size < m; i++) {
+      const p = r.pick(people);
+      if (p.habit.mode === 'car' || this.medical.has(p.id)) continue;
+      this.medical.set(p.id, addDays(opts.from, r.int(30, span - 3)));
+    }
+    // Facilities: two coordinators at HQ, one at Renens, from Operations, at work all year.
+    for (const [site, n] of [['lausanne-hq', 2], ['renens', 1]] as const) {
+      const ops = people.filter((p) => p.siteId === site && p.department === 'Operations' && !p.shift && p.contractPct >= 80).sort((a, b) => a.id.localeCompare(b.id));
+      const team: string[] = [];
+      for (let i = 0; i < 50 && team.length < n && ops.length; i++) {
+        const x = r.pick(ops);
+        if (!team.includes(x.id)) team.push(x.id);
+      }
+      this.facilities.set(site, team);
+    }
+    // Carpool opt-ins: Sofia and Léo first, the others during the spring.
+    for (const p of w.people.values()) {
+      if (!p.carpool) continue;
+      // Sofia and Léo (the carpool persona pair) a fortnight before the others, so Sofia's invitation is Léo's first.
+      this.optIn.set(p.id, p.id === 'E-0005' || p.id === 'E-0006' ? '2026-02-16' : addDays('2026-03-02', stream(w.seed, p.id, 'optIn').int(0, 115)));
+    }
+  }
+
+  /** Pool vehicle services: each vehicle in spring and autumn, one working day, booked ten days ahead. */
+  private planServices(tool: Tool): void {
+    if (this.services.length) return;
+    const cal = workCalendar(tool.service.config);
+    (tool.db.all('fleetVehicles') as FleetVehicle[]).forEach((v, i) => {
+      for (const base of ['2026-03-09', '2026-09-14']) {
+        let d = addDays(base, i * 3);
+        while (!cal.isWorkingDay(d)) d = addDays(d, 1);
+        if (d > this.opts.from && d <= addDays(this.opts.to, 10)) this.services.push({ vehicleId: v.id, on: d });
+      }
+    });
+  }
+
+  private quiet(today: IsoDate) {
+    return !!this.opts.quietFrom && today >= this.opts.quietFrom;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // People, 11:30
+  // -------------------------------------------------------------------------------------------
+
+  async people(tool: Tool, today: IsoDate): Promise<Counts> {
+    const out: Counts = {};
+    const bump = bumper(out);
+    const cal = workCalendar(tool.service.config);
+    const next = cal.next(today);
+    const year = Number(today.slice(0, 4));
+    const surveyOpen = today >= `${year}-11-03` && today <= `${year}-12-19`;
+    const asks = (tool.db.all('addressAsks') as { id: string; employeeId: string; status: string; to?: string; createdAt: string }[]).filter((a) => a.status === 'open' && a.to !== 'hr');
+    const askOf = new Map(asks.map((a) => [a.employeeId, a]));
+    const pending = new Set((tool.db.all('addressChanges') as AddressChangeRequest[]).filter((a) => a.status === 'pending').map((a) => a.employeeId));
+    const openReq = new Set((tool.db.all('requests') as ParkingRequest[]).filter((r) => ['submitted', 'needsCheck', 'waitlisted'].includes(r.status) && r.offerId.startsWith('yearly')).map((r) => r.employeeId));
+    // The desk asked for a document in a request's messages: the person sends it there within days.
+    const last = new Map<string, { from: string; kind: string; at: string; document?: string }>();
+    for (const m of tool.db.all('messages') as { requestId: string; from: string; kind: string; at: string; document?: string }[]) if ((last.get(m.requestId)?.at ?? '') <= m.at) last.set(m.requestId, m);
+    for (const [requestId, m] of last) {
+      if (m.from !== 'desk' || m.kind !== 'askDocument' || m.at.slice(0, 10) >= today) continue;
+      const req = tool.db.get('requests', requestId) as ParkingRequest | undefined;
+      if (!req || this.leave.has(req.employeeId) || !stream(this.w.seed, requestId, today, 'doc').chance(0.5)) continue;
+      const kind = m.document && m.document !== 'other' ? m.document : req.proofs[0]?.kind ?? 'other';
+      const file = await proof(tool, req.employeeId, kind, `${kind}-${today}.pdf`, { documentDate: today });
+      const res = await tool.call('POST', `/api/requests/${requestId}/messages`, req.employeeId, { kind: 'text', body: 'Voici le document, lisible cette fois.', attachments: [file] });
+      bump(res.status === 200 ? 'documentSent' : 'documentFailed');
+    }
+    for (const p of this.w.people.values()) {
+      if (this.leave.has(p.id)) continue;
+      if ((p.employment.from && today < p.employment.from) || (p.employment.to && today > p.employment.to)) continue;
+      const r = stream(this.w.seed, p.id, today, 'life');
+
+      // The desk asked to check the address: answered within a few days.
+      const ask = askOf.get(p.id);
+      if (ask && ask.createdAt.slice(0, 10) < today && r.chance(0.35)) {
+        const res = p.home.truthDiffers
+          ? await tool.call('POST', '/api/me/address/correct', p.id, { address: p.home.street, postcode: p.home.postcode, town: p.home.town, note: 'Le numéro manquait.' })
+          : await tool.call('POST', '/api/me/address/confirm', p.id);
+        bump(res.status === 200 ? (p.home.truthDiffers ? 'askCorrected' : 'askConfirmed') : 'askFailed');
+      }
+      // Unasked: someone waiting for a permit notices the address on record lacks the number.
+      else if (p.home.truthDiffers && openReq.has(p.id) && !pending.has(p.id) && r.chance(0.004)) {
+        const res = await tool.call('POST', '/api/me/address/correct', p.id, { address: p.home.street, postcode: p.home.postcode, town: p.home.town, note: 'Mon adresse est incomplète dans le dossier RH.' });
+        if (res.status === 200) p.home.truthDiffers = false;
+        bump(res.status === 200 ? 'corrected' : 'correctFailed');
+      }
+
+      // Survey: many in the first days, a bump at the reminder, a trickle after.
+      if (surveyOpen && !tool.db.get('survey', `${p.id}@${year}`)) {
+        const d = Math.round((Date.parse(today) - Date.parse(`${year}-11-03`)) / 86_400_000);
+        const pr = d < 4 ? 0.06 : today >= `${year}-11-17` && today <= `${year}-11-18` ? 0.05 : 0.011;
+        if (stream(this.w.seed, p.id, today, 'survey').chance(pr)) bump(await this.survey(tool, p, today));
+      }
+
+      // Motorbike riders: a day ticket for tomorrow when they will ride.
+      if (p.vehicles.some((v) => v.kind === 'motorbike') && (p.habit.mode !== 'car' || !p.car)) {
+        const dry = !stream(this.w.seed, 'weather', next).chance(['11', '12', '01', '02', '03'].includes(next.slice(5, 7)) ? 0.45 : 0.25);
+        if (dry && presence(this.w, p, next, cal.isWorkingDay, true) === 'work' && stream(this.w.seed, p.id, next, 'moto').chance(0.55)) {
+          await ensureVehicles(tool, p);
+          const plate = p.vehicles.find((v) => v.kind === 'motorbike')!.plate;
+          const res = await tool.call('POST', '/api/me/requests', p.id, { offerId: 'motorbike-day', dates: [next], plate });
+          bump(res.status === 200 ? 'motorbike' : 'motorbikeRefused');
+        }
+      }
+    }
+
+    // Moves: announced three to five weeks ahead; the world follows on the day.
+    for (const m of this.moves) {
+      const p = this.w.people.get(m.id)!;
+      if (m.on === today || (m.on < today && !m.changeId && !m.effectiveOn)) {
+        const eff = addDays(today, stream(this.w.seed, m.id, 'move').int(21, 35));
+        const res = await tool.call<AddressChangeRequest>('POST', '/api/me/address', m.id, { address: m.to.home.street, postcode: m.to.home.postcode, town: m.to.home.town, effectiveOn: eff });
+        m.effectiveOn = eff;
+        if (res.status === 200) m.changeId = res.body.id;
+        bump(res.status === 200 ? 'moveAnnounced' : 'moveFailed');
+      }
+      if (m.effectiveOn === today) {
+        p.home = { ...m.to.home, hr: p.home.hr, truthDiffers: false };
+        p.commute = m.to.commute;
+        // Further out with a car: they now drive (and may ask for a permit, late).
+        if (p.car && m.to.habit.mode === 'car') p.habit = { ...m.to.habit };
+        p.movedOn = today;
+        bump('moved');
+      }
+    }
+
+    Object.assign(out, await this.carpool(tool, today, next));
+    return out;
+  }
+
+  private async survey(tool: Tool, p: Person, today: IsoDate): Promise<string> {
+    const r = stream(this.w.seed, p.id, 'surveyAnswer');
+    const view = await tool.call<{ alternatives: { mode: MainMode }[]; levers: { id: string }[] }>('GET', '/api/me/survey', p.id);
+    if (view.status !== 200) return 'surveyFailed';
+    const grants = (tool.db.all('grants') as Grant[]).filter((g) => g.employeeId === p.id && g.from <= today && (g.endedOn ?? g.to) >= today);
+    const permit = grants.some((g) => g.kind === 'permit' || (g.kind === 'carpoolPermit' && g.crewRole !== 'passenger'));
+    const rides = grants.some((g) => g.kind === 'carpoolPermit');
+    const refused = (tool.db.all('requests') as ParkingRequest[]).some((x) => x.employeeId === p.id && x.offerId.startsWith('yearly') && (x.status === 'refused' || x.status === 'waitlisted'));
+    const bikeMin = Math.min(p.commute?.modes.bike?.minutes ?? 99, p.commute?.modes.ebike?.minutes ?? 99);
+    const week: Record<string, { main: MainMode; second?: MainMode }> = {};
+    for (const d of ['mon', 'tue', 'wed', 'thu', 'fri'] as const) {
+      if (!p.weekdays.includes(d)) week[d] = { main: 'off' };
+      else if (r.chance(p.homeOffice)) week[d] = { main: 'telework' };
+      else if (rides) week[d] = { main: 'carpool' };
+      else if (p.habit.mode === 'car' || (p.car && r.chance(p.habit.carDaysPerWeek / 5))) week[d] = { main: 'carAlone' };
+      else if (p.habit.mode === 'bike') week[d] = { main: bikeMin > 25 ? 'ebike' : 'bike' };
+      else if (p.habit.mode === 'walk') week[d] = { main: 'walk' };
+      else if (p.vehicles.some((v) => v.kind === 'motorbike') && r.chance(0.5)) week[d] = { main: 'motorbike' };
+      else week[d] = p.commute?.parkRail && p.car && r.chance(0.3) ? { main: 'parkRail' } : { main: 'pt', ...(r.chance(0.15) ? { second: 'walk' as MainMode } : {}) };
+    }
+    const car = p.vehicles.find((v) => v.kind !== 'motorbike');
+    const drives = Object.values(week).some((x) => x.main === 'carAlone' || x.main === 'carpool');
+    const sat = permit ? r.int(4, 5) : refused ? r.int(1, 2) : p.habit.mode === 'car' ? r.int(2, 3) : r.int(3, 5);
+    const hard = p.habit.mode === 'car' && (p.commute?.ptCarRatio ?? 3) >= 1.6;
+    const willingness = view.body.alternatives.flatMap((a) =>
+      view.body.levers.map((l) => {
+        const x = r.next();
+        const answer = hard ? (x < 0.08 ? 'yes' : x < 0.3 ? 'maybe' : 'no') : x < 0.25 ? 'yes' : x < 0.6 ? 'maybe' : 'no';
+        return { alternative: a.mode, lever: l.id, answer };
+      }),
+    );
+    const body = {
+      week,
+      satisfaction: sat,
+      willingness,
+      ...(car && drives ? { car: { fuel: car.kind === 'ev' ? 'electric' : car.kind === 'phev' ? 'hybrid' : r.chance(0.7) ? 'petrol' : 'diesel', occupants: rides ? 2 : 1 } } : {}),
+      ...(r.chance(0.4) ? { mainBarrier: { choice: r.pick(hard ? ['travelTime', 'schedule', 'children'] : ['cost', 'comfort', 'schedule', 'weather']) } } : {}),
+    };
+    const res = await tool.call('PUT', '/api/me/survey', p.id, body);
+    return res.status === 200 ? 'survey' : 'surveyRefused';
+  }
+
+  /** Carpool: opt in, a driver asks and invites, passengers answer, now and then one stops. */
+  private async carpool(tool: Tool, today: IsoDate, next: IsoDate): Promise<Counts> {
+    const out: Counts = {};
+    const bump = bumper(out);
+    for (const [id, on] of this.optIn) {
+      const p = this.w.people.get(id)!;
+      if (this.leave.has(id) || on > today) continue;
+      const e = tool.db.get('employees', id) as Employee | undefined;
+      if (!e) continue;
+      const drives = p.carpool!.role === 'driver' || (p.carpool!.role === 'either' && p.habit.mode === 'car' && !!p.car);
+      if (!e.carpool?.optedIn) {
+        if (drives) await ensureVehicles(tool, p);
+        const plate = p.vehicles.find((v) => v.kind !== 'motorbike')?.plate;
+        const res = await tool.call('PUT', '/api/me/carpool/profile', id, { ...p.carpool, role: drives ? 'driver' : p.carpool!.role === 'either' ? 'passenger' : p.carpool!.role, ...(drives && plate ? { plate } : {}) });
+        bump(res.status === 200 ? 'optIn' : 'optInFailed');
+        continue;
+      }
+      const r = stream(this.w.seed, id, today, 'carpool');
+      if (drives) {
+        const crew = await tool.call<{ passengers?: { state: string }[] } | null>('GET', '/api/me/carpool/crew', id);
+        const has = crew.status === 200 && crew.body;
+        if (has && !r.chance(0.05)) continue;
+        if (!has && !r.chance(0.3)) continue;
+        const matches = await tool.call<{ matchId: string; role: string; state?: string; fit: string }[]>('GET', '/api/me/carpool/matches', id);
+        const free = (matches.body ?? []).filter((m) => m.role === 'passenger' && !m.state).sort((a, b) => (a.fit === 'good' ? 0 : 1) - (b.fit === 'good' ? 0 : 1));
+        if (!free.length) continue;
+        if (!has) {
+          const req = await tool.call('POST', '/api/me/requests', id, { offerId: 'carpool', carParkId: parkOf(p), period: { from: next, to: `${today.slice(0, 4)}-12-31` }, acknowledgedGivesUp: true });
+          bump(req.status === 200 ? 'carpoolAsked' : 'carpoolAskFailed');
+          if (req.status !== 200) continue;
+        }
+        const inv = await tool.call('POST', '/api/me/carpool/crew/invite', id, { matchId: free[0]!.matchId });
+        bump(inv.status === 200 ? 'invited' : 'inviteFailed');
+      } else {
+        const invs = await tool.call<{ requestId: string; status: string; from?: { employeeId?: string } }[]>('GET', '/api/me/carpool-invitations', id);
+        for (const inv of (invs.body ?? []).filter((x) => x.status === 'pending')) {
+          if (!r.chance(0.45)) continue;
+          // The persona pair (Sofia drives Léo) always says yes; others now and then decline.
+          const pair = id === 'E-0006' && (inv as { from?: { employeeId?: string } }).from?.employeeId === 'E-0005';
+          const yes = pair || stream(this.w.seed, id, inv.requestId, 'answer').chance(0.85);
+          const res = yes ? await tool.call('POST', `/api/me/requests/${inv.requestId}/confirm-carpool`, id, { from: next }) : await tool.call('POST', `/api/me/requests/${inv.requestId}/decline-carpool`, id);
+          bump(res.status === 200 ? (yes ? 'confirmed' : 'declined') : 'answerFailed');
+        }
+        // Riding: about one in four stops within a year (moved, new hours).
+        const riding = (tool.db.all('grants') as Grant[]).some((g) => g.employeeId === id && g.kind === 'carpoolPermit' && g.crewRole === 'passenger' && g.from <= today && !g.endedOn && g.to >= today);
+        if (riding && r.chance(0.0012)) {
+          const res = await tool.call('POST', '/api/me/carpool/crew/leave', id, { lastDay: addDays(today, 7) });
+          bump(res.status === 200 ? 'leftCrew' : 'leaveFailed');
+        }
+      }
+    }
+    return out;
+  }
+
+  /** The facilities team's coordinators, by site (for the report and the persona cards). */
+  get facilityTeam(): Map<string, string[]> {
+    return this.facilities;
+  }
+
+  /**
+   * 09:45: the facilities team books visitor spaces for contractors: the regular ones each Monday
+   * for the week after, call-outs a few days ahead; HR books job interviews.
+   */
+  async contractors(tool: Tool, today: IsoDate): Promise<Counts> {
+    const out: Counts = {};
+    const bump = bumper(out);
+    const cal = workCalendar(tool.service.config);
+    const plateOf = (company: string, k: number) => `VD ${100_000 + (stream(this.w.seed, company, 'plate', k).int(0, 899_999))}`.replace(/(\d{3})(\d{3})$/, '$1 $2');
+    const book = async (site: string, dates: IsoDate[], visitor: string, plate: string, arrival: string, kind: string) => {
+      const team = (this.facilities.get(site) ?? []).filter((id) => !this.leave.has(id));
+      const host = team.find((id) => presence(this.w, this.w.people.get(id)!, today, cal.isWorkingDay, true) === 'work') ?? team[0];
+      const days = dates.filter((d) => cal.isWorkingDay(d));
+      if (!host || !days.length) return;
+      const res = await tool.call('POST', '/api/me/bookings', host, { carParkId: site === 'renens' ? 'renens-lot' : 'lhq-garage', dates: days, visitor, plate, arrival });
+      bump(res.status === 200 ? kind : `${kind}Refused`);
+    };
+    // Mondays: next week's regular visits.
+    if (weekdayOf(today) === 'mon') {
+      const week = Array.from({ length: 5 }, (_, i) => addDays(today, 7 + i));
+      for (const c of CONTRACTORS.filter((x) => x.days)) {
+        const dates = week.filter((d) => c.days!.includes(weekdayOf(d)) && (!c.months || c.months.includes(Number(d.slice(5, 7)))) && (!c.nth || Math.ceil(Number(d.slice(8, 10)) / 7) === c.nth));
+        if (!dates.length) continue;
+        for (let k = 0; k < (c.vans ?? 1); k++) await book(c.site, dates, `${c.company}, ${c.who}${(c.vans ?? 1) > 1 ? ` ${k + 1}` : ''}`, plateOf(c.company, k), c.arrival, 'contractor');
+      }
+      for (const p of PAINTERS) {
+        if (p.week !== addDays(today, 14)) continue;
+        for (let k = 0; k < p.vans; k++) await book(p.site, Array.from({ length: 5 }, (_, i) => addDays(p.week, i)), `Peinture Chevalley Frères, peintres${p.vans > 1 ? ` ${k + 1}` : ''}`, plateOf('Peinture Chevalley', k), '07:00', 'painters');
+      }
+    }
+    // Call-outs.
+    for (const c of CONTRACTORS.filter((x) => x.perDay)) {
+      const r = stream(this.w.seed, c.company, c.site, today, 'callout');
+      if (r.chance(c.perDay!)) await book(c.site, [cal.add(today, r.int(1, 5))], `${c.company}, ${c.who}`, plateOf(c.company, r.int(0, 2)), c.arrival, 'callout');
+    }
+    // HR: job interviews, two to four a week at HQ, one a week at Renens.
+    const r = stream(this.w.seed, 'interviews', today);
+    for (const [site, pr] of [['lausanne-hq', 0.6], ['renens', 0.2]] as const) {
+      if (!r.chance(pr)) continue;
+      const hr = [...this.w.people.values()].filter((p) => p.department === 'HR' && p.siteId === site && !this.leave.has(p.id) && presence(this.w, p, today, cal.isWorkingDay, true) === 'work');
+      const host = hr.length ? r.pick(hr) : undefined;
+      if (!host) continue;
+      const res = await tool.call('POST', '/api/me/bookings', host.id, { carParkId: site === 'renens' ? 'renens-lot' : 'lhq-garage', dates: [cal.add(today, r.int(2, 6))], visitor: `${r.pick(['Laura', 'Kevin', 'Sarah', 'Yannick', 'Mélanie', 'Luca', 'Aline', 'David'])} ${r.pick(['Rochat', 'Pasche', 'Cuendet', 'Berset', 'Mettraux', 'Golay', 'Aubert', 'Ducret'])} (entretien)`, plate: plateOf('candidate', r.int(0, 999)), arrival: r.pick(['09:00', '10:30', '14:00', '15:30']) });
+      bump(res.status === 200 ? 'interview' : 'interviewRefused');
+    }
+    return out;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Desk, 09:15
+  // -------------------------------------------------------------------------------------------
+
+  async desk(tool: Tool, today: IsoDate): Promise<Counts> {
+    const out: Counts = {};
+    const bump = bumper(out);
+    const cal = workCalendar(tool.service.config);
+    const quiet = this.quiet(today);
+    const r = stream(this.w.seed, 'deskLife', today);
+
+    // Address changes (moves, corrections): a day or two, then approved with the pin.
+    for (const a of (tool.db.all('addressChanges') as AddressChangeRequest[]).filter((x) => x.status === 'pending')) {
+      const first = this.seenChange.get(a.id) ?? (this.seenChange.set(a.id, today), today);
+      if (this.leave.has(a.employeeId) || (quiet && first >= this.opts.quietFrom!) || first === today || !stream(this.w.seed, a.id, today).chance(0.6)) continue;
+      const p = this.w.people.get(a.employeeId);
+      const move = this.moves.find((m) => m.changeId === a.id);
+      const location = a.requested.location ?? move?.to.home.location ?? p?.home.location;
+      const res = await tool.call('POST', `/api/desk/address-changes/${a.id}/decide`, 'desk-mobility', { approve: true, ...(location && !a.requested.location ? { location } : {}) });
+      bump(res.status === 200 ? `${a.kind ?? 'move'}Approved` : 'addressDecideFailed');
+    }
+
+    // The address checks list (Mon and Thu): the register for most, an ask to the person for the rest.
+    if (!quiet && ['mon', 'thu'].includes(weekdayOf(today))) {
+      const list = await tool.call<{ employeeId: string; stated?: unknown; ask?: unknown; hrAsk?: unknown }[]>('GET', '/api/desk/address-checks', 'desk-mobility');
+      let n = 0;
+      for (const it of list.body ?? []) {
+        if (n >= 12 || it.stated || it.ask || this.leave.has(it.employeeId)) continue;
+        const p = this.w.people.get(it.employeeId);
+        if (!p) continue;
+        n++;
+        if (p.home.location && !p.home.truthDiffers && r.chance(0.6)) {
+          const res = await tool.call('POST', `/api/desk/people/${p.id}/address/correct`, 'desk-mobility', { address: p.home.street, postcode: p.home.postcode, town: p.home.town, location: p.home.location });
+          bump(res.status === 200 ? 'addressFromRegister' : 'addressFixFailed');
+        } else {
+          const res = await tool.call('POST', '/api/desk/address-asks', 'desk-mobility', { employeeIds: [p.id], text: 'Merci de vérifier votre adresse : il manque le numéro ou elle n’a pas été trouvée sur la carte.' });
+          bump(res.status === 200 ? 'addressAsked' : 'askFailed');
+        }
+      }
+    }
+
+    // Damage: a car that should not be driven is blocked at once; minor damage noted or repaired
+    // within days; a repair block ends, then the report is closed.
+    for (const d of tool.db.all('damageReports') as DamageReport[]) {
+      if (d.status !== 'open') continue;
+      const first = this.seenDamage.get(d.id) ?? (this.seenDamage.set(d.id, today), today);
+      if (quiet && first >= this.opts.quietFrom!) continue;
+      const s = stream(this.w.seed, d.id, 'damage');
+      if (d.blockId) {
+        const b = tool.db.get('vehicleBlocks', d.blockId) as VehicleBlock | undefined;
+        if (b && b.to && Date.parse(b.to) <= Date.parse(tool.now)) {
+          const res = await tool.call('POST', `/api/fleet/damage/${d.id}/decide`, 'desk-fleet', { action: 'repaired', note: 'Réparé au garage.' });
+          bump(res.status === 200 ? 'damageRepaired' : 'damageDecideFailed');
+        }
+        continue;
+      }
+      if (d.severity !== 'blocks' && first === today) continue;
+      if (d.severity === 'blocks' || s.chance(0.35)) {
+        const from = d.severity === 'blocks' ? tool.now : at(cal.add(today, s.int(2, 6)), '07:30');
+        const to = at(cal.add(from.slice(0, 10), d.severity === 'blocks' ? s.int(3, 7) : s.int(0, 1)), '17:00');
+        const res = await tool.call('POST', `/api/fleet/damage/${d.id}/decide`, 'desk-fleet', { action: 'block', block: { from, to, reason: 'damage', note: 'Garage partenaire', apply: true } });
+        bump(res.status === 200 ? 'damageBlocked' : 'damageDecideFailed');
+      } else {
+        const res = await tool.call('POST', `/api/fleet/damage/${d.id}/decide`, 'desk-fleet', { action: 'noted', note: 'Dégât mineur, à voir au prochain service.' });
+        bump(res.status === 200 ? 'damageNoted' : 'damageDecideFailed');
+      }
+    }
+
+    // Services of the pool vehicles, entered ten days ahead.
+    this.planServices(tool);
+    for (const s of this.services) {
+      if (s.on <= today || s.on > cal.add(today, 8)) continue;
+      if ((tool.db.all('vehicleBlocks') as VehicleBlock[]).some((b) => b.vehicleId === s.vehicleId && b.from.startsWith(s.on))) continue;
+      const res = await tool.call('POST', '/api/fleet/blocks', 'desk-fleet', { vehicleId: s.vehicleId, from: at(s.on, '07:30'), to: at(s.on, '17:00'), reason: 'service', note: 'Service annuel', apply: true });
+      bump(res.status === 200 ? 'service' : 'serviceFailed');
+    }
+
+    // Closures, applied two weeks ahead; the December one is still a draft on the demo morning.
+    for (const c of CLOSURES) {
+      if (addDays(c.from, -14) > today || c.from <= today) continue;
+      if ((tool.db.all('closures') as { from: string; carParkId: string }[]).some((x) => x.from === c.from && x.carParkId === c.carParkId)) continue;
+      const res = await tool.call('POST', '/api/closures', 'desk-mobility', { ...c, apply: true });
+      bump(res.status === 200 ? 'closure' : 'closureFailed');
+    }
+    if (today === DRAFT_CLOSURE.createdOn) {
+      const { createdOn: _c, ...c } = DRAFT_CLOSURE;
+      const res = await tool.call('POST', '/api/closures', 'desk-mobility', { ...c, apply: false });
+      bump(res.status === 200 ? 'closureDraft' : 'closureFailed');
+    }
+
+    // Medical: an e-mail with a certificate; the desk logs it and asks for the permit on their behalf.
+    for (const [id, on] of this.medical) {
+      if (on !== today || this.leave.has(id)) continue;
+      const p = this.w.people.get(id)!;
+      const s = stream(this.w.seed, id, 'medical');
+      const from = cal.next(today);
+      const to = addDays(from, 7 * s.int(3, 8));
+      const contact = await tool.call<{ id: string }>('POST', '/api/desk/contacts', 'desk-mobility', {
+        employeeId: id,
+        channel: 'email',
+        summary: s.pick(['Opération du genou, ne peut pas prendre le train pendant quelques semaines. Certificat médical joint.', 'Fracture du poignet, ne peut pas faire le trajet à vélo ni porter de sac. Certificat joint.', 'Entorse grave à la cheville, déplacements en transports publics impossibles. Certificat médical joint.']),
+        files: [{ kind: 'medicalCertificate', fileName: 'certificat_medical.pdf', documentDate: today, coversPeriod: { from, to }, ...(await (async () => { const f = await upload(tool, 'desk-mobility', 'certificat_medical.pdf', id); return f ? { fileId: f } : {}; })()) }],
+      });
+      bump(contact.status === 200 ? 'contact' : 'contactFailed');
+      if (contact.status !== 200) continue;
+      if (p.vehicles.length === 0) p.vehicles.push({ plate: `VD ${200_000 + s.int(0, 699_999)}`.replace(/(\d{3})(\d{3})$/, '$1 $2'), kind: 'car' });
+      await ensureVehicles(tool, p);
+      const res = await tool.call('POST', `/api/desk/people/${id}/requests`, 'desk-mobility', { offerId: 'temporary-medical', period: { from, to }, carParkId: parkOf(p), contactId: contact.body.id });
+      bump(res.status === 200 ? 'medicalAsked' : 'medicalFailed');
+    }
+
+    // Calls and e-mails logged, some with a call-back; call-backs done on their day.
+    if (cal.isWorkingDay(today) && r.chance(0.45)) {
+      const people = [...this.w.people.values()].filter((p) => !this.leave.has(p.id) && presence(this.w, p, today, cal.isWorkingDay, true) !== 'off');
+      const p = r.pick(people);
+      const c = r.pick(CALLS);
+      const res = await tool.call<{ id: string }>('POST', '/api/desk/contacts', 'desk-mobility', { employeeId: p.id, channel: r.chance(0.6) ? 'phone' : r.pick(['email', 'teams', 'desk']), summary: c.summary, ...(c.followUp ? { followUpOn: cal.add(today, r.int(1, 3)) } : {}) });
+      bump(res.status === 200 ? 'contact' : 'contactFailed');
+      if (res.status === 200 && c.followUp) this.followUps.set(res.body.id, cal.add(today, r.int(1, 3)));
+    }
+    for (const [id, on] of this.followUps) {
+      if (on > today || quiet) continue;
+      const res = await tool.call('PUT', `/api/desk/contacts/${id}`, 'desk-mobility', { done: true, note: 'Rappelé, c’est réglé.' });
+      bump(res.status === 200 ? 'callBack' : 'callBackFailed');
+      this.followUps.delete(id);
+    }
+
+    // HR records leavers two to four weeks before their last day.
+    for (const p of this.w.people.values()) {
+      if (!p.employment.to || this.leaversTold.has(p.id) || CAST.has(p.id)) continue;
+      const tell = addDays(p.employment.to, -stream(this.w.seed, p.id, 'leaver').int(14, 28));
+      if (tell > today || p.employment.to < today) continue;
+      this.leaversTold.add(p.id);
+      const e = tool.db.get('employees', p.id) as Employee | undefined;
+      if (!e || e.employment?.to) continue;
+      const res = await tool.call('POST', `/api/employees/${p.id}/leave`, 'desk-hr', { lastDay: p.employment.to });
+      bump(res.status === 200 ? 'leaver' : 'leaverFailed');
+    }
+    return out;
+  }
+}

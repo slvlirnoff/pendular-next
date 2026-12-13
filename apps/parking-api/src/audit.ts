@@ -75,13 +75,17 @@ export interface AuditStore {
 export function memoryAuditStore(): AuditStore & { saved: AuditEvent[] } {
   const saved: AuditEvent[] = [];
   const sealList: AuditSeal[] = [];
+  // Line keys taken (a world run's year loads ~100k lines at start: no scan per line).
+  const taken = new Set<string>();
+  const key = (l: Pick<AuditEvent, 'company' | 'stream' | 'seq'>) => `${l.company}|${l.stream}|${l.seq}`;
+  const lastOf = new Map<string, AuditEvent>();
   const of = (company: string, stream: AuditStream) => saved.filter((l) => l.company === company && l.stream === stream);
   return {
     saved,
     async tails(company) {
       const out = { changes: null, access: null, security: null } as Record<AuditStream, Tail>;
       for (const s of AUDIT_STREAMS) {
-        const last = of(company, s).at(-1);
+        const last = lastOf.get(`${company}|${s}`);
         out[s] = last ? { seq: last.seq, hash: last.hash } : null;
       }
       return out;
@@ -91,8 +95,14 @@ export function memoryAuditStore(): AuditStore & { saved: AuditEvent[] } {
     },
     async append(lines) {
       // Append-only: a line number already taken is refused, like the primary key in Postgres.
-      for (const l of lines) if (saved.some((x) => x.company === l.company && x.stream === l.stream && x.seq === l.seq)) throw new Error(`audit line ${l.id} exists`);
-      saved.push(...lines.map((l) => structuredClone(l)));
+      for (const l of lines) if (taken.has(key(l))) throw new Error(`audit line ${l.id} exists`);
+      for (const l of lines) {
+        taken.add(key(l));
+        const c = structuredClone(l);
+        saved.push(c);
+        const k = `${l.company}|${l.stream}`;
+        if ((lastOf.get(k)?.seq ?? 0) < l.seq) lastOf.set(k, c);
+      }
     },
     async find(company, q) {
       return auditFind(saved.filter((l) => l.company === company), q);
@@ -103,6 +113,7 @@ export function memoryAuditStore(): AuditStore & { saved: AuditEvent[] } {
         const was = saved[i];
         if (!was || was.hash !== l.hash || was.prev !== l.prev || !l.redacted) throw new Error(`audit line ${l.id}: a redaction keeps the line's place and hash`);
         saved[i] = structuredClone(l);
+        if (lastOf.get(`${l.company}|${l.stream}`)?.seq === l.seq) lastOf.set(`${l.company}|${l.stream}`, saved[i]!);
       }
     },
     async seals(company, stream) {

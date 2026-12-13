@@ -109,12 +109,12 @@ export function itemCapOf(offer: Pick<Offer, 'type' | 'subsidy'>, item: ProofIte
 }
 
 /**
- * The period a one-off subsidy covers: from the invoice date for `everyYears` years (bike: three
- * years from the invoice), else from today.
+ * The period of a one-off subsidy (bike): `everyYears` years from the day it is decided (Cyprien 13 Dec).
+ * The invoice may be older; its date is a fact the desk checks, it does not move the start, so a
+ * subsidy never lands in a payroll month that has already closed.
  */
-export function oneOffPeriod(offer: Pick<Offer, 'subsidy'>, invoiceDate: IsoDate | undefined, today: IsoDate): { from: IsoDate; to: IsoDate } {
-  const from = invoiceDate && /^\d{4}-\d{2}-\d{2}$/.test(invoiceDate) ? invoiceDate : today;
-  return { from, to: addDays(addYears(from, offer.subsidy?.everyYears ?? 1), -1) };
+export function oneOffPeriod(offer: Pick<Offer, 'subsidy'>, startOn: IsoDate): { from: IsoDate; to: IsoDate } {
+  return { from: startOn, to: addDays(addYears(startOn, offer.subsidy?.everyYears ?? 1), -1) };
 }
 
 /** The invoice of a bike subsidy request, when there is one. */

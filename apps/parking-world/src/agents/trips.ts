@@ -92,8 +92,12 @@ export class Travel {
     const pick = opts.find((o) => o.verdict.level === 'pick') ?? opts[0]!;
     const car = opts.find((o) => o.mode === 'fleetCar' && (o.verdict.level === 'allowed' || o.verdict.level === 'reason'));
     const own = opts.find((o) => o.mode === 'ownCar' && o.verdict.level !== 'approval');
+    const bike = opts.find((o) => o.mode === 'fleetBike' && (o.verdict.level === 'allowed' || o.verdict.level === 'pick'));
     let choice = pick;
-    if (car && pick.mode !== 'fleetCar' && r.chance(0.25)) choice = car;
+    // Short trips (the other site, town): the pool e-bike for many when it is dry.
+    const wet = stream(this.w.seed, 'weather', date).chance(['11', '12', '01', '02'].includes(date.slice(5, 7)) ? 0.45 : 0.25);
+    if (bike && pick.mode !== 'fleetBike' && r.chance(wet ? 0.15 : (bike.km ?? 99) <= 8 ? 0.55 : 0.35)) choice = bike;
+    else if (car && pick.mode !== 'fleetCar' && r.chance(0.45)) choice = car;
     else if (own && p.car && pick.mode === 'pt' && r.chance(0.1)) choice = own;
     const body: Record<string, unknown> = { optionId: choice.id };
     if (choice.verdict.level === 'reason') body.reason = { kind: r.pick(['equipment', 'severalStops', 'noPtBack'] as const) };

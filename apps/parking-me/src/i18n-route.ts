@@ -22,7 +22,7 @@ const en = {
   'm.next.partners': '{name}: sent. Your partners confirm first; then it is granted at once if the rules fit.',
   'm.form.bikeItem': 'Item bought',
   'm.form.item.bike': 'A bike (up to CHF {cap})', 'm.form.item.ebike': 'An e-bike (up to CHF {cap})',
-  'm.form.invoiceDate': 'Date on the invoice', 'm.form.invoiceDateHelp': 'The subsidy covers 3 years from this date.',
+  'm.form.invoiceDate': 'Date on the invoice', 'm.form.invoiceDateHelp': 'The subsidy covers 3 years from the day the desk grants it.',
   'm.form.miss.item': 'Say whether it is a bike or an e-bike.', 'm.form.miss.invoiceDate': 'Enter the date on the invoice (today at the latest).',
 };
 export type RouteKey = keyof typeof en;
@@ -46,7 +46,7 @@ const fr: Record<RouteKey, string> = {
   'm.next.partners': '{name} : envoyé. Vos partenaires confirment d’abord ; ensuite c’est accordé tout de suite si les règles sont remplies.',
   'm.form.bikeItem': 'Article acheté',
   'm.form.item.bike': 'Un vélo (jusqu’à CHF {cap})', 'm.form.item.ebike': 'Un vélo électrique (jusqu’à CHF {cap})',
-  'm.form.invoiceDate': 'Date de la facture', 'm.form.invoiceDateHelp': 'La subvention couvre 3 ans dès cette date.',
+  'm.form.invoiceDate': 'Date de la facture', 'm.form.invoiceDateHelp': 'La subvention couvre 3 ans dès le jour où le bureau de la mobilité l’accorde.',
   'm.form.miss.item': 'Indiquez s’il s’agit d’un vélo ou d’un vélo électrique.', 'm.form.miss.invoiceDate': 'Indiquez la date de la facture (aujourd’hui au plus tard).',
 };
 
@@ -69,7 +69,7 @@ const de: Record<RouteKey, string> = {
   'm.next.partners': '{name}: gesendet. Zuerst bestätigen Ihre Partner; dann wird sofort bewilligt, wenn die Regeln passen.',
   'm.form.bikeItem': 'Gekaufter Artikel',
   'm.form.item.bike': 'Ein Velo (bis CHF {cap})', 'm.form.item.ebike': 'Ein E-Bike (bis CHF {cap})',
-  'm.form.invoiceDate': 'Datum der Rechnung', 'm.form.invoiceDateHelp': 'Der Beitrag gilt 3 Jahre ab diesem Datum.',
+  'm.form.invoiceDate': 'Datum der Rechnung', 'm.form.invoiceDateHelp': 'Der Beitrag gilt 3 Jahre ab dem Tag, an dem das Mobilitätsbüro ihn bewilligt.',
   'm.form.miss.item': 'Geben Sie an, ob es ein Velo oder ein E-Bike ist.', 'm.form.miss.invoiceDate': 'Geben Sie das Rechnungsdatum ein (spätestens heute).',
 };
 
@@ -92,7 +92,7 @@ const it: Record<RouteKey, string> = {
   'm.next.partners': '{name}: inviato. Prima confermano i suoi partner; poi è concesso subito se le regole sono soddisfatte.',
   'm.form.bikeItem': 'Articolo acquistato',
   'm.form.item.bike': 'Una bici (fino a CHF {cap})', 'm.form.item.ebike': 'Una e-bike (fino a CHF {cap})',
-  'm.form.invoiceDate': 'Data della fattura', 'm.form.invoiceDateHelp': 'Il sussidio copre 3 anni da questa data.',
+  'm.form.invoiceDate': 'Data della fattura', 'm.form.invoiceDateHelp': 'Il sussidio copre 3 anni dal giorno in cui l’ufficio mobilità lo concede.',
   'm.form.miss.item': 'Indichi se è una bici o una e-bike.', 'm.form.miss.invoiceDate': 'Indichi la data della fattura (al più tardi oggi).',
 };
 
