@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { ROLE_ACCESS, type ReceptionRow } from '@pareto/parking/contract';
 import { canSeePath } from '../src/lib/roles.js';
 import { menuFor, flatMenu, groupOf } from '../src/lib/menu.js';
-import { filterRows, listView } from '../src/screens/Reception.js';
+import { filterRows, gateIncidents, listView } from '../src/screens/Reception.js';
+import type { Incident } from '@pareto/parking/types';
 
 describe('menu per role', () => {
   const sees = (role: keyof typeof ROLE_ACCESS, path: string) => canSeePath(ROLE_ACCESS[role].see, path, role);
@@ -79,5 +80,14 @@ describe('reception list filter', () => {
     // A match on the list narrows it, with no line.
     expect(listView(rows, 'all', 'vd482', true)).toEqual({ rows: [rows[0]], kept: false });
     expect(listView(rows, 'all', '', false)).toEqual({ rows, kept: false });
+  });
+});
+
+describe('gate incidents', () => {
+  const inc = (id: string, at: string, closedAt?: string): Incident => ({ id, at, by: 'desk-reception', carParkId: 'lhq-garage', plate: 'VD 512 330', kind: 'noRight', text: 'x', ...(closedAt ? { closedAt } : {}) });
+  it('T-004: an incident still open from Friday stays on Monday; closed ones from earlier days leave', () => {
+    const list = [inc('INC-3', '2026-12-14T07:10:00+01:00', '2026-12-14T07:20:00+01:00'), inc('INC-2', '2026-12-11T09:00:00+01:00', '2026-12-11T10:00:00+01:00'), inc('INC-1', '2026-12-11T08:00:00+01:00')];
+    expect(gateIncidents(list, '2026-12-14').map((i) => i.id)).toEqual(['INC-3', 'INC-1']);
+    expect(gateIncidents(list, undefined).map((i) => i.id)).toEqual(['INC-1']);
   });
 });
