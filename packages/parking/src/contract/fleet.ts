@@ -375,6 +375,8 @@ export interface FleetBar {
   /** Taken out and brought back (the readings' times). */
   pickedUpAt?: IsoDateTime;
   returnedAt?: IsoDateTime;
+  /** Run 5 (T-001): when and how the booking was made: by the person (from a trip for work or not) or by a desk user (name). */
+  booked?: { at: IsoDateTime; by: 'self'; fromTrip: boolean } | { at: IsoDateTime; by: 'desk'; deskName: string };
 }
 
 export interface FleetCalendarRow {

@@ -342,6 +342,16 @@ export function BookingPanel({ id, c, canWrite, onClose }: { id: string; c: Flee
         {bar.department ? <Fact k={t('d.r3.fl.department')} v={bar.department} /> : null}
         {bar.phone ? <Fact k={t('d.r3.fl.phone')} v={<a href={`tel:${bar.phone.replace(/\s+/g, '')}`}>{bar.phone}</a>} /> : null}
         {bar.purpose ? <Fact k={t('d.r3.fl.purpose')} v={bar.purpose} /> : null}
+        {bar.booked ? (
+          <Fact
+            k={t('d.r3.fl.booked')}
+            v={
+              bar.booked.by === 'desk'
+                ? t('d.r3.fl.booked.desk', { date: fmtDateTime(bar.booked.at, lang), name: bar.booked.deskName })
+                : t(bar.booked.fromTrip ? 'd.r3.fl.booked.trip' : 'd.r3.fl.booked.self', { date: fmtDateTime(bar.booked.at, lang) })
+            }
+          />
+        ) : null}
         <Fact k={t('d.r3.fl.pickedUp')} v={bar.pickedUpAt ? fmtDateTime(bar.pickedUpAt, lang) : t('d.r3.fl.notYet')} />
         <Fact k={t('d.r3.fl.returned')} v={bar.returnedAt ? fmtDateTime(bar.returnedAt, lang) : t('d.r3.fl.notYet')} />
       </dl>
