@@ -8,6 +8,7 @@
  * running in the browser on the memory store.
  */
 import { licenceValid } from '../fleet/licence.js';
+import { noShowsDue } from '../fleet/availability.js';
 import type { BusinessTrip, DamageReport, FleetBooking, FleetVehicle, Place, VehicleBlock } from '../types.js';
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
 import { hectareZones, type ZoneLookup } from '../paretoOptions.js';
@@ -1224,6 +1225,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         putGrant({ ...g, endReminderAt: now });
         notifyOne(endReminderNews(g));
       }
+      // T-012: as the API, a pool-car booking nobody took out by its end closes as a no-show.
+      for (const b of noShowsDue(fleet.bookings, now)) upsert(fleet.bookings, { ...b, status: 'noShow' as const });
       return { now, ran: [] };
     },
     'POST /api/demo/reset': () => {
