@@ -32,6 +32,12 @@ export const PINNED: MenuItem[] = [
   { path: 'grants', key: 'd.nav.grants', also: 'grants attributions zuteilungen permits holders titulaires abonnements subsidies' },
 ];
 
+/**
+ * Martin (HR, run 3): payroll is HR's main job, yet it sat as a tab of Finance inside the folded
+ * Reports group, found only through the Dashboard's cut-off date link. HR gets it pinned.
+ */
+export const PAYROLL: MenuItem = { path: 'payroll', key: 'd.nav.payroll', also: 'payroll salary salaires lohn paie export abacus' };
+
 export const GROUPS: MenuGroup[] = [
   {
     id: 'parking',
@@ -107,7 +113,7 @@ export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyM
   return {
     // Fleet screens (Cyprien 11 Dec): the fleet manager has no Dashboard; the Fleet screen holds all of it.
     inbox: can('inbox') && role !== 'fleetManager' ? INBOX : null,
-    pinned: role === 'reception' ? [] : PINNED.filter((i) => can(i.path)),
+    pinned: role === 'reception' ? [] : [...PINNED.filter((i) => can(i.path)), ...(role === 'hr' && can(PAYROLL.path) ? [PAYROLL] : [])],
     groups: GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.path) && on(i)) })).filter((g) => g.items.length > 0),
     reception: role === 'reception' && can('reception') ? RECEPTION : null,
   };

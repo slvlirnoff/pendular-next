@@ -15,7 +15,7 @@ import { useCanWrite } from '../../lib/roles.js';
 import { VehicleForm } from './VehicleForm.js';
 import { useFile } from '../../components/ProofViewer.js';
 import { FleetScreen } from './Fleet.js';
-import { NowLine, UseBar, when as whenShort } from './FleetParts.js';
+import { NowLine, UseBar, when as whenShort, whoText } from './FleetParts.js';
 
 const REASONS: BlockReason[] = ['damage', 'service', 'inspection', 'tyres', 'other'];
 const when = (iso: string, lang: string) => `${fmtDate(iso.slice(0, 10), lang as 'fr')} ${iso.slice(11, 16)}`;
@@ -125,7 +125,7 @@ function Upcoming({ d }: { d: VehicleDetail }) {
                   {fmtSpan(b.from, b.to, lang)}
                 </td>
                 <td>
-                  <a href={href('people', b.who.id)}>{b.who.name}</a>
+                  <a href={href('people', b.who.id)}>{whoText(b.who)}</a>
                   <div className="pd-k">{b.purpose ?? ''}</div>
                 </td>
                 <td>{t(`d.fl.status.${b.status}`)}</td>
@@ -169,6 +169,8 @@ function Blocks({ d, canWrite }: { d: VehicleDetail; canWrite: boolean }) {
               <td>
                 {t(`d.fl.reason.${b.reason}`)}
                 {b.note ? <div className="pd-k">{b.note}</div> : null}
+                {/* Marc (run 3): who entered the off-service period, and when. */}
+                {d.blockFacts?.[b.id] ? <div className="pd-k">{t('d.r3f.blockBy', { name: d.blockFacts[b.id]!.byName, when: when(d.blockFacts[b.id]!.at, lang) })}</div> : null}
               </td>
               <td>{t(`d.fl.blockStatus.${b.status}`)}</td>
               <td>
@@ -212,10 +214,18 @@ function LastTrips({ d }: { d: VehicleDetail }) {
             <tr key={x.bookingId}>
               {/* Y10: the trip's day and hours, not the day alone. */}
               <td style={{ whiteSpace: 'nowrap' }}>{x.from && x.to ? fmtSpan(x.from, x.to, lang) : fmtDate(x.day, lang)}</td>
-              <td>{x.who.name}</td>
+              <td>{whoText(x.who)}</td>
               <td>{x.toLabel ?? '–'}</td>
               <td style={{ textAlign: 'right' }}>{x.km !== undefined ? `${x.km} km` : '–'}</td>
-              <td>{x.damage ? <span className="pd-pill">{x.damage}</span> : <span className="pd-k">{t('d.fl.noDamage')}</span>}</td>
+              <td>
+                {x.damage ? <span className="pd-pill">{x.damage}</span> : x.damageAfter?.length ? null : <span className="pd-k">{t('d.fl.noDamage')}</span>}
+                {/* Marc (run 3): damage the desk logged after this trip, before the next one. */}
+                {x.damageAfter?.map((a) => (
+                  <div key={a.id} className="pd-pill pd-pill-warn">
+                    {t('d.r3f.damageAfter', { what: a.description, when: when(a.at, lang) })}
+                  </div>
+                ))}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -255,10 +265,17 @@ function DamageFacts({ facts, damageId, vehicleId }: { facts: NonNullable<Vehicl
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }} data-testid="damage-facts">
       <div className="pd-k">
-        {facts.who ? t('d.r5.reportedBy', { name: facts.who.name }) : t('d.r5.byDesk')}
+        {/* Marc (run 3): the reporter with their number and site; the desk user who entered it, by name. */}
+        {facts.who ? t('d.r5.reportedBy', { name: whoText(facts.who) }) : facts.enteredBy ? t('d.r3f.enteredBy', { name: facts.enteredBy }) : t('d.r5.byDesk')}
         {b ? ` · ${t('d.r5.onBooking', { when: fmtSpan(b.from, b.to, lang) })}` : ''}
         {b && b.vehicleId !== vehicleId ? ` · ${t('d.r5.bookingMoved')}` : ''}
+        {facts.closedBy ? ` · ${t('d.r3f.closedBy', { name: facts.closedBy })}` : ''}
       </div>
+      {facts.corrections?.map((c) => (
+        <div key={c.at} className="pd-k">
+          {t('d.r3f.correctedBy', { name: c.byName, when: when(c.at, lang), was: c.description })}
+        </div>
+      ))}
       {facts.photoUrls.length ? (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
           {facts.photoUrls.map((u) => (
@@ -282,6 +299,7 @@ function Damage({ d, canWrite, onBlock, onReport }: { d: VehicleDetail; canWrite
   const { t, lang } = useI18n();
   const { client, refresh, demoNow } = useApi();
   const [error, setError] = useState<string | null>(null);
+  const [fixing, setFixing] = useState<{ id: string; description: string; severity: DamageReport['severity'] } | null>(null);
   const run = async (f: () => Promise<unknown>): Promise<boolean> => {
     setError(null);
     try {
@@ -327,7 +345,29 @@ function Damage({ d, canWrite, onBlock, onReport }: { d: VehicleDetail; canWrite
                   {t('d.fl.takeOff')}
                 </button>
               ) : null}
+              <button type="button" className="pd-btn pd-btn-s" onClick={() => setFixing(fixing?.id === x.id ? null : { id: x.id, description: x.description, severity: x.severity })}>
+                {t('d.r3f.correct')}
+              </button>
             </div>
+          ) : null}
+          {/* Marc (run 2): an open report is corrected (text, severity); the old text stays on the record. */}
+          {fixing?.id === x.id ? (
+            <form
+              className="pd-row"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(() => client.call('PUT /api/fleet/damage/:id', { params: { id: x.id }, body: { description: fixing.description, severity: fixing.severity } })).then((ok) => ok && setFixing(null));
+              }}
+            >
+              <input className="dk-input" required aria-label={t('d.lay.what')} value={fixing.description} onChange={(e) => setFixing({ ...fixing, description: e.target.value })} />
+              <select className="pd-select" aria-label={t('d.fl.severity')} value={fixing.severity} onChange={(e) => setFixing({ ...fixing, severity: e.target.value as DamageReport['severity'] })}>
+                <option value="minor">{t('d.fl.severity.minor')}</option>
+                <option value="blocks">{t('d.fl.severity.blocks')}</option>
+              </select>
+              <button type="submit" className="pd-btn pd-btn-s pri" disabled={!fixing.description.trim()}>
+                {t('d.r3f.save')}
+              </button>
+            </form>
           ) : null}
         </div>
       ))}
@@ -568,23 +608,29 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
                   <tbody>
                     {impact.clashes.map((c) => {
                       const value = fixes[c.booking.id] ?? (c.proposed.action === 'move' ? c.proposed.toVehicleId! : 'cancel');
+                      const picked = c.moveTo.find((m) => m.vehicleId === value);
                       return (
                         <tr key={c.booking.id}>
                           <td>{fmtSpan(c.booking.from, c.booking.to, lang)}</td>
                           <td>
-                            {c.who.name}
+                            {whoText(c.who)}
                             {c.toLabel ? <div className="pd-k">{c.toLabel}</div> : null}
                           </td>
                           <td>
                             <select className="pd-select" aria-label={t('d.fl.moveToFor', { name: c.who.name })} value={value} onChange={(e) => setFixes((x) => ({ ...x, [c.booking.id]: e.target.value }))}>
                               {c.moveTo.map((m) => (
                                 <option key={m.vehicleId} value={m.vehicleId}>
-                                  {m.name}
-                                  {m.sameSite ? '' : ` (${m.siteName})`}
+                                  {m.sameSite ? m.name : t('d.r3f.optOtherSite', { name: m.name, site: m.siteName })}
                                 </option>
                               ))}
                               <option value="cancel">{t('d.fl.cancelAndTell')}</option>
                             </select>
+                            {/* Marc (run 3): a replacement at the other site is said plainly, not only in brackets. */}
+                            {picked && !picked.sameSite ? (
+                              <div role="alert" className="pd-pill pd-pill-warn">
+                                {t('d.r3f.otherSite', { site: picked.siteName })}
+                              </div>
+                            ) : null}
                           </td>
                         </tr>
                       );
@@ -616,5 +662,5 @@ function NextBooking({ d, now }: { d: VehicleDetail; now: string | null | undefi
   const { t, lang } = useI18n();
   const at = Date.parse(now ?? new Date().toISOString());
   const n = d.upcoming.find((b) => b.status === 'confirmed' && Date.parse(b.from) > at);
-  return n ? <span className="pd-k">{`${t('d.fs.col.next')}: ${whenShort(n.from, lang)} · ${n.who.name}`}</span> : null;
+  return n ? <span className="pd-k">{`${t('d.fs.col.next')}: ${whenShort(n.from, lang)} · ${whoText(n.who)}`}</span> : null;
 }

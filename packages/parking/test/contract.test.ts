@@ -129,6 +129,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/fleet/blocks/:id': { ...zoeService, note: 'Garage Mettraux' },
     'POST /api/fleet/bookings': { employeeId: ines, categoryId: 'large-ev', from: '2026-12-15T09:00:00+01:00', to: '2026-12-15T12:00:00+01:00', channel: 'phone' },
     'PUT /api/fleet/bookings/:id': { to: '2026-12-17T17:00:00+01:00' },
+    'PUT /api/fleet/damage/:id': { description: 'Small scratch on the front left wing' },
     'POST /api/fleet/damage/:id/decide': { action: 'noted' },
     'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
     'PUT /api/closures/:id': { ...closure, apply: true },

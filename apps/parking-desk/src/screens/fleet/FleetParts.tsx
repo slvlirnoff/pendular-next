@@ -24,6 +24,14 @@ export function when(iso: string, lang: Lang): string {
   return iso.slice(0, 10) === formatToday() ? fmtTime(iso, lang) : `${fmtDay(iso, lang)} ${fmtTime(iso, lang)}`;
 }
 
+/**
+ * Marc (run 3): a person on fleet screens with their employee number and site, "Jonas Weber (E-0018,
+ * Lausanne HQ)", so two people of the same name (E-0018 at HQ, E-0164 at Renens) are told apart.
+ */
+export function whoText(w: { id: string; name: string; siteName?: string }): string {
+  return w.name === w.id ? w.id : `${w.name} (${w.id}${w.siteName ? `, ${w.siteName}` : ''})`;
+}
+
 /** What the Fleet screen knows about one vehicle's open matters, for the marks on its row. */
 export interface VehicleMarks {
   damage?: 'stops' | 'open';
@@ -54,8 +62,8 @@ export function NowLine({ now, large }: { now: FleetNow | undefined; large?: boo
   let text: string;
   if (now.state === 'free') text = now.until ? t('d.fs.freeUntil', { when: when(now.until, lang) }) : tr(t, now.text);
   else if (now.state === 'offService') text = `${tr(t, now.text)}${now.until ? ` · ${t('d.fs.until', { when: fmtDate(now.until.slice(0, 10), lang) })}` : ''}`;
-  else if (now.late && now.until) text = `${now.driver?.name ?? ''} · ${t('d.fs.lateBack', { when: when(now.until, lang) })}`;
-  else text = `${now.driver?.name ?? ''}${now.until ? ` · ${t('d.fs.back', { when: when(now.until, lang) })}` : ''}`;
+  else if (now.late && now.until) text = `${now.driver ? whoText(now.driver) : ''} · ${t('d.fs.lateBack', { when: when(now.until, lang) })}`;
+  else text = `${now.driver ? whoText(now.driver) : ''}${now.until ? ` · ${t('d.fs.back', { when: when(now.until, lang) })}` : ''}`;
   return (
     <span data-now={now.state} className={`fs-now${now.late ? ' late' : ''}${large ? ' fs-now-l' : ''}`} title={text}>
       <span className="fs-now-dot" aria-hidden="true" />
@@ -191,10 +199,10 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
   if (n.kind === 'damage') {
     what = n.description;
     if (n.severity === 'blocks') chip = <span className="fs-chip">{t('d.fl.blocksCar')}</span>;
-    facts.push(n.reportedBy ? who('by', t('d.fs.reportedBy', { name: n.reportedBy.name, when: when(n.at, lang) }), n.reportedBy) : <span key="by">{t('d.fs.loggedByDesk', { when: when(n.at, lang) })}</span>);
+    facts.push(n.reportedBy ? who('by', t('d.fs.reportedBy', { name: whoText(n.reportedBy), when: when(n.at, lang) }), n.reportedBy) : <span key="by">{t('d.fs.loggedByDesk', { when: when(n.at, lang) })}</span>);
     if (n.lastTrip && n.lastTrip.driver.id !== n.reportedBy?.id)
-      facts.push(who('last', `${t('d.fs.lastTrip', { name: n.lastTrip.driver.name, span: fmtSpan(n.lastTrip.from, n.lastTrip.to, lang) })}${n.lastTrip.km !== undefined ? `, ${t('d.fs.km', { km: n.lastTrip.km })}` : ''}`, n.lastTrip.driver));
-    if (n.inUse) facts.push(<span key="use">{t('d.fs.inUse', { name: n.inUse.driver.name, when: when(n.inUse.until, lang) })}</span>);
+      facts.push(who('last', `${t('d.fs.lastTrip', { name: whoText(n.lastTrip.driver), span: fmtSpan(n.lastTrip.from, n.lastTrip.to, lang) })}${n.lastTrip.km !== undefined ? `, ${t('d.fs.km', { km: n.lastTrip.km })}` : ''}`, n.lastTrip.driver));
+    if (n.inUse) facts.push(<span key="use">{t('d.fs.inUse', { name: whoText(n.inUse.driver), when: when(n.inUse.until, lang) })}</span>);
     if (n.block) facts.push(<span key="block">{t('d.fs.blockSet', { span: fmtSpan(n.block.from, n.block.to ?? n.block.from, lang) })}</span>);
     if (n.stopsBookings) facts.push(<span key="stops" className="fs-need-stop">{t('d.fs.stops')}</span>);
     n.photoUrls.forEach((u, i) =>
@@ -222,7 +230,7 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
     }
   } else if (n.kind === 'late') {
     what = <span className="fs-need-stop">{t('d.fs.late', { when: when(n.since, lang) })}</span>;
-    facts.push(who('who', n.driver.name, n.driver));
+    facts.push(who('who', whoText(n.driver), n.driver));
   } else if (n.kind === 'due') {
     what = dueText(n, t, lang);
     if (canWrite)
