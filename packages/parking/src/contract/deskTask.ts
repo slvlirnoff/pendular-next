@@ -8,7 +8,7 @@
  *   inbox.check.<reason>.<n>    one line of the checklist, n from 1
  *   inbox.standing.<kind>       tier | tierCut | waitlist | instant | firstCome | deskReview | pending
  *   desk.done.<action>[.<v>]    the Saved message of a decision (variants: round, decide, granted, refused, reserve, waitlist, held, partly)
- *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | lateRequest
+ *   prepublish.<kind>           openAppeal | carpoolPending | proofToCheck | addressToFix | notInRound | lateRequest
  */
 import type { Booking, CarpoolCrew, DeskAction, Grant, HomeAddress, InboxGroup, InboxReason, Localized, Offer, ParkingRequest, Placement, Round, SpacePool, TextRef } from '../types.js';
 import { isTemporaryOffer } from '../engine/temporary.js';

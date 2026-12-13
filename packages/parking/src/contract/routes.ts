@@ -620,7 +620,7 @@ export const ROUTES: RouteInfo[] = [
   route('DELETE /api/rounds/:id/overrides/:employeeId', ['A3'], 'Remove an override'),
   route('GET /api/rounds/:id/compare', ['A3'], 'Diff with the previous simulation or the published result'),
   route('POST /api/rounds/:id/run', ['A3'], 'Run or re-run the round (before publishing)'),
-  route('GET /api/rounds/:id/prepublish', ['A3'], 'Pre-publish check: open appeals, pending carpools, proofs, late requests'),
+  route('GET /api/rounds/:id/prepublish', ['A3'], 'Pre-publish check: open appeals, pending carpools, proofs, requests left out of the round, late requests'),
   route('POST /api/rounds/:id/publish', ['A3'], 'Publish the simulation on screen: grants, waitlist, decision sentences'),
   route('GET /api/offers', ['A5', 'E3'], 'Offers, exclusivity groups, saved rules'),
   route('GET /api/offers/:id', ['A5'], 'One offer'),

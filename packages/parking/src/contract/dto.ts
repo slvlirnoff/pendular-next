@@ -370,8 +370,12 @@ export interface Simulation {
 
 /** One thing to clear before publishing a round (T2). */
 export interface PrepublishItem {
-  /** M2: `carpoolPending` is no longer listed (carpool never enters the yearly round); kept for old data. */
-  kind: 'openAppeal' | 'carpoolPending' | 'proofToCheck' | 'lateRequest';
+  /**
+   * M2: `carpoolPending` is no longer listed (carpool never enters the yearly round); kept for old data.
+   * `addressToFix` / `notInRound`: a request of the round's offer and period left out of the round
+   * (its address could not be placed / the desk decides it first).
+   */
+  kind: 'openAppeal' | 'carpoolPending' | 'proofToCheck' | 'addressToFix' | 'notInRound' | 'lateRequest';
   requestId: string;
   employee: { id: EmployeeId; name: string };
   /** "Appeal against the eligibility refusal of 2 Dec", to translate (keys `prepublish.<kind>`). */
