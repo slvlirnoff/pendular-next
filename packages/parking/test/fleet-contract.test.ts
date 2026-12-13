@@ -43,7 +43,8 @@ describe('fleet contract (F0)', () => {
   it('every fleet route has landed (F5-F8)', () => {
     const fleet = ROUTES.filter((r) => /\/api\/(fleet|travel|places|me\/(trips|fleet-bookings|claims|pt-pass|places))|reports\/fleet|scope3-cat6/.test(r.path));
     // Run 3 (Marc): PUT /api/fleet/damage/:id corrects an open damage report.
-    expect(fleet.length).toBe(51);
+    // 13 Dec: PUT /api/places/:id (Business trips › Places).
+    expect(fleet.length).toBe(52);
     const landed = new Set<string>([
       'POST /api/travel/policy/preview',
       ...Object.keys(ROUTES_F5),
@@ -55,7 +56,7 @@ describe('fleet contract (F0)', () => {
       'GET /api/fleet/licences', 'PUT /api/fleet/licences/:employeeId', 'DELETE /api/fleet/licences/:employeeId',
       'GET /api/me/claims', 'POST /api/me/claims', 'POST /api/me/claims/:id/answer', 'PUT /api/me/pt-pass', 'GET /api/travel/inbox', 'GET /api/travel/claims', 'POST /api/travel/claims/:id/decide', 'GET /api/travel/trips', 'GET /api/travel/trips/:id', 'POST /api/travel/trips/:id/decide',
       // F6 trips and bookings, and the desk's view of one booking (same builder).
-      ...['GET /api/places', 'POST /api/places', 'POST /api/me/places', 'POST /api/me/trips/search', 'GET /api/me/trips', 'GET /api/me/trips/:id', 'GET /api/me/trips/:id/fleet', 'POST /api/me/trips/:id/choose', 'DELETE /api/me/trips/:id', 'GET /api/me/fleet-bookings', 'GET /api/me/fleet-bookings/:id', 'POST /api/me/fleet-bookings/:id/checkout', 'POST /api/me/fleet-bookings/:id/return', 'POST /api/me/fleet-bookings/:id/damage', 'PUT /api/me/fleet-bookings/:id', 'DELETE /api/me/fleet-bookings/:id', 'GET /api/fleet/bookings/:id'],
+      ...['GET /api/places', 'POST /api/places', 'PUT /api/places/:id', 'POST /api/me/places', 'POST /api/me/trips/search', 'GET /api/me/trips', 'GET /api/me/trips/:id', 'GET /api/me/trips/:id/fleet', 'POST /api/me/trips/:id/choose', 'DELETE /api/me/trips/:id', 'GET /api/me/fleet-bookings', 'GET /api/me/fleet-bookings/:id', 'POST /api/me/fleet-bookings/:id/checkout', 'POST /api/me/fleet-bookings/:id/return', 'POST /api/me/fleet-bookings/:id/damage', 'PUT /api/me/fleet-bookings/:id', 'DELETE /api/me/fleet-bookings/:id', 'GET /api/fleet/bookings/:id'],
     ]);
     for (const r of fleet) expect(landed.has(r.key), r.key).toBe(true);
     for (const k of landed) expect(PENDING_ROUTES[k as keyof typeof PENDING_ROUTES]).toBeUndefined();

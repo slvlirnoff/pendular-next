@@ -4298,7 +4298,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const placeWriter = (c: Ctx) => {
     const d = deskOrThrow(c, false);
     const u = company.deskUsers.find((x) => x.id === c.user);
-    if (u && !(['config', 'fleet', 'travel'] as const).some((a) => ROLE_ACCESS[u.role].write.includes(a))) throw new HttpError(403, 'readOnly', `${u.name} has read-only access`);
+    if (u && !(['config', 'fleet'] as const).some((a) => ROLE_ACCESS[u.role].write.includes(a))) throw new HttpError(403, 'readOnly', `${u.name} has read-only access`);
     return d;
   };
   Object.assign(h, {

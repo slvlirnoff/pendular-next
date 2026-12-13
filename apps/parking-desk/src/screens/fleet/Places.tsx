@@ -20,7 +20,7 @@ const KINDS: Place['kind'][] = ['customer', 'supplier', 'site', 'event', 'other'
 
 export function Places() {
   const { t, lang } = useI18n();
-  const writes = [useCanWrite('fleet'), useCanWrite('travel'), useCanWrite('config')];
+  const writes = [useCanWrite('fleet'), useCanWrite('config')];
   const canWrite = writes.some(Boolean);
   const confirm = useConfirm();
   const { run, error } = useAction();

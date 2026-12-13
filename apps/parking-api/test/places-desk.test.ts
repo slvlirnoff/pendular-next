@@ -44,9 +44,10 @@ describe.each([
     expect(customers.every((r) => r.place.kind === 'customer')).toBe(true);
   });
 
-  it('HR adds a customer with its contact; it is on the employees’ search', async () => {
+  it('the desk adds a customer with its contact (HR reads only, F10); it is on the employees’ search', async () => {
     const call = make();
-    const add = await call<Place>('POST', '/api/places', NEW, 'desk-hr');
+    expect((await call('POST', '/api/places', NEW, 'desk-hr')).status).toBe(403);
+    const add = await call<Place>('POST', '/api/places', NEW, 'desk-mobility');
     expect(add.status).toBe(200);
     expect(add.body).toMatchObject({ name: 'Broye Précision SA', owner: 'company', contact: { name: 'Anne Pittet', phone: '+41 26 660 11 22' } });
     const hits = (await call<PlaceHit[]>('GET', '/api/places?q=broye', undefined, 'E-0001')).body;

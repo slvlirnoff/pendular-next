@@ -26,12 +26,22 @@ export async function ask(tool: Tool, w: World, today: IsoDate, leave: Set<strin
     const mine = bySite.get(p.id) ?? [];
     // Yearly requests while a round of their site is open.
     const round = open.find((r) => r.siteId === p.siteId);
-    if (round && p.car && p.habit.mode === 'car' && !mine.some((r) => r.offerId === round.offerId || (r.offerId.startsWith('yearly-permit') && (r.period?.from ?? '') >= round.covers.from))) {
+    if (round && p.car && (p.habit.mode === 'car' || p.habit.carDaysPerWeek >= 3) && !mine.some((r) => r.offerId === round.offerId || (r.offerId.startsWith('yearly-permit') && (r.period?.from ?? '') >= round.covers.from))) {
       const days = Math.max(1, Math.round((Date.parse(round.closesAt!) - Date.parse(tool.now)) / 86_400_000));
       if (stream(w.seed, p.id, today, 'yearly').chance(Math.min(1, 0.15 / days + 0.02))) {
         const res = await tool.call('POST', '/api/me/requests', p.id, { offerId: round.offerId || yearlyOfferFor(p.siteId) });
         bump(res.status === 200 ? 'yearly' : 'yearlyRefused');
       }
+    }
+    // Subsidies (from day one): the train for most who come by train and pay a pass, the bike for cyclists.
+    const has = (type: string) => mine.some((r) => r.offerId === type && r.status !== 'cancelled' && r.status !== 'refused');
+    if (p.habit.mode === 'pt' && (p.commute?.modes.pt?.yearlyChf ?? 0) > 300 && !has('pt-subsidy') && stream(w.seed, p.id, today, 'ptSub').chance(0.03)) {
+      const res = await tool.call('POST', '/api/me/requests', p.id, { offerId: 'pt-subsidy' });
+      bump(res.status === 200 ? 'ptSubsidy' : 'ptSubsidyRefused');
+    }
+    if (p.habit.mode === 'bike' && !has('bike-subsidy') && stream(w.seed, p.id, today, 'bikeSub').chance(0.02)) {
+      const res = await tool.call('POST', '/api/me/requests', p.id, { offerId: 'bike-subsidy' });
+      bump(res.status === 200 ? 'bikeSubsidy' : 'bikeSubsidyRefused');
     }
     // Appeals: within the window after a refusal or waitlist from a published yearly round.
     for (const r of mine) {

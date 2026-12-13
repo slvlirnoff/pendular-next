@@ -11,6 +11,7 @@ import { Tool } from './api.js';
 import { buildWorld } from './model.js';
 import { defaultSteps, runWorld } from './run.js';
 import { CAST, setPool, startOn } from './start.js';
+import { YEAR_2026, holdNextRoundOpen, quotaOn, setUp } from './year.js';
 
 const arg = (k: string, d?: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -32,6 +33,9 @@ if (scenario) {
   const r = await tool.call('POST', '/api/demo/scenario', 'desk-mobility', { name: scenario });
   if (r.status !== 200) throw new Error(`scenario ${scenario}: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
 }
+// W4: --year sets Demo SA up from an empty company on 5 Jan 2026 and lives from there.
+const year = process.argv.includes('--year');
+if (year) console.log('setup:', JSON.stringify(await setUp(tool, fx)));
 // W4: --start drops the seed's synthetic daily layer from `from` on and starts the clock there.
 const leave = new Set<string>();
 if (process.argv.includes('--start')) {
@@ -47,10 +51,20 @@ for (const p of pools) {
   await setPool(tool, id!, Number(n));
 }
 const world = buildWorld(fx, seed, { from, to });
+// Places made through the tool get the tool's ids: the world's customers follow them by name.
+for (const c of [...world.customers.values()]) {
+  const p = (tool.db.all('places') as { id: string; name: string }[]).find((x) => x.name === c.name);
+  if (p && p.id !== c.placeId) (world.customers.delete(c.placeId), world.customers.set(p.id, { ...c, placeId: p.id }));
+}
 console.log(`world: ${world.people.size} people, ${world.customers.size} customers, tool at ${tool.now} (${Date.now() - t0} ms)`);
 const days = join(out, 'days.jsonl');
 writeFileSync(days, '');
-await runWorld(tool, world, from, to, await defaultSteps(tool, world, leave), (log) => {
+const steps = await defaultSteps(tool, world, leave);
+if (year) {
+  const occasional = (tool as unknown as { occasional?: never }).occasional;
+  steps.unshift({ at: '06:30', name: 'year', run: async (t, _w, d) => ({ ...(d === YEAR_2026.firstRound.permitsFrom || (d > YEAR_2026.firstRound.permitsFrom && d <= '2026-03-03' && !(t.db.get('offers', 'occasional') as { quota?: unknown })?.quota) ? { quota: await quotaOn(t, occasional) } : {}), held: (await holdNextRoundOpen(t)).length }) });
+}
+await runWorld(tool, world, from, to, steps, (log) => {
   appendFileSync(days, `${JSON.stringify(log)}\n`);
   const a = log.arrive;
   const s = log.steps.plan as { released?: number; asked?: number } | undefined;

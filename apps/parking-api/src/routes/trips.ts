@@ -82,8 +82,8 @@ async function run<T>(f: () => T | Promise<T>): Promise<T> {
 
 /** Who may add or change a company place: a desk role that writes config, fleet or travel. */
 function placeWriter(svc: Service, who: Who): void {
-  if (who.kind === 'desk' && !(['config', 'fleet', 'travel'] as const).some((a) => canWrite(who.user, a))) throw new HttpError(403, 'readOnly', `${who.user.name} has read-only access`);
-  svc.deskWrite(who, (['config', 'fleet', 'travel'] as const).find((a) => who.kind === 'desk' && canWrite(who.user, a)));
+  if (who.kind === 'desk' && !(['config', 'fleet'] as const).some((a) => canWrite(who.user, a))) throw new HttpError(403, 'readOnly', `${who.user.name} has read-only access`);
+  svc.deskWrite(who, (['config', 'fleet'] as const).find((a) => who.kind === 'desk' && canWrite(who.user, a)));
 }
 
 export const tripRoutes: Handlers = {

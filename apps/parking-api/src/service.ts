@@ -153,11 +153,23 @@ export class Service {
    * The company configuration (C1): the one source of every company rule. Sets the time zone the
    * date helpers use from it.
    */
+  private configMemo?: { db: unknown; company: unknown; cfg: unknown; sites: unknown; key: string; c: ReturnType<typeof withPlaceSlots> };
   get config() {
+    // World run (13 Dec): built once per change of the company, its sites, car parks or offers (it was
+    // rebuilt on every read, and screens and rounds read it thousands of times a day).
+    const m = this.configMemo;
+    const meta = this.db.meta;
+    const key = this.db.versionKey(['carParks', 'offers']).replace(/^m\d+\|/, '');
+    if (m && m.db === this.db && m.company === meta.company && m.cfg === meta.company.config && m.sites === meta.sites && m.key === key) {
+      setTimeZone(m.c.timezone);
+      setNoUsablePtRatio(m.c.badPt.noUsablePtRatio);
+      return m.c;
+    }
     // Cyprien 10 Dec: each car park's slots and the release offer's rules, merged in for the engine.
     const c = withPlaceSlots(companyConfigOf(this.db.meta.company), { carParks: this.db.all('carParks'), sites: this.db.meta.sites, offers: this.db.all('offers') });
     setTimeZone(c.timezone);
     setNoUsablePtRatio(c.badPt.noUsablePtRatio);
+    this.configMemo = { db: this.db, company: meta.company, cfg: meta.company.config, sites: meta.sites, key, c };
     return c;
   }
   /** Working days of the company (C1): its workdays, its canton's holidays and closing days. */
