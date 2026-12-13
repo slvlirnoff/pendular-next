@@ -451,7 +451,10 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     if (round.status !== 'published' && ms(svc.now) > ms(round.closesAt)) return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
     if (round.status === 'published') {
       // Late after publish: straight to the end of the waitlist, promoted when a permit comes back.
-      const rank = (round.result?.waitlist.length ?? 0) + svc.roundRequests(round).filter((x) => x.status === 'waitlisted' && !x.placement).length + 1;
+      // World run (13 Dec): after the waitlist and the late requests already placed behind it (each read
+      // "number 1" before: placed late requests were not counted).
+      const waiting = svc.roundRequests(round).filter((x) => x.status === 'waitlisted');
+      const rank = Math.max(round.result?.waitlist.length ?? 0, ...waiting.map((x) => x.placement?.rank ?? 0)) + waiting.filter((x) => !x.placement).length + 1;
       const sentence = L(`The round has run: you are number ${rank} on the waitlist.`, `Le tour a eu lieu : vous êtes numéro ${rank} sur la liste d’attente.`, `Die Runde ist gelaufen: Sie sind Nummer ${rank} auf der Warteliste.`, `Il turno è stato eseguito: è il numero ${rank} in lista d’attesa.`);
       return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
     }
