@@ -369,6 +369,8 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
       const reason = !bike && !fast ? { kind: R.pick(REASONS) } : undefined;
       const trip = tripOf(e, place, d, mode, start + policy.fleet.handoverMin, end - policy.fleet.handoverMin - f.carMin);
       const b = bookingOf(v, e, w, d, trip.id, place, reason);
+      // Booked when the pool car was chosen on the trip (sim T-003: a booking older than its trip).
+      b.createdAt = trip.chosen!.at;
       trip.fleetBookingId = b.id;
       trip.chosen = { ...trip.chosen!, optionId: `${mode}:${v.categoryId}`, ...(reason ? { reason } : {}) };
     }
@@ -439,6 +441,7 @@ export function makeHistory(employees: Employee[], sites: Site[], personas: Reco
     const toMin = (x: string) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
     const trip = tripOf(e, place, d, bike ? 'fleetBike' : 'fleetCar', toMin(a) + 15, toMin(z) - 15 - f.carMin);
     const b = bookingOf(v, e, w, d, trip.id, place, reason ? { kind: reason, ...(e.id === 'E-0001' ? { note: 'Matériel de démo pour l’atelier client' } : {}) } : undefined);
+    b.createdAt = trip.chosen!.at;
     trip.fleetBookingId = b.id;
     trip.chosen = { ...trip.chosen!, optionId: `${bike ? 'fleetBike' : 'fleetCar'}:${v.categoryId}`, ...(b.reason ? { reason: b.reason } : {}) };
     weekIds[`${vid}@${d}`] = b.id;
