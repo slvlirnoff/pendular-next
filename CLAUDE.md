@@ -160,6 +160,10 @@ Review page: https://claude.ai/artifact/1WnwtHEvMi4X3q99mCrMdn. Pieces live in `
 - **Outreach campaigns from insights** (Cyprien, 10 Dec 2026): pick a finder's people and contact
   them (e.g. "could switch" → PT subsidy offer). The Insights button was removed; the API still
   saves `campaignList` (store `campaigns`), which nothing reads. Round campaigns (P5) are a separate, working feature.
+- **Part-time and telework days** (Cyprien, 13 Dec 2026): the tool stores work days (`workPattern.weekdays`) but
+  only shows them on the request detail and uses them for carpool matching. Todo: handle part-time days properly
+  and suggest (or offer to set up) automatic releases of a permit holder's part-time and regular telework days in
+  the employee app. The demo also has many part-timers (half the staff below 100 %); consider fewer.
 - **Named spaces** (Cyprien, 10 Dec 2026): a list of numbered spaces per pool ("-2/105"), the rounds
   handing them out, a release passing the space to the rebooker, gate list / employee app / search
   showing them, a space map. Until then the demo names no space and the desk has no space inputs;
