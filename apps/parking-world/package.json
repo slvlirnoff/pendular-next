@@ -1,0 +1,13 @@
+{
+  "name": "@pareto/parking-world",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "run": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@pareto/parking": "workspace:*",
+    "@pareto/parking-api": "workspace:*"
+  }
+}
