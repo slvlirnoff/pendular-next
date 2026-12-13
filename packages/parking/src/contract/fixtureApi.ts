@@ -2852,7 +2852,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const pair = holder && !c.body.visitor && cpRow && cpRow.siteId !== (holderSite ?? e.siteId) ? { grantId: holder.id } : undefined;
       // R1 (T-21), as the API: no day outside the contract (a visitor day is the host's, it counts too).
       const outside = ((c.body.dates ?? []) as string[]).filter((d) => !employedOn(e, d));
-      if (!c.body.visitor && outside.length) throw new HttpError(409, 'notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
+      if (!c.body.visitor && outside.length) throw new HttpError(409, 'notEmployed', `Outside your contract dates (${e.employment?.from ?? '…'} to ${e.employment?.to ?? '…'}): ${outside.join(', ')}`);
       // As the API (`checkDaysFree`): one day asked or held at a time, whatever the site.
       if (!c.body.visitor) {
         for (const d of (c.body.dates ?? []) as string[]) {

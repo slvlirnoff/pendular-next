@@ -360,7 +360,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   // T13: a joiner's offers start on their first day, a leaver's end on their last.
   if (engine.isDayOffer(offer)) {
     const outside = (b.dates ?? []).filter((d) => !engine.employedOn(e, d));
-    if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
+    if (outside.length) conflict('notEmployed', `Outside your contract dates (${e.employment?.from ?? '…'} to ${e.employment?.to ?? '…'}): ${outside.join(', ')}`);
   } else if (e.employment && offer.type !== 'bikeSubsidy') {
     const asked = b.period ?? requestPeriod(offer, svc.today(), yearRound);
     const cut = engine.clampToEmployment(asked, e);
@@ -607,7 +607,7 @@ export function bookFor(svc: Service, e: Employee, body: BookBody, act?: Acting)
   if (!offer.carParkIds.includes(body.carParkId)) badRequest(`Occasional days are not offered at ${body.carParkId}`);
   // R1 (T-21): no day before the first working day or after the last.
   const outside = dates.filter((d) => !engine.employedOn(e, d));
-  if (outside.length) conflict('notEmployed', `Not a working day of your contract: ${outside.join(', ')}`);
+  if (outside.length) conflict('notEmployed', `Outside your contract dates (${e.employment?.from ?? '…'} to ${e.employment?.to ?? '…'}): ${outside.join(', ')}`);
   // Days at any site of the company (Cyprien, 11 Dec: anyone may need to park at the other site);
   // B3 (QW2): for a permit holder each day granted there releases their own space that day.
   const pair = awayPair(svc, e, body.carParkId, dates);

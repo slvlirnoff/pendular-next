@@ -21,6 +21,8 @@ export interface Person {
   language: string;
   contractPct: number;
   weekdays: Weekday[];
+  /** First and last working day at the company (joiners, leavers). */
+  employment: { from?: IsoDate; to?: IsoDate };
   start: string;
   shift?: string;
   /** Where they really live. `hr` is what the HR file says (may lack the number, or be wrong). */
@@ -117,6 +119,27 @@ function daysOffOf(e: Employee, seed: number, from: IsoDate, to: IsoDate): Set<I
   return out;
 }
 
+/**
+ * The days a person really works. Shift rotas come from the HR file; otherwise the world draws them
+ * from the contract: a 60 % contract works three days, and the days off fall on Mondays and Fridays
+ * more than mid-week (the synthetic HR file spreads them unevenly, and the tool does not need them).
+ */
+const OFF_WEIGHT: Record<string, number> = { mon: 0.3, tue: 0.1, wed: 0.2, thu: 0.1, fri: 0.3 };
+function weekdaysOf(e: Employee, seed: number): Weekday[] {
+  const week: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+  if (e.workPattern?.shiftId) return e.workPattern.weekdays as Weekday[];
+  const days = Math.min(5, Math.max(1, Math.round((e.contractPct ?? 100) / 20)));
+  const r = stream(seed, e.id, 'weekdays');
+  const on = [...week];
+  while (on.length > days) {
+    const total = on.reduce((a, d) => a + OFF_WEIGHT[d]!, 0);
+    let x = r.next() * total;
+    const i = on.findIndex((d) => (x -= OFF_WEIGHT[d]!) <= 0);
+    on.splice(i < 0 ? on.length - 1 : i, 1);
+  }
+  return on;
+}
+
 export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to: IsoDate }): World {
   const commutes = new Map(fx.commutes.records.map((c) => [`${c.employeeId}|${c.siteId}`, c]));
   const people = new Map<string, Person>();
@@ -137,7 +160,8 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
       department: e.department,
       language: e.language,
       contractPct: e.contractPct,
-      weekdays: (e.workPattern?.weekdays ?? ['mon', 'tue', 'wed', 'thu', 'fri']) as Weekday[],
+      weekdays: weekdaysOf(e, seed),
+      employment: { ...(e.employment?.from ? { from: e.employment.from } : {}), ...(e.employment?.to ? { to: e.employment.to } : {}) },
       start: e.workPattern?.start ?? '08:00',
       ...(e.workPattern?.shiftId ? { shift: e.workPattern.shiftId } : {}),
       home: {

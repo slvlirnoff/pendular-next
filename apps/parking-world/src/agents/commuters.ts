@@ -56,6 +56,7 @@ export function holdingsOn(tool: Tool, date: IsoDate): Map<string, Holdings> {
 
 /** Is the person at work that day, and if not why. `planned` = known the day before (not sickness). */
 export function presence(w: World, p: Person, d: IsoDate, isWorkingDay: (d: IsoDate) => boolean, planned = false): 'work' | 'home' | 'off' | 'sick' {
+  if ((p.employment.from && d < p.employment.from) || (p.employment.to && d > p.employment.to)) return 'off';
   if (!isWorkingDay(d) || !p.weekdays.includes(weekdayOf(d)) || p.daysOff.has(d)) return 'off';
   const r = stream(w.seed, p.id, d, 'presence');
   // Home office: more on Mondays and Fridays; planned the day before.
