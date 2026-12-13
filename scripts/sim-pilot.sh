@@ -37,7 +37,9 @@ for _ in $(seq 1 90); do curl -fsS -m 2 "http://127.0.0.1:$API_PORT/api/health" 
 curl -fsS "http://127.0.0.1:$API_PORT/api/health" >/dev/null || { echo "API did not start, see $OUT/api.log"; exit 1; }
 for p in "$DESK_PORT" "$ME_PORT"; do for _ in $(seq 1 30); do curl -fsS -m 2 "http://localhost:$p/" >/dev/null 2>&1 && break; sleep 1; done; done
 
-SIM_PORT=$BROWSER_PORT SIM_OUT=$OUT SIM_API=http://127.0.0.1:$API_PORT SIM_DESK=http://localhost:$DESK_PORT/ SIM_ME=http://localhost:$ME_PORT/ \
+# A browser server left from an earlier run would answer health checks for this one: stop it.
+pkill -f "docs/usability/sim/browser-server.mjs" 2>/dev/null && sleep 1 || true
+SIM_FORBID=$(node -e "console.log(require('./$CONFIG').cast.map(a=>a.user).filter(u=>/^E-/.test(u)).join(','))") SIM_PORT=$BROWSER_PORT SIM_OUT=$OUT SIM_API=http://127.0.0.1:$API_PORT SIM_DESK=http://localhost:$DESK_PORT/ SIM_ME=http://localhost:$ME_PORT/ \
   node docs/usability/sim/browser-server.mjs >"$OUT/browser.log" 2>&1 & pids+=($!)
 for _ in $(seq 1 30); do curl -fsS -m 2 "http://127.0.0.1:$BROWSER_PORT/health" >/dev/null 2>&1 && break; sleep 1; done
 

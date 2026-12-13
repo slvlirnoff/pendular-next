@@ -8,20 +8,21 @@ import { createInterface } from 'node:readline';
 
 const ACTOR = process.env.SIM_ACTOR;
 const PORT = process.env.SIM_PORT ?? '8799';
-const COMMANDS = ['look', 'menu', 'click', 'type', 'select', 'press', 'scroll', 'back', 'shot', 'mail'];
+const COMMANDS = ['look', 'menu', 'click', 'type', 'select', 'press', 'scroll', 'back', 'shot', 'mail', ...(process.env.SIM_CAN_BECOME ? ['as'] : [])];
 
 const tool = {
   name: 'browser',
   description:
     'Your browser on the company tool (and your e-mail with "mail"). One action per call. look: the page as a tree; each element has [ref=eN]. ' +
     'menu: the page with the side menu unfolded. click ref. type ref text (replaces the field). select ref option. press key (Enter, Escape, Tab). ' +
-    'scroll (text "up" to go up). back. shot: a screenshot (take one just before you send or save). mail: your e-mail inbox.',
+    'scroll (text "up" to go up). back. shot: a screenshot (take one just before you send or save). mail: your e-mail inbox.' +
+    (process.env.SIM_CAN_BECOME ? ' as: text = an employee id (E-0044): open that person\'s phone app.' : ''),
   inputSchema: {
     type: 'object',
     properties: {
       action: { type: 'string', enum: COMMANDS },
       ref: { type: 'string', description: 'e.g. e12, for click, type, select' },
-      text: { type: 'string', description: 'what to type, the option to select, the key to press, or "up" for scroll' },
+      text: { type: 'string', description: 'what to type, the option to select, the key to press, "up" for scroll, or the employee id for as' },
     },
     required: ['action'],
     additionalProperties: false,

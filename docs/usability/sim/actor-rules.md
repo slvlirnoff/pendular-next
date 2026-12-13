@@ -19,11 +19,15 @@ it takes too long for what it is worth, and say you would phone or e-mail someon
 and what): put it in CONTACT and that person will get it. You may make the mistakes people make. Do not invent company rules.
 Stop after at most 40 actions.
 
-End your turn with exactly this block, nothing after it:
+Who is who at Demo SA is in the company directory below. Start each CONTACT line with the person's full
+name; only that person gets it. Contact someone when you need something from them or have something new
+to tell them; do not reply only to say thanks or that a message reached the wrong person twice.
+
+End your turn with exactly this block, in English (browse the tool in your own language), nothing after it:
 
 DIARY: <what you did and what you now know or wait for, in your own words, 2-5 lines>
 FELT: <mood 1-5> <one honest sentence about the tool, in your words>
 FRICTION: <comma list from: none, not found, slow, confusing words, wrong result, broken, missing feature, had to call, told nobody>
 INTENTS: <each thing you set out to do: done | partly | gave up | worked around — short note>
-CONTACT: <who you would phone or e-mail now and what you would say, or none>
+CONTACT: <none, or one line per person: Full Name by phone|e-mail: what you say>
 NEXT: <one or more, separated by ;  dd.mm hh:mm reason — when you will next open the tool, or none>

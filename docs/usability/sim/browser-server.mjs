@@ -98,7 +98,19 @@ async function open({ actor, user, app, device }) {
   return out;
 }
 
+// Cast members' own accounts: the "everyone else" player may never act as them.
+const FORBID = new Set((process.env.SIM_FORBID ?? '').split(',').filter(Boolean));
+
 async function act({ actor, cmd, ref, text, value, key }) {
+  if (cmd === 'as') {
+    // "Everyone else" becomes another employee: their phone app, a fresh browser.
+    const user = String(text ?? '').trim().toUpperCase();
+    if (!/^E-\d{4}$/.test(user)) throw new Error('as needs an employee id like E-0044');
+    if (FORBID.has(user)) throw new Error(`${user} is a main character: you cannot act for them`);
+    const out = await open({ actor, user, app: 'me', device: 'phone' });
+    log({ actor, cmd, user });
+    return `You are now ${user} on their phone.\n${out}`;
+  }
   const a = actors.get(actor);
   if (!a) throw new Error(`open ${actor} first`);
   const { page } = a;

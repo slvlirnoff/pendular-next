@@ -18,3 +18,24 @@ node docs/usability/sim/director.mjs docs/usability/sim/pilot.json --resume  # a
 Other ports: `api` in pilot.json, and `SIM_API`, `SIM_DESK`, `SIM_ME` for the browser server.
 Output in `pilot-out/`: `world.log`, `turns.jsonl` (wake note, end block, cost, time per turn),
 `diaries/`, `actions.jsonl` (every browser action), `shots/`.
+
+## Round 2 additions (after pilot run 1)
+
+- **Everyone else** (`others.md`, `cfg.others`): one Sonnet player for every person outside the cast. A CONTACT
+  line that names no cast member goes to it, with phone-book candidates from `data/demo/employees.json`.
+  It answers (REPLIES with a delay in hours), acts in the employee app as that person (`as E-0044`; never
+  as a cast member, `SIM_FORBID`), and keeps promises in LATER (queued) and NOTES (its diary).
+- **Job cards and directory**: each card has the person's job; `company.md` is the shared who-is-who.
+  End blocks are in English; actors browse in their language.
+- **Training morning** (`cfg.training`, `cfg.guides`): the listed actors read their role guide (`guides/`, copied
+  from the user guides without pictures) and practise; the state is restored after, they keep `memory/<id>.md`.
+- **PDFs as text**: a PDF in a preview frame or opened in a tab is read with `pdftext.mjs` and shown after the tree.
+- **Fewer empty turns**: a wake with only messages may skip the tool; an employee plans at most one
+  check of their own a day. The run stops at `cfg.budgetUsd` (and `maxTurns`).
+- **Live phone calls** (`cfg.liveCalls`, default on; `cfg.callLines`, default 8): a CONTACT "… by phone" runs at once
+  at the same demo time. The one called answers line by line (they may look in the tool meanwhile), the caller
+  answers without the tool, either hangs up. Not reachable (1 in 6 at work, 1 in 3 when off) = voicemail.
+  Both diaries get the transcript (`calls.jsonl`); the one called then gets a turn to do what was agreed.
+- **The tool's e-mails** to staff outside the cast (a carpool invitation to Léo, a desk question) go to
+  everyone else after each clock move and each round of turns, who decides whether that person acts. A mass
+  mailing (more than `mailCap`, 8) is cut to the people already in the story plus `crowdSample` (3) drawn at random.

@@ -28,6 +28,9 @@ const OUT = resolve(dirname(cfgPath), cfg.out ?? 'sim-out');
 const TZ = '+01:00';
 mkdirSync(join(OUT, 'diaries'), { recursive: true });
 const RULES = readFileSync(join(HERE, 'actor-rules.md'), 'utf8');
+const COMPANY = readFileSync(join(HERE, 'company.md'), 'utf8');
+const DEMO_DIR = process.env.PARKING_DEMO_DIR ?? join(HERE, '..', '..', '..', 'data', 'demo');
+mkdirSync(join(OUT, 'memory'), { recursive: true });
 const EMPTY = join(tmpdir(), 'pendular-sim-actor');
 mkdirSync(EMPTY, { recursive: true });
 
@@ -71,6 +74,31 @@ const statePath = join(OUT, 'state.json');
 /** queue items: { at, actor, kind: 'wake'|'event'|'msg', text } */
 let state = { queue: [], turns: 0, lastTurnAt: {}, done: false };
 const actors = Object.fromEntries(cfg.cast.map((a) => [a.id, a]));
+/** "Everyone else": plays every person outside the cast (others.md). */
+const OTHERS = cfg.others ? { app: 'me', device: 'phone', ...cfg.others } : null;
+if (OTHERS) actors[OTHERS.id] = OTHERS;
+const memoryPath = (id) => join(OUT, 'memory', `${id}.md`);
+
+/** The company phone book (demo employees), for "everyone else" to know who a name may be. */
+const foldName = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+const PHONEBOOK = new Map();
+try {
+  const emps = JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')).employees;
+  const cast = new Set(cfg.cast.map((a) => a.user));
+  for (const e of emps) {
+    const key = foldName(`${e.firstName} ${e.lastName}`);
+    PHONEBOOK.set(key, [...(PHONEBOOK.get(key) ?? []), `${e.id} ${e.firstName} ${e.lastName} (${e.department}, ${e.siteId}, lives in ${e.home?.town ?? '?'})${cast.has(e.id) ? ' MAIN CHARACTER, not yours' : ''}`]);
+  }
+} catch (e) {
+  console.warn(`No phone book: ${e}`);
+}
+/** Phone-book lines for every "First Last" in a text. */
+function whoMayBe(text) {
+  const words = foldName(text).replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(Boolean);
+  const hits = new Set();
+  for (let i = 0; i < words.length - 1; i++) for (const k of [`${words[i]} ${words[i + 1]}`]) for (const l of PHONEBOOK.get(k) ?? []) hits.add(l);
+  return [...hits];
+}
 const diaryPath = (id) => join(OUT, 'diaries', `${id}.md`);
 const saveState = () => writeFileSync(statePath, JSON.stringify(state, null, 1));
 
@@ -96,13 +124,19 @@ function seed() {
     }
   }
   for (const e of cfg.events) push({ at: ms(e.at), actor: e.actor, kind: 'event', text: e.text });
+  if (OTHERS) writeFileSync(diaryPath(OTHERS.id), '# Notes of everyone else\n\n(nothing yet)\n');
 }
 
 // ---------------------------------------------------------------------------------------------
 // One actor turn
 // ---------------------------------------------------------------------------------------------
 function systemPrompt(a) {
-  return `${RULES}\n\n# Who you are\n\n${readFileSync(join(HERE, a.card), 'utf8')}\n\nYour browser tool is called "browser". Your name for the tool's commands: look, menu, click, type, select, press, scroll, back, shot, mail.`;
+  const memory = existsSync(memoryPath(a.id)) ? `\n\n# How the tool works for you (your own notes from the training morning)\n\n${readFileSync(memoryPath(a.id), 'utf8')}` : '';
+  if (OTHERS && a.id === OTHERS.id) {
+    const cast = cfg.cast.map((c) => `- ${c.name} (${c.user}): main character, not yours`).join('\n');
+    return `${readFileSync(join(HERE, a.card), 'utf8')}\n\n# The cast (never play them)\n\n${cast}\n\n${COMPANY}\n\nYour browser tool is called "browser".`;
+  }
+  return `${RULES}\n\n${COMPANY}\n\n# Who you are\n\n${readFileSync(join(HERE, a.card), 'utf8')}${memory}\n\nYour browser tool is called "browser". Your name for the tool's commands: look, menu, click, type, select, press, scroll, back, shot, mail.`;
 }
 
 async function unreadMail(a, since) {
@@ -116,9 +150,9 @@ async function unreadMail(a, since) {
   }
 }
 
-function runClaude(a, prompt) {
-  const mcp = JSON.stringify({ mcpServers: { browser: { command: process.execPath, args: [join(HERE, 'browser-mcp.mjs')], env: { SIM_ACTOR: a.id, SIM_PORT: String(BROWSER_PORT) } } } });
-  const args = ['-p', prompt, '--system-prompt', systemPrompt(a), '--setting-sources', '', '--strict-mcp-config', '--mcp-config', mcp, '--tools', '', '--allowedTools', 'mcp__browser__browser', '--model', a.model ?? cfg.model ?? 'claude-sonnet-5-5', '--max-turns', String(cfg.maxActions ?? 45), '--output-format', 'json', '--no-session-persistence'];
+function runClaude(a, prompt, maxTurns) {
+  const mcp = JSON.stringify({ mcpServers: { browser: { command: process.execPath, args: [join(HERE, 'browser-mcp.mjs')], env: { SIM_ACTOR: a.id, SIM_PORT: String(BROWSER_PORT), ...(OTHERS && a.id === OTHERS.id ? { SIM_CAN_BECOME: '1' } : {}) } } } });
+  const args = ['-p', prompt, '--system-prompt', systemPrompt(a), '--setting-sources', '', '--strict-mcp-config', '--mcp-config', mcp, '--tools', '', '--allowedTools', 'mcp__browser__browser', '--model', a.model ?? cfg.model ?? 'claude-sonnet-5-5', '--max-turns', String(maxTurns ?? cfg.maxActions ?? 45), '--output-format', 'json', '--no-session-persistence'];
   return new Promise((res) => {
     const started = Date.now();
     const p = spawn(cfg.claude ?? 'claude', args, { cwd: EMPTY, env: { ...process.env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' } });
@@ -140,7 +174,7 @@ function runClaude(a, prompt) {
   });
 }
 
-const FIELDS = ['DIARY', 'FELT', 'FRICTION', 'INTENTS', 'CONTACT', 'NEXT'];
+const FIELDS = ['SAY', 'END', 'DIARY', 'FELT', 'FRICTION', 'INTENTS', 'CONTACT', 'NEXT', 'MEMORY', 'REPLIES', 'DID', 'LATER', 'NOTES'];
 function parseEnd(text) {
   const out = {};
   const re = new RegExp(`^\\s*\\**(${FIELDS.join('|')})\\**:\\s*`, 'm');
@@ -163,7 +197,13 @@ function routeContact(from, contact, t) {
   const sent = [];
   const day = dayOf(t);
   state.sentPerDay ??= {};
-  for (const part of contact.split(/\s+·\s+|\n+/).filter((x) => x.trim())) {
+  // A line that does not start with a name (a quoted sentence, a continuation) belongs to the line before.
+  const parts = [];
+  for (const p of contact.split(/\s+·\s+|\n+/).map((x) => x.trim().replace(/^[-•]\s*/, '')).filter(Boolean)) {
+    if (parts.length && (/^["«“'(]/.test(p) || !/^\p{Lu}/u.test(p) || !p.includes(':'))) parts[parts.length - 1] += ` ${p}`;
+    else parts.push(p);
+  }
+  for (const part of parts) {
     const raw = part.split(':')[0].slice(0, 80).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const head = raw.toLowerCase();
     const to = cfg.cast.find((a) => {
@@ -174,21 +214,51 @@ function routeContact(from, contact, t) {
       const m = new RegExp(`\\b${first}\\b(?:\\s+([\\p{L}][\\p{L}-]*))?`, 'iu').exec(raw);
       return m && (!m[1] || m[1].toLowerCase() === last || m[1][0] !== m[1][0].toUpperCase());
     });
-    if (!to) continue;
+    if (!to && fold(raw).startsWith(fold(from.name))) continue; // writing to oneself
+    if (!to) {
+      // Someone outside the cast: "everyone else" gets it (phone sooner than e-mail).
+      if (!OTHERS || from.id === OTHERS.id) continue;
+      const phone = /phone|call|appel|téléphon|sms|text/i.test(part.split(':')[0]);
+      if (phone && cfg.liveCalls !== false) push({ at: t, actor: OTHERS.id, kind: 'call', from: from.id, callee: part.split(':')[0].replace(/\s+by\s+.*$/i, '').trim(), text: part.slice(part.indexOf(':') + 1).trim() || part.trim() });
+      else push({ at: t + (phone ? 15 : 30) * 60_000, actor: OTHERS.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name} (${from.user}): "${part.trim()}"` });
+      if (!sent.includes(OTHERS.id)) sent.push(OTHERS.id);
+      continue;
+    }
     const key = `${day}:${from.id}>${to.id}`;
     if ((state.sentPerDay[key] ?? 0) >= 2) {
       world(`  (${from.id} -> ${to.id} dropped: already 2 messages today)`);
       continue;
     }
     state.sentPerDay[key] = (state.sentPerDay[key] ?? 0) + 1;
-    const phone = /phone|call|appel|téléphon/i.test(part);
-    push({ at: t + (phone ? 15 : 60) * 60_000, actor: to.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name}: "${part.trim()}"` });
+    const phone = /phone|call|appel|téléphon/i.test(part.split(':')[0]);
+    if (phone && cfg.liveCalls !== false) push({ at: t, actor: to.id, kind: 'call', from: from.id, text: part.slice(part.indexOf(':') + 1).trim() || part.trim() });
+    else push({ at: t + (phone ? 15 : 60) * 60_000, actor: to.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${from.name}: "${part.trim()}"` });
     if (!sent.includes(to.id)) sent.push(to.id);
   }
   return sent;
 }
 
+async function othersTurn(a, t, items) {
+  const msgs = items.map((i) => `- ${i.text}`);
+  const book = [...new Set(items.flatMap((i) => whoMayBe(i.text.slice(i.text.indexOf('"')))))];
+  const note = [
+    `WAKE NOTE: ${human(t)}.`,
+    `Messages and things due for your people:\n${msgs.join('\n')}`,
+    book.length ? `Phone book, people these may be:\n${book.map((b) => `- ${b}`).join('\n')}` : '',
+    `YOUR NOTES SO FAR:\n${readFileSync(diaryPath(a.id), 'utf8')}`,
+    'End with the block described in your rules.',
+  ].filter(Boolean).join('\n\n');
+  if (DRY) {
+    world(`  [dry] ${a.id}: ${msgs.join(' | ')}${book.length ? ` · book: ${book.length}` : ''}`);
+    return { a, t, note, end: {}, dry: true };
+  }
+  const r = await runClaude(a, note);
+  const text = r.json?.result ?? r.raw;
+  return { a, t, note, r, text, end: parseEnd(text) };
+}
+
 async function turn(a, t, items) {
+  if (OTHERS && a.id === OTHERS.id) return othersTurn(a, t, items);
   const since = state.lastTurnAt[a.id];
   const mails = await unreadMail(a, since);
   const agenda = (a.agenda ?? {})[DAYS[weekday(t)].toLowerCase()] ?? a.agendaDefault ?? '';
@@ -201,7 +271,9 @@ async function turn(a, t, items) {
     '',
     `YOUR DIARY SO FAR:\n${readFileSync(diaryPath(a.id), 'utf8')}`,
     '',
-    'Start with look. End with the block described in your rules.',
+    items.every((i) => i.kind === 'msg')
+      ? 'Only messages reached you. Open the tool only if this needs it; otherwise just answer. End with the block described in your rules.'
+      : 'Start with look. End with the block described in your rules.',
   ]
     .filter((l) => l !== '')
     .join('\n');
@@ -216,15 +288,48 @@ async function turn(a, t, items) {
   return { a, t, note, r, text, end };
 }
 
-function record({ a, t, note, r, text, end, dry }) {
+function recordOthers({ a, t, note, r, text, end }) {
+  const replies = [];
+  for (const line of (end.REPLIES ?? '').split('\n').map((l) => l.trim().replace(/^[-•]\s*/, '')).filter((l) => l && !/^none\b/i.test(l))) {
+    const head = foldName(line.split(':')[0]);
+    const to = cfg.cast.find((c) => head.startsWith(foldName(c.name)));
+    if (!to) { world(`  (others: no cast member in "${line.slice(0, 80)}")`); continue; }
+    const hours = Number(/\bin\s+([\d.]+)\s*h/i.exec(line)?.[1] ?? 1);
+    const phone = /\bphone\b|call|sms|text/i.test(line.split(':')[0]);
+    const rest = line.split(':').slice(1);
+    const who = rest.length > 1 ? rest[0].trim() : 'someone';
+    const said = (rest.length > 1 ? rest.slice(1) : rest).join(':').trim();
+    push({ at: t + Math.max(0.25, hours) * 3600_000, actor: to.id, kind: 'msg', text: `${phone ? 'A call' : 'An e-mail'} from ${who}: "${said}"` });
+    replies.push(to.id);
+  }
+  for (const line of (end.LATER ?? '').split('\n').map((l) => l.trim().replace(/^[-•]\s*/, '')).filter((l) => l && !/^none\b/i.test(l))) {
+    const at = parseWhen(line, t);
+    if (at && at > t) push({ at, actor: a.id, kind: 'wake', text: `Due now: ${line.replace(/^\s*[\d.]+\s+\d{1,2}[:h]\d{2}\s*/, '')}` });
+  }
+  appendFileSync(diaryPath(a.id), `\n## ${human(t)}\n${end.NOTES ?? '(no notes)'}\n`);
+  const u = r?.json?.usage ?? {};
+  state.cost = (state.cost ?? 0) + (r?.json?.total_cost_usd ?? 0);
+  appendFileSync(join(OUT, 'turns.jsonl'), `${JSON.stringify({ n: state.turns, actor: a.id, at: iso(t), model: a.model ?? cfg.model, seconds: r?.seconds, exit: r?.code, actions: r?.json?.num_turns, costUsd: r?.json?.total_cost_usd, usage: { in: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, out: u.output_tokens }, wake: note.split('\nYOUR NOTES')[0], end, routed: replies, error: r?.code ? r.err : undefined, result: end.NOTES ? undefined : String(text).slice(0, 3000) })}\n`);
+  world(`  ${a.id} done in ${r?.seconds}s, ${r?.json?.num_turns ?? '?'} steps, $${(r?.json?.total_cost_usd ?? 0).toFixed(2)} · did ${(end.DID ?? '-').slice(0, 160)}${replies.length ? ` · replied to ${replies.join(', ')}` : ''}`);
+}
+
+function record(res) {
+  const { a, t, note, r, text, end, dry } = res;
   state.turns++;
   state.lastTurnAt[a.id] = iso(t);
   if (dry) return;
+  if (OTHERS && a.id === OTHERS.id) return recordOthers(res);
+  state.cost = (state.cost ?? 0) + (r?.json?.total_cost_usd ?? 0);
   appendFileSync(diaryPath(a.id), `\n## ${human(t)}\n${end.DIARY ?? '(no diary written)'}\n`);
   const next = (end.NEXT ?? '').split(/[;\n]|,(?=\s*\d)/).map((s) => s.trim()).filter(Boolean);
   for (const n of next) {
     const at = parseWhen(n, t);
-    if (at && at > t) push({ at: Math.max(at, t + 15 * 60_000), actor: a.id, kind: 'wake', text: `You planned: ${n.replace(/^\s*[\d.]+\s+\d{1,2}[:h]\d{2}\s*/, '')}` });
+    if (!at || at <= t) continue;
+    // Employees look at the app at most once a day on their own (messages and events still wake them).
+    if (a.app === 'me' && state.queue.some((q) => q.actor === a.id && q.planned && dayOf(q.at) === dayOf(at))) continue;
+    // Desk staff re-check on their own at most every 2 hours (run 2: reception looked every 30 min for a reply).
+    if (a.app === 'desk' && state.queue.some((q) => q.actor === a.id && (q.planned || q.routine) && Math.abs(q.at - at) < 2 * 3600_000)) continue;
+    push({ at: Math.max(at, t + 15 * 60_000), actor: a.id, kind: 'wake', planned: true, text: `You planned: ${n.replace(/^\s*[\d.]+\s+\d{1,2}[:h]\d{2}\s*/, '')}` });
   }
   const routed = routeContact(a, end.CONTACT, t);
   const u = r?.json?.usage ?? {};
@@ -233,6 +338,155 @@ function record({ a, t, note, r, text, end, dry }) {
     `${JSON.stringify({ n: state.turns, actor: a.id, at: iso(t), model: a.model ?? cfg.model, seconds: r?.seconds, exit: r?.code, actions: r?.json?.num_turns, costUsd: r?.json?.total_cost_usd, usage: { in: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, out: u.output_tokens }, wake: note.split('\nYOUR DIARY')[0], end, routed, error: r?.code ? r.err : undefined, result: end.DIARY ? undefined : String(text).slice(0, 3000) })}\n`,
   );
   world(`  ${a.id} done in ${r?.seconds}s, ${r?.json?.num_turns ?? '?'} steps, $${(r?.json?.total_cost_usd ?? 0).toFixed(2)} · felt ${end.FELT ?? '?'} · next ${end.NEXT ?? '-'}${routed.length ? ` · contacted ${routed.join(', ')}` : ''}`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The tool's own e-mails to people outside the cast (a carpool partner's invitation, a reminder, a
+// desk question) reach "everyone else", who decides whether that person reacts. Cast members read
+// theirs with the browser's mail action. Mass mailings are cut down to the people already in play.
+// ---------------------------------------------------------------------------------------------
+const NAMES = new Map();
+try {
+  for (const e of JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')).employees) NAMES.set(e.id, `${e.firstName} ${e.lastName} (${e.id}, ${e.department})`);
+} catch {
+  /* phone book already warned */
+}
+const ACTIONABLE = /covoiturage|carpool|fahrgemeinschaft|confirm|propos|offer|offre|angebot|justificatif|document|proof|adresse|address|question|répond|reply|message|visite|visitor/i;
+
+async function toolMail(t, { seedOnly = false } = {}) {
+  if (!OTHERS) return;
+  state.mailSeen ??= [];
+  const seen = new Set(state.mailSeen);
+  let list;
+  try {
+    list = await api('GET', '/api/desk/outbox');
+  } catch {
+    return;
+  }
+  const now = iso(t);
+  const cast = new Set(cfg.cast.map((a) => a.user));
+  const fresh = list.filter((m) => !m.scheduled && m.at <= now && !seen.has(m.id));
+  for (const m of fresh) state.mailSeen.push(m.id);
+  if (seedOnly) return;
+  const outside = fresh.filter((m) => m.employeeId && !cast.has(m.employeeId));
+  if (!outside.length) return;
+  const inPlay = [
+    ...[OTHERS.id, ...cfg.cast.map((a) => a.id)].map((id) => (existsSync(diaryPath(id)) ? readFileSync(diaryPath(id), 'utf8') : '')),
+    ...cfg.cast.map((a) => readFileSync(join(HERE, a.card), 'utf8')),
+  ].join('\n');
+  const named = (m) => inPlay.includes(m.employeeId) || inPlay.includes((NAMES.get(m.employeeId) ?? '').split(' (')[0]);
+  // A mass mailing (a round reminder to hundreds) is not played person by person: the people already in
+  // the story get theirs, plus a few drawn at random (cfg.crowdSample) to stand for the crowd's reaction.
+  const mass = outside.length > (cfg.mailCap ?? 8);
+  const drawn = mass ? outside.filter((m) => !named(m)).sort((a, b) => hash(a.id + t) - hash(b.id + t)).slice(0, cfg.crowdSample ?? 3) : [];
+  const pick = [...outside.filter((m) => named(m) || (!mass && ACTIONABLE.test(m.subject))), ...drawn].slice(0, cfg.mailCap ?? 8);
+  const left = outside.length - pick.length;
+  if (left) world(`  (tool e-mails: ${left} to staff outside the story not passed on)`);
+  const byPerson = new Map();
+  for (const m of pick) byPerson.set(m.employeeId, [...(byPerson.get(m.employeeId) ?? []), m]);
+  pick.length = 0;
+  for (const [, ms_] of byPerson) pick.push({ ...ms_[0], body: ms_.map((m) => `${m.subject}\n${m.body}`).join('\n\n---\n'), subject: ms_.length > 1 ? `${ms_.length} e-mails` : ms_[0].subject });
+  for (const m of pick) {
+    push({ at: t + 30 * 60_000, actor: OTHERS.id, kind: 'msg', text: `An e-mail from the parking tool (Pendular) to ${NAMES.get(m.employeeId) ?? m.employeeId}: "${m.subject}"\n${String(m.body).slice(0, 900)}` });
+  }
+  if (pick.length) world(`  tool e-mails to ${pick.map((m) => m.employeeId).join(', ')} passed to everyone else`);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Live phone calls: the caller's opening line, then the two sides answer each other line by line
+// (each line a short turn of its own; the one called may look in the tool while on the phone).
+// Afterwards both remember the call; the one called gets a turn to do what was agreed.
+// ---------------------------------------------------------------------------------------------
+const reachable = (callee, from, t) => {
+  if (callee.offDays?.includes(weekday(t)) || !isWorkday(t)) return (hash(`${callee.id}${from.id}${t}`) % 3) !== 0; // off: picks up 2 in 3
+  return (hash(`${callee.id}${from.id}${t}`) % 6) !== 0; // at work: 5 in 6
+};
+function hash(x) {
+  let h = 0;
+  for (const c of String(x)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return h;
+}
+
+async function phoneCall(c, t) {
+  const caller = actors[c.from];
+  const callee = actors[c.actor];
+  const calleeName = callee.id === OTHERS?.id ? c.callee : callee.name;
+  if (!reachable(callee, caller, t)) {
+    world(`  call ${caller.id} -> ${calleeName}: no answer, voicemail`);
+    push({ at: t + 15 * 60_000, actor: callee.id, kind: 'msg', text: `A voicemail from ${caller.name}${callee.id === OTHERS?.id ? ` for ${calleeName}` : ''}: "${c.text}"` });
+    return;
+  }
+  const lines = [`${caller.name}: ${c.text}`];
+  const speak = async (who, other) => {
+    const self = who.id === OTHERS?.id ? `${calleeName} (played by you, everyone else)` : who.name;
+    const note = [
+      `PHONE CALL, ${human(t)}. You are ${self}, on the phone with ${who === caller ? calleeName : caller.name}. This is not a normal turn.`,
+      'What has been said so far:',
+      ...lines.map((l) => `  ${l}`),
+      '',
+      who === callee ? 'You may look something up in the tool while on the phone (a few actions at most), as a person would.' : 'You are on the phone: do not use the tool now.',
+      'Answer with your next spoken line, short and natural, in the language of the call. End with exactly:',
+      'SAY: <your line>',
+      'END: <yes if you hang up after this line, else no>',
+      '',
+      `${who.id === OTHERS?.id ? 'YOUR NOTES' : 'YOUR DIARY'} SO FAR:\n${readFileSync(diaryPath(who.id), 'utf8')}`,
+    ].join('\n');
+    if (DRY) return { SAY: '(dry)', END: 'yes', cost: 0 };
+    const r = await runClaude(who, note, who === callee ? 8 : 1);
+    const end = parseEnd(r.json?.result ?? r.raw);
+    return { ...end, cost: r.json?.total_cost_usd ?? 0 };
+  };
+  let cost = 0;
+  for (let i = 0; i < (cfg.callLines ?? 8); i++) {
+    const who = i % 2 === 0 ? callee : caller;
+    const said = await speak(who, i % 2 === 0 ? caller : callee);
+    cost += said.cost;
+    lines.push(`${who === callee ? calleeName : caller.name}: ${said.SAY ?? '…'}`);
+    if (/^yes/i.test(said.END ?? 'yes')) break;
+  }
+  state.cost = (state.cost ?? 0) + cost;
+  const transcript = lines.join('\n');
+  for (const who of [caller, callee]) appendFileSync(diaryPath(who.id), `\n## ${human(t)}, phone call${who === callee && callee.id === OTHERS?.id ? ` (as ${calleeName})` : ''}\n${transcript}\n`);
+  appendFileSync(join(OUT, 'calls.jsonl'), `${JSON.stringify({ at: iso(t), from: caller.id, to: callee.id, callee: calleeName, lines, costUsd: cost })}\n`);
+  world(`  call ${caller.id} -> ${calleeName}: ${lines.length} lines, $${cost.toFixed(2)}`);
+  push({ at: t + 15 * 60_000, actor: callee.id, kind: 'msg', text: `You just had this phone call${callee.id === OTHERS?.id ? ` as ${calleeName}` : ''} (now do what was agreed, if anything):\n${transcript}` });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Training morning: the listed actors read their role's guide and practise; then everything they
+// did is undone (snapshot before, restore after). What they keep is their own MEMORY notes.
+// ---------------------------------------------------------------------------------------------
+async function training() {
+  const who = (cfg.training ?? []).map((id) => actors[id]).filter(Boolean);
+  if (!who.length) return;
+  await api('POST', '/api/demo/snapshot', { name: 'pre-training' });
+  world(`Training morning for ${who.map((a) => a.id).join(', ')}`);
+  for (let i = 0; i < who.length; i += cfg.parallel ?? 4) {
+    const batch = who.slice(i, i + (cfg.parallel ?? 4));
+    await Promise.all(
+      batch.map(async (a) => {
+        await fetch(`${BROWSER}/open`, { method: 'POST', body: JSON.stringify({ actor: a.id, user: a.user, app: a.app, device: a.device }) });
+        const guide = cfg.guides?.[a.app === 'me' ? 'me' : a.user];
+        const note = [
+          'TRAINING MORNING, Tuesday 8 December. The trainer gives you the user guide for your role (below) and',
+          `the tool to practise in. Nothing you do today counts: it is all reset afterwards. Try the things your job needs, in at most ${cfg.trainingActions ?? 20} actions.`,
+          'This is not a normal turn: end with only this, in English:',
+          'MEMORY: <at most 20 short lines: where things are and how you do your usual tasks in this tool, in your words>',
+          '',
+          guide ? `THE GUIDE:\n${readFileSync(join(HERE, guide), 'utf8')}` : '(no guide for your role)',
+        ].join('\n');
+        if (DRY) return world(`  [dry] training ${a.id} with ${guide ?? 'no guide'}`);
+        const r = await runClaude(a, note);
+        const end = parseEnd(r.json?.result ?? r.raw);
+        state.cost = (state.cost ?? 0) + (r.json?.total_cost_usd ?? 0);
+        writeFileSync(memoryPath(a.id), `${end.MEMORY ?? '(no notes)'}\n`);
+        appendFileSync(join(OUT, 'turns.jsonl'), `${JSON.stringify({ n: 0, actor: a.id, at: 'training', model: a.model ?? cfg.model, seconds: r.seconds, exit: r.code, actions: r.json?.num_turns, costUsd: r.json?.total_cost_usd, end })}\n`);
+        world(`  trained ${a.id} in ${r.seconds}s, ${r.json?.num_turns ?? '?'} steps, $${(r.json?.total_cost_usd ?? 0).toFixed(2)}`);
+      }),
+    );
+  }
+  await api('POST', '/api/demo/restore', { name: 'pre-training' });
+  world('Training done; demo state restored.');
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -252,12 +506,25 @@ async function main() {
     const s = await api('POST', '/api/demo/scenario', { name: cfg.scenario ?? 'open-round-2027' });
     world(`Start state ${s.name}: ${s.requestsTakenBack} requests taken back`);
     seed();
+    await training();
+    await toolMail(ms(cfg.start), { seedOnly: true });
     await api('POST', '/api/demo/clock', { now: cfg.start });
   }
-  for (const a of cfg.cast) await fetch(`${BROWSER}/open`, { method: 'POST', body: JSON.stringify({ actor: a.id, user: a.user, app: a.app, device: a.device }) });
+  // Preflight: every actor's screen must load with clickable refs before any turn runs.
+  for (const a of cfg.cast) {
+    if (!a.user) continue;
+    const r = await fetch(`${BROWSER}/open`, { method: 'POST', body: JSON.stringify({ actor: a.id, user: a.user, app: a.app, device: a.device }) });
+    const page = await r.text();
+    const refs = (page.match(/\[ref=/g) ?? []).length;
+    if (!r.ok || refs < 5) {
+      world(`Preflight failed for ${a.id} (${a.app}, ${a.user}): ${refs} refs\n${page.slice(0, 600)}`);
+      throw new Error(`screen did not load for ${a.id}: no turn was run`);
+    }
+    world(`  preflight ${a.id}: ${page.split('\n')[0]} · ${refs} refs`);
+  }
   const end = ms(cfg.end);
   let day = null;
-  while (state.queue.length && state.turns < (cfg.maxTurns ?? 80)) {
+  while (state.queue.length && state.turns < (cfg.maxTurns ?? 80) && (state.cost ?? 0) < (cfg.budgetUsd ?? Infinity)) {
     state.queue.sort((x, y) => x.at - y.at);
     const t = state.queue[0].at;
     if (t > end) break;
@@ -273,8 +540,25 @@ async function main() {
       const moved = await api('POST', '/api/demo/clock', { now: iso(t) });
       world(`${human(t)}${moved.ran?.length ? ` · the tool ran ${moved.ran.join(', ')}` : ''}`);
     }
+    await toolMail(t);
     // Everyone due now, one turn each (their items merged); a routine look within an hour of
     // another wake of the same person is dropped.
+    const calls = state.queue.filter((q) => q.at === t && q.kind === 'call');
+    state.queue = state.queue.filter((q) => !(q.at === t && q.kind === 'call'));
+    if (calls.length) {
+      // One call per person at a time: the others wait for the next slot (line busy).
+      const busy = new Set();
+      const now = [];
+      for (const c of calls) {
+        if (now.length < (cfg.parallel ?? 4) && !busy.has(c.from) && !busy.has(c.actor)) {
+          now.push(c);
+          busy.add(c.from).add(c.actor);
+        } else push({ ...c, at: t + 15 * 60_000 });
+      }
+      await Promise.all(now.map((c) => phoneCall(c, t)));
+      saveState();
+      continue;
+    }
     const due = state.queue.filter((q) => q.at === t);
     state.queue = state.queue.filter((q) => q.at !== t);
     const byActor = new Map();
@@ -289,6 +573,7 @@ async function main() {
       const results = await Promise.all(batch.map((j) => turn(j.a, t, j.items)));
       for (const res of results) record(res);
     }
+    await toolMail(t);
     saveState();
   }
   if (day) {
@@ -297,7 +582,7 @@ async function main() {
   }
   state.done = true;
   saveState();
-  world(`Done: ${state.turns} turns.`);
+  world(`Done: ${state.turns} turns, $${(state.cost ?? 0).toFixed(2)}${(state.cost ?? 0) >= (cfg.budgetUsd ?? Infinity) ? ' (budget reached)' : ''}.`);
 }
 
 main().catch((e) => {
