@@ -39,3 +39,13 @@ Output in `pilot-out/`: `world.log`, `turns.jsonl` (wake note, end block, cost, 
 - **The tool's e-mails** to staff outside the cast (a carpool invitation to Léo, a desk question) go to
   everyone else after each clock move and each round of turns, who decides whether that person acts. A mass
   mailing (more than `mailCap`, 8) is cut to the people already in the story plus `crowdSample` (3) drawn at random.
+
+## Coherence and loops (after run 3)
+
+- `check-coherence.mjs` runs before every run (`--force` skips it): plates, employee ids, names, home towns and
+  days off in cards and events must match `data/demo`, and nothing may speak of numbered or personal spaces
+  (the demo has none). Events fixed: the Zoe timeline follows the bookings, no "car in Ines's space".
+- Actors may state only what they saw, read, were told or wrote down; after two checks with no change they wait.
+- A person who does three turns in a day on the same open point with nothing done loses their own re-checks
+  for that day (messages and events still wake them). A request number an actor wrote that the tool does not
+  have is logged (`unknownIds` in turns.jsonl, "which the tool does not have" in world.log).

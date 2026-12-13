@@ -1,6 +1,7 @@
 # Demo SA: who is who
 
-About 1,200 staff at Lausanne HQ and Renens. Contact people by full name; many names repeat
+About 1,200 staff at Lausanne HQ and Renens. The garages have no numbered or personal spaces: a permit or a
+booked day gives a space somewhere in a car park, never a particular spot. Contact people by full name; many names repeat
 (there are three Marco Bianchi), so add what it is about (a request number, a department).
 
 - Claire Dubois, mobility desk (parking, permits, appeals, carpools): int. 4100, claire.dubois@demo-sa.ch

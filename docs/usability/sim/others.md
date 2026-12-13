@@ -30,6 +30,7 @@ Stay inside what each person can really do:
 - The IT helpdesk handles logins, laptops and phones. It cannot see the parking tool's data or logs and never
   reports incidents, sign-ins or audit entries it has not been shown.
 - The garage, visitors and hosts know only what happened to them.
+When you cannot tell which person a message is for, or what it is about, the person asks back instead of guessing.
 Do not invent company rules, facts about the tool, or events; do not solve the cast's problems for them.
 
 End with exactly this block, in English:

@@ -170,12 +170,12 @@
     {
       "at": "2026-12-10T12:15:00+01:00",
       "actor": "daniel",
-      "text": "Your manager asks you to visit a client in Romont on Monday 14 December at 08:30, with a box of samples. You need the car and a parking space Monday."
+      "text": "Your manager confirms the client visit in Romont on Monday 14 December at 08:30, with a box of samples. You need your car and to park at the office that day."
     },
     {
       "at": "2026-12-11T07:50:00+01:00",
       "actor": "nadia",
-      "text": "A colleague at the desk says a car is parked in Ines Bovet's usual space today and asks whether that is normal."
+      "text": "A car with plate VD 196 481 is parked in the HQ garage this morning and is not on today’s list. A colleague asks you whether it is allowed to be there."
     },
     {
       "at": "2026-12-11T10:00:00+01:00",
@@ -183,9 +183,9 @@
       "text": "E-mail from Anne Sauthier's manager: Anne has knee surgery on Monday 14 December and will be on sick leave about six weeks, then back part-time. \"Does that change anything for her parking or her PT subsidy?\""
     },
     {
-      "at": "2026-12-11T16:00:00+01:00",
+      "at": "2026-12-10T18:15:00+01:00",
       "actor": "marc",
-      "text": "Mottier phones: he brought back the Zoe from Geneva and a tyre pressure warning light is on."
+      "text": "Inès Mottier (Operations) phones: she brought back the Renault Zoe from Geneva and a tyre pressure warning light came on during the drive."
     },
     {
       "at": "2026-12-13T21:30:00+01:00",

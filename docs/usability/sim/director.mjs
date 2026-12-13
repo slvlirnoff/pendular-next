@@ -238,6 +238,27 @@ function routeContact(from, contact, t) {
   return sent;
 }
 
+/** Request numbers an actor wrote that the tool does not have (a sign of a made-up fact), for the log. */
+async function unknownIds(text) {
+  const out = [];
+  for (const id of new Set(text.match(/\bR-\d{5}\b/g) ?? [])) {
+    const hit = await api('GET', `/api/desk/search?q=${id}`).catch(() => null);
+    if (hit && !(hit.requests ?? []).some((r) => r.requestId === id)) out.push(id);
+  }
+  return out;
+}
+
+/** Word overlap of two texts (0..1), to spot an actor going round in circles. */
+function overlap(x, y) {
+  const w = (s) => new Set(foldName(s).split(/[^a-z0-9-]+/).filter((v) => v.length > 3));
+  const A = w(x);
+  const B = w(y);
+  if (!A.size || !B.size) return 0;
+  let n = 0;
+  for (const v of A) if (B.has(v)) n++;
+  return n / Math.min(A.size, B.size);
+}
+
 async function othersTurn(a, t, items) {
   const msgs = items.map((i) => `- ${i.text}`);
   const book = [...new Set(items.flatMap((i) => whoMayBe(i.text.slice(i.text.indexOf('"')))))];
@@ -266,6 +287,7 @@ async function turn(a, t, items) {
   const note = [
     `WAKE NOTE: ${human(t)}.${a.where ? ` ${a.where}` : ''}`,
     agenda ? `Your agenda today: ${agenda}` : '',
+    state.letGo?.[a.id] === dayOf(t) ? 'You already went over the same open points several times today with no change: act only on what is new below.' : '',
     `Since last time:\n${lines.join('\n')}`,
     mails ? `New e-mail: ${mails} (use mail to read).` : '',
     '',
@@ -285,7 +307,7 @@ async function turn(a, t, items) {
   const r = await runClaude(a, note);
   const text = r.json?.result ?? r.raw;
   const end = parseEnd(text);
-  return { a, t, note, r, text, end };
+  return { a, t, note, r, text, end, unknownIds: await unknownIds(`${end.DIARY ?? ''}\n${end.CONTACT ?? ''}`) };
 }
 
 function recordOthers({ a, t, note, r, text, end }) {
@@ -325,17 +347,33 @@ function record(res) {
   for (const n of next) {
     const at = parseWhen(n, t);
     if (!at || at <= t) continue;
+    if (state.letGo?.[a.id] === dayOf(at)) continue;
     // Employees look at the app at most once a day on their own (messages and events still wake them).
     if (a.app === 'me' && state.queue.some((q) => q.actor === a.id && q.planned && dayOf(q.at) === dayOf(at))) continue;
     // Desk staff re-check on their own at most every 2 hours (run 2: reception looked every 30 min for a reply).
     if (a.app === 'desk' && state.queue.some((q) => q.actor === a.id && (q.planned || q.routine) && Math.abs(q.at - at) < 2 * 3600_000)) continue;
     push({ at: Math.max(at, t + 15 * 60_000), actor: a.id, kind: 'wake', planned: true, text: `You planned: ${n.replace(/^\s*[\d.]+\s+\d{1,2}[:h]\d{2}\s*/, '')}` });
   }
+  // Going round in circles: three turns in a day about the same thing with nothing done. Drop the
+  // person's own re-checks for the rest of the day; messages and events still reach them.
+  state.recent ??= {};
+  const recent = (state.recent[a.id] ??= []);
+  recent.push({ day: dayOf(t), intents: end.INTENTS ?? '', done: /\bdone\b/i.test(end.INTENTS ?? '') });
+  if (recent.length > 3) recent.shift();
+  const circling = recent.length === 3 && recent.every((x) => x.day === dayOf(t) && !x.done) && overlap(recent[0].intents, recent[2].intents) >= 0.5 && overlap(recent[1].intents, recent[2].intents) >= 0.5;
+  if (circling) {
+    state.queue = state.queue.filter((q) => !(q.actor === a.id && q.planned && dayOf(q.at) === dayOf(t)));
+    state.letGo ??= {};
+    state.letGo[a.id] = dayOf(t);
+    recent.length = 0;
+    world(`  (${a.id} keeps checking the same thing: own re-checks dropped for today)`);
+  }
+  if (res.unknownIds?.length) world(`  (${a.id} wrote ${res.unknownIds.join(', ')}, which the tool does not have)`);
   const routed = routeContact(a, end.CONTACT, t);
   const u = r?.json?.usage ?? {};
   appendFileSync(
     join(OUT, 'turns.jsonl'),
-    `${JSON.stringify({ n: state.turns, actor: a.id, at: iso(t), model: a.model ?? cfg.model, seconds: r?.seconds, exit: r?.code, actions: r?.json?.num_turns, costUsd: r?.json?.total_cost_usd, usage: { in: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, out: u.output_tokens }, wake: note.split('\nYOUR DIARY')[0], end, routed, error: r?.code ? r.err : undefined, result: end.DIARY ? undefined : String(text).slice(0, 3000) })}\n`,
+    `${JSON.stringify({ n: state.turns, actor: a.id, at: iso(t), model: a.model ?? cfg.model, seconds: r?.seconds, exit: r?.code, actions: r?.json?.num_turns, costUsd: r?.json?.total_cost_usd, usage: { in: u.input_tokens, cacheRead: u.cache_read_input_tokens, cacheWrite: u.cache_creation_input_tokens, out: u.output_tokens }, wake: note.split('\nYOUR DIARY')[0], end, routed, unknownIds: res.unknownIds, error: r?.code ? r.err : undefined, result: end.DIARY ? undefined : String(text).slice(0, 3000) })}\n`,
   );
   world(`  ${a.id} done in ${r?.seconds}s, ${r?.json?.num_turns ?? '?'} steps, $${(r?.json?.total_cost_usd ?? 0).toFixed(2)} · felt ${end.FELT ?? '?'} · next ${end.NEXT ?? '-'}${routed.length ? ` · contacted ${routed.join(', ')}` : ''}`);
 }
@@ -493,6 +531,11 @@ async function training() {
 // Main loop
 // ---------------------------------------------------------------------------------------------
 async function main() {
+  if (!process.argv.includes('--force')) {
+    const { status, stdout } = (await import('node:child_process')).spawnSync(process.execPath, [join(HERE, 'check-coherence.mjs'), cfgPath], { encoding: 'utf8' });
+    world(stdout.trim());
+    if (status) throw new Error('cards or events disagree with the demo data (fix them, or run with --force)');
+  }
   await fetch(`${BROWSER}/health`).catch(() => {
     throw new Error(`browser server not reachable on ${BROWSER}`);
   });
