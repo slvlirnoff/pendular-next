@@ -54,6 +54,8 @@ export async function defaultSteps(tool: Tool, w: World, leave = new Set<string>
     { at: '11:00', name: 'ask', run: (t, w2, d) => ask(t, w2, d, leave) },
     { at: '12:30', name: 'go3', run: (t, _w, d) => travel.go(t, d) },
     { at: '14:00', name: 'desk2', run: (t, _w, d) => desk.work(t, d, true) },
+    // HR closes last month's payroll on the first working day from the 5th (when the tool lets it).
+    { at: '16:00', name: 'payroll', run: (t, _w, d) => closePayroll(t, d) },
     { at: '17:30', name: 'back', run: (t, _w, d) => travel.back(t, d) },
   ];
 }
@@ -89,4 +91,17 @@ export async function runWorld(tool: Tool, w: World, from: IsoDate, to: IsoDate,
     onDay?.(log);
   }
   return out;
+}
+
+/** Last month's payroll, closed by HR from the 5th (once: a closed month answers 409). */
+async function closePayroll(tool: Tool, today: string): Promise<Record<string, number>> {
+  if (Number(today.slice(8, 10)) < 5) return {};
+  const d = new Date(`${today.slice(0, 7)}-01T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() - 1);
+  const month = d.toISOString().slice(0, 7);
+  // Nothing to pay before the company used the tool.
+  if (!(tool.db.all('grants') as { from: string }[]).some((g) => g.from <= `${month}-31`)) return {};
+  if ((tool.db.all('payrollMonths') as { month: string; status: string }[]).some((m) => m.month === month && m.status === 'closed')) return {};
+  const res = await tool.call('POST', `/api/payroll/${month}/close`, 'desk-hr');
+  return { [res.status === 200 ? 'closed' : `refused${res.status}`]: 1 };
 }

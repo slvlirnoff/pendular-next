@@ -53,6 +53,8 @@ export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026
     }
     await must(tool, method, fillPath(path, c.params), 'desk-mobility', body);
   }
+  // The desk team of the demo company (blank keeps only the caller).
+  await must(tool, 'PUT', '/api/desk-users', 'desk-mobility', (fx.company as { deskUsers?: unknown[] }).deskUsers ?? []);
   await tool.service.dataJobs?.idle();
   // The monthly quota of day requests starts with the permits: a new version of the offer from that day.
   if (occasional?.quota) {

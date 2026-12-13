@@ -26,10 +26,12 @@ export async function ask(tool: Tool, w: World, today: IsoDate, leave: Set<strin
     const mine = bySite.get(p.id) ?? [];
     // Yearly requests while a round of their site is open.
     const round = open.find((r) => r.siteId === p.siteId);
-    if (round && p.car && (p.habit.mode === 'car' || p.habit.carDaysPerWeek >= 3) && !mine.some((r) => r.offerId === round.offerId || (r.offerId.startsWith('yearly-permit') && (r.period?.from ?? '') >= round.covers.from))) {
+    if (round && p.car && (p.habit.mode === 'car' || p.habit.carDaysPerWeek >= 3) && !mine.some((r) => r.roundId === round.id || (r.offerId.startsWith('yearly-permit') && r.status !== 'cancelled' && (r.period?.from ?? '') >= round.covers.from))) {
       const days = Math.max(1, Math.round((Date.parse(round.closesAt!) - Date.parse(tool.now)) / 86_400_000));
       // Most regular drivers ask while the round is open, more of them near its end.
-      const keen = p.habit.mode === 'car' ? 0.25 : 0.08;
+      // World year run (13 Dec): this year's holders renew (before, any request of the same offer counted as done).
+      const holds = mine.some((r) => r.offerId.startsWith('yearly-permit') && r.status === 'granted');
+      const keen = holds ? 0.4 : p.habit.mode === 'car' ? 0.25 : 0.08;
       if (stream(w.seed, p.id, today, 'yearly').chance(Math.min(1, keen / days + keen / 3))) {
         const res = await tool.call('POST', '/api/me/requests', p.id, { offerId: round.offerId || yearlyOfferFor(p.siteId) });
         bump(res.status === 200 ? 'yearly' : 'yearlyRefused');

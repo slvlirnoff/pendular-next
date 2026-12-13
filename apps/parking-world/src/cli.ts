@@ -6,6 +6,8 @@
  */
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { addDays } from '@pareto/parking/dates';
+import { tzOffset } from '@pareto/parking';
 import { loadFixtures } from '@pareto/parking/node';
 import { Tool } from './api.js';
 import { buildWorld } from './model.js';
@@ -81,6 +83,9 @@ await runWorld(tool, world, from, to, steps, (log) => {
       ` | ${Math.round((Date.now() - t0) / 1000)} s`,
   );
 });
+// --wake 07:00: the demo opens on the morning after the last day (the day itself is left to people).
+const wake = arg('wake', '');
+if (wake) await tool.clock(`${addDays(to, 1)}T${wake}:00${tzOffset(addDays(to, 1), wake, 'Europe/Zurich')}`);
 writeFileSync(join(out, 'log.json'), JSON.stringify(tool.log, null, 1));
 // The tool's whole state at the end (what POST /api/demo/restore can load, W4).
 writeFileSync(join(out, 'state.json'), JSON.stringify(tool.db.snapshot()));
