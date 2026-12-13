@@ -181,7 +181,7 @@ function runClaude(a, prompt, maxTurns) {
   });
 }
 
-const FIELDS = ['SAY', 'END', 'DIARY', 'FELT', 'FRICTION', 'INTENTS', 'CONTACT', 'NEXT', 'MEMORY', 'REPLIES', 'DID', 'LATER', 'NOTES'];
+const FIELDS = ['SAY', 'END', 'DIARY', 'FELT', 'FRICTION', 'INTENTS', 'CONTACT', 'NEXT', 'MEMORY', 'REPLIES', 'DID', 'LATER', 'NOTES', 'REPLY', 'FIXED'];
 function parseEnd(text) {
   const out = {};
   const re = new RegExp(`^\\s*\\**(${FIELDS.join('|')})\\**:\\s*`, 'm');
@@ -618,8 +618,9 @@ async function supportTicket(item, t) {
     world(`  [dry] support ${id} from ${item.from}: ${item.text.slice(0, 80)}`);
     return;
   }
-  const snap = `support-${id}`;
-  await api('POST', '/api/demo/snapshot', { name: snap }).catch(() => {});
+  // Snapshot names are lower-case letters, digits and hyphens (run 5: "support-T-001" was refused).
+  const snap = `support-${id.toLowerCase()}`;
+  await api('POST', '/api/demo/snapshot', { name: snap }).catch((e) => world(`  (snapshot before support ${id} failed: ${e.message})`));
   const before = gitHead();
   world(`  support ${id} from ${item.from} (clock waits)`);
   const r = await runSupport(prompt);
@@ -628,7 +629,8 @@ async function supportTicket(item, t) {
   state.cost = (state.cost ?? 0) + (r.json?.total_cost_usd ?? 0);
   const after = gitHead();
   if (after !== before) {
-    // Code changed: wait for the API to come back, then put the state (and clock) back.
+    // Code changed: tsx watch restarts the API (memory store lost). Give it time to go down, wait for it, restore.
+    await new Promise((ok) => setTimeout(ok, 5000));
     for (let i = 0; i < 60; i++) {
       if (await fetch(`${API}/api/health`).then((x) => x.ok).catch(() => false)) break;
       await new Promise((ok) => setTimeout(ok, 2000));

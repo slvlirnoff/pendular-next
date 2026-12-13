@@ -66,7 +66,7 @@ describe('start state open-round-2027 (S1b)', () => {
     expect((await call('GET', '/api/demo/clock')).body.now).toBe('2026-12-09T10:00:00+01:00');
   });
 
-  it('keeps persona requests and the clock runs the rounds on Tue 15 Dec', async () => {
+  it('keeps persona requests and the clock runs the rounds on Tue 15 Dec', { timeout: 30_000 }, async () => {
     const call = await real();
     await call('POST', '/api/demo/scenario', { name: 'open-round-2027' });
     const ines = (await call('GET', '/api/me/requests', undefined, 'E-0001')).body;

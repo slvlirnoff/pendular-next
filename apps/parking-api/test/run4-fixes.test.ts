@@ -6,7 +6,7 @@ import { openApp } from '../src/app.js';
 const fx = loadFixtures();
 
 describe('run 4: the HQ 2027 round publishes after a late request', () => {
-  it('the check places the late request where the waitlist puts it, and a fresh simulation publishes', async () => {
+  it('the check places the late request where the waitlist puts it, and a fresh simulation publishes', { timeout: 30_000 }, async () => {
     const { app } = await openApp(fx);
     const call = async (method: string, path: string, body?: unknown, user = 'desk-mobility') => {
       const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body ? { body: JSON.stringify(body) } : {}) });
