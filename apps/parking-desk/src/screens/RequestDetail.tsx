@@ -16,7 +16,7 @@ import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
 import { CorrectAddress } from '../components/CorrectAddress.js';
 import { addressLine } from '../components/AddressChanges.js';
-import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsReason, OTHER_DECISIONS, tr, type ActionContext, type CardId } from '../lib/task.js';
+import { actionHint, appealSentence, askedLine, cardOrder, needsConfirm, needsReason, OTHER_DECISIONS, shownDetail, tr, type ActionContext, type CardId, type SavedDecision } from '../lib/task.js';
 import { fieldLabel } from '../lib/rules.js';
 import { arriveBy, paretoLink, pathsLink } from '../lib/paths.js';
 import { historyText, keyText, noteText } from '../lib/words.js';
@@ -37,11 +37,19 @@ const MODES: CommuteMode[] = ['car', 'pt', 'parkRail', 'ebike', 'bike', 'walk'];
 export function RequestDetail({ id }: { id: string }) {
   const res = useRoute('GET /api/requests/:id', { params: { id } });
   // The Saved message outlives the reload that follows a decision.
-  const [saved, setSaved] = useState<{ id: string; lines: string[] } | null>(null);
-  return <Show res={res}>{(d) => <DetailBody d={d} saved={saved?.id === id ? saved.lines : null} onSaved={(lines) => setSaved({ id, lines })} />}</Show>;
+  // Sim run 5 (T-001): until the reload lands, the page shows the request as the decision saved it.
+  const [saved, setSaved] = useState<SavedDecision | null>(null);
+  return (
+    <Show res={res}>
+      {(data) => {
+        const d = shownDetail(data, saved);
+        return <DetailBody d={d} saved={saved?.id === id ? saved.lines : null} onSaved={(lines, request) => setSaved({ id, lines, ...(request ? { request } : {}), base: data })} />;
+      }}
+    </Show>
+  );
 }
 
-function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; onSaved(lines: string[]): void }) {
+function DetailBody({ d, saved, onSaved }: { d: Detail; saved: string[] | null; onSaved(lines: string[], request?: Detail['request']): void }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const names = useNames();
@@ -801,7 +809,7 @@ function Steps({ d, roundName }: { d: Detail; roundName: string | undefined }) {
  * actions that fit the reason; the older four decisions wait behind "Other decision". A request
  * with nothing to do shows only those.
  */
-function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; carParkName: string | undefined; inOpenRound: boolean; saved: string[] | null; onSaved(lines: string[]): void }) {
+function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; carParkName: string | undefined; inOpenRound: boolean; saved: string[] | null; onSaved(lines: string[], request?: Detail['request']): void }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const readOnly = useReadOnly();
@@ -862,7 +870,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     for (const save of [...savers.current.values()]) if (!(await save())) return;
     const res = await run('POST /api/desk/decide', { body: { requestIds: [r.id], decision, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(decision === 'askDocument' ? { document: doc } : {}), ...extra } });
     if (res) {
-      onSaved([...(res.done ?? []).map((x) => tr(t, x.text)), ...res.rejected.map((x) => x.why)]);
+      onSaved([...(res.done ?? []).map((x) => tr(t, x.text)), ...res.rejected.map((x) => x.why)], res.updated.find((x) => x.id === r.id));
       setReason('');
     }
   };
