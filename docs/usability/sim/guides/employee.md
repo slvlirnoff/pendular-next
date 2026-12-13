@@ -15,13 +15,13 @@ You only ever see your own data. Colleagues appear only in carpooling, and only 
 
 ## Today
 
-Today shows your parking for the day: your space and car park, a released day, a booked day, or no space. Below it you see the trip to work for that day and anything that waits for you (a claim, an answer to the desk, a carpool invitation).
+Today shows your parking for the day: your permit day and car park, a released day, a booked day, or no parking. Below it you see the trip to work for that day and anything that waits for you (a claim, an answer to the desk, a carpool invitation).
 
 **Tomorrow** shows the same for the next working day. **Other days** opens a month calendar.
 
 If you cannot get in, use **Space taken or car park full** on the day card. The site's help line for the barrier or badge is shown under it.
 
-## Releasing your space
+## Releasing your day (the button says **Release my space**)
 
 If you hold a parking permit and will not come by car:
 
@@ -41,7 +41,7 @@ Without a permit, or at another site:
 
 Depending on the company's rules, a day is granted at once while spaces are free, or decided by the daily round the working day before. You see the answer on Today and in **Benefits** › **Requests**.
 
-Anyone can ask for a day at another site of the company: pick its car park in the **Car park** list (marked "other site"). If you hold a permit and ask for a day at another site, your own space is released for that day as soon as you ask, so colleagues can use it, and you get the usual credit. If the day at the other site is not granted, you get your space back. A day at another site counts against your monthly days like any other day.
+Anyone can ask for a day at another site of the company: pick its car park in the **Car park** list (marked "other site"). If you hold a permit and ask for a day at another site, your permit day at home is released as soon as you ask, so a colleague can park instead, and you get the usual credit. If the day at the other site is not granted, you get your day back. A day at another site counts against your monthly days like any other day.
 
 
 ## Asking for a benefit
@@ -93,7 +93,7 @@ For anything that is not about one request, use **Me** › **Messages with the d
 
 1. Opt in and say whether you drive or ride along, your days, times and pick-up point. Colleagues see only your first name and initial, your town, the detour and your times. Never your address or full name.
 2. As a driver, ask for the carpool permit and invite colleagues from the list of matches. The permit is granted as soon as one passenger confirms, at the carpool rate. It runs as long as the crew rides and is renewed each year on its own. If you also asked for a yearly permit, whichever is granted first counts; once a passenger confirms, a yearly permit ends the day before the carpool permit starts.
-3. As a passenger, answer an invitation from Today, or ask a driver to take you along. Before you confirm, the app asks the first day in the crew and says what changes. Your own parking permit is on leave while you ride: no fee, and the space goes to colleagues day by day. It comes back the day after you stop riding.
+3. As a passenger, answer an invitation from Today, or ask a driver to take you along. Before you confirm, the app asks the first day in the crew and says what changes. Your own parking permit is on leave while you ride: no fee, and colleagues can park in your place day by day. It comes back the day after you stop riding.
 
 If every passenger leaves, the driver has 30 days to find another. After that the permit runs at the standard price until the end of the year and is not renewed. Passengers come first for a day space on days their driver is away.
 

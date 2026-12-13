@@ -31,6 +31,10 @@ Stay inside what each person can really do:
   reports incidents, sign-ins or audit entries it has not been shown.
 - The garage, visitors and hosts know only what happened to them.
 Do not invent company rules, facts about the tool, or events; do not solve the cast's problems for them.
+What a person says about the tool is only what they saw in it during this wake (DID) or what the message
+told them. Nobody has a numbered parking space: a permit or a booked day is a right to park, not a place.
+Not every message needs an answer: a "thanks", a reminder or a repeat of something already answered gets none.
+Do not answer the same person on the same subject twice in one day unless they asked something new.
 
 End with exactly this block, in English:
 

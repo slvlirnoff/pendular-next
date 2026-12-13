@@ -32,7 +32,7 @@ The employee sees the same lines under Benefits › Payments.
 **People** › **Employees**:
 
 - **Upload** the staff file or the monthly HR export. **Check only** first: it lists joiners, leavers, changes and warnings (duplicates, odd e-mails). A real address change in the file becomes a move; corrections made in the tool are kept.
-- On a person page, HR can set the **last working day** (grants end that day, later bookings are cancelled, open requests close; the preview lists what ends), record a **long leave** (suspends a grant: no fee, the space is kept and lent out meanwhile), change contact details and contract percentage, and **ask on their behalf** for an offer.
+- On a person page, HR can set the **last working day** (grants end that day, later bookings are cancelled, open requests close; the preview lists what ends), record a **long leave** (suspends a grant: no fee, the permit is kept and its days are lent out meanwhile), change contact details and contract percentage, and **ask on their behalf** for an offer.
 - An address correction by HR that changes a result waits for the mobility manager to confirm it.
 - When the mobility desk asks HR about a person's address (**Ask HR**), the question shows on the person's address panel: open the person, **Check address**, **Answer**, and write the address HR has on file.
 

@@ -2155,7 +2155,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       by: 'desk-mobility',
       loggedAt: at(TODAY, '08:52'),
       // B8 (Y12): the desk writes its notes in French, the company's working language.
-      summary: 'Opération du genou le lun 14 déc. Ne peut pas prendre le train pendant 6 semaines. Demande une place près de l’entrée. Certificat médical joint.',
+      summary: 'Opération du genou le lun 14 déc. Ne peut pas prendre le train pendant 6 semaines. Demande à pouvoir venir en voiture et se garer au garage pendant cette période. Certificat médical joint.',
       files: [{ id: 'C-0001-F1', kind: 'medicalCertificate', fileName: 'certificat_medical.pdf', uploadedAt: at(TODAY, '08:52'), documentDate: '2026-12-08', coversPeriod: { from: '2026-12-14', to: '2027-01-22' } }],
     });
   if (camille)

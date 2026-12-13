@@ -39,3 +39,15 @@ Output in `pilot-out/`: `world.log`, `turns.jsonl` (wake note, end block, cost, 
 - **The tool's e-mails** to staff outside the cast (a carpool invitation to Léo, a desk question) go to
   everyone else after each clock move and each round of turns, who decides whether that person acts. A mass
   mailing (more than `mailCap`, 8) is cut to the people already in the story plus `crowdSample` (3) drawn at random.
+
+## Round 3 additions (after pilot run 3)
+
+- **Stick to what you know** (`actor-rules.md`): no guessed plates, numbers, logs or who-did-what; believe
+  the screen over hearsay; the car parks have no numbered spaces. Off-screen tasks (walk to the garage) are
+  done in the same turn, not re-planned; no NEXT just to see whether someone answered.
+- **Everyone else** answers only from what that person saw or was told, skips thank-yous and repeats.
+- **Loop guard** (`director.mjs`): two idle self-planned turns in a row (≤3 actions, nobody contacted) stop
+  self-planned wakes for the rest of the day; a desk re-check is at least 2 h after the turn that plans it;
+  an employee's self-planned look is not re-planned the same day.
+- Cards and events checked against the demo data (Daniel's EV and audit days, Camille's 2 Dec appeal, the
+  Zoe's front-left scratch, Emily Smith with the Zoe on 11 Dec, Léo's pending invitation, Anne at 80 %).

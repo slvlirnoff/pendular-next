@@ -98,7 +98,7 @@
       "device": "phone",
       "model": "claude-sonnet-5-5",
       "card": "actors/camille.md",
-      "diary": "You appealed in November because the first bus arrives after your 06:00 shift starts. No answer yet as far as you know."
+      "diary": "You appealed on 2 December because the first bus arrives after your 06:00 shift starts. When you phoned the desk this morning they said you would have an answer by Friday."
     },
     {
       "id": "sofia",
@@ -108,7 +108,7 @@
       "device": "phone",
       "model": "claude-sonnet-5-5",
       "card": "actors/sofia.md",
-      "diary": "You asked for a carpool space with Léo on 5 December. Léo has to confirm."
+      "diary": "You asked for a carpool permit with Léo on 5 December. Léo has to confirm."
     },
     {
       "id": "daniel",
@@ -118,7 +118,7 @@
       "device": "phone",
       "model": "claude-sonnet-5-5",
       "card": "actors/daniel.md",
-      "diary": "You asked for more parking days this month (client visits). The desk said they would call you back."
+      "diary": "You have used your parking days for the month and asked for two more, Fri 11 and Mon 14 December, for an on-site audit. The desk said they would call you back."
     }
   ],
   "events": [
@@ -133,9 +133,9 @@
       "text": "An e-mail from a line manager: \"Alessandro Costa resigned, his last day is Thursday 31 December. He has a parking permit I think, please do what is needed.\""
     },
     {
-      "at": "2026-12-09T10:00:00+01:00",
+      "at": "2026-12-09T16:30:00+01:00",
       "actor": "marc",
-      "text": "A colleague phoned: \"There is a scratch on the rear left door of the Renault Zoe, I saw it in the garage this morning. No idea who had it last, sorry!\""
+      "text": "A colleague phoned: \"There is a scratch on the front left wing of the Renault Zoe, I saw it in the garage just now. No idea who had it last, sorry!\""
     },
     {
       "at": "2026-12-09T10:00:00+01:00",
@@ -145,12 +145,12 @@
     {
       "at": "2026-12-09T15:30:00+01:00",
       "actor": "camille",
-      "text": "Back home after your shift. Tomorrow you start at 06:00 again and still do not know whether you can park. You check the app."
+      "text": "Back home after your shift. Tomorrow you start at 06:00 again; you asked for a parking day and want to see whether it was granted. You check the app."
     },
     {
       "at": "2026-12-09T19:45:00+01:00",
       "actor": "sofia",
-      "text": "At home. Léo texts you: \"I don't see anything to confirm in my parking app, did you send it?\""
+      "text": "At home. Léo texts you: \"I haven't opened the parking app yet, what do I have to do?\""
     },
     {
       "at": "2026-12-10T07:40:00+01:00",
@@ -170,22 +170,22 @@
     {
       "at": "2026-12-10T12:15:00+01:00",
       "actor": "daniel",
-      "text": "Your manager asks you to visit a client in Romont on Monday 14 December at 08:30, with a box of samples. You need the car and a parking space Monday."
+      "text": "Your manager asks you to visit a client in Romont on Monday 14 December at 08:30, with a box of samples, before the audit. Monday is one of the two extra days you asked for; you still have no answer."
     },
     {
       "at": "2026-12-11T07:50:00+01:00",
       "actor": "nadia",
-      "text": "A colleague at the desk says a car is parked in Ines Bovet's usual space today and asks whether that is normal."
+      "text": "A colleague at the desk says a dark blue Peugeot, plate VD 512 330, has been in the garage since 07:00 and she has never seen it before. Is it allowed in today?"
     },
     {
       "at": "2026-12-11T10:00:00+01:00",
       "actor": "martin",
-      "text": "E-mail from Anne Sauthier's manager: Anne has knee surgery on Monday 14 December and will be on sick leave about six weeks, then back part-time. \"Does that change anything for her parking or her PT subsidy?\""
+      "text": "E-mail from Anne Sauthier's manager: Anne has knee surgery on Monday 14 December and will be on sick leave about six weeks, then back at a lower rate than her current 80 %. \"Does that change anything for her parking or her PT subsidy?\""
     },
     {
       "at": "2026-12-11T16:00:00+01:00",
       "actor": "marc",
-      "text": "Mottier phones: he brought back the Zoe from Geneva and a tyre pressure warning light is on."
+      "text": "Emily Smith phones from Geneva, where she has the Zoe until this evening: a tyre pressure warning light has come on."
     },
     {
       "at": "2026-12-13T21:30:00+01:00",
@@ -205,7 +205,7 @@
     {
       "at": "2026-12-14T16:00:00+01:00",
       "actor": "claire",
-      "text": "The 2027 round closes tonight at 23:59. Your director asks: \"Everyone who needs a space has asked, right?\""
+      "text": "The 2027 round closes tonight at 23:59. Your director asks: \"Everyone who needs a permit has asked, right?\""
     },
     {
       "at": "2026-12-15T06:15:00+01:00",
@@ -220,12 +220,12 @@
     {
       "at": "2026-12-15T12:30:00+01:00",
       "actor": "sofia",
-      "text": "Léo says he still cannot find anything to confirm in his app. You want to know whether the carpool will be on for January."
+      "text": "You want to know whether the carpool with Léo will be on for January."
     },
     {
       "at": "2026-12-16T09:00:00+01:00",
       "actor": "claire",
-      "text": "Your director wants a one-page summary of the 2027 round for tomorrow's management meeting: how many asked, how many get a space, who is left out and why."
+      "text": "Your director wants a one-page summary of the 2027 round for tomorrow's management meeting: how many asked, how many get a permit, who is left out and why."
     },
     {
       "at": "2026-12-16T10:30:00+01:00",

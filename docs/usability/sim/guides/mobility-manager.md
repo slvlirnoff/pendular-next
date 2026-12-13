@@ -73,7 +73,7 @@ A yearly round:
 
 Daily rounds run on their own at the company's time; the page shows what they would give now, and why any space stays unused. Requests made after a round closes go to the end of the waitlist.
 
-Publishing never touches open items: a request with a document still to check stays out of the result and is decided later, and a request you already granted outside the round stays granted. If the results date passes and the round is still a draft, the Dashboard says so. Until a late round is published, last year's holders keep their space and fee day by day; permits published late start on the publish day.
+Publishing never touches open items: a request with a document still to check stays out of the result and is decided later, and a request you already granted outside the round stays granted. If the results date passes and the round is still a draft, the Dashboard says so. Until a late round is published, last year's holders keep their permit and fee day by day; permits published late start on the publish day.
 
 **Campaign** on a yearly round sets the announce and reminder dates and texts, and shows who has not asked yet.
 

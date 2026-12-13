@@ -6,14 +6,14 @@ lead: For reception and gate staff, at their own car parks.
 
 ## What you see
 
-Reception opens on **Reception** for your car park and today's date. You see name, department, internal phone, why a car may be here today and the space. Never commute, address, payroll or history.
+Reception opens on **Reception** for your car park and today's date. You see name, department, internal phone, and why a car may be here today. The car parks have no numbered spaces. Never commute, address, payroll or history.
 
 
 ## Whose car is this?
 
 Type the plate (or a name) and **Find**. The card says who it is and their right today: permit, booked day, visitor, released today, or no right today. Temporary plates count on their days only.
 
-- **Let in** for a permit holder who released today and came anyway: if nobody rebooked the space, the release is taken back (no credit for that day); if someone did, a free day space is given and charged as a booked day.
+- **Let in** for a permit holder who released today and came anyway: if nobody rebooked the day, the release is taken back (no credit for that day); if someone did, a free day space is given and charged as a booked day.
 - Call the person on the internal number shown.
 
 
