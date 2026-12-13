@@ -187,7 +187,7 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose: clos
             <FormActions
               onCancel={onClose}
               cancelLabel={t('d.p2.cancel')}
-              note={error ? <span className="pd-error">{error}</span> : canWrite ? null : t('d.ro.employees')}
+              note={error ? <span className="pd-error">{error}</span> : busy ? <span role="status" data-testid="correction-saving">{t('d.s3.addrSaving')}</span> : canWrite ? null : t('d.ro.employees')}
               danger={
                 stated ? (
                   <button type="button" className="pd-btn" disabled={busy || !canWrite} onClick={() => (setMode('keep'), setText(''))} data-testid="address-keep-open">
@@ -199,7 +199,7 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose: clos
               <button type="button" className="pd-btn" disabled={busy || !pin} onClick={() => void look()} data-testid="correction-look">
                 {t('d.ag.look')}
               </button>
-              <button type="button" className="pd-btn pri" disabled={busy || !canWrite || !pin} onClick={() => void save()} data-testid="correction-save">
+              <button type="button" className="pd-btn pri" disabled={busy || !canWrite || !pin || !picked.address.trim() || !picked.town.trim()} onClick={() => void save()} data-testid="correction-save">
                 {t(appealId ? 'd.ag.saveAppeal' : 'd.ac2.set')}
               </button>
             </FormActions>
@@ -260,7 +260,22 @@ export function CorrectAddress({ employeeId, name, home, appealOf, onClose: clos
                       setPreview(null);
                     }}
                   />
-                  <b>{addressLine(picked)}</b>
+                  {/* Sim run 3 (Gratta-Paille 23): a house the register lacks is typed here, the pin placed by hand. */}
+                  <span className="pd-k">{t('d.s3.manualHint')}</span>
+                  <div className="pd-row dk-addr-text" data-testid="address-text">
+                    <label className="dk-field dk-addr-street">
+                      <span className="pd-k">{t('d.s3.street')}</span>
+                      <input className="dk-input" value={picked.address} maxLength={200} onChange={(e) => (setPicked({ ...picked, address: e.target.value }), setPreview(null))} data-testid="address-street" />
+                    </label>
+                    <label className="dk-field dk-addr-postcode">
+                      <span className="pd-k">{t('d.s3.postcode')}</span>
+                      <input className="dk-input" value={picked.postcode} maxLength={4} inputMode="numeric" onChange={(e) => (setPicked({ ...picked, postcode: e.target.value }), setPreview(null))} />
+                    </label>
+                    <label className="dk-field dk-addr-town">
+                      <span className="pd-k">{t('d.s3.town')}</span>
+                      <input className="dk-input" value={picked.town} maxLength={100} onChange={(e) => (setPicked({ ...picked, town: e.target.value }), setPreview(null))} />
+                    </label>
+                  </div>
                   {preview ? <CorrectionPreviewNote p={preview} /> : null}
                   {isHr ? <span className="pd-k">{t('d.ac2.hrRecordOnly')}</span> : null}
                   {mode === 'hr' || mode === 'hrAnswer' ? (

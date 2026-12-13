@@ -228,6 +228,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'PUT /api/carparks/:id': ['carPark.change', 'config'],
   'POST /api/desk/decide': ['request.decide', 'decision'],
   'PUT /api/requests/:id/proofs/:proofId': ['request.proof.read', 'money'],
+  'PUT /api/requests/:id/decision/reason': ['request.reason.correct', 'decision'],
   'POST /api/desk/address-changes/:id/decide': ['addressChange.decide', 'decision'],
   'PUT /api/rounds/:id/policy': ['round.policy.change', 'config'],
   'PUT /api/rounds/:id/dates': ['round.dates.change', 'config'],

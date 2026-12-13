@@ -250,6 +250,7 @@ export interface Api {
   'POST /api/desk/decide': R<never, never, DecideBody, DecideResult>;
   'GET /api/requests/:id': R<P<'id'>, never, never, RequestDetail>;
   'PUT /api/requests/:id/proofs/:proofId': R<P<'id' | 'proofId'>, never, ProofFactsBody, ParkingRequest>;
+  'PUT /api/requests/:id/decision/reason': R<P<'id'>, never, { reason: string }, ParkingRequest>;
   'GET /api/employees/:id/trips': R<P<'id'>, { date: IsoDate; mode?: 'pt' | 'car' }, never, Fresh<TripsAnswer> | null>;
   'GET /api/employees/:id/pareto': R<P<'id'>, never, never, Fresh<CompareResult> | null>;
   'GET /api/desk/address-changes': R<never, { status?: AddressChangeRequest['status'] } & Q, never, AddressChangeRequest[]>;
@@ -609,6 +610,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/desk/decide', ['A1', 'A2'], 'Grant, refuse, ask for a document, waitlist; one or many'),
   route('GET /api/requests/:id', ['A2'], 'A request with employee, commute evidence, placement, history'),
   route('PUT /api/requests/:id/proofs/:proofId', ['A2', 'A8'], 'The desk types what a proof says: amount, date, item, period'),
+  route('PUT /api/requests/:id/decision/reason', ['A2'], "Correct the wording of a decided request's reason; the decision stays"),
   route('GET /api/employees/:id/trips', ['A2', 'E1'], 'Paths trips home to site on a date'),
   route('GET /api/employees/:id/pareto', ['A2', 'E2'], "Pareto's yearly comparison for the person"),
   route('GET /api/desk/address-changes', ['A1', 'A6'], 'Address changes asked by employees'),

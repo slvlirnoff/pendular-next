@@ -40,7 +40,7 @@ Click any name to open the person page. It answers "where does this person stand
 
 - **Do for …** (with the person's name) acts on their behalf: a new request (the offer's rules apply), a booking, a release, a visitor.
 - **Log a contact** notes a call or an e-mail, with files, and can turn it into a request or a call-back.
-- **⋯** on a grant row (the same actions sit in the header of the grant page): change vehicle, move to another car park, suspend for a leave, end early, edit the terms (end, review date, condition).
+- **⋯** on a grant row (the same actions sit in the header of the grant page): change vehicle, suspend for a leave, end early, edit the terms (end, review date, condition), and move to another car park when the grant's site has another car park of its own (Renens: the surface lot and Park and Rail; Lausanne HQ has only its garage, so a Lausanne grant shows no Move).
 - **Open their app** shows the employee app as they see it, read only.
 - **Statement** lists what was paid and deducted, month by month.
 

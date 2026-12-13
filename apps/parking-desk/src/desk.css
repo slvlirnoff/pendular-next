@@ -288,3 +288,10 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
 .dk-tier-panel select.pd-select { max-width: 100%; }
 .dk-audit-filters { align-items: flex-end; gap: var(--sp-3); }
 .dk-audit-filters .pd-check { display: inline-flex; align-items: center; min-height: var(--field-h); }
+
+/* Sim run 3: the request's overtaken placement, the saving line, the address typed by hand. */
+.dk-s3-overtaken { margin: 0 0 8px; }
+.dk-s3-flush { margin: 0; }
+.dk-addr-street { flex: 2 1 180px; }
+.dk-addr-postcode { flex: 0 1 80px; }
+.dk-addr-town { flex: 1 1 120px; }

@@ -21,6 +21,36 @@ import type { News } from './notify.js';
 export const CORRECTION_PIN_MAX_M = 200;
 /** Working days an employee has to answer an ask before the one reminder (Q7). */
 export const ADDRESS_ASK_WORKING_DAYS = 5;
+/**
+ * Sim run 3 (Claire, R-01027): the answer date of an ask, `ADDRESS_ASK_WORKING_DAYS` working days
+ * away, but never after the run of a round the person's open request waits for (its round, or for a
+ * request held back by its address, the open round of its offer and site that covers its period):
+ * the day before the round runs (never before today), so the address is in before the round reads it.
+ */
+export function askDueOn(
+  workingDaysDue: IsoDate,
+  today: IsoDate,
+  requests: readonly { employeeId: string; status: string; offerId: string; roundId?: string; period?: { from: string } }[],
+  rounds: readonly { id: string; status: string; offerId: string; siteId?: string; runsAt?: string; covers: { from: string; to: string } }[],
+  employee: { id: string; siteId: string },
+): IsoDate {
+  let due = workingDaysDue;
+  for (const r of requests) {
+    if (r.employeeId !== employee.id || (r.status !== 'submitted' && r.status !== 'needsCheck')) continue;
+    const round = r.roundId
+      ? rounds.find((x) => x.id === r.roundId)
+      : rounds.find((x) => x.offerId === r.offerId && x.siteId === employee.siteId && (x.status === 'open' || x.status === 'closed') && (!r.period || (r.period.from >= x.covers.from && r.period.from <= x.covers.to)));
+    if (!round?.runsAt || (round.status !== 'open' && round.status !== 'closed')) continue;
+    const runDay = round.runsAt.slice(0, 10);
+    if (runDay <= today) continue;
+    const before = new Date(`${runDay}T12:00:00Z`);
+    before.setUTCDate(before.getUTCDate() - 1);
+    const dayBefore = before.toISOString().slice(0, 10);
+    if (dayBefore < due) due = dayBefore < today ? today : dayBefore;
+  }
+  return due;
+}
+
 /** A point further than this from its postcode's town is doubtful (`farFromTown`). */
 export const FAR_FROM_TOWN_M = 8000;
 

@@ -4,6 +4,7 @@
  * back to its round with its original submission date (not late), out of the inbox.
  */
 import type { AddressChangeRequest, Employee, HomeAddress, ParkingRequest, RequestEvent } from '@pareto/parking/types';
+import type { CommuteRecord } from '@pareto/parking/fixtures';
 import { awaitingMove, correctedSentence, dueMoves, recheckAfterMove } from '@pareto/parking/contract';
 import { engine } from './engine.js';
 import type { Service } from '../service.js';
@@ -70,13 +71,14 @@ export async function commuteFrom(svc: Service, e: Employee) {
  * and sends to the desk the open and granted requests whose rules no longer pass (a notice, not
  * a withdrawal). Returns where `focus` went and what went to the desk.
  */
-export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { focus?: string; event?: RequestEvent; corrected?: boolean } = {}): Promise<{ variant: AfterAddress; affects: { requestIds: string[]; grantIds: string[] } }> {
+export async function moveHome(svc: Service, e: Employee, home: HomeAddress, by: string, opts: { focus?: string; event?: RequestEvent; corrected?: boolean; commute?: CommuteRecord | null } = {}): Promise<{ variant: AfterAddress; affects: { requestIds: string[]; grantIds: string[] } }> {
   // B2: a point the desk or the person placed (or confirmed) is no longer "far from its town".
   const { farFromTownKm: _far, ...placed } = home;
   const next: Employee = { ...e, home: home.geocoder === 'desk' || home.geocoder === 'employee' || home.confirmed ? placed : home };
   svc.db.put('employees', next);
   forgetSaved(svc, e.id);
-  const rec = await commuteFrom(svc, next);
+  // Sim run 3: a correction just previewed passes the commute it computed (a live Paths answer can take long).
+  const rec = opts.commute !== undefined ? opts.commute : await commuteFrom(svc, next);
   for (const r of svc.db.all('commutes').filter((x) => x.employeeId === e.id)) svc.db.remove('commutes', `${r.employeeId}@${r.siteId}`);
   if (rec) svc.db.put('commutes', rec);
   const waiting = svc.requestsOf(e.id).filter((r) => r.inbox.includes('addressFailed')).map((r) => r.id);
