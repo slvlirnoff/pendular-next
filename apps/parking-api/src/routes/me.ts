@@ -449,6 +449,12 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     // Late, before the round is published: no rank, no waitlist place yet (results stay with the
     // desk until publish). Publishing puts it at the end of the waitlist in arrival order.
     if (round.status !== 'published' && ms(svc.now) > ms(round.closesAt)) return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
+    if (round.status === 'published' && round.policy.lateRequests === 'desk') {
+      // Cyprien 13 Dec: the company lets the desk decide requests after the round (a joiner, someone who
+      // moved): a free space, or the waitlist at the place the desk picks.
+      const why = L('Demandé après le tour : le service mobilité décide.', 'Asked after the round: the mobility desk decides.', 'Nach der Runde gestellt: Der Mobilitätsdienst entscheidet.', 'Chiesto dopo il turno: decide il servizio mobilità.');
+      return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: 'needsCheck', inbox: ['lateRequest', ...(inbox.length ? (['proofToCheck'] as const) : [])], history: [...base.history, { at: svc.now, by: 'system', kind: 'note', status: 'needsCheck', text: why.en, sentence: why }] });
+    }
     if (round.status === 'published') {
       // Late after publish: straight to the end of the waitlist, promoted when a permit comes back.
       // World run (13 Dec): after the waitlist and the late requests already placed behind it (each read
@@ -456,7 +462,10 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
       const waiting = svc.roundRequests(round).filter((x) => x.status === 'waitlisted');
       const rank = Math.max(round.result?.waitlist.length ?? 0, ...waiting.map((x) => x.placement?.rank ?? 0)) + waiting.filter((x) => !x.placement).length + 1;
       const sentence = L(`The round has run: you are number ${rank} on the waitlist.`, `Le tour a eu lieu : vous êtes numéro ${rank} sur la liste d’attente.`, `Die Runde ist gelaufen: Sie sind Nummer ${rank} auf der Warteliste.`, `Il turno è stato eseguito: è il numero ${rank} in lista d’attesa.`);
-      return svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
+      const placed = svc.db.put('requests', { ...base, roundId: round.id, late: true, status: inbox.length ? 'needsCheck' : 'waitlisted', inbox, placement: { employeeId: e.id, requestId: base.id, tierId: null, rank, key: '–', granted: false, carParkId, sentence }, decision: { at: svc.now, by: 'system', outcome: 'waitlisted', sentence } });
+      // Cyprien 13 Dec: a space the round left free goes to it now (still after anyone waiting on time).
+      svc.fillFreePermits(round);
+      return svc.db.get('requests', placed.id) ?? placed;
     }
     return svc.db.put('requests', { ...base, roundId: round.id, status: inbox.length ? 'needsCheck' : 'submitted', inbox });
   }

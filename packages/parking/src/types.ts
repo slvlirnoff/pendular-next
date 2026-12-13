@@ -913,7 +913,7 @@ export type RequestStatus = 'draft' | 'submitted' | 'needsCheck' | 'waitlisted' 
  * from it (inside the exclusion zone, PT now good): nothing is withdrawn on its own; the desk keeps
  * it (`keepAfterMove`) or refuses it (a held permit is then withdrawn from today).
  */
-export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'addressChange' | 'addressCorrected' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck';
+export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'addressChange' | 'addressCorrected' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck' | 'lateRequest';
 
 /**
  * @deprecated T6: kept one release as a label derived from the slot (`partOfSlot`), for exports
@@ -981,7 +981,7 @@ export type DeskAction =
 export type InboxGroup = 'toDecide' | 'proofs' | 'appeals' | 'spotCheck' | 'carpoolPartner' | 'address' | 'quota';
 
 export const INBOX_GROUPS: Record<InboxGroup, InboxReason[]> = {
-  toDecide: ['manualProcess', 'tieAtCutOff'],
+  toDecide: ['manualProcess', 'tieAtCutOff', 'lateRequest'],
   proofs: ['proofToCheck'],
   appeals: ['appeal'],
   spotCheck: ['spotCheck'],
@@ -1286,6 +1286,12 @@ export interface RoundPolicy {
   lotterySeed: number;
   /** X0: how ties are broken. Absent = CompanyConfig.tieBreak (default seeded lottery). */
   tieBreak?: TieBreak;
+  /**
+   * Cyprien 13 Dec: a yearly request made after the round was published (a joiner, someone who moved).
+   * `waitlist` (default): end of the waitlist, granted at once when the round left a space free.
+   * `desk`: the desk decides (a free space, or the waitlist at the top, ranked, or at the end).
+   */
+  lateRequests?: 'waitlist' | 'desk';
   /**
    * Company configuration review (Cyprien 10 Dec): what the policy decides. `daily` = the daily
    * rounds of the occasional-day offer, `yearly` = a yearly permit round. Absent: read from the

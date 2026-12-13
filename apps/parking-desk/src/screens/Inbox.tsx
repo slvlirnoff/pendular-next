@@ -28,6 +28,7 @@ export const REASON_LOOK: Record<InboxReason, [string, string]> = {
   spotCheck: ['var(--bg-alt)', 'var(--text-muted)'],
   quota: ['#E8EDF4', 'var(--slate)'],
   manualProcess: ['var(--bg-alt)', 'var(--text-muted)'],
+  lateRequest: ['var(--bg-alt)', 'var(--text-muted)'],
   tieAtCutOff: ['var(--accent-tint)', 'var(--accent-dark)'],
 };
 

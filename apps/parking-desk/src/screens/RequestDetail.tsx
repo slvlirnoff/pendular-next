@@ -10,7 +10,7 @@ import { isPermitOffer, type AddressText, type RequestDetail as Detail } from '@
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { PersonName } from '../components/InboxM5.js';
-import { Crumb, DataAge, formatChf, href, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { Crumb, DataAge, formatChf, href, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField, Segmented } from '@pareto/parking-ui';
 import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
@@ -837,7 +837,10 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   }, [saved]);
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
-  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number; terms?: { from?: string; to?: string } };
+  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number; terms?: { from?: string; to?: string }; waitlistAt?: 'top' | 'ranked' | 'end' };
+  // Cyprien 13 Dec: a request made after its yearly round (a joiner, someone who moved) goes on the waitlist where the desk picks.
+  const [waitAt, setWaitAt] = useState<'top' | 'ranked' | 'end'>('end');
+  const lateYearly = !!r.late && !!r.roundId && d.offer.type === 'yearlyPermit';
   const [confirming, setConfirming] = useState<{ a: DeskAction; extra: Extra } | null>(null);
   // P3: a grant over a period opens the terms form (car park, space, dates, review, condition, preview).
   const [terms, setTerms] = useState(false);
@@ -879,8 +882,12 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
     const blocked = needsReason(a) && !reason.trim();
     // Layout round 2 (R2): a read-only role sees the facts, not buttons it cannot use.
     if (readOnly) return null;
+    if (a === 'waitlist' && lateYearly && !extra) extra = { waitlistAt: waitAt };
     return (
       <div key={a} className="dk-action">
+        {a === 'waitlist' && lateYearly ? (
+          <Segmented size="s" label={t('d.wl.at')} value={waitAt} onChange={(v) => setWaitAt(v as 'top' | 'ranked' | 'end')} items={(['top', 'ranked', 'end'] as const).map((id) => ({ id, label: t(`d.wl.at.${id}`) }))} />
+        ) : null}
         <button type="button" className={`pd-btn${primary ? ' pri' : ''}`} disabled={busy || readOnly || blocked || disabled} title={roWhy ?? (blocked ? t('d.request.needReason') : undefined)} onClick={() => void ask(a, extra)}>
           {a === 'grant' && r.kind === 'suspension' ? t('d.p9.grantLeave') : a === 'grant' && plain ? t('d.act.grant') : a === 'grant' && withTerms ? t('d.p3.terms') : a === 'grant' && carParkName && !qi ? t('d.request.grantAt', { name: carParkName }) : t(`d.act.${a}`)}
         </button>

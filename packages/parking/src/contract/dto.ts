@@ -242,6 +242,8 @@ export interface DecideBody {
   reason?: string;
   /** For askDocument. */
   document?: DocumentKind;
+  /** For waitlist on a request of a published yearly round (Cyprien 13 Dec): where it goes. Default end. */
+  waitlistAt?: 'top' | 'ranked' | 'end';
   /** For allowOverQuota and refuseDays: the days decided; the others stay in the inbox. */
   days?: IsoDate[];
   /** For fixAddress: where the desk put the pin. */

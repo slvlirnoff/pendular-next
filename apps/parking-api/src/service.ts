@@ -36,7 +36,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
+import { poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
@@ -855,7 +855,32 @@ export class Service {
     // T13: a permit granted past a leaver's last day ends then, and the space goes down the new waitlist.
     this.settleLeavers();
     this.db.put('roundHistory', { id: round.id, previous: round.result ?? null });
-    return this.db.put('rounds', { ...ran, ...signed, status: 'published', publishedAt: this.now });
+    const published = this.db.put('rounds', { ...ran, ...signed, status: 'published', publishedAt: this.now });
+    this.fillFreePermits(published);
+    return published;
+  }
+
+  /**
+   * Cyprien 13 Dec: a published yearly round with spaces left hands them down its waitlist: on-time
+   * requests first, then late ones in arrival order (late requests come after anyone who asked on time,
+   * but do not wait while a space stays empty). Runs at publish and when a late request arrives.
+   */
+  fillFreePermits(round: Round): void {
+    if (round.kind === 'daily' || round.status !== 'published') return;
+    const day = [round.covers.from, this.today()].sort().at(-1)!;
+    if (day > round.covers.to) return;
+    const carParkIds = roundCarParkIds(round, { carParks: this.db.all('carParks') });
+    const pools = this.db.all('pools').filter((p) => carParkIds.includes(p.carParkId) && poolPurposeOf(p) === 'yearly' && holdsCars(p));
+    const waiting = () => this.roundRequests(round).filter((r) => r.status === 'waitlisted').length;
+    for (const pool of pools) {
+      const held = this.db.all('grants').filter((g) => isPermitGrant(g) && (g.poolId ? g.poolId === pool.id : g.carParkId === pool.carParkId && pools.filter((x) => x.carParkId === pool.carParkId).length === 1) && grantStateOn(g, day) !== 'ended' && g.from <= round.covers.to).length;
+      for (let free = pool.spaces - held; free > 0; free--) {
+        const before = waiting();
+        if (!before) return;
+        this.promote({ carParkId: pool.carParkId, poolId: pool.id, from: day });
+        if (waiting() === before) break;
+      }
+    }
   }
 
   /**

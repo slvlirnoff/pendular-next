@@ -197,7 +197,8 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
       n('ok', 2, R, 'ok', ft('o.granted', 'Granted')),
       n('wl', 2, R + 1, 'wait', ft('o.waitlist', 'Waitlist')),
       n('no', 2, R + 2, 'end', ft('o.refusedRules', 'Refused: not eligible')),
-      n('late', 0, R + 1, 'wait', ft('o.lateEnd', 'Asked after the round closed: end of the waitlist')),
+      // Cyprien 13 Dec: after publish, a free space goes to a late request at once; or the desk decides (policy).
+      n('late', 0, R + 1, 'wait', policy?.lateRequests === 'desk' ? ft('o.lateDesk', 'Asked after the round: the desk grants a free space or waitlists it (top, ranked or end)') : ft('o.lateEnd', 'Asked after the round closed: end of the waitlist')),
       n('pub', 1, R + 1, 'desk', ft('o.publish', 'Desk publishes the confirmed simulation')),
     );
     down('wait');

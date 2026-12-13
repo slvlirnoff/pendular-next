@@ -81,7 +81,9 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
   open appeals, proofs, late requests. Appeals only follow a published decision;
   upheld appeal = reserve a space, else top of the waitlist; upheld while the request's round has not
   run (refused by the desk before it) = back in that round (Cyprien 11 Dec, PR 189).
-- Late requests go to the **end of the waitlist**.
+- Late requests go to the **end of the waitlist**, after everyone who asked on time; after publish a space the round left
+  free goes to them at once (Cyprien 13 Dec). A yearly policy may set `lateRequests: 'desk'` (joiners, people who moved):
+  inbox `lateRequest`, the desk grants a free space or waitlists at the top, ranked or at the end (`waitlistAt`).
 - Process flows (Cyprien 11 Dec): the appeal window is the offer's `appeal.withinDays` (default 14), the same
   in rounds and campaign messages. A holder can appeal the desk **ending or moving** their permit; upheld = the
   change is reverted. A space the desk offers expires after `acceptWithinDays` without an answer (back to the

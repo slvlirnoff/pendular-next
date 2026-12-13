@@ -32,6 +32,8 @@ export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
   quota: ['allowOverQuota', 'refuseDays'],
   tieAtCutOff: ['grant', 'waitlist'],
   manualProcess: ['grant', 'refuse', 'askDocument'],
+  // Cyprien 13 Dec: asked after its yearly round, the policy lets the desk decide (a joiner, someone who moved).
+  lateRequest: ['waitlist', 'grant', 'refuse'],
 };
 
 /** Actions that need a reason the employee reads. */
@@ -49,6 +51,7 @@ export const CHECK_LINES: Record<InboxReason, number> = {
   quota: 2,
   tieAtCutOff: 2,
   manualProcess: 2,
+  lateRequest: 2,
 };
 
 const CHECK_FALLBACK: Record<InboxReason, string[]> = {
@@ -62,6 +65,7 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   quota: ['Days over the monthly quota', 'Free spaces on each day'],
   tieAtCutOff: ['The tie-breakers of the tier', 'Spaces left at the cut-off'],
   manualProcess: ['The offer’s rules', 'What the person declared'],
+  lateRequest: ['Spaces the round left free', 'Where they go on the waitlist: top, ranked or end'],
 };
 
 /**
@@ -231,6 +235,24 @@ export function topOfWaitlist(r: ParkingRequest, others: ParkingRequest[], sente
   const base = r.placement ?? { employeeId: r.employeeId, requestId: r.id, key: '–', granted: false, rank: 1, tierId: null, sentence };
   const placement = { ...base, tierId: null, rank: 1, granted: false, note: 'top of the waitlist on appeal', sentence, ...(r.placement?.tierId ? { fellFrom: [...(r.placement.fellFrom ?? []), r.placement.tierId] } : {}) };
   return { request: { ...r, status: 'waitlisted', placement }, shifted };
+}
+
+/**
+ * Cyprien 13 Dec: the desk puts a request on a round's waitlist at a place it picks (a joiner, someone
+ * who moved): `rank` 1 = top. The others from that place move one lower.
+ */
+export function placeOnWaitlist(r: ParkingRequest, others: ParkingRequest[], rank: number, sentence: Localized): { request: ParkingRequest; shifted: ParkingRequest[] } {
+  const sameQueue = (x: ParkingRequest) => x.id !== r.id && x.status === 'waitlisted' && x.placement?.tierId === null && (r.roundId ? x.roundId === r.roundId : x.offerId === r.offerId && x.carParkId === r.carParkId);
+  const shifted = others.filter(sameQueue).filter((x) => x.placement!.rank >= rank).map((x) => ({ ...x, placement: { ...x.placement!, rank: x.placement!.rank + 1 } }));
+  const base = r.placement ?? { employeeId: r.employeeId, requestId: r.id, key: '–', granted: false, rank, tierId: null, sentence };
+  return { request: { ...r, status: 'waitlisted', placement: { ...base, tierId: null, rank, granted: false, sentence } }, shifted };
+}
+
+/** The round's own waitlist with the request at its place and the others from there one lower. */
+export function roundWaitlistWithAt(round: Round, at: Placement): Round {
+  if (!round.result) return round;
+  const rest = round.result.waitlist.filter((p) => p.requestId !== at.requestId).map((p) => (p.rank >= at.rank ? { ...p, rank: p.rank + 1 } : p));
+  return { ...round, result: { ...round.result, waitlist: [...rest, at].sort((a, b) => a.rank - b.rank) } };
 }
 
 /** The round's own waitlist with the request first and the others one lower (the employee app reads this order). */
