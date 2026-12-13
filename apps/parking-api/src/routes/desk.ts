@@ -287,7 +287,8 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const s = settle(svc, { ...r, proofs: checked(r, svc, by, true), inbox: drop('proofToCheck'), history: [...r.history, event(svc, by, action, undefined, reason)] });
       // Outside a round, a valid proof is what an instant or desk-reviewed offer waited for (a bike invoice): it is granted.
       if (s.variant === 'decide' && !isPermitOffer(offer)) {
-        grantNow(svc, { ...s.request, inbox: [] }, by, DECIDED.grantedProofOk, action);
+        // The desk's reason goes with the decision the person reads (T-006), in one history line.
+        grantNow(svc, { ...s.request, history: r.history, inbox: [] }, by, DECIDED.grantedProofOk, action, reason);
         return doneText(action, 'granted', undefined, 'Proof valid: granted');
       }
       // R6 (N-15): a published round left this request out while its proof waited: it goes in its tier now.
