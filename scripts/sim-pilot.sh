@@ -28,7 +28,7 @@ pids=()
 # pnpm and tsx watch start children of their own: kill the whole tree, or the API stays on its port.
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null || true; }
 trap 'for p in "${pids[@]}"; do killtree "$p"; done' EXIT INT TERM
-PARKING_API_PORT=$API_PORT pnpm --filter @pareto/parking-api dev >"$OUT/api.log" 2>&1 & pids+=($!)
+PARKING_DEMO_STATE=${PARKING_DEMO_STATE:-classic} PARKING_API_PORT=$API_PORT pnpm --filter @pareto/parking-api dev >"$OUT/api.log" 2>&1 & pids+=($!)
 PARKING_API_URL=http://127.0.0.1:$API_PORT pnpm --filter @pareto/parking-desk exec vite --port "$DESK_PORT" --strictPort >"$OUT/desk.log" 2>&1 & pids+=($!)
 PARKING_API_URL=http://127.0.0.1:$API_PORT pnpm --filter @pareto/parking-me exec vite --port "$ME_PORT" --strictPort >"$OUT/me.log" 2>&1 & pids+=($!)
 

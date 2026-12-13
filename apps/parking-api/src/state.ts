@@ -338,23 +338,25 @@ export class Db {
       const was = m.keysOf.get(id) ?? [];
       const v = doc === undefined ? undefined : m.key(doc as never);
       const now = v === undefined ? [] : typeof v === 'string' ? [v] : [...v];
+      // Copy on write: a list handed out before this write stays as it was (a caller may be looping
+      // over it while it writes, as it could when each write dropped the index).
       for (const key of was) {
         const list = idx.get(key);
         if (!list) continue;
         const at = list.findIndex((x) => docId(coll, x as never) === id);
         if (at < 0) continue;
         // Same key: the document keeps its place in the list (the order a rebuild gives).
-        if (now.includes(key)) list[at] = doc;
+        if (now.includes(key)) idx.set(key, list.map((x, i) => (i === at ? doc : x)));
         else {
-          list.splice(at, 1);
-          if (!list.length) idx.delete(key);
+          const rest = list.filter((_, i) => i !== at);
+          if (rest.length) idx.set(key, rest);
+          else idx.delete(key);
         }
       }
       for (const key of now) {
         if (was.includes(key)) continue;
         const list = idx.get(key);
-        if (list) list.push(doc);
-        else idx.set(key, [doc]);
+        idx.set(key, list ? [...list, doc] : [doc]);
       }
       if (now.length) m.keysOf.set(id, now);
       else m.keysOf.delete(id);
