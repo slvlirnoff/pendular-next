@@ -136,6 +136,12 @@ export function correctedSentence(failing: Localized[]): Localized {
   };
 }
 
+/** Sim run 5 (T-007): the history line of a request whose missing address the desk saved. */
+export function addressSetSentence(h: Pick<HomeAddress, 'address' | 'postcode' | 'town'>): Localized {
+  const line = homeLine(h);
+  return { en: `Address saved: ${line}.`, fr: `Adresse enregistrée : ${line}.`, de: `Adresse gespeichert: ${line}.`, it: `Indirizzo registrato: ${line}.` };
+}
+
 /** The note on a published result the desk reviews after a correction (AG4). */
 export function reviewSentence(): Localized {
   return {

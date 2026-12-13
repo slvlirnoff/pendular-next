@@ -88,7 +88,7 @@ import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIn
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, correctedReason, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
 import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
-import { ADDRESS_ASK_WORKING_DAYS, askDueOn, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
+import { ADDRESS_ASK_WORKING_DAYS, addressSetSentence, askDueOn, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
 import { addressChecks } from './addressCheck.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
@@ -151,7 +151,7 @@ import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
-import { acceptedSentence, declinedWhy, offerExpired, offersToExpire, expiredEvent, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
+import { acceptedSentence, answeredByAddress, declinedWhy, offerExpired, offersToExpire, expiredEvent, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
 import { ClosureError, closureOps } from './closures.js';
 import { policyPreview, TravelPolicyError } from './travelPolicy.js';
@@ -574,6 +574,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const waiting = mine.filter((r) => r.inbox.includes('addressFailed'));
     for (const x of waiting) {
       x.inbox = x.inbox.filter((y) => y !== 'addressFailed' && y !== 'manualProcess');
+      // Sim run 5 (T-007): as the API, the history says the address was saved and the desk's open question on it is answered.
+      const sentence = addressSetSentence(e.home);
+      x.history.push({ at: now, by, kind: 'note', status: x.status, text: sentence.en, sentence });
+      answeredByAddress(threadOf(x.id), now).forEach(putMessage);
       const back = offerById.get(x.offerId)?.process === 'tieredRound' && !['granted', 'refused', 'waitlisted'].includes(x.status) ? backToRound(x, state.rounds) : null;
       if (back) Object.assign(x, back);
       else if (!x.inbox.length && !['granted', 'refused', 'waitlisted'].includes(x.status)) {
@@ -581,6 +585,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (round && round.status !== 'published') x.status = 'submitted';
         else Object.assign(x, { status: 'needsCheck', inbox: ['manualProcess'] });
       }
+      syncWaiting(x);
     }
     const flagged = recheckAfterMove({ employee: e, commute: commuteOf.get(e.id) ?? null, requests: mine, grants: activeGrants(e.id), offers: [...offerById.values()], now, by, config: config(), offerOf: (r) => (offerById.has(r.offerId) ? offerOf(r) : undefined) });
     for (const f of flagged) Object.assign(mine.find((r) => r.id === f.id)!, f);
@@ -1676,8 +1681,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             // Every request waiting on the address goes where its offer says (R2): a yearly permit back to its round, original date kept.
             for (const x of state.requests.filter((y) => y.employeeId === e.id && y.inbox.includes('addressFailed'))) {
               x.inbox = x.inbox.filter((y) => y !== 'addressFailed' && y !== 'manualProcess');
+              answeredByAddress(threadOf(x.id), now).forEach(putMessage);
               const back = offerById.get(x.offerId)?.process === 'tieredRound' && !['granted', 'refused', 'waitlisted'].includes(x.status) ? backToRound(x, state.rounds) : null;
               const s = back ? (Object.assign(x, back), back.inbox.length ? 'stays' : 'round') : settle(x);
+              syncWaiting(x);
               if (x.id === r.id) v = s;
             }
             text = doneText(a, v);

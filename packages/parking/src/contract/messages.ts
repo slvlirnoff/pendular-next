@@ -95,6 +95,15 @@ export function threadFor(r: ParkingRequest, messages: RequestMessage[], viewer:
   return { requestId: r.id, messages: own.map((m) => messageFor(m, viewer)), waitingOn: waitingOnOfRequest(r, own), unread: unreadFor(own, viewer) };
 }
 
+/**
+ * Sim run 5 (T-007): the desk saved the address a request was waiting on (the person gave it by
+ * e-mail or phone). The desk's open questions on that request are answered by it, so the request
+ * no longer reads "waiting for their reply". Document asks and offered spaces stay open.
+ */
+export function answeredByAddress(messages: RequestMessage[], at: IsoDateTime): RequestMessage[] {
+  return messages.filter((m) => m.from === 'desk' && m.kind === 'clarify' && !m.answer).map((m) => ({ ...m, answer: 'accepted' as const, answeredAt: at }));
+}
+
 /** `waitingOnOf` for a request: nobody waits on a cancelled or expired one. */
 export function waitingOnOfRequest(r: ParkingRequest, messages: RequestMessage[]): MessageSide | null {
   return r.status === 'cancelled' || r.status === 'expired' ? null : waitingOnOf(messages);
