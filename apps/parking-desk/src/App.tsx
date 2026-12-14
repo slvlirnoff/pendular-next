@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
-import { DESK_USER_KEY, href, isSimMode, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useCompanyGuard, useHashPath, useI18n, useRoute, useSignOut, Wordmark } from '@pareto/parking-ui';
+import { DESK_USER_KEY, href, isProduction, isSimMode, meBase as meAppBase, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useCompanyGuard, useHashPath, useI18n, useRoute, useSignOut, Wordmark } from '@pareto/parking-ui';
 import { useAction, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
@@ -69,6 +69,27 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
 };
 
 /** Signed in as a desk user, or jump to the employee app as one of the employees (top bar). */
+/**
+ * The sidebar's way to the employee app. Demo: the employee view (any person, from the switcher).
+ * Production (Cyprien 14 Dec): only a desk user who is staff too, to their own app.
+ */
+function MyAppLink({ meUrl }: { meUrl: (as?: string) => string }) {
+  const { t } = useI18n();
+  const session = useRoute('GET /api/auth/session', {}, { skip: !isProduction() });
+  if (!isProduction())
+    return (
+      <span className="pd-k">
+        <a href={meUrl()} className="dk-foot-link">{t('d.employeeView')}</a>
+      </span>
+    );
+  if (session.state !== 'ok' || !session.data.employeeId) return null;
+  return (
+    <span className="pd-k">
+      <a href={meUrl()} className="dk-foot-link" data-testid="my-app">{t('d.myApp')}</a>
+    </span>
+  );
+}
+
 function UserSwitch({ meUrl }: { meUrl: (as: string) => string }) {
   const { user, setUser } = useApi();
   const users = useRoute('GET /api/demo/users', {});
@@ -330,7 +351,7 @@ export function App() {
   const screen = !access ? () => null : off ? () => <ModuleOff modules={off} /> : canSeePath(access.see, path, role) ? SCREENS[path]! : () => <NotForRole first={flat[0]} />;
   // A screen with its own menu item (HR's Payroll) lights that item, not the one it is a tab of.
   const active = flat.some((i) => i.path === path) ? path : (ACTIVE_OF[path] ?? path);
-  const meBase = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
+  const meBase = meAppBase();
   const meUrl = (as?: string) => {
     const q = new URLSearchParams();
     if (mock) q.set('mock', '1');
@@ -350,9 +371,7 @@ export function App() {
         </div>
         {access ? <Menu menu={menu} active={active} /> : null}
         <div className="foot">
-          <span className="pd-k">
-            <a href={meUrl()} style={{ display: 'inline', padding: 0 }}>{t('d.employeeView')}</a>
-          </span>
+          <MyAppLink meUrl={meUrl} />
           <span className="pd-k" style={{ fontSize: 11 }}>
             {t('c.credit')}
             <br />
@@ -366,9 +385,10 @@ export function App() {
             {access?.see.includes('people') ? <SearchBox screens={flat} /> : <span style={{ flex: 1 }} />}
             {access?.write.includes('people') ? <LogContactButton /> : null}
             <span className="dk-topbar-right">
-              <Clock />
-              {/* S0: an agent playing one desk user stays that user. */}
-              {isSimMode() ? null : <UserSwitch meUrl={meUrl} />}
+              {/* Production: real time, nothing to move. */}
+              {isProduction() ? null : <Clock />}
+              {/* S0: an agent playing one desk user stays that user. Production: the session is the user. */}
+              {isSimMode() || isProduction() ? null : <UserSwitch meUrl={meUrl} />}
               {isSimMode() ? null : <SignOut />}
               <LangSwitch />
             </span>

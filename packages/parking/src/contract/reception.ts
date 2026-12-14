@@ -316,6 +316,8 @@ export function cleanDeskUsers(list: DeskUser[]): DeskUser[] {
     ...(u.email ? { email: u.email.trim() } : {}),
     ...(u.siteIds?.length ? { siteIds: [...u.siteIds] } : {}),
     ...(u.carParkIds?.length ? { carParkIds: [...u.carParkIds] } : {}),
+    // A desk user who is staff too: their own employee record (their app; they never decide their own file).
+    ...(typeof u.employeeId === 'string' && u.employeeId ? { employeeId: u.employeeId } : {}),
   }));
 }
 

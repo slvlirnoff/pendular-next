@@ -139,6 +139,7 @@ import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthO
 import { ROLE_ACCESS, type DeskArea } from './daily.js';
 import { moduleRefusal } from './modules.js';
 import { demoCompanies, openDemoCompany, signInLookup } from './demoCompanies.js';
+import { sessionInfo } from './demoCompanies.js';
 import { dueVersion, editInPlace, holderPriceChanges, withHolderPrice, holdersFromProblem, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { crewNews, priceChangeNews, welcomesDue } from './deskNews.js';
 import { startsOnLeave, withDayOff } from '../engine/carpool.js';
@@ -1238,9 +1239,28 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return signInLookup(email, { company: company.company, deskUsers: company.deskUsers, employees, today: today(), nameOf }) ?? (() => { throw new HttpError(404, 'unknownEmail', 'No account with this address'); })();
     },
     'POST /api/demo/sign-out': () => ({ ok: true }),
+    // Production sign-in in the mock (a demo, no secret): any password for a known e-mail; any link signs in the first desk user.
+    'POST /api/auth/login': (c) => {
+      const email = (c.body as { email?: unknown } | undefined)?.email;
+      const found = typeof email === 'string' ? signInLookup(email, { company: company.company, deskUsers: company.deskUsers, employees, today: today(), nameOf }) : null;
+      if (!found) throw new HttpError(401, 'wrongPassword', 'E-mail or password is wrong');
+      return { user: found.user, kind: found.kind, name: found.name };
+    },
+    'POST /api/auth/logout': () => ({ ok: true }),
+    'POST /api/auth/set-password': () => {
+      const d = company.deskUsers[0]!;
+      return { user: d.id, kind: 'desk' as const, name: d.name };
+    },
     'POST /api/demo/reset': () => {
       reset();
       return { ok: true };
+    },
+    'GET /api/auth/session': (c) => {
+      const d = company.deskUsers.find((u) => u.id === c.user);
+      const e = d ? undefined : employees.find((x) => x.id === c.user);
+      const info = sessionInfo(d ? { kind: 'desk', user: d } : e ? { kind: 'employee', employee: e } : { kind: 'anonymous' }, company.deskUsers, nameOf);
+      if (!info) throw new HttpError(401, 'noUser', 'Nobody is signed in');
+      return info;
     },
     'GET /api/me': (c) => {
       const d = company.deskUsers.find((u) => u.id === c.user);

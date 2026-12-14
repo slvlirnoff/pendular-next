@@ -53,7 +53,8 @@ function Sidebar({ path, w }: { path: string[]; w: Waiting }) {
     trips: { href: to.trips(), badge: w.claims, icon: 'trips' },
     messages: { href: to.messages(), badge: w.messages, icon: 'messages' },
   };
-  const shown = (id: SideId) => id !== 'carpool' || mods.carpool;
+  // 14 Dec: no parking, no Ask for / My benefits (permits, subsidies).
+  const shown = (id: SideId) => (id !== 'carpool' || mods.carpool) && ((id !== 'ask' && id !== 'mine') || mods.parking);
   return (
     <nav className="me-side" aria-label="Pendular">
       <a className="me-side-logo" href={to.today()}>
@@ -118,6 +119,7 @@ export function App() {
   const first = path[0] as TabId | 'me';
   const wide = useWide();
   const w = useWaiting();
+  const mods = useModules();
   const screen = <ScreenPathProvider path={path}>{(SCREENS[first] ?? SCREENS.today)()}</ScreenPathProvider>;
   if (wide)
     return (
@@ -140,7 +142,7 @@ export function App() {
       </div>
       <main className="me-main">{screen}</main>
       <nav className="me-tabs" aria-label="Pendular">
-        {TAB_IDS.map((tab) => (
+        {TAB_IDS.filter((tab) => tab !== 'benefits' || mods.parking).map((tab) => (
           <a key={tab} href={href(tab)} aria-current={tab === first ? 'page' : undefined}>
             <TabIcon tab={tab} />
             <span className="me-tab-l">

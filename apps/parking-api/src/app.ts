@@ -14,7 +14,9 @@ import { HttpError, Service, type ServiceOptions, type Who } from './service.js'
 import { memoryStore, type Store } from './store/store.js';
 import { recordedCommutes, recordedGeocoder } from './sources.js';
 import type { Call, Handlers, Saver } from './routes/router.js';
-import { setupRoutes } from './routes/setup.js';
+import { advanceClock, setupRoutes } from './routes/setup.js';
+import { productionGate } from './production.js';
+import type { AuthKit } from './auth.js';
 import { deskRoutes } from './routes/desk.js';
 import { roundRoutes } from './routes/rounds.js';
 import { employeeRoutes } from './routes/employees.js';
@@ -98,7 +100,19 @@ export interface AppOptions extends Partial<ServiceOptions> {
   background?: boolean;
   /** Perf E: these routes are answered elsewhere (server.ts: a worker thread). */
   offload?: { routes: ReadonlySet<RouteKey>; run(req: Request): Promise<Response> };
+  /**
+   * Production mode (split of 14 Dec 2026): password sign-in and session cookie in front of the routes,
+   * no demo route (production.ts). Absent = the demo API (X-Demo-User, clock, reset, demo companies).
+   */
+  auth?: AuthKit;
+  /** Production: the clock follows real time (a tick a minute runs what is due); POST /api/demo/clock is gone. */
+  realClock?: boolean;
+  /** Production: an empty store starts as this blank company with no desk user (bootstrap adds one), not the demo seed. */
+  blank?: { name: string; id: string };
 }
+
+/** Real time as the clock takes it (seconds, UTC). */
+export const realNow = (ms = Date.now()) => `${new Date(ms).toISOString().slice(0, 19)}Z`;
 
 function dataSource(fx: Fixtures): Health['dataSource'] {
   const s = [fx.company.source, fx.employees.source, fx.commutes.source];
@@ -115,6 +129,12 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
   const store = opts.store ?? memoryStore();
   const saved = await store.load();
   const api = build(fixtures, { ...opts, store }, saved ? new Db(saved) : null);
+  if (!saved && opts.blank) {
+    const blank = blankSnapshot(api.service, opts.blank.name, opts.blank.id, '\u0000none');
+    if (opts.realClock) blank.meta.now = realNow();
+    api.service.db = new Db(blank);
+    api.service.db.commit();
+  }
   if (!saved) await store.replace(api.service.db.snapshot());
   if (opts.startAudit) {
     const company = api.service.db.meta.company.id;
@@ -246,7 +266,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     return c.json({ error: 'internal', message: err instanceof Error ? err.message : String(err) }, 500);
   };
 
-  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures) } satisfies Health));
+  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures), mode: opts.auth ? 'production' : 'demo', ...(opts.auth ? { signIn: { password: opts.auth.passwordLogin, ...(opts.auth.sso ? { sso: opts.auth.sso.label } : {}) } } : {}) } satisfies Health));
   app.post('/api/demo/reset', (c) =>
     serial(async () => {
       const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
@@ -326,6 +346,10 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       return fail(c, err);
     }
   });
+  // Production sign-in lives in production.ts; the demo API answers these as not here.
+  app.post('/api/auth/login', (c) => c.json({ error: 'noRoute', message: 'Demo: no password sign-in' }, 404));
+  app.post('/api/auth/set-password', (c) => c.json({ error: 'noRoute', message: 'Demo: no password sign-in' }, 404));
+  app.post('/api/auth/logout', (c) => c.json({ ok: true as const }));
   app.post('/api/demo/sign-out', async (c) => {
     const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
     if (who.kind !== 'anonymous') await logAlone([{ ...auditSignIn({ at: auditLog.now(), company: company(), actor: actorOf(who), what: 'signOut', method: 'demo' }), appAt: svc.now }]);
@@ -574,7 +598,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             return c.body(out as Uint8Array<ArrayBuffer>, 200, { 'content-type': bin, 'content-disposition': `attachment; filename="${tag ? `${base}-${tag}` : base}.${ext}"` });
           }
           // T14: an employee never sees which desk user did something, nor the desk's task card.
-          if (who.kind === 'employee' && !route.path.startsWith('/api/demo/')) return c.json(forEmployee(out ?? null, new Set(svc.db.meta.deskUsers.map((u) => u.id))));
+          // (Their own desk account, on the session route, is theirs to see.)
+          if (who.kind === 'employee' && !route.path.startsWith('/api/demo/') && route.key !== 'GET /api/auth/session') return c.json(forEmployee(out ?? null, new Set(svc.db.meta.deskUsers.map((u) => u.id))));
           // Q4: the viewer role reads report totals, never a list of employees.
           if (who.kind === 'desk' && who.user.role === 'viewer') return c.json(forViewer(out ?? null));
           // Fleet manager and other roles: only what the role may see of people (search, person card, staff list).
@@ -595,11 +620,57 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   }
 
   app.all('/api/*', (c) => c.json({ error: 'noRoute', message: `${c.req.method} ${new URL(c.req.url).pathname} is not in the contract` }, 404));
-  return { app, service: svc, store };
+
+  if (opts.realClock) {
+    // Production: the clock is real time. A tick a minute runs what came due (rounds, moves, reminders),
+    // saved as the clock job (the time itself is not a change the audit log keeps).
+    const tick = () =>
+      serial(async () => {
+        svc.db.begin();
+        try {
+          await advanceClock(svc, realNow());
+          afterWrite(svc, { kind: 'anonymous' });
+          svc.settleGrants();
+          const draft = auditLog.forSave({ company: company(), appAt: svc.now, changes: svc.db.auditChanges(), metaBefore: svc.db.metaAtBegin(), metaAfter: JSON.parse(JSON.stringify(svc.db.meta)) as Record<string, unknown>, job: 'clock' });
+          const lines = draft ? await auditLog.chain(company(), [draft]) : [];
+          await store.apply({ ...svc.db.pendingChanges(), audit: lines });
+          auditLog.committed(lines);
+          svc.db.commit();
+        } catch (err) {
+          svc.db.rollback();
+          console.error('clock tick', err);
+        }
+      });
+    if (opts.background !== false) {
+      void tick();
+      setInterval(() => void tick(), 60_000).unref();
+    }
+  }
+  if (!opts.auth) return { app, service: svc, store };
+  const gate = productionGate({
+    inner: app,
+    kit: opts.auth,
+    svc,
+    credentials: store.credentials,
+    company,
+    auditNow: () => auditLog.now(),
+    log: logAlone,
+    firstSetup: (i) =>
+      serial(async () => {
+        const snap = blankSnapshot(svc, i.companyName, i.companyId, '\u0000none', (['fr', 'en', 'de', 'it'] as Lang[]).includes(i.lang as Lang) ? (i.lang as Lang) : undefined);
+        snap.meta.deskUsers = [i.deskUser];
+        if (opts.realClock) snap.meta.now = realNow();
+        svc.db = new Db(snap);
+        svc.db.commit();
+        await store.replace(svc.db.snapshot());
+        await logAlone([{ at: auditLog.now(), appAt: svc.now, company: company(), stream: 'changes', actor: { kind: 'system', id: 'system:seed', job: 'seed' }, action: 'setup.bootstrap', category: 'system', outcome: 'ok', source: { app: 'api' }, subjects: [{ kind: 'deskUser', id: i.deskUser.id }] }]);
+      }),
+  });
+  return { app: gate, service: svc, store };
 }
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
   const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes, ...correctionRoutes };
-  return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank' && k !== 'POST /api/demo/sign-in' && k !== 'POST /api/demo/sign-out');
+  return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank' && k !== 'POST /api/demo/sign-in' && k !== 'POST /api/demo/sign-out' && !k.startsWith('POST /api/auth/'));
 }

@@ -10,7 +10,7 @@ import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
 import type { RoundDates } from './nextRound.js';
-import type { DemoCompanies, SignInBody, SignInResult } from './demoCompanies.js';
+import type { DemoCompanies, LoginBody, LoginResult, SessionInfo, SetPasswordBody, SignInBody, SignInResult } from './demoCompanies.js';
 import type {
   BlockBody,
   BlockImpact,
@@ -244,6 +244,10 @@ export interface Api {
   'GET /api/demo/companies': R<never, never, never, DemoCompanies>;
   'POST /api/demo/sign-in': R<never, never, SignInBody, SignInResult>;
   'POST /api/demo/sign-out': R<never, never, never, { ok: true }>;
+  'POST /api/auth/login': R<never, never, LoginBody, LoginResult>;
+  'POST /api/auth/logout': R<never, never, never, { ok: true }>;
+  'POST /api/auth/set-password': R<never, never, SetPasswordBody, LoginResult>;
+  'GET /api/auth/session': R<never, never, never, SessionInfo>;
   'GET /api/me': R<never, never, never, Me>;
 
   // A4 parking setup
@@ -613,6 +617,10 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/demo/companies', ['login'], 'Sign-in page: the demo companies and their accounts (demo only: lists names, S1)'),
   route('POST /api/demo/sign-in', ['login'], 'Sign in with a work e-mail (demo: no password); the simulated SSO ends here too'),
   route('POST /api/demo/sign-out', ['shell'], 'Sign out (kept in the audit log)'),
+  route('POST /api/auth/login', ['login'], 'Production: e-mail and password; sets the session cookie (demo: 404)'),
+  route('POST /api/auth/logout', ['shell'], 'Production: ends the session (clears the cookie)'),
+  route('POST /api/auth/set-password', ['login'], 'Production: a one-time link sets a password and signs in'),
+  route('GET /api/auth/session', ['shell'], 'Who is signed in; a desk user\'s own employee record, an employee\'s desk account'),
   route('GET /api/me', ['shell'], 'Who the X-Demo-User header is'),
   route('GET /api/company', ['A4', 'shell'], 'Company, sites, car parks, pools'),
   route('POST /api/carparks', ['A4'], 'Add a car park with its pools'),

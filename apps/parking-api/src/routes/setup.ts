@@ -14,7 +14,7 @@ import { closeNoShows } from './fleet.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { yearlyRoundSpaces, slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
-import { demoCompanies, openDemoCompany } from '@pareto/parking/contract';
+import { demoCompanies, openDemoCompany, sessionInfo } from '@pareto/parking/contract';
 import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
@@ -162,21 +162,10 @@ export const setupRoutes: Handlers = {
   'GET /api/demo/clock': ({ svc }) => ({ now: svc.now }),
   'POST /api/demo/clock': async ({ svc, body }) => {
     if (typeof body?.now !== 'string') badRequest('now is required');
-    const ran = svc.setClock(body.now);
-    // T8: an approved address change takes effect on its move date.
-    await applyDueMoves(svc);
-    // AG3: the one reminder of an ask to confirm an address, once its answer date has passed.
-    remindAsks(svc);
-    // K2: a carpool grace period that ran out moves the driver to the standard price.
-    carpool(svc).settle();
-    // B6 (Y3): temporary grants ending within five days remind their holder once.
-    remindEnds(svc);
-    // Process flows Q2: a space the desk offered and nobody answered in time is withdrawn.
-    expireOffers(svc);
-    // T-012: a pool-car booking nobody took out by its end reads "Not picked up", no longer "Booked".
-    closeNoShows(svc);
-    return { now: svc.now, ran };
-  },
+    return advanceClock(svc, body.now);
+  },  'GET /api/auth/session': ({ svc, who }) => sessionInfo(who, svc.db.meta.deskUsers, (e) => svc.nameOf(e)) ?? (() => {
+    throw new HttpError(401, 'noUser', 'Nobody is signed in');
+  })(),
   'GET /api/me': ({ who }) => {
     if (who.kind === 'desk') return { kind: 'desk', user: who.user, access: accessOf(who.user) };
     if (who.kind === 'employee') return { kind: 'employee', employee: who.employee };
@@ -321,3 +310,21 @@ export const setupRoutes: Handlers = {
     return out;
   },
 };
+
+/** Moves the clock and runs what is due (demo clock route; the real clock's ticker in production). */
+export async function advanceClock(svc: Service, now: string): Promise<{ now: string; ran: string[] }> {
+  const ran = svc.setClock(now);
+  // T8: an approved address change takes effect on its move date.
+  await applyDueMoves(svc);
+  // AG3: the one reminder of an ask to confirm an address, once its answer date has passed.
+  remindAsks(svc);
+  // K2: a carpool grace period that ran out moves the driver to the standard price.
+  carpool(svc).settle();
+  // B6 (Y3): temporary grants ending within five days remind their holder once.
+  remindEnds(svc);
+  // Process flows Q2: a space the desk offered and nobody answered in time is withdrawn.
+  expireOffers(svc);
+  // T-012: a pool-car booking nobody took out by its end reads "Not picked up", no longer "Booked".
+  closeNoShows(svc);
+  return { now: svc.now, ran };
+}

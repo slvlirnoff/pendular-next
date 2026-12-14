@@ -93,6 +93,8 @@ export const receptionRoutes: Handlers = {
     const problems = deskUsersProblems(body, new Set(svc.db.all('carParks').map((c) => c.id)), new Set(svc.db.meta.sites.map((s) => s.id)));
     if (problems.length) badRequest(problems.join('; '));
     const list = cleanDeskUsers(body as DeskUser[]);
+    for (const u of list) if (u.employeeId && !svc.db.get('employees', u.employeeId)) badRequest(`${u.name}: no employee ${u.employeeId}`);
+    if (new Set(list.flatMap((u) => (u.employeeId ? [u.employeeId] : []))).size !== list.filter((u) => u.employeeId).length) badRequest('One employee record per desk user');
     // Nobody signs themself out of the desk: the caller keeps a mobility manager role.
     if (who.kind === 'desk' && !list.some((u) => u.id === who.user.id && u.role === 'mobilityManager')) badRequest('You cannot remove your own mobility manager role');
     svc.db.meta.deskUsers = list;

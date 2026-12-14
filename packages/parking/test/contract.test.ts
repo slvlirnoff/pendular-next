@@ -41,6 +41,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   const closure = { carParkId: 'renens-lot', spaces: 12, from: '2026-12-14', to: '2026-12-18', reason: { fr: 'Réfection', en: 'Resurfacing' } };
   const bodies: Partial<Record<RouteKey, unknown>> = {
     'POST /api/demo/sign-in': { email: 'claire.dubois@demo-sa.ch' },
+    'POST /api/auth/login': { email: 'claire.dubois@demo-sa.ch', password: 'any password at all' },
+    'POST /api/auth/set-password': { token: 'mock', password: 'any password at all' },
     'POST /api/demo/clock': { now: '2026-12-09T15:00:00+01:00' },
     // Ines answers the desk's question about her Morges ticket (demo claim EC-00507).
     'POST /api/me/claims/:id/answer': { text: 'A day pass: two meetings in Morges.' },

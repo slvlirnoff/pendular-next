@@ -45,6 +45,12 @@ Sign-in page (S1, 14 Dec): the desk's `#login` (also shown when nobody is signed
 there): work e-mail (demo: no password), simulated company sign-in (SSO) and the demo company cards
 (`GET /api/demo/companies`, `POST /api/demo/sign-in`). `?as=` links skip it and are kept; "Sign out" (desk top
 bar, employee Me) goes back to it. The browser keeps `pendular.company`; another company's kept user is dropped.
+**Production mode** (split of 14 Dec 2026, `apps/parking-api/PRODUCTION.md`): `PARKING_MODE=production` runs one real
+company: session cookie (company sign-in by OpenID Connect, Infomaniak, and/or password), no demo route, real clock, blank
+start + `apps/parking-api/scripts/bootstrap.mjs`, no recorded data. The apps read `GET /api/health` (`mode`) first and drop
+`?as=`, `?sim=`, `?mock=`, the role switcher, demo box and clock. A desk user may have an `employeeId` (their own app;
+the employee app sends `X-Pendular-App: me`). Builds with `VITE_PARKING_MOCK=0` leave mock mode out. Company module
+`parking` (off = travel-only company) joins fleet, travelExpense, carpool.
 `?sim=1` (sticks for the session) hides the role switchers and the desk clock control (organic simulation, S0).
 Desk routes are hash routes (`#inbox`, `#rounds`, …).
 

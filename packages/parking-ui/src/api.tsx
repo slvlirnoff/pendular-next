@@ -6,9 +6,11 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ApiCallError, DESK_VIEW_TRY, createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import { isMockMode, isSimMode, mockFetch } from './mock.js';
+import { isProduction } from './mode.js';
+import { APP_HEADER } from '@pareto/parking/contract';
 import { toPlainError } from './errors.js';
 import { useLangOptional } from './i18n.js';
-import { forgetSession, goToSignIn, rememberCompany, rememberCompanyFromUrl, rememberedCompany } from './session.js';
+import { forgetSession, goToSignIn, ME_USER_KEY, rememberCompany, rememberCompanyFromUrl, rememberedCompany } from './session.js';
 
 interface ApiValue {
   client: ParkingClient;
@@ -37,10 +39,16 @@ export function isDeskView(): boolean {
 
 const Ctx = createContext<ApiValue | null>(null);
 
-export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser: string; storageKey: string; children: ReactNode }) {
+/**
+ * `app`: which app this is. Production: `defaultUser` is the signed-in user (GET /api/auth/session),
+ * nothing is kept in the browser, and the employee app sends `X-Pendular-App: me` (a desk user's session
+ * acts there as their own employee record). A call answered 401 opens the sign-in page.
+ */
+export function ApiProvider({ defaultUser, storageKey, app, children }: { defaultUser: string; storageKey: string; app?: 'desk' | 'me'; children: ReactNode }) {
   const mock = useMemo(isMockMode, []);
   const deskView = useMemo(isDeskView, []);
   const [user, setUserState] = useState(() => {
+    if (isProduction()) return deskView ? (new URLSearchParams(location.search).get('as') ?? defaultUser) : defaultUser;
     const as = new URLSearchParams(location.search).get('as');
     // S1: a user in the address (the sign-in page, a shared link) stays signed in after a reload.
     if (as && !isDeskView()) {
@@ -61,8 +69,10 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
   const client = useMemo<ParkingClient>(() => {
     // A3: in the desk view the desk user who opened it is sent along, so the API logs the reads as theirs.
     const viewBy = deskView ? (new URLSearchParams(location.search).get('by') ?? undefined) : undefined;
-    const raw = createClient({ user, ...(viewBy ? { viewBy } : {}), ...(mock ? { fetch: mockFetch() } : {}) });
+    const raw = createClient({ user, ...(viewBy ? { viewBy } : {}), ...(app === 'me' && !deskView ? { headers: { [APP_HEADER]: 'me' } } : {}), ...(mock ? { fetch: mockFetch() } : {}) });
     const plain = (e: unknown): never => {
+      // Production: the session ended (expired, signed out elsewhere): back to the sign-in page.
+      if (isProduction() && e instanceof ApiCallError && e.status === 401) goToSignIn(app === 'me' ? 'me' : undefined);
       throw toPlainError(e, said.current.lang, said.current.today);
     };
     // Perf (10 Dec): the same GET asked by several components at once (the menu, the banner and
@@ -99,7 +109,7 @@ export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser
   const setUser = useCallback(
     (id: string) => {
       // The desk's read-only view must not change the saved persona of this browser's employee app.
-      if (!deskView) localStorage.setItem(storageKey, id);
+      if (!deskView && !isProduction()) localStorage.setItem(storageKey, id);
       setUserState(id);
       setVersion((v) => v + 1);
     },
@@ -185,7 +195,7 @@ export function useCompanyGuard(userKey: string): void {
   const company = useRoute('GET /api/company', {});
   const id = company.state === 'ok' ? company.data.company.id : null;
   useEffect(() => {
-    if (!id || isSimMode() || isDeskView()) return;
+    if (!id || isSimMode() || isDeskView() || isProduction()) return;
     const kept = rememberedCompany();
     if (!kept) rememberCompany(id);
     else if (kept !== id) {
@@ -199,8 +209,8 @@ export function useCompanyGuard(userKey: string): void {
 export function useSignOut(userKey: string): () => Promise<void> {
   const { client } = useApi();
   return useCallback(async () => {
-    await client.call('POST /api/demo/sign-out', {}).catch(() => undefined);
+    await client.call(isProduction() ? 'POST /api/auth/logout' : 'POST /api/demo/sign-out', {}).catch(() => undefined);
     forgetSession(userKey);
-    goToSignIn();
+    goToSignIn(userKey === ME_USER_KEY ? 'me' : undefined);
   }, [client, userKey]);
 }

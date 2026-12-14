@@ -5,6 +5,7 @@
  * to another company never opens one of its ids here (same ids repeat across companies).
  */
 import { isMockMode, isSimMode } from './mock.js';
+import { isProduction } from './mode.js';
 
 export const DESK_USER_KEY = 'pendular.desk.user';
 export const ME_USER_KEY = 'pendular.me.user';
@@ -28,13 +29,17 @@ const set = (k: string, v: string | null) => {
 
 const param = (k: string): string | null => (typeof location === 'undefined' ? null : new URLSearchParams(location.search).get(k));
 
-/** The desk app's address (dev: its own port; build: beside the employee app). */
+/** The desk app's address (VITE_DESK_URL, e.g. /desk/ on one host; dev: its own port; else beside the employee app). */
 export function deskBase(): string {
+  const set = import.meta.env.VITE_DESK_URL as string | undefined;
+  if (set) return set;
   return import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5177/` : '../desk/';
 }
 
-/** The employee app's address. */
+/** The employee app's address (VITE_ME_URL, e.g. / on one host). */
 export function meBase(): string {
+  const set = import.meta.env.VITE_ME_URL as string | undefined;
+  if (set) return set;
   return import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
 }
 
@@ -55,7 +60,8 @@ export function appUrl(kind: 'desk' | 'employee', user: string, companyId: strin
  * the screen shots open it) or one kept from the sign-in page. The simulation never signs out.
  */
 export function signedIn(userKey: string): boolean {
-  if (isSimMode()) return true;
+  // Production: the session cookie decides (the app asks GET /api/auth/session before it renders).
+  if (isSimMode() || isProduction()) return true;
   return !!param('as') || !!get(userKey);
 }
 
@@ -79,9 +85,10 @@ export function forgetSession(userKey: string): void {
   set(COMPANY_KEY, null);
 }
 
-/** Opens the sign-in page; a full load, also when only the hash would change. */
-export function goToSignIn(): void {
+/** Opens the sign-in page; a full load, also when only the hash would change. `app=me`: come back to the employee app. */
+export function goToSignIn(from?: 'me'): void {
   const u = new URL(signInUrl(), location.href);
+  if (from && isProduction()) u.hash = 'login?app=me';
   if (u.origin === location.origin && u.pathname === location.pathname && u.search === location.search) {
     location.hash = 'login';
     location.reload();

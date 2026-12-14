@@ -304,6 +304,7 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
 .si { min-height: 100vh; background: var(--bg-alt); padding: 16px 24px 48px; }
 .si-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1120px; margin: 0 auto 24px; }
 .si-grid { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 24px; max-width: 1120px; margin: 0 auto; align-items: start; }
+.si-grid-one { grid-template-columns: minmax(0, 400px); justify-content: center; padding-top: 48px; }
 .si-form { padding: 24px; position: sticky; top: 16px; }
 .si-form h1 { font-size: 24px; margin: 0; }
 .si-wide { width: 100%; justify-content: center; }
@@ -332,3 +333,9 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
 .si-tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--accent-tint); color: var(--accent-dark); }
 .si-chips .pd-k { min-width: 92px; }
 @media (max-width: 760px) { .si { padding: 12px; } .si-grid { grid-template-columns: minmax(0, 1fr); } .si-form { position: static; } }
+
+/* Sidebar foot: the way to the employee app (demo view, or a desk user's own app). */
+.desk-nav .foot a.dk-foot-link {
+  display: inline;
+  padding: 0;
+}

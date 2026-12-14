@@ -139,3 +139,52 @@ export function signInLookup(email: string, x: { company: Company; deskUsers: De
   if (e.employment?.to && e.employment.to < x.today) return null;
   return { ...base, user: e.id, kind: 'employee', name: x.nameOf(e) };
 }
+
+/** Production sign-in (14 Dec 2026): e-mail and password; the API answers with a session cookie. */
+export interface LoginBody {
+  email: string;
+  password: string;
+}
+
+/** A one-time link's token (bootstrap, or the desk inviting someone) and the new password. */
+export interface SetPasswordBody {
+  token: string;
+  password: string;
+}
+
+/** Who signed in, and which app opens for them. */
+export interface LoginResult {
+  user: string;
+  kind: 'desk' | 'employee';
+  name: string;
+}
+
+/** Shortest password the production sign-in takes. */
+export const MIN_PASSWORD = 10;
+
+/**
+ * GET /api/auth/session: who is signed in, and the other side of the same person (Cyprien 14 Dec:
+ * a desk user who is staff too keeps their own employee app). `employeeId` on a desk user = their app;
+ * `deskUserId` on an employee = their desk. The employee app sends `X-Pendular-App: me`, so a desk user's
+ * session acts there as their employee record.
+ */
+export interface SessionInfo {
+  user: string;
+  kind: 'desk' | 'employee';
+  name: string;
+  employeeId?: string;
+  deskUserId?: string;
+}
+
+/** Sent by the employee app: a desk user with an employee record acts there as that employee (production gate). */
+export const APP_HEADER = 'X-Pendular-App';
+
+/** The session info of a resolved user (API and mock). */
+export function sessionInfo(who: { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' }, deskUsers: DeskUser[], nameOf: (e: Employee) => string): SessionInfo | null {
+  if (who.kind === 'desk') return { user: who.user.id, kind: 'desk', name: who.user.name, ...(who.user.employeeId ? { employeeId: who.user.employeeId } : {}) };
+  if (who.kind === 'employee') {
+    const d = deskUsers.find((u) => u.employeeId === who.employee.id);
+    return { user: who.employee.id, kind: 'employee', name: nameOf(who.employee), ...(d ? { deskUserId: d.id } : {}) };
+  }
+  return null;
+}
