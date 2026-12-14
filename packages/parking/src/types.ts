@@ -1827,6 +1827,11 @@ export interface CompanyConfig {
   privacyThreshold: number;
   /** C1: carpool matching and shuttle finder thresholds (the vehicle hour price is the company's). */
   shuttle?: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
+  /**
+   * I6 (Cyprien 14 Dec): what one parking space costs the company a year (rent, upkeep, land).
+   * Insights weigh a space freed against it (shuttles, findings). Unset: the tool default.
+   */
+  spaceYearlyChf?: Chf;
   /** Ids the screens default to (no demo ids in code). */
   defaultSiteId?: SiteId;
   mainCarParkId?: CarParkId;

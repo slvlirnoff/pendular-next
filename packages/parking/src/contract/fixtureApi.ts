@@ -519,6 +519,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     bookings: state.bookings,
     releases: state.releases,
     requests: state.requests,
+    carParks: company.carParks,
+    pools: company.pools,
     today: today(),
   });
 

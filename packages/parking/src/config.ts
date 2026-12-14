@@ -87,6 +87,8 @@ export const TOOL_DEFAULTS = {
   badPt: { minDeparturesInWindow: 2, noUsablePtRatio: 5 },
   privacyThreshold: 5,
   shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
+  /** I6: yearly cost of one space when the company sets none (about CHF 175 a month, Lausanne west rents 2026). */
+  spaceYearlyChf: 2100,
   dailyRoundAt: '15:00',
   leftoversUntil: '09:00',
   acceptWithinDays: 7,

@@ -15,6 +15,7 @@ import type { EmployeeId, FinderId, SiteId } from '../types.js';
 import { homeCells, ratioBy, sitePeople, withinShares } from './aggregates.js';
 import { carpoolCrews, corridorsOf, type Crew } from './carpool.js';
 import { FINDER_IDS, finderPicks, finderResult } from './finders.js';
+import { findingsOf } from './findings.js';
 import { modalSplitView } from './modalSplit.js';
 import { buildContext, type Context, type InsightsInput } from './people.js';
 import { type FactorSet, scope3Csv as toCsv, scope3Rows } from './scope3.js';
@@ -24,6 +25,7 @@ export type { InsightsInput, Allocated, Person } from './people.js';
 export { parkRailUsefulOf, shiftGapOf, startOf } from './people.js';
 export { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, type InsightsOptions } from './options.js';
 export { FINDER_IDS, FINDER_NAMES, finderCondition } from './finders.js';
+export { findingsOf, usageOf, type Usage } from './findings.js';
 export { DIRECT_FACTORS_VERSION, FACTORS_VERSION, factorFor, factorValue, type FactorSet } from './scope3.js';
 export { buildContext } from './people.js';
 export type { Crew } from './carpool.js';
@@ -69,11 +71,14 @@ export function insightsView(siteId: SiteId, input: InsightsInput, opts: { withI
   const crews = carpoolCrews(ctx);
   const members = crewSet(crews);
   const picks = new Map(FINDER_IDS.map((id) => [id, new Set(finderPicks(id, ctx, members))]));
+  const findings = findingsOf(ctx, siteId);
+  const found = new Map(findings.map((f) => [f.id, new Set(f.rows.map((r) => r.employeeId))]));
   return {
     siteId,
+    findings: opts.withIds === false ? findings.map((f) => ({ ...f, rows: [] })) : findings,
     within: withinShares(people),
     ptCarRatioByDepartment: ratioBy(people, (p) => p.employee.department, th).map((x) => ({ department: x.key, ratio: x.ratio, people: x.people })),
-    cells: homeCells(people, th, picks),
+    cells: homeCells(people, th, picks, found),
     finders: FINDER_IDS.map((id) => finderResult(id, ctx, { withIds: opts.withIds, crewMembers: members })),
     carpool: corridorsOf(ctx, crews, opts.withIds ?? true),
     shuttles: shuttles(ctx),
