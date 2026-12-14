@@ -56,7 +56,7 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   'travel-policy': () => <TravelPolicyScreen />,
   fleet: ({ rest }) => <FleetScreen view={rest[0]} />,
   'fleet-vehicles': ({ rest }) => <VehiclesScreen id={rest[0]} action={rest[1]} arg={rest[2]} />,
-  'fleet-licences': () => <LicencesScreen />,
+  'fleet-licences': ({ rest }) => <LicencesScreen person={rest[0]} />,
   onboarding: ({ rest }) => <Onboarding step={rest[0]} />,
   reception: () => <Reception />,
   users: () => <DeskUsers />,

@@ -9,6 +9,7 @@
  */
 import { licenceValid } from '../fleet/licence.js';
 import { noShowsDue } from '../fleet/availability.js';
+import { licenceCheckPolicyOf, licenceNoShowNews, licenceNoShowsDue } from '../fleet/licence.js';
 import type { BusinessTrip, DamageReport, FleetBooking, FleetVehicle, Place, VehicleBlock } from '../types.js';
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
 import { hectareZones, type ZoneLookup } from '../paretoOptions.js';
@@ -1254,6 +1255,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         notifyOne(endReminderNews(g));
       }
       // T-012: as the API, a pool-car booking nobody took out by its end closes as a no-show.
+      // Licence check at pick-up (Cyprien 14 Dec): as the API, the key window ended without the licence seen.
+      for (const b of licenceNoShowsDue(fleet.bookings, { vehicle: (id) => fleet.vehicles.find((v) => v.id === id), employee: (id) => empById.get(id) }, config(), now)) {
+        upsert(fleet.bookings, { ...b, status: 'noShow' as const, noShowReason: 'licenceNotChecked' as const });
+        const v = fleet.vehicles.find((x) => x.id === b.vehicleId);
+        if (v && empById.has(b.employeeId)) notifyOne(licenceNoShowNews(b, v));
+      }
       for (const b of noShowsDue(fleet.bookings, now)) upsert(fleet.bookings, { ...b, status: 'noShow' as const });
       // Cyprien 14 Dec: as the API, a visitor 30 minutes late: one note to the host.
       for (const b of visitorsLateDue(state.bookings, today(), now, config().timezone)) {
@@ -2397,7 +2404,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     // Y10: driving licences, with the API's rules (contract/licences.ts).
     'GET /api/fleet/licences': (c) => {
       deskOrThrow(c, false);
-      return licenceList(employees, today());
+      return licenceList(employees, today(), { config: config(), now, bookings: fleet.bookings, vehicles: fleet.vehicles });
     },
     'PUT /api/fleet/licences/:employeeId': (c) => {
       deskOrThrow(c, 'fleet');
@@ -2405,7 +2412,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const p = licenceBodyProblem(c.body);
       if (p) throw new HttpError(400, 'badRequest', p);
       e.licence = licenceFrom(c.body as LicenceBody, c.user!, now);
-      return licenceRowOf(e, today())!;
+      return licenceRowOf(e, today(), licenceCheckPolicyOf(config()).recheckMonths)!;
     },
     'DELETE /api/fleet/licences/:employeeId': (c) => {
       deskOrThrow(c, 'fleet');

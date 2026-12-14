@@ -14,7 +14,7 @@ The top of the **Fleet** screen shows the fleet now: **Out now**, **Free now** a
 
 The tabs are **Week**, **Day**, **List** and **Driving licences**. Week and Day show one row per vehicle with its bookings: click a booking to open it; drag it to another vehicle of the same kind. The person gets a message. List shows every vehicle with its state, next booking and % booked.
 
-**Book for someone**: pick the person, the kind of vehicle, the first and last day (a trip of several days is one booking, up to the policy's longest booking) and the times, the vehicle (or let it be picked, same site first), the purpose and how they asked (phone, e-mail, at the desk). If the vehicle is at another site than the person's, you are told before booking. A person with no driving licence on file, or whose licence has ended, cannot be booked.
+**Book for someone**: pick the person, the kind of vehicle, the first and last day (a trip of several days is one booking, up to the policy's longest booking) and the times, the vehicle (or let it be picked, same site first), the purpose and how they asked (phone, e-mail, at the desk). If the vehicle is at another site than the person's, you are told before booking. A person with no driving licence on file, or whose licence has ended or was seen more than 12 months ago, can be booked: they must show their licence to the desk before pick-up. Until it is recorded, they get no key code.
 
 ## Vehicles
 
@@ -30,7 +30,7 @@ Employees report damage from their booking with a photo; the desk reports what i
 
 ## Licences
 
-**Driving licences** (a tab of Fleet) lists each driver's licence category, when it was seen and when it ends. Update it when a person shows a new licence.
+**Driving licences** (a tab of Fleet) lists the bookings of the next 14 days whose driver must still show a licence (**Check before pick-up**), then each driver's licence category, when it was seen and when it ends. When a person shows their licence, record it (or save it again): that is the check, and their key code appears. A booking whose licence was not seen by 45 minutes after pick-up closes as not picked up, without charge. **Needs you** on Fleet lists the same bookings for the next 7 days.
 
 
 ## Fleet and travel report

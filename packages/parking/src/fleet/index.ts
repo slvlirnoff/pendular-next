@@ -7,5 +7,5 @@ export * from './blocks.js';
 export * from './policy.js';
 export * from './refund.js';
 export * from './usage.js';
-export { licenceValid } from './licence.js';
+export { licenceValid, licenceCheckDue, licenceCheckPolicyOf, licenceNeededOf, licenceNoShowsDue, licenceNoShowNews, licenceDeadline, coversCategory, addMonths, KEY_WINDOW_AFTER_MIN, type LicenceCheckDue, type LicenceCheckReason } from './licence.js';
 export * from './preview.js';

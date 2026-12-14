@@ -124,6 +124,11 @@ export interface FleetVehicle {
   serviceDue?: { on?: IsoDate; atKm?: number };
   tyres?: 'summer' | 'winter' | 'allSeason';
   keys: VehicleKeys;
+  /**
+   * Licence check at pick-up (Cyprien 14 Dec): the licence category a driver needs ("B", "C1" for a van
+   * over 3.5 t, "BE" with a trailer). Absent: "B" for cars and vans, none for bikes.
+   */
+  licenceNeeded?: string;
   /** Internal note for the desk. */
   note?: string;
 }
@@ -215,6 +220,8 @@ export interface FleetBooking {
   chargeChf?: Chf;
   /** Cyprien 14 Dec: the fleet manager's check after the return time (keys in the box, the car, the odometer). */
   check?: ReturnCheck;
+  /** Why a booking closed as a no-show early: the desk had not seen the driver's licence by the end of the key window. */
+  noShowReason?: 'licenceNotChecked';
 }
 
 /** The fleet manager's return check of one booking (Cyprien 14 Dec, sim-world-1). */
@@ -582,6 +589,17 @@ export interface PtPass {
   checkedAt?: IsoDateTime;
 }
 
+/**
+ * Licence check at pick-up (Cyprien 14 Dec 2026). Anyone may book a pool car; the desk sees the
+ * driver's licence in person before the first pick-up and again once the last check is older than
+ * `recheckMonths`. Until then the key box code is held back. The booking asks the driver to come by
+ * `deadline` (working days before pick-up, at a time); a booking made later says "before pick-up".
+ */
+export interface LicenceCheckPolicy {
+  recheckMonths: number;
+  deadline: { workingDaysBefore: number; at: ClockTime };
+}
+
 /** Driving licence as seen by the desk (no licence verification service in the demo). */
 export interface DrivingLicence {
   categories: string[];
@@ -643,6 +661,8 @@ export interface TravelPolicy {
      * hours booked. Bikes: trips per working day. Under it, a vehicle is "little used".
      */
     usageTarget?: Partial<Record<FleetVehicleShape, number>>;
+    /** Licence check at pick-up (Cyprien 14 Dec): read with `travelPolicyOf`, tool defaults in `TRAVEL_DEFAULTS`. */
+    licenceCheck?: LicenceCheckPolicy;
   };
   categories: FleetCategory[];
   partners: TravelPartner[];
