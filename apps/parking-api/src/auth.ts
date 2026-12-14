@@ -45,6 +45,10 @@ export { SESSION_COOKIE, SESSION_HOURS } from './authNames.js';
 export interface Session {
   user: string;
   company: string;
+  /** Random id of this sign-in (a sign-out revokes it). */
+  sid: string;
+  /** Issued at (ms): a password change refuses sessions issued before it. */
+  iat: number;
   exp: number;
 }
 
@@ -59,7 +63,7 @@ export function sessionSigner(secret: string): SessionSigner {
   const sign = (body: string) => createHmac('sha256', secret).update(body).digest('base64url');
   return {
     issue(user, company, nowMs) {
-      const body = Buffer.from(JSON.stringify({ user, company, exp: nowMs + SESSION_HOURS * 3600_000 })).toString('base64url');
+      const body = Buffer.from(JSON.stringify({ user, company, sid: randomBytes(16).toString('base64url'), iat: nowMs, exp: nowMs + SESSION_HOURS * 3600_000 } satisfies Session)).toString('base64url');
       return `${body}.${sign(body)}`;
     },
     read(value, company, nowMs) {
@@ -72,7 +76,7 @@ export function sessionSigner(secret: string): SessionSigner {
       if (sig.length !== want.length || !timingSafeEqual(sig, want)) return null;
       try {
         const s = JSON.parse(Buffer.from(body, 'base64url').toString()) as Session;
-        if (typeof s.user !== 'string' || s.company !== company || !(s.exp > nowMs)) return null;
+        if (typeof s.user !== 'string' || typeof s.sid !== 'string' || typeof s.iat !== 'number' || s.company !== company || !(s.exp > nowMs)) return null;
         return s;
       } catch {
         return null;

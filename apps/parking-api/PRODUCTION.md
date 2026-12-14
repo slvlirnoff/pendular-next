@@ -5,13 +5,21 @@ Split of 14 Dec 2026: the same code runs the demo (default) or one real company.
 
 | | Demo (`PARKING_MODE` unset or `demo`) | Production (`PARKING_MODE=production`) |
 |---|---|---|
-| Who is signed in | `X-Demo-User` / `?as=`, demo sign-in page with demo companies | Session cookie `pendular_session` (HttpOnly, SameSite=Lax, Secure behind TLS, 12 h). `X-Demo-User` and `?as=` are ignored |
+| Who is signed in | `X-Demo-User` / `?as=`, demo sign-in page with demo companies | Session cookie `pendular_session` (HttpOnly, SameSite=Lax, Secure when `PARKING_PUBLIC_URL` is https or behind TLS, 12 h). `X-Demo-User` and `?as=` are ignored |
 | Sign-in | e-mail only, simulated company sign-in | Company sign-in (OpenID Connect, Infomaniak) and/or password |
 | Demo routes | all | 404, except `GET /api/demo/clock` and `GET /api/demo/users` (desk only, desk user names) |
 | Clock | demo clock, moved by the desk | real time, a tick a minute runs what is due |
 | Start | Demo SA (world year run) | blank company, no user: run the bootstrap |
 | Recorded data | Demo SA recordings as fallback | none (live sources only: `PARKING_LIVE_API_URL`) |
 | Apps | role switcher, clock, demo box, `?sim=1`, `?mock=1` | none of them |
+
+## Security notes
+
+- Browser writes (any method but GET/HEAD/OPTIONS) must come from this site: an `Origin` (or, without one,
+  `Sec-Fetch-Site`) from elsewhere gets 403 `crossSite`. This covers sibling sites on the same domain, which
+  SameSite=Lax lets through, and sign-in forms posted from another site. Scripts send neither header.
+- Sign-out revokes that session; setting a password ends the person's other sessions. Both are kept in
+  memory until the sessions would expire (12 h): a restart forgets them.
 
 ## Environment (API)
 
@@ -22,7 +30,7 @@ Split of 14 Dec 2026: the same code runs the demo (default) or one real company.
 | `PARKING_SESSION_SECRET` | 32+ characters, random. The API does not start without it |
 | `PARKING_ADMIN_TOKEN` | 24+ characters. Opens `/api/admin/*` for the bootstrap; unset = no admin route |
 | `PARKING_PUBLIC_URL` | e.g. `https://pendular.pathworkstech.ch` (set-password links, SSO redirect) |
-| `PARKING_TRUST_PROXY=1` | behind Caddy/nginx: trust `X-Forwarded-Proto` (Secure cookie) and `X-Forwarded-For` (rate limit) |
+| `PARKING_TRUST_PROXY=1` | behind Caddy/nginx: trust `X-Forwarded-Proto` (Secure cookie) and the last `X-Forwarded-For` entry (rate limit) |
 | `PARKING_ME_BASE` / `PARKING_DESK_BASE` | `/` and `/desk/` (where the API sends people after sign-in) |
 | `PARKING_FILES_DIR`, `PARKING_AUDIT_KEY` | as in the demo |
 | `PARKING_LIVE_API_URL` | Paths/Pareto/Prism API for commutes and trips |

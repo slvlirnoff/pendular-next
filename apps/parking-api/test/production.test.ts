@@ -111,7 +111,7 @@ describe('production mode (split of 14 Dec 2026)', () => {
     expect((await s.call('POST', '/api/auth/login', { body: { email: 'bo@pathworks.example', password: 'wrong password!' } })).status).toBe(401);
     const login = await s.call('POST', '/api/auth/login', { body: { email: 'bo@pathworks.example', password: 'a long enough password' } });
     expect(login.status).toBe(200);
-    expect(login.res.headers.get('set-cookie')).toMatch(/pendular_session=.+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=43200$/);
+    expect(login.res.headers.get('set-cookie')).toMatch(/pendular_session=.+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=43200; Secure$/);
     // The session is the desk user, whatever header the browser sends.
     expect((await s.call('GET', '/api/me', { headers: { 'X-Demo-User': 'desk-p-001' } })).body).toMatchObject({ kind: 'desk', user: { id: 'desk-p-002' } });
     // Their own employee app with the same session.
@@ -189,6 +189,46 @@ describe('production mode (split of 14 Dec 2026)', () => {
       expect(cb.res.headers.get('location')).toBe(`https://pendular.example/desk/#login?error=${why}`);
       expect((await s.call('GET', '/api/me')).status).toBe(401);
     }
+  });
+
+  it('refuses browser writes from another site (CSRF), sibling subdomains included', async () => {
+    const s = await server();
+    await bootstrap(s);
+    const link = await s.admin('POST', '/api/admin/password-link', { email: 'ada@pathworks.example' });
+    const token = new URL(link.body.url.replace('#set-password?', '?')).searchParams.get('token')!;
+    expect((await s.call('POST', '/api/auth/set-password', { body: { token, password: 'a long enough password' }, headers: { origin: 'https://pendular.example' } })).status).toBe(200);
+    for (const headers of [{ origin: 'https://evil.example' }, { origin: 'https://prism.example' }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }] as Record<string, string>[]) {
+      expect((await s.call('PUT', '/api/company/config', { body: { modules: { fleet: true } }, headers })).status, JSON.stringify(headers)).toBe(403);
+      expect((await s.call('POST', '/api/auth/login', { body: { email: 'ada@pathworks.example', password: 'a long enough password' }, headers, anon: true })).status).toBe(403);
+    }
+    // Reads stay open to links; the same site writes.
+    expect((await s.call('GET', '/api/company', { headers: { 'sec-fetch-site': 'cross-site' } })).status).toBe(200);
+    expect((await s.call('POST', '/api/auth/logout', { headers: { origin: 'https://pendular.example', 'sec-fetch-site': 'same-origin' } })).status).toBe(200);
+  });
+
+  it('a signed-out cookie stays dead, and a new password ends the other sessions', async () => {
+    const s = await server();
+    await bootstrap(s);
+    const link = await s.admin('POST', '/api/admin/password-link', { email: 'ada@pathworks.example' });
+    const token = new URL(link.body.url.replace('#set-password?', '?')).searchParams.get('token')!;
+    await s.call('POST', '/api/auth/set-password', { body: { token, password: 'a long enough password' } });
+    const login = async () => {
+      s.jar.clear();
+      expect((await s.call('POST', '/api/auth/login', { body: { email: 'ada@pathworks.example', password: 'a long enough password' } })).status).toBe(200);
+      return s.jar.get('pendular_session')!;
+    };
+    const kept = await login();
+    expect((await s.call('POST', '/api/auth/logout')).status).toBe(200);
+    expect((await s.call('GET', '/api/me', { anon: true, headers: { cookie: `pendular_session=${kept}` } })).status).toBe(401);
+
+    const laptop = await login();
+    await new Promise((r) => setTimeout(r, 5));
+    const link2 = await s.admin('POST', '/api/admin/password-link', { email: 'ada@pathworks.example' });
+    const token2 = new URL(link2.body.url.replace('#set-password?', '?')).searchParams.get('token')!;
+    s.jar.clear();
+    expect((await s.call('POST', '/api/auth/set-password', { body: { token: token2, password: 'a brand new password' } })).status).toBe(200);
+    expect((await s.call('GET', '/api/me')).status).toBe(200);
+    expect((await s.call('GET', '/api/me', { anon: true, headers: { cookie: `pendular_session=${laptop}` } })).status).toBe(401);
   });
 
   it('needs a 32-character session secret', () => {

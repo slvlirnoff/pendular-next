@@ -70,8 +70,36 @@ const bad = (c: Context, status: number, error: string, message: string) => c.js
 export function productionGate(g: GateCtx): Hono {
   const { kit, svc } = g;
   const outer = new Hono();
-  const https = (c: Context) => new URL(c.req.url).protocol === 'https:' || (kit.trustProxy && (c.req.header('x-forwarded-proto') ?? '').split(',')[0]?.trim() === 'https');
-  const clientIp = (c: Context) => (kit.trustProxy ? (c.req.header('x-forwarded-for') ?? '').split(',')[0]?.trim() : '') || 'direct';
+  // A public https address means every cookie is Secure, whatever the hop from the proxy says.
+  const https = (c: Context) => !!kit.publicUrl?.startsWith('https:') || new URL(c.req.url).protocol === 'https:' || (kit.trustProxy && (c.req.header('x-forwarded-proto') ?? '').split(',')[0]?.trim() === 'https');
+  // The proxy appends the address it saw: the last entry is the one a client cannot forge.
+  const clientIp = (c: Context) => (kit.trustProxy ? (c.req.header('x-forwarded-for') ?? '').split(',').pop()?.trim() : '') || 'direct';
+  /**
+   * CSRF (review of PR 199): SameSite=Lax does not stop a sibling site (another *.pathworkstech.ch) nor a
+   * cross-site form that signs someone in. A browser write must come from this site: its Origin, or failing
+   * that Sec-Fetch-Site, must say so. Scripts (bootstrap, curl) send neither and go on to the usual checks.
+   */
+  const ownOrigins = (c: Context): Set<string> => {
+    const set = new Set<string>([new URL(c.req.url).origin]);
+    if (kit.publicUrl) set.add(new URL(kit.publicUrl).origin);
+    const host = c.req.header('host');
+    if (host) set.add(`${https(c) ? 'https' : 'http'}://${host}`);
+    return set;
+  };
+  const crossSite = (c: Context): boolean => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method)) return false;
+    const origin = c.req.header('origin');
+    if (origin) return !ownOrigins(c).has(origin);
+    const site = c.req.header('sec-fetch-site');
+    return !!site && site !== 'same-origin' && site !== 'none';
+  };
+  /** Sign-outs (by session id) and password changes (by user), kept until the sessions they end expire. */
+  const revoked = new Map<string, number>();
+  const notBefore = new Map<string, number>();
+  const prune = (now: number) => {
+    for (const [k, exp] of revoked) if (exp <= now) revoked.delete(k);
+    for (const [k, t] of notBefore) if (t + SESSION_HOURS * 3600_000 <= now) notBefore.delete(k);
+  };
   const setCookie = (c: Context, value: string, maxAge: number) =>
     c.header('set-cookie', `${SESSION_COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${https(c) ? '; Secure' : ''}`);
   const adminOk = (c: Context) => {
@@ -90,7 +118,16 @@ export function productionGate(g: GateCtx): Hono {
   const actorOf = (r: LoginResult | null): AuditActor =>
     !r ? { kind: 'anonymous', id: 'anonymous' } : r.kind === 'desk' ? { kind: 'desk', id: r.user, role: svc.db.meta.deskUsers.find((u) => u.id === r.user)!.role } : { kind: 'employee', id: r.user };
   const logAuth = (who: LoginResult | null, what: 'signIn' | 'signInFailed' | 'signOut') => g.log([{ ...auditSignIn({ at: g.auditNow(), company: g.company(), actor: actorOf(who), what, method: 'password' }), appAt: svc.now }]);
-  const sessionOf = (c: Context) => kit.signer.read(cookieOf(c.req.header('cookie'), SESSION_COOKIE), g.company(), Date.now());
+  const sessionOf = (c: Context) => {
+    const s = kit.signer.read(cookieOf(c.req.header('cookie'), SESSION_COOKIE), g.company(), Date.now());
+    if (!s || revoked.has(s.sid) || s.iat < (notBefore.get(s.user) ?? 0)) return null;
+    return s;
+  };
+
+  outer.use('*', async (c, next) => {
+    if (crossSite(c)) return bad(c, 403, 'crossSite', 'This request did not come from this site');
+    await next();
+  });
 
   outer.post('/api/auth/login', async (c) => {
     if (!kit.passwordLogin) return bad(c, 404, 'noRoute', 'Sign in with the company account');
@@ -183,6 +220,10 @@ export function productionGate(g: GateCtx): Hono {
   outer.post('/api/auth/logout', async (c) => {
     const s = sessionOf(c);
     const who = current(s?.user);
+    if (s) {
+      prune(Date.now());
+      revoked.set(s.sid, s.exp);
+    }
     if (who) await logAuth(who, 'signOut');
     setCookie(c, '', 0);
     return c.json({ ok: true as const });
@@ -200,6 +241,9 @@ export function productionGate(g: GateCtx): Hono {
       return bad(c, 400, 'linkExpired', 'This link has expired or was already used: ask for a new one');
     }
     await g.credentials.setHash(who.user, await kit.hashPassword(b.password), new Date().toISOString());
+    // A new password ends this person's other sessions (the one issued below is not before it).
+    prune(Date.now());
+    notBefore.set(who.user, Date.now());
     await g.log([{ at: g.auditNow(), appAt: svc.now, company: g.company(), stream: 'security', actor: actorOf(who), action: 'auth.setPassword', category: 'auth', outcome: 'ok', source: { app: who.kind === 'employee' ? 'me' : 'desk' }, subjects: who.kind === 'employee' ? [{ kind: 'person', id: who.user, employeeId: who.user }] : [{ kind: 'deskUser', id: who.user }] }]);
     setCookie(c, kit.signer.issue(who.user, g.company(), Date.now()), SESSION_HOURS * 3600);
     return c.json(who);
