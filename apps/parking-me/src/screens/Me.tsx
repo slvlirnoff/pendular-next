@@ -3,6 +3,7 @@
  * change, E-mails and language, the survey while it is open, and the demo's persona switch (which
  * no longer takes a row on every screen).
  */
+import { useModules } from '../lib/modules.js';
 import type { ReactNode } from 'react';
 import { deskBase, isDeskView, isProduction, isSimMode, LangSwitch, ME_USER_KEY, Show, UnreadBadge, useApi, useI18n, useRoute, useSignOut } from '@pareto/parking-ui';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
@@ -56,6 +57,8 @@ function Row({ href: h, title, sub, badge, testId }: { href: string; title: stri
 }
 
 function MeMenu() {
+  // Modules (14 Dec): without parking, no new car, temporary need or leave to report.
+  const parkingOn = useModules().parking;
   const { t, lang } = useI18n();
   const me = useRoute('GET /api/me', {});
   const thread = useRoute('GET /api/me/desk-thread', {});
@@ -79,7 +82,7 @@ function MeMenu() {
       </header>
       <nav className="pd-card me-menu" aria-label={t('m.me.title')}>
         <Row href={to.messages()} title={t('m.me.messages')} sub={days ? t('m.me.answerDays', { n: days }) : undefined} badge={unread} testId="me-messages" />
-        <Row href={to.changed()} title={t('m.p9.changed')} sub={t('m.me.changedSub')} />
+        <Row href={to.changed()} title={t('m.p9.changed')} sub={t(parkingOn ? 'm.me.changedSub' : 'm.mo.changedSub')} />
         <Row href={to.settings()} title={t('m.me.settings')} />
         {surveyOn ? <Row href={to.week()} title={t('m.me.week')} /> : null}
         {svOpen && sv ? <Row href={to.survey()} title={t('m.me.survey', { year: sv.year })} sub={sv.answer ? t('m.me.surveyDone') : t('m.me.surveyUntil', { date: fmtDay(sv.open.to, lang) })} /> : null}

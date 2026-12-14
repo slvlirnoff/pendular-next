@@ -4,6 +4,7 @@
  * was booked (idle ones and a move to suggest), vehicles out of service, where trips go, permit
  * holders who drive to customers. CO2 is in the Climate report (cat. 6), money per cost centre in Finance.
  */
+import { useModules } from '../../lib/modules.js';
 import { useMemo, useState } from 'react';
 import type { FleetReport as Report } from '@pareto/parking/contract';
 import { defaultReportPeriod } from '@pareto/parking/contract';
@@ -103,6 +104,9 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
   const idle = r.byVehicle.filter((v) => (v.use ? v.use.low : v.bookedPct < r.idleBelowPct));
   const idleText = r.idleText ? tr(t, r.byShape ? r.idleText : { ...r.idleText, params: { ...r.idleText.params, names: idle.map(vehicleLabel).join(', ') } }) : t('d.fr.allBusy', { pct: r.idleBelowPct });
   const ids = r.permitDrivers.employeeIds;
+  // Modules (14 Dec): permit holders exist only with parking.
+  const mods = useModules();
+  const parkingOn = mods.parking;
   // HR and finance see this report but not every screen it links to.
   const access = useAccess();
   const sees = (area: 'fleet' | 'employees' | 'insights' | 'finance') => !!access?.see.includes(area);
@@ -117,7 +121,7 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
             sub={t('d.fr.approvalsSub', { ok: r.approvals.approved, no: r.approvals.refused, open: r.approvals.pending, h: r.approvals.medianHours ?? '–' })}
           />
         ) : null}
-        {r.claims ? (
+        {r.claims && (mods.travelExpense || r.claims.sent) ? (
           <Stat label={t('d.fr.claims')} value={fmtNum(r.claims.sent, lang)} sub={t('d.fr.claimsSub', { auto: r.claims.auto, open: r.claims.waiting, no: r.claims.refused, chf: chf(r.claims.refundedChf) })} />
         ) : null}
         <Stat label={t('d.fr.video')} value={t('d.fr.videoValue', { n: r.video.trips })} sub={access?.see.includes('travel') ? t('d.fr.videoSub', { time: hours(r.video.savedMin), chf: chf(r.video.savedChf) }) : t('d.b7.fr.videoSubTime', { time: hours(r.video.savedMin) })} />
@@ -183,6 +187,7 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
               ) : null}
             </section>
           ) : null}
+          {parkingOn || r.permitDrivers.count ? (
           <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }} aria-labelledby="fr-drivers">
             <h2 id="fr-drivers">{t('d.fr.drivers')}</h2>
             <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{t('d.fr.driversText', { n: r.permitDrivers.count, min: r.permitDrivers.minTrips })}</p>
@@ -192,6 +197,7 @@ function Body({ r, sites }: { r: Report; sites: { id: string; name: string; loca
               </a>
             ) : null}
           </section>
+          ) : null}
           {/* Cyprien 11 Dec: destinations sit in the left column, beside the long use-by-type card. */}
           <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }} aria-labelledby="fr-dest">
             <h2 id="fr-dest">{t('d.fr.dest')}</h2>

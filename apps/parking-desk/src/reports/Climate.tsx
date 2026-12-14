@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useModules } from '../lib/modules.js';
 import { fmtDate, fmtNumber, type Lang } from '@pareto/parking';
 import type { ClimateView, ModalSplitView, Scope3Row } from '@pareto/parking/contract';
 import { href, ScreenHead, Show, StatTile, StatTiles, useApi, useRoute } from '@pareto/parking-ui';
@@ -31,6 +32,8 @@ const tonnes = (x: number, lang: string) => x.toLocaleString(LOCALE[lang as keyo
 function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[]; year: number }) {
   const { t, l, lang } = useRt();
   const { mock } = useApi();
+  // Modules (14 Dec): the observed split reads permits and subsidies (parking).
+  const parkingOn = useModules().parking;
   const [siteId, setSite] = useState('all');
   const [department, setDept] = useState('all');
   const res = useRoute('GET /api/modal-split', { query: { siteId, department } }, { keep: true });
@@ -97,13 +100,13 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
                 <CardHead title={t('r.cl.commuting')} note={t('r.cl.commutingSub')} />
                 <SplitRow name={t('r.ms.declared')} sub={v.declaredExtrapolated ? t('r.ms.declaredExtra') : t('r.ms.declaredSub')} parts={v.declaredExtrapolated ?? v.declared} />
                 <SplitRow name={t('r.ms.modelled')} sub={t('r.ms.modelledSub')} parts={v.modelled} />
-                {v.observedSplit?.length ? <SplitRow name={t('r.ms.observed')} sub={v.observedDays ? t('r.cl.observedSub', { n: v.observedDays.days }) : t('r.cl.observedSub0')} parts={v.observedSplit} /> : null}
+                {v.observedSplit?.length && parkingOn ? <SplitRow name={t('r.ms.observed')} sub={v.observedDays ? t('r.cl.observedSub', { n: v.observedDays.days }) : t('r.cl.observedSub0')} parts={v.observedSplit} /> : null}
                 {v.coverage ? (
                   <span className="pd-k">
                     {t('r.ms.cov', { s: v.coverage.surveyedPct, e: v.coverage.extrapolatedPct })}
                     {(v.coverage.benefitPct ?? 0) > 0 ? t('r.ms.covBenefit', { b: v.coverage.benefitPct ?? 0 }) : null}
                     {v.coverage.modelledPct > 0 ? t('r.ms.covModelled', { m: v.coverage.modelledPct }) : null}
-                    {v.observedSplit?.length ? ` · ${t('r.cl.observedNote')}` : null}
+                    {v.observedSplit?.length && parkingOn ? ` · ${t('r.cl.observedNote')}` : null}
                   </span>
                 ) : null}
                 {v.gap.count > 0 ? (
@@ -143,12 +146,14 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
 /** Four tiles: each category's tonnes (life cycle, direct below), and per person; each scrolls to its part. */
 function Totals({ c, lang }: { c: ClimateView; lang: string }) {
   const { t } = useRt();
+  // Modules (14 Dec): no pool vehicles, no fleet tile (unless trips were made before the switch).
+  const mods = useModules();
   const change = (p: number | null) => (p === null ? null : t('r.cl.change', { pct: `${p > 0 ? '+' : ''}${p}` }));
   return (
     <StatTiles label={t('d.modalSplit.title')}>
       <StatTile label={t('r.cl.tCommuting')} value={t('r.cl.t', { t: tonnes(c.commuting.tCo2e, lang) })} sub={[t('r.cl.direct', { t: tonnes(c.commuting.tCo2eDirect, lang) }), change(c.change.commutingPct)].filter(Boolean).join(' · ')} target="cl-commuting" />
       <StatTile label={t('r.cl.tTravel')} value={t('r.cl.t', { t: tonnes(c.travel.tCo2e, lang) })} sub={[t('r.cl.trips', { n: c.travel.trips }), t('r.cl.direct', { t: tonnes(c.travel.tCo2eDirect, lang) })].join(' · ')} target="cl-travel" />
-      <StatTile label={t('r.cl.tFleet')} value={t('r.cl.t', { t: tonnes(c.fleet.scope1T + c.fleet.scope2T, lang) })} sub={[t('r.cl.trips', { n: c.fleet.trips }), t('r.cl.lifecycle', { t: tonnes(c.fleet.tCo2e, lang) })].join(' · ')} target="cl-tables" />
+      {mods.fleet || c.fleet.trips ? <StatTile label={t('r.cl.tFleet')} value={t('r.cl.t', { t: tonnes(c.fleet.scope1T + c.fleet.scope2T, lang) })} sub={[t('r.cl.trips', { n: c.fleet.trips }), t('r.cl.lifecycle', { t: tonnes(c.fleet.tCo2e, lang) })].join(' · ')} target="cl-tables" /> : null}
       <StatTile label={t('r.cl.perPerson')} value={t('r.cl.kg', { kg: Math.round(c.perPersonKg).toLocaleString(LOCALE[lang as keyof typeof LOCALE] ?? 'fr-CH') })} sub={t('r.cl.staff', { n: c.staff })} />
     </StatTiles>
   );
@@ -179,6 +184,10 @@ function Travel({ c }: { c: ClimateView }) {
   const s = c.travelSplits;
   const chf = (x: number) => `CHF ${Math.round(x).toLocaleString(LOCALE[lang as keyof typeof LOCALE] ?? 'fr-CH')}`;
   const kinds = (ks: string[]) => ks.map((k) => t(`d.fx.v.kind.${k}`)).join(', ');
+  // Modules (14 Dec): pool bookings with pool vehicles, claims with travel expenses (or history).
+  const mods = useModules();
+  const pools = mods.fleet || s.observedPerPool.length > 0;
+  const claims = mods.travelExpense || s.expensed.some((x) => x.claims > 0);
   return (
     <section className="pd-card rp-views" id="cl-travel">
       <CardHead title={t('r.cl.travel')} note={c.travelFrom && c.travelTo ? t('r.cl.travelSub', { from: c.travelFrom.split('-').reverse().join('.'), to: c.travelTo.split('-').reverse().join('.') }) : t('r.cl.noTrips')} />
@@ -188,10 +197,18 @@ function Travel({ c }: { c: ClimateView }) {
           <BarRows rows={s.searched.map((x) => ({ key: x.mode, label: x.mode === 'partner' ? t('travel.mode.partners') : t(`travel.mode.${x.mode}`), value: x.trips, text: t('r.cl.trips', { n: x.trips }), colour: TRAVEL_COLOUR[x.mode] }))} />
         </div>
         <div className="rp-side">
-          <h3 className="rp-h3">{t('r.cl.pools')}</h3>
-          <BarRows rows={s.observedPerPool.map((p) => ({ key: p.poolId ?? p.siteId + p.kinds.join(), label: `${p.label} · ${kinds(p.kinds)}`, value: p.bookings, text: t('r.cl.bookingsKm', { n: p.bookings, km: p.km.toLocaleString(LOCALE[lang as keyof typeof LOCALE] ?? 'fr-CH') }), colour: '#41618B' }))} />
-          <h3 className="rp-h3">{t('r.cl.expensed')}</h3>
-          <BarRows rows={s.expensed.map((x) => ({ key: x.kind, label: t(`r.cl.claim.${x.kind}`), value: x.chf, text: `${t('r.cl.claims', { n: x.claims })} · ${chf(x.chf)}`, colour: '#A84C2B' }))} />
+          {pools ? (
+            <>
+              <h3 className="rp-h3">{t('r.cl.pools')}</h3>
+              <BarRows rows={s.observedPerPool.map((p) => ({ key: p.poolId ?? p.siteId + p.kinds.join(), label: `${p.label} · ${kinds(p.kinds)}`, value: p.bookings, text: t('r.cl.bookingsKm', { n: p.bookings, km: p.km.toLocaleString(LOCALE[lang as keyof typeof LOCALE] ?? 'fr-CH') }), colour: '#41618B' }))} />
+            </>
+          ) : null}
+          {claims ? (
+            <>
+              <h3 className="rp-h3">{t('r.cl.expensed')}</h3>
+              <BarRows rows={s.expensed.map((x) => ({ key: x.kind, label: t(`r.cl.claim.${x.kind}`), value: x.chf, text: `${t('r.cl.claims', { n: x.claims })} · ${chf(x.chf)}`, colour: '#A84C2B' }))} />
+            </>
+          ) : null}
           {s.imported.length === 0 ? <p className="pd-k">{t('r.cl.imported')}</p> : null}
         </div>
       </div>
@@ -203,6 +220,7 @@ function Travel({ c }: { c: ClimateView }) {
 function Policy({ c }: { c: ClimateView }) {
   const { t } = useRt();
   const seesPeople = useAccess()?.see.includes('employees') ?? false;
+  const claimsOn = useModules().travelExpense;
   const p = c.policy;
   const pct = (n: number) => (p.trips ? Math.round((n / p.trips) * 100) : 0);
   const rows: [string, number, string?][] = [
@@ -212,15 +230,20 @@ function Policy({ c }: { c: ClimateView }) {
     [t('r.cl.p.pending'), p.pendingOutside],
     [t('r.cl.p.carOverPt'), p.carOverPt],
     [t('r.cl.p.video'), p.video],
-    [t('r.cl.p.claimsAuto'), p.claims.auto, p.claims.sent ? `${Math.round((p.claims.auto / p.claims.sent) * 100)} %` : undefined],
-    [t('r.cl.p.claimsChecked'), p.claims.checked],
-    [t('r.cl.p.claimsRefused'), p.claims.refused],
+    // Modules (14 Dec): the claim lines with travel expenses on (or claims sent before the switch).
+    ...(claimsOn || p.claims.sent
+      ? ([
+          [t('r.cl.p.claimsAuto'), p.claims.auto, p.claims.sent ? `${Math.round((p.claims.auto / p.claims.sent) * 100)} %` : undefined],
+          [t('r.cl.p.claimsChecked'), p.claims.checked],
+          [t('r.cl.p.claimsRefused'), p.claims.refused],
+        ] as [string, number, string?][])
+      : []),
   ];
   return (
     <section className="pd-card rp-main" style={{ padding: 0 }} id="cl-policy">
       <div className="rp-cardhead" style={{ padding: '14px 16px 6px' }}>
         <h2>{t('r.cl.policy')}</h2>
-        <span className="pd-k">{t('r.cl.policySub', { trips: p.trips, claims: p.claims.sent })}</span>
+        <span className="pd-k">{claimsOn || p.claims.sent ? t('r.cl.policySub', { trips: p.trips, claims: p.claims.sent }) : t('d.mo.cl.policySub', { trips: p.trips })}</span>
       </div>
       <div className="rp-scroll">
         <table className="pd-table">

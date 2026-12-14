@@ -963,6 +963,13 @@ export interface ShuttleCandidate {
   driversMoved?: number;
   spaceValueChf?: Chf;
   pays?: boolean;
+  /**
+   * R3 (engines doc): a timetable built on the trains (data/demo/routing.json): one run per train
+   * its riders arrive by (`in`, the train's arrival at the stop) and per train they leave on in the
+   * evening (`out`), merged within 5 min; the drive stop to site measured at rush hour; vehicles a
+   * run needs. Absent = estimated from the arrival windows.
+   */
+  timetable?: { in: ClockTime[]; out: ClockTime[]; rideMin: number; vehicles: number };
 }
 
 /**
@@ -970,7 +977,7 @@ export interface ShuttleCandidate {
  * it costs: people turned away first, then spaces, then CO2, then commutes to look after.
  */
 export type FindingKind = 'hurt' | 'space' | 'co2' | 'care';
-export type FindingId = 'turnedAway' | 'shortWalk' | 'idleSpaces' | 'ptInReach' | 'parkRail' | 'bike' | 'carpoolPairs' | 'longPt';
+export type FindingId = 'turnedAway' | 'shortWalk' | 'idleSpaces' | 'ptInReach' | 'parkRail' | 'bike' | 'carpoolPairs' | 'optedAlone' | 'flexStart' | 'longPt';
 
 /** One person of a finding, with the figures of its columns (minutes, days, km, kg). */
 export interface FindingRow {
@@ -1009,6 +1016,13 @@ export interface Finding {
   idle?: IdleSpaceRow[];
   /** Where the desk acts on it (a hash route) and the label key (`r.fd.act.<key>`). */
   action?: { key: string; route: string };
+  /**
+   * I11: where the limits come from: learned from `users` people of the site who already come by
+   * PT (or bike), or the tool's defaults when fewer than 30 do.
+   */
+  basis?: { from: 'learned' | 'default'; users: number; mode: 'pt' | 'bike' };
+  /** R1: the figures were measured by the routing engines (data/demo/routing.json), or estimated (geometry, one recorded trip). */
+  source?: 'measured' | 'estimated';
 }
 
 export interface InsightsView {

@@ -536,6 +536,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     requests: state.requests,
     carParks: company.carParks,
     pools: company.pools,
+    crews,
+    routing: fx.routing ?? null,
     today: today(),
   });
 
@@ -3947,7 +3949,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
     }
     // Q3, as the API: the "first day is coming" welcome, 5 working days before.
-    for (const n of welcomesDue(employees, notifications, today(), (d) => cal().isWorkingDay(d))) notifyOne(n);
+    for (const n of welcomesDue(employees, notifications, today(), (d) => cal().isWorkingDay(d), modulesOf(config()).parking)) notifyOne(n);
     const dueAt = atLocal(today(), config().notifications?.digestAt ?? '17:00');
     if (Date.parse(now) >= Date.parse(dueAt)) {
       const byPerson = new Map<string, Notification[]>();
@@ -4534,6 +4536,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   /** Zone lookups per site (Prism's layer), the Commute card's fallback for older recordings. */
   const zonesBySite = new Map<string, ZoneLookup | null>();
   const personSource = (): PersonSource => ({
+    parking: modulesOf(config()).parking,
     today: today(),
     employees,
     sites: company.sites,

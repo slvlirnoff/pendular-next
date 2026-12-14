@@ -62,6 +62,8 @@ export interface PersonSource {
   gate: (carParkId: string, date: IsoDate) => GateRow[];
   /** The occasional-days quota of the month, when the person has one. */
   quota: (e: Employee, month: string) => QuotaStatus | undefined;
+  /** Modules (14 Dec): false when the company runs no parking (no request, booking, release, visitor or grant to start). Absent = on. */
+  parking?: boolean;
 }
 
 const nameOf = (e: Employee) => `${e.firstName} ${e.lastName}`;
@@ -206,8 +208,10 @@ export function answerOf(src: PersonSource, e: Employee, holds: Grant[], waits: 
 }
 
 /** What the desk can do for the person now (M2 "Do for …"); P2 and P3 make them work. */
-export function personActions(e: Employee, holds: Grant[], today: IsoDate, coming: Grant[] = []): PersonAction[] {
+export function personActions(e: Employee, holds: Grant[], today: IsoDate, coming: Grant[] = [], parking = true): PersonAction[] {
   if (e.employment?.to && e.employment.to < today) return ['logContact', 'message'];
+  // Parking off: what is held can still be suspended or ended; nothing new starts.
+  if (!parking) return ['logContact', 'message', 'changeAddress', ...(holds.length || coming.length ? (['suspend', 'end'] as const) : [])];
   const permit = holds.some((g) => PERMIT_KINDS.has(g.kind) && g.crewRole !== 'passenger');
   const out: PersonAction[] = ['logContact', 'message', 'newRequest', 'book'];
   if (permit) out.push('release');
@@ -283,7 +287,7 @@ export function personView(src: PersonSource, e: Employee): PersonView {
     ...(quota ? { quota } : {}),
     ...(last ? { lastContact: last } : {}),
     unread,
-    actions: personActions(e, holds, today, coming.map((c) => c.grant)),
+    actions: personActions(e, holds, today, coming.map((c) => c.grant), src.parking !== false),
   };
 }
 

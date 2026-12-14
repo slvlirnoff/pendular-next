@@ -4,8 +4,10 @@
  * always stays. A route that only makes sense with a module is refused while it is off (409
  * `moduleOff`), in the API and the fixture API alike; screens hide what belongs to it.
  */
-import type { CompanyModule, CompanyModules, OfferType } from '../types.js';
+import type { CompanyConfig, CompanyModule, CompanyModules, LedgerKind, OfferType } from '../types.js';
 import type { RouteKey } from './routes.js';
+import type { DeskArea } from './daily.js';
+import type { DeskRole } from '../types.js';
 
 /** Write routes that belong to one module. GETs stay readable (history, reports of past use). */
 export const MODULE_ROUTES: Partial<Record<RouteKey, CompanyModule>> = {
@@ -77,3 +79,70 @@ export function moduleRefusal(key: RouteKey, body: unknown, modules: CompanyModu
   }
   return m ? { status: 409, code: 'moduleOff', message: MODULE_OFF_TEXT[m] } : null;
 }
+
+/**
+ * Modules (14 Dec 2026): the module each ledger kind belongs to. A screen leaves out a line whose
+ * module is off when it holds nothing (a travel-only company has no permit revenue line); a line with
+ * amounts from before the switch stays, as history.
+ */
+export const LEDGER_MODULE: Record<LedgerKind, CompanyModule> = {
+  permitFee: 'parking',
+  occasionalFee: 'parking',
+  visitorCharge: 'parking',
+  releaseCredit: 'parking',
+  closureCredit: 'parking',
+  // Subsidies and the mobility budget are offers, asked and decided with the parking offers.
+  ptSubsidy: 'parking',
+  bikeSubsidy: 'parking',
+  mobilityBudget: 'parking',
+  rentedSpaces: 'parking',
+  travelRefund: 'travelExpense',
+  fleetUsage: 'fleet',
+};
+
+/** Whether a ledger kind shows: its module is on, or it holds an amount (history). */
+export function ledgerKindShown(kind: LedgerKind, modules: CompanyModules, hasAmount = false): boolean {
+  return modules[LEDGER_MODULE[kind]] || hasAmount;
+}
+
+/** Company configuration values that only serve one module (hidden in Company configuration while it is off). */
+export const CONFIG_MODULE: Partial<Record<keyof CompanyConfig, CompanyModule>> = {
+  exclusionZone: 'parking',
+  trustedDeclarations: 'parking',
+  shiftArrivalBufferMin: 'parking',
+  spaceYearlyChf: 'parking',
+  releaseCredit: 'parking',
+  visitor: 'parking',
+  closureCompensation: 'parking',
+  quotaGroups: 'parking',
+  slotTypes: 'parking',
+  release: 'parking',
+  shiftSlotsOpenToAll: 'parking',
+  reducedMobility: 'parking',
+  carpool: 'carpool',
+};
+
+/** Whether a configuration value serves a module that is on (values of no module always do). */
+export function configKeyOn(k: keyof CompanyConfig, modules: CompanyModules): boolean {
+  const m = CONFIG_MODULE[k];
+  return !m || modules[m];
+}
+
+/** Desk areas that serve modules: shown while one of them is on (role descriptions, menus). */
+export const AREA_MODULES: Partial<Record<DeskArea, CompanyModule[]>> = {
+  rounds: ['parking'],
+  occupancy: ['parking'],
+  offers: ['parking'],
+  reception: ['parking'],
+  setup: ['parking', 'fleet'],
+  fleet: ['fleet'],
+  travel: ['travelExpense', 'fleet'],
+};
+
+export function areaOn(a: DeskArea, modules: CompanyModules): boolean {
+  const m = AREA_MODULES[a];
+  return !m || m.some((x) => modules[x]);
+}
+
+/** Desk roles that only make sense with a module: reception runs the gate (parking), the fleet manager the pool vehicles. */
+export const ROLE_MODULE: Partial<Record<DeskRole, CompanyModule>> = { reception: 'parking', fleetManager: 'fleet' };

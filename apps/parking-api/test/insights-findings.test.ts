@@ -41,6 +41,25 @@ describe('insights findings', () => {
     expect(new Set(co2).size).toBe(co2.length);
   }, 60_000);
 
+  it("Lausanne HQ: limits learned from the site's PT and bike users (I11), opted-in people with no crew (R8)", async () => {
+    const app = createApp(fx, { startState: START });
+    const v = (await (await app.request('/api/insights/lausanne-hq', { headers: DESK })).json()) as InsightsView;
+    const pt = by(v, 'ptInReach')!;
+    expect(pt.basis).toMatchObject({ from: 'learned', mode: 'pt' });
+    expect(pt.basis!.users).toBeGreaterThanOrEqual(30);
+    // Learned, not the default 10 / 45: three in four PT users live with these.
+    expect(pt.facts.max).not.toBe(45);
+    expect(pt.rows.every((r) => (r.cells.pt as number) <= (pt.facts.max as number))).toBe(true);
+    const bike = by(v, 'bike');
+    if (bike) expect(bike.basis?.mode).toBe('bike');
+    // The demo year: 25 opted in at HQ, 22 ride in crews, 3 drivers are alone.
+    const alone = by(v, 'optedAlone')!;
+    expect(alone.people).toBe(3);
+    expect(alone.rows.every((r) => ['match', 'colleague', 'times', 'none'].includes(r.cells.reason as string))).toBe(true);
+    expect(alone.rows.filter((r) => r.cells.reason !== 'none').every((r) => typeof r.cells.nearest === 'string')).toBe(true);
+    expect(alone.action?.route).toBe('crews');
+  }, 60_000);
+
   it('the classic seed has findings in the API and in mock mode (the mock keeps a shorter booking history)', async () => {
     const app = createApp(fx);
     const a = (await (await app.request('/api/insights/lausanne-hq', { headers: DESK })).json()) as InsightsView;

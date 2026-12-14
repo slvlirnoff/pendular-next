@@ -32,7 +32,7 @@ import {
 } from '../insights/index.js';
 import { daysByMode } from '../insights/modalSplit.js';
 import { scope3Rows } from '../insights/scope3.js';
-import type { CarPark, Company, SiteAccess, EmployeeId, FinderId, IsoDate, MainMode, PoolCategory, Site, SpacePool, Weekday } from '../types.js';
+import type { CarPark, Company, CompanyModules, SiteAccess, EmployeeId, FinderId, IsoDate, MainMode, PoolCategory, Site, SpacePool, Weekday } from '../types.js';
 import { fmtChf, ratioUsable } from '../format.js';
 
 /** Parking figures for the year, from the engine (occupancy), releases, the waitlist and the ledger. */
@@ -178,6 +178,8 @@ export interface SiteFigures {
 
 export interface ReportData {
   company: { name: string; legalEntities: string[] };
+  /** Modules (14 Dec): the PDF leaves out the parts of a switched-off module (permits, pool vehicles, claims). */
+  modules: CompanyModules;
   scopeName: string;
   year: number;
   today: IsoDate;
@@ -502,6 +504,7 @@ export function buildReportData(ri: ReportInput): ReportData {
   const fteAll = fte || 1;
   return {
     company: { name: ri.company.name, legalEntities: ri.company.legalEntities },
+    modules: modulesOf(input.config),
     scopeName: ri.siteId ? (sites[0]?.name ?? ri.siteId) : 'All sites',
     year: ri.year,
     today: ri.today,

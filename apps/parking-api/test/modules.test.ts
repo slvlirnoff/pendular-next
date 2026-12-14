@@ -94,4 +94,19 @@ describe.each([
     expect((await call('/api/me/carpool/profile', 'E-0007')).status).toBe(200);
     expect((await call('/api/company/config', 'desk-mobility', 'PUT', { modules: { carpool: 'off' } })).status).toBe(400);
   });
+
+  it('parking off (14 Dec): the setup checklist and the person page ask for no car park, offer or booking', async () => {
+    const call = make();
+    const steps = async () => ((await call('/api/onboarding', 'desk-mobility')).body.steps as { id: string }[]).map((x) => x.id);
+    expect(await steps()).toEqual(expect.arrayContaining(['carParks', 'offers', 'tiers']));
+    expect((await call('/api/desk/people/E-0002', 'desk-mobility')).body.actions).toEqual(expect.arrayContaining(['newRequest', 'book', 'grant']));
+    expect((await call('/api/company/config', 'desk-mobility', 'PUT', { modules: { parking: false, carpool: false } })).status).toBe(200);
+    const after = await steps();
+    for (const gone of ['offers', 'tiers', 'slots']) expect(after, gone).not.toContain(gone);
+    // Pool vehicles stay on: their spaces are in a car park.
+    expect(after).toContain('carParks');
+    const actions = (await call('/api/desk/people/E-0002', 'desk-mobility')).body.actions as string[];
+    for (const gone of ['newRequest', 'book', 'release', 'visitor', 'grant']) expect(actions, gone).not.toContain(gone);
+    expect(actions).toEqual(expect.arrayContaining(['logContact', 'message']));
+  });
 });

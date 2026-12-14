@@ -6,7 +6,7 @@ import { gunzipSync } from 'node:zlib';
 import { decodeEvent } from '@pareto/reach/wire';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withConsistentHours, withEmployment, withProfiles, type BusinessTripFile, type EmployeesFile, type FleetFile, type EmploymentFile, type Fixtures, type HectaresFile, type ParetoFile, type PrismFile, type ProfilesFile, type TripFile } from '../fixtures.js';
+import { withConsistentHours, withEmployment, withProfiles, type BusinessTripFile, type EmployeesFile, type FleetFile, type EmploymentFile, type Fixtures, type HectaresFile, type ParetoFile, type PrismFile, type ProfilesFile, type RoutingFile, type TripFile } from '../fixtures.js';
 
 /** Prism fields read, by path (the recorded files do not change while the API runs). */
 const prismCache = new Map<string, PrismFile | null>();
@@ -49,6 +49,7 @@ export function loadFixtures(dir: string = DEMO_DIR): Fixtures {
     hectares: async (siteId) => (SAFE.test(siteId) ? read<HectaresFile>(dir, `hectares-${siteId}.json`) : null),
     trip: async (persona, date) => (SAFE.test(persona) && /^\d{4}-\d{2}-\d{2}$/.test(date) ? read<TripFile>(dir, `trips/${persona}-${date}.json`) : null),
     fleet: read<FleetFile>(dir, 'fleet.json'),
+    routing: read<RoutingFile>(dir, 'routing.json'),
     businessTrip: async (fromId, placeId) => (SAFE.test(fromId) && SAFE.test(placeId) ? read<BusinessTripFile>(dir, `business-trips/${fromId}--${placeId}.json`) : null),
     pareto: async (persona) => {
       const f = SAFE.test(persona) ? await read<ParetoFile>(dir, `pareto/${persona}.json`) : null;

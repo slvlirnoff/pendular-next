@@ -373,6 +373,41 @@ export interface PrismFile {
 }
 
 /** Every fixture, loaded. Trips and comparisons are keyed by persona (and date). */
+/** A PT trip door to door (R1 routing): minutes, changes, arrival at the site (local clock). */
+export interface PtAt {
+  minutes: number;
+  changes: number;
+  arrival: ClockTime;
+}
+
+/**
+ * data/demo/routing.json (R1, engines doc 14 Dec): what the routing engines measure for the
+ * insights beyond the commutes, recorded on the WSL by `record.ts routing`. Optional: without it
+ * the insights keep their geometry.
+ */
+export interface RoutingFile extends FixtureHeader {
+  referenceDate: IsoDate;
+  /**
+   * Rush-hour car minutes and km between two places (Valhalla matrix): `from`/`to` are an
+   * employee id (their home, or their declared pick-up point when they opted in to carpooling) or
+   * `site:<siteId>`. Only the pairs the carpool insight asks about: a driver to a rider on the way,
+   * riders to the site, and riders of the same driver to each other.
+   */
+  car: { from: string; to: string; min: number; km: number }[];
+  /**
+   * PT at other starts, per person (MOTIS, arriving by): `early` 30 min before their start,
+   * `late` 30 min after (R5 flexible start); `at0800` arriving by 08:00 for people who start
+   * outside 07:30-08:30 (R4: far, or the shift time). null = no PT trip.
+   */
+  ptAt: Record<EmployeeId, { early?: PtAt | null; late?: PtAt | null; at0800?: PtAt | null }>;
+  /**
+   * R3 stations a shuttle could serve: the last train stops of the staff's PT trips near each site.
+   * Train arrivals there in the morning (05:00-10:00) and departures in the evening (15:00-24:00),
+   * local clock; the drive station to site and back at rush hour (Valhalla).
+   */
+  stations: { siteId: SiteId; name: string; location: LatLon; driveMin: number; driveKm: number; arrivals: ClockTime[]; departures: ClockTime[] }[];
+}
+
 export interface Fixtures {
   company: CompanyFile;
   employees: EmployeesFile;
@@ -386,6 +421,8 @@ export interface Fixtures {
   fleet?: FleetFile | null;
   /** H2: Prism's whole field of a site (data/demo/prism-<site>.json.gz, recorded on the live stack); Node only. */
   prism?(siteId: SiteId): Promise<PrismFile | null>;
+  /** R1: measured figures for the insights (data/demo/routing.json); null or absent = geometry. */
+  routing?: RoutingFile | null;
   /** F0: a recorded business trip answer (data/demo/business-trips/<fromId>--<placeId>.json). */
   businessTrip?(fromId: string, placeId: string): Promise<BusinessTripFile | null>;
 }

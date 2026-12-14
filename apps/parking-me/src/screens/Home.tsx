@@ -408,11 +408,13 @@ function SurveyCard() {
 /** T13: a joiner sees their first day, a leaver their last day (the week check asks them 4 weeks in). */
 function Employment({ e, today }: { e: HomeView['employee']['employment']; today: string }) {
   const { t, lang } = useI18n();
+  // Modules (14 Dec): no permit and no waitlist without parking.
+  const parkingOn = useModules().parking;
   if (e?.to && e.to >= today) return <section className="pd-card" role="status">{t('m.emp.leavesOn', { day: fmtDay(e.to, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</section>;
   if (e?.from && e.from > today)
     return (
       <section className="pd-card me-stack" role="status">
-        <span>{t('m.emp.startsOn', { day: fmtDay(e.from, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</span>
+        <span>{t(parkingOn ? 'm.emp.startsOn' : 'm.mo.emp.startsOn', { day: fmtDay(e.from, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</span>
       </section>
     );
   return null;

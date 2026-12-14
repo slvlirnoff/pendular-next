@@ -137,9 +137,12 @@ function personalOnly(c: Condition): boolean {
 
 export const setupRoutes: Handlers = {
   'GET /api/demo/users': ({ svc }) => {
-    const personas = Object.entries(svc.fx.employees.personas).map(([p, id]) => ({ p: p as PersonaId, e: svc.db.get('employees', id) })).filter((x) => x.e);
+    // The persona labels belong to the company the fixtures are of (Demo SA); another demo company's
+    // workspace reads the same fixtures, so its people with those ids get no label (14 Dec).
+    const own = svc.fx.company.company.id === svc.db.meta.company.id;
+    const personas = own ? Object.entries(svc.fx.employees.personas).map(([p, id]) => ({ p: p as PersonaId, e: svc.db.get('employees', id) })).filter((x) => x.e) : [];
     // A start state made through uploads (the world's year run) keeps no persona field: the ids decide.
-    const cast = new Set(Object.values(svc.fx.employees.personas));
+    const cast = new Set(own ? Object.values(svc.fx.employees.personas) : []);
     const others = svc.db.all('employees').filter((e) => !e.persona && !cast.has(e.id)).slice(0, 12);
     return {
       desk: svc.db.meta.deskUsers,
