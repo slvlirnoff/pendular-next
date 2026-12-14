@@ -68,6 +68,8 @@ const statsWebsite = process.env.PARKING_STATS_WEBSITE?.trim();
 if (statsWebsite && !/^[0-9a-f-]{36}$/i.test(statsWebsite)) throw new Error('PARKING_STATS_WEBSITE is a Umami website id (a UUID)');
 const stats = statsWebsite ? { website: statsWebsite, send: process.env.PARKING_STATS_SEND?.trim() || '/_s/api/send' } : undefined;
 // GET /api/health/services: the live PathWorks API answers its own /api/health.
+// The same service as packages/parking-ui/src/geosearch.ts (SWISSTOPO_SEARCH).
+const SWISSTOPO_SEARCH = 'https://api3.geo.admin.ch/rest/services/api/SearchServer';
 const healthChecks = {
   live: live
     ? async () => {
@@ -75,6 +77,19 @@ const healthChecks = {
         if (!r.ok) throw new Error(`live ${r.status}`);
       }
     : null,
+  // The address search of both apps (packages/parking-ui/src/geosearch.ts): swisstopo's search service, asked by
+  // the browsers; checked from here with one known address.
+  addressSearch: async () => {
+    const r = await fetch(`${SWISSTOPO_SEARCH}?searchText=${encodeURIComponent('Rue de Bourg 27 Lausanne')}&type=locations&origins=address&limit=1&sr=4326`, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error(`swisstopo ${r.status}`);
+    const body = (await r.json()) as { results?: unknown[] };
+    if (!body.results?.length) throw new Error('swisstopo no result');
+  },
+  // The building address directory (PARKING_REGISTER_FILE) behind the address checks: read, with addresses.
+  register: async () => {
+    const ix = await register.ready?.();
+    if (!ix?.size) throw new Error('register not loaded');
+  },
 };
 let svcRef: { db: { meta: import('./state.js').Snapshot['meta'] } } | null = null;
 const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef?.db.meta) : store, files, ...sources, geocoder, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}), ...(stats ? { stats } : {}), healthChecks, auditHistory: !startState && !production, ...(production ? { auth, realClock: true, blank: { name: process.env.PARKING_COMPANY_NAME ?? 'New company', id: process.env.PARKING_COMPANY_ID ?? 'new-company' } } : {}), ...(startState ? { startState } : {}), ...(startAudit ? { startAudit } : {}) });

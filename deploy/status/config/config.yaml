@@ -270,6 +270,25 @@ endpoints:
     alerts:
       - type: telegram
 
+  # The address search of both apps (swisstopo's search service, asked by the browsers) and the building
+  # address directory behind the address checks, both as Pendular's API sees them.
+  - name: Pendular address search
+    <<: *service
+    interval: 5m
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.addressSearch.status == up"
+    alerts:
+      - type: telegram
+  - name: Pendular address register
+    <<: *service
+    interval: 5m
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.register.status == up"
+    alerts:
+      - type: telegram
+
   # --- 6. beside them --------------------------------------------------------------------------
   - name: Usage statistics
     group: 6. Others
