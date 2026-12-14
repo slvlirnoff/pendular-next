@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import type { CarPark, Closure, ClosureFix, SpaceFeature } from '@pareto/parking';
 import type { ClosureBody, ClosureImpact, CompanySetup } from '@pareto/parking/contract';
-import { Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
+import { Notice, Show, useApi, useI18n, useRoute, DateField } from '@pareto/parking-ui';
 import { errorText } from '../lib/errors.js';
 import { closureCompensationOf, companyConfigOf, fmtChf, formatToday } from '@pareto/parking';
 import { fmtDate } from '../lib/format.js';
@@ -303,13 +303,16 @@ function ClosureForm({ c, park, closure, onDone }: { c: CompanySetup; park: CarP
               <p className="pd-k">{t('d.cl.nobody')}</p>
             )}
           </div>
+          {impact.overLeft?.length ? (
+            <Notice tone="warn">{t('d.cl.overLeft', { days: impact.overLeft.map((x) => `${fmtDate(x.date, lang)} +${x.over}`).join(', ') })}</Notice>
+          ) : null}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {closure?.status === 'applied' ? null : (
               <button type="button" className="pd-btn" disabled={busy} onClick={() => void save(false)}>
                 {t('d.cl.saveDraft')}
               </button>
             )}
-            <button type="button" className="pd-btn pri" disabled={busy} onClick={() => void save(true)}>
+            <button type="button" className="pd-btn pri" disabled={busy || !!impact.overLeft?.length} onClick={() => void save(true)}>
               {t('d.cl.apply', { n: impact.hit.length })}
             </button>
           </div>
