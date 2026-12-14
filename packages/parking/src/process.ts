@@ -117,6 +117,7 @@ export {
   holdsCars,
   needsOf,
   opensToDaily,
+  keptForSameDayOf,
   yearlyRoundSpaces,
   reducedMobilityOf,
   roundCarParkIds,

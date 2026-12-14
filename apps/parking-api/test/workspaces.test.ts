@@ -71,4 +71,18 @@ describe('Z1: demo companies in one API', () => {
     // Opened once, kept.
     expect(s.opens()).toBe(1);
   });
+
+  it('a company that cannot open is left off the list and answers 503; the others still work', async () => {
+    const main = await openApp(fx, { background: false });
+    const ws = workspaces(main, [{ id: 'broken', open: async () => { throw new Error("EACCES: permission denied, mkdir 'files/companies/broken'"); } }]);
+    const list = await ws.app.request('/api/demo/companies');
+    expect(list.status).toBe(200);
+    const ids = ((await list.json()) as DemoCompanies).companies.map((c) => c.id);
+    expect(ids[0]).toBe('demo-sa');
+    expect(ids).not.toContain('broken');
+    const r = await ws.app.request('/api/me', { headers: { 'X-Demo-Company': 'broken', 'X-Demo-User': 'E-0001' } });
+    expect(r.status).toBe(503);
+    expect(((await r.json()) as { error: string }).error).toBe('companyUnavailable');
+    expect((await ws.app.request('/api/me', { headers: { 'X-Demo-User': 'E-0001' } })).status).toBe(200);
+  });
 });
