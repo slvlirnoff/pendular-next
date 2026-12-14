@@ -1007,7 +1007,7 @@ export class Service {
     // Cyprien 10 Dec: the offer's quota rules by condition (PT subsidy holders, carpool passengers...) come first.
     const base = offer ? personQuotaOf(offer, config, (c) => engine.evaluate(c, this.subject(emp)).pass) : null;
     // P4: a granted quota increase running this month raises it.
-    const increase = rule ? increaseFor(this.db.all('requests'), emp, rule.countKey, month) : undefined;
+    const increase = rule ? increaseFor(this.requestsOf(emp), emp, rule.countKey, month) : undefined;
     // Cyprien 14 Dec: no quota for the daily policy's exempt tiers.
     const perMonth = this.quotaExempt(emp) ? null : withIncrease(base, increase);
     const group = rule?.countKey;

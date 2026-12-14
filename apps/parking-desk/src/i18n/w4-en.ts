@@ -93,7 +93,7 @@ export const EN: Dict = {
   'd.setup.walk': '{n} min walk to the site', 'd.setup.spacesN': '{n, plural, one {# space} other {# spaces}}', 'd.setup.mismatch': 'Pools add up to {a}, the car park has {b}.',
   'd.cpKind.owned': 'Owned', 'd.cpKind.rented': 'Rented', 'd.cpKind.external': 'External quota',
   'd.setup.editTitle': 'Edit {name}', 'd.setup.name': 'Name', 'd.setup.site': 'Site', 'd.setup.address': 'Address', 'd.setup.lat': 'Latitude', 'd.setup.lon': 'Longitude', 'd.setup.kind': 'Kind',
-  'd.setup.walkMin': 'Walk to the site, min', 'd.setup.access': 'Access hours', 'd.setup.opens': 'Opens', 'd.setup.closes': 'Closes', 'd.setup.total': 'Total spaces', 'd.setup.notes': 'Rules shown on the card',
+  'd.setup.walkMin': 'Walk to the site, min', 'd.setup.access': 'Access hours', 'd.setup.opens': 'Opens', 'd.setup.closes': 'Closes', 'd.setup.total': 'Total spaces', 'd.setup.spaceCost': "Yearly cost of one space, CHF", 'd.setup.spaceCostHelp': "Empty = company figure (CHF {chf})", 'd.setup.notes': 'Rules shown on the card',
   'd.setup.pools': 'Pools ({n, plural, one {# space} other {# spaces}})', 'd.setup.poolKind': 'Pool', 'd.setup.poolSpaces': 'Spaces', 'd.setup.addPool': '+ Add pool',
 
   // A5

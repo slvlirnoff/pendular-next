@@ -10,6 +10,7 @@ const PATH_AREAS: Record<string, DeskArea> = {
   requests: 'inbox',
   rounds: 'rounds',
   occupancy: 'occupancy',
+  'parking-use': 'occupancy',
   insights: 'insights',
   'modal-split': 'insights',
   climate: 'insights',
@@ -53,6 +54,8 @@ const BASIC_PEOPLE_PATHS: ReadonlySet<string> = new Set(['people']);
 export function canSeePath(see: readonly DeskArea[], path: string, role?: DeskRole | null): boolean {
   if (role && peopleScope(role) === 'basic' && areaOfPath(path) === 'people' && !BASIC_PEOPLE_PATHS.has(path)) return false;
   // Y10: the fleet report is also the fleet manager's (the API strips employee ids for that role).
+  // Reports review Q6 (14 Dec): the auditor reads Parking use too (the API allows the audit area).
+  if (path === 'parking-use' && see.includes('audit')) return true;
   return see.includes(areaOfPath(path)) || (REPORT_PATHS.has(path) && (see.includes('insights') || see.includes('fleet')));
 }
 

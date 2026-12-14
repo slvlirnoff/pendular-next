@@ -227,6 +227,8 @@ import type { HrAnswerBody, HrAskBody } from './dto.js';
 import type { GrantList, GrantListKind, GrantListState, GrantPage } from './grants.js';
 import type { PersonDays, RequestList, RequestListState } from './requestList.js';
 import type { AuditAlert, AuditAlertCloseBody, AuditChainStatus, AuditExport, AuditExportBody, AuditEraseBody, AuditErasure, AuditHistory, AuditPage, AuditPersonView, AuditVerifyBody } from './audit.js';
+import type { ParkingUseView } from './parkingUse.js';
+import type { RoundYearsView } from './roundYears.js';
 
 type P<K extends string> = Record<K, string>;
 type Q = Record<string, string | number | boolean | undefined>;
@@ -273,6 +275,8 @@ export interface Api {
 
   // A3 rounds
   'GET /api/rounds': R<never, { kind?: Round['kind'] } & Q, never, RoundSummary[]>;
+  /** U3 (reports review, 14 Dec): yearly rounds over the years, demand against capacity, the waitlist afterwards. */
+  'GET /api/rounds/years': R<never, { siteId?: SiteId } & Q, never, RoundYearsView>;
   'GET /api/rounds/:id': R<P<'id'>, never, never, Round>;
   'PUT /api/rounds/:id/policy': R<P<'id'>, never, RoundPolicy, Round>;
   /** B1 (Y13): the desk moves a yearly round's dates before it runs. */
@@ -345,6 +349,10 @@ export interface Api {
   'GET /api/exports/climate.xlsx': R<never, { year?: number; siteId?: SiteId } & Q, never, Uint8Array>;
   /** G0: parking supply, use and costs (PDF), from Finance. API only (not in mock mode). */
   'GET /api/exports/parking-costs.pdf': R<never, { year?: number; siteId?: SiteId } & Q, never, Uint8Array>;
+  /** U0/U2 (reports review, 14 Dec): parking use of a period per car park; from/to default to this year up to yesterday. */
+  'GET /api/reports/parking-use': R<never, { from?: IsoDate; to?: IsoDate; siteId?: SiteId } & Q, never, ParkingUseView>;
+  /** U2: the same as a workbook (summary, days, months, weekdays, releases, permit share). */
+  'GET /api/exports/parking-use.xlsx': R<never, { from?: IsoDate; to?: IsoDate; siteId?: SiteId } & Q, never, Uint8Array>;
 
   // E1 home
   'GET /api/me/home': R<never, { from?: IsoDate; days?: number } & Q, never, HomeView>;
@@ -644,6 +652,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/desk/address-changes', ['A1', 'A6'], 'Address changes asked by employees'),
   route('POST /api/desk/address-changes/:id/decide', ['A1', 'A6'], 'Approve or refuse an address change; approving refreshes the commute'),
   route('GET /api/rounds', ['A1', 'A3'], 'Scheduled and past rounds'),
+  route('GET /api/rounds/years', ['A3'], 'Yearly rounds over the years: demand, capacity, tiers, waitlist afterwards'),
   route('GET /api/rounds/:id', ['A3'], 'A round: policy, capacity, overrides, latest result'),
   route('PUT /api/rounds/:id/policy', ['A3'], 'Save the tier policy (tier editor)'),
   route('PUT /api/rounds/:id/dates', ['A3'], 'Move a yearly round\'s dates (opens, closes, runs, period) before it runs; waiting requests join it'),
@@ -695,6 +704,8 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/reports/climate', ['A10'], 'Climate report: cat. 6 + 7 totals, pool vehicles (Scope 1/2), travel splits, policy'),
   route('GET /api/exports/climate.xlsx', ['A10'], 'Climate workbook: cat. 7, cat. 6, Scope 1-2 pool vehicles, factors'),
   route('GET /api/exports/parking-costs.pdf', ['A8'], 'Parking and costs report (PDF): supply, use, money by cost centre'),
+  route('GET /api/reports/parking-use', ['A7'], 'Parking use of a period: booked spaces per day, percentiles, unmet and refused day requests, releases, permit share'),
+  route('GET /api/exports/parking-use.xlsx', ['A7'], 'Parking use workbook: summary, days, months, weekdays, releases, permit share'),
   route('GET /api/me/home', ['E1'], "Today's and tomorrow's trip matching what the person holds"),
   route('GET /api/me/commute', ['E2'], 'Options side by side and what each offer changes'),
   route('GET /api/me/offers', ['E3'], 'Offers for me: held, eligible, not eligible with reasons'),
