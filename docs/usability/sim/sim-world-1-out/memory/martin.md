@@ -1,0 +1,14 @@
+- The tool is Pendular. The desk is called "Mobility desk", and the page opens in French. The FR/EN/DE/IT buttons at the top right switch the language, so I click EN.
+- The side menu is folded by default. The `menu` action unfolds it. Its entries are Dashboard, Grants, Payroll, Parking (Occupancy, Carpool), Business trips, Employees, and Reports (Fleet and travel report, Finance).
+- The Dashboard shows a Month table: payroll month, cut-off date link, claims count and amount, and how many were approved without a check. Below it is "To do", a list of claims over the reference price. Each row has a link to the claim and a link to e-mail the person.
+- Payroll: click the cut-off date link on the Dashboard. The side-menu Payroll link timed out for me once when the menu was folded, so I used the Dashboard link.
+- On the Payroll page, a Month selector covers the past months and next month. A Layout selector offers generic, Abacus, SAP and SwissSalary. The buttons are "Export changes (XLSX)" and "Export the month", and "Close December" closes the month.
+- The page can show "Loading…" for a moment, so I `look` again.
+- The tiles show deductions and amounts paid, each compared with last month. The tabs are Fixed amounts, Days, Corrections, Travel refunds and Year.
+- Each Payroll row shows the person with their employee number (a link), the wage type, last month's amount, this month's amount, and a reason. The reason says things like "prorated x of y days" or "ended".
+- Amounts are signed as on the payslip: + is paid to the person, − is deducted. The page is read-only apart from closing the month.
+- Employees: the side-menu Employees link lists all staff, 50 per page, with Next and Previous buttons. There is a search box (name, id or town), a site filter, a geocoding quality filter, and Joining and Leaving buttons.
+- Click a name to open the person page. It shows contact details, a summary, grants, open requests, commute and address ("Check the address" button), vehicles, and this year's paid and received amounts.
+- On a person page, the "⋯ More" menu has "Staff record" (contract % and first day), "Last working day" and "Open their app". Last working day opens a dialog with a date field (dd.mm.yyyy) and a "See what changes" preview button. The × closes it without saving.
+- I did not find a long leave entry or a Statement link on the page in the time I had. I would look under "New ▾" or in the folded navigation under the name.
+- Business trips (side menu) has the claims to decide.

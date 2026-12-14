@@ -1,0 +1,14 @@
+- The side menu is folded until I open it with "menu". It has Flotte (fleet screen, where I land), Rapport flotte et déplacements (the report) and Vue employé·e (employee view).
+- The tabs Semaine, Jour, Liste and Permis de conduire also only show after "menu". They sit under the Flotte heading.
+- The top of the Flotte screen shows Sortis, Libres and Hors service. Below that, À traiter lists what needs me, with a "Planifier" link next to each service that is due.
+- The week view has one row per vehicle, grouped by kind: cars, vans, e-bikes, cargo bike. I can filter by type, site or plate, and change week with ‹ and ›. Clicking a booking bar opens it; dragging a bar moves it to another vehicle of the same kind.
+- After I open a form or a pop-up, the page refs change. Look again before clicking a button I saw earlier.
+- To open a vehicle's page, click its name. The page shows Dégâts (with Signaler un dégât and Rouvrir), upcoming bookings, the Hors service history with who entered each period, the last trips with km, service and MFK dates, and % booked.
+- To take a vehicle off service, open its page and click "Mettre hors service". Fill in the start date and time, the return date and time (or tick "jusqu'à nouvel avis"), the reason and a note for the garage log.
+- Then click "Vérifier les réservations". It lists the bookings that clash, with a "Déplacer sur" choice for each; if no vehicle is free, the only choice is "Annuler et prévenir".
+- After that check I can still "Enregistrer le brouillon", "Annuler", or apply with "Mettre hors service et déplacer N réservation(s)".
+- The desk's damage report ("Signaler un dégât") is on the vehicle page: a text and a severity, either "Léger, roulable" or "Ne pas rouler".
+- To book for someone, use "Réserver pour quelqu'un" at the top of Flotte. Fill in who, the vehicle type, first and last day, the times, the vehicle (or automatic, same site first), the purpose and how they asked (phone, e-mail or at the desk).
+- The licences list can be filtered by Enregistrés, Échus or Échéance dans 60 jours. "Enregistrer un permis de conduire" adds one; the ⋯ menu on a row gives Modifier or Retirer du dossier. It shows 50 rows per page.
+- The report lets me pick a period and a site. It shows business trips by mode, the off-service days per vehicle, top destinations, and the % booked per vehicle against the target. Vehicles under the target are marked "peu utilisé", and the report suggests moving them to the other site.
+- The guide describes the "Noted / Repaired / Take off service" choices and "Correct" on an open damage report. Today every report was already closed, so I did not see them.

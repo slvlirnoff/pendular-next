@@ -1,0 +1,1577 @@
+Re-optimizing dependencies because lockfile has changed
+
+  VITE v5.4.21  ready in 549 ms
+
+  ➜  Local:   http://localhost:5188/
+  ➜  Network: use --host to expose
+2:01:44 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:01:48 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:01:49 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:01:53 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:02:06 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:06 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:21 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:03:30 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:30 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:52 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:04:00 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:00 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:00 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:00 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:00 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:00 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:00 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:01 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:24 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:11:34 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:34 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:19 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:12:27 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/me/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:27 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:28 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:20:55 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/prepublish.ts
+2:20:55 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/dto.ts
+2:21:02 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:21:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:03 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:12 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:21 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/prepublish.ts
+2:28:21 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:28:21 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/dto.ts
+2:28:30 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:30 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:31 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:26 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/dto.ts
+2:29:26 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:29:26 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/prepublish.ts
+2:29:34 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:34 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/offers
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/grants
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/commute
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool-invitations
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/home?days=2
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/desk-thread
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/carpool/crew
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/me/requests
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)

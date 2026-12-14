@@ -1,0 +1,557 @@
+Cards, events and directory agree with the demo data.
+Start state: the API start state (reset)
+Training morning for claire, martin, marc, nadia
+  nadia: 9 training notes kept, 0 about cases dropped
+  trained nadia in 16s, 9 steps, $0.10
+  martin: 14 training notes kept, 0 about cases dropped
+  trained martin in 40s, 12 steps, $0.20
+  claire: 17 training notes kept, 0 about cases dropped
+  trained claire in 54s, 23 steps, $1.11
+  marc: 14 training notes kept, 0 about cases dropped
+  trained marc in 57s, 19 steps, $0.93
+Training done; demo state restored.
+  preflight claire: Pendular · Mobility desk · / · 205 refs
+  preflight martin: Pendular · Mobility desk · / · 189 refs
+  preflight marc: Pendular · Mobility desk · / · 226 refs
+  preflight nadia: Pendular · Mobility desk · / · 143 refs
+  preflight ines: Pendular · / · 31 refs
+  preflight lea: Pendular · / · 118 refs
+  preflight camille: Pendular · / · 31 refs
+  preflight sofia: Pendular · / · 20 refs
+  preflight thomas: Pendular · / · 89 refs
+  wakes: thomas
+  thomas done in 9s, 3 steps, $0.03 · felt 4 The home page showed the contractors' bookings straight away, so the check was quick. · next none
+Wednesday 9 December 2026, 08:15
+  wakes: marc
+  marc done in 52s, 15 steps, $0.62 · felt 3 The fleet screen gives a good overview and the off-service draft was quick, but I don't trust the ID.3 service counter. · next 09.12 11:00 apply the Zoe draft for 16.12 if Renault Prilly confirms, and enter the ID.3 service date from Emil Frey · contacted support
+  support T-001 from marc (clock waits)
+  support T-001 answered in 135s, $0.79 · fixed: The Fleet screen and the vehicle page now say "overdue by N km" (FR "en retard de", DE "um … überfällig", IT "scaduto da") instead of "in -N km". Test added, commit b9cdf49d.
+Wednesday 9 December 2026, 08:30
+  wakes: claire, marc
+  claire done in 70s, 31 steps, $1.46 · felt 3 Clearing items is quick, but two of the uploaded files won't open, so I can't decide anything on them and have to chase people again. · next 09.12 13:30 after lunch: check whether the daily round for 10 Dec is ready and look at Jérôme Cornaz's address; 11.12 08:30 Beat Graf's bike subsidy is due, check whether the new invoice arrived · contacted martin, marc, support
+  marc done in 21s, 3 steps, $0.13 · felt 3 Support gave a clear answer, but the tool never asked me to update the service km when I booked the 14.09 service, and that's an easy thing to forget. · next 09.12 11:30 enter the ID.3's next service in "Modifier le véhicule" after calling Emil Frey, and apply the Zoe draft once Renault Prilly confirms 16.12
+  tool e-mails to E-0665, E-0335, E-1115, E-0210 passed to everyone else
+  support T-002 from claire (clock waits)
+  support T-002 answered in 127s, $0.77 · fixed: Uploads that came with the demo's start data (year run) now open as the sample PDF drawn from the proof instead of 410; files lost later still answer 410 (commit a0b25dc0)
+Wednesday 9 December 2026, 08:45
+  wakes: claire
+  claire done in 56s, 22 steps, $1.05 · felt 4 The files open now and checking a document right on the request page is quick. But the request kept the wrong amount and bike type until I fixed them by hand, and Nadia's request still says it's waiting for her. · next none
+  tool e-mails to E-1115, E-0335 passed to everyone else
+Wednesday 9 December 2026, 09:00
+  wakes: others
+  others done in 9s, 1 steps, $0.02 · did nothing. All four e-mails were automatic notices from the tool. Beat Graf's house number wasn't in the phone book or the app, so I couldn't invent it. The three
+Wednesday 9 December 2026, 09:15
+  wakes: others
+  others done in 7s, 1 steps, $0.01 · did nothing
+Wednesday 9 December 2026, 09:30
+  wakes: thomas, martin, marc
+  thomas done in 44s, 6 steps, $0.05 · felt 3 The home page is clear, but the "Demander" menu link wouldn't open, so I couldn't reach the visitor booking form. · next 16.12 09:00 Net Plus plate should have arrived by e-mail; book the third van for 17 and 18 Dec (requests close 15:00 the working day before)
+  martin done in 9s, 2 steps, $0.02 · felt 2 The browser tool wasn't available, so I couldn't check anything. · next 10.12 08:45 retry Pendular and look up the four addresses for Claire · contacted claire
+  marc done in 15s, 1 steps, $0.03 · felt 3 The tool is fine for drafting the off-service, but a stale service value got into Claire's view and now I have to explain it. · next none · contacted claire, others
+  call marc -> Renault Prilly: no answer, voicemail
+Wednesday 9 December 2026, 09:45
+  call marc -> Emil Frey Crissier: 2 lines, $0.01
+  wakes: others
+  others done in 8s, 1 steps, $0.01 · did nothing · replied to marc
+Wednesday 9 December 2026, 10:00
+  wakes: martin, others
+  martin done in 27s, 13 steps, $0.17 · felt 4 The preview made it clear what would change before I saved. The open-request list didn't update after saving, though. · next 09.12 14:00 find the four addresses for Claire Dubois via Employees; 10.12 09:00 re-check that Antoine Golay's 2027 request R-W25243 shows closed
+  others done in 6s, 1 steps, $0.01 · did nothing
+  tool e-mails to E-0893 passed to everyone else
+Wednesday 9 December 2026, 10:30
+  wakes: claire, others
+  claire done in 110s, 40 steps, $2.14 · felt 3 The "ask the employee" button is handy, but the save looks stuck, dialogs block each other, and saving one address quietly added 15 new to-do rows. · next 09.12 13:45 look at the new "Déménagement" rows for Guillaume Vuilleumier's January–February occasional days before the 15:00 daily round · contacted martin
+  others done in 7s, 1 steps, $0.01 · did nothing
+  tool e-mails to E-0890, E-0158, E-0066, E-0053 passed to everyone else
+Wednesday 9 December 2026, 11:00
+  wakes: marc, others
+  marc done in 19s, 5 steps, $0.16 · felt 3 It's a nuisance that this off-service form keeps opening by itself with today's date, because one wrong click would take a booked car off the road. · next none
+  others done in 15s, 2 steps, $0.03 · did I opened the app as Laura Bolomey (E-0890) and only looked. She has ignored seven earlier address reminders, and nothing in the phone book or the app gives her 
+Wednesday 9 December 2026, 11:30
+  wakes: martin
+  martin done in 7s, 1 steps, $0.01 · felt 3 I didn't use the tool this time, so I have nothing new to say about it. · next none
+Wednesday 9 December 2026, 12:45
+  wakes: marc
+  marc done in 8s, 1 steps, $0.03 · felt 3 Nothing to do in the tool right now, which suits me. I'm just waiting on the garages. · next none
+Wednesday 9 December 2026, 13:30
+  wakes: claire
+  claire done in 41s, 17 steps, $0.76 · felt 4 Ticking all 15 rows and deciding them in one go was quick and clear, but the tool flagged a rule that doesn't really apply to the 2027 dates, which wasted my time. · next 10.12 08:30 morning check: Jérôme Cornaz and the three address replies before the 15 Dec run; 10.12 08:30 check whether Guillaume Vuilleumier's 2027 permit R-W23562 clashes with his booked days after the 15 Dec run
+  tool e-mails to E-0580 passed to everyone else
+Wednesday 9 December 2026, 14:00
+  wakes: marc, thomas, lea, others
+  marc done in 14s, 4 steps, $0.12 · felt 3 Each time I open the tool, a form is already open to take the Zoe out of service today, and one wrong click would cancel a colleague's trip. · next none · contacted support
+  thomas done in 9s, 2 steps, $0.02 · felt 3 The home page is clear for checking the day, but I still don't know where the visitor booking form is. · next 16.12 09:00 book the Net Plus third van for 17 and 18 Dec once I have the plate
+  lea done in 11s, 2 steps, $0.02 · felt 3 I didn't open the tool today. The waitlist e-mails say little, and I can't tell from them whether the train pass help exists. · next none · contacted claire
+  others done in 15s, 3 steps, $0.08 · did I opened the app as Jérôme Cornaz (E-0580) and looked. The address check is still open, due 16.12. He has ignored many earlier address reminders (since 12.10).  · replied to marc
+  wakes: martin
+  martin done in 9s, 2 steps, $0.02 · felt 4 The page now shows the request as closed, so the check was quick. · next none
+  support T-003 from marc (clock waits)
+  support T-003 answered in 104s, $0.56 · fixed: The desk vehicle page clears "/off", "/edit" and "/damage" from the address once the form opens, so a reload no longer reopens it. Test added. Commit d9c63229.
+Wednesday 9 December 2026, 14:15
+  wakes: marc
+  marc done in 34s, 15 steps, $0.62 · felt 3 The service is in now and the form stopped popping up, but I had to type the draft in again because there was no button to apply it. · next none · contacted claire, support
+  support T-004 from marc (clock waits)
+  support T-004 answered in 174s, $1.00 · fixed: Draft rows in the vehicle page's "Hors service" list now have "Modifier" (4 languages), which reopens the take-off-service form filled in and saves or applies that same draft; tests added for the desk form and the API apply path. Commit d26bdc24.
+Wednesday 9 December 2026, 14:30
+  wakes: marc
+  marc done in 9s, 1 steps, $0.04 · felt 4 Pendular fixed this quickly. Next time I can edit a draft instead of typing it in again. · next none
+Wednesday 9 December 2026, 15:00 · the tool ran round-daily-2026-12-10, round-daily-2026-12-10-renens-lot
+  (tool e-mails: 114 to staff outside the story not passed on)
+  tool e-mails to E-1115, E-0252, E-1120, E-0552 passed to everyone else
+  wakes: others, claire
+  others done in 8s, 1 steps, $0.02 · did nothing · replied to marc
+  claire done in 30s, 10 steps, $0.33 · felt 4 The offer page gave me the answer straight away, though I had to look hard to find the offers list in the folded side menu. · next none · contacted lea
+Wednesday 9 December 2026, 15:15
+  wakes: claire, marc
+  claire done in 9s, 1 steps, $0.03 · felt 4 Marc did the pool car part in the tool himself, so I didn't have to. · next none
+  (marc -> claire dropped: already 2 messages today)
+  marc done in 28s, 9 steps, $0.42 · felt 3 The date was easy to save, but the km the garage gave me can't be right, so the car still shows as overdue. · next none · contacted others
+  call marc -> Emil Frey Crissier (workshop service desk): 2 lines, $0.01
+Wednesday 9 December 2026, 15:30
+  wakes: others
+  others done in 8s, 1 steps, $0.02 · did nothing. The four Pendular e-mails are automatic notices, and none of them needs an action. Nadia Thévenaz was refused because the monthly quota was reached. Lu
+Wednesday 9 December 2026, 16:00
+  wakes: lea
+  lea done in 8s, 1 steps, $0.01 · felt 4 Claire's answer was clear, and I didn't need the tool today. · next 17.12 09:00 check e-mail for the 2027 permit result, then ask for the subsidy in Pendular if I get no permit
+Wednesday 9 December 2026, 16:30
+  wakes: claire
+  claire done in 20s, 6 steps, $0.16 · felt 4 Quick check today, and the two tabs showed me straight away that it's all waiting on other people. · next 10.12 08:30 morning look, and check whether the address checks due 14 Dec have been answered before the 15 Dec run
+— end of 2026-12-09: snapshot sim-world-1-2026-12-09
+Thursday 10 December 2026, 07:30
+Thursday 10 December 2026, 08:00
+  wakes: thomas, nadia
+  thomas done in 9s, 2 steps, $0.02 · felt 3 The page showed what I needed, but it is cluttered with my own parking features that I don't use. · next 16.12 08:00 book the third Net Plus van for 17-18 Dec once I have the plate
+  nadia done in 15s, 8 steps, $0.12 · felt 4 The search and the incident form were easy to use, but I couldn't tell who owns the car. · next none · contacted claire
+  call nadia -> Claire Dubois: no answer, voicemail
+Thursday 10 December 2026, 08:15
+  wakes: marc, claire
+  marc done in 16s, 5 steps, $0.18 · felt 3 It was a quick look and everything else is quiet, but the wrong "en retard" figure for the ID.3 keeps sitting on top of my to-do list until I get the km. · next none
+  claire done in 27s, 8 steps, $0.45 · felt 3 Searching a plate the system doesn't know gets me nowhere, and the gate list can't show me just the people with no plate on file. · next 10.12 11:15 deal with the VD 512 330 incident once Nadia has looked at the car · contacted nadia
+  call claire -> Nadia Keller: 2 lines, $0.01
+Thursday 10 December 2026, 08:30
+  wakes: claire, nadia
+  claire done in 19s, 5 steps, $0.27 · felt 3 The dashboard shows quickly that nothing has moved, which is fine, but I'm not sure why the occasional spaces are over capacity. · next 10.12 11:15 Nadia's findings on the Peugeot VD 512 330, close or follow up the incident
+  nadia done in 9s, 1 steps, $0.01 · felt 3 Nothing needed the tool this time, so I just noted the plan. · next 10 Dec 11:00 tell Claire Dubois what I found on the car and whether the driver has called.
+Thursday 10 December 2026, 09:00
+  wakes: martin
+  martin done in 8s, 2 steps, $0.02 · felt 4 The page was clear and showed what I expected. · next none
+Thursday 10 December 2026, 10:00
+  wakes: others
+  others done in 9s, 1 steps, $0.02 · did nothing · replied to marc
+Thursday 10 December 2026, 10:15
+  wakes: marc
+  marc done in 20s, 8 steps, $0.36 · felt 4 Once I had the right number from the garage it took a minute, and the page shows the change straight away. · next none · contacted claire
+Thursday 10 December 2026, 10:30
+  wakes: marc
+  marc done in 35s, 9 steps, $0.39 · felt 3 Easy to see what's free next week, but the booking needs a named driver and I only have "the sales team". · next 10.12 11:30 book the Dacia Jogger (Renens) for 14–16.12 once the sales team gives me the driver's name and times
+Thursday 10 December 2026, 11:15
+  wakes: claire
+  claire done in 13s, 3 steps, $0.08 · felt 3 The to-do list is short and clear, but I still have to chase Nadia by phone about the car. · next none · contacted nadia
+  call claire -> Nadia Keller: 2 lines, $0.01
+Thursday 10 December 2026, 11:30
+  wakes: nadia
+  nadia done in 8s, 1 steps, $0.01 · felt 3 I didn't need the tool for this call, only a walk to the garage. · next none
+Thursday 10 December 2026, 12:00
+  wakes: others
+  others done in 11s, 3 steps, $0.06 · did nothing. The wake gave no employee id for Camille Bonvin (R&D), and I won't guess one. The browser was open on Jérôme Cornaz's app, not hers. So I couldn't uplo
+Thursday 10 December 2026, 13:30
+  wakes: claire
+  (claire -> nadia dropped: already 2 messages today)
+  claire done in 15s, 4 steps, $0.11 · felt 3 The dashboard is quick to read, but the incident just sits there until someone at the gate gets back to me. · next 10.12 16:30 late-afternoon look: daily round results and the Peugeot incident
+Thursday 10 December 2026, 14:00
+  wakes: marc, thomas
+  marc done in 11s, 3 steps, $0.09 · felt 4 A quick look, everything was clear, and nothing needed me. · next none
+  thomas done in 9s, 2 steps, $0.02 · felt 3 The tool shows the day clearly, but it hasn't helped me find the visitor booking form for call-outs. · next 16.12 08:00 book the third Net Plus van once I have the plate
+Thursday 10 December 2026, 16:00 · the tool ran round-daily-2026-12-11, round-daily-2026-12-11-renens-lot
+  (tool e-mails: 59 to staff outside the story not passed on)
+  tool e-mails to E-0552, E-0581, E-0806, E-0927, E-0181 passed to everyone else
+  wakes: thomas, others
+  thomas done in 20s, 12 steps, $0.13 · felt 3 The visitor form took a few clicks to find, because the home page "Réserver" link leads to my own parking. Once I was in it, booking was quick. · next 11.12 07:00 check that the plumber is shown for today; 16.12 08:00 book the third Net Plus van for 17 and 18 Dec if Net Plus have given the plate
+  others done in 8s, 1 steps, $0.02 · did nothing. I still don't have Camille Bonvin's (R&D) employee id. The phone book entry wasn't shown to me, and I won't guess an id. So I couldn't open her app or 
+Thursday 10 December 2026, 16:30
+  wakes: claire, others
+  (claire -> nadia dropped: already 2 messages today)
+  claire done in 16s, 3 steps, $0.09 · felt 3 The tool is quiet and clear; the slow part today is waiting on people, not the screen. · next 11.12 08:30 morning check: Peugeot incident and the address rows before the 15 Dec run
+  others done in 7s, 1 steps, $0.02 · did nothing
+— end of 2026-12-10: snapshot sim-world-1-2026-12-10
+Friday 11 December 2026, 07:00
+  wakes: thomas
+  thomas done in 7s, 2 steps, $0.02 · felt 4 Today's list of visitors was easy to find on the visitor form. · next none
+Friday 11 December 2026, 07:30
+  wakes: nadia
+  nadia done in 11s, 4 steps, $0.05 · felt 3 The search worked, but it can't tell me anything new about this car. · next 11.12 08:30 check the Peugeot at the garage, then call Claire Dubois with what I find
+Friday 11 December 2026, 08:00
+  wakes: thomas
+  thomas done in 9s, 2 steps, $0.02 · felt 3 The visitor page shows everything I need, but I had to go through the Demander menu to find it. · next 11.12 14:00 usual check, and to see whether Net Plus have sent the plate
+Friday 11 December 2026, 08:15
+  wakes: marc
+  marc done in 16s, 4 steps, $0.14 · felt 4 Quiet morning, and the week view showed me everything at a glance. · next none
+Friday 11 December 2026, 08:30
+  wakes: claire
+  claire done in 12s, 3 steps, $0.08 · felt 3 The tool is quiet, but an overdue incident just sits there and I can only chase it by phone. · next 11.12 13:30 usual after-lunch look; close or follow up the Peugeot incident depending on Nadia's answer · contacted nadia
+  call claire -> Nadia Keller: 2 lines, $0.01
+Friday 11 December 2026, 08:45
+  wakes: nadia
+  nadia done in 9s, 1 steps, $0.02 · felt 3 Nothing to do in the tool for this call, but the open incident is dragging on. · next 11.12 11:30 go down to the garage, look at VD 512 330, and call Claire Dubois before noon · contacted claire
+  call nadia -> Claire Dubois: no answer, voicemail
+Friday 11 December 2026, 09:00
+  wakes: martin, sofia, claire
+  martin done in 8s, 2 steps, $0.02 · felt 4 The page was clear and nothing had changed. · next 11.12 14:00 payroll pre-check with finance
+  sofia done in 9s, 2 steps, $0.02 · felt 3 I only opened the home page, which was fine, but I don't know yet where a carpool change would go. · next none · contacted claire
+  claire done in 9s, 1 steps, $0.05 · felt 3 I'm a bit fed up with this one: the tool can't name a car it doesn't know, and everything depends on Nadia getting down to the garage. · next none
+Friday 11 December 2026, 10:00
+  wakes: claire
+  claire done in 35s, 15 steps, $0.49 · felt 4 I quickly found the carpool and its passengers, and ending Julien's place took a few clicks with a clear preview first. · next none · contacted sofia
+  tool e-mails to E-1048 passed to everyone else
+Friday 11 December 2026, 10:30
+  wakes: others
+  others done in 7s, 1 steps, $0.02 · did nothing. Julien Favre (E-1048, IT) got the notice that his carpool with Sofia Martins ends on 31.01.2027 because he moves to Lausanne on 1.2.2027. It is informa
+Friday 11 December 2026, 11:00
+  wakes: martin, sofia
+  martin done in 16s, 6 steps, $0.07 · felt 4 The search found her quickly. The first search for the surname took me to a different person, Camille Thévenaz, so I had to search the full name. · next none · contacted others
+  sofia done in 6s, 1 steps, $0.01 · felt 5 Claire sorted it by e-mail, so I didn't have to open the tool. · next none
+Friday 11 December 2026, 11:30
+  wakes: nadia, others
+  nadia done in 12s, 2 steps, $0.03 · felt 3 The tool shows the incident and the list clearly, but it can't tell me who owns a car I haven't seen. · next none · contacted claire
+  others done in 21s, 6 steps, $0.10 · did Acted as Nadia Thévenaz (E-1115) in the app. On R-W28728 I sent Claire Dubois a short message. It said Nadia had read the 9.12 message, her planning is validate
+  call nadia -> Claire Dubois: no answer, voicemail
+Friday 11 December 2026, 11:45
+  wakes: claire
+  claire done in 15s, 1 steps, $0.07 · felt 3 The tool is fine here; this one is stuck because nobody has gone to look at the car. · next 11.12 14:00 close or update the Peugeot VD 512 330 incident after I've checked the garage myself · contacted nadia
+  call claire -> Nadia Keller: 2 lines, $0.01
+Friday 11 December 2026, 12:00
+  wakes: nadia
+  nadia done in 7s, 1 steps, $0.02 · felt 3 I didn't use the tool this time. The incident is still open and Claire has taken over the garage check. · next none
+Friday 11 December 2026, 13:30
+  wakes: claire
+  claire done in 19s, 5 steps, $0.16 · felt 3 The dashboard is clear, but an incident that nobody checks on the ground just sits there as overdue. · next 11.12 16:30 close or update the Peugeot VD 512 330 incident after my garage check, and look at the to-do list before the weekend
+Friday 11 December 2026, 14:00
+  wakes: marc, thomas, martin
+  marc done in 10s, 3 steps, $0.09 · felt 4 Quick look, everything was clear on the first screen. · next 14.12 08:15 Monday morning fleet check
+  thomas done in 9s, 3 steps, $0.02 · felt 3 The visitor page was clear this time, though I still had to find it under Demander. · next 14.12 08:00 usual check and see whether Net Plus have sent the plate
+  martin done in 9s, 2 steps, $0.02 · felt 3 The person page is clear, but it shows nothing new on this case. · next none
+Friday 11 December 2026, 16:30 · the tool ran round-daily-2026-12-14, round-daily-2026-12-14-renens-lot
+  wakes: claire
+  (claire -> nadia dropped: already 2 messages today)
+  claire done in 29s, 6 steps, $0.21 · felt 3 "Clore" shuts an incident in one click with no reason and no confirmation, so nothing records why it was closed. · next 14.12 08:30 morning look before the address deadlines (Morel, Favre, Bolomey due 15 Dec) and the yearly rounds' close at 23:59
+— end of 2026-12-11: snapshot sim-world-1-2026-12-11
+Sunday 13 December 2026, 21:30
+  wakes: camille
+  camille done in 10s, 4 steps, $0.05 · felt 4 I saw straight away that my request is in and when the result comes. · next 15.12 14:30 check the result of the 2027 permit round after my shift
+— end of 2026-12-13: snapshot sim-world-1-2026-12-13
+Monday 14 December 2026, 07:30
+  wakes: nadia
+  nadia done in 8s, 2 steps, $0.03 · felt 4 The reception page was clear and quick to read. · next none
+Monday 14 December 2026, 08:00
+  wakes: thomas, ines
+  thomas done in 14s, 7 steps, $0.07 · felt 4 The visitor form worked fine this time, but I couldn't see how to cancel the unused Monday booking. · next 15.12 08:00 usual check, and book the third Net Plus van for Thu 17 and Fri 18 if the plate has arrived; 16.12 08:00 check that the lift booking is in place and look for the plate
+  ines done in 10s, 4 steps, $0.03 · felt 4 Releasing the place took one click, and the app then showed the train option straight away. · next 15.12 08:00 check the permit round result
+Monday 14 December 2026, 08:15
+  wakes: marc
+  marc done in 12s, 3 steps, $0.09 · felt 4 The tool shows me the week clearly; what's missing is the caller's name, and the tool can't fix that. · next none
+Monday 14 December 2026, 08:30
+  wakes: claire
+  claire done in 20s, 6 steps, $0.18 · felt 3 The to-do list is clear, but the waiting tab and the to-do list give different due dates for the same address checks. · next 14.12 16:30 last check of the addresses before the yearly round runs at 06:00 tomorrow · contacted others
+  tool e-mails to E-0210 passed to everyone else
+Monday 14 December 2026, 09:00
+  wakes: martin, others
+  martin done in 8s, 2 steps, $0.02 · felt 3 The tool opened on Nadia's page and showed me what I needed, but nothing there has moved. · next 15.12 09:00 look at the Payroll page before the 18 Dec noon close
+  (others: no cast member in "(Laura Bolomey, E-0890, sends no reply. She has ignored seven earlier reminders.")
+  others done in 17s, 4 steps, $0.05 · did Opened the phone app as Camille Bonvin (E-0210) and looked at request R-W28242 (TP subsidy). It asks for the season-ticket receipt, but she has no file to attac · replied to claire, claire
+Monday 14 December 2026, 11:00
+  wakes: claire
+  claire done in 9s, 1 steps, $0.07 · felt 3 People do answer an e-mail from me, even when the tool's own address request got nothing. · next 14.12 16:30 usual late-afternoon look: check whether the Morel, Favre and Bolomey address rows are settled before the yearly rounds run at 06:00 tomorrow
+Monday 14 December 2026, 12:00
+  wakes: claire
+  claire done in 7s, 1 steps, $0.07 · felt 3 Nothing to do in the tool for now; I'm just waiting on people before tomorrow's run. · next 14.12 16:30 check which address rows (Morel, Favre, Bolomey) are still open before the 15 Dec 06:00 yearly run
+Monday 14 December 2026, 13:30
+  wakes: claire
+  claire done in 12s, 3 steps, $0.10 · felt 3 The tool is quiet and clear, but I'm stuck waiting on people with the round deadline so close. · next 14.12 16:30 check which address rows are still open before the 15 Dec 06:00 yearly run · contacted others
+  call claire -> Laura Bolomey: 2 lines, $0.03
+Monday 14 December 2026, 13:45
+  wakes: others
+  others done in 7s, 1 steps, $0.03 · did nothing
+Monday 14 December 2026, 14:00
+  wakes: marc, thomas
+  marc done in 10s, 3 steps, $0.09 · felt 4 A quick look gave me the whole picture and there was nothing to fix. · next 15.12 08:15 morning fleet check before the Zoe service on 16.12
+  thomas done in 8s, 2 steps, $0.02 · felt 3 The visitor page shows what I need, but I still can't cancel the extra lift booking. · next 16.12 08:00 get the plate for the third Net Plus van and book it for Thu 17 and Fri 18
+Monday 14 December 2026, 16:00 · the tool ran round-daily-2026-12-15, round-daily-2026-12-15-renens-lot
+  wakes: claire
+  claire done in 79s, 24 steps, $0.96 · felt 4 The "Pas encore demandé" list was exactly what I needed, but I'm worried the opening announcement may have gone out again today. · next 14.12 16:30 check which address rows (Morel, Favre, Bolomey) are still open before the 06:00 yearly run · contacted support
+  (tool e-mails: 911 to staff outside the story not passed on)
+  tool e-mails to E-1169, E-1120, E-1056, E-1048, E-1033, E-1005, E-0960, E-0900 passed to everyone else
+  support T-005 from claire (clock waits)
+  support T-005 answered in 754s, $1.23 · fixed: The first time a round's campaign is saved (by "Relancer N maintenant" or a save on the Campagne page), a past announcement that never went out is now dropped instead of sent to the whole site; API and browser mock, with a test (commit 4039bb32)
+Monday 14 December 2026, 16:15
+  wakes: claire
+  claire done in 12s, 1 steps, $0.09 · felt 2 I'm glad they owned up and fixed it quickly, but a page that said "Prévu" for a message that never went out means 921 people heard about the round on its last day. · next 14.12 16:30 check which address rows (Morel, Favre, Bolomey) are still open before the 06:00 yearly run
+Monday 14 December 2026, 16:30
+  wakes: claire, others
+  claire done in 19s, 6 steps, $0.30 · felt 3 The dashboard is clear enough, but I have no way to tell whether someone is about to answer, so all I can do is wait. · next 15.12 08:15 check if Morel, Favre and Bolomey confirmed their addresses and look at the round results before publishing
+  others done in 7s, 1 steps, $0.04 · did nothing
+Monday 14 December 2026, 17:00
+  wakes: others
+  others done in 11s, 1 steps, $0.03 · did Nothing. The phone book didn't give me the ids or the street and number for these three people, so I couldn't act in the app or quote an address. · replied to claire, claire
+Monday 14 December 2026, 18:00
+  wakes: claire
+  claire done in 10s, 1 steps, $0.08 · felt 3 People's addresses keep arriving after the deadline, but the check before publishing should still catch them. · next 15.12 08:30 check the yearly run results and enter the addresses from Bolomey, Morel and Favre before publishing
+Monday 14 December 2026, 19:00
+  wakes: claire
+  claire done in 9s, 1 steps, $0.08 · felt 3 It's not the tool's fault this time, but it's annoying that three people are only sending their addresses after the round has already run. · next 15.12 08:30 enter the addresses that have come in (Morel, Bolomey, Favre) and check "Avant de publier" for the HQ and Renens rounds before I publish
+— end of 2026-12-14: snapshot sim-world-1-2026-12-14
+Tuesday 15 December 2026, 07:30 · the tool ran round-yearly-2027-lausanne-hq-2, round-yearly-2027-renens-2
+  tool e-mails to E-0890, E-0158, E-0053 passed to everyone else
+  wakes: nadia
+  nadia done in 7s, 2 steps, $0.03 · felt 4 The Reception page was clear and quick to read this morning. · next none
+Tuesday 15 December 2026, 08:00
+  wakes: thomas, ines, others
+  thomas done in 8s, 3 steps, $0.03 · felt 3 The visitor page shows what's booked clearly, but I'm still waiting on Net Plus for the plate. · next 16.12 08:00 usual check, and book the third van if the plate has arrived
+  ines done in 9s, 4 steps, $0.03 · felt 3 The status page was clear, but it only says "pending" with no time for the result. · next 15.12 17:00 check permit result
+  others done in 8s, 1 steps, $0.03 · did Nothing. The three reminder e-mails are automatic and repeat a request each person already knows about. None of the three has given a full address, so there was
+Tuesday 15 December 2026, 08:15
+  wakes: marc
+  marc done in 10s, 3 steps, $0.09 · felt 4 Quick and clear this morning, everything I needed was on the first screen. · next 15.12 14:00 usual afternoon fleet check
+Tuesday 15 December 2026, 08:30
+  wakes: claire
+  claire done in 23s, 6 steps, $0.36 · felt 3 The check before publishing is clear and Annuler worked, but the "results on 15 Dec" date confuses me when nothing has been published. · next 16.12 16:30 enter any addresses that arrived, look at Renens "Avant de publier", decide on the extra accessible space for Anne Sauthier; 17.12 09:00 publish both 2027 rounds
+Tuesday 15 December 2026, 09:00
+  wakes: martin, others
+  martin done in 8s, 2 steps, $0.02 · felt 3 The page loaded fine, but it showed nothing new. · next 16 Dec 09:00 open Payroll and check the December lines before the 18 Dec close
+  others done in 9s, 1 steps, $0.03 · did nothing · replied to claire
+Tuesday 15 December 2026, 10:00
+  wakes: others
+  others done in 9s, 1 steps, $0.03 · did nothing · replied to claire
+Tuesday 15 December 2026, 11:00
+  wakes: claire
+  claire done in 12s, 1 steps, $0.10 · felt 3 The tool isn't the problem today: people staying "c/o" friends don't know their own address, and that's holding up my publication. · next 16.12 16:30 enter whatever addresses came in, check "Avant de publier" and publish the HQ and Renens 2027 rounds before the 17 Dec deadline
+Tuesday 15 December 2026, 13:30
+  wakes: claire
+  claire done in 11s, 3 steps, $0.16 · felt 3 Nothing to do in the tool at lunchtime, which is fine. It's still odd that the round says results go out today while it's still a draft. · next 15.12 16:30 late look: check for addresses that came in and the to-do list before publishing
+Tuesday 15 December 2026, 14:00
+  wakes: marc, thomas
+  marc done in 9s, 3 steps, $0.09 · felt 4 Quick check, the screen shows everything at once and nothing needs me. · next 16.12 08:15 morning check, make sure the Zoe shows off service for its Renault Prilly service
+  thomas done in 8s, 2 steps, $0.02 · felt 3 The visitor page shows everything I need, but I still can't book the third van without its plate. · next 16.12 08:00 check whether Net Plus has given the plate, then book the third van for 17 and 18 Dec
+Tuesday 15 December 2026, 14:30
+  wakes: camille
+  camille done in 10s, 3 steps, $0.04 · felt 3 The page told me when to expect the result, but it's still pending and there's nothing more I can do. · next 16.12 05:30 check the permit result before my shift, if no e-mail has arrived by then
+Tuesday 15 December 2026, 16:30 · the tool ran round-daily-2026-12-16, round-daily-2026-12-16-renens-lot
+  wakes: claire
+  claire done in 11s, 3 steps, $0.17 · felt 3 Nothing has moved since lunch, but the round page shows everything clearly. · next 16.12 08:30 enter any addresses that have come in, check "Avant de publier" and get ready to publish both 2027 rounds
+— end of 2026-12-15: snapshot sim-world-1-2026-12-15
+Wednesday 16 December 2026, 05:30
+  wakes: camille
+  (camille: two idle self-planned turns in a row, no more self-planned wakes today)
+  camille done in 9s, 3 steps, $0.04 · felt 3 The page at least says the results are late, but I still don't know when I'll hear. · next none
+Wednesday 16 December 2026, 07:30
+  wakes: nadia
+  nadia done in 8s, 2 steps, $0.03 · felt 4 The reception page was clear and quick to read. · next none
+Wednesday 16 December 2026, 08:00
+Wednesday 16 December 2026, 08:15
+  wakes: marc
+  marc done in 10s, 3 steps, $0.09 · felt 4 Quick and clear this morning, everything I needed was on the first screen. · next 16.12 17:15 check that the Zoe is back from Renault Prilly and available again
+Wednesday 16 December 2026, 08:30
+Wednesday 16 December 2026, 09:00
+  wakes: martin, claire, thomas
+  martin done in 8s, 2 steps, $0.02 · felt 3 The page loads fine, but nothing new has come in for days. · next 17.12 09:00 open Payroll and check the December lines before the Fri 18 Dec noon close
+  claire done in 33s, 10 steps, $0.60 · felt 3 The rounds list gave me the year-on-year numbers in one table, but I first looked under "Rapports", where the report I expected doesn't exist. · next 16.12 13:30 enter any addresses that arrived (Morel, Bolomey, Favre, Cornaz, Graf) and check "Avant de publier"; 16.12 16:30 publish both 2027 rounds if ready · contacted others
+  thomas done in 8s, 2 steps, $0.02 · felt 3 The tool wasn't needed this time, but the missing plate is holding up the booking. · next none
+Wednesday 16 December 2026, 09:30
+  wakes: others
+  others done in 8s, 1 steps, $0.03 · did nothing · replied to claire
+Wednesday 16 December 2026, 10:00
+  wakes: others
+  others done in 9s, 1 steps, $0.04 · did nothing · replied to claire, claire
+Wednesday 16 December 2026, 11:30
+  wakes: claire
+  claire done in 12s, 1 steps, $0.11 · felt 3 The round table gives totals that don't add up, and I'll have to dig to explain the gap. · next 16.12 13:30 open the HQ 2026 round to explain the 20 unaccounted requests, enter any addresses that have arrived, prepare to publish both 2027 rounds
+Wednesday 16 December 2026, 12:00
+  wakes: claire
+  claire done in 9s, 1 steps, $0.10 · felt 3 Not a tool problem today; people just haven't sent their addresses. · next 16.12 13:30 open the 2026 Lausanne HQ round to find why 20 requests were neither granted nor waiting, and enter any addresses that have arrived
+Wednesday 16 December 2026, 13:00
+  wakes: claire
+  claire done in 9s, 1 steps, $0.10 · felt 3 The tool doesn't come into this one; it's the same people promising addresses day after day. · next 16.12 13:30 look at the 2026 Lausanne HQ round for the 20 unexplained requests and enter any addresses that have arrived; 16.12 16:30 last check of addresses before publishing both 2027 rounds on 17 Dec
+Wednesday 16 December 2026, 13:30
+  wakes: claire
+  claire done in 23s, 5 steps, $0.37 · felt 3 The round page adds up nicely for the people it ranks, but 20 requests just vanish with no line telling me where they went. · next 16.12 16:30 enter any addresses that have come in and check both 2027 drafts before publishing by 17 Dec · contacted support
+  support T-006 from claire (clock waits)
+  support T-006 answered in 633s, $1.38 · fixed: A published round's header now says how many requests came after publication and links to them in the Requests list (commit f21b823a)
+Wednesday 16 December 2026, 13:45
+  wakes: claire
+  claire done in 12s, 1 steps, $0.12 · felt 3 The answer is clear, but the tool counted 20 requests without showing them anywhere, and I needed a support ticket to find out why. · next 16.12 16:30 check which addresses came in (Morel, Bolomey, Inès Favre, Cornaz, Graf) and get both 2027 rounds ready to publish; 17.12 08:30 publish both 2027 rounds, then send the director the explanation for the 20 late HQ 2026 requests
+Wednesday 16 December 2026, 14:00
+  wakes: marc, thomas
+  marc done in 10s, 3 steps, $0.09 · felt 4 A quick look and nothing to do, which is how it should be. · next 17.12 08:15 morning fleet check, make sure the Zoe is back from Renault Prilly and free again
+  thomas done in 8s, 3 steps, $0.03 · felt 3 The visitor page is clear enough, but I still can't book without the plate. · next 17.12 07:00 check whether the plate has arrived and book the third van if so
+Wednesday 16 December 2026, 16:30 · the tool ran round-daily-2026-12-17, round-daily-2026-12-17-renens-lot
+  wakes: claire
+  claire done in 31s, 9 steps, $0.51 · felt 3 The pre-publish check is clear, but the dashboard keeps telling me results were promised for the 15th, and I can't change that. · next 17.12 08:30 enter any addresses that came in overnight, then publish the 2027 Lausanne HQ and Renens rounds · contacted others
+Wednesday 16 December 2026, 17:00
+  wakes: others
+  others done in 9s, 1 steps, $0.04 · did nothing · replied to claire
+Wednesday 16 December 2026, 17:15
+  wakes: marc
+  marc done in 15s, 3 steps, $0.14 · felt 4 The off-service period ended on time, but the tool can't show me whether the car is really back. · next 17.12 08:15 update the Zoe's next service date in "Modifier le véhicule" if Renault Prilly has given it, and check the fleet · contacted nadia
+  call marc -> Nadia Keller: 2 lines, $0.02
+Wednesday 16 December 2026, 17:30
+  wakes: nadia
+  nadia done in 7s, 1 steps, $0.02 · felt 3 The tool doesn't cover pool cars, so I couldn't help Marc from it. · next 17.12 07:15 check key box 2 and the Zoe VD 377 201 at the garage, then call Marc Jaquet on 4300
+Wednesday 16 December 2026, 19:00
+  wakes: claire
+  claire done in 10s, 1 steps, $0.12 · felt 3 The tool isn't the problem tonight; people just don't know the addresses of the homes they live in. · next 17.12 08:30 enter the addresses that arrived, then publish the 2027 Lausanne HQ and Renens rounds
+— end of 2026-12-16: snapshot sim-world-1-2026-12-16
+Thursday 17 December 2026, 07:00
+  tool e-mails to E-0580, E-0335 passed to everyone else
+  wakes: thomas
+  thomas done in 27s, 19 steps, $0.17 · felt 4 The form took the booking without a plate, but it reset after each booking, so I had to re-enter everything for the second day. · next 17.12 14:00 check whether Net Plus has given the plate, and tell Nadia Keller · contacted nadia
+  call thomas -> Nadia Keller: 2 lines, $0.02
+Thursday 17 December 2026, 07:15
+  wakes: nadia
+  nadia done in 7s, 1 steps, $0.02 · felt 3 Nothing to do in the tool yet, because the plate is missing. · next none
+Thursday 17 December 2026, 07:30
+  wakes: nadia, others
+  nadia done in 9s, 3 steps, $0.04 · felt 4 The list already showed the third Net Plus van, so the check was quick. · next none
+  others done in 9s, 1 steps, $0.04 · did nothing. Jérôme Cornaz has ignored every address reminder so far, so he skims this one too. Beat Graf's reminder doesn't give his house number, and the phone bo
+Thursday 17 December 2026, 07:45
+  wakes: others
+  others done in 8s, 1 steps, $0.04 · did nothing · replied to claire
+Thursday 17 December 2026, 08:00
+  wakes: thomas
+  thomas done in 8s, 2 steps, $0.03 · felt 4 The page showed the booked list clearly. · next 17.12 14:00 check whether Net Plus has sent the plate
+Thursday 17 December 2026, 08:15
+  wakes: marc
+  marc done in 20s, 5 steps, $0.20 · felt 3 The tool shows the Zoe as free again, but it can't tell me if the car is actually back, and the old service date stays as a to-do until I enter a new one by hand. · next none · contacted nadia, others
+  call marc -> Nadia Keller: 2 lines, $0.02
+Thursday 17 December 2026, 08:30
+  call marc -> Renault Prilly: 2 lines, $0.03
+  wakes: nadia
+  nadia done in 9s, 1 steps, $0.03 · felt 3 The tool doesn't help with pool cars, so this is all legwork at the desk, and I keep getting interrupted. · next 17.12 09:15 check key box 2 and the Zoe, then call Marc Jaquet · contacted marc
+  call nadia -> Marc Jaquet: 2 lines, $0.06
+Thursday 17 December 2026, 08:45
+  wakes: claire, others, marc
+  claire done in 45s, 15 steps, $0.90 · felt 4 Publishing worked, but both pages still said "Brouillon" with a greyed-out button just after I clicked, which made me nervous until I looked again. · next 17.12 13:30 look at the to-do list and whether the published results bring appeals · contacted others
+  others done in 7s, 1 steps, $0.04 · did nothing
+  marc done in 8s, 1 steps, $0.07 · felt 3 The tool can't tell me if a car is physically back, so I depend on phone calls for that. · next none
+  (tool e-mails: 350 to staff outside the story not passed on)
+  tool e-mails to E-1120, E-0355, E-0890, E-0010, E-0235, E-0387, E-0181, E-0806 passed to everyone else
+Thursday 17 December 2026, 09:00
+  wakes: martin, lea
+  martin done in 10s, 2 steps, $0.03 · felt 4 The page was clear and showed the outcome straight away. · next 17 Dec 16:00 open Payroll to check the December lines before the close on Fri 18 Dec at noon
+  lea done in 15s, 7 steps, $0.06 · felt 3 The subsidy form is clear, but it needs a receipt I don't have yet, so I couldn't finish. · next none
+Thursday 17 December 2026, 09:15
+  wakes: others
+  (others: no cast member in "Inès Favre by e-mail in 2 h: Inès Favre (Logistics, Renens): Bonjour Madame Dubo")
+  others done in 9s, 1 steps, $0.05 · did nothing
+Thursday 17 December 2026, 10:00
+  wakes: others
+  others done in 9s, 1 steps, $0.04 · did nothing · replied to claire, claire
+Thursday 17 December 2026, 11:00
+  wakes: claire
+  claire done in 12s, 1 steps, $0.12 · felt 3 The tool doesn't come into this: the round is published and I'm only waiting on the Bonvins. · next 17.12 13:30 enter any addresses that have arrived (Bolomey, Morel, Inès Favre) and check the published rounds · contacted others
+Thursday 17 December 2026, 11:30
+  wakes: others
+  others done in 8s, 1 steps, $0.04 · did nothing
+Thursday 17 December 2026, 12:00
+  wakes: claire
+  claire done in 12s, 1 steps, $0.13 · felt 3 There's no tool problem here; I'm just waiting on other people's landlords. · next 17.12 16:30 late look at the to-do list and any address corrections that have come in · contacted others
+Thursday 17 December 2026, 12:30
+  wakes: others
+  others done in 7s, 1 steps, $0.04 · did nothing
+Thursday 17 December 2026, 13:30
+  wakes: claire
+  claire done in 35s, 12 steps, $0.58 · felt 3 The tool shows a done service as still due, and a dashboard row disappeared while the address is still unverified. · next 17.12 16:30 late look: addresses from Morel, Bolomey and Inès Favre, and the Zoe row · contacted marc, others
+Thursday 17 December 2026, 14:00
+  wakes: thomas, others
+  thomas done in 8s, 2 steps, $0.02 · felt 3 Nothing new in the tool today, and the missing plate is a supplier problem, not a tool one. · next 18.12 07:00 check that the third van got in and whether the plate has arrived
+  (others: no cast member in "Inès Favre by e-mail in 2 h: Inès Favre (Logistics, Renens): Bonjour Claire, mer")
+  others done in 9s, 1 steps, $0.05 · did nothing
+Thursday 17 December 2026, 14:30
+  wakes: marc
+  marc done in 10s, 1 steps, $0.08 · felt 3 The tool can't do anything here until the garage gives me real figures, and that's fine. · next none · contacted claire
+Thursday 17 December 2026, 15:00 · the tool ran round-daily-2026-12-18, round-daily-2026-12-18-renens-lot
+  wakes: others
+  others done in 9s, 1 steps, $0.05 · did nothing · replied to marc
+Thursday 17 December 2026, 15:15
+  wakes: marc
+  marc done in 26s, 9 steps, $0.44 · felt 3 Updating the service was quick, but now the tool's odometer and the garage's reading are 13,000 km apart, and I don't know which one is right. · next none · contacted claire, others
+  call marc -> Renault Prilly: 4 lines, $0.16
+Thursday 17 December 2026, 15:30
+  wakes: claire, others
+  claire done in 9s, 1 steps, $0.13 · felt 3 Fine, nothing for me to do in the tool; I'm just waiting on the garage. · next 18.12 08:30 morning look: check whether the Zoe service row has cleared and whether any addresses have arrived
+  others done in 7s, 1 steps, $0.05 · did nothing
+Thursday 17 December 2026, 16:00
+  wakes: others
+  others done in 8s, 1 steps, $0.05 · did nothing · replied to claire
+Thursday 17 December 2026, 16:15
+  wakes: claire
+  claire done in 21s, 4 steps, $0.23 · felt 3 The car page is clear, but the next service in km is counted from a mileage nobody has confirmed, so the date can look fine while it's nearly due. · next 18.12 08:30 morning look: addresses (Morel, Bolomey, Cornaz, Inès Favre), appeals after publication · contacted marc
+Thursday 17 December 2026, 16:30
+Thursday 17 December 2026, 17:00
+  wakes: claire
+  claire done in 12s, 1 steps, $0.13 · felt 3 Today the tool shows an address for Inès that she says she doesn't have, so I can't trust it until she confirms. · next 18.12 08:30 morning look: enter any addresses that have come in (Inès Favre, Morel, Bolomey, Cornaz) and check the Zoe service row · contacted others
+Thursday 17 December 2026, 17:15
+  wakes: marc
+  marc done in 9s, 1 steps, $0.08 · felt 3 The tool did what I asked, but two mileage figures disagree and I can't tell which is right until the garage answers. · next none
+Thursday 17 December 2026, 17:30
+  wakes: others
+  others done in 10s, 1 steps, $0.05 · did nothing · replied to claire
+Thursday 17 December 2026, 19:30
+  wakes: claire
+  claire done in 8s, 1 steps, $0.13 · felt 3 The address on Inès's page came from somewhere, and I can't see who typed it, which bothers me a little. · next 18.12 08:30 morning look: enter any addresses that arrived (Inès Favre, Morel, Bolomey, Cornaz) and check the Zoe row
+— end of 2026-12-17: snapshot sim-world-1-2026-12-17
+Friday 18 December 2026, 07:00
+  wakes: thomas
+  thomas done in 8s, 2 steps, $0.02 · felt 3 The tool had nothing for me, but I can't see from it whether the van arrived. · next none · contacted nadia
+  call thomas -> Nadia Keller: 2 lines, $0.05
+Friday 18 December 2026, 07:15
+  wakes: nadia
+  nadia done in 7s, 1 steps, $0.03 · felt 3 Nothing was needed from the tool for this call, but the missing plate keeps the van in limbo. · next none
+Friday 18 December 2026, 07:30
+  wakes: nadia
+  nadia done in 9s, 3 steps, $0.05 · felt 4 The list and the visitor filter were quick to read. · next none
+Friday 18 December 2026, 08:00
+  wakes: thomas
+  thomas done in 8s, 2 steps, $0.03 · felt 3 The visitor page shows the bookings clearly, but it can't show me whether the van arrived. · next none
+Friday 18 December 2026, 08:15
+  wakes: marc
+  marc done in 15s, 5 steps, $0.20 · felt 4 The tool gave me a quick, clear picture this morning, and the open questions are with the garage, not the tool. · next none
+Friday 18 December 2026, 08:30
+  wakes: claire
+  claire done in 18s, 5 steps, $0.26 · felt 4 Quiet morning, and the to-do list is finally getting shorter. · next 18.12 13:30 usual look after lunch, enter Inès Favre's address if it has come in · contacted others
+Friday 18 December 2026, 09:00
+  wakes: martin, others
+  martin done in 13s, 4 steps, $0.06 · felt 3 The Payroll page was readable, but the disabled Close button gives no reason. · next 18 Dec 14:00 payroll pre-check with finance, then look at the Close December button again · contacted others
+  others done in 10s, 1 steps, $0.05 · did nothing · replied to claire
+Friday 18 December 2026, 09:30
+  wakes: others
+  others done in 7s, 1 steps, $0.05 · did nothing
+Friday 18 December 2026, 10:00
+  wakes: others
+  (others: no cast member in "Laura Bolomey by e-mail in 2 h: Laura Bolomey, employee: "Bonjour Madame Dubois,")
+  (others: no cast member in "Nicolas Morel by e-mail in 3 h: Nicolas Morel, Operations: "Hello Claire, the Ro")
+  others done in 9s, 1 steps, $0.05 · did nothing
+Friday 18 December 2026, 12:00
+  wakes: others, claire
+  others done in 9s, 1 steps, $0.06 · did nothing · replied to claire
+  claire done in 9s, 1 steps, $0.13 · felt 3 Nothing to do in the tool this time; it's all waiting on people's hosts sending their addresses. · next none
+Friday 18 December 2026, 12:15
+  wakes: claire
+  claire done in 8s, 1 steps, $0.13 · felt 3 Nothing to do in the tool; it's people's addresses that are slow, not Pendular. · next none
+Friday 18 December 2026, 13:30
+  wakes: claire
+  claire done in 10s, 3 steps, $0.16 · felt 4 A quick check, nothing to do in the tool, and that's how I like it. · next 18.12 16:30 late-afternoon look, after the daily rounds have run
+Friday 18 December 2026, 14:00
+  wakes: marc, thomas
+  marc done in 13s, 3 steps, $0.13 · felt 4 A quick look was enough, and the tool clearly shows that nothing is waiting. · next 21.12 08:15 usual Monday look at the fleet · contacted nadia
+  thomas done in 8s, 2 steps, $0.03 · felt 3 The visitor page shows today's bookings clearly, but it can't tell me whether the third van arrived. · next none
+  call marc -> Nadia Keller: 2 lines, $0.03
+Friday 18 December 2026, 14:15
+  wakes: nadia
+  nadia done in 9s, 1 steps, $0.03 · felt 3 The tool doesn't cover pool cars, so I can't answer Marc from the screen, and I keep getting interrupted at the desk. · next none · contacted marc
+  call nadia -> Marc Jaquet: 2 lines, $0.08
+Friday 18 December 2026, 14:30
+  wakes: marc
+  marc done in 12s, 1 steps, $0.10 · felt 3 The tool can't tell me whether a pool car or its key is actually back, so I have to go down and look for myself. · next none
+Friday 18 December 2026, 16:30 · the tool ran round-daily-2026-12-21, round-daily-2026-12-21-renens-lot
+  wakes: claire
+  claire done in 11s, 3 steps, $0.17 · felt 4 A quick look and nothing needed me, which is how it should be. · next 21.12 08:30 usual morning look: addresses promised by Cornaz and Inès Favre
+Done: 184 turns, $33.71.

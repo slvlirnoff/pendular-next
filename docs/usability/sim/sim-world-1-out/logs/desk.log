@@ -1,0 +1,1448 @@
+Re-optimizing dependencies because lockfile has changed
+
+  VITE v5.4.21  ready in 537 ms
+
+  ➜  Local:   http://localhost:5187/
+  ➜  Network: use --host to expose
+1:27:09 AM [vite] page reload src/i18n/f5.ts
+1:27:09 AM [vite] page reload src/i18n/fleet-screens.ts
+1:27:15 AM [vite] page reload src/i18n/f5.ts
+1:27:15 AM [vite] page reload src/i18n/fleet-screens.ts
+1:27:20 AM [vite] hmr update /src/screens/fleet/Vehicles.tsx
+1:27:20 AM [vite] hmr update /src/screens/fleet/FleetParts.tsx
+1:27:20 AM [vite] hmr invalidate /src/screens/fleet/FleetParts.tsx Could not Fast Refresh ("SHAPES" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+1:27:20 AM [vite] hmr update /src/screens/fleet/Fleet.tsx, /src/screens/fleet/FleetReport.tsx, /src/screens/fleet/Vehicles.tsx
+1:27:21 AM [vite] hmr invalidate /src/screens/fleet/Fleet.tsx Could not Fast Refresh ("viewOf" export is incompatible). Learn more at https://github.com/vitejs/vite-plugin-react/tree/main/packages/plugin-react#consistent-components-exports
+1:27:21 AM [vite] hmr update /src/App.tsx, /src/screens/fleet/Vehicles.tsx
+1:31:02 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+1:31:05 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+1:31:05 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+1:31:06 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+1:39:41 AM [vite] hmr update /src/screens/fleet/Vehicles.tsx
+1:39:41 AM [vite] hmr invalidate /src/screens/fleet/Vehicles.tsx Could not Fast Refresh (new export)
+1:39:41 AM [vite] hmr update /src/App.tsx
+1:42:27 AM [vite] hmr update /src/screens/fleet/Vehicles.tsx
+1:42:27 AM [vite] page reload src/i18n/f5.ts
+1:42:28 AM [vite] hmr invalidate /src/screens/fleet/Vehicles.tsx Could not Fast Refresh (new export)
+1:42:28 AM [vite] hmr update /src/App.tsx
+2:01:44 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:01:48 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:01:49 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:01:53 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:02:07 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/people/E-1115
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/requests/R-W24937
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-asks?status=open
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/fleet/overview
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:02:07 AM [vite] http proxy error: /api/fleet/calendar?from=2026-12-14&to=2026-12-18
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:21 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:03:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/fleet/overview
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/people/E-1115
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/requests/R-W24937
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/fleet/calendar?from=2026-12-14&to=2026-12-18
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-asks?status=open
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:32 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:03:52 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/requests/R-W24937
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/fleet/overview
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/people/E-1115
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/address-asks?status=open
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:02 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/fleet/calendar?from=2026-12-14&to=2026-12-18
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:04:03 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:24 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:11:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:35 AM [vite] http proxy error: /api/desk/people/E-1115
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/fleet/overview
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-asks?status=open
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/requests/R-W24937
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/fleet/calendar?from=2026-12-14&to=2026-12-18
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:11:36 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:19 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/campaign.ts
+2:12:29 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/people/E-1115
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/fleet/overview
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/requests/R-W24937
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-asks?status=open
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:12:29 AM [vite] http proxy error: /api/fleet/calendar?from=2026-12-14&to=2026-12-18
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:20:55 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/prepublish.ts
+2:20:55 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/dto.ts
+2:21:02 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/rounds/round-yearly-2027-lausanne-hq
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/fleet/overview
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/address-asks?status=open
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/people/E-1115
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:13 AM [vite] http proxy error: /api/fleet/calendar?from=2026-12-14&to=2026-12-18
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:14 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:14 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:14 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:14 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:14 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:28 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:28 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:28 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:28 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:21:40 AM [vite] hmr update /src/screens/Rounds.tsx
+2:21:40 AM [vite] page reload src/i18n/w4-fr.ts
+2:21:40 AM [vite] page reload src/i18n/w4-en.ts
+2:21:40 AM [vite] page reload src/i18n/w4-de.ts
+2:21:40 AM [vite] page reload src/i18n/w4-it.ts
+2:21:43 AM [vite] page reload src/i18n/w4-fr.ts
+2:28:21 AM [vite] hmr update /src/screens/Rounds.tsx
+2:28:21 AM [vite] page reload src/i18n/w4-de.ts
+2:28:21 AM [vite] page reload src/i18n/w4-en.ts
+2:28:21 AM [vite] page reload src/i18n/w4-fr.ts
+2:28:21 AM [vite] page reload src/i18n/w4-it.ts
+2:28:21 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/prepublish.ts
+2:28:21 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:28:21 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/dto.ts
+2:28:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:32 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/people/E-1115
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/fleet/overview
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/rounds/round-yearly-2027-lausanne-hq
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-asks?status=open
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:28:33 AM [vite] http proxy error: /api/fleet/calendar?from=2026-12-14&to=2026-12-18
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:26 AM [vite] page reload src/i18n/w4-de.ts
+2:29:26 AM [vite] page reload src/i18n/w4-fr.ts
+2:29:26 AM [vite] page reload src/i18n/w4-it.ts
+2:29:26 AM [vite] hmr update /src/screens/Rounds.tsx
+2:29:26 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/dto.ts
+2:29:26 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/fixtureApi.ts
+2:29:26 AM [vite] page reload /home/cyprien/code/pendular-sim/packages/parking/src/contract/prepublish.ts
+2:29:26 AM [vite] page reload src/i18n/w4-en.ts
+2:29:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/demo/clock
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/data-jobs
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company/config
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/people/E-1115
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/rounds/round-yearly-2027-lausanne-hq
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/me
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/company
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/round-policies
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/fleet/overview
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-asks?status=open
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-changes?status=pending
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/desk/address-checks
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/fleet/calendar
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/travel/inbox
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)
+2:29:36 AM [vite] http proxy error: /api/fleet/calendar?from=2026-12-14&to=2026-12-18
+Error: connect ECONNREFUSED 127.0.0.1:8790
+    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1645:16)

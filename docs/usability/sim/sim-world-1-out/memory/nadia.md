@@ -1,0 +1,9 @@
+- The tool opens straight on Réception (FR by default). The FR/EN/DE/IT buttons are at the top. The page shows my car park and today's date.
+- Whose car is this: type a plate or a name in the "Plaque ou nom" box and click Chercher. The button stays greyed out until I type something.
+- The result card shows the name, the department and whether the car is allowed today. It also shows the reason (Réservation, visitor and so on) and the internal phone, or "Pas de numéro interne" when there isn't one. I haven't yet seen the card for a car with no right today.
+- The card has its own "Noter un incident" button. I didn't see a "Let in" button, because the plate I tried was a normal booking. The guide says it appears for someone who released their day and came anyway.
+- Today's list is below the search. Filters: Tous, Visiteurs, Réservations, each with a count. The list has 50 rows per page, with Précédentes/Suivantes at the bottom.
+- The Visiteurs filter shows the host and the arrival time. Contractors and cleaning teams are listed there too.
+- "Ajouter une plaque pour aujourd'hui" is above the list. It opens a form with the plate, the driver or visitor and an optional note. Ajouter stays disabled until the required fields are filled in. Annuler closes the form.
+- Incidents are at the bottom of the page, with a "Noter un incident" button and a summary of today's open incidents. The form asks for the plate, a type (blocks an exit or a space / parked with no right / damage / other) and a free-text description. Enregistrer stays disabled until it is filled in. Annuler closes the form.
+- Reception can't see addresses, commute data or history. The side menu has only Réception and "Vue employé·e".
