@@ -11,7 +11,7 @@ import { paretoFor, tripsFor } from '../saved.js';
 import { carpool, pendingPassengers } from '../domain/carpool.js';
 import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
-import { appealOf, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf, rankInTier, tierOf, withTieBreak } from '@pareto/parking';
+import { appealOf, deskDaySpace, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf, rankInTier, tierOf, withTieBreak } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
 import { QUOTA_SENTENCES, correctedReason, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
@@ -54,31 +54,34 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
   const offer = svc.offerOf(r);
   const today = svc.today();
   if (offer.type === 'carpool') {
-    // K2: only a passenger confirms a crew, never the desk; with one confirmed the desk may grant over capacity.
+    // K2: only a passenger confirms a crew, never the desk. Cyprien 14 Dec: never over capacity, the
+    // desk included: with no carpool space free the crew waits (409 full).
     const crew = r.crewId ? svc.db.get('crews', r.crewId) : undefined;
     if (!crew || !engine.aboard(crew).length) throw new HttpError(409, 'noPassenger', 'No passenger has confirmed yet: only a passenger can confirm');
     const res = engine.runCarpool(r, svc.ctx([r]));
     if (res.grants.length) return { grants: res.grants, bookings: [], ...(res.ended ? { ended: res.ended } : {}), ...(res.crews ? { crews: res.crews } : {}) };
     const carParkId = r.carParkId ?? offer.carParkIds[0]!;
-    const pool = svc.db.all('pools').find((p) => p.carParkId === carParkId && p.category === 'carpool') ?? svc.db.all('pools').find((p) => p.carParkId === carParkId && p.category === 'yearly');
-    const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
-    return { ...engine.grantCrew(r, offer, crew, { from: period.from > today ? period.from : today, to: period.to, carParkId, ...(pool ? { poolId: pool.id } : {}) }, svc.ctx([r])) };
+    conflict('full', `No free carpool space at ${svc.db.get('carParks', carParkId)?.name ?? carParkId}: put the request on the waitlist`);
   }
   if (r.dates?.length) {
     // First come where there is room. R5 (N-04): a day the engine left for the day's round (or refused)
     // is the desk's to grant too, but only on a free space (Cyprien 13 Dec: never over capacity); a day
     // without one waits on that day's waitlist.
+    // Cyprien 14 Dec: a free pool space, else a holder's release (taken, so the round cannot give it again).
     const res = engine.runFirstCome(r, svc.ctx([r]));
-    const occasional = (cp: string) => svc.db.all('pools').find((p) => p.carParkId === cp && p.category === (offer.type === 'visitor' ? 'visitor' : 'occasional'))?.id;
     const cp = r.carParkId ?? offer.carParkIds[0]!;
     const fields = slotFields(svc.config, slotIdOf(r));
     const granted = res.bookings.filter((b) => b.status === 'granted');
     const bookings: Booking[] = [...granted];
+    const releases = new Map((res.releases ?? []).map((x) => [x.id, x]));
     for (const d of r.dates.filter((d) => d >= today && !granted.some((b) => b.date === d))) {
       const ctx = svc.ctx([r]);
-      const room = dailyCapacity(d, [cp], { ...ctx, bookings: [...ctx.bookings, ...bookings] }, fields) > 0;
-      bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp, ...(occasional(cp) ? { poolId: occasional(cp)! } : {}), date: d, ...fields, status: room ? 'granted' : 'waitlisted', requestId: r.id, createdAt: svc.now });
+      const merged = [...ctx.releases.filter((x) => !releases.has(x.id)), ...releases.values()];
+      const got = deskDaySpace(r, offer, d, { ...ctx, bookings: [...ctx.bookings, ...bookings], releases: merged });
+      if (got) for (const x of got.releases) releases.set(x.id, x);
+      bookings.push(got?.booking ?? { id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp, date: d, ...fields, status: 'waitlisted', requestId: r.id, createdAt: svc.now });
     }
+    for (const x of releases.values()) svc.db.put('releases', x);
     return { grants: [], bookings };
   }
   // B6 (Y3): an extension keeps the same grant (and space), running to the new Until.
@@ -103,9 +106,13 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const start = period.from > today ? period.from : today;
     const poolId = rm || !pool ? pool?.id : freePermitPool(svc.db.all('pools'), svc.db.all('grants'), pool.id, carParkId, start, period.to);
     if (poolId === null) conflict('full', `No free space at ${svc.db.get('carParks', carParkId)?.name ?? carParkId} from ${start}, the reserve included: put the request on the waitlist`);
+    // Cyprien 14 Dec: days already booked on the pool's spare spaces keep them; the permit starts after.
+    const chosen = poolId ? svc.db.get('pools', poolId) : undefined;
+    const from = chosen && !rm ? engine.permitStartIn(chosen, start, period.to, svc.ctx([r])) : start;
+    if (from === null) conflict('full', `No free space at ${svc.db.get('carParks', carParkId)?.name ?? carParkId} from ${start}: put the request on the waitlist`);
     // M2: a car park at another site the desk offered takes that car park's price.
     const price = priceAtCarPark(offer, svc.db.all('offers'), carParkId);
-    return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(poolId ? { poolId } : {}), ...(accessible ? { features: ['accessible' as const] } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
+    return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(poolId ? { poolId } : {}), ...(accessible ? { features: ['accessible' as const] } : {}), from: from!, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
   }
   // Subsidies, budget: the instant process with the proofs taken as checked.
   const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })) };
@@ -459,13 +466,17 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       } else {
         // The quota is lifted for these days; each takes a free space, else waits on the day's waitlist
         // (Cyprien 13 Dec: never over capacity; a space freed later goes to it like to any waitlisted day).
+        // Cyprien 14 Dec: a free pool space, else a holder's release (taken, so the round cannot give it again).
         const cp = r.carParkId ?? offer.carParkIds[0]!;
-        const pool = svc.db.all('pools').find((p) => p.carParkId === cp && p.category === 'occasional')?.id;
         const fields = slotFields(svc.config, slotIdOf(r));
         for (const date of days) {
           const pending = svc.bookingsOf(r.employeeId).find((b) => b.requestId === r.id && b.date === date && b.status !== 'cancelled');
-          const room = dailyCapacity(date, [cp], svc.ctx(), fields) > 0;
-          svc.saveBooking({ ...(pending ?? { id: `B-${r.id}-${date}`, employeeId: r.employeeId, carParkId: cp, date, ...fields, requestId: r.id, createdAt: svc.now }), status: room ? 'granted' : 'waitlisted', ...(pool ? { poolId: pool } : {}) });
+          const id = pending?.id ?? `B-${r.id}-${date}`;
+          const got = deskDaySpace(r, offer, date, svc.ctx(), id);
+          for (const x of got?.releases ?? []) svc.db.put('releases', x);
+          const before: Booking = pending ?? { id, employeeId: r.employeeId, carParkId: cp, date, ...fields, requestId: r.id, createdAt: svc.now, status: 'requested' };
+          const { poolId: _p, releaseId: _r, ...was } = before;
+          svc.saveBooking(got ? { ...was, carParkId: got.booking.carParkId, ...(got.booking.poolId ? { poolId: got.booking.poolId } : {}), ...(got.booking.releaseId ? { releaseId: got.booking.releaseId } : {}), status: 'granted' } : { ...was, status: 'waitlisted' });
         }
       }
       const states = quotaDayStates(next, svc.bookingsOf(r.employeeId));

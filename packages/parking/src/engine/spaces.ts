@@ -13,6 +13,7 @@
  */
 import { poolPurposeOf } from '../config.js';
 import type {
+  Booking,
   CarParkId,
   CompanyConfig,
   Condition,
@@ -30,7 +31,7 @@ import type {
   UnusedGoesTo,
 } from '../types.js';
 import { activeOn, isPermit } from './common.js';
-import { type Counts, coverOn, floorAt0, gridFor, mayTouch, total, uniform } from './slots.js';
+import { type Counts, coverOn, dayBefore, floorAt0, gridFor, mayTouch, total, uniform } from './slots.js';
 import type { ProcessContext, RuleSubject } from './context.js';
 import { hash32 } from './lottery.js';
 import { passes } from './rules.js';
@@ -64,10 +65,16 @@ export function opensToDaily(p: SpacePool): boolean {
   const purpose = poolPurposeOf(p);
   if (purpose === 'occasional') return true;
   if (purpose === 'fleet') return false;
-  // Visitor and reserve pools stay closed unless the desk opens them: visitors are often booked on
-  // the day, after the daily round, and an upheld appeal needs a free reserve space (I10, 14 Dec).
-  // Once open, a tier that takes released spaces takes theirs just before (`dailySources`).
-  return p.openToDaily ?? (purpose === 'yearly' || purpose === 'carpool');
+  // Cyprien 14 Dec: visitor pools lend by default, less the spaces kept for visitors booked on the
+  // day (`keptForSameDayOf`); the reserve stays closed unless the desk opens it (upheld appeals need
+  // a free reserve space). A tier that takes released spaces takes theirs just before (`dailySources`).
+  return p.openToDaily ?? (purpose === 'yearly' || purpose === 'carpool' || purpose === 'visitor');
+}
+
+/** Spaces of a visitor pool the daily round never takes: the pool's `keptForSameDay`, else a quarter, rounded up. */
+export function keptForSameDayOf(p: Pick<SpacePool, 'spaces' | 'keptForSameDay' | 'purpose' | 'category'>): number {
+  if (poolPurposeOf(p as SpacePool) !== 'visitor') return 0;
+  return Math.max(0, Math.min(p.spaces, p.keptForSameDay ?? Math.ceil(p.spaces / 4)));
 }
 
 /**
@@ -311,19 +318,44 @@ export interface FeaturedFree {
 export function featuredFree(ctx: ProcessContext, carParkIds: CarParkId[], date: IsoDate, features: SpaceFeature[] = ['accessible', 'ev']): FeaturedFree[] {
   const out: FeaturedFree[] = [];
   // Only pools the daily round books from (visitor and reserve spaces stay out unless the pool is open to it).
-  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && (legacyFeatureOf(p) ? holdsCars(p) : opensToDaily(p)));
+  // A visitor pool lends only plain spaces (`spareFree`); its EV and accessible spaces stay for visitors (14 Dec).
+  const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && (legacyFeatureOf(p) ? holdsCars(p) : opensToDaily(p) && poolPurposeOf(p) !== 'visitor'));
   const grid = gridFor(ctx, carParkIds);
+  // The day's standing bookings of these pools (not on a release), once: the loops below run per pool and feature.
+  const poolIds = new Set(pools.map((p) => p.id));
+  const prev = dayBefore(date);
+  const standing = new Map<string, Booking[]>();
+  for (const b of ctx.bookings) {
+    if ((b.date !== date && b.date !== prev) || !b.poolId || !poolIds.has(b.poolId) || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
+    const list = standing.get(b.poolId);
+    if (list) list.push(b);
+    else standing.set(b.poolId, [b]);
+  }
   for (const pool of pools) {
+    const onPool = standing.get(pool.id) ?? [];
+    // Cyprien 14 Dec (never over capacity): ordinary occupants past the pool's standard spaces (a desk
+    // grant, a day allowed over the quota) stand on its featured spaces, so those are not free.
+    const overflow = legacyFeatureOf(pool) ? uniform(grid, 0) : ordinaryOverflow(ctx, pool, date, grid, onPool);
+    const start = out.length;
     for (const fc of featuresOf(pool)) {
       if (!features.includes(fc.feature)) continue;
       const legacy = legacyFeatureOf(pool) === fc.feature;
       const holders = ctx.grants.filter((g) => isPermit(g) && g.poolId === pool.id && activeOn(g, date) && (legacy || (g.features ?? []).includes(fc.feature)));
       const free: Counts = uniform(grid, fc.spaces - holders.length);
       // Bookings on the pool that are not a reuse of a release sit on a featured space (a daily round gave it).
-      for (const b of ctx.bookings) {
-        if (!mayTouch(b.date, date) || b.poolId !== pool.id || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
+      for (const b of onPool) {
         if (!legacy && !b.id.endsWith(featuredBookingMark(fc.feature))) continue;
         for (const p of coverOn(ctx.config, grid, b, date)) free[p] = (free[p] ?? 0) - 1;
+      }
+      // Never more than the pool has left: holders without the feature may fill it (a P+Rail car park
+      // whose 20 holders all sit on plain spaces has no EV space to lend, 14 Dec).
+      if (!legacy) {
+        const allHeld = ctx.grants.filter((g) => isPermit(g) && g.poolId === pool.id && activeOn(g, date));
+        const left: Counts = uniform(grid, pool.spaces - new Set(allHeld.map((g) => (g.crew?.length ? [...g.crew].sort().join('+') : g.id))).size);
+        for (const b of onPool) {
+          for (const p of coverOn(ctx.config, grid, b, date)) left[p] = (left[p] ?? 0) - 1;
+        }
+        for (const p of Object.keys(free)) free[p] = Math.min(free[p] ?? 0, Math.max(0, left[p] ?? 0));
       }
       const holderIds = new Set(holders.map((g) => g.id));
       const released = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && holderIds.has(r.grantId));
@@ -332,7 +364,40 @@ export function featuredFree(ctx: ProcessContext, carParkIds: CarParkId[], date:
       if (total(free) === 0) continue;
       out.push({ poolId: pool.id, carParkId: pool.carParkId, feature: fc.feature, free, openToAll: unusedGoesTo(pool, fc.feature) !== 'keep', releaseIds: released.map((r) => r.id) });
     }
+    // The overflow takes spaces open to anyone first, kept ones (accessible) last.
+    const mine = out.slice(start).sort((a, b) => Number(b.openToAll) - Number(a.openToAll));
+    for (const h of grid.segs) {
+      let left = overflow[h] ?? 0;
+      for (const f of mine) {
+        if (left <= 0) break;
+        const take = Math.min(left, f.free[h] ?? 0);
+        f.free[h] = (f.free[h] ?? 0) - take;
+        left -= take;
+      }
+    }
+    for (let i = out.length - 1; i >= start; i--) if (total(out[i]!.free) === 0) out.splice(i, 1);
   }
+  return out;
+}
+
+/**
+ * Per segment, how many ordinary occupants of a pool (permits without a featured space, bookings not
+ * on a featured space nor on a release) are past its standard spaces: they stand on featured spaces.
+ */
+function ordinaryOverflow(ctx: ProcessContext, pool: SpacePool, date: IsoDate, grid: ReturnType<typeof gridFor>, onPool: Booking[]): Counts {
+  const featuredCount = featuresOf(pool)
+    .filter((f) => f.feature === 'accessible' || f.feature === 'ev' || f.feature === 'motorbike')
+    .reduce((a, f) => a + f.spaces, 0);
+  const standard = Math.max(0, pool.spaces - featuredCount);
+  const marks = (['accessible', 'ev'] as SpaceFeature[]).map(featuredBookingMark);
+  const held = ctx.grants.filter((g) => isPermit(g) && g.poolId === pool.id && activeOn(g, date) && !(g.features ?? []).some((f) => f === 'accessible' || f === 'ev'));
+  const n: Counts = uniform(grid, new Set(held.map((g) => (g.crew?.length ? [...g.crew].sort().join('+') : g.id))).size);
+  for (const b of onPool) {
+    if (marks.some((m) => b.id.endsWith(m))) continue;
+    for (const p of coverOn(ctx.config, grid, b, date)) n[p] = (n[p] ?? 0) + 1;
+  }
+  const out: Counts = uniform(grid, 0);
+  for (const h of grid.segs) out[h] = Math.max(0, (n[h] ?? 0) - standard);
   return out;
 }
 
@@ -378,7 +443,8 @@ export function spareFree(ctx: ProcessContext, carParkIds: CarParkId[], date: Is
     );
     // A crew shares one space.
     const spaces = new Set(held.map((g) => (g.crew?.length ? [...g.crew].sort().join('+') : g.id))).size;
-    const free: Counts = uniform(grid, standard - spaces);
+    // Visitor pools keep some spaces for visitors booked on the day (Cyprien 14 Dec).
+    const free: Counts = uniform(grid, standard - spaces - keptForSameDayOf(pool));
     for (const b of ctx.bookings) {
       if (!mayTouch(b.date, date) || b.poolId !== pool.id || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
       if (marks.some((m) => b.id.endsWith(m))) continue;

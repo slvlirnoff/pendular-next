@@ -104,7 +104,8 @@ export const POOLS: SpacePool[] = [
 ];
 
 /** The same pools with every yearly and carpool space held: a daily round gets no spare spaces from them (K1). */
-export const POOLS_ALL_HELD: SpacePool[] = POOLS.map((p) => (p.category === 'yearly' || p.category === 'carpool' ? { ...p, spaces: 0 } : p));
+/** Every yearly and carpool space held; the visitor pool closed to the daily round (open by default since 14 Dec). */
+export const POOLS_ALL_HELD: SpacePool[] = POOLS.map((p) => (p.category === 'yearly' || p.category === 'carpool' ? { ...p, spaces: 0 } : p.category === 'visitor' ? { ...p, openToDaily: false } : p));
 
 const t = (fr: string) => ({ fr, en: fr });
 
