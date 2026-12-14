@@ -4,7 +4,7 @@
  * offline. The live ones (live.ts) ask Prism /locate, Pareto /api/compare and Paths on the
  * PathWorks API; saved.ts keeps what they answer, with when and from where (T9).
  */
-import type { CommuteRecord, Fixtures } from '@pareto/parking/fixtures';
+import type { CommuteRecord, Fixtures, RoutingFile } from '@pareto/parking/fixtures';
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { Employee, GeocodeQuality, HomeAddress, IsoDate, LatLon, Site } from '@pareto/parking/types';
@@ -42,6 +42,11 @@ export interface CommuteSource {
   trips(e: Employee, site: Site, date: IsoDate): Promise<TripsAnswer | null>;
   /** Pareto's yearly comparison home to site (T9), car parked in the company car park. */
   pareto(e: Employee, site: Site): Promise<CompareResult | null>;
+  /**
+   * R7: PT arriving by the person's start - 30, + 30 and 08:00 on `date` (Paths trips), for the
+   * flexible-start and long-commute insights. Live only; absent on recorded data.
+   */
+  ptAt?(e: Employee, site: Site, date: IsoDate): Promise<RoutingFile['ptAt'][string]>;
 }
 
 /** The source cannot answer: no network (recorded only) or the live service failed. */

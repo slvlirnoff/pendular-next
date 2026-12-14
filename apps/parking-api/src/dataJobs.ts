@@ -12,6 +12,7 @@
 import type { DataJob, EmployeeDataStatus } from '@pareto/parking/contract';
 import { recheckAfterMove } from '@pareto/parking/contract';
 import type { Employee } from '@pareto/parking/types';
+import type { RoutingFile } from '@pareto/parking/fixtures';
 import type { Service } from './service.js';
 import type { Saver } from './routes/router.js';
 import type { GeocodeResult } from './sources.js';
@@ -164,16 +165,40 @@ export class DataJobs {
       return;
     }
     // trips: only a live API fetches them; on recorded data there is nothing to fetch.
+    let ptAt: [string, RoutingFile['ptAt'][string]][] = [];
     if (svc.opts.commutes.kind === 'live') {
       const people = this.people(ids).filter((e) => e.home.location);
       const got = await inBatches(people, PARALLEL.trips, (e) => refresh(svc, e.id, { what: ['trips'] }, this.save).catch(() => null));
       c.failed += got.filter((r) => !r || r.unavailable.length > 0).length + (ids.length - people.length);
+      // R7: PT at the person's start - 30, + 30 and 08:00, for the flexible-start and long-commute insights.
+      const src = svc.opts.commutes;
+      if (src.ptAt) {
+        const date = referenceDay(svc);
+        const at = await inBatches(people, PARALLEL.trips, async (e) => {
+          const site = svc.db.meta.sites.find((x) => x.id === e.siteId);
+          return site ? src.ptAt!(e, site, date).catch(() => null) : null;
+        });
+        ptAt = people.flatMap((e, i): [string, RoutingFile['ptAt'][string]][] => (at[i] ? [[e.id, at[i]!]] : []));
+      }
     }
     await this.save(() => {
+      if (ptAt.length) {
+        const m = (svc.db.meta.ptAt ??= {});
+        for (const [id, x] of ptAt) m[id] = x;
+        svc.db.touchMeta();
+      }
       this.drop('trips', ids);
       c.done += ids.length;
     });
   }
+}
+
+/** The day PT is searched on: the next Tuesday a week or more ahead (a normal working day, timetable known). */
+function referenceDay(svc: Service): string {
+  const d = new Date(`${svc.today()}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 7);
+  while (d.getUTCDay() !== 2) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
 
 /** Addresses found for an upload's check are kept for its upload (and the job), so a file is searched once. */

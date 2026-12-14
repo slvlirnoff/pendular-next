@@ -3,7 +3,7 @@
  * they declared, and the access values the finders test. Built once per call.
  */
 import { licenceValid } from '../fleet/licence.js';
-import type { CommuteRecord } from '../fixtures.js';
+import type { CommuteRecord, RoutingFile } from '../fixtures.js';
 import type {
   CarpoolCrew,
   Booking,
@@ -41,6 +41,8 @@ export interface InsightsInput {
   /** For the observed car share. Optional. */
   bookings?: Booking[];
   releases?: Release[];
+  /** R1: measured figures (data/demo/routing.json): carpool by road, PT at other starts, station trains. Optional. */
+  routing?: RoutingFile | null;
   /** R8: carpool crews, for opted-in people who ride with nobody. Optional. */
   crews?: CarpoolCrew[];
   /** Findings (14 Dec): car parks and pools, for idle spaces. Optional. */
