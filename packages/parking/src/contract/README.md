@@ -268,6 +268,7 @@ A route used by several screens is listed under each.
 | `GET /api/desk/inbox` | Today's numbers and the requests that need a person; `sites` = one line per site of the desk user (occupancy, next daily round, yearly round) for the Dashboard strip |
 | `POST /api/desk/decide` | Grant, refuse, ask for a document, waitlist, or a task verb (`DeskAction`); one or many |
 | `GET /api/rounds` | Scheduled and past rounds |
+| `GET /api/rounds/years` | U3 yearly rounds over the years (`roundYears()`): requests, refused before the run, capacity, tiers (candidates, granted, cut-off), waitlist afterwards (granted from it, median days, waiting per month end) |
 | `GET /api/occupancy` | Per pool, day and time segment (T6) plus the day's busiest segment: granted, booked, released, free |
 | `GET /api/desk/address-changes` | Address changes asked by employees |
 | `POST /api/desk/address-changes/:id/decide` | Approve or refuse an address change; approving refreshes the commute |
@@ -355,6 +356,8 @@ A route used by several screens is listed under each.
 | `POST /api/finance/whatif` | Fewer spaces, new price, new subsidy |
 | `GET /api/exports/payroll.csv` | Payroll CSV for a month |
 | `GET /api/exports/parking-costs.pdf` | G7 parking and costs report, PDF (from Finance): car parks, occupancy, permits by tier, money by cost centre incl. pool vehicles and claims. API only: the mock answers 501 |
+| `GET /api/reports/parking-use` | U0/U2 parking use of a period (`from`, `to`, `siteId`; default this year up to yesterday): per car park booked car spaces per working day (busiest time segment, engine occupancy), median/P85/P95/max, days at 85 %/95 %, weekday and month tables, unmet (still waiting on the day) and refused day requests, releases rebooked by weekday, permit share by department/contract/distance (grade for HR only). `parkingUse()` in `contract/parkingUse.ts`, API and mock alike |
+| `GET /api/exports/parking-use.xlsx` | U2 the same as a workbook |
 | `GET /api/exports/payroll.xlsx` | Payroll XLSX for a month (T10), with the finance summary, cost centres and months |
 
 ### A9 Insights

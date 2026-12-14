@@ -17,7 +17,7 @@
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import type { SplitPart } from '../contract/dto.js';
-import { MODE_NAMES, type ReportData, type CostCentreYear } from './data.js';
+import { MODE_NAMES, type ReportData, type CostCentreYear, type ParkingMoneyRow } from './data.js';
 import { fmtChf, fmtNumber } from '../format.js';
 import { prismAnnexPages, prismPages } from './prismPages.js';
 
@@ -35,7 +35,7 @@ export const REPORT_SECTIONS = [
 ] as const;
 
 /** G7: the parking and costs report (from Finance). */
-export const PARKING_COSTS_SECTIONS = ['Cover', 'Supply and use', 'Costs by cost centre'] as const;
+export const PARKING_COSTS_SECTIONS = ['Cover', 'Summary', 'Supply and use', 'Costs by cost centre'] as const;
 
 const FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.url));
 
@@ -186,7 +186,11 @@ export class Writer {
       const x = PAGE.m + i * (tw + gap);
       this.doc.roundedRect(x, y0, tw, h, 6).fillAndStroke(t.accent ? C.blueSoft : '#ffffff', t.accent ? '#c7d7fb' : C.line);
       this.doc.font('R').fontSize(8).fillColor(C.muted).text(t.label, x + 10, y0 + 10, { width: tw - 20 });
-      this.doc.font('B').fontSize(18).fillColor(t.accent ? C.blue : C.ink).text(t.value, x + 10, y0 + 28, { width: tw - 20 });
+      // The value stays on one line: a long value gets a smaller font rather than wrapping into the sub line.
+      let size = 18;
+      this.doc.font('B');
+      while (size > 11 && this.doc.fontSize(size).widthOfString(t.value) > tw - 20) size -= 1;
+      this.doc.fontSize(size).fillColor(t.accent ? C.blue : C.ink).text(t.value, x + 10, y0 + 28 + (18 - size) / 2, { width: tw - 20, lineBreak: false });
       if (t.sub) this.doc.font('R').fontSize(7.5).fillColor(C.muted).text(t.sub, x + 10, y0 + 54, { width: tw - 20 });
     });
     this.y = y0 + h + 12;
@@ -322,6 +326,38 @@ export class Writer {
       this.doc.font('R').fontSize(7.5).fillColor(C.muted).text(it.label, x0 + i * slot, y0 + h + 4, { width: slot, align: 'center' });
     });
     this.y = y0 + h + 26;
+  }
+
+  /**
+   * U1 (reports review): one bar per working day (booked car spaces), the car spaces as a dashed
+   * line, and a red tick under the days with day requests left waiting. Month initials under it.
+   */
+  strip(days: { date: string; used: number; spaces: number; unmet: number }[], opts: { h?: number; label?: string } = {}) {
+    const h = opts.h ?? 70;
+    this.need(h + 40);
+    const y0 = this.y + 6;
+    const cap = Math.max(1, ...days.map((d) => d.spaces), ...days.map((d) => d.used));
+    const lo = Math.floor(Math.min(cap, ...days.map((d) => d.used)) * 0.6);
+    const yOf = (v: number) => y0 + h - ((v - lo) / (cap - lo || 1)) * h;
+    const lw = 26;
+    const bw = (W - lw) / Math.max(1, days.length);
+    this.doc.font('R').fontSize(7).fillColor(C.muted).text(nf(cap), PAGE.m, yOf(cap) - 4, { width: lw - 4, align: 'right' });
+    this.doc.text(nf(lo), PAGE.m, y0 + h - 4, { width: lw - 4, align: 'right' });
+    days.forEach((d, i) => {
+      const x = PAGE.m + lw + i * bw;
+      const top = yOf(Math.max(lo, d.used));
+      if (y0 + h - top > 0) this.doc.rect(x, top, Math.max(bw - 0.4, 0.4), y0 + h - top).fill(C.blue);
+      if (d.unmet > 0) this.doc.rect(x, y0 + h + 2, Math.max(bw - 0.4, 0.4), Math.min(2 + d.unmet / 3, 6)).fill('#c2410c');
+    });
+    this.doc.moveTo(PAGE.m + lw, yOf(cap)).lineTo(PAGE.m + W, yOf(cap)).dash(2, { space: 2 }).lineWidth(0.6).stroke(C.ink).undash();
+    let last = '';
+    days.forEach((d, i) => {
+      const m = d.date.slice(5, 7);
+      if (m === last) return;
+      last = m;
+      this.doc.font('R').fontSize(7).fillColor(C.muted).text(MONTHS[Number(m) - 1]!.slice(0, 3), PAGE.m + lw + i * bw, y0 + h + 10, { lineBreak: false });
+    });
+    this.y = y0 + h + 24;
   }
 
   footer() {
@@ -970,35 +1006,104 @@ function annex(w: Writer) {
   d.prism.forEach((ps, i) => prismAnnexPages(w, ps, i === 0));
 }
 
+/** U1 (reports review): one block per site, the figures a manager reads first. */
+function parkingSummary(w: Writer) {
+  const d = w.d;
+  w.section(2, `Parking, ${d.year} up to ${day(d.today)}`);
+  const pk = d.parking;
+  if (!pk?.use) {
+    w.p('Parking figures need the parking engine (not available in mock mode).');
+    return;
+  }
+  const use = pk.use;
+  const sites = d.sites.filter((s) => use.carParks.some((c) => c.siteId === s.siteId));
+  for (const site of sites) {
+    const parks = use.carParks.filter((c) => c.siteId === site.siteId);
+    const money = (pk.money ?? []).filter((m) => parks.some((c) => c.carParkId === m.carParkId));
+    const spaces = parks.reduce((a, c) => a + c.spaces, 0);
+    const busiest = [...parks].sort((a, b) => b.spaces - a.spaces)[0]!; // the site's main car park
+    const unmetDays = Math.max(0, ...parks.map((c) => c.unmet.days));
+    const released = parks.reduce((a, c) => a + c.releases.released, 0);
+    const rebooked = parks.reduce((a, c) => a + c.releases.rebooked, 0);
+    const net = money.reduce((a, m) => a + m.revenueChf + m.creditsChf + m.costChf, 0);
+    w.h2(`${site.name}`);
+    w.tiles([
+      { label: 'Car spaces', value: nf(spaces), sub: `${parks.length} car park${parks.length === 1 ? '' : 's'}, ${nf(parks.reduce((a, c) => a + c.permits, 0))} permits` },
+      { label: 'Busiest 5 % of days', value: nf(busiest.stats.p95), sub: `of ${nf(busiest.spaces)}, ${busiest.name}; median ${nf(busiest.stats.median)}`, accent: true },
+      { label: 'Days with requests waiting', value: nf(unmetDays), sub: `of ${nf(use.days)} days; ${nf(parks.reduce((a, c) => a + c.unmet.requests, 0))} waiting, ${nf(parks.reduce((a, c) => a + c.refused.requests, 0))} refused` },
+      { label: 'Released days rebooked', value: pct(released ? (rebooked / released) * 100 : 0), sub: `${nf(rebooked)} of ${nf(released)}` },
+      { label: 'Net per car space', value: chf(spaces ? net / spaces : 0), sub: 'Revenue less credits and space cost' },
+    ]);
+  }
+  w.note('Booked = car spaces held by a permit (not released) or booked for the day, at the busiest time of the day; pool vehicle and motorbike spaces left out. Busiest 5 % of days = the 95th percentile. Space cost = yearly cost of one space × spaces × share of the year passed.');
+}
+
 function supplyAndUse(w: Writer) {
   const d = w.d;
-  w.section(2, `Supply, allocation and use, ${d.year}`);
+  w.section(3, `Supply, allocation and use, ${d.year}`);
   const pk = d.parking;
   if (!pk) {
     w.p('Parking figures need the parking engine (not available in mock mode).');
     return;
   }
+  const use = pk.use;
   w.tiles([
     { label: 'Spaces per 100 FTE', value: nf(pk.spacesPer100Fte, 1), sub: `${nf(d.totals.spaces)} spaces`, accent: true },
     { label: 'Mean occupancy', value: pct(pk.byCarPark.reduce((a, c) => a + c.avgOccupancyPct * c.spaces, 0) / (pk.byCarPark.reduce((a, c) => a + c.spaces, 0) || 1)), sub: `Working days ${day(pk.from)} to ${day(pk.to)}` },
     { label: 'Released space-days', value: nf(pk.releases.released), sub: `${nf(pk.releases.rebooked)} used again (${pct((pk.releases.rebooked / (pk.releases.released || 1)) * 100)})` },
-    { label: 'On the waitlist', value: nf(pk.waitlist), sub: 'Permit requests waiting today' },
+    { label: 'Permit waitlist', value: nf(pk.waitlist), sub: 'Permit requests waiting today' },
   ]);
   w.h2('Car parks');
-  w.table(
-    [
-      { h: 'Car park', w: 3 },
-      { h: 'Kind', w: 1.2, align: 'left' },
-      { h: 'Spaces', w: 1 },
-      { h: 'Permits', w: 1 },
-      { h: 'Mean use', w: 1.2 },
-      { h: 'Peak day', w: 1.2 },
-    ],
-    pk.byCarPark.map((c) => [c.name, c.kind, c.spaces, c.permits, pct(c.avgOccupancyPct), pct(c.peakOccupancyPct)]),
-    { total: ['All', '', pk.byCarPark.reduce((a, c) => a + c.spaces, 0), pk.byCarPark.reduce((a, c) => a + c.permits, 0), '', ''] },
-  );
+  if (use) {
+    w.table(
+      [
+        { h: 'Car park', w: 3 },
+        { h: 'Car spaces', w: 1.1 },
+        { h: 'Permits', w: 1 },
+        { h: 'Median', w: 1 },
+        { h: 'P85', w: 0.9 },
+        { h: 'P95', w: 0.9 },
+        { h: 'Max', w: 0.9 },
+        { h: 'Days 85 %+', w: 1.1 },
+        { h: 'Waiting', w: 1 },
+        { h: 'Refused', w: 1 },
+      ],
+      use.carParks.map((c) => [c.name, c.spaces, c.permits, c.stats.median, c.stats.p85, c.stats.p95, c.stats.max, c.stats.days85, c.unmet.requests, c.refused.requests]),
+      { total: ['All', use.total.spaces, use.carParks.reduce((a, c) => a + c.permits, 0), use.total.stats.median, use.total.stats.p85, use.total.stats.p95, use.total.stats.max, use.total.stats.days85, use.total.unmet, use.total.refused], size: 8 },
+    );
+    w.note(`Booked car spaces a working day (${nf(use.days)} days). P85, P95: the day busier than 85 % (95 %) of the days. Waiting: day requests still waiting when the day came. Refused: day requests refused (monthly quota, by the desk).`);
+    for (const c of use.carParks) {
+      w.need(130);
+      w.h2(`${c.name}: booked car spaces a day`);
+      w.strip(c.days);
+    }
+    w.note('Dashed line: car spaces. Marks under a day: day requests left waiting.');
+  } else {
+    w.table(
+      [
+        { h: 'Car park', w: 3 },
+        { h: 'Kind', w: 1.2, align: 'left' },
+        { h: 'Spaces', w: 1 },
+        { h: 'Permits', w: 1 },
+        { h: 'Mean use', w: 1.2 },
+        { h: 'Peak day', w: 1.2 },
+      ],
+      pk.byCarPark.map((c) => [c.name, c.kind, c.spaces, c.permits, pct(c.avgOccupancyPct), pct(c.peakOccupancyPct)]),
+      { total: ['All', '', pk.byCarPark.reduce((a, c) => a + c.spaces, 0), pk.byCarPark.reduce((a, c) => a + c.permits, 0), '', ''] },
+    );
+  }
   w.h2('Occupancy by weekday');
   w.columns(pk.occupancyByWeekday.map((x) => ({ label: x.weekday.charAt(0).toUpperCase() + x.weekday.slice(1), value: x.pct, text: pct(x.pct) })), { h: 80, max: 100 });
+  if (use) {
+    w.h2('Released days rebooked, by weekday');
+    const WD = ['mon', 'tue', 'wed', 'thu', 'fri'] as const;
+    const share = (a: number, b: number) => (b ? pct((a / b) * 100) : '-');
+    w.table(
+      [{ h: 'Car park', w: 3 }, { h: 'Released', w: 1.1 }, { h: 'Rebooked', w: 1.1 }, ...WD.map((x) => ({ h: x.charAt(0).toUpperCase() + x.slice(1), w: 0.8 }))],
+      use.carParks.filter((c) => c.releases.released > 0).map((c) => [c.name, nf(c.releases.released), share(c.releases.rebooked, c.releases.released), ...WD.map((x) => { const r = c.releases.byWeekday.find((y) => y.weekday === x); return r ? share(r.rebooked, r.released) : '-'; })]),
+      { size: 8 },
+    );
+  }
   w.h2('Permits by tier family');
   const CAT: Record<string, string> = { yearly: 'Yearly (open tier)', reducedMobility: 'Reduced mobility (need tier)', carpool: 'Carpool crews', occasional: 'Occasional', visitor: 'Visitor', reserve: 'Reserve', other: 'Other' };
   w.hbars(pk.permitsByCategory.map((c) => ({ label: CAT[c.category] ?? c.category, value: c.count })), { lw: 160 });
@@ -1007,7 +1112,7 @@ function supplyAndUse(w: Writer) {
 function costs(w: Writer) {
   const d = w.d;
   const pk = d.parking;
-  w.section(3, `Money, year to date (${day(d.today)})`);
+  w.section(4, `Money, year to date (${day(d.today)})`);
   if (pk) {
     w.h2('Money, year to date');
     const KIND: Record<string, string> = { permitFee: 'Permit fees', occasionalFee: 'Occasional days', visitorCharge: 'Visitor charges', releaseCredit: 'Release credits', closureCredit: 'Closure credits', ptSubsidy: 'PT subsidies', bikeSubsidy: 'Bike subsidies', mobilityBudget: 'Mobility budgets', travelRefund: 'Business travel refunds', rentedSpaces: 'Rented spaces' };
@@ -1020,6 +1125,33 @@ function costs(w: Writer) {
       { total: ['Net (revenue less costs)', chf(pk.finance.netChf)] },
     );
     w.note('Parking revenue can fund the mobility plan (Vaud employer manual, step 4).');
+    if (pk.money?.length) {
+      w.h2('Per car park');
+      // Plain numbers (CHF in the heading) so every amount fits its column on one line.
+      const n0 = (n: number) => nf(Math.round(n));
+      const net = (m: ParkingMoneyRow) => m.revenueChf + m.creditsChf + m.costChf;
+      const all = pk.money.reduce(
+        (a, m) => ({ spaces: a.spaces + m.spaces, revenueChf: a.revenueChf + m.revenueChf, creditsChf: a.creditsChf + m.creditsChf, creditsEmptyChf: a.creditsEmptyChf + m.creditsEmptyChf, costChf: a.costChf + m.costChf }),
+        { spaces: 0, revenueChf: 0, creditsChf: 0, creditsEmptyChf: 0, costChf: 0 },
+      );
+      const allNet = all.revenueChf + all.creditsChf + all.costChf;
+      w.table(
+        [
+          { h: 'Car park', w: 2.6 },
+          { h: 'Car spaces', w: 0.9 },
+          { h: 'Revenue CHF', w: 1.2 },
+          { h: 'Credits CHF', w: 1.1 },
+          { h: 'Of which empty days', w: 1.3 },
+          { h: 'Space cost CHF', w: 1.2 },
+          { h: 'Net CHF', w: 1.1 },
+          { h: 'Net per space', w: 1.1 },
+        ],
+        pk.money.map((m) => [m.name, m.spaces, n0(m.revenueChf), n0(m.creditsChf), n0(m.creditsEmptyChf), n0(m.costChf), n0(net(m)), m.spaces ? n0(net(m) / m.spaces) : '-']),
+        { size: 8, total: ['All', all.spaces, n0(all.revenueChf), n0(all.creditsChf), n0(all.creditsEmptyChf), n0(all.costChf), n0(allNet), all.spaces ? n0(allNet / all.spaces) : '-'] },
+      );
+      const yearly = [...new Set(pk.money.map((m) => m.spaceYearlyChf))];
+      w.note(`Revenue = permit fees, day parking and visitor charges of the car park. Credits = release and closure credits; "of which empty days" = release credits for days nobody rebooked (the credit does not depend on a rebooking). Space cost = yearly cost of one space (${yearly.map((x) => chf(x)).join(', ')}) × car spaces × share of the year passed.`);
+    }
   }
   const cc = d.costCentres;
   if (!cc?.length) return;
@@ -1076,6 +1208,7 @@ export async function renderReportPdf(d: ReportData): Promise<{ bytes: Uint8Arra
 export async function renderParkingCostsPdf(d: ReportData): Promise<{ bytes: Uint8Array; sections: string[]; pages: number }> {
   return render(new Writer(d, `Parking and costs report ${d.year}`, PARKING_COSTS_SECTIONS), (w) => {
     cover(w, 'Parking supply, allocation, use and money; mobility costs by cost centre', 'The mobility plan (parking supply and pricing; Geneva RPMob, Vaud employer manual step 4) and the cost-centre owners', false);
+    parkingSummary(w);
     supplyAndUse(w);
     costs(w);
   });

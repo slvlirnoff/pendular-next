@@ -154,6 +154,9 @@ import { fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } fro
 import { financeByCostCentre } from './financeCostCentres.js';
 import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
+import { parkingUseWorkbook } from '../report/parkingUseWorkbook.js';
+import { parkingUse } from './parkingUse.js';
+import { roundYears } from './roundYears.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, answeredByAddress, declinedWhy, offerExpired, offersToExpire, expiredEvent, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
 import { forEmployee } from './privacy.js';
@@ -1319,6 +1322,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // As the API: the car park's own slots are checked.
       if (cp.slots?.length) bad(slotListProblems(cp.slots.map(({ carParkIds: _c, ...x }: import('../types.js').SlotType) => x), [{ id: 'this', accessHours: cp.accessHours ?? '24h' }]));
       company.carParks[i] = { ...cp, id: c.params.id! };
+      if (cp.spaceYearlyChf === null) delete company.carParks[i]!.spaceYearlyChf;
       if (pools) {
         // As the API: a yearly round not yet run follows the new yearly spaces, unless the desk typed its own figure.
         const notRun = state.rounds.filter((r) => r.kind === 'yearly' && r.status === 'open' && r.carParkIds.includes(c.params.id!));
@@ -2620,6 +2624,20 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/exports/parking-costs.pdf': () => {
       throw new HttpError(501, 'notInMock', 'The PDF report is made by the parking API: turn mock mode off (?mock=0).');
     },
+    // U0/U2/U3 (reports review): the same builders as the API, over the mock state.
+    'GET /api/reports/parking-use': (c) => {
+      deskOrThrow(c, false);
+      return parkingUseOf(c);
+    },
+    'GET /api/exports/parking-use.xlsx': (c) => {
+      deskOrThrow(c, false);
+      const v = parkingUseOf(c);
+      return parkingUseWorkbook(v, { company: company.company.name, generatedAt: now, ...(v.siteId ? { siteName: company.sites.find((x) => x.id === v.siteId)?.name ?? v.siteId } : {}) });
+    },
+    'GET /api/rounds/years': (c) => {
+      deskOrThrow(c, false);
+      return roundYears({ rounds: state.rounds, requests: state.requests, today: today(), siteId: c.query.get('siteId') || undefined });
+    },
 
     'GET /api/me/home': async (c) => {
       const e = me(c);
@@ -3904,6 +3922,21 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
   };
 
+  const parkingUseOf = (c: Ctx) => {
+    const year = today().slice(0, 4);
+    const role = company.deskUsers.find((u) => u.id === c.user)?.role;
+    return parkingUse({
+      ctx: occCtx(),
+      requests: state.requests,
+      employees,
+      homeKm: new Map([...commuteOf].map(([id, r]) => [id, r.homeKm])),
+      from: c.query.get('from') || `${year}-01-01`,
+      to: c.query.get('to') || `${year}-12-31`,
+      today: today(),
+      siteId: c.query.get('siteId') || undefined,
+      withGrade: role === 'hr',
+    });
+  };
   const deskOrThrow = (c: Ctx, write: boolean | DeskArea) => {
     const d = company.deskUsers.find((u) => u.id === c.user);
     if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');

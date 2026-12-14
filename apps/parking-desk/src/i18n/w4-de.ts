@@ -88,7 +88,7 @@ export const DE: Dict = {
   'd.setup.walk': '{n} Min. zu Fuss zum Standort', 'd.setup.spacesN': '{n, plural, one {# Platz} other {# Plätze}}', 'd.setup.mismatch': 'Die Kontingente ergeben {a}, der Parkplatz hat {b}.',
   'd.cpKind.owned': 'Eigentum', 'd.cpKind.rented': 'Gemietet', 'd.cpKind.external': 'Externes Kontingent',
   'd.setup.editTitle': '{name} bearbeiten', 'd.setup.name': 'Name', 'd.setup.site': 'Standort', 'd.setup.address': 'Adresse', 'd.setup.lat': 'Breite', 'd.setup.lon': 'Länge', 'd.setup.kind': 'Art',
-  'd.setup.walkMin': 'Fussweg zum Standort, Min.', 'd.setup.access': 'Zugangszeiten', 'd.setup.opens': 'Öffnet', 'd.setup.closes': 'Schliesst', 'd.setup.total': 'Plätze total', 'd.setup.notes': 'Regeln auf der Karte',
+  'd.setup.walkMin': 'Fussweg zum Standort, Min.', 'd.setup.access': 'Zugangszeiten', 'd.setup.opens': 'Öffnet', 'd.setup.closes': 'Schliesst', 'd.setup.total': 'Plätze total', 'd.setup.spaceCost': "Jahreskosten eines Platzes, CHF", 'd.setup.spaceCostHelp': "Leer = Wert des Unternehmens (CHF {chf})", 'd.setup.notes': 'Regeln auf der Karte',
   'd.setup.pools': 'Kontingente ({n, plural, one {# Platz} other {# Plätze}})', 'd.setup.poolKind': 'Kontingent', 'd.setup.poolSpaces': 'Plätze', 'd.setup.addPool': '+ Kontingent hinzufügen',
 
 'd.offers.new': 'Neues Angebot', 'd.offers.inactive': 'aus', 'd.offers.active': 'Für Mitarbeitende offen',

@@ -15,6 +15,7 @@ import { assignmentParts, drawnIn, generalPurpose, notGivenOf, purposesOf } from
 import { AssignmentCard } from '../components/AssignmentCard.js';
 import { RoundDates } from '../components/RoundDates.js';
 import { Campaign, RoundTabs } from './Campaign.js';
+import { RoundYears } from './RoundYears.js';
 import { TiersStep } from './Onboarding.js';
 import { noteParts, policyDiff } from '@pareto/parking';
 import './parking.css';
@@ -32,11 +33,13 @@ function tierBadge(i: number) {
 export function Rounds({ id, tab }: { id?: string; tab?: string }) {
   if (id && tab === 'campaign') return <Campaign id={id} />;
   if (id === 'policies') return <PoliciesTab />;
+  // Reports review U3 (14 Dec): the yearly rounds side by side.
+  if (id === 'years') return <RoundYears />;
   return id ? <RoundView id={id} /> : <RoundList />;
 }
 
 /** Rounds · Tier policies (Cyprien 10 Dec): the policies that decide rounds sit with the rounds. */
-function RoundsTabs({ tab }: { tab: 'rounds' | 'policies' }) {
+export function RoundsTabs({ tab }: { tab: 'rounds' | 'policies' | 'years' }) {
   const { t } = useI18n();
   return (
     <Tabs
@@ -44,6 +47,7 @@ function RoundsTabs({ tab }: { tab: 'rounds' | 'policies' }) {
       value={tab}
       items={[
         { id: 'rounds', label: t('d.rounds.tab.rounds'), href: href('rounds') },
+        { id: 'years', label: t('d.rounds.tab.years'), href: href('rounds', 'years') },
         { id: 'policies', label: t('d.rounds.tab.policies'), href: href('rounds', 'policies') },
       ]}
     />

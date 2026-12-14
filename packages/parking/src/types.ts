@@ -171,6 +171,12 @@ export interface CarPark {
    * (`CompanyConfig.slotTypes`). The engine reads the merged list: `withPlaceSlots()`.
    */
   slots?: SlotType[];
+  /**
+   * U4 (reports review, Cyprien 14 Dec): yearly cost of one space in this car park (rent, upkeep),
+   * for the cost per space in Finance and the Parking and costs report. Absent = the company's
+   * `CompanyConfig.spaceYearlyChf`.
+   */
+  spaceYearlyChf?: Chf;
 }
 
 export type PoolCategory =
