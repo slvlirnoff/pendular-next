@@ -76,6 +76,7 @@ import {
   spareFree,
   type SpareFree,
   roundCarParkIds,
+  dailyReleaseCarParks,
   type SpaceNeeds,
   type SpaceSlot,
   slotsOf,
@@ -1317,7 +1318,7 @@ export function runDailyRound(date: IsoDate, round: Round, requests: ParkingRequ
   const featuredAll = featuredFree(ctx, cps, date);
   const featured = featuredBySource(featuredAll, ctx, grid, date, allowed);
   const spare = spareBySource(spareFree(ctx, cps, date), ctx, allowed);
-  const rel = allowed.has('released') ? releasedSlots(ctx, round.carParkIds, date, new Set(featuredAll.flatMap((f) => f.releaseIds)), grid) : uniform(grid, 0);
+  const rel = allowed.has('released') ? releasedSlots(ctx, dailyReleaseCarParks(round, ctx), date, new Set(featuredAll.flatMap((f) => f.releaseIds)), grid) : uniform(grid, 0);
   // The occasional pool's own EV and accessible spaces are in the round's capacity: they go as featured spaces, not twice.
   const own = ownFeatured(featuredAll, ctx, grid);
   const poolSpaces: Slots = uniform(grid, allowed.has('occasional') ? Math.max(0, round.capacity) : 0);
@@ -1426,7 +1427,8 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
   const poolById = new Map(ctx.pools.map((p) => [p.id, p]));
   const takenSpaces = new Set(ctx.grants.filter((g) => g.space && (g.endedOn ?? g.to) >= round.covers.from && g.from <= round.covers.to).map((g) => `${g.poolId}|${g.space}`));
   // Released spaces of the day, as the bookings leave them (a half reused, the other half free).
-  const freeReleases = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && round.carParkIds.includes(r.carParkId));
+  const relCps = dailyReleaseCarParks(round, ctx);
+  const freeReleases = ctx.releases.filter((r) => r.date === date && !r.undoneAt && !r.rebookedBy && relCps.includes(r.carParkId));
   // Featured spaces of the day (K1): the ones nobody holds go first, a holder's release only once
   // those are used (released spaces are given last, so the desk can still cancel an unused release).
   const featuredRel = new Map<string, string[]>();

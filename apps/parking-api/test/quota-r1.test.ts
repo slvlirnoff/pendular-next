@@ -42,6 +42,8 @@ describe('R1 / A4-08: a day cancelled after the daily round', () => {
     const { svc, call } = await api();
     const date = '2026-12-10';
     const roundId = `round-daily-${date}`;
+    // Visitor and reserve spaces lend to the daily round by default (I10); closed here so the day has a waitlist.
+    for (const p of svc.db.all('pools')) if (p.category === 'visitor' || p.category === 'reserve') svc.db.put('pools', { ...p, openToDaily: false });
     const booked = await call<Booking[]>('POST', '/api/me/bookings', 'E-0005', { carParkId: 'lhq-garage', dates: [date], part: 'am' });
     expect(booked.status).toBe(200);
     await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T15:05:00+01:00' });

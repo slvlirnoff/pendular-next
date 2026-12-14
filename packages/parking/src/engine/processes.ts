@@ -34,7 +34,7 @@ import { addYears, eachDate } from './dates.js';
 import { workCalendar } from '../calendar.js';
 import { TOOL_DEFAULTS } from '../config.js';
 import { freeIn, occupancy, poolFreeSpaces } from './occupancy.js';
-import { featuredBookingMark, featuredFree } from './spaces.js';
+import { dailyReleaseCarParks, featuredBookingMark, featuredFree } from './spaces.js';
 import { evaluate } from './rules.js';
 import { each, L, num } from './text.js';
 import { fmtChf, fmtDate } from '../format.js';
@@ -455,7 +455,10 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
     }
     // Released spaces last, and only when the car park's daily policy ticks them (11 Dec).
     if (!placed && offer.type === 'occasional' && (offer.process !== 'tieredRound' || (ctx.dailySources?.(carParks[0]) ?? new Set(['released'])).has('released'))) {
-      const rel = [...releases.values()].find((r) => r.date === d && carParks.includes(r.carParkId) && releaseFits(r, fields, ctx.config));
+      // I10: releases in the site's car parks with no daily round of their own too (a Park and Rail lot).
+      const site = ctx.carParks.find((c) => c.id === carParks[0])?.siteId;
+      const relCps = offer.type === 'occasional' && site ? dailyReleaseCarParks({ siteId: site, carParkIds: carParks }, ctx) : carParks;
+      const rel = [...releases.values()].find((r) => r.date === d && carParks.includes(r.carParkId) && releaseFits(r, fields, ctx.config)) ?? [...releases.values()].find((r) => r.date === d && relCps.includes(r.carParkId) && releaseFits(r, fields, ctx.config));
       if (rel) {
         placed = { id, employeeId: request.employeeId, carParkId: rel.carParkId, date: d, ...fields, status: 'granted', requestId: request.id, createdAt: ctx.now, releaseId: rel.id };
         for (const x of consumeRelease(rel, fields, id, ctx.config)) {
