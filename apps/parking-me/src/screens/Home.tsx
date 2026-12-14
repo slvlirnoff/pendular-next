@@ -8,7 +8,7 @@ import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { rideAsks, requestsWaiting } from '../lib/waiting.js';
 import { clock as hhmm, dayName, holdingText, type CompareResult, type HoldLine } from '../lib/home.js';
-import { fmtDay, fmtDayHead, sayDay, useAct } from '../lib/ui.js';
+import { fmtClock, fmtDay, fmtDayHead, sayDay, useAct } from '../lib/ui.js';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { News } from './News.js';
 import { Book } from './Book.js';
@@ -192,7 +192,7 @@ function DayCard({ day, co, today, onDone }: { day: HomeDay; co: CompanySetup; t
       {/* R4 (E-07): the person's visitors that day, with the arrival time. */}
       {(day.visitors ?? []).map((v, i) => (
         <span key={`v${i}`} data-testid="day-visitor">
-          {v.arrival ? t('m.r4.visitorAt', { name: v.name, carPark: cpName(v.carParkId), time: v.arrival }) : t('m.r4.visitorNoTime', { name: v.name, carPark: cpName(v.carParkId) })}
+          {v.arrivedAt ? t('m.r4.visitorArrived', { name: v.name, carPark: cpName(v.carParkId), time: fmtClock(v.arrivedAt) }) : v.arrival ? t('m.r4.visitorAt', { name: v.name, carPark: cpName(v.carParkId), time: v.arrival }) : t('m.r4.visitorNoTime', { name: v.name, carPark: cpName(v.carParkId) })}
         </span>
       ))}
       <QuickActions day={day} isToday={day.date <= today} co={co} onDone={(s) => onDone(s)} />

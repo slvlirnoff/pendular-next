@@ -7,7 +7,7 @@ import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { to, useScreenPath } from '../lib/nav.js';
 import { askWhere, asksPlate, asksStay, stayMax, switchAmount, switchGap, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, visitorDays, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
-import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
+import { fmtClock, fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
 import { addDays } from '@pareto/parking/dates';
 
@@ -298,7 +298,7 @@ function VisitorDay({ d }: { d: HeldDay }) {
   const [mode, setMode] = useState<'view' | 'plate' | 'cancel'>('view');
   const [plate, setPlate] = useState(d.plate ?? '');
   const id = d.bookingId!;
-  const line = [t('m.b3.heldVisitor', { day: sayDay(d.date, lang), name: d.visitor ?? '' }), d.plate ?? t('m.w1.noPlate'), d.arrival ?? ''].filter(Boolean).join(' · ');
+  const line = [t('m.b3.heldVisitor', { day: sayDay(d.date, lang), name: d.visitor ?? '' }), d.plate ?? t('m.w1.noPlate'), d.arrivedAt ? t('m.w1.arrived', { time: fmtClock(d.arrivedAt) }) : (d.arrival ?? '')].filter(Boolean).join(' · ');
   return (
     <li className="me-stack">
       <span>{line}</span>

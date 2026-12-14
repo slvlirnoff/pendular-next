@@ -1457,6 +1457,11 @@ export interface Booking {
   plate?: string;
   /** B8 (Y12): a visitor's expected arrival, "HH:MM" (on the gate list and the reception list). */
   arrival?: string;
+  /** Cyprien 14 Dec: reception ticked the visitor in (when, who). */
+  arrivedAt?: IsoDateTime;
+  arrivedBy?: DeskUserId;
+  /** The host's one note that nobody had arrived 30 minutes after `arrival`. */
+  lateNoticeAt?: IsoDateTime;
   carParkId: CarParkId;
   poolId?: PoolId;
   date: IsoDate;

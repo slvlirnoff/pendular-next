@@ -190,6 +190,8 @@ import type {
   IncidentBody,
   CloseIncidentBody,
   DayAccessBody,
+  VisitorArrivalBody,
+  VisitorArrival,
   LetInBody,
   LetInResult,
   MeIncidentBody,
@@ -485,6 +487,8 @@ export interface Api {
   'POST /api/reception/incidents': R<never, never, IncidentBody, Incident>;
   'POST /api/reception/access': R<never, never, DayAccessBody, DayAccess>;
   'DELETE /api/reception/access/:id': R<P<'id'>, never, never, DayAccess>;
+  // Cyprien 14 Dec: reception ticks a visitor in on today's list (the host sees it).
+  'POST /api/reception/visitors/:id/arrived': R<P<'id'>, never, VisitorArrivalBody, VisitorArrival>;
   // B5 (Q3, QW1, Q2): let in a holder who released today; employee reports; the desk closes one; HR's staff record.
   'POST /api/reception/let-in': R<never, never, LetInBody, LetInResult>;
   'POST /api/me/incidents': R<never, never, MeIncidentBody, MeIncidentResult>;
@@ -795,6 +799,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/reception/incidents', ['A14'], 'Log an incident (a car blocking the exit…); joins the person history'),
   route('POST /api/reception/access', ['A14'], "Add a plate to today's access (a visitor, another car); on the gate list today"),
   route('DELETE /api/reception/access/:id', ['A14'], 'Remove a plate reception added today'),
+  route('POST /api/reception/visitors/:id/arrived', ['A14'], 'Tick a visitor in (undo takes it back); the host gets a note'),
   route('POST /api/reception/let-in', ['A14'], 'Let in a permit holder who released today: takes the day back (no credit), or a free day space if it was rebooked'),
   route('POST /api/me/incidents', ['E1'], '"Someone is in my space" or "Area full": logs an incident for the desk and offers the nearest free day space'),
   route('POST /api/me/incidents/:id/take', ['E1'], 'Park on the day space offered after a report, at no charge'),

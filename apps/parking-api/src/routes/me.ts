@@ -736,7 +736,7 @@ export const meRoutes: Handlers = {
       // R4 (T-05): a release paired with a day at another site: the day there is what can be cancelled.
       const actions: HomeDay['actions'] = holding.kind === 'released' && holding.away ? ['cancelBooking'] : holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (svc.db.get('releases', holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' || holding.kind === 'requested' || holding.kind === 'waitlisted' ? ['cancelBooking'] : ['book'];
       // R4 (E-07): the visitors the person hosts that day.
-      const visitors = svc.bookingsOf(e.id).filter((b) => b.date === d && b.status === 'granted' && b.visitor && b.visitor !== 'visitor').map((b) => ({ name: b.visitor!, carParkId: b.carParkId, ...(b.arrival ? { arrival: b.arrival } : {}) }));
+      const visitors = svc.bookingsOf(e.id).filter((b) => b.date === d && b.status === 'granted' && b.visitor && b.visitor !== 'visitor').map((b) => ({ name: b.visitor!, carParkId: b.carParkId, ...(b.arrival ? { arrival: b.arrival } : {}), ...(b.arrivedAt ? { arrivedAt: b.arrivedAt } : {}) }));
       out.push({ date: d, holding, trip: shown, chips, ...(visitors.length ? { visitors } : {}), actions: roundRan && holding.kind === 'released' ? actions.filter((a) => a !== 'undoRelease' || !svc.db.get('releases', holding.releaseId)?.rebookedBy) : actions });
       d = nextWorkingDay(d, svc.holidays);
     }

@@ -829,6 +829,9 @@ export interface GateRow {
   /** `why: 'added'`: the day access reception added (its id, for removing it), and who added it. */
   accessId?: string;
   addedBy?: string;
+  /** `why: 'visitor'`: the booking (reception ticks the visitor in) and when they arrived. */
+  bookingId?: string;
+  arrivedAt?: IsoDateTime;
   space?: string;
   /** K0: features of the space (EV, accessible…). */
   features?: SpaceFeature[];
@@ -1083,7 +1086,7 @@ export interface HomeDay {
   chips: ModeChip[];
   actions: ('release' | 'undoRelease' | 'book' | 'cancelBooking')[];
   /** R4 (E-07): the person's visitors that day (granted visitor spaces), with the arrival time given. */
-  visitors?: { name: string; carParkId: string; arrival?: ClockTime }[];
+  visitors?: { name: string; carParkId: string; arrival?: ClockTime; arrivedAt?: IsoDateTime }[];
 }
 
 export interface HomeView {
@@ -1789,6 +1792,8 @@ export interface HeldDay {
   bookingId?: string;
   plate?: string;
   arrival?: ClockTime;
+  /** Reception ticked the visitor in (Cyprien 14 Dec). */
+  arrivedAt?: IsoDateTime;
 }
 
 /** PUT /api/me/bookings/:id/visitor (sim-world-1): the plate (empty = none yet) and arrival of a visitor day. */

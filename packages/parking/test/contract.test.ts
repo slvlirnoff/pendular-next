@@ -227,6 +227,15 @@ describe('contract', () => {
         const v = await api.handle({ method: 'POST', url: '/api/me/bookings', headers: s.headers, body: { carParkId: 'lhq-garage', dates: ['2026-12-16'], part: 'full', visitor: 'Net Plus Nettoyage' } });
         s.url = `/api/me/bookings/${(v.body as { id: string }[])[0]!.id}/visitor`;
       }
+      if (r.key === 'POST /api/reception/visitors/:id/arrived') {
+        // Cyprien 14 Dec: a visitor booked for today, ticked in from today's list.
+        const made = await api.handle({ method: 'POST', url: '/api/me/bookings', headers: { 'X-Demo-User': 'E-0001' }, body: { carParkId: 'lhq-garage', dates: ['2026-12-09'], part: 'full', visitor: 'Net Plus Nettoyage', arrival: '09:30' } });
+        expect(made.status, JSON.stringify(made.body)).toBe(200);
+        const list = await api.handle({ method: 'GET', url: '/api/reception/today?carParkId=lhq-garage', headers: s.headers });
+        const row = (list.body as { rows: { bookingId?: string; name: string }[] }).rows.find((x) => x.name === 'Net Plus Nettoyage' && x.bookingId);
+        expect(row).toBeTruthy();
+        s.url = `/api/reception/visitors/${row!.bookingId}/arrived`;
+      }
       if (r.key === 'POST /api/fleet/bookings/:id/check') {
         // Cyprien 14 Dec: a return past its time, from the Needs you list.
         const ov = await api.handle({ method: 'GET', url: '/api/fleet/overview', headers: s.headers });

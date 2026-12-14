@@ -3,7 +3,7 @@
  * every route in app.ts (`Service.roleAllows`, rules in contract/reception.ts); here reception
  * is also kept to the car parks it works for (`DeskUser.carParkIds`).
  */
-import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, replacedPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow } from '@pareto/parking/contract';
+import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, arrivalProblem, withArrival, visitorArrivedNews, visitorsLateDue, visitorLateNews, type VisitorArrivalBody, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, replacedPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow } from '@pareto/parking/contract';
 import { fullSlot, slotWithin } from '@pareto/parking';
 import { isPermitGrant } from '../service.js';
 import type { Booking, DeskUser, Incident } from '@pareto/parking/types';
@@ -148,6 +148,19 @@ export const receptionRoutes: Handlers = {
     svc.db.touchMeta();
     return access;
   },
+  // Cyprien 14 Dec: reception ticks a visitor in; the host gets a note.
+  'POST /api/reception/visitors/:id/arrived': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who, 'reception');
+    const undo = (body as VisitorArrivalBody | undefined)?.undo === true;
+    const b = svc.db.get('bookings', params.id);
+    const p = arrivalProblem(b, svc.today(), undo);
+    if (p) throw new HttpError(p.status, p.code, p.message);
+    if (!scope(svc, who).includes(b!.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${b!.carParkId}`);
+    const next = withArrival(b!, by, svc.now, undo);
+    svc.db.put('bookings', next);
+    if (!undo && svc.db.get('employees', next.employeeId)) notifyEmployee(svc, visitorArrivedNews(next, svc.now));
+    return { bookingId: next.id, visitor: next.visitor!, ...(next.arrivedAt ? { arrivedAt: next.arrivedAt } : {}) };
+  },
   'DELETE /api/reception/access/:id': ({ svc, who, params }) => {
     svc.deskWrite(who, 'reception');
     const list = svc.db.meta.dayAccess ?? [];
@@ -252,4 +265,14 @@ function nearestFor(svc: Service, carParkId: string, date: string) {
   const cp = svc.db.get('carParks', carParkId);
   const parks = svc.db.all('carParks').filter((c) => c.siteId === cp?.siteId && c.kind !== 'rented');
   return nearestSpace(carParkId, parks.map((c) => ({ carParkId: c.id, free: freeDayIn(svc, c.id, date) })));
+}
+
+/** Cyprien 14 Dec: a visitor nobody ticked in 30 minutes after the expected time: one note to the host. Runs when the demo clock moves. */
+export function remindLateVisitors(svc: Service): string[] {
+  const due = visitorsLateDue(svc.db.all('bookings'), svc.today(), svc.now, svc.config.timezone);
+  for (const b of due) {
+    svc.db.put('bookings', { ...b, lateNoticeAt: svc.now });
+    if (svc.db.get('employees', b.employeeId)) notifyEmployee(svc, visitorLateNews(b));
+  }
+  return due.map((b) => b.id);
 }

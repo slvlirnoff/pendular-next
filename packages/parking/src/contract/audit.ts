@@ -309,6 +309,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'PUT /api/desk-users': ['deskUsers.change', 'config'],
   'POST /api/reception/incidents': ['incident.log', 'change'],
   'POST /api/reception/access': ['dayAccess.add', 'change'],
+  'POST /api/reception/visitors/:id/arrived': ['visitor.arrived', 'change'],
   'DELETE /api/reception/access/:id': ['dayAccess.remove', 'change'],
   'POST /api/reception/let-in': ['release.letIn', 'money'],
   'POST /api/me/incidents': ['incident.report', 'change'],

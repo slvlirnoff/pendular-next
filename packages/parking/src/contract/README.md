@@ -512,7 +512,7 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/me/statement`, `GET /api/desk/people/:id/statement`, `GET /api/desk-users`,
 `PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`,
 `GET /api/reception/incidents`, `POST /api/reception/incidents`, `POST /api/reception/access`,
-`DELETE /api/reception/access/:id`, `POST /api/reception/let-in`, `POST /api/me/incidents`,
+`DELETE /api/reception/access/:id`, `POST /api/reception/visitors/:id/arrived`, `POST /api/reception/let-in`, `POST /api/me/incidents`,
 `POST /api/me/incidents/:id/take`, `POST /api/desk/incidents/:id/close`,
 `PUT /api/employees/:id/record`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
@@ -562,6 +562,13 @@ for today with `POST /api/reception/access` (`DayAccessBody`: car park, plate, n
 employee and note) and removes it with `DELETE /api/reception/access/:id`; the `DayAccess` keeps who
 added it (`by`, `at`), lives in the meta singleton (`Meta.dayAccess`, no migration), and shows on the
 gate list and today's list as `why: 'added'` with `addedBy`.
+
+**Visitor arrival (Cyprien 14 Dec).** A visitor row of the gate list and today's list carries `bookingId` and,
+once ticked, `arrivedAt`. Reception ticks a visitor in with `POST /api/reception/visitors/:id/arrived`
+(`VisitorArrivalBody.undo` takes a mistaken tick back; only today's granted visitor bookings, 409 `arrived`
+when already ticked); the booking keeps `arrivedAt`/`arrivedBy` and the host gets a note. When the demo clock
+passes `arrival` + 30 minutes with nobody ticked in, the host gets one reminder (`lateNoticeAt`;
+`contract/visitorArrival.ts`, API and mock). The host's visitor day (`HeldDay.arrivedAt`) shows the time.
 
 **Medical parking, prorated amounts, payslip (B6, run 4 Y3, Y8, QW5).** `Offer.maxStayDays` makes
 an offer temporary (demo `temporary-medical`, 90 days): `POST /api/me/requests` needs `period`

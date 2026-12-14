@@ -343,6 +343,8 @@ export function receptionList(carParkId: CarParkId, date: IsoDate, rows: (GateRo
     ...(r.leaves ? { to: r.leaves } : {}),
     ...(r.accessId ? { accessId: r.accessId } : {}),
     ...(r.addedBy ? { addedBy: r.addedBy } : {}),
+    ...(r.bookingId ? { bookingId: r.bookingId } : {}),
+    ...(r.arrivedAt ? { arrivedAt: r.arrivedAt } : {}),
   }));
   return {
     carParkId,
