@@ -1,7 +1,7 @@
 /**
  * I10 (Cyprien 14 Dec, Insights review Q3): released spaces of a site's car parks that have no daily
  * round of their own (a Park and Rail lot) go to the site's daily round and to first-come day
- * requests; visitor and reserve spaces nobody booked are open to the daily round by default.
+ * requests; visitor and reserve spaces nobody booked go to it once the desk opens their pool.
  */
 import { describe as group, expect, it } from 'vitest';
 import { publishRound, runDailyRound, runFirstCome } from '../../src/process.js';
@@ -50,5 +50,39 @@ group('I10: visitor and reserve pools the desk opened to the daily round', () =>
     expect(dailySources({ poolIds: [], poolPurposes: ['occasional'], releasedSpaces: true }, [visitor, reserve])).toEqual(['occasional', 'reserve', 'visitor', 'released']);
     expect(dailySources({ poolIds: [], poolPurposes: ['occasional'], releasedSpaces: true }, [{ ...visitor, openToDaily: false }])).toEqual(['occasional', 'released']);
     expect(dailySources({ poolIds: [], poolPurposes: ['occasional'] }, [visitor, reserve])).toEqual(['occasional']);
+  });
+});
+
+group('I10: never over capacity (Cyprien: no path may overbook a car park)', () => {
+  const people3 = [{ id: 'A' }, { id: 'B' }, { id: 'C' }, { id: 'H' }];
+  const pools: SpacePool[] = POOLS_ALL_HELD.map((p) => (p.category === 'occasional' ? { ...p, spaces: 0 } : p.category === 'visitor' ? { ...p, openToDaily: true } : p));
+  const base = { ...context({ people: people3, grants: [permitH], releases: [], now: '2026-12-11T15:00:00+01:00' }), pools };
+  const r = round([tier('d', { poolIds: ['g-occasional'], poolPurposes: ['occasional'], releasedSpaces: true, ifNotGranted: 'waitlist' })], { id: 'rv', kind: 'daily', offerId: 'occasional', capacity: 0, siteId: 'hq', carParkIds: ['g'], closesAt: '2026-12-11T15:00:00+01:00', covers: { from: date, to: date } });
+  const reqs = ['A', 'B', 'C'].map((id) => request(id, 'occasional', { dates: [date], part: 'full', createdAt: '2026-12-10T10:00:00+01:00' }));
+
+  it('an opened visitor pool of 2 lends 2 spaces, the third person waits', () => {
+    const out = publishRound({ ...r, result: runDailyRound(date, r, reqs, base) }, reqs, base);
+    const granted = out.flatMap((x) => x.bookings).filter((b) => b.status === 'granted');
+    expect(granted).toHaveLength(2);
+    expect(granted.every((b) => b.poolId === 'g-visitor' && b.carParkId === 'g')).toBe(true);
+    expect(out.filter((x) => x.request.status === 'waitlisted')).toHaveLength(1);
+  });
+
+  it('a visitor booked after the round finds the lent visitor spaces taken (waits, not over capacity)', () => {
+    const out = publishRound({ ...r, result: runDailyRound(date, r, reqs, base) }, reqs, base);
+    const after = { ...base, bookings: [...base.bookings, ...out.flatMap((x) => x.bookings)], now: '2026-12-11T16:00:00+01:00' };
+    const res = runFirstCome(request('H', 'visitor', { carParkId: 'g', dates: [date], part: 'full' }), after);
+    expect(res.bookings.filter((b) => b.status === 'granted')).toHaveLength(0);
+  });
+
+  it('one annex release goes to one person only, in the round and first come', () => {
+    const ctx1 = { ...base, pools: pools.map((p) => (p.category === 'visitor' ? { ...p, openToDaily: false } : p)), releases: [releaseH] };
+    const out = publishRound({ ...r, result: runDailyRound(date, r, reqs, ctx1) }, reqs, ctx1);
+    const granted = out.flatMap((x) => x.bookings).filter((b) => b.status === 'granted');
+    expect(granted.map((b) => [b.carParkId, b.releaseId])).toEqual([['h', 'L1']]);
+    const consumed = out.flatMap((x) => x.releases ?? []);
+    const after = { ...ctx1, bookings: [...ctx1.bookings, ...granted], releases: ctx1.releases.map((x) => consumed.find((c) => c.id === x.id) ?? x), now: '2026-12-11T16:00:00+01:00' };
+    const late = runFirstCome(request('C', 'occasional', { carParkId: 'g', dates: [date], part: 'full', createdAt: '2026-12-11T16:00:00+01:00' }), after);
+    expect(late.bookings.filter((b) => b.status === 'granted')).toHaveLength(0);
   });
 });

@@ -167,7 +167,7 @@ export function dailySources(tier: Pick<Tier, 'poolIds' | 'poolPurposes' | 'rele
   const purposes = [...new Set(raw)].filter((x) => DAILY_PURPOSES.includes(x)) as DailySource[];
   const base: DailySource[] = purposes.length || tier.releasedSpaces ? purposes : ['occasional'];
   // I10 (Cyprien 14 Dec): a tier that takes released spaces also takes the reserve and visitor
-  // spaces nobody booked that day (pools open to daily, the default), just before released ones.
+  // spaces nobody booked that day, when the desk opened their pool to daily bookings, just before released ones.
   return tier.releasedSpaces ? [...base, ...(['reserve', 'visitor'] as const).filter((x) => !base.includes(x) && pools.some((p) => poolPurposeOf(p) === x && opensToDaily(p))), 'released'] : base;
 }
 

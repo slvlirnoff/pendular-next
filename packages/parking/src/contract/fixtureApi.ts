@@ -882,6 +882,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   // B3 (Y6), as the API: each day counts its slot's weight (a half day 0.5).
   // M1: a permit holder's day at another site counts like any day (its request carries the pair, waiting for the round).
   const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId || !!state.requests.find((r) => r.id === b.requestId)?.pairRelease)))).reduce((a, b) => a + weightOf(config(), b), 0);
+  /** As the API's `Service.quotaExempt`: the person passes the daily policy's quota-exempt tier or one above it (default car park: the first daily one of their site). */
+  const quotaExemptMock = (empId: string, carParkId?: string): boolean => {
+    const emp = empById.get(empId);
+    if (!emp) return false;
+    const cp = carParkId ?? company.carParks.find((c) => c.siteId === emp.siteId && company.pools.some((p) => p.carParkId === c.id && p.category === 'occasional'))?.id;
+    return quotaExemptOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), (c) => roughEval(c, fieldValue(emp)));
+  };
   /** The quota of an offer for a person and month, with a granted increase (P4), as the API's `svc.quota`. */
   const quotaLimit = (empId: string, o: Offer, month: string) => {
     const rule = quotaRuleOf(o, companyConfigOf(company.company));
@@ -890,8 +897,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const emp = empById.get(empId);
     const base = emp ? personQuotaOf(o, companyConfigOf(company.company), (c) => roughEval(c, fieldValue(emp))) : rule.perMonth;
     // Cyprien 14 Dec: as the API, no quota for the daily policy's exempt tiers.
-    const cp = emp ? company.carParks.find((c) => c.siteId === emp.siteId && company.pools.some((p) => p.carParkId === c.id && p.category === 'occasional'))?.id : undefined;
-    const exempt = !!emp && quotaExemptOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), (c) => roughEval(c, fieldValue(emp)));
+    const exempt = quotaExemptMock(empId);
     const perMonth = exempt ? null : withIncrease(base, increase);
     return { rule, perMonth, ...(increase && perMonth !== base ? { increase } : {}) };
   };
@@ -948,6 +954,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     crews,
     closures,
     config: config(),
+    // As the API's context: no quota for the daily policy's exempt tiers (I9).
+    quotaExempt: (emp, cp) => quotaExemptMock(emp, cp),
   });
   // P6: closures over the mock state, with the API's rules.
   const closureApi = closureOps({
