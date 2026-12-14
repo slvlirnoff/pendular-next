@@ -7,9 +7,9 @@ import { areaOn, configKeyOn, ledgerKindShown, onboardingReview, personActions, 
 import { blankCompany, defaultCompanyConfig } from '../src/contract/onboarding.js';
 import type { CompanyModules, Employee } from '../src/types.js';
 
-const ALL: CompanyModules = { parking: true, fleet: true, travelExpense: true, carpool: true };
-const TRAVEL: CompanyModules = { parking: false, fleet: false, travelExpense: true, carpool: false };
-const FLEET: CompanyModules = { parking: false, fleet: true, travelExpense: false, carpool: false };
+const ALL: CompanyModules = { parking: true, fleet: true, travelExpense: true, carpool: true, survey: true };
+const TRAVEL: CompanyModules = { parking: false, fleet: false, travelExpense: true, carpool: false, survey: false };
+const FLEET: CompanyModules = { parking: false, fleet: true, travelExpense: false, carpool: false, survey: false };
 
 const input = (modules: CompanyModules): OnboardingInput => ({
   company: { ...blankCompany('Alpina', 'alpina', 'en'), legalEntities: ['Alpina SA'], config: { ...defaultCompanyConfig(), modules } },
@@ -49,7 +49,7 @@ describe('setup checklist and modules', () => {
     expect(todo(v)).toEqual(['hr']);
   });
   it('with neither travel expenses nor pool vehicles there is no travel step', () => {
-    expect(ids(onboardingReview(input({ parking: true, fleet: false, travelExpense: false, carpool: true })))).not.toContain('travel');
+    expect(ids(onboardingReview(input({ parking: true, fleet: false, travelExpense: false, carpool: true, survey: true })))).not.toContain('travel');
   });
 });
 

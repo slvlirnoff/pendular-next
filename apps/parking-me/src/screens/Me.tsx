@@ -12,7 +12,6 @@ import { useWide } from '../lib/layout.js';
 import { DeskThreadScreen, LifeEventsScreen } from './DeskThread.js';
 import { Settings } from './News.js';
 import { Survey, WeekCheck } from './Survey.js';
-import { useModules } from '../lib/modules.js';
 
 const SUB: Record<string, () => ReactNode> = {
   messages: () => <DeskThreadScreen />,

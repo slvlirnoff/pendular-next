@@ -137,6 +137,7 @@ export const AREA_MODULES: Partial<Record<DeskArea, CompanyModule[]>> = {
   setup: ['parking', 'fleet'],
   fleet: ['fleet'],
   travel: ['travelExpense', 'fleet'],
+  survey: ['survey'],
 };
 
 export function areaOn(a: DeskArea, modules: CompanyModules): boolean {

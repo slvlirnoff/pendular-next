@@ -49,7 +49,8 @@ describe('survey campaign', () => {
   it('gives a joiner 30 days from their first day, unless the desk closed it', () => {
     const c = camp();
     expect(windowFor(c, { employment: { from: '2026-11-16' } })).toEqual({ from: '2026-11-02', to: '2026-12-16', joiner: '2026-11-16' });
-    expect(windowFor(camp({ closedAt: '2026-11-20T12:00:00+01:00' }), { employment: { from: '2026-11-16' } }).to).toBe('2026-11-20');
+    expect(windowFor(camp({ closedAt: '2026-11-20T12:00:00+01:00' }), { employment: { from: '2026-11-16' } }).to).toBe('2026-11-19');
+    // Closed by the desk: from that day on no one answers (as surveyStateOf).
     expect(windowFor(c, {})).toEqual({ from: '2026-11-02', to: '2026-11-27' });
   });
 

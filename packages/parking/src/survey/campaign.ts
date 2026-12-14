@@ -70,7 +70,8 @@ export const surveyAudienceOf = <E extends Pick<Employee, 'id' | 'siteId' | 'emp
  */
 export function windowFor(c: SurveyCampaign, e: Pick<Employee, 'employment'>): { from: IsoDate; to: IsoDate; joiner?: IsoDate } {
   const start = e.employment?.from;
-  const closed = c.closedAt?.slice(0, 10);
+  // Closed by the desk: closed from that day on (as surveyStateOf), so the last day to answer is the day before.
+  const closed = c.closedAt ? addDays(c.closedAt.slice(0, 10), -1) : undefined;
   if (start && start > c.opensOn && start <= c.closesOn) {
     const late = addDays(start, JOINER_SURVEY_DAYS);
     const to = closed ? closed : late > c.closesOn ? late : c.closesOn;
