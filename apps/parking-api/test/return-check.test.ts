@@ -61,3 +61,21 @@ describe('return check, car not in its bay', () => {
     expect(again.needsYou.some((n: any) => n.bookingId === need.bookingId)).toBe(true);
   });
 });
+
+describe('return check, vehicle out again', () => {
+  it('lists at most the last return of a vehicle and refuses a return the next driver already took over', async () => {
+    const app = createApp(fx);
+    const h = { 'content-type': 'application/json', 'X-Demo-User': 'desk-fleet' };
+    const ov = (await (await app.request('/api/fleet/overview', { headers: h })).json()) as any;
+    const rows = (ov.needsYou as any[]).filter((n) => n.kind === 'returnCheck');
+    expect(new Set(rows.map((n) => n.vehicleId)).size).toBe(rows.length);
+    // A return of the last days whose vehicle went out again since.
+    const now = Date.parse(((await (await app.request('/api/demo/clock', { headers: h })).json()) as any).now);
+    const all = fx.fleet!.bookings;
+    const old = all.find((b) => b.status === 'returned' && b.returned && Date.parse(b.to) <= now && Date.parse(b.to) > now - 14 * 86_400_000 && all.some((x) => x.vehicleId === b.vehicleId && x.checkOut && Date.parse(x.checkOut.at) > Date.parse(b.returned!.at)));
+    expect(old, 'a return followed by a pick-up').toBeTruthy();
+    expect(rows.some((n) => n.bookingId === old!.id)).toBe(false);
+    const res = await app.request(`/api/fleet/bookings/${old!.id}/check`, { method: 'POST', headers: h, body: JSON.stringify({ carThere: true, keyInBox: true, condition: 'ok', odometerKm: old!.returned!.odometerKm }) });
+    expect(res.status).toBe(409);
+  });
+});

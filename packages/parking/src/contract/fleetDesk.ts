@@ -152,6 +152,14 @@ export function fleetDeskOps(s: FleetDeskStore) {
     return t ? t.to.label.split(',').pop()!.trim() : b.purpose;
   };
   const nowMs = () => ms(s.now());
+  /**
+   * PR 200 review: a return can be checked only until the vehicle goes out again (a later booking picked it up):
+   * after that the bay, the key and the odometer say nothing about this return any more.
+   */
+  const outAgain = (bk: FleetBooking, all: readonly FleetBooking[]) => {
+    const end = bk.returned?.at ?? bk.to;
+    return all.some((x) => x.id !== bk.id && x.vehicleId === bk.vehicleId && !!x.checkOut && ms(x.checkOut.at) > ms(end));
+  };
   const blockNow = (vehicleId: string) => s.blocks().find((b) => b.vehicleId === vehicleId && b.status === 'applied' && ms(b.from) <= nowMs() && (b.to === null || ms(b.to) > nowMs()));
   const isLate = (b: FleetBooking) => b.status === 'out' && ms(b.to) < nowMs();
   const due = (v: FleetVehicle): FleetVehicleRow['due'] => {
@@ -401,9 +409,10 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const late: FleetNeed[] = outs.filter(isLate).map((b) => ({ ...base(vOf(b.vehicleId)), id: `late-${b.id}`, kind: 'late', bookingId: b.id, driver: driver(b.employeeId), since: b.to }));
     // Cyprien 14 Dec: returns past their time, the last 14 days, that the fleet manager has not checked.
     const since = nowMs() - 14 * 86_400_000;
-    const toCheck: FleetNeed[] = s
-      .bookings()
-      .filter((b) => ids.has(b.vehicleId) && b.status === 'returned' && !b.check && ms(b.to) <= nowMs() && ms(b.to) >= since)
+    // PR 200 review: and not after the vehicle went out again (at most one row per vehicle, the last return).
+    const allBookings = s.bookings();
+    const toCheck: FleetNeed[] = allBookings
+      .filter((b) => ids.has(b.vehicleId) && b.status === 'returned' && !b.check && ms(b.to) <= nowMs() && ms(b.to) >= since && !outAgain(b, allBookings))
       .sort((a, b) => a.to.localeCompare(b.to))
       .map((b) => ({ ...base(vOf(b.vehicleId)), id: `check-${b.id}`, kind: 'returnCheck', bookingId: b.id, driver: driver(b.employeeId), due: b.to, ...(b.returned ? { returnedAt: b.returned.at, declared: { odometerKm: b.returned.odometerKm, keyReturned: b.returned.keyReturned } } : {}) }));
     const damage: FleetNeed[] = s
@@ -621,6 +630,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     if (bk.check) throw new FleetDeskError(409, 'checked', `This return was checked on ${fmtDate(bk.check.at.slice(0, 10), 'en')}`);
     if (bk.status !== 'out' && bk.status !== 'returned') throw new FleetDeskError(409, 'notOut', `This booking is ${bk.status}`);
     if (bk.status === 'out' && ms(bk.to) > nowMs()) throw new FleetDeskError(409, 'notYet', 'The return time has not passed yet');
+    if (bk.status === 'returned' && outAgain(bk, s.bookings())) throw new FleetDeskError(409, 'outAgain', 'The vehicle went out again since this return: there is nothing left to check');
     if (!b || typeof b.carThere !== 'boolean' || typeof b.keyInBox !== 'boolean') throw new FleetDeskError(400, 'badRequest', 'Say whether the car is there and the key in the box');
     if (!['ok', 'dirty', 'damage'].includes(b.condition)) throw new FleetDeskError(400, 'badRequest', 'condition is ok, dirty or damage');
     const v = vehicle(bk.vehicleId);
