@@ -125,7 +125,7 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
   starts after days already booked on its pool (`permitStartIn`); a "grant everyone" tier (reduced mobility) takes the free
   spaces, then leads the waitlist; a desk pin needs a space, and a desk move needs a free space in the car park it moves to
   (else the person is ranked as usual, note `moveNoSpace`). Closures: holders with the best PT alternative give way first
-  (fewest days given this year; reduced mobility, shifts before the first train, carpool drivers last), the proposal
+  (fewest days given this year; reduced mobility, shifts PT misses (way in or home), carpool drivers last), the proposal
   settles every day to zero and saving is refused while `overLeft` is not empty. The world's year run fails on any
   pool-day over capacity (`overCapacity`, `--allow-over`).
 - Privacy: the desk sees everything (no min-5 aggregation). Employees never see another employee's

@@ -618,7 +618,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'bikeClimbM': return r?.bikeClimbM ?? null;
       case 'homeKm': return r?.homeKm ?? null;
       case 'walkMin': return r?.modes.walk?.minutes ?? null;
-      case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites), endOf(e, company.sites));
+      case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites), endOf(e, company.sites), config().shiftArrivalBufferMin);
       case 'ptConnections': return ptConnectionsOf(r ?? null)?.count ?? null;
       case 'segment': return r?.segment ?? null;
       case 'siteId': return e.siteId;
