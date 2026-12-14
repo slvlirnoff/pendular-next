@@ -3,7 +3,7 @@
  * motorbike, wide, covered), what happens to a feature's spaces when nobody with the need takes
  * them, and whether the whole pool lends its unheld spaces to the daily round (10 Dec).
  */
-import type { SpaceFeature, SpacePool, UnusedGoesTo } from '@pareto/parking';
+import { keptForSameDayOf, type SpaceFeature, type SpacePool, type UnusedGoesTo } from '@pareto/parking';
 import { useI18n } from '@pareto/parking-ui';
 import { POOL_COLOUR } from '../screens/ParkingSetup.js';
 import {
@@ -76,7 +76,7 @@ type PoolDraft = Omit<SpacePool, 'id' | 'carParkId'>;
 function dailyNote(p: SpacePool): string | null {
   if (!dailySwitchApplies(p)) return null;
   const purpose = poolPurposeOf(p);
-  const usual = purpose === 'yearly' || purpose === 'carpool';
+  const usual = purpose === 'yearly' || purpose === 'carpool' || purpose === 'visitor';
   const open = openToDailyOf(p);
   if (open && !usual) return 'd.k4.daily.on';
   if (!open && usual) return 'd.k4.daily.off';
@@ -164,7 +164,7 @@ export function PoolFeaturesEditor({ pool, poolName, onChange }: { pool: PoolDra
             checked={openToDailyOf(pool)}
             onChange={(e) => {
               const { openToDaily: _o, ...rest } = pool;
-              const usual = purpose === 'yearly' || purpose === 'carpool';
+              const usual = purpose === 'yearly' || purpose === 'carpool' || purpose === 'visitor';
               onChange(e.target.checked === usual ? rest : { ...rest, openToDaily: e.target.checked });
             }}
           />
@@ -174,6 +174,23 @@ export function PoolFeaturesEditor({ pool, poolName, onChange }: { pool: PoolDra
               {t('d.k4.dailyHint')}
             </span>
           </span>
+        </label>
+      ) : null}
+      {purpose === 'visitor' && openToDailyOf(pool) ? (
+        <label className="dk-field">
+          <span className="pd-k">{t('d.k4.keptForSameDay')}</span>
+          <input
+            className="dk-input"
+            type="number"
+            min={0}
+            max={pool.spaces}
+            value={keptForSameDayOf(pool)}
+            onChange={(e) => {
+              const n = Math.max(0, Math.min(pool.spaces, Math.round(Number(e.target.value) || 0)));
+              const { keptForSameDay: _k, ...rest } = pool;
+              onChange(n === Math.ceil(pool.spaces / 4) ? rest : { ...rest, keptForSameDay: n });
+            }}
+          />
         </label>
       ) : null}
     </fieldset>
