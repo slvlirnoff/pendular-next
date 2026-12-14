@@ -7,7 +7,7 @@
 import { mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addDays } from '@pareto/parking/dates';
-import { tzOffset } from '@pareto/parking';
+import { overCapacity, tzOffset } from '@pareto/parking';
 import { loadFixtures } from '@pareto/parking/node';
 import { Tool } from './api.js';
 import { buildWorld } from './model.js';
@@ -112,3 +112,12 @@ writeFileSync(join(out, 'audit.json.gz'), gzipSync(JSON.stringify(audit)));
 console.log(`audit lines: ${audit.length}`);
 console.log(`writes: ${JSON.stringify(tool.log.calls)}`);
 console.log(`refusals: ${tool.log.refusals.length}`);
+// Cyprien 14 Dec: never over capacity. Any pool-day over its spaces fails the run (--allow-over to keep it).
+{
+  const until = addDays(to, 40);
+  const ctx = tool.service.ctxWindow(from, until);
+  const over = overCapacity(tool.db.all('carParks').map((c) => c.id), from, until, ctx);
+  console.log(`over capacity: ${over.length} pool-days`);
+  for (const o of over.slice(0, 20)) console.log(`  ${o.date} ${o.poolId} ${o.used}/${o.capacity}`);
+  if (over.length && !process.argv.includes('--allow-over')) process.exitCode = 1;
+}

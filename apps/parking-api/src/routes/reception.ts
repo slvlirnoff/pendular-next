@@ -8,7 +8,7 @@ import { fullSlot, slotWithin } from '@pareto/parking';
 import { isPermitGrant } from '../service.js';
 import type { Booking, DeskUser, Incident } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, dateParam, notFound, type Service, type Who } from '../service.js';
-import { activeOn, dailyCapacity } from '../domain/engine.js';
+import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { notifyEmployee } from '../notify.js';
 import { localDate } from '../util.js';
 import { gate } from './reports.js';
@@ -74,10 +74,13 @@ export function letIn(svc: Service, by: string, carParkId: string, releaseId: st
     notifyEmployee(svc, letInNews('tookBack', e.id));
     return { outcome: 'tookBack', name, plate, carParkId, ...(extras?.space ? { space: extras.space } : {}) };
   }
-  if (freeDayIn(svc, carParkId, today) < 1) conflict('noFreeSpace', 'Your space was given to someone else today and no day space is free: the person parks elsewhere today');
   const full = fullSlot(svc.config);
-  const pool = svc.db.all('pools').find((p) => p.carParkId === carParkId && p.category === 'occasional');
-  const b: Booking = { id: svc.db.nextId('B-R'), employeeId: e.id, carParkId, ...(pool ? { poolId: pool.id } : {}), date: today, part: 'full', slotId: full.id, status: 'granted', createdAt: svc.now, madeBy: { deskUserId: by, at: svc.now }, ...(plate ? { plate } : {}) };
+  // Cyprien 14 Dec: a free day space, else a release taken for it; never over capacity.
+  const id = svc.db.nextId('B-R');
+  const got = engine.freeDaySpace(svc.ctx(), [carParkId], today, { slotId: full.id, part: 'full' }, 'occasional', id) ?? conflict('noFreeSpace', 'Your space was given to someone else today and no day space is free: the person parks elsewhere today');
+  for (const x of got.releases) svc.db.put('releases', x);
+  const { releases: _rel, ...where } = got;
+  const b: Booking = { id, employeeId: e.id, ...where, date: today, part: 'full', slotId: full.id, status: 'granted', createdAt: svc.now, madeBy: { deskUserId: by, at: svc.now }, ...(plate ? { plate } : {}) };
   svc.saveBooking(b);
   notifyEmployee(svc, letInNews('daySpace', e.id));
   return { outcome: 'daySpace', name, plate, carParkId };
@@ -233,9 +236,13 @@ export const receptionRoutes: Handlers = {
     if (svc.bookingsOf(e.id).some((x) => x.date === today && x.status === 'granted' && x.incidentId)) conflict('alreadyTaken', 'You already have a space for today after a report');
     const near = nearestFor(svc, inc.carParkId, today) ?? conflict('noFreeSpace', 'No day space is free at your site now');
     const full = fullSlot(svc.config);
-    const pool = svc.db.all('pools').find((p) => p.carParkId === near.carParkId && p.category === 'occasional');
     const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared.plates?.[0];
-    const booking: Booking = { id: svc.db.nextId('B-I'), employeeId: e.id, carParkId: near.carParkId, ...(pool ? { poolId: pool.id } : {}), date: today, part: 'full', slotId: full.id, status: 'granted', createdAt: svc.now, incidentId: inc.id, ...(plate ? { plate } : {}) };
+    // Cyprien 14 Dec: a free day space, else a release taken for it; never over capacity.
+    const id = svc.db.nextId('B-I');
+    const got = engine.freeDaySpace(svc.ctx(), [near.carParkId], today, { slotId: full.id, part: 'full' }, 'occasional', id) ?? conflict('noFreeSpace', 'No day space is free at your site now');
+    for (const x of got.releases) svc.db.put('releases', x);
+    const { releases: _rel, ...where } = got;
+    const booking: Booking = { id, employeeId: e.id, ...where, date: today, part: 'full', slotId: full.id, status: 'granted', createdAt: svc.now, incidentId: inc.id, ...(plate ? { plate } : {}) };
     // The day already booked is replaced by this one (not charged twice, not counted twice).
     if (right.booking) svc.db.put('bookings', { ...right.booking, status: 'cancelled' });
     const saved = svc.saveBooking(booking);

@@ -314,6 +314,10 @@ export function featuredFree(ctx: ProcessContext, carParkIds: CarParkId[], date:
   const pools = ctx.pools.filter((p) => carParkIds.includes(p.carParkId) && (legacyFeatureOf(p) ? holdsCars(p) : opensToDaily(p)));
   const grid = gridFor(ctx, carParkIds);
   for (const pool of pools) {
+    // Cyprien 14 Dec (never over capacity): ordinary occupants past the pool's standard spaces (a desk
+    // grant, a day allowed over the quota) stand on its featured spaces, so those are not free.
+    const overflow = legacyFeatureOf(pool) ? uniform(grid, 0) : ordinaryOverflow(ctx, pool, date, grid);
+    const start = out.length;
     for (const fc of featuresOf(pool)) {
       if (!features.includes(fc.feature)) continue;
       const legacy = legacyFeatureOf(pool) === fc.feature;
@@ -332,7 +336,41 @@ export function featuredFree(ctx: ProcessContext, carParkIds: CarParkId[], date:
       if (total(free) === 0) continue;
       out.push({ poolId: pool.id, carParkId: pool.carParkId, feature: fc.feature, free, openToAll: unusedGoesTo(pool, fc.feature) !== 'keep', releaseIds: released.map((r) => r.id) });
     }
+    // The overflow takes spaces open to anyone first, kept ones (accessible) last.
+    const mine = out.slice(start).sort((a, b) => Number(b.openToAll) - Number(a.openToAll));
+    for (const h of grid.segs) {
+      let left = overflow[h] ?? 0;
+      for (const f of mine) {
+        if (left <= 0) break;
+        const take = Math.min(left, f.free[h] ?? 0);
+        f.free[h] = (f.free[h] ?? 0) - take;
+        left -= take;
+      }
+    }
+    for (let i = out.length - 1; i >= start; i--) if (total(out[i]!.free) === 0) out.splice(i, 1);
   }
+  return out;
+}
+
+/**
+ * Per segment, how many ordinary occupants of a pool (permits without a featured space, bookings not
+ * on a featured space nor on a release) are past its standard spaces: they stand on featured spaces.
+ */
+function ordinaryOverflow(ctx: ProcessContext, pool: SpacePool, date: IsoDate, grid: ReturnType<typeof gridFor>): Counts {
+  const featuredCount = featuresOf(pool)
+    .filter((f) => f.feature === 'accessible' || f.feature === 'ev' || f.feature === 'motorbike')
+    .reduce((a, f) => a + f.spaces, 0);
+  const standard = Math.max(0, pool.spaces - featuredCount);
+  const marks = (['accessible', 'ev'] as SpaceFeature[]).map(featuredBookingMark);
+  const held = ctx.grants.filter((g) => isPermit(g) && g.poolId === pool.id && activeOn(g, date) && !(g.features ?? []).some((f) => f === 'accessible' || f === 'ev'));
+  const n: Counts = uniform(grid, new Set(held.map((g) => (g.crew?.length ? [...g.crew].sort().join('+') : g.id))).size);
+  for (const b of ctx.bookings) {
+    if (!mayTouch(b.date, date) || b.poolId !== pool.id || b.releaseId || (b.status !== 'granted' && b.status !== 'noShow')) continue;
+    if (marks.some((m) => b.id.endsWith(m))) continue;
+    for (const p of coverOn(ctx.config, grid, b, date)) n[p] = (n[p] ?? 0) + 1;
+  }
+  const out: Counts = uniform(grid, 0);
+  for (const h of grid.segs) out[h] = Math.max(0, (n[h] ?? 0) - standard);
   return out;
 }
 
