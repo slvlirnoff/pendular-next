@@ -1,8 +1,8 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
 import { financeBasisText, bookingPlateOn, replacedPlatesOf, dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
-import { parkingUse, type FinanceLine, type FinanceView, type GateRow, type InsightsView, type ParkingUseView, type WhatIfResult } from '@pareto/parking/contract';
-import { accessWorkbook, buildReportData, parkingUseWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingMoneyRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
+import { parkingUse, revenueByCarPark, type CarParkRevenueRow, type FinanceLine, type FinanceView, type GateRow, type InsightsView, type ParkingUseView, type WhatIfResult } from '@pareto/parking/contract';
+import { accessWorkbook, buildReportData, parkingUseWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
 import type { DayPart, Employee, FinderId, Grant, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
@@ -13,7 +13,7 @@ import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
 import { notifyEmployee } from '../notify.js';
 import { fmtChf, fullSlot, payrollMonthOf, slotFor, slotWithin, wageLinesOf } from '@pareto/parking';
-import { modulesOf, spaceYearlyChfOf } from '@pareto/parking';
+import { modulesOf } from '@pareto/parking';
 import { reportStore } from './fleet.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -97,7 +97,7 @@ function priceHoldersOf(permits: Pick<Grant, 'carParkId' | 'priceChf'>[], price:
   return [...by].map(([carParkId, x]) => ({ carParkId, holders: x.holders, monthlyChangeChf: round2(x.change / x.holders) }));
 }
 
-const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund', 'rentedSpaces'];
+const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund'];
 
 /**
  * What the insights compute reads. With a year (perf B, Cyprien 10 Dec: reports per year), only
@@ -164,7 +164,6 @@ function financeView(svc: Service, month: string): FinanceView {
       }
       case 'bikeSubsidy': return `${ls.length} purchases`;
       case 'mobilityBudget': return `${people} people`;
-      case 'rentedSpaces': return ls.map((l) => l.basis).join(', ');
       case 'closureCredit': return `${people} people, ${ls.length} closures`;
       case 'travelRefund': return `${ls.length} claims, ${people} people`;
     }
@@ -214,7 +213,14 @@ function financeView(svc: Service, month: string): FinanceView {
     ...financeByCostCentre(ledger, month, modulesOf(svc.config).fleet ? reportStore(svc) : null),
     byMonth: months.map((m) => ({ month: m, revenue: sum([m], (l) => l.chf > 0), cost: sum([m], (l) => l.chf < 0) })),
     holders: Object.keys(now).map((kind) => ({ kind, count: now[kind]!, changeYear: now[kind]! - (start[kind] ?? 0) })),
+    ...(modulesOf(svc.config).parking ? { byCarPark: carParkRevenue(svc, upTo.flatMap((m) => ledger.get(m)!), end) } : {}),
   };
+}
+
+/** Fees, charges and credits per car park, over the ledger lines given (Finance, Parking and costs PDF). */
+function carParkRevenue(svc: Service, lines: import('@pareto/parking/types').LedgerLine[], on: string, siteId?: string): CarParkRevenueRow[] {
+  const ctx = svc.ctx();
+  return revenueByCarPark({ lines, carParks: ctx.carParks.filter((c) => !siteId || c.siteId === siteId), pools: ctx.pools, grants: ctx.grants, bookings: ctx.bookings, releases: ctx.releases, closures: ctx.closures, on });
 }
 
 export const reportRoutes: Handlers = {
@@ -474,42 +480,6 @@ export function reportData(svc: Service, year: number, siteId: string | undefine
 const WEEKDAYS: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const PERMIT_OFFERS = new Set(['yearlyPermit', 'monthlyPermit', 'carpool']);
 
-/**
- * U1 (reports review): money of each car park, year to date: revenue (permit fees, day parking,
- * visitors) and credits from the ledger, each line by the grant, booking, release or closure it
- * comes from; the spaces' cost = car spaces × yearly cost of one space × share of the year passed.
- */
-function moneyByCarPark(svc: Service, parks: { id: string; name: string }[], months: string[], to: string, use: ParkingUseView): ParkingMoneyRow[] {
-  const db = svc.db;
-  const parkOf = (kind: LedgerKind, ref: string | undefined): string | undefined => {
-    if (!ref) return undefined;
-    if (kind === 'permitFee') return db.get('grants', ref)?.carParkId;
-    if (kind === 'occasionalFee' || kind === 'visitorCharge') return db.get('bookings', ref)?.carParkId;
-    if (kind === 'releaseCredit') return db.get('releases', ref)?.carParkId;
-    if (kind === 'closureCredit') return db.get('closures', ref)?.carParkId;
-    return undefined;
-  };
-  const rows = new Map(parks.map((cp) => [cp.id, { revenue: 0, credits: 0, empty: 0 }]));
-  for (const m of months) {
-    for (const l of svc.ledger(m)) {
-      const x = rows.get(parkOf(l.kind, l.ref) ?? '');
-      if (!x) continue;
-      if (l.kind === 'permitFee' || l.kind === 'occasionalFee' || l.kind === 'visitorCharge') x.revenue += l.chf;
-      else if (l.kind === 'releaseCredit' || l.kind === 'closureCredit') {
-        x.credits += l.chf;
-        if (l.kind === 'releaseCredit' && !db.get('releases', l.ref!)?.rebookedBy) x.empty += l.chf;
-      }
-    }
-  }
-  const y = to.slice(0, 4);
-  const yearShare = (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${y}-01-01T12:00:00Z`)) / 86_400_000 / (Number(y) % 4 === 0 ? 366 : 365) + 1 / 365;
-  return parks.map((cp) => {
-    const x = rows.get(cp.id)!;
-    const spaces = use.carParks.find((c) => c.carParkId === cp.id)?.spaces ?? 0;
-    const yearly = spaceYearlyChfOf(db.get('carParks', cp.id), svc.config);
-    return { carParkId: cp.id, name: cp.name, spaces, revenueChf: round2(x.revenue), creditsChf: round2(x.credits), creditsEmptyChf: round2(x.empty), spaceYearlyChf: yearly, costChf: round2(-spaces * yearly * Math.min(1, yearShare)) };
-  });
-}
 
 /** Occupancy, permits, releases, waitlist and money of the year, for the report's parking section. */
 function parkingStats(svc: Service, year: number, siteId?: string): ParkingStats {
@@ -582,7 +552,7 @@ function parkingStats(svc: Service, year: number, siteId?: string): ParkingStats
     // Reports review: permit requests only (a day request waits for its day, then is history).
     waitlist: svc.db.all('requests').filter((r) => r.status === 'waitlisted' && PERMIT_OFFERS.has(offerType.get(r.offerId) ?? '') && (!r.period || r.period.to >= today) && (!siteId || requestSite(r) === siteId)).length,
     use,
-    money: moneyByCarPark(svc, parks, months, to, use),
+    money: carParkRevenue(svc, months.flatMap((m) => svc.ledger(m)), to, siteId),
     finance: {
       lines: fin.lines.map((l) => ({ kind: l.kind, chf: l.yearToDate })),
       revenueChf: round2(fin.lines.filter((l) => l.yearToDate > 0).reduce((a, l) => a + l.yearToDate, 0)),

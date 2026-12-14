@@ -22,7 +22,7 @@ import type {
   Site,
   SurveyAnswer,
 } from '../types.js';
-import { homeGap, outsideZone, ptCarRatioOf } from '../engine/rules.js';
+import { homeGap, outsideZone, ptCarRatioOf, SHIFT_ARRIVAL_BUFFER_MIN } from '../engine/rules.js';
 import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, type InsightsOptions } from './options.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 
@@ -78,6 +78,8 @@ export interface Person {
   end: ClockTime;
   /** Drives to work: a permit, a declared car week, or no alternative and no PT or bike subsidy. */
   drives: boolean;
+  /** Minutes on site before the start, from the company configuration (C1 shiftArrivalBufferMin). */
+  shiftBufferMin?: number;
 }
 
 export const minutesOf = (t: ClockTime) => {
@@ -153,7 +155,7 @@ export function buildContext(input: InsightsInput): Context {
       const car = (declaredDays.carAlone ?? 0) + (declaredDays.carpool ?? 0);
       drives = work > 0 && car * 2 >= work;
     } else drives = !!commute && commute.segment === 'noAlternative' && allocated !== 'ptSubsidy' && allocated !== 'bikeSubsidy';
-    return { employee, commute, grants, allocated, holdsPermit, answer, declaredDays, start, end, drives };
+    return { employee, commute, grants, allocated, holdsPermit, answer, declaredDays, start, end, drives, shiftBufferMin: input.config.shiftArrivalBufferMin ?? SHIFT_ARRIVAL_BUFFER_MIN };
   });
   const shared = input.audience === 'shared';
   return { input, config: input.config, opts, minGroup: shared ? Math.max(1, input.config.privacyThreshold) : 1, ids: !shared, people, byId: new Map(people.map((p) => [p.employee.id, p])) };
@@ -164,15 +166,16 @@ export function buildContext(input: InsightsInput): Context {
  * after the start) and, when recorded, the way home (first PT leaving later than the end; none that
  * evening = a whole day), the larger of the two (Cyprien 14 Dec). Null without a record.
  */
-export function shiftGapOf(commute: CommuteRecord | null, start: ClockTime, end?: ClockTime): number | null {
+export function shiftGapOf(commute: CommuteRecord | null, start: ClockTime, end?: ClockTime, bufferMin: number = SHIFT_ARRIVAL_BUFFER_MIN): number | null {
   if (!commute) return null;
-  const wayIn = commute.firstPtArrival ? minutesOf(commute.firstPtArrival) - minutesOf(start) : 24 * 60; // no PT at all in the morning
+  // On site `bufferMin` before the start, as the round rules count it (C1 shiftArrivalBufferMin).
+  const wayIn = commute.firstPtArrival ? minutesOf(commute.firstPtArrival) - (minutesOf(start) - bufferMin) : 24 * 60; // no PT at all in the morning
   const home = end ? homeGap(commute, end) : null;
   return home === null ? wayIn : Math.max(wayIn, home);
 }
 
 export function shiftGapMin(p: Person): number | null {
-  return shiftGapOf(p.commute, p.start, p.end);
+  return shiftGapOf(p.commute, p.start, p.end, p.shiftBufferMin);
 }
 
 /** Park and Rail is useful: a short drive to the station and a train that beats PT by enough. */

@@ -134,7 +134,7 @@ import { dailyPolicyOf, dailyTimesOf, policyIdOf, quotaExemptOf } from '../polic
 import { withDailyPolicy } from '../policies.js';
 import { appealOf, surveyFirst, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, weekdayOf, workCalendar } from '../calendar.js';
-import { addDays, toMin } from '../engine/dates.js';
+import { addDays, lastOfMonth, toMin } from '../engine/dates.js';
 import { ledgerForMonth, payrollRows as enginePayrollRows } from '../engine/ledger.js';
 import { employedOn, leaverEffects } from '../engine/employment.js';
 import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthOf, payrollMonthView, payrollYear, statementOf, wageLinesOf, withoutLines, type PayrollInputs } from '../engine/payroll.js';
@@ -157,6 +157,7 @@ import { climateOf, climateYear, travelFootprints } from './climate.js';
 import { accessWorkbook, addressCorrectionsWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type PayrollLayout, type PayrollRow } from '../report/workbooks.js';
 import { parkingUseWorkbook } from '../report/parkingUseWorkbook.js';
 import { parkingUse } from './parkingUse.js';
+import { revenueByCarPark } from './carParkRevenue.js';
 import { roundYears } from './roundYears.js';
 import { fmtChf, setNoUsablePtRatio } from '../format.js';
 import { acceptedSentence, answeredByAddress, declinedWhy, offerExpired, offersToExpire, expiredEvent, isDeclinedOffer, moveOfProposal, answerEvent, answeredByDesk, answerProblem, lastEmployeeText, markRead, messageEvent, messageProblem, messageSummary, requestOfProposal, withOtherSite, withOfferPrice, otherSiteOfferable, threadFor, waitingOnOfRequest, writeMessage, type MessageSide } from './messages.js';
@@ -618,7 +619,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'bikeClimbM': return r?.bikeClimbM ?? null;
       case 'homeKm': return r?.homeKm ?? null;
       case 'walkMin': return r?.modes.walk?.minutes ?? null;
-      case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites), endOf(e, company.sites));
+      case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites), endOf(e, company.sites), config().shiftArrivalBufferMin);
       case 'ptConnections': return ptConnectionsOf(r ?? null)?.count ?? null;
       case 'segment': return r?.segment ?? null;
       case 'siteId': return e.siteId;
@@ -1158,7 +1159,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     const months = Array.from({ length: Number(month.slice(5, 7)) }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
     const ctx = occCtx();
     const ledger = new Map(months.map((m) => [m, ledgerForMonth(m, ctx, employees)]));
-    const kinds: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund', 'rentedSpaces'];
+    const kinds: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'travelRefund'];
     const cfg = config();
     const sum = (ms: string[], k: LedgerKind) => Math.round(ms.flatMap((m) => ledger.get(m)!).filter((l) => l.kind === k).reduce((a, l) => a + l.chf, 0) * 100) / 100;
     const basis = (k: LedgerKind) => {
@@ -1317,9 +1318,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (c.body?.id) bad([idProblem(c.body.id, (x) => company.carParks.some((y) => y.id === x))]);
       const id = c.body?.id ?? nid('cp');
       const { pools, id: _asked, ...cp } = c.body;
-      bad([spaceCostProblem(cp.spaceYearlyChf)]);
       company.carParks.push({ ...cp, id });
-      if (cp.spaceYearlyChf === null) delete company.carParks.at(-1)!.spaceYearlyChf;
       for (const p of pools ?? []) company.pools.push({ ...p, id: `${id}-${p.category}`, carParkId: id });
       return company.carParks.at(-1);
     },
@@ -1328,11 +1327,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (i < 0) notFound(`car park ${c.params.id}`);
       const { pools, ...cp } = c.body;
       bad((pools ?? []).map(poolFeatureProblem));
-      bad([spaceCostProblem(cp.spaceYearlyChf)]);
       // As the API: the car park's own slots are checked.
       if (cp.slots?.length) bad(slotListProblems(cp.slots.map(({ carParkIds: _c, ...x }: import('../types.js').SlotType) => x), [{ id: 'this', accessHours: cp.accessHours ?? '24h' }]));
       company.carParks[i] = { ...cp, id: c.params.id! };
-      if (cp.spaceYearlyChf === null) delete company.carParks[i]!.spaceYearlyChf;
       if (pools) {
         // As the API: a yearly round not yet run follows the new yearly spaces, unless the desk typed its own figure.
         const notRun = state.rounds.filter((r) => r.kind === 'yearly' && r.status === 'open' && r.carParkIds.includes(c.params.id!));
@@ -2486,7 +2483,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // G7: parking net, pool vehicles and travel claims per cost centre, from the same ledger as the API.
       const ctx = occCtx();
       const ledgerMonths = Array.from({ length: Number(month.slice(5, 7)) }, (_, i) => `${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`);
-      const cc = financeByCostCentre(new Map(ledgerMonths.map((m) => [m, ledgerForMonth(m, ctx, employees)])), month, modulesOf(config()).fleet ? fleetReportStore : null);
+      const ledgerMap = new Map(ledgerMonths.map((m) => [m, ledgerForMonth(m, ctx, employees)]));
+      const cc = financeByCostCentre(ledgerMap, month, modulesOf(config()).fleet ? fleetReportStore : null);
       const kinds: [string, (g: Grant) => boolean][] = [
         ['Yearly permit (car)', (g) => g.kind === 'permit'],
         ['PT subsidy', (g) => g.offerId === idOf('ptSubsidy')],
@@ -2506,6 +2504,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           return { month: m, revenue: ls.filter((l) => l.month > 0).reduce((a, l) => a + l.month, 0), cost: ls.filter((l) => l.month < 0).reduce((a, l) => a + l.month, 0) };
         }),
         holders: kinds.map(([kind, f]) => ({ kind, count: state.grants.filter((g) => f(g) && (g.endedOn ?? g.to) >= today()).length, changeYear: 0 })),
+        // As the API: fees, charges and credits per car park, year to date.
+        ...(modulesOf(config()).parking ? { byCarPark: revenueByCarPark({ lines: ledgerMonths.flatMap((m) => ledgerMap.get(m)!), carParks: company.carParks, pools: company.pools, grants: state.grants, bookings: state.bookings, releases: state.releases, closures: ctx.closures, on: lastOfMonth(month) < today() ? lastOfMonth(month) : today() }) } : {}),
       };
     },
     'POST /api/finance/whatif': (c) => {
@@ -3932,8 +3932,6 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
   };
 
-  /** U4, as the API: a car park's yearly space cost is an amount, 0 or more; null clears it. */
-  const spaceCostProblem = (v: unknown): string | null => (v === undefined || v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? null : 'spaceYearlyChf must be an amount, 0 or more');
   const parkingUseOf = (c: Ctx) => {
     const year = today().slice(0, 4);
     const role = company.deskUsers.find((u) => u.id === c.user)?.role;

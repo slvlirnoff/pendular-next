@@ -17,7 +17,7 @@
 import { fileURLToPath } from 'node:url';
 import PDFDocument from 'pdfkit';
 import type { SplitPart } from '../contract/dto.js';
-import { MODE_NAMES, type ReportData, type CostCentreYear, type ParkingMoneyRow } from './data.js';
+import { MODE_NAMES, type ReportData, type CostCentreYear } from './data.js';
 import { fmtChf, fmtNumber } from '../format.js';
 import { prismAnnexPages, prismPages } from './prismPages.js';
 
@@ -35,7 +35,7 @@ export const REPORT_SECTIONS = [
 ] as const;
 
 /** G7: the parking and costs report (from Finance). */
-export const PARKING_COSTS_SECTIONS = ['Cover', 'Summary', 'Supply and use', 'Costs by cost centre'] as const;
+export const PARKING_COSTS_SECTIONS = ['Cover', 'Summary', 'Supply and use', 'Money and car parks', 'Costs by cost centre'] as const;
 
 const FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.url));
 
@@ -225,15 +225,23 @@ export class Writer {
       this.y = y0 + h;
       return h;
     };
+    // A heading stays on one line: a slightly smaller font first; one still too long wraps and the header row grows.
+    this.doc.font('M');
+    const hSize = cols.map((c, i) => {
+      let f = size - 0.5;
+      while (f > size - 2 && this.doc.fontSize(f).widthOfString(c.h) > ws[i]! - 6) f -= 0.5;
+      return f;
+    });
+    const headH = Math.max(rowH + 2, ...cols.map((c, i) => this.doc.fontSize(hSize[i]!).heightOfString(c.h, { width: ws[i]! - 6 }) + 10));
     const header = () => {
-      this.doc.rect(PAGE.m, this.y, W, rowH + 2).fill(C.soft);
+      this.doc.rect(PAGE.m, this.y, W, headH).fill(C.soft);
       const y0 = this.y;
       let x = PAGE.m;
       cols.forEach((c, i) => {
-        this.doc.font('M').fontSize(size - 0.5).fillColor(C.muted).text(c.h, x + 3, y0 + 4, { width: ws[i]! - 6, align: c.align ?? (i === 0 ? 'left' : 'right') });
+        this.doc.font('M').fontSize(hSize[i]!).fillColor(C.muted).text(c.h, x + 3, y0 + 4, { width: ws[i]! - 6, align: c.align ?? (i === 0 ? 'left' : 'right') });
         x += ws[i]!;
       });
-      this.y = y0 + rowH + 2;
+      this.y = y0 + headH;
     };
     this.need(rowH * 3);
     header();
@@ -1064,17 +1072,28 @@ function parkingSummary(w: Writer) {
     const unmetDays = new Set(parks.flatMap((c) => c.days.filter((x) => x.unmet > 0).map((x) => x.date))).size;
     const released = parks.reduce((a, c) => a + c.releases.released, 0);
     const rebooked = parks.reduce((a, c) => a + c.releases.rebooked, 0);
-    const net = money.reduce((a, m) => a + m.revenueChf + m.creditsChf + m.costChf, 0);
+    const net = money.reduce((a, m) => a + m.netChf, 0);
     w.h2(`${site.name}`);
     w.tiles([
       { label: 'Car spaces', value: nf(spaces), sub: `${parks.length} car park${parks.length === 1 ? '' : 's'}, ${nf(parks.reduce((a, c) => a + c.permits, 0))} permits` },
       { label: 'Busiest 5 % of days', value: nf(busiest.stats.p95), sub: `of ${nf(busiest.spaces)} in ${busiest.name}, median ${nf(busiest.stats.median)}`, accent: true },
       { label: 'Days with requests waiting', value: nf(unmetDays), sub: `of ${nf(use.days)} days; ${nf(parks.reduce((a, c) => a + c.unmet.requests, 0))} waiting, ${nf(parks.reduce((a, c) => a + c.refused.requests, 0))} refused` },
       { label: 'Released days rebooked', value: pct(released ? (rebooked / released) * 100 : 0), sub: `${nf(rebooked)} of ${nf(released)}` },
-      { label: 'Net per car space', value: chf(spaces ? net / spaces : 0), sub: 'Revenue less credits and space cost' },
+      { label: 'Net revenue', value: chf(net), sub: 'Fees and charges less credits, year to date' },
     ]);
+    // Each car park on its own line, every site the same way: car parks of a site can differ in price and in cost.
+    {
+      w.table(
+        [{ h: 'Car park', w: 3 }, { h: 'Car spaces', w: 1 }, { h: 'Permits', w: 1 }, { h: 'P95', w: 0.9 }, { h: 'Net revenue CHF', w: 1.4 }, { h: 'Per car space CHF', w: 1.4 }],
+        parks.map((c) => {
+          const m = money.find((x) => x.carParkId === c.carParkId);
+          return [c.name, c.spaces, c.permits, c.stats.p95, m ? nf(Math.round(m.netChf)) : '-', m?.perSpaceChf != null ? nf(Math.round(m.perSpaceChf)) : '-'];
+        }),
+        { size: 8 },
+      );
+    }
   }
-  w.note('Booked = car spaces held by a permit (not released) or booked for the day, at the busiest time of the day; pool vehicle and motorbike spaces left out. Busiest 5 % of days = the 95th percentile. Space cost = yearly cost of one space × spaces × share of the year passed.');
+  w.note('Booked = car spaces held by a permit (not released) or booked for the day, at the busiest time of the day; pool vehicle and motorbike spaces left out. Busiest 5 % of days = the 95th percentile. Net revenue = permit fees, day parking and visitor charges less release and closure credits. Space costs (rent, upkeep) are not included.');
 }
 
 function supplyAndUse(w: Writer) {
@@ -1154,7 +1173,7 @@ function costs(w: Writer) {
   w.section(4, `Money, year to date (${day(d.today)})`);
   if (pk) {
     w.h2('Money, year to date');
-    const KIND: Record<string, string> = { permitFee: 'Permit fees', occasionalFee: 'Occasional days', visitorCharge: 'Visitor charges', releaseCredit: 'Release credits', closureCredit: 'Closure credits', ptSubsidy: 'PT subsidies', bikeSubsidy: 'Bike subsidies', mobilityBudget: 'Mobility budgets', travelRefund: 'Business travel refunds', rentedSpaces: 'Rented spaces' };
+    const KIND: Record<string, string> = { permitFee: 'Permit fees', occasionalFee: 'Occasional days', visitorCharge: 'Visitor charges', releaseCredit: 'Release credits', closureCredit: 'Closure credits', ptSubsidy: 'PT subsidies', bikeSubsidy: 'Bike subsidies', mobilityBudget: 'Mobility budgets', travelRefund: 'Business travel refunds' };
     w.table(
       [
         { h: 'Line', w: 3 },
@@ -1168,46 +1187,52 @@ function costs(w: Writer) {
       w.h2('Per car park');
       // Plain numbers (CHF in the heading) so every amount fits its column on one line.
       const n0 = (n: number) => nf(Math.round(n));
-      const net = (m: ParkingMoneyRow) => m.revenueChf + m.creditsChf + m.costChf;
-      const all = pk.money.reduce(
-        (a, m) => ({ spaces: a.spaces + m.spaces, revenueChf: a.revenueChf + m.revenueChf, creditsChf: a.creditsChf + m.creditsChf, creditsEmptyChf: a.creditsEmptyChf + m.creditsEmptyChf, costChf: a.costChf + m.costChf }),
-        { spaces: 0, revenueChf: 0, creditsChf: 0, creditsEmptyChf: 0, costChf: 0 },
-      );
-      const allNet = all.revenueChf + all.creditsChf + all.costChf;
+      const keys = ['spaces', 'permits', 'permitFeesChf', 'dayParkingChf', 'visitorChf', 'releaseCreditsChf', 'releaseCreditsEmptyChf', 'closureCreditsChf', 'netChf'] as const;
+      const all = Object.fromEntries(keys.map((k) => [k, pk.money!.reduce((a, m) => a + m[k], 0)])) as Record<(typeof keys)[number], number>;
       w.table(
         [
-          { h: 'Car park', w: 2.6 },
-          { h: 'Car spaces', w: 0.9 },
-          { h: 'Revenue CHF', w: 1.2 },
-          { h: 'Credits CHF', w: 1.1 },
-          { h: 'Of which empty days', w: 1.3 },
-          { h: 'Space cost CHF', w: 1.2 },
-          { h: 'Net CHF', w: 1.1 },
-          { h: 'Net per space', w: 1.1 },
+          { h: 'Car park', w: 2.3 },
+          { h: 'Spaces', w: 0.8 },
+          { h: 'Permit fees', w: 1.1 },
+          { h: 'Day bookings', w: 1.1 },
+          { h: 'Visitors', w: 0.9 },
+          { h: 'Credits', w: 1 },
+          { h: 'Empty days', w: 1.1 },
+          { h: 'Net', w: 1.1 },
+          { h: 'Per space', w: 1 },
         ],
-        pk.money.map((m) => [m.name, m.spaces, n0(m.revenueChf), n0(m.creditsChf), n0(m.creditsEmptyChf), n0(m.costChf), n0(net(m)), m.spaces ? n0(net(m) / m.spaces) : '-']),
-        { size: 8, total: ['All', all.spaces, n0(all.revenueChf), n0(all.creditsChf), n0(all.creditsEmptyChf), n0(all.costChf), n0(allNet), all.spaces ? n0(allNet / all.spaces) : '-'] },
+        pk.money.map((m) => [m.name, m.spaces, n0(m.permitFeesChf), n0(m.dayParkingChf), n0(m.visitorChf), n0(m.releaseCreditsChf + m.closureCreditsChf), n0(m.releaseCreditsEmptyChf), n0(m.netChf), m.perSpaceChf !== null ? n0(m.perSpaceChf) : '-']),
+        { size: 8, total: ['All', all.spaces, n0(all.permitFeesChf), n0(all.dayParkingChf), n0(all.visitorChf), n0(all.releaseCreditsChf + all.closureCreditsChf), n0(all.releaseCreditsEmptyChf), n0(all.netChf), all.spaces ? n0(all.netChf / all.spaces) : '-'] },
       );
-      const yearly = [...new Set(pk.money.map((m) => m.spaceYearlyChf))];
-      w.note(`Revenue = permit fees, day parking and visitor charges of the car park. Credits = release and closure credits; "of which empty days" = release credits for days nobody rebooked (the credit does not depend on a rebooking). Space cost = yearly cost of one space (${yearly.map((x) => chf(x)).join(', ')}) × car spaces × share of the year passed.`);
+      w.note('CHF, year to date. Day bookings = fees for days booked. Credits = release and closure credits; empty days = the part of the release credits for days nobody rebooked. Space costs (rent, upkeep) are not included: set them against these figures per car park.');
     }
-  }
+  } else w.p('Parking figures need the parking engine (not available in mock mode).');
+}
+
+/** The cost centres on their own page: parking net, pool vehicles and travel claims of each. */
+function costCentres(w: Writer) {
+  const d = w.d;
+  w.section(5, `Year to date (${day(d.today)})`);
   const cc = d.costCentres;
-  if (!cc?.length) return;
-  w.h2('By cost centre: parking, pool vehicles, travel claims');
+  if (!cc?.length) {
+    w.p('No cost centre figures.');
+    return;
+  }
+  w.h2('By cost centre: parking, subsidies, pool vehicles, travel claims');
   const sum = (f: (x: CostCentreYear) => number) => cc.reduce((a, x) => a + f(x), 0);
   w.table(
     [
-      { h: 'Cost centre', w: 2 },
-      { h: 'Parking net', w: 1.5 },
-      { h: 'Pool vehicles', w: 1.5 },
-      { h: 'Travel claims', w: 1.5 },
-      { h: 'Total', w: 1.5 },
+      { h: 'Cost centre', w: 1.6 },
+      { h: 'Parking', w: 1.4 },
+      { h: 'Subsidies', w: 1.4 },
+      { h: 'Pool vehicles', w: 1.4 },
+      { h: 'Travel claims', w: 1.4 },
+      { h: 'Total', w: 1.4 },
     ],
-    cc.map((x) => [x.costCentre, chf(x.parkingChf), chf(x.fleetChf), chf(x.claimsChf), chf(x.parkingChf + x.fleetChf + x.claimsChf)]),
-    { total: ['All', chf(sum((x) => x.parkingChf)), chf(sum((x) => x.fleetChf)), chf(sum((x) => x.claimsChf)), chf(sum((x) => x.parkingChf + x.fleetChf + x.claimsChf))], size: 8 },
+    cc.map((x) => [x.costCentre, chf(x.parkingChf), chf(x.subsidiesChf), chf(x.fleetChf), chf(x.claimsChf), chf(x.parkingChf + x.subsidiesChf + x.fleetChf + x.claimsChf)]),
+    { total: ['All', chf(sum((x) => x.parkingChf)), chf(sum((x) => x.subsidiesChf)), chf(sum((x) => x.fleetChf)), chf(sum((x) => x.claimsChf)), chf(sum((x) => x.parkingChf + x.subsidiesChf + x.fleetChf + x.claimsChf))], size: 8 },
   );
-  w.note('Parking net = fees and visitor charges less credits and subsidies, by the cost centre of the person. Pool vehicles at their internal price; claims as refunded. CO2 is in the climate report.');
+  w.note('Parking = permit fees, day bookings and visitor charges less release and closure credits. Subsidies = PT and bike subsidies and mobility budgets. Both by the cost centre of the person. Pool vehicles at their internal price; claims as refunded. CO2 is in the climate report.');
 }
 
 async function render(w: Writer, draw: (w: Writer) => void): Promise<{ bytes: Uint8Array; sections: string[]; pages: number }> {
@@ -1250,5 +1275,6 @@ export async function renderParkingCostsPdf(d: ReportData): Promise<{ bytes: Uin
     parkingSummary(w);
     supplyAndUse(w);
     costs(w);
+    costCentres(w);
   });
 }

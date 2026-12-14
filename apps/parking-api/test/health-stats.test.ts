@@ -37,6 +37,22 @@ describe('usage statistics and status page (14 Dec 2026)', () => {
     expect(JSON.stringify(body)).not.toContain('10.0.0.3');
   });
 
+  it('GET /api/health/services: a line outside this server down is shown but leaves ok and 200; starting and off are no failure', async () => {
+    const api = await openApp(fx, {
+      background: false,
+      healthChecks: { live: null, files: async () => 'starting' },
+      infoChecks: {
+        addressSearch: async () => {
+          throw new Error('swisstopo 502');
+        },
+        register: null,
+      },
+    });
+    const r = await api.app.request('/api/health/services');
+    expect(r.status).toBe(200);
+    expect(await r.json()).toMatchObject({ ok: true, services: { store: { status: 'up' }, files: { status: 'starting' }, addressSearch: { status: 'down', error: 'failed' }, register: { status: 'off' } } });
+  });
+
   it('production: both health addresses answer without a session', async () => {
     const kit = authKit({ PARKING_SESSION_SECRET: 'x'.repeat(40), PARKING_PUBLIC_URL: 'https://pendular.example' } as NodeJS.ProcessEnv);
     const api = await openApp(fx, { auth: kit, blank: { name: 'New company', id: 'new-company' }, background: false, stats: STATS, healthChecks: { live: null } });

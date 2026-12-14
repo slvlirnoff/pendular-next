@@ -83,7 +83,7 @@ import {
   tierPurposes,
   unusedGoesTo,
 } from './spaces.js';
-import { evaluate, fieldValue, formatValue, passes } from './rules.js';
+import { evaluate, fieldValue, formatValue, passes, ptCarRatioOf } from './rules.js';
 import { freeSpaces } from './occupancy.js';
 import { each, L, num } from './text.js';
 import { fmtRatio } from '../format.js';
@@ -1152,6 +1152,12 @@ const T = {
     de: (pt: number, car: number, r: string) => `mit dem ÖV brauchen Sie ${pt} Min. statt ${car} mit dem Auto (Verhältnis ${r})`,
     it: (pt: number, car: number, r: string) => `coi mezzi pubblici le servono ${pt} min contro ${car} in auto (rapporto ${r})`,
   },
+  commuteBoth: {
+    fr: (pt: number, home: number, car: number, r: string) => `en TP il vous faut ${pt} min à l’aller et ${home} min au retour contre ${car} en voiture (rapport ${r})`,
+    en: (pt: number, home: number, car: number, r: string) => `your PT trip takes ${pt} min in and ${home} min home vs ${car} by car (ratio ${r})`,
+    de: (pt: number, home: number, car: number, r: string) => `mit dem ÖV brauchen Sie ${pt} Min. hin und ${home} Min. zurück statt ${car} mit dem Auto (Verhältnis ${r})`,
+    it: (pt: number, home: number, car: number, r: string) => `coi mezzi pubblici le servono ${pt} min all’andata e ${home} min al ritorno contro ${car} in auto (rapporto ${r})`,
+  },
   tier: {
     fr: (n: number | null) => (n === null ? 'Palier de renouvellement' : `Palier ${n}`),
     en: (n: number | null) => (n === null ? 'Renewal tier' : `Tier ${n}`),
@@ -1186,7 +1192,9 @@ function commuteBit(commute: CommuteRecord | null, lang: Lang): string | null {
   const pt = commute?.modes.pt?.minutes;
   const car = commute?.modes.car?.minutes;
   if (!commute || pt === undefined || car === undefined) return null;
-  return T.commute[lang](Math.round(pt), Math.round(car), num(commute.ptCarRatio, 1));
+  const ratio = ptCarRatioOf(commute) ?? commute.ptCarRatio;
+  if (commute.ptHome) return T.commuteBoth[lang](Math.round(pt), Math.round(commute.ptHome.minutes), Math.round(car), num(ratio, 1));
+  return T.commute[lang](Math.round(pt), Math.round(car), num(ratio, 1));
 }
 
 /** "Tier 5, Other employees" (or the renewal tier), as the employee reads it. */

@@ -57,7 +57,7 @@ group('Demo SA, yearly round 2027', () => {
 
   it('tells the personas their story', () => {
     expect(finals.get(P.badPt)).toMatchObject({ tierId: 't4-no-pt', granted: true });
-    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes \d+ min vs \d+ by car \(ratio \d\.\d\)\. Tier 3, [^:]+: rank \d+ of \d+\.$/);
+    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes \d+ min (?:in and \d+ min home )?vs \d+ by car \(ratio \d\.\d\)\. Tier 3, [^:]+: rank \d+ of \d+\.$/);
     expect(finals.get(P.earlyShift)).toMatchObject({ tierId: 't2-shift', granted: true });
     // Sofia and Léo ask for a carpool space instead of permits (one of the group): not in the round.
     expect(finals.has(P.carpool)).toBe(false);

@@ -72,9 +72,6 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
     if (over) badRequest(over);
   }
   if (b.totalSpaces !== undefined && (!Number.isInteger(b.totalSpaces) || b.totalSpaces < 0)) badRequest('totalSpaces must be a whole number, 0 or more');
-  // U4 (reports review, 14 Dec): the yearly cost of one space here; null clears it (the company's figure applies).
-  const own = (b as { spaceYearlyChf?: number | null }).spaceYearlyChf;
-  if (own !== undefined && own !== null && (typeof own !== 'number' || !Number.isFinite(own) || own < 0)) badRequest('spaceYearlyChf must be an amount, 0 or more');
   const sum = b.pools.reduce((a, p) => a + p.spaces, 0);
   if (b.totalSpaces !== undefined && sum > b.totalSpaces) badRequest(`The pools have ${sum} spaces, more than the car park's ${b.totalSpaces}`);
   // 10 Dec: the slots a car park sells are checked like the company list was (full slot, HH:MM, access hours).
@@ -194,7 +191,6 @@ export const setupRoutes: Handlers = {
     }
     const { pools, id: _asked, ...rest } = b;
     const cp: CarPark = { ...rest, id };
-    if ((cp as { spaceYearlyChf?: number | null }).spaceYearlyChf === null) delete cp.spaceYearlyChf;
     svc.db.put('carParks', cp);
     for (const p of pools) svc.db.put('pools', { ...p, id: `${id}-${p.category}`, carParkId: id } as SpacePool);
     // 10 Dec: a site's first yearly pool makes its yearly round possible.
@@ -208,7 +204,6 @@ export const setupRoutes: Handlers = {
     svc.site(b.siteId);
     const { pools, id: _ignored, ...rest } = b;
     const cp: CarPark = { ...old, ...rest, id: old.id };
-    if ((cp as { spaceYearlyChf?: number | null }).spaceYearlyChf === null) delete cp.spaceYearlyChf;
     const keep = new Set(pools.map((p) => `${cp.id}-${p.category}`));
     const drop = svc.db.all('pools').filter((x) => x.carParkId === cp.id && !keep.has(x.id));
     // Checked before any write.
