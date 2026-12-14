@@ -93,7 +93,7 @@ import { ADDRESS_ASK_WORKING_DAYS, addressSetSentence, askDueOn, askNews, correc
 import { addressChecks } from './addressCheck.js';
 import { haversineKm } from '../insights/geo.js';
 import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type HomeView } from './dto.js';
-import { prepublishCheck, roundEntrants } from './prepublish.js';
+import { afterPublishOf, prepublishCheck, roundEntrants } from './prepublish.js';
 import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem, mergeConfig, newId, onboardingReview, policyProblems, roundsAfterPolicySave, profileProblems, siteOf, siteProblems, slugOf, withProfile } from './onboarding.js';
 import { carpoolOps } from './carpool.js';
 import { hasEv, motorbikePlate, temporaryCarOn, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
@@ -1786,7 +1786,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'GET /api/rounds': (c) =>
       state.rounds
         .filter((r) => !c.query.get('kind') || r.kind === c.query.get('kind'))
-        .map((r) => ({ id: r.id, kind: r.kind, name: r.name, ...(roundSite(r, company.carParks) ? { siteId: roundSite(r, company.carParks)! } : {}), status: r.status, runsAt: r.runsAt, covers: r.covers, capacity: r.capacity, requests: state.requests.filter((q) => q.roundId === r.id).length, granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null, waitlisted: r.result ? stillWaiting(r.result.waitlist) : null, policyId: r.policy.id })),
+        .map((r) => ({ id: r.id, kind: r.kind, name: r.name, ...(roundSite(r, company.carParks) ? { siteId: roundSite(r, company.carParks)! } : {}), status: r.status, runsAt: r.runsAt, covers: r.covers, capacity: r.capacity, requests: state.requests.filter((q) => q.roundId === r.id).length, ...(afterPublishOf(r, state.requests.filter((q) => q.roundId === r.id)).length ? { afterPublish: afterPublishOf(r, state.requests.filter((q) => q.roundId === r.id)).length } : {}), granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null, waitlisted: r.result ? stillWaiting(r.result.waitlist) : null, policyId: r.policy.id })),
     'GET /api/rounds/:id': (c) => roundById(c.params.id!),
     'PUT /api/rounds/:id/policy': (c) => {
       const r = roundById(c.params.id!);

@@ -347,6 +347,8 @@ export interface RoundSummary {
   covers: Round['covers'];
   capacity: number;
   requests: number;
+  /** Published round: requests made after publication, in `requests` but not ranked by the round (`afterPublishOf`). */
+  afterPublish?: number;
   granted: number | null;
   waitlisted: number | null;
   /** The round's policy (its tiers), so a screen finds an offer's round without opening each round (perf H). */

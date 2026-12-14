@@ -179,7 +179,10 @@ function RoundBody({ round }: { round: Round }) {
   const carParks = company?.carParks.filter((c) => round.carParkIds.includes(c.id)) ?? [];
   // The same count as the round list (R4, A1-04): every request in the round, late ones included.
   const summaries = useRoute('GET /api/rounds', {});
-  const requests = summaries.state === 'ok' ? (summaries.data.find((x) => x.id === round.id)?.requests ?? null) : null;
+  const summary = summaries.state === 'ok' ? summaries.data.find((x) => x.id === round.id) : undefined;
+  const requests = summaries.state === 'ok' ? (summary?.requests ?? null) : null;
+  // T-006 (Claire): requests made after publication are in the count but not in the tiers; say how many and list them.
+  const afterPublish = round.status === 'published' ? (summary?.afterPublish ?? 0) : 0;
   const granted = result ? result.tiers.reduce((a, x) => a + x.granted, 0) : 0;
   const ownPoolIds = new Set(Object.keys(result?.ownPools ?? {}));
   const offersRes = useRoute('GET /api/offers', {});
@@ -229,6 +232,14 @@ function RoundBody({ round }: { round: Round }) {
           <>
             {carParks.map((c) => c.name).join(', ')} · {/* Run 5 D-06: a simulation did not run the round: the header keeps "runs 9 Dec, 15:00". */}
             {result && (!sim || published) ? t('d.rounds.headline', { n: requests ?? '–', ran: fmtDateTime(result.ranAt, lang), from: fmtDate(round.covers.from, lang, 0) }) : t('d.rounds.headlineRuns', { n: requests ?? '–', runs: fmtDateTime(round.runsAt, lang), from: fmtDate(round.covers.from, lang, 0) })}
+            {afterPublish ? (
+              <>
+                {' · '}
+                <a href={`${href('requests')}?state=all&roundId=${encodeURIComponent(round.id)}`} data-testid="round-after-publish">
+                  {t('d.rounds.afterPublish', { n: afterPublish })}
+                </a>
+              </>
+            ) : null}
             {sim ? (
               <>
                 {' · '}
