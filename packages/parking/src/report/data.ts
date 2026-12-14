@@ -15,6 +15,7 @@ import { count, WAYS, type Layer, type Stats, type View } from '@pareto/reach/st
 import { cellIndex, placeOnField } from '@pareto/reach/place';
 import type { ModalSplitView, Scope3Row, SplitPart } from '../contract/dto.js';
 import type { ParkingUseView } from '../contract/parkingUse.js';
+import type { CarParkRevenueRow } from '../contract/carParkRevenue.js';
 import {
   buildContext,
   carpoolCorridors,
@@ -45,8 +46,8 @@ export interface ParkingStats {
   waitlist: number;
   /** U0 (reports review): parking use of the year, per car park (percentiles, days, unmet, releases). */
   use?: ParkingUseView;
-  /** U1: money per car park, year to date; `spaceYearlyChf` = the yearly cost of one space used. */
-  money?: ParkingMoneyRow[];
+  /** Fees, charges and credits per car park, year to date (no space cost). */
+  money?: CarParkRevenueRow[];
   /** Year to date, CHF; costs negative. */
   finance: { lines: { kind: string; chf: number }[]; revenueChf: number; costChf: number; netChf: number };
   /** First and last day the occupancy covers. */
@@ -54,22 +55,6 @@ export interface ParkingStats {
   to: IsoDate;
 }
 
-/** U1: one car park's money of the year to date (CHF; credits negative). */
-export interface ParkingMoneyRow {
-  carParkId: string;
-  name: string;
-  spaces: number;
-  /** Permit fees, day parking and visitor charges. */
-  revenueChf: number;
-  /** Release and closure credits (negative). */
-  creditsChf: number;
-  /** Of the release credits, those on days nobody rebooked (negative). */
-  creditsEmptyChf: number;
-  /** Yearly cost of one space (the car park's, else the company's). */
-  spaceYearlyChf: number;
-  /** Cost of the spaces for the share of the year passed (negative). */
-  costChf: number;
-}
 
 export interface ReportInput {
   insights: InsightsInput;

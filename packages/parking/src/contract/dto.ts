@@ -881,6 +881,8 @@ export interface FinanceView {
   byMonth: { month: IsoMonth; revenue: Chf; cost: Chf }[];
   /** Holders by benefit and change over the year ("PT subsidy 210, +34"). */
   holders: { kind: string; count: number; changeYear: number }[];
+  /** Year to date per car park: fees, charges and credits (no space cost: the company keeps that elsewhere). */
+  byCarPark?: import('./carParkRevenue.js').CarParkRevenueRow[];
 }
 
 export interface WhatIfBody {

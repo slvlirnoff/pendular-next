@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/contract';
 import { FormActions, formatChf, Money, Panel, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { useAccess } from '../lib/roles.js';
+import { fmtNum } from '../lib/format.js';
 import { tr } from '../lib/task.js';
 import { LOCALE, useRt } from './i18n.js';
 import { useCompany, useNames } from '../lib/data.js';
@@ -122,6 +123,8 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
         </section>
       </div>
 
+      {f.byCarPark?.length ? <CarParks rows={f.byCarPark} /> : null}
+
       <div className="rp-row">
         <section className="pd-card rp-main">
           <CardHead title={t('r.fin.byMonth', { year: f.year })}>
@@ -151,6 +154,67 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
       </div>
       <CostCentres f={f} month={month} monthName={monthName} />
     </>
+  );
+}
+
+/** Fees, charges and credits per car park, year to date; space costs are kept outside the tool (Cyprien 14 Dec). */
+function CarParks({ rows }: { rows: NonNullable<FinanceView['byCarPark']> }) {
+  const { t, lang } = useRt();
+  const sum = (g: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a + g(r), 0);
+  const spaces = sum((r) => r.spaces);
+  const net = sum((r) => r.netChf);
+  return (
+    <section className="pd-card">
+      <CardHead title={t('r.fin.cp.title')} note={t('r.fin.cp.note')} />
+      <div className="rp-scroll">
+        <table className="pd-table rp-compact">
+          <thead>
+            <tr>
+              <th>{t('r.fin.cp.park')}</th>
+              <th className="num">{t('r.fin.cp.spaces')}</th>
+              <th className="num">{t('r.fin.cp.permits')}</th>
+              <th className="num">{t('r.ledger.permitFee')}</th>
+              <th className="num">{t('r.ledger.occasionalFee')}</th>
+              <th className="num">{t('r.ledger.visitorCharge')}</th>
+              <th className="num">{t('r.fin.cp.credits')}</th>
+              <th className="num">{t('r.fin.cp.empty')}</th>
+              <th className="num">{t('r.fin.cp.net')}</th>
+              <th className="num">{t('r.fin.cp.perSpace')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.carParkId}>
+                <td>{r.name}</td>
+                <td className="num">{fmtNum(r.spaces, lang)}</td>
+                <td className="num">{fmtNum(r.permits, lang)}</td>
+                <td className="num"><Money chf={r.permitFeesChf} lang={lang} /></td>
+                <td className="num"><Money chf={r.dayParkingChf} lang={lang} /></td>
+                <td className="num"><Money chf={r.visitorChf} lang={lang} /></td>
+                <td className="num"><Money chf={r.releaseCreditsChf + r.closureCreditsChf} lang={lang} /></td>
+                <td className="num"><Money chf={r.releaseCreditsEmptyChf} lang={lang} /></td>
+                <td className="num"><Money chf={r.netChf} lang={lang} sign /></td>
+                <td className="num">{r.perSpaceChf !== null ? <Money chf={r.perSpaceChf} lang={lang} sign /> : '–'}</td>
+              </tr>
+            ))}
+            {rows.length > 1 ? (
+              <tr className="rp-total">
+                <td>{t('r.fin.cp.all')}</td>
+                <td className="num">{fmtNum(spaces, lang)}</td>
+                <td className="num">{fmtNum(sum((r) => r.permits), lang)}</td>
+                <td className="num"><Money chf={sum((r) => r.permitFeesChf)} lang={lang} /></td>
+                <td className="num"><Money chf={sum((r) => r.dayParkingChf)} lang={lang} /></td>
+                <td className="num"><Money chf={sum((r) => r.visitorChf)} lang={lang} /></td>
+                <td className="num"><Money chf={sum((r) => r.releaseCreditsChf + r.closureCreditsChf)} lang={lang} /></td>
+                <td className="num"><Money chf={sum((r) => r.releaseCreditsEmptyChf)} lang={lang} /></td>
+                <td className="num"><Money chf={net} lang={lang} sign /></td>
+                <td className="num">{spaces ? <Money chf={net / spaces} lang={lang} sign /> : '–'}</td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
