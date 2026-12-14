@@ -82,7 +82,9 @@ export function afterWrite(svc: Service, who: Who): void {
   // Perf (14 Dec): only the welcome notifications (indexed), not every notification, on every write.
   const welcomes = svc.db.by('notifications', 'kind', (n) => n.kind).get('welcome') ?? [];
   const cal = svc.holidays;
-  for (const n of welcomesDue(svc.db.all('employees'), welcomes, today, (d) => cal.isWorkingDay(d))) notifyEmployee(svc, n);
+  // Only people whose first day is still ahead (indexed by first day), not all staff.
+  const joiners = [...svc.db.by('employees', 'firstDay', (e) => e.employment?.from).entries()].filter(([d]) => d > today).flatMap(([, list]) => list);
+  for (const n of welcomesDue(joiners, welcomes, today, (d) => cal.isWorkingDay(d))) notifyEmployee(svc, n);
   // 3. Digests: once the day's digest time passed, one e-mail with what was not mailed yet.
   writeDigests(svc);
 }
