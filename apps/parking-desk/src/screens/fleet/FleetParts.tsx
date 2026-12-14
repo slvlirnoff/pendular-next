@@ -51,7 +51,9 @@ export function marksOf(o: FleetOverview | undefined, t: (k: string, p?: Record<
 
 function dueText(n: Extract<FleetNeed, { kind: 'due' }>, t: (k: string, p?: Record<string, string | number>) => string, lang: Lang): string {
   const what = t(`d.fl.due.${n.due}`);
-  if (n.by === 'km' && n.inKm !== undefined) return t('d.fs.mark.dueKm', { what, km: n.inKm.toLocaleString('de-CH') });
+  if (n.by === 'km' && n.inKm !== undefined) {
+    return n.inKm < 0 ? t('d.fs.mark.dueKmOver', { what, km: (-n.inKm).toLocaleString('de-CH') }) : t('d.fs.mark.dueKm', { what, km: n.inKm.toLocaleString('de-CH') });
+  }
   return t('d.fs.mark.due', { what, when: n.on ? fmtDate(n.on, lang) : '' });
 }
 
