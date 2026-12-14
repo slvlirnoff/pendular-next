@@ -76,7 +76,7 @@ export const EN: Dict = {
   'd.rounds.overrides': 'Desk overrides', 'd.rounds.overridesNote': 'Kept across simulations and runs; each one is in the round’s log.', 'd.rounds.removeOverride': 'Remove',
   'd.override.pinIn': 'Pin in', 'd.override.pinOut': 'Pin out', 'd.override.moveCarPark': 'Move car park', 'd.override.moveTo': 'Move to {name}',
   'd.tiers.tierN': 'Tier {n}', 'd.tiers.name': 'Tier name', 'd.tiers.up': 'Move up', 'd.tiers.down': 'Move down', 'd.tiers.remove': 'Remove tier', 'd.tiers.who': 'Who', 'd.tiers.ranked': 'Ranked by',
-  'd.tiers.grantAll': 'Everyone in it is granted, not ranked', 'd.tiers.rankKey': 'Ranking criterion {n}', 'd.tiers.pick': 'Pick a criterion', 'd.tiers.noMore': 'No more tie-breaker', 'd.tiers.dir': 'Order',
+  'd.tiers.grantAll': 'Everyone in it goes first, not ranked; past the spaces, first on the waitlist', 'd.tiers.rankKey': 'Ranking criterion {n}', 'd.tiers.pick': 'Pick a criterion', 'd.tiers.noMore': 'No more tie-breaker', 'd.tiers.dir': 'Order',
   'd.tiers.cap': 'Cap', 'd.tiers.capNone': 'No cap', 'd.tiers.capSpaces': 'Spaces', 'd.tiers.capCrews': 'Crews', 'd.tiers.capPct': '% of the spaces', 'd.tiers.capN': 'Cap value',
   'd.tiers.pools': 'Pools, in order', 'd.tiers.ifNot': 'If not granted', 'd.tiers.next': 'Next tier they qualify for', 'd.tiers.wait': 'Waitlist',
   'd.tiers.add': 'Add tier', 'd.tiers.newName': 'New tier', 'd.tiers.renewal': 'Holders keep their permit if they still meet their tier', 'd.tiers.floor': 'Each department gets at least', 'd.tiers.floorPct': 'Department floor in %',

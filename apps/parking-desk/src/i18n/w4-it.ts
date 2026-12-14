@@ -73,7 +73,7 @@ export const IT: Dict = {
   'd.rounds.overrides': 'Eccezioni dell’ufficio', 'd.rounds.overridesNote': 'Restano da una simulazione all’altra; ognuna è nel registro del turno.', 'd.rounds.removeOverride': 'Rimuovi',
   'd.override.pinIn': 'Forza dentro', 'd.override.pinOut': 'Forza fuori', 'd.override.moveCarPark': 'Cambia parcheggio', 'd.override.moveTo': 'Sposta a {name}',
   'd.tiers.tierN': 'Livello {n}', 'd.tiers.name': 'Nome del livello', 'd.tiers.up': 'Su', 'd.tiers.down': 'Giù', 'd.tiers.remove': 'Rimuovi il livello', 'd.tiers.who': 'Chi', 'd.tiers.ranked': 'Ordinati per',
-  'd.tiers.grantAll': 'Tutti ricevono un posto, senza graduatoria', 'd.tiers.rankKey': 'Criterio {n}', 'd.tiers.pick': 'Scegli un criterio', 'd.tiers.noMore': 'Nessun altro criterio', 'd.tiers.dir': 'Ordine',
+  'd.tiers.grantAll': 'Tutti passano per primi, senza graduatoria; senza posti liberi, in cima alla lista d’attesa', 'd.tiers.rankKey': 'Criterio {n}', 'd.tiers.pick': 'Scegli un criterio', 'd.tiers.noMore': 'Nessun altro criterio', 'd.tiers.dir': 'Ordine',
   'd.tiers.cap': 'Tetto', 'd.tiers.capNone': 'Nessun tetto', 'd.tiers.capSpaces': 'Posti', 'd.tiers.capCrews': 'Equipaggi', 'd.tiers.capPct': '% dei posti', 'd.tiers.capN': 'Valore del tetto',
   'd.tiers.pools': 'Riserve, in ordine', 'd.tiers.ifNot': 'Se non assegnato', 'd.tiers.next': 'Livello successivo possibile', 'd.tiers.wait': 'Lista d’attesa',
   'd.tiers.add': 'Aggiungi livello', 'd.tiers.newName': 'Nuovo livello', 'd.tiers.renewal': 'I titolari tengono il permesso se soddisfano ancora il loro livello', 'd.tiers.floor': 'Ogni reparto riceve almeno', 'd.tiers.floorPct': 'Minimo per reparto in %',

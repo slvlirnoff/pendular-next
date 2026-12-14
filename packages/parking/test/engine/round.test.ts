@@ -108,14 +108,18 @@ group('tiered round, mechanics', () => {
     expect(res.tiers[0]!.placements.map((p) => p.poolId ?? null)).toEqual(['g-reduced', 'g-reduced', 'g-yearly', null]);
   });
 
-  it('a "grant everyone" tier grants over capacity, and says so', () => {
-    // The 2 spaces of the older reduced-mobility pool, then 1 in the general capacity, then over.
+  it('a "grant everyone" tier never goes over capacity: past the spaces, first on the waitlist (Cyprien 14 Dec)', () => {
+    // The 2 spaces of the older reduced-mobility pool, then 1 in the general capacity, then none left.
     const people = crowd('R', 4, 2, { declared: { reducedMobility: true } });
-    const ctx = context({ people, checked: Object.fromEntries(people.map((p) => [p.id, { reducedMobility: true }])) });
     const t1 = tier('t1', { who: { field: 'reducedMobility', op: 'isTrue' }, poolIds: ['g-yearly'], grantAll: true });
-    const res = runTieredRound(round([t1], { capacity: 1 }), people.map((p) => request(p.id, 'yearly')), ctx);
-    expect(res.tiers[0]!.granted).toBe(4);
-    expect(res.tiers[0]!.placements.map((p) => p.note ?? null)).toEqual([null, null, null, NOTE.overCapacity]);
+    const t2 = tier('t2', { who: { all: [] }, poolIds: ['g-yearly'] });
+    const others = crowd('O', 2, 3);
+    const all = [...people, ...others];
+    const res = runTieredRound(round([t1, t2], { capacity: 1 }), all.map((p) => request(p.id, 'yearly')), context({ people: all, checked: Object.fromEntries(people.map((p) => [p.id, { reducedMobility: true }])) }));
+    expect(res.tiers[0]!.granted).toBe(3);
+    expect(res.tiers[0]!.placements.map((p) => p.note ?? null)).toEqual([null, null, null, NOTE.noSpaceLeft]);
+    // The one left over leads the waitlist, ahead of the people of the next tier.
+    expect(res.waitlist[0]!.employeeId).toBe(res.tiers[0]!.placements[3]!.employeeId);
   });
 
   it('notes who would sit higher once a declared field is checked', () => {

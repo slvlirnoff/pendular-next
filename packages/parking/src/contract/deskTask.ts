@@ -238,7 +238,7 @@ export function peakHeld(grants: readonly Grant[], poolId: string, from: string,
 /**
  * Cyprien 13 Dec: a permit the desk grants by hand takes a free space, never one over capacity: its
  * pool when a space is free over the whole period, else a free reserve space of the car park, else
- * null (the desk waitlists it). Both APIs; reduced mobility stays the one need granted over capacity.
+ * null (the desk waitlists it). Both APIs; reduced mobility included (Cyprien 14 Dec: never over capacity).
  */
 export function freePermitPool(pools: readonly SpacePool[], grants: readonly Grant[], poolId: string | undefined, carParkId: string, from: string, to: string): string | null {
   const own = poolId ? pools.find((p) => p.id === poolId) : undefined;

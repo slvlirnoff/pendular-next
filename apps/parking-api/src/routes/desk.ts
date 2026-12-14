@@ -104,11 +104,12 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const accessible = !!rm && pool?.category === 'yearly' && (pool.features ?? []).some((f) => f.feature === 'accessible' && f.spaces > 0);
     const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
     const start = period.from > today ? period.from : today;
-    const poolId = rm || !pool ? pool?.id : freePermitPool(svc.db.all('pools'), svc.db.all('grants'), pool.id, carParkId, start, period.to);
+    // Cyprien 14 Dec: reduced mobility too takes a free space (its pool, else the reserve), never over capacity.
+    const poolId = !pool ? undefined : freePermitPool(svc.db.all('pools'), svc.db.all('grants'), pool.id, carParkId, start, period.to);
     if (poolId === null) conflict('full', `No free space at ${svc.db.get('carParks', carParkId)?.name ?? carParkId} from ${start}, the reserve included: put the request on the waitlist`);
     // Cyprien 14 Dec: days already booked on the pool's spare spaces keep them; the permit starts after.
     const chosen = poolId ? svc.db.get('pools', poolId) : undefined;
-    const from = chosen && !rm ? engine.permitStartIn(chosen, start, period.to, svc.ctx([r])) : start;
+    const from = chosen ? engine.permitStartIn(chosen, start, period.to, svc.ctx([r])) : start;
     if (from === null) conflict('full', `No free space at ${svc.db.get('carParks', carParkId)?.name ?? carParkId} from ${start}: put the request on the waitlist`);
     // M2: a car park at another site the desk offered takes that car park's price.
     const price = priceAtCarPark(offer, svc.db.all('offers'), carParkId);
