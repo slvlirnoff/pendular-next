@@ -98,7 +98,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { hasEv, motorbikePlate, temporaryCarOn, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, grantCrew, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
+import { aboard, deskDaySpace, freeDaySpace, grantCrew, permitStartIn, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, revertEnd, carrySuspensions, conditionMessage, grantNews, conditionsDue, extensionTerms, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -709,6 +709,18 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     };
   };
   const occupancyCells = (carParkId: string, from: IsoDate, to: IsoDate): OccupancyCell[] => engineOccupancy(carParkId, from, to, occCtx());
+  /** Cyprien 14 Dec, as the API: today's free day space in a car park (a release is taken), or null. */
+  const takeDaySpace = (cp: string, bookingId: string): { carParkId: string; poolId?: string; releaseId?: string } | null => {
+    const got = freeDaySpace(occCtx(), [cp], today(), slotFields(config(), fullSlot(config()).id), 'occasional', bookingId);
+    if (!got) return null;
+    for (const x of got.releases) {
+      const i = state.releases.findIndex((y) => y.id === x.id);
+      if (i >= 0) state.releases[i] = x;
+      else state.releases.push(x);
+    }
+    const { releases: _r, ...where } = got;
+    return where;
+  };
   /** Spaces left to book: the same count on the desk's quota card and the employee's Book screen. */
   const spacesLeft = (carParkIds: string[], date: IsoDate, slot: SlotRef = {}) => freeSpaces(carParkIds, date, slot, occCtx());
 
@@ -1416,13 +1428,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (holds(r) && !days) return;
         const o = offerOf(r);
         if (o.type === 'carpool') {
-          // K2: as the API, a crew with a confirmed passenger; over capacity in the carpool pool if full.
+          // K2: as the API, a crew with a confirmed passenger.
           const crew = crews.find((x) => x.id === r.crewId);
           if (!crew || !aboard(crew).length) throw new HttpError(409, 'noPassenger', 'No passenger has confirmed yet: only a passenger can confirm');
           const res = runCarpool(r, procCtx());
-          const cpId = r.carParkId ?? o.carParkIds[0]!;
-          const made = res.grants.length ? res : grantCrew(r, o, crew, { from: period(r).from > today() ? period(r).from : today(), to: period(r).to, carParkId: cpId, poolId: `${cpId}-carpool` }, procCtx());
-          applyResult({ ...made, request: r });
+          // Cyprien 14 Dec, as the API: never over capacity; no carpool space free, the crew waits.
+          if (!res.grants.length) throw new HttpError(409, 'full', 'No free carpool space: put the request on the waitlist');
+          applyResult({ ...res, request: r });
           return;
         }
         const cp = r.carParkId ?? o.carParkIds[0];
@@ -1433,9 +1445,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             const pending = state.bookings.find((x) => x.requestId === r.id && x.date === d && x.status !== 'cancelled');
             if (pending?.status === 'granted') continue;
             const where = pending?.carParkId ?? cp ?? carParkFor(empById.get(r.employeeId)?.siteId);
-            const status = spacesLeft([where], d, fields) > 0 ? ('granted' as const) : ('waitlisted' as const);
-            if (pending) Object.assign(pending, { status, poolId: pending.poolId ?? `${where}-occasional` });
-            else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: where, date: d, ...fields, status, requestId: r.id, createdAt: now, poolId: `${where}-occasional` });
+            // Cyprien 14 Dec, as the API: a free pool space, else a holder's release (taken), else the waitlist.
+            const id = pending?.id ?? `B-${r.id}-${d}`;
+            const got = deskDaySpace({ ...r, carParkId: where }, o, d, occCtx(), id);
+            for (const x of got?.releases ?? []) {
+              const i = state.releases.findIndex((y) => y.id === x.id);
+              if (i >= 0) state.releases[i] = x;
+              else state.releases.push(x);
+            }
+            const placed = got ? { status: 'granted' as const, carParkId: got.booking.carParkId, ...(got.booking.poolId ? { poolId: got.booking.poolId } : {}), ...(got.booking.releaseId ? { releaseId: got.booking.releaseId } : {}) } : { status: 'waitlisted' as const };
+            if (pending) Object.assign(pending, placed);
+            else state.bookings.push({ id, employeeId: r.employeeId, carParkId: where, date: d, ...fields, requestId: r.id, createdAt: now, ...placed });
           }
           return;
         }
@@ -1455,9 +1475,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const rm = r.declared.reducedMobility || empById.get(r.employeeId)?.declared.reducedMobility;
         const poolId = kind === 'permit' ? (rm ? `${cp}-yearly` : freePermitPool(company.pools, state.grants, `${cp}-yearly`, cp ?? '', from, p.to)) : undefined;
         if (poolId === null) throw new HttpError(409, 'full', `No free space at ${cp} from ${from}, the reserve included: put the request on the waitlist`);
+        // Cyprien 14 Dec, as the API: days already booked on the pool's spare spaces keep them; the permit starts after.
+        const chosen = poolId ? company.pools.find((x) => x.id === poolId) : undefined;
+        const start = chosen && !rm ? permitStartIn(chosen, from, p.to, occCtx()) : from;
+        if (start === null) throw new HttpError(409, 'full', `No free space at ${cp} from ${from}: put the request on the waitlist`);
         // M2, as the API: the price at the car park (another site's when the desk offered one); a permit granted while riding starts on leave.
         const price = kind === 'permit' ? priceAtCarPark(o, company.offers, cp) : undefined;
-        state.grants.push(startsOnLeave({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' ? { carParkId: cp, poolId: poolId!, ...(price !== undefined ? { priceChf: price } : {}) } : {}), from, to: p.to }, crews, now));
+        state.grants.push(startsOnLeave({ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: o.id, kind, ...(kind === 'permit' ? { carParkId: cp, poolId: poolId!, ...(price !== undefined ? { priceChf: price } : {}) } : {}), from: start, to: p.to }, crews, now));
       };
       const takeBack = (r: ParkingRequest) => {
         // Taken back from today: the last day held is yesterday (endedOn is inclusive).
@@ -3055,7 +3079,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/me/releases': (c) => {
       const e = me(c);
       // As the API: a permit or a crew driver's carpool permit (B4: the mock refused carpool drivers).
-      const permit = activeGrants(e.id).find(isPermit) ?? notFound('permit');
+      // As the API: a permit running today, or on the first day released (one that starts later).
+      const first = (c.body.dates as string[] | undefined)?.[0];
+      const permit = activeGrants(e.id).find(isPermit) ?? state.grants.find((g) => g.employeeId === e.id && isPermit(g) && !!first && grantRunsOn(g, first)) ?? notFound('permit');
       // T6, as the API: one slot only when the company allows partial releases.
       const slotId = c.body.slotId ?? slotIdOf(c.body);
       if (slotId !== fullSlot(config()).id && !releaseRulesOf(config()).partial) throw new HttpError(409, 'partialRelease', 'Your company releases whole days only');
@@ -3510,9 +3536,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         notifyOne(letInNews('tookBack', e.id));
         return { outcome: 'tookBack', name: nameOf(e), plate, carParkId: cp, ...(x?.space ? { space: x.space } : {}) } satisfies LetInResult;
       }
-      if (spacesLeft([cp], today()) < 1) throw new HttpError(409, 'noFreeSpace', 'Your space was given to someone else today and no day space is free: the person parks elsewhere today');
-      const pool = company.pools.find((p) => p.carParkId === cp && p.category === 'occasional');
-      state.bookings.push({ id: nid('B-R'), employeeId: e.id, carParkId: cp, ...(pool ? { poolId: pool.id } : {}), date: today(), part: 'full', slotId: fullSlot(config()).id, status: 'granted', createdAt: now, madeBy: { deskUserId: d.id, at: now }, ...(plate ? { plate } : {}) });
+      const bid = nid('B-R');
+      const spot = takeDaySpace(cp, bid) ?? (() => { throw new HttpError(409, 'noFreeSpace', 'Your space was given to someone else today and no day space is free: the person parks elsewhere today'); })();
+      state.bookings.push({ id: bid, employeeId: e.id, ...spot, date: today(), part: 'full', slotId: fullSlot(config()).id, status: 'granted', createdAt: now, madeBy: { deskUserId: d.id, at: now }, ...(plate ? { plate } : {}) });
       notifyOne(letInNews('daySpace', e.id));
       return { outcome: 'daySpace', name: nameOf(e), plate, carParkId: cp } satisfies LetInResult;
     };
@@ -3568,11 +3594,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!right) throw new HttpError(409, 'noRightToday', 'You have no space at this site today: book a day instead');
       if (state.bookings.some((x) => x.employeeId === e.id && x.date === today() && x.status === 'granted' && x.incidentId)) throw new HttpError(409, 'alreadyTaken', 'You already have a space for today after a report');
       const near = nearestOf(inc.carParkId) ?? (() => { throw new HttpError(409, 'noFreeSpace', 'No day space is free at your site now'); })();
-      const pool = company.pools.find((p) => p.carParkId === near.carParkId && p.category === 'occasional');
       const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared.plates?.[0];
       const id = nid('B-I');
+      const spot = takeDaySpace(near.carParkId, id) ?? (() => { throw new HttpError(409, 'noFreeSpace', 'No day space is free at your site now'); })();
       if (right.booking) right.booking.status = 'cancelled';
-      state.bookings.push({ id, employeeId: e.id, carParkId: near.carParkId, ...(pool ? { poolId: pool.id } : {}), date: today(), part: 'full', slotId: fullSlot(config()).id, status: 'granted', createdAt: now, incidentId: inc.id, ...(plate ? { plate } : {}) });
+      state.bookings.push({ id, employeeId: e.id, ...spot, date: today(), part: 'full', slotId: fullSlot(config()).id, status: 'granted', createdAt: now, incidentId: inc.id, ...(plate ? { plate } : {}) });
       inc.bookingId = id;
       const { employeeId: _owner, ...mine } = inc;
       return { incident: mine, carParkId: near.carParkId, bookingId: id } satisfies TakeSpaceResult;
