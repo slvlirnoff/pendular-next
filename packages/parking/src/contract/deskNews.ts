@@ -329,9 +329,12 @@ export function welcomesDue(employees: readonly Employee[], notifications: reado
   const welcomedOn = new Map<EmployeeId, IsoDate>();
   for (const n of notifications) if (n.kind === 'welcome') welcomedOn.set(n.employeeId, n.at.slice(0, 10) > (welcomedOn.get(n.employeeId) ?? '') ? n.at.slice(0, 10) : welcomedOn.get(n.employeeId)!);
   const out: News[] = [];
+  const horizon = addDays(today, 21);
   for (const e of employees) {
     const first = e.employment?.from;
     if (!first || first <= today || told.has(e.id)) continue;
+    // Perf (14 Dec): 5 working days never span more than three weeks, so later first days skip the calendar walk.
+    if (first > horizon) continue;
     const soon = welcomeSoonOn(first, isWorkingDay);
     // Uploaded inside the window: the upload welcome already says the first day; no second mail.
     if (today >= soon && !((welcomedOn.get(e.id) ?? '') >= soon)) out.push(welcomeNews(e, first, 'soon', today));
