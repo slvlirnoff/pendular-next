@@ -165,7 +165,7 @@ export const surveyRoutes: Handlers = {
     const st = surveyStateOf(c, today);
     const w = c ? windowFor(c, e) : null;
     if (!c || st === 'draft' || !inAudience(c, e) || !w || today < w.from || today > w.to) {
-      throw new HttpError(409, 'closed', w ? `The survey is open from ${w.from} to ${w.to}` : `No survey is open in ${year}`);
+      throw new HttpError(409, 'surveyClosed', w ? `The survey is open from ${w.from} to ${w.to}` : `No survey is open in ${year}`);
     }
     const input = surveyInput(svc, e);
     const view = surveyViewOf(input);

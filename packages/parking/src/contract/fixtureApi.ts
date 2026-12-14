@@ -3242,7 +3242,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const year = Number(today().slice(0, 4));
       const sc = surveyCampaignOf(surveys, year);
       const w = sc ? windowFor(sc, e) : null;
-      if (!sc || !sc.launchedAt || !inAudience(sc, e) || !w || today() < w.from || today() > w.to) throw new HttpError(409, 'closed', w ? `The survey is open from ${w.from} to ${w.to}` : `No survey is open in ${year}`);
+      if (!sc || !sc.launchedAt || !inAudience(sc, e) || !w || today() < w.from || today() > w.to) throw new HttpError(409, 'surveyClosed', w ? `The survey is open from ${w.from} to ${w.to}` : `No survey is open in ${year}`);
       const input = surveyIn(e);
       const view = surveyViewOf(input);
       const prev = state.survey.find((x) => x.employeeId === e.id && x.year === year) ?? null;

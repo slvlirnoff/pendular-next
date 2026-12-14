@@ -49,6 +49,7 @@ export function canonical(p: string[]): string[] {
     case 'changed':
     case 'settings':
     case 'survey':
+    case 'week':
       return ['me', first, ...rest];
     default:
       return ['today'];
@@ -104,6 +105,8 @@ export const to = {
   changed: (kind?: string) => href('me', 'changed', ...(kind ? [kind] : [])),
   settings: () => href('me', 'settings'),
   survey: () => href('me', 'survey'),
+  /** SV3: confirm the usual week (asked after a change, or before an offer that needs it). */
+  week: () => href('me', 'week'),
 };
 
 /**

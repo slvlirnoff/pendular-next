@@ -2,16 +2,17 @@ import { companyConfigOf, offersWithConfig } from '@pareto/parking';
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
 import { createFixtureApi } from '@pareto/parking/contract';
-import type { CalendarDay, CalendarView, MyOffer, SurveyView } from '@pareto/parking/contract';
+import type { CalendarDay, CalendarView, MyOffer, SurveyView, WeekCheckView } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { commuteRows, sortRows } from '../src/lib/commute.js';
 import { bookingChf, dayCell, groupSelection, quotaLeft, shiftMonth, toggle, weekday, weeks } from '../src/lib/calendar.js';
 import { askWhere, defaultPeriod, emptyForm, missing, priceLine, requestBody, sortOffers } from '../src/lib/offers.js';
-import { draftFrom, leversFor, nextMode, stepDone, surveyBody } from '../src/lib/survey.js';
+import { draftFrom, drives, leversFor, sameEveryDay, setDay, stepDone, surveyBody, weekCheckBody, weekDraftFrom } from '../src/lib/survey.js';
 
 const fx = loadFixtures();
 const api = createFixtureApi(fx);
 const get = async <T>(url: string, user: string) => (await api.handle({ method: 'GET', url, headers: { 'X-Demo-User': user } })).body as T;
+const put = (url: string, user: string, body: unknown) => api.handle({ method: 'PUT', url, headers: { 'X-Demo-User': user }, body });
 // As the API serves them: values the configuration owns filled in (C1).
 const offers = offersWithConfig(fx.company.offers, companyConfigOf(fx.company.company)) as Offer[];
 const offer = (id: string) => offers.find((o) => o.id === id)!;
@@ -148,25 +149,40 @@ describe('E3 offers and request form', () => {
   });
 });
 
-describe('E6 survey', () => {
-  it('asks per realistic alternative and sends a full answer', async () => {
+describe('E6 commute survey (SV2)', () => {
+  it('starts from the pre-fill, asks the car on a car day, sends views only when given', async () => {
     const view = await get<SurveyView>('/api/me/survey', 'E-0001');
-    let d = draftFrom(null, 'carAlone');
-    expect(d.week.mon).toBe('carAlone');
-    expect(nextMode('carAlone')).toBe('pt');
-    expect(stepDone(2, d, view)).toBe(false);
+    expect(view.state).toBe('open');
+    let d = draftFrom({ ...view, answer: null });
+    // Ines holds a permit: her work days are pre-filled as car days.
+    expect(Object.values(d.source)).toContain('permit');
+    d = setDay(d, 'mon', 'carAlone');
+    d = { ...d, car: null };
+    expect(stepDone(1, d)).toBe(false);
     d = { ...d, car: { fuel: 'petrol', occupants: 1 } };
-    expect(stepDone(2, d, view)).toBe(true);
-    expect(stepDone(3, d, view)).toBe(view.alternatives.length === 0);
+    expect(stepDone(1, d)).toBe(true);
+    const bare = surveyBody(d, view);
+    expect(bare.satisfaction).toBeUndefined();
+    expect(bare.week.mon).toEqual({ main: 'carAlone' });
     for (const a of view.alternatives) for (const l of leversFor(a.mode, view.levers)) d = { ...d, willingness: { ...d.willingness, [`${a.mode}|${l.id}`]: 'maybe' } };
-    expect(stepDone(3, d, view)).toBe(true);
     d = { ...d, satisfaction: 2, barrier: 'children', barrierText: ' school run ' };
     const body = surveyBody(d, view);
-    expect(body.week.fri).toEqual({ main: 'carAlone' });
     expect(body.car).toEqual({ fuel: 'petrol', occupants: 1 });
     expect(body.mainBarrier).toEqual({ choice: 'children', text: 'school run' });
-    expect(body.willingness.length).toBe(view.alternatives.reduce((n, a) => n + leversFor(a.mode, view.levers).length, 0));
-    // A week without a car day asks nothing about the car.
-    expect(surveyBody({ ...d, week: { mon: 'pt', tue: 'pt', wed: 'pt', thu: 'pt', fri: 'telework' } }, view).car).toBeUndefined();
+    expect(body.willingness!.length).toBe(view.alternatives.reduce((n, a) => n + leversFor(a.mode, view.levers).length, 0));
+    // "Same every day" takes the first working day; a week without a car day asks nothing about the car.
+    const pt = sameEveryDay(setDay(d, 'mon', 'pt'));
+    expect(pt.days.filter((x) => pt.week[x] !== 'off' && pt.week[x] !== 'telework').every((x) => pt.week[x] === 'pt')).toBe(true);
+    expect(surveyBody(pt, view).car).toBeUndefined();
+    const saved = await put('/api/me/survey', 'E-0001', body);
+    expect(saved.status).toBe(200);
+  });
+
+  it('confirms the usual week in one screen (SV3)', async () => {
+    const v = await get<WeekCheckView>('/api/me/week-check', 'E-0002');
+    const d = weekDraftFrom(v.prefill);
+    const res = await put('/api/me/week-check', 'E-0002', weekCheckBody(drives(d) && !d.car ? { ...d, car: { fuel: 'petrol', occupants: 1 } } : d));
+    expect(res.status).toBe(200);
+    expect((await get<WeekCheckView>('/api/me/week-check', 'E-0002')).current).toBe(true);
   });
 });
