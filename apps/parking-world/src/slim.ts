@@ -6,18 +6,15 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
+import { slimSnapshot, type Snapshot } from './snapshot.js';
 
 const [, , from, to] = process.argv;
 if (!from || !to) throw new Error('usage: slim.ts <state.json> <out.json.gz>');
-const snap = JSON.parse(readFileSync(from, 'utf8')) as { meta: { now: string }; collections: Record<string, { id: string; at?: string; createdAt?: string; sentAt?: string }[]> };
+const snap = JSON.parse(readFileSync(from, 'utf8')) as Snapshot;
 const c = snap.collections;
-const cut = new Date(Date.parse(snap.meta.now) - 60 * 86_400_000).toISOString();
-const when = (x: { at?: string; createdAt?: string; sentAt?: string }) => x.at ?? x.createdAt ?? x.sentAt ?? '';
 const kb = (v: unknown) => Math.round(JSON.stringify(v).length / 1024);
 const before = Object.fromEntries(Object.entries(c).map(([k, v]) => [k, kb(v)]));
-for (const k of ['notifications', 'outbox'] as const) c[k] = (c[k] ?? []).filter((x) => when(x) >= cut);
-const daily = new Set((c.rounds as unknown as { id: string; kind: string }[]).filter((r) => r.kind === 'daily').map((r) => r.id));
-c.roundHistory = (c.roundHistory ?? []).filter((x) => !daily.has(x.id));
+slimSnapshot(snap);
 const text = JSON.stringify(snap);
 writeFileSync(to, gzipSync(text, { level: 9 }));
 for (const [k, v] of Object.entries(c)) if (before[k] !== kb(v)) console.log(`${k}: ${before[k]} KB -> ${kb(v)} KB`);

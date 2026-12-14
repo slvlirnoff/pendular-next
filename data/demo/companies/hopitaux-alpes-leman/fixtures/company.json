@@ -229,7 +229,8 @@
         "parking": true,
         "fleet": true,
         "travelExpense": true,
-        "carpool": true
+        "carpool": true,
+        "survey": true
       }
     }
   },
