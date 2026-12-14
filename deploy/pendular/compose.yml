@@ -92,6 +92,8 @@ services:
       # Live Paths and Pareto from the Pareto app on the same VM (through Pareto's network).
       PARKING_LIVE_API_URL: ${PENDULAR_LIVE_API_URL:-}
       PARKING_REGISTER_FILE: /register/building-addresses.csv
+      # Usage statistics (apps/parking-api/STATS.md): the Umami site "Pendular" (deploy/stats-sites.mjs).
+      PARKING_STATS_WEBSITE: ${PENDULAR_STATS_WEBSITE:-419ad429-a5aa-4d68-a034-1474656094ae}
     volumes:
       - ${PENDULAR_DATA_DIR:-./data}/files:/files
       - ${PENDULAR_DATA_DIR:-./data}/register:/register:ro
@@ -167,6 +169,8 @@ services:
       PARKING_PUBLIC_URL: https://${PENDULAR_DEMO_ADDRESS:-pendular-demo.localhost}
       PARKING_TRUST_PROXY: "1"
       PARKING_REGISTER_FILE: /register/building-addresses.csv
+      # The Umami site "Pendular demo": demo use counted apart from the real company's.
+      PARKING_STATS_WEBSITE: ${PENDULAR_DEMO_STATS_WEBSITE:-2264af62-fb25-4864-950e-06c22e2482d0}
     volumes:
       - ${PENDULAR_DATA_DIR:-./data}/register:/register:ro
     networks: [default, pareto]
