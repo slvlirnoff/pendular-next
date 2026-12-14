@@ -199,6 +199,13 @@ export interface CommuteRecord {
   segment: Segment;
   /** First PT arrival at the site in the morning; null when there is none. */
   firstPtArrival: ClockTime | null;
+  /**
+   * The way home (Cyprien 14 Dec: the tool only looked at the way in): the first PT trip leaving the
+   * site after the end of the day (`departure`, door-to-door `minutes`, `changes`), from a search
+   * leaving at the end (record.ts). null = no PT home that evening; absent = not recorded yet (the
+   * rules then read the way in only).
+   */
+  ptHome?: { departure: ClockTime; minutes: number; changes: number } | null;
   /** Climb on the way, metres (home to site; the climb home is in `bikeClimbHomeM`). */
   bikeClimbM: number;
   bikeClimbHomeM?: number;

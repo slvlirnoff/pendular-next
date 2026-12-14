@@ -8,6 +8,7 @@ import { zonesOfRecord, type ZoneLookup } from '../paretoOptions.js';
 import { grantActionsOf, grantDateRanges } from '../engine/grantActions.js';
 import { isPeriodGrant } from '../engine/grantModel.js';
 import { priceOn } from '../offerVersions.js';
+import { ptCarRatioOf } from '../engine/rules.js';
 import type {
   AddressChangeRequest,
   Booking,
@@ -306,8 +307,9 @@ export function personCommute(e: Pick<Employee, 'home'>, r: CommuteRecord, zoneL
     segment: r.segment ?? null,
     ptMin: r.modes.pt?.minutes ?? null,
     carMin: r.modes.car?.minutes ?? null,
-    ptCarRatio: r.ptCarRatio ?? null,
+    ptCarRatio: ptCarRatioOf(r),
     ...(r.firstPtArrival ? { firstPtArrival: r.firstPtArrival } : {}),
+    ...(r.ptHome !== undefined && !(r.ptHome === null && r.modes.walk) ? { ptHome: r.ptHome } : {}),
     ...(yearly.length ? { yearly } : {}),
     ...(zones ? { zones } : {}),
     ...(parkRails.length ? { parkRails } : {}),

@@ -223,7 +223,8 @@ describe('carpool', () => {
     const near = emp('Z', north(1));
     const all = [...people, near];
     const zRec = rec('Z', near.home.location!, { pt: 15, car: 6, km: 2 });
-    const withNear = input(all, [...recs, { ...zRec, modes: { ...zRec.modes, walk: fig(25, 2) } }], all.map((p) => permit(p.id)));
+    // No minimum rider share here: Z lives 2 km out, far less than a third of the drivers' way.
+    const withNear = { ...input(all, [...recs, { ...zRec, modes: { ...zRec.modes, walk: fig(25, 2) } }], all.map((p) => permit(p.id))), options: { carpoolRiderShare: 0 } };
     // Without a zone Z rides along (on the way, last pick-up); with the 30 min walk zone Z (25 min) does not.
     expect(carpoolCrewList({ ...withNear, config: { ...config, exclusionZone: { maxWalkMin: 0 } } }).flatMap((c) => c.members)).toContain('Z');
     const crews = carpoolCrewList({ ...withNear, config: { ...config, exclusionZone: { maxWalkMin: 30 } } });

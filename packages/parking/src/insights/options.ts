@@ -46,6 +46,13 @@ export interface InsightsOptions {
   /** Carpool: speed used to turn a detour in km into minutes when the route has none. */
   carpoolDetourKmh: number;
   /**
+   * Carpool (Cyprien 14 Dec, "not real crews"): minutes each pick-up stop costs on top of the drive off
+   * the route (leave the main road, wait, get back on), and the share of the driver's drive a rider's
+   * own drive must be at least (a colleague 3 km from the site is not picked up 50 km out).
+   */
+  carpoolStopMin?: number;
+  carpoolRiderShare?: number;
+  /**
    * Findings (insights review, 14 Dec), fixed until I11 learns them per site: PT at most `ptExtraMin`
    * slower than the car and under `ptMaxMin`; e-bike at most `bikeExtraMin` slower; a long PT
    * commute from `longPtMin`; someone parks from `parksFromDays` day bookings a year; turned away
@@ -76,6 +83,8 @@ export const DEFAULT_INSIGHTS_OPTIONS: InsightsOptions = {
   parkRailDriveKmh: 40,
   shuttle: { feederRadiusKm: 4, seats: 16, loopMin: 10, lastMileWalkMin: 10, lastMileHeadwayMin: 20, feederMinSiteKm: 8 },
   carpoolDetourKmh: 35,
+  carpoolStopMin: 3,
+  carpoolRiderShare: 0.3,
   findings: { ptExtraMin: 10, ptMaxMin: 45, bikeExtraMin: 10, longPtMin: 60, parksFromDays: 40, minTurnedAwayDays: 5 },
   acceptance: [[0, 0.75], [5, 0.7], [10, 0.56], [15, 0.38], [20, 0.34], [30, 0.3], [45, 0.1], [Infinity, 0]],
 };

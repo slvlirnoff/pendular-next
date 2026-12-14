@@ -22,7 +22,7 @@ import type {
   Site,
   SurveyAnswer,
 } from '../types.js';
-import { outsideZone } from '../engine/rules.js';
+import { homeGap, outsideZone, ptCarRatioOf } from '../engine/rules.js';
 import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, type InsightsOptions } from './options.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
 
@@ -74,6 +74,8 @@ export interface Person {
   declaredDays: Partial<Record<MainMode, number>>;
   /** Start of the working day: the shift's start for shift workers, else the usual arrival. */
   start: ClockTime;
+  /** End of the working day: the shift's end for shift workers, else the usual departure. */
+  end: ClockTime;
   /** Drives to work: a permit, a declared car week, or no alternative and no PT or bike subsidy. */
   drives: boolean;
 }
@@ -127,7 +129,11 @@ export function buildContext(input: InsightsInput): Context {
   }
   const offers = input.offers ? new Map(input.offers.map((o) => [o.id, o])) : undefined;
   const shiftStart = new Map<string, ClockTime>();
-  for (const s of input.sites ?? []) for (const sh of s.shifts) shiftStart.set(`${s.id}|${sh.id}`, sh.start);
+  const shiftEnd = new Map<string, ClockTime>();
+  for (const s of input.sites ?? []) for (const sh of s.shifts) {
+    shiftStart.set(`${s.id}|${sh.id}`, sh.start);
+    shiftEnd.set(`${s.id}|${sh.id}`, sh.end);
+  }
 
   const people = input.employees.map((employee): Person => {
     const commute = commuteOf.get(`${employee.id}|${employee.siteId}`) ?? null;
@@ -138,6 +144,7 @@ export function buildContext(input: InsightsInput): Context {
     for (const d of Object.values(answer?.week ?? {})) if (d && d.main !== 'off') declaredDays[d.main] = (declaredDays[d.main] ?? 0) + 1;
     const wp = employee.workPattern;
     const start = (wp.shiftId && shiftStart.get(`${employee.siteId}|${wp.shiftId}`)) || wp.start;
+    const end = (wp.shiftId && shiftEnd.get(`${employee.siteId}|${wp.shiftId}`)) || wp.end;
     const holdsPermit = allocated === 'permit' || allocated === 'carpoolPermit';
     let drives: boolean;
     if (holdsPermit) drives = true;
@@ -146,21 +153,26 @@ export function buildContext(input: InsightsInput): Context {
       const car = (declaredDays.carAlone ?? 0) + (declaredDays.carpool ?? 0);
       drives = work > 0 && car * 2 >= work;
     } else drives = !!commute && commute.segment === 'noAlternative' && allocated !== 'ptSubsidy' && allocated !== 'bikeSubsidy';
-    return { employee, commute, grants, allocated, holdsPermit, answer, declaredDays, start, drives };
+    return { employee, commute, grants, allocated, holdsPermit, answer, declaredDays, start, end, drives };
   });
   const shared = input.audience === 'shared';
   return { input, config: input.config, opts, minGroup: shared ? Math.max(1, input.config.privacyThreshold) : 1, ids: !shared, people, byId: new Map(people.map((p) => [p.employee.id, p])) };
 }
 
-/** Minutes between the first PT arrival and the start; positive = PT arrives too late. Null without a record. */
-export function shiftGapOf(commute: CommuteRecord | null, start: ClockTime): number | null {
+/**
+ * How far PT misses the working day, in minutes; positive = it misses. The way in (first PT arrival
+ * after the start) and, when recorded, the way home (first PT leaving later than the end; none that
+ * evening = a whole day), the larger of the two (Cyprien 14 Dec). Null without a record.
+ */
+export function shiftGapOf(commute: CommuteRecord | null, start: ClockTime, end?: ClockTime): number | null {
   if (!commute) return null;
-  if (!commute.firstPtArrival) return 24 * 60; // no PT at all in the morning
-  return minutesOf(commute.firstPtArrival) - minutesOf(start);
+  const wayIn = commute.firstPtArrival ? minutesOf(commute.firstPtArrival) - minutesOf(start) : 24 * 60; // no PT at all in the morning
+  const home = end ? homeGap(commute, end) : null;
+  return home === null ? wayIn : Math.max(wayIn, home);
 }
 
 export function shiftGapMin(p: Person): number | null {
-  return shiftGapOf(p.commute, p.start);
+  return shiftGapOf(p.commute, p.start, p.end);
 }
 
 /** Park and Rail is useful: a short drive to the station and a train that beats PT by enough. */
@@ -172,6 +184,12 @@ export function parkRailUsefulOf(r: CommuteRecord | null, o: InsightsOptions = D
 
 export function parkRailUseful(p: Person, o: InsightsOptions): boolean {
   return parkRailUsefulOf(p.commute, o);
+}
+
+/** The end of the working day: the shift's end for shift workers, else the usual departure. */
+export function endOf(e: Employee, sites?: Site[]): ClockTime {
+  const sh = e.workPattern.shiftId ? sites?.find((s) => s.id === e.siteId)?.shifts.find((x) => x.id === e.workPattern.shiftId) : undefined;
+  return sh?.end ?? e.workPattern.end;
 }
 
 /** The start of the working day: the shift's start for shift workers, else the usual arrival. */
@@ -190,7 +208,7 @@ export function valueOf(field: RuleField, p: Person, o: InsightsOptions, zone?: 
   switch (field) {
     case 'carMin': return r?.modes.car?.minutes ?? null;
     case 'ptMin': return r?.modes.pt?.minutes ?? null;
-    case 'ptCarRatio': return r?.ptCarRatio ?? null;
+    case 'ptCarRatio': return ptCarRatioOf(r);
     case 'ptChanges': return r?.modes.pt?.changes ?? null;
     case 'parkRailExists': return r ? parkRailUseful(p, o) : null;
     case 'bikeKm': return r?.modes.bike?.km ?? r?.modes.ebike?.km ?? null;

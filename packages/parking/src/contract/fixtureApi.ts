@@ -99,7 +99,7 @@ import { applyConfig, blankCompany, configProblemsFor, groupProblems, idProblem,
 import { carpoolOps } from './carpool.js';
 import { hasEv, motorbikePlate, temporaryCarOn, needsAndWishesOf, pendingCarRequest, vehiclesAfter, vehiclesProblems } from './vehicles.js';
 import { contextFromFixtures } from '../engine/fixtureContext.js';
-import { aboard, deskDaySpace, freeDaySpace, grantCrew, permitStartIn, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
+import { aboard, ptCarRatioOf, deskDaySpace, freeDaySpace, grantCrew, permitStartIn, holdsCars, pullIntoRound, runCarpool, runFirstCome, isPeriodGrant, checkSentence, ruleChecksFor, scoreWords, settleAll, subjectFor, yearlyRoundSpaces } from '../process.js';
 import { applyGrantAction, revertEnd, carrySuspensions, conditionMessage, grantNews, conditionsDue, extensionTerms, grantActionProblem, grantActionsOf, grantedChange, grantPreviewOf, plateOn, requestWithTerms, suspendedOn, termsProblem, termsSentence, withTerms, type TermsEnv } from '../engine/grantActions.js';
 import { promoteWaitlist } from '../engine/processes.js';
 import type { GrantActionBody, GrantActionResult, GrantPreview, GrantTerms } from './daily.js';
@@ -112,7 +112,7 @@ import { featuredBookingMark } from '../engine/spaces.js';
 import { endReminderNews, endRemindersDue, extendedGrant, extensionClash, extensionProblem, extensionStart, isTemporaryOffer, stayProblem, stayProblemText } from '../engine/temporary.js';
 import { coversCommute, gapBefore, ptSubsidyAmount, subsidyPayOf } from '../engine/subsidyPay.js';
 import { calendarSlots, featuredLeftOnDay, heldDaysOf, leftOnDay, motorbikeLeftOnDay } from './slotsView.js';
-import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
+import { FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, endOf, parkRailUsefulOf, shiftGapOf, startOf, type InsightsInput } from '../insights/index.js';
 import { nudgeCorridor } from './carpoolNudge.js';
 import { binaryType, matchRoute, PENDING_ROUTES, type RouteKey } from './routes.js';
 import { chainLine, redactForErasure, settingsLockOf, reasonIn, reasonRequired, retentionMonths, verifyChain, type AuditAlert, type AuditChainStatus, type AuditEvent, type AuditExportBody, type AuditSubjectKind } from './audit.js';
@@ -609,7 +609,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     switch (f) {
       case 'carMin': return r?.modes.car?.minutes ?? null;
       case 'ptMin': return r?.modes.pt?.minutes ?? null;
-      case 'ptCarRatio': return r?.ptCarRatio ?? null;
+      case 'ptCarRatio': return ptCarRatioOf(r ?? null);
       case 'ptChanges': return r?.modes.pt?.changes ?? null;
       // Same meaning as the insights finders, so a saved finder picks the people its preview showed.
       case 'parkRailExists': return parkRailUsefulOf(r ?? null);
@@ -618,7 +618,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       case 'bikeClimbM': return r?.bikeClimbM ?? null;
       case 'homeKm': return r?.homeKm ?? null;
       case 'walkMin': return r?.modes.walk?.minutes ?? null;
-      case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites));
+      case 'shiftGapMin': return shiftGapOf(r ?? null, startOf(e, company.sites), endOf(e, company.sites));
       case 'ptConnections': return ptConnectionsOf(r ?? null)?.count ?? null;
       case 'segment': return r?.segment ?? null;
       case 'siteId': return e.siteId;
@@ -2102,7 +2102,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today() : !!e.employment?.to))
         .map((e) => {
           const r = commuteOf.get(e.id);
-          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind), ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) };
+          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: ptCarRatioOf(r ?? null), holds: activeGrants(e.id).map((g) => g.kind), ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) };
         });
       const bySegment = { goodPt: 0, cycling: 0, noAlternative: 0 } as Record<Segment, number>;
       const byQuality = { exact: 0, street: 0, locality: 0, failed: 0 } as Record<GeocodeQuality, number>;

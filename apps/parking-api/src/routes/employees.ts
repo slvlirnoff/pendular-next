@@ -12,7 +12,7 @@ import { affectedOf, holdsCount, checkAddressBody, correctionNews, homeToCheck, 
 import type { AddressChangeRequest, Employee, GeocodeQuality, HomeAddress, HrFieldKey, HrFieldMapping, LatLon, Segment, Weekday } from '@pareto/parking/types';
 import { type Service, HttpError, badRequest, notFound } from '../service.js';
 import { engine } from '../domain/engine.js';
-import { companyConfigOf, workCalendar } from '@pareto/parking';
+import { companyConfigOf, ptCarRatioOf, workCalendar } from '@pareto/parking';
 import { parseCsv } from '../util.js';
 import { commuteFor, forgetSaved, inBatches, refresh } from '../saved.js';
 
@@ -197,7 +197,7 @@ export const employeeRoutes: Handlers = {
     const farFromTown = matched.filter(({ e }) => !!e.home.farFromTownKm).length;
     const shown = matched.filter(({ e, r }) => (!q.get('segment') || (r?.segment ?? null) === q.get('segment')) && (!q.get('quality') || e.home.quality === q.get('quality')));
     // Perf H: the full row (grants held, contact) only for the page asked, not for every person on every page.
-    const rows: EmployeeRow[] = shown.slice((page - 1) * size, page * size).map(({ e, r }) => ({ id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))], ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) }));
+    const rows: EmployeeRow[] = shown.slice((page - 1) * size, page * size).map(({ e, r }) => ({ id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: ptCarRatioOf(r ?? null), holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))], ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) }));
     return { total: shown.length, page, pageSize: size, rows, bySegment, byQuality, ...(farFromTown ? { farFromTown } : {}) };
   },
   'GET /api/employees/:id': async ({ svc, who, params, save }) => {

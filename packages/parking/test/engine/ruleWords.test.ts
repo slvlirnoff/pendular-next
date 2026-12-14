@@ -42,9 +42,9 @@ group('Y7 rule words', () => {
     expect(k!.yours!.en).toBe('waiting for the mobility desk to check it');
   });
 
-  it('the shift rule reads "starts before the first train or bus", not "by over 0 min"', () => {
-    expect(ruleAsks({ field: 'shiftGapMin', op: 'gt', value: 0 }, 'en')).toBe('shift starts before the first train or bus');
-    expect(ruleAsks({ field: 'shiftGapMin', op: 'gt', value: 20 }, 'en')).toBe('shift starts over 20 min before the first train or bus');
+  it('the shift rule reads "no train or bus before the start or after the end", not "by over 0 min"', () => {
+    expect(ruleAsks({ field: 'shiftGapMin', op: 'gt', value: 0 }, 'en')).toBe('no train or bus before the shift starts or after it ends');
+    expect(ruleAsks({ field: 'shiftGapMin', op: 'gt', value: 20 }, 'en')).toBe('trains and buses miss the shift by over 20 min (way in or home)');
     expect(ruleAsks({ field: 'ptMin', op: 'gt', value: 20 }, 'en')).toBeNull();
   });
 

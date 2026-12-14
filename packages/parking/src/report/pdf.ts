@@ -863,7 +863,7 @@ function potential(w: Writer) {
       ['Carpool potential', f('carpoolPotential'), `${nf(d.potential.carpool.crews)} possible crews on ${nf(d.potential.carpool.corridors)} corridors, ${nf(d.potential.carpool.spacesFreed)} spaces freed`],
       ...(sh.people ? [['Shuttle candidates', sh.people, `${nf(sh.count)} lines, ${chf(sh.yearlyCostChf)} a year, ${nf(sh.spacesFreed)} spaces freed`]] : []),
       ['Bad PT', f('badPt'), 'No realistic PT trip: keep a space for them (need tier)'],
-      ['Shift gap', f('shiftGap'), 'Start before the first PT trip arrives'],
+      ['Shift gap', f('shiftGap'), 'No PT before the start or after the end'],
     ],
   );
   w.note(`One person can be in several levers, so the people and the tonnes do not add up. Bike potential counts by distance and climb (commute records); the best-way map of section 4 counts by minutes.${sh.people ? '' : ' No shuttle line reaches the minimum number of people.'}`);

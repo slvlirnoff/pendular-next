@@ -3,6 +3,7 @@
  * packages/parking/src/fixtures.ts, flagged "source": "recorded".
  *
  *   pnpm tsx data/demo/record.ts commutes [--parallel 3] [--only E-0001,E-0002 [--merge]]
+ *   pnpm tsx data/demo/record.ts pt-home      # adds the way home after the end of the day to commutes.json
  *   pnpm tsx data/demo/record.ts personas     # after commutes: each persona's story holds
  *   pnpm tsx data/demo/record.ts trips        # Paths trips of the six personas on the demo dates
  *   pnpm tsx data/demo/record.ts pareto       # Pareto comparisons of the six personas
@@ -52,6 +53,8 @@ const arg = (name: string): string | undefined => {
   return i < 0 ? undefined : (process.argv[i + 1] ?? '');
 };
 const PARALLEL = Number(arg('parallel') ?? 3);
+/** pt-home through the Paths API instead of MOTIS (`--via paths`). */
+const VIA_PATHS = arg('via') === 'paths';
 const ONLY = arg('only')?.split(',');
 const MERGE = process.argv.includes('--merge') && !!ONLY;
 
@@ -231,6 +234,59 @@ async function ptArrivals(from: LatLon, to: LatLon, date: string, window: { from
   } catch { return null; }
 }
 
+/**
+ * The way home (Cyprien 14 Dec): the first PT trip from the site to home leaving at or after the end
+ * of the day (`end`, local), door to door. A "trip home" that leaves more than 3 hours after the end
+ * or takes over twice the morning trip plus 30 min is not one (MOTIS also offers the next morning's
+ * first train): null, no PT home that evening.
+ */
+async function ptHomeTrip(from: LatLon, to: LatLon, date: string, end: string, morningMin: number | null): Promise<CommuteRecord['ptHome']> {
+  const endMs = new Date(`${date}T${end}:00+01:00`).getTime();
+  if (VIA_PATHS) return ptHomeByPaths(from, to, date, end, endMs, morningMin);
+  try {
+    const r = await fetch(`${MOTIS}/api/v1/plan?fromPlace=${from.lat},${from.lon}&toPlace=${to.lat},${to.lon}&time=${new Date(endMs).toISOString()}&numItineraries=3&maxPostTransitTime=1500`);
+    const d = (await r.json()) as { itineraries?: { startTime: string; endTime: string; transfers?: number; legs: { mode: string }[] }[] };
+    const longest = (morningMin ?? 90) * 2 + 30;
+    const trips = (d.itineraries ?? [])
+      .filter((i) => i.legs.some((l) => l.mode !== 'WALK'))
+      .map((i) => ({ dep: new Date(i.startTime).getTime(), min: Math.round((new Date(i.endTime).getTime() - new Date(i.startTime).getTime()) / 60_000), changes: i.transfers ?? Math.max(0, i.legs.filter((l) => l.mode !== 'WALK').length - 1) }))
+      .filter((x) => x.dep >= endMs && x.dep - endMs <= 3 * 3600_000 && x.min <= longest)
+      .sort((a, b) => a.dep - b.dep);
+    const t = trips[0];
+    if (!t) return null;
+    const local = new Date(t.dep + 3600_000); // CET in January
+    return { departure: `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`, minutes: t.min, changes: t.changes };
+  } catch { return undefined; }
+}
+
+/**
+ * The same search through Paths (`--via paths`): a departure search on `${API}/api/paths/trips`, so
+ * the record step needs only the public PathWorks API (e.g. API_URL=https://paths.pathworkstech.ch
+ * from a cloud session), not MOTIS itself. Same rules as above.
+ */
+async function ptHomeByPaths(from: LatLon, to: LatLon, date: string, end: string, endMs: number, morningMin: number | null): Promise<CommuteRecord['ptHome']> {
+  try {
+    const q = new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${to.lat},${to.lon}`, time: `${date}T${end}`, lang: 'fr' });
+    const r = await fetch(`${API}/api/paths/trips?${q}`);
+    if (!r.ok) return undefined;
+    const d = (await r.json()) as { trips?: { departure: string; durationMin: number; changes: number }[] };
+    const longest = (morningMin ?? 90) * 2 + 30;
+    const t = (d.trips ?? [])
+      .map((x) => ({ dep: new Date(x.departure).getTime(), min: x.durationMin, changes: x.changes }))
+      .filter((x) => x.dep >= endMs && x.dep - endMs <= 3 * 3600_000 && x.min <= longest)
+      .sort((a, b) => a.dep - b.dep)[0];
+    if (!t) return null;
+    const local = new Date(t.dep + 3600_000); // CET in January
+    return { departure: `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`, minutes: t.min, changes: t.changes };
+  } catch { return undefined; }
+}
+
+/** The end of the day: the shift's end for shift staff, else the usual departure. */
+function endOfDay(emp: Employee): string {
+  const sh = emp.workPattern.shiftId ? siteOf.get(emp.siteId)?.shifts.find((x) => x.id === emp.workPattern.shiftId) : undefined;
+  return sh?.end ?? emp.workPattern.end;
+}
+
 let refDate = '2027-01-19';
 let dataStamp: Record<string, string> = {};
 
@@ -272,7 +328,7 @@ async function recordOne(emp: Employee): Promise<CommuteRecord> {
   const carLine = (car?.itinerary.legs.flatMap((l) => l.geometry ?? []) ?? []) as [number, number][];
   const cycleOpt = bike ?? ebike;
   const cycleLine = (cycleOpt?.itinerary.legs.flatMap((l) => l.geometry ?? []) ?? (carLine.length ? carLine : [])) as [number, number][];
-  const [c, first, ptLastLeg, arrivals] = await Promise.all([climb(cycleLine.length ? cycleLine : carLine), firstArrival(home, site.location, refDate), pt ? lastLeg(pt, site.location, refDate, arrival.to) : null, pt ? ptArrivals(home, site.location, refDate, arrival) : null]);
+  const [c, first, ptLastLeg, arrivals, ptHome] = await Promise.all([climb(cycleLine.length ? cycleLine : carLine), firstArrival(home, site.location, refDate), pt ? lastLeg(pt, site.location, refDate, arrival.to) : null, pt ? ptArrivals(home, site.location, refDate, arrival) : null, ptHomeTrip(site.location, home, refDate, endOfDay(emp), pt?.durationMin ?? null)]);
 
   let parkRail: CommuteRecord['parkRail'] = null;
   if (pr) {
@@ -297,6 +353,7 @@ async function recordOne(emp: Employee): Promise<CommuteRecord> {
     ptCarRatio,
     segment,
     firstPtArrival: first,
+    ...(ptHome !== undefined ? { ptHome } : {}),
     bikeClimbM: up,
     bikeClimbHomeM: c?.down ?? 0,
     parkRail,
@@ -593,9 +650,39 @@ async function ptArrivalsOnly(): Promise<void> {
   console.log(`commutes.json: ptArrivals for ${todo.length - missed} of ${todo.length} records`);
 }
 
+/**
+ * Adds `ptHome` (the way home after the end of the day, Cyprien 14 Dec) to the records of
+ * commutes.json without recording them again: one MOTIS search per person (`--via paths`: one Paths
+ * search, for a cloud session with only the public API). `--only` limits it.
+ */
+async function ptHomeOnly(): Promise<void> {
+  const path = resolve(HERE, 'commutes.json');
+  const file = JSON.parse(readFileSync(path, 'utf8')) as CommutesFile;
+  const byId = new Map(staff.employees.map((e) => [e.id, e]));
+  const todo = file.records.filter((r) => (!ONLY || ONLY.includes(r.employeeId)) && byId.get(r.employeeId)?.home.location);
+  let next = 0, done = 0, missed = 0, none = 0;
+  const t0 = Date.now();
+  await Promise.all(Array.from({ length: PARALLEL }, async () => {
+    while (next < todo.length) {
+      const r = todo[next++]!;
+      const e = byId.get(r.employeeId)!;
+      const h = await ptHomeTrip(siteOf.get(r.siteId)!.location, e.home.location!, file.referenceDate, endOfDay(e), r.modes.pt?.minutes ?? null);
+      if (h === undefined) missed++;
+      else {
+        r.ptHome = h;
+        if (h === null) none++;
+      }
+      if (++done % 50 === 0) console.log(`${done} / ${todo.length}, ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+  }));
+  writeFileSync(path, serialize('commutes.json', { ...file, notes: `${file.notes ?? ''} ptHome: ${VIA_PATHS ? 'Paths' : 'MOTIS'} search leaving the site at the end of the day, ${new Date().toISOString().slice(0, 10)}.`.trim() }));
+  console.log(`commutes.json: ptHome for ${todo.length - missed} of ${todo.length} records (${none} with no PT home that evening)`);
+}
+
 const cmd = process.argv[2];
 if (cmd === 'commutes') await commutes();
 else if (cmd === 'pt-arrivals') await ptArrivalsOnly();
+else if (cmd === 'pt-home') await ptHomeOnly();
 else if (cmd === 'personas') await personas();
 else if (cmd === 'trips') await trips();
 else if (cmd === 'pareto') await pareto();

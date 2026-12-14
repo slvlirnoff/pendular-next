@@ -158,6 +158,8 @@ export interface PersonCommute {
   carMin: number | null;
   ptCarRatio: number | null;
   firstPtArrival?: ClockTime;
+  /** The way home after the end of the day (Cyprien 14 Dec): first PT trip; null = none that evening; absent = not recorded. */
+  ptHome?: { departure: ClockTime; minutes: number; changes: number } | null;
   /** Pareto's yearly comparison, one line per mode it found (car, PT, P+Rail, e-bike, bike, walk). Absent: not computed. */
   yearly?: { mode: CommuteMode; minutes: number; yearlyChf: Chf; co2KgPerYear: number }[];
   /** Fare zones of the PT pass: Pareto's own, else the home's hectare in Prism's layer, else the pass price. */

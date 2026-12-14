@@ -115,6 +115,10 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 - **Process diagrams** (`packages/parking/src/flows.ts`, desk `#processes` "How it works" + each offer's Process
   card) are drawn from the rules and the company's settings. When a rule changes, change its flow and
   `packages/parking/test/flows.test.ts`; new texts go in `apps/parking-desk/src/i18n/flows.ts` (four languages).
+- **Way home (Cyprien 14 Dec)**: the commute record's `ptHome` (first PT trip leaving after the end of the day; null = none
+  that evening; recorded by `record.ts pt-home` on the WSL). The shift need (`shiftGapMin`) counts both ways (the larger gap;
+  no PT home = a whole day) and the PT/car ratio reads both legs once it is recorded. One typical shift per person (several
+  shifts per person: later).
 - Switch date (e.g. permit → PT subsidy) is any date the employee picks; the permit ends the day before.
 - **Never over capacity (Cyprien 14 Dec)**, by any path, the desk included. A day the desk grants or allows over the quota,
   a reception let-in and a gate report take a free pool space or consume a release (`freeDaySpace`), else wait; a new permit

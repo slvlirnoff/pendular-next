@@ -119,7 +119,7 @@ const median = (xs: number[]) => {
   return s.length ? s[Math.floor((s.length - 1) / 2)]! : 0;
 };
 
-/** Tier 1 and 2 people of a daily policy: a need (reduced mobility) or a shift before the first PT. */
+/** Tier 1 and 2 people of a daily policy: a need (reduced mobility) or a shift PT misses, way in or home. */
 function hasNeed(p: Person): boolean {
   return !!p.employee.declared.reducedMobility || (shiftGapMin(p) ?? 0) > 0;
 }
@@ -169,7 +169,7 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     return w !== null && w <= o.walkMaxMin;
   };
 
-  // 1. Turned away: a need for the car (shift before the first PT, reduced mobility) and day requests not served.
+  // 1. Turned away: a need for the car (a shift PT misses, reduced mobility) and day requests not served.
   const away = people.filter((p) => hasNeed(p) && !walkable(p) && u(p).refused + u(p).waitlisted >= f.minTurnedAwayDays).sort((a, b) => u(b).refused + u(b).waitlisted - (u(a).refused + u(a).waitlisted));
   const awayDays = away.reduce((a, p) => a + u(p).refused + u(p).waitlisted, 0);
   out.push({
@@ -313,8 +313,9 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     unit: 'people',
     people: long.length,
     facts: { n: long.length, median: median(long.map((p) => p.commute!.modes.pt!.minutes)), min: f.longPtMin },
-    columns: ['town', 'pt', 'car', 'changes'],
-    rows: long.map((p) => row(p, { town: p.employee.home.town, pt: p.commute!.modes.pt!.minutes, car: car(p), changes: p.commute!.modes.pt!.changes })),
+    // Cyprien 14 Dec: the start (a shift's) and the first PT arrival, so a long trip for a 04:30 shift reads as such.
+    columns: ['town', 'start', 'firstPt', 'pt', 'car', 'changes'],
+    rows: long.map((p) => row(p, { town: p.employee.home.town, start: p.start, firstPt: p.commute!.firstPtArrival ?? null, pt: p.commute!.modes.pt!.minutes, car: car(p), changes: p.commute!.modes.pt!.changes })),
   });
 
   return out.filter((x) => x.people > 0 || (x.idle?.length ?? 0) > 0);
