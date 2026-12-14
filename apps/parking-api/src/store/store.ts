@@ -20,6 +20,8 @@ export interface Store {
   /** Production sign-in: password hashes and one-time links, kept apart from the state (never in a snapshot, an export or the audit diff). */
   credentials: CredentialStore;
   close(): Promise<void>;
+  /** Health (GET /api/health/services): the database answers. Memory has nothing to ask. */
+  ping?(): Promise<void>;
 }
 
 /** Password hashes per user id and one-time set-password tokens (stored as their SHA-256). */

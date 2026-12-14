@@ -109,6 +109,51 @@ export interface AppOptions extends Partial<ServiceOptions> {
   realClock?: boolean;
   /** Production: an empty store starts as this blank company with no desk user (bootstrap adds one), not the demo seed. */
   blank?: { name: string; id: string };
+  /** Usage statistics (STATS.md): the Umami site the apps count for, told them in GET /api/health. */
+  stats?: { website: string; send: string };
+  /**
+   * GET /api/health/services (STATS.md, status page): more things to ask besides the store, e.g. `live`
+   * (the PathWorks API). Each throws when down; absent = `off`.
+   */
+  healthChecks?: Record<string, (() => Promise<unknown>) | null>;
+}
+
+/** One line of GET /api/health/services. */
+export interface ServiceHealth {
+  status: 'up' | 'down' | 'off';
+  ms?: number;
+  error?: string;
+}
+
+/** Asks each check at most every 15 s (the status page reads the address for several lines). */
+function servicesHealth(checks: Record<string, (() => Promise<unknown>) | null>, timeoutMs = 5000): () => Promise<{ ok: boolean; at: string; services: Record<string, ServiceHealth> }> {
+  let last: { at: number; answer: Promise<{ ok: boolean; at: string; services: Record<string, ServiceHealth> }> } | null = null;
+  const one = async (f: (() => Promise<unknown>) | null): Promise<ServiceHealth> => {
+    if (!f) return { status: 'off' };
+    const t0 = Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([f(), new Promise((_, no) => (timer = setTimeout(() => no(new Error('timeout')), timeoutMs)))]);
+      return { status: 'up', ms: Date.now() - t0 };
+    } catch (err) {
+      // Only a short word: the page is public.
+      const msg = err instanceof Error ? err.message : String(err);
+      return { status: 'down', ms: Date.now() - t0, error: msg === 'timeout' ? 'timeout' : 'failed' };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return () => {
+    if (last && Date.now() - last.at < 15_000) return last.answer;
+    const answer = (async () => {
+      const names = Object.keys(checks);
+      const results = await Promise.all(names.map((n) => one(checks[n]!)));
+      const services = Object.fromEntries(names.map((n, i) => [n, results[i]!]));
+      return { ok: results.every((r) => r.status !== 'down'), at: new Date().toISOString().slice(0, 19) + 'Z', services };
+    })();
+    last = { at: Date.now(), answer };
+    return answer;
+  };
 }
 
 /** Real time as the clock takes it (seconds, UTC). */
@@ -266,7 +311,14 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     return c.json({ error: 'internal', message: err instanceof Error ? err.message : String(err) }, 500);
   };
 
-  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures), mode: opts.auth ? 'production' : 'demo', ...(opts.auth ? { signIn: { password: opts.auth.passwordLogin, ...(opts.auth.sso ? { sso: opts.auth.sso.label } : {}) } } : {}) } satisfies Health));
+  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures), mode: opts.auth ? 'production' : 'demo', ...(opts.auth ? { signIn: { password: opts.auth.passwordLogin, ...(opts.auth.sso ? { sso: opts.auth.sso.label } : {}) } } : {}), ...(opts.stats ? { stats: opts.stats } : {}) } satisfies Health));
+  // Status page (STATS.md; outside the contract, the screens never call it): the database and the live
+  // sources, up or down and how fast. 503 when one is down. Public, like /api/health: no detail beyond a word.
+  const services = servicesHealth({ store: store.ping ? () => store.ping!() : async () => undefined, ...(opts.healthChecks ?? {}) });
+  app.get('/api/health/services', async (c) => {
+    const h = await services();
+    return c.json({ ...h, mode: opts.auth ? 'production' : 'demo', store: store.kind }, h.ok ? 200 : 503);
+  });
   app.post('/api/demo/reset', (c) =>
     serial(async () => {
       const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));

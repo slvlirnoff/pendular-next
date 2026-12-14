@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@pareto/parking-ui/styles.css';
 import './desk.css';
-import { ApiProvider, DESK_USER_KEY, I18nProvider, isDeskView, isProduction, loadServerMode, meBase, signedIn } from '@pareto/parking-ui';
+import { ApiProvider, DESK_USER_KEY, I18nProvider, isDeskView, isMockMode, isProduction, isSimMode, loadServerMode, meBase, serverHealth, signedIn, startStats } from '@pareto/parking-ui';
 import type { SessionInfo } from '@pareto/parking/contract';
 import { App } from './App.js';
 import { ReasonProvider } from './components/ReasonPrompt.js';
@@ -32,7 +32,9 @@ async function production() {
   const s = r.ok ? ((await r.json()) as SessionInfo) : null;
   // An employee who opens the desk goes to their app.
   if (s?.kind === 'employee') return void (location.href = meBase());
-  if (!s || (onLogin && location.hash.startsWith('#set-password'))) return root.render(<StrictMode><I18nProvider dicts={DICTS}><ProdSignIn /></I18nProvider></StrictMode>);
+  const signInPage = !s || (onLogin && location.hash.startsWith('#set-password'));
+  startStats(serverHealth(), signInPage ? 'login' : 'desk');
+  if (signInPage) return root.render(<StrictMode><I18nProvider dicts={DICTS}><ProdSignIn /></I18nProvider></StrictMode>);
   if (onLogin) history.replaceState(null, '', location.pathname + location.search);
   root.render(<StrictMode><I18nProvider dicts={DICTS}>{desk(s.user)}</I18nProvider></StrictMode>);
 }
@@ -40,6 +42,7 @@ async function production() {
 /** Demo (S1): the sign-in page (#login, or nobody signed in in this browser). The simulation and links with ?as= go straight in. */
 function demo() {
   const signIn = !isDeskView() && (location.hash === '#login' || !signedIn(DESK_USER_KEY));
+  startStats(serverHealth(), signIn ? 'login' : 'desk', { mock: isMockMode(), sim: isSimMode(), deskView: isDeskView() });
   root.render(
     <StrictMode>
       <I18nProvider dicts={DICTS}>

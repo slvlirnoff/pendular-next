@@ -51,6 +51,9 @@ start + `apps/parking-api/scripts/bootstrap.mjs`, no recorded data. The apps rea
 `?as=`, `?sim=`, `?mock=`, the role switcher, demo box and clock. A desk user may have an `employeeId` (their own app;
 the employee app sends `X-Pendular-App: me`). Builds with `VITE_PARKING_MOCK=0` leave mock mode out. Company module
 `parking` (off = travel-only company) joins fleet, travelExpense, carpool.
+**Usage statistics** (14 Dec, `apps/parking-api/STATS.md`): the apps count screens and actions in Umami when the API names a
+site (`PARKING_STATS_WEBSITE`); a new write route that matters gets a name in `ACTION_EVENTS` (`packages/parking-ui/src/stats.ts`).
+Never send names, e-mails, ids, dates or text. `demo_*` events = demo usage only.
 `?sim=1` (sticks for the session) hides the role switchers and the desk clock control (organic simulation, S0).
 Desk routes are hash routes (`#inbox`, `#rounds`, …).
 

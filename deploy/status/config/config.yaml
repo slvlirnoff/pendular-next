@@ -13,7 +13,7 @@ ui:
   header: "${STATUS_TITLE}"
   dashboard-heading: "${STATUS_TITLE}"
   dashboard-subheading: "Checked every few minutes from another machine."
-  description: "Whether Pareto, Paths and Prism are running, and the data and services behind them."
+  description: "Whether Pareto, Paths, Prism and Pendular are running, and the data and services behind them."
   default-sort-by: group
   dark-mode: false
   buttons:
@@ -25,6 +25,8 @@ ui:
       link: "${PRISME_URL}"
     - name: Data pipeline
       link: "${PARETO_URL}/pipeline/"
+    - name: Pendular
+      link: "${PENDULAR_URL}/"
 
 # The history of every check: kept across restarts and updates.
 storage:
@@ -212,6 +214,60 @@ endpoints:
     conditions:
       # Downloaded once a day by the gateway: it covers today.
       - "[BODY].sources.occupancy.status == ok"
+
+  # --- 7. Pendular (deploy/pendular): the real instance and the demo -------------------------------
+  # The employee app at /, the desk at /desk/; /api/health says which mode the API runs in, so a demo
+  # API answering on the real address (or the other way round) fails too.
+  - name: Pendular
+    <<: *site
+    group: 7. Pendular
+    url: "${PENDULAR_URL}/"
+  - name: Pendular API
+    group: 7. Pendular
+    interval: 1m
+    url: "${PENDULAR_URL}/api/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].mode == production"
+      - "[RESPONSE_TIME] < 2000"
+    alerts:
+      - type: telegram
+      - type: email
+  # The company's database (Postgres): asked with each check (apps/parking-api/STATS.md).
+  - name: Pendular database
+    group: 7. Pendular
+    interval: 1m
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.store.status == up"
+    alerts:
+      - type: telegram
+      - type: email
+  # Commutes, trips and address checks come from the Pareto API on the same machine.
+  - name: Pendular live data
+    group: 7. Pendular
+    interval: 5m
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.live.status == any(up, off)"
+    alerts:
+      - type: telegram
+  - name: Pendular demo
+    <<: *site
+    group: 7. Pendular
+    url: "${PENDULAR_DEMO_URL}/"
+    alerts:
+      - type: telegram
+  - name: Pendular demo API
+    group: 7. Pendular
+    interval: 2m
+    url: "${PENDULAR_DEMO_URL}/api/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].mode == demo"
+      - "[RESPONSE_TIME] < 3000"
+    alerts:
+      - type: telegram
 
   # --- 6. beside them --------------------------------------------------------------------------
   - name: Usage statistics
