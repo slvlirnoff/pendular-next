@@ -22,7 +22,7 @@ import { type FactorSet, scope3Csv as toCsv, scope3Rows } from './scope3.js';
 import { shuttleCandidates as shuttles } from './shuttle.js';
 
 export type { InsightsInput, Allocated, Person } from './people.js';
-export { parkRailUsefulOf, shiftGapOf, startOf } from './people.js';
+export { endOf, parkRailUsefulOf, shiftGapOf, startOf } from './people.js';
 export { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, type InsightsOptions } from './options.js';
 export { FINDER_IDS, FINDER_NAMES, finderCondition } from './finders.js';
 export { findingsOf, usageOf, type Usage } from './findings.js';

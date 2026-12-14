@@ -1,5 +1,5 @@
 import { describe as group, expect, it } from 'vitest';
-import { countPassing, describe, evaluate, exclusivityConflicts, fieldValue, shiftGap, subjectFor } from '../../src/process.js';
+import { countPassing, describe, evaluate, exclusivityConflicts, fieldValue, ptCarRatioOf, shiftGap, subjectFor } from '../../src/process.js';
 import type { CarpoolCrew, Grant } from '../../src/types.js';
 import { commute, CONFIG, context, employee, GROUPS, OFFERS, request } from './build.js';
 
@@ -24,6 +24,25 @@ group('fieldValue', () => {
     expect(shiftGap(employee(q), commute(q))).toBe(0);
     const r = { id: 'E', shift: { start: '06:00', firstPt: null } };
     expect(shiftGap(employee(r), commute(r))).toBeNull();
+  });
+
+  it('the shift gap counts the way home once recorded (Cyprien 14 Dec): no PT home after a late shift is a whole day', () => {
+    const p = { id: 'L', shift: { start: '14:00', firstPt: '13:10' } };
+    const e = { ...employee(p), workPattern: { ...employee(p).workPattern, end: '22:30' } };
+    const c = commute(p);
+    expect(shiftGap(e, c)).toBeLessThanOrEqual(0); // way in fine, way home not recorded
+    expect(shiftGap(e, { ...c, ptHome: { departure: '22:41', minutes: 38, changes: 0 } })).toBeLessThanOrEqual(0); // leaves 11 min after the end
+    expect(shiftGap(e, { ...c, ptHome: { departure: '23:20', minutes: 38, changes: 0 } })).toBe(20); // waits 50 min, 30 is normal
+    expect(shiftGap(e, { ...c, ptHome: { departure: '00:05', minutes: 38, changes: 0 } })).toBe(65); // after midnight
+    expect(shiftGap(e, { ...c, ptHome: null })).toBe(24 * 60);
+    expect(shiftGap(e, { ...c, ptHome: null, modes: { ...c.modes, walk: { minutes: 30, changes: 0, km: 2, yearlyChf: 0, co2KgPerYear: 0 } } })).toBeLessThanOrEqual(0); // walks home
+  });
+
+  it('the PT/car ratio reads both legs once the way home is recorded', () => {
+    const c = commute({ id: 'R', carMin: 20, ptMin: 40 });
+    expect(ptCarRatioOf(c)).toBeCloseTo(2);
+    expect(ptCarRatioOf({ ...c, ptHome: { departure: '17:40', minutes: 80, changes: 2 } })).toBe(3);
+    expect(ptCarRatioOf({ ...c, ptHome: null })).toBeCloseTo(2);
   });
 
   it('counts a declared field only once the desk checked it', () => {
