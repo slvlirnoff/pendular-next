@@ -7,7 +7,7 @@ import { ApiCallError, DESK_VIEW_TRY, createClient, type Api, type CallArgs, typ
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import { isMockMode, isSimMode, mockFetch } from './mock.js';
 import { isProduction } from './mode.js';
-import { APP_HEADER } from '@pareto/parking/contract';
+import { APP_HEADER, DEMO_COMPANY_HEADER } from '@pareto/parking/contract';
 import { toPlainError } from './errors.js';
 import { useLangOptional } from './i18n.js';
 import { forgetSession, goToSignIn, ME_USER_KEY, rememberCompany, rememberCompanyFromUrl, rememberedCompany } from './session.js';
@@ -69,7 +69,10 @@ export function ApiProvider({ defaultUser, storageKey, app, children }: { defaul
   const client = useMemo<ParkingClient>(() => {
     // A3: in the desk view the desk user who opened it is sent along, so the API logs the reads as theirs.
     const viewBy = deskView ? (new URLSearchParams(location.search).get('by') ?? undefined) : undefined;
-    const raw = createClient({ user, ...(viewBy ? { viewBy } : {}), ...(app === 'me' && !deskView ? { headers: { [APP_HEADER]: 'me' } } : {}), ...(mock ? { fetch: mockFetch() } : {}) });
+    // Z1: the demo company this browser signed in to (the demo server holds several).
+    const company = isProduction() ? null : (new URLSearchParams(location.search).get('company') ?? rememberedCompany());
+    const headers: Record<string, string> = { ...(app === 'me' && !deskView ? { [APP_HEADER]: 'me' } : {}), ...(company ? { [DEMO_COMPANY_HEADER]: company } : {}) };
+    const raw = createClient({ user, ...(viewBy ? { viewBy } : {}), headers, ...(mock ? { fetch: mockFetch() } : {}) });
     const plain = (e: unknown): never => {
       // Production: the session ended (expired, signed out elsewhere): back to the sign-in page.
       if (isProduction() && e instanceof ApiCallError && e.status === 401) goToSignIn(app === 'me' ? 'me' : undefined);

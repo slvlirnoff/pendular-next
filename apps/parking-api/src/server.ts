@@ -28,6 +28,8 @@ import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { exportWorker } from './exportWorker.js';
+import { readdirSync } from 'node:fs';
+import { workspaces } from './workspaces.js';
 
 const port = Number(process.env.PARKING_API_PORT ?? 8789);
 const production = process.env.PARKING_MODE === 'production';
@@ -67,9 +69,31 @@ svcRef = service;
 // The worker starts from the state as the API holds it now (seeded or loaded).
 if (offload) await (offload.tee(memoryStore(), () => service.db.meta)).replace(service.db.snapshot());
 // Perf G: gzip JSON and text (a round simulation at 12k staff is 5 MB raw, about 0.4 MB gzipped).
+// Z1 (14 Dec 2026): the demo's other companies, one workspace each, from PARKING_DEMO_COMPANIES (default
+// data/demo/companies): <dir>/<company id>/state.json.gz (+ audit.json.gz), built by the world on the WSL.
+const companiesDir = process.env.PARKING_DEMO_COMPANIES ?? fileURLToPath(new URL('../../../data/demo/companies', import.meta.url));
+const companyDirs = production || !existsSync(companiesDir) ? [] : readdirSync(companiesDir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join(companiesDir, d.name)).filter((d) => existsSync(join(d, 'state.json.gz')) || existsSync(join(d, 'state.json')));
+if (companyDirs.length && url) console.warn('demo companies run in memory; PARKING_DATABASE_URL holds the main company only');
+const ws = companyDirs.length
+  ? workspaces(
+      { app, service, store },
+      companyDirs.map((dir) => ({
+        id: dir.split('/').pop()!,
+        open: async () => {
+          const state = [join(dir, 'state.json.gz'), join(dir, 'state.json')].find((f) => existsSync(f))!;
+          const audit = [join(dir, 'audit.json.gz'), join(dir, 'audit.json')].find((f) => existsSync(f));
+          const api = await openApp(fixtures, { store: memoryStore(), files: await diskBlobs(join(files.dir, 'companies', dir.split('/').pop()!)), ...sources, geocoder, ...(auditKey ? { auditKey } : {}), startState: state, ...(audit ? { startAudit: audit } : {}) });
+          setInterval(() => void api.service.auditLog?.sealDue(api.service.db.meta.company.id).catch((err) => console.error('audit seal', err)), 60 * 60 * 1000).unref();
+          console.log(`demo company ${api.service.db.meta.company.id} open (${api.service.db.all('employees').length} staff)`);
+          return api;
+        },
+      })),
+    )
+  : null;
+if (ws) console.log(`demo companies: ${ws.ids.join(', ')}`);
 const root = new Hono();
 root.use(compress());
-root.route('/', app);
+root.route('/', ws ? ws.app : app);
 serve({ fetch: root.fetch, port, hostname: process.env.PARKING_API_HOST ?? '127.0.0.1' }, (info) => {
   console.log(`parking API on http://${info.address}:${info.port} (${production ? 'PRODUCTION, ' : ''}${store.kind} store, ${production ? 'real company' : startState ? `start state ${startState}` : 'seed from data/demo'}${live ? `, live data from ${live}` : ', recorded data only'}, proof files in ${files.dir})`);
 });

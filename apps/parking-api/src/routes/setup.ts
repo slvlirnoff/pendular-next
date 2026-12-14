@@ -155,7 +155,7 @@ export const setupRoutes: Handlers = {
         sites: svc.db.meta.sites.length,
         deskUsers: svc.db.meta.deskUsers,
         employees: svc.db.all('employees'),
-        personas: svc.fx.employees.personas,
+        personas: svc.db.meta.cast ?? (svc.db.meta.company.id === svc.fx.company.company.id ? svc.fx.employees.personas : {}),
         nameOf: (e) => svc.nameOf(e),
       }),
     ),
