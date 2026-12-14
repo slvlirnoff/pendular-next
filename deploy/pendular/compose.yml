@@ -69,6 +69,8 @@ services:
       pendular-db: { condition: service_healthy }
     environment:
       PARKING_MODE: production
+      PARKING_COMPANY_ID: ${PENDULAR_COMPANY_ID:-pathworks}
+      PARKING_COMPANY_NAME: ${PENDULAR_COMPANY_NAME:-PathWorks Tech Sàrl}
       PARKING_DATABASE_URL: postgres://pendular:${PENDULAR_DB_PASSWORD}@pendular-db:5432/pendular
       PARKING_PUBLIC_URL: https://${PENDULAR_ADDRESS:-pendular.localhost}
       PARKING_SESSION_SECRET: ${PENDULAR_SESSION_SECRET:?set PENDULAR_SESSION_SECRET in .env}
@@ -138,7 +140,7 @@ services:
       PARKING_TRUST_PROXY: "1"
     networks: [default, pareto]
     tmpfs: ["/files"]
-    mem_limit: ${PENDULAR_DEMO_MEM:-3g}
+    mem_limit: ${PENDULAR_DEMO_MEM:-5g}
 
   # Puts the demo back to its start state each night (POST /api/demo/reset).
   pendular-demo-reset:

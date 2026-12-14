@@ -82,5 +82,5 @@ docker compose start pendular-api
 
 ## Memory
 
-`pendular-demo-api` holds the demo company in memory: about 1.6 GB after start (limit 3 GB). The real
+`pendular-demo-api` holds the demo company in memory: about 1.6 GB after start, and each other demo company adds its own once opened (limit 5 GB). The real
 instance is small (limit 1 GB). The VM has 15 GB, about 9.5 GB free with the Pareto stack.
