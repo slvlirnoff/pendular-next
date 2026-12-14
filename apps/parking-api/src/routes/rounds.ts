@@ -1,5 +1,5 @@
 /** A3 allocation rounds: list, policy, simulate, overrides, compare, run, pre-publish check, publish (T2). */
-import { stillWaiting, type RoundSummary } from '@pareto/parking/contract';
+import { afterPublishOf, stillWaiting, type RoundSummary } from '@pareto/parking/contract';
 import type { Round, RoundOverride } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
 import { type Service, badRequest, conflict } from '../service.js';
@@ -28,20 +28,25 @@ export const roundRoutes: Handlers = {
       .all('rounds')
       .filter((r) => !kind || r.kind === kind)
       .sort((a, b) => (a.kind === b.kind ? b.runsAt.localeCompare(a.runsAt) : a.kind === 'yearly' ? -1 : b.kind === 'yearly' ? 1 : a.kind.localeCompare(b.kind)))
-      .map((r): RoundSummary => ({
-        id: r.id,
-        kind: r.kind,
-        name: r.name,
-        ...(engine.roundSite(r, carParks) ? { siteId: engine.roundSite(r, carParks)! } : {}),
-        status: r.status,
-        runsAt: r.runsAt,
-        covers: r.covers,
-        capacity: r.capacity,
-        requests: svc.roundRequests(r).length,
-        granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null,
-        waitlisted: r.result ? stillWaiting(r.result.waitlist) : null,
-        policyId: r.policy.id,
-      }));
+      .map((r): RoundSummary => {
+        const asked = svc.roundRequests(r);
+        const after = afterPublishOf(r, asked).length;
+        return {
+          id: r.id,
+          kind: r.kind,
+          name: r.name,
+          ...(engine.roundSite(r, carParks) ? { siteId: engine.roundSite(r, carParks)! } : {}),
+          status: r.status,
+          runsAt: r.runsAt,
+          covers: r.covers,
+          capacity: r.capacity,
+          requests: asked.length,
+          ...(after ? { afterPublish: after } : {}),
+          granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null,
+          waitlisted: r.result ? stillWaiting(r.result.waitlist) : null,
+          policyId: r.policy.id,
+        };
+      });
   },
   'GET /api/rounds/:id': ({ svc, who, params }) => {
     svc.deskRead(who);
