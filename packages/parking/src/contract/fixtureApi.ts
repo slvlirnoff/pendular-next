@@ -126,7 +126,7 @@ import { contactOf, inboxSites } from './dashboard.js';
 import { personHistory, personView, search, type PersonSource } from './person.js';
 import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges, notificationList, notify, outboxList, scheduledDigests, type News } from './notify.js';
 import { asEmployeeSeesIt } from './roundPrivacy.js';
-import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
+import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, firstStored, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
 import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
 import { withDailyPolicy } from '../policies.js';
@@ -3683,7 +3683,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const current = campaignOf(r, offerById.get(r.offerId));
       const problem = campaignProblem(c.body, current, today());
       if (problem) throw new HttpError(400, 'badRequest', problem);
-      const campaign = cleanCampaign(c.body as RoundCampaign, current, r.id);
+      const campaign = firstStored(r, cleanCampaign(c.body as RoundCampaign, current, r.id), today());
       const moved = movedClose(r, campaign);
       if (moved && 'problem' in moved) throw new HttpError(400, 'badRequest', moved.problem);
       if (moved && 'closesAt' in moved) r.closesAt = moved.closesAt;
@@ -3702,7 +3702,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const blocked = remindProblem(r, ids ? 'all' : 'notAsked', today());
       if (blocked) throw new HttpError(409, blocked.code, blocked.message);
       const sent = sendStep(r, 'reminder', people);
-      const cur = campaignOf(r);
+      const cur = firstStored(r, campaignOf(r), today());
       r.campaign = { ...cur, dates: [...cur.dates, { id: `${r.id}-reminder-now-${nid('CR')}`, step: 'reminder' as const, on: today(), audience: ids ? ('all' as const) : ('notAsked' as const), sentAt: now, reached: sent.length }].sort((a, b) => a.on.localeCompare(b.on)) };
       return { reminded: sent.length, notificationIds: sent };
     },

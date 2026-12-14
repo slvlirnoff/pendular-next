@@ -1,5 +1,5 @@
 /** P5: the employee's news and e-mail settings (M10), the desk's outbox, and round campaigns (M6). */
-import { campaignOf, campaignProblem, campaignView, cleanCampaign, markNewsRead, notAskedOf, movedClose, notificationList, outboxList, remindProblem, scheduledDigests } from '@pareto/parking/contract';
+import { campaignOf, campaignProblem, campaignView, cleanCampaign, firstStored, markNewsRead, notAskedOf, movedClose, notificationList, outboxList, remindProblem, scheduledDigests } from '@pareto/parking/contract';
 import type { Lang, RoundCampaign } from '@pareto/parking/types';
 import { badRequest, conflict } from '../service.js';
 import { campaignData, sendCampaignStep } from '../notify.js';
@@ -54,7 +54,7 @@ export const notificationRoutes: Handlers = {
     const current = campaignOf(r, svc.db.get('offers', r.offerId));
     const problem = campaignProblem(body, current, svc.today());
     if (problem) badRequest(problem);
-    const campaign: RoundCampaign = cleanCampaign(body, current, r.id);
+    const campaign: RoundCampaign = firstStored(r, cleanCampaign(body, current, r.id), svc.today());
     const moved = movedClose(r, campaign);
     if (moved && 'problem' in moved) badRequest(moved.problem);
     const saved = svc.db.put('rounds', { ...r, ...(moved && 'closesAt' in moved ? { closesAt: moved.closesAt } : {}), campaign });
@@ -76,8 +76,8 @@ export const notificationRoutes: Handlers = {
     if (blocked) conflict(blocked.code, blocked.message);
     const sent = sendCampaignStep(svc, r, 'reminder', people);
     // The reminder joins the campaign's dates, sent now, so the calendar shows it.
-    const c = campaignOf(r);
     const today = svc.today();
+    const c = firstStored(r, campaignOf(r), today);
     const campaign: RoundCampaign = { ...c, dates: [...c.dates, { id: `${r.id}-reminder-now-${svc.db.nextId('CR-')}`, step: 'reminder', on: today, audience: ids ? 'all' : 'notAsked', sentAt: svc.now, reached: sent.length }] };
     svc.db.put('rounds', { ...svc.round(r.id), campaign: { ...campaign, dates: campaign.dates.sort((a, b) => a.on.localeCompare(b.on)) } });
     return { reminded: sent.length, notificationIds: sent };

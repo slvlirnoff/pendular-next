@@ -288,6 +288,17 @@ export function campaignNews(round: Round, step: 'announce' | 'reminder', e: Pic
   };
 }
 
+/**
+ * The campaign to store on a round that has none yet (a reminder sent now, or a first save).
+ * A default campaign sends nothing, so its announce dated before today never went out; stored as
+ * is, it would go out with this write, weeks late (sim T-005: "Relancer 3" sent the 1 Oct
+ * announce to 921 people on the closing day). It is left out. A stored campaign is kept as is.
+ */
+export function firstStored(round: Pick<Round, 'id' | 'campaign'>, c: RoundCampaign, today: IsoDate): RoundCampaign {
+  if (round.campaign) return c;
+  return { ...c, dates: c.dates.filter((d) => !(d.id === `${round.id}-announce` && !d.sentAt && d.on < today)) };
+}
+
 /** A sent step: when and how many it reached. */
 export function markSent(c: RoundCampaign, dateId: string, at: string, reached: number): RoundCampaign {
   return { ...c, dates: c.dates.map((d) => (d.id === dateId ? { ...d, sentAt: at, reached } : d)) };
