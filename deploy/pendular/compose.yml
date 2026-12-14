@@ -21,6 +21,9 @@ x-api: &api
     context: ../..
     dockerfile: deploy/pendular/Dockerfile
     target: api
+    args: &image-args
+      NODE_IMAGE: ${PENDULAR_NODE_IMAGE:-node:22-bookworm-slim}
+      CADDY_IMAGE: ${PENDULAR_CADDY_IMAGE:-caddy:2.8-alpine}
   image: pendular-api:local
   restart: unless-stopped
   expose: ["8789"]
@@ -34,6 +37,7 @@ services:
       context: ../..
       dockerfile: deploy/pendular/Dockerfile
       target: web
+      args: *image-args
     image: pendular-web:local
     restart: unless-stopped
     expose: ["80"]

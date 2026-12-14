@@ -4,7 +4,12 @@
 # instance (PARKING_MODE=production) and the demo (PARKING_MODE=demo); see compose.yml.
 # Build context: the repository root.
 
-FROM node:22-bookworm-slim AS base
+# Base images: Docker Hub by default; NODE_IMAGE / CADDY_IMAGE name a mirror when Docker Hub limits the
+# pulls (compose.yml: PENDULAR_NODE_IMAGE, PENDULAR_CADDY_IMAGE).
+ARG NODE_IMAGE=node:22-bookworm-slim
+ARG CADDY_IMAGE=caddy:2.8-alpine
+
+FROM ${NODE_IMAGE} AS base
 ENV CI=true
 RUN corepack enable
 WORKDIR /app
@@ -49,7 +54,7 @@ RUN PARKING_ME_BASE="$PARKING_ME_BASE" VITE_ME_URL="$VITE_ME_URL" VITE_DESK_URL=
       pnpm --filter @pareto/parking-desk build
 
 # --- web: static files; /api/ goes to the instance's API (Caddyfile next to this file) ---
-FROM caddy:2.8-alpine AS web
+FROM ${CADDY_IMAGE} AS web
 COPY --from=build /app/apps/parking-me/dist /srv/me
 COPY --from=build /app/apps/parking-desk/dist /srv/desk
 COPY deploy/pendular/Caddyfile /etc/caddy/Caddyfile
