@@ -87,6 +87,8 @@ export const TOOL_DEFAULTS = {
   badPt: { minDeparturesInWindow: 2, noUsablePtRatio: 5 },
   privacyThreshold: 5,
   shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
+  /** I6: yearly cost of one space when the company sets none (about CHF 175 a month, Lausanne west rents 2026). */
+  spaceYearlyChf: 2100,
   dailyRoundAt: '15:00',
   leftoversUntil: '09:00',
   acceptWithinDays: 7,
@@ -151,6 +153,7 @@ function withDefaults(c: CompanyConfig): CompanyConfig {
     badPt: { ...TOOL_DEFAULTS.badPt, ...c.badPt },
     holidayCalendar: { ...c.holidayCalendar },
     shuttle: c.shuttle ?? { ...TOOL_DEFAULTS.shuttle },
+    spaceYearlyChf: c.spaceYearlyChf ?? TOOL_DEFAULTS.spaceYearlyChf,
     slotTypes: c.slotTypes?.length ? c.slotTypes.map((x) => ({ ...x, weight: typeof x.weight === 'number' && x.weight > 0 ? x.weight : 1 })) : DEFAULT_SLOT_TYPES,
     release: { ...TOOL_DEFAULTS.release, ...c.release },
     shiftSlotsOpenToAll: c.shiftSlotsOpenToAll ?? false,
@@ -185,6 +188,7 @@ export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): Compan
     quotaGroups: [],
     privacyThreshold: t.privacyThreshold,
     shuttle: { ...t.shuttle },
+    spaceYearlyChf: t.spaceYearlyChf,
     siteAccess: { ...t.siteAccess },
   };
 }

@@ -180,6 +180,7 @@
         "windowMin": 30,
         "vehicleHourChf": 95
       },
+      "spaceYearlyChf": 2100,
       "defaultSiteId": "lausanne-hq",
       "mainCarParkId": "lhq-garage",
       "payroll": {

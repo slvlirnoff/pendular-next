@@ -1304,6 +1304,13 @@ export interface RoundPolicy {
   leftoversUntil?: ClockTime;
   /** Not read since process flows Q2 (11 Dec): round results and promotions need no acceptance; only a space the desk offers waits, for `CompanyConfig.acceptWithinDays`. */
   acceptWithinDays?: number;
+  /**
+   * Daily policy (Cyprien 14 Dec): people who pass this tier, or any tier above it, have no monthly
+   * quota on day requests. Their days go to the daily round like any day and wait on its waitlist
+   * when it is full, instead of being refused or sent to the desk for the quota (e.g. the shift
+   * tier: no PT before the shift). Absent = everyone has the quota.
+   */
+  quotaExemptUpToTierId?: string;
 }
 
 /** Seeded lottery by default; seniority only as a company option (Cyprien). */
@@ -1825,6 +1832,11 @@ export interface CompanyConfig {
   privacyThreshold: number;
   /** C1: carpool matching and shuttle finder thresholds (the vehicle hour price is the company's). */
   shuttle?: { minPeople: number; windowMin: number; vehicleHourChf: Chf };
+  /**
+   * I6 (Cyprien 14 Dec): what one parking space costs the company a year (rent, upkeep, land).
+   * Insights weigh a space freed against it (shuttles, findings). Unset: the tool default.
+   */
+  spaceYearlyChf?: Chf;
   /** Ids the screens default to (no demo ids in code). */
   defaultSiteId?: SiteId;
   mainCarParkId?: CarParkId;

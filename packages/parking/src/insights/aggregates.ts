@@ -2,7 +2,7 @@
  * The aggregate figures of the insights screen (A9): share of staff within 30, 45 and 60 min by
  * mode, PT/car ratio per department and site, and homes per hectare with a privacy threshold.
  */
-import type { InsightsView } from '../contract/dto.js';
+import type { FindingId, InsightsView } from '../contract/dto.js';
 import type { EmployeeId, FinderId, Segment } from '../types.js';
 import { hectareCentre, lv95ToWgs84, pct, round } from './geo.js';
 import type { Context, Person } from './people.js';
@@ -35,7 +35,7 @@ type Cell = InsightsView['cells'][number];
  * Cells are keyed and placed at the centre of the square they end up as. `byFinder` counts the
  * cell's people each finder picks (the cell is already over the threshold, so counts are safe to show).
  */
-export function homeCells(people: Person[], threshold: number, finders: Map<FinderId, Set<EmployeeId>> = new Map()): Cell[] {
+export function homeCells(people: Person[], threshold: number, finders: Map<FinderId, Set<EmployeeId>> = new Map(), findings: Map<FindingId, Set<EmployeeId>> = new Map()): Cell[] {
   interface Acc { e: number; n: number; size: number; people: Person[] }
   const keyOf = (e: number, n: number, size: number) => `${size}|${Math.floor(e / size)}|${Math.floor(n / size)}`;
   const level = (list: Acc[], size: number): Map<string, Acc> => {
@@ -71,8 +71,13 @@ export function homeCells(people: Person[], threshold: number, finders: Map<Find
         const n = a.people.filter((p) => ids.has(p.employee.id)).length;
         if (n) byFinder[id] = n;
       }
+      const byFinding: Partial<Record<FindingId, number>> = {};
+      for (const [id, ids] of findings) {
+        const n = a.people.filter((p) => ids.has(p.employee.id)).length;
+        if (n) byFinding[id] = n;
+      }
       const { lat, lon } = lv95ToWgs84(a.e, a.n);
-      return { e: a.e, n: a.n, lat: round(lat, 5), lon: round(lon, 5), people: a.people.length, bySegment, permits: a.people.filter((p) => p.holdsPermit).length, byFinder, sizeM: a.size };
+      return { e: a.e, n: a.n, lat: round(lat, 5), lon: round(lon, 5), people: a.people.length, bySegment, permits: a.people.filter((p) => p.holdsPermit).length, byFinder, ...(findings.size ? { byFinding } : {}), sizeM: a.size };
     })
     .sort((a, b) => a.e - b.e || a.n - b.n);
 }

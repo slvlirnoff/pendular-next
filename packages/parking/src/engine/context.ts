@@ -95,6 +95,11 @@ export interface ProcessContext {
    * go last as before.
    */
   dailySources?(carParkId: string | undefined): ReadonlySet<DailySource> | undefined;
+  /**
+   * Cyprien 14 Dec: the person passes the quota-exempt tier of the car park's daily policy, or a
+   * tier above it (`quotaExemptOf`): no monthly quota on their day requests. Absent = no exemption.
+   */
+  quotaExempt?(employeeId: EmployeeId, carParkId: string | undefined): boolean;
 }
 
 export interface ProcessResult {

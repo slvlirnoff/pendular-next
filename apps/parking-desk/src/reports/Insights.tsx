@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { companyConfigOf, type CompanyConfig, type FinderId, type Lang, type Localized, type Site } from '@pareto/parking';
-import { carpoolNudgeNews, type CarpoolCorridor, type CarpoolNudgeResult, type InsightsView, type SaveFinderBody } from '@pareto/parking/contract';
+import { companyConfigOf, type CarPark, type CompanyConfig, type FinderId, type Lang, type Localized, type Site, type SpacePool } from '@pareto/parking';
+import { carpoolNudgeNews, type CarpoolCorridor, type CarpoolNudgeResult, type FindingId, type InsightsView, type SaveFinderBody } from '@pareto/parking/contract';
+import { FindingDetail, FindingList } from './Findings.js';
 import { type T, formatChf, href, FormActions, Panel, ScreenHead, Segmented, Show, Tabs, useApi, useRoute } from '@pareto/parking-ui';
 import { useAction, useReadOnly } from '../lib/data.js';
 import { errorText } from '../lib/errors.js';
@@ -21,11 +22,14 @@ export function Insights({ siteId }: { siteId: string }) {
   const company = useRoute('GET /api/company', {});
   const { t } = useRt();
   // T16: a company being onboarded may have no site yet.
-  return <Show res={company}>{(co) => (co.sites.length ? <InsightsScreen siteId={siteId} sites={co.sites} settings={companyConfigOf(co.company)} /> : <ScreenHead id="A9" title={t('d.insights.title')} sub={t('d.onb.sitesFirstShort')} />)}</Show>;
+  return <Show res={company}>{(co) => (co.sites.length ? <InsightsScreen siteId={siteId} sites={co.sites} carParks={co.carParks} pools={co.pools} settings={companyConfigOf(co.company)} /> : <ScreenHead id="A9" title={t('d.insights.title')} sub={t('d.onb.sitesFirstShort')} />)}</Show>;
 }
 
-function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Site[]; settings: CompanyConfig }) {
+function InsightsScreen({ siteId, sites, carParks, pools, settings }: { siteId: string; sites: Site[]; carParks: CarPark[]; pools: SpacePool[]; settings: CompanyConfig }) {
   const { t, l } = useRt();
+  // Insights review (14 Dec): findings first; the older finders (rules to save), reach and corridors in a second tab.
+  const [tab, setTab] = useState<'findings' | 'rules'>(finderFromHash() ? 'rules' : 'findings');
+  const [finding, setFinding] = useState<FindingId | null>(null);
   const site = sites.find((s) => s.id === siteId) ?? sites.find((s) => s.id === settings.defaultSiteId) ?? sites[0]!;
   const res = useRoute('GET /api/insights/:siteId', { params: { siteId: site.id } });
   const hect = useRoute('GET /api/insights/:siteId/hectares', { params: { siteId: site.id } });
@@ -36,6 +40,7 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
     <Show res={res}>
       {(v) => {
         const sel = v.finders.find((f) => f.id === finder) ?? null;
+        const fd = (v.findings ?? []).find((f) => f.id === finding) ?? null;
         const onMap = v.cells.reduce((a, c) => a + c.people, 0);
         return (
           <>
@@ -51,11 +56,52 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
                     ))}
                   </select>
                 </Field>
-                <SaveButtons siteId={site.id} finder={sel} />
+                {tab === 'rules' ? <SaveButtons siteId={site.id} finder={sel} /> : null}
               </div>
             </div>
             {v.provisional ? <p className="pd-banner">{t('r.provisional')}</p> : null}
-
+            <Tabs
+              label={t('d.insights.title')}
+              value={tab}
+              onChange={(x) => setTab(x as 'findings' | 'rules')}
+              items={[
+                { id: 'findings', label: t('r.fd.tab'), count: v.findings?.length ?? 0 },
+                { id: 'rules', label: t('r.fd.tabRules') },
+              ]}
+            />
+            {tab === 'findings' ? (
+              <>
+                <div className="rp-row">
+                  <FindingList v={v} selected={finding} onPick={setFinding} />
+                  <section className="pd-card rp-mapcard">
+                    <div className="rp-cardhead">
+                      <h2>{fd && fd.people > 0 ? t('r.ins.mapTitle', { finder: t(`r.fd.${fd.id}.title`), n: fd.people }) : t('r.ins.mapAll')}</h2>
+                      <Toggle<PrismLayer>
+                        label={t('r.ins.layer')}
+                        value={layer}
+                        onChange={setLayer}
+                        options={(['none', 'pt', 'ratio', 'parkRail', 'ebike'] as const).map((x) => ({ v: x, label: t(`r.ins.layer.${x}`) }))}
+                      />
+                    </div>
+                    <Show res={hect}>{(h) => <InsightsMap site={site} cells={v.cells} finder={null} finding={fd && fd.people > 0 ? fd.id : null} finderName={fd ? t(`r.fd.${fd.id}.title`) : ''} hectares={h} layer={layer} />}</Show>
+                    <div className="rp-legend">
+                      {(Object.keys(SEGMENT_COLOR) as (keyof typeof SEGMENT_COLOR)[]).map((s) => (
+                        <Swatch key={s} color={SEGMENT_COLOR[s]}>
+                          {t(`r.seg.${s}`)}
+                        </Swatch>
+                      ))}
+                      {fd && fd.people > 0 ? <span className="pd-k">{t('r.ins.faded')}</span> : null}
+                      {layer !== 'none' ? <LayerLegend layer={layer} /> : null}
+                    </div>
+                  </section>
+                </div>
+                {fd ? <FindingDetail f={fd} carParks={carParks} pools={pools} /> : null}
+                <div className="rp-grid3">
+                  <Shuttles v={v} settings={settings} />
+                </div>
+              </>
+            ) : (
+            <>
             <div className="rp-row">
               <section className="pd-card rp-finders" aria-label={t('r.ins.finders')}>
                 <h2>{t('r.ins.finders')}</h2>
@@ -96,9 +142,10 @@ function InsightsScreen({ siteId, sites, settings }: { siteId: string; sites: Si
 
             <div className="rp-grid3">
               <Carpool v={v} settings={settings} />
-              <Shuttles v={v} settings={settings} />
               <Reach v={v} />
             </div>
+            </>
+            )}
           </>
         );
       }}
@@ -269,7 +316,8 @@ function Shuttles({ v, settings }: { v: InsightsView; settings: CompanyConfig })
     <section className="pd-card rp-list">
       <CardHead title={t('r.ins.shuttles')} />
       <span className="pd-k">{t('r.ins.shuttlesSub', { n: need, win: settings.shuttle?.windowMin ?? 0 })}</span>
-      {v.shuttles.length === 0 ? <p className="pd-k rp-empty">{t('r.ins.empty')}</p> : v.shuttles.every((s) => s.belowMin) ? <p className="pd-k rp-empty">{t('r.ins.shuttle.none', { n: need })}</p> : null}
+      <span className="pd-k">{t('r.fd.shuttle.space', { chf: formatChf(settings.spaceYearlyChf ?? 2100, lang) })}</span>
+      {v.shuttles.length === 0 ? <p className="pd-k rp-empty">{t('r.fd.shuttle.none', { n: Math.max(2, Math.ceil(need / 2)) })}</p> : v.shuttles.every((s) => s.belowMin) ? <p className="pd-k rp-empty">{t('r.ins.shuttle.none', { n: need })}</p> : null}
       {v.shuttles.map((s) => (
         <div key={s.id} className="rp-li">
           <span>
@@ -280,8 +328,10 @@ function Shuttles({ v, settings }: { v: InsightsView; settings: CompanyConfig })
             {s.belowMin ? <span className="pd-k"> · {t('r.ins.shuttle.belowMin', { n: need })}</span> : null}
           </span>
           <span className="pd-k">
-            {t(`r.ins.shuttle.${s.kind}`)}, {t('r.ins.shuttle.arrives', { from: s.window.from, to: s.window.to, runs: s.runs ?? 1 })} · {t('r.ins.perYear', { chf: formatChf(s.yearlyCostChf, lang) })} · {t('r.ins.freed', { n: s.spacesFreed })}
+            {t(`r.ins.shuttle.${s.kind}`)}, {t('r.ins.shuttle.arrives', { from: s.window.from, to: s.window.to, runs: s.runs ?? 1 })} · {t('r.ins.perYear', { chf: formatChf(s.yearlyCostChf, lang) })}
+            {s.driversMoved !== undefined ? ` · ${t('r.fd.shuttle.moved', { n: s.driversMoved, chf: formatChf(s.spaceValueChf ?? 0, lang) })}` : ` · ${t('r.ins.freed', { n: s.spacesFreed })}`}
           </span>
+          {s.pays !== undefined ? <span className={s.pays ? 'rp-pays' : 'pd-k'}>{t(s.pays ? 'r.fd.shuttle.pays' : 'r.fd.shuttle.noPay')}</span> : null}
         </div>
       ))}
     </section>

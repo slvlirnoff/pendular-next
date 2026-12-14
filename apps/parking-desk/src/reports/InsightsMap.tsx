@@ -9,7 +9,7 @@ import maplibregl, { type GeoJSONSource, type Map as MlMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { FinderId, LatLon, Segment } from '@pareto/parking';
 import type { HectaresFile } from '@pareto/parking/fixtures';
-import type { InsightsView } from '@pareto/parking/contract';
+import type { FindingId, InsightsView } from '@pareto/parking/contract';
 import { HectareLayer } from '@pareto/parking-ui/map';
 import { useRt } from './i18n.js';
 import { BLUE_RAMP, hectareClasses, SEGMENT_COLOR, type PrismLayer } from './model.js';
@@ -27,13 +27,18 @@ interface Props {
   site: { name: string; location: LatLon };
   cells: InsightsView['cells'];
   finder: FinderId | null;
+  /** Insights review (14 Dec): a finding picked instead of a finder; its people lead the dots. */
+  finding?: FindingId | null;
   /** The selected finder's name, for the dot's tooltip. */
   finderName?: string;
   hectares: HectaresFile | null;
   layer: PrismLayer;
 }
 
-export function InsightsMap({ site, cells, finder, finderName = '', hectares, layer }: Props) {
+export function InsightsMap({ site, cells, finder: finderId, finding = null, finderName = '', hectares, layer }: Props) {
+  // A finding's counts sit in byFinding, a finder's in byFinder: one key and one lookup for the dots.
+  const finder: string | null = finding ?? finderId;
+  const countsOf = (c: InsightsView['cells'][number]): Record<string, number> | undefined => (finding ? c.byFinding : c.byFinder) as Record<string, number> | undefined;
   const { t } = useRt();
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<MlMap | null>(null);
@@ -140,13 +145,13 @@ export function InsightsMap({ site, cells, finder, finderName = '', hectares, la
       .sort((a, b) => b.people - a.people)
       .map((c) => {
         const seg = dominant(c);
-        const inF = finder ? (c.byFinder?.[finder] ?? 0) : c.people;
-        const shown = !finder || !c.byFinder || inF > 0;
+        const inF = finder ? (countsOf(c)?.[finder] ?? 0) : c.people;
+        const shown = !finder || !countsOf(c) || inF > 0;
         const segments = `<div>${(Object.keys(SEGMENT_COLOR) as Segment[]).map((s) => `${esc(tr.current(`r.seg.${s}`))} ${c.bySegment[s]}`).join(' · ')}</div>`;
         // Inside a finder the finder's verdict leads: the group's main segment ("Good PT") is about
         // everyone in the square and read as the verdict on the dot (Cyprien, 10 Dec).
         const tip =
-          finder && c.byFinder
+          finder && countsOf(c)
             ? `<b>${esc(tr.current('r.ins.cellFinder', { n: inF, people: c.people, finder: finderName }))}</b>` +
               `<div>${esc(tr.current('r.ins.cellAll', { permits: c.permits }))}</div>` +
               segments
@@ -154,12 +159,12 @@ export function InsightsMap({ site, cells, finder, finderName = '', hectares, la
         return {
           type: 'Feature' as const,
           // Inside a finder the dot counts the finder's people; outside, it stays the group's size, faded.
-          properties: { color: SEGMENT_COLOR[seg], op: shown ? 0.9 : 0.15, n: shown && finder && c.byFinder ? inF : c.people, tip },
+          properties: { color: SEGMENT_COLOR[seg], op: shown ? 0.9 : 0.15, n: shown && finder && countsOf(c) ? inF : c.people, tip },
           geometry: { type: 'Point' as const, coordinates: [c.lon, c.lat] },
         };
       });
     (m.getSource('homes') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features });
-  }, [ready, cells, finder, finderName]);
+  }, [ready, cells, finder, finding, finderName]);
 
   // Prism's hectares for the chosen layer, and the P+Rail car parks with it.
   useEffect(() => {

@@ -45,6 +45,21 @@ export interface InsightsOptions {
   shuttle: { feederRadiusKm: number; seats: number; loopMin: number; lastMileWalkMin: number; lastMileHeadwayMin: number; feederMinSiteKm?: number };
   /** Carpool: speed used to turn a detour in km into minutes when the route has none. */
   carpoolDetourKmh: number;
+  /**
+   * Findings (insights review, 14 Dec), fixed until I11 learns them per site: PT at most `ptExtraMin`
+   * slower than the car and under `ptMaxMin`; e-bike at most `bikeExtraMin` slower; a long PT
+   * commute from `longPtMin`; someone parks from `parksFromDays` day bookings a year; turned away
+   * from `minTurnedAwayDays` days.
+   */
+  findings: { ptExtraMin: number; ptMaxMin: number; bikeExtraMin: number; longPtMin: number; parksFromDays: number; minTurnedAwayDays: number };
+  /**
+   * Shuttle (I6): share of drivers who would take a trip this many minutes slower than their car
+   * (upper bound of each band, then the share). Read from the 2026 year: of the people whose PT trip
+   * is that much slower, the share who commute by PT.
+   */
+  acceptance: [number, number][];
+  /** Shuttles: also propose feeders from home areas (off since I6: last mile only). */
+  shuttleFeeder?: boolean;
 }
 
 export const DEFAULT_INSIGHTS_OPTIONS: InsightsOptions = {
@@ -61,6 +76,8 @@ export const DEFAULT_INSIGHTS_OPTIONS: InsightsOptions = {
   parkRailDriveKmh: 40,
   shuttle: { feederRadiusKm: 4, seats: 16, loopMin: 10, lastMileWalkMin: 10, lastMileHeadwayMin: 20, feederMinSiteKm: 8 },
   carpoolDetourKmh: 35,
+  findings: { ptExtraMin: 10, ptMaxMin: 45, bikeExtraMin: 10, longPtMin: 60, parksFromDays: 40, minTurnedAwayDays: 5 },
+  acceptance: [[0, 0.75], [5, 0.7], [10, 0.56], [15, 0.38], [20, 0.34], [30, 0.3], [45, 0.1], [Infinity, 0]],
 };
 
 export function withDefaults(o?: Partial<InsightsOptions>): InsightsOptions {

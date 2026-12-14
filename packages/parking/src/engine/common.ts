@@ -247,8 +247,10 @@ export function releaseFits(rel: Release, x: SlotRef, config: CompanyConfig | un
 }
 
 /** Monthly occasional quota for a person: the first quota rule they match (PT subsidy holders, carpool passengers...), else the offer's. */
-export function quotaFor(offer: Offer, ctx: ProcessContext, employeeId: string): number | undefined {
+export function quotaFor(offer: Offer, ctx: ProcessContext, employeeId: string, carParkId?: string): number | undefined {
   if (offer.type !== 'occasional') return undefined;
+  // Cyprien 14 Dec: the daily policy's quota-exempt tier (and the tiers above it) have no quota.
+  if (ctx.quotaExempt?.(employeeId, carParkId ?? offer.carParkIds[0])) return undefined;
   const hit = offer.quota?.byCondition?.find((x) => passes(x.when, ctx.subject(employeeId)));
   return hit ? hit.perMonth : offer.quota?.perMonth;
 }
@@ -266,8 +268,8 @@ export function quotaUsed(ctx: ProcessContext, employeeId: string, month: string
 }
 
 /** Whether a booking of slot `x` on `date` stays within the person's quota. */
-export function withinQuota(offer: Offer, ctx: ProcessContext, employeeId: string, date: IsoDate, x: SlotRef | undefined, extra: Booking[] = []): boolean {
-  const q = quotaFor(offer, ctx, employeeId);
+export function withinQuota(offer: Offer, ctx: ProcessContext, employeeId: string, date: IsoDate, x: (SlotRef & { carParkId?: string }) | undefined, extra: Booking[] = [], carParkId?: string): boolean {
+  const q = quotaFor(offer, ctx, employeeId, carParkId ?? x?.carParkId);
   if (q === undefined) return true;
   return quotaUsed(ctx, employeeId, monthOf(date), extra) + weightOf(ctx.config, x ?? {}) <= q;
 }
