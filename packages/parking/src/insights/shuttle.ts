@@ -73,10 +73,12 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
   for (const [key, ps] of [...stops.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (ps.length < min) continue;
     const [siteId, stop] = key.split('|') as [SiteId, string];
-    const runs = runsOf(ps, size);
-    // The shuttle rides the road the last leg walks or waits for: about half of it.
-    const ride = Math.max(5, Math.max(...ps.map((p) => p.commute!.ptLastLeg!.minutes)) / 2);
-    const cost = yearlyCost(ctx, runs.counts, ride);
+    const station = (ctx.input.routing?.stations ?? []).find((x) => x.siteId === siteId && x.name === stop);
+    const trains = station ? trainRuns(ps, station) : null;
+    const runs = trains ? { counts: trains.inCounts, window: trains.window } : runsOf(ps, size);
+    // The shuttle rides the road the last leg walks or waits for: measured (R3), else about half of it.
+    const ride = trains ? Math.max(1, station!.driveMin) : Math.max(5, Math.max(...ps.map((p) => p.commute!.ptLastLeg!.minutes)) / 2);
+    const cost = trains ? trainCost(ctx, trains, ride) : yearlyCost(ctx, runs.counts, ride);
     const moved = round(ps.filter((p) => p.holdsPermit || p.drives).reduce((a, p) => a + acceptOf(ctx, shuttleTripMin(p, ride) - (p.commute!.modes.car?.minutes ?? p.commute!.carRoute.minutes)), 0), 1);
     const value = Math.round(moved * spaceChf(ctx));
     out.push({
@@ -93,6 +95,7 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
       spaceValueChf: value,
       pays: value >= cost,
       ...(ps.length < need ? { belowMin: true } : {}),
+      ...(trains ? { timetable: { in: trains.in, out: trains.out, rideMin: round(ride), vehicles: trains.vehicles } } : {}),
     });
   }
   if (!ctx.opts.shuttleFeeder) return finish(out);
@@ -137,6 +140,72 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
     }
   }
   return finish(out);
+}
+
+/** Trains within 5 min of each other are one run. */
+const MERGE_MIN = 5;
+
+interface TrainRuns {
+  in: string[];
+  out: string[];
+  inCounts: number[];
+  outCounts: number[];
+  vehicles: number;
+  window: { from: string; to: string };
+}
+
+/**
+ * R3: runs on the trains. A rider takes the latest train that gets them to the site by their start
+ * (train arrival + ride + 2 min to the door), and in the evening the first train they can catch
+ * after their end. Trains within `MERGE_MIN` share a run. Vehicles: as many as the closest two runs
+ * need (a loop is the ride both ways plus 5 min at each end).
+ */
+function trainRuns(ps: Person[], st: { driveMin: number; arrivals: string[]; departures: string[] }): TrainRuns | null {
+  const ride = Math.max(1, st.driveMin);
+  const arr = st.arrivals.map(minutesOf).sort((a, b) => a - b);
+  const dep = st.departures.map(minutesOf).sort((a, b) => a - b);
+  if (!arr.length) return null;
+  const inRuns = new Map<number, number>();
+  const outRuns = new Map<number, number>();
+  for (const p of ps) {
+    const by = minutesOf(p.start) - ride - 2;
+    const a = [...arr].reverse().find((x) => x <= by);
+    if (a !== undefined) inRuns.set(a, (inRuns.get(a) ?? 0) + 1);
+    const leave = minutesOf(p.end) + ride + 2;
+    const d = dep.find((x) => x >= leave);
+    if (d !== undefined) outRuns.set(d, (outRuns.get(d) ?? 0) + 1);
+  }
+  const merge = (m: Map<number, number>) => {
+    const keys = [...m.keys()].sort((a, b) => a - b);
+    const out: { at: number; n: number }[] = [];
+    for (const k of keys) {
+      const last = out[out.length - 1];
+      if (last && k - last.at <= MERGE_MIN) last.n += m.get(k)!;
+      else out.push({ at: k, n: m.get(k)! });
+    }
+    return out;
+  };
+  const i = merge(inRuns), o = merge(outRuns);
+  if (!i.length) return null;
+  const loop = 2 * ride + 10;
+  const gaps = (xs: { at: number }[]) => xs.slice(1).map((x, k) => x.at - xs[k]!.at);
+  const closest = Math.min(loop, ...gaps(i), ...gaps(o));
+  return {
+    in: i.map((x) => clockOf(x.at)),
+    out: o.map((x) => clockOf(x.at)),
+    inCounts: i.map((x) => x.n),
+    outCounts: o.map((x) => x.n),
+    vehicles: Math.max(1, Math.ceil(loop / Math.max(1, closest))),
+    window: { from: clockOf(i[0]!.at + ride), to: clockOf(i[i.length - 1]!.at + ride) },
+  };
+}
+
+/** R3: a year of runs on the trains: each run there and back, seats permitting, at the company's hourly rate. */
+function trainCost(ctx: Context, t: TrainRuns, rideMin: number): number {
+  const s = ctx.opts.shuttle;
+  const legs = [...t.inCounts, ...t.outCounts].reduce((a, n) => a + Math.ceil(n / s.seats) * 2, 0);
+  const hoursPerDay = (legs * (rideMin + s.loopMin)) / 60;
+  return Math.round((hoursPerDay * ctx.opts.workingWeeksPerYear * 5 * ctx.config.shuttle!.vehicleHourChf) / 100) * 100;
 }
 
 /** The PT trip with the shuttle instead of the last leg: the shuttle ride and half a window's wait at most 5 min. */
