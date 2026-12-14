@@ -32,6 +32,8 @@ export {
   ruleChecksFor,
   scoreWords,
   shiftGap,
+  homeGap,
+  ptCarRatioOf,
   subjectFor,
 } from './engine/rules.js';
 

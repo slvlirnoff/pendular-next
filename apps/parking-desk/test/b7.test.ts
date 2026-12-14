@@ -54,7 +54,7 @@ describe('B7 Y10 fleet words', () => {
 describe('B7 Y7 desk tier text', () => {
   it('uses the shared words for yes/no fields and the shift rule', () => {
     expect(ruleSentence({ field: 'holdsPermit', op: 'isFalse' }, 'en')).toBe('only without a parking permit');
-    expect(ruleSentence({ field: 'shiftGapMin', op: 'gt', value: 0 }, 'en')).toBe('shift starts before the first train or bus');
-    expect(ruleSentence({ field: 'shiftGapMin', op: 'gt', value: 0 }, 'fr')).toBe('l’horaire commence avant le premier train ou bus');
+    expect(ruleSentence({ field: 'shiftGapMin', op: 'gt', value: 0 }, 'en')).toBe('no train or bus before the shift starts or after it ends');
+    expect(ruleSentence({ field: 'shiftGapMin', op: 'gt', value: 0 }, 'fr')).toBe('pas de train ou bus avant le début de l’horaire ou après sa fin');
   });
 });
