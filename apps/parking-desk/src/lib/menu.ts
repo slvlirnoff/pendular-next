@@ -28,8 +28,8 @@ export const INBOX: MenuItem = { path: 'inbox', key: 'd.nav.dashboard', also: 'i
 
 /** G1 (Cyprien 10 Dec): registers pinned under the Dashboard, who has what (and next, what is asked). */
 export const PINNED: MenuItem[] = [
-  { path: 'requests', key: 'd.nav.requests', also: 'requests demandes anträge richieste register' },
-  { path: 'grants', key: 'd.nav.grants', also: 'grants attributions zuteilungen permits holders titulaires abonnements subsidies' },
+  { path: 'requests', key: 'd.nav.requests', also: 'requests demandes anträge richieste register', modules: ['parking'] },
+  { path: 'grants', key: 'd.nav.grants', also: 'grants attributions zuteilungen permits holders titulaires abonnements subsidies', modules: ['parking'] },
 ];
 
 /**
@@ -43,8 +43,8 @@ export const GROUPS: MenuGroup[] = [
     id: 'parking',
     key: 'd.b3.group.parking',
     items: [
-      { path: 'rounds', key: 'd.nav.rounds', also: 'campaign campagne round tour' },
-      { path: 'occupancy', key: 'd.nav.occupancy', also: 'gate list liste barrière' },
+      { path: 'rounds', key: 'd.nav.rounds', also: 'campaign campagne round tour', modules: ['parking'] },
+      { path: 'occupancy', key: 'd.nav.occupancy', also: 'gate list liste barrière', modules: ['parking'] },
       { path: 'crews', key: 'd.nav.crews', also: 'carpool covoiturage crews', modules: ['carpool'] },
     ],
   },
@@ -82,9 +82,9 @@ export const GROUPS: MenuGroup[] = [
     items: [
       { path: 'onboarding', key: 'd.nav.onboarding', also: 'company setup configuration onboarding calendar slots holidays configuration entreprise' },
       // Cyprien 10 Dec: offers and car parks are set up once and rarely touched, so they sit with the other settings.
-      { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention' },
+      { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention', modules: ['parking'] },
       // PF1: diagrams of every process, read only, from the offers, policies and company settings.
-      { path: 'processes', key: 'd.nav.processes', also: 'how it works process flow diagram fonctionnement processus ablauf processo' },
+      { path: 'processes', key: 'd.nav.processes', also: 'how it works process flow diagram fonctionnement processus ablauf processo', modules: ['parking'] },
       { path: 'setup', key: 'd.nav.setup', also: 'sites car parks closures parkings fermetures standorte' },
       { path: 'users', key: 'd.nav.users', also: 'roles users utilisateurs' },
       // A4: the auditor's screen (role auditor, area audit).
@@ -94,7 +94,7 @@ export const GROUPS: MenuGroup[] = [
 ];
 
 /** Reception keeps its screen as its landing; the mobility manager reaches the gate list from Occupancy (D4). */
-export const RECEPTION: MenuItem = { path: 'reception', key: 'd.nav.reception', also: 'gate plate plaque' };
+export const RECEPTION: MenuItem = { path: 'reception', key: 'd.nav.reception', also: 'gate plate plaque', modules: ['parking'] };
 
 /** Paths that are part of another menu item (a tab, a detail page, a merged screen). */
 export const ACTIVE_OF: Record<string, string> = {
@@ -113,9 +113,9 @@ export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyM
   return {
     // Fleet screens (Cyprien 11 Dec): the fleet manager has no Dashboard; the Fleet screen holds all of it.
     inbox: can('inbox') && role !== 'fleetManager' ? INBOX : null,
-    pinned: role === 'reception' ? [] : [...PINNED.filter((i) => can(i.path)), ...(role === 'hr' && can(PAYROLL.path) ? [PAYROLL] : [])],
+    pinned: role === 'reception' ? [] : [...PINNED.filter((i) => can(i.path) && on(i)), ...(role === 'hr' && can(PAYROLL.path) ? [PAYROLL] : [])],
     groups: GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => can(i.path) && on(i)) })).filter((g) => g.items.length > 0),
-    reception: role === 'reception' && can('reception') ? RECEPTION : null,
+    reception: role === 'reception' && can('reception') && on(RECEPTION) ? RECEPTION : null,
   };
 }
 
@@ -125,7 +125,7 @@ export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyM
  */
 export function moduleOffAt(path: string, modules: CompanyModules): CompanyModule[] | null {
   const p = ACTIVE_OF[path] ?? path;
-  const item = GROUPS.flatMap((g) => g.items).find((i) => i.path === p);
+  const item = [...PINNED, RECEPTION, ...GROUPS.flatMap((g) => g.items)].find((i) => i.path === p);
   if (!item?.modules || item.modules.some((m) => modules[m])) return null;
   return item.modules;
 }

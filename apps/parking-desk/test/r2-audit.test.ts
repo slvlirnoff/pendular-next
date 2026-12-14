@@ -54,3 +54,20 @@ describe('R2 (A-05): the export in words', () => {
     expect(xlsx.bytes[0]).toBe(0x50); // "PK": a zip
   });
 });
+
+describe('outside review G3: refusals in words', () => {
+  it('never shows the API code of a refused call', async () => {
+    const { reasonWords } = await import('../src/components/AuditLines.js');
+    for (const lang of ['en', 'fr', 'de', 'it'] as const) {
+      const t = translator(lang, DICTS);
+      for (const code of ['readOnly', 'notForRole', 'deskOnly', 'deskView', 'mobilityManager', 'notYourCarPark', 'notYours', 'ownFile', 'noUser', 'unknownUser', 'notAnEmployee', 'whoAreYou']) {
+        const w = reasonWords(t, { action: 'security.refused', why: { reason: code } })!;
+        expect(w, `${lang} ${code}`).not.toContain(code);
+        expect(w).not.toContain('d.audit.');
+      }
+      expect(reasonWords(t, { action: 'security.refused', why: { reason: 'somethingNew' } })).not.toContain('d.audit.');
+    }
+    // Other lines keep the reason the person typed.
+    expect(reasonWords(translator('en', DICTS), { action: 'request.decide', why: { reason: 'Checked by phone' } })).toBe('Checked by phone');
+  });
+});

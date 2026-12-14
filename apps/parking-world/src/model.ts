@@ -9,6 +9,7 @@ import type { CarpoolProfile, Employee, IsoDate, LatLon, Vehicle } from '@pareto
 import type { Place } from '@pareto/parking/types';
 import { addDays } from '@pareto/parking/dates';
 import { stream } from './rng.js';
+import { shape, useCompany } from './company.js';
 
 export type Mode = 'car' | 'pt' | 'bike' | 'walk';
 export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
@@ -162,6 +163,7 @@ function weekdaysOf(e: Employee, seed: number): Weekday[] {
 }
 
 export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to: IsoDate }): World {
+  useCompany(fx);
   const commutes = new Map(fx.commutes.records.map((c) => [`${c.employeeId}|${c.siteId}`, c]));
   const people = new Map<string, Person>();
   fx.employees.employees.forEach((e, i) => {
@@ -170,7 +172,7 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
     const plate = e.vehicles?.find((v) => v.kind === 'car')?.plate ?? e.declared?.plates?.[0];
     const hasCar = !!plate || r.chance(0.55);
     const hr = `${e.home.address ?? ''}, ${e.home.postcode ?? ''} ${e.home.town ?? ''}`.trim();
-    const fixed = TRUTH[e.id];
+    const fixed = shape.demoSa ? TRUTH[e.id] : undefined;
     // The HR file sometimes lacks the house number: the person knows it.
     const street = fixed?.street ?? (/\d/.test(e.home.address ?? '') ? e.home.address! : `${e.home.address || 'Route principale'} ${r.int(1, 48)}`);
     const dependants = e.declared?.dependants ?? (r.chance(0.35) ? r.int(1, 3) : 0);
@@ -218,19 +220,24 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
   const trips = fx.fleet?.trips ?? [];
   const all = [...people.values()];
   const load = new Map<string, number>();
-  for (const p of (fx.fleet?.places ?? []).filter((x) => x.owner === 'company' && (x.kind === 'customer' || x.kind === 'supplier' || x.kind === 'site'))) {
+  const placeList = (fx.fleet?.places ?? []).filter((x) => x.owner === 'company' && (x.kind === 'customer' || x.kind === 'supplier' || x.kind === 'site'));
+  // Other demo companies have no trip history: trips a month from the staff, spread over their places.
+  const perPlace = Math.min(15, Math.max(2, Math.round((all.length * 0.6) / Math.max(1, placeList.filter((x) => x.kind !== 'site').length))));
+  for (const p of placeList) {
     const r = stream(seed, p.id, 'customer');
     const name = () => `${r.pick(FIRST)} ${r.pick(LAST)}`;
     const site = p.kind === 'site';
     // The other site: staff of this site go there for meetings (HQ <-> Renens, often by pool e-bike).
-    const siteId = site ? (/renens/i.test(p.name) ? 'renens' : 'lausanne-hq') : undefined;
+    const siteId = site ? siteOfPlace(fx, p) : undefined;
     const contactName = p.contact?.name ?? name();
     const domain = p.name.toLowerCase().replace(/\b(sa|sàrl|ag|gmbh)\b/g, '').normalize('NFD').replace(/[^a-z]/g, '') || 'client';
     const past = trips.filter((t) => t.to.placeId === p.id);
     // Hosts (world run 13 Dec: one person made 170 trips): up to three who went before, then a team
     // of the departments that deal with them, the least busy first, so the trips spread.
     const depts = site ? ['IT', 'Finance', 'HR', 'Operations', 'R&D', 'Marketing', 'Sales', 'Logistics'] : p.kind === 'supplier' ? ['Operations', 'Logistics', 'Finance'] : ['Sales', 'Operations', 'R&D'];
-    const pool = all.filter((x) => depts.includes(x.department) && (!siteId || x.siteId !== siteId) && !x.shift);
+    const usual = all.filter((x) => depts.includes(x.department) && (!siteId || x.siteId !== siteId) && !x.shift);
+    // Other demo companies have their own departments: then anyone on day hours (from the other sites for a site).
+    const pool = usual.length >= 4 ? usual : all.filter((x) => (!siteId || x.siteId !== siteId) && !x.shift);
     const want = site ? 16 : r.int(4, 7);
     const hostIds = [...new Set(past.map((t) => t.employeeId))].slice(0, 3);
     for (let guard = 0; hostIds.length < want && pool.length && guard < 400; guard++) {
@@ -243,7 +250,7 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
     const months = Math.max(1, new Set(past.map((t) => t.date.slice(0, 7))).size);
     // Business travel (13 Dec, Cyprien: the pool was far too big for the trips): customers about twice
     // what the old trips showed, local places a few times a month, the other site most working days.
-    const perMonth = site ? (siteId === 'renens' ? 60 : 35) : LOCAL_VISITS[p.name] ?? Math.max(2, Math.round((2 * past.length) / months));
+    const perMonth = site ? (shape.demoSa ? (siteId === 'renens' ? 60 : 35) : 20) : !shape.demoSa ? perPlace : LOCAL_VISITS[p.name] ?? Math.max(2, Math.round((2 * past.length) / months));
     customers.set(p.id, {
       placeId: p.id,
       name: p.name,
@@ -259,6 +266,16 @@ export function buildWorld(fx: Fixtures, seed: number, span: { from: IsoDate; to
     for (const h of hostIds) people.get(h)?.accounts.push(p.id);
   }
   return { seed, people, customers };
+}
+
+/** The company site a 'site' place stands for: by name, else the nearest. */
+function siteOfPlace(fx: Fixtures, p: Place): string {
+  const sites = fx.company.sites;
+  const named = sites.find((s) => p.name.toLowerCase().includes(s.name.toLowerCase()) || s.name.toLowerCase().includes(p.name.toLowerCase()));
+  if (named) return named.id;
+  if (shape.demoSa) return /renens/i.test(p.name) ? 'renens' : 'lausanne-hq';
+  const d = (s: (typeof sites)[number]) => (s.location ? Math.hypot(s.location.lat - p.location.lat, s.location.lon - p.location.lon) : 9);
+  return [...sites].sort((a, b) => d(a) - d(b))[0]?.id ?? '';
 }
 
 function hash(s: string): number {

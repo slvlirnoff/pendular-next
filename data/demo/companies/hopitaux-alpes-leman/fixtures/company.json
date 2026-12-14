@@ -1,0 +1,3417 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/companies/make.ts v1",
+  "notes": "Groupe hospitalier Alpes-Léman: Hospital group on five sites between Vevey and Monthey (Vaud and Valais), about 4,000 staff, 24-hour shifts, patients and visitors on every car park. Invented company; Demo SA's offers and tiers as templates (data/demo/companies/make.ts).",
+  "company": {
+    "id": "hopitaux-alpes-leman",
+    "name": "Groupe hospitalier Alpes-Léman",
+    "legalEntities": [
+      "Groupe hospitalier Alpes-Léman",
+      "Alpes-Léman Services SA"
+    ],
+    "fiscalYearStartMonth": 1,
+    "currency": "CHF",
+    "languages": [
+      "fr",
+      "en",
+      "de",
+      "it"
+    ],
+    "timezone": "Europe/Zurich",
+    "config": {
+      "exclusionZone": {
+        "maxWalkMin": 30
+      },
+      "reducedMobility": {
+        "source": "declaredProof"
+      },
+      "hrFields": {
+        "department": {
+          "source": "upload",
+          "column": "Department"
+        },
+        "costCentre": {
+          "source": "upload",
+          "column": "Cost centre"
+        },
+        "contractPct": {
+          "source": "upload",
+          "column": "Contract %"
+        },
+        "grade": {
+          "source": "upload",
+          "column": "Grade"
+        },
+        "hiredOn": {
+          "source": "upload",
+          "column": "Hired on"
+        },
+        "workPattern": {
+          "source": "upload",
+          "column": "Shift"
+        },
+        "seniorityYears": {
+          "source": "hrExport",
+          "column": "Hired on"
+        },
+        "onCall": {
+          "source": "hrExport",
+          "column": "On call"
+        },
+        "shiftWork": {
+          "source": "hrExport",
+          "column": "Shift work"
+        },
+        "companyCar": {
+          "source": "hrExport",
+          "column": "Company car"
+        }
+      },
+      "slotTypes": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        }
+      ],
+      "visitor": {
+        "billing": "hostCostCentre"
+      },
+      "releaseCredit": {
+        "chf": 3,
+        "onlyWhenRebooked": false
+      },
+      "closureCompensation": {
+        "kind": "credit",
+        "chfPerDay": 3
+      },
+      "notifications": {
+        "defaultEmail": "each",
+        "deskAnswerWorkingDays": 2
+      },
+      "carpool": {
+        "crewMin": 2,
+        "discountPct": 50,
+        "graceDays": 30,
+        "maxDetourMin": 10,
+        "maxDetourPct": 15,
+        "arrivalWindowMin": 15,
+        "departureWindowMin": 15
+      },
+      "tieBreak": "lottery",
+      "dailyRoundAt": "15:00",
+      "leftoversUntil": "09:00",
+      "acceptWithinDays": 7,
+      "deskReviewWorkingDays": 5,
+      "holidayCalendar": {
+        "canton": "VD",
+        "bySite": {
+          "rennaz": "VD",
+          "vevey": "VD",
+          "montreux": "VD",
+          "aigle": "VD",
+          "monthey": "VS"
+        }
+      },
+      "workdays": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri"
+      ],
+      "timezone": "Europe/Zurich",
+      "workingWeeksPerYear": 44,
+      "surveyRequired": false,
+      "shiftArrivalBufferMin": 15,
+      "trustedDeclarations": [
+        "dependants",
+        "hasPlate",
+        "businessCarUse"
+      ],
+      "badPt": {
+        "minDeparturesInWindow": 2,
+        "noUsablePtRatio": 5
+      },
+      "siteAccess": {
+        "maxMin": 45,
+        "goodPtMaxChanges": 1,
+        "goodPtPerHour": 2,
+        "walkMin": 15,
+        "bikeMin": 20,
+        "ebikeMin": 30,
+        "bikeCounts": false,
+        "ebikeCounts": false,
+        "parkMin": 3
+      },
+      "quotaGroups": [],
+      "privacyThreshold": 5,
+      "shuttle": {
+        "minPeople": 15,
+        "windowMin": 30,
+        "vehicleHourChf": 95
+      },
+      "defaultSiteId": "rennaz",
+      "mainCarParkId": "rennaz-staff",
+      "payroll": {
+        "wageCodes": {
+          "permitFee": {
+            "code": "5410",
+            "label": "Parking permit"
+          },
+          "occasionalFee": {
+            "code": "5420",
+            "label": "Occasional parking days"
+          },
+          "releaseCredit": {
+            "code": "6110",
+            "label": "Parking release credit"
+          },
+          "closureCredit": {
+            "code": "6115",
+            "label": "Parking closure credit"
+          },
+          "ptSubsidy": {
+            "code": "6120",
+            "label": "PT subsidy"
+          },
+          "bikeSubsidy": {
+            "code": "6130",
+            "label": "Bike subsidy"
+          },
+          "mobilityBudget": {
+            "code": "6140",
+            "label": "Mobility budget"
+          },
+          "travelRefund": {
+            "code": "6150",
+            "label": "Business travel refund"
+          }
+        },
+        "cutOffDay": 18,
+        "payDay": 25,
+        "layout": "abacus"
+      },
+      "modules": {
+        "parking": true,
+        "fleet": true,
+        "travelExpense": true,
+        "carpool": true
+      }
+    }
+  },
+  "sites": [
+    {
+      "id": "rennaz",
+      "name": "Rennaz",
+      "address": "Chemin des Roseaux 8, 1847 Rennaz",
+      "location": {
+        "lat": 46.3895,
+        "lon": 6.9178
+      },
+      "openingHours": {
+        "from": "00:00",
+        "to": "23:59"
+      },
+      "arrivalWindow": {
+        "from": "07:30",
+        "to": "08:00"
+      },
+      "shifts": [
+        {
+          "id": "early",
+          "name": {
+            "fr": "Tôt",
+            "en": "Early",
+            "de": "Früh",
+            "it": "Mattino"
+          },
+          "start": "06:00",
+          "end": "14:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        },
+        {
+          "id": "late",
+          "name": {
+            "fr": "Tard",
+            "en": "Late",
+            "de": "Spät",
+            "it": "Sera"
+          },
+          "start": "14:00",
+          "end": "22:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        },
+        {
+          "id": "night",
+          "name": {
+            "fr": "Nuit",
+            "en": "Night",
+            "de": "Nacht",
+            "it": "Notte"
+          },
+          "start": "04:30",
+          "end": "13:00",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        }
+      ],
+      "helpLine": {
+        "phone": "021 555 50 00",
+        "hours": "24 h"
+      }
+    },
+    {
+      "id": "vevey",
+      "name": "Vevey",
+      "address": "Boulevard Paderewski 12, 1800 Vevey",
+      "location": {
+        "lat": 46.4627,
+        "lon": 6.8418
+      },
+      "openingHours": {
+        "from": "05:30",
+        "to": "23:00"
+      },
+      "arrivalWindow": {
+        "from": "07:30",
+        "to": "08:00"
+      },
+      "shifts": [
+        {
+          "id": "early",
+          "name": {
+            "fr": "Tôt",
+            "en": "Early",
+            "de": "Früh",
+            "it": "Mattino"
+          },
+          "start": "06:00",
+          "end": "14:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        },
+        {
+          "id": "late",
+          "name": {
+            "fr": "Tard",
+            "en": "Late",
+            "de": "Spät",
+            "it": "Sera"
+          },
+          "start": "14:00",
+          "end": "22:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        }
+      ],
+      "helpLine": {
+        "phone": "021 555 51 00",
+        "hours": "07:00–19:00"
+      }
+    },
+    {
+      "id": "montreux",
+      "name": "Montreux",
+      "address": "Avenue de Belmont 25, 1820 Montreux",
+      "location": {
+        "lat": 46.433,
+        "lon": 6.911
+      },
+      "openingHours": {
+        "from": "05:30",
+        "to": "23:00"
+      },
+      "arrivalWindow": {
+        "from": "07:30",
+        "to": "08:00"
+      },
+      "shifts": [
+        {
+          "id": "early",
+          "name": {
+            "fr": "Tôt",
+            "en": "Early",
+            "de": "Früh",
+            "it": "Mattino"
+          },
+          "start": "06:00",
+          "end": "14:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        },
+        {
+          "id": "late",
+          "name": {
+            "fr": "Tard",
+            "en": "Late",
+            "de": "Spät",
+            "it": "Sera"
+          },
+          "start": "14:00",
+          "end": "22:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        }
+      ],
+      "helpLine": {
+        "phone": "021 555 52 00",
+        "hours": "07:00–19:00"
+      }
+    },
+    {
+      "id": "aigle",
+      "name": "Aigle",
+      "address": "Chemin du Grand-Chêne 10, 1860 Aigle",
+      "location": {
+        "lat": 46.318,
+        "lon": 6.97
+      },
+      "openingHours": {
+        "from": "05:30",
+        "to": "23:00"
+      },
+      "arrivalWindow": {
+        "from": "07:30",
+        "to": "08:00"
+      },
+      "shifts": [
+        {
+          "id": "early",
+          "name": {
+            "fr": "Tôt",
+            "en": "Early",
+            "de": "Früh",
+            "it": "Mattino"
+          },
+          "start": "06:00",
+          "end": "14:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        },
+        {
+          "id": "late",
+          "name": {
+            "fr": "Tard",
+            "en": "Late",
+            "de": "Spät",
+            "it": "Sera"
+          },
+          "start": "14:00",
+          "end": "22:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        }
+      ],
+      "helpLine": {
+        "phone": "024 555 53 00",
+        "hours": "07:00–19:00"
+      }
+    },
+    {
+      "id": "monthey",
+      "name": "Monthey",
+      "address": "Route de Morgins 40, 1870 Monthey",
+      "location": {
+        "lat": 46.253,
+        "lon": 6.954
+      },
+      "openingHours": {
+        "from": "00:00",
+        "to": "23:59"
+      },
+      "arrivalWindow": {
+        "from": "07:30",
+        "to": "08:00"
+      },
+      "shifts": [
+        {
+          "id": "early",
+          "name": {
+            "fr": "Tôt",
+            "en": "Early",
+            "de": "Früh",
+            "it": "Mattino"
+          },
+          "start": "06:00",
+          "end": "14:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        },
+        {
+          "id": "late",
+          "name": {
+            "fr": "Tard",
+            "en": "Late",
+            "de": "Spät",
+            "it": "Sera"
+          },
+          "start": "14:00",
+          "end": "22:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        },
+        {
+          "id": "night",
+          "name": {
+            "fr": "Nuit",
+            "en": "Night",
+            "de": "Nacht",
+            "it": "Notte"
+          },
+          "start": "04:30",
+          "end": "13:00",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        }
+      ],
+      "helpLine": {
+        "phone": "024 555 54 00",
+        "hours": "24 h"
+      }
+    }
+  ],
+  "carParks": [
+    {
+      "id": "rennaz-staff",
+      "siteId": "rennaz",
+      "name": "Rennaz staff car park",
+      "address": "Chemin des Roseaux 8, Rennaz, levels -1 to -3",
+      "location": {
+        "lat": 46.3891,
+        "lon": 6.9171
+      },
+      "kind": "owned",
+      "accessHours": "24h",
+      "totalSpaces": 830,
+      "walkToSiteMin": 3,
+      "slots": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        },
+        {
+          "id": "early",
+          "from": "06:00",
+          "to": "14:30",
+          "weight": 1,
+          "shiftId": "early",
+          "label": {
+            "fr": "Horaire tôt",
+            "en": "Early shift",
+            "de": "Frühschicht",
+            "it": "Turno del mattino"
+          }
+        },
+        {
+          "id": "late",
+          "from": "14:00",
+          "to": "22:30",
+          "weight": 1,
+          "shiftId": "late",
+          "label": {
+            "fr": "Horaire tard",
+            "en": "Late shift",
+            "de": "Spätschicht",
+            "it": "Turno pomeridiano"
+          }
+        },
+        {
+          "id": "night",
+          "from": "04:30",
+          "to": "13:00",
+          "weight": 1,
+          "shiftId": "night",
+          "label": {
+            "fr": "Horaire de nuit",
+            "en": "Night shift",
+            "de": "Nachtschicht",
+            "it": "Turno di notte"
+          }
+        }
+      ],
+      "notes": "Staff levels -1 to -3. Night staff may park from 21:00."
+    },
+    {
+      "id": "rennaz-visitors",
+      "siteId": "rennaz",
+      "name": "Rennaz patients and visitors",
+      "address": "Chemin des Roseaux 8, Rennaz, ground level",
+      "location": {
+        "lat": 46.3899,
+        "lon": 6.9186
+      },
+      "kind": "owned",
+      "accessHours": "24h",
+      "totalSpaces": 280,
+      "walkToSiteMin": 2,
+      "slots": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        },
+        {
+          "id": "early",
+          "from": "06:00",
+          "to": "14:30",
+          "weight": 1,
+          "shiftId": "early",
+          "label": {
+            "fr": "Horaire tôt",
+            "en": "Early shift",
+            "de": "Frühschicht",
+            "it": "Turno del mattino"
+          }
+        },
+        {
+          "id": "late",
+          "from": "14:00",
+          "to": "22:30",
+          "weight": 1,
+          "shiftId": "late",
+          "label": {
+            "fr": "Horaire tard",
+            "en": "Late shift",
+            "de": "Spätschicht",
+            "it": "Turno pomeridiano"
+          }
+        },
+        {
+          "id": "night",
+          "from": "04:30",
+          "to": "13:00",
+          "weight": 1,
+          "shiftId": "night",
+          "label": {
+            "fr": "Horaire de nuit",
+            "en": "Night shift",
+            "de": "Nachtschicht",
+            "it": "Turno di notte"
+          }
+        }
+      ],
+      "notes": "Run by the parking operator for patients; the desk books visitor spaces for guests of the group."
+    },
+    {
+      "id": "vevey-garage",
+      "siteId": "vevey",
+      "name": "Vevey garage",
+      "address": "Boulevard Paderewski 12, Vevey",
+      "location": {
+        "lat": 46.4624,
+        "lon": 6.8414
+      },
+      "kind": "owned",
+      "accessHours": {
+        "from": "05:00",
+        "to": "23:00"
+      },
+      "totalSpaces": 200,
+      "walkToSiteMin": 1,
+      "slots": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        },
+        {
+          "id": "early",
+          "from": "06:00",
+          "to": "14:30",
+          "weight": 1,
+          "shiftId": "early",
+          "label": {
+            "fr": "Horaire tôt",
+            "en": "Early shift",
+            "de": "Frühschicht",
+            "it": "Turno del mattino"
+          }
+        },
+        {
+          "id": "late",
+          "from": "14:00",
+          "to": "22:30",
+          "weight": 1,
+          "shiftId": "late",
+          "label": {
+            "fr": "Horaire tard",
+            "en": "Late shift",
+            "de": "Spätschicht",
+            "it": "Turno pomeridiano"
+          }
+        }
+      ]
+    },
+    {
+      "id": "montreux-lot",
+      "siteId": "montreux",
+      "name": "Montreux car park",
+      "address": "Avenue de Belmont 25, Montreux",
+      "location": {
+        "lat": 46.4333,
+        "lon": 6.9116
+      },
+      "kind": "owned",
+      "accessHours": {
+        "from": "05:00",
+        "to": "23:00"
+      },
+      "totalSpaces": 161,
+      "walkToSiteMin": 2,
+      "slots": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        },
+        {
+          "id": "early",
+          "from": "06:00",
+          "to": "14:30",
+          "weight": 1,
+          "shiftId": "early",
+          "label": {
+            "fr": "Horaire tôt",
+            "en": "Early shift",
+            "de": "Frühschicht",
+            "it": "Turno del mattino"
+          }
+        },
+        {
+          "id": "late",
+          "from": "14:00",
+          "to": "22:30",
+          "weight": 1,
+          "shiftId": "late",
+          "label": {
+            "fr": "Horaire tard",
+            "en": "Late shift",
+            "de": "Spätschicht",
+            "it": "Turno pomeridiano"
+          }
+        }
+      ]
+    },
+    {
+      "id": "aigle-lot",
+      "siteId": "aigle",
+      "name": "Aigle car park",
+      "address": "Chemin du Grand-Chêne 10, Aigle",
+      "location": {
+        "lat": 46.3184,
+        "lon": 6.9705
+      },
+      "kind": "owned",
+      "accessHours": {
+        "from": "05:00",
+        "to": "23:00"
+      },
+      "totalSpaces": 171,
+      "walkToSiteMin": 1,
+      "slots": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        },
+        {
+          "id": "early",
+          "from": "06:00",
+          "to": "14:30",
+          "weight": 1,
+          "shiftId": "early",
+          "label": {
+            "fr": "Horaire tôt",
+            "en": "Early shift",
+            "de": "Frühschicht",
+            "it": "Turno del mattino"
+          }
+        },
+        {
+          "id": "late",
+          "from": "14:00",
+          "to": "22:30",
+          "weight": 1,
+          "shiftId": "late",
+          "label": {
+            "fr": "Horaire tard",
+            "en": "Late shift",
+            "de": "Spätschicht",
+            "it": "Turno pomeridiano"
+          }
+        }
+      ]
+    },
+    {
+      "id": "monthey-lot",
+      "siteId": "monthey",
+      "name": "Monthey car park",
+      "address": "Route de Morgins 40, Monthey",
+      "location": {
+        "lat": 46.2534,
+        "lon": 6.9545
+      },
+      "kind": "owned",
+      "accessHours": "24h",
+      "totalSpaces": 328,
+      "walkToSiteMin": 2,
+      "slots": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        },
+        {
+          "id": "early",
+          "from": "06:00",
+          "to": "14:30",
+          "weight": 1,
+          "shiftId": "early",
+          "label": {
+            "fr": "Horaire tôt",
+            "en": "Early shift",
+            "de": "Frühschicht",
+            "it": "Turno del mattino"
+          }
+        },
+        {
+          "id": "late",
+          "from": "14:00",
+          "to": "22:30",
+          "weight": 1,
+          "shiftId": "late",
+          "label": {
+            "fr": "Horaire tard",
+            "en": "Late shift",
+            "de": "Spätschicht",
+            "it": "Turno pomeridiano"
+          }
+        },
+        {
+          "id": "night",
+          "from": "04:30",
+          "to": "13:00",
+          "weight": 1,
+          "shiftId": "night",
+          "label": {
+            "fr": "Horaire de nuit",
+            "en": "Night shift",
+            "de": "Nachtschicht",
+            "it": "Turno di notte"
+          }
+        }
+      ]
+    }
+  ],
+  "pools": [
+    {
+      "id": "rennaz-staff-yearly",
+      "carParkId": "rennaz-staff",
+      "category": "yearly",
+      "spaces": 620,
+      "purpose": "yearly",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 10
+        },
+        {
+          "feature": "ev",
+          "spaces": 21,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "rennaz-staff-occasional",
+      "carParkId": "rennaz-staff",
+      "category": "occasional",
+      "spaces": 120,
+      "purpose": "occasional",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 2
+        },
+        {
+          "feature": "ev",
+          "spaces": 9,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "rennaz-staff-carpool",
+      "carParkId": "rennaz-staff",
+      "category": "carpool",
+      "spaces": 40,
+      "purpose": "carpool"
+    },
+    {
+      "id": "rennaz-staff-reserve",
+      "carParkId": "rennaz-staff",
+      "category": "reserve",
+      "spaces": 12,
+      "purpose": "reserve"
+    },
+    {
+      "id": "rennaz-staff-motorbike",
+      "carParkId": "rennaz-staff",
+      "category": "motorbike",
+      "spaces": 30,
+      "purpose": "yearly",
+      "features": [
+        {
+          "feature": "motorbike",
+          "spaces": 30
+        }
+      ],
+      "unusedGoesTo": {
+        "motorbike": "keep"
+      }
+    },
+    {
+      "id": "rennaz-staff-fleet",
+      "carParkId": "rennaz-staff",
+      "category": "fleet",
+      "spaces": 8,
+      "purpose": "fleet"
+    },
+    {
+      "id": "rennaz-visitors-visitor",
+      "carParkId": "rennaz-visitors",
+      "category": "visitor",
+      "spaces": 280,
+      "purpose": "visitor",
+      "features": [
+        {
+          "feature": "ev",
+          "spaces": 10,
+          "kw": 22
+        }
+      ]
+    },
+    {
+      "id": "vevey-garage-yearly",
+      "carParkId": "vevey-garage",
+      "category": "yearly",
+      "spaces": 120,
+      "purpose": "yearly",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 2
+        },
+        {
+          "feature": "ev",
+          "spaces": 4,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "vevey-garage-occasional",
+      "carParkId": "vevey-garage",
+      "category": "occasional",
+      "spaces": 25,
+      "purpose": "occasional",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 1
+        },
+        {
+          "feature": "ev",
+          "spaces": 2,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "vevey-garage-visitor",
+      "carParkId": "vevey-garage",
+      "category": "visitor",
+      "spaces": 40,
+      "purpose": "visitor"
+    },
+    {
+      "id": "vevey-garage-carpool",
+      "carParkId": "vevey-garage",
+      "category": "carpool",
+      "spaces": 8,
+      "purpose": "carpool"
+    },
+    {
+      "id": "vevey-garage-reserve",
+      "carParkId": "vevey-garage",
+      "category": "reserve",
+      "spaces": 4,
+      "purpose": "reserve"
+    },
+    {
+      "id": "vevey-garage-fleet",
+      "carParkId": "vevey-garage",
+      "category": "fleet",
+      "spaces": 3,
+      "purpose": "fleet"
+    },
+    {
+      "id": "montreux-lot-yearly",
+      "carParkId": "montreux-lot",
+      "category": "yearly",
+      "spaces": 95,
+      "purpose": "yearly",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 2
+        },
+        {
+          "feature": "ev",
+          "spaces": 3,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "montreux-lot-occasional",
+      "carParkId": "montreux-lot",
+      "category": "occasional",
+      "spaces": 20,
+      "purpose": "occasional",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 1
+        },
+        {
+          "feature": "ev",
+          "spaces": 1,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "montreux-lot-visitor",
+      "carParkId": "montreux-lot",
+      "category": "visitor",
+      "spaces": 35,
+      "purpose": "visitor"
+    },
+    {
+      "id": "montreux-lot-carpool",
+      "carParkId": "montreux-lot",
+      "category": "carpool",
+      "spaces": 6,
+      "purpose": "carpool"
+    },
+    {
+      "id": "montreux-lot-reserve",
+      "carParkId": "montreux-lot",
+      "category": "reserve",
+      "spaces": 3,
+      "purpose": "reserve"
+    },
+    {
+      "id": "montreux-lot-fleet",
+      "carParkId": "montreux-lot",
+      "category": "fleet",
+      "spaces": 2,
+      "purpose": "fleet"
+    },
+    {
+      "id": "aigle-lot-yearly",
+      "carParkId": "aigle-lot",
+      "category": "yearly",
+      "spaces": 110,
+      "purpose": "yearly",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 2
+        },
+        {
+          "feature": "ev",
+          "spaces": 3,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "aigle-lot-occasional",
+      "carParkId": "aigle-lot",
+      "category": "occasional",
+      "spaces": 20,
+      "purpose": "occasional",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 1
+        },
+        {
+          "feature": "ev",
+          "spaces": 1,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "aigle-lot-visitor",
+      "carParkId": "aigle-lot",
+      "category": "visitor",
+      "spaces": 30,
+      "purpose": "visitor"
+    },
+    {
+      "id": "aigle-lot-carpool",
+      "carParkId": "aigle-lot",
+      "category": "carpool",
+      "spaces": 6,
+      "purpose": "carpool"
+    },
+    {
+      "id": "aigle-lot-reserve",
+      "carParkId": "aigle-lot",
+      "category": "reserve",
+      "spaces": 3,
+      "purpose": "reserve"
+    },
+    {
+      "id": "aigle-lot-fleet",
+      "carParkId": "aigle-lot",
+      "category": "fleet",
+      "spaces": 2,
+      "purpose": "fleet"
+    },
+    {
+      "id": "monthey-lot-yearly",
+      "carParkId": "monthey-lot",
+      "category": "yearly",
+      "spaces": 210,
+      "purpose": "yearly",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 4
+        },
+        {
+          "feature": "ev",
+          "spaces": 6,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "monthey-lot-occasional",
+      "carParkId": "monthey-lot",
+      "category": "occasional",
+      "spaces": 40,
+      "purpose": "occasional",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 1
+        },
+        {
+          "feature": "ev",
+          "spaces": 2,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "monthey-lot-visitor",
+      "carParkId": "monthey-lot",
+      "category": "visitor",
+      "spaces": 60,
+      "purpose": "visitor"
+    },
+    {
+      "id": "monthey-lot-carpool",
+      "carParkId": "monthey-lot",
+      "category": "carpool",
+      "spaces": 10,
+      "purpose": "carpool"
+    },
+    {
+      "id": "monthey-lot-reserve",
+      "carParkId": "monthey-lot",
+      "category": "reserve",
+      "spaces": 5,
+      "purpose": "reserve"
+    },
+    {
+      "id": "monthey-lot-fleet",
+      "carParkId": "monthey-lot",
+      "category": "fleet",
+      "spaces": 3,
+      "purpose": "fleet"
+    }
+  ],
+  "offers": [
+    {
+      "siteIds": [
+        "rennaz"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate",
+        "dependants",
+        "reducedMobility"
+      ],
+      "id": "yearly-permit-rennaz",
+      "type": "yearlyPermit",
+      "name": {
+        "fr": "Abonnement de parking annuel, Rennaz",
+        "en": "Yearly parking permit, Rennaz",
+        "de": "Jahresparkbewilligung, Rennaz",
+        "it": "Permesso di parcheggio annuale, Rennaz"
+      },
+      "description": {
+        "fr": "Une place à Rennaz staff car park pour l’année. Les personnes qui en ont besoin passent d’abord (mobilité réduite, horaires avant le premier TP, pas d’alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n’en avez pas besoin : CHF 3 par jour libéré.",
+        "en": "A space in Rennaz staff car park for the year. People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it: CHF 3 per day released.",
+        "de": "Ein Platz in Rennaz staff car park für das Jahr. Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen: CHF 3 pro freigegebenen Tag.",
+        "it": "Un posto in Rennaz staff car park per l’anno. Chi ne ha bisogno passa prima (mobilità ridotta, turni prima del primo treno, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve: CHF 3 per giorno liberato."
+      },
+      "carParkIds": [
+        "rennaz-staff"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 75
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "calendarYear",
+        "opensOn": "2026-10-01",
+        "closesOn": "2026-10-31",
+        "runsOn": "2026-11-15"
+      },
+      "roundPolicyId": "policy-yearly-rennaz"
+    },
+    {
+      "siteIds": [
+        "vevey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate",
+        "dependants",
+        "reducedMobility"
+      ],
+      "id": "yearly-permit-vevey",
+      "type": "yearlyPermit",
+      "name": {
+        "fr": "Abonnement de parking annuel, Vevey",
+        "en": "Yearly parking permit, Vevey",
+        "de": "Jahresparkbewilligung, Vevey",
+        "it": "Permesso di parcheggio annuale, Vevey"
+      },
+      "description": {
+        "fr": "Une place à Vevey garage pour l’année. Les personnes qui en ont besoin passent d’abord (mobilité réduite, horaires avant le premier TP, pas d’alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n’en avez pas besoin : CHF 3 par jour libéré.",
+        "en": "A space in Vevey garage for the year. People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it: CHF 3 per day released.",
+        "de": "Ein Platz in Vevey garage für das Jahr. Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen: CHF 3 pro freigegebenen Tag.",
+        "it": "Un posto in Vevey garage per l’anno. Chi ne ha bisogno passa prima (mobilità ridotta, turni prima del primo treno, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve: CHF 3 per giorno liberato."
+      },
+      "carParkIds": [
+        "vevey-garage"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 75
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "calendarYear",
+        "opensOn": "2026-10-01",
+        "closesOn": "2026-10-31",
+        "runsOn": "2026-11-15"
+      },
+      "roundPolicyId": "policy-yearly-vevey"
+    },
+    {
+      "siteIds": [
+        "montreux"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate",
+        "dependants",
+        "reducedMobility"
+      ],
+      "id": "yearly-permit-montreux",
+      "type": "yearlyPermit",
+      "name": {
+        "fr": "Abonnement de parking annuel, Montreux",
+        "en": "Yearly parking permit, Montreux",
+        "de": "Jahresparkbewilligung, Montreux",
+        "it": "Permesso di parcheggio annuale, Montreux"
+      },
+      "description": {
+        "fr": "Une place à Montreux car park pour l’année. Les personnes qui en ont besoin passent d’abord (mobilité réduite, horaires avant le premier TP, pas d’alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n’en avez pas besoin : CHF 3 par jour libéré.",
+        "en": "A space in Montreux car park for the year. People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it: CHF 3 per day released.",
+        "de": "Ein Platz in Montreux car park für das Jahr. Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen: CHF 3 pro freigegebenen Tag.",
+        "it": "Un posto in Montreux car park per l’anno. Chi ne ha bisogno passa prima (mobilità ridotta, turni prima del primo treno, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve: CHF 3 per giorno liberato."
+      },
+      "carParkIds": [
+        "montreux-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 75
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "calendarYear",
+        "opensOn": "2026-10-01",
+        "closesOn": "2026-10-31",
+        "runsOn": "2026-11-15"
+      },
+      "roundPolicyId": "policy-yearly-montreux"
+    },
+    {
+      "siteIds": [
+        "aigle"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate",
+        "dependants",
+        "reducedMobility"
+      ],
+      "id": "yearly-permit-aigle",
+      "type": "yearlyPermit",
+      "name": {
+        "fr": "Abonnement de parking annuel, Aigle",
+        "en": "Yearly parking permit, Aigle",
+        "de": "Jahresparkbewilligung, Aigle",
+        "it": "Permesso di parcheggio annuale, Aigle"
+      },
+      "description": {
+        "fr": "Une place à Aigle car park pour l’année. Les personnes qui en ont besoin passent d’abord (mobilité réduite, horaires avant le premier TP, pas d’alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n’en avez pas besoin : CHF 3 par jour libéré.",
+        "en": "A space in Aigle car park for the year. People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it: CHF 3 per day released.",
+        "de": "Ein Platz in Aigle car park für das Jahr. Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen: CHF 3 pro freigegebenen Tag.",
+        "it": "Un posto in Aigle car park per l’anno. Chi ne ha bisogno passa prima (mobilità ridotta, turni prima del primo treno, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve: CHF 3 per giorno liberato."
+      },
+      "carParkIds": [
+        "aigle-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 75
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "calendarYear",
+        "opensOn": "2026-10-01",
+        "closesOn": "2026-10-31",
+        "runsOn": "2026-11-15"
+      },
+      "roundPolicyId": "policy-yearly-aigle"
+    },
+    {
+      "siteIds": [
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate",
+        "dependants",
+        "reducedMobility"
+      ],
+      "id": "yearly-permit-monthey",
+      "type": "yearlyPermit",
+      "name": {
+        "fr": "Abonnement de parking annuel, Monthey",
+        "en": "Yearly parking permit, Monthey",
+        "de": "Jahresparkbewilligung, Monthey",
+        "it": "Permesso di parcheggio annuale, Monthey"
+      },
+      "description": {
+        "fr": "Une place à Monthey car park pour l’année. Les personnes qui en ont besoin passent d’abord (mobilité réduite, horaires avant le premier TP, pas d’alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n’en avez pas besoin : CHF 3 par jour libéré.",
+        "en": "A space in Monthey car park for the year. People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it: CHF 3 per day released.",
+        "de": "Ein Platz in Monthey car park für das Jahr. Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen: CHF 3 pro freigegebenen Tag.",
+        "it": "Un posto in Monthey car park per l’anno. Chi ne ha bisogno passa prima (mobilità ridotta, turni prima del primo treno, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative. Lo liberi nei giorni in cui non le serve: CHF 3 per giorno liberato."
+      },
+      "carParkIds": [
+        "monthey-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 75
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "calendarYear",
+        "opensOn": "2026-10-01",
+        "closesOn": "2026-10-31",
+        "runsOn": "2026-11-15"
+      },
+      "roundPolicyId": "policy-yearly-monthey"
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate"
+      ],
+      "id": "occasional",
+      "type": "occasional",
+      "name": {
+        "fr": "Parking occasionnel",
+        "en": "Occasional parking",
+        "de": "Gelegentliches Parkieren",
+        "it": "Parcheggio occasionale"
+      },
+      "description": {
+        "fr": "Un jour ou une demi-journée. Tour de 15 h la veille, puis premier arrivé premier servi.",
+        "en": "A day or half a day. Round at 15:00 the day before, then first come first served.",
+        "de": "Ein Tag oder ein halber Tag. Tagesrunde um 15:00 am Vortag, danach nach Eingang.",
+        "it": "Un giorno o mezza giornata. Turno giornaliero alle 15:00 del giorno prima, poi in ordine di arrivo."
+      },
+      "carParkIds": [
+        "rennaz-staff",
+        "vevey-garage",
+        "montreux-lot",
+        "aigle-lot",
+        "monthey-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "field": "holdsPermit",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "price": {
+        "unit": "day",
+        "chf": 7,
+        "note": {
+          "fr": "CHF 3.5 la demi-journée",
+          "en": "CHF 3.5 a half day",
+          "de": "CHF 3.5 pro halben Tag",
+          "it": "CHF 3.5 per mezza giornata"
+        }
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "day"
+      },
+      "quota": {
+        "perMonth": 8,
+        "byCondition": [
+          {
+            "when": {
+              "field": "holdsPtSubsidy",
+              "op": "isTrue"
+            },
+            "perMonth": 4
+          },
+          {
+            "when": {
+              "field": "isCarpoolPassenger",
+              "op": "isTrue"
+            },
+            "perMonth": 6
+          }
+        ]
+      },
+      "roundPolicyId": "policy-daily"
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "visitor",
+      "type": "visitor",
+      "name": {
+        "fr": "Place visiteur",
+        "en": "Visitor space",
+        "de": "Besucherplatz",
+        "it": "Posto visitatori"
+      },
+      "description": {
+        "fr": "Réservée par l'hôte, facturée à son centre de coûts.",
+        "en": "Booked by the host, charged to the host's cost centre.",
+        "de": "Von der gastgebenden Person gebucht, ihrer Kostenstelle belastet.",
+        "it": "Prenotato da chi ospita, addebitato al suo centro di costo."
+      },
+      "carParkIds": [
+        "rennaz-visitors",
+        "vevey-garage",
+        "montreux-lot",
+        "aigle-lot",
+        "monthey-lot"
+      ],
+      "eligibility": null,
+      "price": {
+        "unit": "day",
+        "chf": 7,
+        "note": {
+          "fr": "Centre de coûts de l'hôte",
+          "en": "Host's cost centre",
+          "de": "Kostenstelle der gastgebenden Person",
+          "it": "Centro di costo di chi ospita"
+        }
+      },
+      "process": "firstCome",
+      "calendar": {
+        "period": "day"
+      }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "carpoolConfirmed",
+        "hasPlate"
+      ],
+      "id": "carpool",
+      "type": "carpool",
+      "name": {
+        "fr": "Abonnement covoiturage",
+        "en": "Carpool permit",
+        "de": "Fahrgemeinschafts-Bewilligung",
+        "it": "Permesso car pooling"
+      },
+      "description": {
+        "fr": "Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; l’abonnement est accordé dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.",
+        "en": "For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the permit is granted as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.",
+        "de": "Für die fahrende Person: ein Platz zum Fahrgemeinschaftstarif (halber Preis). Laden Sie Kolleginnen und Kollegen auf Ihrem Weg ein; bewilligt wird, sobald eine Person bestätigt. Mitfahrende zahlen nichts und behalten 6 gelegentliche Tage pro Monat.",
+        "it": "Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il permesso è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese."
+      },
+      "carParkIds": [
+        "rennaz-staff",
+        "vevey-garage",
+        "montreux-lot",
+        "aigle-lot",
+        "monthey-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 35,
+        "note": {
+          "fr": "Payé par la personne qui conduit, pas de partage",
+          "en": "Paid by the driver, no split",
+          "de": "Von der fahrenden Person bezahlt, keine Aufteilung",
+          "it": "Pagato da chi guida, nessuna ripartizione"
+        }
+      },
+      "process": "firstCome",
+      "calendar": {
+        "period": "calendarYear"
+      }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "release",
+      "type": "release",
+      "name": {
+        "fr": "Libérer ma place",
+        "en": "Release my space",
+        "de": "Meinen Platz freigeben",
+        "it": "Liberare il mio posto"
+      },
+      "description": {
+        "fr": "Libérez votre place des jours choisis. CHF 3 par jour libéré.",
+        "en": "Release your space on chosen days. CHF 3 for each day released.",
+        "de": "Geben Sie Ihren Platz an gewählten Tagen frei. CHF 3 pro freigegebenen Tag.",
+        "it": "Liberi il suo posto nei giorni scelti. CHF 3 per ogni giorno liberato."
+      },
+      "carParkIds": [
+        "rennaz-staff",
+        "vevey-garage",
+        "montreux-lot",
+        "aigle-lot",
+        "monthey-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "field": "holdsPermit",
+            "op": "isTrue"
+          }
+        ]
+      },
+      "price": {
+        "unit": "free",
+        "chf": 0
+      },
+      "releaseRules": {
+        "partial": true,
+        "splitOnRebook": true
+      },
+      "process": "instant",
+      "calendar": {
+        "period": "day"
+      }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [
+        "ptReceipt"
+      ],
+      "declaredFields": [],
+      "id": "pt-subsidy",
+      "type": "ptSubsidy",
+      "name": {
+        "fr": "Subvention abonnement TP",
+        "en": "PT subscription subsidy",
+        "de": "ÖV-Abo-Beitrag",
+        "it": "Sussidio abbonamento TP"
+      },
+      "description": {
+        "fr": "40 % de l'abonnement annuel calculé pour votre trajet, jusqu'à CHF 800 par an. Accordée de suite ; sur contrôle, la quittance doit montrer un abonnement au moins aussi cher.",
+        "en": "40% of the yearly pass priced for your commute, up to CHF 800 a year. Granted at once; if checked, the receipt must show a pass that costs at least as much.",
+        "de": "40 % des für Ihren Arbeitsweg berechneten Jahresabos, bis CHF 800 pro Jahr. Sofort bewilligt; bei einer Kontrolle muss die Quittung ein mindestens so teures Abo zeigen.",
+        "it": "40 % dell’abbonamento annuale calcolato per il suo tragitto, fino a CHF 800 all’anno. Concesso subito; in caso di controllo, la ricevuta deve mostrare un abbonamento che costa almeno altrettanto."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "exclusivityGroupId": "main-commute-benefit",
+      "subsidy": {
+        "pct": 40,
+        "capChf": 800,
+        "per": "year"
+      },
+      "process": "instant",
+      "calendar": {
+        "period": "calendarYear"
+      }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [
+        "bikeInvoice"
+      ],
+      "declaredFields": [],
+      "id": "bike-subsidy",
+      "type": "bikeSubsidy",
+      "name": {
+        "fr": "Subvention vélo ou vélo électrique",
+        "en": "Bike or e-bike subsidy",
+        "de": "Beitrag für Velo oder E-Bike",
+        "it": "Sussidio bici o e-bike"
+      },
+      "description": {
+        "fr": "CHF 300 pour un vélo, 600 pour un vélo électrique, une fois tous les 3 ans.",
+        "en": "CHF 300 for a bike, 600 for an e-bike, once every 3 years.",
+        "de": "CHF 300 für ein Velo, 600 für ein E-Bike, einmal alle 3 Jahre.",
+        "it": "CHF 300 per una bici, 600 per una e-bike, una volta ogni 3 anni."
+      },
+      "carParkIds": [],
+      "eligibility": {
+        "all": [
+          {
+            "field": "ebikeMin",
+            "op": "lte",
+            "value": 45
+          }
+        ]
+      },
+      "subsidy": {
+        "capChf": 600,
+        "per": "purchase",
+        "everyYears": 3,
+        "itemCaps": {
+          "bike": 300
+        }
+      },
+      "process": "instant",
+      "calendar": {
+        "period": "oneOff"
+      }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [
+        "medicalCertificate"
+      ],
+      "declaredFields": [],
+      "id": "temporary-medical",
+      "type": "temporaryPermit",
+      "name": {
+        "fr": "Parking temporaire (médical)",
+        "en": "Temporary parking (medical)",
+        "de": "Befristetes Parkieren (medizinisch)",
+        "it": "Parcheggio temporaneo (medico)"
+      },
+      "description": {
+        "fr": "Une place pour quelques semaines quand un certificat médical vous empêche de prendre les transports publics ou le vélo. Gratuite. Une subvention TP éventuelle continue. Le bureau de la mobilité décide sur la base du certificat.",
+        "en": "A space for a few weeks when a medical certificate keeps you off public transport or the bike. Free. A PT subsidy, if you have one, carries on. The mobility desk decides from the certificate.",
+        "de": "Ein Platz für einige Wochen, wenn Sie laut Arztzeugnis weder ÖV noch Velo nutzen können. Gratis. Ein allfälliger ÖV-Beitrag läuft weiter. Das Mobilitätsbüro entscheidet anhand des Zeugnisses.",
+        "it": "Un posto per alcune settimane quando un certificato medico le impedisce di usare i mezzi pubblici o la bici. Gratuito. Un eventuale contributo TP continua. Decide l’ufficio mobilità sulla base del certificato."
+      },
+      "carParkIds": [
+        "rennaz-staff",
+        "vevey-garage",
+        "montreux-lot",
+        "aigle-lot",
+        "monthey-lot"
+      ],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0,
+        "note": {
+          "fr": "Médical",
+          "en": "Medical",
+          "de": "Medizinisch",
+          "it": "Medico"
+        }
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      },
+      "maxStayDays": 90
+    },
+    {
+      "siteIds": [
+        "rennaz"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "motorbike-day",
+      "type": "motorbike",
+      "name": {
+        "fr": "Ticket du jour moto",
+        "en": "Motorbike day ticket",
+        "de": "Motorrad-Tagesticket",
+        "it": "Biglietto giornaliero moto"
+      },
+      "description": {
+        "fr": "Une place moto à Rennaz staff car park pour la journée. Premier arrivé, premier servi. Vous indiquez la plaque de votre moto en la demandant.",
+        "en": "A motorbike space in Rennaz staff car park for the day. First come, first served. You give your motorbike plate when you ask.",
+        "de": "Ein Motorradplatz in Rennaz staff car park für den Tag. Wer zuerst kommt. Sie geben beim Beantragen das Kennzeichen Ihres Motorrads an.",
+        "it": "Un posto moto in Rennaz staff car park per la giornata. Primo arrivato, primo servito. Indica la targa della moto quando la chiede."
+      },
+      "carParkIds": [
+        "rennaz-staff"
+      ],
+      "eligibility": null,
+      "price": {
+        "unit": "day",
+        "chf": 2
+      },
+      "process": "firstCome",
+      "calendar": {
+        "period": "day"
+      }
+    }
+  ],
+  "exclusivityGroups": [
+    {
+      "id": "main-commute-benefit",
+      "name": {
+        "fr": "Avantage mobilité principal",
+        "en": "Main commute benefit",
+        "de": "Hauptangebot Arbeitsweg",
+        "it": "Offerta principale per il tragitto"
+      },
+      "rule": "oneOf",
+      "offerIds": [
+        "yearly-permit-rennaz",
+        "yearly-permit-vevey",
+        "yearly-permit-montreux",
+        "yearly-permit-aigle",
+        "yearly-permit-monthey",
+        "carpool",
+        "pt-subsidy"
+      ],
+      "exception": {
+        "fr": "Avec la subvention TP, le parking occasionnel reste ouvert, 4 jours par mois.",
+        "en": "With the PT subsidy, occasional parking stays open, up to 4 days a month.",
+        "de": "Mit dem ÖV-Beitrag bleibt gelegentliches Parkieren offen, bis 4 Tage pro Monat.",
+        "it": "Con il contributo TP il parcheggio occasionale resta aperto, fino a 4 giorni al mese."
+      }
+    }
+  ],
+  "roundPolicies": [
+    {
+      "id": "policy-yearly-rennaz",
+      "name": {
+        "fr": "Paliers annuels, Rennaz",
+        "en": "Yearly tiers, Rennaz",
+        "de": "Jahresstufen, Rennaz",
+        "it": "Livelli annuali, Rennaz"
+      },
+      "tiers": [
+        {
+          "id": "t1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [
+            "rennaz-staff-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t2-shift",
+          "name": {
+            "fr": "Horaire avant le premier TP utile",
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
+          },
+          "who": {
+            "field": "shiftGapMin",
+            "op": "gt",
+            "value": 0
+          },
+          "rankedBy": [
+            {
+              "field": "shiftGapMin",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "rennaz-staff-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t4-no-pt",
+          "name": {
+            "fr": "Pas de vraie alternative TP",
+            "en": "No real PT alternative",
+            "de": "Keine echte ÖV-Alternative",
+            "it": "Nessuna vera alternativa TP"
+          },
+          "who": {
+            "any": [
+              {
+                "field": "ptCarRatio",
+                "op": "gte",
+                "value": 2
+              },
+              {
+                "field": "ptMin",
+                "op": "gt",
+                "value": 60
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "rennaz-staff-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t5-dependants",
+          "name": {
+            "fr": "TP faibles avec enfants",
+            "en": "Weak PT with dependants",
+            "de": "Schwacher ÖV mit Kindern",
+            "it": "TP deboli con figli a carico"
+          },
+          "who": {
+            "all": [
+              {
+                "field": "ptCarRatio",
+                "op": "between",
+                "value": [
+                  1.5,
+                  2
+                ]
+              },
+              {
+                "field": "dependants",
+                "op": "gt",
+                "value": 0
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptMin",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "rennaz-staff-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t6-open",
+          "name": {
+            "fr": "Autres employés",
+            "en": "Other employees",
+            "de": "Übrige Mitarbeitende",
+            "it": "Altri dipendenti"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "score",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "score": {
+            "parts": [
+              {
+                "field": "ptCarRatio",
+                "weight": 50,
+                "full": 2,
+                "dir": "desc"
+              },
+              {
+                "field": "ptMin",
+                "weight": 30,
+                "full": 60,
+                "dir": "desc"
+              },
+              {
+                "field": "ptChanges",
+                "weight": 20,
+                "full": 2,
+                "dir": "desc"
+              }
+            ]
+          },
+          "poolIds": [
+            "rennaz-staff-yearly"
+          ],
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "ptCarRatio",
+          "dir": "desc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 2027,
+      "kind": "yearly",
+      "acceptWithinDays": 7
+    },
+    {
+      "id": "policy-yearly-vevey",
+      "name": {
+        "fr": "Paliers annuels, Vevey",
+        "en": "Yearly tiers, Vevey",
+        "de": "Jahresstufen, Vevey",
+        "it": "Livelli annuali, Vevey"
+      },
+      "tiers": [
+        {
+          "id": "t1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [
+            "vevey-garage-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t2-shift",
+          "name": {
+            "fr": "Horaire avant le premier TP utile",
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
+          },
+          "who": {
+            "field": "shiftGapMin",
+            "op": "gt",
+            "value": 0
+          },
+          "rankedBy": [
+            {
+              "field": "shiftGapMin",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "vevey-garage-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t4-no-pt",
+          "name": {
+            "fr": "Pas de vraie alternative TP",
+            "en": "No real PT alternative",
+            "de": "Keine echte ÖV-Alternative",
+            "it": "Nessuna vera alternativa TP"
+          },
+          "who": {
+            "any": [
+              {
+                "field": "ptCarRatio",
+                "op": "gte",
+                "value": 2
+              },
+              {
+                "field": "ptMin",
+                "op": "gt",
+                "value": 60
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "vevey-garage-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t5-dependants",
+          "name": {
+            "fr": "TP faibles avec enfants",
+            "en": "Weak PT with dependants",
+            "de": "Schwacher ÖV mit Kindern",
+            "it": "TP deboli con figli a carico"
+          },
+          "who": {
+            "all": [
+              {
+                "field": "ptCarRatio",
+                "op": "between",
+                "value": [
+                  1.5,
+                  2
+                ]
+              },
+              {
+                "field": "dependants",
+                "op": "gt",
+                "value": 0
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptMin",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "vevey-garage-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t6-open",
+          "name": {
+            "fr": "Autres employés",
+            "en": "Other employees",
+            "de": "Übrige Mitarbeitende",
+            "it": "Altri dipendenti"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "score",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "score": {
+            "parts": [
+              {
+                "field": "ptCarRatio",
+                "weight": 50,
+                "full": 2,
+                "dir": "desc"
+              },
+              {
+                "field": "ptMin",
+                "weight": 30,
+                "full": 60,
+                "dir": "desc"
+              },
+              {
+                "field": "ptChanges",
+                "weight": 20,
+                "full": 2,
+                "dir": "desc"
+              }
+            ]
+          },
+          "poolIds": [
+            "vevey-garage-yearly"
+          ],
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "ptCarRatio",
+          "dir": "desc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 2027,
+      "kind": "yearly",
+      "acceptWithinDays": 7
+    },
+    {
+      "id": "policy-yearly-montreux",
+      "name": {
+        "fr": "Paliers annuels, Montreux",
+        "en": "Yearly tiers, Montreux",
+        "de": "Jahresstufen, Montreux",
+        "it": "Livelli annuali, Montreux"
+      },
+      "tiers": [
+        {
+          "id": "t1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [
+            "montreux-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t2-shift",
+          "name": {
+            "fr": "Horaire avant le premier TP utile",
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
+          },
+          "who": {
+            "field": "shiftGapMin",
+            "op": "gt",
+            "value": 0
+          },
+          "rankedBy": [
+            {
+              "field": "shiftGapMin",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "montreux-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t4-no-pt",
+          "name": {
+            "fr": "Pas de vraie alternative TP",
+            "en": "No real PT alternative",
+            "de": "Keine echte ÖV-Alternative",
+            "it": "Nessuna vera alternativa TP"
+          },
+          "who": {
+            "any": [
+              {
+                "field": "ptCarRatio",
+                "op": "gte",
+                "value": 2
+              },
+              {
+                "field": "ptMin",
+                "op": "gt",
+                "value": 60
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "montreux-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t5-dependants",
+          "name": {
+            "fr": "TP faibles avec enfants",
+            "en": "Weak PT with dependants",
+            "de": "Schwacher ÖV mit Kindern",
+            "it": "TP deboli con figli a carico"
+          },
+          "who": {
+            "all": [
+              {
+                "field": "ptCarRatio",
+                "op": "between",
+                "value": [
+                  1.5,
+                  2
+                ]
+              },
+              {
+                "field": "dependants",
+                "op": "gt",
+                "value": 0
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptMin",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "montreux-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t6-open",
+          "name": {
+            "fr": "Autres employés",
+            "en": "Other employees",
+            "de": "Übrige Mitarbeitende",
+            "it": "Altri dipendenti"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "score",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "score": {
+            "parts": [
+              {
+                "field": "ptCarRatio",
+                "weight": 50,
+                "full": 2,
+                "dir": "desc"
+              },
+              {
+                "field": "ptMin",
+                "weight": 30,
+                "full": 60,
+                "dir": "desc"
+              },
+              {
+                "field": "ptChanges",
+                "weight": 20,
+                "full": 2,
+                "dir": "desc"
+              }
+            ]
+          },
+          "poolIds": [
+            "montreux-lot-yearly"
+          ],
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "ptCarRatio",
+          "dir": "desc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 2027,
+      "kind": "yearly",
+      "acceptWithinDays": 7
+    },
+    {
+      "id": "policy-yearly-aigle",
+      "name": {
+        "fr": "Paliers annuels, Aigle",
+        "en": "Yearly tiers, Aigle",
+        "de": "Jahresstufen, Aigle",
+        "it": "Livelli annuali, Aigle"
+      },
+      "tiers": [
+        {
+          "id": "t1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [
+            "aigle-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t2-shift",
+          "name": {
+            "fr": "Horaire avant le premier TP utile",
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
+          },
+          "who": {
+            "field": "shiftGapMin",
+            "op": "gt",
+            "value": 0
+          },
+          "rankedBy": [
+            {
+              "field": "shiftGapMin",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "aigle-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t4-no-pt",
+          "name": {
+            "fr": "Pas de vraie alternative TP",
+            "en": "No real PT alternative",
+            "de": "Keine echte ÖV-Alternative",
+            "it": "Nessuna vera alternativa TP"
+          },
+          "who": {
+            "any": [
+              {
+                "field": "ptCarRatio",
+                "op": "gte",
+                "value": 2
+              },
+              {
+                "field": "ptMin",
+                "op": "gt",
+                "value": 60
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "aigle-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t5-dependants",
+          "name": {
+            "fr": "TP faibles avec enfants",
+            "en": "Weak PT with dependants",
+            "de": "Schwacher ÖV mit Kindern",
+            "it": "TP deboli con figli a carico"
+          },
+          "who": {
+            "all": [
+              {
+                "field": "ptCarRatio",
+                "op": "between",
+                "value": [
+                  1.5,
+                  2
+                ]
+              },
+              {
+                "field": "dependants",
+                "op": "gt",
+                "value": 0
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptMin",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "aigle-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t6-open",
+          "name": {
+            "fr": "Autres employés",
+            "en": "Other employees",
+            "de": "Übrige Mitarbeitende",
+            "it": "Altri dipendenti"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "score",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "score": {
+            "parts": [
+              {
+                "field": "ptCarRatio",
+                "weight": 50,
+                "full": 2,
+                "dir": "desc"
+              },
+              {
+                "field": "ptMin",
+                "weight": 30,
+                "full": 60,
+                "dir": "desc"
+              },
+              {
+                "field": "ptChanges",
+                "weight": 20,
+                "full": 2,
+                "dir": "desc"
+              }
+            ]
+          },
+          "poolIds": [
+            "aigle-lot-yearly"
+          ],
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "ptCarRatio",
+          "dir": "desc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 2027,
+      "kind": "yearly",
+      "acceptWithinDays": 7
+    },
+    {
+      "id": "policy-yearly-monthey",
+      "name": {
+        "fr": "Paliers annuels, Monthey",
+        "en": "Yearly tiers, Monthey",
+        "de": "Jahresstufen, Monthey",
+        "it": "Livelli annuali, Monthey"
+      },
+      "tiers": [
+        {
+          "id": "t1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [
+            "monthey-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t2-shift",
+          "name": {
+            "fr": "Horaire avant le premier TP utile",
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
+          },
+          "who": {
+            "field": "shiftGapMin",
+            "op": "gt",
+            "value": 0
+          },
+          "rankedBy": [
+            {
+              "field": "shiftGapMin",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "monthey-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t4-no-pt",
+          "name": {
+            "fr": "Pas de vraie alternative TP",
+            "en": "No real PT alternative",
+            "de": "Keine echte ÖV-Alternative",
+            "it": "Nessuna vera alternativa TP"
+          },
+          "who": {
+            "any": [
+              {
+                "field": "ptCarRatio",
+                "op": "gte",
+                "value": 2
+              },
+              {
+                "field": "ptMin",
+                "op": "gt",
+                "value": 60
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "monthey-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t5-dependants",
+          "name": {
+            "fr": "TP faibles avec enfants",
+            "en": "Weak PT with dependants",
+            "de": "Schwacher ÖV mit Kindern",
+            "it": "TP deboli con figli a carico"
+          },
+          "who": {
+            "all": [
+              {
+                "field": "ptCarRatio",
+                "op": "between",
+                "value": [
+                  1.5,
+                  2
+                ]
+              },
+              {
+                "field": "dependants",
+                "op": "gt",
+                "value": 0
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptMin",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "monthey-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t6-open",
+          "name": {
+            "fr": "Autres employés",
+            "en": "Other employees",
+            "de": "Übrige Mitarbeitende",
+            "it": "Altri dipendenti"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "score",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "score": {
+            "parts": [
+              {
+                "field": "ptCarRatio",
+                "weight": 50,
+                "full": 2,
+                "dir": "desc"
+              },
+              {
+                "field": "ptMin",
+                "weight": 30,
+                "full": 60,
+                "dir": "desc"
+              },
+              {
+                "field": "ptChanges",
+                "weight": 20,
+                "full": 2,
+                "dir": "desc"
+              }
+            ]
+          },
+          "poolIds": [
+            "monthey-lot-yearly"
+          ],
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "ptCarRatio",
+          "dir": "desc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 2027,
+      "kind": "yearly",
+      "acceptWithinDays": 7
+    },
+    {
+      "id": "policy-daily",
+      "name": {
+        "fr": "Tour quotidien",
+        "en": "Daily round",
+        "de": "Tagesrunde",
+        "it": "Turno giornaliero"
+      },
+      "tiers": [
+        {
+          "id": "d1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
+          ],
+          "releasedSpaces": true,
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "d3-carpool",
+          "name": {
+            "fr": "Covoiturage",
+            "en": "Carpool",
+            "de": "Fahrgemeinschaft",
+            "it": "Car pooling"
+          },
+          "who": {
+            "field": "carpoolConfirmed",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
+          ],
+          "releasedSpaces": true,
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "d4-shift",
+          "name": {
+            "fr": "Personnel en horaires",
+            "en": "Shift staff",
+            "de": "Schichtpersonal",
+            "it": "Personale a turni"
+          },
+          "who": {
+            "field": "shiftWork",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
+          ],
+          "releasedSpaces": true,
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "d5-others",
+          "name": {
+            "fr": "Les autres",
+            "en": "Everyone else",
+            "de": "Alle anderen",
+            "it": "Tutti gli altri"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
+          ],
+          "releasedSpaces": true,
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "requestedAt",
+          "dir": "asc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 15,
+      "kind": "daily",
+      "runsAt": "15:00",
+      "leftoversUntil": "09:00"
+    }
+  ],
+  "savedRules": [],
+  "deskUsers": [
+    {
+      "id": "desk-mobility",
+      "name": "Laetitia Vannay",
+      "role": "mobilityManager",
+      "readOnly": false,
+      "email": "laetitia.vannay@gh-alpes-leman.ch"
+    },
+    {
+      "id": "desk-hr",
+      "name": "Grégoire Donnet",
+      "role": "hr",
+      "readOnly": false,
+      "email": "gregoire.donnet@gh-alpes-leman.ch"
+    },
+    {
+      "id": "desk-finance",
+      "name": "Aurélie Berra",
+      "role": "finance",
+      "readOnly": true,
+      "email": "aurelie.berra@gh-alpes-leman.ch"
+    },
+    {
+      "id": "desk-fleet",
+      "name": "Romain Rithner",
+      "role": "fleetManager",
+      "readOnly": false,
+      "email": "romain.rithner@gh-alpes-leman.ch"
+    },
+    {
+      "id": "desk-reception",
+      "name": "Accueil Rennaz",
+      "role": "reception",
+      "readOnly": false,
+      "email": "accueil.rennaz@gh-alpes-leman.ch",
+      "siteIds": [
+        "rennaz"
+      ],
+      "carParkIds": [
+        "rennaz-staff",
+        "rennaz-visitors"
+      ]
+    },
+    {
+      "id": "desk-audit",
+      "name": "Caroline Turin",
+      "role": "auditor",
+      "readOnly": true,
+      "email": "caroline.turin@gh-alpes-leman.ch"
+    }
+  ],
+  "demoToday": "2026-12-09"
+}

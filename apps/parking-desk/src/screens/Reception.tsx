@@ -10,6 +10,7 @@ import { DataTable, FilterBar, FilterChips, FormActions, ListCard, Paged, Panel,
 import { useAction, useCompany } from '../lib/data.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
 import { useCanWrite } from '../lib/roles.js';
+import { useAskReason } from '../components/ReasonPrompt.js';
 
 const FILTERS = ['all', 'visitor', 'booking', 'added'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -409,7 +410,7 @@ function Incidents({ carParkId }: { carParkId: string }) {
                   {t(`d.p8.kind.${i.kind}`)}
                   {i.space ? ` · ${i.space}` : ''} · <span className="pd-k">{fmtDateTime(i.at, lang)}</span>
                   {i.reportedBy === 'employee' ? <span className="pd-k"> · {t('d.b5.inc.byEmployee')}</span> : null}
-                  {i.closedAt ? <span className="pd-k"> · {t('d.b5.inc.closed')}</span> : <CloseIncident id={i.id} />}
+                  {i.closedAt ? <span className="pd-k"> · {t('d.b5.inc.closed')}{i.closeReason ? `: ${i.closeReason}` : ''}</span> : <CloseIncident id={i.id} />}
                   <div>{i.text}</div>
                 </li>
               ))}
@@ -502,16 +503,21 @@ function RemoveAccess({ id }: { id: string }) {
   );
 }
 
-/** B5 (QW1): close an incident (it leaves the dashboard's to-do). */
+/** B5 (QW1): close an incident (it leaves the dashboard's to-do); sim-world-1: with what was done about it. */
 export function CloseIncident({ id }: { id: string }) {
   const { t } = useI18n();
   const canWrite = useCanWrite('reception');
   const { run, busy } = useAction();
+  const ask = useAskReason();
   if (!canWrite) return null;
+  const close = async () => {
+    const reason = await ask({ title: t('d.b5.inc.closeTitle'), note: t('d.b5.inc.closeNote'), go: t('d.b5.inc.close') });
+    if (reason?.trim()) await run('POST /api/desk/incidents/:id/close', { params: { id }, body: { reason: reason.trim() } });
+  };
   return (
     <>
       {' '}
-      <button type="button" className="pd-btn pd-btn-s" disabled={busy} onClick={() => void run('POST /api/desk/incidents/:id/close', { params: { id } })}>
+      <button type="button" className="pd-btn pd-btn-s" disabled={busy} onClick={() => void close()}>
         {t('d.b5.inc.close')}
       </button>
     </>

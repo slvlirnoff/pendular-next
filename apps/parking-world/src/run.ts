@@ -9,6 +9,7 @@
  *   14:00  desk2       days over quota for tomorrow, before the 15:00 round
  *   17:30  evening     returns, claims (W3)
  */
+import { shape } from './company.js';
 import { addDays } from '@pareto/parking/dates';
 import { tzOffset, workCalendar, type Booking, type IsoDate } from '@pareto/parking';
 import type { Tool } from './api.js';
@@ -45,7 +46,7 @@ export async function defaultSteps(tool: Tool, w: World, leave = new Set<string>
   await desk.init(tool);
   const travel = new Travel(w, leave);
   const life = new Life(w, leave, span ?? { from: tool.now.slice(0, 10), to: addDays(tool.now.slice(0, 10), 30) });
-  return [
+  const steps: Step[] = [
     { at: '07:30', name: 'arrive', run: async () => undefined },
     { at: '08:00', name: 'go', run: (t, _w, d) => travel.go(t, d) },
     { at: '08:30', name: 'desk', run: (t, _w, d) => desk.work(t, d) },
@@ -63,6 +64,8 @@ export async function defaultSteps(tool: Tool, w: World, leave = new Set<string>
     { at: '16:00', name: 'payroll', run: (t, _w, d) => closePayroll(t, d) },
     { at: '17:30', name: 'back', run: (t, _w, d) => travel.back(t, d) },
   ];
+  // A company without the parking module (travel or fleet only): nobody books, releases or asks for a permit.
+  return shape.parking ? steps : steps.filter((s) => s.name !== 'plan' && s.name !== 'ask');
 }
 
 export const at = (d: IsoDate, time: string) => `${d}T${time}:00${tzOffset(d, time, 'Europe/Zurich')}`;

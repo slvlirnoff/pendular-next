@@ -40,6 +40,9 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   };
   const closure = { carParkId: 'renens-lot', spaces: 12, from: '2026-12-14', to: '2026-12-18', reason: { fr: 'Réfection', en: 'Resurfacing' } };
   const bodies: Partial<Record<RouteKey, unknown>> = {
+    'POST /api/demo/sign-in': { email: 'claire.dubois@demo-sa.ch' },
+    'POST /api/auth/login': { email: 'claire.dubois@demo-sa.ch', password: 'any password at all' },
+    'POST /api/auth/set-password': { token: 'mock', password: 'any password at all' },
     'POST /api/demo/clock': { now: '2026-12-09T15:00:00+01:00' },
     // Ines answers the desk's question about her Morges ticket (demo claim EC-00507).
     'POST /api/me/claims/:id/answer': { text: 'A day pass: two meetings in Morges.' },
@@ -54,7 +57,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/exclusivity-groups': fx.company.exclusivityGroups,
     'POST /api/rounds': { kind: 'yearly', siteId: 'renens', policyId: fx.company.roundPolicies[0]!.id, covers: { from: '2028-01-01', to: '2028-12-31' }, opensAt: '2027-10-01T00:00:00+01:00', closesAt: '2027-10-31T23:59:00+01:00', runsAt: '2027-11-15T06:00:00+01:00' },
     'PUT /api/carparks/:id': { ...cp, pools: [{ category: 'yearly', spaces: 10 }] },
-    'POST /api/desk/decide': { requestIds: [req.id], decision: 'grant', reason: 'ok' },
+    'POST /api/desk/decide': { requestIds: [req.id], decision: 'upholdAppeal', reason: 'ok' },
     'PUT /api/rounds/:id/policy': round.policy,
     'POST /api/rounds/:id/simulate': { capacity: 192 },
     'POST /api/grants/:id/actions': { action: 'review', reviewOn: '2026-12-20', dryRun: true },
@@ -91,6 +94,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/me/carpool/crew/leave': { passengerDisplayName: 'Maxime B.' },
     'PUT /api/desk-users': fx.company.deskUsers,
     'POST /api/reception/incidents': { carParkId: 'lhq-garage', plate: 'VD 482 117', kind: 'blocking', text: 'Blocks the exit ramp' },
+    'POST /api/desk/incidents/:id/close': { reason: 'Owner moved the car' },
+    'PUT /api/me/bookings/:id/visitor': { plate: 'VD 943 937' },
     // B4: reception lets a courier's car in for today (removed again below).
     'POST /api/reception/access': { carParkId: 'lhq-garage', plate: 'GE 777 111', name: 'Courier Swiss Post' },
     // B5: Ines released today and her space was rebooked (seed L-00145).
@@ -216,6 +221,11 @@ describe('contract', () => {
     for (const r of ROUTES) {
       const s = sample(r.key);
       if (r.key === 'DELETE /api/me/bookings/:id') s.url = `/api/me/bookings/${made.booking}`;
+      if (r.key === 'PUT /api/me/bookings/:id/visitor') {
+        // sim-world-1: a visitor day booked just before, its plate given later.
+        const v = await api.handle({ method: 'POST', url: '/api/me/bookings', headers: s.headers, body: { carParkId: 'lhq-garage', dates: ['2026-12-16'], part: 'full', visitor: 'Net Plus Nettoyage' } });
+        s.url = `/api/me/bookings/${(v.body as { id: string }[])[0]!.id}/visitor`;
+      }
       if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
       if (r.key === 'DELETE /api/reception/access/:id') s.url = `/api/reception/access/${made.access}`;
       if (r.key === 'POST /api/audit/alerts/:id/close') {

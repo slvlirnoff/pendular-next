@@ -112,7 +112,7 @@ describe.each([
     const call = make();
     const before = await request(call, CAMILLE_APPEAL);
     expect(before.task?.appealCapacity?.reserveFree).toBeGreaterThan(0);
-    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal' });
+    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal', reason: 'Shift starts before the first train' });
     expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.reserve');
     const after = await request(call, CAMILLE_APPEAL);
     expect(after.request.appeal?.outcome).toBe('upheld');
@@ -299,7 +299,7 @@ describe.each([
   it('topOfWaitlist: first on the waitlist even with reserve spaces free', async () => {
     const call = make(withUphold('topOfWaitlist'));
     expect((await request(call, CAMILLE_APPEAL)).task?.appealCapacity?.reserveFree).toBeGreaterThan(0);
-    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal' });
+    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal', reason: 'Shift starts before the first train' });
     expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.waitlistTop');
     const r = (await request(call, CAMILLE_APPEAL)).request;
     expect(r.status).toBe('waitlisted');
@@ -310,7 +310,7 @@ describe.each([
 
   it('grant: the offer itself is granted', async () => {
     const call = make(withUphold('grant'));
-    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal' });
+    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal', reason: 'Shift starts before the first train' });
     expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.granted');
     const after = await request(call, CAMILLE_APPEAL);
     expect(after.request.status).toBe('granted');
@@ -319,7 +319,17 @@ describe.each([
 
   it('reserveSpace stays the default for a permit', async () => {
     const call = make(withUphold('reserveSpace'));
-    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal' });
+    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal', reason: 'Shift starts before the first train' });
     expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.reserve');
+  });
+});
+
+describe('Cyprien 13 Dec: upholding an appeal says why', () => {
+  it('is refused without a reason, kept with one', async () => {
+    const call = realApi();
+    const r = await call('POST', '/api/desk/decide', { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal' });
+    expect(JSON.stringify(r.body)).toMatch(/needs a reason/);
+    const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal', reason: 'Shift starts before the first train' });
+    expect(d.updated[0]!.history.at(-1)).toMatchObject({ action: 'upholdAppeal', text: 'Shift starts before the first train' });
   });
 });

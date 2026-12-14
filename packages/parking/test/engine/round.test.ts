@@ -289,11 +289,13 @@ group('publish', () => {
     expect(by.NEAR!.request.decision!.sentence.en).toBe('Refused: Distance from home over 3 km (yours: 1 km).');
   });
 
-  it('flags a tie at the cut-off in the inbox', () => {
+  it('leaves a tie at the cut-off to the tie-break: noted on the placement, not in the inbox', () => {
     const people = [{ id: 'A', ratio: 2 }, { id: 'B', ratio: 2 }];
     const reqs = people.map((p) => request(p.id, 'yearly'));
     const out = publishRound(round([tier('t1')], { capacity: 1 }), reqs, context({ people }));
-    expect(out.every((x) => x.request.inbox.includes('tieAtCutOff'))).toBe(true);
+    expect(out.some((x) => x.request.inbox.includes('tieAtCutOff'))).toBe(false);
+    expect(out.filter((x) => x.request.status === 'granted')).toHaveLength(1);
+    expect(out.every((x) => (x.request.placement?.note ?? '').includes(NOTE.tieAtCutOff))).toBe(true);
   });
 });
 

@@ -3,7 +3,7 @@
  * `#fleet-vehicles/<id>` is one vehicle: Take off service (dates, reason, the clashing bookings and
  * where each goes), upcoming bookings, blocks, last trips, damage to decide, what is due.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { categoryLabel, localAt, type BlockImpact, type VehicleDetail } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, formatToday, type BlockFix, type BlockReason, type DamageReport, type VehicleBlock } from '@pareto/parking';
 import { CardHead, Crumb, EvTag, FormActions, href, Panel, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField, VehicleIcon } from '@pareto/parking-ui';
@@ -25,12 +25,35 @@ export function VehiclesScreen({ id, action, arg }: { id?: string; action?: stri
   return id ? <VehicleScreen key={`${id}/${action ?? ''}/${arg ?? ''}`} id={id} action={action} arg={arg} /> : <FleetScreen view="list" />;
 }
 
+/**
+ * Sim world 1 (T-003): a form opened from a link ("/off", "/edit", "/damage") is a one-time action.
+ * The address goes back to the vehicle page at once, so a reload or a later visit does not open it again.
+ */
+export function vehiclePageHash(hash: string): string | null {
+  const [path, query] = hash.replace(/^#\/?/, '').split('?');
+  const parts = (path ?? '').split('/').filter(Boolean);
+  if (parts[0] !== 'fleet-vehicles' || parts.length <= 2) return null;
+  return `#/${parts.slice(0, 2).join('/')}${query ? `?${query}` : ''}`;
+}
+
+/**
+ * Sim world 1 (T-004): a draft off-service period opens again in the Take off service form, filled in,
+ * so it can be changed or applied. Blocks are stored in the company's wall time ("2026-12-16T07:30:00+01:00").
+ */
+export function blockFormValues(b: Pick<VehicleBlock, 'from' | 'to' | 'reason' | 'note'>): { from: string; to: string; open: boolean; reason: BlockReason; note: string } {
+  return { from: b.from.slice(0, 16), to: (b.to ?? b.from).slice(0, 16), open: b.to === null, reason: b.reason, note: b.note ?? '' };
+}
+
 function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?: string }) {
   const { t, lang } = useI18n();
+  useEffect(() => {
+    const plain = action ? vehiclePageHash(location.hash) : null;
+    if (plain) history.replaceState(history.state, '', `${location.pathname}${location.search}${plain}`);
+  }, [action]);
   const { demoNow } = useApi();
   const res = useRoute('GET /api/fleet/vehicles/:id', { params: { id } });
   const canWrite = useCanWrite('fleet');
-  const [blocking, setBlocking] = useState<{ damageId?: string } | null>(action === 'off' ? (arg ? { damageId: arg } : {}) : null);
+  const [blocking, setBlocking] = useState<{ damageId?: string; block?: VehicleBlock } | null>(action === 'off' ? (arg ? { damageId: arg } : {}) : null);
   const [done, setDone] = useState<BlockDone | null>(null);
   const [editing, setEditing] = useState(action === 'edit');
   const [reporting, setReporting] = useState(action === 'damage');
@@ -75,9 +98,10 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
               {done ? <BlockDoneBanner done={done} onClose={() => setDone(null)} /> : null}
               {blocking ? (
                 <TakeOff
-                  key={blocking.damageId ?? 'new'}
+                  key={blocking.block?.id ?? blocking.damageId ?? 'new'}
                   d={d}
                   damageId={blocking.damageId}
+                  block={blocking.block}
                   onDone={(r) => {
                     setBlocking(null);
                     setDone(r ?? null);
@@ -88,7 +112,7 @@ function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?:
               <Damage d={d} canWrite={canWrite} onBlock={(damageId) => setBlocking({ damageId })} onReport={() => setReporting(true)} />
               {reporting ? <ReportDamage d={d} onDone={() => setReporting(false)} /> : null}
               <Upcoming d={d} />
-              <Blocks d={d} canWrite={canWrite} />
+              <Blocks d={d} canWrite={canWrite} onEdit={(block) => setBlocking({ block })} />
               <LastTrips d={d} />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -142,7 +166,7 @@ function Upcoming({ d }: { d: VehicleDetail }) {
   );
 }
 
-function Blocks({ d, canWrite }: { d: VehicleDetail; canWrite: boolean }) {
+function Blocks({ d, canWrite, onEdit }: { d: VehicleDetail; canWrite: boolean; onEdit(b: VehicleBlock): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const [error, setError] = useState<string | null>(null);
@@ -175,9 +199,16 @@ function Blocks({ d, canWrite }: { d: VehicleDetail; canWrite: boolean }) {
               <td>{t(`d.fl.blockStatus.${b.status}`)}</td>
               <td>
                 {canWrite && (b.status === 'applied' || b.status === 'draft') ? (
-                  <button type="button" className="pd-btn" onClick={() => void end(b)}>
-                    {b.status === 'applied' ? t('d.fl.endNow') : t('d.fl.cancelBlock')}
-                  </button>
+                  <div className="pd-row">
+                    {b.status === 'draft' ? (
+                      <button type="button" className="pd-btn pd-btn-s" onClick={() => onEdit(b)}>
+                        {t('d.fl.editDraft')}
+                      </button>
+                    ) : null}
+                    <button type="button" className="pd-btn pd-btn-s" onClick={() => void end(b)}>
+                      {b.status === 'applied' ? t('d.fl.endNow') : t('d.fl.cancelBlock')}
+                    </button>
+                  </div>
                 ) : null}
               </td>
             </tr>
@@ -246,7 +277,7 @@ function Due({ d }: { d: VehicleDetail }) {
             <span>{t(`d.fl.due.${x.kind}`)}</span>
             <span className={soon(x.on) ? 'pd-pill pd-pill-warn' : 'pd-k'}>
               {x.on ? fmtDate(x.on, lang) : ''}
-              {x.inKm !== undefined ? ` ${t('d.fl.inKm', { km: x.inKm.toLocaleString('de-CH') })}` : ''}
+              {x.inKm !== undefined ? ` ${x.inKm < 0 ? t('d.fl.overKm', { km: (-x.inKm).toLocaleString('de-CH') }) : t('d.fl.inKm', { km: x.inKm.toLocaleString('de-CH') })}` : ''}
             </span>
           </div>
         ))
@@ -476,17 +507,18 @@ function BlockDoneBanner({ done, onClose }: { done: BlockDone; onClose(): void }
   );
 }
 
-function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string; onDone(r?: BlockDone): void }) {
+function TakeOff({ d, damageId, block, onDone }: { d: VehicleDetail; damageId?: string; block?: VehicleBlock; onDone(r?: BlockDone): void }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const company = useCompany();
   const tz = company ? companyConfigOf(company.company).timezone : 'Europe/Zurich';
   const today = formatToday();
-  const [from, setFrom] = useState(`${today}T07:00`);
-  const [to, setTo] = useState(`${today}T19:00`);
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState<BlockReason>(damageId ? 'damage' : 'service');
-  const [note, setNote] = useState(damageId ? (d.damage.find((x) => x.id === damageId)?.description ?? '') : '');
+  const draft = block ? blockFormValues(block) : null;
+  const [from, setFrom] = useState(draft?.from ?? `${today}T07:00`);
+  const [to, setTo] = useState(draft?.to ?? `${today}T19:00`);
+  const [open, setOpen] = useState(draft?.open ?? false);
+  const [reason, setReason] = useState<BlockReason>(draft?.reason ?? (damageId ? 'damage' : 'service'));
+  const [note, setNote] = useState(draft?.note ?? (damageId ? (d.damage.find((x) => x.id === damageId)?.description ?? '') : ''));
   const [impact, setImpact] = useState<BlockImpact | null>(null);
   const [fixes, setFixes] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -506,7 +538,7 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
   };
   const check = () =>
     go(async () => {
-      setImpact(await client.call('POST /api/fleet/blocks/impact', { body: body() }));
+      setImpact(await client.call('POST /api/fleet/blocks/impact', { body: body(), ...(block ? { query: { id: block.id } } : {}) }));
       setFixes({});
     });
   const chosen = (): BlockFix[] | undefined =>
@@ -521,7 +553,8 @@ function TakeOff({ d, damageId, onDone }: { d: VehicleDetail; damageId?: string;
     go(async () => {
       const f = chosen();
       const b = { ...body(), apply, ...(f ? { fixes: f } : {}) };
-      if (damageId) await client.call('POST /api/fleet/damage/:id/decide', { params: { id: damageId }, body: { action: 'block', block: b } });
+      if (block) await client.call('PUT /api/fleet/blocks/:id', { params: { id: block.id }, body: b });
+      else if (damageId) await client.call('POST /api/fleet/damage/:id/decide', { params: { id: damageId }, body: { action: 'block', block: b } });
       else await client.call('POST /api/fleet/blocks', { body: b });
       const plan = f ?? impact?.clashes.map((c) => c.proposed) ?? [];
       const done: BlockDone = { applied: apply, moved: [], cancelled: [] };

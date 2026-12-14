@@ -1870,6 +1870,12 @@ export interface SiteAccess {
 
 /** The optional modules a company switches on or off (`CompanyConfig.modules`). */
 export interface CompanyModules {
+  /**
+   * Parking (split of 14 Dec 2026, a travel-only company): car parks, offers, requests, rounds, permits,
+   * daily bookings and releases, reception. Off also turns carpool off (the carpool permit is a parking space).
+   * Absent = on, like the others.
+   */
+  parking: boolean;
   /** Pool vehicles: booking, keys, check-out and return, damage, the desk's fleet screens. */
   fleet: boolean;
   /** Travel expenses: claims for work trips, the travel policy's refund verdicts, the desk's claims screens. */
@@ -2171,6 +2177,8 @@ export interface Incident {
   /** B5 (QW1): the desk closed it (dashboard to-do); absent = open. */
   closedAt?: IsoDateTime;
   closedBy?: DeskUserId;
+  /** sim-world-1: what the desk did about it (asked when closing). */
+  closeReason?: string;
 }
 
 /** D0 (P9): what changed in the person's life ("Something changed?", M10). */

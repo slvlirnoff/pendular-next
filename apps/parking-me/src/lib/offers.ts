@@ -4,7 +4,7 @@
  */
 import { offerWindow, type CreateRequestBody, type MyOffer, type ProofInput } from '@pareto/parking/contract';
 import { gapBefore, isTemporaryOffer, itemCapOf, latestUntil, oneOffPeriod, stayDays, yearlyAmountFor, type SubsidyPay } from '@pareto/parking';
-import { addDays } from '@pareto/parking/dates';
+import { addDays, isWeekend } from '@pareto/parking/dates';
 import type { DocumentKind, Grant, Localized, Offer, ProofItem, Vehicle } from '@pareto/parking';
 
 /** Where asking for an offer happens: the request form, or the book screen for days. */
@@ -54,6 +54,8 @@ export interface RequestForm {
   visitorPlate: string;
   /** B8 (Y12): the visitor's arrival, HH:MM or empty. */
   visitorArrival: string;
+  /** sim-world-1: the visitor's last day (empty = one day): every working day from `date` to it is booked. */
+  visitorUntil: string;
   date: string;
   /** A switch (PT subsidy instead of a permit): the start date picked, any date from tomorrow. */
   start: string;
@@ -107,6 +109,7 @@ export const emptyForm = (o: Offer, today: string): RequestForm => ({
   visitor: '',
   visitorPlate: '',
   visitorArrival: '',
+  visitorUntil: '',
   date: today,
   start: defaultPeriod(o, today)?.from ?? today,
   item: '',
@@ -192,6 +195,7 @@ export function missing(m: MyOffer, f: RequestForm, giving: GiveUp[] = givesUpFr
   if (o.type === 'bikeSubsidy' && !/^\d{4}-\d{2}-\d{2}$/.test(f.invoiceDate)) out.push('m.form.miss.invoiceDate');
   if (o.type === 'visitor' && !f.visitor.trim()) out.push('m.form.miss.visitor');
   if ((o.type === 'visitor' || o.type === 'motorbike') && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) out.push('m.form.miss.date');
+  else if (o.type === 'visitor' && f.visitorUntil && f.visitorUntil < f.date) out.push('m.w1.miss.until');
   return out;
 }
 
@@ -271,4 +275,12 @@ export function switchAmount(m: MyOffer, start: string, today: string): SubsidyP
 export function switchGap(start: string, grants: Pick<Grant, 'id' | 'kind' | 'offerId' | 'from' | 'to' | 'endedOn'>[], offers: Pick<Offer, 'id' | 'type'>[], today: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
   return gapBefore(start, grants, (id) => offers.find((o) => o.id === id)?.type, today);
+}
+
+/** sim-world-1: the days a visitor booking covers: `date`, or every working day (Mon-Fri) from `date` to `visitorUntil`. */
+export function visitorDays(f: Pick<RequestForm, 'date' | 'visitorUntil'>): string[] {
+  if (!f.visitorUntil || f.visitorUntil <= f.date) return [f.date];
+  const out: string[] = [];
+  for (let d = f.date; d <= f.visitorUntil; d = addDays(d, 1)) if (!isWeekend(d)) out.push(d);
+  return out.length ? out : [f.date];
 }

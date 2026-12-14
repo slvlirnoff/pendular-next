@@ -35,7 +35,8 @@ export function TodayScreen() {
   // What an action did belongs to the day it was done on.
   useEffect(() => setDone(null), [sub]);
   const panes = usePanes();
-  const days = sub === 'days';
+  const parkingOn = useModules().parking;
+  const days = sub === 'days' && parkingOn;
   const dayIx = sub === 'next' && !panes ? 1 : 0;
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : res.state === 'ok' ? (res.data.days[0]?.date ?? '') : '';
   const status = done ? (
@@ -60,7 +61,7 @@ export function TodayScreen() {
                     <WaitingForYou h={h} />
                     <DeskMessageCard />
                     <TodayBody h={h} co={co} today={today} now={clock.state === 'ok' ? clock.data.now : ''} dayIx={0} pareto={commute.state === 'ok' ? commute.data.pareto : null} onDone={setDone} noHead />
-                    {h.days[1] ? (
+                    {h.days[1] && parkingOn ? (
                       <section className="me-stack" aria-labelledby="next-day">
                         <h2 id="next-day" className="me-h2">
                           {dayName(h.days[1].date, today) === 'tomorrow' ? t('m.tomorrow') : fmtDayHead(h.days[1].date, lang, { weekday: 'long', day: 'numeric', month: 'long' })}
@@ -69,14 +70,17 @@ export function TodayScreen() {
                       </section>
                     ) : null}
                   </div>
-                  <section className="pd-card me-stack me-pane" aria-labelledby="other-days" id="other-days">
-                    <h2 id="other-days" className="me-h2" style={{ marginTop: 0 }}>
-                      {t('m.dk.otherDays')}
-                    </h2>
-                    <ScreenPathProvider path={['book', ...(days ? rest : [])]}>
-                      <Book />
-                    </ScreenPathProvider>
-                  </section>
+                  {/* No parking: no calendar to book or release in. */}
+                  {parkingOn ? (
+                    <section className="pd-card me-stack me-pane" aria-labelledby="other-days" id="other-days">
+                      <h2 id="other-days" className="me-h2" style={{ marginTop: 0 }}>
+                        {t('m.dk.otherDays')}
+                      </h2>
+                      <ScreenPathProvider path={['book', ...(days ? rest : [])]}>
+                        <Book />
+                      </ScreenPathProvider>
+                    </section>
+                  ) : null}
                 </div>
               </>
             )}
@@ -115,17 +119,21 @@ export function TodayScreen() {
 /** Today, the next working day, and the calendar: three places of one tab. */
 function DayTabs({ h, today, on }: { h: HomeView | null; today: string; on: string }) {
   const { t, lang } = useI18n();
+  const parking = useModules().parking;
   const name = (d: string) => (dayName(d, today) === 'today' ? t('m.today') : dayName(d, today) === 'tomorrow' ? t('m.tomorrow') : fmtDay(d, lang));
   const items = [
     { id: '0', label: h?.days[0] ? name(h.days[0].date) : t('m.today'), href: to.today() },
     ...(h?.days[1] ? [{ id: '1', label: name(h.days[1].date), href: to.tomorrow() }] : []),
-    { id: 'days', label: t('m.act.otherDays'), href: to.days() },
+    // No parking: no calendar to book or release in.
+    ...(parking ? [{ id: 'days', label: t('m.act.otherDays'), href: to.days() }] : []),
   ];
   return <Tabs items={items} value={on} label={t('m.home.day')} stretch />;
 }
 
 function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: HomeView; co: CompanySetup; today: string; now: string; dayIx: number; pareto: CompareResult | null; onDone(text: string | null): void; noHead?: boolean }) {
   const { t, lang } = useI18n();
+  // 14 Dec: a company without parking (travel only) shows no space, no yearly ask, no car park problem.
+  const parking = useModules().parking;
   const shown = h.days[Math.min(dayIx, h.days.length - 1)];
   if (!shown) return <p className="pd-k">{t('m.home.noDays')}</p>;
   // A release of today can be taken back until the leftovers time only; the API may still offer it later.
@@ -146,11 +154,11 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: Ho
       )}
       <Employment e={h.employee.employment} today={today} />
       {dayIx === 0 ? <FirstDaysCard h={h} /> : null}
-      <DayCard day={day} co={co} today={today} onDone={onDone} />
-      {dayIx === 0 ? <YearlyAskCard h={h} today={today} /> : null}
+      {parking ? <DayCard day={day} co={co} today={today} onDone={onDone} /> : null}
+      {parking && dayIx === 0 ? <YearlyAskCard h={h} today={today} /> : null}
       {/* B5 (QW1, QW6): on the day itself, a taken space or a full car park, and the help line. */}
       {/* R1 (T-21): not before the first working day (nor after the last). */}
-      {day.date === today && (!h.employee.employment?.from || h.employee.employment.from <= today) && (!h.employee.employment?.to || h.employee.employment.to >= today) ? <ReportProblem co={co} siteId={h.employee.siteId} {...('carParkId' in day.holding && day.holding.carParkId ? { carParkId: day.holding.carParkId } : {})} {...('space' in day.holding && typeof day.holding.space === 'string' ? { space: day.holding.space } : {})} /> : null}
+      {parking && day.date === today && (!h.employee.employment?.from || h.employee.employment.from <= today) && (!h.employee.employment?.to || h.employee.employment.to >= today) ? <ReportProblem co={co} siteId={h.employee.siteId} {...('carParkId' in day.holding && day.holding.carParkId ? { carParkId: day.holding.carParkId } : {})} {...('space' in day.holding && typeof day.holding.space === 'string' ? { space: day.holding.space } : {})} /> : null}
       {/* F6: today's and tomorrow's pool vehicle, with the key box code. */}
       {(h.fleetToday ?? []).filter((b) => b.booking.from.slice(0, 10) === day.date).map((b) => (
         <FleetTodayCard key={b.booking.id} b={b} />

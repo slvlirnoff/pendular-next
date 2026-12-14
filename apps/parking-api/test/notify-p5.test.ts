@@ -13,16 +13,16 @@ const ROUND = fx.seed.rounds.find((r) => r.kind === 'yearly' && r.status !== 'pu
 
 type Call = <T = any>(method: string, path: string, user: string, body?: unknown) => Promise<{ status: number; body: T }>;
 
-async function real(): Promise<Call> {
-  const p = await openApp(fx);
+async function real(f = fx): Promise<Call> {
+  const p = await openApp(f);
   return async (method, path, user, body) => {
     const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as any };
   };
 }
 
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
+async function mock(f = fx): Promise<Call> {
+  const m = createFixtureApi(f);
   return async (method, path, user, body) => {
     const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
     return { status: res.status, body: res.body as any };
@@ -131,6 +131,28 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       const again = await call<{ error: string }>('POST', `/api/rounds/${ROUND}/campaign/remind`, DESK);
       expect(again.status).toBe(409);
       expect(again.body.error).toBe('alreadyToday');
+    });
+
+    it('a reminder on a round with no campaign of its own does not send the default announce weeks late (sim T-005)', async () => {
+      // The round left its campaign to the default (announce on the opening day, never sent) and is still open.
+      const round = { ...fx.seed.rounds.find((r) => r.id === ROUND)!, closesAt: '2026-12-14T23:59:00+01:00' };
+      delete round.campaign;
+      const call = await open({ ...fx, seed: { ...fx.seed, rounds: fx.seed.rounds.map((r) => (r.id === ROUND ? round : r)) } });
+      const v = (await call<CampaignView>('GET', `/api/rounds/${ROUND}/campaign`, DESK)).body;
+      expect(v.campaign.dates.find((d) => d.step === 'announce')?.on).toBe('2026-10-01');
+      const other = fx.employees.employees.find((e) => e.id !== MARCO && e.siteId === round.siteId)!;
+      const news = async (id: string) => (await call<NotificationList>('GET', '/api/me/notifications', id)).body.items.filter((n) => n.roundId === ROUND).map((n) => n.id + n.kind);
+      const [marcoBefore, otherBefore] = [await news(MARCO), await news(other.id)];
+      const sent = await call<{ reminded: number }>('POST', `/api/rounds/${ROUND}/campaign/remind`, DESK, { employeeIds: [MARCO] });
+      expect(sent.status).toBe(200);
+      expect(sent.body.reminded).toBe(1);
+      const after = (await call<CampaignView>('GET', `/api/rounds/${ROUND}/campaign`, DESK)).body;
+      expect(after.campaign.dates.some((d) => d.step === 'announce')).toBe(false);
+      expect(after.campaign.dates.filter((d) => d.sentAt).map((d) => [d.step, d.reached])).toEqual([['reminder', 1]]);
+      // Only Marco heard from the campaign, once: the reminder, no announce.
+      const marcoNew = (await news(MARCO)).filter((x) => !marcoBefore.includes(x));
+      expect(marcoNew.map((x) => x.replace(/^.*?(reminder|campaign)$/, '$1'))).toEqual(['reminder']);
+      expect(await news(other.id)).toEqual(otherBefore);
     });
 
     it('saves dates and messages; a sent step keeps its date; a past unsent reminder is refused', async () => {

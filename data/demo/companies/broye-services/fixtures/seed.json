@@ -1,0 +1,24 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/companies/make.ts v1",
+  "notes": "Services techniques Broye: nothing yet; the world engine sets the company up through the API on 5 Jan 2026.",
+  "requests": [
+
+  ],
+  "grants": [
+
+  ],
+  "rounds": [
+
+  ],
+  "bookings": [
+
+  ],
+  "releases": [
+
+  ],
+  "survey": [
+
+  ]
+}

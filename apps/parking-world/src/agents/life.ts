@@ -25,6 +25,7 @@ import type { Tool } from '../api.js';
 import { type Person, type World, weekdayOf } from '../model.js';
 import { stream } from '../rng.js';
 import { parkOf, presence } from './commuters.js';
+import { parkFor, shape } from '../company.js';
 import { CAST } from '../start.js';
 
 type Counts = Record<string, number>;
@@ -83,6 +84,25 @@ const CALLS: { summary: string; followUp?: boolean }[] = [
   { summary: 'Demande de rappel : changement de taux d’activité au 1er du mois, quelles conséquences.', followUp: true },
   { summary: 'Question sur le covoiturage : comment inviter un collègue.' },
   { summary: 'Barrière du garage bloquée ce matin, a dû attendre la réception.' },
+];
+
+/** Calls of a company without parking: pool vehicles (fleet) or business travel. */
+const CALLS_FLEET: { summary: string; followUp?: boolean }[] = [
+  { summary: 'Demande si le bus benne peut être gardé deux jours pour un chantier à Lucens.', followUp: true },
+  { summary: 'Clé du Transit introuvable dans la boîte ce matin.', followUp: true },
+  { summary: 'Question sur le permis C1 : qui peut conduire l’Iveco plateau.' },
+  { summary: 'Signale un voyant moteur allumé sur le Ranger, réservation de demain à déplacer.', followUp: true },
+  { summary: 'Demande comment annuler une réservation déjà commencée.' },
+  { summary: 'Le Kangoo n’était pas chargé au retour de l’équipe précédente.' },
+  { summary: 'Veut réserver un véhicule pour une formation à Lausanne, lequel convient.' },
+];
+const CALLS_TRAVEL: { summary: string; followUp?: boolean }[] = [
+  { summary: 'Question sur le remboursement en première classe pour un trajet de plus de deux heures.' },
+  { summary: 'Demande si le demi-tarif personnel compte pour le prix de référence.' },
+  { summary: 'Note de frais refusée : ne comprend pas le motif, demande un rappel.', followUp: true },
+  { summary: 'Veut savoir comment déclarer un trajet en voiture privée avec un collègue.' },
+  { summary: 'Quittance perdue pour un billet Zurich, que faire.', followUp: true },
+  { summary: 'Demande quand les notes de frais du mois sont versées.' },
 ];
 
 /**
@@ -153,8 +173,11 @@ export class Life {
       this.medical.set(p.id, addDays(opts.from, r.int(30, span - 3)));
     }
     // Facilities: two coordinators at HQ, one at Renens, from Operations, at work all year.
-    for (const [site, n] of [['lausanne-hq', 2], ['renens', 1]] as const) {
-      const ops = people.filter((p) => p.siteId === site && p.department === 'Operations' && !p.shift && p.contractPct >= 80).sort((a, b) => a.id.localeCompare(b.id));
+    // Other demo companies: one person per site, from Operations or, failing that, anyone on day hours.
+    const teams: [string, number][] = shape.demoSa ? [['lausanne-hq', 2], ['renens', 1]] : shape.sites.map((id) => [id, 1]);
+    for (const [site, n] of teams) {
+      const day = people.filter((p) => p.siteId === site && !p.shift && p.contractPct >= 80);
+      const ops = (day.some((p) => p.department === 'Operations') ? day.filter((p) => p.department === 'Operations') : day).sort((a, b) => a.id.localeCompare(b.id));
       const team: string[] = [];
       for (let i = 0; i < 50 && team.length < n && ops.length; i++) {
         const x = r.pick(ops);
@@ -164,7 +187,7 @@ export class Life {
     }
     // Carpool opt-ins: Sofia and Léo first, the others during the spring.
     for (const p of w.people.values()) {
-      if (!p.carpool) continue;
+      if (!p.carpool || !shape.parking) continue;
       // Sofia and Léo (the carpool persona pair) a fortnight before the others, so Sofia's invitation is Léo's first.
       this.optIn.set(p.id, p.id === 'E-0005' || p.id === 'E-0006' ? '2026-02-16' : addDays('2026-03-02', stream(w.seed, p.id, 'optIn').int(0, 115)));
     }
@@ -384,6 +407,7 @@ export class Life {
    */
   async contractors(tool: Tool, today: IsoDate): Promise<Counts> {
     const out: Counts = {};
+    if (!shape.parking) return out;
     const bump = bumper(out);
     const cal = workCalendar(tool.service.config);
     const plateOf = (company: string, k: number) => `VD ${100_000 + (stream(this.w.seed, company, 'plate', k).int(0, 899_999))}`.replace(/(\d{3})(\d{3})$/, '$1 $2');
@@ -392,35 +416,36 @@ export class Life {
       const host = team.find((id) => presence(this.w, this.w.people.get(id)!, today, cal.isWorkingDay, true) === 'work') ?? team[0];
       const days = dates.filter((d) => cal.isWorkingDay(d));
       if (!host || !days.length) return;
-      const res = await tool.call('POST', '/api/me/bookings', host, { carParkId: site === 'renens' ? 'renens-lot' : 'lhq-garage', dates: days, visitor, plate, arrival });
+      const res = await tool.call('POST', '/api/me/bookings', host, { carParkId: parkFor(site), dates: days, visitor, plate, arrival });
       bump(res.status === 200 ? kind : `${kind}Refused`);
     };
     // Mondays: next week's regular visits.
     if (weekdayOf(today) === 'mon') {
       const week = Array.from({ length: 5 }, (_, i) => addDays(today, 7 + i));
-      for (const c of CONTRACTORS.filter((x) => x.days)) {
+      for (const c of shape.demoSa ? CONTRACTORS.filter((x) => x.days) : []) {
         const dates = week.filter((d) => c.days!.includes(weekdayOf(d)) && (!c.months || c.months.includes(Number(d.slice(5, 7)))) && (!c.nth || Math.ceil(Number(d.slice(8, 10)) / 7) === c.nth));
         if (!dates.length) continue;
         for (let k = 0; k < (c.vans ?? 1); k++) await book(c.site, dates, `${c.company}, ${c.who}${(c.vans ?? 1) > 1 ? ` ${k + 1}` : ''}`, plateOf(c.company, k), c.arrival, 'contractor');
       }
-      for (const p of PAINTERS) {
+      for (const p of shape.demoSa ? PAINTERS : []) {
         if (p.week !== addDays(today, 14)) continue;
         for (let k = 0; k < p.vans; k++) await book(p.site, Array.from({ length: 5 }, (_, i) => addDays(p.week, i)), `Peinture Chevalley Frères, peintres${p.vans > 1 ? ` ${k + 1}` : ''}`, plateOf('Peinture Chevalley', k), '07:00', 'painters');
       }
     }
     // Call-outs.
-    for (const c of CONTRACTORS.filter((x) => x.perDay)) {
+    for (const c of shape.demoSa ? CONTRACTORS.filter((x) => x.perDay) : []) {
       const r = stream(this.w.seed, c.company, c.site, today, 'callout');
       if (r.chance(c.perDay!)) await book(c.site, [cal.add(today, r.int(1, 5))], `${c.company}, ${c.who}`, plateOf(c.company, r.int(0, 2)), c.arrival, 'callout');
     }
     // HR: job interviews, two to four a week at HQ, one a week at Renens.
     const r = stream(this.w.seed, 'interviews', today);
-    for (const [site, pr] of [['lausanne-hq', 0.6], ['renens', 0.2]] as const) {
+    const interviews: [string, number][] = shape.demoSa ? [['lausanne-hq', 0.6], ['renens', 0.2]] : shape.sites.map((id) => [id, id === shape.mainSite ? 0.3 : 0.1]);
+    for (const [site, pr] of interviews) {
       if (!r.chance(pr)) continue;
       const hr = [...this.w.people.values()].filter((p) => p.department === 'HR' && p.siteId === site && !this.leave.has(p.id) && presence(this.w, p, today, cal.isWorkingDay, true) === 'work');
       const host = hr.length ? r.pick(hr) : undefined;
       if (!host) continue;
-      const res = await tool.call('POST', '/api/me/bookings', host.id, { carParkId: site === 'renens' ? 'renens-lot' : 'lhq-garage', dates: [cal.add(today, r.int(2, 6))], visitor: `${r.pick(['Laura', 'Kevin', 'Sarah', 'Yannick', 'Mélanie', 'Luca', 'Aline', 'David'])} ${r.pick(['Rochat', 'Pasche', 'Cuendet', 'Berset', 'Mettraux', 'Golay', 'Aubert', 'Ducret'])} (entretien)`, plate: plateOf('candidate', r.int(0, 999)), arrival: r.pick(['09:00', '10:30', '14:00', '15:30']) });
+      const res = await tool.call('POST', '/api/me/bookings', host.id, { carParkId: parkFor(site), dates: [cal.add(today, r.int(2, 6))], visitor: `${r.pick(['Laura', 'Kevin', 'Sarah', 'Yannick', 'Mélanie', 'Luca', 'Aline', 'David'])} ${r.pick(['Rochat', 'Pasche', 'Cuendet', 'Berset', 'Mettraux', 'Golay', 'Aubert', 'Ducret'])} (entretien)`, plate: plateOf('candidate', r.int(0, 999)), arrival: r.pick(['09:00', '10:30', '14:00', '15:30']) });
       bump(res.status === 200 ? 'interview' : 'interviewRefused');
     }
     return out;
@@ -504,13 +529,13 @@ export class Life {
     }
 
     // Closures, applied two weeks ahead; the December one is still a draft on the demo morning.
-    for (const c of CLOSURES) {
+    for (const c of shape.demoSa ? CLOSURES : []) {
       if (addDays(c.from, -14) > today || c.from <= today) continue;
       if ((tool.db.all('closures') as { from: string; carParkId: string }[]).some((x) => x.from === c.from && x.carParkId === c.carParkId)) continue;
       const res = await tool.call('POST', '/api/closures', 'desk-mobility', { ...c, apply: true });
       bump(res.status === 200 ? 'closure' : 'closureFailed');
     }
-    if (today === DRAFT_CLOSURE.createdOn) {
+    if (shape.demoSa && today === DRAFT_CLOSURE.createdOn) {
       const { createdOn: _c, ...c } = DRAFT_CLOSURE;
       const res = await tool.call('POST', '/api/closures', 'desk-mobility', { ...c, apply: false });
       bump(res.status === 200 ? 'closureDraft' : 'closureFailed');
@@ -518,6 +543,7 @@ export class Life {
 
     // Medical: an e-mail with a certificate; the desk logs it and asks for the permit on their behalf.
     for (const [id, on] of this.medical) {
+      if (!shape.parking) break;
       if (on !== today || this.leave.has(id)) continue;
       const p = this.w.people.get(id)!;
       const s = stream(this.w.seed, id, 'medical');
@@ -541,7 +567,7 @@ export class Life {
     if (cal.isWorkingDay(today) && r.chance(0.45)) {
       const people = [...this.w.people.values()].filter((p) => !this.leave.has(p.id) && presence(this.w, p, today, cal.isWorkingDay, true) !== 'off');
       const p = r.pick(people);
-      const c = r.pick(CALLS);
+      const c = r.pick(shape.parking ? CALLS : shape.fleet ? CALLS_FLEET : CALLS_TRAVEL);
       const res = await tool.call<{ id: string }>('POST', '/api/desk/contacts', 'desk-mobility', { employeeId: p.id, channel: r.chance(0.6) ? 'phone' : r.pick(['email', 'teams', 'desk']), summary: c.summary, ...(c.followUp ? { followUpOn: cal.add(today, r.int(1, 3)) } : {}) });
       bump(res.status === 200 ? 'contact' : 'contactFailed');
       if (res.status === 200 && c.followUp) this.followUps.set(res.body.id, cal.add(today, r.int(1, 3)));

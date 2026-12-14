@@ -39,7 +39,7 @@ import { applyLeavers, employmentPlan } from './employment.js';
 import { leaverEffects } from '../../packages/parking/src/engine/employment.js';
 import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
-import { contextFromFixtures, crewGrants, evaluate, liftCarpoolLeave, featuredFree, NOTE, passengerSeatsOf, publishRound, runDailyRound, runTieredRound, seedForRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, crewGrants, evaluate, liftCarpoolLeave, featuredFree, passengerSeatsOf, publishRound, runDailyRound, runTieredRound, seedForRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES, withPlaceSlots } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
@@ -620,8 +620,9 @@ function companyFile(): CompanyFile {
     tiers: [
       { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier', grantAll: true },
       { id: 'd3-carpool', name: { fr: 'Covoiturage', en: 'Carpool', de: 'Fahrgemeinschaft', it: 'Car pooling' }, who: { field: 'carpoolConfirmed', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier' },
-      { id: 'd4-shift', name: { fr: 'Personnel en horaires', en: 'Shift staff', de: 'Schichtpersonal', it: 'Personale a turni' }, who: { field: 'shiftWork', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier' },
-      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'waitlist' },
+      // Cyprien 13 Dec: as in the yearly round, a shift that starts before the first useful PT, earliest gap first.
+      { id: 'd4-shift', name: { fr: 'Horaire avant le premier TP utile', en: 'Shift before first useful PT', de: 'Schicht vor dem ersten passenden ÖV', it: 'Turno prima del primo TP utile' }, who: { field: 'shiftGapMin', op: 'gt', value: 0 }, rankedBy: [{ field: 'shiftGapMin', dir: 'desc' }, { field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier' },
+      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }, { field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'waitlist' },
     ],
     waitlistRankedBy: [{ field: 'requestedAt', dir: 'asc' }],
     renewalTier: false,
@@ -724,20 +725,20 @@ function companyFile(): CompanyFile {
 // Names, departments, addresses
 // ---------------------------------------------------------------------------------------------
 
-const FIRST: Record<Lang, string[]> = {
+export const FIRST: Record<Lang, string[]> = {
   fr: ['Camille', 'Léa', 'Chloé', 'Manon', 'Julie', 'Sarah', 'Laura', 'Emma', 'Céline', 'Aline', 'Mélanie', 'Nadia', 'Sophie', 'Valérie', 'Isabelle', 'Nathalie', 'Elodie', 'Margaux', 'Lucie', 'Inès', 'Luc', 'Thomas', 'Hugo', 'Paul', 'Nicolas', 'Julien', 'Mathieu', 'Olivier', 'Pierre', 'David', 'Daniel', 'Antoine', 'Yann', 'Romain', 'Sébastien', 'Christophe', 'Guillaume', 'Jérôme', 'Loïc', 'Maxime'],
   de: ['Nina', 'Anna', 'Lena', 'Sandra', 'Katrin', 'Petra', 'Jonas', 'Lukas', 'Martin', 'Stefan', 'Andreas', 'Reto', 'Urs', 'Beat', 'Simon', 'Fabian'],
   it: ['Marco', 'Elena', 'Giulia', 'Francesca', 'Luca', 'Matteo', 'Paola', 'Davide', 'Sara', 'Alessandro'],
   en: ['Emily', 'James', 'Olivia', 'Daniel', 'Sophie', 'Ryan', 'Hannah', 'Michael'],
 };
-const LAST: Record<Lang, string[]> = {
+export const LAST: Record<Lang, string[]> = {
   fr: ['Favre', 'Rochat', 'Morel', 'Girard', 'Python', 'Duc', 'Rey', 'Perret', 'Monod', 'Sauthier', 'Bovet', 'Barbey', 'Chappuis', 'Jaquier', 'Cuendet', 'Pittet', 'Gay', 'Bonvin', 'Dupuis', 'Mercier', 'Rossier', 'Blanc', 'Bolomey', 'Vuilleumier', 'Golay', 'Rapin', 'Thévenaz', 'Cornaz', 'Pasche', 'Devaud', 'Martin', 'Ducret', 'Rouge', 'Mottier', 'Gilliéron', 'Despland'],
   de: ['Keller', 'Weber', 'Meier', 'Müller', 'Schmid', 'Steiner', 'Brunner', 'Baumann', 'Fischer', 'Huber', 'Zimmermann', 'Graf'],
   it: ['Bianchi', 'Rossi', 'Costa', 'Lopes', 'Ferrari', 'Romano', 'Galli', 'Martins', 'Pereira', 'Rodrigues'],
   en: ['Smith', 'Taylor', 'Brown', 'Walker', 'Wilson', 'Clarke'],
 };
-const STREETS = ['Chemin des Vergers', 'Route de Lausanne', 'Rue du Bourg', 'Avenue de la Gare', 'Chemin du Levant', 'Rue de la Poste', 'Chemin des Fleurs', 'Route de Bercher', 'Chemin de la Forêt', 'Rue Centrale', 'Avenue des Alpes', 'Chemin du Stand', 'Rue du Collège', 'Route du Jorat', 'Chemin des Pâquerettes', 'Avenue de Morges', 'Rue de Genève', 'Chemin de Bellevue', 'Rue des Moulins', 'Chemin du Crêt'];
-const POSTCODES: Record<string, string> = {
+export const STREETS = ['Chemin des Vergers', 'Route de Lausanne', 'Rue du Bourg', 'Avenue de la Gare', 'Chemin du Levant', 'Rue de la Poste', 'Chemin des Fleurs', 'Route de Bercher', 'Chemin de la Forêt', 'Rue Centrale', 'Avenue des Alpes', 'Chemin du Stand', 'Rue du Collège', 'Route du Jorat', 'Chemin des Pâquerettes', 'Avenue de Morges', 'Rue de Genève', 'Chemin de Bellevue', 'Rue des Moulins', 'Chemin du Crêt'];
+export const POSTCODES: Record<string, string> = {
   Lausanne: '1004', 'Renens (VD)': '1020', Prilly: '1008', Pully: '1009', Morges: '1110', Ecublens: '1024', Crissier: '1023', Bussigny: '1030', Lutry: '1095', Epalinges: '1066',
   'Le Mont-sur-Lausanne': '1052', Echallens: '1040', 'Chavannes-près-Renens': '1022', Yverdon: '1400', 'Yverdon-les-Bains': '1400', Vevey: '1800', Montreux: '1820', Cossonay: '1304', Moudon: '1510', Nyon: '1260',
 };
@@ -764,7 +765,7 @@ const STATIONS: { name: string; lat: number; lon: number }[] = [
 // The commute model (straight line and plausible speeds; W1 replaces it with recordings)
 // ---------------------------------------------------------------------------------------------
 
-interface Place extends LatLon {
+export interface Place extends LatLon {
   town: string;
   /** Town has a rail or metro station (or a fast bus to one). */
   rail: boolean;
@@ -783,14 +784,35 @@ const yearlyDays = (contractPct: number) => Math.round(220 * (contractPct / 100)
 const passChf = (zones: number) => Math.min(760 + (zones - 2) * 230, 2950);
 const zonesFor = (d: number) => clamp(Math.ceil(d / 4.5) + 1, 2, 12);
 
-interface ModelOut {
+export interface ModelOut {
   record: Omit<CommuteRecord, 'employeeId'>;
   zones: number;
   ptLegs: { mode: LegMode; min: number; from: string; to: string; line?: string }[];
 }
 
+/** A site as the straight-line commute model sees it (other demo companies bring their own). */
+export interface SiteGeo {
+  lat: number;
+  lon: number;
+  elev: number;
+  egressMin: number;
+  /** The station the main line ends at, and the door the last walk ends at. */
+  station: string;
+  door: string;
+  /** Where the short bus ride ends. */
+  busTo: string;
+}
+const SITE_GEO: Record<SiteKey, SiteGeo> = {
+  'lausanne-hq': { ...SITES['lausanne-hq'], station: 'Lausanne', door: 'Lausanne HQ', busTo: 'Lausanne, gare' },
+  renens: { ...SITES.renens, station: 'Renens VD', door: 'Renens site', busTo: 'Lausanne, gare' },
+};
+
 function commuteModel(home: Place, siteId: SiteKey, contractPct: number, arrival: { from: string; to: string }): ModelOut {
-  const site = SITES[siteId];
+  return modelCommute(home, siteId, SITE_GEO[siteId], contractPct, arrival);
+}
+
+/** Straight-line commute figures for a home and a site (no routing; record.ts replaces them). */
+export function modelCommute(home: Place, siteId: string, site: SiteGeo, contractPct: number, arrival: { from: string; to: string }): ModelOut {
   const d = Math.max(0.3, km(home, site));
   const days = yearlyDays(contractPct);
   const roadKm = d * 1.3 + 0.4;
@@ -807,7 +829,7 @@ function commuteModel(home: Place, siteId: SiteKey, contractPct: number, arrival
     const bus = Math.round(5 + d * 4);
     ptMin = Math.round(6 + bus + 3 + site.egressMin * 0.5);
     changes = 0;
-    ptLegs.push({ mode: 'walk', min: 6, from: 'Home', to: `${home.town}, arrêt` }, { mode: 'bus', min: bus, from: `${home.town}, arrêt`, to: 'Lausanne, gare', line: String(1 + Math.floor(n * 20)) });
+    ptLegs.push({ mode: 'walk', min: 6, from: 'Home', to: `${home.town}, arrêt` }, { mode: 'bus', min: bus, from: `${home.town}, arrêt`, to: site.busTo, line: String(1 + Math.floor(n * 20)) });
   } else {
     const feeder = home.rail ? Math.round(6 + n * 6) : Math.round(10 + n * 12);
     const lineSpeed = home.rail ? (d > 12 ? 62 : 42) : 26;
@@ -817,9 +839,9 @@ function commuteModel(home: Place, siteId: SiteKey, contractPct: number, arrival
     ptMin = feeder + main + wait + site.egressMin;
     if (home.rail) ptLegs.push({ mode: 'walk', min: feeder, from: 'Home', to: `${home.town}, gare` });
     else ptLegs.push({ mode: 'walk', min: 4, from: 'Home', to: `${home.town}, poste` }, { mode: 'bus', min: feeder, from: `${home.town}, poste`, to: `${nearestStation(home).name}, gare`, line: String(400 + Math.floor(n * 90)) });
-    ptLegs.push({ mode: 'rail', min: main, from: home.rail ? `${home.town}, gare` : `${nearestStation(home).name}, gare`, to: siteId === 'renens' ? 'Renens VD' : 'Lausanne', line: d > 12 ? 'RE' : 'S' + (1 + Math.floor(n * 9)) });
+    ptLegs.push({ mode: 'rail', min: main, from: home.rail ? `${home.town}, gare` : `${nearestStation(home).name}, gare`, to: site.station, line: d > 12 ? 'RE' : 'S' + (1 + Math.floor(n * 9)) });
   }
-  ptLegs.push({ mode: 'walk', min: site.egressMin, from: siteId === 'renens' ? 'Renens VD' : 'Lausanne', to: siteId === 'renens' ? 'Renens site' : 'Lausanne HQ' });
+  ptLegs.push({ mode: 'walk', min: site.egressMin, from: site.station, to: site.door });
   const ptRatio = r2(ptMin / carMin);
 
   const bikeKm = r1(d * 1.25);
@@ -953,11 +975,11 @@ const MOCKUP_NAMES: [string, string, Lang][] = [
 
 const ascii = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 
-interface Sampler {
+export interface Sampler {
   sample(rnd: () => number): { lat: number; lon: number; town: string; rail: boolean; noise: number };
 }
 
-function commuterSampler(grid: Grid, file: CommuterFile, communeName: string, site: LatLon, maxKm: number): Sampler {
+export function commuterSampler(grid: Grid, file: CommuterFile, communeName: string, site: LatLon, maxKm: number): Sampler {
   const commuting = createCommuting(file, grid);
   const k = file.names.indexOf(communeName);
   if (k < 0) throw new Error(`no commune ${communeName}`);
@@ -1121,7 +1143,7 @@ function makeEmployees(count: number, seed: number, grid: Grid, commuters: Commu
 // Commutes, hectares, trips, comparisons
 // ---------------------------------------------------------------------------------------------
 
-function arrivalOf(emp: Employee): { from: string; to: string } {
+export function arrivalOf(emp: Employee): { from: string; to: string } {
   const s = toMin(emp.workPattern.start);
   // Shift staff must be on site 15 minutes before the start (changing room).
   const by = emp.workPattern.shiftId ? s - 15 : s;
@@ -1806,12 +1828,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     q.decision = { at: q.createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : CHF ${prev.subsidyChf} par an pour votre abonnement.`, en: `Granted: CHF ${prev.subsidyChf} a year towards your pass.`, de: `Bewilligt: CHF ${prev.subsidyChf} pro Jahr an Ihr Abo.`, it: `Concesso: CHF ${prev.subsidyChf} all’anno per il suo abbonamento.` } };
     grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2027-01-01', to: '2027-12-31', subsidyChf: prev.subsidyChf! });
   }
-  // Ties at the cut-off, as the engine flagged them (none when the boundary pair differs).
-  for (const p of tiers.flatMap((t) => t.placements).filter((p) => (p.note ?? '').includes(NOTE.tieAtCutOff))) {
-    const r = requests.find((q) => q.id === p.requestId)!;
-    r.inbox = ['tieAtCutOff'];
-    r.dueOn = '2026-12-12';
-  }
+  // Ties at the cut-off are settled by the tie-break and noted on the placement (Cyprien 13 Dec: not a desk task).
 
   // The crews picked before the round, with their 2026 history (see above).
   const carpoolOffer = company.offers.find((o) => o.type === 'carpool')!;

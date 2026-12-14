@@ -15,7 +15,7 @@ const OUTCOMES: AppealOutcome[] = ['reserveSpace', 'topOfWaitlist', 'grant', 'su
 function allFlows(): Flow[] {
   const out: Flow[] = [];
   out.push(...processFlows(base));
-  out.push(...processFlows({ ...base, config: { ...config, tieBreak: 'seniority', surveyRequired: true, releaseCredit: { chf: 4, onlyWhenRebooked: true } }, modules: { fleet: true, travelExpense: true, carpool: true } }));
+  out.push(...processFlows({ ...base, config: { ...config, tieBreak: 'seniority', surveyRequired: true, releaseCredit: { chf: 4, onlyWhenRebooked: true } }, modules: { parking: true, fleet: true, travelExpense: true, carpool: true } }));
   out.push(...processFlows({ ...base, policies: base.policies.map((p) => ({ ...p, tieBreak: 'seniority' as const })) }));
   for (const o of c.offers) {
     for (const process of PROCESSES) out.push(offerFlow({ ...o, process } as Offer, base));

@@ -9,7 +9,7 @@ import { freeBySlot, freeIn, occupancy } from '../engine/occupancy.js';
 import { featuredFree } from '../engine/spaces.js';
 import { gridFor, segsOf, slotFor } from '../engine/slots.js';
 import { bookableSlots, companySlots, fullSlot, priceOf, releaseRulesOf } from '../engine/slots.js';
-import type { BookableSlot, CalendarView } from './dto.js';
+import type { BookableSlot, CalendarView, HeldDay } from './dto.js';
 
 function asBookable(x: SlotType, offer: Offer | undefined, carParkId: string): BookableSlot {
   const chf = priceOf(offer, carParkId, x);
@@ -66,13 +66,14 @@ export function motorbikeLeftOnDay(carParkId: string, date: IsoDate, ctx: Proces
 }
 
 /** B3 (Y1): a day offer's days already granted from today, by offer id, in date order (visitor days with the visitor's name). */
-export function heldDaysOf(bookings: readonly Booking[], requests: readonly Pick<ParkingRequest, 'id' | 'offerId'>[], today: IsoDate): Map<string, { date: IsoDate; visitor?: string }[]> {
+export function heldDaysOf(bookings: readonly Booking[], requests: readonly Pick<ParkingRequest, 'id' | 'offerId'>[], today: IsoDate): Map<string, HeldDay[]> {
   const offerOf = new Map(requests.map((r) => [r.id, r.offerId]));
-  const out = new Map<string, { date: IsoDate; visitor?: string }[]>();
+  const out = new Map<string, HeldDay[]>();
   for (const b of [...bookings].sort((a, c) => a.date.localeCompare(c.date))) {
     const offerId = b.requestId ? offerOf.get(b.requestId) : undefined;
     if (!offerId || b.status !== 'granted' || b.date < today) continue;
-    out.set(offerId, [...(out.get(offerId) ?? []), { date: b.date, ...(b.visitor && b.visitor !== 'visitor' ? { visitor: b.visitor } : {}) }]);
+    const visitor = b.visitor && b.visitor !== 'visitor' ? { visitor: b.visitor, bookingId: b.id, ...(b.plate ? { plate: b.plate } : {}), ...(b.arrival ? { arrival: b.arrival } : {}) } : {};
+    out.set(offerId, [...(out.get(offerId) ?? []), { date: b.date, ...visitor }]);
   }
   return out;
 }

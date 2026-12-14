@@ -10,14 +10,22 @@ import type { ReportData } from './data.js';
 import { cat6NoteLines, cat6Sheets, travelFactorRows } from './fleetWorkbook.js';
 import { scope3FactorRows, scope3NoteLines, scope3Sheets } from './workbooks.js';
 import { type Sheet, writeXlsx } from './xlsx.js';
+import { roundTo } from '../format.js';
+
+const fmt1 = (x: number) => roundTo(x, 1).toFixed(1);
 
 const CLAIM_NAMES: Record<string, string> = { ptTicket: 'PT ticket', kmAllowance: 'Km allowance (own car)', parking: 'Parking', other: 'Other' };
 
 export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootprint[], meta: { generatedAt: string }): Uint8Array {
   const siteName = (id: string) => d.sites.find((s) => s.siteId === id)?.name ?? id;
-  const total = v.commuting.tCo2e + v.travel.tCo2e + v.fleet.tCo2e;
+  // Outside review C4: every tonne figure of the summary at 2 decimals (halves up), and the totals
+  // the sums of the rows as shown, so the sheet adds up and the Notes headline says the same.
+  const t2 = (x: number) => roundTo(x, 2);
+  const rowsT = [v.commuting, v.travel, v.fleet].map((e) => ({ lc: t2(e.tCo2e), direct: t2(e.tCo2eDirect) }));
+  const total = t2(rowsT.reduce((a, r) => a + r.lc, 0));
   const shareOf = (t: number) => (total ? Math.round((t / total) * 10000) / 10000 : 0);
-  const totalDirect = v.commuting.tCo2eDirect + v.travel.tCo2eDirect + v.fleet.tCo2eDirect;
+  const totalDirect = t2(rowsT.reduce((a, r) => a + r.direct, 0));
+  const [cm, tr, fl] = rowsT as [(typeof rowsT)[0], (typeof rowsT)[0], (typeof rowsT)[0]];
   const sheets: Sheet[] = [
     {
       name: 'Summary',
@@ -29,11 +37,11 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
         { header: 'Share (life cycle)', type: 'pct' },
       ],
       rows: [
-        ['Scope 3 cat. 7, employee commuting', v.commuting.pkm, v.commuting.tCo2e, v.commuting.tCo2eDirect, shareOf(v.commuting.tCo2e)],
-        ['Scope 3 cat. 6, business travel', v.travel.pkm, v.travel.tCo2e, v.travel.tCo2eDirect, shareOf(v.travel.tCo2e)],
-        ['Scope 1-2, pool vehicles', v.fleet.pkm, v.fleet.tCo2e, v.fleet.tCo2eDirect, shareOf(v.fleet.tCo2e)],
+        ['Scope 3 cat. 7, employee commuting', v.commuting.pkm, cm.lc, cm.direct, shareOf(cm.lc)],
+        ['Scope 3 cat. 6, business travel', v.travel.pkm, tr.lc, tr.direct, shareOf(tr.lc)],
+        ['Scope 1-2, pool vehicles', v.fleet.pkm, fl.lc, fl.direct, shareOf(fl.lc)],
       ],
-      footer: [['Total', v.commuting.pkm + v.travel.pkm + v.fleet.pkm, Math.round(total * 100) / 100, Math.round(totalDirect * 100) / 100, 1]],
+      footer: [['Total', v.commuting.pkm + v.travel.pkm + v.fleet.pkm, total, totalDirect, 1]],
     },
     ...scope3Sheets(d, { lifecycle: 'Cat 7 (life cycle)', direct: 'Cat 7 direct only', byMode: 'Cat 7 by mode', bySite: 'Cat 7 by site' }),
     ...cat6Sheets(foot, siteName, { cat6: 'Cat 6 business travel', fleet: 'Scope 1-2 pool vehicles', trips: 'Cat 6 trips' }),
@@ -47,7 +55,7 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
         { header: 'CHF', type: 'chf' },
       ],
       rows: [
-        ...v.travelSplits.observedPerPool.map((p) => ['Observed (pool bookings)', `${p.label}: ${p.kinds.join(', ')}`, p.bookings, p.km, null]),
+        ...v.travelSplits.observedPerPool.map((p) => ['Recorded (pool bookings)', `${p.label}: ${p.kinds.join(', ')}`, p.bookings, p.km, null]),
         ...v.travelSplits.expensed.map((x) => ['Expensed (claims)', CLAIM_NAMES[x.kind] ?? x.kind, x.claims, x.km || null, x.chf]),
         ...v.travelSplits.searched.map((x) => ['Searched (trip search)', REPORT_MODE_NAMES[x.mode], x.trips, null, null]),
       ],
@@ -59,7 +67,8 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
         { header: 'Count', type: 'int' },
       ],
       rows: [
-        ['Trips', v.policy.trips],
+        // Outside review C4: this count has every trip (category 6, pool vehicles, held by video).
+        ['Trips, all ways (category 6, pool vehicles, held by video)', v.policy.trips],
         ['Within the policy', v.policy.within],
         ['Outside the policy, approved', v.policy.approvedOutside],
         ['Outside the policy, refused', v.policy.refusedOutside],
@@ -88,7 +97,7 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
       name: 'Notes',
       title: `Climate report ${d.year}: GHG Protocol Scope 3 categories 6 and 7`,
       lines: [
-        ['Headline', `${total.toFixed(1)} t CO2e life cycle (${totalDirect.toFixed(1)} t direct): commuting ${v.commuting.tCo2e.toFixed(1)} t, business travel ${v.travel.tCo2e.toFixed(1)} t, pool vehicles ${v.fleet.tCo2e.toFixed(1)} t. ${v.perPersonKg} kg a person (all three over the life cycle).`],
+        ['Headline', `${fmt1(total)} t CO2e life cycle (${fmt1(totalDirect)} t direct): commuting ${fmt1(cm.lc)} t, business travel ${fmt1(tr.lc)} t, pool vehicles ${fmt1(fl.lc)} t. ${v.perPersonKg} kg a person (all three over the life cycle).`],
         ...scope3NoteLines(d, meta.generatedAt).filter(([k]) => k !== 'Excluded' && k !== 'Headline figure' && k !== 'Direct only'),
         ['Commuting excluded', 'Visitors, contractors not in the HR file, telework home energy.'],
         ...cat6NoteLines(foot),

@@ -4,6 +4,7 @@
  *
  * Plain data only and no Node API, so the same state runs in the browser for mock mode.
  */
+import type { PersonaId } from '@pareto/parking/types';
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteRecord } from '@pareto/parking/fixtures';
@@ -241,6 +242,11 @@ export interface Meta {
   /** Employee data still to look up after an upload (addresses, commutes, trips): dataJobs.ts. */
   dataQueue?: { addresses: string[]; commutes: string[]; trips: string[] };
   seed: { generator: string; at: IsoDateTime };
+  /**
+   * Demo companies (workspaces, 14 Dec 2026): the people of this company's demo stories, for its card on
+   * the sign-in page. Absent = the fixtures' personas when this is the fixtures' company (Demo SA).
+   */
+  cast?: Partial<Record<PersonaId, string>>;
 }
 
 export interface Snapshot {

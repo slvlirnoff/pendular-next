@@ -148,15 +148,17 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
 }
 
 /**
- * Payroll rows: per employee and month, the fees deducted and the credits and subsidies paid
- * (company side, as the ledger: positive is deducted from salary, negative is paid). Visitor
- * charges go to cost centres, not to payroll.
+ * Payroll rows: per employee, month and cost centre, the fees deducted and the credits and
+ * subsidies paid (company side, as the ledger: positive is deducted from salary, negative is paid).
+ * Visitor charges go to cost centres, not to payroll. Every line carries the person's cost centre
+ * except travel refunds, which carry the claim's: a refund charged to another cost centre is a row
+ * of its own, so the rows summed by cost centre match the ledger's cost centres (outside review F1).
  */
 export function payrollRows(lines: LedgerLine[]): PayrollRow[] {
   const rows = new Map<string, PayrollRow>();
   for (const l of lines) {
     if (!l.employeeId || l.kind === 'visitorCharge' || l.kind === 'rentedSpaces') continue;
-    const key = `${l.month}|${l.employeeId}`;
+    const key = `${l.month}|${l.employeeId}|${l.costCentre}`;
     const r = rows.get(key) ?? { month: l.month, employeeId: l.employeeId, costCentre: l.costCentre, permitFee: 0, occasionalFee: 0, releaseCredit: 0, subsidies: 0, net: 0 };
     if (l.kind === 'permitFee') r.permitFee += l.chf;
     else if (l.kind === 'occasionalFee') r.occasionalFee += l.chf;
@@ -170,7 +172,7 @@ export function payrollRows(lines: LedgerLine[]): PayrollRow[] {
       out.net = chf(out.permitFee + out.occasionalFee + out.releaseCredit + out.subsidies);
       return out;
     })
-    .sort((a, b) => a.month.localeCompare(b.month) || a.employeeId.localeCompare(b.employeeId));
+    .sort((a, b) => a.month.localeCompare(b.month) || a.employeeId.localeCompare(b.employeeId) || a.costCentre.localeCompare(b.costCentre));
 }
 
 /** The payroll rows as CSV (semicolon separated, as Swiss payroll tools read it). */

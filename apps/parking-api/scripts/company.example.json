@@ -1,0 +1,9 @@
+{
+  "company": { "id": "example", "name": "Example Sàrl", "lang": "fr" },
+  "modules": { "parking": false, "fleet": false, "carpool": false, "travelExpense": true },
+  "site": { "id": "office", "name": "Bureau", "address": "Avenue de Test 1, 1003 Lausanne", "lat": 46.52, "lon": 6.63 },
+  "people": [
+    { "id": "P-001", "firstName": "Ada", "lastName": "Muster", "email": "ada@test.example", "desk": "mobilityManager", "home": { "address": "Rue de Test 2", "postcode": "1004", "town": "Lausanne" } },
+    { "id": "P-002", "firstName": "Bo", "lastName": "Beispiel", "email": "bo@test.example", "desk": "mobilityManager", "home": { "address": "Rue de Test 3", "postcode": "1005", "town": "Lausanne" } }
+  ]
+}

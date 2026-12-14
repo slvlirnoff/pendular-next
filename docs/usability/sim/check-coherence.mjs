@@ -6,17 +6,20 @@
  *   node docs/usability/sim/check-coherence.mjs [pilot.json]   -> exit 1 on a problem
  */
 import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(readFileSync(resolve(process.argv[2] ?? join(HERE, 'pilot.json')), 'utf8'));
 const DEMO = process.env.PARKING_DEMO_DIR ?? join(HERE, '..', '..', '..', 'data', 'demo');
-const emps = JSON.parse(readFileSync(join(DEMO, 'employees.json'), 'utf8')).employees;
-const fleet = JSON.parse(readFileSync(join(DEMO, 'fleet.json'), 'utf8'));
+// A run on the world's year state (cfg.state "world") checks against that state, not the classic fixtures.
+const worldState = cfg.state === 'world' ? JSON.parse(gunzipSync(readFileSync(join(DEMO, 'world', 'state.json.gz'))).toString('utf8')).collections : null;
+const emps = worldState ? worldState.employees : JSON.parse(readFileSync(join(DEMO, 'employees.json'), 'utf8')).employees;
+const fleet = worldState ? { vehicles: worldState.fleetVehicles } : JSON.parse(readFileSync(join(DEMO, 'fleet.json'), 'utf8'));
 const fold = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const plates = new Map();
-for (const e of emps) for (const p of e.declared?.plates ?? []) plates.set(p, e);
+for (const e of emps) for (const p of [...(e.declared?.plates ?? []), ...(e.vehicles ?? []).map((v) => v.plate)]) plates.set(p, e);
 for (const v of fleet.vehicles) if (v.plate) plates.set(v.plate, { fleet: v });
 const byId = new Map(emps.map((e) => [e.id, e]));
 const problems = [];

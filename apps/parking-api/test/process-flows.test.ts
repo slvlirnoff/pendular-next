@@ -56,7 +56,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(ap.body.appeal?.grant).toMatchObject({ id: INES_GRANT, action: 'end' });
       // Appealed once: no second appeal against the same change.
       expect((await mine(call, INES, INES_REQ)).grantAppeal).toBeUndefined();
-      const up = await call('POST', '/api/desk/decide', DESK, { requestIds: [INES_REQ], decision: 'upholdAppeal' });
+      const up = await call('POST', '/api/desk/decide', DESK, { requestIds: [INES_REQ], decision: 'upholdAppeal', reason: 'Shift starts before the first train' });
       expect(up.status).toBe(200);
       const g = (await call<Grant[]>('GET', '/api/me/grants', INES)).body.find((x) => x.id === INES_GRANT)!;
       expect(g.endedOn).toBeUndefined();
@@ -75,7 +75,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       const m = await mine(call, RENENS, RENENS_REQ);
       expect(m.grantAppeal).toMatchObject({ action: 'move' });
       expect((await call('POST', `/api/me/requests/${RENENS_REQ}/appeal`, RENENS, { text: 'P+Rail is too far for me' })).status).toBe(200);
-      expect((await call('POST', '/api/desk/decide', DESK, { requestIds: [RENENS_REQ], decision: 'upholdAppeal' })).status).toBe(200);
+      expect((await call('POST', '/api/desk/decide', DESK, { requestIds: [RENENS_REQ], decision: 'upholdAppeal', reason: 'Shift starts before the first train' })).status).toBe(200);
       const live = (await call<Grant[]>('GET', '/api/me/grants', RENENS)).body.filter((g) => g.requestId === RENENS_REQ && (g.endedOn ?? g.to) >= '2026-12-14');
       expect(live.map((g) => g.carParkId)).toEqual(['renens-lot']);
     });

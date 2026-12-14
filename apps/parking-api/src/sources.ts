@@ -136,3 +136,22 @@ export function recordedCommutes(fx: Fixtures): CommuteSource {
     },
   };
 }
+
+/**
+ * Production (14 Dec 2026): no recorded fallback. The demo's recordings belong to Demo SA's people and
+ * site ids; a real company must never get a demo person's commute. Live answers only, else none.
+ */
+export function noRecordings(): CommuteSource {
+  return {
+    kind: 'recorded',
+    async forEmployee() {
+      return null;
+    },
+    async trips() {
+      throw new SourceUnavailable('offline', 'Paths is not reachable');
+    },
+    async pareto() {
+      throw new SourceUnavailable('offline', 'Pareto is not reachable');
+    },
+  };
+}

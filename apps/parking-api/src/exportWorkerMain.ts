@@ -4,13 +4,14 @@ import { loadFixtures } from '@pareto/parking/node';
 import { openApp, type ParkingApi } from './app.js';
 import { Db, type ChangeSet, type Snapshot } from './state.js';
 import { memoryAuditStore } from './audit.js';
+import { memoryCredentials } from './store/store.js';
 
 const port = parentPort!;
 const fixtures = loadFixtures((workerData as { demoDir?: string }).demoDir);
 let api: Promise<ParkingApi> | null = null;
 
 function open(snapshot: Snapshot): Promise<ParkingApi> {
-  return openApp(fixtures, { background: false, store: { kind: 'memory', load: async () => snapshot, replace: async () => {}, apply: async () => {}, close: async () => {}, audit: memoryAuditStore() } });
+  return openApp(fixtures, { background: false, store: { kind: 'memory', load: async () => snapshot, replace: async () => {}, apply: async () => {}, close: async () => {}, audit: memoryAuditStore(), credentials: memoryCredentials() } });
 }
 
 // One message at a time, in order: a request sees every change sent before it.

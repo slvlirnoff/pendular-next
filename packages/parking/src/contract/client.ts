@@ -33,6 +33,8 @@ export interface ClientOptions {
   user?: string;
   /** A3: the desk user looking at this employee's app (sent as X-Demo-View-By). */
   viewBy?: string;
+  /** More headers on every call (the employee app's `X-Pendular-App: me`). */
+  headers?: Record<string, string>;
   fetch?: FetchLike;
 }
 
@@ -76,7 +78,7 @@ export function createClient(opts: ClientOptions = {}): ParkingClient {
       const [method, path] = key.split(' ') as [string, string];
       const a = args as { params?: Record<string, string>; query?: Record<string, unknown>; body?: unknown; reason?: string };
       const url = (opts.baseUrl ?? '') + fillPath(path, a.params) + buildQuery(a.query);
-      const headers: Record<string, string> = { accept: 'application/json' };
+      const headers: Record<string, string> = { ...opts.headers, accept: 'application/json' };
       if (user) headers[DEMO_USER_HEADER] = user;
       if (opts.viewBy) headers[DESK_VIEW_HEADER] = opts.viewBy;
       if (a.reason?.trim()) headers[AUDIT_REASON_HEADER] = encodeURIComponent(a.reason.trim());
@@ -95,7 +97,7 @@ export function createClient(opts: ClientOptions = {}): ParkingClient {
       const [method, path] = key.split(' ') as [string, string];
       const a = args as { params?: Record<string, string>; query?: Record<string, unknown>; reason?: string };
       const url = (opts.baseUrl ?? '') + fillPath(path, a.params) + buildQuery(a.query);
-      const headers: Record<string, string> = { accept: '*/*' };
+      const headers: Record<string, string> = { ...opts.headers, accept: '*/*' };
       if (user) headers[DEMO_USER_HEADER] = user;
       if (opts.viewBy) headers[DESK_VIEW_HEADER] = opts.viewBy;
       // R2 (C-04): a file that leaves the tool says why.

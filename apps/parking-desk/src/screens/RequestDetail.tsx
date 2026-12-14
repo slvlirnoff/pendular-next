@@ -10,7 +10,7 @@ import { isPermitOffer, type AddressText, type RequestDetail as Detail } from '@
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { PersonName } from '../components/InboxM5.js';
-import { Crumb, DataAge, formatChf, href, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField, Segmented } from '@pareto/parking-ui';
+import { Crumb, DataAge, rememberedCompany, formatChf, href, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField, Segmented } from '@pareto/parking-ui';
 import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
@@ -361,7 +361,7 @@ function ProofList({ proofs }: { proofs: Proof[] }) {
   const { t, lang } = useI18n();
   const { user } = useApi();
   // A plain link sends no X-Demo-User header: the API takes the demo user from ?as= (T11).
-  const link = (u: string) => (u.startsWith('/api/') ? `${u}?as=${encodeURIComponent(user)}` : u);
+  const link = (u: string) => (u.startsWith('/api/') ? `${u}?as=${encodeURIComponent(user)}${rememberedCompany() ? `&company=${encodeURIComponent(rememberedCompany()!)}` : ''}` : u);
   const ask = useAskReason();
   // A5 (Q11): a proof of a person with no open request needs a reason; asked, then the file opens with it.
   const openWithReason = (e: MouseEvent, url: string) => {
@@ -879,7 +879,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   };
   const button = (a: DeskAction, primary: boolean, extra?: Extra, disabled = false) => {
     const hint = a === 'grant' && plain ? { key: 'd.p3.plain', params: {} } : actionHint(a, ctx);
-    const blocked = needsReason(a) && !reason.trim();
+    const blocked = needsReason(a, r) && !reason.trim();
     // Layout round 2 (R2): a read-only role sees the facts, not buttons it cannot use.
     if (readOnly) return null;
     if (a === 'waitlist' && lateYearly && !extra) extra = { waitlistAt: waitAt };
@@ -901,7 +901,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         {hint ? (
           <span className="pd-k dk-action-hint">
             {a === 'grant' && plain ? plain.hint : t(hint.key, hint.params)}
-            {needsReason(a) ? ` · ${t('d.task.reasonNeeded')}` : ''}
+            {needsReason(a, r) ? ` · ${t('d.task.reasonNeeded')}` : ''}
           </span>
         ) : null}
       </div>
@@ -1051,7 +1051,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           ) : null}
           {primary.length ? (
             <>
-              {task.quotaDays?.length || !primary.some(needsReason) ? null : reasonBox}
+              {task.quotaDays?.length || !primary.some((a) => needsReason(a, r)) ? null : reasonBox}
               <div className="dk-actions">{primary.map((a, i) => button(a, i === 0, qi && a === 'grant' && give !== qi.askedPerMonth ? { grantedPerMonth: give } : undefined, !!qi && a === 'grant' && !(give > qi.currentPerMonth && give <= qi.askedPerMonth)))}</div>
             </>
           ) : null}
@@ -1100,7 +1100,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         <details open={!task}>
           <summary style={{ cursor: 'pointer' }}>{t('d.task.other')}</summary>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-            {task && (primary.some(needsReason) || task.quotaDays?.length) ? null : reasonBox}
+            {task && (primary.some((a) => needsReason(a, r)) || task.quotaDays?.length) ? null : reasonBox}
             <div className="dk-actions">{other.map((a) => button(a, false))}</div>
           </div>
         </details>
