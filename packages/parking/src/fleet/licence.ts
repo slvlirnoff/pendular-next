@@ -13,7 +13,7 @@
  * valid licence is an offence for whoever hands it over (Art. 95 para. 1 SVG), hence the hold.
  */
 import { addDays, addYears } from '../engine/dates.js';
-import { workCalendar } from '../calendar.js';
+import { tzOffset, workCalendar } from '../calendar.js';
 import { travelPolicyOf } from '../config.js';
 import type { CompanyConfig, Employee, IsoDate, IsoDateTime, Localized } from '../types.js';
 import type { FleetBooking, FleetVehicle, LicenceCheckPolicy } from './types.js';
@@ -101,8 +101,9 @@ export function licenceDeadline(from: IsoDateTime, config: LicenceConfig, siteId
     d = addDays(d, -1);
     if (cal.isWorkingDay(d)) n--;
   }
-  // The same offset as the pick-up time: the company's zone that day (a deadline a day before never crosses a change of hour in practice).
-  const off = from.slice(19) || '+01:00';
+  // The company's zone on the deadline's own day (a deadline before a change of hour keeps its local time);
+  // without a zone, the pick-up time's offset.
+  const off = config.timezone ? tzOffset(d, deadline.at, config.timezone) : /[+-]\d{2}:\d{2}$/.exec(from)?.[0] ?? '+01:00';
   const at = `${d}T${deadline.at}:00${off}`;
   return ms(at) < ms(from) ? at : from;
 }

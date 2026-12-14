@@ -8,10 +8,10 @@ import { linePictogram, modeIcon } from '../../../web/src/lib/pictograms.js';
 
 const TZ = 'Europe/Zurich';
 
-/** "08:49" in Zurich time (Paths times are instants, often UTC). */
 /** "Mon 15 Dec, 17:00" (a licence deadline). */
 export const whenText = (iso: string, lang: Lang) => `${new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : `${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }).format(new Date(iso))}, ${clock(iso)}`;
 
+/** "08:49" in Zurich time (Paths times are instants, often UTC). */
 export const clock = (iso: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ }).format(new Date(iso));
 
 /** "51 min", "1 h 02". */
