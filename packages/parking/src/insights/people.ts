@@ -25,6 +25,7 @@ import type {
 import { homeGap, outsideZone, ptCarRatioOf, SHIFT_ARRIVAL_BUFFER_MIN } from '../engine/rules.js';
 import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, type InsightsOptions } from './options.js';
 import { ptConnectionsOf } from '../ptFrequency.js';
+import { modulesOf } from '../config.js';
 
 export interface InsightsInput {
   /** The company configuration (C1): privacy, carpool, shuttle, exclusion zone, working weeks. */
@@ -117,7 +118,9 @@ export interface Context {
   byId: Map<EmployeeId, Person>;
 }
 
-export function buildContext(input: InsightsInput): Context {
+export function buildContext(raw: InsightsInput): Context {
+  // SV0: with the survey module off, answers stay stored but no figure reads them (benefits and colleagues instead).
+  const input = modulesOf(raw.config).survey ? raw : { ...raw, survey: [] };
   // Working weeks are the company's (C1) unless the call overrides them; so is the bad-PT connection minimum (C2).
   const opts = optionsForConfig(input.config, { workingWeeksPerYear: input.config.workingWeeksPerYear, ...(input.options ?? {}) });
   const commuteOf = new Map<string, CommuteRecord>();
@@ -127,7 +130,7 @@ export function buildContext(input: InsightsInput): Context {
   const answerOf = new Map<string, SurveyAnswer>();
   for (const a of input.survey) {
     const cur = answerOf.get(a.employeeId);
-    if (!cur || a.year > cur.year || (a.year === cur.year && a.submittedAt > cur.submittedAt)) answerOf.set(a.employeeId, a);
+    if (!cur || a.year > cur.year || (a.year === cur.year && (a.weekAt ?? a.submittedAt) > (cur.weekAt ?? cur.submittedAt))) answerOf.set(a.employeeId, a);
   }
   const offers = input.offers ? new Map(input.offers.map((o) => [o.id, o])) : undefined;
   const shiftStart = new Map<string, ClockTime>();
@@ -143,7 +146,16 @@ export function buildContext(input: InsightsInput): Context {
     const allocated = allocatedOf(grants, offers);
     const answer = answerOf.get(employee.id) ?? null;
     const declaredDays: Partial<Record<MainMode, number>> = {};
-    for (const d of Object.values(answer?.week ?? {})) if (d && d.main !== 'off') declaredDays[d.main] = (declaredDays[d.main] ?? 0) + 1;
+    // SV1: a winter mode takes its months' share of each commuting day (telework days stay telework).
+    const winter = answer?.winter && answer.winter.months > 0 ? answer.winter : null;
+    const wShare = winter ? Math.min(6, winter.months) / 12 : 0;
+    for (const d of Object.values(answer?.week ?? {})) {
+      if (!d || d.main === 'off') continue;
+      if (winter && d.main !== 'telework' && d.main !== winter.mode) {
+        declaredDays[d.main] = (declaredDays[d.main] ?? 0) + 1 - wShare;
+        declaredDays[winter.mode] = (declaredDays[winter.mode] ?? 0) + wShare;
+      } else declaredDays[d.main] = (declaredDays[d.main] ?? 0) + 1;
+    }
     const wp = employee.workPattern;
     const start = (wp.shiftId && shiftStart.get(`${employee.siteId}|${wp.shiftId}`)) || wp.start;
     const end = (wp.shiftId && shiftEnd.get(`${employee.siteId}|${wp.shiftId}`)) || wp.end;

@@ -716,7 +716,11 @@ function yesMaybe(w: Writer, items: { label: string; yes: number; maybe: number;
 function surveyResults(w: Writer) {
   const d = w.d;
   const sv = d.survey;
-  w.section(6, sv.year ? `Mobility survey ${sv.year}` : 'Mobility survey');
+  w.section(6, sv.year ? `Commute survey ${sv.year}` : 'Commute survey');
+  if (!sv.on) {
+    w.p('The company does not run the commute survey in this tool. Modes come from grants and similar colleagues (section 9).');
+    return;
+  }
   w.tiles([
     { label: 'Answers', value: nf(sv.responded), sub: `of ${nf(sv.staff)} staff (${pct(sv.staff ? (sv.responded / sv.staff) * 100 : 0)})`, accent: true },
     ...d.sites.map((s) => ({ label: s.name, value: pct(s.headcount ? (s.surveyed / s.headcount) * 100 : 0), sub: `${nf(s.surveyed)} of ${nf(s.headcount)}` })).slice(0, 3),
@@ -729,8 +733,14 @@ function surveyResults(w: Writer) {
     w.h2(`Main barrier to another mode (${nf(n)} who named one)`);
     w.hbars(sv.barriers.slice(0, 8).map((b) => ({ label: b.choice, value: b.people, text: `${nf(b.people)} people` })), { lw: 160 });
   }
+  if (sv.known.length) {
+    const asked = sv.responded;
+    w.h2(`Measures staff know about (${nf(asked)} answers)`);
+    w.hbars(sv.known.map((k) => ({ label: k.label, value: k.people, text: `${nf(k.people)} (${pct(asked ? (k.people / asked) * 100 : 0)})` })), { lw: 160 });
+  }
+  if (sv.winter) w.note(`${nf(sv.winter)} people come another way in winter; their days count that mode for the months they gave.`);
   w.h2('What staff say would make them switch');
-  const LEVER: Record<string, string> = { ptSubsidy75: 'PT subsidy at 75%', carpoolPartner: 'A carpool partner', guaranteedRideHome: 'Guaranteed ride home', bikeParking: 'Secure bike parking and showers', shuttle: 'A shuttle from the station', flexibleStart: 'Start 30 min later' };
+  const LEVER: Record<string, string> = { ptSubsidy: 'The PT subsidy', bikeSubsidy: 'The bike subsidy', ptSubsidy75: 'PT subsidy at 75%', carpoolPartner: 'A carpool partner', guaranteedRideHome: 'Guaranteed ride home', bikeParking: 'Secure bike parking and showers', shuttle: 'A shuttle from the station', flexibleStart: 'Start 30 min later' };
   yesMaybe(
     w,
     [...d.potential.willingness].sort((a, b) => b.yes - a.yes).map((l) => ({ label: LEVER[l.lever] ?? l.lever, yes: l.yes, maybe: l.maybe, text: `${nf(l.yes)} yes, ${nf(l.maybe)} maybe; ${nf(l.realistic)} realistic` })),

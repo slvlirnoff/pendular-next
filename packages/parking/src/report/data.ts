@@ -10,7 +10,8 @@
  */
 import type { ClimateView } from '../contract/climateTypes.js';
 import { UNREACHED, type Field } from '@pareto/reach/types';
-import { siteAccessOf, TOOL_DEFAULTS } from '../config.js';
+import { modulesOf, siteAccessOf, TOOL_DEFAULTS } from '../config.js';
+import { measuresKnown } from '../survey/answer.js';
 import { count, WAYS, type Layer, type Stats, type View } from '@pareto/reach/stats';
 import { cellIndex, placeOnField } from '@pareto/reach/place';
 import type { ModalSplitView, Scope3Row, SplitPart } from '../contract/dto.js';
@@ -225,7 +226,15 @@ export interface ReportData {
     coverage: { surveyedPct: number; benefitPct: number; extrapolatedPct: number; modelledPct: number };
   };
   /** G5: survey results (latest year): response, satisfaction 1 to 5, main barriers. */
-  survey: { year: number | null; responded: number; staff: number; satisfaction: { score: number; people: number }[]; barriers: { choice: string; people: number }[] };
+  survey: {
+    /** SV0: false when the company does not run the survey in the tool (module off): the section says so. */
+    on: boolean;
+    year: number | null; responded: number; staff: number; satisfaction: { score: number; people: number }[]; barriers: { choice: string; people: number }[];
+    /** SV7: the company's measures and how many who answered knew each (English names). */
+    known: { label: string; people: number }[];
+    /** People who gave another mode for the winter months. */
+    winter: number;
+  };
   /** G5: business travel and pool vehicles (null: not given, commuting only). */
   climate: ClimateView | null;
   /**
@@ -342,7 +351,7 @@ function emp(input: InsightsInput, siteId?: string): InsightsInput {
 
 /** All the report's figures. */
 export function buildReportData(ri: ReportInput): ReportData {
-  const input: InsightsInput = { ...emp(ri.insights, ri.siteId), survey: ri.insights.survey.filter((a) => a.year <= ri.year) };
+  const input: InsightsInput = { ...emp(ri.insights, ri.siteId), survey: modulesOf(ri.insights.config).survey ? ri.insights.survey.filter((a) => a.year <= ri.year) : [] };
   const sites = ri.sites.filter((s) => !ri.siteId || s.id === ri.siteId);
   const ctx = buildContext(input);
   const perPerson = new Map<EmployeeId, number>();
@@ -626,7 +635,19 @@ function surveyResults(input: InsightsInput, year: number, staff: number): Repor
   const sat = [1, 2, 3, 4, 5].map((score) => ({ score, people: answers.filter((a) => a.satisfaction === score).length }));
   const bar = new Map<string, number>();
   for (const a of answers) if (a.mainBarrier?.choice) bar.set(a.mainBarrier.choice, (bar.get(a.mainBarrier.choice) ?? 0) + 1);
-  return { year: year || null, responded: answers.length, staff, satisfaction: sat, barriers: [...bar.entries()].map(([choice, people]) => ({ choice, people })).sort((a, b) => b.people - a.people) };
+  const modules = modulesOf(input.config);
+  const asked = answers.filter((a) => a.known);
+  const known = asked.length ? measuresKnown(input.offers ?? [], modules).map((m) => ({ label: m.text.en ?? m.text.fr, people: asked.filter((a) => a.known!.includes(m.id)).length })) : [];
+  return {
+    on: modules.survey,
+    year: year || null,
+    responded: answers.length,
+    staff,
+    satisfaction: sat,
+    barriers: [...bar.entries()].map(([choice, people]) => ({ choice, people })).sort((a, b) => b.people - a.people),
+    known,
+    winter: answers.filter((a) => a.winter).length,
+  };
 }
 
 /** Swiss LV95 east and north of a site (approximate formulas of swisstopo), to place hectare cells. */
