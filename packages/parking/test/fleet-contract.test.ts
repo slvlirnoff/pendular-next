@@ -44,7 +44,8 @@ describe('fleet contract (F0)', () => {
     const fleet = ROUTES.filter((r) => /\/api\/(fleet|travel|places|me\/(trips|fleet-bookings|claims|pt-pass|places))|reports\/fleet|scope3-cat6/.test(r.path));
     // Run 3 (Marc): PUT /api/fleet/damage/:id corrects an open damage report.
     // 13 Dec: PUT /api/places/:id (Business trips › Places).
-    expect(fleet.length).toBe(52);
+    // 14 Dec: POST /api/fleet/bookings/:id/check (return check).
+    expect(fleet.length).toBe(53);
     const landed = new Set<string>([
       'POST /api/travel/policy/preview',
       ...Object.keys(ROUTES_F5),
@@ -52,6 +53,8 @@ describe('fleet contract (F0)', () => {
       'GET /api/reports/fleet', 'GET /api/exports/scope3-cat6.xlsx',
       // Fleet screens (11 Dec): the Fleet screen's header.
       'GET /api/fleet/overview',
+      // Cyprien 14 Dec: the fleet manager's return check.
+      'POST /api/fleet/bookings/:id/check',
       // B7 Y10: driving licences.
       'GET /api/fleet/licences', 'PUT /api/fleet/licences/:employeeId', 'DELETE /api/fleet/licences/:employeeId',
       'GET /api/me/claims', 'POST /api/me/claims', 'POST /api/me/claims/:id/answer', 'PUT /api/me/pt-pass', 'GET /api/travel/inbox', 'GET /api/travel/claims', 'POST /api/travel/claims/:id/decide', 'GET /api/travel/trips', 'GET /api/travel/trips/:id', 'POST /api/travel/trips/:id/decide',

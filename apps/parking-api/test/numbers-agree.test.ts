@@ -65,6 +65,8 @@ describe('mock mode shows the API’s numbers (R4)', () => {
   it('quota days on the desk card', async () => {
     const [a, m] = await Promise.all([api<any>(`/api/requests/${DANIEL_QUOTA}`), mock<any>(`/api/requests/${DANIEL_QUOTA}`)]);
     expect(m.task.quotaDays).toEqual(a.task.quotaDays);
+    // I7: each day says how many others wait for a space that day.
+    for (const q of a.task.quotaDays) expect(typeof q.waiting).toBe('number');
   });
 
   it('spaces left on the employee’s Book screen, and the same count on the desk', async () => {

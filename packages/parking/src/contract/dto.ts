@@ -290,6 +290,8 @@ export interface QuotaDay {
   used: number;
   limit: number;
   free: number;
+  /** I7 (Insights review, 14 Dec): other people waiting for a space that day at these car parks. */
+  waiting?: number;
   /** R1: the day's own state; only waiting days can be ticked and decided. */
   state?: 'waiting' | 'allowed' | 'refused' | 'cancelled';
   /** Who decided it (desk user id) and when, and the refusal reason. */
@@ -829,6 +831,9 @@ export interface GateRow {
   /** `why: 'added'`: the day access reception added (its id, for removing it), and who added it. */
   accessId?: string;
   addedBy?: string;
+  /** `why: 'visitor'`: the booking (reception ticks the visitor in) and when they arrived. */
+  bookingId?: string;
+  arrivedAt?: IsoDateTime;
   space?: string;
   /** K0: features of the space (EV, accessible…). */
   features?: SpaceFeature[];
@@ -938,10 +943,66 @@ export interface ShuttleCandidate {
   people: number;
   yearlyCostChf: Chf;
   spacesFreed: number;
+  /**
+   * I6 (Cyprien 14 Dec): drivers expected to leave the car for it (each driver weighted by how
+   * often people accept a PT trip that much slower than their car, read from the year's commutes),
+   * what their spaces are worth a year (`CompanyConfig.spaceYearlyChf`), and whether that pays the shuttle.
+   */
+  driversMoved?: number;
+  spaceValueChf?: Chf;
+  pays?: boolean;
+}
+
+/**
+ * Insights review (14 Dec): a finding is a fact of the year that changes a decision, ranked by what
+ * it costs: people turned away first, then spaces, then CO2, then commutes to look after.
+ */
+export type FindingKind = 'hurt' | 'space' | 'co2' | 'care';
+export type FindingId = 'turnedAway' | 'shortWalk' | 'idleSpaces' | 'ptInReach' | 'parkRail' | 'bike' | 'carpoolPairs' | 'longPt';
+
+/** One person of a finding, with the figures of its columns (minutes, days, km, kg). */
+export interface FindingRow {
+  employeeId: EmployeeId;
+  name: string;
+  /** Column key to value; text for towns and stations. */
+  cells: Record<string, number | string | null>;
+}
+
+/** A space nobody used (idle spaces finding): a pool's most used day, or releases nobody was offered. */
+export interface IdleSpaceRow {
+  carParkId: string;
+  poolId?: string;
+  kind: 'pool' | 'releases';
+  spaces: number;
+  /** Pool: the most spaces used on one day of the year. Releases: released days. */
+  used: number;
+  /** Releases: days rebooked. */
+  rebooked?: number;
+  /** The car park lends them to the daily round today. */
+  openToDaily: boolean;
+}
+
+export interface Finding {
+  id: FindingId;
+  kind: FindingKind;
+  /** The headline figure, in `unit`. */
+  figure: number;
+  unit: 'days' | 'people' | 'spaces' | 'tCo2';
+  people: number;
+  /** Values for the finding's sentence (desk i18n `r.fd.<id>.sentence`). */
+  facts: Record<string, number | string>;
+  /** Column keys of `rows`, in order (labels `r.fd.col.<key>`). */
+  columns: string[];
+  rows: FindingRow[];
+  idle?: IdleSpaceRow[];
+  /** Where the desk acts on it (a hash route) and the label key (`r.fd.act.<key>`). */
+  action?: { key: string; route: string };
 }
 
 export interface InsightsView {
   siteId: SiteId;
+  /** Insights review (14 Dec): ranked findings of the year, the page's main list. */
+  findings?: Finding[];
   /** Share of staff within 30, 45, 60 min by mode (Prism). */
   within: Record<'pt' | 'bike' | 'car', { m30: number; m45: number; m60: number }>;
   ptCarRatioByDepartment: { department: string; ratio: number; people: number }[];
@@ -956,6 +1017,8 @@ export interface InsightsView {
     permits: number;
     /** People of the cell each finder picks, so the map can show where a finder's people live. Optional: added for A9. */
     byFinder?: Partial<Record<FinderId, number>>;
+    /** People of the cell in each finding (insights review, 14 Dec). */
+    byFinding?: Partial<Record<FindingId, number>>;
     /** Side of the square in metres: 100 (hectare), or 1000 or 5000 when small cells were merged. */
     sizeM?: number;
   }[];
@@ -1083,7 +1146,7 @@ export interface HomeDay {
   chips: ModeChip[];
   actions: ('release' | 'undoRelease' | 'book' | 'cancelBooking')[];
   /** R4 (E-07): the person's visitors that day (granted visitor spaces), with the arrival time given. */
-  visitors?: { name: string; carParkId: string; arrival?: ClockTime }[];
+  visitors?: { name: string; carParkId: string; arrival?: ClockTime; arrivedAt?: IsoDateTime }[];
 }
 
 export interface HomeView {
@@ -1789,6 +1852,8 @@ export interface HeldDay {
   bookingId?: string;
   plate?: string;
   arrival?: ClockTime;
+  /** Reception ticked the visitor in (Cyprien 14 Dec). */
+  arrivedAt?: IsoDateTime;
 }
 
 /** PUT /api/me/bookings/:id/visitor (sim-world-1): the plate (empty = none yet) and arrival of a visitor day. */

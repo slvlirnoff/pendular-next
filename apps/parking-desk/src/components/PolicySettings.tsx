@@ -4,7 +4,8 @@ import { TimeField, useI18n } from '@pareto/parking-ui';
 /**
  * Company configuration review (Cyprien 10 Dec): what a policy decides besides its tiers. Daily:
  * round time and leftover deadline; yearly: days to accept a waitlist offer; both: tie-break. An
- * empty field takes the company value. Also says which offers use the policy.
+ * empty field takes the company value. Daily: the tiers with no monthly quota (Cyprien 14 Dec).
+ * Also says which offers use the policy.
  */
 export function PolicySettings({ policy, onChange, company, offers, sites, readOnly }: { policy: RoundPolicy; onChange(p: RoundPolicy): void; company: Company; offers: Offer[]; sites: Site[]; readOnly: boolean }) {
   const { t, l } = useI18n();
@@ -44,6 +45,18 @@ export function PolicySettings({ policy, onChange, company, offers, sites, readO
                 {t('d.pol.leftovers')} ({t('d.pol.onTheDay')})
               </span>
               <TimeField className="dk-input" disabled={readOnly} value={policy.leftoversUntil ?? cfg.leftoversUntil} onChange={(e) => set({ leftoversUntil: e.target.value || undefined })} />
+            </label>
+            {/* Cyprien 14 Dec: people in this tier or a tier above it have no monthly quota; their days wait on the waitlist. */}
+            <label className="dk-field">
+              <span className="pd-k">{t('d.pol.quotaExempt')}</span>
+              <select className="pd-select" disabled={readOnly} value={policy.quotaExemptUpToTierId ?? ''} onChange={(e) => set({ quotaExemptUpToTierId: e.target.value || undefined })}>
+                <option value="">{t('d.pol.quotaExempt.none')}</option>
+                {policy.tiers.map((x, i) => (
+                  <option key={x.id} value={x.id}>
+                    {t('d.pol.quotaExempt.upTo', { i: i + 1, name: l(x.name) })}
+                  </option>
+                ))}
+              </select>
             </label>
           </>
         ) : null}

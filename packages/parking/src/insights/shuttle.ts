@@ -13,6 +13,11 @@
  *   `feederMinSiteKm` from the site. Picked up at the Park and Rail station of the group nearest
  *   its centre, else in their main town; one run per arrival window, as for the last mile.
  *
+ * I6 (Cyprien 14 Dec): only the last mile is proposed (a feeder from home areas is a bus line the
+ * desk does not run). Each driver at the stop counts by the share of people who accept a trip that
+ * much slower than their car (`acceptance`); the drivers moved times the yearly cost of one space
+ * (`CompanyConfig.spaceYearlyChf`) is what the shuttle saves, and it pays when that covers its cost.
+ *
  * A group with at least `shuttle.minPeople` people is a candidate (from half of it, a near miss). Its rough yearly cost is the
  * vehicle hours (each run in and back, morning and evening, plus a loop at each end) times the
  * company's hourly rate; the spaces it could free are the permits the group holds.
@@ -21,6 +26,7 @@ import type { ShuttleCandidate } from '../contract/dto.js';
 import type { LatLon, SiteId } from '../types.js';
 import { finderCondition, matches } from './finders.js';
 import { haversineKm, round } from './geo.js';
+import { TOOL_DEFAULTS } from '../config.js';
 import { clockOf, minutesOf, type Context, type Person } from './people.js';
 
 function windowOf(start: number, size: number): number {
@@ -70,6 +76,9 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
     const runs = runsOf(ps, size);
     // The shuttle rides the road the last leg walks or waits for: about half of it.
     const ride = Math.max(5, Math.max(...ps.map((p) => p.commute!.ptLastLeg!.minutes)) / 2);
+    const cost = yearlyCost(ctx, runs.counts, ride);
+    const moved = round(ps.filter((p) => p.holdsPermit || p.drives).reduce((a, p) => a + acceptOf(ctx, shuttleTripMin(p, ride) - (p.commute!.modes.car?.minutes ?? p.commute!.carRoute.minutes)), 0), 1);
+    const value = Math.round(moved * spaceChf(ctx));
     out.push({
       id: `${siteId}-last-${slug(stop)}`,
       kind: 'lastMile',
@@ -78,11 +87,15 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
       window: runs.window,
       runs: runs.counts.length,
       people: ps.length,
-      yearlyCostChf: yearlyCost(ctx, runs.counts, ride),
+      yearlyCostChf: cost,
       spacesFreed: ps.filter((p) => p.holdsPermit).length,
+      driversMoved: moved,
+      spaceValueChf: value,
+      pays: value >= cost,
       ...(ps.length < need ? { belowMin: true } : {}),
     });
   }
+  if (!ctx.opts.shuttleFeeder) return finish(out);
 
   // Feeder: bad-PT homes away from the site, grouped by site, then by home area.
   const bad = finderCondition('badPt', ctx.opts);
@@ -123,6 +136,27 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
       });
     }
   }
+  return finish(out);
+}
+
+/** The PT trip with the shuttle instead of the last leg: the shuttle ride and half a window's wait at most 5 min. */
+function shuttleTripMin(p: Person, ride: number): number {
+  const r = p.commute!;
+  return (r.modes.pt?.minutes ?? 0) - (r.ptLastLeg?.minutes ?? 0) + ride + 5;
+}
+
+/** Share of drivers who take a trip `extraMin` slower than their car (I6, from the year's commutes). */
+export function acceptOf(ctx: Context, extraMin: number): number {
+  for (const [upTo, share] of ctx.opts.acceptance) if (extraMin <= upTo) return share;
+  return 0;
+}
+
+/** What a space costs a year: the company's figure, else the tool default. */
+export function spaceChf(ctx: Context): number {
+  return ctx.config.spaceYearlyChf ?? TOOL_DEFAULTS.spaceYearlyChf;
+}
+
+function finish(out: ShuttleCandidate[]): ShuttleCandidate[] {
   // Two groups can share a pick-up (two clusters near one station): ids stay unique.
   const seen = new Map<string, number>();
   for (const c of out) {
@@ -130,7 +164,7 @@ export function shuttleCandidates(ctx: Context): ShuttleCandidate[] {
     seen.set(c.id, n);
     if (n > 1) c.id = `${c.id}-${n}`;
   }
-  return out.sort((a, b) => Number(!!a.belowMin) - Number(!!b.belowMin) || b.spacesFreed - a.spacesFreed || b.people - a.people || a.id.localeCompare(b.id));
+  return out.sort((a, b) => Number(!!a.belowMin) - Number(!!b.belowMin) || Number(!!b.pays) - Number(!!a.pays) || (b.spaceValueChf ?? 0) - (b.yearlyCostChf ?? 0) - ((a.spaceValueChf ?? 0) - (a.yearlyCostChf ?? 0)) || b.spacesFreed - a.spacesFreed || b.people - a.people || a.id.localeCompare(b.id));
 }
 
 /** One run per arrival window with people: riders per run, and the first to the last window. */

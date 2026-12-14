@@ -11,6 +11,7 @@ import { remindAsks } from '../domain/correction.js';
 import { remindEnds } from './grants.js';
 import { expireOffers } from './messages.js';
 import { closeNoShows } from './fleet.js';
+import { remindLateVisitors } from './reception.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { yearlyRoundSpaces, slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
@@ -326,5 +327,7 @@ export async function advanceClock(svc: Service, now: string): Promise<{ now: st
   expireOffers(svc);
   // T-012: a pool-car booking nobody took out by its end reads "Not picked up", no longer "Booked".
   closeNoShows(svc);
+  // Cyprien 14 Dec: the host hears when a visitor is 30 minutes late.
+  remindLateVisitors(svc);
   return { now: svc.now, ran };
 }

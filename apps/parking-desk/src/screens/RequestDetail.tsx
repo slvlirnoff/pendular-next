@@ -10,7 +10,7 @@ import { isPermitOffer, type AddressText, type RequestDetail as Detail } from '@
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { PersonName } from '../components/InboxM5.js';
-import { Crumb, DataAge, rememberedCompany, formatChf, href, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField, Segmented } from '@pareto/parking-ui';
+import { Crumb, DataAge, rememberedCompany, formatChf, href, Notice, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField, Segmented } from '@pareto/parking-ui';
 import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
@@ -822,6 +822,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   const waitingDays = new Set((d.task?.quotaDays ?? []).filter((q) => (q.state ?? 'waiting') === 'waiting').map((q) => q.date));
   const [ticked, setDays] = useState<Set<string>>(waitingDays);
   const days = new Set([...ticked].filter((x) => waitingDays.has(x)));
+  // I7: the most people waiting for a space on one of the days picked.
+  const waitingPicked = Math.max(0, ...(d.task?.quotaDays ?? []).filter((q) => days.has(q.date)).map((q) => q.waiting ?? 0));
   const r = d.request;
   const task = d.task;
   // P4: a quota increase is granted (all or fewer days) or refused.
@@ -987,6 +989,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                     <th>{t('d.task.quotaState')}</th>
                     <th className="num">{t('d.task.quotaUsed')}</th>
                     <th className="num">{t('d.task.quotaFree')}</th>
+                    <th className="num">{t('d.task.quotaWaiting')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1017,10 +1020,12 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
                       <td className="num" style={q.free === 0 ? { color: 'var(--signal)', fontWeight: 600 } : undefined}>
                         {q.free}
                       </td>
+                      <td className="num">{q.waiting ?? 0}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {waitingPicked > 0 ? <Notice tone="warn">{t('d.task.quotaWaitNote', { n: waitingPicked })}</Notice> : null}
               {reasonBox}
               <div className="dk-actions">
                 {button('allowOverQuota', true, { days: [...days] }, days.size === 0)}

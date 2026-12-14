@@ -12,6 +12,8 @@ export const fmtDay = (date: string, lang: Lang, opts: Intl.DateTimeFormatOption
 
 /** W2: a date that opens a heading starts upper case in every language ("Mercredi 9 décembre"). */
 export const fmtDayHead = (date: string, lang: Lang, opts?: Intl.DateTimeFormatOptions) => upFirst(fmtDay(date, lang, opts));
+/** "09:12": a time of day in Zurich, 24 h (visitor arrival, Cyprien 14 Dec). */
+export const fmtClock = (iso: string) => new Intl.DateTimeFormat('de-CH', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Europe/Zurich' }).format(new Date(iso));
 export const upFirst = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1);
 
 export const fmtMonth = (month: string, lang: Lang) => new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-15T12:00:00Z`));

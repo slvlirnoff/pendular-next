@@ -258,6 +258,8 @@ export const DEMO_CONFIG: CompanyConfig = {
   quotaGroups: [],
   privacyThreshold: 5,
   shuttle: { minPeople: 15, windowMin: 30, vehicleHourChf: 95 },
+  // I6 (14 Dec): yearly cost of one space (about CHF 175 a month).
+  spaceYearlyChf: 2100,
   defaultSiteId: 'lausanne-hq',
   mainCarParkId: 'lhq-garage',
   // P7: the payroll system's wage types (Abacus-style numbers, invented), cut-off and pay day.

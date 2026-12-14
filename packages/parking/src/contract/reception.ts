@@ -144,6 +144,8 @@ export const VIEWER_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
  */
 export function forViewer<T>(out: T): T {
   const strip = (x: unknown, key?: string): unknown => {
+    // Insights findings (14 Dec): the people of a finding are rows with an id and a name; the viewer keeps the counts only.
+    if (Array.isArray(x) && key === 'rows' && x.some((y) => !!y && typeof y === 'object' && 'employeeId' in y)) return [];
     if (Array.isArray(x)) return key === 'employeeIds' ? [] : key === 'crews' ? x.map(() => []) : x.map((y) => strip(y));
     if (x && typeof x === 'object' && !(x instanceof Uint8Array)) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, strip(v, k)]));
     return x;
@@ -343,6 +345,8 @@ export function receptionList(carParkId: CarParkId, date: IsoDate, rows: (GateRo
     ...(r.leaves ? { to: r.leaves } : {}),
     ...(r.accessId ? { accessId: r.accessId } : {}),
     ...(r.addedBy ? { addedBy: r.addedBy } : {}),
+    ...(r.bookingId ? { bookingId: r.bookingId } : {}),
+    ...(r.arrivedAt ? { arrivedAt: r.arrivedAt } : {}),
   }));
   return {
     carParkId,

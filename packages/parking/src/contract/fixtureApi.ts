@@ -118,6 +118,7 @@ import { chainLine, redactForErasure, settingsLockOf, reasonIn, reasonRequired, 
 import { demoAuditHistory } from './auditHistory.js';
 import { alertsFor, alertsOf, newAlertWatch, roundRunningAt } from './auditAlerts.js';
 import { AUDIT_STREAM_LIST, auditExportOf, auditExportProblem, auditFind, auditHistoryOf, auditPageOf, auditPersonOf, auditQueryOf, canSeeHistory, historySubjects, mergeLines, type AuditNames } from './auditQuery.js';
+import { arrivalProblem, withArrival, visitorArrivedNews, visitorsLateDue, visitorLateNews } from './visitorArrival.js';
 import { accessOf, canWrite, carParksOf, cleanDeskUsers, dayAccessOf, dayAccessProblems, dayAccessRows, deskUsersProblems, forReception, grantActionAllowed, incidentOfReport, incidentProblems, bookingPlateOn, laterPlatesOf, replacedPlatesOf, letInNews, meIncidentProblems, nearestSpace, openIncidents, plateKey, plateLookup, receptionList, releasesForLookup, routeAccess, forRole, forViewer, staffRecordProblems, withStaffRecord, type LookupExtras, type ReceptionGateRow } from './reception.js';
 import type { DayAccessBody, IncidentBody, LetInBody, LetInResult, MeIncidentBody, MeIncidentResult, StaffRecordBody, TakeSpaceResult } from './daily.js';
 import { contactFilesAsProofs, contactProblem, contactUpdateProblem, freeOver, linkToContact, listContacts, madeBy, madeByText, newContact, onBehalfCheck, updatedContact } from './contacts.js';
@@ -128,7 +129,7 @@ import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges
 import { asEmployeeSeesIt } from './roundPrivacy.js';
 import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, firstStored, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
-import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
+import { dailyPolicyOf, dailyTimesOf, policyIdOf, quotaExemptOf } from '../policies.js';
 import { withDailyPolicy } from '../policies.js';
 import { appealOf, surveyFirst, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, weekdayOf, workCalendar } from '../calendar.js';
@@ -162,7 +163,7 @@ import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import { licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody } from './licences.js';
-import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageCorrectBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageCorrectBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, ReturnCheckBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { personDays, requestList, requestListQuery } from './requestList.js';
 import { dayAsksOf } from './occupancyAsks.js';
@@ -521,6 +522,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     bookings: state.bookings,
     releases: state.releases,
     requests: state.requests,
+    carParks: company.carParks,
+    pools: company.pools,
     today: today(),
   });
 
@@ -676,7 +679,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     }
     for (const b of state.bookings.filter((b) => b.carParkId === cp && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1))) {
       const e = empById.get(b.employeeId)!;
-      push({ plate: b.visitor ? (b.plate ?? null) : bookingPlateOn(e, date, b.plate, replaced, e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? (b.arrival ?? null) : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
+      push({ plate: b.visitor ? (b.plate ?? null) : bookingPlateOn(e, date, b.plate, replaced, e.declared.plates?.[0] ?? null), employeeId: e.id, name: nameOf(e), ...(b.visitor ? { visitor: b.visitor, bookingId: b.id, ...(b.arrivedAt ? { arrivedAt: b.arrivedAt } : {}) } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, arrival: b.visitor ? (b.arrival ?? null) : startOf(e, company.sites), leaves: b.visitor ? null : e.workPattern.end });
     }
     for (const r of dayAccessRows(dayAccess, cp, date, (id) => { const x = empById.get(id); return x ? nameOf(x) : undefined; })) rows.push(r);
     return rows;
@@ -879,6 +882,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   // B3 (Y6), as the API: each day counts its slot's weight (a half day 0.5).
   // M1: a permit holder's day at another site counts like any day (its request carries the pair, waiting for the round).
   const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId || !!state.requests.find((r) => r.id === b.requestId)?.pairRelease)))).reduce((a, b) => a + weightOf(config(), b), 0);
+  /** As the API's `Service.quotaExempt`: the person passes the daily policy's quota-exempt tier or one above it (default car park: the first daily one of their site). */
+  const quotaExemptMock = (empId: string, carParkId?: string): boolean => {
+    const emp = empById.get(empId);
+    if (!emp) return false;
+    const cp = carParkId ?? company.carParks.find((c) => c.siteId === emp.siteId && company.pools.some((p) => p.carParkId === c.id && p.category === 'occasional'))?.id;
+    return quotaExemptOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), (c) => roughEval(c, fieldValue(emp)));
+  };
   /** The quota of an offer for a person and month, with a granted increase (P4), as the API's `svc.quota`. */
   const quotaLimit = (empId: string, o: Offer, month: string) => {
     const rule = quotaRuleOf(o, companyConfigOf(company.company));
@@ -886,7 +896,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     // As the API: the offer's quota rules by condition (PT subsidy holders, carpool passengers) first.
     const emp = empById.get(empId);
     const base = emp ? personQuotaOf(o, companyConfigOf(company.company), (c) => roughEval(c, fieldValue(emp))) : rule.perMonth;
-    const perMonth = withIncrease(base, increase);
+    // Cyprien 14 Dec: as the API, no quota for the daily policy's exempt tiers.
+    const exempt = quotaExemptMock(empId);
+    const perMonth = exempt ? null : withIncrease(base, increase);
     return { rule, perMonth, ...(increase && perMonth !== base ? { increase } : {}) };
   };
   /** M5 (P4): tiles, waiting on employees, due this week, follow-ups, threads; last contact on each row. */
@@ -912,7 +924,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaLimit(r.employeeId, o, d.slice(0, 7)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaLimit(r.employeeId, o, d.slice(0, 7)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r), waiting: state.bookings.filter((b) => b.status === 'waitlisted' && b.date === d && b.employeeId !== r.employeeId && (r.carParkId ? [r.carParkId] : o.carParkIds).includes(b.carParkId)).length })) } : {}),
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
@@ -942,6 +954,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     crews,
     closures,
     config: config(),
+    // As the API's context: no quota for the daily policy's exempt tiers (I9).
+    quotaExempt: (emp, cp) => quotaExemptMock(emp, cp),
   });
   // P6: closures over the mock state, with the API's rules.
   const closureApi = closureOps({
@@ -1229,6 +1243,12 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       }
       // T-012: as the API, a pool-car booking nobody took out by its end closes as a no-show.
       for (const b of noShowsDue(fleet.bookings, now)) upsert(fleet.bookings, { ...b, status: 'noShow' as const });
+      // Cyprien 14 Dec: as the API, a visitor 30 minutes late: one note to the host.
+      for (const b of visitorsLateDue(state.bookings, today(), now, config().timezone)) {
+        const i = state.bookings.findIndex((x) => x.id === b.id);
+        state.bookings[i] = { ...b, lateNoticeAt: now };
+        if (empById.has(b.employeeId)) notifyOne(visitorLateNews(b));
+      }
       return { now, ran: [] };
     },
     // S1: the sign-in page in mock mode, as the API (no audit log in the browser).
@@ -2342,6 +2362,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       deskOrThrow(c, true);
       return fleetRun(() => fleetDesk.change(c.params.id!, c.body as DeskFleetBookingChange, c.user!));
     },
+    'POST /api/fleet/bookings/:id/check': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.checkReturn(c.params.id!, c.body as ReturnCheckBody, c.user!));
+    },
     'DELETE /api/fleet/bookings/:id': (c) => {
       deskOrThrow(c, true);
       return fleetRun(() => fleetDesk.cancel(c.params.id!, c.user!));
@@ -2592,7 +2616,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           { mode: 'parkRide', priceChf: r?.parkRail ? 5 : null, minutes: r?.modes.parkRail?.minutes ?? null, available: !!r?.parkRail },
           { mode: 'ebike', priceChf: 0, minutes: r?.modes.ebike?.minutes ?? null, available: !!r?.modes.ebike },
         ];
-        const visitors = state.bookings.filter((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && b.visitor && b.visitor !== 'visitor').map((b) => ({ name: b.visitor!, carParkId: b.carParkId, ...(b.arrival ? { arrival: b.arrival } : {}) }));
+        const visitors = state.bookings.filter((b) => b.employeeId === e.id && b.date === d && b.status === 'granted' && b.visitor && b.visitor !== 'visitor').map((b) => ({ name: b.visitor!, carParkId: b.carParkId, ...(b.arrival ? { arrival: b.arrival } : {}), ...(b.arrivedAt ? { arrivedAt: b.arrivedAt } : {}) }));
         days.push({ date: d, holding, trip: shown, chips, ...(visitors.length ? { visitors } : {}), actions: holding.kind === 'released' && holding.away ? ['cancelBooking'] : holding.kind === 'space' ? ['release'] : holding.kind === 'released' ? (state.releases.find((x) => x.id === holding.releaseId)?.rebookedBy ? ['book'] : ['undoRelease', 'book']) : holding.kind === 'booking' || holding.kind === 'requested' || holding.kind === 'waitlisted' ? ['cancelBooking'] : ['book'] });
         d = nextWorkingDay(d);
       }
@@ -2934,7 +2958,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!c.body.visitor && perMonth !== null && occ && !deskActing) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
-          perMonth = quotaLimit(e.id, occ, month).perMonth ?? perMonth;
+          const lim = quotaLimit(e.id, occ, month).perMonth;
+          // Cyprien 14 Dec: a quota-exempt tier (null) has no limit: every day goes to the round.
+          if (lim === null) {
+            within.push(...asked.filter((d) => d.slice(0, 7) === month));
+            continue;
+          }
+          perMonth = lim;
           const s = splitOverQuota(asked.filter((d) => d.slice(0, 7) === month), perMonth - quotaUsed(e.id, month));
           within.push(...s.within);
           over.push(...s.over);
@@ -3566,6 +3596,22 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const a = dayAccessOf(b, nid('DA'), today(), d.id, now);
       dayAccess.push(a);
       return a;
+    };
+    // Cyprien 14 Dec: as the API, reception ticks a visitor in; the host gets a note.
+    h['POST /api/reception/visitors/:id/arrived'] = (c) => {
+      deskOnly(c);
+      const d = deskOf(c)!;
+      if (!canWrite(d, 'reception')) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const undo = (c.body as { undo?: boolean } | undefined)?.undo === true;
+      const i = state.bookings.findIndex((x) => x.id === c.params.id);
+      const b = i >= 0 ? state.bookings[i] : undefined;
+      const p = arrivalProblem(b, today(), undo);
+      if (p) throw new HttpError(p.status, p.code, p.message);
+      if (!scope(c).includes(b!.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${b!.carParkId}`);
+      const next = withArrival(b!, d.id, now, undo);
+      state.bookings[i] = next;
+      if (!undo && empById.has(next.employeeId)) notifyOne(visitorArrivedNews(next, now));
+      return { bookingId: next.id, visitor: next.visitor!, ...(next.arrivedAt ? { arrivedAt: next.arrivedAt } : {}) };
     };
     h['DELETE /api/reception/access/:id'] = (c) => {
       deskOnly(c);

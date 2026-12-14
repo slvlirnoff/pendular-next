@@ -76,7 +76,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
   for (const b of bookings) {
     const e = svc.employee(b.employeeId);
-    push({ plate: b.visitor ? (b.plate ?? null) : bookingPlateOn(e, date, b.plate, replaced, plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });
+    push({ plate: b.visitor ? (b.plate ?? null) : bookingPlateOn(e, date, b.plate, replaced, plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor, bookingId: b.id, ...(b.arrivedAt ? { arrivedAt: b.arrivedAt } : {}) } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });
   }
   // Cyprien 10 Dec: plates reception added for the day.
   for (const r of dayAccessRows(svc.db.meta.dayAccess ?? [], carParkId, date, (id) => (svc.db.get('employees', id) ? svc.nameOf(svc.employee(id)) : undefined))) rows.push(r);
@@ -124,6 +124,8 @@ function insightsInputAll(svc: Service): InsightsInput {
     bookings: svc.db.all('bookings'),
     releases: svc.db.all('releases'),
     requests: svc.db.all('requests'),
+    carParks: svc.db.all('carParks'),
+    pools: svc.db.all('pools'),
     today: svc.today(),
   };
 }

@@ -72,7 +72,7 @@ export function heldDaysOf(bookings: readonly Booking[], requests: readonly Pick
   for (const b of [...bookings].sort((a, c) => a.date.localeCompare(c.date))) {
     const offerId = b.requestId ? offerOf.get(b.requestId) : undefined;
     if (!offerId || b.status !== 'granted' || b.date < today) continue;
-    const visitor = b.visitor && b.visitor !== 'visitor' ? { visitor: b.visitor, bookingId: b.id, ...(b.plate ? { plate: b.plate } : {}), ...(b.arrival ? { arrival: b.arrival } : {}) } : {};
+    const visitor = b.visitor && b.visitor !== 'visitor' ? { visitor: b.visitor, bookingId: b.id, ...(b.plate ? { plate: b.plate } : {}), ...(b.arrival ? { arrival: b.arrival } : {}), ...(b.arrivedAt ? { arrivedAt: b.arrivedAt } : {}) } : {};
     out.set(offerId, [...(out.get(offerId) ?? []), { date: b.date, ...visitor }]);
   }
   return out;

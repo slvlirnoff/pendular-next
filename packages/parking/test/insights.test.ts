@@ -238,12 +238,14 @@ describe('carpool', () => {
 });
 
 describe('shuttles', () => {
+  // Feeders are off since I6 (last mile only); these tests keep them on to check the feeder rules.
+  const sc = (i: Parameters<typeof shuttleCandidates>[0]) => shuttleCandidates({ ...i, options: { ...i.options, shuttleFeeder: true } });
   // Four bad-PT homes close together, 8 km out; arrive 07:30 to 08:00.
   const people = [0, 1, 2, 3].map((i) => emp(`S${i}`, { lat: north(8).lat + i * 0.005, lon: SITE.lon + i * 0.003 }, { workPattern: { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '07:45', end: '17:00' } }));
   const recs = people.map((p) => ({ ...rec(p.id, p.home.location!, { pt: 60, car: 20, km: 11 }), ptLastLeg: { from: 'Gare', mode: 'walk' as const, minutes: 14 } }));
 
   it('finds a feeder and a last-mile line with cost and spaces freed', () => {
-    const out = shuttleCandidates(input(people, recs, [permit('S0'), permit('S1')]));
+    const out = sc(input(people, recs, [permit('S0'), permit('S1')]));
     const feeder = out.find((s) => s.kind === 'feeder')!;
     // No Park and Rail station among them: picked up in their main town.
     expect(feeder).toMatchObject({ people: 4, window: { from: '07:30', to: '08:00' }, runs: 1, spacesFreed: 2, from: 'Town S0', name: 'Town S0 → HQ' });
@@ -256,27 +258,27 @@ describe('shuttles', () => {
 
   it('picks a feeder up at the Park and Rail station nearest the group', () => {
     const withStation = recs.map((r, i) => ({ ...r, parkRail: { station: i < 2 ? 'Far Halt' : 'Near Halt', driveMin: 5, location: i < 2 ? north(20) : north(8.2) } }));
-    const feeder = shuttleCandidates(input(people, withStation)).find((s) => s.kind === 'feeder')!;
+    const feeder = sc(input(people, withStation)).find((s) => s.kind === 'feeder')!;
     expect(feeder).toMatchObject({ from: 'Near Halt', name: 'Near Halt → HQ' });
   });
 
   it('keeps groups from half the minimum as near misses, smaller ones not at all', () => {
-    const out = shuttleCandidates({ ...input(people, recs), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 5 } } });
+    const out = sc({ ...input(people, recs), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 5 } } });
     expect(out.length).toBeGreaterThan(0);
     expect(out.every((s) => s.belowMin)).toBe(true);
-    expect(shuttleCandidates({ ...input(people, recs), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 9 } } })).toEqual([]);
+    expect(sc({ ...input(people, recs), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 9 } } })).toEqual([]);
     // A minimum of 1 keeps groups of 1; shared, near misses stay at the privacy group size or more.
-    const one = shuttleCandidates({ ...input(people.slice(0, 1), recs.slice(0, 1)), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 1 } } });
+    const one = sc({ ...input(people.slice(0, 1), recs.slice(0, 1)), config: { ...config, shuttle: { ...config.shuttle!, minPeople: 1 } } });
     expect(one.map((s) => [s.kind, s.people, s.belowMin]).sort()).toEqual([['feeder', 1, undefined], ['lastMile', 1, undefined]]);
     const shared = { ...input(people, recs), audience: 'shared' as const, config: { ...config, privacyThreshold: 5, shuttle: { ...config.shuttle!, minPeople: 6 } } };
-    expect(shuttleCandidates(shared)).toEqual([]);
+    expect(sc(shared)).toEqual([]);
   });
 
   it('gives two groups with the same pick-up different ids', () => {
     const twin = [0, 1, 2, 3].map((i) => emp(`T${i}`, { lat: north(8).lat + i * 0.005, lon: SITE.lon + 0.2 + i * 0.003 }, { workPattern: { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '07:45', end: '17:00' } }));
     const twinRecs = twin.map((p) => ({ ...rec(p.id, p.home.location!, { pt: 60, car: 20, km: 11 }), ptLastLeg: null }));
     const all = [...people.map((p) => ({ ...p, home: { ...p.home, town: 'Same' } })), ...twin.map((p) => ({ ...p, home: { ...p.home, town: 'Same' } }))];
-    const feeders = shuttleCandidates(input(all, [...recs, ...twinRecs])).filter((s) => s.kind === 'feeder');
+    const feeders = sc(input(all, [...recs, ...twinRecs])).filter((s) => s.kind === 'feeder');
     expect(feeders).toHaveLength(2);
     expect(new Set(feeders.map((s) => s.id)).size).toBe(2);
   });
@@ -285,15 +287,28 @@ describe('shuttles', () => {
     // The same four homes 2 km out: no feeder (too near the site for one), the last mile stays.
     const close = [0, 1, 2, 3].map((i) => emp(`K${i}`, { lat: north(2).lat + i * 0.002, lon: SITE.lon }, { workPattern: { weekdays: ['mon', 'tue', 'wed', 'thu', 'fri'], start: '07:45', end: '17:00' } }));
     const closeRecs = close.map((p) => ({ ...rec(p.id, p.home.location!, { pt: 70, car: 8, km: 2.6 }), ptLastLeg: { from: 'Gare', mode: 'walk' as const, minutes: 14 } }));
-    expect(shuttleCandidates(input(close, closeRecs)).map((s) => s.kind)).toEqual(['lastMile']);
+    expect(sc(input(close, closeRecs)).map((s) => s.kind)).toEqual(['lastMile']);
     const walkers = closeRecs.map((r) => ({ ...r, modes: { ...r.modes, walk: fig(15, 1.2) } }));
-    expect(shuttleCandidates(input(close, walkers))).toEqual([]);
+    expect(sc(input(close, walkers))).toEqual([]);
   });
 
   it('runs a last mile once per arrival window with people, first to last', () => {
     const spread = people.map((p, i) => ({ ...p, workPattern: { ...p.workPattern, start: i < 2 ? '07:10' : '08:10' } }));
-    const last = shuttleCandidates(input(spread, recs)).find((s) => s.kind === 'lastMile')!;
+    const last = sc(input(spread, recs)).find((s) => s.kind === 'lastMile')!;
     expect(last).toMatchObject({ people: 4, runs: 2, window: { from: '07:00', to: '08:30' } });
+  });
+
+  it('I6: last mile only by default; drivers moved by acceptance, space value, pays', () => {
+    const out = shuttleCandidates(input(people, recs, [permit('S0'), permit('S1')]));
+    expect(out.map((s) => s.kind)).toEqual(['lastMile']);
+    const last = out[0]!;
+    // PT 60 min less a 14 min walk plus a 7 min ride and 5 min wait = 58 min against 20 by car: +38 min, 10 % accept.
+    // Four drivers (two permits, two with no alternative): 0.4 moved.
+    expect(last.driversMoved).toBe(0.4);
+    expect(last.spaceValueChf).toBe(Math.round(0.4 * 2100));
+    expect(last.pays).toBe(false);
+    const rich = shuttleCandidates({ ...input(people, recs, [permit('S0'), permit('S1')]), config: { ...config, spaceYearlyChf: 1_000_000 } })[0]!;
+    expect(rich.pays).toBe(true);
   });
 });
 

@@ -736,6 +736,21 @@ export interface ReceptionRow {
   /** `why: 'added'`: the day access reception added, and who added it. */
   accessId?: string;
   addedBy?: string;
+  /** A visitor: the booking reception ticks in, and when they arrived (Cyprien 14 Dec). */
+  bookingId?: string;
+  arrivedAt?: IsoDateTime;
+}
+
+/** POST /api/reception/visitors/:id/arrived: `undo` takes back a tick made by mistake. */
+export interface VisitorArrivalBody {
+  undo?: boolean;
+}
+
+/** What reception sees after a tick: no employee id. */
+export interface VisitorArrival {
+  bookingId: string;
+  visitor: string;
+  arrivedAt?: IsoDateTime;
 }
 
 export interface ReceptionList {

@@ -74,3 +74,13 @@
 .rp-whatif { display: flex; flex-direction: column; gap: 12px; }
 /* QW9: released spaces under a car park's day, the empty ones in amber. */
 .rp-rel { display: block; margin-top: 3px; font-size: 11px; color: var(--muted, #667085); white-space: nowrap; }
+
+/* Insights review (14 Dec): findings list and detail. */
+.rp-kind { display: inline-block; font-size: 11px; font-weight: 600; border-radius: var(--r-sm, 4px); padding: 1px 6px; margin-right: 4px; vertical-align: 1px; }
+.rp-kind-hurt { background: var(--signal-tint, #fde8e8); color: var(--signal, #b42318); }
+.rp-kind-space { background: var(--accent-tint); color: var(--accent); }
+.rp-kind-co2 { background: var(--success-tint, #e6f4ea); color: var(--success, #1e7b34); }
+.rp-kind-care { background: var(--bg-alt); color: var(--text-2, var(--text)); }
+.rp-finding .rp-finder-top { align-items: baseline; }
+.rp-fd-note { margin: 0 16px 8px; }
+.rp-pays { color: var(--success); font-weight: 600; font-size: 12px; }

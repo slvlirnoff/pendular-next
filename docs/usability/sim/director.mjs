@@ -12,6 +12,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,8 +83,20 @@ const memoryPath = (id) => join(OUT, 'memory', `${id}.md`);
 /** The company phone book (demo employees), for "everyone else" to know who a name may be. */
 const foldName = (x) => String(x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const PHONEBOOK = new Map();
+const PHONEBOOK_BY_ID = new Map();
+/** The people of the start state: the world's year run when the config says so (moves, joiners), else data/demo. */
+function staff() {
+  if (cfg.state === 'world') {
+    try {
+      return JSON.parse(gunzipSync(readFileSync(join(DEMO_DIR, 'world', 'state.json.gz'))).toString('utf8')).collections.employees;
+    } catch (e) {
+      console.warn(`World state not readable, phone book from employees.json: ${e}`);
+    }
+  }
+  return JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')).employees;
+}
 try {
-  const emps = JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')).employees;
+  const emps = staff();
   const cast = new Set(cfg.cast.map((a) => a.user));
   // Run 4: what a person knows about themselves when the HR record is short (Marta's house number).
   let truth = {};
@@ -93,16 +106,33 @@ try {
   for (const e of emps) {
     const key = foldName(`${e.firstName} ${e.lastName}`);
     const home = truth[e.id]?.home ? `, really lives at ${truth[e.id].home} (HR's record: ${[e.home?.address, e.home?.postcode, e.home?.town].filter(Boolean).join(' ')})` : '';
-    PHONEBOOK.set(key, [...(PHONEBOOK.get(key) ?? []), `${e.id} ${e.firstName} ${e.lastName} (${e.department}, ${e.siteId}, lives in ${e.home?.town ?? '?'}${home})${cast.has(e.id) ? ' MAIN CHARACTER, not yours' : ''}`]);
+    const line = `${e.id} ${e.firstName} ${e.lastName} (${e.department}, ${e.siteId}, lives in ${e.home?.town ?? '?'}${home})${cast.has(e.id) ? ' MAIN CHARACTER, not yours' : ''}`;
+    PHONEBOOK.set(key, [...(PHONEBOOK.get(key) ?? []), line]);
+    PHONEBOOK_BY_ID.set(e.id, { key, line });
   }
 } catch (e) {
   console.warn(`No phone book: ${e}`);
 }
-/** Phone-book lines for every "First Last" in a text. */
+/**
+ * Phone-book lines for every "First Last" and every employee id (E-0210) in a text. sim-world-1: an id
+ * settles a name clash (two Thomas Perret): its line alone stands for that name.
+ */
 function whoMayBe(text) {
-  const words = foldName(text).replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(Boolean);
   const hits = new Set();
-  for (let i = 0; i < words.length - 1; i++) for (const k of [`${words[i]} ${words[i + 1]}`]) for (const l of PHONEBOOK.get(k) ?? []) hits.add(l);
+  const settled = new Set();
+  for (const id of String(text).match(/\bE-\d{4}\b/g) ?? []) {
+    const p = PHONEBOOK_BY_ID.get(id);
+    if (p) {
+      hits.add(p.line);
+      settled.add(p.key);
+    }
+  }
+  const words = foldName(text).replace(/[^a-z\s-]/g, ' ').split(/\s+/).filter(Boolean);
+  for (let i = 0; i < words.length - 1; i++) {
+    const k = `${words[i]} ${words[i + 1]}`;
+    if (settled.has(k)) continue;
+    for (const l of PHONEBOOK.get(k) ?? []) hits.add(l);
+  }
   return [...hits];
 }
 const diaryPath = (id) => join(OUT, 'diaries', `${id}.md`);
@@ -220,6 +250,9 @@ function routeContact(from, contact, t) {
     const head = raw.toLowerCase();
     const to = cfg.cast.find((a) => {
       if (a.id === from.id) return false;
+      // sim-world-1: an id after the name settles a homonym ("Thomas Perret (E-0581)" is not the cast's Thomas).
+      const id = /\bE-\d{4}\b/.exec(raw)?.[0];
+      if (id) return id === a.user;
       if ([a.name, ...(a.aliases ?? [])].some((n) => new RegExp(`\\b${fold(n)}\\b`).test(head))) return true;
       const [first, last] = fold(a.name).split(' ');
       // "Claire at the desk" is Claire; "Inès Morel" is not Ines Bovet.
@@ -280,7 +313,8 @@ function overlap(x, y) {
 
 async function othersTurn(a, t, items) {
   const msgs = items.map((i) => `- ${i.text}`);
-  const book = [...new Set(items.flatMap((i) => whoMayBe(i.text.slice(i.text.indexOf('"')))))];
+  // sim-world-1: the whole item (a voicemail "for Camille Bonvin", "the call as …" name the person before any quote).
+  const book = [...new Set(items.flatMap((i) => whoMayBe(i.text)))];
   const note = [
     `WAKE NOTE: ${human(t)}.`,
     `Messages and things due for your people:\n${msgs.join('\n')}`,
@@ -418,7 +452,7 @@ function record(res) {
 // ---------------------------------------------------------------------------------------------
 const NAMES = new Map();
 try {
-  for (const e of JSON.parse(readFileSync(join(DEMO_DIR, 'employees.json'), 'utf8')).employees) NAMES.set(e.id, `${e.firstName} ${e.lastName} (${e.id}, ${e.department})`);
+  for (const e of staff()) NAMES.set(e.id, `${e.firstName} ${e.lastName} (${e.id}, ${e.department})`);
 } catch {
   /* phone book already warned */
 }
@@ -496,6 +530,7 @@ async function phoneCall(c, t) {
       ...lines.map((l) => `  ${l}`),
       '',
       who === callee ? 'You may look something up in the tool while on the phone (a few actions at most), as a person would.' : 'You are on the phone: do not use the tool now.',
+      ...(who.id === OTHERS?.id && whoMayBe(`${calleeName} ${c.text}`).length ? ['', 'Phone book, who you may be:', ...whoMayBe(`${calleeName} ${c.text}`).map((b) => `- ${b}`)] : []),
       'Answer with your next spoken line, short and natural, in the language of the call. End with exactly:',
       'SAY: <your line>',
       'END: <yes if you hang up after this line, else no>',

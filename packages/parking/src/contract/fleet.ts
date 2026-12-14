@@ -275,6 +275,19 @@ export interface ReturnBody {
   note?: string;
 }
 
+/** POST /api/fleet/bookings/:id/check (Cyprien 14 Dec): the fleet manager's return check. */
+export interface ReturnCheckBody {
+  carThere: boolean;
+  keyInBox: boolean;
+  /** Needed when the car is there. */
+  odometerKm?: number;
+  energyPct?: number;
+  condition: 'ok' | 'dirty' | 'damage';
+  note?: string;
+  /** With condition 'damage': the report it opens. */
+  damage?: { description: string; severity: DamageReport['severity'] };
+}
+
 /** POST /api/me/fleet-bookings/:id/damage (and the desk's POST /api/fleet/vehicles/:id/damage). */
 export interface DamageBody {
   description: string;
@@ -454,6 +467,8 @@ export type FleetNeed = {
       inUse?: { driver: FleetDriver; until: IsoDateTime };
     }
   | { kind: 'late'; bookingId: string; driver: FleetDriver; since: IsoDateTime }
+  /** Cyprien 14 Dec: a return past its time the fleet manager has not checked yet (keys, car, odometer). */
+  | { kind: 'returnCheck'; bookingId: string; driver: FleetDriver; due: IsoDateTime; returnedAt?: IsoDateTime; declared?: { odometerKm: number; keyReturned: boolean } }
   | { kind: 'due'; due: 'mfk' | 'service'; on?: IsoDate; inKm?: number; by: 'date' | 'km' }
   | { kind: 'draftBlock'; blockId: string; from: IsoDateTime; to: IsoDateTime | null; reason: BlockReason; clashes: number }
 );
