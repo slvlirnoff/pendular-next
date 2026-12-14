@@ -140,21 +140,26 @@ export function shiftGap(employee: Employee, commute: CommuteRecord | null, buff
   if (!employee.workPattern.shiftId && !employee.hr.shiftWork) return 0;
   if (!commute?.firstPtArrival) return null;
   const wayIn = toMin(commute.firstPtArrival) - (toMin(employee.workPattern.start) - bufferMin);
-  const home = homeGap(commute, employee.workPattern.end, bufferMin);
+  const home = homeGap(commute, employee.workPattern.end);
   return home === null ? wayIn : Math.max(wayIn, home);
 }
 
+/** A wait for the first PT home that is normal (Cyprien 14 Dec, way home): not a need. */
+export const HOME_WAIT_MIN = 30;
+
 /**
- * Minutes the first PT trip home leaves later than the end of the day plus a buffer (positive =
- * the person waits longer); a whole day when there is none that evening; null when not recorded.
+ * Minutes the first PT trip home leaves later than the end of the day plus a normal wait
+ * (`HOME_WAIT_MIN`; positive = the person waits longer); a whole day when there is none that
+ * evening. Null when not recorded, or when PT is no part of this commute (no PT trip in the
+ * morning, or a walk home under 45 min).
  */
-export function homeGap(commute: CommuteRecord | null, end: string, bufferMin: number = SHIFT_ARRIVAL_BUFFER_MIN): number | null {
-  if (!commute || commute.ptHome === undefined || !end) return null;
-  if (commute.ptHome === null) return 24 * 60;
+export function homeGap(commute: CommuteRecord | null, end: string, waitMin: number = HOME_WAIT_MIN): number | null {
+  if (!commute || commute.ptHome === undefined || !end || !commute.modes.pt) return null;
+  if (commute.ptHome === null) return commute.modes.walk ? null : 24 * 60;
   let dep = toMin(commute.ptHome.departure);
   // A shift ending late: a departure after midnight is the next day's.
   if (dep < toMin(end)) dep += 24 * 60;
-  return dep - (toMin(end) + bufferMin);
+  return dep - (toMin(end) + waitMin);
 }
 
 /** PT over car, both ways when the way home is recorded (PT in + PT home over twice the drive). */

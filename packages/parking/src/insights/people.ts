@@ -167,7 +167,7 @@ export function buildContext(input: InsightsInput): Context {
 export function shiftGapOf(commute: CommuteRecord | null, start: ClockTime, end?: ClockTime): number | null {
   if (!commute) return null;
   const wayIn = commute.firstPtArrival ? minutesOf(commute.firstPtArrival) - minutesOf(start) : 24 * 60; // no PT at all in the morning
-  const home = end ? homeGap(commute, end, 0) : null;
+  const home = end ? homeGap(commute, end) : null;
   return home === null ? wayIn : Math.max(wayIn, home);
 }
 

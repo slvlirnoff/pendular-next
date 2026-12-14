@@ -32,9 +32,10 @@ group('fieldValue', () => {
     const c = commute(p);
     expect(shiftGap(e, c)).toBeLessThanOrEqual(0); // way in fine, way home not recorded
     expect(shiftGap(e, { ...c, ptHome: { departure: '22:41', minutes: 38, changes: 0 } })).toBeLessThanOrEqual(0); // leaves 11 min after the end
-    expect(shiftGap(e, { ...c, ptHome: { departure: '23:20', minutes: 38, changes: 0 } })).toBe(35); // waits 50 min, 15 allowed
-    expect(shiftGap(e, { ...c, ptHome: { departure: '00:05', minutes: 38, changes: 0 } })).toBe(80); // after midnight
+    expect(shiftGap(e, { ...c, ptHome: { departure: '23:20', minutes: 38, changes: 0 } })).toBe(20); // waits 50 min, 30 is normal
+    expect(shiftGap(e, { ...c, ptHome: { departure: '00:05', minutes: 38, changes: 0 } })).toBe(65); // after midnight
     expect(shiftGap(e, { ...c, ptHome: null })).toBe(24 * 60);
+    expect(shiftGap(e, { ...c, ptHome: null, modes: { ...c.modes, walk: { minutes: 30, changes: 0, km: 2, yearlyChf: 0, co2KgPerYear: 0 } } })).toBeLessThanOrEqual(0); // walks home
   });
 
   it('the PT/car ratio reads both legs once the way home is recorded', () => {
