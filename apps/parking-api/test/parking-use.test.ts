@@ -108,39 +108,49 @@ describe('Parking and costs PDF figures (U1)', () => {
     expect(pk.use?.carParks.length).toBeGreaterThan(0);
     expect(pk.money?.length).toBe(pk.use!.carParks.length);
     for (const m of pk.money!) {
-      expect(m.costChf).toBeLessThanOrEqual(0);
-      expect(m.creditsEmptyChf).toBeGreaterThanOrEqual(m.creditsChf); // both negative: empty days are part of the credits
+      expect(m.releaseCreditsEmptyChf).toBeGreaterThanOrEqual(m.releaseCreditsChf); // both negative: empty days are part of the credits
+      expect(m.netChf).toBeCloseTo(m.permitFeesChf + m.dayParkingChf + m.visitorChf + m.releaseCreditsChf + m.closureCreditsChf, 1);
+      expect('spaceYearlyChf' in m).toBe(false);
     }
     const r = await app.request('/api/exports/parking-costs.pdf?year=2026', { headers: as('desk-finance') });
     expect(r.status).toBe(200);
-    expect(PARKING_COSTS_SECTIONS).toEqual(['Cover', 'Summary', 'Supply and use', 'Costs by cost centre']);
+    expect(PARKING_COSTS_SECTIONS).toEqual(['Cover', 'Summary', 'Supply and use', 'Money and car parks', 'Costs by cost centre']);
   });
 });
 
-describe('yearly space cost per car park (U4)', () => {
-  it('a car park may set its own figure, and null gives the company figure back (API and mock)', async () => {
-    const { service: svc, app: a } = await openApp(fx);
+describe('revenue per car park (Cyprien 14 Dec: no space cost in the tool)', () => {
+  it('Finance lists fees, charges and credits per car park; they add up to the parking ledger lines; mock too', async () => {
+    const { body: f } = await get<any>('/api/finance?month=2026-11', 'desk-finance');
+    expect(f.byCarPark.length).toBeGreaterThan(0);
+    expect(f.lines.map((l: any) => l.kind)).not.toContain('rentedSpaces');
+    const ytd = (k: string) => f.lines.find((l: any) => l.kind === k)?.yearToDate ?? 0;
+    const sum = (k: string) => f.byCarPark.reduce((a: number, r: any) => a + r[k], 0);
+    expect(sum('permitFeesChf')).toBeCloseTo(ytd('permitFee'), 0);
+    expect(sum('dayParkingChf')).toBeCloseTo(ytd('occasionalFee'), 0);
+    expect(sum('releaseCreditsChf')).toBeCloseTo(ytd('releaseCredit'), 0);
+    for (const r of f.byCarPark) if (r.spaces) expect(r.perSpaceChf).toBeCloseTo(r.netChf / r.spaces, 1);
     const mock = createFixtureApi(fx);
+    const m = (await mock.handle({ method: 'GET', url: '/api/finance?month=2026-11', headers: as('desk-finance'), body: undefined })).body as any;
+    expect(m.byCarPark.map((r: any) => r.carParkId)).toEqual(f.byCarPark.map((r: any) => r.carParkId));
+    expect(m.lines.map((l: any) => l.kind)).not.toContain('rentedSpaces');
+  });
+
+  it('per cost centre, parking (fees less credits) and subsidies are apart and add up to the ledger', async () => {
+    const { body: f } = await get<any>('/api/finance?month=2026-11', 'desk-finance');
+    const ytd = (ks: string[]) => f.lines.filter((l: any) => ks.includes(l.kind)).reduce((a: number, l: any) => a + l.yearToDate, 0);
+    const parking = f.byCostCentre.reduce((a: number, c: any) => a + c.yearToDate, 0);
+    const subsidies = f.byCostCentre.reduce((a: number, c: any) => a + (c.subsidies?.yearToDate ?? 0), 0);
+    expect(parking).toBeCloseTo(ytd(['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit']), 0);
+    expect(subsidies).toBeCloseTo(ytd(['ptSubsidy', 'bikeSubsidy', 'mobilityBudget']), 0);
+    expect(subsidies).toBeLessThan(0);
+  });
+
+  it('a car park has no space cost field any more', async () => {
+    const { app: a, service: svc } = await openApp(fx);
     const company = (await (await a.request('/api/company', { headers: as('desk-mobility') })).json()) as { carParks: any[]; pools: any[] };
     const cp = company.carParks[0]!;
-    const pools = company.pools.filter((p) => p.carParkId === cp.id).map(({ id: _i, carParkId: _c, ...p }) => p);
-    const { id: _id, ...base } = cp;
-    const put = async (spaceYearlyChf: unknown) => {
-      const body = { ...base, pools, spaceYearlyChf };
-      const r = await a.request(`/api/carparks/${cp.id}`, { method: 'PUT', headers: { ...as('desk-mobility'), 'content-type': 'application/json' }, body: JSON.stringify(body) });
-      const m = await mock.handle({ method: 'PUT', url: `/api/carparks/${cp.id}`, headers: as('desk-mobility'), body });
-      return { api: r.status, mock: m.status, cp: svc.db.get('carParks', cp.id), mockCp: m.body as { spaceYearlyChf?: number } };
-    };
-    const set = await put(1800);
-    expect(set.api).toBe(200);
-    expect(set.cp?.spaceYearlyChf).toBe(1800);
-    expect(set.mockCp.spaceYearlyChf).toBe(1800);
-    const neg = await put(-5);
-    expect([neg.api, neg.mock]).toEqual([400, 400]);
-    const cleared = await put(null);
-    expect(cleared.api).toBe(200);
-    expect(cleared.cp && 'spaceYearlyChf' in cleared.cp).toBe(false);
-    expect('spaceYearlyChf' in cleared.mockCp).toBe(false);
+    expect('spaceYearlyChf' in cp).toBe(false);
+    expect(svc.db.all('carParks').some((c) => 'spaceYearlyChf' in c)).toBe(false);
   });
 });
 

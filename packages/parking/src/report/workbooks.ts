@@ -103,7 +103,7 @@ export interface FinanceSummary {
   /** Visitor bookings charged to the host's cost centre this month. */
   visitors?: VisitorChargeRow[];
   /** G7: `month`/`yearToDate` = parking net; `claims` = travel refunds paid with the salary (also ledger lines). */
-  byCostCentre: { costCentre: string; month: number; yearToDate: number; claims?: { month: number; yearToDate: number } }[];
+  byCostCentre: { costCentre: string; month: number; yearToDate: number; subsidies?: { month: number; yearToDate: number }; claims?: { month: number; yearToDate: number } }[];
   byMonth: { month: string; revenue: number; cost: number }[];
 }
 
@@ -127,7 +127,7 @@ function costCentreSheet(f: FinanceSummary): Sheet {
   const kinds = Object.keys(KIND_NAMES).filter((k) => f.costCentreLines?.some((l) => l.kind === k && l.chf !== 0));
   const of = (cc: string, kind: string) => sum((f.costCentreLines ?? []).filter((l) => l.costCentre === cc && l.kind === kind).map((l) => l.chf));
   // The ledger month: parking net plus the travel refunds paid with the salary (G7 keeps them apart).
-  const rows = f.byCostCentre.map((c) => ({ costCentre: c.costCentre, month: sum([c.month, c.claims?.month ?? 0]), yearToDate: sum([c.yearToDate, c.claims?.yearToDate ?? 0]) }));
+  const rows = f.byCostCentre.map((c) => ({ costCentre: c.costCentre, month: sum([c.month, c.subsidies?.month ?? 0, c.claims?.month ?? 0]), yearToDate: sum([c.yearToDate, c.subsidies?.yearToDate ?? 0, c.claims?.yearToDate ?? 0]) }));
   return {
     name: 'By cost centre',
     columns: [
@@ -146,7 +146,7 @@ function costCentreSheet(f: FinanceSummary): Sheet {
  * the By cost centre sheet. The difference is 0 when every amount sits on one cost centre.
  */
 export function payrollReconciliation(rows: PayrollRow[], f: FinanceSummary): { costCentre: string; payroll: number; visitors: number; total: number; finance: number; difference: number }[] {
-  const finance = new Map(f.byCostCentre.map((c) => [c.costCentre, sum([c.month, c.claims?.month ?? 0])]));
+  const finance = new Map(f.byCostCentre.map((c) => [c.costCentre, sum([c.month, c.subsidies?.month ?? 0, c.claims?.month ?? 0])]));
   const ccs = [...new Set([...finance.keys(), ...rows.map((r) => r.costCentre)])].sort();
   return ccs.map((cc) => {
     const payroll = sum(rows.filter((r) => r.costCentre === cc).map((r) => r.net));

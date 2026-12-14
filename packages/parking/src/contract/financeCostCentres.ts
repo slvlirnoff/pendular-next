@@ -1,6 +1,6 @@
 /**
- * G7: Finance per cost centre, shared by the API and mock mode. Parking net from the ledger
- * (travel refunds left out), travel claims = the ledger's travel refunds (paid with the salary of
+ * G7: Finance per cost centre, shared by the API and mock mode. Parking = fees and charges less credits
+ * from the ledger; subsidies = PT, bike subsidies and mobility budgets (Cyprien 14 Dec: apart from parking); travel claims = the ledger's travel refunds (paid with the salary of
  * their payroll month), pool vehicles = returned bookings at their internal price, by start day.
  * Costs are negative, like ledger costs, so the three add up to what a cost centre was charged.
  */
@@ -20,13 +20,16 @@ export function financeByCostCentre(
 ): { byCostCentre: FinanceView['byCostCentre']; mobility?: FinanceView['mobility'] } {
   const year = month.slice(0, 4);
   const upTo = [...ledger.keys()].filter((m) => m.slice(0, 4) === year && m <= month);
-  const at = new Map<string, { parking: MonthYtd; fleet: MonthYtd; claims: MonthYtd }>();
-  const row = (cc: string) => at.get(cc) ?? at.set(cc, { parking: { month: 0, yearToDate: 0 }, fleet: { month: 0, yearToDate: 0 }, claims: { month: 0, yearToDate: 0 } }).get(cc)!;
+  type Row = { parking: MonthYtd; subsidies: MonthYtd; fleet: MonthYtd; claims: MonthYtd };
+  const at = new Map<string, Row>();
+  const z = () => ({ month: 0, yearToDate: 0 });
+  const row = (cc: string) => at.get(cc) ?? at.set(cc, { parking: z(), subsidies: z(), fleet: z(), claims: z() }).get(cc)!;
+  const SUBSIDY = new Set(['ptSubsidy', 'bikeSubsidy', 'mobilityBudget']);
   const add = (x: MonthYtd, chf: number, thisMonth: boolean) => {
     x.yearToDate = r2(x.yearToDate + chf);
     if (thisMonth) x.month = r2(x.month + chf);
   };
-  for (const m of upTo) for (const l of ledger.get(m) ?? []) add(l.kind === 'travelRefund' ? row(l.costCentre).claims : row(l.costCentre).parking, l.chf, m === month);
+  for (const m of upTo) for (const l of ledger.get(m) ?? []) add(l.kind === 'travelRefund' ? row(l.costCentre).claims : SUBSIDY.has(l.kind) ? row(l.costCentre).subsidies : row(l.costCentre).parking, l.chf, m === month);
   let fleetTotal: MonthYtd | null = null;
   if (fleet) {
     const today = fleet.today();
@@ -45,9 +48,9 @@ export function financeByCostCentre(
   const ccs = [...at.keys()].sort();
   const byCostCentre = ccs.map((cc) => {
     const x = at.get(cc)!;
-    return { costCentre: cc, month: x.parking.month, yearToDate: x.parking.yearToDate, ...(fleet ? { fleet: x.fleet } : {}), claims: x.claims };
+    return { costCentre: cc, month: x.parking.month, yearToDate: x.parking.yearToDate, subsidies: x.subsidies, ...(fleet ? { fleet: x.fleet } : {}), claims: x.claims };
   });
-  const total = (f: (x: { parking: MonthYtd; fleet: MonthYtd; claims: MonthYtd }) => MonthYtd): MonthYtd => ({
+  const total = (f: (x: Row) => MonthYtd): MonthYtd => ({
     month: r2([...at.values()].reduce((a, x) => a + f(x).month, 0)),
     yearToDate: r2([...at.values()].reduce((a, x) => a + f(x).yearToDate, 0)),
   });

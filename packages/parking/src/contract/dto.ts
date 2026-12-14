@@ -872,15 +872,17 @@ export interface FinanceView {
   lines: FinanceLine[];
   net: { month: Chf; yearToDate: Chf; budget?: Chf };
   /**
-   * `month`/`yearToDate`: the parking net. G7: `fleet` (pool vehicles at the internal price) and
+   * `month`/`yearToDate`: parking (fees and charges less credits); `subsidies`: PT, bike, mobility budget (costs, negative). G7: `fleet` (pool vehicles at the internal price) and
    * `claims` (refunded travel claims) per cost centre, when the fleet or travel module is on.
    */
-  byCostCentre: { costCentre: string; month: Chf; yearToDate: Chf; fleet?: { month: Chf; yearToDate: Chf }; claims?: { month: Chf; yearToDate: Chf } }[];
+  byCostCentre: { costCentre: string; month: Chf; yearToDate: Chf; subsidies?: { month: Chf; yearToDate: Chf }; fleet?: { month: Chf; yearToDate: Chf }; claims?: { month: Chf; yearToDate: Chf } }[];
   /** G7: totals of pool vehicle charges and refunded claims (month, year to date). */
   mobility?: { fleet: { month: Chf; yearToDate: Chf }; claims: { month: Chf; yearToDate: Chf } };
   byMonth: { month: IsoMonth; revenue: Chf; cost: Chf }[];
   /** Holders by benefit and change over the year ("PT subsidy 210, +34"). */
   holders: { kind: string; count: number; changeYear: number }[];
+  /** Year to date per car park: fees, charges and credits (no space cost: the company keeps that elsewhere). */
+  byCarPark?: import('./carParkRevenue.js').CarParkRevenueRow[];
 }
 
 export interface WhatIfBody {
