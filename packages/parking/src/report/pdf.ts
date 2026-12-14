@@ -739,7 +739,8 @@ function surveyResults(w: Writer) {
   if (sv.barriers.length) {
     const n = sv.barriers.reduce((a, b) => a + b.people, 0);
     w.h2(`Main barrier to another mode (${nf(n)} who named one)`);
-    w.hbars(sv.barriers.slice(0, 8).map((b) => ({ label: b.choice, value: b.people, text: `${nf(b.people)} people` })), { lw: 160 });
+    const BARRIER: Record<string, string> = { time: 'Travel time', children: 'Children', schedule: 'Working hours', comfort: 'Comfort', cost: 'Cost', health: 'Health', weather: 'Weather', safety: 'Safety', other: 'Other' };
+    w.hbars(sv.barriers.slice(0, 8).map((b) => ({ label: BARRIER[b.choice] ?? b.choice, value: b.people, text: `${nf(b.people)} people` })), { lw: 160 });
   }
   if (sv.known.length) {
     const asked = sv.responded;

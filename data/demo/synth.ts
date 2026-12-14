@@ -2124,11 +2124,14 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       week,
       ...(holds ? { car: { fuel: hash01(`f${e.id}`) < 0.2 ? 'electric' : 'petrol', occupants: 1 } } : {}),
       satisfaction: (1 + Math.floor(hash01(`sat${e.id}`) * 5)) as SurveyAnswer['satisfaction'],
-      willingness: (['ptSubsidy75', 'carpoolPartner', 'guaranteedRideHome', 'bikeParking', 'shuttle', 'flexibleStart'] as const).map((lever) => {
+      // SV2: only the levers that fit the alternative (the company's PT and bike subsidies, its planned measures).
+      willingness: (alt === 'ebike' ? (['bikeSubsidy', 'bikeParking', 'guaranteedRideHome'] as const) : (['ptSubsidy', 'flexibleStart', 'guaranteedRideHome'] as const)).map((lever) => {
         const x = hash01(`${e.id}${lever}`);
         return { alternative: alt, lever, answer: x < 0.22 ? 'yes' : x < 0.5 ? 'maybe' : 'no' };
       }),
-      ...(hash01(`b${e.id}`) < 0.5 ? { mainBarrier: { choice: pick(mulberry32(e.id.charCodeAt(5)), ['Too long', 'Children', 'Shift times', 'Comfort', 'Cost']) } } : {}),
+      ...(hash01(`b${e.id}`) < 0.5 ? { mainBarrier: { choice: pick(mulberry32(e.id.charCodeAt(5)), ['time', 'children', 'schedule', 'comfort', 'cost', 'weather']) } } : {}),
+      // O1: a few who would change ask to be contacted about the subsidy.
+      ...(!holds && hash01(`ct${e.id}`) < 0.06 ? { contact: [alt === 'ebike' ? 'bikeSubsidy' : 'ptSubsidy'] as SurveyAnswer['contact'] } : {}),
     });
   }
 
