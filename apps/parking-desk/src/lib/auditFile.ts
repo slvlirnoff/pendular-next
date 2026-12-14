@@ -5,7 +5,7 @@
  */
 import type { AuditEvent, AuditEventView, AuditExport, AuditExportFormat } from '@pareto/parking/contract';
 import { writeXlsx, type CellValue } from '@pareto/parking/report';
-import { aboutWords, actionWords, actorWords } from '../components/AuditLines.js';
+import { aboutWords, actionWords, actorWords, reasonWords } from '../components/AuditLines.js';
 import type { useI18n } from '@pareto/parking-ui';
 
 type T = ReturnType<typeof useI18n>['t'];
@@ -40,7 +40,7 @@ export function auditRows(t: T, x: AuditExport): CellValue[][] {
         actionWords(t, v),
         aboutWords(t, v, names),
         l.outcome === 'ok' ? t('d.audit.out.ok') : t(`d.audit.out.${l.outcome}`),
-        l.why?.reason ?? '',
+        reasonWords(t, l) ?? '',
         (l.sensitive ?? []).map((s) => t(`d.audit.sens.${s}`)).join(', '),
         l.id,
       ];

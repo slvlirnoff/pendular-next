@@ -50,6 +50,18 @@ export function actionWords(t: T, l: Pick<AuditEventView, 'action' | 'category' 
   return t(`d.audit.cat.${l.category}`);
 }
 
+/**
+ * The reason of a line in words. A refused call keeps the API's code in the log (it is hashed);
+ * people read it in words, never "readOnly" (outside review G3).
+ */
+export function reasonWords(t: T, l: Pick<AuditEventView, 'action' | 'why'>): string | undefined {
+  const r = l.why?.reason;
+  if (!r || l.action !== 'security.refused') return r;
+  const k = `d.audit.ref.${r}`;
+  const w = t(k);
+  return w === k ? t('d.audit.ref.other', { code: r }) : w;
+}
+
 export function actorWords(t: T, l: AuditEventView): string {
   if (l.actor.kind === 'system') return t('d.audit.system');
   if (l.actor.kind === 'anonymous') return t('d.audit.anonymous');
@@ -161,7 +173,7 @@ export function AuditLineDetail({ l, onClose }: { l: AuditEventView; onClose(): 
         {row('via', l.via?.contactId)}
         {row('source', [l.source.app === 'import' ? t('d.audit.import') : l.source.app, l.source.route].filter(Boolean).join(' · '))}
         {row('status', l.source.status ? String(l.source.status) : undefined)}
-        {row('why', l.why?.reason)}
+        {row('why', reasonWords(t, l))}
         {row('redacted', l.redacted ? t(`d.audit.d.red.${l.redacted.why}`, { when: fmtDateTime(l.redacted.at, lang), fields: l.redacted.fields.map((f) => t(`d.audit.d.redf.${f}`)).join(', ') }) : undefined)}
         {row('count', l.count !== undefined ? String(l.count) : undefined)}
         {row('subjects', l.subjects.length ? l.subjects.map((s) => (s.kind === 'person' ? name(s.id) : `${t(`d.audit.o.${s.kind}`) === `d.audit.o.${s.kind}` ? s.kind : t(`d.audit.o.${s.kind}`)} ${s.id}`)).join(', ') : undefined)}

@@ -400,6 +400,7 @@ export function buildReportData(ri: ReportInput): ReportData {
   const onSite = new Map<number, number>();
   let teleDays = 0;
   let allDays = 0;
+  const dayTotals = new Map<string, number>();
   for (const p of ctx.people) {
     const x = days.get(p.employee.id);
     if (!x) continue;
@@ -409,6 +410,7 @@ export function buildReportData(ri: ReportInput): ReportData {
       allDays += v;
       if (m === 'telework') teleDays += v;
       else d += v;
+      if (m !== 'telework') dayTotals.set(m, (dayTotals.get(m) ?? 0) + v);
     }
     const k = Math.min(5, Math.round(d));
     onSite.set(k, (onSite.get(k) ?? 0) + 1);
@@ -416,7 +418,14 @@ export function buildReportData(ri: ReportInput): ReportData {
   const daysOnSite = [0, 1, 2, 3, 4, 5].map((d) => ({ days: d, people: onSite.get(d) ?? 0 }));
 
   // Drive alone: share of the days on site (telework is no way of coming), from the CO2 basis.
-  const basis = withoutTelework(ms.declaredExtrapolated ?? ms.declared);
+  // Outside review C4: the split of all days on site (the person-days the CO2 workbook sums in its
+  // Cat 7 rows), not the mean of each person's shares, so the PDF and the workbook give one figure.
+  const onSiteDays = allDays - teleDays;
+  const personSplit = withoutTelework(ms.declaredExtrapolated ?? ms.declared);
+  const basis: SplitPart[] =
+    onSiteDays > 0
+      ? [...new Set([...personSplit.map((p) => p.label), ...dayTotals.keys()])].filter((l) => dayTotals.has(l)).map((label) => ({ label, pct: r1(((dayTotals.get(label) ?? 0) / onSiteDays) * 100), count: personSplit.find((p) => p.label === label)?.count ?? 0 }))
+      : personSplit;
   const carDriverPct = basis.find((s) => s.label === 'carAlone')?.pct ?? 0;
   const prism = (ri.prism ?? []).flatMap((x) => {
     const site = sites.find((y) => y.id === x.siteId);

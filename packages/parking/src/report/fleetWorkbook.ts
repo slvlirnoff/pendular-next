@@ -9,6 +9,7 @@ import { DIRECT_FACTORS_VERSION, FACTORS_VERSION, TRAVEL_FACTOR_KEYS, travelGPer
 import type { TravelFactor } from '../contract/climateTypes.js';
 import type { TravelPolicy } from '../types.js';
 import { type CellValue, type Sheet, writeXlsx } from './xlsx.js';
+import { roundTo } from '../format.js';
 
 const BASIS: Record<TripFootprint['basis'], string> = { odometer: 'Pool vehicle odometer', option: 'Trip search (Paths)', estimate: 'Distance estimate' };
 const FACTOR_NAMES: Record<TravelFactor, string> = { pt: 'Public transport', ev: 'Electric car', car: 'Petrol car', van: 'Van', ebike: 'E-bike', none: 'None' };
@@ -108,8 +109,8 @@ export function cat6NoteLines(foot: TripFootprint[]): [string, string][] {
   const fleet = foot.filter((f) => f.scope !== 'cat6');
   const video = foot.filter((f) => f.mode === 'video');
   return [
-    ['Category 6', `${t(sumOf(cat6, (f) => f.co2Kg)).toFixed(2)} t CO2e life cycle (${t(sumOf(cat6, (f) => f.co2KgDirect)).toFixed(2)} t direct) over ${cat6.length} trips: train and bus, own car, car sharing, held by video.`],
-    ['Pool vehicles', `${t(sumOf(fleet, (f) => f.scopeKg)).toFixed(2)} t CO2e Scope 1 and 2 over ${fleet.length} trips (${t(sumOf(fleet, (f) => f.co2Kg)).toFixed(2)} t over the life cycle). The company's own vehicles: Scope 1 is the fuel burnt (petrol car, van: mobitool direct), Scope 2 the electricity (electric car, e-bike: mobitool energy chain, Swiss consumer mix, location-based), not category 6 (GHG Protocol, ch. 6). Shown beside it so business travel reads whole.`],
+    ['Category 6', `${roundTo(t(sumOf(cat6, (f) => f.co2Kg)), 2).toFixed(2)} t CO2e life cycle (${roundTo(t(sumOf(cat6, (f) => f.co2KgDirect)), 2).toFixed(2)} t direct) over ${cat6.length - video.length} trips and ${video.length} meeting${video.length === 1 ? '' : 's'} held by video: train and bus, own car, car sharing, held by video.`],
+    ['Pool vehicles', `${roundTo(t(sumOf(fleet, (f) => f.scopeKg)), 2).toFixed(2)} t CO2e Scope 1 and 2 over ${fleet.length} trips (${roundTo(t(sumOf(fleet, (f) => f.co2Kg)), 2).toFixed(2)} t over the life cycle). The company's own vehicles: Scope 1 is the fuel burnt (petrol car, van: mobitool direct), Scope 2 the electricity (electric car, e-bike: mobitool energy chain, Swiss consumer mix, location-based), not category 6 (GHG Protocol, ch. 6). Shown beside it so business travel reads whole.`],
     ['Method', 'Distance-based (GHG Protocol Scope 3 technical guidance, ch. 6): km of each trip (both ways when there is a return) x a factor per km for its mode, summed by site and mode.'],
     ['Km', "In this order: the pool vehicle's odometer (returned bookings), the trip search as it was shown to the employee (Paths), else road km estimated from the straight line x 1.3."],
     ['Factors', `mobitool v3.1, as for commuting: public transport = Swiss rail (${TRAVEL_FACTOR_KEYS.pt}); car and car sharing per vehicle-km with one person; electric car; e-bike. No van row in the factor file: vans counted as cars (estimate).`],

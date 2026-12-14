@@ -77,8 +77,9 @@ export function wageCodeOf(config: CompanyConfig, kind: LedgerKind, offerId?: st
 
 // --- lines --------------------------------------------------------------------------------------
 
-// R1 (E-17): day lines of different offers (occasional, motorbike) stay apart.
-const keyOf = (l: { employeeId?: string; kind: LedgerKind; correctionOf?: string; offerId?: string }) => `${l.employeeId}|${l.kind}|${l.correctionOf ?? ''}|${l.offerId ?? ''}`;
+// R1 (E-17): day lines of different offers (occasional, motorbike) stay apart. Outside review F1:
+// so do travel refunds charged to different cost centres (the other kinds carry the person's).
+const keyOf = (l: { employeeId?: string; kind: LedgerKind; correctionOf?: string; offerId?: string; costCentre?: string }) => `${l.employeeId}|${l.kind}|${l.correctionOf ?? ''}|${l.offerId ?? ''}|${l.costCentre ?? ''}`;
 
 /** The offer a ledger line comes from (for `byOffer` wage codes). */
 function offerOfLine(l: LedgerLine, inp: PayrollInputs, grants: Map<string, Grant>, bookings: Set<string>, releases: Map<string, Release>): string | undefined {
