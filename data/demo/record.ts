@@ -53,6 +53,8 @@ const arg = (name: string): string | undefined => {
   return i < 0 ? undefined : (process.argv[i + 1] ?? '');
 };
 const PARALLEL = Number(arg('parallel') ?? 3);
+/** pt-home through the Paths API instead of MOTIS (`--via paths`). */
+const VIA_PATHS = arg('via') === 'paths';
 const ONLY = arg('only')?.split(',');
 const MERGE = process.argv.includes('--merge') && !!ONLY;
 
@@ -240,6 +242,7 @@ async function ptArrivals(from: LatLon, to: LatLon, date: string, window: { from
  */
 async function ptHomeTrip(from: LatLon, to: LatLon, date: string, end: string, morningMin: number | null): Promise<CommuteRecord['ptHome']> {
   const endMs = new Date(`${date}T${end}:00+01:00`).getTime();
+  if (VIA_PATHS) return ptHomeByPaths(from, to, date, end, endMs, morningMin);
   try {
     const r = await fetch(`${MOTIS}/api/v1/plan?fromPlace=${from.lat},${from.lon}&toPlace=${to.lat},${to.lon}&time=${new Date(endMs).toISOString()}&numItineraries=3&maxPostTransitTime=1500`);
     const d = (await r.json()) as { itineraries?: { startTime: string; endTime: string; transfers?: number; legs: { mode: string }[] }[] };
@@ -250,6 +253,28 @@ async function ptHomeTrip(from: LatLon, to: LatLon, date: string, end: string, m
       .filter((x) => x.dep >= endMs && x.dep - endMs <= 3 * 3600_000 && x.min <= longest)
       .sort((a, b) => a.dep - b.dep);
     const t = trips[0];
+    if (!t) return null;
+    const local = new Date(t.dep + 3600_000); // CET in January
+    return { departure: `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`, minutes: t.min, changes: t.changes };
+  } catch { return undefined; }
+}
+
+/**
+ * The same search through Paths (`--via paths`): a departure search on `${API}/api/paths/trips`, so
+ * the record step needs only the public PathWorks API (e.g. API_URL=https://paths.pathworkstech.ch
+ * from a cloud session), not MOTIS itself. Same rules as above.
+ */
+async function ptHomeByPaths(from: LatLon, to: LatLon, date: string, end: string, endMs: number, morningMin: number | null): Promise<CommuteRecord['ptHome']> {
+  try {
+    const q = new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${to.lat},${to.lon}`, time: `${date}T${end}`, lang: 'fr' });
+    const r = await fetch(`${API}/api/paths/trips?${q}`);
+    if (!r.ok) return undefined;
+    const d = (await r.json()) as { trips?: { departure: string; durationMin: number; changes: number }[] };
+    const longest = (morningMin ?? 90) * 2 + 30;
+    const t = (d.trips ?? [])
+      .map((x) => ({ dep: new Date(x.departure).getTime(), min: x.durationMin, changes: x.changes }))
+      .filter((x) => x.dep >= endMs && x.dep - endMs <= 3 * 3600_000 && x.min <= longest)
+      .sort((a, b) => a.dep - b.dep)[0];
     if (!t) return null;
     const local = new Date(t.dep + 3600_000); // CET in January
     return { departure: `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`, minutes: t.min, changes: t.changes };
@@ -627,7 +652,8 @@ async function ptArrivalsOnly(): Promise<void> {
 
 /**
  * Adds `ptHome` (the way home after the end of the day, Cyprien 14 Dec) to the records of
- * commutes.json without recording them again: one MOTIS search per person. `--only` limits it.
+ * commutes.json without recording them again: one MOTIS search per person (`--via paths`: one Paths
+ * search, for a cloud session with only the public API). `--only` limits it.
  */
 async function ptHomeOnly(): Promise<void> {
   const path = resolve(HERE, 'commutes.json');
@@ -649,7 +675,7 @@ async function ptHomeOnly(): Promise<void> {
       if (++done % 50 === 0) console.log(`${done} / ${todo.length}, ${Math.round((Date.now() - t0) / 1000)} s`);
     }
   }));
-  writeFileSync(path, serialize('commutes.json', { ...file, notes: `${file.notes ?? ''} ptHome: MOTIS search leaving the site at the end of the day, ${new Date().toISOString().slice(0, 10)}.`.trim() }));
+  writeFileSync(path, serialize('commutes.json', { ...file, notes: `${file.notes ?? ''} ptHome: ${VIA_PATHS ? 'Paths' : 'MOTIS'} search leaving the site at the end of the day, ${new Date().toISOString().slice(0, 10)}.`.trim() }));
   console.log(`commutes.json: ptHome for ${todo.length - missed} of ${todo.length} records (${none} with no PT home that evening)`);
 }
 
