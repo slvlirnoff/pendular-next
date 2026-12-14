@@ -166,7 +166,7 @@ describe('report from the demo data', () => {
     expect(climate.perPersonKg).toBeCloseTo(((climate.commuting.tCo2e + climate.travel.tCo2e + climate.fleet.tCo2e) * 1000) / climate.staff, 0);
     const pdf = await renderReportPdf({ ...data, climate });
     expect(pdf.sections).toEqual(REPORT_SECTIONS.slice(0, -1));
-    const costs = await renderParkingCostsPdf({ ...data, costCentres: [{ costCentre: 'CC-1', parkingChf: 100, fleetChf: 20, claimsChf: 5 }] });
+    const costs = await renderParkingCostsPdf({ ...data, costCentres: [{ costCentre: 'CC-1', parkingChf: 100, subsidiesChf: 0, fleetChf: 20, claimsChf: 5 }] });
     expect(costs.sections).toEqual([...PARKING_COSTS_SECTIONS]);
   }, 30000);
 

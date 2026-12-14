@@ -62,5 +62,5 @@ export function costCentresOf(svc: Service, year: number, siteId?: string): Cost
   const onSite = (id?: string | null) => !siteId || (id ? svc.db.get('employees', id)?.siteId === siteId : false);
   const ledger = new Map(months.map((m) => [m, svc.ledger(m).filter((l) => onSite(l.employeeId))]));
   const { byCostCentre } = financeByCostCentre(ledger, last, modulesOf(svc.config).fleet ? reportStore(svc) : null, siteId);
-  return byCostCentre.map((x) => ({ costCentre: x.costCentre, parkingChf: x.yearToDate, fleetChf: x.fleet?.yearToDate ?? 0, claimsChf: x.claims?.yearToDate ?? 0 }));
+  return byCostCentre.map((x) => ({ costCentre: x.costCentre, parkingChf: x.yearToDate, subsidiesChf: x.subsidies?.yearToDate ?? 0, fleetChf: x.fleet?.yearToDate ?? 0, claimsChf: x.claims?.yearToDate ?? 0 }));
 }
