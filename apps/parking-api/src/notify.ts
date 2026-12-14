@@ -69,7 +69,8 @@ export function afterWrite(svc: Service, who: Who): void {
   }
   // 2. Campaign steps whose day came (the clock moved, or the desk saved a date for today).
   const today = svc.today();
-  for (const round of svc.db.all('rounds')) {
+  // Perf (14 Dec): only yearly rounds run campaigns; the daily rounds (one per site and day) are skipped by index.
+  for (const round of [...(svc.db.by('rounds', 'kind', (r) => r.kind).get('yearly') ?? [])]) {
     for (const d of dueSteps(round, today)) {
       const people = audienceOf(round, d, campaignData(svc));
       sendCampaignStep(svc, round, d.step as 'announce' | 'reminder', people);
@@ -78,7 +79,10 @@ export function afterWrite(svc: Service, who: Who): void {
     }
   }
   // 2b. Q3: joiners whose first day is 5 working days away get the "first day is coming" mail.
-  for (const n of welcomesDue(svc.db.all('employees'), svc.db.all('notifications'), today, (d) => svc.holidays.isWorkingDay(d))) notifyEmployee(svc, n);
+  // Perf (14 Dec): only the welcome notifications (indexed), not every notification, on every write.
+  const welcomes = svc.db.by('notifications', 'kind', (n) => n.kind).get('welcome') ?? [];
+  const cal = svc.holidays;
+  for (const n of welcomesDue(svc.db.all('employees'), welcomes, today, (d) => cal.isWorkingDay(d))) notifyEmployee(svc, n);
   // 3. Digests: once the day's digest time passed, one e-mail with what was not mailed yet.
   writeDigests(svc);
 }
@@ -88,7 +92,9 @@ function writeDigests(svc: Service): void {
   const time = cfg?.digestAt ?? '17:00';
   const dueAt = at(svc.today(), time);
   if (ms(svc.now) < ms(dueAt)) return;
-  const pending = svc.db.all('notifications').filter((n) => !n.emailedAt && ms(n.at) <= ms(dueAt));
+  // Perf (14 Dec): the notifications not mailed yet (indexed), not every notification, on every write.
+  const unmailed = svc.db.by('notifications', 'unmailed', (n) => (n.emailedAt ? undefined : 'u')).get('u') ?? [];
+  const pending = unmailed.filter((n) => ms(n.at) <= ms(dueAt));
   if (!pending.length) return;
   const byPerson = new Map<string, Notification[]>();
   for (const n of pending) byPerson.set(n.employeeId, [...(byPerson.get(n.employeeId) ?? []), n]);
