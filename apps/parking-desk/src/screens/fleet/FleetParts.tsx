@@ -14,6 +14,7 @@ import { ContactLinks } from '../../components/ContactLinks.js';
 import { errorText } from '../../lib/errors.js';
 import { fmtDate, fmtDay, fmtSpan, fmtTime } from '../../lib/format.js';
 import { tr } from '../../lib/task.js';
+import { ReturnCheckPanel } from './ReturnCheck.js';
 
 export const SHAPES: FleetVehicleShape[] = ['car', 'van', 'ebike', 'cargoBike'];
 
@@ -178,6 +179,7 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const decide = async (action: 'noted' | 'repaired', id: string) => {
     setError(null);
     try {
@@ -230,9 +232,20 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
           </a>,
         );
     }
-  } else if (n.kind === 'late') {
-    what = <span className="fs-need-stop">{t('d.fs.late', { when: when(n.since, lang) })}</span>;
+  } else if (n.kind === 'late' || n.kind === 'returnCheck') {
+    if (n.kind === 'late') what = <span className="fs-need-stop">{t('d.fs.late', { when: when(n.since, lang) })}</span>;
+    else {
+      what = t('d.fs.toCheck', { when: when(n.due, lang) });
+      if (n.returnedAt) facts.push(<span key="back">{t('d.fs.backApp', { when: when(n.returnedAt, lang) })}</span>);
+      if (n.declared) facts.push(<span key="decl">{t('d.fs.declared', { km: n.declared.odometerKm, key: t(n.declared.keyReturned ? 'd.fs.keyYes' : 'd.fs.keyNo') })}</span>);
+    }
     facts.push(who('who', whoText(n.driver), n.driver));
+    if (canWrite)
+      actions.push(
+        <button key="check" type="button" className={`pd-btn pd-btn-s${n.kind === 'returnCheck' ? ' pri' : ''}`} onClick={() => setChecking(true)}>
+          {t('d.fs.checkReturn')}
+        </button>,
+      );
   } else if (n.kind === 'due') {
     what = dueText(n, t, lang);
     if (canWrite)
@@ -269,6 +282,7 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
         ) : null}
       </div>
       <div className="fs-need-actions">{actions}</div>
+      {checking && (n.kind === 'late' || n.kind === 'returnCheck') ? <ReturnCheckPanel n={n} onDone={() => setChecking(false)} /> : null}
     </li>
   );
 }

@@ -20,7 +20,7 @@ import { at } from './run.js';
 import { setPool } from './start.js';
 import { addDays } from '@pareto/parking/dates';
 import type { Place } from '@pareto/parking/types';
-import { LOCAL_PLACES } from './model.js';
+import { LOCAL_PLACES, type World } from './model.js';
 import { stream } from './rng.js';
 
 export interface YearPlan {
@@ -113,7 +113,9 @@ export function turnover(fx: Fixtures, seed: number, keep: Set<string>): { joine
   const pool = fx.employees.employees.filter((e) => !keep.has(e.id) && Number(e.id.slice(2)) > 20 && !e.persona && !e.employment?.from && !e.employment?.to && !(e.hr?.hiredOn && e.hr.hiredOn > '2026-01-05') && !e.declared?.reducedMobility && !e.carpool?.optedIn);
   const joiners: string[] = [];
   const leavers = new Map<string, IsoDate>();
-  while (leavers.size < 18) {
+  // Demo SA: 18 of 1,200; other companies about the same share (at least one).
+  const want = Math.max(1, Math.min(18, Math.round(fx.employees.employees.length * 0.015)));
+  while (leavers.size < Math.min(want, pool.length)) {
     const e = r.pick(pool);
     if (joiners.includes(e.id) || leavers.has(e.id)) continue;
     const m = r.int(3, 11);
@@ -141,6 +143,14 @@ export async function holdNextRoundOpen(tool: Tool, plan: YearPlan = YEAR_2026):
   }
   if (moved.length) await saveCampaigns(tool);
   return moved;
+}
+
+/** Places made through the tool get the tool's ids: the world's customers follow them by name. */
+export function followPlaces(tool: Tool, world: World): void {
+  for (const c of [...world.customers.values()]) {
+    const p = (tool.db.all('places') as { id: string; name: string }[]).find((x) => x.name === c.name);
+    if (p && p.id !== c.placeId) (world.customers.delete(c.placeId), world.customers.set(p.id, { ...c, placeId: p.id }));
+  }
 }
 
 /**

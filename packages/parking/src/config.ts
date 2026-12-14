@@ -106,12 +106,14 @@ export function siteAccessOf(config: Pick<CompanyConfig, 'siteAccess'> | null | 
 }
 
 /** Every module on: a company that says nothing about modules runs them all. */
-export const MODULE_DEFAULTS: CompanyModules = { fleet: true, travelExpense: true, carpool: true };
-export const COMPANY_MODULES: CompanyModule[] = ['fleet', 'travelExpense', 'carpool'];
+export const MODULE_DEFAULTS: CompanyModules = { parking: true, fleet: true, travelExpense: true, carpool: true };
+export const COMPANY_MODULES: CompanyModule[] = ['parking', 'fleet', 'travelExpense', 'carpool'];
 
 /** The company's modules, complete (absent = on). */
 export function modulesOf(config: Pick<CompanyConfig, 'modules'> | null | undefined): CompanyModules {
-  return { ...MODULE_DEFAULTS, ...config?.modules };
+  const m = { ...MODULE_DEFAULTS, ...config?.modules };
+  // No parking, no carpool permit to share.
+  return m.parking ? m : { ...m, carpool: false };
 }
 
 /** Where each value of a configuration comes from, for the desk's read-only page (C1). */

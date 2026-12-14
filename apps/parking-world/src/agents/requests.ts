@@ -6,6 +6,7 @@
  * - After a yearly round is published: some of those refused or waitlisted appeal within the window,
  *   with a reason from their life (school run, bad PT).
  */
+import { yearlyOfferFor } from '../company.js';
 import type { IsoDate, ParkingRequest, Round } from '@pareto/parking';
 import { addDays } from '@pareto/parking/dates';
 import type { Tool } from '../api.js';
@@ -33,7 +34,6 @@ async function yearlyBody(tool: Tool, w: World, p: Person, offerId: string): Pro
   };
 }
 
-const yearlyOfferFor = (siteId: string) => (siteId === 'renens' ? 'yearly-permit-renens' : 'yearly-permit-lhq');
 
 export async function ask(tool: Tool, w: World, today: IsoDate, leave: Set<string>): Promise<Record<string, number>> {
   const out: Record<string, number> = {};

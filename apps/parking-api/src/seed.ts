@@ -46,6 +46,18 @@ export function buildSeed(fx: Fixtures): Snapshot {
   const HISTORY_FROM = nextWorkingDay(`${year}-01-02`, holidays);
   const HISTORY_TO = previousWorkingDay(`${year}-12-01`, holidays);
 
+  // A demo company with an empty seed (data/demo/companies): no history to make, the world engine
+  // sets it up through the API. Its staff, car parks, offers and fleet as they are.
+  if (!s.rounds.length && !s.requests.length && !s.grants.length) {
+    const blank: Snapshot = {
+      meta: { company: c.company, sites: c.sites, deskUsers: c.deskUsers, demoToday: c.demoToday, now: at(c.demoToday, '10:00'), counters: {}, uploadMapping: {}, holidays: holidays.holidays(year - 1, year + 1), seed: { generator: SEED_GENERATOR, at: at(c.demoToday, '10:00') } },
+      collections: {} as Snapshot['collections'],
+    };
+    const coll = blank.collections as Record<string, unknown[]>;
+    for (const k of COLLECTIONS) coll[k] = [];
+    Object.assign(coll, { employees, commutes, carParks: c.carParks, pools: c.pools, offers: offersWithConfig(c.offers, config, c.roundPolicies), exclusivityGroups: c.exclusivityGroups, roundPolicies: c.roundPolicies, savedRules: c.savedRules, survey: s.survey, fleetVehicles: fx.fleet?.vehicles ?? [], places: fx.fleet?.places ?? [] });
+    return blank;
+  }
   const empById = new Map(employees.map((e) => [e.id, e]));
   /** U10 (run 3, H-05): whether a person works here on `d` (a joiner has no history before their first day). */
   const startedBy = (e: Employee, d: IsoDate) => !e.employment?.from || e.employment.from <= d;

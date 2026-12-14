@@ -37,6 +37,22 @@ const STATIONS: { name: string; town: string[]; at: LatLon; line: { name: string
   { name: 'Bern', town: ['Bern'], at: { lat: 46.949, lon: 7.4391 }, line: { name: 'IC 1', category: 'IC' } },
   { name: 'Bulle', town: ['Bulle'], at: { lat: 46.6179, lon: 7.0566 }, line: { name: 'RE', category: 'RE' } },
   { name: 'Echallens', town: ['Echallens'], at: { lat: 46.6413, lon: 6.6336 }, line: { name: 'R', category: 'R' } },
+  // Demo companies (14 Dec): their sites and customers.
+  { name: 'Zürich HB', town: ['Zürich'], at: { lat: 47.3779, lon: 8.5403 }, line: { name: 'IC 1', category: 'IC' } },
+  { name: 'Basel SBB', town: ['Basel'], at: { lat: 47.5476, lon: 7.5897 }, line: { name: 'IC 6', category: 'IC' } },
+  { name: 'Neuchâtel', town: ['Neuchâtel'], at: { lat: 46.9967, lon: 6.9356 }, line: { name: 'IC 5', category: 'IC' } },
+  { name: 'Lugano', town: ['Lugano'], at: { lat: 46.0054, lon: 8.9469 }, line: { name: 'IC 2', category: 'IC' } },
+  { name: 'Delémont', town: ['Delémont'], at: { lat: 47.3622, lon: 7.3505 }, line: { name: 'IC 51', category: 'IC' } },
+  { name: 'Saint-Imier', town: ['Saint-Imier'], at: { lat: 47.1525, lon: 6.9958 }, line: { name: 'R', category: 'R' } },
+  { name: 'Estavayer-le-Lac', town: ['Estavayer'], at: { lat: 46.8496, lon: 6.8434 }, line: { name: 'RE', category: 'RE' } },
+  { name: 'Moudon', town: ['Moudon'], at: { lat: 46.6696, lon: 6.7969 }, line: { name: 'S 9', category: 'S' } },
+  { name: 'Lucens', town: ['Lucens'], at: { lat: 46.7094, lon: 6.8378 }, line: { name: 'S 9', category: 'S' } },
+  { name: 'Avenches', town: ['Avenches'], at: { lat: 46.8832, lon: 7.0435 }, line: { name: 'S 30', category: 'S' } },
+  { name: 'Cully', town: ['Cully', 'Bourg-en-Lavaux'], at: { lat: 46.4884, lon: 6.7298 }, line: { name: 'S 3', category: 'S' } },
+  { name: 'Montreux', town: ['Montreux'], at: { lat: 46.4352, lon: 6.9101 }, line: { name: 'RE 33', category: 'RE' } },
+  { name: 'Villeneuve', town: ['Villeneuve'], at: { lat: 46.3974, lon: 6.9275 }, line: { name: 'S 3', category: 'S' } },
+  { name: 'Aigle', town: ['Aigle'], at: { lat: 46.3168, lon: 6.9642 }, line: { name: 'RE 33', category: 'RE' } },
+  { name: 'Monthey', town: ['Monthey'], at: { lat: 46.2546, lon: 6.9481 }, line: { name: 'R 91', category: 'R' } },
 ];
 
 /** The first stop near each site (the city bus to the station), as the demo history prices it. */
@@ -44,6 +60,11 @@ const SITE_STOPS: Record<string, { stop: string; at: LatLon; bus: string; busMin
   'lausanne-hq': { stop: 'Lausanne, Riponne-M. Béjart', at: { lat: 46.5236, lon: 6.6327 }, bus: '2', busMin: 8, station: 'Lausanne' },
   renens: { stop: 'Renens VD, Simplon', at: { lat: 46.5381, lon: 6.5835 }, bus: '17', busMin: 5, station: 'Renens VD' },
 };
+
+function siteStopNear(p: LatLon): { stop: string; at: LatLon; bus: string; busMin: number; station: string } {
+  const st = [...STATIONS].sort((a, b) => crowKm(a.at, p) - crowKm(b.at, p))[0]!;
+  return { stop: `${st.name}, gare`, at: st.at, bus: '1', busMin: Math.max(3, Math.round(crowKm(st.at, p) * 3)), station: st.name };
+}
 
 /** Synthetic road km and minutes between two points (the demo history's model). */
 export function distanceFacts(from: LatLon, to: LatLon, town?: string) {
@@ -95,7 +116,8 @@ export function estimateBusinessTrip(q: EstimateInput): BusinessTripFile {
     const t = hm(((min % 1440) + 1440) % 1440);
     return `${day}T${t}:00${tzOffset(day, t, q.timezone)}`;
   };
-  const site = SITE_STOPS[q.siteId] ?? SITE_STOPS['lausanne-hq']!;
+  // Other companies' sites: the nearest station, a short bus ride from the door.
+  const site = SITE_STOPS[q.siteId] ?? (q.siteId === 'lausanne-hq' || !q.from.location ? SITE_STOPS['lausanne-hq']! : siteStopNear(q.from.location));
   const fromStation = STATIONS.find((s) => s.name === site.station)!;
   // The station nearest the place (by town first), and whether a local bus ends the trip.
   const station = STATIONS.find((s) => q.to.town && s.town.includes(q.to.town)) ?? [...STATIONS].sort((a, b) => crowKm(a.at, q.to.location) - crowKm(b.at, q.to.location))[0]!;

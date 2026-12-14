@@ -40,6 +40,9 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
   };
   const closure = { carParkId: 'renens-lot', spaces: 12, from: '2026-12-14', to: '2026-12-18', reason: { fr: 'Réfection', en: 'Resurfacing' } };
   const bodies: Partial<Record<RouteKey, unknown>> = {
+    'POST /api/demo/sign-in': { email: 'claire.dubois@demo-sa.ch' },
+    'POST /api/auth/login': { email: 'claire.dubois@demo-sa.ch', password: 'any password at all' },
+    'POST /api/auth/set-password': { token: 'mock', password: 'any password at all' },
     'POST /api/demo/clock': { now: '2026-12-09T15:00:00+01:00' },
     // Ines answers the desk's question about her Morges ticket (demo claim EC-00507).
     'POST /api/me/claims/:id/answer': { text: 'A day pass: two meetings in Morges.' },
@@ -134,6 +137,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/fleet/bookings/:id': { to: '2026-12-17T17:00:00+01:00' },
     'PUT /api/fleet/damage/:id': { description: 'Small scratch on the front left wing' },
     'POST /api/fleet/damage/:id/decide': { action: 'noted' },
+    'POST /api/fleet/bookings/:id/check': { carThere: true, keyInBox: true, odometerKm: 99999, condition: 'ok' },
     'POST /api/closures': { ...closure, from: '2027-01-11', to: '2027-01-15' },
     'PUT /api/closures/:id': { ...closure, apply: true },
     // P9: Ines asks to suspend her permit for a leave, writes to the desk; the desk answers and moves her home.
@@ -222,6 +226,22 @@ describe('contract', () => {
         // sim-world-1: a visitor day booked just before, its plate given later.
         const v = await api.handle({ method: 'POST', url: '/api/me/bookings', headers: s.headers, body: { carParkId: 'lhq-garage', dates: ['2026-12-16'], part: 'full', visitor: 'Net Plus Nettoyage' } });
         s.url = `/api/me/bookings/${(v.body as { id: string }[])[0]!.id}/visitor`;
+      }
+      if (r.key === 'POST /api/reception/visitors/:id/arrived') {
+        // Cyprien 14 Dec: a visitor booked for today, ticked in from today's list.
+        const made = await api.handle({ method: 'POST', url: '/api/me/bookings', headers: { 'X-Demo-User': 'E-0001' }, body: { carParkId: 'lhq-garage', dates: ['2026-12-09'], part: 'full', visitor: 'Net Plus Nettoyage', arrival: '09:30' } });
+        expect(made.status, JSON.stringify(made.body)).toBe(200);
+        const list = await api.handle({ method: 'GET', url: '/api/reception/today?carParkId=lhq-garage', headers: s.headers });
+        const row = (list.body as { rows: { bookingId?: string; name: string }[] }).rows.find((x) => x.name === 'Net Plus Nettoyage' && x.bookingId);
+        expect(row).toBeTruthy();
+        s.url = `/api/reception/visitors/${row!.bookingId}/arrived`;
+      }
+      if (r.key === 'POST /api/fleet/bookings/:id/check') {
+        // Cyprien 14 Dec: a return past its time, from the Needs you list.
+        const ov = await api.handle({ method: 'GET', url: '/api/fleet/overview', headers: s.headers });
+        const n = (ov.body as { needsYou: { kind: string; bookingId?: string }[] }).needsYou.find((x) => x.kind === 'returnCheck' || x.kind === 'late');
+        expect(n).toBeTruthy();
+        s.url = `/api/fleet/bookings/${n!.bookingId}/check`;
       }
       if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
       if (r.key === 'DELETE /api/reception/access/:id') s.url = `/api/reception/access/${made.access}`;

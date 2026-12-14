@@ -118,6 +118,14 @@ begin
   raise exception 'audit % is append-only', tg_table_name;
 end $$`,
   },
+  {
+    // Production sign-in (14 Dec 2026): password hashes and one-time set-password links, outside the state.
+    id: '014_credentials',
+    sql: [
+      'create table if not exists parking.credentials (user_id text primary key, hash text not null, set_at timestamptz not null)',
+      'create table if not exists parking.password_tokens (token_hash text primary key, user_id text not null, expires_at timestamptz not null, used_at timestamptz)',
+    ].join(';\n'),
+  },
 ];
 
 /** A2: audit lines and their subjects, in the caller's transaction. */
@@ -298,6 +306,22 @@ export async function postgresStore(url: string): Promise<Store & { pool: pg.Poo
       });
     },
     audit: postgresAudit(pool),
+    credentials: {
+      async hash(userId) {
+        const r = await pool.query<{ hash: string }>('select hash from parking.credentials where user_id = $1', [userId]);
+        return r.rows[0]?.hash ?? null;
+      },
+      async setHash(userId, hash, at) {
+        await pool.query('insert into parking.credentials (user_id, hash, set_at) values ($1, $2, $3) on conflict (user_id) do update set hash = excluded.hash, set_at = excluded.set_at', [userId, hash, at]);
+      },
+      async addToken(tokenHash, userId, expiresAt) {
+        await pool.query('insert into parking.password_tokens (token_hash, user_id, expires_at) values ($1, $2, $3)', [tokenHash, userId, expiresAt]);
+      },
+      async takeToken(tokenHash, now) {
+        const r = await pool.query<{ user_id: string }>('update parking.password_tokens set used_at = $2 where token_hash = $1 and used_at is null and expires_at >= $2 returning user_id', [tokenHash, now]);
+        return r.rows[0]?.user_id ?? null;
+      },
+    },
     async apply(changes: ChangeSet) {
       if (!changes.meta && !changes.put.length && !changes.remove.length && !changes.audit?.length) return;
       await tx(async (client) => {

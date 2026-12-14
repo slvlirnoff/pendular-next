@@ -11,6 +11,7 @@
  *
  * Decisions come from named random streams (person, day, what), so they do not depend on order.
  */
+import { parkFor } from '../company.js';
 import type { Booking, Grant, IsoDate, Release } from '@pareto/parking/types';
 import { grantStateOn, workCalendar } from '@pareto/parking';
 import type { Tool } from '../api.js';
@@ -85,7 +86,7 @@ export function modeOn(w: World, p: Person, d: IsoDate, h: Holdings | undefined)
   return 'pt';
 }
 
-export const parkOf = (p: Person) => (p.siteId === 'renens' ? 'renens-lot' : 'lhq-garage');
+export const parkOf = (p: Person) => parkFor(p.siteId);
 
 /** 10:00: plan the next working day: releases and day requests. */
 export async function plan(tool: Tool, w: World, today: IsoDate, leave: Set<string> = new Set()): Promise<{ released: number; asked: number; cancelled: number }> {

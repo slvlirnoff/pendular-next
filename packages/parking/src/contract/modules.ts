@@ -1,5 +1,5 @@
 /**
- * Company modules (Cyprien, 10 Dec 2026): fleet management, travel expenses and carpooling can be
+ * Company modules (Cyprien, 10 Dec 2026; parking 14 Dec): parking, fleet management, travel expenses and carpooling can be
  * switched off per company (`CompanyConfig.modules`, read with `modulesOf`). Planning a work trip
  * always stays. A route that only makes sense with a module is refused while it is off (409
  * `moduleOff`), in the API and the fixture API alike; screens hide what belongs to it.
@@ -26,10 +26,24 @@ export const MODULE_ROUTES: Partial<Record<RouteKey, CompanyModule>> = {
   'POST /api/me/carpool/crew/answer': 'carpool',
   'POST /api/me/requests/:id/confirm-carpool': 'carpool',
   'POST /api/desk/carpool/nudge': 'carpool',
+  // Parking (14 Dec 2026): nothing new starts; cancelling, appeals and deciding what is open stay.
+  'POST /api/me/requests': 'parking',
+  'POST /api/me/bookings': 'parking',
+  'POST /api/me/releases': 'parking',
+  'POST /api/me/quota-increase': 'parking',
+  'POST /api/rounds': 'parking',
+  'POST /api/rounds/:id/run': 'parking',
+  'POST /api/rounds/:id/publish': 'parking',
+  'POST /api/carparks': 'parking',
+  'POST /api/offers': 'parking',
+  'POST /api/closures': 'parking',
+  'POST /api/reception/access': 'parking',
+  'POST /api/reception/let-in': 'parking',
 };
 
 /** The sentence a refused call carries (the error mapping turns `moduleOff` into each language). */
 export const MODULE_OFF_TEXT: Record<CompanyModule, string> = {
+  parking: 'The company does not run parking in this tool',
   fleet: 'The company does not run pool vehicles in this tool',
   travelExpense: 'The company does not take travel expense claims in this tool',
   carpool: 'The company does not run carpooling in this tool',

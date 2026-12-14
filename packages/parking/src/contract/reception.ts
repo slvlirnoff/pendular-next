@@ -318,6 +318,8 @@ export function cleanDeskUsers(list: DeskUser[]): DeskUser[] {
     ...(u.email ? { email: u.email.trim() } : {}),
     ...(u.siteIds?.length ? { siteIds: [...u.siteIds] } : {}),
     ...(u.carParkIds?.length ? { carParkIds: [...u.carParkIds] } : {}),
+    // A desk user who is staff too: their own employee record (their app; they never decide their own file).
+    ...(typeof u.employeeId === 'string' && u.employeeId ? { employeeId: u.employeeId } : {}),
   }));
 }
 
@@ -343,6 +345,8 @@ export function receptionList(carParkId: CarParkId, date: IsoDate, rows: (GateRo
     ...(r.leaves ? { to: r.leaves } : {}),
     ...(r.accessId ? { accessId: r.accessId } : {}),
     ...(r.addedBy ? { addedBy: r.addedBy } : {}),
+    ...(r.bookingId ? { bookingId: r.bookingId } : {}),
+    ...(r.arrivedAt ? { arrivedAt: r.arrivedAt } : {}),
   }));
   return {
     carParkId,

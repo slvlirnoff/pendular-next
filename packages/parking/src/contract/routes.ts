@@ -10,6 +10,7 @@ import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
 import type { RoundDates } from './nextRound.js';
+import type { DemoCompanies, LoginBody, LoginResult, SessionInfo, SetPasswordBody, SignInBody, SignInResult } from './demoCompanies.js';
 import type {
   BlockBody,
   BlockImpact,
@@ -48,6 +49,7 @@ import type {
   PolicyPreviewBody,
   PtPassBody,
   ReturnBody,
+  ReturnCheckBody,
   TravelInbox,
   TripDecideBody,
   TripSearchBody,
@@ -188,6 +190,8 @@ import type {
   IncidentBody,
   CloseIncidentBody,
   DayAccessBody,
+  VisitorArrivalBody,
+  VisitorArrival,
   LetInBody,
   LetInResult,
   MeIncidentBody,
@@ -242,6 +246,13 @@ export interface Api {
   'GET /api/demo/clock': R<never, never, never, DemoClock>;
   'POST /api/demo/clock': R<never, never, { now: string }, DemoClock>;
   'POST /api/demo/reset': R<never, never, never, { ok: true }>;
+  'GET /api/demo/companies': R<never, never, never, DemoCompanies>;
+  'POST /api/demo/sign-in': R<never, never, SignInBody, SignInResult>;
+  'POST /api/demo/sign-out': R<never, never, never, { ok: true }>;
+  'POST /api/auth/login': R<never, never, LoginBody, LoginResult>;
+  'POST /api/auth/logout': R<never, never, never, { ok: true }>;
+  'POST /api/auth/set-password': R<never, never, SetPasswordBody, LoginResult>;
+  'GET /api/auth/session': R<never, never, never, SessionInfo>;
   'GET /api/me': R<never, never, never, Me>;
 
   // A4 parking setup
@@ -476,6 +487,8 @@ export interface Api {
   'POST /api/reception/incidents': R<never, never, IncidentBody, Incident>;
   'POST /api/reception/access': R<never, never, DayAccessBody, DayAccess>;
   'DELETE /api/reception/access/:id': R<P<'id'>, never, never, DayAccess>;
+  // Cyprien 14 Dec: reception ticks a visitor in on today's list (the host sees it).
+  'POST /api/reception/visitors/:id/arrived': R<P<'id'>, never, VisitorArrivalBody, VisitorArrival>;
   // B5 (Q3, QW1, Q2): let in a holder who released today; employee reports; the desk closes one; HR's staff record.
   'POST /api/reception/let-in': R<never, never, LetInBody, LetInResult>;
   'POST /api/me/incidents': R<never, never, MeIncidentBody, MeIncidentResult>;
@@ -557,6 +570,7 @@ export interface Api {
   'GET /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBookingView>;
   'PUT /api/fleet/bookings/:id': R<P<'id'>, never, DeskFleetBookingChange, FleetBooking>;
   'DELETE /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBooking>;
+  'POST /api/fleet/bookings/:id/check': R<P<'id'>, never, ReturnCheckBody, FleetBooking>;
   'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
   'PUT /api/fleet/damage/:id': R<P<'id'>, never, DamageCorrectBody, DamageReport>;
   // Y10: driving licences the desk has seen, with their end date (A16 Driving licences tab)
@@ -587,7 +601,7 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 /** D0: A13 person page (M2), A14 reception (M9), E7 "Ask the desk" and life events (M10). */
 /** A0: A20 audit (the auditor role's screen). */
 /** F0: A15 fleet calendar, A16 vehicle detail, A17 trips and claims, A18 fleet and travel report, A19 travel policy; E8 trip for work, E9 my vehicle booking, E10 claims. */
-export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'A20' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell';
+export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'A20' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell' | 'login';
 
 export interface RouteInfo {
   key: RouteKey;
@@ -609,6 +623,13 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/demo/clock', ['shell'], "The demo's now"),
   route('POST /api/demo/clock', ['shell'], 'Move the demo clock; runs rounds whose time passed'),
   route('POST /api/demo/reset', ['shell'], 'Back to the seeded state'),
+  route('GET /api/demo/companies', ['login'], 'Sign-in page: the demo companies and their accounts (demo only: lists names, S1)'),
+  route('POST /api/demo/sign-in', ['login'], 'Sign in with a work e-mail (demo: no password); the simulated SSO ends here too'),
+  route('POST /api/demo/sign-out', ['shell'], 'Sign out (kept in the audit log)'),
+  route('POST /api/auth/login', ['login'], 'Production: e-mail and password; sets the session cookie (demo: 404)'),
+  route('POST /api/auth/logout', ['shell'], 'Production: ends the session (clears the cookie)'),
+  route('POST /api/auth/set-password', ['login'], 'Production: a one-time link sets a password and signs in'),
+  route('GET /api/auth/session', ['shell'], 'Who is signed in; a desk user\'s own employee record, an employee\'s desk account'),
   route('GET /api/me', ['shell'], 'Who the X-Demo-User header is'),
   route('GET /api/company', ['A4', 'shell'], 'Company, sites, car parks, pools'),
   route('POST /api/carparks', ['A4'], 'Add a car park with its pools'),
@@ -778,6 +799,7 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/reception/incidents', ['A14'], 'Log an incident (a car blocking the exit…); joins the person history'),
   route('POST /api/reception/access', ['A14'], "Add a plate to today's access (a visitor, another car); on the gate list today"),
   route('DELETE /api/reception/access/:id', ['A14'], 'Remove a plate reception added today'),
+  route('POST /api/reception/visitors/:id/arrived', ['A14'], 'Tick a visitor in (undo takes it back); the host gets a note'),
   route('POST /api/reception/let-in', ['A14'], 'Let in a permit holder who released today: takes the day back (no credit), or a free day space if it was rebooked'),
   route('POST /api/me/incidents', ['E1'], '"Someone is in my space" or "Area full": logs an incident for the desk and offers the nearest free day space'),
   route('POST /api/me/incidents/:id/take', ['E1'], 'Park on the day space offered after a report, at no charge'),
@@ -846,6 +868,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/fleet/bookings/:id', ['A15'], 'One booking as the desk sees it'),
   route('PUT /api/fleet/bookings/:id', ['A15'], 'Move a booking to another vehicle or time'),
   route('DELETE /api/fleet/bookings/:id', ['A15'], 'Cancel a booking and tell the person'),
+  route('POST /api/fleet/bookings/:id/check', ['A15', 'A16'], 'Return check after the return time: car there, key in the box, odometer, state'),
   route('PUT /api/fleet/damage/:id', ['A16'], 'The desk corrects an open damage report (text, severity)'),
   route('POST /api/fleet/damage/:id/decide', ['A16', 'A17'], 'Damage noted, repaired, or block the vehicle'),
   route('GET /api/reports/fleet', ['A18'], 'Fleet use, idle vehicles, approvals, claims, destinations'),

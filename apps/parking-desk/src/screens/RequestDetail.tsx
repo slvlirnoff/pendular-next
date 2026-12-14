@@ -10,7 +10,7 @@ import { isPermitOffer, type AddressText, type RequestDetail as Detail } from '@
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { PersonName } from '../components/InboxM5.js';
-import { Crumb, DataAge, formatChf, href, Notice, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField, Segmented } from '@pareto/parking-ui';
+import { Crumb, DataAge, rememberedCompany, formatChf, href, Notice, ScreenHead, Show, StatusChip, useApi, useI18n, useRoute, DateField, Segmented } from '@pareto/parking-ui';
 import { useAction, useCompany, useDeskNames, useNames, useReadOnly, useRoWhy } from '../lib/data.js';
 import { ReadOnlyNote } from '../components/ReadOnlyBanner.js';
 import { fmtDate, fmtDateLong, fmtDateTime, fmtNum, fmtTime, toMin } from '../lib/format.js';
@@ -361,7 +361,7 @@ function ProofList({ proofs }: { proofs: Proof[] }) {
   const { t, lang } = useI18n();
   const { user } = useApi();
   // A plain link sends no X-Demo-User header: the API takes the demo user from ?as= (T11).
-  const link = (u: string) => (u.startsWith('/api/') ? `${u}?as=${encodeURIComponent(user)}` : u);
+  const link = (u: string) => (u.startsWith('/api/') ? `${u}?as=${encodeURIComponent(user)}${rememberedCompany() ? `&company=${encodeURIComponent(rememberedCompany()!)}` : ''}` : u);
   const ask = useAskReason();
   // A5 (Q11): a proof of a person with no open request needs a reason; asked, then the file opens with it.
   const openWithReason = (e: MouseEvent, url: string) => {

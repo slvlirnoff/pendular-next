@@ -31,23 +31,30 @@ const yverdon = { to: { placeId: 'PL-yverdon-atelier-nord' }, date: '2026-12-17'
 
 describe('modules in the configuration', () => {
   it('absent means on; only known keys with true or false', () => {
-    expect(modulesOf(undefined)).toEqual({ fleet: true, travelExpense: true, carpool: true });
-    expect(modulesOf({ modules: { carpool: false } })).toEqual({ fleet: true, travelExpense: true, carpool: false });
+    expect(modulesOf(undefined)).toEqual({ parking: true, fleet: true, travelExpense: true, carpool: true });
+    expect(modulesOf({ modules: { carpool: false } })).toEqual({ parking: true, fleet: true, travelExpense: true, carpool: false });
     const base = defaultConfig();
     expect(companyConfigProblems({ ...base, modules: { fleet: false } })).toEqual([]);
-    expect(companyConfigProblems({ ...base, modules: { parking: false } as never }).join()).toMatch(/modules/);
+    expect(companyConfigProblems({ ...base, modules: { parking: false } })).toEqual([]);
+    expect(companyConfigProblems({ ...base, modules: { benefits: false } as never }).join()).toMatch(/modules/);
     expect(companyConfigProblems({ ...base, modules: { fleet: 'no' } as never }).join()).toMatch(/modules/);
   });
 
   it('refuses the routes of a module that is off, and the carpool permit request', () => {
     const on = modulesOf(undefined);
-    const off = { fleet: false, travelExpense: false, carpool: false };
+    const off = { parking: true, fleet: false, travelExpense: false, carpool: false };
     const type = (id: string) => (id === 'carpool' ? ('carpool' as const) : ('yearlyPermit' as const));
     expect(moduleRefusal('POST /api/me/claims', {}, on, type)).toBeNull();
     expect(moduleRefusal('POST /api/me/claims', {}, off, type)?.code).toBe('moduleOff');
     expect(moduleRefusal('POST /api/me/requests', { offerId: 'carpool' }, off, type)?.status).toBe(409);
     expect(moduleRefusal('POST /api/me/requests', { offerId: 'yearly' }, off, type)).toBeNull();
     expect(moduleRefusal('GET /api/me/claims', {}, off, type)).toBeNull();
+    // 14 Dec: a travel-only company (parking off): no request, booking or round; carpool goes with it.
+    const travelOnly = modulesOf({ modules: { parking: false, fleet: false } });
+    expect(travelOnly).toEqual({ parking: false, fleet: false, travelExpense: true, carpool: false });
+    for (const k of ['POST /api/me/requests', 'POST /api/me/bookings', 'POST /api/rounds', 'POST /api/offers'] as const) expect(moduleRefusal(k, { offerId: 'yearly' }, travelOnly, type)?.message, k).toMatch(/parking/);
+    expect(moduleRefusal('POST /api/me/requests/:id/cancel', {}, travelOnly, type)).toBeNull();
+    expect(moduleRefusal('POST /api/me/claims', {}, travelOnly, type)).toBeNull();
   });
 });
 

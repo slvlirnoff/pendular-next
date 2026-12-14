@@ -17,7 +17,38 @@ export interface Store {
   apply(changes: ChangeSet): Promise<void>;
   /** A1/A2: the audit log. Never replaced by `replace` (a demo reset keeps it). */
   audit: AuditStore;
+  /** Production sign-in: password hashes and one-time links, kept apart from the state (never in a snapshot, an export or the audit diff). */
+  credentials: CredentialStore;
   close(): Promise<void>;
+}
+
+/** Password hashes per user id and one-time set-password tokens (stored as their SHA-256). */
+export interface CredentialStore {
+  hash(userId: string): Promise<string | null>;
+  setHash(userId: string, hash: string, at: string): Promise<void>;
+  addToken(tokenHash: string, userId: string, expiresAt: string): Promise<void>;
+  /** The user of a token that is not used and not expired; marks it used. Null otherwise. */
+  takeToken(tokenHash: string, now: string): Promise<string | null>;
+}
+
+export function memoryCredentials(): CredentialStore {
+  const hashes = new Map<string, string>();
+  const tokens = new Map<string, { userId: string; expiresAt: string; used: boolean }>();
+  return {
+    hash: async (u) => hashes.get(u) ?? null,
+    setHash: async (u, h) => {
+      hashes.set(u, h);
+    },
+    addToken: async (t, userId, expiresAt) => {
+      tokens.set(t, { userId, expiresAt, used: false });
+    },
+    takeToken: async (t, now) => {
+      const x = tokens.get(t);
+      if (!x || x.used || Date.parse(x.expiresAt) < Date.parse(now)) return null;
+      x.used = true;
+      return x.userId;
+    },
+  };
 }
 
 /** Keeps nothing beyond the working state: a restart or a reset starts from the seed. */
@@ -31,6 +62,7 @@ export function memoryStore(): Store {
       if (changes.audit?.length) await audit.append(changes.audit);
     },
     audit,
+    credentials: memoryCredentials(),
     close: async () => {},
   };
 }

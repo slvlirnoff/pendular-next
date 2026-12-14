@@ -3,9 +3,11 @@
  * behind the same typed client. Turned on with ?mock=1 (kept for the session).
  */
 import { createFixtureApi, fixtureFetch, type FetchLike } from '@pareto/parking/contract';
+import { isProduction, MOCK_BUILT } from './mode.js';
 import { withConsistentHours, type CompanyFile, type CommutesFile, type EmployeesFile, type Fixtures, type HectaresFile, type ParetoFile, type ProfilesFile, type SeedFile, type TripFile, withProfiles, withEmployment, type EmploymentFile, type FleetFile, type BusinessTripFile } from '@pareto/parking/fixtures';
 
 export function isMockMode(): boolean {
+  if (!MOCK_BUILT || isProduction()) return false;
   // B8 (Y12): ?mock=1 also counts after the hash ("#today?mock=1"), so the employee app shows the
   // offline banner however the link was written.
   const hashQuery = location.hash.includes('?') ? location.hash.slice(location.hash.indexOf('?') + 1) : '';
@@ -20,7 +22,7 @@ export function isMockMode(): boolean {
  * clock controls, so an agent playing one person stays that person and the director alone moves time.
  */
 export function isSimMode(): boolean {
-  if (typeof location === 'undefined') return false;
+  if (typeof location === 'undefined' || isProduction()) return false;
   const hashQuery = location.hash.includes('?') ? location.hash.slice(location.hash.indexOf('?') + 1) : '';
   const q = new URLSearchParams(location.search).get('sim') ?? new URLSearchParams(hashQuery).get('sim');
   if (q === '1') sessionStorage.setItem('pendular.sim', '1');
@@ -68,8 +70,14 @@ export async function loadBrowserFixtures(): Promise<Fixtures> {
   };
 }
 
-/** A fetch that answers from the fixtures; the fixtures load on first use. */
-export function mockFetch(): FetchLike {
+/** A fetch that answers from the fixtures; the fixtures load on first use. Absent from VITE_PARKING_MOCK=0 builds. */
+export const mockFetch: () => FetchLike = MOCK_BUILT
+  ? fixturesFetch
+  : () => async () => {
+      throw new Error('Mock mode is not in this build');
+    };
+
+function fixturesFetch(): FetchLike {
   let api: Promise<ReturnType<typeof createFixtureApi>> | null = null;
   return async (url, init) => {
     // The API's own starting state (seed.json and its year of history), so mock mode shows the

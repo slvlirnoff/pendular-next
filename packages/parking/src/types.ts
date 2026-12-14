@@ -1464,6 +1464,11 @@ export interface Booking {
   plate?: string;
   /** B8 (Y12): a visitor's expected arrival, "HH:MM" (on the gate list and the reception list). */
   arrival?: string;
+  /** Cyprien 14 Dec: reception ticked the visitor in (when, who). */
+  arrivedAt?: IsoDateTime;
+  arrivedBy?: DeskUserId;
+  /** The host's one note that nobody had arrived 30 minutes after `arrival`. */
+  lateNoticeAt?: IsoDateTime;
   carParkId: CarParkId;
   poolId?: PoolId;
   date: IsoDate;
@@ -1882,6 +1887,12 @@ export interface SiteAccess {
 
 /** The optional modules a company switches on or off (`CompanyConfig.modules`). */
 export interface CompanyModules {
+  /**
+   * Parking (split of 14 Dec 2026, a travel-only company): car parks, offers, requests, rounds, permits,
+   * daily bookings and releases, reception. Off also turns carpool off (the carpool permit is a parking space).
+   * Absent = on, like the others.
+   */
+  parking: boolean;
   /** Pool vehicles: booking, keys, check-out and return, damage, the desk's fleet screens. */
   fleet: boolean;
   /** Travel expenses: claims for work trips, the travel policy's refund verdicts, the desk's claims screens. */

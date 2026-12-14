@@ -7,7 +7,7 @@ import { travelPolicyOf } from '../config.js';
 import { tzOffset } from '../calendar.js';
 import { addDays } from '../engine/dates.js';
 import { fmtDate } from '../format.js';
-import { applyBlock, assignVehicle, blockImpact, bookedPct, clashingBookings, isElectric, isFree, kmDriven, ms, shapeOf, stopsBookings, usageOf, windowProblem, type FleetState } from '../fleet/index.js';
+import { applyBlock, assignVehicle, blockImpact, bookedPct, clashingBookings, internalCharge, isElectric, isFree, kmDriven, ms, shapeOf, stopsBookings, usageOf, windowProblem, type FleetState } from '../fleet/index.js';
 import { contactOf } from './dashboard.js';
 import { licenceProblem, licenceValid } from '../fleet/licence.js';
 import { plateKey } from './reception.js';
@@ -40,6 +40,7 @@ import type {
   DamageDecideBody,
   DeskFleetBookingBody,
   DeskFleetBookingChange,
+  ReturnCheckBody,
   FleetBar,
   FleetCalendar,
   FleetCalendarRow,
@@ -151,6 +152,14 @@ export function fleetDeskOps(s: FleetDeskStore) {
     return t ? t.to.label.split(',').pop()!.trim() : b.purpose;
   };
   const nowMs = () => ms(s.now());
+  /**
+   * PR 200 review: a return can be checked only until the vehicle goes out again (a later booking picked it up):
+   * after that the bay, the key and the odometer say nothing about this return any more.
+   */
+  const outAgain = (bk: FleetBooking, all: readonly FleetBooking[]) => {
+    const end = bk.returned?.at ?? bk.to;
+    return all.some((x) => x.id !== bk.id && x.vehicleId === bk.vehicleId && !!x.checkOut && ms(x.checkOut.at) > ms(end));
+  };
   const blockNow = (vehicleId: string) => s.blocks().find((b) => b.vehicleId === vehicleId && b.status === 'applied' && ms(b.from) <= nowMs() && (b.to === null || ms(b.to) > nowMs()));
   const isLate = (b: FleetBooking) => b.status === 'out' && ms(b.to) < nowMs();
   const due = (v: FleetVehicle): FleetVehicleRow['due'] => {
@@ -398,6 +407,14 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const base = (v: FleetVehicle) => ({ vehicleId: v.id, vehicleName: v.name, shape: shapeOf(v.kind), electric: isElectric(v), siteName: siteName(v.siteId), ...(v.space ? { space: v.space } : {}) });
     const vOf = (id: string) => vs.find((v) => v.id === id)!;
     const late: FleetNeed[] = outs.filter(isLate).map((b) => ({ ...base(vOf(b.vehicleId)), id: `late-${b.id}`, kind: 'late', bookingId: b.id, driver: driver(b.employeeId), since: b.to }));
+    // Cyprien 14 Dec: returns past their time, the last 14 days, that the fleet manager has not checked.
+    const since = nowMs() - 14 * 86_400_000;
+    // PR 200 review: and not after the vehicle went out again (at most one row per vehicle, the last return).
+    const allBookings = s.bookings();
+    const toCheck: FleetNeed[] = allBookings
+      .filter((b) => ids.has(b.vehicleId) && b.status === 'returned' && !b.check && ms(b.to) <= nowMs() && ms(b.to) >= since && !outAgain(b, allBookings))
+      .sort((a, b) => a.to.localeCompare(b.to))
+      .map((b) => ({ ...base(vOf(b.vehicleId)), id: `check-${b.id}`, kind: 'returnCheck', bookingId: b.id, driver: driver(b.employeeId), due: b.to, ...(b.returned ? { returnedAt: b.returned.at, declared: { odometerKm: b.returned.odometerKm, keyReturned: b.returned.keyReturned } } : {}) }));
     const damage: FleetNeed[] = s
       .damage()
       .filter((d) => d.status === 'open' && ids.has(d.vehicleId))
@@ -443,7 +460,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
       out: { count: outs.length, late: late.length, ...(backBy ? { backBy } : {}) },
       free: { count: free.length, noBookingToday },
       offService: { count: off.length, vehicles: off },
-      needsYou: [...late, ...[...damage].sort((a, b) => urgent(a) - urgent(b)).filter((n) => urgent(n) === 0), ...dueNeeds, ...drafts, ...damage.filter((n) => urgent(n) === 1)],
+      needsYou: [...late, ...[...damage].sort((a, b) => urgent(a) - urgent(b)).filter((n) => urgent(n) === 0), ...toCheck, ...dueNeeds, ...drafts, ...damage.filter((n) => urgent(n) === 1)],
     };
   };
   const vehicleRows = (q: { siteId?: string }): FleetVehicleRow[] =>
@@ -603,6 +620,73 @@ export function fleetDeskOps(s: FleetDeskStore) {
     s.putDamage(d);
     return d;
   };
+  /**
+   * Cyprien 14 Dec: the fleet manager's return check, once the return time passed: is the car in its bay,
+   * the key in the box, the odometer, the state. A car still "out" in the app but found in its bay is
+   * returned by the check; damage found opens a report on the booking.
+   */
+  const checkReturn = (id: string, b: ReturnCheckBody | undefined, by: DeskUserId): FleetBooking => {
+    const bk = booking(id);
+    if (bk.check) throw new FleetDeskError(409, 'checked', `This return was checked on ${fmtDate(bk.check.at.slice(0, 10), 'en')}`);
+    if (bk.status !== 'out' && bk.status !== 'returned') throw new FleetDeskError(409, 'notOut', `This booking is ${bk.status}`);
+    if (bk.status === 'out' && ms(bk.to) > nowMs()) throw new FleetDeskError(409, 'notYet', 'The return time has not passed yet');
+    if (bk.status === 'returned' && outAgain(bk, s.bookings())) throw new FleetDeskError(409, 'outAgain', 'The vehicle went out again since this return: there is nothing left to check');
+    if (!b || typeof b.carThere !== 'boolean' || typeof b.keyInBox !== 'boolean') throw new FleetDeskError(400, 'badRequest', 'Say whether the car is there and the key in the box');
+    if (!['ok', 'dirty', 'damage'].includes(b.condition)) throw new FleetDeskError(400, 'badRequest', 'condition is ok, dirty or damage');
+    const v = vehicle(bk.vehicleId);
+    const start = bk.checkOut?.odometerKm ?? 0;
+    if (!b.carThere) {
+      // Not in its bay: nothing to check yet. The driver is asked to bring it back; the row stays in Needs you.
+      say(
+        bk,
+        { fr: `${v.name}: pas à sa place`, en: `${v.name}: not in its bay`, de: `${v.name}: nicht auf seinem Platz`, it: `${v.name}: non al suo posto` },
+        {
+          fr: `Le véhicule n’est pas à sa place (retour prévu ${when(bk, 'fr')}). Ramenez-le et rendez la clé, ou appelez le service flotte.`,
+          en: `The vehicle is not in its bay (due back ${when(bk, 'en')}). Bring it back and return the key, or call the fleet desk.`,
+          de: `Das Fahrzeug ist nicht auf seinem Platz (Rückgabe ${when(bk, 'de')}). Bringen Sie es zurück und geben Sie den Schlüssel ab, oder rufen Sie die Flotte an.`,
+          it: `Il veicolo non è al suo posto (rientro previsto ${when(bk, 'it')}). Riportalo e restituisci la chiave, o chiama il servizio flotta.`,
+        },
+      );
+      return bk;
+    }
+    {
+      if (typeof b.odometerKm !== 'number' || !(b.odometerKm >= 0)) throw new FleetDeskError(400, 'badRequest', 'Read the odometer: the car is there');
+      if (b.odometerKm < start) throw new FleetDeskError(400, 'badRequest', `The odometer read ${start} km at check-out: check the number`);
+    }
+    if (b.energyPct !== undefined && !(b.energyPct >= 0 && b.energyPct <= 100)) throw new FleetDeskError(400, 'badRequest', 'energyPct is 0 to 100');
+    if (b.condition === 'damage' && !b.damage) throw new FleetDeskError(400, 'badRequest', 'Say what is damaged');
+    const dmg = b.condition === 'damage' ? deskDamage(bk.vehicleId, { description: b.damage!.description, severity: b.damage!.severity }, by) : undefined;
+    if (dmg) s.putDamage({ ...dmg, bookingId: bk.id });
+    const km = b.carThere ? Math.round(b.odometerKm!) : undefined;
+    const energy = b.energyPct !== undefined ? Math.round(b.energyPct) : undefined;
+    let next: FleetBooking = { ...bk, ...(dmg ? { damageIds: [...(bk.damageIds ?? []), dmg.id] } : {}) };
+    let returnedByCheck = false;
+    if (bk.status === 'out' && b.carThere) {
+      // The driver did not return it in the app: the check records the return as found.
+      next = { ...next, status: 'returned', returned: { at: s.now(), odometerKm: km!, ...(energy !== undefined ? { energyPct: energy } : {}), keyReturned: b.keyInBox, note: 'Return recorded by the fleet check' } };
+      next.chargeChf = internalCharge(next, v);
+      returnedByCheck = true;
+    }
+    const gap = km !== undefined && bk.returned ? km - bk.returned.odometerKm : 0;
+    next.check = {
+      at: s.now(),
+      by,
+      carThere: b.carThere,
+      keyInBox: b.keyInBox,
+      ...(km !== undefined ? { odometerKm: km } : {}),
+      ...(energy !== undefined ? { energyPct: energy } : {}),
+      condition: b.condition,
+      ...(b.note?.trim() ? { note: b.note.trim() } : {}),
+      ...(dmg ? { damageId: dmg.id } : {}),
+      ...(gap ? { odometerGapKm: gap } : {}),
+      ...(returnedByCheck ? { returnedByCheck: true } : {}),
+    };
+    s.putBooking(next);
+    // The fleet manager's reading is the vehicle's odometer from now on (it may correct the driver's).
+    if (km !== undefined && km >= v.odometerKm - (gap < 0 ? -gap : 0)) s.putVehicle({ ...v, odometerKm: km, ...(energy !== undefined ? { energyPct: energy } : {}) });
+    return next;
+  };
+
   /** Marc (run 2): an open report's text or severity is corrected; what it said before stays on the record. */
   const correctDamage = (id: string, b: DamageCorrectBody, by: DeskUserId): DamageReport => {
     const d = s.damage().find((x) => x.id === id);
@@ -875,5 +959,5 @@ export function fleetDeskOps(s: FleetDeskStore) {
     s.removeVehicle(id);
     return { ok: true };
   };
-  return { calendar, overview, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deleteVehicle, deskDamage, correctDamage, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
+  return { calendar, overview, vehicleRows, vehicleDetail, createVehicle, updateVehicle, deleteVehicle, deskDamage, correctDamage, checkReturn, listBlocks, impact, createBlock, updateBlock, cancelBlock, book, change, cancel, decideDamage };
 }

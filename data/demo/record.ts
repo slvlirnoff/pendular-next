@@ -7,6 +7,7 @@
  *   pnpm tsx data/demo/record.ts trips        # Paths trips of the six personas on the demo dates
  *   pnpm tsx data/demo/record.ts pareto       # Pareto comparisons of the six personas
  *   pnpm tsx data/demo/record.ts hectares     # Prism's field of each site [--radius 15]; also the whole field, prism-<site>.json.gz
+ *   DEMO_DIR=data/demo/companies/<id>/fixtures pnpm tsx data/demo/record.ts commutes   # another demo company
  *
  * commutes: one Pareto comparison per employee (POST /api/compare on API_URL, default
  * http://127.0.0.1:8787), home to their site, arriving in their own window (the 30 minutes before
@@ -41,7 +42,8 @@ import { parkRailsOf, ptPassOf, type ParetoOptionLike } from '../../packages/par
 import type { Employee, LatLon } from '../../packages/parking/src/types.js';
 import { serialize } from './synth.js';
 
-const HERE = import.meta.dirname;
+// DEMO_DIR: another demo company's fixtures (data/demo/companies/<id>/fixtures); default Demo SA.
+const HERE = process.env.DEMO_DIR ? resolve(process.env.DEMO_DIR) : import.meta.dirname;
 const API = process.env.API_URL ?? 'http://127.0.0.1:8787';
 const MOTIS = process.env.MOTIS_URL ?? 'http://127.0.0.1:8080';
 const VALHALLA = process.env.VALHALLA_URL ?? 'http://127.0.0.1:8002';

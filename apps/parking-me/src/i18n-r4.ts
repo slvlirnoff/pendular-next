@@ -26,6 +26,7 @@ const en = {
   // E-07: the visitor on the host's screens.
   'm.r4.visitorAt': 'Visitor: {name}, {carPark}, arrives at {time}.',
   'm.r4.visitorNoTime': 'Visitor: {name}, {carPark}.',
+  'm.r4.visitorArrived': 'Visitor: {name}, {carPark}, arrived at {time}.',
   'm.r4.arrives': 'arrives at {time}',
   // E-15: the bike subsidy amount.
   'm.r4.bike.paid': 'Invoice {amount}: {chf} to be paid.',
@@ -68,6 +69,7 @@ const fr: Record<R4Key, string> = {
   'm.r4.ben.tempCar': 'Voiture pour quelques jours : {plate}, du {d0} au {d1}',
   'm.r4.visitorAt': 'Visiteur : {name}, {carPark}, arrive à {time}.',
   'm.r4.visitorNoTime': 'Visiteur : {name}, {carPark}.',
+  'm.r4.visitorArrived': 'Visiteur : {name}, {carPark}, arrivé à {time}.',
   'm.r4.arrives': 'arrive à {time}',
   'm.r4.bike.paid': 'Facture {amount} : {chf} à verser.',
   'm.r4.bike.paidCapped': 'Facture {amount} : {chf} à verser (le maximum pour cet achat).',
@@ -103,6 +105,7 @@ const de: Record<R4Key, string> = {
   'm.r4.ben.tempCar': 'Auto für einige Tage: {plate}, {d0} bis {d1}',
   'm.r4.visitorAt': 'Besuch: {name}, {carPark}, kommt um {time}.',
   'm.r4.visitorNoTime': 'Besuch: {name}, {carPark}.',
+  'm.r4.visitorArrived': 'Besuch: {name}, {carPark}, angekommen um {time}.',
   'm.r4.arrives': 'kommt um {time}',
   'm.r4.bike.paid': 'Rechnung {amount}: {chf} werden ausbezahlt.',
   'm.r4.bike.paidCapped': 'Rechnung {amount}: {chf} werden ausbezahlt (Höchstbetrag für diesen Kauf).',
@@ -138,6 +141,7 @@ const it: Record<R4Key, string> = {
   'm.r4.ben.tempCar': 'Auto per alcuni giorni: {plate}, dal {d0} al {d1}',
   'm.r4.visitorAt': 'Visitatore: {name}, {carPark}, arriva alle {time}.',
   'm.r4.visitorNoTime': 'Visitatore: {name}, {carPark}.',
+  'm.r4.visitorArrived': 'Visitatore: {name}, {carPark}, arrivato alle {time}.',
   'm.r4.arrives': 'arriva alle {time}',
   'm.r4.bike.paid': 'Fattura {amount}: {chf} da versare.',
   'm.r4.bike.paidCapped': 'Fattura {amount}: {chf} da versare (il massimo per questo acquisto).',
