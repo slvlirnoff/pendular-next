@@ -124,6 +124,8 @@ function insightsInputAll(svc: Service): InsightsInput {
     bookings: svc.db.all('bookings'),
     releases: svc.db.all('releases'),
     requests: svc.db.all('requests'),
+    carParks: svc.db.all('carParks'),
+    pools: svc.db.all('pools'),
     today: svc.today(),
   };
 }

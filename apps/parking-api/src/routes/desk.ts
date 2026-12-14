@@ -151,9 +151,13 @@ function quotaDays(svc: Service, r: ParkingRequest): QuotaDay[] {
   const ctx = svc.ctx();
   // R1: each day with its own state; decided days show who and when, only waiting ones can be ticked.
   // R4: free = the employee's Book count (pools plus open releases).
-  return quotaDayStates(r, svc.bookingsOf(r.employeeId)).map(({ date, ...d }) => {
+  const states = quotaDayStates(r, svc.bookingsOf(r.employeeId));
+  const dates = new Set(states.map((s) => s.date));
+  const waiting = new Map<string, number>();
+  for (const b of svc.db.all('bookings')) if (b.status === 'waitlisted' && dates.has(b.date) && b.employeeId !== r.employeeId && cps.includes(b.carParkId)) waiting.set(b.date, (waiting.get(b.date) ?? 0) + 1);
+  return states.map(({ date, ...d }) => {
     const q = svc.quota(r.employeeId, monthOf(date), r.offerId);
-    return { date, used: q.used, limit: q.perMonth ?? 0, free: dailyCapacity(date, cps, ctx, r), ...d };
+    return { date, used: q.used, limit: q.perMonth ?? 0, free: dailyCapacity(date, cps, ctx, r), waiting: waiting.get(date) ?? 0, ...d };
   });
 }
 

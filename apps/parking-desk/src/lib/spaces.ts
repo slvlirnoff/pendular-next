@@ -85,7 +85,7 @@ export function generalPurpose(round: Pick<Round, 'kind'>): PoolPurpose {
 }
 
 /** Purposes a daily tier may tick (11 Dec): reserve only where a reserve pool is open to daily bookings. */
-export const DAILY_PURPOSES: PoolPurpose[] = ['occasional', 'yearly', 'carpool', 'reserve'];
+export const DAILY_PURPOSES: PoolPurpose[] = ['occasional', 'yearly', 'carpool', 'reserve', 'visitor'];
 
 /**
  * What a tier draws from, in order (K1's rule: `poolPurposes`, else read from its pool ids). A

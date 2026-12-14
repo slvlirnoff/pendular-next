@@ -6,6 +6,8 @@ import { licenceValid } from '../fleet/licence.js';
 import type { CommuteRecord } from '../fixtures.js';
 import type {
   Booking,
+  CarPark,
+  SpacePool,
   ClockTime,
   CompanyConfig,
   Employee,
@@ -38,6 +40,9 @@ export interface InsightsInput {
   /** For the observed car share. Optional. */
   bookings?: Booking[];
   releases?: Release[];
+  /** Findings (14 Dec): car parks and pools, for idle spaces. Optional. */
+  carParks?: CarPark[];
+  pools?: SpacePool[];
   /** G2: requests, for the usual mode people state with them ("reported"). Optional. */
   requests?: ParkingRequest[];
   /** Grants are counted when active on this day; without it, every grant not ended counts. */

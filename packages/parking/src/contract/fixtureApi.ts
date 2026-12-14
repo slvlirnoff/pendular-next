@@ -129,7 +129,7 @@ import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges
 import { asEmployeeSeesIt } from './roundPrivacy.js';
 import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, firstStored, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
-import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
+import { dailyPolicyOf, dailyTimesOf, policyIdOf, quotaExemptOf } from '../policies.js';
 import { withDailyPolicy } from '../policies.js';
 import { appealOf, surveyFirst, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, weekdayOf, workCalendar } from '../calendar.js';
@@ -522,6 +522,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     bookings: state.bookings,
     releases: state.releases,
     requests: state.requests,
+    carParks: company.carParks,
+    pools: company.pools,
     today: today(),
   });
 
@@ -892,6 +894,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   // B3 (Y6), as the API: each day counts its slot's weight (a half day 0.5).
   // M1: a permit holder's day at another site counts like any day (its request carries the pair, waiting for the round).
   const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId || !!state.requests.find((r) => r.id === b.requestId)?.pairRelease)))).reduce((a, b) => a + weightOf(config(), b), 0);
+  /** As the API's `Service.quotaExempt`: the person passes the daily policy's quota-exempt tier or one above it (default car park: the first daily one of their site). */
+  const quotaExemptMock = (empId: string, carParkId?: string): boolean => {
+    const emp = empById.get(empId);
+    if (!emp) return false;
+    const cp = carParkId ?? company.carParks.find((c) => c.siteId === emp.siteId && company.pools.some((p) => p.carParkId === c.id && p.category === 'occasional'))?.id;
+    return quotaExemptOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), (c) => roughEval(c, fieldValue(emp)));
+  };
   /** The quota of an offer for a person and month, with a granted increase (P4), as the API's `svc.quota`. */
   const quotaLimit = (empId: string, o: Offer, month: string) => {
     const rule = quotaRuleOf(o, companyConfigOf(company.company));
@@ -899,7 +908,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     // As the API: the offer's quota rules by condition (PT subsidy holders, carpool passengers) first.
     const emp = empById.get(empId);
     const base = emp ? personQuotaOf(o, companyConfigOf(company.company), (c) => roughEval(c, fieldValue(emp))) : rule.perMonth;
-    const perMonth = withIncrease(base, increase);
+    // Cyprien 14 Dec: as the API, no quota for the daily policy's exempt tiers.
+    const exempt = quotaExemptMock(empId);
+    const perMonth = exempt ? null : withIncrease(base, increase);
     return { rule, perMonth, ...(increase && perMonth !== base ? { increase } : {}) };
   };
   /** M5 (P4): tiles, waiting on employees, due this week, follow-ups, threads; last contact on each row. */
@@ -925,7 +936,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaLimit(r.employeeId, o, d.slice(0, 7)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaLimit(r.employeeId, o, d.slice(0, 7)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r), waiting: state.bookings.filter((b) => b.status === 'waitlisted' && b.date === d && b.employeeId !== r.employeeId && (r.carParkId ? [r.carParkId] : o.carParkIds).includes(b.carParkId)).length })) } : {}),
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };
@@ -955,6 +966,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     crews,
     closures,
     config: config(),
+    // As the API's context: no quota for the daily policy's exempt tiers (I9).
+    quotaExempt: (emp, cp) => quotaExemptMock(emp, cp),
   });
   // P6: closures over the mock state, with the API's rules.
   const closureApi = closureOps({
@@ -2969,7 +2982,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!c.body.visitor && perMonth !== null && occ && !deskActing) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
-          perMonth = quotaLimit(e.id, occ, month).perMonth ?? perMonth;
+          const lim = quotaLimit(e.id, occ, month).perMonth;
+          // Cyprien 14 Dec: a quota-exempt tier (null) has no limit: every day goes to the round.
+          if (lim === null) {
+            within.push(...asked.filter((d) => d.slice(0, 7) === month));
+            continue;
+          }
+          perMonth = lim;
           const s = splitOverQuota(asked.filter((d) => d.slice(0, 7) === month), perMonth - quotaUsed(e.id, month));
           within.push(...s.within);
           over.push(...s.over);

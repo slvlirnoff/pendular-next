@@ -257,6 +257,8 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
   if (q.perMonth !== null) settings.push(set(ft('s.quota', 'Quota'), ft(q.overQuota === 'strict' ? 's.quotaStrict' : 's.quotaDesk', q.overQuota === 'strict' ? '{n} days a month, no more' : '{n} days a month, the desk decides beyond', { n: q.perMonth }), q.source === 'group' ? 'company' : 'offer'));
   if (o.documents.length) settings.push(set(ft('s.documents', 'Documents'), ft(proofTimingOf(o) === 'before' ? 's.docBefore' : 's.docAfter', proofTimingOf(o) === 'before' ? '{n} to send, checked before the grant' : '{n} to send, may be checked after', { n: o.documents.length }), 'offer'));
   if (policy) settings.push(set(ft('s.policy', 'Tier policy'), ft('s.raw', '{v}', { v: l(policy.name) }), 'policy'));
+  const exempt = q.perMonth !== null && policy ? quotaExemptText(policy, l) : undefined;
+  if (exempt) settings.push(set(ft('s.quotaExempt', 'No quota'), exempt, 'policy'));
   settings.push(set(ft('s.appeal', 'Appeal'), appeal.allowed ? ft(`s.appealYes.${appeal.onUphold}`, `{days} days, upheld gives ${outcomeTextFallback(appeal.onUphold)}`, { days: appealDaysOf(o) }) : ft('s.appealNo', 'none: ask again'), 'offer'));
   if (o.requiresSurvey || x.config.surveyRequired) settings.push(set(ft('s.survey', 'Survey first'), ft('yes', 'yes'), o.requiresSurvey ? 'offer' : 'company'));
   return { id: `offer-${o.id}`, group: 'offers', title: ft('s.raw', '{v}', { v: l(o.name) }), offerId: o.id, nodes, edges, settings };
@@ -279,6 +281,13 @@ function tierText(t: Tier, i: number, l: (v: Localized) => string): TextRef {
   const how = t.grantAll ? 'all' : t.score ? 'score' : 'ranked';
   const howEn = { all: 'everyone, over capacity if needed', score: 'ranked by score, cut at the spaces left', ranked: 'ranked, cut at the spaces left' }[how];
   return ft(`tier.${how}${capKind}`, `T{i} {name}: ${howEn}${capEn}`, { i: i + 1, name: l(t.name), ...(cap !== undefined ? { cap } : {}) });
+}
+
+/** Cyprien 14 Dec: "T1 to T3 (Shift): no monthly quota", when the daily policy names a quota-exempt tier. */
+function quotaExemptText(p: RoundPolicy, l: (v: Localized | undefined) => string): TextRef | undefined {
+  const i = p.quotaExemptUpToTierId ? p.tiers.findIndex((t) => t.id === p.quotaExemptUpToTierId) : -1;
+  if (i < 0) return undefined;
+  return ft('s.quotaExemptTiers', 'T1 to T{i} ({name}): no monthly quota, they wait on the waitlist', { i: i + 1, name: l(p.tiers[i]!.name) });
 }
 
 /** A round policy: tiers in order, who is granted, what follows. */
@@ -310,6 +319,8 @@ export function policyFlow(p: RoundPolicy, x: FlowInput): Flow {
     set(ft('s.tiers', 'Tiers'), ft('s.nTiers', '{n} tiers, {all} granted over capacity', { n: p.tiers.length, all: p.tiers.filter((t) => t.grantAll).length }), 'policy'),
     set(ft('s.tieBreak', 'Ties'), ft(`r.tie.${p.tieBreak ?? x.config.tieBreak}`, (p.tieBreak ?? x.config.tieBreak) === 'seniority' ? 'Ties: seniority, then a seeded lottery' : 'Ties: seeded lottery'), p.tieBreak ? 'policy' : 'company'),
   ];
+  const ex = quotaExemptText(p, l);
+  if (daily && ex) settings.push(set(ft('s.quotaExempt', 'No quota'), ex, 'policy'));
   if (daily) settings.push(set(ft('s.dailyAt', 'Daily round'), ft('s.dailyTimes', 'at {at} the day before, leftovers until {until}', { at: p.runsAt ?? x.config.dailyRoundAt, until: p.leftoversUntil ?? x.config.leftoversUntil }), p.runsAt ? 'policy' : 'company'));
   return { id: `policy-${p.id}`, group: 'rounds', title: ft('s.raw', '{v}', { v: l(p.name) }), nodes, edges, settings };
 }

@@ -64,7 +64,22 @@ export function opensToDaily(p: SpacePool): boolean {
   const purpose = poolPurposeOf(p);
   if (purpose === 'occasional') return true;
   if (purpose === 'fleet') return false;
+  // Visitor and reserve pools stay closed unless the desk opens them: visitors are often booked on
+  // the day, after the daily round, and an upheld appeal needs a free reserve space (I10, 14 Dec).
+  // Once open, a tier that takes released spaces takes theirs just before (`dailySources`).
   return p.openToDaily ?? (purpose === 'yearly' || purpose === 'carpool');
+}
+
+/**
+ * I10 (Cyprien 14 Dec): the car parks whose released spaces a daily round of `carParkIds` hands
+ * out: its own, and the car parks of the same site that have no daily round of their own (no
+ * occasional pool), such as a rented Park and Rail lot next to the site. Their releases were
+ * never offered to anyone before (593 days at Renens in 2026).
+ */
+export function dailyReleaseCarParks(round: Pick<Round, 'siteId' | 'carParkIds'>, ctx: Pick<ProcessContext, 'carParks' | 'pools'>): CarParkId[] {
+  const own = new Set(round.carParkIds);
+  const ownRound = (id: CarParkId) => ctx.pools.some((p) => p.carParkId === id && poolPurposeOf(p) === 'occasional');
+  return roundCarParkIds(round, ctx).filter((id) => own.has(id) || !ownRound(id));
 }
 
 /** What a pool's spaces are: `features` (K0), else the feature its older category names. */
@@ -129,9 +144,9 @@ export function tierPurposes(tier: Pick<Tier, 'poolIds' | 'poolPurposes'>, gener
 }
 
 /** Where a daily round's spaces come from (Cyprien, 11 Dec: only what the tier policy ticks). */
-export type DailySource = 'occasional' | 'yearly' | 'carpool' | 'reserve' | 'released';
+export type DailySource = 'occasional' | 'yearly' | 'carpool' | 'reserve' | 'visitor' | 'released';
 
-const DAILY_PURPOSES: readonly PoolPurpose[] = ['occasional', 'yearly', 'carpool', 'reserve'];
+const DAILY_PURPOSES: readonly PoolPurpose[] = ['occasional', 'yearly', 'carpool', 'reserve', 'visitor'];
 
 /**
  * The sources a daily tier draws from, in order: the purposes it ticks (`poolPurposes`, else read
@@ -151,7 +166,9 @@ export function dailySources(tier: Pick<Tier, 'poolIds' | 'poolPurposes' | 'rele
       });
   const purposes = [...new Set(raw)].filter((x) => DAILY_PURPOSES.includes(x)) as DailySource[];
   const base: DailySource[] = purposes.length || tier.releasedSpaces ? purposes : ['occasional'];
-  return tier.releasedSpaces ? [...base, 'released'] : base;
+  // I10 (Cyprien 14 Dec): a tier that takes released spaces also takes the reserve and visitor
+  // spaces nobody booked that day, when the desk opened their pool to daily bookings, just before released ones.
+  return tier.releasedSpaces ? [...base, ...(['reserve', 'visitor'] as const).filter((x) => !base.includes(x) && pools.some((p) => poolPurposeOf(p) === x && opensToDaily(p))), 'released'] : base;
 }
 
 /** Every source some tier of a daily policy draws from: what the round counts as its capacity. */

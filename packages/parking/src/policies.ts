@@ -6,7 +6,7 @@
  * copies the policy when it is made, and the desk may save a round's tiers back to the policy.
  * Pure TS, shared by the API, the mock and the desk.
  */
-import type { CarPark, ClockTime, CompanyConfig, Id, Offer, Round, RoundPolicy, SiteId, TieBreak } from './types.js';
+import type { CarPark, ClockTime, CompanyConfig, Condition, Id, Offer, Round, RoundPolicy, SiteId, TieBreak } from './types.js';
 
 /** The policy id an offer's rounds at a site are decided with (a site's own, else the offer's). */
 export function policyIdOf(offer: Pick<Offer, 'roundPolicyId' | 'roundPolicyBySite'> | undefined, siteId?: SiteId): Id | undefined {
@@ -171,4 +171,17 @@ export function withDailyPolicy<O extends Offer>(offer: O, policies: readonly Ro
   let id = 'policy-daily';
   for (let i = 2; policies.some((p) => p.id === id); i++) id = `policy-daily-${i}`;
   return { offer: { ...offer, roundPolicyId: id }, add: starterDailyPolicy(id) };
+}
+
+/**
+ * Whether a person is exempt from the monthly quota under a daily policy (Cyprien 14 Dec):
+ * they pass the tier `quotaExemptUpToTierId` names, or a tier above it. `pass` tests a tier's rule
+ * for the person (the engine's evaluator, or the mock's).
+ */
+export function quotaExemptOf(policy: Pick<RoundPolicy, 'tiers' | 'quotaExemptUpToTierId'> | undefined, pass: (c: Condition) => boolean): boolean {
+  const id = policy?.quotaExemptUpToTierId;
+  if (!id) return false;
+  const i = policy.tiers.findIndex((t) => t.id === id);
+  if (i < 0) return false;
+  return policy.tiers.slice(0, i + 1).some((t) => pass(t.who));
 }

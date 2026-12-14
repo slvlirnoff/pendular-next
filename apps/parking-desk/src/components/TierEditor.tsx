@@ -54,7 +54,7 @@ export function TierEditor({
   const purposeWords = (tier: Tier) => purposesOf(tier, generalPurpose, pools).map((x) => t(`d.k4.draws.${x}`));
   // Purposes the round's car parks have spaces for, in a fixed order.
   const offered = daily
-    ? DAILY_PURPOSES.filter((x) => x === generalPurpose || pools.some((p) => (p.purpose ?? p.category) === x && (x !== 'reserve' || p.openToDaily === true)))
+    ? DAILY_PURPOSES.filter((x) => x === generalPurpose || pools.some((p) => (p.purpose ?? p.category) === x && ((x !== 'reserve' && x !== 'visitor') || p.openToDaily === true)))
     : ROUND_PURPOSES.filter((x) => x === generalPurpose || pools.some((p) => (p.purpose ?? p.category) === x));
   const rankLabel = (f: RankKey['field']) => (f === 'requestedAt' ? w.rank.requestedAt : f === 'score' ? w.rank.score : fieldLabel(f, lang));
   // Layout round 2 (M2, option A, Cyprien 11 Dec): each tier reads as a block with all its settings in

@@ -5,7 +5,7 @@
  */
 import type { AuditLog } from './audit.js';
 import type { DataJobs } from './dataJobs.js';
-import { companyConfigOf, withPlaceSlots, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyTimes, dueVersion, withHolderPrice, offerAt, personQuotaOf, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
+import { companyConfigOf, quotaExemptOf, withPlaceSlots, dailyOfferOf, dailyPolicyOf, dailyTimesOf, type DailyTimes, dueVersion, withHolderPrice, offerAt, personQuotaOf, quotaRuleOf, workCalendar, type WorkCalendar, type ProcessContext, type ProcessResult, type QuotaRule, type RuleSubject, type LeaverEffects } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type {
   Booking,
@@ -356,6 +356,7 @@ export class Service {
         const policy = this.dailyPolicy(cp);
         return policy ? engine.dailySourcesOf(policy, this.db.all('pools')) : undefined;
       },
+      quotaExempt: (emp, cp) => this.quotaExempt(emp, cp),
     };
   }
 
@@ -696,6 +697,19 @@ export class Service {
     return at(previousWorkingDay(date, this.holidays), this.dailyTimes(carParkId).runsAt);
   }
 
+  /**
+   * Cyprien 14 Dec: the person passes the daily policy's quota-exempt tier or a tier above it, for
+   * a car park (default: the first daily car park of their site). Their day requests have no quota.
+   */
+  quotaExempt(emp: EmployeeId, carParkId?: string): boolean {
+    const e = this.db.get('employees', emp);
+    const cp = carParkId ?? this.dailyCarParks().find((id) => this.db.get('carParks', id)?.siteId === e?.siteId) ?? this.dailyCarParks()[0];
+    const policy = this.dailyPolicy(cp);
+    if (!policy?.quotaExemptUpToTierId) return false;
+    const subject = this.subject(emp);
+    return quotaExemptOf(policy, (c) => engine.evaluate(c, subject).pass);
+  }
+
   dailyCarParks(): string[] {
     const occ = dailyOfferOf(this.db.all('offers'));
     // T16: a company being onboarded may have the offer before its tier policy.
@@ -990,7 +1004,8 @@ export class Service {
     const base = offer ? personQuotaOf(offer, config, (c) => engine.evaluate(c, this.subject(emp)).pass) : null;
     // P4: a granted quota increase running this month raises it.
     const increase = rule ? increaseFor(this.db.all('requests'), emp, rule.countKey, month) : undefined;
-    const perMonth = withIncrease(base, increase);
+    // Cyprien 14 Dec: no quota for the daily policy's exempt tiers.
+    const perMonth = this.quotaExempt(emp) ? null : withIncrease(base, increase);
     const group = rule?.countKey;
     const groupOf = new Map(offers.map((o) => [o.id, quotaRuleOf(o, config).countKey]));
     // A booking counts for the offer of its request; a booking without one (seeded days) is an occasional day.
