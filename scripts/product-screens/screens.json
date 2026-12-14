@@ -247,7 +247,7 @@
  {
   "app": "desk",
   "user": "desk-mobility",
-  "hash": "requests/R-01026",
+  "hash": "requests/R-W28772",
   "name": "desk-request",
   "vp": {
    "width": 1440,
@@ -280,7 +280,7 @@
  {
   "app": "desk",
   "user": "desk-mobility",
-  "hash": "rounds/round-yearly-2027-lhq",
+  "hash": "rounds/round-yearly-2026-lausanne-hq",
   "name": "desk-round",
   "vp": {
    "width": 1440,
@@ -291,7 +291,7 @@
  {
   "app": "desk",
   "user": "desk-mobility",
-  "hash": "rounds/round-yearly-2027-lhq/campaign",
+  "hash": "rounds/round-yearly-2027-lausanne-hq/campaign",
   "name": "desk-campaign",
   "vp": {
    "width": 1440,
@@ -558,7 +558,7 @@
  {
   "app": "desk",
   "user": "desk-mobility",
-  "hash": "rounds/round-yearly-2027-lhq",
+  "hash": "rounds/round-yearly-2027-lausanne-hq",
   "name": "desk-prepublish",
   "vp": {
    "width": 1440,
@@ -633,12 +633,55 @@
  {
   "app": "desk",
   "user": "desk-fleet",
-  "hash": "fleet-vehicles/FV-01",
+  "hash": "fleet-vehicles/FV-0001",
   "name": "desk-vehicle",
   "vp": {
    "width": 1440,
    "height": 960
   },
   "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "survey",
+  "name": "desk-survey",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "parking-use",
+  "name": "desk-parking-use",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "desk",
+  "user": "desk-mobility",
+  "hash": "login",
+  "name": "desk-login",
+  "vp": {
+   "width": 1440,
+   "height": 960
+  },
+  "wait": 3000
+ },
+ {
+  "app": "me",
+  "user": "E-0001",
+  "hash": "me/week",
+  "name": "emp-week",
+  "vp": {
+   "width": 390,
+   "height": 844
+  }
  }
 ]
