@@ -143,7 +143,7 @@ export interface Health {
    */
   mode?: 'demo' | 'production';
   /** Production: the ways to sign in. `sso` names the company sign-in (button "Sign in with Infomaniak", GET /api/auth/sso/start). */
-  signIn?: { password: boolean; sso?: string };
+  signIn?: { password: boolean; sso?: string; /** E-mail domains that go to the company sign-in (PARKING_OIDC_DOMAINS). */ ssoDomains?: string[] };
 }
 
 // ---------------------------------------------------------------------------------------------

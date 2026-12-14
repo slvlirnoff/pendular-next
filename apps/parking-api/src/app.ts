@@ -266,7 +266,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     return c.json({ error: 'internal', message: err instanceof Error ? err.message : String(err) }, 500);
   };
 
-  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures), mode: opts.auth ? 'production' : 'demo', ...(opts.auth ? { signIn: { password: opts.auth.passwordLogin, ...(opts.auth.sso ? { sso: opts.auth.sso.label } : {}) } } : {}) } satisfies Health));
+  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures), mode: opts.auth ? 'production' : 'demo', ...(opts.auth ? { signIn: { password: opts.auth.passwordLogin, ...(opts.auth.sso ? { sso: opts.auth.sso.label, ...(opts.auth.sso.domains.length ? { ssoDomains: opts.auth.sso.domains } : {}) } : {}) } } : {}) } satisfies Health));
   app.post('/api/demo/reset', (c) =>
     serial(async () => {
       const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
