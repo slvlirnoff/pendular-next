@@ -659,8 +659,14 @@ async function main() {
     world(`Resumed at turn ${state.turns}${state.snapshot ? `, state ${state.snapshot}` : ''}`);
     if (state.snapshot) await api('POST', '/api/demo/restore', { name: state.snapshot });
   } else {
-    const s = await api('POST', '/api/demo/scenario', { name: cfg.scenario ?? 'open-round-2027' });
-    world(`Start state ${s.name}: ${s.requestsTakenBack} requests taken back`);
+    // cfg.scenario "none": the API's own start state as it is (the world's year run opens with the 2027 rounds open).
+    if (cfg.scenario === 'none') {
+      await api('POST', '/api/demo/reset', {});
+      world('Start state: the API start state (reset)');
+    } else {
+      const s = await api('POST', '/api/demo/scenario', { name: cfg.scenario ?? 'open-round-2027' });
+      world(`Start state ${s.name}: ${s.requestsTakenBack} requests taken back`);
+    }
     seed();
     await training();
     await toolMail(ms(cfg.start), { seedOnly: true });
