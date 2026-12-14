@@ -69,7 +69,8 @@ export function demoOnboardingCalls(fx: Pick<Fixtures, 'company' | 'employees' |
   const c = fx.company;
   const config = c.company.config!;
   // Ids of car parks the configuration names come after the car parks exist.
-  const { mainCarParkId, defaultSiteId, ...early } = config;
+  // Modules come last: a company without parking still gets its car parks first (pool car bays).
+  const { mainCarParkId, defaultSiteId, modules, ...early } = config;
   const calls: OnboardingCall[] = [];
   const add = <K extends RouteKey>(step: string, key: K, body?: Api[K]['body'], params?: Record<string, string>) => calls.push({ step, key, ...(params ? { params } : {}), ...(body !== undefined ? { body } : {}) } as OnboardingCall);
 
@@ -96,5 +97,6 @@ export function demoOnboardingCalls(fx: Pick<Fixtures, 'company' | 'employees' |
   if (config.travel) add('travel', 'PUT /api/company/config', { travel: config.travel } as CompanyConfig);
   const siteName = (id: string) => c.sites.find((s) => s.id === id)?.name ?? id;
   add('employees', 'POST /api/employees/upload', { csv: demoStaffCsv(fx.employees.employees, config, siteName) });
+  if (modules) add('rules', 'PUT /api/company/config', { modules } as CompanyConfig);
   return calls;
 }

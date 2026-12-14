@@ -112,7 +112,7 @@ export function openDemoCompany(x: DemoCompanyInput): DemoCompany {
     name: x.company.name,
     staff: x.employees.length,
     sites: x.sites,
-    modules: ['parking', ...(['carpool', 'fleet', 'travelExpense'] as const).filter((m) => mods[m])],
+    modules: (['parking', 'carpool', 'fleet', 'travelExpense'] as const).filter((m) => mods[m]),
     domain: companyDomain(x.deskUsers, x.employees),
     open: true,
     accounts: [...desk, ...cast],

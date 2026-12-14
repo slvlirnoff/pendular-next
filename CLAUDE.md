@@ -76,6 +76,11 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
   always use the classic seed. Reset goes back to whichever start state the API started from.
   The run's audit trail sits beside it (`audit.json.gz`, demo-clock times, rehashed) and is loaded when the audit store is empty.
 
+- **Other demo companies** (14 Dec): `data/demo/companies/` (README): Atelier Nord (parking, Y-Parc), Services techniques
+  Broye (fleet only), Conseil Lavaux (travel only), hospital group Alpes-Léman (5 sites, all modules), day one, empty company.
+  `make.ts` writes their fixtures from `profiles.ts`; the world engine runs any company (`--demo-dir`, `src/company.ts`);
+  real homes and figures only on the WSL (`scripts/demo-companies.sh`). Demo SA's extras (contractors, closures, story
+  people) stay gated on `shape.demoSa`.
 - Every `data/demo/*.json` has a header `source: "synthetic" | "recorded"`. **Never overwrite or
   hand-edit a recorded file**; `company.json` and `seed.json` are synthetic by design (edit `synth.ts`,
   not the JSON: a test checks synthetic files match the generator).

@@ -13,10 +13,11 @@ import { Tool } from './api.js';
 import { buildWorld } from './model.js';
 import { defaultSteps, runWorld } from './run.js';
 import { CAST, setPool, startOn } from './start.js';
-import { addLocalPlaces, holdNextRoundOpen, setUp, turnover } from './year.js';
+import { addLocalPlaces, followPlaces, holdNextRoundOpen, setUp, turnover } from './year.js';
 import { gzipSync } from 'node:zlib';
 import type { AuditEvent } from '@pareto/parking/contract';
 import { cleanAudit } from './audit.js';
+import { useCompany } from './company.js';
 
 const arg = (k: string, d?: string) => {
   const i = process.argv.indexOf(`--${k}`);
@@ -30,12 +31,16 @@ const pools: string[] = [];
 
 mkdirSync(out, { recursive: true });
 const fmt = (u?: { capacity: number; cars: number; permits: number; released: number; rebooked: number; dayGranted: number; dayWaitlisted: number }) => (u ? `cars ${u.cars}/${u.capacity} permits ${u.permits} rel ${u.released} reb ${u.rebooked} day ${u.dayGranted} wait ${u.dayWaitlisted}` : '');
-const fx = loadFixtures();
+// --demo-dir data/demo/companies/<id>/fixtures: another demo company (default: Demo SA in data/demo).
+const demoDir = arg('demo-dir');
+const fx = demoDir ? loadFixtures(demoDir) : loadFixtures();
+const company = useCompany(fx);
 const t0 = Date.now();
 // --state <state.json>: go on from a saved state (a world run's end) instead of the seed.
 // Year mode: staff turnover and the places near the sites, before the company is set up.
 const turn = process.argv.includes('--year') ? turnover(fx, seed, CAST) : null;
-if (process.argv.includes('--year')) addLocalPlaces(fx);
+// Demo SA's places around Lausanne (other demo companies bring their own in fleet.json).
+if (process.argv.includes('--year') && company.demoSa) addLocalPlaces(fx);
 const tool = await Tool.open(fx, arg('state'));
 const scenario = arg('scenario');
 if (scenario) {
@@ -46,7 +51,7 @@ if (scenario) {
 const year = process.argv.includes('--year');
 const poolArgs = process.argv.flatMap((a, i) => (a === '--pool' ? [process.argv[i + 1]!] : []));
 // Year mode: HQ sized so the year has some friction (run 4, 13 Dec: day waitlist on ~1 day in 5, half the releases taken again).
-const YEAR_POOLS: Record<string, number> = { 'lhq-garage-yearly': 170, 'lhq-garage-occasional': 10 };
+const YEAR_POOLS: Record<string, number> = company.demoSa ? { 'lhq-garage-yearly': 170, 'lhq-garage-occasional': 10 } : {};
 if (year) console.log('setup:', JSON.stringify(await setUp(tool, fx, undefined, { ...YEAR_POOLS, ...Object.fromEntries(poolArgs.map((p) => [p.split('=')[0]!, Number(p.split('=')[1])])) })));
 // W4: --start drops the seed's synthetic daily layer from `from` on and starts the clock there.
 const leave = new Set<string>();
@@ -63,11 +68,7 @@ for (const p of pools) {
 const world = buildWorld(fx, seed, { from, to });
 for (const [id, end] of turn?.leavers ?? []) world.people.get(id)!.employment.to = end;
 if (turn) console.log(`turnover: ${turn.joiners.length} joiners, ${turn.leavers.size} leavers`);
-// Places made through the tool get the tool's ids: the world's customers follow them by name.
-for (const c of [...world.customers.values()]) {
-  const p = (tool.db.all('places') as { id: string; name: string }[]).find((x) => x.name === c.name);
-  if (p && p.id !== c.placeId) (world.customers.delete(c.placeId), world.customers.set(p.id, { ...c, placeId: p.id }));
-}
+followPlaces(tool, world);
 console.log(`world: ${world.people.size} people, ${world.customers.size} customers, tool at ${tool.now} (${Date.now() - t0} ms)`);
 const days = join(out, 'days.jsonl');
 writeFileSync(days, '');
@@ -90,16 +91,20 @@ await runWorld(tool, world, from, to, steps, (log) => {
       (log.ran.length ? ` | ran ${log.ran.join(',')}` : '') +
       (['go', 'go2', 'go3', 'trips', 'back', 'travelDesk', 'life', 'deskLife', 'facilities'].map((k) => (log.steps[k] && Object.keys(log.steps[k]!).length ? ` | ${k} ${JSON.stringify(log.steps[k])}` : '')).join('')) +
       (log.steps.desk ? ` | desk ${JSON.stringify(log.steps.desk)}` : '') +
-      (log.usage ? ` | HQ ${fmt(log.usage['lhq-garage'])} | Renens ${fmt(log.usage['renens-lot'])}` : '') +
+      (log.usage ? Object.entries(company.park).map(([site, park]) => ` | ${site} ${fmt(log.usage![park])}`).join('') : '') +
       ` | ${Math.round((Date.now() - t0) / 1000)} s`,
   );
 });
 // --wake 07:00: the demo opens on the morning after the last day (the day itself is left to people).
 const wake = arg('wake', '');
 if (wake) await tool.clock(`${addDays(to, 1)}T${wake}:00${tzOffset(addDays(to, 1), wake, 'Europe/Zurich')}`);
+// Other demo companies: the people on the sign-in cards (Demo SA's come from its fixtures).
+if (!company.demoSa && Object.keys(fx.employees.personas ?? {}).length) tool.db.meta.cast = { ...fx.employees.personas };
 writeFileSync(join(out, 'log.json'), JSON.stringify(tool.log, null, 1));
 // The tool's whole state at the end (what POST /api/demo/restore can load, W4).
-writeFileSync(join(out, 'state.json'), JSON.stringify(tool.db.snapshot()));
+// Other demo companies: gzipped, as the API loads them (PARKING_DEMO_COMPANIES/<id>/state.json.gz).
+if (demoDir) writeFileSync(join(out, 'state.json.gz'), gzipSync(JSON.stringify(tool.db.snapshot())));
+else writeFileSync(join(out, 'state.json'), JSON.stringify(tool.db.snapshot()));
 // The audit trail of the run (the API loads audit.json.gz from beside its start state).
 // The run's audit trail, without the world's own marks (src/audit.ts).
 const audit = await cleanAudit((await tool.auditLines()) as AuditEvent[]);
