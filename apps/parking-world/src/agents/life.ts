@@ -9,16 +9,19 @@
  *   confirm (or decline), now and then one stops riding;
  * - motorbike riders take day tickets; a few people move (the desk approves, the world follows the
  *   move) and some correct an address the HR file has wrong or without the house number; they answer
- *   the desk's asks; the yearly survey from 3 November.
+ *   the desk's asks; the commute survey once the desk opens it (most on the opening news and the
+ *   reminders), the week check when the tool asks for it after a change (SV9).
  *
- * Desk (`desk`, 09:15): address changes and the address checks list (the register or an ask), damage
+ * Desk (`desk`, 09:15): the commute survey campaign (set up and launched in October, the prize draw
+ * after it closes; SV9), address changes and the address checks list (the register or an ask), damage
  * reports (a block for repair, then repaired), services of the pool vehicles, closures planned ahead,
  * medical permits after an e-mail with a certificate, calls logged with a call-back, HR's leavers.
  *
  * `quietFrom`: from that day the desk leaves new things open (the demo morning has work waiting).
  */
 import { addDays } from '@pareto/parking/dates';
-import { workCalendar, type IsoDate } from '@pareto/parking';
+import { leversForMode, surveyCampaignOf, surveyStateOf, workCalendar, type IsoDate, type SurveyCampaign, type SurveyQuestion } from '@pareto/parking';
+import type { SurveyView, WeekCheckView } from '@pareto/parking/contract';
 import type { AddressChangeRequest, Employee, Grant, ParkingRequest} from '@pareto/parking/types';
 import type { DamageReport, FleetVehicle, VehicleBlock } from '@pareto/parking/types';
 import type { Tool } from '../api.js';
@@ -31,6 +34,39 @@ import { CAST } from '../start.js';
 type Counts = Record<string, number>;
 const bumper = (out: Counts) => (k: string) => (out[k] = (out[k] ?? 0) + 1);
 const L = (fr: string, en: string, de: string, it: string) => ({ fr, en, de, it });
+
+/** How the person really comes each work day (the survey and the week check are corrected to it). */
+export function trueWeek(seed: number, p: Person, rides: boolean, bikeMin: number): Record<string, { main: MainMode; second?: MainMode }> {
+  const r = stream(seed, p.id, 'surveyAnswer', 'week');
+  const week: Record<string, { main: MainMode; second?: MainMode }> = {};
+  for (const d of ['mon', 'tue', 'wed', 'thu', 'fri'] as const) {
+    if (!p.weekdays.includes(d)) week[d] = { main: 'off' };
+    else if (r.chance(p.homeOffice)) week[d] = { main: 'telework' };
+    else if (rides) week[d] = { main: 'carpool' };
+    else if (p.habit.mode === 'car' || (p.car && r.chance(p.habit.carDaysPerWeek / 5))) week[d] = { main: 'carAlone' };
+    else if (p.habit.mode === 'bike') week[d] = { main: bikeMin > 25 ? 'ebike' : 'bike' };
+    else if (p.habit.mode === 'walk') week[d] = { main: 'walk' };
+    else if (p.vehicles.some((v) => v.kind === 'motorbike') && r.chance(0.5)) week[d] = { main: 'motorbike' };
+    else week[d] = p.commute?.parkRail && p.car && r.chance(0.3) ? { main: 'parkRail' } : { main: 'pt', ...(r.chance(0.15) ? { second: 'walk' as MainMode } : {}) };
+  }
+  return week;
+}
+
+/** The company questions a person sees for their week (car-day and PT-day questions). */
+function questionsFor(qs: SurveyQuestion[], week: Record<string, { main: MainMode }>): SurveyQuestion[] {
+  const modes = Object.values(week).map((w) => w.main);
+  return qs.filter((q) => (q.ask === 'carDay' ? modes.some((m) => m === 'carAlone' || m === 'carpool' || m === 'parkRail') : q.ask === 'ptDay' ? modes.some((m) => m === 'pt' || m === 'parkRail') : true));
+}
+
+/** SV3: the person confirms their usual week as the tool pre-fills it (the car when a day is by car). */
+export async function weekCheck(tool: Tool, id: string): Promise<string> {
+  const v = await tool.call<WeekCheckView>('GET', '/api/me/week-check', id);
+  if (v.status !== 200) return 'weekCheckFailed';
+  const week = Object.fromEntries(Object.entries(v.body.prefill.week).map(([d, x]) => [d, { main: x!.main }]));
+  const drives = Object.values(week).some((x) => x.main === 'carAlone' || x.main === 'carpool' || x.main === 'parkRail');
+  const res = await tool.call('PUT', '/api/me/week-check', id, { week, ...(drives ? { car: { fuel: v.body.prefill.car?.fuel ?? 'petrol', occupants: v.body.prefill.car?.occupants ?? 1 } } : {}) });
+  return res.status === 200 ? 'weekCheck' : 'weekCheckRefused';
+}
 
 /** Declare the vehicles the person has, once, before the first thing that needs a plate. */
 export async function ensureVehicles(tool: Tool, p: Person): Promise<void> {
@@ -220,7 +256,17 @@ export class Life {
     const cal = workCalendar(tool.service.config);
     const next = cal.next(today);
     const year = Number(today.slice(0, 4));
-    const surveyOpen = today >= `${year}-11-03` && today <= `${year}-12-19`;
+    // SV9: the survey runs when the desk opened a campaign; news since yesterday nudge people to answer.
+    const campaign = shape.survey ? surveyCampaignOf((tool.service.db.meta as { surveys?: SurveyCampaign[] }).surveys, year) : undefined;
+    const surveyOn = surveyStateOf(campaign, today) === 'open';
+    const surveyNews = new Map<string, 'open' | 'reminder'>();
+    const weekNews = new Set<string>();
+    const since = addDays(today, -1);
+    for (const n of tool.db.all('notifications') as unknown as { employeeId: string; kind: string; at: string; action?: { kind: string } }[]) {
+      if (n.kind !== 'survey' || n.at.slice(0, 10) < since) continue;
+      if (n.action?.kind === 'weekCheck') weekNews.add(n.employeeId);
+      else surveyNews.set(n.employeeId, n.at.slice(0, 10) > (campaign?.opensOn ?? '') ? 'reminder' : 'open');
+    }
     const asks = (tool.db.all('addressAsks') as { id: string; employeeId: string; status: string; to?: string; createdAt: string }[]).filter((a) => a.status === 'open' && a.to !== 'hr');
     const askOf = new Map(asks.map((a) => [a.employeeId, a]));
     const pending = new Set((tool.db.all('addressChanges') as AddressChangeRequest[]).filter((a) => a.status === 'pending').map((a) => a.employeeId));
@@ -257,12 +303,14 @@ export class Life {
         bump(res.status === 200 ? 'corrected' : 'correctFailed');
       }
 
-      // Survey: many in the first days, a bump at the reminder, a trickle after.
-      if (surveyOpen && !tool.db.get('survey', `${p.id}@${year}`)) {
-        const d = Math.round((Date.parse(today) - Date.parse(`${year}-11-03`)) / 86_400_000);
-        const pr = d < 4 ? 0.06 : today >= `${year}-11-17` && today <= `${year}-11-18` ? 0.05 : 0.011;
+      // Commute survey (SV9): most answer on the day of the opening news or a reminder, a trickle after.
+      if (surveyOn && !this.answered(tool, p.id, year)) {
+        const nudged = surveyNews.get(p.id);
+        const pr = nudged === 'open' ? 0.12 : nudged === 'reminder' ? 0.07 : 0.008;
         if (stream(this.w.seed, p.id, today, 'survey').chance(pr)) bump(await this.survey(tool, p, today));
       }
+      // Week check asked after a change (Today card): confirmed within days by most.
+      else if (weekNews.has(p.id) && stream(this.w.seed, p.id, today, 'week').chance(0.35)) bump(await weekCheck(tool, p.id));
 
       // Motorbike riders: a day ticket for tomorrow when they will ride.
       if (p.vehicles.some((v) => v.kind === 'motorbike') && (p.habit.mode !== 'car' || !p.car)) {
@@ -300,43 +348,63 @@ export class Life {
     return out;
   }
 
+  /** The person answered this year's survey (a week check alone does not count). */
+  private answered(tool: Tool, id: string, year: number): boolean {
+    const a = tool.db.get('survey', `${id}@${year}`) as { via?: string } | undefined;
+    return !!a && a.via !== 'weekCheck';
+  }
+
+  /**
+   * The commute survey as a person fills it (SV2): the pre-filled week corrected to how they really
+   * come, the car on a car day, the winter for cyclists, would-change on the levers that fit, opt-ins
+   * when they say yes, the measures they know, the views most give, the company questions.
+   */
   private async survey(tool: Tool, p: Person, today: IsoDate): Promise<string> {
     const r = stream(this.w.seed, p.id, 'surveyAnswer');
-    const view = await tool.call<{ alternatives: { mode: MainMode }[]; levers: { id: string }[] }>('GET', '/api/me/survey', p.id);
-    if (view.status !== 200) return 'surveyFailed';
+    const view = await tool.call<SurveyView>('GET', '/api/me/survey', p.id);
+    if (view.status !== 200 || view.body.state !== 'open') return 'surveyFailed';
+    const v = view.body;
     const grants = (tool.db.all('grants') as Grant[]).filter((g) => g.employeeId === p.id && g.from <= today && (g.endedOn ?? g.to) >= today);
     const permit = grants.some((g) => g.kind === 'permit' || (g.kind === 'carpoolPermit' && g.crewRole !== 'passenger'));
     const rides = grants.some((g) => g.kind === 'carpoolPermit');
     const refused = (tool.db.all('requests') as ParkingRequest[]).some((x) => x.employeeId === p.id && x.offerId.startsWith('yearly') && (x.status === 'refused' || x.status === 'waitlisted'));
     const bikeMin = Math.min(p.commute?.modes.bike?.minutes ?? 99, p.commute?.modes.ebike?.minutes ?? 99);
-    const week: Record<string, { main: MainMode; second?: MainMode }> = {};
-    for (const d of ['mon', 'tue', 'wed', 'thu', 'fri'] as const) {
-      if (!p.weekdays.includes(d)) week[d] = { main: 'off' };
-      else if (r.chance(p.homeOffice)) week[d] = { main: 'telework' };
-      else if (rides) week[d] = { main: 'carpool' };
-      else if (p.habit.mode === 'car' || (p.car && r.chance(p.habit.carDaysPerWeek / 5))) week[d] = { main: 'carAlone' };
-      else if (p.habit.mode === 'bike') week[d] = { main: bikeMin > 25 ? 'ebike' : 'bike' };
-      else if (p.habit.mode === 'walk') week[d] = { main: 'walk' };
-      else if (p.vehicles.some((v) => v.kind === 'motorbike') && r.chance(0.5)) week[d] = { main: 'motorbike' };
-      else week[d] = p.commute?.parkRail && p.car && r.chance(0.3) ? { main: 'parkRail' } : { main: 'pt', ...(r.chance(0.15) ? { second: 'walk' as MainMode } : {}) };
-    }
-    const car = p.vehicles.find((v) => v.kind !== 'motorbike');
-    const drives = Object.values(week).some((x) => x.main === 'carAlone' || x.main === 'carpool');
-    const sat = permit ? r.int(4, 5) : refused ? r.int(1, 2) : p.habit.mode === 'car' ? r.int(2, 3) : r.int(3, 5);
+    const week = trueWeek(this.w.seed, p, rides, bikeMin);
+    const drives = Object.values(week).some((x) => x.main === 'carAlone' || x.main === 'carpool' || x.main === 'parkRail');
     const hard = p.habit.mode === 'car' && (p.commute?.ptCarRatio ?? 3) >= 1.6;
-    const willingness = view.body.alternatives.flatMap((a) =>
-      view.body.levers.map((l) => {
+    const willingness = v.alternatives.flatMap((a) =>
+      leversForMode(a.mode, v.levers).flatMap((l) => {
+        if (r.chance(0.1)) return [];
         const x = r.next();
         const answer = hard ? (x < 0.08 ? 'yes' : x < 0.3 ? 'maybe' : 'no') : x < 0.25 ? 'yes' : x < 0.6 ? 'maybe' : 'no';
-        return { alternative: a.mode, lever: l.id, answer };
+        return [{ alternative: a.mode, lever: l.id, answer }];
       }),
     );
+    const yesTo = new Set(willingness.filter((w) => w.answer === 'yes').map((w) => w.lever));
+    const contact = v.contacts.filter((c) => (c === 'carpool' ? yesTo.has('carpoolPartner') : yesTo.has(c)) && r.chance(0.45));
+    const holds = new Set<string>(grants.map((g) => (g.kind === 'subsidy' ? (g.offerId.includes('bike') ? 'bikeSubsidy' : 'ptSubsidy') : g.kind === 'carpoolPermit' ? 'carpool' : g.kind)));
+    const known = v.measures.filter((m) => holds.has(m.id) || r.chance(m.id === 'release' && permit ? 0.8 : 0.4)).map((m) => m.id);
+    const company: Record<string, number[] | number | string> = {};
+    for (const q of questionsFor(v.questions, week)) {
+      if (r.chance(0.12)) continue;
+      if (q.kind === 'text') {
+        if (r.chance(0.2)) company[q.id] = r.pick(['Plus de places vélo couvertes.', 'Un bus plus tôt le matin.', 'Rien à ajouter.', 'Des bornes de recharge en plus.']);
+      } else if (q.kind === 'scale') company[q.id] = r.int(1, 5);
+      else if (q.kind === 'many') company[q.id] = (q.choices ?? []).map((_, i) => i).filter(() => r.chance(0.35));
+      else company[q.id] = [r.int(0, Math.max(0, (q.choices?.length ?? 1) - 1))];
+    }
+    const car = p.vehicles.find((x) => x.kind !== 'motorbike');
+    const pre = v.prefill.car?.fuel;
     const body = {
       week,
-      satisfaction: sat,
+      ...(drives ? { car: { fuel: pre ?? (car?.kind === 'ev' ? 'electric' : car?.kind === 'phev' ? 'hybrid' : r.chance(0.7) ? 'petrol' : 'diesel'), occupants: rides ? 2 : 1 } } : {}),
+      ...(p.habit.mode === 'bike' && r.chance(0.45) ? { winter: { mode: p.car && r.chance(0.3) ? 'carAlone' : 'pt', months: r.int(2, 4) } } : {}),
+      ...(r.chance(0.85) ? { satisfaction: permit ? r.int(4, 5) : refused ? r.int(1, 2) : p.habit.mode === 'car' ? r.int(2, 3) : r.int(3, 5) } : {}),
       willingness,
-      ...(car && drives ? { car: { fuel: car.kind === 'ev' ? 'electric' : car.kind === 'phev' ? 'hybrid' : r.chance(0.7) ? 'petrol' : 'diesel', occupants: rides ? 2 : 1 } } : {}),
-      ...(r.chance(0.4) ? { mainBarrier: { choice: r.pick(hard ? ['travelTime', 'schedule', 'children'] : ['cost', 'comfort', 'schedule', 'weather']) } } : {}),
+      ...(r.chance(0.4) ? { mainBarrier: { choice: r.pick(hard ? ['time', 'schedule', 'children'] : ['cost', 'comfort', 'schedule', 'weather', 'safety']), ...(r.chance(0.1) ? { text: r.pick(['Les horaires de train ne collent pas avec mes enfants.', 'Trop de changements le matin.', 'La piste cyclable n’est pas sûre.']) } : {}) } } : {}),
+      known,
+      contact,
+      ...(Object.keys(company).length ? { company } : {}),
     };
     const res = await tool.call('PUT', '/api/me/survey', p.id, body);
     return res.status === 200 ? 'survey' : 'surveyRefused';
@@ -455,12 +523,68 @@ export class Life {
   // Desk, 09:15
   // -------------------------------------------------------------------------------------------
 
+  /**
+   * The desk runs the yearly commute survey (SV4): on the first working day from 19 October it takes the
+   * proposed campaign (4 weeks in November, reminders), adds Demo SA's prize draw and two company
+   * questions, launches it and asks for the usual week before permits and PT subsidies; after the
+   * close it draws the winners.
+   */
+  private async surveyDesk(tool: Tool, today: IsoDate): Promise<Counts> {
+    const out: Counts = {};
+    const bump = bumper(out);
+    const year = Number(today.slice(0, 4));
+    const list = (tool.service.db.meta as { surveys?: SurveyCampaign[] }).surveys;
+    const c = surveyCampaignOf(list, year);
+    if (!c && today >= `${year}-10-19` && today <= `${year}-11-15`) {
+      const v = await tool.call<{ draft: SurveyCampaign; bank: (Omit<SurveyQuestion, 'id'> & { bankId: string })[]; offers: { offerId: string; type: string }[] }>('GET', '/api/surveys', 'desk-mobility');
+      if (v.status !== 200) return { surveyDeskFailed: 1 };
+      const bank = (id: string, ask: SurveyQuestion['ask'] = 'all'): SurveyQuestion | null => {
+        const b = v.body.bank.find((x) => x.bankId === id);
+        return b ? { ...b, id: `q-${id}`, ask } : null;
+      };
+      const questions = shape.demoSa
+        ? [
+            { id: 'q-renens-shuttle', text: L('Prendriez-vous une navette depuis la gare de Renens ?', 'Would you take a shuttle from Renens station?', 'Würden Sie einen Shuttle ab Bahnhof Renens nehmen?', 'Prenderebbe una navetta dalla stazione di Renens?'), kind: 'one' as const, choices: [L('Oui', 'Yes', 'Ja', 'Sì'), L('Peut-être', 'Maybe', 'Vielleicht', 'Forse'), L('Non', 'No', 'Nein', 'No')], ask: { siteId: 'renens' } },
+            bank('workTrips'),
+            bank('other'),
+          ]
+        : [bank('bikeParking'), bank('other')];
+      const body = {
+        opensOn: v.body.draft.opensOn,
+        closesOn: shape.demoSa ? `${year}-12-18` : v.body.draft.closesOn,
+        reminders: { afterDays: [14], beforeCloseDays: 3 },
+        reward: shape.demoSa ? { kind: 'draw', prize: L('Bon CFF de CHF 50', 'CHF 50 SBB voucher', 'SBB-Gutschein CHF 50', 'Buono FFS di CHF 50'), winners: 5 } : { kind: 'none' },
+        questions: questions.filter(Boolean),
+        measures: shape.demoSa ? ['guaranteedRideHome', 'bikeParking', 'flexibleStart'] : ['flexibleStart'],
+        targetPct: 60,
+      };
+      const put = await tool.call('PUT', `/api/surveys/${year}`, 'desk-mobility', body);
+      bump(put.status === 200 ? 'surveySetUp' : 'surveySetUpFailed');
+      if (put.status !== 200) return out;
+      const launch = await tool.call('POST', `/api/surveys/${year}/launch`, 'desk-mobility');
+      bump(launch.status === 200 ? 'surveyLaunched' : 'surveyLaunchFailed');
+      // Q2: the usual week before a permit or a PT subsidy.
+      const required = v.body.offers.filter((o) => ['yearlyPermit', 'ptSubsidy'].includes(o.type)).map((o) => o.offerId);
+      if (shape.parking && required.length) {
+        const req = await tool.call('PUT', '/api/surveys/required', 'desk-mobility', { offerIds: required });
+        bump(req.status === 200 ? 'surveyRequired' : 'surveyRequiredFailed');
+      }
+    } else if (c && c.reward.kind === 'draw' && !c.draw && surveyStateOf(c, today) === 'closed') {
+      const res = await tool.call('POST', `/api/surveys/${year}/draw`, 'desk-mobility');
+      bump(res.status === 200 ? 'surveyDraw' : 'surveyDrawFailed');
+    }
+    return out;
+  }
+
   async desk(tool: Tool, today: IsoDate): Promise<Counts> {
     const out: Counts = {};
     const bump = bumper(out);
     const cal = workCalendar(tool.service.config);
     const quiet = this.quiet(today);
     const r = stream(this.w.seed, 'deskLife', today);
+
+    // SV9: the commute survey campaign, set up and launched mid-October, the prize draw after it closes.
+    if (shape.survey) Object.assign(out, await this.surveyDesk(tool, today));
 
     // Address changes (moves, corrections): a day or two, then approved with the pin.
     for (const a of (tool.db.all('addressChanges') as AddressChangeRequest[]).filter((x) => x.status === 'pending')) {

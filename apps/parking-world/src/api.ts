@@ -49,6 +49,21 @@ export class Tool {
   }
 
   async call<T = unknown>(method: string, path: string, who: string, body?: unknown): Promise<CallResult<T>> {
+    const first = await this.raw<T>(method, path, who, body);
+    // SV3: an offer that needs the usual week first: the person confirms it (as pre-filled) and asks again.
+    if (first.status === 409 && (first.body as { error?: string } | null)?.error === 'surveyFirst' && method === 'POST' && path === '/api/me/requests') {
+      const v = await this.raw<{ prefill: { week: Record<string, { main: string }>; car?: { fuel?: string; occupants: number } } }>('GET', '/api/me/week-check', who);
+      if (v.status !== 200) return first;
+      const week = Object.fromEntries(Object.entries(v.body.prefill.week).map(([d, x]) => [d, { main: x.main }]));
+      const drives = Object.values(week).some((x) => ['carAlone', 'carpool', 'parkRail'].includes(x.main));
+      const done = await this.raw('PUT', '/api/me/week-check', who, { week, ...(drives ? { car: { fuel: v.body.prefill.car?.fuel ?? 'petrol', occupants: v.body.prefill.car?.occupants ?? 1 } } : {}) });
+      if (done.status !== 200) return first;
+      return this.raw<T>(method, path, who, body);
+    }
+    return first;
+  }
+
+  private async raw<T = unknown>(method: string, path: string, who: string, body?: unknown): Promise<CallResult<T>> {
     const res = await this.api.app.request(path, {
       method,
       headers: { 'content-type': 'application/json', 'X-Demo-User': who, 'X-Audit-Reason': 'world' },
