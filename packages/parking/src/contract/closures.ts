@@ -2,7 +2,8 @@
  * P6 closure routes, shared by the API (routes/closures.ts) and the fixture API (mock mode): one
  * set of rules over a small store, so both answer the same.
  */
-import { applyClosure, closureImpact, closureProblem, fullReason, type ClosureShape } from '../engine/closures.js';
+import { applyClosure, closureImpact, closureProblem, fullReason, lastDayOf, type ClosureShape } from '../engine/closures.js';
+import { overCapacity } from '../engine/occupancy.js';
 import type { ProcessContext } from '../engine/context.js';
 import type { Booking, Closure, ClosureFix, EmployeeId, Grant, IsoDate, Round } from '../types.js';
 import type { News } from './notify.js';
@@ -79,6 +80,25 @@ export function closureOps(s: ClosureStore) {
   const impactOf = (shape: ClosureShape, id?: string): ClosureImpact =>
     closureImpact(shape, s.ctx(), { ...(id ? { closureId: id } : {}), nameOf: s.nameOf, isWorkingDay: s.isWorkingDay, today: s.today(), ...(s.rounds ? { projected: projectedPermits(s.rounds(), s.ctx().grants) } : {}) });
 
+  /**
+   * Cyprien 14 Dec (never over capacity): the days a closure with these fixes would leave over
+   * capacity in its site's car parks, with how many cars over. Empty = it can be applied.
+   */
+  const overWith = (c: Closure, fixes: ClosureFix[]): { date: IsoDate; over: number }[] => {
+    const ctx = s.ctx();
+    const done = applyClosure(c, fixes, ctx, { now: s.now(), carParkName: s.carParkName });
+    const changed = new Map(done.bookings.map((b) => [b.id, b]));
+    const site = ctx.carParks.find((x) => x.id === c.carParkId)?.siteId;
+    const parks = ctx.carParks.filter((x) => x.id === c.carParkId || (site && x.siteId === site)).map((x) => x.id);
+    const after = { ...ctx, closures: [...(ctx.closures ?? []).filter((x) => x.id !== c.id), done.closure], bookings: ctx.bookings.map((b) => changed.get(b.id) ?? b) };
+    const from = c.from < s.today() ? s.today() : c.from;
+    const to = lastDayOf(c);
+    if (to < from) return [];
+    const byDay = new Map<IsoDate, number>();
+    for (const o of overCapacity(parks, from, to, after)) if (s.isWorkingDay(o.date)) byDay.set(o.date, (byDay.get(o.date) ?? 0) + o.used - o.capacity);
+    return [...byDay].map(([date, over]) => ({ date, over })).sort((a, b) => a.date.localeCompare(b.date));
+  };
+
   /** Stores a closure; applying it moves or cancels bookings and tells the people hit. */
   const save = (c: Closure, b: ClosureBody): Closure => {
     if (!b.apply) {
@@ -89,6 +109,11 @@ export function closureOps(s: ClosureStore) {
     // The desk's edited fixes, else the proposed ones; only for people this closure hits.
     const hitKeys = new Set(impact.hit.map((h) => h.grantId ?? h.bookingId));
     const fixes: ClosureFix[] = b.fixes ? b.fixes.filter((f) => hitKeys.has(f.grantId ?? f.bookingId)) : impact.proposed;
+    const over = overWith(c, fixes);
+    if (over.length) {
+      const total = over.reduce((a, x) => a + x.over, 0);
+      throw new ClosureError(409, 'overCapacity', `This closure would leave the car park over capacity (${total} over in all, ${over.length} day(s) from ${over[0]!.date}): free more spaces first`);
+    }
     const done = applyClosure(c, fixes, s.ctx(), { now: s.now(), carParkName: s.carParkName });
     for (const bk of done.bookings) s.putBooking(bk);
     for (const n of done.news) s.notify(n);
@@ -104,7 +129,11 @@ export function closureOps(s: ClosureStore) {
         .sort((a, b) => (a.status === 'cancelled' ? 1 : 0) - (b.status === 'cancelled' ? 1 : 0) || a.from.localeCompare(b.from) || a.id.localeCompare(b.id));
     },
     impact(b: ClosureBody | undefined, id?: string): ClosureImpact {
-      return impactOf(shapeOf(check(b)), id);
+      const shape = shapeOf(check(b));
+      const impact = impactOf(shape, id);
+      // What the proposed fixes still leave over (the closure screen counts it down to zero).
+      const draft: Closure = { id: id ?? '__draft', ...shape, reason: { fr: '' }, status: 'draft', createdAt: s.now(), by: '' };
+      return { ...impact, overLeft: overWith(draft, b!.fixes ?? impact.proposed) };
     },
     create(b: ClosureBody | undefined, by: string): Closure {
       const body = check(b);
