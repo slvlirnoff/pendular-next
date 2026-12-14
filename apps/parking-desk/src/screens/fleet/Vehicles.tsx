@@ -246,7 +246,7 @@ function Due({ d }: { d: VehicleDetail }) {
             <span>{t(`d.fl.due.${x.kind}`)}</span>
             <span className={soon(x.on) ? 'pd-pill pd-pill-warn' : 'pd-k'}>
               {x.on ? fmtDate(x.on, lang) : ''}
-              {x.inKm !== undefined ? ` ${t('d.fl.inKm', { km: x.inKm.toLocaleString('de-CH') })}` : ''}
+              {x.inKm !== undefined ? ` ${x.inKm < 0 ? t('d.fl.overKm', { km: (-x.inKm).toLocaleString('de-CH') }) : t('d.fl.inKm', { km: x.inKm.toLocaleString('de-CH') })}` : ''}
             </span>
           </div>
         ))
