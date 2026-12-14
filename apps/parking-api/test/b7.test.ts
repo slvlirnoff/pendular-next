@@ -95,12 +95,13 @@ for (const [name, make] of [['api', real], ['mock', mock]] as const) {
       expect((await call('/api/exports/scope3-cat6.xlsx', 'desk-fleet')).status).toBe(403);
     });
 
-    it('booking a pool car on an ended licence says the licence ended', async () => {
+    it('the desk books a pool car on an ended licence: booked, the licence to see again before pick-up', async () => {
       const call = make();
       const row = (await call('/api/fleet/licences', 'desk-fleet')).body.rows.find((r: any) => r.state === 'expired');
       const b = await call('/api/fleet/bookings', 'desk-fleet', 'POST', { employeeId: row.employeeId, categoryId: 'large-ev', from: '2026-12-16T09:00:00+01:00', to: '2026-12-16T12:00:00+01:00', channel: 'phone', otherSiteOk: true });
-      expect(b.status).toBe(409);
-      expect(b.body.error).toBe('licenceExpired');
+      expect(b.status, JSON.stringify(b.body)).toBe(200);
+      const due = (await call('/api/fleet/licences', 'desk-fleet')).body.due.find((r: any) => r.employeeId === row.employeeId);
+      expect(due).toMatchObject({ reason: 'expired', dueBy: '2026-12-15T17:00:00+01:00', late: false });
     });
   });
 }

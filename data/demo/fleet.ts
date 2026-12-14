@@ -19,7 +19,7 @@
  * Called by synth.ts (`pnpm demo:synth`); deterministic, no clock.
  */
 import type { FixtureHeader, FleetFile } from '../../packages/parking/src/fixtures.js';
-import type { BusinessTrip, DamageReport, DrivingLicence, Employee, ExpenseClaim, FleetBooking, FleetVehicle, IsoDate, Place, PtPass, Rule, Site, TripMode, VehicleBlock } from '../../packages/parking/src/types.js';
+import type { BusinessTrip, DamageReport, DrivingLicence, Employee, ExpenseClaim, FleetBooking, FleetVehicle, IsoDate, Place, PtPass, Site, TripMode, VehicleBlock } from '../../packages/parking/src/types.js';
 import { TRAVEL_DEFAULTS } from '../../packages/parking/src/config.js';
 import { tzOffset } from '../../packages/parking/src/calendar.js';
 import { addDays, eachDate, isWeekend } from '../../packages/parking/src/engine/dates.js';
@@ -33,7 +33,6 @@ const RENENS_DESK = key({ fr: 'Réception, rez-de-chaussée', en: 'Reception, gr
 const HQ_RACK = key({ fr: 'Local vélos du garage, niveau -1', en: 'Bike room of the garage, level -1', de: 'Veloraum der Garage, Ebene -1', it: 'Locale bici del garage, livello -1' });
 
 /** A driving licence seen by the desk, for every car and van. */
-const LICENCE_B: Rule = { field: 'drivingLicence', op: 'isTrue' };
 
 function vehicles(): FleetVehicle[] {
   const car = (v: Partial<FleetVehicle> & Pick<FleetVehicle, 'id' | 'name' | 'kind' | 'categoryId' | 'siteId' | 'carParkId'>): FleetVehicle => ({
@@ -65,16 +64,16 @@ function vehicles(): FleetVehicle[] {
     keys: { kind: 'keyBox', where: HQ_RACK, box: '3' },
   });
   return [
-    car({ id: 'FV-01', name: 'VW ID.3', plate: 'VD 512 344', kind: 'ev', categoryId: 'small-ev', energy: 'electric', ...hq, space: 'F1', seats: 5, rangeKm: 310, features: ['winterTyres', 'chargingCable'], odometerKm: 18442, energyPct: 94, mfkDue: '2027-01-22', serviceDue: { atKm: 30000 }, tyres: 'winter', bookableBy: LICENCE_B }),
-    car({ id: 'FV-02', name: 'Renault Zoe', plate: 'VD 377 201', kind: 'ev', categoryId: 'small-ev', energy: 'electric', ...hq, space: 'F2', seats: 5, rangeKm: 210, features: ['winterTyres', 'chargingCable'], odometerKm: 41210, energyPct: 64, mfkDue: '2027-06-30', serviceDue: { on: '2026-12-16' }, tyres: 'winter', bookableBy: LICENCE_B }),
-    car({ id: 'FV-03', name: 'Skoda Enyaq', plate: 'VD 640 118', kind: 'ev', categoryId: 'large-ev', energy: 'electric', ...hq, space: 'F3', seats: 5, rangeKm: 400, features: ['towBar', 'winterTyres', 'fourByFour', 'chargingCable'], odometerKm: 27904, energyPct: 88, mfkDue: '2028-03-15', serviceDue: { atKm: 45000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 }, bookableBy: LICENCE_B }),
-    car({ id: 'FV-04', name: 'Tesla Model Y', plate: 'VD 718 090', kind: 'ev', categoryId: 'large-ev', energy: 'electric', ...hq, space: 'F4', seats: 5, rangeKm: 450, features: ['towBar', 'winterTyres', 'automatic', 'chargingCable'], odometerKm: 12301, energyPct: 91, mfkDue: '2029-02-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 }, bookableBy: LICENCE_B }),
-    car({ id: 'FV-05', name: 'Toyota Corolla TS', plate: 'VD 155 732', kind: 'car', categoryId: 'estate', energy: 'hybrid', ...hq, space: 'F5', seats: 5, rangeKm: 800, features: ['towBar', 'winterTyres', 'childSeat', 'automatic'], odometerKm: 63380, energyPct: 70, mfkDue: '2027-04-10', serviceDue: { atKm: 75000 }, tyres: 'winter', bookableBy: LICENCE_B }),
-    car({ id: 'FV-06', name: 'VW ID. Buzz Cargo', plate: 'VD 288 905', kind: 'van', categoryId: 'van', energy: 'electric', ...hq, space: 'F6', seats: 3, rangeKm: 330, features: ['towBar', 'winterTyres', 'chargingCable'], odometerKm: 21544, energyPct: 80, mfkDue: '2028-09-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.9, perHourChf: 5 }, bookableBy: { all: [LICENCE_B, { field: 'department', op: 'in', value: ['Operations', 'Logistics'] }] }, note: 'Facility et Logistique d’abord ; les autres via le bureau.' }),
-    car({ id: 'FV-07', name: 'Fiat 500e', plate: 'VD 902 416', kind: 'ev', categoryId: 'small-ev', energy: 'electric', ...rn, space: 'R7', seats: 4, rangeKm: 250, features: ['winterTyres', 'chargingCable'], odometerKm: 9120, energyPct: 77, mfkDue: '2030-05-01', serviceDue: { atKm: 30000 }, tyres: 'winter', bookableBy: LICENCE_B }),
-    car({ id: 'FV-08', name: 'Dacia Jogger', plate: 'VD 433 617', kind: 'car', categoryId: 'estate', energy: 'petrol', ...rn, space: 'R8', seats: 7, rangeKm: 700, features: ['winterTyres', 'roofRack'], odometerKm: 38772, energyPct: 55, mfkDue: '2027-11-20', serviceDue: { atKm: 45000 }, tyres: 'winter', bookableBy: LICENCE_B }),
-    car({ id: 'FV-10', name: 'VW ID.4', plate: 'VD 571 309', kind: 'ev', categoryId: 'large-ev', energy: 'electric', ...rn, space: 'R10', seats: 5, rangeKm: 420, features: ['towBar', 'winterTyres', 'chargingCable'], odometerKm: 15230, energyPct: 85, mfkDue: '2029-06-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 }, bookableBy: LICENCE_B }),
-    car({ id: 'FV-09', name: 'Renault Kangoo E-Tech', plate: 'VD 260 884', kind: 'van', categoryId: 'van', energy: 'electric', ...rn, space: 'R9', seats: 2, rangeKm: 280, features: ['winterTyres', 'chargingCable'], odometerKm: 17650, energyPct: 92, mfkDue: '2028-02-14', serviceDue: { atKm: 30000 }, tyres: 'winter', internalPrice: { perKmChf: 0.9, perHourChf: 5 }, bookableBy: { all: [LICENCE_B, { field: 'department', op: 'in', value: ['Operations', 'Logistics'] }] } }),
+    car({ id: 'FV-01', name: 'VW ID.3', plate: 'VD 512 344', kind: 'ev', categoryId: 'small-ev', energy: 'electric', ...hq, space: 'F1', seats: 5, rangeKm: 310, features: ['winterTyres', 'chargingCable'], odometerKm: 18442, energyPct: 94, mfkDue: '2027-01-22', serviceDue: { atKm: 30000 }, tyres: 'winter' }),
+    car({ id: 'FV-02', name: 'Renault Zoe', plate: 'VD 377 201', kind: 'ev', categoryId: 'small-ev', energy: 'electric', ...hq, space: 'F2', seats: 5, rangeKm: 210, features: ['winterTyres', 'chargingCable'], odometerKm: 41210, energyPct: 64, mfkDue: '2027-06-30', serviceDue: { on: '2026-12-16' }, tyres: 'winter' }),
+    car({ id: 'FV-03', name: 'Skoda Enyaq', plate: 'VD 640 118', kind: 'ev', categoryId: 'large-ev', energy: 'electric', ...hq, space: 'F3', seats: 5, rangeKm: 400, features: ['towBar', 'winterTyres', 'fourByFour', 'chargingCable'], odometerKm: 27904, energyPct: 88, mfkDue: '2028-03-15', serviceDue: { atKm: 45000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 } }),
+    car({ id: 'FV-04', name: 'Tesla Model Y', plate: 'VD 718 090', kind: 'ev', categoryId: 'large-ev', energy: 'electric', ...hq, space: 'F4', seats: 5, rangeKm: 450, features: ['towBar', 'winterTyres', 'automatic', 'chargingCable'], odometerKm: 12301, energyPct: 91, mfkDue: '2029-02-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 } }),
+    car({ id: 'FV-05', name: 'Toyota Corolla TS', plate: 'VD 155 732', kind: 'car', categoryId: 'estate', energy: 'hybrid', ...hq, space: 'F5', seats: 5, rangeKm: 800, features: ['towBar', 'winterTyres', 'childSeat', 'automatic'], odometerKm: 63380, energyPct: 70, mfkDue: '2027-04-10', serviceDue: { atKm: 75000 }, tyres: 'winter' }),
+    car({ id: 'FV-06', name: 'VW ID. Buzz Cargo', plate: 'VD 288 905', kind: 'van', categoryId: 'van', energy: 'electric', ...hq, space: 'F6', seats: 3, rangeKm: 330, features: ['towBar', 'winterTyres', 'chargingCable'], odometerKm: 21544, energyPct: 80, mfkDue: '2028-09-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.9, perHourChf: 5 }, bookableBy: { field: 'department', op: 'in', value: ['Operations', 'Logistics'] }, note: 'Facility et Logistique d’abord ; les autres via le bureau.' }),
+    car({ id: 'FV-07', name: 'Fiat 500e', plate: 'VD 902 416', kind: 'ev', categoryId: 'small-ev', energy: 'electric', ...rn, space: 'R7', seats: 4, rangeKm: 250, features: ['winterTyres', 'chargingCable'], odometerKm: 9120, energyPct: 77, mfkDue: '2030-05-01', serviceDue: { atKm: 30000 }, tyres: 'winter' }),
+    car({ id: 'FV-08', name: 'Dacia Jogger', plate: 'VD 433 617', kind: 'car', categoryId: 'estate', energy: 'petrol', ...rn, space: 'R8', seats: 7, rangeKm: 700, features: ['winterTyres', 'roofRack'], odometerKm: 38772, energyPct: 55, mfkDue: '2027-11-20', serviceDue: { atKm: 45000 }, tyres: 'winter' }),
+    car({ id: 'FV-10', name: 'VW ID.4', plate: 'VD 571 309', kind: 'ev', categoryId: 'large-ev', energy: 'electric', ...rn, space: 'R10', seats: 5, rangeKm: 420, features: ['towBar', 'winterTyres', 'chargingCable'], odometerKm: 15230, energyPct: 85, mfkDue: '2029-06-01', serviceDue: { atKm: 40000 }, tyres: 'winter', internalPrice: { perKmChf: 0.8 } }),
+    car({ id: 'FV-09', name: 'Renault Kangoo E-Tech', plate: 'VD 260 884', kind: 'van', categoryId: 'van', energy: 'electric', ...rn, space: 'R9', seats: 2, rangeKm: 280, features: ['winterTyres', 'chargingCable'], odometerKm: 17650, energyPct: 92, mfkDue: '2028-02-14', serviceDue: { atKm: 30000 }, tyres: 'winter', internalPrice: { perKmChf: 0.9, perHourChf: 5 }, bookableBy: { field: 'department', op: 'in', value: ['Operations', 'Logistics'] } }),
     bike('FV-11', 'Flyer Upstreet #1', 'ebike', 'rack 1', 3120),
     bike('FV-12', 'Flyer Upstreet #2', 'ebike', 'rack 2', 2875),
     bike('FV-13', 'Flyer Upstreet #3', 'ebike', 'rack 3', 1990),
@@ -215,7 +214,8 @@ function licencesOf(emps: Employee[], personas: Set<string>): Record<string, Dri
   const out: Record<string, DrivingLicence> = {};
   for (const e of emps) {
     if (!personas.has(e.id) && hash(`lic:${e.id}`) > 0.7) continue;
-    const y = 2025 + Math.floor(hash(`licy:${e.id}`) * 2);
+    // Licence check at pick-up (Cyprien 14 Dec): seen again every 12 months, so most were seen this year; one in ten in 2025 is due again.
+    const y = hash(`licy:${e.id}`) > 0.9 ? 2025 : 2026;
     const l: DrivingLicence = { categories: ['B'], seenAt: at(`${y}-0${1 + Math.floor(hash(`licm:${e.id}`) * 9)}-1${Math.floor(hash(`licd:${e.id}`) * 9)}`, '10:00'), seenBy: 'desk-mobility' };
     // Y10: a few licences end (a foreign licence to exchange, a medical check): some passed, some soon, some next year.
     // Only people outside the travelling departments, so no pool car history runs on an expired licence.

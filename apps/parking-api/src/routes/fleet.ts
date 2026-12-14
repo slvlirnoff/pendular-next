@@ -1,7 +1,7 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
 import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type ReturnCheckBody, type DamageCorrectBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
 import { scope3Cat6Workbook } from '@pareto/parking/report';
-import { noShowsDue } from '@pareto/parking/fleet';
+import { licenceCheckPolicyOf, licenceNoShowNews, licenceNoShowsDue, noShowsDue } from '@pareto/parking/fleet';
 import { HttpError, type Service } from '../service.js';
 import { isWorkingDay } from '../util.js';
 import { notifyEmployee } from '../notify.js';
@@ -48,9 +48,17 @@ const opt = (q: URLSearchParams, k: string) => (q.get(k) ? { [k]: q.get(k)! } : 
 
 /** T-012: pool-car bookings nobody took out by their end close as no-shows. Runs when the demo clock moves. */
 export function closeNoShows(svc: Service): string[] {
+  // Licence check at pick-up (Cyprien 14 Dec): the key window ended and the desk never saw the licence.
+  const lookup = { vehicle: (id: string) => svc.db.get('fleetVehicles', id), employee: (id: string) => svc.db.get('employees', id) };
+  const lic = licenceNoShowsDue(svc.db.all('fleetBookings'), lookup, svc.config, svc.now);
+  for (const b of lic) {
+    svc.db.put('fleetBookings', { ...b, status: 'noShow', noShowReason: 'licenceNotChecked' });
+    const v = lookup.vehicle(b.vehicleId);
+    if (v && svc.employee(b.employeeId)) notifyEmployee(svc, licenceNoShowNews(b, v));
+  }
   const due = noShowsDue(svc.db.all('fleetBookings'), svc.now);
   for (const b of due) svc.db.put('fleetBookings', { ...b, status: 'noShow' });
-  return due.map((b) => b.id);
+  return [...lic, ...due].map((b) => b.id);
 }
 
 export const fleetRoutes: Handlers = {
@@ -129,7 +137,7 @@ export const fleetRoutes: Handlers = {
   // Y10: driving licences the desk has seen, with their end date.
   'GET /api/fleet/licences': ({ svc, who }) => {
     svc.deskRead(who);
-    return licenceList(svc.db.all('employees'), svc.today());
+    return licenceList(svc.db.all('employees'), svc.today(), { config: svc.config, now: svc.now, bookings: svc.db.all('fleetBookings'), vehicles: svc.db.all('fleetVehicles') });
   },
   'PUT /api/fleet/licences/:employeeId': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, 'fleet');
@@ -139,7 +147,7 @@ export const fleetRoutes: Handlers = {
     if (p) throw new HttpError(400, 'badRequest', p);
     const next = { ...e, licence: licenceFrom(body as LicenceBody, by, svc.now) };
     svc.db.put('employees', next);
-    return licenceRowOf(next, svc.today())!;
+    return licenceRowOf(next, svc.today(), licenceCheckPolicyOf(svc.config).recheckMonths)!;
   },
   'DELETE /api/fleet/licences/:employeeId': ({ svc, who, params }) => {
     svc.deskWrite(who, 'fleet');
