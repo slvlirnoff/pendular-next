@@ -213,6 +213,28 @@ export interface FleetBooking {
   cancelledBy?: EmployeeId | DeskUserId;
   /** Internal charge to the cost centre once returned: km x per km (+ hours x per hour). */
   chargeChf?: Chf;
+  /** Cyprien 14 Dec: the fleet manager's check after the return time (keys in the box, the car, the odometer). */
+  check?: ReturnCheck;
+}
+
+/** The fleet manager's return check of one booking (Cyprien 14 Dec, sim-world-1). */
+export interface ReturnCheck {
+  at: IsoDateTime;
+  by: DeskUserId;
+  /** The car is in its bay. */
+  carThere: boolean;
+  keyInBox: boolean;
+  /** Read on the dashboard (when the car is there). */
+  odometerKm?: number;
+  energyPct?: number;
+  condition: 'ok' | 'dirty' | 'damage';
+  note?: string;
+  /** The damage report the check opened. */
+  damageId?: DamageId;
+  /** Check reading minus what the driver entered (km), when they differ. */
+  odometerGapKm?: number;
+  /** The driver had not returned it in the app: the check recorded the return. */
+  returnedByCheck?: boolean;
 }
 
 /** A damage report from a return or from the desk: a desk task; it may block the vehicle. */

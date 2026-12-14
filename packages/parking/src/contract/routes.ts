@@ -49,6 +49,7 @@ import type {
   PolicyPreviewBody,
   PtPassBody,
   ReturnBody,
+  ReturnCheckBody,
   TravelInbox,
   TripDecideBody,
   TripSearchBody,
@@ -565,6 +566,7 @@ export interface Api {
   'GET /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBookingView>;
   'PUT /api/fleet/bookings/:id': R<P<'id'>, never, DeskFleetBookingChange, FleetBooking>;
   'DELETE /api/fleet/bookings/:id': R<P<'id'>, never, never, FleetBooking>;
+  'POST /api/fleet/bookings/:id/check': R<P<'id'>, never, ReturnCheckBody, FleetBooking>;
   'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
   'PUT /api/fleet/damage/:id': R<P<'id'>, never, DamageCorrectBody, DamageReport>;
   // Y10: driving licences the desk has seen, with their end date (A16 Driving licences tab)
@@ -861,6 +863,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/fleet/bookings/:id', ['A15'], 'One booking as the desk sees it'),
   route('PUT /api/fleet/bookings/:id', ['A15'], 'Move a booking to another vehicle or time'),
   route('DELETE /api/fleet/bookings/:id', ['A15'], 'Cancel a booking and tell the person'),
+  route('POST /api/fleet/bookings/:id/check', ['A15', 'A16'], 'Return check after the return time: car there, key in the box, odometer, state'),
   route('PUT /api/fleet/damage/:id', ['A16'], 'The desk corrects an open damage report (text, severity)'),
   route('POST /api/fleet/damage/:id/decide', ['A16', 'A17'], 'Damage noted, repaired, or block the vehicle'),
   route('GET /api/reports/fleet', ['A18'], 'Fleet use, idle vehicles, approvals, claims, destinations'),

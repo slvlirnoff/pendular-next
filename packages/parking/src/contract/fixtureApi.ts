@@ -162,7 +162,7 @@ import { TripError, tripOps } from './trips.js';
 import { ClaimError, claimOps, sampleReceiptPdf } from './claims.js';
 import { fleetDeskOps, FleetDeskError } from './fleetDesk.js';
 import { licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody } from './licences.js';
-import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageCorrectBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, PtPassBody, TripDecideBody } from './fleet.js';
+import type { BlockBody, ClaimAnswerBody, ClaimBody, ClaimDecideBody, DamageBody, DamageCorrectBody, DamageDecideBody, DeskFleetBookingBody, DeskFleetBookingChange, FleetVehicleBody, PolicyPreviewBody, ReturnCheckBody, PtPassBody, TripDecideBody } from './fleet.js';
 import { isNoteKind, noteId, noteProblem, notesOf, writeNote } from './deskNotes.js';
 import { personDays, requestList, requestListQuery } from './requestList.js';
 import { dayAsksOf } from './occupancyAsks.js';
@@ -2341,6 +2341,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'PUT /api/fleet/bookings/:id': (c) => {
       deskOrThrow(c, true);
       return fleetRun(() => fleetDesk.change(c.params.id!, c.body as DeskFleetBookingChange, c.user!));
+    },
+    'POST /api/fleet/bookings/:id/check': (c) => {
+      deskOrThrow(c, true);
+      return fleetRun(() => fleetDesk.checkReturn(c.params.id!, c.body as ReturnCheckBody, c.user!));
     },
     'DELETE /api/fleet/bookings/:id': (c) => {
       deskOrThrow(c, true);
