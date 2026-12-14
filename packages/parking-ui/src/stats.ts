@@ -295,6 +295,8 @@ async function post(payload: Record<string, unknown>): Promise<void> {
       body: JSON.stringify({ type: 'event', payload }),
       keepalive: true,
       credentials: 'omit',
+      // The page's address can carry ?as=, ?company= or a link's token: never in the Referer header.
+      referrerPolicy: 'no-referrer',
     });
     if (!res.ok) {
       off = true;

@@ -111,12 +111,19 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 - Process flows (Cyprien 11 Dec): the appeal window is the offer's `appeal.withinDays` (default 14), the same
   in rounds and campaign messages. A holder can appeal the desk **ending or moving** their permit; upheld = the
   change is reverted. A space the desk offers expires after `acceptWithinDays` without an answer (back to the
-  desk); round results never expire. Medical parking is its own type `temporaryPermit`. Only the reduced-mobility
-  tier grants everyone over capacity. A carpool offer's process is always first come.
+  desk); round results never expire. Medical parking is its own type `temporaryPermit`. A carpool offer's process is always first come.
 - **Process diagrams** (`packages/parking/src/flows.ts`, desk `#processes` "How it works" + each offer's Process
   card) are drawn from the rules and the company's settings. When a rule changes, change its flow and
   `packages/parking/test/flows.test.ts`; new texts go in `apps/parking-desk/src/i18n/flows.ts` (four languages).
 - Switch date (e.g. permit → PT subsidy) is any date the employee picks; the permit ends the day before.
+- **Never over capacity (Cyprien 14 Dec)**, by any path, the desk included. A day the desk grants or allows over the quota,
+  a reception let-in and a gate report take a free pool space or consume a release (`freeDaySpace`), else wait; a new permit
+  starts after days already booked on its pool (`permitStartIn`); a "grant everyone" tier (reduced mobility) takes the free
+  spaces, then leads the waitlist; a desk pin needs a space, and a desk move needs a free space in the car park it moves to
+  (else the person is ranked as usual, note `moveNoSpace`). Closures: holders with the best PT alternative give way first
+  (fewest days given this year; reduced mobility, shifts before the first train, carpool drivers last), the proposal
+  settles every day to zero and saving is refused while `overLeft` is not empty. The world's year run fails on any
+  pool-day over capacity (`overCapacity`, `--allow-over`).
 - Privacy: the desk sees everything (no min-5 aggregation). Employees never see another employee's
   name or data unless that person opted in (e.g. carpool).
 
@@ -190,11 +197,6 @@ Review page: https://claude.ai/artifact/1WnwtHEvMi4X3q99mCrMdn. Pieces live in `
   only shows them on the request detail and uses them for carpool matching. Todo: handle part-time days properly
   and suggest (or offer to set up) automatic releases of a permit holder's part-time and regular telework days in
   the employee app. The demo also has many part-timers (half the staff below 100 %); consider fewer.
-- **Closures never over capacity (important, Cyprien 14 Dec 2026)**: today a closure moves permit holders into the
-  occasional pool and the car park can end up over capacity (world year run: Renens about 4 cars over during the
-  17-21 August closure). A closure that would leave a day over capacity must not be saved as is: the desk must first
-  free enough spaces, e.g. force releases of some permits on those days or reduce a pool, and the closure screen
-  proposes those steps and shows the count left over until it reaches zero. Same rule in the API and `?mock=1`.
 - **Named spaces** (Cyprien, 10 Dec 2026): a list of numbered spaces per pool ("-2/105"), the rounds
   handing them out, a release passing the space to the rebooker, gate list / employee app / search
   showing them, a space map. Until then the demo names no space and the desk has no space inputs;

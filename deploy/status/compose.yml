@@ -14,8 +14,9 @@ services:
       PATHS_URL: ${PATHS_URL:?set PATHS_URL in .env}
       PRISME_URL: ${PRISME_URL:?set PRISME_URL in .env}
       STATS_URL: ${STATS_URL:?set STATS_URL in .env}
-      PENDULAR_URL: ${PENDULAR_URL:?set PENDULAR_URL in .env (https://pendular.example.ch)}
-      PENDULAR_DEMO_URL: ${PENDULAR_DEMO_URL:?set PENDULAR_DEMO_URL in .env}
+      # Pendular (deploy/pendular); the lines read them, so both are needed.
+      PENDULAR_URL: ${PENDULAR_URL:-https://pendular.pathworkstech.ch}
+      PENDULAR_DEMO_URL: ${PENDULAR_DEMO_URL:-https://pendular-demo.pathworkstech.ch}
       STATUS_PUSH_TOKEN: ${STATUS_PUSH_TOKEN:?set STATUS_PUSH_TOKEN in .env (openssl rand -hex 24)}
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:?set TELEGRAM_TOKEN in .env (the token of the bot)}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?set TELEGRAM_CHAT_ID in .env (the chat the bot writes to)}

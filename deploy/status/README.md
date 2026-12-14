@@ -47,7 +47,7 @@ STATUS_PUSH_TOKEN=<the same value as on the status machine>
 | | Shared mobility | the providers of the national feed are loaded in MOTIS, or the feed is not used | 10 min |
 | opentransportdata.swiss | Train formation, Prices (OJP Fare) | the last calls made for travellers did not all fail | 5 min |
 | | Occupancy forecast | the forecast downloaded covers today | 5 min |
-| Pendular | Pendular, Pendular demo | the employee app answers within 3 s, certificate as above | 1 min |
+| Pendular (in Sites and Services) | Pendular, Pendular demo | the employee app answers within 3 s, certificate as above | 1 min |
 | | Pendular API, Pendular demo API | `/api/health` answers in the right mode (production, demo) | 1-2 min |
 | | Pendular database | `/api/health/services` says the company's Postgres answers | 1 min |
 | | Pendular live data | the Pareto API that Pendular asks for commutes and trips answers (or is not used) | 5 min |

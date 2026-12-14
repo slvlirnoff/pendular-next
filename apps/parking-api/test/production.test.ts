@@ -179,6 +179,16 @@ describe('production mode (split of 14 Dec 2026)', () => {
     expect(s.security().some((l) => l.action === 'auth.signIn' && (l.why as { engine?: string } | undefined)?.engine === 'sso')).toBe(true);
   });
 
+  it('names the e-mail domains of the company sign-in and passes the typed address on as login_hint', async () => {
+    const p = provider('ada@pathworks.example');
+    const s = await server({ PARKING_OIDC_CLIENT_ID: 'c', PARKING_OIDC_CLIENT_SECRET: 's', PARKING_OIDC_ISSUER: 'https://login.example', PARKING_OIDC_DOMAINS: ' PathWorks.example, @pwt.example ' }, p.fetchFn);
+    expect((await s.call('GET', '/api/health')).body.signIn).toEqual({ password: true, sso: 'Infomaniak', ssoDomains: ['pathworks.example', 'pwt.example'] });
+    const to = new URL((await s.call('GET', '/api/auth/sso/start?app=me&login_hint=ada%40pathworks.example')).res.headers.get('location')!);
+    expect(to.searchParams.get('login_hint')).toBe('ada@pathworks.example');
+    const bare = new URL((await s.call('GET', '/api/auth/sso/start?login_hint=nope')).res.headers.get('location')!);
+    expect(bare.searchParams.has('login_hint')).toBe(false);
+  });
+
   it('refuses an unverified or unknown company e-mail', async () => {
     for (const [email, verified, why] of [['ada@pathworks.example', false, 'ssoFailed'], ['someone@else.example', true, 'unknownEmail']] as const) {
       const p = provider(email, verified);

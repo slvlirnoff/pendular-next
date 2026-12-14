@@ -73,7 +73,7 @@ export const FR: Dict = {
   'd.rounds.overrides': 'Exceptions du bureau', 'd.rounds.overridesNote': 'Gardées d’une simulation à l’autre ; chacune est dans le journal du tour.', 'd.rounds.removeOverride': 'Retirer',
   'd.override.pinIn': 'Forcer dedans', 'd.override.pinOut': 'Forcer dehors', 'd.override.moveCarPark': 'Changer de parking', 'd.override.moveTo': 'Déplacer vers {name}',
   'd.tiers.tierN': 'Palier {n}', 'd.tiers.name': 'Nom du palier', 'd.tiers.up': 'Monter', 'd.tiers.down': 'Descendre', 'd.tiers.remove': 'Retirer le palier', 'd.tiers.who': 'Qui', 'd.tiers.ranked': 'Classé par',
-  'd.tiers.grantAll': 'Tout le monde est accordé, sans classement', 'd.tiers.rankKey': 'Critère de classement {n}', 'd.tiers.pick': 'Choisir un critère', 'd.tiers.noMore': 'Pas d’autre départage', 'd.tiers.dir': 'Ordre',
+  'd.tiers.grantAll': 'Tout le monde passe en premier, sans classement ; au-delà des places, en tête de la liste d’attente', 'd.tiers.rankKey': 'Critère de classement {n}', 'd.tiers.pick': 'Choisir un critère', 'd.tiers.noMore': 'Pas d’autre départage', 'd.tiers.dir': 'Ordre',
   'd.tiers.cap': 'Plafond', 'd.tiers.capNone': 'Sans plafond', 'd.tiers.capSpaces': 'Places', 'd.tiers.capCrews': 'Équipages', 'd.tiers.capPct': '% des places', 'd.tiers.capN': 'Valeur du plafond',
   'd.tiers.pools': 'Réserves, dans l’ordre', 'd.tiers.ifNot': 'Si non accordé', 'd.tiers.next': 'Palier suivant possible', 'd.tiers.wait': 'Liste d’attente',
   'd.tiers.add': 'Ajouter un palier', 'd.tiers.newName': 'Nouveau palier', 'd.tiers.renewal': 'Les titulaires gardent leur abonnement s’ils remplissent toujours leur palier', 'd.tiers.floor': 'Chaque département reçoit au moins', 'd.tiers.floorPct': 'Minimum par département en %',

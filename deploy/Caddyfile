@@ -99,6 +99,25 @@
 	redir https://{$PRISME_ADDRESS}{uri} 308
 }
 
+# Pendular, the corporate mobility tool (deploy/pendular, a compose project of its own): the real
+# instance (PENDULAR_ADDRESS) and the demo (PENDULAR_DEMO_ADDRESS), both handed to Pendular's own
+# web server on this network, which keeps the host and picks the instance by it. Nothing behind
+# them (502) until deploy/pendular runs.
+{$PENDULAR_ADDRESS:pendular.localhost}, {$PENDULAR_DEMO_ADDRESS:pendular-demo.localhost} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+	}
+	reverse_proxy pendular-web:80 {
+		transport http {
+			response_header_timeout 130s
+		}
+	}
+	log {
+		output stdout
+		format console
+	}
+}
+
 # The dashboard of the usage statistics (STATS_ADDRESS, e.g. stats.example.ch; DNS to this VM):
 # Umami, behind its own login. Without the "stats" profile there is nothing behind it (502).
 {$STATS_ADDRESS:stats.localhost} {

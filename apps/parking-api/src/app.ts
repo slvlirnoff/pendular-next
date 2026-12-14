@@ -311,7 +311,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     return c.json({ error: 'internal', message: err instanceof Error ? err.message : String(err) }, 500);
   };
 
-  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures), mode: opts.auth ? 'production' : 'demo', ...(opts.auth ? { signIn: { password: opts.auth.passwordLogin, ...(opts.auth.sso ? { sso: opts.auth.sso.label } : {}) } } : {}), ...(opts.stats ? { stats: opts.stats } : {}) } satisfies Health));
+  app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures), mode: opts.auth ? 'production' : 'demo', ...(opts.auth ? { signIn: { password: opts.auth.passwordLogin, ...(opts.auth.sso ? { sso: opts.auth.sso.label, ...(opts.auth.sso.domains.length ? { ssoDomains: opts.auth.sso.domains } : {}) } : {}) } } : {}), ...(opts.stats ? { stats: opts.stats } : {}) } satisfies Health));
   // Status page (STATS.md; outside the contract, the screens never call it): the database and the live
   // sources, up or down and how fast. 503 when one is down. Public, like /api/health: no detail beyond a word.
   const services = servicesHealth({ store: store.ping ? () => store.ping!() : async () => undefined, ...(opts.healthChecks ?? {}) });

@@ -167,7 +167,9 @@ export function productionGate(g: GateCtx): Hono {
       const to = c.req.query('app') === 'me' ? 'me' : 'desk';
       ssoCookie(c, kit.sealer.seal({ state: p.state, verifier: p.verifier, to, exp: Date.now() + 10 * 60_000 }), 600);
       const u = new URL(ep.authorize);
-      u.search = new URLSearchParams({ response_type: 'code', client_id: kit.sso.clientId, redirect_uri: callbackUrl(), scope: kit.sso.scopes, state: p.state, code_challenge: p.challenge, code_challenge_method: 'S256' }).toString();
+      // The address typed on the sign-in page, so the provider can fill it in (OIDC login_hint).
+      const hint = (c.req.query('login_hint') ?? '').trim().slice(0, 254);
+      u.search = new URLSearchParams({ response_type: 'code', client_id: kit.sso.clientId, redirect_uri: callbackUrl(), scope: kit.sso.scopes, state: p.state, code_challenge: p.challenge, code_challenge_method: 'S256', ...(hint.includes('@') ? { login_hint: hint } : {}) }).toString();
       return c.redirect(u.toString(), 302);
     } catch (err) {
       console.error('sso start', err);

@@ -30,7 +30,8 @@ import { activeOn, isPermit } from './common.js';
 import type { ProcessContext } from './context.js';
 import { addDays, eachDate } from './dates.js';
 import { hash32 } from './lottery.js';
-import { occupancy } from './occupancy.js';
+import { fieldValue } from './rules.js';
+import { occupancy, overCapacity } from './occupancy.js';
 import { featuresOf } from './spaces.js';
 import { fmtChf, fmtDate } from '../format.js';
 import { each, type Full } from './text.js';
@@ -192,6 +193,19 @@ export function closureImpact(shape: ClosureShape, ctxIn: ProcessContext, opts: 
   const named = new Set(shape.namedSpaces ?? []);
   const closedFeatures = new Map((shape.features ?? []).map((f) => [f.feature, f.spaces]));
   const grantById = new Map(ctx.grants.map((g) => [g.id, g]));
+  // Days each permit already gave way to an applied closure this year (fairness, Cyprien 14 Dec).
+  const givenWay = new Map<string, number>();
+  for (const c of others) {
+    if (c.status !== 'applied' || c.from.slice(0, 4) !== shape.from.slice(0, 4)) continue;
+    for (const f of c.fixes ?? []) if (f.grantId && f.fix !== 'move') givenWay.set(f.grantId, (givenWay.get(f.grantId) ?? 0) + f.dates.length);
+  }
+
+  const stands = new Map<string, { keep: number; pt: number }>();
+  const standOf = (g: Grant) => {
+    let x = stands.get(g.id);
+    if (!x) stands.set(g.id, (x = { keep: keepsSpace(g, ctx), pt: ptRatioOf(g.employeeId, ctx) }));
+    return x;
+  };
 
   const last = lastDayOf(shape);
   const dates = eachDate(shape.from, last).filter((d) => opts.isWorkingDay(d));
@@ -228,9 +242,12 @@ export function closureImpact(shape: ClosureShape, ctxIn: ProcessContext, opts: 
           for (const f of g.features ?? []) if ((featureLeft.get(f) ?? 0) > 0) return 1;
           return 2;
         };
+        // Cyprien 14 Dec: who gives way. Holders who need the space (reduced mobility, a shift before
+        // the first useful train, a carpool driver with passengers) last; then the best PT alternative
+        // (lowest PT/car ratio) and the fewest days already given way this year, so it rotates.
         const order = holders
-          .map((g) => ({ g, r: rank(g), h: hash32(`${seed}|${g.id}`) }))
-          .sort((a, b) => a.r - b.r || a.h - b.h || a.g.id.localeCompare(b.g.id));
+          .map((g) => ({ g, r: rank(g), ...standOf(g), given: givenWay.get(g.id) ?? 0, h: hash32(`${seed}|${g.id}`) }))
+          .sort((a, b) => a.r - b.r || a.keep - b.keep || a.pt - b.pt || a.given - b.given || a.h - b.h || a.g.id.localeCompare(b.g.id));
         for (const { g } of order.slice(0, overPermits)) {
           for (const f of g.features ?? []) if (featureLeft.has(f)) featureLeft.set(f, Math.max(0, featureLeft.get(f)! - 1));
           addHit(hitsByKey, `g:${g.id}`, { employeeId: g.employeeId, name: opts.nameOf(g.employeeId), kind: 'permit', ...(projectedIds.has(g.id) ? { projected: true } : { grantId: g.id }), dates: [], ...(g.space ? { space: g.space } : {}), ...(g.features?.length ? { features: g.features } : {}) }, d);
@@ -280,6 +297,7 @@ export function closureImpact(shape: ClosureShape, ctxIn: ProcessContext, opts: 
       else proposed.push({ ...base, dates: stuck, fix: 'cancel' });
     }
   }
+  settleOver(draft, proposed, hitsByKey, hit, ctx, others, parkOrder, dates.filter((d) => d >= opts.today), opts, comp);
   const who = (f: ClosureFix) => f.grantId ?? f.bookingId ?? f.employeeId;
   return {
     carParkId: shape.carParkId,
@@ -294,6 +312,119 @@ export function closureImpact(shape: ClosureShape, ctxIn: ProcessContext, opts: 
       compensated: new Set(proposed.filter((f) => f.fix === 'compensate').map(who)).size,
     },
   };
+}
+
+/**
+ * Cyprien 14 Dec (never over capacity): an applied closure checked again before its days (permits
+ * granted or days booked since it was saved may fill what it left). Its fixes are kept; days now
+ * over get new ones the same way (the best PT alternative gives way). `added` = the new fixes only.
+ */
+export function topUpClosure(c: Closure, ctx: ProcessContext, opts: ImpactOptions): { fixes: ClosureFix[]; added: ClosureFix[] } {
+  const before = (c.fixes ?? []).map((f) => ({ ...f, dates: [...f.dates] }));
+  const fixes = (c.fixes ?? []).map((f) => ({ ...f, dates: [...f.dates] }));
+  const others = (ctx.closures ?? []).filter((x) => x.id !== c.id);
+  const cp = ctx.carParks.find((x) => x.id === c.carParkId);
+  const parkOrder = [c.carParkId, ...ctx.carParks.filter((x) => x.siteId === cp?.siteId && x.id !== c.carParkId).map((x) => x.id)];
+  const from = c.from < opts.today ? opts.today : c.from;
+  const dates = eachDate(from, lastDayOf(c)).filter((d) => opts.isWorkingDay(d));
+  if (!dates.length) return { fixes, added: [] };
+  settleOver(c, fixes, new Map(), [], ctx, others, parkOrder, dates, opts, closureCompensationOf(ctx.config));
+  const key = (f: ClosureFix) => `${f.employeeId}|${f.grantId ?? ''}|${f.bookingId ?? ''}|${f.fix}`;
+  const had = new Map(before.map((f) => [key(f), new Set(f.dates)]));
+  const added: ClosureFix[] = [];
+  for (const f of fixes) {
+    const was = had.get(key(f));
+    const ds = f.dates.filter((d) => !was?.has(d));
+    if (ds.length && f.fix !== 'move') added.push({ ...f, dates: ds });
+  }
+  return { fixes, added };
+}
+
+/**
+ * Cyprien 14 Dec (never over capacity): with the proposed fixes in place, a day may still be over
+ * (a move counted a space twice, a holder the hit pass missed). Day by day, the last move into an
+ * over pool becomes a compensated day (a booking: cancelled), then holders still in an over pool of
+ * the closed car park give way, in the same order. What is left the closure screen shows as over.
+ */
+function settleOver(draft: Closure, proposed: ClosureFix[], hitsByKey: Map<string, Hit>, hit: Hit[], ctx: ProcessContext, others: Closure[], parkOrder: string[], dates: IsoDate[], opts: ImpactOptions, comp: ReturnType<typeof closureCompensationOf>): void {
+  const away = (f: Omit<ClosureFix, 'dates' | 'fix' | 'to' | 'compensation'>, d: IsoDate, permit: boolean) => {
+    const kind: ClosureFix['fix'] = permit ? (comp.kind === 'none' ? 'none' : 'compensate') : 'cancel';
+    const have = proposed.find((x) => x.employeeId === f.employeeId && x.grantId === f.grantId && x.bookingId === f.bookingId && x.fix === kind);
+    if (have) {
+      if (!have.dates.includes(d)) have.dates.push(d);
+    } else proposed.push({ ...f, dates: [d], fix: kind, ...(kind === 'compensate' ? { compensation: { kind: comp.kind as 'ptDayPass' | 'credit', chfPerDay: comp.chfPerDay } } : {}) });
+  };
+  for (const d of dates) {
+    for (let guard = 0; guard < 500; guard++) {
+      const closure: Closure = { ...draft, status: 'applied', fixes: proposed };
+      const done = applyClosure(closure, proposed, ctx, { now: ctx.now, carParkName: (id) => id });
+      const changed = new Map(done.bookings.map((b) => [b.id, b]));
+      const after: ProcessContext = { ...ctx, closures: [...others, closure], bookings: ctx.bookings.map((b) => changed.get(b.id) ?? b) };
+      const over = overCapacity(parkOrder, d, d, after)[0];
+      if (!over) break;
+      // 1. Undo the last move into that pool on that day.
+      const move = [...proposed].reverse().find((f) => f.fix === 'move' && f.to?.poolId === over.poolId && f.dates.includes(d));
+      if (move) {
+        move.dates = move.dates.filter((x) => x !== d);
+        if (!move.dates.length) proposed.splice(proposed.indexOf(move), 1);
+        away({ employeeId: move.employeeId, ...(move.grantId ? { grantId: move.grantId } : {}), ...(move.bookingId ? { bookingId: move.bookingId } : {}) }, d, !!move.grantId);
+        continue;
+      }
+      // 2. A holder still parked in that pool gives way (the same order as the hit pass).
+      if (over.carParkId === draft.carParkId) {
+        const { away: gone } = permitFixesOn(after.closures, d);
+        const released = new Set(ctx.releases.filter((r) => r.date === d && !r.undoneAt).map((r) => r.grantId));
+        // Permits another closure moved into this pool count as parked here too.
+        const movedIn = new Set([...gone.values()].filter((f) => f.fix === 'move' && f.to?.poolId === over.poolId && f.grantId && !proposed.some((x) => x.grantId === f.grantId && x.dates.includes(d))).map((f) => f.grantId!));
+        const holder = ctx.grants
+          .filter((g) => isPermit(g) && activeOn(g, d) && g.crewRole !== 'passenger' && (movedIn.has(g.id) || ((g.poolId === over.poolId || (!g.poolId && permitPoolOf(g, ctx.pools, draft.carParkId) === over.poolId)) && !gone.has(g.id))) && !released.has(g.id) && !opts.projected?.some((x) => x.id === g.id))
+          .map((g) => ({ g, k: keepsSpace(g, ctx), pt: ptRatioOf(g.employeeId, ctx) }))
+          .sort((a, b) => a.k - b.k || a.pt - b.pt || a.g.id.localeCompare(b.g.id))[0]?.g;
+        if (holder) {
+          addHit(hitsByKey, `g:${holder.id}`, { employeeId: holder.employeeId, name: opts.nameOf(holder.employeeId), kind: 'permit', grantId: holder.id, dates: [] }, d);
+          if (!hit.includes(hitsByKey.get(`g:${holder.id}`)!)) hit.push(hitsByKey.get(`g:${holder.id}`)!);
+          away({ employeeId: holder.employeeId, grantId: holder.id }, d, true);
+          continue;
+        }
+        // 3. A day booking in that pool is cancelled (the last booked first).
+        const booking = after.bookings
+          .filter((b) => b.carParkId === draft.carParkId && b.date === d && b.status === 'granted' && b.poolId === over.poolId && !proposed.some((f) => f.bookingId === b.id && f.fix === 'cancel' && f.dates.includes(d)))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))[0];
+        if (booking) {
+          addHit(hitsByKey, `b:${booking.id}`, { employeeId: booking.employeeId, name: opts.nameOf(booking.employeeId), kind: booking.visitor ? 'visitor' : 'booking', bookingId: booking.id, dates: [] }, d);
+          if (!hit.includes(hitsByKey.get(`b:${booking.id}`)!)) hit.push(hitsByKey.get(`b:${booking.id}`)!);
+          away({ employeeId: booking.employeeId, bookingId: booking.id }, d, false);
+          continue;
+        }
+      }
+      break;
+    }
+  }
+}
+
+/** 1 when the holder needs the space (reduced mobility, accessible space, shift before the first useful train, carpool driver with passengers), else 0. */
+function keepsSpace(g: Grant, ctx: ProcessContext): number {
+  if (g.features?.includes('accessible')) return 1;
+  if (g.crewRole === 'driver' && (g.crew?.length ?? 0) > 1) return 1;
+  try {
+    const subject = ctx.subject(g.employeeId);
+    if (fieldValue('reducedMobility', subject) === true) return 1;
+    const gap = fieldValue('shiftGapMin', subject);
+    if (typeof gap === 'number' && gap > 0) return 1;
+  } catch {
+    // No rule subject here (mock occupancy context): nobody is kept.
+  }
+  return 0;
+}
+
+/** The holder's PT/car ratio (lower = a better PT alternative); unknown = last. */
+function ptRatioOf(employeeId: EmployeeId, ctx: ProcessContext): number {
+  try {
+    const v = fieldValue('ptCarRatio', ctx.subject(employeeId));
+    return typeof v === 'number' && Number.isFinite(v) ? v : Number.POSITIVE_INFINITY;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
 }
 
 const kindRank = (h: Hit) => (h.kind === 'permit' ? 0 : h.kind === 'booking' ? 1 : 2);

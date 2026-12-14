@@ -1,6 +1,7 @@
 /**
  * Production sign-in (split of 14 Dec 2026): the company sign-in (Infomaniak for PathWorks Tech) and,
- * when the server allows it, e-mail and password. `#set-password?token=` sets a password from a one-time
+ * when the server allows it, e-mail and password. One e-mail field first (14 Dec): an address of a company
+ * sign-in domain (`signIn.ssoDomains`) goes straight to the company sign-in; any other asks for the password. `#set-password?token=` sets a password from a one-time
  * link. Desk users land in the desk, employees in their app (`#login?app=me`: a desk user came from theirs).
  * No demo company, no account list.
  */
@@ -33,10 +34,29 @@ export function ProdSignIn() {
   const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(why ? t(`d.login.err.${why}`) : null);
   const [busy, setBusy] = useState(false);
+  /** E-mail first: the password field shows once the address is not one of the company sign-in. */
+  const [askPassword, setAskPassword] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
+
+  const sso = mode.signIn?.sso;
+  const ssoDomains = mode.signIn?.ssoDomains ?? [];
+  const passwordOn = mode.signIn?.password !== false;
+  const ssoStart = (hint?: string) => `/api/auth/sso/start?${new URLSearchParams({ ...(app ? { app } : {}), ...(hint ? { login_hint: hint } : {}) }).toString()}`;
+  const domainOf = (a: string) => a.trim().toLowerCase().split('@')[1] ?? '';
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!token && !askPassword) {
+      const address = email.trim();
+      if (sso && ssoDomains.includes(domainOf(address))) {
+        setRedirecting(true);
+        location.href = ssoStart(address);
+        return;
+      }
+      if (passwordOn) return setAskPassword(true);
+      return setError(t('d.login.ssoUnknown'));
+    }
     if (token) {
       if (password.length < MIN_PASSWORD) return setError(t('d.login.err.passwordShort', { n: MIN_PASSWORD }));
       if (password !== again) return setError(t('d.login.err.mismatch'));
@@ -48,7 +68,8 @@ export function ProdSignIn() {
     setError(t(`d.login.err.${r.body.error ?? 'wrongPassword'}`));
   };
 
-  const sso = mode.signIn?.sso;
+  // Without the domains the server knows, the company sign-in keeps its own button.
+  const ssoButton = sso && !ssoDomains.length;
   return (
     <div className="si" data-screen="login">
       <header className="si-top">
@@ -76,26 +97,51 @@ export function ProdSignIn() {
           ) : (
             <div className="pd-stack">
               <h1 id="si-title">{t('d.login.title')}</h1>
-              {sso ? (
-                <a className="pd-btn pri si-wide" href={`/api/auth/sso/start${app ? '?app=me' : ''}`} data-testid="si-sso">
+              {ssoButton ? (
+                <a className="pd-btn pri si-wide" href={ssoStart()} data-testid="si-sso">
                   {t('d.login.ssoWith', { name: sso })}
                 </a>
               ) : null}
-              {sso && mode.signIn?.password ? <div className="si-or">{t('d.login.or')}</div> : null}
-              {mode.signIn?.password !== false ? (
+              {ssoButton && passwordOn ? <div className="si-or">{t('d.login.or')}</div> : null}
+              {passwordOn || ssoDomains.length ? (
                 <form className="pd-stack" onSubmit={submit}>
                   <label className="pd-stack">
                     <span className="pd-k">{t('d.login.email')}</span>
-                    <input className="pd-input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} data-testid="si-email" />
+                    <input
+                      className="pd-input"
+                      type="email"
+                      autoComplete="username"
+                      autoFocus
+                      value={email}
+                      readOnly={askPassword}
+                      onChange={(e) => setEmail(e.target.value)}
+                      data-testid="si-email"
+                    />
                   </label>
-                  <label className="pd-stack">
-                    <span className="pd-k">{t('d.login.password')}</span>
-                    <input className="pd-input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} data-testid="si-password" />
-                  </label>
+                  {askPassword ? (
+                    <label className="pd-stack">
+                      <span className="pd-k">{t('d.login.password')}</span>
+                      <input className="pd-input" type="password" autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} data-testid="si-password" />
+                    </label>
+                  ) : null}
+                  {redirecting && sso ? <p className="pd-k">{t('d.login.redirect', { company: sso })}</p> : null}
                   {error ? <p className="si-error" role="alert">{error}</p> : null}
-                  <button type="submit" className={sso ? 'pd-btn si-wide' : 'pd-btn pri si-wide'} disabled={busy || !email.trim() || !password}>
+                  <button type="submit" className={ssoButton ? 'pd-btn si-wide' : 'pd-btn pri si-wide'} disabled={busy || redirecting || !email.trim() || (askPassword && !password)}>
                     {t('d.login.continue')}
                   </button>
+                  {askPassword ? (
+                    <button
+                      type="button"
+                      className="pd-btn ghost si-wide"
+                      onClick={() => {
+                        setAskPassword(false);
+                        setPassword('');
+                        setError(null);
+                      }}
+                    >
+                      {t('d.login.another')}
+                    </button>
+                  ) : null}
                 </form>
               ) : error ? (
                 <p className="si-error" role="alert">

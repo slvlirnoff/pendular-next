@@ -143,7 +143,7 @@ export interface Health {
    */
   mode?: 'demo' | 'production';
   /** Production: the ways to sign in. `sso` names the company sign-in (button "Sign in with Infomaniak", GET /api/auth/sso/start). */
-  signIn?: { password: boolean; sso?: string };
+  signIn?: { password: boolean; sso?: string; /** E-mail domains that go to the company sign-in (PARKING_OIDC_DOMAINS). */ ssoDomains?: string[] };
   /**
    * Usage statistics (14 Dec 2026, apps/parking-api/STATS.md): the Umami site the apps count for and where
    * they post (same host, the server's Caddy hands it to Umami). Absent = the apps send nothing.
