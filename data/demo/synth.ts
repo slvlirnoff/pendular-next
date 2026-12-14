@@ -1920,6 +1920,17 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       releases.push(r);
       rel.push(r);
     }
+    // B8 (Y12): visitors (booked before the daily round runs, so it lends only what they leave, 14 Dec).
+    // Visitors have a name, most a plate and an arrival time, as hosts type them. Booked a
+    // few days ahead, never after the demo day (a visit next week was booked by today at the latest).
+    for (let i = 0; i < 12; i++) {
+      const host = people.employees[(i * 31 + date.charCodeAt(9)) % people.employees.length]!;
+      const k = (i * 7 + Number(date.slice(8, 10)) * 5) % VISITORS.length;
+      const v = VISITORS[k]!;
+      const booked = addDay(date, -3 - (i % 4)) < TODAY ? addDay(date, -3 - (i % 4)) : addDay(TODAY, -(i % 3));
+      const arrival = VISITOR_TIMES[(i + k) % VISITOR_TIMES.length]!;
+      bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: host.id, visitor: v.name, ...(v.plate ? { plate: v.plate } : {}), ...(i % 5 === 3 ? {} : { arrival }), carParkId: host.siteId === 'renens' ? 'renens-lot' : 'lhq-garage', poolId: host.siteId === 'renens' ? 'renens-lot-visitor' : 'lhq-garage-visitor', date, part: 'full', status: 'granted', createdAt: at(booked, `${pad(8 + (i % 9))}:${pad((i * 17) % 60)}`) });
+    }
     if (decided) {
       // Rebuild (10 Dec): every occasional day comes from that day's daily round, one per car park,
       // run by the engine at 15:00 the working day before and published at once, as the API does.
@@ -1973,16 +1984,6 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
         }
         pastDaily.push({ ...dayRound, status: 'published', publishedAt: runsAt });
       }
-    }
-    // B8 (Y12): visitors have a name, most a plate and an arrival time, as hosts type them. Booked a
-    // few days ahead, never after the demo day (a visit next week was booked by today at the latest).
-    for (let i = 0; i < 12; i++) {
-      const host = people.employees[(i * 31 + date.charCodeAt(9)) % people.employees.length]!;
-      const k = (i * 7 + Number(date.slice(8, 10)) * 5) % VISITORS.length;
-      const v = VISITORS[k]!;
-      const booked = addDay(date, -3 - (i % 4)) < TODAY ? addDay(date, -3 - (i % 4)) : addDay(TODAY, -(i % 3));
-      const arrival = VISITOR_TIMES[(i + k) % VISITOR_TIMES.length]!;
-      bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: host.id, visitor: v.name, ...(v.plate ? { plate: v.plate } : {}), ...(i % 5 === 3 ? {} : { arrival }), carParkId: host.siteId === 'renens' ? 'renens-lot' : 'lhq-garage', poolId: host.siteId === 'renens' ? 'renens-lot-visitor' : 'lhq-garage-visitor', date, part: 'full', status: 'granted', createdAt: at(booked, `${pad(8 + (i % 9))}:${pad((i * 17) % 60)}`) });
     }
   }
   // T6: Renens shift workers book their shift slot (8 and 9 Dec). On each day a night-shift booking

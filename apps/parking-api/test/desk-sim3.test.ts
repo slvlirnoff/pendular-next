@@ -17,7 +17,8 @@ const DESK = 'desk-mobility';
 const CAMILLE_APPEAL = 'R-01026';
 const MARTA = 'R-01027';
 const MARTA_ID = 'E-0020';
-const DANIEL_DAYS = 'R-01146';
+// Daniel's two over-quota days (R-01146 in sim run 3; looked up, as the number moves with tomorrow's askers).
+const DANIEL_DAYS = fx.seed.requests.find((r) => r.employeeId === 'E-0019' && r.dates?.join() === '2026-12-11,2026-12-14')!.id;
 
 type Call = <T = any>(method: string, path: string, body?: unknown, as?: string) => Promise<{ status: number; body: T }>;
 
