@@ -47,8 +47,9 @@ describe('insights findings', () => {
     const pt = by(v, 'ptInReach')!;
     expect(pt.basis).toMatchObject({ from: 'learned', mode: 'pt' });
     expect(pt.basis!.users).toBeGreaterThanOrEqual(30);
-    // Learned, not the default 10 / 45: three in four PT users live with these.
-    expect(pt.facts.max).not.toBe(45);
+    // Learned: what three in four PT users live with, kept within 20-90 min (it can land on the default 45).
+    expect(pt.facts.max as number).toBeGreaterThanOrEqual(20);
+    expect(pt.facts.max as number).toBeLessThanOrEqual(90);
     expect(pt.rows.every((r) => (r.cells.pt as number) <= (pt.facts.max as number))).toBe(true);
     const bike = by(v, 'bike');
     if (bike) expect(bike.basis?.mode).toBe('bike');
