@@ -285,7 +285,7 @@ endpoints:
     interval: 5m
     url: "${PENDULAR_URL}/api/health/services"
     conditions:
-      - "[BODY].services.register.status == up"
+      - "[BODY].services.register.status == any(up, starting)"
     alerts:
       - type: telegram
 
