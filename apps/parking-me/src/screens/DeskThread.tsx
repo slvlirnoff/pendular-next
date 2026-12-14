@@ -17,6 +17,8 @@ import { MyHelpLine } from './Report.js';
 
 type Topic = NonNullable<DeskThreadMessage['topic']>;
 const TOPICS: Topic[] = ['other', 'payment', 'moving', 'newVehicle', 'temporaryNeed', 'longLeave', 'carpool'];
+/** Modules (14 Dec): topics that only make sense with parking (a plate for the gate, a space, a grant to suspend). */
+const PARKING_TOPICS = new Set<string>(['newVehicle', 'temporaryNeed', 'longLeave']);
 
 /** Where each life event leads in the app. */
 export function lifeEventHref(o: LifeEventOption): string {
@@ -56,7 +58,7 @@ export function DeskThreadScreen() {
         <h1>{t('m.me.messages')}</h1>
       </header>
       {res.state === 'error' ? <p className="pd-error">{res.error.message}</p> : null}
-      <MyHelpLine />
+      {mods.parking ? <MyHelpLine /> : null}
       <DeskThreadView thread={thread} viewer="employee" authorName={() => t('c.msg.desk')} title={t('m.lay.history')}>
         <form
           className="me-form"
@@ -76,7 +78,7 @@ export function DeskThreadScreen() {
           <label>
             <span>{t('m.p9.topic')}</span>
             <select className="pd-select" value={topic} onChange={(e) => setTopic(e.target.value as Topic)}>
-              {TOPICS.filter((x) => x !== 'carpool' || mods.carpool || x === topic).map((x) => (
+              {TOPICS.filter((x) => x === topic || ((x !== 'carpool' || mods.carpool) && (!PARKING_TOPICS.has(x) || mods.parking))).map((x) => (
                 <option key={x} value={x}>
                   {t(`c.thread.topic.${x}`)}
                 </option>
@@ -119,7 +121,7 @@ export function LifeEventsScreen() {
       <Show res={res}>
         {(opts) => (
           <div className="me-stack">
-            {opts.filter((o) => o.kind !== 'carpool' || mods.carpool).map((o) => (
+            {opts.filter((o) => (o.kind !== 'carpool' || mods.carpool) && (mods.parking || !PARKING_TOPICS.has(o.kind) || (o.kind === 'longLeave' && o.available))).map((o) => (
               <LifeEvent key={o.kind} o={o} open={sub === o.kind} />
             ))}
             <p className="pd-k">

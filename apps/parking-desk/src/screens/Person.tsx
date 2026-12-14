@@ -11,6 +11,7 @@ import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
 import type { PersonDays, PersonHistory, PersonHistoryItem, PersonHolding, PersonView, RequestRow } from '@pareto/parking/contract';
+import { useModules } from '../lib/modules.js';
 import { Crumb, DataTable, meBase, DateField, RowMenu, FormActions, Panel, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime, fmtPeriod } from '../lib/format.js';
@@ -111,6 +112,8 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
   const dayOffer = new Set(offers.state === 'ok' ? offers.data.offers.filter((o) => o.type === 'occasional' || o.type === 'motorbike' || o.type === 'visitor').map((o) => o.id) : []);
   const open = v.waits.filter((w) => !dayOffer.has(w.offer.id)).length;
   const seesAudit = useAccess()?.see.includes('audit') ?? false;
+  // Modules (14 Dec): without parking there are no days (permit, bookings, releases) to show.
+  const parkingOn = useModules().parking;
   return (
     <>
       <ScreenHead
@@ -155,7 +158,7 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
       <Tabs
         label={t('d.pp.tabs')}
         value={tab}
-        items={[...PERSON_TABS, ...(seesAudit ? (['audit'] as const) : [])].map((x) => ({
+        items={[...PERSON_TABS.filter((x) => parkingOn || x !== 'days'), ...(seesAudit ? (['audit'] as const) : [])].map((x) => ({
           id: x,
           label: t(`d.pp.tab.${x}`),
           href: href('people', e.id, x),
@@ -192,14 +195,18 @@ function PersonPage({ v, tab }: { v: PersonView; tab: PersonTab }) {
 function Overview({ v }: { v: PersonView }) {
   const { t, lang } = useI18n();
   const e = v.employee;
+  // Modules (14 Dec): the summary, grants and requests speak of permits and subsidies; without parking they show only what the person still has.
+  const parkingOn = useModules().parking;
   return (
     <>
+      {parkingOn || v.holds.length ? (
       <section className="pd-card">
         <h2 style={{ marginBottom: 8, fontSize: 13 }} className="pd-k">
           {t('d.person.answer')}
         </h2>
         <div className="dk-person-answer">{say(t, lang, v.answer)}</div>
       </section>
+      ) : null}
 
       <div className="dk-split">
         <div
@@ -211,6 +218,7 @@ function Overview({ v }: { v: PersonView }) {
             minWidth: 0,
           }}
         >
+          {parkingOn || v.holds.length || v.quota ? (
           <section className="pd-card" id="person-holds">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.holds')}</h2>
             {v.holds.length === 0 && !v.quota ? <p className="pd-k">{t('d.person.holdsNone')}</p> : null}
@@ -241,6 +249,7 @@ function Overview({ v }: { v: PersonView }) {
               ) : null}
             </ul>
           </section>
+          ) : null}
 
           {v.coming?.length ? (
             <section className="pd-card" id="person-upcoming" data-testid="person-upcoming">
@@ -253,6 +262,7 @@ function Overview({ v }: { v: PersonView }) {
             </section>
           ) : null}
 
+          {parkingOn || v.waits.length ? (
           <section className="pd-card">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.waits')}</h2>
             {v.waits.length === 0 ? <p className="pd-k">{t('d.person.waitsNone')}</p> : null}
@@ -288,6 +298,7 @@ function Overview({ v }: { v: PersonView }) {
               ))}
             </ul>
           </section>
+          ) : null}
         </div>
 
         <div
@@ -373,6 +384,7 @@ function Overview({ v }: { v: PersonView }) {
             </dl>
             {v.commute?.yearly?.length ? <YearlyCompare c={v.commute} /> : null}
           </section>
+          {parkingOn || v.vehicles.length ? (
           <section className="pd-card">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.vehicles')}</h2>
             {v.vehicles.length === 0 ? <p className="pd-k">{t('d.person.noVehicle')}</p> : null}
@@ -386,6 +398,7 @@ function Overview({ v }: { v: PersonView }) {
               </div>
             ))}
           </section>
+          ) : null}
           <section className="pd-card">
             <h2 style={{ marginBottom: 8 }}>{t('d.person.year', { year: v.year.year })}</h2>
             <dl className="dk-dl">
@@ -393,8 +406,12 @@ function Overview({ v }: { v: PersonView }) {
               <dd>{formatChf(v.year.paidChf, lang)}</dd>
               <dt className="pd-k">{t('d.person.received')}</dt>
               <dd>{formatChf(v.year.receivedChf, lang)}</dd>
-              <dt className="pd-k">{t('d.person.days')}</dt>
-              <dd>{v.year.occasionalDays}</dd>
+              {parkingOn ? (
+                <>
+                  <dt className="pd-k">{t('d.person.days')}</dt>
+                  <dd>{v.year.occasionalDays}</dd>
+                </>
+              ) : null}
             </dl>
           </section>
         </div>

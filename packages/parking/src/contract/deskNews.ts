@@ -184,7 +184,7 @@ export function priceChangeNews(employeeId: EmployeeId, offerName: Localized, be
 }
 
 /** Q3: welcome to a joiner: on upload ("upload"), and 5 working days before the first day ("soon"). */
-export function welcomeNews(e: Pick<Employee, 'id' | 'firstName'>, firstDay: IsoDate, when: 'upload' | 'soon', today?: IsoDate): News {
+export function welcomeNews(e: Pick<Employee, 'id' | 'firstName'>, firstDay: IsoDate, when: 'upload' | 'soon', today?: IsoDate, parking = true): News {
   return {
     employeeId: e.id,
     kind: 'welcome',
@@ -194,6 +194,11 @@ export function welcomeNews(e: Pick<Employee, 'id' | 'firstName'>, firstDay: Iso
       : { fr: 'Votre premier jour approche', en: 'Your first day is coming', de: 'Ihr erster Arbeitstag naht', it: 'Il suo primo giorno si avvicina' },
     body: each((l) => {
       const on = day(firstDay, l, yearOf(firstDay, today));
+      // Modules (14 Dec): a company without parking has no space, subsidy or occasional days to ask for.
+      if (!parking)
+        return when === 'upload'
+          ? { fr: `Votre premier jour est le ${on}. Dans l’app, voyez comment venir.`, en: `Your first day is ${on}. The app shows how to get here.`, de: `Ihr erster Tag ist ${on}. Die App zeigt, wie Sie herkommen.`, it: `Il suo primo giorno è ${on}. L’app mostra come arrivare.` }[l]
+          : { fr: `Le ${on}, c’est votre premier jour. L’app montre comment venir.`, en: `${on} is your first day. The app shows how to get here.`, de: `Am ${on} ist Ihr erster Tag. Die App zeigt, wie Sie herkommen.`, it: `Il ${on} è il suo primo giorno. L’app mostra come arrivare.` }[l];
       return when === 'upload'
         ? { fr: `Votre premier jour est le ${on}. Dans l’app, voyez comment venir et demandez une place, un abonnement TP ou des jours occasionnels avant d’arriver.`, en: `Your first day is ${on}. In the app, see how to get here and ask for a parking space, a PT subsidy or occasional days before you start.`, de: `Ihr erster Tag ist ${on}. In der App sehen Sie, wie Sie herkommen, und beantragen vor dem Start einen Parkplatz, einen ÖV-Beitrag oder Gelegenheitstage.`, it: `Il suo primo giorno è ${on}. Nell’app vede come arrivare e può chiedere un posto, un contributo TP o giorni occasionali prima di iniziare.` }[l]
         : { fr: `Le ${on}, c’est votre premier jour. Pensez à demander une place ou des jours occasionnels si vous venez en voiture.`, en: `${on} is your first day. If you come by car, ask for a space or occasional days now.`, de: `Am ${on} ist Ihr erster Tag. Wenn Sie mit dem Auto kommen, beantragen Sie jetzt einen Platz oder Gelegenheitstage.`, it: `Il ${on} è il suo primo giorno. Se viene in auto, chieda ora un posto o giorni occasionali.` }[l];
@@ -324,7 +329,7 @@ const isSoonWelcome = (n: Pick<Notification, 'kind' | 'title'>) => n.kind === 'w
  * a first day still ahead, `WELCOME_SOON_WORKING_DAYS` working days or fewer away. The API and
  * mock mode run it after every write, so moving the clock sends it.
  */
-export function welcomesDue(employees: readonly Employee[], notifications: readonly Notification[], today: IsoDate, isWorkingDay: (d: IsoDate) => boolean): News[] {
+export function welcomesDue(employees: readonly Employee[], notifications: readonly Notification[], today: IsoDate, isWorkingDay: (d: IsoDate) => boolean, parking = true): News[] {
   const told = new Set(notifications.filter(isSoonWelcome).map((n) => n.employeeId));
   const welcomedOn = new Map<EmployeeId, IsoDate>();
   for (const n of notifications) if (n.kind === 'welcome') welcomedOn.set(n.employeeId, n.at.slice(0, 10) > (welcomedOn.get(n.employeeId) ?? '') ? n.at.slice(0, 10) : welcomedOn.get(n.employeeId)!);
@@ -337,7 +342,7 @@ export function welcomesDue(employees: readonly Employee[], notifications: reado
     if (first > horizon) continue;
     const soon = welcomeSoonOn(first, isWorkingDay);
     // Uploaded inside the window: the upload welcome already says the first day; no second mail.
-    if (today >= soon && !((welcomedOn.get(e.id) ?? '') >= soon)) out.push(welcomeNews(e, first, 'soon', today));
+    if (today >= soon && !((welcomedOn.get(e.id) ?? '') >= soon)) out.push(welcomeNews(e, first, 'soon', today, parking));
   }
   return out;
 }

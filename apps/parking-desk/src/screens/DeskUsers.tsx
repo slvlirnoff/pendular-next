@@ -5,11 +5,13 @@
 import { useState } from 'react';
 import { SettingsLock } from '../components/SettingsLock.js';
 import { useConfirm } from '../components/ReasonPrompt.js';
-import { DESK_ROLES, deskUsersProblems, ROLE_ACCESS } from '@pareto/parking/contract';
+import { areaOn, DESK_ROLES, deskUsersProblems, ROLE_ACCESS, ROLE_MODULE } from '@pareto/parking/contract';
+import type { CompanyModules } from '@pareto/parking';
 import type { DeskRole, DeskUser } from '@pareto/parking/types';
 import { DataTable, FormActions, ListCard, Panel, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
+import { useModules } from '../lib/modules.js';
 
 /** `bare`: inside Company setup (U9 step), without the screen title. */
 export function DeskUsers({ bare }: { bare?: boolean } = {}) {
@@ -18,17 +20,21 @@ export function DeskUsers({ bare }: { bare?: boolean } = {}) {
 }
 
 /** N4b: what a role sees and changes, in words. */
-function accessWords(role: DeskRole, t: (k: string, p?: Record<string, string>) => string): string {
+function accessWords(role: DeskRole, t: (k: string, p?: Record<string, string>) => string, mods: CompanyModules): string {
   const a = ROLE_ACCESS[role];
-  if (role === 'mobilityManager') return t('d.dash.users.mm');
-  const sees = t('d.b4.users.sees', { list: a.see.map((x) => t(`d.p8.area.${x}`)).join(', ') });
-  return `${sees} · ${a.write.length ? t('d.b4.users.changes', { list: a.write.map((x) => t(`d.p8.area.${x}`)).join(', ') }) : t('d.b4.users.none')}`;
+  // Modules (14 Dec): the HR words of a travel-only company name no occupancy or fleet.
+  const see = a.see.filter((x) => areaOn(x, mods));
+  const write = a.write.filter((x) => areaOn(x, mods));
+  if (role === 'mobilityManager') return t(mods.travelExpense || mods.fleet ? 'd.dash.users.mm' : 'd.mo.users.mm');
+  const sees = t('d.b4.users.sees', { list: see.map((x) => t(`d.p8.area.${x}`)).join(', ') });
+  return `${sees} · ${write.length ? t('d.b4.users.changes', { list: write.map((x) => t(`d.p8.area.${x}`)).join(', ') }) : t('d.b4.users.none')}`;
 }
 
 function UserList({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefined }) {
   const { t } = useI18n();
   const company = useCompany();
   const canWrite = useCanWrite('users');
+  const mods = useModules();
   const confirm = useConfirm();
   const { run, error } = useAction();
   const [editing, setEditing] = useState<DeskUser | 'new' | null>(null);
@@ -40,7 +46,7 @@ function UserList({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefin
   };
   return (
     <>
-      {bare ? null : <ScreenHead id="A12" title={t('d.p8.users.title')} sub={t('d.p8.users.sub')} />}
+      {bare ? null : <ScreenHead id="A12" title={t('d.p8.users.title')} {...(mods.parking ? { sub: t('d.p8.users.sub') } : {})} />}
       {bare ? null : <SettingsLock />}
       <ListCard
         title={t('d.p8.users.title')}
@@ -69,11 +75,12 @@ function UserList({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefin
                   <span>
                     <span className="pd-pill">{t(`d.role.${u.role}`)}</span>
                   </span>
-                  <span className="pd-k">{accessWords(u.role, t)}</span>
+                  <span className="pd-k">{accessWords(u.role, t, mods)}</span>
                 </div>
               ),
             },
-            { key: 'parks', head: t('d.p8.users.carParks'), cell: (u) => <span className={u.carParkIds?.length ? undefined : 'pd-k'}>{parkNames(u)}</span>, minWidth: 160 },
+            // Car parks scope the reception's gate list: no parking, no column.
+            ...(mods.parking ? [{ key: 'parks', head: t('d.p8.users.carParks'), cell: (u: DeskUser) => <span className={u.carParkIds?.length ? undefined : 'pd-k'}>{parkNames(u)}</span>, minWidth: 160 }] : []),
           ]}
           {...(canWrite
             ? {
@@ -94,12 +101,15 @@ function UserForm({ all, user, onDone }: { all: DeskUser[]; user: DeskUser | nul
   const { t } = useI18n();
   const company = useCompany();
   const { run, busy, error } = useAction();
+  const mods = useModules();
   const parks = company?.carParks ?? [];
+  // A role whose module is off (reception without parking, fleet manager without pool vehicles) is not offered; a user who has it keeps it.
+  const roles = DESK_ROLES.filter((r) => { const m = ROLE_MODULE[r]; return !m || mods[m] || user?.role === r; });
   const [u, setU] = useState<DeskUser>(() => {
     if (user) return { ...user };
     let n = all.length + 1;
     while (all.some((r) => r.id === `desk-user-${n}`)) n++;
-    return { id: `desk-user-${n}`, name: '', role: 'reception', readOnly: false, ...(parks[0] ? { carParkIds: [parks[0].id] } : {}) };
+    return mods.parking ? { id: `desk-user-${n}`, name: '', role: 'reception', readOnly: false, ...(parks[0] ? { carParkIds: [parks[0].id] } : {}) } : { id: `desk-user-${n}`, name: '', role: 'viewer', readOnly: true };
   });
   const set = (p: Partial<DeskUser>) => setU((x) => ({ ...x, ...p }));
   const next = user ? all.map((x) => (x.id === user.id ? u : x)) : [...all, u];
@@ -140,14 +150,15 @@ function UserForm({ all, user, onDone }: { all: DeskUser[]; user: DeskUser | nul
         <label className="dk-field">
           <span className="pd-k">{t('d.p8.users.role')}</span>
           <select className="pd-select" value={u.role} onChange={(e) => set({ role: e.target.value as DeskRole })}>
-            {DESK_ROLES.map((r) => (
+            {roles.map((r) => (
               <option key={r} value={r}>
                 {t(`d.role.${r}`)}
               </option>
             ))}
           </select>
-          <span className="pd-k">{accessWords(u.role, t)}</span>
+          <span className="pd-k">{accessWords(u.role, t, mods)}</span>
         </label>
+        {mods.parking ? (
         <fieldset className="dk-fieldset pd-stack pd-stack-1">
           <legend className="pd-k">{t('d.p8.users.carParks')}</legend>
           {parks.map((c) => (
@@ -165,6 +176,7 @@ function UserForm({ all, user, onDone }: { all: DeskUser[]; user: DeskUser | nul
           ))}
           {!u.carParkIds?.length ? <span className="pd-k">{t('d.p8.users.allParks')}</span> : null}
         </fieldset>
+        ) : null}
       </form>
     </Panel>
   );

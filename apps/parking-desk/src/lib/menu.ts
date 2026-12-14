@@ -54,7 +54,7 @@ export const GROUPS: MenuGroup[] = [
     items: [
       { path: 'fleet', key: 'd.nav.fleet', also: 'pool vehicles véhicules damage driving licence permis de conduire', modules: ['fleet'] },
       { path: 'travel', key: 'd.nav.tripsClaims', also: 'trips claims expenses frais', modules: ['travelExpense', 'fleet'] },
-      { path: 'travel-policy', key: 'd.nav.travelPolicy', also: 'policy règlement', modules: ['travelExpense'] },
+      { path: 'travel-policy', key: 'd.nav.travelPolicy', also: 'policy règlement', modules: ['travelExpense', 'fleet'] },
     ],
   },
   {
@@ -87,7 +87,7 @@ export const GROUPS: MenuGroup[] = [
       { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention', modules: ['parking'] },
       // PF1: diagrams of every process, read only, from the offers, policies and company settings.
       { path: 'processes', key: 'd.nav.processes', also: 'how it works process flow diagram fonctionnement processus ablauf processo', modules: ['parking'] },
-      { path: 'setup', key: 'd.nav.setup', also: 'sites car parks closures parkings fermetures standorte' },
+      { path: 'setup', key: 'd.nav.setup', also: 'sites car parks closures parkings fermetures standorte', modules: ['parking', 'fleet'] },
       { path: 'users', key: 'd.nav.users', also: 'roles users utilisateurs' },
       // A4: the auditor's screen (role auditor, area audit).
       { path: 'audit', key: 'd.nav.audit', also: 'audit log journal iso 27001 trail piste protokoll registro' },

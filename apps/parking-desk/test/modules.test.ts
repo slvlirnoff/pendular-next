@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { ROLE_ACCESS } from '@pareto/parking/contract';
 import { flatMenu, menuFor } from '../src/lib/menu.js';
+import { configGroupsFor, modulePart } from '../src/screens/CompanyConfig.js';
+import { configTabsFor } from '../src/screens/Onboarding.js';
 
 const see = ROLE_ACCESS.mobilityManager.see;
 const paths = (m: ReturnType<typeof menuFor>) => flatMenu(m).map((i) => i.path);
@@ -19,14 +21,36 @@ describe('menu and modules', () => {
     expect(p).toContain('travel');
     // Trips and claims also holds pool car approvals and damage: it stays while fleet is on.
     expect(paths(menuFor(see, 'mobilityManager', { parking: true, fleet: true, travelExpense: false, carpool: true }))).toEqual(expect.arrayContaining(['travel', 'fleet']));
-    expect(paths(menuFor(see, 'mobilityManager', { parking: true, fleet: true, travelExpense: false, carpool: true }))).not.toContain('travel-policy');
+    // 14 Dec: the travel policy also holds the pool car rules (buffers, longest booking, targets), so it stays with fleet on.
+    expect(paths(menuFor(see, 'mobilityManager', { parking: true, fleet: true, travelExpense: false, carpool: true }))).toContain('travel-policy');
+    expect(paths(menuFor(see, 'mobilityManager', { parking: true, fleet: false, travelExpense: false, carpool: true }))).not.toContain('travel-policy');
     const none = menuFor(see, 'mobilityManager', { parking: true, fleet: false, travelExpense: false, carpool: true });
     expect(none.groups.some((g) => g.id === 'travel')).toBe(false);
     expect(paths(none)).toContain('crews');
   });
   it('a travel-only company (parking off, 14 Dec): no parking screen, travel and people stay', () => {
     const p = paths(menuFor(see, 'mobilityManager', { parking: false, fleet: false, travelExpense: true, carpool: false }));
-    for (const gone of ['requests', 'grants', 'rounds', 'occupancy', 'crews', 'offers', 'processes']) expect(p, gone).not.toContain(gone);
+    for (const gone of ['requests', 'grants', 'rounds', 'occupancy', 'crews', 'offers', 'processes', 'setup', 'parking-use']) expect(p, gone).not.toContain(gone);
     expect(p).toEqual(expect.arrayContaining(['inbox', 'travel', 'travel-policy', 'employees', 'users', 'onboarding']));
+  });
+});
+
+describe('company configuration and modules (14 Dec)', () => {
+  const travel = { parking: false, fleet: false, travelExpense: true, carpool: false };
+  const all = { parking: true, fleet: true, travelExpense: true, carpool: true };
+  it('a fleet-only company keeps the car parks screen (pool car spaces)', () => {
+    expect(paths(menuFor(see, 'mobilityManager', { parking: false, fleet: true, travelExpense: false, carpool: false }))).toEqual(expect.arrayContaining(['setup', 'fleet', 'travel-policy']));
+  });
+  it('tabs and values of a switched-off module go', () => {
+    expect(configTabsFor(all)).toContain('carpool');
+    expect(configTabsFor(travel)).not.toContain('carpool');
+    expect(configTabsFor(travel)).toEqual(expect.arrayContaining(['general', 'sites', 'calendar', 'eligibility', 'money', 'hr', 'values', 'checklist']));
+    const keys = configGroupsFor(travel).flatMap((g) => g.keys);
+    for (const gone of ['exclusionZone', 'spaceYearlyChf', 'releaseCredit', 'visitor', 'closureCompensation', 'carpool']) expect(keys, gone).not.toContain(gone);
+    expect(keys).toEqual(expect.arrayContaining(['payroll', 'badPt', 'notifications']));
+  });
+  it('payroll wage codes of a switched-off module go', () => {
+    const v = modulePart('payroll', { cutOffDay: 18, wageCodes: { permitFee: '5410', travelRefund: '6200', fleetUsage: '7000' } }, travel) as { wageCodes: Record<string, string> };
+    expect(Object.keys(v.wageCodes)).toEqual(['travelRefund']);
   });
 });

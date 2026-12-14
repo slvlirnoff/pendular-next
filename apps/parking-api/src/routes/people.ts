@@ -23,6 +23,7 @@ async function loadZones(svc: Service, siteId: string): Promise<void> {
 
 export function personSource(svc: Service): PersonSource {
   return {
+    parking: modulesOf(svc.config).parking,
     today: svc.today(),
     employees: svc.db.all('employees'),
     sites: svc.db.meta.sites,

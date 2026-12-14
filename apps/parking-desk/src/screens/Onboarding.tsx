@@ -10,7 +10,7 @@ import { TierEditor } from '../components/TierEditor.js';
 import { PolicySettings } from '../components/PolicySettings.js';
 import { poolNamer, useAction, useReadOnly, useSettingsFrozen, useRouteIf, useRuleEnums, useStaff } from '../lib/data.js';
 import { fmtNum } from '../lib/format.js';
-import { CONFIG_GROUPS, ConfigValues, subLabel, TOOL_ONLY_SUBS, valueWords } from './CompanyConfig.js';
+import { CONFIG_GROUPS, ConfigValues, configGroupsFor, modulePart, subLabel, TOOL_ONLY_SUBS, valueWords } from './CompanyConfig.js';
 import { fmtDate } from '../lib/format.js';
 
 const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -97,7 +97,7 @@ export function Onboarding({ step }: { step?: string }) {
   return (
     <>
       <ScreenHead id="A12" title={t('d.onb.title')} actions={<NewCompany />} />
-      <Tabs label={t('d.onb.title')} value={tab} items={CONFIG_TABS.map((id) => ({ id, label: t(`d.cfg.tab.${id}`), href: href('onboarding', id) }))} />
+      <Tabs label={t('d.onb.title')} value={tab} items={configTabsFor(modulesOf(company.state === 'ok' ? company.data.company.config : null)).map((id) => ({ id, label: t(`d.cfg.tab.${id}`), href: href('onboarding', id) }))} />
       <SettingsLock greyed />
       {/* Layout round 2 (M2, option B): frozen settings show greyed; the lock note above says how to open them. */}
       <fieldset className="dk-plain" disabled={frozen}>
@@ -105,6 +105,13 @@ export function Onboarding({ step }: { step?: string }) {
       </fieldset>
     </>
   );
+}
+
+/** Modules (14 Dec): the tabs with something to set; a tab whose values all serve a switched-off module goes (Carpool without carpooling). */
+export function configTabsFor(mods: CompanyModules): ConfigTab[] {
+  const groups = new Set(configGroupsFor(mods).map((g) => g.id));
+  const groupTab = new Set(CONFIG_GROUPS.map((g) => g.id));
+  return CONFIG_TABS.filter((id) => !groupTab.has(id) || groups.has(id));
 }
 
 function ConfigTabBody({ tab, c }: { tab: ConfigTab; c: CompanySetup }) {
@@ -646,7 +653,8 @@ function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
   useEffect(() => setDraft(withOptional(companyConfigOf(c.company))), [c.company]);
   const setAt = (key: keyof CompanyConfig, sub: string | null, v: unknown) =>
     setDraft((d) => ({ ...d, [key]: sub ? { ...(d[key] as Record<string, unknown>), [sub]: v } : v }) as CompanyConfig);
-  const group = CONFIG_GROUPS.filter((g) => groups.includes(g.id)).map((g) => ({ ...g, keys: g.keys.filter((k) => !ELSEWHERE.has(k)) })).filter((g) => g.keys.length > 0);
+  const mods = modulesOf(c.company.config);
+  const group = configGroupsFor(mods).filter((g) => groups.includes(g.id)).map((g) => ({ ...g, keys: g.keys.filter((k) => !ELSEWHERE.has(k)) })).filter((g) => g.keys.length > 0);
   const allKeys = group.flatMap((g) => g.keys);
   const base = withOptional(config);
   const dirty = allKeys.some((k) => JSON.stringify(draft[k]) !== JSON.stringify(base[k]));
@@ -675,7 +683,7 @@ function RulesStep({ c, groups }: { c: CompanySetup; groups: string[] }) {
                           {Object.entries(v as Record<string, unknown>).filter(([sub]) => !TOOL_ONLY_SUBS.has(`${k}.${sub}`)).map(([sub, x]) =>
                             x && typeof x === 'object' && !Array.isArray(x) ? (
                               <span key={sub} className="pd-k">
-                                {subLabel(t, sub)}: {valueWords(sub, x, c, t, lang)}
+                                {subLabel(t, sub)}: {valueWords(sub, sub === 'wageCodes' ? (modulePart(k, { wageCodes: x }, mods) as { wageCodes: unknown }).wageCodes : x, c, t, lang)}
                               </span>
                             ) : (
                               <label key={sub} className="dk-field" style={{ minWidth: 110 }}>
