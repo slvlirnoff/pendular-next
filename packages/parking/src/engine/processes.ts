@@ -394,7 +394,7 @@ const FULL = L(
 function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContext): ProcessResult {
   const fields = slotFields(ctx.config, slotIdOf(request));
   const nowMs = Date.parse(ctx.now);
-  const quota = quotaFor(offer, ctx, request.employeeId);
+  const quota = quotaFor(offer, ctx, request.employeeId, request.carParkId);
   const category = generalCategory(offer.type);
   const carParks = request.carParkId ? [request.carParkId] : offer.carParkIds;
   const bookings: Booking[] = [];
@@ -425,7 +425,7 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
         continue;
       }
     }
-    if (quota !== undefined && !withinQuota(offer, ctx, request.employeeId, d, fields, bookings.filter((b) => b.status === 'granted'))) {
+    if (quota !== undefined && !withinQuota(offer, ctx, request.employeeId, d, fields, bookings.filter((b) => b.status === 'granted'), carParks[0])) {
       reasons.push(each((l) => `${inWords(d, l, ctx)}: ${QUOTA[l](quota)}`));
       continue;
     }

@@ -128,7 +128,7 @@ import { digestEmail, emailPreferenceOf, homeNews, markNewsRead, newsFromChanges
 import { asEmployeeSeesIt } from './roundPrivacy.js';
 import { firstDaysOf, roundDatesOf, yearlyAskOf, audienceOf, campaignNews, campaignOf, campaignProblem, campaignView, cleanCampaign, dueSteps, firstStored, markSent, movedClose, notAskedOf, remindProblem, resultsSent, roundForNews } from './campaign.js';
 import type { Notification, OutboxEmail, RoundCampaign } from '../types.js';
-import { dailyPolicyOf, dailyTimesOf, policyIdOf } from '../policies.js';
+import { dailyPolicyOf, dailyTimesOf, policyIdOf, quotaExemptOf } from '../policies.js';
 import { withDailyPolicy } from '../policies.js';
 import { appealOf, surveyFirst, companyConfigOf, hiddenRuleFields, modulesOf, offerOfType, offersWithConfig, personQuotaOf, withPlaceSlots, poolPurposeOf, quotaRuleOf } from '../config.js';
 import { tzOffset, weekdayOf, workCalendar } from '../calendar.js';
@@ -884,7 +884,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     // As the API: the offer's quota rules by condition (PT subsidy holders, carpool passengers) first.
     const emp = empById.get(empId);
     const base = emp ? personQuotaOf(o, companyConfigOf(company.company), (c) => roughEval(c, fieldValue(emp))) : rule.perMonth;
-    const perMonth = withIncrease(base, increase);
+    // Cyprien 14 Dec: as the API, no quota for the daily policy's exempt tiers.
+    const cp = emp ? company.carParks.find((c) => c.siteId === emp.siteId && company.pools.some((p) => p.carParkId === c.id && p.category === 'occasional'))?.id : undefined;
+    const exempt = !!emp && quotaExemptOf(dailyPolicyOf({ offers: company.offers, policies: company.roundPolicies, carParks: company.carParks }, cp), (c) => roughEval(c, fieldValue(emp)));
+    const perMonth = exempt ? null : withIncrease(base, increase);
     return { rule, perMonth, ...(increase && perMonth !== base ? { increase } : {}) };
   };
   /** M5 (P4): tiles, waiting on employees, due this week, follow-ups, threads; last contact on each row. */
@@ -2905,7 +2908,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!c.body.visitor && perMonth !== null && occ && !deskActing) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
-          perMonth = quotaLimit(e.id, occ, month).perMonth ?? perMonth;
+          const lim = quotaLimit(e.id, occ, month).perMonth;
+          // Cyprien 14 Dec: a quota-exempt tier (null) has no limit: every day goes to the round.
+          if (lim === null) {
+            within.push(...asked.filter((d) => d.slice(0, 7) === month));
+            continue;
+          }
+          perMonth = lim;
           const s = splitOverQuota(asked.filter((d) => d.slice(0, 7) === month), perMonth - quotaUsed(e.id, month));
           within.push(...s.within);
           over.push(...s.over);

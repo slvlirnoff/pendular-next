@@ -1304,6 +1304,13 @@ export interface RoundPolicy {
   leftoversUntil?: ClockTime;
   /** Not read since process flows Q2 (11 Dec): round results and promotions need no acceptance; only a space the desk offers waits, for `CompanyConfig.acceptWithinDays`. */
   acceptWithinDays?: number;
+  /**
+   * Daily policy (Cyprien 14 Dec): people who pass this tier, or any tier above it, have no monthly
+   * quota on day requests. Their days go to the daily round like any day and wait on its waitlist
+   * when it is full, instead of being refused or sent to the desk for the quota (e.g. the shift
+   * tier: no PT before the shift). Absent = everyone has the quota.
+   */
+  quotaExemptUpToTierId?: string;
 }
 
 /** Seeded lottery by default; seniority only as a company option (Cyprien). */

@@ -1498,7 +1498,7 @@ export function publishRound(round: Round, requests: ParkingRequest[], ctx: Proc
       if (ev.needsCheck.length) {
         out.push({ request: decide(base, now, 'needsCheck', ev.failing[0] ?? REFUSED, { inbox: [...new Set([...r.inbox, 'proofToCheck' as const])] }), grants: [], bookings: [] });
       } else if (ev.pass && daily && !withinQuota(offer, quotaCtx, r.employeeId, date, r)) {
-        const q = quotaFor(offer, quotaCtx, r.employeeId) ?? 0;
+        const q = quotaFor(offer, quotaCtx, r.employeeId, r.carParkId) ?? 0;
         out.push({ request: decide(base, now, 'refused', each((l) => `${REFUSED[l]}: ${QUOTA_REACHED[l](q)}.`)), grants: [], bookings: [] });
       } else {
         const why = ev.failing.length ? each((l) => `${REFUSED[l]}: ${ev.failing.map((f) => f[l] ?? f.fr).join('; ')}.`) : REFUSED;
