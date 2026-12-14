@@ -4,7 +4,9 @@ Two things, both off until the server is configured:
 
 1. **Usage statistics**: the desk and the employee app count screens and actions in the server's Umami
    (`stats.pathworkstech.ch`, like Pareto, Paths and Prism). Code: `packages/parking-ui/src/stats.ts`.
-2. **Status**: `GET /api/health/services` (database, live data) for the status page
+2. **Status**: `GET /api/health/services` (database, live data; and, shown without making the API down:
+   `addressSearch`, swisstopo's search the browsers ask, and `register`, the address directory: `off` without a
+   file, `starting` while it is read) for the status page
    (`deploy/status`, group "7. Pendular").
 
 ## Configuration

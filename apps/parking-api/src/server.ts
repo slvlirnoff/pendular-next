@@ -77,6 +77,9 @@ const healthChecks = {
         if (!r.ok) throw new Error(`live ${r.status}`);
       }
     : null,
+};
+// Lines that do not make the API "down" (outside this server, or a part only some screens need).
+const infoChecks = {
   // The address search of both apps (packages/parking-ui/src/geosearch.ts): swisstopo's search service, asked by
   // the browsers; checked from here with one known address.
   addressSearch: async () => {
@@ -86,13 +89,18 @@ const healthChecks = {
     if (!body.results?.length) throw new Error('swisstopo no result');
   },
   // The building address directory (PARKING_REGISTER_FILE) behind the address checks: read, with addresses.
-  register: async () => {
-    const ix = await register.ready?.();
-    if (!ix?.size) throw new Error('register not loaded');
-  },
+  // No file: off. Being read (about 15 s after a start; first read a minute after start): starting.
+  register: existsSync(registerFile)
+    ? async () => {
+        const ix = register.index();
+        if (ix?.size) return 'up';
+        if (ix === null) return 'starting';
+        throw new Error('register empty');
+      }
+    : null,
 };
 let svcRef: { db: { meta: import('./state.js').Snapshot['meta'] } } | null = null;
-const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef?.db.meta) : store, files, ...sources, geocoder, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}), ...(stats ? { stats } : {}), healthChecks, auditHistory: !startState && !production, ...(production ? { auth, realClock: true, blank: { name: process.env.PARKING_COMPANY_NAME ?? 'New company', id: process.env.PARKING_COMPANY_ID ?? 'new-company' } } : {}), ...(startState ? { startState } : {}), ...(startAudit ? { startAudit } : {}) });
+const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef?.db.meta) : store, files, ...sources, geocoder, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}), ...(stats ? { stats } : {}), healthChecks, infoChecks, auditHistory: !startState && !production, ...(production ? { auth, realClock: true, blank: { name: process.env.PARKING_COMPANY_NAME ?? 'New company', id: process.env.PARKING_COMPANY_ID ?? 'new-company' } } : {}), ...(startState ? { startState } : {}), ...(startAudit ? { startAudit } : {}) });
 // The nightly seal and chain check: every hour, sealing the finished days not sealed yet.
 setInterval(() => void service.auditLog?.sealDue(service.db.meta.company.id).catch((err) => console.error('audit seal', err)), 60 * 60 * 1000).unref();
 svcRef = service;
@@ -112,7 +120,7 @@ const ws = companyDirs.length
         open: async () => {
           const state = [join(dir, 'state.json.gz'), join(dir, 'state.json')].find((f) => existsSync(f))!;
           const audit = [join(dir, 'audit.json.gz'), join(dir, 'audit.json')].find((f) => existsSync(f));
-          const api = await openApp(fixtures, { store: memoryStore(), files: await diskBlobs(join(files.dir, 'companies', dir.split('/').pop()!)), ...sources, geocoder, ...(auditKey ? { auditKey } : {}), ...(stats ? { stats } : {}), healthChecks, startState: state, ...(audit ? { startAudit: audit } : {}) });
+          const api = await openApp(fixtures, { store: memoryStore(), files: await diskBlobs(join(files.dir, 'companies', dir.split('/').pop()!)), ...sources, geocoder, ...(auditKey ? { auditKey } : {}), ...(stats ? { stats } : {}), healthChecks, infoChecks, startState: state, ...(audit ? { startAudit: audit } : {}) });
           setInterval(() => void api.service.auditLog?.sealDue(api.service.db.meta.company.id).catch((err) => console.error('audit seal', err)), 60 * 60 * 1000).unref();
           console.log(`demo company ${api.service.db.meta.company.id} open (${api.service.db.all('employees').length} staff)`);
           return api;

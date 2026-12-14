@@ -113,27 +113,34 @@ export interface AppOptions extends Partial<ServiceOptions> {
   stats?: { website: string; send: string };
   /**
    * GET /api/health/services (STATS.md, status page): more things to ask besides the store, e.g. `live`
-   * (the PathWorks API). Each throws when down; absent = `off`.
+   * (the PathWorks API). Each throws when down, or answers 'off' / 'starting'; absent = `off`.
    */
   healthChecks?: Record<string, (() => Promise<unknown>) | null>;
+  /**
+   * Lines shown on the same page that do not make Pendular "down" (no 503, `ok` unchanged): services
+   * outside this server that only a part of the screens needs, e.g. swisstopo's address search.
+   */
+  infoChecks?: Record<string, (() => Promise<unknown>) | null>;
 }
 
 /** One line of GET /api/health/services. */
 export interface ServiceHealth {
-  status: 'up' | 'down' | 'off';
+  /** starting: being prepared after a start (e.g. a file still being read); not a failure. */
+  status: 'up' | 'down' | 'off' | 'starting';
   ms?: number;
   error?: string;
 }
 
 /** Asks each check at most every 15 s (the status page reads the address for several lines). */
-function servicesHealth(checks: Record<string, (() => Promise<unknown>) | null>, timeoutMs = 5000): () => Promise<{ ok: boolean; at: string; services: Record<string, ServiceHealth> }> {
+function servicesHealth(checks: Record<string, (() => Promise<unknown>) | null>, info: Record<string, (() => Promise<unknown>) | null> = {}, timeoutMs = 5000): () => Promise<{ ok: boolean; at: string; services: Record<string, ServiceHealth> }> {
   let last: { at: number; answer: Promise<{ ok: boolean; at: string; services: Record<string, ServiceHealth> }> } | null = null;
   const one = async (f: (() => Promise<unknown>) | null): Promise<ServiceHealth> => {
     if (!f) return { status: 'off' };
     const t0 = Date.now();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      await Promise.race([f(), new Promise((_, no) => (timer = setTimeout(() => no(new Error('timeout')), timeoutMs)))]);
+      const said = await Promise.race([f(), new Promise((_, no) => (timer = setTimeout(() => no(new Error('timeout')), timeoutMs)))]);
+      if (said === 'off' || said === 'starting') return { status: said };
       return { status: 'up', ms: Date.now() - t0 };
     } catch (err) {
       // Only a short word: the page is public.
@@ -146,10 +153,13 @@ function servicesHealth(checks: Record<string, (() => Promise<unknown>) | null>,
   return () => {
     if (last && Date.now() - last.at < 15_000) return last.answer;
     const answer = (async () => {
-      const names = Object.keys(checks);
-      const results = await Promise.all(names.map((n) => one(checks[n]!)));
+      const all = { ...checks, ...info };
+      const names = Object.keys(all);
+      const results = await Promise.all(names.map((n) => one(all[n]!)));
       const services = Object.fromEntries(names.map((n, i) => [n, results[i]!]));
-      return { ok: results.every((r) => r.status !== 'down'), at: new Date().toISOString().slice(0, 19) + 'Z', services };
+      // Only this server's own parts decide ok (and 503): an outage elsewhere is a line, not Pendular down.
+      const ok = names.every((n, i) => n in info || results[i]!.status !== 'down');
+      return { ok, at: new Date().toISOString().slice(0, 19) + 'Z', services };
     })();
     last = { at: Date.now(), answer };
     return answer;
@@ -314,7 +324,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   app.get('/api/health', (c) => c.json({ ok: true, service: 'parking-api', version: VERSION, store: store.kind, dataSource: dataSource(fixtures), mode: opts.auth ? 'production' : 'demo', ...(opts.auth ? { signIn: { password: opts.auth.passwordLogin, ...(opts.auth.sso ? { sso: opts.auth.sso.label, ...(opts.auth.sso.domains.length ? { ssoDomains: opts.auth.sso.domains } : {}) } : {}) } } : {}), ...(opts.stats ? { stats: opts.stats } : {}) } satisfies Health));
   // Status page (STATS.md; outside the contract, the screens never call it): the database and the live
   // sources, up or down and how fast. 503 when one is down. Public, like /api/health: no detail beyond a word.
-  const services = servicesHealth({ store: store.ping ? () => store.ping!() : async () => undefined, ...(opts.healthChecks ?? {}) });
+  const services = servicesHealth({ store: store.ping ? () => store.ping!() : async () => undefined, ...(opts.healthChecks ?? {}) }, opts.infoChecks ?? {});
   app.get('/api/health/services', async (c) => {
     const h = await services();
     return c.json({ ...h, mode: opts.auth ? 'production' : 'demo', store: store.kind }, h.ok ? 200 : 503);
