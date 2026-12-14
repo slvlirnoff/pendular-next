@@ -92,7 +92,12 @@ export const NOTE = {
   pinnedIn: 'pinned in by the desk',
   pinnedOut: 'pinned out by the desk',
   moved: 'moved to another car park by the desk',
+  /** Older results only: before 14 Dec a "grant everyone" tier went over capacity. */
   overCapacity: 'granted over capacity (tier grants everyone)',
+  /** Cyprien 14 Dec: a "grant everyone" tier never goes over capacity; with no space left, first on the waitlist. */
+  noSpaceLeft: 'no space left: first on the waitlist',
+  /** Cyprien 14 Dec: a desk pin needs a free space too. */
+  pinNoSpace: 'pinned in by the desk, but no space was left',
   tieAtCutOff: 'tie at the cut-off, decided by the lottery',
   floorIn: 'granted by the department floor',
   floorOut: 'gave way to the department floor',
@@ -356,6 +361,8 @@ interface State {
   firstTier: number | null;
   firstRank: number;
   locked: boolean;
+  /** A desk pin that found no space (Cyprien 14 Dec: never over capacity). */
+  pinMissed?: boolean;
   /** Where their space comes from (K1). */
   cls?: Cls;
   /** What the assignment pass gave them (K1). */
@@ -578,7 +585,12 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
     const s = st(c);
     if (ov.action === 'pinIn') {
       const ti = c.tiers.length ? c.tiers[0]! : -1;
-      const cls = tryTake(c.parts, ti >= 0 ? purposesOf[ti]! : [general], c.needs, ti >= 0 ? sourcesOf[ti] : undefined) ?? 'over';
+      // Cyprien 14 Dec: never over capacity, a desk pin included; with no space the person is ranked as usual.
+      const cls = tryTake(c.parts, ti >= 0 ? purposesOf[ti]! : [general], c.needs, ti >= 0 ? sourcesOf[ti] : undefined);
+      if (!cls) {
+        s.pinMissed = true;
+        continue;
+      }
       grantedOrder.push({ members: [c], cls, needs: c.needs });
       s.cls = cls;
       s.granted = true;
@@ -637,10 +649,9 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
         const parts = u.members.reduce<Seg[]>((acc, m) => [...new Set([...acc, ...m.parts])], []);
         const lead = u.members[0]!;
         cls = tryTake(parts, purposesOf[ti]!, lead.needs, sourcesOf[ti]) ?? undefined;
-        if (!cls && tier.grantAll) {
-          cls = 'over';
-          note = NOTE.overCapacity;
-        }
+        // Cyprien 14 Dec: never over capacity. Nobody in a "grant everyone" tier is ranked out, but
+        // with no space left they wait, first on the waitlist (the tier comes first).
+        if (!cls && tier.grantAll) note = NOTE.noSpaceLeft;
         // Run 5 D-06: ranked within the spaces, but the half or slot asked for is full while others are free.
         if (!cls && daily && grantedUnits < capLimit && sourcesOf[ti]!.some((x) => Object.values(buckets.get(srcKey(x)) ?? {}).some((v) => (v as number) > 0))) note = NOTE.noSlot;
         if (cls) {
@@ -669,7 +680,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
         };
         const fell = s.placements.map((x) => x.tierId!).filter(Boolean);
         if (fell.length) p.fellFrom = fell;
-        const notes = [note, u.crew ? `crew ${u.members.map((x) => x.employeeId).join(' + ')}` : undefined, m.wouldTier !== null && s.firstTier === ti ? NOTE.onceChecked : undefined].filter(Boolean);
+        const notes = [s.pinMissed && s.firstTier === ti ? NOTE.pinNoSpace : undefined, note, u.crew ? `crew ${u.members.map((x) => x.employeeId).join(' + ')}` : undefined, m.wouldTier !== null && s.firstTier === ti ? NOTE.onceChecked : undefined].filter(Boolean);
         if (notes.length) p.note = notes.join('; ');
         if (u.score) p.score = u.score;
         s.placements.push(p);

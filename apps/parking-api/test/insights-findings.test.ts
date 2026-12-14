@@ -14,7 +14,7 @@ const DESK = { 'X-Demo-User': 'desk-mobility' };
 const by = (v: InsightsView, id: Finding['id']) => v.findings!.find((f) => f.id === id);
 
 describe('insights findings', () => {
-  it('Renens, year 2026: shift workers turned away, short walks parked, P+Rail releases never offered', async () => {
+  it('Renens, year 2026: shift workers turned away, short walks parked, P+Rail releases rebooked', async () => {
     const app = createApp(fx, { startState: START });
     const v = (await (await app.request('/api/insights/renens', { headers: DESK })).json()) as InsightsView;
     // Ranked: turned away first, then spaces, CO2, care.
@@ -29,8 +29,11 @@ describe('insights findings', () => {
     expect(walk.rows.every((r) => (r.cells.walk as number) <= 20)).toBe(true);
     expect(walk.figure).toBe(walk.rows.reduce((a, r) => a + (r.cells.parked as number), 0));
     const idle = by(v, 'idleSpaces')!;
-    expect(idle.idle!.find((x) => x.kind === 'releases' && x.carParkId === 'prail-renens')).toMatchObject({ rebooked: 0 });
-    expect(idle.facts.releases).toBeGreaterThan(500);
+    // I10 (PR 202): P+Rail releases now reach the daily round; the year re-run with it (PR 206) rebooks most of them.
+    const prail = idle.idle!.find((x) => x.kind === 'releases' && x.carParkId === 'prail-renens');
+    expect(prail?.rebooked ?? 0).toBeGreaterThan(0);
+    // Releases nobody was offered (about 160 after the re-run, 593 at P+Rail before I10 reached them).
+    expect(idle.facts.releases).toBeGreaterThan(0);
     // The map can show where a finding's people live.
     expect(v.cells.some((c) => (c.byFinding?.turnedAway ?? 0) > 0)).toBe(true);
     // Nobody is counted as a PT, Park and Rail or e-bike candidate twice.

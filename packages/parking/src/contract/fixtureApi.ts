@@ -1471,13 +1471,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const p = period(r);
         const from = p.from > today() ? p.from : today();
         const kind: Grant['kind'] = isPermitOffer(o) ? 'permit' : o.type === 'mobilityBudget' ? 'budget' : 'subsidy';
-        // Cyprien 13 Dec, as the API: a free space of the pool, else of the reserve, never over capacity (reduced mobility aside).
+        // Cyprien 13 Dec, as the API: a free space of the pool, else of the reserve, never over capacity (reduced mobility too, Cyprien 14 Dec).
         const rm = r.declared.reducedMobility || empById.get(r.employeeId)?.declared.reducedMobility;
-        const poolId = kind === 'permit' ? (rm ? `${cp}-yearly` : freePermitPool(company.pools, state.grants, `${cp}-yearly`, cp ?? '', from, p.to)) : undefined;
+        const poolId = kind === 'permit' ? freePermitPool(company.pools, state.grants, `${cp}-yearly`, cp ?? '', from, p.to) : undefined;
         if (poolId === null) throw new HttpError(409, 'full', `No free space at ${cp} from ${from}, the reserve included: put the request on the waitlist`);
         // Cyprien 14 Dec, as the API: days already booked on the pool's spare spaces keep them; the permit starts after.
         const chosen = poolId ? company.pools.find((x) => x.id === poolId) : undefined;
-        const start = chosen && !rm ? permitStartIn(chosen, from, p.to, occCtx()) : from;
+        const start = chosen ? permitStartIn(chosen, from, p.to, occCtx()) : from;
         if (start === null) throw new HttpError(409, 'full', `No free space at ${cp} from ${from}: put the request on the waitlist`);
         // M2, as the API: the price at the car park (another site's when the desk offered one); a permit granted while riding starts on leave.
         const price = kind === 'permit' ? priceAtCarPark(o, company.offers, cp) : undefined;

@@ -39,6 +39,7 @@ import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
+import { closuresOf } from './domain/closureStore.js';
 import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
@@ -958,6 +959,7 @@ export class Service {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?([+-]\d{2}:\d{2}|Z)$/.test(now) || Number.isNaN(ms(now))) badRequest('now must be an ISO date time with offset, e.g. 2026-12-09T15:00:00+01:00');
     const from = this.today();
     const before = ms(this.now);
+    const dayBefore = localDate(this.now);
     this.db.meta.now = now;
     this.db.touchMeta();
     const ran: string[] = [];
@@ -981,6 +983,8 @@ export class Service {
     }
     // P3: conditions whose end date came without the document end their grant.
     settleConditions(this);
+    // Cyprien 14 Dec: closures coming up are checked again, so no day of them ends over capacity.
+    if (localDate(now) !== dayBefore) closuresOf(this).topUp();
     this.ensureDailyRounds();
     // 10 Dec: a site whose yearly round was published or never had one gets its next round.
     ensureYearlyRounds(this);

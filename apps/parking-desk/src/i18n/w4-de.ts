@@ -73,7 +73,7 @@ export const DE: Dict = {
   'd.rounds.overrides': 'Ausnahmen des Büros', 'd.rounds.overridesNote': 'Bleiben über Simulationen hinweg; jede steht im Protokoll der Runde.', 'd.rounds.removeOverride': 'Entfernen',
   'd.override.pinIn': 'Fix hinein', 'd.override.pinOut': 'Fix hinaus', 'd.override.moveCarPark': 'Parkplatz wechseln', 'd.override.moveTo': 'Nach {name} verschieben',
   'd.tiers.tierN': 'Stufe {n}', 'd.tiers.name': 'Name der Stufe', 'd.tiers.up': 'Nach oben', 'd.tiers.down': 'Nach unten', 'd.tiers.remove': 'Stufe entfernen', 'd.tiers.who': 'Wer', 'd.tiers.ranked': 'Rangiert nach',
-  'd.tiers.grantAll': 'Alle erhalten einen Platz, ohne Rangliste', 'd.tiers.rankKey': 'Kriterium {n}', 'd.tiers.pick': 'Kriterium wählen', 'd.tiers.noMore': 'Kein weiteres Kriterium', 'd.tiers.dir': 'Reihenfolge',
+  'd.tiers.grantAll': 'Alle kommen zuerst, ohne Rangliste; ohne freien Platz zuoberst auf der Warteliste', 'd.tiers.rankKey': 'Kriterium {n}', 'd.tiers.pick': 'Kriterium wählen', 'd.tiers.noMore': 'Kein weiteres Kriterium', 'd.tiers.dir': 'Reihenfolge',
   'd.tiers.cap': 'Obergrenze', 'd.tiers.capNone': 'Keine', 'd.tiers.capSpaces': 'Plätze', 'd.tiers.capCrews': 'Fahrgemeinschaften', 'd.tiers.capPct': '% der Plätze', 'd.tiers.capN': 'Wert der Obergrenze',
   'd.tiers.pools': 'Kontingente, in Reihenfolge', 'd.tiers.ifNot': 'Ohne Zuteilung', 'd.tiers.next': 'Nächste mögliche Stufe', 'd.tiers.wait': 'Warteliste',
   'd.tiers.add': 'Stufe hinzufügen', 'd.tiers.newName': 'Neue Stufe', 'd.tiers.renewal': 'Inhaber behalten ihre Bewilligung, wenn sie ihre Stufe noch erfüllen', 'd.tiers.floor': 'Jede Abteilung erhält mindestens', 'd.tiers.floorPct': 'Minimum pro Abteilung in %',

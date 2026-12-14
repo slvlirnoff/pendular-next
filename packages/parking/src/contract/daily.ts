@@ -509,6 +509,8 @@ export interface ClosureImpact {
   proposed: ClosureFix[];
   /** `projected`: U6, permits of the stored yearly round not published yet (`ClosureHit.projected`). */
   counts: { permits: number; bookings: number; moved: number; compensated: number; projected?: number };
+  /** Cyprien 14 Dec: days the fixes still leave over capacity, and by how many cars; applying is refused until empty. */
+  overLeft?: { date: IsoDate; over: number }[];
 }
 
 // ---------------------------------------------------------------------------------------------

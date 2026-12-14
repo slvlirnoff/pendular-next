@@ -279,7 +279,7 @@ function tierText(t: Tier, i: number, l: (v: Localized) => string): TextRef {
   const capKind = t.cap?.spaces ? 'Spaces' : t.cap?.pct ? 'Pct' : t.cap?.crews ? 'Crews' : '';
   const capEn = { Spaces: ', at most {cap} spaces', Pct: ', at most {cap} %', Crews: ', at most {cap} crews', '': '' }[capKind];
   const how = t.grantAll ? 'all' : t.score ? 'score' : 'ranked';
-  const howEn = { all: 'everyone, over capacity if needed', score: 'ranked by score, cut at the spaces left', ranked: 'ranked, cut at the spaces left' }[how];
+  const howEn = { all: 'everyone first, then the waitlist', score: 'ranked by score, cut at the spaces left', ranked: 'ranked, cut at the spaces left' }[how];
   return ft(`tier.${how}${capKind}`, `T{i} {name}: ${howEn}${capEn}`, { i: i + 1, name: l(t.name), ...(cap !== undefined ? { cap } : {}) });
 }
 
@@ -316,7 +316,7 @@ export function policyFlow(p: RoundPolicy, x: FlowInput): Flow {
     edges.push(e('wl', 'left', undefined, 'v', { dashed: true }));
   }
   const settings: FlowSetting[] = [
-    set(ft('s.tiers', 'Tiers'), ft('s.nTiers', '{n} tiers, {all} granted over capacity', { n: p.tiers.length, all: p.tiers.filter((t) => t.grantAll).length }), 'policy'),
+    set(ft('s.tiers', 'Tiers'), ft('s.nTiers', '{n} tiers, {all} not ranked', { n: p.tiers.length, all: p.tiers.filter((t) => t.grantAll).length }), 'policy'),
     set(ft('s.tieBreak', 'Ties'), ft(`r.tie.${p.tieBreak ?? x.config.tieBreak}`, (p.tieBreak ?? x.config.tieBreak) === 'seniority' ? 'Ties: seniority, then a seeded lottery' : 'Ties: seeded lottery'), p.tieBreak ? 'policy' : 'company'),
   ];
   const ex = quotaExemptText(p, l);
