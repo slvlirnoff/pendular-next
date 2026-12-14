@@ -2,7 +2,8 @@
  * P6 closure routes, shared by the API (routes/closures.ts) and the fixture API (mock mode): one
  * set of rules over a small store, so both answer the same.
  */
-import { applyClosure, closureImpact, closureProblem, fullReason, lastDayOf, type ClosureShape } from '../engine/closures.js';
+import { applyClosure, closureImpact, closureProblem, fullReason, lastDayOf, topUpClosure, type ClosureShape } from '../engine/closures.js';
+import { addDays } from '../engine/dates.js';
 import { overCapacity } from '../engine/occupancy.js';
 import type { ProcessContext } from '../engine/context.js';
 import type { Booking, Closure, ClosureFix, EmployeeId, Grant, IsoDate, Round } from '../types.js';
@@ -153,6 +154,27 @@ export function closureOps(s: ClosureStore) {
       const c: Closure = { ...keep, ...shapeOf(body), reason: fullReason(body.reason), by };
       // An applied closure stays applied: saving it again works out its fixes for the new dates.
       return save(old.status === 'applied' ? c : { ...c, status: 'draft' }, { ...body, apply: body.apply || old.status === 'applied' });
+    },
+    /**
+     * Cyprien 14 Dec: applied closures starting within `aheadDays` are checked again; days that
+     * became over capacity since (new permits, days booked) get fixes, and only the people newly
+     * asked to give way are told. Runs as the clock moves.
+     */
+    topUp(aheadDays = 14): number {
+      const today = s.today();
+      const until = addDays(today, aheadDays);
+      let n = 0;
+      for (const c of s.all()) {
+        if (c.status !== 'applied' || lastDayOf(c) < today || c.from > until) continue;
+        const { fixes, added } = topUpClosure(c, s.ctx(), { closureId: c.id, nameOf: s.nameOf, isWorkingDay: s.isWorkingDay, today });
+        if (!added.length) continue;
+        const done = applyClosure(c, added, s.ctx(), { now: s.now(), carParkName: s.carParkName });
+        for (const bk of done.bookings) s.putBooking(bk);
+        for (const x of done.news) s.notify(x);
+        s.put({ ...c, fixes });
+        n += added.length;
+      }
+      return n;
     },
     /** Cancels a closure: capacity comes back; bookings already moved or cancelled stay so. */
     cancel(id: string): Closure {

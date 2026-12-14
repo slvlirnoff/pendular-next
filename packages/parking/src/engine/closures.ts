@@ -315,6 +315,32 @@ export function closureImpact(shape: ClosureShape, ctxIn: ProcessContext, opts: 
 }
 
 /**
+ * Cyprien 14 Dec (never over capacity): an applied closure checked again before its days (permits
+ * granted or days booked since it was saved may fill what it left). Its fixes are kept; days now
+ * over get new ones the same way (the best PT alternative gives way). `added` = the new fixes only.
+ */
+export function topUpClosure(c: Closure, ctx: ProcessContext, opts: ImpactOptions): { fixes: ClosureFix[]; added: ClosureFix[] } {
+  const before = (c.fixes ?? []).map((f) => ({ ...f, dates: [...f.dates] }));
+  const fixes = (c.fixes ?? []).map((f) => ({ ...f, dates: [...f.dates] }));
+  const others = (ctx.closures ?? []).filter((x) => x.id !== c.id);
+  const cp = ctx.carParks.find((x) => x.id === c.carParkId);
+  const parkOrder = [c.carParkId, ...ctx.carParks.filter((x) => x.siteId === cp?.siteId && x.id !== c.carParkId).map((x) => x.id)];
+  const from = c.from < opts.today ? opts.today : c.from;
+  const dates = eachDate(from, lastDayOf(c)).filter((d) => opts.isWorkingDay(d));
+  if (!dates.length) return { fixes, added: [] };
+  settleOver(c, fixes, new Map(), [], ctx, others, parkOrder, dates, opts, closureCompensationOf(ctx.config));
+  const key = (f: ClosureFix) => `${f.employeeId}|${f.grantId ?? ''}|${f.bookingId ?? ''}|${f.fix}`;
+  const had = new Map(before.map((f) => [key(f), new Set(f.dates)]));
+  const added: ClosureFix[] = [];
+  for (const f of fixes) {
+    const was = had.get(key(f));
+    const ds = f.dates.filter((d) => !was?.has(d));
+    if (ds.length && f.fix !== 'move') added.push({ ...f, dates: ds });
+  }
+  return { fixes, added };
+}
+
+/**
  * Cyprien 14 Dec (never over capacity): with the proposed fixes in place, a day may still be over
  * (a move counted a space twice, a holder the hit pass missed). Day by day, the last move into an
  * over pool becomes a compensated day (a booking: cancelled), then holders still in an over pool of

@@ -1,31 +1,10 @@
 /** Closures with dates (P6, M7): list, impact, save or apply, change, cancel. Rules in `@pareto/parking/contract` (closures.ts), shared with mock mode. */
-import { ClosureError, closureOps, type ClosureStore } from '@pareto/parking/contract';
-import { HttpError, type Service } from '../service.js';
-import { isWorkingDay } from '../util.js';
+import { ClosureError } from '@pareto/parking/contract';
+import { HttpError } from '../service.js';
 import type { Handlers } from './router.js';
-import { notifyEmployee } from '../notify.js';
+import { closuresOf } from '../domain/closureStore.js';
 
-function ops(svc: Service) {
-  const store: ClosureStore = {
-    ctx: () => svc.ctx(),
-    all: () => svc.db.all('closures'),
-    get: (id) => svc.db.get('closures', id),
-    put: (c) => void svc.db.put('closures', c),
-    putBooking: (b) => void svc.db.put('bookings', b),
-    notify: (n) => void notifyEmployee(svc, n),
-    newId: (p) => svc.db.nextId(p),
-    now: () => svc.now,
-    today: () => svc.today(),
-    nameOf: (id) => {
-      const e = svc.db.get('employees', id);
-      return e ? svc.nameOf(e) : id;
-    },
-    carParkName: (id) => svc.db.get('carParks', id)?.name ?? id,
-    isWorkingDay: (d) => isWorkingDay(d, svc.holidays),
-    rounds: () => svc.db.all('rounds'),
-  };
-  return closureOps(store);
-}
+const ops = closuresOf;
 
 function run<T>(f: () => T): T {
   try {
