@@ -8,6 +8,9 @@ import { linePictogram, modeIcon } from '../../../web/src/lib/pictograms.js';
 
 const TZ = 'Europe/Zurich';
 
+/** "Mon 15 Dec, 17:00" (a licence deadline). */
+export const whenText = (iso: string, lang: Lang) => `${new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : `${lang}-CH`, { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }).format(new Date(iso))}, ${clock(iso)}`;
+
 /** "08:49" in Zurich time (Paths times are instants, often UTC). */
 export const clock = (iso: string) => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: TZ }).format(new Date(iso));
 
@@ -20,7 +23,9 @@ export function useTr() {
   return (r: TextRef | undefined | null): string => {
     if (!r) return '';
     // A payroll month ("2026-12") reads as "December 2026" in the page's language.
-    const params = r.params && typeof r.params.month === 'string' && /^\d{4}-\d{2}$/.test(r.params.month) ? { ...r.params, month: fmtMonth(r.params.month, lang as Lang) } : r.params;
+    let params = r.params && typeof r.params.month === 'string' && /^\d{4}-\d{2}$/.test(r.params.month) ? { ...r.params, month: fmtMonth(r.params.month, lang as Lang) } : r.params;
+    // Licence check at pick-up: a deadline ("when") reads "Mon 15 Dec, 17:00".
+    if (params && typeof params.when === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(params.when)) params = { ...params, when: whenText(params.when, lang as Lang) };
     const s = t(r.key, params);
     return s === r.key ? (r.fallback ?? r.key) : s;
   };

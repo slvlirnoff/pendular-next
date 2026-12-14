@@ -5,13 +5,15 @@
  * and mock mode: `GET /api/fleet/licences`, `PUT` and `DELETE /api/fleet/licences/:employeeId`.
  */
 import { addDays } from '../engine/dates.js';
-import type { DrivingLicence } from '../fleet/types.js';
+import type { DrivingLicence, FleetBooking, FleetVehicle } from '../fleet/types.js';
 import type { DeskUserId, Employee, EmployeeId, IsoDate, IsoDateTime, SiteId } from '../types.js';
+import { addMonths, KEY_WINDOW_AFTER_MIN, licenceCheckDue, licenceCheckPolicyOf, type LicenceCheckReason, type LicenceConfig } from '../fleet/licence.js';
 
 /** A licence ending within this many days counts as "expires soon". */
 export const LICENCE_SOON_DAYS = 60;
 
-export type LicenceState = 'valid' | 'expiresSoon' | 'expired';
+/** `recheck`: seen longer ago than the company's re-check interval (Cyprien 14 Dec): checked again at the next booking. */
+export type LicenceState = 'valid' | 'expiresSoon' | 'expired' | 'recheck';
 
 export interface LicenceRow {
   employeeId: EmployeeId;
@@ -22,11 +24,36 @@ export interface LicenceRow {
   state: LicenceState;
 }
 
+/** A pool booking of the coming days whose driver must still show their licence (licence check at pick-up). */
+export interface LicenceDueRow {
+  employeeId: EmployeeId;
+  name: string;
+  department: string;
+  bookingId: string;
+  vehicleName: string;
+  from: IsoDateTime;
+  dueBy: IsoDateTime;
+  late: boolean;
+  reason: LicenceCheckReason;
+  need: string;
+}
+
 /** GET /api/fleet/licences: every licence on file, expired first, then the soonest end. */
 export interface LicenceList {
   rows: LicenceRow[];
-  counts: { onFile: number; expired: number; expiresSoon: number };
+  counts: { onFile: number; expired: number; expiresSoon: number; recheck: number };
   soonDays: number;
+  /** Licence check at pick-up: bookings of the next 14 days waiting for the desk to see the licence, soonest first. */
+  due: LicenceDueRow[];
+  recheckMonths: number;
+}
+
+/** What the list needs to find the bookings waiting for a licence check. */
+export interface LicenceListCtx {
+  config: LicenceConfig;
+  now: IsoDateTime;
+  bookings: readonly FleetBooking[];
+  vehicles: readonly FleetVehicle[];
 }
 
 /** PUT /api/fleet/licences/:employeeId: the licence as the desk saw it. */
@@ -36,24 +63,45 @@ export interface LicenceBody {
   expiresOn?: IsoDate | null;
 }
 
-export function licenceState(l: Pick<DrivingLicence, 'expiresOn'>, today: IsoDate): LicenceState {
+export function licenceState(l: Pick<DrivingLicence, 'expiresOn'> & Partial<Pick<DrivingLicence, 'seenAt'>>, today: IsoDate, recheckMonths?: number): LicenceState {
+  if (l.expiresOn && l.expiresOn < today) return 'expired';
+  if (recheckMonths && l.seenAt && l.seenAt.slice(0, 10) < addMonths(today, -recheckMonths)) return 'recheck';
   if (!l.expiresOn) return 'valid';
-  if (l.expiresOn < today) return 'expired';
   return l.expiresOn <= addDays(today, LICENCE_SOON_DAYS) ? 'expiresSoon' : 'valid';
 }
 
-const ORDER: Record<LicenceState, number> = { expired: 0, expiresSoon: 1, valid: 2 };
+const ORDER: Record<LicenceState, number> = { expired: 0, recheck: 1, expiresSoon: 2, valid: 3 };
 
-export function licenceList(employees: Employee[], today: IsoDate): LicenceList {
+export function licenceList(employees: Employee[], today: IsoDate, ctx?: LicenceListCtx): LicenceList {
+  const months = ctx ? licenceCheckPolicyOf(ctx.config).recheckMonths : 0;
   const rows: LicenceRow[] = employees
     .filter((e) => e.licence && e.licence.categories.length && !(e.employment?.to && e.employment.to < today))
-    .map((e) => ({ employeeId: e.id, name: `${e.firstName} ${e.lastName}`, department: e.department, siteId: e.siteId, licence: e.licence!, state: licenceState(e.licence!, today) }))
+    .map((e) => ({ employeeId: e.id, name: `${e.firstName} ${e.lastName}`, department: e.department, siteId: e.siteId, licence: e.licence!, state: licenceState(e.licence!, today, months) }))
     .sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.licence.expiresOn ?? '9').localeCompare(b.licence.expiresOn ?? '9') || a.name.localeCompare(b.name));
   return {
     rows,
-    counts: { onFile: rows.length, expired: rows.filter((r) => r.state === 'expired').length, expiresSoon: rows.filter((r) => r.state === 'expiresSoon').length },
+    counts: { onFile: rows.length, expired: rows.filter((r) => r.state === 'expired').length, expiresSoon: rows.filter((r) => r.state === 'expiresSoon').length, recheck: rows.filter((r) => r.state === 'recheck').length },
     soonDays: LICENCE_SOON_DAYS,
+    due: ctx ? licenceDue(employees, ctx) : [],
+    recheckMonths: months || 12,
   };
+}
+
+/** Bookings of the next 14 days (key window not over) whose driver must still show their licence. */
+export function licenceDue(employees: readonly Employee[], ctx: LicenceListCtx): LicenceDueRow[] {
+  const now = Date.parse(ctx.now);
+  const until = now + 14 * 86_400_000;
+  const byId = new Map(employees.map((e) => [e.id, e]));
+  const vehicles = new Map(ctx.vehicles.map((v) => [v.id, v]));
+  return ctx.bookings
+    .filter((b) => b.status === 'confirmed' && Date.parse(b.from) <= until && Date.parse(b.from) + KEY_WINDOW_AFTER_MIN * 60_000 > now)
+    .flatMap((b) => {
+      const v = vehicles.get(b.vehicleId);
+      const e = byId.get(b.employeeId);
+      const c = v && e ? licenceCheckDue(e, v, b, ctx.config, ctx.now) : null;
+      return c && v && e ? [{ employeeId: e.id, name: `${e.firstName} ${e.lastName}`, department: e.department, bookingId: b.id, vehicleName: v.name, from: b.from, dueBy: c.dueBy, late: c.late, reason: c.reason, need: c.need }] : [];
+    })
+    .sort((a, b) => a.dueBy.localeCompare(b.dueBy) || a.name.localeCompare(b.name));
 }
 
 /** What is wrong with a licence body (English, for the 400), or null. */
@@ -74,7 +122,7 @@ export function licenceFrom(body: LicenceBody, by: DeskUserId, now: IsoDateTime)
 }
 
 /** The row the PUT answers. */
-export function licenceRowOf(e: Employee, today: IsoDate): LicenceRow | null {
+export function licenceRowOf(e: Employee, today: IsoDate, recheckMonths?: number): LicenceRow | null {
   if (!e.licence) return null;
-  return { employeeId: e.id, name: `${e.firstName} ${e.lastName}`, department: e.department, siteId: e.siteId, licence: e.licence, state: licenceState(e.licence, today) };
+  return { employeeId: e.id, name: `${e.firstName} ${e.lastName}`, department: e.department, siteId: e.siteId, licence: e.licence, state: licenceState(e.licence, today, recheckMonths) };
 }

@@ -464,21 +464,28 @@ function claimFlow(t: TravelPolicy): Flow {
 }
 
 function fleetFlow(t: TravelPolicy): Flow {
+  // Licence check at pick-up (Cyprien 14 Dec): anyone books; the desk sees the licence before the key is handed over.
+  const lc = t.fleet.licenceCheck ?? { recheckMonths: 12, deadline: { workingDaysBefore: 1, at: '17:00' } };
   return {
     id: 'fleet',
     group: 'travel',
     title: ft('fl.title', 'A pool vehicle booking'),
     nodes: [
-      n('lic', 0, 0, 'dec', ft('fl.licence', 'Licence seen by the desk, not expired?')),
-      n('no', 0, 1, 'end', ft('fl.noBook', 'Cannot book')),
-      n('ok', 1, 0, 'ok', ft('fl.confirmed', 'Confirmed (up to {n} days)', { n: t.fleet.maxBookingDays })),
+      n('ok', 0, 0, 'ok', ft('fl.confirmed', 'Confirmed (up to {n} days)', { n: t.fleet.maxBookingDays })),
+      n('lic', 1, 0, 'dec', ft('fl.licenceChecked', 'Licence seen by the desk in the last {n} months, not expired?', { n: lc.recheckMonths })),
+      n('show', 1, 1, 'dec', ft('fl.licenceShown', 'Licence shown to the desk before pick-up?')),
+      n('none', 1, 2, 'end', ft('fl.notPickedUp', 'No key: not picked up, nothing charged')),
       n('out', 2, 0, 'step', ft('fl.out', 'Check-out: km, energy')),
       n('back', 3, 0, 'step', ft('fl.back', 'Returned')),
       n('dmg', 3, 1, 'desk', ft('fl.damage', 'Damage reported: the desk follows up')),
-      n('blk', 1, 1, 'desk', ft('fl.block', 'Vehicle blocked: booking moved or cancelled')),
+      n('blk', 0, 1, 'desk', ft('fl.block', 'Vehicle blocked: booking moved or cancelled')),
     ],
-    edges: [e('lic', 'ok', YES, 'h'), e('lic', 'no', NO, 'v'), e('ok', 'out', undefined, 'h'), e('out', 'back', undefined, 'h'), e('back', 'dmg', undefined, 'v', { dashed: true }), e('blk', 'ok', undefined, 'v', { dashed: true })],
-    settings: [set(ft('s.maxDays', 'Longest booking'), ft('s.days', '{n} days', { n: t.fleet.maxBookingDays }), 'travel')],
+    edges: [e('ok', 'lic', undefined, 'h'), e('lic', 'out', YES, 'h'), e('lic', 'show', NO, 'v'), e('show', 'out', YES, 'hv'), e('show', 'none', NO, 'v'), e('out', 'back', undefined, 'h'), e('back', 'dmg', undefined, 'v', { dashed: true }), e('blk', 'ok', undefined, 'v', { dashed: true })],
+    settings: [
+      set(ft('s.maxDays', 'Longest booking'), ft('s.days', '{n} days', { n: t.fleet.maxBookingDays }), 'travel'),
+      set(ft('s.licenceRecheck', 'Licence seen again after'), ft('s.months', '{n} months', { n: lc.recheckMonths }), 'travel'),
+      set(ft('s.licenceBy', 'Licence to show by'), ft('s.workingDaysAt', '{n} working days before, {at}', { n: lc.deadline.workingDaysBefore, at: lc.deadline.at }), 'travel'),
+    ],
   };
 }
 

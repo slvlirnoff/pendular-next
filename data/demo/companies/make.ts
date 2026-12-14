@@ -425,7 +425,7 @@ function fleetFile(p: CompanyProfile, base: FleetFile, employees: Employee[]): F
           mfkDue: `${2027 + Math.floor(r() * 3)}-${pad(1 + Math.floor(r() * 12))}-01`,
           serviceDue: { atKm: 90000 },
           internalPrice: { perKmChf: v.perKmChf, ...(v.kind === 'van' ? { perHourChf: 5 } : {}) },
-          bookableBy: v.departments ? { all: [{ field: 'drivingLicence', op: 'isTrue' }, { field: 'department', op: 'in', value: v.departments }] } : { field: 'drivingLicence', op: 'isTrue' },
+          ...(v.departments ? { bookableBy: { field: 'department', op: 'in', value: v.departments } } : {}),
         } as FleetVehicle;
       })
     : [];

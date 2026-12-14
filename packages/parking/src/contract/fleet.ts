@@ -250,6 +250,11 @@ export interface FleetBookingView {
   whereText: TextRef;
   /** "Key box at the garage entrance" + a code valid around pick-up (made per booking). */
   keys: { text: TextRef; code?: string; codeValid?: { from: IsoDateTime; to: IsoDateTime } };
+  /**
+   * Licence check at pick-up (Cyprien 14 Dec): the desk must still see the driver's licence. Until it
+   * does, no key code and no check-out. `dueBy`: the company's deadline, or pick-up once it has passed (`late`).
+   */
+  licenceCheck?: { reason: 'none' | 'expired' | 'recheck' | 'category'; need: string; dueBy: IsoDateTime; late: boolean };
   /** The last return of this vehicle: "18 442 km, 94 %, no damage reported". */
   lastReturn?: VehicleReading & { damage: boolean };
   /** What the person can do now. */
@@ -469,6 +474,8 @@ export type FleetNeed = {
   | { kind: 'late'; bookingId: string; driver: FleetDriver; since: IsoDateTime }
   /** Cyprien 14 Dec: a return past its time the fleet manager has not checked yet (keys, car, odometer). */
   | { kind: 'returnCheck'; bookingId: string; driver: FleetDriver; due: IsoDateTime; returnedAt?: IsoDateTime; declared?: { odometerKm: number; keyReturned: boolean } }
+  /** Licence check at pick-up (Cyprien 14 Dec): a booking whose driver must still show their licence to the desk. */
+  | { kind: 'licence'; bookingId: string; driver: FleetDriver; from: IsoDateTime; dueBy: IsoDateTime; late: boolean; reason: 'none' | 'expired' | 'recheck' | 'category'; need: string }
   | { kind: 'due'; due: 'mfk' | 'service'; on?: IsoDate; inKm?: number; by: 'date' | 'km' }
   | { kind: 'draftBlock'; blockId: string; from: IsoDateTime; to: IsoDateTime | null; reason: BlockReason; clashes: number }
 );

@@ -3,14 +3,17 @@
  * desk's GET /api/fleet/bookings/:id). The employee never sees who else booked the vehicle: the
  * last return says only km, battery and whether damage was reported (T14).
  */
-import type { CompanyConfig, FleetBooking, FleetVehicle, IsoDateTime, TextRef } from '../types.js';
+import type { CompanyConfig, Employee, FleetBooking, FleetVehicle, IsoDateTime, TextRef } from '../types.js';
+import { KEY_WINDOW_AFTER_MIN, licenceCheckDue } from '../fleet/licence.js';
 import { travelPolicyOf } from '../config.js';
 import { extendUntil, MIN, ms, shift, type FleetState } from '../fleet/availability.js';
 import type { FleetBookingView } from './fleet.js';
 
 export interface FleetViewCtx {
   state: FleetState;
-  config: Pick<CompanyConfig, 'travel'>;
+  config: Pick<CompanyConfig, 'travel' | 'workdays' | 'holidayCalendar' | 'timezone'>;
+  /** The driver, for the licence check at pick-up (absent: no check shown). */
+  employee?(id: string): Pick<Employee, 'licence'> | undefined;
   now: IsoDateTime;
   carParkName(id: string): string;
   /** The trip the booking serves: its place label. */
@@ -57,9 +60,11 @@ export function fleetBookingView(b: FleetBooking, c: FleetViewCtx): FleetBooking
   const from = ms(b.from);
   const to = ms(b.to);
   const live = b.status === 'confirmed' || b.status === 'out';
+  // Licence check at pick-up (Cyprien 14 Dec): until the desk has seen the driver's licence, no code and no check-out.
+  const check = b.status === 'confirmed' && c.employee ? licenceCheckDue(c.employee(b.employeeId), vehicle, b, c.config, c.now) : null;
   // The key code: valid 15 min before pick-up to 45 min after; shown to the person from the day before.
-  const codeValid = { from: shift(b.from, -15 * MIN), to: shift(b.from, 45 * MIN) };
-  const showCode = live && (c.forDesk || now >= from - 24 * 60 * MIN);
+  const codeValid = { from: shift(b.from, -15 * MIN), to: shift(b.from, KEY_WINDOW_AFTER_MIN * MIN) };
+  const showCode = live && !check && (c.forDesk || now >= from - 24 * 60 * MIN);
   const keyKind = vehicle.keys.kind;
   const keys: FleetBookingView['keys'] = {
     text: { key: `travel.keys.${keyKind}`, fallback: vehicle.keys.where?.en ?? (keyKind === 'reception' ? 'Key at reception' : keyKind === 'digital' ? 'Key in the app' : 'Key box'), ...(vehicle.keys.box ? { params: { box: vehicle.keys.box } } : {}) },
@@ -74,7 +79,7 @@ export function fleetBookingView(b: FleetBooking, c: FleetViewCtx): FleetBooking
   const until = live ? extendUntil(b, c.state) : null;
   const returnedAt = b.returned ? ms(b.returned.at) : null;
   const can = {
-    checkOut: b.status === 'confirmed' && !pending && now >= from - 60 * MIN && now <= to,
+    checkOut: b.status === 'confirmed' && !pending && !check && now >= from - 60 * MIN && now <= to,
     return: b.status === 'out',
     extend: live && !!until && ms(until) > to,
     cancel: b.status === 'confirmed' && now < to,
@@ -88,6 +93,7 @@ export function fleetBookingView(b: FleetBooking, c: FleetViewCtx): FleetBooking
     carParkName,
     whereText: whereTextOf(vehicle, carParkName),
     keys,
+    ...(check ? { licenceCheck: { reason: check.reason, need: check.need, dueBy: check.dueBy, late: check.late } } : {}),
     ...(lastReturn ? { lastReturn } : {}),
     can,
     ...(until && ms(until) > to ? { extendUntil: until } : {}),

@@ -88,7 +88,9 @@ export class Travel {
       returnAt: later.length ? r.pick(later) : '17:30',
     });
     if (search.status !== 200) return 'searchFailed';
-    const opts = search.body.options.filter((o) => o.mode !== 'video' && o.verdict.level !== 'notOffered');
+    // Licence check at pick-up (Cyprien 14 Dec): the tool offers the pool car to everyone; staff with no licence on file do not drive.
+    const drives = !!(tool.db.get('employees', p.id) as { licence?: unknown } | undefined)?.licence;
+    const opts = search.body.options.filter((o) => o.mode !== 'video' && o.verdict.level !== 'notOffered' && (drives || o.mode !== 'fleetCar'));
     if (!opts.length) return 'noOption';
     // Most take the policy pick; some want the car anyway (equipment, a second visit), with a reason.
     const pick = opts.find((o) => o.verdict.level === 'pick') ?? opts[0]!;

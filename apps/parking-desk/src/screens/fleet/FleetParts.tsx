@@ -189,7 +189,7 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
       setError(errorText(e));
     }
   };
-  const urgent = n.kind === 'late' || (n.kind === 'damage' && n.stopsBookings);
+  const urgent = n.kind === 'late' || (n.kind === 'damage' && n.stopsBookings) || (n.kind === 'licence' && n.late);
   const facts: ReactNode[] = [];
   const actions: ReactNode[] = [];
   let what: ReactNode = null;
@@ -245,6 +245,18 @@ function Need({ n, canWrite }: { n: FleetNeed; canWrite: boolean }) {
         <button key="check" type="button" className={`pd-btn pd-btn-s${n.kind === 'returnCheck' ? ' pri' : ''}`} onClick={() => setChecking(true)}>
           {t('d.fs.checkReturn')}
         </button>,
+      );
+  } else if (n.kind === 'licence') {
+    // Licence check at pick-up (Cyprien 14 Dec): the key waits until the desk has seen the licence.
+    what = n.late ? <span className="fs-need-stop">{t('d.fs.licenceLate', { when: when(n.from, lang) })}</span> : t('d.fs.licenceBy', { when: when(n.dueBy, lang) });
+    facts.push(who('who', whoText(n.driver), n.driver));
+    facts.push(<span key="pick">{t('d.fs.licencePickUp', { when: when(n.from, lang) })}</span>);
+    facts.push(<span key="why">{t(`d.fs.licenceWhy.${n.reason}`, { need: n.need })}</span>);
+    if (canWrite)
+      actions.push(
+        <a key="record" className="pd-btn pd-btn-s pri" href={href('fleet-licences', n.driver.id)}>
+          {t('d.fs.recordLicence')}
+        </a>,
       );
   } else if (n.kind === 'due') {
     what = dueText(n, t, lang);
