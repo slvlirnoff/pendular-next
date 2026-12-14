@@ -34,7 +34,8 @@ export interface Offload {
   /** Answers a request in the worker. */
   run(req: Request): Promise<Response>;
   /** A store that also sends what it saves to the worker. */
-  tee(store: Store, meta: () => Snapshot['meta']): Store;
+  /** `meta` may be null before the API is up: the worker then waits for the `replace` that follows. */
+  tee(store: Store, meta: () => Snapshot['meta'] | null | undefined): Store;
   close(): Promise<void>;
 }
 
@@ -80,7 +81,10 @@ export function exportWorker(opts: { demoDir?: string } = {}): Offload {
           await store.apply(changes);
           // Meta whole each time: some routes change it in place.
           const { audit: _lines, ...rest } = changes;
-          worker.postMessage({ t: 'apply', changes: { ...rest, meta: meta() } });
+          const m = meta();
+          // Before the API is up (a first clock tick in production): the full state follows at start.
+          if (!m) return;
+          worker.postMessage({ t: 'apply', changes: { ...rest, meta: m } });
         },
         close: () => store.close(),
       };

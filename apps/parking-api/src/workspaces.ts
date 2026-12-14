@@ -45,14 +45,32 @@ export function workspaces(main: ParkingApi, specs: WorkspaceSpec[]): Workspaces
   const allCards = () =>
     (cards ??= Promise.all(
       ids.map(async (id) => {
-        const api = await get(id);
-        const r = await api.app.request('/api/demo/companies');
-        return ((await r.json()) as DemoCompanies).companies[0]!;
+        // A company that cannot open (its files folder, a broken state) is left off the list, not a 500 for all.
+        try {
+          const api = await get(id);
+          const r = await api.app.request('/api/demo/companies');
+          return ((await r.json()) as DemoCompanies).companies[0]!;
+        } catch (err) {
+          if (id === mainId) throw err;
+          console.error(`demo company ${id} unavailable:`, err instanceof Error ? err.message : err);
+          return null;
+        }
       }),
-    ).catch((err) => {
-      cards = null;
-      throw err;
-    }));
+    )
+      .then((list) => list.filter((x): x is DemoCompany => !!x))
+      .catch((err) => {
+        cards = null;
+        throw err;
+      }));
+  /** The company's app, or a 503 answer when it cannot open. */
+  const appOf = async (id: string): Promise<ParkingApi | Response> => {
+    try {
+      return await get(id);
+    } catch (err) {
+      console.error(`demo company ${id} unavailable:`, err instanceof Error ? err.message : err);
+      return new Response(JSON.stringify({ error: 'companyUnavailable', message: 'This demo company is not available on this server.' }), { status: 503, headers: { 'content-type': 'application/json' } });
+    }
+  };
   /** The company an e-mail belongs to: its domain, or the longest company domain it ends with. */
   const companyOfEmail = (list: DemoCompany[], email: string): string => {
     const d = (email.trim().toLowerCase().split('@')[1] ?? '').replace(/^www\./, '');
@@ -75,12 +93,14 @@ export function workspaces(main: ParkingApi, specs: WorkspaceSpec[]): Workspaces
       /* the company's app answers the bad body */
     }
     const id = email ? companyOfEmail(await allCards(), email) : mainId;
-    const api = await get(id);
+    const api = await appOf(id);
+    if (api instanceof Response) return api;
     return api.app.request('/api/demo/sign-in', { method: 'POST', headers: c.req.raw.headers, body: text });
   });
   app.all('*', async (c) => {
     const id = c.req.header(DEMO_COMPANY_HEADER) ?? new URL(c.req.url).searchParams.get('company') ?? mainId;
-    const api = await get(id);
+    const api = await appOf(id);
+    if (api instanceof Response) return api;
     // A reset or a new blank company changes a card: read them again next time.
     if (c.req.method !== 'GET' && /^\/api\/(demo\/(reset|blank|restore)|desk-users|company)/.test(new URL(c.req.url).pathname)) cards = null;
     return api.app.fetch(c.req.raw);
