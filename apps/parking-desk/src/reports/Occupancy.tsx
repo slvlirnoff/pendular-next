@@ -16,7 +16,7 @@ export function Occupancy({ carParkId, at }: { carParkId?: string | undefined; a
     <Show res={clock}>
       {(c) => (
         <Show res={company}>
-          {(co) => (co.carParks.length ? <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={withPlaceSlots(companyConfigOf(co.company), co).slotTypes} first={carParkId} gate={at === 'gate'} /> : <NoCarPark />)}
+          {(co) => (co.carParks.length ? <OccupancyView today={c.now.slice(0, 10)} carParks={co.carParks} pools={co.pools} slots={withPlaceSlots(companyConfigOf(co.company), co).slotTypes} first={carParkId} gate={at === 'gate'} day={at && /^\d{4}-\d{2}-\d{2}$/.test(at) ? at : undefined} /> : <NoCarPark />)}
         </Show>
       )}
     </Show>
@@ -38,15 +38,16 @@ type Pools = { id: string; carParkId: string; category: string; spaces: number }
 /** The cell picked in the grids: a date, and a pool or the whole car park. */
 type Pick = { date: string; poolId: string | null };
 
-function OccupancyView({ today, carParks, pools, slots, first, gate }: { today: string; carParks: CarPark[]; pools: Pools; slots: SlotType[]; first?: string | undefined; gate?: boolean }) {
+function OccupancyView({ today, carParks, pools, slots, first, gate, day }: { today: string; carParks: CarPark[]; pools: Pools; slots: SlotType[]; first?: string | undefined; gate?: boolean; day?: string | undefined }) {
   const { t, lang, l } = useRt();
   const [carParkId, setCarPark] = useState(carParks.find((c) => c.id === first)?.id ?? carParks[0]?.id ?? '');
   // Dashboard's gate list link: scroll to the gate list once it is drawn.
   useEffect(() => {
     if (gate) setTimeout(() => document.getElementById('gate-list')?.scrollIntoView({ block: 'start' }), 300);
   }, [gate]);
-  const [week, setWeekRaw] = useState(mondayOf(today));
-  const [pick, setPick] = useState<Pick>({ date: today, poolId: null });
+  // Parking use (U2): `#/occupancy/<car park>/<date>` opens the week of that day, the day picked.
+  const [week, setWeekRaw] = useState(mondayOf(day ?? today));
+  const [pick, setPick] = useState<Pick>({ date: day ?? today, poolId: null });
   // A new week picks its Monday (or today in this week); the gate list follows the picked date.
   const setWeek = (w: string) => {
     setWeekRaw(w);

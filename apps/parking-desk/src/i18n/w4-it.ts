@@ -88,7 +88,7 @@ export const IT: Dict = {
   'd.setup.walk': '{n} min a piedi fino alla sede', 'd.setup.spacesN': '{n, plural, one {# posto} other {# posti}}', 'd.setup.mismatch': 'Le riserve sommano {a}, il parcheggio ne ha {b}.',
   'd.cpKind.owned': 'Di proprietà', 'd.cpKind.rented': 'In affitto', 'd.cpKind.external': 'Quota esterna',
   'd.setup.editTitle': 'Modifica {name}', 'd.setup.name': 'Nome', 'd.setup.site': 'Sede', 'd.setup.address': 'Indirizzo', 'd.setup.lat': 'Latitudine', 'd.setup.lon': 'Longitudine', 'd.setup.kind': 'Tipo',
-  'd.setup.walkMin': 'A piedi fino alla sede, min', 'd.setup.access': 'Orari d’accesso', 'd.setup.opens': 'Apre', 'd.setup.closes': 'Chiude', 'd.setup.total': 'Posti in totale', 'd.setup.notes': 'Regole mostrate sulla scheda',
+  'd.setup.walkMin': 'A piedi fino alla sede, min', 'd.setup.access': 'Orari d’accesso', 'd.setup.opens': 'Apre', 'd.setup.closes': 'Chiude', 'd.setup.total': 'Posti in totale', 'd.setup.spaceCost': "Costo annuo di un posto, CHF", 'd.setup.spaceCostHelp': "Vuoto = valore dell’azienda (CHF {chf})", 'd.setup.notes': 'Regole mostrate sulla scheda',
   'd.setup.pools': 'Riserve ({n, plural, one {# posto} other {# posti}})', 'd.setup.poolKind': 'Riserva', 'd.setup.poolSpaces': 'Posti', 'd.setup.addPool': '+ Aggiungi riserva',
 
 'd.offers.new': 'Nuova offerta', 'd.offers.inactive': 'disattivata', 'd.offers.active': 'Aperta ai collaboratori',

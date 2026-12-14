@@ -72,6 +72,9 @@ export function grantActionAllowed(role: DeskRole, action: string): boolean {
 
 /** Routes whose area is not the one of their screens. */
 const AREA_OVERRIDES: Partial<Record<RouteKey, DeskArea[]>> = {
+  // Reports review Q6 (Cyprien 14 Dec): parking use is read by the mobility manager, HR, finance and the auditor.
+  'GET /api/reports/parking-use': ['occupancy', 'audit'],
+  'GET /api/exports/parking-use.xlsx': ['occupancy', 'audit'],
   'GET /api/exports/payroll.csv': ['payroll'],
   'GET /api/exports/payroll.xlsx': ['payroll'],
   'GET /api/payroll/:month': ['payroll'],

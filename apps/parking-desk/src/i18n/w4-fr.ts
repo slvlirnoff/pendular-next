@@ -88,7 +88,7 @@ export const FR: Dict = {
   'd.setup.walk': '{n} min à pied jusqu’au site', 'd.setup.spacesN': '{n, plural, one {# place} other {# places}}', 'd.setup.mismatch': 'Les réserves font {a} places, le parking en a {b}.',
   'd.cpKind.owned': 'Propriété', 'd.cpKind.rented': 'Loué', 'd.cpKind.external': 'Quota externe',
   'd.setup.editTitle': 'Modifier {name}', 'd.setup.name': 'Nom', 'd.setup.site': 'Site', 'd.setup.address': 'Adresse', 'd.setup.lat': 'Latitude', 'd.setup.lon': 'Longitude', 'd.setup.kind': 'Type',
-  'd.setup.walkMin': 'Marche jusqu’au site, min', 'd.setup.access': 'Heures d’accès', 'd.setup.opens': 'Ouvre', 'd.setup.closes': 'Ferme', 'd.setup.total': 'Places au total', 'd.setup.notes': 'Règles affichées sur la fiche',
+  'd.setup.walkMin': 'Marche jusqu’au site, min', 'd.setup.access': 'Heures d’accès', 'd.setup.opens': 'Ouvre', 'd.setup.closes': 'Ferme', 'd.setup.total': 'Places au total', 'd.setup.spaceCost': "Coût annuel d’une place, CHF", 'd.setup.spaceCostHelp': "Vide = valeur de l’entreprise (CHF {chf})", 'd.setup.notes': 'Règles affichées sur la fiche',
   'd.setup.pools': 'Réserves ({n, plural, one {# place} other {# places}})', 'd.setup.poolKind': 'Réserve', 'd.setup.poolSpaces': 'Places', 'd.setup.addPool': '+ Ajouter une réserve',
 
 'd.offers.new': 'Nouvelle offre', 'd.offers.inactive': 'désactivée', 'd.offers.active': 'Ouverte aux employé·es',
