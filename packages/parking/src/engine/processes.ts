@@ -30,10 +30,10 @@ import {
   today,
 } from './common.js';
 import type { ProcessContext, ProcessResult } from './context.js';
-import { addYears, eachDate } from './dates.js';
+import { addDays, addYears, eachDate } from './dates.js';
 import { workCalendar } from '../calendar.js';
 import { TOOL_DEFAULTS } from '../config.js';
-import { freeIn, occupancy, poolFreeSpaces } from './occupancy.js';
+import { freeIn, freeSpaces, occupancy, poolFreeSpaces } from './occupancy.js';
 import { featuredBookingMark, featuredFree } from './spaces.js';
 import { evaluate } from './rules.js';
 import { each, L, num } from './text.js';
@@ -188,9 +188,10 @@ export function runCarpool(request: ParkingRequest, ctx: ProcessContext): Proces
   if (clash) return clash;
   const carParks = request.carParkId ? [request.carParkId] : offer.carParkIds;
   const pools = [...poolsOf(ctx, carParks, 'carpool'), ...poolsOf(ctx, carParks, 'yearly')];
-  const pool = pools.find((p) => peakHeld(p.id, from, to, ctx) < p.spaces);
-  if (!pool) return { request: decide(request, ctx.now, 'waitlisted', FULL_CARPOOL, { inbox }), grants: [], bookings: [] };
-  return { ...grantCrew(request, offer, crew, { from, to, carParkId: pool.carParkId, poolId: pool.id }, ctx), request: decide(request, ctx.now, 'granted', crewSentence(offer, crew, pool.carParkId, ctx), { inbox }) };
+  const placed = pools.map((p) => ({ p, start: permitStartIn(p, from, to, ctx) })).find((x) => x.start !== null);
+  if (!placed) return { request: decide(request, ctx.now, 'waitlisted', FULL_CARPOOL, { inbox }), grants: [], bookings: [] };
+  const pool = placed.p;
+  return { ...grantCrew(request, offer, crew, { from: placed.start!, to, carParkId: pool.carParkId, poolId: pool.id }, ctx), request: decide(request, ctx.now, 'granted', crewSentence(offer, crew, pool.carParkId, ctx), { inbox }) };
 }
 
 function crewSentence(offer: Offer, crew: CarpoolCrew, carParkId: string | undefined, ctx: ProcessContext): Localized {
@@ -364,13 +365,34 @@ export function runFirstCome(request: ParkingRequest, ctx: ProcessContext): Proc
   const carParks = request.carParkId ? [request.carParkId] : offer.carParkIds;
   const pools = poolsOf(ctx, carParks, generalCategory(offer.type));
   for (const pool of pools) {
-    if (peakHeld(pool.id, from, to, ctx) >= pool.spaces) continue;
+    const start = permitStartIn(pool, from, to, ctx);
+    if (start === null) continue;
     const price = priceFor(offer, pool.carParkId);
-    const grant: Grant = { id: `G-${request.id}`, requestId: request.id, employeeId: request.employeeId, offerId: offer.id, kind: 'permit', carParkId: pool.carParkId, poolId: pool.id, from, to, ...(price !== undefined ? { priceChf: price } : {}) };
+    const grant: Grant = { id: `G-${request.id}`, requestId: request.id, employeeId: request.employeeId, offerId: offer.id, kind: 'permit', carParkId: pool.carParkId, poolId: pool.id, from: start, to, ...(price !== undefined ? { priceChf: price } : {}) };
     const ended = giveUp(request.employeeId, offer, from, to, ctx);
     return { request: decide(request, ctx.now, 'granted', grantSentence(offer, null)), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
   }
   return { request: decide(request, ctx.now, 'waitlisted', FULL), grants: [], bookings: [] };
+}
+
+/**
+ * Cyprien 14 Dec (never over capacity): the first day a new permit in this pool can start from `from`
+ * to `to`. Day bookings already on the pool's spare spaces (the daily round gives spaces nobody holds)
+ * keep their day: the permit starts the day after the last day they fill the pool. Null when permits
+ * alone already fill it.
+ */
+export function permitStartIn(pool: { id: string; spaces: number }, from: IsoDate, to: IsoDate, ctx: ProcessContext): IsoDate | null {
+  if (peakHeld(pool.id, from, to, ctx) >= pool.spaces) return null;
+  const booked = new Map<IsoDate, number>();
+  for (const b of ctx.bookings) {
+    if (b.poolId !== pool.id || b.releaseId || b.date < from || b.date > to || (b.status !== 'granted' && b.status !== 'noShow')) continue;
+    booked.set(b.date, (booked.get(b.date) ?? 0) + 1);
+  }
+  let start = from;
+  for (const [d, n] of [...booked].sort(([a], [b]) => a.localeCompare(b))) {
+    if (peakHeld(pool.id, d, d, ctx) + n >= pool.spaces && d >= start) start = addDays(d, 1);
+  }
+  return start <= to ? start : null;
 }
 
 /** The most permits held on any one day of [from, to] in a pool (a crew counts once). */
@@ -489,6 +511,49 @@ function firstComeDays(request: ParkingRequest, offer: Offer, ctx: ProcessContex
         : each((l) => `${GRANTED[l]}: ${days(granted, l)}. ${FULL[l]} (${days(wait, l)})${chargerOf(l)}`);
   const status = granted.length ? 'granted' : 'waitlisted';
   return { request: decide(request, ctx.now, status, sentence), grants: [], bookings, releases: [...changed.values()] };
+}
+
+/**
+ * A free day space in these car parks, as a booking takes it: a free space of the `category` pool
+ * first, else a holder's release (consumed, so nobody else gets it), else null. Cyprien 14 Dec: never
+ * over capacity, whatever path books the day (desk, reception, a report at the gate).
+ */
+export function freeDaySpace(
+  ctx: ProcessContext,
+  carParks: string[],
+  date: IsoDate,
+  fields: Parameters<typeof slotFor>[1],
+  category: Parameters<typeof poolsOf>[2],
+  bookingId: string,
+): { carParkId: string; poolId?: string; releaseId?: string; releases: Release[] } | null {
+  for (const cp of carParks) {
+    const pool = poolsOf(ctx, [cp], category)[0];
+    if (!pool) continue;
+    const free = pool.category === 'occasional' ? poolFreeSpaces([cp], date, fields, ctx) : freeIn(occupancy(cp, date, date, ctx), pool.id, date, segsOf(gridFor(ctx, [cp]), slotFor(ctx.config, fields)));
+    if (free > 0) return { carParkId: cp, poolId: pool.id, releases: [] };
+  }
+  if (category !== 'occasional') return null;
+  // A release only where the car park has room at all (a closure may leave releases with no space).
+  const rel = ctx.releases.find((r) => r.date === date && !r.undoneAt && !r.rebookedBy && carParks.includes(r.carParkId) && releaseFits(r, fields, ctx.config) && freeSpaces([r.carParkId], date, fields, ctx) > 0);
+  if (!rel) return null;
+  const occ = poolsOf(ctx, [rel.carParkId], category)[0];
+  return { carParkId: rel.carParkId, ...(occ ? { poolId: occ.id } : {}), releaseId: rel.id, releases: consumeRelease(rel, fields, bookingId, ctx.config) };
+}
+
+/** A day the desk gives by hand (a grant, a day allowed over the quota): `freeDaySpace` for the request, or null (the day waits on the waitlist). */
+export function deskDaySpace(
+  request: ParkingRequest,
+  offer: Offer,
+  date: IsoDate,
+  ctx: ProcessContext,
+  id: string = `B-${request.id}-${date}`,
+): { booking: Booking; releases: Release[] } | null {
+  const fields = slotFields(ctx.config, slotIdOf(request));
+  const carParks = request.carParkId ? [request.carParkId] : offer.carParkIds;
+  const got = freeDaySpace(ctx, carParks, date, fields, generalCategory(offer.type), id);
+  if (!got) return null;
+  const { releases, ...where } = got;
+  return { booking: { id, employeeId: request.employeeId, date, ...fields, status: 'granted', requestId: request.id, createdAt: ctx.now, ...where }, releases };
 }
 
 // --- Desk review --------------------------------------------------------------------------------

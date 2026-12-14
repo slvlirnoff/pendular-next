@@ -340,3 +340,30 @@ function sumSlot(carParkIds: string[], date: IsoDate, slot: SlotRef, ctx: Proces
   }
   return n;
 }
+
+/** A pool over its spaces on a day (any time segment): what must never happen (Cyprien 14 Dec). */
+export interface OverCapacity {
+  date: IsoDate;
+  carParkId: string;
+  poolId: string;
+  used: number;
+  capacity: number;
+}
+
+/**
+ * Every pool-day over capacity in [from, to] (held + booked past the pool's spaces that day, released
+ * spaces moved in counted): the year run's guard and the tests' check. Empty when all is well.
+ */
+export function overCapacity(carParkIds: string[], from: IsoDate, to: IsoDate, ctx: ProcessContext): OverCapacity[] {
+  const worst = new Map<string, OverCapacity>();
+  for (const cp of carParkIds) {
+    for (const c of occupancy(cp, from, to, ctx)) {
+      const used = c.granted + c.booked;
+      if (used <= c.capacity) continue;
+      const k = `${c.date}|${c.poolId}`;
+      const was = worst.get(k);
+      if (!was || used - c.capacity > was.used - was.capacity) worst.set(k, { date: c.date, carParkId: cp, poolId: c.poolId, used, capacity: c.capacity });
+    }
+  }
+  return [...worst.values()].sort((a, b) => a.date.localeCompare(b.date) || a.poolId.localeCompare(b.poolId));
+}

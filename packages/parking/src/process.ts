@@ -36,7 +36,7 @@ export {
 } from './engine/rules.js';
 
 // Processes
-export { DESK_REVIEW_WORKING_DAYS, runCarpool, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute, ptSubsidyOf } from './engine/processes.js';
+export { DESK_REVIEW_WORKING_DAYS, deskDaySpace, freeDaySpace, permitStartIn, runCarpool, promoteWaitlist, runCheckFirst, runDeskReview, runFirstCome, runInstant, runRoute, ptSubsidyOf } from './engine/processes.js';
 export { backToRound, pullIntoRound, invoiceOf, itemCapOf, lastDayHeld, oneOffPeriod, roundOf, routeOf, type ProofTiming, type RouteKind } from './engine/routing.js';
 
 // Carpool (K2): driver-led crews
@@ -103,7 +103,7 @@ export {
 // Ledger and occupancy
 export { ledgerForMonth, payrollCsv, payrollRows } from './engine/ledger.js';
 export { applyClosure, closedOn, closedPerPool, closureCompensationOf, closureImpact, closureProblem, closuresOn, closureSentence, closureTitle, compensatedDays, fullReason, lastDayOf, OPEN_END_DAYS, permitFixesOn, type Applied, type ClosureNews, type ClosureShape, type Impact as ClosureImpactOf, type ImpactOptions } from './engine/closures.js';
-export { freeBySlot, freeIn, freeSpaces, occupancy, openReleases, poolFreeSpaces, slotCell } from './engine/occupancy.js';
+export { freeBySlot, freeIn, freeSpaces, occupancy, overCapacity, type OverCapacity, openReleases, poolFreeSpaces, slotCell } from './engine/occupancy.js';
 export { lotteryNumber } from './engine/lottery.js';
 export {
   DEFAULT_UNUSED_GOES_TO,

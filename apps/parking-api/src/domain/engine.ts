@@ -8,6 +8,8 @@ import type { Grant, IsoDate } from '@pareto/parking/types';
 
 export const engine = {
   evaluate: W2.evaluate,
+  freeDaySpace: W2.freeDaySpace,
+  permitStartIn: W2.permitStartIn,
   ruleChecksFor: W2.ruleChecksFor,
   scoreWords: W2.scoreWords,
   isDayOffer: W2.isDayOffer,
