@@ -98,6 +98,11 @@ export const DEMO_USER_HEADER = 'X-Demo-User';
  * logs the reads as theirs (`viewAs` the employee) and refuses every write.
  */
 export const DESK_VIEW_HEADER = 'X-Demo-View-By';
+/**
+ * Demo companies (workspaces, 14 Dec 2026): which company of the demo server a call is for. Absent or
+ * unknown = the server's main company (Demo SA). The apps send the company kept at sign-in.
+ */
+export const DEMO_COMPANY_HEADER = 'X-Demo-Company';
 /** Q11: the user's reason for a change whose body has no room for one (settings, roles), URI-encoded. */
 export const AUDIT_REASON_HEADER = 'X-Audit-Reason';
 /**
@@ -131,6 +136,14 @@ export interface Health {
   /** Where the data comes from: fixtures (mock), memory store, or Postgres. */
   store: 'fixtures' | 'memory' | 'postgres';
   dataSource: 'synthetic' | 'recorded' | 'mixed';
+  /**
+   * Split of 14 Dec 2026: `demo` (role switcher, ?as=, ?sim=, mock, clock, reset, demo companies) or
+   * `production` (a real company: password sign-in, session cookie, real clock, no demo route).
+   * Absent = demo (older APIs). The apps read it at start.
+   */
+  mode?: 'demo' | 'production';
+  /** Production: the ways to sign in. `sso` names the company sign-in (button "Sign in with Infomaniak", GET /api/auth/sso/start). */
+  signIn?: { password: boolean; sso?: string };
 }
 
 // ---------------------------------------------------------------------------------------------

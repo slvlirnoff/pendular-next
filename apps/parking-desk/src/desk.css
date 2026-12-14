@@ -299,3 +299,43 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
 /* A note under a row of fields (round dates saved / refused). */
 .pd-row-note { flex-basis: 100%; margin: 0; }
 .pd-row-note--ok { color: var(--success); }
+
+/* S1: sign-in page and demo picker. */
+.si { min-height: 100vh; background: var(--bg-alt); padding: 16px 24px 48px; }
+.si-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1120px; margin: 0 auto 24px; }
+.si-grid { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 24px; max-width: 1120px; margin: 0 auto; align-items: start; }
+.si-grid-one { grid-template-columns: minmax(0, 400px); justify-content: center; padding-top: 48px; }
+.si-form { padding: 24px; position: sticky; top: 16px; }
+.si-form h1 { font-size: 24px; margin: 0; }
+.si-wide { width: 100%; justify-content: center; }
+.si-or { text-align: center; color: var(--text-subtle); font-size: 12px; }
+.si-error { color: var(--signal); margin: 0; font-size: 13px; }
+.si-redirect { align-items: center; text-align: center; padding: 24px 0; }
+.si-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: si-spin 0.8s linear infinite; }
+@keyframes si-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .si-spinner { animation: none; } }
+.si-idp { display: grid; gap: 12px; }
+.si-idp-head { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.si-idp h1 { font-size: 20px; }
+.si-accounts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 420px; overflow-y: auto; }
+.si-account { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: var(--r-md); background: none; text-align: left; cursor: pointer; color: var(--text); font: inherit; }
+.si-account:hover, .si-account:focus-visible { border-color: var(--border); background: var(--bg-alt); }
+.si-account-text { display: grid; gap: 2px; min-width: 0; }
+.si-account-text .pd-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-tint); color: var(--accent-dark); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.si-demos { display: grid; gap: 12px; }
+.si-demos h2 { font-size: 15px; margin: 0; }
+.si-demo { display: grid; gap: 8px; }
+.si-demo.off { opacity: 0.62; }
+.si-demo-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; }
+.si-about { margin: 0; font-size: 13px; }
+.si-tags, .si-chips { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.si-tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--accent-tint); color: var(--accent-dark); }
+.si-chips .pd-k { min-width: 92px; }
+@media (max-width: 760px) { .si { padding: 12px; } .si-grid { grid-template-columns: minmax(0, 1fr); } .si-form { position: static; } }
+
+/* Sidebar foot: the way to the employee app (demo view, or a desk user's own app). */
+.desk-nav .foot a.dk-foot-link {
+  display: inline;
+  padding: 0;
+}

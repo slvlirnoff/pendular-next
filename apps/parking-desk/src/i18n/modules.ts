@@ -5,6 +5,8 @@ export const MODULES: Dicts = {
   fr: {
     "d.mod.title": "Modules",
     "d.mod.sub": "Un module désactivé disparaît du menu et de l’app des employés. La planification des déplacements reste.",
+    "d.mod.parking": "Parking",
+    "d.mod.parkingHelp": "Parkings, offres, demandes, attributions, réservations du jour, réception.",
     "d.mod.fleet": "Véhicules de pool",
     "d.mod.fleetHelp": "Réservation de voitures et vélos de pool, clés, dégâts, rapport de flotte.",
     "d.mod.travelExpense": "Frais de déplacement",
@@ -17,6 +19,8 @@ export const MODULES: Dicts = {
   en: {
     "d.mod.title": "Modules",
     "d.mod.sub": "A module switched off leaves the menu and the employee app. Trip planning stays.",
+    "d.mod.parking": "Parking",
+    "d.mod.parkingHelp": "Car parks, offers, requests, allocation rounds, daily bookings, reception.",
     "d.mod.fleet": "Pool vehicles",
     "d.mod.fleetHelp": "Booking pool cars and bikes, keys, damage, fleet report.",
     "d.mod.travelExpense": "Travel expenses",
@@ -29,6 +33,8 @@ export const MODULES: Dicts = {
   de: {
     "d.mod.title": "Module",
     "d.mod.sub": "Ein ausgeschaltetes Modul verschwindet aus dem Menü und der Mitarbeiter-App. Die Reiseplanung bleibt.",
+    "d.mod.parking": "Parkierung",
+    "d.mod.parkingHelp": "Parkplätze, Angebote, Anträge, Zuteilungsrunden, Tagesbuchungen, Empfang.",
     "d.mod.fleet": "Poolfahrzeuge",
     "d.mod.fleetHelp": "Buchung von Poolautos und -velos, Schlüssel, Schäden, Flottenbericht.",
     "d.mod.travelExpense": "Reisespesen",
@@ -41,6 +47,8 @@ export const MODULES: Dicts = {
   it: {
     "d.mod.title": "Moduli",
     "d.mod.sub": "Un modulo disattivato sparisce dal menu e dall’app dei dipendenti. La pianificazione dei viaggi resta.",
+    "d.mod.parking": "Parcheggio",
+    "d.mod.parkingHelp": "Parcheggi, offerte, richieste, assegnazioni, prenotazioni del giorno, reception.",
     "d.mod.fleet": "Veicoli in pool",
     "d.mod.fleetHelp": "Prenotazione di auto e bici in pool, chiavi, danni, rapporto flotta.",
     "d.mod.travelExpense": "Spese di viaggio",

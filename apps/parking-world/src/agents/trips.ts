@@ -13,6 +13,7 @@ import { workCalendar } from '@pareto/parking';
 import type { Tool } from '../api.js';
 import type { Customer, Person, World } from '../model.js';
 import { stream } from '../rng.js';
+import { shape } from '../company.js';
 import { parkOf, presence } from './commuters.js';
 
 /** A tiny valid PDF: the receipt a person photographs. */
@@ -52,14 +53,15 @@ export class Travel {
     for (const c of this.w.customers.values()) {
       const r = stream(this.w.seed, c.placeId, today, 'plan');
       // Trips there: visitsPerMonth over ~21 working days.
-      if (r.chance(c.visitsPerMonth / 21)) {
+      // Business trips need the travel or the fleet module (a parking-only company has none).
+      if (r.chance(c.visitsPerMonth / 21) && (shape.travel || shape.fleet)) {
         const date = cal.add(today, r.int(1, 4));
         const host = this.hostFor(tool, c, date, r);
         if (host) bump(await this.trip(tool, host, c, date, r));
         else bump('noHost');
       }
       // Their visits to Demo SA: a host books the visitor's space.
-      if (c.visitors.length && r.chance(c.comesPerMonth / 21)) {
+      if (shape.parking && c.visitors.length && r.chance(c.comesPerMonth / 21)) {
         const date = cal.add(today, r.int(1, 5));
         const host = this.hostFor(tool, c, date, r);
         if (!host) continue;
@@ -147,7 +149,7 @@ export class Travel {
       // Claims: PT ticket at about the reference; own car km.
       if (t.mode === 'pt' || t.mode === 'ownCar') t.claimOn = r.chance(0.8) ? today : cal.add(today, r.int(1, 8));
     }
-    for (const t of this.planned.filter((x) => x.claimOn === today && !x.claimed)) {
+    for (const t of this.planned.filter((x) => shape.travel && x.claimOn === today && !x.claimed)) {
       const r = stream(this.w.seed, t.tripId, 'claim');
       t.claimed = true;
       if (t.mode === 'pt' && (t.costChf <= 0 || r.chance(0.15))) {

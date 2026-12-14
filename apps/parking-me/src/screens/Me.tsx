@@ -4,7 +4,7 @@
  * no longer takes a row on every screen).
  */
 import type { ReactNode } from 'react';
-import { isSimMode, LangSwitch, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { deskBase, isDeskView, isProduction, isSimMode, LangSwitch, ME_USER_KEY, Show, UnreadBadge, useApi, useI18n, useRoute, useSignOut } from '@pareto/parking-ui';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { fmtDay } from '../lib/ui.js';
 import { useWide } from '../lib/layout.js';
@@ -86,9 +86,38 @@ function MeMenu() {
           <LangSwitch />
         </div>
       </section>
-      {/* S0: an agent playing one employee stays that employee. */}
-      {isSimMode() ? null : <DemoBox />}
+      {/* S0: an agent playing one employee stays that employee; the desk's read-only view signs nobody out. */}
+      {isSimMode() || isDeskView() ? null : <SignOutRow />}
+      {isSimMode() || isProduction() ? null : <DemoBox />}
+      {isProduction() && !isDeskView() ? <DeskLink /> : null}
     </>
+  );
+}
+
+/** Production (Cyprien 14 Dec): a person who is a desk user too goes to the desk from here. */
+function DeskLink() {
+  const { t } = useI18n();
+  const s = useRoute('GET /api/auth/session', {});
+  if (s.state !== 'ok' || !s.data.deskUserId) return null;
+  return (
+    <section className="pd-card me-stack">
+      <a className="pd-btn" href={deskBase()} data-testid="my-desk">
+        {t('m.me.deskView')}
+      </a>
+    </section>
+  );
+}
+
+/** S1: back to the sign-in page. */
+function SignOutRow() {
+  const { t } = useI18n();
+  const signOut = useSignOut(ME_USER_KEY);
+  return (
+    <section className="pd-card me-stack">
+      <button type="button" className="pd-btn" onClick={() => void signOut()} data-testid="sign-out">
+        {t('m.me.signOut')}
+      </button>
+    </section>
   );
 }
 
@@ -100,7 +129,7 @@ function DemoBox() {
   const { user, setUser } = useApi();
   const { t } = useI18n();
   const users = useRoute('GET /api/demo/users', {});
-  const desk = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5177/` : '../desk/';
+  const desk = deskBase();
   return (
     <section className="pd-card me-stack me-demo" aria-label={t('m.personaDemoOnly')}>
       <b>{t('m.personaDemoOnly')}</b>

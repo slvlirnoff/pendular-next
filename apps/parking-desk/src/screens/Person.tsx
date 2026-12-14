@@ -11,7 +11,7 @@ import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { contactOf } from '@pareto/parking/contract';
 import { useEffect, useState } from 'react';
 import type { PersonDays, PersonHistory, PersonHistoryItem, PersonHolding, PersonView, RequestRow } from '@pareto/parking/contract';
-import { Crumb, DataTable, DateField, RowMenu, FormActions, Panel, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { Crumb, DataTable, meBase, DateField, RowMenu, FormActions, Panel, formatChf, href, ScreenHead, Show, Tabs, UnreadBadge, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { fmtRatio } from '@pareto/parking';
 import { fmtDate, fmtDateTime, fmtPeriod } from '../lib/format.js';
 import { historyText } from '../lib/words.js';
@@ -944,7 +944,7 @@ function HistoryLine({ h, who }: { h: PersonHistoryItem & { detail?: PersonHisto
  * new tab so the person page stays open beside it, as when the desk is on the phone with them.
  */
 export function theirAppUrl(id: string, mock: boolean, by?: string): string {
-  const base = import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
+  const base = meBase();
   const q = new URLSearchParams({ as: id, deskView: '1' });
   // A3: who is looking, so the audit log records the desk user's reads (and the API refuses writes).
   if (by) q.set('by', by);

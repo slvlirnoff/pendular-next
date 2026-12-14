@@ -9,12 +9,12 @@
  */
 import { useEffect, useState } from 'react';
 import type { DocumentKind, Offer, ParkingRequest, Proof, ProofItem } from '@pareto/parking';
-import { AUDIT_REASON_HEADER, DEMO_USER_HEADER, type ProofFactsBody } from '@pareto/parking/contract';
+import { AUDIT_REASON_HEADER, DEMO_COMPANY_HEADER, DEMO_USER_HEADER, type ProofFactsBody } from '@pareto/parking/contract';
 import { HAS_AMOUNT, payableFor, ptPassCheck, type Payable } from '@pareto/parking/proofs';
 
 /** Documents the desk reads facts from: amounts and dates, and (B6, Y3) the dates a medical certificate covers. */
 const HAS_FACTS: DocumentKind[] = [...HAS_AMOUNT, 'medicalCertificate'];
-import { formatChf, useApi, useI18n, DateField } from '@pareto/parking-ui';
+import { formatChf, rememberedCompany, useApi, useI18n, DateField } from '@pareto/parking-ui';
 import type { Lang } from '@pareto/parking';
 import { useAction } from '../lib/data.js';
 import { useAskReason } from './ReasonPrompt.js';
@@ -88,7 +88,8 @@ export function useFile(fileUrl: string | undefined, context?: string): Loaded {
     let made: string | null = null;
     setRes({ state: 'loading' });
     (async () => {
-      const headers: Record<string, string> = { [DEMO_USER_HEADER]: user, ...(reason ? { [AUDIT_REASON_HEADER]: encodeURIComponent(reason) } : {}) };
+      const company = rememberedCompany();
+      const headers: Record<string, string> = { [DEMO_USER_HEADER]: user, ...(company ? { [DEMO_COMPANY_HEADER]: company } : {}), ...(reason ? { [AUDIT_REASON_HEADER]: encodeURIComponent(reason) } : {}) };
       const r = await fetch(fileUrl, fileUrl.startsWith('data:') ? {} : { headers });
       if (r.status === 400 && ((await r.clone().json().catch(() => null)) as { error?: string } | null)?.error === 'reasonRequired') {
         if (live) setRes({ state: 'reason', give: setReason });

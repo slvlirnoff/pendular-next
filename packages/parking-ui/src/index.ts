@@ -1,8 +1,10 @@
 export * from './i18n.js';
 export * from './words.js';
 export * from './api.js';
+export * from './session.js';
 export * from './router.js';
-export { isMockMode, isSimMode, loadBrowserFixtures, mockFetch } from './mock.js';
+export { isMockMode, isSimMode, mockFetch } from './mock.js';
+export * from './mode.js';
 export * from './components/Money.js';
 export * from './components/StatusChip.js';
 export * from './components/CommuteBars.js';

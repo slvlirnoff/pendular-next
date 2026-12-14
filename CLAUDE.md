@@ -41,6 +41,16 @@ pnpm test / pnpm typecheck       # whole repo
 URL flags (both sites): `?mock=1` answers every route in the browser from the fixtures, no API
 (`?mock=0` off; sticks for the session). `?as=desk-mobility` (also `desk-hr`, `desk-finance`, `desk-fleet`,
 read only) or `?as=E-0001` picks the demo user (sent as `X-Demo-User`; no sign-in).
+Sign-in page (S1, 14 Dec): the desk's `#login` (also shown when nobody is signed in; the employee app sends
+there): work e-mail (demo: no password), simulated company sign-in (SSO) and the demo company cards
+(`GET /api/demo/companies`, `POST /api/demo/sign-in`). `?as=` links skip it and are kept; "Sign out" (desk top
+bar, employee Me) goes back to it. The browser keeps `pendular.company`; another company's kept user is dropped.
+**Production mode** (split of 14 Dec 2026, `apps/parking-api/PRODUCTION.md`): `PARKING_MODE=production` runs one real
+company: session cookie (company sign-in by OpenID Connect, Infomaniak, and/or password), no demo route, real clock, blank
+start + `apps/parking-api/scripts/bootstrap.mjs`, no recorded data. The apps read `GET /api/health` (`mode`) first and drop
+`?as=`, `?sim=`, `?mock=`, the role switcher, demo box and clock. A desk user may have an `employeeId` (their own app;
+the employee app sends `X-Pendular-App: me`). Builds with `VITE_PARKING_MOCK=0` leave mock mode out. Company module
+`parking` (off = travel-only company) joins fleet, travelExpense, carpool.
 `?sim=1` (sticks for the session) hides the role switchers and the desk clock control (organic simulation, S0).
 Desk routes are hash routes (`#inbox`, `#rounds`, …).
 
@@ -66,6 +76,11 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
   always use the classic seed. Reset goes back to whichever start state the API started from.
   The run's audit trail sits beside it (`audit.json.gz`, demo-clock times, rehashed) and is loaded when the audit store is empty.
 
+- **Other demo companies** (14 Dec): `data/demo/companies/` (README): Atelier Nord (parking, Y-Parc), Services techniques
+  Broye (fleet only), Conseil Lavaux (travel only), hospital group Alpes-Léman (5 sites, all modules), day one, empty company.
+  `make.ts` writes their fixtures from `profiles.ts`; the world engine runs any company (`--demo-dir`, `src/company.ts`);
+  real homes and figures only on the WSL (`scripts/demo-companies.sh`). Demo SA's extras (contractors, closures, story
+  people) stay gated on `shape.demoSa`.
 - Every `data/demo/*.json` has a header `source: "synthetic" | "recorded"`. **Never overwrite or
   hand-edit a recorded file**; `company.json` and `seed.json` are synthetic by design (edit `synth.ts`,
   not the JSON: a test checks synthetic files match the generator).

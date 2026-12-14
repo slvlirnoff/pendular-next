@@ -23,12 +23,12 @@ export class Tool {
   readonly log: ToolLog = { calls: {}, refusals: [] };
   private constructor(readonly api: ParkingApi) {}
 
-  static async open(fx: Fixtures, startState?: string): Promise<Tool> {
+  static async open(fx: Fixtures, startState?: string, opts: { background?: boolean } = {}): Promise<Tool> {
     // The in-process API: memory store, recorded commutes and geocoder, no live services.
     // startState: a saved state (a world run's state.json) instead of the seed.
     // The audit trail is stamped with the demo clock (the year's dates), not the machine's.
     const ref: { api?: ParkingApi } = {};
-    ref.api = await openApp(fx, { ...(startState ? { startState } : {}), auditClock: () => new Date(ref.api ? ref.api.service.now : Date.now()) });
+    ref.api = await openApp(fx, { ...(startState ? { startState } : {}), ...(opts.background === false ? { background: false } : {}), auditClock: () => new Date(ref.api ? ref.api.service.now : Date.now()) });
     return new Tool(ref.api);
   }
 

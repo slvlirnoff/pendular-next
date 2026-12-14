@@ -251,6 +251,13 @@ A route used by several screens is listed under each.
 | `GET /api/demo/clock` | The demo's now |
 | `POST /api/demo/clock` | Move the demo clock; runs rounds whose time passed |
 | `POST /api/demo/reset` | Back to the seeded state |
+| `GET /api/demo/companies` | Sign-in page (S1): the demo companies (`DemoCompanies`): the one this server holds (`open`, its desk users and personas as `accounts`), then the planned demos of 12 Dec (`PLANNED_DEMOS`, not loaded). No user needed; lists names like the role switcher |
+| `POST /api/demo/sign-in` | `SignInBody` `{ email, method? }` → `SignInResult` (company, user id for X-Demo-User, `desk` or `employee`). Demo: no password; any case; a leaver cannot. 404 `unknownEmail`. Kept in the security stream (`auth.signIn`, `auth.signInFailed`, `why.engine` = `demo` or `sso`) |
+| `POST /api/auth/login` | Production only (`Health.mode`): `LoginBody` → `LoginResult`, sets the `pendular_session` cookie (HttpOnly, SameSite=Lax, Secure behind TLS). 401 `badLogin`; 429 `tooManyAttempts`. Demo: 404 |
+| `POST /api/auth/logout` | Production: clears the session cookie (`auth.signOut` line) |
+| `POST /api/auth/set-password` | Production: `SetPasswordBody` (one-time token from the bootstrap or an invitation, 72 h) → `LoginResult` + session cookie. Password at least `MIN_PASSWORD` characters |
+| `GET /api/auth/session` | `SessionInfo`: who is signed in; `employeeId` = a desk user's own app, `deskUserId` = an employee's desk account (both modes). The employee app sends `X-Pendular-App: me`: in production a desk user's session then acts as their employee record |
+| `POST /api/demo/sign-out` | `auth.signOut` line for the X-Demo-User; the apps then forget the user and the company |
 | `GET /api/me` | Who the X-Demo-User header is |
 | `GET /api/company` | Company, sites, car parks, pools |
 
