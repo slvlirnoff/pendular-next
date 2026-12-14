@@ -3,7 +3,7 @@
  * `#fleet-vehicles/<id>` is one vehicle: Take off service (dates, reason, the clashing bookings and
  * where each goes), upcoming bookings, blocks, last trips, damage to decide, what is due.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { categoryLabel, localAt, type BlockImpact, type VehicleDetail } from '@pareto/parking/contract';
 import { companyConfigOf, fmtChf, formatToday, type BlockFix, type BlockReason, type DamageReport, type VehicleBlock } from '@pareto/parking';
 import { CardHead, Crumb, EvTag, FormActions, href, Panel, ScreenHead, Show, useApi, useI18n, useRoute, DateTimeField, VehicleIcon } from '@pareto/parking-ui';
@@ -25,8 +25,23 @@ export function VehiclesScreen({ id, action, arg }: { id?: string; action?: stri
   return id ? <VehicleScreen key={`${id}/${action ?? ''}/${arg ?? ''}`} id={id} action={action} arg={arg} /> : <FleetScreen view="list" />;
 }
 
+/**
+ * Sim world 1 (T-003): a form opened from a link ("/off", "/edit", "/damage") is a one-time action.
+ * The address goes back to the vehicle page at once, so a reload or a later visit does not open it again.
+ */
+export function vehiclePageHash(hash: string): string | null {
+  const [path, query] = hash.replace(/^#\/?/, '').split('?');
+  const parts = (path ?? '').split('/').filter(Boolean);
+  if (parts[0] !== 'fleet-vehicles' || parts.length <= 2) return null;
+  return `#/${parts.slice(0, 2).join('/')}${query ? `?${query}` : ''}`;
+}
+
 function VehicleScreen({ id, action, arg }: { id: string; action?: string; arg?: string }) {
   const { t, lang } = useI18n();
+  useEffect(() => {
+    const plain = action ? vehiclePageHash(location.hash) : null;
+    if (plain) history.replaceState(history.state, '', `${location.pathname}${location.search}${plain}`);
+  }, [action]);
   const { demoNow } = useApi();
   const res = useRoute('GET /api/fleet/vehicles/:id', { params: { id } });
   const canWrite = useCanWrite('fleet');
