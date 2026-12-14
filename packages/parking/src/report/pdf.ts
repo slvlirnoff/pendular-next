@@ -1043,8 +1043,8 @@ function parkingSummary(w: Writer) {
       { label: 'Released days rebooked', value: pct(released ? (rebooked / released) * 100 : 0), sub: `${nf(rebooked)} of ${nf(released)}` },
       { label: 'Net revenue', value: chf(net), sub: 'Fees and charges less credits, year to date' },
     ]);
-    // Each car park on its own line: car parks of a site can differ in price and in cost.
-    if (parks.length > 1) {
+    // Each car park on its own line, every site the same way: car parks of a site can differ in price and in cost.
+    {
       w.table(
         [{ h: 'Car park', w: 3 }, { h: 'Car spaces', w: 1 }, { h: 'Permits', w: 1 }, { h: 'P95', w: 0.9 }, { h: 'Net revenue CHF', w: 1.4 }, { h: 'Per car space CHF', w: 1.4 }],
         parks.map((c) => {
