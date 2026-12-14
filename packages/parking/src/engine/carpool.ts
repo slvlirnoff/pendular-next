@@ -313,7 +313,7 @@ interface Fit {
 }
 
 /** How `passenger` fits on `driver`'s way in, or null. */
-function fitOf(driver: Employee, passenger: Employee, w: MatchWorld): Omit<Fit, 'other' | 'role'> | null {
+function fitOf(driver: Employee, passenger: Employee, w: MatchWorld, times = true): Omit<Fit, 'other' | 'role'> | null {
   const r = w.commuteOf(driver);
   const route = r?.carRoute.coordinates;
   const at = pickUpPoint(passenger);
@@ -329,7 +329,7 @@ function fitOf(driver: Employee, passenger: Employee, w: MatchWorld): Omit<Fit, 
   if (p.min > limit) return null;
   const arriveGapMin = gap(windowOf(driver, 'arrive'), windowOf(passenger, 'arrive'));
   const departGapMin = gap(windowOf(driver, 'depart'), windowOf(passenger, 'depart'));
-  if (arriveGapMin > w.config.arrivalWindowMin || departGapMin > w.config.departureWindowMin) return null;
+  if (times && (arriveGapMin > w.config.arrivalWindowMin || departGapMin > w.config.departureWindowMin)) return null;
   const dd = driver.carpool?.days ?? driver.workPattern.weekdays;
   const pd = new Set(passenger.carpool?.days ?? passenger.workPattern.weekdays);
   const days = dd.filter((d) => pd.has(d));
@@ -352,6 +352,49 @@ function fits(me: Employee, w: MatchWorld): Fit[] {
     if (f) out.push({ ...f, other, role: iDrive ? 'passenger' : 'driver' });
   }
   return out.sort((a, b) => a.detourMin + a.arriveGapMin + a.departGapMin - (b.detourMin + b.arriveGapMin + b.departGapMin) || a.other.id.localeCompare(b.other.id));
+}
+
+/** A colleague who could ride with me or take me, for the desk (R8): measured detour and time gaps. */
+export interface NearestFit {
+  other: Employee;
+  /** The other's role: they drive me, or ride with me. */
+  role: 'driver' | 'passenger';
+  detourMin: number;
+  arriveGapMin: number;
+  departGapMin: number;
+  /** Within the company's arrival and departure windows. */
+  timesFit: boolean;
+}
+
+/**
+ * R8 (insights, desk only): the best colleague of my site on my way, opted in or not
+ * (`optedOnly`), with the time gaps even when they are too wide. A colleague who has not opted in
+ * could drive or ride; the one farther out drives. Ranked: times that fit first, then the smallest
+ * detour plus gaps.
+ */
+export function nearestFit(me: Employee, w: MatchWorld, opts: { optedOnly: boolean; skip?: Set<EmployeeId> }): NearestFit | null {
+  // Not opted in: either role is possible.
+  const drives = (e: Employee) => (e.carpool?.optedIn ? canDrive(e.carpool) : true);
+  const rides = (e: Employee) => (e.carpool?.optedIn ? canRide(e.carpool) : true);
+  const myKm = w.commuteOf(me)?.homeKm ?? 0;
+  let best: NearestFit | null = null;
+  const score = (f: NearestFit) => (f.timesFit ? 0 : 10_000) + f.detourMin + f.arriveGapMin + f.departGapMin;
+  for (const other of w.employees) {
+    if (other.id === me.id || other.siteId !== me.siteId || opts.skip?.has(other.id)) continue;
+    if (opts.optedOnly && !other.carpool?.optedIn) continue;
+    if (!opts.optedOnly && other.carpool?.optedIn) continue;
+    const otherKm = w.commuteOf(other)?.homeKm ?? 0;
+    const iDrive = drives(me) && rides(other) && (!drives(other) || !rides(me) || myKm >= otherKm);
+    const theyDrive = !iDrive && drives(other) && rides(me);
+    const f = iDrive ? fitOf(me, other, w, false) : theyDrive ? fitOf(other, me, w, false) : null;
+    if (!f) continue;
+    // As the insights crews: a rider who lives a few minutes from the site is no carpool (carpoolRiderShare).
+    const [dKm, rKm] = iDrive ? [myKm, otherKm] : [otherKm, myKm];
+    if (rKm < dKm * (DEFAULT_INSIGHTS_OPTIONS.carpoolRiderShare ?? 0)) continue;
+    const fit: NearestFit = { other, role: iDrive ? 'passenger' : 'driver', detourMin: f.detourMin, arriveGapMin: f.arriveGapMin, departGapMin: f.departGapMin, timesFit: f.arriveGapMin <= w.config.arrivalWindowMin && f.departGapMin <= w.config.departureWindowMin };
+    if (!best || score(fit) < score(best) || (score(fit) === score(best) && other.id < best.other.id)) best = fit;
+  }
+  return best;
 }
 
 /**

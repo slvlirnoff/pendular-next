@@ -53,9 +53,10 @@ export function FindingDetail({ f, carParks, pools }: { f: Finding; carParks: Ca
   const cell = (key: string, r: Row) => {
     const x = r.cells[key];
     if (key === 'role') return t(`r.fd.role.${String(x)}`);
+    if (key === 'reason') return t(`r.fd.reason.${String(x)}`);
     return num(x);
   };
-  const NUMERIC = new Set(['refused', 'waitlisted', 'parked', 'walk', 'overQuota', 'car', 'pt', 'changes', 'co2', 'drive', 'parkRail', 'km', 'ebike', 'climb', 'crew', 'detour']);
+  const NUMERIC = new Set(['refused', 'waitlisted', 'parked', 'walk', 'overQuota', 'car', 'pt', 'changes', 'co2', 'drive', 'parkRail', 'km', 'ebike', 'climb', 'crew', 'detour', 'gap']);
   const columns: Column<Row>[] = [
     { key: 'id', head: t('r.fd.col.id'), nowrap: true, cell: (r) => <a href={href('people', r.employeeId)}>{r.employeeId}</a> },
     { key: 'name', head: t('r.fd.col.name'), cell: (r) => r.name },
@@ -64,6 +65,7 @@ export function FindingDetail({ f, carParks, pools }: { f: Finding; carParks: Ca
   return (
     <ListCard title={t(`r.fd.${f.id}.title`)} count={t('r.people', { n: f.people })} actions={action}>
       <p className="pd-k rp-fd-note">{t(`r.fd.${f.id}.note`, factsOf(f, lang))}</p>
+      {f.basis ? <p className="pd-k rp-fd-note" data-testid="finding-basis">{t(`r.fd.basis.${f.basis.from}.${f.basis.mode}`, { n: fmtN(f.basis.users, lang) })}</p> : null}
       <DataTable rows={f.rows} columns={columns} rowKey={(r) => `${r.employeeId}-${String(r.cells.crew ?? '')}`} maxHeight={420} />
     </ListCard>
   );

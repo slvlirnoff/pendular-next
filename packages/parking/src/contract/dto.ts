@@ -963,7 +963,7 @@ export interface ShuttleCandidate {
  * it costs: people turned away first, then spaces, then CO2, then commutes to look after.
  */
 export type FindingKind = 'hurt' | 'space' | 'co2' | 'care';
-export type FindingId = 'turnedAway' | 'shortWalk' | 'idleSpaces' | 'ptInReach' | 'parkRail' | 'bike' | 'carpoolPairs' | 'longPt';
+export type FindingId = 'turnedAway' | 'shortWalk' | 'idleSpaces' | 'ptInReach' | 'parkRail' | 'bike' | 'carpoolPairs' | 'optedAlone' | 'longPt';
 
 /** One person of a finding, with the figures of its columns (minutes, days, km, kg). */
 export interface FindingRow {
@@ -1002,6 +1002,11 @@ export interface Finding {
   idle?: IdleSpaceRow[];
   /** Where the desk acts on it (a hash route) and the label key (`r.fd.act.<key>`). */
   action?: { key: string; route: string };
+  /**
+   * I11: where the limits come from: learned from `users` people of the site who already come by
+   * PT (or bike), or the tool's defaults when fewer than 30 do.
+   */
+  basis?: { from: 'learned' | 'default'; users: number; mode: 'pt' | 'bike' };
 }
 
 export interface InsightsView {

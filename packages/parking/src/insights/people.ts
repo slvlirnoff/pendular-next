@@ -5,6 +5,7 @@
 import { licenceValid } from '../fleet/licence.js';
 import type { CommuteRecord } from '../fixtures.js';
 import type {
+  CarpoolCrew,
   Booking,
   CarPark,
   SpacePool,
@@ -40,6 +41,8 @@ export interface InsightsInput {
   /** For the observed car share. Optional. */
   bookings?: Booking[];
   releases?: Release[];
+  /** R8: carpool crews, for opted-in people who ride with nobody. Optional. */
+  crews?: CarpoolCrew[];
   /** Findings (14 Dec): car parks and pools, for idle spaces. Optional. */
   carParks?: CarPark[];
   pools?: SpacePool[];
