@@ -84,6 +84,7 @@ import {
   unusedGoesTo,
 } from './spaces.js';
 import { evaluate, fieldValue, formatValue, passes } from './rules.js';
+import { freeSpaces } from './occupancy.js';
 import { each, L, num } from './text.js';
 import { fmtRatio } from '../format.js';
 
@@ -98,6 +99,8 @@ export const NOTE = {
   noSpaceLeft: 'no space left: first on the waitlist',
   /** Cyprien 14 Dec: a desk pin needs a free space too. */
   pinNoSpace: 'pinned in by the desk, but no space was left',
+  /** Cyprien 14 Dec: a desk move needs a free space in the car park it moves to. */
+  moveNoSpace: 'moved by the desk, but that car park had no space left',
   tieAtCutOff: 'tie at the cut-off, decided by the lottery',
   floorIn: 'granted by the department floor',
   floorOut: 'gave way to the department floor',
@@ -363,6 +366,8 @@ interface State {
   locked: boolean;
   /** A desk pin that found no space (Cyprien 14 Dec: never over capacity). */
   pinMissed?: boolean;
+  /** A desk move to a car park with no space left (Cyprien 14 Dec: never over capacity). */
+  moveMissed?: boolean;
   /** Where their space comes from (K1). */
   cls?: Cls;
   /** What the assignment pass gave them (K1). */
@@ -578,7 +583,35 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
   /** Granted units in the order they were granted: desk pins first, then tier by tier, rank by rank. */
   const grantedOrder: { members: Cand[]; cls: Cls; needs: SpaceNeeds; moveTo?: CarParkId }[] = [];
 
-  // Pins in take their space before any tier; moves are granted elsewhere without using capacity.
+  // Pins in take their space before any tier. A move takes a space in the car park it moves to (Cyprien
+  // 14 Dec: never over capacity): yearly, a free space of the round there (it counts in the capacity);
+  // daily, a day space free there (and the round's own space when that car park is in the round).
+  const movedTo = new Map<CarParkId, number>();
+  const moveRoom = (c: Cand, cp: CarParkId): boolean => {
+    const used = movedTo.get(cp) ?? 0;
+    if (!daily) {
+      if (carParkIds.includes(cp)) {
+        const there = generalSlots.filter((x) => x.carParkId === cp && !x.keptFor).length;
+        return used < there && !!tryTake(c.parts, [general], c.needs);
+      }
+      // A car park outside the round: its general pools' spaces less the permits held there in the round's period.
+      const pools = purposePools(ctx, [cp], general);
+      const ids = new Set(pools.map((p) => p.id));
+      const held = new Set(
+        ctx.grants
+          .filter((g) => isPermit(g) && g.poolId && ids.has(g.poolId) && (g.endedOn ?? g.to) >= round.covers.from && g.from <= round.covers.to)
+          .map((g) => (g.crew?.length ? [...g.crew].sort().join('+') : g.id)),
+      ).size;
+      return used < pools.reduce((a, p) => a + p.spaces, 0) - held;
+    }
+    const ref = slotFields(ctx.config, slotIdOf(c.request));
+    // A day space there: the occasional pool and open releases, and the spare spaces of pools open to the daily round.
+    const spare = spareFree(ctx, [cp], round.covers.from).reduce((a, f) => a + Math.max(0, Math.min(...c.parts.map((h) => f.free[h] ?? 0))), 0);
+    if (freeSpaces([cp], round.covers.from, ref, ctx) + spare - used <= 0) return false;
+    if (!carParkIds.includes(cp)) return true;
+    const ti = c.tiers.length ? c.tiers[0]! : -1;
+    return !!tryTake(c.parts, ti >= 0 ? purposesOf[ti]! : [general], c.needs, ti >= 0 ? sourcesOf[ti] : undefined);
+  };
   for (const c of cands) {
     const ov = c.override;
     if (!ov) continue;
@@ -596,6 +629,12 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
       s.granted = true;
       s.locked = true;
     } else if (ov.action === 'moveCarPark' && ov.carParkId) {
+      // With no space there the person is ranked as usual (the desk sees the note).
+      if (!moveRoom(c, ov.carParkId)) {
+        s.moveMissed = true;
+        continue;
+      }
+      movedTo.set(ov.carParkId, (movedTo.get(ov.carParkId) ?? 0) + 1);
       s.granted = true;
       s.locked = true;
       s.cls = 'move';
@@ -680,7 +719,7 @@ function allocate(round: Round, requests: ParkingRequest[], ctx: ProcessContext,
         };
         const fell = s.placements.map((x) => x.tierId!).filter(Boolean);
         if (fell.length) p.fellFrom = fell;
-        const notes = [s.pinMissed && s.firstTier === ti ? NOTE.pinNoSpace : undefined, note, u.crew ? `crew ${u.members.map((x) => x.employeeId).join(' + ')}` : undefined, m.wouldTier !== null && s.firstTier === ti ? NOTE.onceChecked : undefined].filter(Boolean);
+        const notes = [s.pinMissed && s.firstTier === ti ? NOTE.pinNoSpace : undefined, s.moveMissed && s.firstTier === ti ? NOTE.moveNoSpace : undefined, note, u.crew ? `crew ${u.members.map((x) => x.employeeId).join(' + ')}` : undefined, m.wouldTier !== null && s.firstTier === ti ? NOTE.onceChecked : undefined].filter(Boolean);
         if (notes.length) p.note = notes.join('; ');
         if (u.score) p.score = u.score;
         s.placements.push(p);
@@ -931,6 +970,16 @@ function assignYearly(order: GrantedUnit[], generalSlots: SpaceSlot[], ctx: Proc
   const ids = (u: GrantedUnit) => u.members.map((m) => m.employeeId);
   const inGeneral = (u: GrantedUnit) => u.cls === 'general' || u.cls === 'over';
 
+  // Moved by the desk, first: the allocation counted a space for them in that car park (Cyprien 14 Dec).
+  for (const u of order) {
+    if (u.cls !== 'move' || !u.moveTo) continue;
+    const slot = byPrefs(free, [u.moveTo], (s) => s.carParkId === u.moveTo && notKept(s) && plain(s)) ?? byPrefs(free, [u.moveTo], (s) => s.carParkId === u.moveTo && notKept(s));
+    if (slot) give(u, free, slot);
+    else {
+      const pool = purposePools(ctx, [u.moveTo], general)[0];
+      if (pool) byUnit.set(u, { carParkId: u.moveTo, poolId: pool.id, features: [] });
+    }
+  }
   // Units on their own purpose's pools (carpool): accessible first for a holder who needs it, then by preference.
   for (const u of order) {
     if (!u.cls.startsWith('own:')) continue;
@@ -981,16 +1030,6 @@ function assignYearly(order: GrantedUnit[], generalSlots: SpaceSlot[], ctx: Proc
     if (!a) continue;
     if (u.needs.ev && !a.ev) a.ev = a.features.includes('ev') ? 'met' : 'listed';
     if (u.needs.accessible && a.accessibleOverflow === undefined && !a.features.includes('accessible')) a.accessibleOverflow = true;
-  }
-  // Moved by the desk: a space in that car park if one is left, else the car park's first general pool, no space.
-  for (const u of order) {
-    if (u.cls !== 'move' || !u.moveTo) continue;
-    const slot = byPrefs(free, [u.moveTo], (s) => s.carParkId === u.moveTo && notKept(s));
-    if (slot) give(u, free, slot);
-    else {
-      const pool = purposePools(ctx, [u.moveTo], general)[0];
-      if (pool) byUnit.set(u, { carParkId: u.moveTo, poolId: pool.id, features: [] });
-    }
   }
   // Over capacity with no space at all: the first general pool of their first choice (the desk sees it).
   for (const u of order) {
