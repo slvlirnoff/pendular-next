@@ -51,7 +51,7 @@ describe('menu per role', () => {
   it('the viewer reads the four reports and nothing else (Q4)', () => {
     for (const p of ['insights', 'climate', 'finance', 'fleet-report']) expect(sees('viewer', p), p).toBe(true);
     for (const p of ['inbox', 'employees', 'people', 'payroll', 'fleet', 'fleet-vehicles', 'travel', 'crews', 'company']) expect(sees('viewer', p), p).toBe(false);
-    expect(flatMenu(menuFor(ROLE_ACCESS.viewer.see, 'viewer')).map((i) => i.path).sort()).toEqual(['climate', 'finance', 'fleet-report', 'insights']);
+    expect(flatMenu(menuFor(ROLE_ACCESS.viewer.see, 'viewer')).map((i) => i.path).sort()).toEqual(['climate', 'finance', 'fleet-report', 'insights', 'survey']);
     // Fleet report stays where it was for the others.
     expect(sees('finance', 'fleet-report')).toBe(true);
     expect(sees('reception', 'fleet-report')).toBe(false);

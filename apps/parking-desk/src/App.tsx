@@ -40,6 +40,7 @@ import { RequestsList } from './screens/Requests.js';
 import { GrantPageScreen } from './screens/GrantPage.js';
 import { Processes } from './screens/Processes.js';
 import { AuditScreen } from './screens/Audit.js';
+import { SurveyScreen } from './screens/Survey.js';
 
 const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   inbox: () => <Dashboard />,
@@ -61,6 +62,8 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   reception: () => <Reception />,
   users: () => <DeskUsers />,
   audit: () => <AuditScreen />,
+  // SV4 (14 Dec): the commute survey campaign, its progress and results.
+  survey: ({ rest }) => <SurveyScreen year={rest[0]} tab={rest[1]} />,
   people: ({ rest }) => <Person id={rest[0] ?? ''} at={rest[1]} />,
   grants: ({ rest }) => (rest[0] ? <GrantPageScreen id={rest[0]} /> : <GrantsList />),
   // PF1: how each process works, drawn from the rules and the company's settings.
