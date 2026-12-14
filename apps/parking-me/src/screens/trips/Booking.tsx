@@ -9,7 +9,7 @@ import { href, Show, useI18n, useRoute, TimeField, FileInput } from '@pareto/par
 import { fmtDay, useAct } from '../../lib/ui.js';
 import { to } from '../../lib/nav.js';
 import { useUpload } from '../../lib/upload.js';
-import { clock, ModeIcon, useTr } from '../../lib/travel.js';
+import { clock, ModeIcon, useTr, whenText } from '../../lib/travel.js';
 
 export function BookingScreen({ id }: { id: string }) {
   const res = useRoute('GET /api/me/fleet-bookings/:id', { params: { id } });
@@ -32,6 +32,7 @@ export function FleetTodayCard({ b }: { b: FleetBookingView }) {
         <span className="pd-k tr-block">
           {tr(b.whereText)}
           {b.keys.code ? ` · ${t('m.tr.code', { code: b.keys.code })}` : ''}
+          {b.licenceCheck ? ` · ${t('m.lp.short')}` : ''}
         </span>
       </span>
       <span aria-hidden="true">›</span>
@@ -81,11 +82,14 @@ function Booking({ b }: { b: FleetBookingView }) {
               </div>
               {b.keys.codeValid ? <span className="pd-k">{t('m.tr.codeValid', { from: clock(b.keys.codeValid.from), to: clock(b.keys.codeValid.to) })}</span> : null}
             </>
-          ) : v.keys.kind === 'keyBox' ? (
+          ) : b.licenceCheck ? null : v.keys.kind === 'keyBox' ? (
             <span className="pd-k">{t('m.tr.codeLater')}</span>
           ) : null}
+          {bk.status === 'confirmed' && !bike && !b.licenceCheck ? <span className="pd-k">{t('m.lp.checked')}</span> : null}
         </section>
       ) : null}
+      {b.licenceCheck ? <LicenceNote b={b} /> : null}
+      {bk.status === 'noShow' && bk.noShowReason === 'licenceNotChecked' ? <p className="pd-card me-warn">{t('m.lp.closed')}</p> : null}
       {b.can.checkOut ? <Reading b={b} kind="checkout" /> : null}
       {b.can.return ? <Reading b={b} kind="return" /> : null}
       {bk.status === 'confirmed' && !b.can.checkOut && b.lastReturn ? <p className="pd-k">{lastLine(b, t)}</p> : null}
@@ -97,7 +101,21 @@ function Booking({ b }: { b: FleetBookingView }) {
       {b.can.reportDamage ? <Damage b={b} /> : null}
       {b.can.extend || b.can.cancel ? <ExtendCancel b={b} /> : null}
       {bk.status === 'confirmed' || bk.status === 'out' ? <p className="pd-k">{tr(b.returnText)}</p> : null}
+      {!bike && (bk.status === 'confirmed' || bk.status === 'out') ? <p className="pd-k">{t('m.lp.declare')}</p> : null}
     </>
+  );
+}
+
+/** Licence check at pick-up (Cyprien 14 Dec): where and by when to show the licence; the key waits for it. */
+function LicenceNote({ b }: { b: FleetBookingView }) {
+  const { t, lang } = useI18n();
+  const c = b.licenceCheck!;
+  const reception = b.vehicle.keys.kind === 'reception';
+  const key = c.late ? (reception ? 'm.lp.showBeforeReception' : 'm.lp.showBefore') : reception ? 'm.lp.showByReception' : 'm.lp.showBy';
+  return (
+    <p className="pd-card me-warn" data-licence-check={c.reason}>
+      {t(key, { when: whenText(c.dueBy, lang) })}
+    </p>
   );
 }
 

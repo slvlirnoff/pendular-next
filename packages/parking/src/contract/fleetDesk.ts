@@ -9,7 +9,7 @@ import { addDays } from '../engine/dates.js';
 import { fmtDate } from '../format.js';
 import { applyBlock, assignVehicle, blockImpact, bookedPct, clashingBookings, internalCharge, isElectric, isFree, kmDriven, ms, shapeOf, stopsBookings, usageOf, windowProblem, type FleetState } from '../fleet/index.js';
 import { contactOf } from './dashboard.js';
-import { licenceProblem, licenceValid } from '../fleet/licence.js';
+import { KEY_WINDOW_AFTER_MIN, licenceCheckDue } from '../fleet/licence.js';
 import { plateKey } from './reception.js';
 import type {
   BlockReason,
@@ -415,6 +415,15 @@ export function fleetDeskOps(s: FleetDeskStore) {
       .filter((b) => ids.has(b.vehicleId) && b.status === 'returned' && !b.check && ms(b.to) <= nowMs() && ms(b.to) >= since && !outAgain(b, allBookings))
       .sort((a, b) => a.to.localeCompare(b.to))
       .map((b) => ({ ...base(vOf(b.vehicleId)), id: `check-${b.id}`, kind: 'returnCheck', bookingId: b.id, driver: driver(b.employeeId), due: b.to, ...(b.returned ? { returnedAt: b.returned.at, declared: { odometerKm: b.returned.odometerKm, keyReturned: b.returned.keyReturned } } : {}) }));
+    // Licence check at pick-up (Cyprien 14 Dec): bookings of the next 7 days whose driver must still show their licence.
+    const week = nowMs() + 7 * 86_400_000;
+    const licence: FleetNeed[] = allBookings
+      .filter((b) => ids.has(b.vehicleId) && b.status === 'confirmed' && ms(b.from) <= week && ms(b.from) + KEY_WINDOW_AFTER_MIN * 60_000 > nowMs())
+      .flatMap((b) => {
+        const c = licenceCheckDue(s.employee(b.employeeId), vOf(b.vehicleId), b, s.config(), s.now());
+        return c ? [{ ...base(vOf(b.vehicleId)), id: `licence-${b.id}`, kind: 'licence' as const, bookingId: b.id, driver: driver(b.employeeId), from: b.from, dueBy: c.dueBy, late: c.late, reason: c.reason, need: c.need }] : [];
+      })
+      .sort((a, b) => (a as { dueBy: string }).dueBy.localeCompare((b as { dueBy: string }).dueBy));
     const damage: FleetNeed[] = s
       .damage()
       .filter((d) => d.status === 'open' && ids.has(d.vehicleId))
@@ -460,7 +469,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
       out: { count: outs.length, late: late.length, ...(backBy ? { backBy } : {}) },
       free: { count: free.length, noBookingToday },
       offService: { count: off.length, vehicles: off },
-      needsYou: [...late, ...[...damage].sort((a, b) => urgent(a) - urgent(b)).filter((n) => urgent(n) === 0), ...toCheck, ...dueNeeds, ...drafts, ...damage.filter((n) => urgent(n) === 1)],
+      needsYou: [...late, ...[...damage].sort((a, b) => urgent(a) - urgent(b)).filter((n) => urgent(n) === 0), ...licence, ...toCheck, ...dueNeeds, ...drafts, ...damage.filter((n) => urgent(n) === 1)],
     };
   };
   const vehicleRows = (q: { siteId?: string }): FleetVehicleRow[] =>
@@ -544,9 +553,9 @@ export function fleetDeskOps(s: FleetDeskStore) {
       bookableByText:
         v.bookableByText ??
         (v.bookableBy
-          ? ref('fleet.bookable.rule', 'Staff the vehicle rule allows, with a driving licence seen by the desk')
+          ? ref('fleet.bookable.rule', 'Staff the vehicle rule allows; the desk sees the driving licence before pick-up')
           : DRIVEN.includes(v.kind)
-            ? ref('fleet.bookable.licence', 'Staff with a driving licence seen by the desk')
+            ? ref('fleet.bookable.licence', 'All staff; the desk sees the driving licence before pick-up')
             : ref('fleet.bookable.all', 'All staff')),
       last90: {
         bookedPct: bookedPct(id, s.bookings(), addDays(today, -90), today, policy(), s.isWorkingDay),
@@ -828,9 +837,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const w = { from: body.from, to: body.to };
     const p = windowProblem(w, cat.kind, policy());
     if (p) throw new FleetDeskError(400, 'badRequest', p);
-    const lp = DRIVEN.includes(cat.kind) ? licenceProblem(e, body.from.slice(0, 10)) : null;
-    if (lp === 'expired') throw new FleetDeskError(409, 'licenceExpired', `${e.firstName} ${e.lastName}'s driving licence ended on ${e.licence!.expiresOn}: record the new one first (Fleet > Driving licences)`);
-    if (lp) throw new FleetDeskError(409, 'noLicence', `${e.firstName} ${e.lastName} has no driving licence on file: check it first (Person page)`);
+    // Licence check at pick-up (Cyprien 14 Dec): no refusal here; the booking shows the check still due and holds the key.
     const st = state();
     let v: FleetVehicle | null;
     if (body.vehicleId) {
