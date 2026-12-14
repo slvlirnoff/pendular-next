@@ -226,7 +226,7 @@ function valueText(field: RuleField, v: RuleValue | undefined, lang: Lang, names
 export function ruleSentence(r: Rule, lang: Lang, names?: Record<string, string>): string {
   if (r.label) return r.label[lang] ?? r.label.fr;
   const w = ruleWords(lang);
-  // Y7: yes/no fields and the shift rule in the words the employee reads too ("only without a parking permit", "shift starts before the first train or bus").
+  // Y7: yes/no fields and the shift rule in the words the employee reads too ("only without a parking permit", "no train or bus before the shift starts or after it ends").
   const shared = ruleAsks(r, lang, (v) => valueText(r.field, v, lang));
   if (shared) return shared;
   const f = w.field[r.field];

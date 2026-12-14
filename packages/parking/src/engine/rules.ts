@@ -131,14 +131,39 @@ function carpoolPartners(s: RuleSubject): { employeeId: string; confirmed: boole
 }
 
 /**
- * Minutes between the first PT arrival and when a shift worker must be on site (shift start
- * minus a buffer); positive = PT arrives too late. 0 for people without a shift; null when no
- * PT arrives at all or no commute is computed.
+ * How far PT misses a shift, in minutes; positive = it misses. Both ways (Cyprien 14 Dec): the way
+ * in (first PT arrival after the shift start minus a buffer) and, when recorded, the way home (first
+ * PT leaving more than the buffer after the end; none that evening = a whole day). The larger of
+ * the two. 0 for people without a shift; null when no PT arrives at all or no commute is computed.
  */
 export function shiftGap(employee: Employee, commute: CommuteRecord | null, bufferMin: number = SHIFT_ARRIVAL_BUFFER_MIN): number | null {
   if (!employee.workPattern.shiftId && !employee.hr.shiftWork) return 0;
   if (!commute?.firstPtArrival) return null;
-  return toMin(commute.firstPtArrival) - (toMin(employee.workPattern.start) - bufferMin);
+  const wayIn = toMin(commute.firstPtArrival) - (toMin(employee.workPattern.start) - bufferMin);
+  const home = homeGap(commute, employee.workPattern.end, bufferMin);
+  return home === null ? wayIn : Math.max(wayIn, home);
+}
+
+/**
+ * Minutes the first PT trip home leaves later than the end of the day plus a buffer (positive =
+ * the person waits longer); a whole day when there is none that evening; null when not recorded.
+ */
+export function homeGap(commute: CommuteRecord | null, end: string, bufferMin: number = SHIFT_ARRIVAL_BUFFER_MIN): number | null {
+  if (!commute || commute.ptHome === undefined || !end) return null;
+  if (commute.ptHome === null) return 24 * 60;
+  let dep = toMin(commute.ptHome.departure);
+  // A shift ending late: a departure after midnight is the next day's.
+  if (dep < toMin(end)) dep += 24 * 60;
+  return dep - (toMin(end) + bufferMin);
+}
+
+/** PT over car, both ways when the way home is recorded (PT in + PT home over twice the drive). */
+export function ptCarRatioOf(c: CommuteRecord | null): number | null {
+  if (!c) return null;
+  const car = c.modes.car?.minutes;
+  const pt = c.modes.pt?.minutes;
+  if (c.ptHome && car && pt) return Math.round(((pt + c.ptHome.minutes) / (2 * car)) * 100) / 100;
+  return c.ptCarRatio;
 }
 
 /**
@@ -163,7 +188,7 @@ function rawValue(field: RuleField, s: RuleSubject): FieldValue {
     case 'ptMin':
       return c?.modes.pt?.minutes ?? null;
     case 'ptCarRatio':
-      return c ? c.ptCarRatio : null;
+      return ptCarRatioOf(c);
     case 'ptChanges':
       return c?.modes.pt?.changes ?? null;
     case 'parkRailExists':
@@ -465,7 +490,7 @@ const FIELD: Record<RuleField, { name: Full; unit: Unit; digits?: number }> = {
   homeKm: { name: L('distance du domicile', 'distance from home', 'Distanz vom Wohnort', 'distanza da casa'), unit: 'km', digits: 1 },
   outsideExclusionZone: { name: L('domicile hors de la zone d’exclusion', 'home outside the exclusion zone', 'Wohnort ausserhalb der Ausschlusszone', 'domicilio fuori dalla zona di esclusione'), unit: '' },
   shiftGapMin: {
-    name: L('retard du premier TP sur l’horaire', 'first PT arrival after shift start', 'Verspätung der ersten ÖV-Ankunft auf den Schichtbeginn', 'ritardo del primo TP sul turno'),
+    name: L('écart des TP avec l’horaire (aller ou retour)', 'PT gap to the shift (way in or home)', 'ÖV-Lücke zur Schicht (Hin- oder Rückweg)', 'scarto dei TP sul turno (andata o ritorno)'),
     unit: 'min',
   },
   ptConnections: { name: L('correspondances TP dans la plage d’arrivée', 'PT connections in the arrival window', 'ÖV-Verbindungen im Ankunftsfenster', 'collegamenti TP nella fascia d’arrivo'), unit: '' },

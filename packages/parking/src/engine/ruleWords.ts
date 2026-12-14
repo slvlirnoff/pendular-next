@@ -131,20 +131,26 @@ export function isBoolField(field: RuleField): boolean {
   return BOOL[field] !== undefined;
 }
 
-const SHIFT_BEFORE_PT: Full = L('L’horaire commence avant le premier train ou bus', 'Shift starts before the first train or bus', 'Schicht beginnt vor dem ersten Zug oder Bus', 'Il turno inizia prima del primo treno o bus');
+// Both ways (Cyprien 14 Dec): no train or bus in before the start, or none home after the end.
+const SHIFT_BEFORE_PT: Full = L(
+  'Pas de train ou bus avant le début de l’horaire ou après sa fin',
+  'No train or bus before the shift starts or after it ends',
+  'Kein Zug oder Bus vor Schichtbeginn oder nach Schichtende',
+  'Nessun treno o bus prima dell’inizio del turno o dopo la fine',
+);
 const SHIFT_BEFORE_PT_BY: Record<Lang, (n: string) => string> = {
-  fr: (n) => `L’horaire commence plus de ${n} avant le premier train ou bus`,
-  en: (n) => `Shift starts over ${n} before the first train or bus`,
-  de: (n) => `Schicht beginnt über ${n} vor dem ersten Zug oder Bus`,
-  it: (n) => `Il turno inizia oltre ${n} prima del primo treno o bus`,
+  fr: (n) => `Les trains et bus manquent l’horaire de plus de ${n} (aller ou retour)`,
+  en: (n) => `Trains and buses miss the shift by over ${n} (way in or home)`,
+  de: (n) => `Züge und Busse verpassen die Schicht um über ${n} (Hin- oder Rückweg)`,
+  it: (n) => `Treni e bus mancano il turno di oltre ${n} (andata o ritorno)`,
 };
 const SHIFT_LATE: Record<Lang, (n: string) => string> = {
-  fr: (n) => `le premier arrive ${n} trop tard`,
-  en: (n) => `the first one arrives ${n} too late`,
-  de: (n) => `der erste kommt ${n} zu spät an`,
-  it: (n) => `il primo arriva ${n} troppo tardi`,
+  fr: (n) => `les trains et bus manquent l’horaire de ${n}`,
+  en: (n) => `trains and buses miss the shift by ${n}`,
+  de: (n) => `Züge und Busse verpassen die Schicht um ${n}`,
+  it: (n) => `treni e bus mancano il turno di ${n}`,
 };
-const SHIFT_OK: Full = L('le premier arrive à temps', 'the first one arrives in time', 'der erste kommt rechtzeitig an', 'il primo arriva in tempo');
+const SHIFT_OK: Full = L('trains et bus à l’heure, aller et retour', 'trains and buses fit, both ways', 'Züge und Busse passen, hin und zurück', 'treni e bus vanno bene, andata e ritorno');
 const SHIFT_NONE: Full = L('pas d’horaire décalé', 'no shift', 'keine Schicht', 'nessun turno');
 
 /**

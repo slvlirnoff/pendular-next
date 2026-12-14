@@ -349,6 +349,7 @@ function Overview({ v }: { v: PersonView }) {
                     {v.commute.firstPtArrival ? (
                       <FirstPt e={e} time={v.commute.firstPtArrival} />
                     ) : null}
+                    {v.commute.ptHome !== undefined ? <PtHome e={e} home={v.commute.ptHome} /> : null}
                   </dd>
                   {v.commute.parkRails?.length ? (
                     <>
@@ -1061,6 +1062,15 @@ function FirstPt({ e, time }: { e: PersonView['employee']; time: string }) {
   const site = useCompany()?.sites.find((s) => s.id === e.siteId);
   const late = time > (e.workPattern.shiftId ? e.workPattern.start : arriveBy(e, site));
   return <div className="pd-k">{t(late ? 'd.person.firstPtLate' : 'd.person.firstPt', { time })}</div>;
+}
+
+/** The way home after the end of the day (Cyprien 14 Dec): the first PT trip, or none that evening. */
+function PtHome({ e, home }: { e: PersonView['employee']; home: NonNullable<PersonView['commute']>['ptHome'] }) {
+  const { t } = useI18n();
+  const site = useCompany()?.sites.find((s) => s.id === e.siteId);
+  const shift = e.workPattern.shiftId ? site?.shifts.find((x) => x.id === e.workPattern.shiftId) : undefined;
+  const end = shift?.end ?? e.workPattern.end;
+  return <div className="pd-k" data-testid="person-pt-home">{home ? t('d.person.ptHome', { time: home.departure, min: home.minutes }) : t('d.person.ptHomeNone', { time: end })}</div>;
 }
 
 /** Pareto (this commuter's year) and Paths (their next working day, arriving by their start). */
