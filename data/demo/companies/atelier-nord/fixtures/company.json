@@ -178,6 +178,7 @@
         "windowMin": 30,
         "vehicleHourChf": 95
       },
+      "spaceYearlyChf": 2100,
       "defaultSiteId": "y-parc",
       "mainCarParkId": "atelier-lot",
       "payroll": {
@@ -223,7 +224,8 @@
         "parking": true,
         "fleet": false,
         "travelExpense": false,
-        "carpool": true
+        "carpool": true,
+        "survey": true
       }
     }
   },
@@ -1089,16 +1091,21 @@
         {
           "id": "d4-shift",
           "name": {
-            "fr": "Personnel en horaires",
-            "en": "Shift staff",
-            "de": "Schichtpersonal",
-            "it": "Personale a turni"
+            "fr": "Horaire avant le premier TP utile",
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
           },
           "who": {
-            "field": "shiftWork",
-            "op": "isTrue"
+            "field": "shiftGapMin",
+            "op": "gt",
+            "value": 0
           },
           "rankedBy": [
+            {
+              "field": "shiftGapMin",
+              "dir": "desc"
+            },
             {
               "field": "requestedAt",
               "dir": "asc"
@@ -1128,6 +1135,10 @@
             {
               "field": "ptCarRatio",
               "dir": "desc"
+            },
+            {
+              "field": "requestedAt",
+              "dir": "asc"
             }
           ],
           "poolIds": [],

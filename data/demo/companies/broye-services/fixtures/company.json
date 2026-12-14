@@ -179,6 +179,7 @@
         "windowMin": 30,
         "vehicleHourChf": 95
       },
+      "spaceYearlyChf": 2100,
       "defaultSiteId": "payerne",
       "mainCarParkId": "payerne-yard",
       "payroll": {
@@ -224,7 +225,8 @@
         "parking": false,
         "fleet": true,
         "travelExpense": false,
-        "carpool": false
+        "carpool": false,
+        "survey": false
       }
     }
   },

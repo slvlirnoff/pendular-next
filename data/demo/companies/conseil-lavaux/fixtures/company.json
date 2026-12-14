@@ -178,6 +178,7 @@
         "windowMin": 30,
         "vehicleHourChf": 95
       },
+      "spaceYearlyChf": 2100,
       "defaultSiteId": "cully",
       "payroll": {
         "wageCodes": {
@@ -222,7 +223,8 @@
         "parking": false,
         "fleet": false,
         "travelExpense": true,
-        "carpool": false
+        "carpool": false,
+        "survey": false
       }
     }
   },
