@@ -15,3 +15,5 @@ Options: `--only a,b`, `--out dir` (default `scripts/product-screens/out`, not c
 `--desk URL`, `--me URL`.
 
 Optional per entry: `wait`, `settle` (ms), `click` (selectors in order), `fill` + `after`, `scrollTo` (a selector brought to the top before the shot, for details under a list).
+
+The demo clock, the user switcher and the persona picker are hidden in every shot; `--keep-demo` shows them.

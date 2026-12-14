@@ -15,6 +15,7 @@ const out = arg('--out', join(here, 'out'));
 const scale = Number(arg('--scale', '2'));
 const desk = arg('--desk', 'http://localhost:5177');
 const me = arg('--me', 'http://localhost:5178');
+const keepDemo = process.argv.includes('--keep-demo');
 
 // Playwright from the project, the global install, or the npx cache (`npx -p playwright` puts its
 // bin on PATH but does not make the package importable from this folder).
@@ -39,6 +40,8 @@ for (const s of list) {
   const ctx = await browser.newContext({ viewport: s.vp ?? { width: 1440, height: 960 }, deviceScaleFactor: scale, locale: 'en-GB' });
   const page = await ctx.newPage();
   await page.goto(`${s.app === 'desk' ? desk : me}/?as=${s.user}#${s.hash}`);
+  // Demo controls (clock, user switcher, persona picker) are hidden: the shots show the product as a customer sees it.
+  if (!keepDemo) await page.addStyleTag({ content: '[data-testid="demo-clock"], .dk-clock, select.dk-top-control, .me-demo { display: none !important; }' });
   await page.waitForTimeout(s.wait ?? 3000);
   if (s.fill) {
     await page.fill(s.fill[0], s.fill[1]);
