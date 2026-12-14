@@ -53,11 +53,17 @@ function candidates(ctx: Context): Candidate[] {
   return out;
 }
 
-/** Minutes a pick-up of `b` adds to `a`'s trip, and where along the route it is; null if b is not on the way. */
-export function pickUp(a: { route: [number, number][]; km: number; minutes: number }, bHome: LatLon, roadFactor: number, kmh: number): { min: number; along: number } | null {
+/**
+ * Minutes a pick-up of `b` adds to `a`'s trip, and where along the route it is; null if b is not on the way.
+ * By default the way off the route runs at the driver's average speed (employee matching). With
+ * `local` (insights crews, Cyprien 14 Dec: Chavornay "on the A1" came out at 5 min) it runs on local
+ * roads at `kmh`, plus `local.stopMin` for the stop itself.
+ */
+export function pickUp(a: { route: [number, number][]; km: number; minutes: number }, bHome: LatLon, roadFactor: number, kmh: number, local?: { stopMin: number }): { min: number; along: number } | null {
   const { km, along } = distanceToLine(bHome, a.route);
   // Behind the driver's home is not on the way.
   if (along <= 0 && km > 0.5) return null;
+  if (local) return { min: ((2 * km * roadFactor) / kmh) * 60 + local.stopMin, along };
   const speed = a.minutes > 0 && a.km > 0 ? (a.km / a.minutes) * 60 : kmh;
   return { min: ((2 * km * roadFactor) / speed) * 60, along };
 }
@@ -124,7 +130,7 @@ export function carpoolCrews(ctx: Context, opts: { exhaustive?: boolean } = {}):
   const partnersKey = ctx.people.filter((p) => p.employee.declared.carpoolPartnerIds?.length).map((p) => `${p.employee.id}>${p.employee.declared.carpoolPartnerIds!.join('+')}`).join(';');
   const key = opts.exhaustive
     ? null
-    : JSON.stringify([c0, o0.roadFactor, o0.carpoolDetourKmh, partnersKey]) +
+    : JSON.stringify([c0, o0.roadFactor, o0.carpoolDetourKmh, o0.carpoolStopMin, o0.carpoolRiderShare, partnersKey]) +
       all.map((x) => `${x.p.employee.id}|${x.p.employee.siteId}|${x.home.lat},${x.home.lon}|${x.km}|${x.minutes}|${x.start}|${x.route.length}|${x.route[0]}|${x.route[x.route.length - 1]}`).join(';');
   const hit = key !== null ? crewMemo.get(key) : undefined;
   if (hit) return hit;
@@ -148,6 +154,8 @@ function computeCrews(ctx: Context, all: Candidate[], useGrid: boolean): Crew[] 
     link(p.employee.id, q);
     link(q, p.employee.id);
   }
+  const stopMin = o.carpoolStopMin ?? 0;
+  const riderShare = o.carpoolRiderShare ?? 0;
   const crews: Crew[] = [];
   for (const [siteId, list] of [...bySite.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     // Farthest drivers first: they pass the most homes on the way in.
@@ -158,8 +166,7 @@ function computeCrews(ctx: Context, all: Candidate[], useGrid: boolean): Crew[] 
       if (taken.has(host.p.employee.id)) continue;
       const limit = Math.max(c.maxDetourMin, (host.minutes * c.maxDetourPct) / 100);
       // The farthest from the route a pick-up within the limit can live (pickUp's formula turned round).
-      const speed = host.minutes > 0 && host.km > 0 ? (host.km / host.minutes) * 60 : o.carpoolDetourKmh;
-      const reach = (limit * speed) / (120 * o.roadFactor);
+      const reach = (Math.max(0, limit - stopMin) * o.carpoolDetourKmh) / (120 * o.roadFactor);
       const pool = grid ? grid.near(host.route, reach) : null;
       const options = (pool ? sorted.filter((b) => pool.has(b)) : sorted)
         .filter((b) => b !== host && !taken.has(b.p.employee.id) && Math.abs(b.start - host.start) <= c.arrivalWindowMin)
@@ -167,7 +174,9 @@ function computeCrews(ctx: Context, all: Candidate[], useGrid: boolean): Crew[] 
         .filter((b) => !partners.has(b.p.employee.id))
         // A pick-up nearer the site than the driver, so the colleague's own trip is not longer.
         .filter((b) => b.km <= host.km + 0.5 && haversineKm(b.home, b.site) <= haversineKm(host.home, host.site) + 0.5)
-        .map((b) => ({ b, at: pickUp(host, b.home, o.roadFactor, o.carpoolDetourKmh) }))
+        // A rider shares a real part of the way: their own drive is at least `carpoolRiderShare` of the driver's.
+        .filter((b) => b.km >= host.km * riderShare)
+        .map((b) => ({ b, at: pickUp(host, b.home, o.roadFactor, o.carpoolDetourKmh, { stopMin }) }))
         .filter((x): x is { b: Candidate; at: { min: number; along: number } } => !!x.at && x.at.min <= limit)
         .sort((x, y) => x.at.min - y.at.min || x.b.p.employee.id.localeCompare(y.b.p.employee.id));
       // Partners the driver already declared ride together whatever the detour.
@@ -176,7 +185,7 @@ function computeCrews(ctx: Context, all: Candidate[], useGrid: boolean): Crew[] 
       let detour = 0;
       for (const b of sorted) {
         if (!declared.has(b.p.employee.id) || taken.has(b.p.employee.id) || crew.length + 1 >= c.crewMax) continue;
-        const at = pickUp(host, b.home, o.roadFactor, o.carpoolDetourKmh) ?? { min: 0, along: 1 };
+        const at = pickUp(host, b.home, o.roadFactor, o.carpoolDetourKmh, { stopMin }) ?? { min: 0, along: 1 };
         crew.push({ b, at });
         detour += at.min;
       }

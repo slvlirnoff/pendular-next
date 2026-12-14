@@ -319,6 +319,10 @@ function Overview({ v }: { v: PersonView }) {
                 {addressLine(e.home)} <PinPill home={e.home} />
                 <HomeActions v={v} />
               </dd>
+              <dt className="pd-k">{t('d.person.arrival')}</dt>
+              <dd data-testid="person-arrival">
+                <ArrivalLine e={e} />
+              </dd>
               {v.commute && v.commute.carMin !== null ? (
                 <>
                   <dt className="pd-k">{t('d.mode.car')}</dt>
@@ -343,11 +347,7 @@ function Overview({ v }: { v: PersonView }) {
                       </div>
                     ) : null}
                     {v.commute.firstPtArrival ? (
-                      <div className="pd-k">
-                        {t('d.person.firstPt', {
-                          time: v.commute.firstPtArrival,
-                        })}
-                      </div>
+                      <FirstPt e={e} time={v.commute.firstPtArrival} />
                     ) : null}
                   </dd>
                   {v.commute.parkRails?.length ? (
@@ -1039,6 +1039,28 @@ function HoldRow({ h, firstName }: { h: PersonHolding; firstName: string }) {
       {open ? <ActionForm key={open} g={h.grant} action={open} today={today} firstName={firstName} onDone={() => setOpen(null)} /> : null}
     </li>
   );
+}
+
+/**
+ * Cyprien 14 Dec: when the person must be there (a shift's start), next to the trip, so a long PT
+ * trip for a 04:30 night shift reads as the shift, not as a far home.
+ */
+function ArrivalLine({ e }: { e: PersonView['employee'] }) {
+  const { t, lang } = useI18n();
+  const site = useCompany()?.sites.find((s) => s.id === e.siteId);
+  const time = arriveBy(e, site);
+  const shift = e.workPattern.shiftId ? site?.shifts.find((x) => x.id === e.workPattern.shiftId) : undefined;
+  if (!shift) return <>{t('d.person.arriveBy', { time })}</>;
+  const name = (shift.name as Record<string, string>)[lang] ?? shift.name.fr ?? shift.id;
+  return <>{t('d.person.arriveShift', { time, shift: name.toLowerCase(), from: shift.start, to: shift.end })}</>;
+}
+
+/** The first PT arrival, flagged when it comes after the person's start. */
+function FirstPt({ e, time }: { e: PersonView['employee']; time: string }) {
+  const { t } = useI18n();
+  const site = useCompany()?.sites.find((s) => s.id === e.siteId);
+  const late = time > (e.workPattern.shiftId ? e.workPattern.start : arriveBy(e, site));
+  return <div className="pd-k">{t(late ? 'd.person.firstPtLate' : 'd.person.firstPt', { time })}</div>;
 }
 
 /** Pareto (this commuter's year) and Paths (their next working day, arriving by their start). */

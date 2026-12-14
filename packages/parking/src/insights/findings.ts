@@ -313,8 +313,9 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     unit: 'people',
     people: long.length,
     facts: { n: long.length, median: median(long.map((p) => p.commute!.modes.pt!.minutes)), min: f.longPtMin },
-    columns: ['town', 'pt', 'car', 'changes'],
-    rows: long.map((p) => row(p, { town: p.employee.home.town, pt: p.commute!.modes.pt!.minutes, car: car(p), changes: p.commute!.modes.pt!.changes })),
+    // Cyprien 14 Dec: the start (a shift's) and the first PT arrival, so a long trip for a 04:30 shift reads as such.
+    columns: ['town', 'start', 'firstPt', 'pt', 'car', 'changes'],
+    rows: long.map((p) => row(p, { town: p.employee.home.town, start: p.start, firstPt: p.commute!.firstPtArrival ?? null, pt: p.commute!.modes.pt!.minutes, car: car(p), changes: p.commute!.modes.pt!.changes })),
   });
 
   return out.filter((x) => x.people > 0 || (x.idle?.length ?? 0) > 0);
