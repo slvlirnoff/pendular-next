@@ -913,7 +913,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       expectedActions: i.expectedActions,
       whatToCheck: i.whatToCheck,
       asked: i.asked,
-      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaLimit(r.employeeId, o, d.slice(0, 7)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r) })) } : {}),
+      ...(r.inbox.includes('quota') && r.dates ? { quotaDays: quotaDayStates(r, state.bookings).map(({ date: d, ...st }) => ({ ...st, date: d, used: quotaUsed(r.employeeId, d.slice(0, 7)), limit: quotaLimit(r.employeeId, o, d.slice(0, 7)).perMonth ?? 0, free: spacesLeft(r.carParkId ? [r.carParkId] : o.carParkIds, d, r), waiting: state.bookings.filter((b) => b.status === 'waitlisted' && b.date === d && b.employeeId !== r.employeeId && (r.carParkId ? [r.carParkId] : o.carParkIds).includes(b.carParkId)).length })) } : {}),
       ...(r.inbox.includes('appeal') ? { appealCapacity: appealCapacity(r) } : {}),
     };
   };

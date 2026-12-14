@@ -277,6 +277,8 @@ export interface QuotaDay {
   used: number;
   limit: number;
   free: number;
+  /** I7 (Insights review, 14 Dec): other people waiting for a space that day at these car parks. */
+  waiting?: number;
   /** R1: the day's own state; only waiting days can be ticked and decided. */
   state?: 'waiting' | 'allowed' | 'refused' | 'cancelled';
   /** Who decided it (desk user id) and when, and the refusal reason. */
