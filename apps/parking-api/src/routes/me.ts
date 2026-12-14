@@ -975,6 +975,18 @@ export const meRoutes: Handlers = {
   },
 
   'POST /api/me/bookings': ({ svc, who, body }) => bookFor(svc, svc.employeeOf(who), body),
+  // sim-world-1: a contractor gives the van's plate the day before; the host adds it (or the arrival) to the visitor day.
+  'PUT /api/me/bookings/:id/visitor': ({ svc, who, params, body }) => {
+    const e = svc.employeeOf(who);
+    const b = svc.db.get('bookings', params.id);
+    if (!b || b.employeeId !== e.id || !b.visitor) return notFound(`visitor booking ${params.id}`);
+    if (b.status === 'cancelled') conflict('cancelled', 'This visitor day was cancelled');
+    if (b.date < svc.today()) conflict('past', 'A past day cannot be changed');
+    const plate = body?.plate === undefined ? b.plate : visitorPlate(body.plate);
+    const arrival = body?.arrival === undefined ? b.arrival : visitorArrival(body.arrival);
+    const { plate: _p, arrival: _a, ...rest } = b;
+    return svc.db.put('bookings', { ...rest, ...(plate ? { plate } : {}), ...(arrival ? { arrival } : {}) });
+  },
   'DELETE /api/me/bookings/:id': ({ svc, who, params }) => {
     const e = svc.employeeOf(who);
     const b = svc.db.get('bookings', params.id);

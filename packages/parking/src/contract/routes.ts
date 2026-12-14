@@ -91,6 +91,7 @@ import type {
   AddressChangeDecideBody,
   AppealBody,
   BookBody,
+  VisitorDayBody,
   CarpoolInvitation,
   CalendarView,
   CarParkInput,
@@ -185,6 +186,7 @@ import type {
   GrantActionResult,
   GrantDetail,
   IncidentBody,
+  CloseIncidentBody,
   DayAccessBody,
   LetInBody,
   LetInResult,
@@ -349,6 +351,7 @@ export interface Api {
   'GET /api/me/calendar': R<never, { month: string; carParkId?: string; vehicle?: 'car' | 'motorbike' } & Q, never, CalendarView>;
   'POST /api/me/bookings': R<never, never, BookBody, Booking[]>;
   'DELETE /api/me/bookings/:id': R<P<'id'>, never, never, Booking>;
+  'PUT /api/me/bookings/:id/visitor': R<P<'id'>, never, VisitorDayBody, Booking>;
   'POST /api/me/releases': R<never, never, ReleaseBody, Release[]>;
   'DELETE /api/me/releases/:id': R<P<'id'>, never, never, Release>;
   'GET /api/me/grants': R<never, never, never, MyGrant[]>;
@@ -477,7 +480,7 @@ export interface Api {
   'POST /api/reception/let-in': R<never, never, LetInBody, LetInResult>;
   'POST /api/me/incidents': R<never, never, MeIncidentBody, MeIncidentResult>;
   'POST /api/me/incidents/:id/take': R<P<'id'>, never, never, TakeSpaceResult>;
-  'POST /api/desk/incidents/:id/close': R<P<'id'>, never, never, Incident>;
+  'POST /api/desk/incidents/:id/close': R<P<'id'>, never, CloseIncidentBody, Incident>;
   'PUT /api/employees/:id/record': R<P<'id'>, never, StaffRecordBody, StaffRecord>;
 
   // D0 / P9: life events and the desk thread (M10, screen E7)
@@ -683,6 +686,7 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/me/calendar', ['E4'], 'Book and release calendar for a month'),
   route('POST /api/me/bookings', ['E4'], 'Book days'),
   route('DELETE /api/me/bookings/:id', ['E4'], 'Cancel a booking'),
+  route('PUT /api/me/bookings/:id/visitor', ['E4'], "Give a visitor day's plate or arrival time"),
   route('POST /api/me/releases', ['E4'], 'Release my space on days'),
   route('DELETE /api/me/releases/:id', ['E4'], 'Undo a release before the round runs'),
   route('GET /api/me/grants', ['E1', 'E3', 'E4'], 'What I hold'),

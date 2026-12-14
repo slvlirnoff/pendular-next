@@ -83,6 +83,20 @@ describe.each([
     expect(gone.body.status).toBe('cancelled');
   });
 
+  it('a saved draft is applied later from its row (sim world 1, T-004)', async () => {
+    const call = make();
+    const body = { vehicleId: 'FV-01', from: T('17', '07:00'), to: T('18', '18:00'), reason: 'service', note: 'Garage' };
+    const draft = await call('/api/fleet/blocks', 'desk-fleet', 'POST', body);
+    expect(draft.body.status).toBe('draft');
+    const imp = await call(`/api/fleet/blocks/impact?id=${draft.body.id}`, 'desk-fleet', 'POST', body);
+    expect(imp.body.clashes.map((c: any) => c.booking.id)).toContain('FB-00442');
+    const applied = await call(`/api/fleet/blocks/${draft.body.id}`, 'desk-fleet', 'PUT', { ...body, note: 'Confirmed', apply: true });
+    expect(applied.status).toBe(200);
+    expect(applied.body).toMatchObject({ id: draft.body.id, status: 'applied', note: 'Confirmed' });
+    const week = await call('/api/fleet/calendar?from=2026-12-14&to=2026-12-18');
+    expect(week.body.rows.find((r: any) => r.vehicle.id === 'FV-02').bars.find((b: any) => b.id === 'FB-00442').look).toBe('moved');
+  });
+
   it('books for someone, moves within the category only, cancels', async () => {
     const call = make();
     const b = await call('/api/fleet/bookings', 'desk-mobility', 'POST', { employeeId: 'E-0001', categoryId: 'large-ev', from: T('15', '09:00'), to: T('15', '12:00'), channel: 'phone' });

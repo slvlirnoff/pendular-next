@@ -13,7 +13,7 @@
  * and the fixture API share it.
  */
 import type { CarPark, IsoDate, IsoDateTime, Localized, Offer, Round, RoundCampaign, SiteId } from '../types.js';
-import { addDays, addYears } from '../engine/dates.js';
+import { addDays, addYears, nextWorkingDay } from '../engine/dates.js';
 import { roundSite } from '../sites.js';
 
 type Parks = Pick<CarPark, 'id' | 'siteId'>[];
@@ -216,7 +216,8 @@ export function withRoundDates<R extends Pick<Round, 'id' | 'campaign'> & RoundD
   const closes = d.closesAt.slice(0, 10);
   const runs = d.runsAt.slice(0, 10);
   const oldResults = c.dates.find((x) => x.step === 'results')?.on;
-  const results = oldResults && oldResults >= runs ? oldResults : runs;
+  // sim-world-1: a results day before the run moves to two working days after it (the default promise).
+  const results = oldResults && oldResults >= runs ? oldResults : nextWorkingDay(nextWorkingDay(runs));
   const appealDays = c.appealWithinDays ?? 14;
   const dates = c.dates
     .filter((x) => x.step !== 'reminder' || (x.on >= opens && x.on <= closes) || !!x.sentAt)

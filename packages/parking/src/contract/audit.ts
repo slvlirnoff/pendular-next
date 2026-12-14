@@ -253,6 +253,7 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/files': ['file.upload', 'change'],
   'POST /api/me/bookings': ['booking.create', 'change'],
   'DELETE /api/me/bookings/:id': ['booking.cancel', 'change'],
+  'PUT /api/me/bookings/:id/visitor': ['booking.visitor', 'change'],
   'POST /api/me/releases': ['release.create', 'change'],
   'DELETE /api/me/releases/:id': ['release.undo', 'change'],
   'POST /api/me/requests/:id/appeal': ['request.appeal', 'change'],

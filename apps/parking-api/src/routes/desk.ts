@@ -1,6 +1,6 @@
 /** A1 inbox and decisions, A2 request detail (with Paths trips and Pareto's comparison). */
 import { recordPinFix } from '../domain/correction.js';
-import { DECIDED, requestRound, comingOf, actionRefusal, inboxSites, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, roundWaitlistWithTop, roundWaitlistWithAt, placeOnWaitlist, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
+import { DECIDED, requestRound, comingOf, actionRefusal, inboxSites, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, freePermitPool, roundWaitlistWithTop, roundWaitlistWithAt, placeOnWaitlist, quotaDayStates, standingText, waitingQuotaDays, statusAfterRejectedAppeal, topOfWaitlist, upholdOutcomeOf, upholdSentence, whatToCheck, whyText, type DecideBody, type DecideResult, type DeskTask, type InboxItem, type QuotaDay } from '@pareto/parking/contract';
 import type { Booking, CarpoolCrew, DeskAction, DocumentKind, Employee, Grant, HomeAddress, InboxReason, Localized, ParkingRequest, RequestEvent, TextRef } from '@pareto/parking/types';
 import { dailyCapacity, engine } from '../domain/engine.js';
 import { type Service, HttpError, badRequest, conflict, isLive, notFound, dateParam } from '../service.js';
@@ -49,7 +49,7 @@ function why(svc: Service, r: ParkingRequest): string {
   }
 }
 
-/** What the desk grants by hand: the offer's grant, whatever the rules or the pool say. */
+/** What the desk grants by hand: the offer's grant, with a free space for a permit (see freePermitPool). */
 function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings: Booking[]; ended?: Grant[]; crews?: CarpoolCrew[] } {
   const offer = svc.offerOf(r);
   const today = svc.today();
@@ -65,16 +65,19 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     return { ...engine.grantCrew(r, offer, crew, { from: period.from > today ? period.from : today, to: period.to, carParkId, ...(pool ? { poolId: pool.id } : {}) }, svc.ctx([r])) };
   }
   if (r.dates?.length) {
-    // First come where there is room; the desk grants over capacity in the occasional pool otherwise.
+    // First come where there is room. R5 (N-04): a day the engine left for the day's round (or refused)
+    // is the desk's to grant too, but only on a free space (Cyprien 13 Dec: never over capacity); a day
+    // without one waits on that day's waitlist.
     const res = engine.runFirstCome(r, svc.ctx([r]));
     const occasional = (cp: string) => svc.db.all('pools').find((p) => p.carParkId === cp && p.category === (offer.type === 'visitor' ? 'visitor' : 'occasional'))?.id;
-    const bookings = res.bookings.map((b) => (b.status === 'granted' ? b : { ...b, status: 'granted' as const, ...(occasional(b.carParkId) ? { poolId: occasional(b.carParkId)! } : {}) }));
-    // R5 (N-04): a day the engine left for the day's round (or refused) is the desk's to grant too:
-    // the desk's grant is the decision, never "granted for 0 days".
     const cp = r.carParkId ?? offer.carParkIds[0]!;
     const fields = slotFields(svc.config, slotIdOf(r));
-    for (const d of r.dates.filter((d) => d >= today && !bookings.some((b) => b.date === d))) {
-      bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp, ...(occasional(cp) ? { poolId: occasional(cp)! } : {}), date: d, ...fields, status: 'granted', requestId: r.id, createdAt: svc.now });
+    const granted = res.bookings.filter((b) => b.status === 'granted');
+    const bookings: Booking[] = [...granted];
+    for (const d of r.dates.filter((d) => d >= today && !granted.some((b) => b.date === d))) {
+      const ctx = svc.ctx([r]);
+      const room = dailyCapacity(d, [cp], { ...ctx, bookings: [...ctx.bookings, ...bookings] }, fields) > 0;
+      bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp, ...(occasional(cp) ? { poolId: occasional(cp)! } : {}), date: d, ...fields, status: room ? 'granted' : 'waitlisted', requestId: r.id, createdAt: svc.now });
     }
     return { grants: [], bookings };
   }
@@ -97,9 +100,12 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
     const pool = (rm && pools.find((p) => p.category === 'reducedMobility')) || pools.find((p) => p.category === 'yearly');
     const accessible = !!rm && pool?.category === 'yearly' && (pool.features ?? []).some((f) => f.feature === 'accessible' && f.spaces > 0);
     const period = r.period ?? { from: today, to: `${today.slice(0, 4)}-12-31` };
+    const start = period.from > today ? period.from : today;
+    const poolId = rm || !pool ? pool?.id : freePermitPool(svc.db.all('pools'), svc.db.all('grants'), pool.id, carParkId, start, period.to);
+    if (poolId === null) conflict('full', `No free space at ${svc.db.get('carParks', carParkId)?.name ?? carParkId} from ${start}, the reserve included: put the request on the waitlist`);
     // M2: a car park at another site the desk offered takes that car park's price.
     const price = priceAtCarPark(offer, svc.db.all('offers'), carParkId);
-    return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(pool ? { poolId: pool.id } : {}), ...(accessible ? { features: ['accessible' as const] } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
+    return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind: 'permit', carParkId, ...(poolId ? { poolId } : {}), ...(accessible ? { features: ['accessible' as const] } : {}), from: period.from > today ? period.from : today, to: period.to, ...(price !== undefined ? { priceChf: price } : {}) }], bookings: [] };
   }
   // Subsidies, budget: the instant process with the proofs taken as checked.
   const checked: ParkingRequest = { ...r, proofs: r.proofs.map((p) => ({ ...p, ok: true })) };
@@ -172,6 +178,15 @@ function settle(svc: Service, r: ParkingRequest): { request: ParkingRequest; var
 function grantNow(svc: Service, r: ParkingRequest, by: string, sentence: Localized, action: DeskAction, text?: string, terms?: GrantTerms): void {
   const next: ParkingRequest = { ...r, status: 'granted', inbox: r.inbox.filter((x) => x !== 'manualProcess' && x !== 'tieAtCutOff'), decision: { at: svc.now, by, outcome: 'granted', ...(text ? { reason: text } : {}), sentence }, history: [...r.history, event(svc, by, action, 'granted', text)] };
   let made = holdsFrom(svc, r) ? { grants: [] as Grant[], bookings: [] as Booking[] } : deskGrant(svc, requestWithTerms(next, terms, svc.today()));
+  // Days that found no free space wait on their day's waitlist: the decision says so (never "granted" for them).
+  const waiting = made.bookings.filter((b) => b.requestId === r.id && b.status === 'waitlisted').map((b) => b.date);
+  if (waiting.length) {
+    const got = made.bookings.filter((b) => b.requestId === r.id && b.status === 'granted').map((b) => b.date);
+    const outcome = got.length ? ('granted' as const) : ('waitlisted' as const);
+    next.status = outcome;
+    next.decision = { ...next.decision!, outcome, sentence: DECIDED.daysWaiting(got, waiting, []) };
+    next.history = [...r.history, event(svc, by, action, outcome, text)];
+  }
   // P3: the desk's terms (car park, space, dates, review, condition); the person reads them in one sentence.
   const mine = terms && made.grants.length ? grantsWithTerms(svc, next, made.grants, terms, by) : undefined;
   if (mine) made = { ...made, grants: mine };
@@ -438,12 +453,15 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       if (action === 'refuseDays') {
         for (const b of svc.bookingsOf(r.employeeId).filter((x) => x.requestId === r.id && days.includes(x.date) && x.status !== 'cancelled')) svc.db.put('bookings', { ...b, status: 'cancelled' });
       } else {
-        // The desk grants these days over the quota, in the occasional pool where there is room, over it otherwise.
+        // The quota is lifted for these days; each takes a free space, else waits on the day's waitlist
+        // (Cyprien 13 Dec: never over capacity; a space freed later goes to it like to any waitlisted day).
         const cp = r.carParkId ?? offer.carParkIds[0]!;
         const pool = svc.db.all('pools').find((p) => p.carParkId === cp && p.category === 'occasional')?.id;
+        const fields = slotFields(svc.config, slotIdOf(r));
         for (const date of days) {
           const pending = svc.bookingsOf(r.employeeId).find((b) => b.requestId === r.id && b.date === date && b.status !== 'cancelled');
-          svc.saveBooking({ ...(pending ?? { id: `B-${r.id}-${date}`, employeeId: r.employeeId, carParkId: cp, date, ...slotFields(svc.config, slotIdOf(r)), requestId: r.id, createdAt: svc.now }), status: 'granted', ...(pool ? { poolId: pool } : {}) });
+          const room = dailyCapacity(date, [cp], svc.ctx(), fields) > 0;
+          svc.saveBooking({ ...(pending ?? { id: `B-${r.id}-${date}`, employeeId: r.employeeId, carParkId: cp, date, ...fields, requestId: r.id, createdAt: svc.now }), status: room ? 'granted' : 'waitlisted', ...(pool ? { poolId: pool } : {}) });
         }
       }
       const states = quotaDayStates(next, svc.bookingsOf(r.employeeId));
@@ -458,8 +476,14 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
         refuseNow(svc, next, by, reason, action, {}, DECIDED.overQuota);
         return doneText(action, 'refused', { n: days.length }, 'Every day refused');
       }
-      // R3: the sentence names the days; the reason stays apart on the card.
-      const done: ParkingRequest = { ...next, status: 'granted', inbox: drop('quota'), decision: { at: svc.now, by, outcome: 'granted', ...(reason ? { reason } : {}), sentence: refused.length ? DECIDED.daysSome(allowed, refused) : DECIDED.days(allowed) } };
+      // R3: the sentence names the days; the reason stays apart on the card. Allowed days without a free
+      // space wait on that day's waitlist (Cyprien 13 Dec).
+      const mine = svc.bookingsOf(r.employeeId).filter((b) => b.requestId === r.id);
+      const waiting = allowed.filter((d) => mine.some((b) => b.date === d && b.status === 'waitlisted'));
+      const got = allowed.filter((d) => !waiting.includes(d));
+      const sentence = waiting.length ? DECIDED.daysWaiting(got, waiting, refused) : refused.length ? DECIDED.daysSome(allowed, refused) : DECIDED.days(allowed);
+      const outcome = got.length ? 'granted' : 'waitlisted';
+      const done: ParkingRequest = { ...next, status: outcome, inbox: drop('quota'), decision: { at: svc.now, by, outcome, ...(reason ? { reason } : {}), sentence } };
       svc.db.put('requests', done);
       return doneText(action, undefined, { n: days.length }, `${days.length} day(s) decided`);
     }

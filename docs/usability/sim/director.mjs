@@ -127,6 +127,11 @@ function seed() {
         const t = ms(`${dayOf(d + 43_200_000)}T${hhmm}:00${TZ}`);
         if (t >= start && t <= end && isWorkday(t) && !(a.offDays ?? []).includes(weekday(t))) push({ at: t, actor: a.id, kind: 'wake', text: 'Your usual look at the tool.', routine: true });
       }
+      // sim-world-1: weekly habits ({ days: [weekday numbers as offDays], at: "HH:MM", text }), e.g. planning next week's car days.
+      for (const h of a.habits ?? []) {
+        const t = ms(`${dayOf(d + 43_200_000)}T${h.at}:00${TZ}`);
+        if (t >= start && t <= end && (h.days ?? []).includes(weekday(t))) push({ at: t, actor: a.id, kind: 'wake', text: h.text });
+      }
     }
   }
   for (const e of cfg.events) push({ at: ms(e.at), actor: e.actor, kind: 'event', text: e.text });
@@ -659,8 +664,14 @@ async function main() {
     world(`Resumed at turn ${state.turns}${state.snapshot ? `, state ${state.snapshot}` : ''}`);
     if (state.snapshot) await api('POST', '/api/demo/restore', { name: state.snapshot });
   } else {
-    const s = await api('POST', '/api/demo/scenario', { name: cfg.scenario ?? 'open-round-2027' });
-    world(`Start state ${s.name}: ${s.requestsTakenBack} requests taken back`);
+    // cfg.scenario "none": the API's own start state as it is (the world's year run opens with the 2027 rounds open).
+    if (cfg.scenario === 'none') {
+      await api('POST', '/api/demo/reset', {});
+      world('Start state: the API start state (reset)');
+    } else {
+      const s = await api('POST', '/api/demo/scenario', { name: cfg.scenario ?? 'open-round-2027' });
+      world(`Start state ${s.name}: ${s.requestsTakenBack} requests taken back`);
+    }
     seed();
     await training();
     await toolMail(ms(cfg.start), { seedOnly: true });

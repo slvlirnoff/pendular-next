@@ -8,9 +8,11 @@
  *   proofs mostly valid, spot checks mostly fine, appeals mostly rejected, over-quota days mostly allowed.
  * - Anything the rules cannot answer stays open and is counted (`open`): that is what a person would do.
  */
-import type { IsoDate, Round } from '@pareto/parking';
+import type { Grant, IsoDate, ParkingRequest, Round, SpacePool } from '@pareto/parking';
+import { freePermitPool } from '@pareto/parking/contract';
+import { parkOf } from './commuters.js';
 import type { Tool } from '../api.js';
-import type { World } from '../model.js';
+import type { Person, World } from '../model.js';
 import { stream } from '../rng.js';
 
 interface Item {
@@ -125,7 +127,14 @@ export class Desk {
     if (why.has('addressChange') && can.has('keepAfterMove')) return r.chance(0.85) ? { decision: 'keepAfterMove' } : { decision: 'refuse', reason: 'Your new home is within the zone where the permit is not offered' };
     if (why.has('addressCorrected') && can.has('keepResult')) return { decision: 'keepResult' };
     // Asked after the round (a joiner, a move): a free space if there is one, else the waitlist by rank.
-    if (why.has('lateRequest')) return r.chance(0.4) && can.has('grant') ? { decision: 'grant' } : { decision: 'waitlist', waitlistAt: r.chance(0.7) ? 'ranked' : 'end' };
+    // The desk keeps the reserve for appeals and needs: it grants only a space the round left free.
+    if (why.has('lateRequest')) {
+      const lr = req as ParkingRequest | undefined;
+      const cp = lr?.carParkId ?? (p ? parkOf(p) : undefined);
+      const from = lr?.period?.from && lr.period.from > tool.service.today() ? lr.period.from : tool.service.today();
+      const free = cp && lr?.period ? freePermitPool(tool.db.all('pools') as SpacePool[], tool.db.all('grants') as Grant[], `${cp}-yearly`, cp, from, lr.period.to) === `${cp}-yearly` : false;
+      return free && can.has('grant') ? { decision: 'grant', reason: 'A space the round left free' } : { decision: 'waitlist', waitlistAt: r.chance(0.7) ? 'ranked' : 'end' };
+    }
     if (why.has('proofToCheck') && can.has('proofValid')) {
       const proofs = (req as { proofs?: { kind: string }[] } | undefined)?.proofs ?? [];
       // Nothing to read yet: ask for it. A document sent again after an ask is fine.
@@ -138,10 +147,26 @@ export class Desk {
       // W2: the world knows whether the pass bought covers the priced one (most do).
       return r.chance(0.94) ? { decision: 'receiptOk' } : null;
     }
-    if (why.has('appeal') && can.has('rejectAppeal')) return r.chance(0.75) ? { decision: 'rejectAppeal', reason: 'No new fact in the appeal' } : { decision: 'upholdAppeal' };
+    if (why.has('appeal') && can.has('rejectAppeal')) return appealDecision(req as ParkingRequest | undefined, p);
     if (why.has('quota') && can.has('allowOverQuota')) return r.chance(0.7) ? { decision: 'allowOverQuota' } : { decision: 'refuseDays', reason: 'Quota reached this month' };
     if (why.has('carpoolPartner') && can.has('remindPartner')) return { decision: 'remindPartner' };
     if ((why.has('manualProcess') || why.has('tieAtCutOff')) && can.has('grant')) return r.chance(0.6) ? { decision: 'grant' } : { decision: 'waitlist' };
     return null;
   }
+}
+
+/**
+ * Cyprien 13 Dec: the desk upholds an appeal only for a fact the round did not know, and says which.
+ * Here that is children left off the form when, with them, the request meets the dependants tier
+ * (PT 1.5 to 2 times the car time); everything else was already counted, and the reason says so.
+ */
+export function appealDecision(req: ParkingRequest | undefined, p: Person | undefined): { decision: string; reason: string } {
+  const pt = p?.commute?.modes.pt?.minutes ?? 0;
+  const car = p?.commute?.modes.car?.minutes ?? 0;
+  const ratio = car ? pt / car : 0;
+  const kids = !!p?.household.dependants && !(req?.declared?.dependants ?? 0);
+  if (kids && ratio >= 1.5 && ratio <= 2) return { decision: 'upholdAppeal', reason: `Children not declared in the request. With them, the request meets the tier "Weak PT with dependants" (PT ${pt} min, car ${car} min).` };
+  if (kids) return { decision: 'rejectAppeal', reason: `Children noted. With PT ${pt} min against ${car} min by car, the request still meets no need tier.` };
+  if (p?.shift) return { decision: 'rejectAppeal', reason: 'The round already used your shift start from your work schedule.' };
+  return { decision: 'rejectAppeal', reason: `The round already ranked your PT time (${pt} min against ${car} min by car). No new fact in the appeal.` };
 }

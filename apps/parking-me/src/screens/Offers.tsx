@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { CompanySetup, MyOffer, ProofInput } from '@pareto/parking/contract';
+import type { CompanySetup, HeldDay, MyOffer, ProofInput } from '@pareto/parking/contract';
 import type { Grant, RuleCheck } from '@pareto/parking';
 import { routeOf, type DocumentKind } from '@pareto/parking';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { useModules } from '../lib/modules.js';
 import { usePanes } from '../lib/layout.js';
 import { to, useScreenPath } from '../lib/nav.js';
-import { askWhere, asksPlate, asksStay, stayMax, switchAmount, switchGap, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
+import { askWhere, asksPlate, asksStay, stayMax, switchAmount, switchGap, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, visitorDays, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
 import { fmtDay, fmtMonth, sayDay, useAct } from '../lib/ui.js';
 import { ProofField } from '../lib/upload.js';
 import { addDays } from '@pareto/parking/dates';
@@ -278,12 +278,59 @@ function HeldDays({ m }: { m: MyOffer }) {
     <section className="pd-card me-stack">
       <b>{t('m.b3.heldDaysTitle')}</b>
       <ul className="me-ul">
-        {ds.map((d, i) => (
-          <li key={`${d.date}-${i}`}>{d.visitor ? t('m.b3.heldVisitor', { day: sayDay(d.date, lang), name: d.visitor }) : sayDay(d.date, lang)}</li>
-        ))}
+        {ds.map((d, i) =>
+          d.bookingId ? (
+            <VisitorDay key={d.bookingId} d={d} />
+          ) : (
+            <li key={`${d.date}-${i}`}>{d.visitor ? t('m.b3.heldVisitor', { day: sayDay(d.date, lang), name: d.visitor }) : sayDay(d.date, lang)}</li>
+          ),
+        )}
       </ul>
       <span className="pd-k">{t(m.offer.type === 'visitor' ? 'm.b3.heldMoreVisitor' : 'm.b3.heldMore')}</span>
     </section>
+  );
+}
+
+/** sim-world-1: a visitor day: its plate (given later, the day before) and cancel. */
+function VisitorDay({ d }: { d: HeldDay }) {
+  const { t, lang } = useI18n();
+  const { busy, error, run } = useAct();
+  const [mode, setMode] = useState<'view' | 'plate' | 'cancel'>('view');
+  const [plate, setPlate] = useState(d.plate ?? '');
+  const id = d.bookingId!;
+  const line = [t('m.b3.heldVisitor', { day: sayDay(d.date, lang), name: d.visitor ?? '' }), d.plate ?? t('m.w1.noPlate'), d.arrival ?? ''].filter(Boolean).join(' · ');
+  return (
+    <li className="me-stack">
+      <span>{line}</span>
+      {mode === 'view' ? (
+        <span className="pd-row">
+          <button type="button" className="pd-linkbtn" onClick={() => setMode('plate')}>
+            {t('m.w1.plate')}
+          </button>
+          <button type="button" className="pd-linkbtn" onClick={() => setMode('cancel')}>
+            {t('m.w1.cancelDay')}
+          </button>
+        </span>
+      ) : mode === 'plate' ? (
+        <span className="pd-row">
+          <input value={plate} placeholder="VD 000 000" onChange={(e) => setPlate(e.target.value)} autoComplete="off" aria-label={t('m.w1.plate')} />
+          <button type="button" className="pd-btn pd-btn-s pri" disabled={busy} onClick={() => void run((c) => c.call('PUT /api/me/bookings/:id/visitor', { params: { id }, body: { plate: plate.trim() } }), () => setMode('view'))}>
+            {t('m.w1.save')}
+          </button>
+        </span>
+      ) : (
+        <span className="pd-row">
+          <span>{t('m.w1.confirmCancel')}</span>
+          <button type="button" className="pd-btn pd-btn-s danger" disabled={busy} onClick={() => void run((c) => c.call('DELETE /api/me/bookings/:id', { params: { id } }), () => setMode('view'))}>
+            {t('m.w1.yesCancel')}
+          </button>
+          <button type="button" className="pd-btn pd-btn-s" onClick={() => setMode('view')}>
+            {t('m.w1.keep')}
+          </button>
+        </span>
+      )}
+      {error ? <span className="pd-error">{error}</span> : null}
+    </li>
   );
 }
 
@@ -326,13 +373,18 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
       const plate: object = f.visitorPlate.trim() ? { plate: f.visitorPlate.trim().toUpperCase() } : {};
       const arrival: object = f.visitorArrival ? { arrival: f.visitorArrival } : {};
       // B8 (Y9, E-07): a visitor space granted at once reads "Booked", not "Request sent".
+      // sim-world-1: a last day books every working day up to it in one go.
+      const days = visitorDays(f);
       let booked = false;
       void run(
         async (c) => {
-          const out = await c.call('POST /api/me/bookings', { body: { carParkId: f.carParkId, dates: [f.date], part: 'full', visitor: f.visitor.trim(), ...plate, ...arrival } });
+          const out = await c.call('POST /api/me/bookings', { body: { carParkId: f.carParkId, dates: days, part: 'full', visitor: f.visitor.trim(), ...plate, ...arrival } });
           booked = out.length > 0 && out.every((b) => b.status === 'granted');
         },
-        () => (booked ? onSent(t('m.b8.visitorBooked', { name: f.visitor.trim(), day: fmtDay(f.date, lang) }), t('m.b8.booked')) : onSent(t('m.form.sentVisitor', { name: f.visitor.trim(), day: fmtDay(f.date, lang) }))),
+        () =>
+          booked
+            ? onSent(days.length > 1 ? t('m.w1.visitorBookedDays', { name: f.visitor.trim(), n: days.length, d0: fmtDay(days[0]!, lang), d1: fmtDay(days[days.length - 1]!, lang) }) : t('m.b8.visitorBooked', { name: f.visitor.trim(), day: fmtDay(f.date, lang) }), t('m.b8.booked'))
+            : onSent(t('m.form.sentVisitor', { name: f.visitor.trim(), day: fmtDay(f.date, lang) })),
       );
       return;
     }
@@ -398,6 +450,10 @@ function RequestFormView({ m, co, today, onSent }: { m: MyOffer; co: CompanySetu
           <label>
             <span>{t('m.form.date')}</span>
             <DateField required value={f.date} min={today} onChange={(e) => set({ date: e.target.value })} />
+          </label>
+          <label>
+            <span>{t('m.w1.visitorUntil')}</span>
+            <DateField value={f.visitorUntil} min={f.date || today} onChange={(e) => set({ visitorUntil: e.target.value })} />
           </label>
           <label>
             <span>{t('m.b8.visitorArrival')}</span>

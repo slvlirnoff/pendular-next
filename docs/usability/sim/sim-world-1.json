@@ -1,0 +1,284 @@
+{
+ "name": "sim-world-1",
+ "scenario": "none",
+ "start": "2026-12-09T08:00:00+01:00",
+ "end": "2026-12-18T18:00:00+01:00",
+ "out": "sim-world-1-out",
+ "parallel": 4,
+ "maxTurns": 320,
+ "maxActions": 45,
+ "turnTimeoutMin": 12,
+ "browserPort": 8799,
+ "cast": [
+  {
+   "id": "claire",
+   "name": "Claire Dubois",
+   "user": "desk-mobility",
+   "app": "desk",
+   "device": "desktop",
+   "model": "claude-opus-5-5",
+   "card": "actors/claire.md",
+   "where": "At your desk.",
+   "routine": [
+    "08:30",
+    "13:30",
+    "16:30"
+   ],
+   "agendaDefault": "office move planning and the canteen contract take most of the day",
+   "agenda": {
+    "wednesday": "11:00-12:30 canteen supplier meeting, 14:00 office move planning, you leave at 17:30 (choir)",
+    "thursday": "09:30-11:00 site committee"
+   },
+   "diary": "The 2027 yearly permit rounds (Lausanne HQ and Renens) are open until Monday 14 Dec 23:59 and run on Tue 15 Dec 06:00; results should go out by Thu 17 Dec. The daily round for Thu 10 Dec runs this afternoon."
+  },
+  {
+   "id": "martin",
+   "name": "Martin Steiner",
+   "user": "desk-hr",
+   "app": "desk",
+   "device": "desktop",
+   "model": "claude-sonnet-5-5",
+   "card": "actors/martin.md",
+   "where": "At your desk.",
+   "routine": [
+    "09:00"
+   ],
+   "agendaDefault": "interviews and the salary review",
+   "agenda": {
+    "friday": "payroll pre-check with finance at 14:00"
+   }
+  },
+  {
+   "id": "marc",
+   "name": "Marc Jaquet",
+   "user": "desk-fleet",
+   "app": "desk",
+   "device": "desktop",
+   "model": "claude-opus-5-5",
+   "card": "actors/marc.md",
+   "where": "At your desk between calls.",
+   "routine": [
+    "08:15",
+    "14:00"
+   ],
+   "agendaDefault": "supplier calls, a vehicle purchase file"
+  },
+  {
+   "id": "nadia",
+   "name": "Nadia Keller",
+   "user": "desk-reception",
+   "app": "desk",
+   "device": "desktop",
+   "model": "claude-sonnet-5-5",
+   "card": "actors/nadia.md",
+   "where": "At the front desk by the garage entrance.",
+   "routine": [
+    "07:30"
+   ],
+   "agendaDefault": "visitors all day"
+  },
+  {
+   "id": "ines",
+   "name": "Ines Bovet",
+   "user": "E-0001",
+   "app": "me",
+   "device": "phone",
+   "model": "claude-sonnet-5-5",
+   "card": "actors-world/ines.md",
+   "offDays": [
+    3
+   ],
+   "habits": [
+    {
+     "days": [
+      0
+     ],
+     "at": "19:00",
+     "text": "Sunday evening: look at the week ahead and release the days you will not drive."
+    }
+   ]
+  },
+  {
+   "id": "lea",
+   "name": "Léa Favre",
+   "user": "E-0002",
+   "app": "me",
+   "device": "phone",
+   "model": "claude-sonnet-5-5",
+   "card": "actors-world/lea.md",
+   "habits": [
+    {
+     "days": [
+      4
+     ],
+     "at": "20:30",
+     "text": "Thursday evening: plan next week's car days and ask for them."
+    }
+   ]
+  },
+  {
+   "id": "camille",
+   "name": "Camille Rochat",
+   "user": "E-0004",
+   "app": "me",
+   "device": "phone",
+   "model": "claude-sonnet-5-5",
+   "card": "actors-world/camille.md",
+   "habits": [
+    {
+     "days": [
+      0
+     ],
+     "at": "18:00",
+     "text": "Sunday evening: check the week ahead."
+    }
+   ]
+  },
+  {
+   "id": "sofia",
+   "name": "Sofia Martins",
+   "user": "E-0005",
+   "app": "me",
+   "device": "phone",
+   "model": "claude-sonnet-5-5",
+   "card": "actors-world/sofia.md",
+   "habits": [
+    {
+     "days": [
+      1
+     ],
+     "at": "07:00",
+     "text": "Monday morning: agree this week's rides with Léo and Julien."
+    }
+   ]
+  },
+  {
+   "id": "thomas",
+   "name": "Thomas Perret",
+   "user": "E-0697",
+   "app": "me",
+   "device": "desktop",
+   "model": "claude-sonnet-5-5",
+   "card": "actors-world/thomas.md",
+   "where": "At your desk in the facilities office.",
+   "routine": [
+    "08:00",
+    "14:00"
+   ],
+   "habits": [
+    {
+     "days": [
+      1
+     ],
+     "at": "08:30",
+     "text": "Monday morning: book next week's visitor spaces for the regular contractors."
+    }
+   ]
+  }
+ ],
+ "events": [
+  {
+   "at": "2026-12-09T09:30:00+01:00",
+   "actor": "thomas",
+   "text": "Net Plus Nettoyage e-mails: for the year-end deep clean they need a third van on Thu 17 and Fri 18 December, 07:00-17:00. They will give the plate the day before."
+  },
+  {
+   "at": "2026-12-09T10:00:00+01:00",
+   "actor": "martin",
+   "text": "An e-mail from a line manager in R&D: \"Antoine Golay resigned, his last day is Thursday 31 December. He has a parking permit and I think he asked for next year too. Please do what is needed.\""
+  },
+  {
+   "at": "2026-12-09T14:00:00+01:00",
+   "actor": "lea",
+   "text": "No parking space for you again today: you parked in town and paid CHF 18. A colleague told you the desk can also pay part of a train pass instead."
+  },
+  {
+   "at": "2026-12-10T08:00:00+01:00",
+   "actor": "nadia",
+   "text": "A colleague at the desk says a dark blue Peugeot, plate VD 512 330, has been in the garage since 07:00 and she has never seen it before. Is it allowed in today?"
+  },
+  {
+   "at": "2026-12-10T10:30:00+01:00",
+   "actor": "marc",
+   "text": "The Renens sales team phones: they need a pool car from Mon 14 to Wed 16 December for customer visits in Bern, three people with luggage."
+  },
+  {
+   "at": "2026-12-10T16:00:00+01:00",
+   "actor": "thomas",
+   "text": "Water is leaking under the sink of the 2nd floor kitchen at HQ. Sanitaire Morand can come Fri 11 December at 07:30, one van, they say the job takes the morning."
+  },
+  {
+   "at": "2026-12-11T09:00:00+01:00",
+   "actor": "sofia",
+   "text": "Julien tells you he is moving to Lausanne on 1 February and will stop riding with you at the end of January."
+  },
+  {
+   "at": "2026-12-11T11:00:00+01:00",
+   "actor": "martin",
+   "text": "The manager of Nadia Thévenaz (Logistics, Renens, joined on 1 December, early shift) writes: \"Nadia asked for a parking permit two weeks ago and has heard nothing. She starts at 05:30. Can someone look?\""
+  },
+  {
+   "at": "2026-12-13T21:30:00+01:00",
+   "actor": "camille",
+   "text": "A colleague on your shift asks in the group chat whether everyone has sent their 2027 parking request, the deadline is tomorrow night."
+  },
+  {
+   "at": "2026-12-14T07:55:00+01:00",
+   "actor": "ines",
+   "text": "Your car will not start this morning. The garage can only look at it on Wednesday."
+  },
+  {
+   "at": "2026-12-14T08:00:00+01:00",
+   "actor": "thomas",
+   "text": "Ascenseurs Riviera calls: their technician cannot come today, they move the elevator check to Wed 16 December, same time."
+  },
+  {
+   "at": "2026-12-14T09:00:00+01:00",
+   "actor": "martin",
+   "text": "Finance reminds you that December payroll closes on Fri 18 December at noon: parking fees, subsidies and claims must be final by then."
+  },
+  {
+   "at": "2026-12-14T16:00:00+01:00",
+   "actor": "claire",
+   "text": "The site director asks: \"Before the round closes tonight, has everyone who really needs a space asked for one? I don't want calls in January.\""
+  },
+  {
+   "at": "2026-12-15T08:30:00+01:00",
+   "actor": "claire",
+   "text": "The 2027 rounds closed last night and ran at 06:00. You want to publish the results by Thursday 17 December."
+  },
+  {
+   "at": "2026-12-16T09:00:00+01:00",
+   "actor": "claire",
+   "text": "Management wants a one-page summary of parking for 2027: how many asked, got a space, are waiting, and what changed from 2026."
+  }
+ ],
+ "budgetUsd": 50,
+ "training": [
+  "claire",
+  "martin",
+  "marc",
+  "nadia"
+ ],
+ "trainingActions": 20,
+ "guides": {
+  "desk-mobility": "guides/mobility-manager.md",
+  "desk-hr": "guides/hr.md",
+  "desk-fleet": "guides/fleet.md",
+  "desk-reception": "guides/reception.md",
+  "me": "guides/employee.md"
+ },
+ "others": {
+  "id": "others",
+  "name": "Everyone else",
+  "model": "claude-sonnet-5-5",
+  "card": "others.md",
+  "device": "phone"
+ },
+ "support": {
+  "model": "claude-opus-5-5",
+  "maxTurns": 80,
+  "timeoutMin": 40
+ },
+ "state": "world"
+}

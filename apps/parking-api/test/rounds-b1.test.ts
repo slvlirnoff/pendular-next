@@ -227,7 +227,8 @@ describe('B1 what a pending yearly request says (QW4, API)', () => {
     const a = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'yearly-permit-lhq', carParkId: CP, declared: {}, plate: 'VD 1' }, who);
     expect(a.status).toBe(200);
     const mine = (await call<MyRequest[]>('GET', '/api/me/requests', undefined, who)).body.find((x) => x.request.id === a.body.id)!;
-    expect(mine.roundDates).toMatchObject({ status: 'open', resultsOn: '2026-12-21' });
+    // sim-world-1: results are promised two working days after the run (the desk checks before it publishes).
+    expect(mine.roundDates).toMatchObject({ status: 'open', resultsOn: '2026-12-23' });
     expect(mine.roundDates!.runsAt.slice(0, 10)).toBe('2026-12-21');
     const home = (await call<any>('GET', '/api/me/home', undefined, who)).body;
     expect(home.yearlyAsk).toMatchObject({ requestId: a.body.id, state: 'round' });

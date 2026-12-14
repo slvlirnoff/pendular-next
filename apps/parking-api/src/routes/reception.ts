@@ -178,12 +178,15 @@ export const receptionRoutes: Handlers = {
   },
 
   // B5 (QW1): the desk closes an incident on its to-do list.
-  'POST /api/desk/incidents/:id/close': ({ svc, who, params }) => {
+  'POST /api/desk/incidents/:id/close': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, who.kind === 'desk' && who.user.role === 'reception' ? 'reception' : undefined);
     const inc = svc.db.get('incidents', params.id) ?? notFound(`incident ${params.id}`);
     if (who.kind === 'desk' && who.user.role === 'reception' && !scope(svc, who).includes(inc.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${inc.carParkId}`);
     if (inc.closedAt) return inc;
-    return svc.db.put('incidents', { ...inc, closedAt: svc.now, closedBy: by });
+    // sim-world-1: an incident closes with what was done about it.
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+    if (!reason) badRequest('Closing an incident needs a reason: say what was done about it');
+    return svc.db.put('incidents', { ...inc, closedAt: svc.now, closedBy: by, closeReason: reason });
   },
   // B5 (QW1): "Someone is in my space" or "Area full", from the employee's Today.
   'POST /api/me/incidents': ({ svc, who, body }) => {

@@ -99,8 +99,15 @@ export async function ask(tool: Tool, w: World, today: IsoDate, leave: Set<strin
       const age = (Date.parse(tool.now) - Date.parse(r.decision.at)) / 86_400_000;
       if (age < 0.5 || age > 10) continue;
       const s = stream(w.seed, p.id, r.id, today, 'appeal');
-      if (!s.chance(0.06)) continue;
-      const text = p.household.schoolRun ? 'I drop my children at school on the way, there is no train that makes it in time.' : p.commute && (p.commute.modes.pt?.minutes ?? 0) > 70 ? 'By train it takes me well over an hour each way.' : 'I need the car for my shifts.';
+      // Cyprien 13 Dec: an appeal says something true about the person. Children left off the form are a
+      // new fact (people who notice it appeal more); the rest repeats what the round already counted.
+      const kids = p.household.dependants > 0 && !(r.declared?.dependants ?? 0);
+      const ptMin = p.commute?.modes.pt?.minutes ?? 0;
+      const text = kids ? `I have ${p.household.dependants === 1 ? 'a child' : `${p.household.dependants} children`} and forgot to declare ${p.household.dependants === 1 ? 'it' : 'them'} in my request. ${p.household.schoolRun ? 'I drop them at school on the way.' : 'I pick them up from day care after work.'}`
+        : p.shift ? 'My shift starts very early and the first train does not get me there in time.'
+        : ptMin > 70 ? `By train it takes me ${ptMin} minutes each way.`
+        : null;
+      if (!text || !s.chance(kids ? 0.4 : 0.04)) continue;
       const res = await tool.call('POST', `/api/me/requests/${r.id}/appeal`, p.id, { text });
       bump(res.status === 200 ? 'appeal' : 'appealRefused');
     }
