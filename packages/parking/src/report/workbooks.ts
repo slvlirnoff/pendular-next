@@ -141,6 +141,22 @@ function costCentreSheet(f: FinanceSummary): Sheet {
   };
 }
 
+/**
+ * Outside review F1: per cost centre, the payroll rows plus the visitor charges against the month of
+ * the By cost centre sheet. The difference is 0 when every amount sits on one cost centre.
+ */
+export function payrollReconciliation(rows: PayrollRow[], f: FinanceSummary): { costCentre: string; payroll: number; visitors: number; total: number; finance: number; difference: number }[] {
+  const finance = new Map(f.byCostCentre.map((c) => [c.costCentre, sum([c.month, c.claims?.month ?? 0])]));
+  const ccs = [...new Set([...finance.keys(), ...rows.map((r) => r.costCentre)])].sort();
+  return ccs.map((cc) => {
+    const payroll = sum(rows.filter((r) => r.costCentre === cc).map((r) => r.net));
+    const visitors = sum((f.costCentreLines ?? []).filter((l) => l.costCentre === cc && l.kind === 'visitorCharge').map((l) => l.chf));
+    const total = sum([payroll, visitors]);
+    const fin = finance.get(cc) ?? 0;
+    return { costCentre: cc, payroll, visitors, total, finance: fin, difference: sum([total, -fin]) };
+  });
+}
+
 /** P7: one wage line for the payroll system (employee side: + paid to the person, − deducted). */
 export interface WageLine {
   employeeId: string;
@@ -258,6 +274,7 @@ export function payrollWorkbook(
     },
   ];
   const f = meta.finance;
+  const upTo = (f?.byMonth ?? []).filter((m) => m.month <= meta.month);
   if (f) {
     sheets.push(
       {
@@ -272,6 +289,23 @@ export function payrollWorkbook(
         footer: [['Net', null, sum(f.lines.map((l) => l.month)), sum(f.lines.map((l) => l.yearToDate))]],
       },
       costCentreSheet(f),
+      ...(w?.changesOnly
+        ? []
+        : [
+            ((rec) => ({
+              name: 'Reconciliation',
+              columns: [
+                { header: 'Cost centre', type: 'text' as const },
+                { header: 'Payroll rows (net)', type: 'chf' as const },
+                { header: 'Visitor charges', type: 'chf' as const },
+                { header: 'Total', type: 'chf' as const },
+                { header: 'By cost centre, month', type: 'chf' as const, width: 20 },
+                { header: 'Difference', type: 'chf' as const },
+              ],
+              rows: rec.map((r) => [r.costCentre, r.payroll, r.visitors, r.total, r.finance, r.difference]),
+              footer: [['Total', sum(rec.map((r) => r.payroll)), sum(rec.map((r) => r.visitors)), sum(rec.map((r) => r.total)), sum(rec.map((r) => r.finance)), sum(rec.map((r) => r.difference))]],
+            }))(payrollReconciliation(rows, f)) as Sheet,
+          ]),
       {
         name: 'By month',
         columns: [
@@ -280,8 +314,9 @@ export function payrollWorkbook(
           { header: 'Cost', type: 'chf' },
           { header: 'Net', type: 'chf' },
         ],
-        rows: f.byMonth.map((m) => [m.month, m.revenue, m.cost, Math.round((m.revenue + m.cost) * 100) / 100]),
-        footer: [['Year', sum(f.byMonth.map((m) => m.revenue)), sum(f.byMonth.map((m) => m.cost)), sum(f.byMonth.map((m) => m.revenue + m.cost))]],
+        // Outside review F5: up to the export's month, so a month's file shows no later month.
+        rows: upTo.map((m) => [m.month, m.revenue, m.cost, Math.round((m.revenue + m.cost) * 100) / 100]),
+        footer: [['Year to date', sum(upTo.map((m) => m.revenue)), sum(upTo.map((m) => m.cost)), sum(upTo.map((m) => m.revenue + m.cost))]],
       },
     );
     if (f.visitors) {
@@ -321,6 +356,8 @@ export function payrollWorkbook(
           ] as [string, string][])
         : []),
       ['Net', 'Permit fee + occasional days + release credit + subsidies, per person, in CHF.'],
+      ['Cost centres', "Each row carries the person's cost centre. Travel refunds go to the cost centre of the claim: a refund charged elsewhere is a second row for that person, so the rows summed by cost centre match By cost centre (see Reconciliation)."],
+      ['Cut-off', `Amounts as on ${meta.generatedAt.slice(0, 10)}. Days booked after that date are counted in their month but not used yet. By month stops at ${meta.month}.`],
       ['Visitors', "Visitor parking is not deducted from anyone's pay: it is charged to the host's cost centre. See the Visitors sheet (one line a visit) and the Visitor charges column of By cost centre."],
       ['Source', 'Pendular ledger for the month (A8 Finance). The finance sheets match the Finance screen.'],
     ],
