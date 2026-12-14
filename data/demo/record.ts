@@ -730,37 +730,40 @@ async function ptArrivingBy(from: LatLon, to: LatLon, date: string, by: string):
 }
 
 /** A stop's id and place from its name (MOTIS geocoder). */
-async function stopByName(name: string, near: LatLon): Promise<{ id: string; location: LatLon } | null> {
+async function stopByName(name: string, near: LatLon): Promise<{ id: string; location: LatLon; modes: string[] } | null> {
   try {
     const r = await fetch(`${MOTIS}/api/v1/geocode?text=${encodeURIComponent(name)}&type=STOP&place=${near.lat},${near.lon}`);
-    const d = (await r.json()) as { id: string; name: string; lat: number; lon: number }[];
+    const d = (await r.json()) as { id: string; name: string; lat: number; lon: number; modes?: string[] }[];
     const hit = d.find((x) => x.name === name) ?? d[0];
-    return hit ? { id: hit.id, location: { lat: hit.lat, lon: hit.lon } } : null;
+    return hit ? { id: hit.id, location: { lat: hit.lat, lon: hit.lon }, modes: hit.modes ?? [] } : null;
   } catch { return null; }
 }
 
-/** Train times at a stop between two local times: arrivals or departures (MOTIS stop times). */
+/**
+ * Train times at a stop between two local times: arrivals or departures (MOTIS stop times, paged
+ * with its cursor; arriveBy=true for arrivals, or trains ending there are missing). MOTIS names the SBB S-Bahn `METRO` (Lausanne's m1/m2 are `SUBWAY`).
+ */
+const TRAIN = /RAIL|SUBURBAN|LONG_DISTANCE|^METRO$/;
 async function trainTimes(stopId: string, date: string, from: string, to: string, which: 'arrival' | 'departure'): Promise<string[]> {
   const t0 = new Date(`${date}T${from}:00+01:00`).getTime(), t1 = new Date(`${date}T${to}:00+01:00`).getTime();
   const out = new Set<string>();
-  let time = t0;
-  for (let page = 0; page < 6 && time < t1; page++) {
-    const r = await fetch(`${MOTIS}/api/v1/stoptimes?stopId=${encodeURIComponent(stopId)}&time=${new Date(time).toISOString()}&n=200&arriveBy=false`);
-    const d = (await r.json()) as { stopTimes?: { mode: string; place: { arrival?: string; departure?: string; scheduledArrival?: string; scheduledDeparture?: string } }[] };
-    const rows = (d.stopTimes ?? []).filter((x) => /RAIL|TRAIN|REGIONAL|SUBURBAN|HIGHSPEED|LONG_DISTANCE/.test(x.mode));
-    let last = time;
-    for (const x of d.stopTimes ?? []) {
-      const at = x.place.departure ?? x.place.arrival;
-      if (at) last = Math.max(last, new Date(at).getTime());
-    }
+  let cursor: string | undefined;
+  for (let page = 0; page < 30; page++) {
+    const r = await fetch(`${MOTIS}/api/v1/stoptimes?stopId=${encodeURIComponent(stopId)}&time=${new Date(t0).toISOString()}&n=200&arriveBy=${which === 'arrival'}&direction=LATER${cursor ? `&pageCursor=${encodeURIComponent(cursor)}` : ''}`);
+    const d = (await r.json()) as { nextPageCursor?: string; stopTimes?: { mode: string; place: { arrival?: string; departure?: string; scheduledArrival?: string; scheduledDeparture?: string } }[] };
+    const rows = d.stopTimes ?? [];
+    let last = 0;
     for (const x of rows) {
+      const any = x.place.departure ?? x.place.arrival;
+      if (any) last = Math.max(last, new Date(any).getTime());
+      if (!TRAIN.test(x.mode)) continue;
       const at = which === 'arrival' ? (x.place.arrival ?? x.place.scheduledArrival) : (x.place.departure ?? x.place.scheduledDeparture);
       if (!at) continue;
       const ms = new Date(at).getTime();
       if (ms >= t0 && ms <= t1) out.add(clockOfMs(ms));
     }
-    if (last <= time) break;
-    time = last + 60_000;
+    if (!rows.length || last > t1 || !d.nextPageCursor) break;
+    cursor = d.nextPageCursor;
   }
   return [...out].sort();
 }
@@ -791,13 +794,22 @@ async function routing(): Promise<void> {
   };
   const t0 = Date.now();
 
-  // 1. Carpool: geometry finds the candidates (generously), the matrix measures them.
+  // 1. Carpool: geometry finds the candidates (generously), then the matrix measures each distinct
+  // pair once, one source against all its targets (a 15 x 15 matrix per driver costs as much as 15
+  // rows, and the same riders come back for many drivers).
+  // Keyed by person and place: a driver leaves from home, the same person as a rider from their pick-up point.
+  const want = new Map<string, { from: string; at: LatLon; to: Map<string, LatLon> }>();
+  const ask = (from: string, fromAt: LatLon, to: string, toAt: LatLon) => {
+    if (from === to) return;
+    const k = `${from}@${fromAt.lat},${fromAt.lon}`;
+    if (!want.has(k)) want.set(k, { from, at: fromAt, to: new Map() });
+    if (!want.get(k)!.to.has(to)) want.get(k)!.to.set(to, toAt);
+  };
   for (const site of company.sites) {
     const here = people.filter((e) => e.siteId === site.id);
     const siteKey = `site:${site.id}`;
     // Everyone to the site.
-    const toSite = await matrix(here.map(placeOf), [site.location]);
-    here.forEach((e, i) => add(e.id, siteKey, toSite[i]![0]!));
+    for (const e of here) ask(e.id, placeOf(e), siteKey, site.location);
     let pairs = 0;
     for (const d of here) {
       const dr = rec.get(d.id)!;
@@ -813,19 +825,26 @@ async function routing(): Promise<void> {
           return !!p && p.min <= 25;
         })
         .slice(0, 40);
-      if (!cands.length) continue;
-      const m = await matrix([d.home.location!], cands.map(placeOf));
-      cands.forEach((r, j) => add(d.id, r.id, m[0]![j]!));
+      for (const r of cands) ask(d.id, d.home.location!, r.id, placeOf(r));
       // Riders of the same driver to each other (crews of three), the nearest 15.
       const near = cands.slice(0, 15);
-      if (near.length > 1) {
-        const mm = await matrix(near.map(placeOf), near.map(placeOf));
-        near.forEach((a, i) => near.forEach((b, j) => i !== j && add(a.id, b.id, mm[i]![j]!)));
-      }
+      for (const x of near) for (const y of near) ask(x.id, placeOf(x), y.id, placeOf(y));
       pairs += cands.length;
     }
-    console.log(`${site.id}: ${here.length} people, ${pairs} driver-rider pairs measured, ${Math.round((Date.now() - t0) / 1000)} s`);
+    console.log(`${site.id}: ${here.length} people, ${pairs} driver-rider candidates, ${Math.round((Date.now() - t0) / 1000)} s`);
   }
+  const sources = [...want.values()];
+  let nextSrc = 0, rows = 0;
+  await Promise.all(Array.from({ length: PARALLEL }, async () => {
+    while (nextSrc < sources.length) {
+      const src = sources[nextSrc++]!;
+      const targets = [...src.to];
+      const m = await matrix([src.at], targets.map(([, at]) => at));
+      targets.forEach(([to], j) => add(src.from, to, m[0]![j]!));
+      if (++rows % 200 === 0) console.log(`car: ${rows} / ${sources.length} sources, ${car.length} pairs, ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+  }));
+  console.log(`car: ${car.length} pairs from ${sources.length} sources, ${Math.round((Date.now() - t0) / 1000)} s`);
 
   // 2. PT at other starts (R5, R4).
   const ptAt: RoutingFile['ptAt'] = {};
@@ -858,7 +877,8 @@ async function routing(): Promise<void> {
     for (const [name, n] of [...use].sort((a, b) => b[1] - a[1])) {
       if (n < 5) break;
       const stop = await stopByName(name, site.location);
-      if (!stop || km(stop.location, site.location) > 8) continue;
+      // A shuttle meets trains: the metro, tram and bus stops people change at are not stations.
+      if (!stop || km(stop.location, site.location) > 8 || !stop.modes.some((m) => TRAIN.test(m))) continue;
       const c = (await matrix([stop.location], [site.location]))[0]![0];
       const back = (await matrix([site.location], [stop.location]))[0]![0];
       stations.push({
