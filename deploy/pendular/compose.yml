@@ -75,6 +75,12 @@ services:
       PARKING_ADMIN_TOKEN: ${PENDULAR_ADMIN_TOKEN:?set PENDULAR_ADMIN_TOKEN in .env}
       PARKING_AUDIT_KEY: ${PENDULAR_AUDIT_KEY:?set PENDULAR_AUDIT_KEY in .env}
       PARKING_TRUST_PROXY: "1"
+      # Sign-in with Infomaniak (OIDC); redirect URI https://<PENDULAR_ADDRESS>/api/auth/sso/callback.
+      PARKING_OIDC_CLIENT_ID: ${PENDULAR_OIDC_CLIENT_ID:-}
+      PARKING_OIDC_CLIENT_SECRET: ${PENDULAR_OIDC_CLIENT_SECRET:-}
+      PARKING_OIDC_ISSUER: ${PENDULAR_OIDC_ISSUER:-https://login.infomaniak.com}
+      # 0: SSO only; 1: e-mail + password as well.
+      PARKING_PASSWORD_LOGIN: ${PENDULAR_PASSWORD_LOGIN:-1}
       # Live Paths and Pareto from the Pareto app on the same VM (through Pareto's network).
       PARKING_LIVE_API_URL: ${PENDULAR_LIVE_API_URL:-}
     volumes:

@@ -30,6 +30,9 @@ ARG PARKING_ME_BASE=/
 ARG PARKING_DESK_BASE=/desk/
 ARG VITE_ME_URL=/
 ARG VITE_DESK_URL=/desk/
+# No in-browser mock (?mock=1) in the built sites: both instances have their API.
+ARG VITE_PARKING_MOCK=0
+ENV VITE_PARKING_MOCK=$VITE_PARKING_MOCK
 COPY tsconfig.base.json ./
 COPY packages packages
 # The sites take their fonts, icons, design tokens and pictograms from the Pareto site.

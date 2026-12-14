@@ -39,6 +39,15 @@ docker compose exec -e PENDULAR_ADDRESS=pendular.pathworkstech.ch -e PENDULAR_DE
   caddy caddy reload --config /etc/caddy/Caddyfile.next --adapter caddyfile
 ```
 
+### The company
+
+The real instance starts empty. Create the company and its people once the API runs (idempotent; see
+`apps/parking-api/PRODUCTION.md`); keep `company.json` out of git (e.g. `/srv/pendular/company.json`):
+
+```sh
+docker compose exec -T -e PARKING_ADMIN_TOKEN pendular-api node scripts/bootstrap.mjs /dev/stdin --links < /srv/pendular/company.json
+```
+
 ## Update
 
 ```sh
