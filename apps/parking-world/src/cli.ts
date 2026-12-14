@@ -14,7 +14,7 @@ import { buildWorld } from './model.js';
 import { defaultSteps, runWorld } from './run.js';
 import { CAST, setPool, startOn } from './start.js';
 import { addLocalPlaces, followPlaces, holdNextRoundOpen, setUp, turnover } from './year.js';
-import { gzipSync } from 'node:zlib';
+import { slimSnapshot, writeJsonGz, type Snapshot } from './snapshot.js';
 import type { AuditEvent } from '@pareto/parking/contract';
 import { cleanAudit } from './audit.js';
 import { useCompany } from './company.js';
@@ -103,12 +103,13 @@ if (!company.demoSa && Object.keys(fx.employees.personas ?? {}).length) tool.db.
 writeFileSync(join(out, 'log.json'), JSON.stringify(tool.log, null, 1));
 // The tool's whole state at the end (what POST /api/demo/restore can load, W4).
 // Other demo companies: gzipped, as the API loads them (PARKING_DEMO_COMPANIES/<id>/state.json.gz).
-if (demoDir) writeFileSync(join(out, 'state.json.gz'), gzipSync(JSON.stringify(tool.db.snapshot())));
+// Slimmed like data/demo/world (src/snapshot.ts) and streamed: the hospital group's state is past one string.
+if (demoDir) await writeJsonGz(join(out, 'state.json.gz'), slimSnapshot(tool.db.snapshot() as unknown as Snapshot));
 else writeFileSync(join(out, 'state.json'), JSON.stringify(tool.db.snapshot()));
 // The audit trail of the run (the API loads audit.json.gz from beside its start state).
 // The run's audit trail, without the world's own marks (src/audit.ts).
 const audit = await cleanAudit((await tool.auditLines()) as AuditEvent[]);
-writeFileSync(join(out, 'audit.json.gz'), gzipSync(JSON.stringify(audit)));
+await writeJsonGz(join(out, 'audit.json.gz'), audit);
 console.log(`audit lines: ${audit.length}`);
 console.log(`writes: ${JSON.stringify(tool.log.calls)}`);
 console.log(`refusals: ${tool.log.refusals.length}`);
