@@ -449,7 +449,8 @@ export function parkingUseFor(svc: Service, who: Who, query: URLSearchParams): P
     to,
     today: svc.today(),
     siteId,
-    withGrade: who.kind !== 'desk' || who.user.role === 'hr',
+    // A call without a desk user (curl, no sign-in) gets no grade either.
+    withGrade: who.kind === 'desk' && who.user.role === 'hr',
   });
 }
 
@@ -471,7 +472,7 @@ export function reportData(svc: Service, year: number, siteId: string | undefine
 }
 
 const WEEKDAYS: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
-const PERMIT_OFFERS = new Set(['yearlyPermit', 'monthlyPermit']);
+const PERMIT_OFFERS = new Set(['yearlyPermit', 'monthlyPermit', 'carpool']);
 
 /**
  * U1 (reports review): money of each car park, year to date: revenue (permit fees, day parking,
@@ -564,6 +565,10 @@ function parkingStats(svc: Service, year: number, siteId?: string): ParkingStats
   const releases = svc.db.all('releases').filter((r) => !r.undoneAt && r.date >= from && r.date <= to && parkIds.has(r.carParkId));
   const fin = financeView(svc, to.slice(0, 7));
   const offerType = new Map(svc.db.all('offers').map((o) => [o.id, o.type as string]));
+  // A request's site: its car park, else its round's site, else the person's site.
+  const siteOfPark = new Map(svc.db.all('carParks').map((c) => [c.id, c.siteId]));
+  const roundSite = new Map(svc.db.all('rounds').map((r) => [r.id, r.siteId]));
+  const requestSite = (r: { carParkId?: string; roundId?: string; employeeId: string }) => (r.carParkId && siteOfPark.get(r.carParkId)) || (r.roundId && roundSite.get(r.roundId)) || svc.db.get('employees', r.employeeId)?.siteId;
   const months = Array.from({ length: Number(to.slice(5, 7)) }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   const use = parkingUse({ ctx: svc.ctx(), requests: svc.db.all('requests'), employees: svc.db.all('employees'), from, to, today, siteId });
   return {
@@ -575,7 +580,7 @@ function parkingStats(svc: Service, year: number, siteId?: string): ParkingStats
     permitsByCategory: [...cats.entries()].map(([category, count]) => ({ category: category as PoolCategory | 'other', count })).sort((a, b) => b.count - a.count),
     releases: { released: releases.length, rebooked: releases.filter((r) => r.rebookedBy).length },
     // Reports review: permit requests only (a day request waits for its day, then is history).
-    waitlist: svc.db.all('requests').filter((r) => r.status === 'waitlisted' && PERMIT_OFFERS.has(offerType.get(r.offerId) ?? '') && (!r.period || r.period.to >= today)).length,
+    waitlist: svc.db.all('requests').filter((r) => r.status === 'waitlisted' && PERMIT_OFFERS.has(offerType.get(r.offerId) ?? '') && (!r.period || r.period.to >= today) && (!siteId || requestSite(r) === siteId)).length,
     use,
     money: moneyByCarPark(svc, parks, months, to, use),
     finance: {

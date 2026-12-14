@@ -1317,7 +1317,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (c.body?.id) bad([idProblem(c.body.id, (x) => company.carParks.some((y) => y.id === x))]);
       const id = c.body?.id ?? nid('cp');
       const { pools, id: _asked, ...cp } = c.body;
+      bad([spaceCostProblem(cp.spaceYearlyChf)]);
       company.carParks.push({ ...cp, id });
+      if (cp.spaceYearlyChf === null) delete company.carParks.at(-1)!.spaceYearlyChf;
       for (const p of pools ?? []) company.pools.push({ ...p, id: `${id}-${p.category}`, carParkId: id });
       return company.carParks.at(-1);
     },
@@ -1326,6 +1328,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (i < 0) notFound(`car park ${c.params.id}`);
       const { pools, ...cp } = c.body;
       bad((pools ?? []).map(poolFeatureProblem));
+      bad([spaceCostProblem(cp.spaceYearlyChf)]);
       // As the API: the car park's own slots are checked.
       if (cp.slots?.length) bad(slotListProblems(cp.slots.map(({ carParkIds: _c, ...x }: import('../types.js').SlotType) => x), [{ id: 'this', accessHours: cp.accessHours ?? '24h' }]));
       company.carParks[i] = { ...cp, id: c.params.id! };
@@ -2643,7 +2646,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/rounds/years': (c) => {
       deskOrThrow(c, false);
-      return roundYears({ rounds: state.rounds, requests: state.requests, today: today(), siteId: c.query.get('siteId') || undefined });
+      return roundYears({ rounds: state.rounds, requests: state.requests, today: today(), siteId: c.query.get('siteId') || undefined, siteOf: new Map(employees.map((e) => [e.id, e.siteId])) });
     },
 
     'GET /api/me/home': async (c) => {
@@ -3929,18 +3932,27 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
   };
 
+  /** U4, as the API: a car park's yearly space cost is an amount, 0 or more; null clears it. */
+  const spaceCostProblem = (v: unknown): string | null => (v === undefined || v === null || (typeof v === 'number' && Number.isFinite(v) && v >= 0) ? null : 'spaceYearlyChf must be an amount, 0 or more');
   const parkingUseOf = (c: Ctx) => {
     const year = today().slice(0, 4);
     const role = company.deskUsers.find((u) => u.id === c.user)?.role;
+    // As the API: a period is two dates in order, a site must exist.
+    const from = c.query.get('from') || `${year}-01-01`;
+    const to = c.query.get('to') || `${year}-12-31`;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new HttpError(400, 'badRequest', 'from and to are dates (YYYY-MM-DD)');
+    if (to < from) throw new HttpError(400, 'badRequest', 'to is on or after from');
+    const siteId = c.query.get('siteId') || undefined;
+    if (siteId && !company.sites.some((s) => s.id === siteId)) throw new HttpError(404, 'notFound', `No site ${siteId}`);
     return parkingUse({
       ctx: occCtx(),
       requests: state.requests,
       employees,
       homeKm: new Map([...commuteOf].map(([id, r]) => [id, r.homeKm])),
-      from: c.query.get('from') || `${year}-01-01`,
-      to: c.query.get('to') || `${year}-12-31`,
+      from,
+      to,
       today: today(),
-      siteId: c.query.get('siteId') || undefined,
+      siteId,
       withGrade: role === 'hr',
     });
   };

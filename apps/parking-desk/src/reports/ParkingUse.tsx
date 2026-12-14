@@ -4,6 +4,7 @@ import { USE_WEEKDAYS } from '@pareto/parking/contract';
 import type { Lang } from '@pareto/parking/types';
 import { href, ScreenHead, Segmented, Show, StatTile, StatTiles, useApi, useRoute } from '@pareto/parking-ui';
 import { useCompany } from '../lib/data.js';
+import { useAccess } from '../lib/roles.js';
 import { fmtDate, fmtNum, fmtPeriod } from '../lib/format.js';
 import { LOCALE, useRt } from './i18n.js';
 import { CardHead, Field, FileButton, Swatch, useTip } from './parts.js';
@@ -96,7 +97,7 @@ function UseBody({ v, lang }: { v: ParkingUseView; lang: Lang }) {
   const { t } = useRt();
   const n = (x: number) => fmtNum(x, lang);
   const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)} %` : '–');
-  const unmetDays = Math.max(0, ...v.carParks.map((c) => c.unmet.days));
+  const unmetDays = v.total.unmetDays;
   return (
     <>
       <StatTiles label={t('r.pu.title')}>
@@ -149,16 +150,18 @@ function UseBody({ v, lang }: { v: ParkingUseView; lang: Lang }) {
 /** One car park: its percentiles beside a bar per working day (click: that week on Occupancy). */
 function CarParkUse({ c, lang }: { c: ParkingUseCarPark; lang: Lang }) {
   const { t } = useRt();
+  // The auditor reads this page but not Occupancy: no links there.
+  const toOccupancy = useAccess()?.see.includes('occupancy') ?? false;
   const n = (x: number) => fmtNum(x, lang);
   return (
     <div className="pd-stack">
       <div className="rp-cardhead">
         <h3 className="rp-h3">
-          <a href={href('occupancy', c.carParkId)}>{c.name}</a>
+          {toOccupancy ? <a href={href('occupancy', c.carParkId)}>{c.name}</a> : c.name}
         </h3>
         <span className="pd-k">{t('r.pu.parkSub', { spaces: n(c.spaces), permits: n(c.permits) })}</span>
       </div>
-      <DayStrip c={c} lang={lang} />
+      <DayStrip c={c} lang={lang} links={toOccupancy} />
       <table className="pd-table rp-compact">
         <thead>
           <tr>
@@ -203,7 +206,7 @@ function CarParkUse({ c, lang }: { c: ParkingUseCarPark; lang: Lang }) {
 }
 
 /** A bar per working day up to the car spaces (dashed line); a red tick under the days with requests left waiting. */
-function DayStrip({ c, lang }: { c: ParkingUseCarPark; lang: Lang }) {
+function DayStrip({ c, lang, links }: { c: ParkingUseCarPark; lang: Lang; links: boolean }) {
   const { t } = useRt();
   const tip = useTip();
   const days = c.days;
@@ -233,7 +236,7 @@ function DayStrip({ c, lang }: { c: ParkingUseCarPark; lang: Lang }) {
           {c.spaces}
         </text>
         {days.map((d, i) => (
-          <a key={d.date} href={href('occupancy', c.carParkId, d.date)} className="rp-hit" {...tip.on(text(d))}>
+          <a key={d.date} {...(links ? { href: href('occupancy', c.carParkId, d.date) } : {})} className="rp-hit" {...tip.on(text(d))}>
             <rect x={i * step} y={top} width={Math.max(step, 1)} height={base - top + 10} fill="transparent" />
             <rect x={i * step} y={y(d.used)} width={bw} height={Math.max(0, base - y(d.used))} rx={bw > 4 ? 2 : 0} fill={USED} />
             {d.unmet ? <rect x={i * step} y={base + 3} width={bw} height={5} fill={WAITING} /> : null}

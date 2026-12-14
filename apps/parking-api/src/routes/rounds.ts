@@ -25,7 +25,7 @@ export const roundRoutes: Handlers = {
     svc.deskRead(who);
     const siteId = query.get('siteId') || undefined;
     if (siteId) svc.site(siteId);
-    return roundYears({ rounds: svc.db.all('rounds'), requests: svc.db.all('requests'), today: svc.today(), siteId });
+    return roundYears({ rounds: svc.db.all('rounds'), requests: svc.db.all('requests'), today: svc.today(), siteId, siteOf: new Map(svc.db.all('employees').map((e) => [e.id, e.siteId])) });
   },
   'GET /api/rounds': ({ svc, who, query }) => {
     svc.deskRead(who);

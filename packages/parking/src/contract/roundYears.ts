@@ -3,7 +3,7 @@
  * against capacity, per tier, and what the waitlist did afterwards (how many got a permit from it,
  * after how long, how many still wait at each month end).
  */
-import type { IsoDate, Localized, ParkingRequest, Round, RoundStatus, SiteId } from '../types.js';
+import type { EmployeeId, IsoDate, Localized, ParkingRequest, Round, RoundStatus, SiteId } from '../types.js';
 import { percentile } from './parkingUse.js';
 
 export interface RoundYearTier {
@@ -73,13 +73,15 @@ function monthEnds(from: IsoDate, to: IsoDate): IsoDate[] {
 }
 
 /** U3: the yearly rounds, newest first. */
-export function roundYears(input: { rounds: Round[]; requests: ParkingRequest[]; today: IsoDate; siteId?: SiteId | undefined }): RoundYearsView {
+export function roundYears(input: { rounds: Round[]; requests: ParkingRequest[]; today: IsoDate; siteId?: SiteId | undefined; /** Each person's site, to tell refused requests apart when sites share an offer. */ siteOf?: ReadonlyMap<EmployeeId, SiteId> }): RoundYearsView {
   const yearly = input.rounds.filter((r) => r.kind === 'yearly' && (!input.siteId || r.siteId === input.siteId));
   const rounds = yearly.map((round): RoundYear => {
     const mine = input.requests.filter((q) => q.roundId === round.id && q.status !== 'cancelled');
     const opens = day(round.opensAt);
     const runs = round.result ? day(round.result.ranAt) : day(round.runsAt ?? round.closesAt);
-    const refusedBefore = input.requests.filter((q) => !q.roundId && q.offerId === round.offerId && q.status === 'refused' && day(q.createdAt) >= opens && day(q.createdAt) <= runs).length;
+    // Refused before it ran: same offer, same car parks (or, without one, the person's site is the round's).
+    const ofRound = (q: ParkingRequest) => (q.carParkId ? round.carParkIds.includes(q.carParkId) : !round.siteId || !input.siteOf || input.siteOf.get(q.employeeId) === round.siteId);
+    const refusedBefore = input.requests.filter((q) => !q.roundId && q.offerId === round.offerId && q.status === 'refused' && day(q.createdAt) >= opens && day(q.createdAt) <= runs && ofRound(q)).length;
     const res = round.result;
     const tierName = (id: string) => round.policy.tiers.find((t) => t.id === id)?.name ?? { fr: id };
     const tiers: RoundYearTier[] = (res?.tiers ?? []).map((t) => ({ tierId: t.tierId, name: tierName(t.tierId), candidates: t.candidates, granted: t.granted, cutOffRank: t.cutOffRank ?? null }));

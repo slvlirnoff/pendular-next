@@ -93,7 +93,7 @@ export interface ParkingUseView {
   days: number;
   carParks: ParkingUseCarPark[];
   /** All car parks together, day by day (the busiest time of each car park, added). */
-  total: { spaces: number; stats: ParkingUseStats; unmet: number; refused: number; released: number; rebooked: number };
+  total: { spaces: number; stats: ParkingUseStats; unmet: number; refused: number; released: number; rebooked: number; /** Working days with a day request left waiting at any of the car parks. */ unmetDays: number };
   /** Permit share on the last day, by group. Grade only for HR (`withGrade`). */
   permitShare: PermitShareGroup[];
 }
@@ -185,6 +185,7 @@ export function parkingUse(input: ParkingUseInput): ParkingUseView {
   const away = turnedAway(ctx, input.requests, parkIds, from, last);
   const releases = ctx.releases.filter((r) => !r.undoneAt && parkIds.has(r.carParkId) && r.date >= from && r.date <= last);
   const totalByDate = new Map<IsoDate, { used: number; spaces: number }>();
+  const unmetDates = new Set<IsoDate>();
   let workingDays = 0;
 
   const carParks = parks.map((cp): ParkingUseCarPark => {
@@ -213,6 +214,7 @@ export function parkingUse(input: ParkingUseInput): ParkingUseView {
       t.used += d.used;
       t.spaces += d.spaces;
       totalByDate.set(d.date, t);
+      if (d.unmet > 0) unmetDates.add(d.date);
     }
     const mine = releases.filter((r) => r.carParkId === cp.id);
     const relWeight = (r: { part?: string }) => (r.part && r.part !== 'full' ? 0.5 : 1);
@@ -281,6 +283,7 @@ export function parkingUse(input: ParkingUseInput): ParkingUseView {
       refused: carParks.reduce((a, c) => a + c.refused.requests, 0),
       released: r1(carParks.reduce((a, c) => a + c.releases.released, 0)),
       rebooked: r1(carParks.reduce((a, c) => a + c.releases.rebooked, 0)),
+      unmetDays: unmetDates.size,
     },
     permitShare: permitShare(input, parks, last),
   };

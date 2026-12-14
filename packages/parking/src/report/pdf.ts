@@ -179,7 +179,13 @@ export class Writer {
   tiles(ts: { label: string; value: string; sub?: string; accent?: boolean }[]) {
     const gap = 10;
     const tw = (W - gap * (ts.length - 1)) / ts.length;
-    const h = 78;
+    // A label or sub line that wraps makes every tile of the row taller, so nothing spills out of its box.
+    this.doc.font('R').fontSize(8);
+    const lineH = this.doc.heightOfString('X', { width: tw - 20 });
+    const extra = Math.max(0, ...ts.map((t) => this.doc.heightOfString(t.label, { width: tw - 20 }))) - lineH;
+    this.doc.fontSize(7.5);
+    const subH = Math.max(0, ...ts.map((t) => (t.sub ? this.doc.heightOfString(t.sub, { width: tw - 20 }) : 0)));
+    const h = Math.max(78, 54 + extra + subH + 8);
     this.need(h + 10);
     const y0 = this.y;
     ts.forEach((t, i) => {
@@ -190,8 +196,8 @@ export class Writer {
       let size = 18;
       this.doc.font('B');
       while (size > 11 && this.doc.fontSize(size).widthOfString(t.value) > tw - 20) size -= 1;
-      this.doc.fontSize(size).fillColor(t.accent ? C.blue : C.ink).text(t.value, x + 10, y0 + 28 + (18 - size) / 2, { width: tw - 20, lineBreak: false });
-      if (t.sub) this.doc.font('R').fontSize(7.5).fillColor(C.muted).text(t.sub, x + 10, y0 + 54, { width: tw - 20 });
+      this.doc.fontSize(size).fillColor(t.accent ? C.blue : C.ink).text(t.value, x + 10, y0 + 28 + extra + (18 - size) / 2, { width: tw - 20, lineBreak: false });
+      if (t.sub) this.doc.font('R').fontSize(7.5).fillColor(C.muted).text(t.sub, x + 10, y0 + 54 + extra, { width: tw - 20 });
     });
     this.y = y0 + h + 12;
   }
@@ -1009,27 +1015,30 @@ function annex(w: Writer) {
 /** U1 (reports review): one block per site, the figures a manager reads first. */
 function parkingSummary(w: Writer) {
   const d = w.d;
-  w.section(2, `Parking, ${d.year} up to ${day(d.today)}`);
   const pk = d.parking;
   if (!pk?.use) {
+    w.section(2, `Parking, ${d.year}`);
     w.p('Parking figures need the parking engine (not available in mock mode).');
     return;
   }
   const use = pk.use;
+  // A past year runs to its last day, not to today.
+  w.section(2, `Parking, ${day(use.from)} to ${day(use.to)}`);
   const sites = d.sites.filter((s) => use.carParks.some((c) => c.siteId === s.siteId));
   for (const site of sites) {
     const parks = use.carParks.filter((c) => c.siteId === site.siteId);
     const money = (pk.money ?? []).filter((m) => parks.some((c) => c.carParkId === m.carParkId));
     const spaces = parks.reduce((a, c) => a + c.spaces, 0);
     const busiest = [...parks].sort((a, b) => b.spaces - a.spaces)[0]!; // the site's main car park
-    const unmetDays = Math.max(0, ...parks.map((c) => c.unmet.days));
+    // Days with a request waiting at any of the site's car parks (each day once).
+    const unmetDays = new Set(parks.flatMap((c) => c.days.filter((x) => x.unmet > 0).map((x) => x.date))).size;
     const released = parks.reduce((a, c) => a + c.releases.released, 0);
     const rebooked = parks.reduce((a, c) => a + c.releases.rebooked, 0);
     const net = money.reduce((a, m) => a + m.revenueChf + m.creditsChf + m.costChf, 0);
     w.h2(`${site.name}`);
     w.tiles([
       { label: 'Car spaces', value: nf(spaces), sub: `${parks.length} car park${parks.length === 1 ? '' : 's'}, ${nf(parks.reduce((a, c) => a + c.permits, 0))} permits` },
-      { label: 'Busiest 5 % of days', value: nf(busiest.stats.p95), sub: `of ${nf(busiest.spaces)}, ${busiest.name}; median ${nf(busiest.stats.median)}`, accent: true },
+      { label: 'Busiest 5 % of days', value: nf(busiest.stats.p95), sub: `of ${nf(busiest.spaces)} in ${busiest.name}, median ${nf(busiest.stats.median)}`, accent: true },
       { label: 'Days with requests waiting', value: nf(unmetDays), sub: `of ${nf(use.days)} days; ${nf(parks.reduce((a, c) => a + c.unmet.requests, 0))} waiting, ${nf(parks.reduce((a, c) => a + c.refused.requests, 0))} refused` },
       { label: 'Released days rebooked', value: pct(released ? (rebooked / released) * 100 : 0), sub: `${nf(rebooked)} of ${nf(released)}` },
       { label: 'Net per car space', value: chf(spaces ? net / spaces : 0), sub: 'Revenue less credits and space cost' },
