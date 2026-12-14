@@ -1,0 +1,66 @@
+# Pendular's own web server, behind the Pareto stack's Caddy (TLS there; see deploy/Caddyfile,
+# PENDULAR_ADDRESS and PENDULAR_DEMO_ADDRESS). It serves both instances on plain :80 and picks
+# the API by the host the visitor asked for.
+{
+	admin off
+	auto_https off
+}
+
+(sites) {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
+		Permissions-Policy "geolocation=(self), camera=(self), microphone=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	# The desk at /desk/, the employee app at /; each is a single-page app.
+	redir /desk /desk/
+	handle_path /desk/* {
+		root * /srv/desk
+		try_files {path} /index.html
+		file_server
+	}
+	handle {
+		root * /srv/me
+		try_files {path} /index.html
+		file_server
+	}
+
+	@assets path /assets/* /desk/assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@html path / /index.html /desk/ /desk/index.html
+	header @html Cache-Control "no-cache"
+
+	log {
+		output stdout
+		format console
+	}
+}
+
+http://{$PENDULAR_ADDRESS:pendular.localhost} {
+	handle /api/* {
+		reverse_proxy pendular-api:8789 {
+			transport http {
+				response_header_timeout 120s
+			}
+		}
+	}
+	import sites
+}
+
+http://{$PENDULAR_DEMO_ADDRESS:pendular-demo.localhost} {
+	header X-Robots-Tag "noindex, nofollow"
+	handle /api/* {
+		reverse_proxy pendular-demo-api:8789 {
+			transport http {
+				response_header_timeout 120s
+			}
+		}
+	}
+	import sites
+}

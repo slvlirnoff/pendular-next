@@ -126,6 +126,9 @@ services:
       PRISME_OLD_ADDRESS: ${PRISME_OLD_ADDRESS:-prisme-old.localhost}
       # The dashboard of the usage statistics (umami below; setup-stats.sh).
       STATS_ADDRESS: ${STATS_ADDRESS:-stats.localhost}
+      # Pendular (deploy/pendular): the real instance and the demo.
+      PENDULAR_ADDRESS: ${PENDULAR_ADDRESS:-pendular.localhost}
+      PENDULAR_DEMO_ADDRESS: ${PENDULAR_DEMO_ADDRESS:-pendular-demo.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # The runs of update-data.sh, for the page at /pipeline/ (deploy/pipeline).

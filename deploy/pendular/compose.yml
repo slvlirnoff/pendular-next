@@ -1,0 +1,145 @@
+# Pendular next to the Pareto stack (deploy/compose.yml) on the same VM, as a compose project of
+# its own: building or restarting it never touches Pareto, Paths, Prism or the statistics.
+#
+#   pendular-web       the two sites for both hosts; joins Pareto's network so that its Caddy
+#                      (TLS, deploy/Caddyfile) reaches it as pendular-web:80
+#   pendular-api       the real instance (PARKING_MODE=production): Postgres, normal sign-in
+#   pendular-db        its Postgres (volume pendular_db)
+#   pendular-backup    a pg_dump every night into $PENDULAR_DATA_DIR/backups, kept 14 days
+#   pendular-demo-api  the demo (PARKING_MODE=demo): world-sim state in memory, reset each night
+#
+# Run from this directory:  docker compose up -d --build     (see README.md)
+# Service names start with "pendular-": they are also names on Pareto's network.
+name: pendular
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-api: &api
+  build:
+    context: ../..
+    dockerfile: deploy/pendular/Dockerfile
+    target: api
+  image: pendular-api:local
+  restart: unless-stopped
+  expose: ["8789"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging: *logging
+
+services:
+  pendular-web:
+    build:
+      context: ../..
+      dockerfile: deploy/pendular/Dockerfile
+      target: web
+    image: pendular-web:local
+    restart: unless-stopped
+    expose: ["80"]
+    environment:
+      PENDULAR_ADDRESS: ${PENDULAR_ADDRESS:-pendular.localhost}
+      PENDULAR_DEMO_ADDRESS: ${PENDULAR_DEMO_ADDRESS:-pendular-demo.localhost}
+    networks: [default, pareto]
+    mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  pendular-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: pendular
+      POSTGRES_DB: pendular
+      POSTGRES_PASSWORD: ${PENDULAR_DB_PASSWORD:?set PENDULAR_DB_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pendular -d pendular"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 512m
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  pendular-api:
+    <<: *api
+    depends_on:
+      pendular-db: { condition: service_healthy }
+    environment:
+      PARKING_MODE: production
+      PARKING_DATABASE_URL: postgres://pendular:${PENDULAR_DB_PASSWORD}@pendular-db:5432/pendular
+      PARKING_PUBLIC_URL: https://${PENDULAR_ADDRESS:-pendular.localhost}
+      PARKING_SESSION_SECRET: ${PENDULAR_SESSION_SECRET:?set PENDULAR_SESSION_SECRET in .env}
+      PARKING_ADMIN_TOKEN: ${PENDULAR_ADMIN_TOKEN:?set PENDULAR_ADMIN_TOKEN in .env}
+      PARKING_AUDIT_KEY: ${PENDULAR_AUDIT_KEY:?set PENDULAR_AUDIT_KEY in .env}
+      PARKING_TRUST_PROXY: "1"
+      # Live Paths and Pareto from the Pareto app on the same VM (through Pareto's network).
+      PARKING_LIVE_API_URL: ${PENDULAR_LIVE_API_URL:-}
+    volumes:
+      - ${PENDULAR_DATA_DIR:-./data}/files:/files
+    networks: [default, pareto]
+    mem_limit: ${PENDULAR_API_MEM:-1g}
+
+  pendular-backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      pendular-db: { condition: service_healthy }
+    environment:
+      PGHOST: pendular-db
+      PGUSER: pendular
+      PGDATABASE: pendular
+      PGPASSWORD: ${PENDULAR_DB_PASSWORD}
+      BACKUP_HOUR: ${PENDULAR_BACKUP_HOUR:-02}
+      BACKUP_KEEP_DAYS: ${PENDULAR_BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup.sh:/backup.sh:ro
+      - ${PENDULAR_DATA_DIR:-./data}/backups:/backups
+      # The uploaded proof files go in the same nightly archive.
+      - ${PENDULAR_DATA_DIR:-./data}/files:/files:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    mem_limit: 256m
+    logging: *logging
+
+  pendular-demo-api:
+    <<: *api
+    environment:
+      PARKING_MODE: demo
+      PARKING_LIVE_API_URL: ${PENDULAR_LIVE_API_URL:-}
+      PARKING_PUBLIC_URL: https://${PENDULAR_DEMO_ADDRESS:-pendular-demo.localhost}
+      PARKING_TRUST_PROXY: "1"
+    networks: [default, pareto]
+    tmpfs: ["/files"]
+    mem_limit: ${PENDULAR_DEMO_MEM:-3g}
+
+  # Puts the demo back to its start state each night (POST /api/demo/reset).
+  pendular-demo-reset:
+    image: curlimages/curl:8.11.1
+    restart: unless-stopped
+    environment:
+      RESET_HOUR: ${PENDULAR_DEMO_RESET_HOUR:-03}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        while true; do
+          if [ "$$(date +%H%M)" = "$${RESET_HOUR}00" ]; then
+            curl -fsS -X POST http://pendular-demo-api:8789/api/demo/reset -o /dev/null && echo "$$(date -Iseconds) demo reset" || echo "$$(date -Iseconds) demo reset failed"
+            sleep 61
+          fi
+          sleep 30
+        done
+    mem_limit: 32m
+    logging: *logging
+
+volumes:
+  db:
+
+networks:
+  default:
+  # Pareto's network (deploy/compose.yml, project "pareto"): its Caddy and app are there.
+  pareto:
+    external: true
+    name: ${PARETO_NETWORK:-pareto_default}
