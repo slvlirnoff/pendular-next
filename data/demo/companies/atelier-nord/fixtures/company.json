@@ -1,0 +1,1182 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/companies/make.ts v1",
+  "notes": "Atelier Nord SA: Precision workshop at Y-Parc, Yverdon-les-Bains. Weak public transport, 15 spaces for 50 people, two shifts in the workshop. Invented company; Demo SA's offers and tiers as templates (data/demo/companies/make.ts).",
+  "company": {
+    "id": "atelier-nord",
+    "name": "Atelier Nord SA",
+    "legalEntities": [
+      "Atelier Nord SA"
+    ],
+    "fiscalYearStartMonth": 1,
+    "currency": "CHF",
+    "languages": [
+      "fr",
+      "en",
+      "de",
+      "it"
+    ],
+    "timezone": "Europe/Zurich",
+    "config": {
+      "exclusionZone": {
+        "maxWalkMin": 30
+      },
+      "reducedMobility": {
+        "source": "declaredProof"
+      },
+      "hrFields": {
+        "department": {
+          "source": "upload",
+          "column": "Department"
+        },
+        "costCentre": {
+          "source": "upload",
+          "column": "Cost centre"
+        },
+        "contractPct": {
+          "source": "upload",
+          "column": "Contract %"
+        },
+        "grade": {
+          "source": "upload",
+          "column": "Grade"
+        },
+        "hiredOn": {
+          "source": "upload",
+          "column": "Hired on"
+        },
+        "workPattern": {
+          "source": "upload",
+          "column": "Shift"
+        },
+        "seniorityYears": {
+          "source": "hrExport",
+          "column": "Hired on"
+        },
+        "onCall": {
+          "source": "hrExport",
+          "column": "On call"
+        },
+        "shiftWork": {
+          "source": "hrExport",
+          "column": "Shift work"
+        },
+        "companyCar": {
+          "source": "hrExport",
+          "column": "Company car"
+        }
+      },
+      "slotTypes": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        }
+      ],
+      "visitor": {
+        "billing": "hostCostCentre"
+      },
+      "releaseCredit": {
+        "chf": 3,
+        "onlyWhenRebooked": false
+      },
+      "closureCompensation": {
+        "kind": "credit",
+        "chfPerDay": 3
+      },
+      "notifications": {
+        "defaultEmail": "each",
+        "deskAnswerWorkingDays": 2
+      },
+      "carpool": {
+        "crewMin": 2,
+        "discountPct": 50,
+        "graceDays": 30,
+        "maxDetourMin": 10,
+        "maxDetourPct": 15,
+        "arrivalWindowMin": 15,
+        "departureWindowMin": 15
+      },
+      "tieBreak": "seniority",
+      "dailyRoundAt": "15:00",
+      "leftoversUntil": "09:00",
+      "acceptWithinDays": 7,
+      "deskReviewWorkingDays": 5,
+      "holidayCalendar": {
+        "canton": "VD",
+        "bySite": {
+          "y-parc": "VD"
+        }
+      },
+      "workdays": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri"
+      ],
+      "timezone": "Europe/Zurich",
+      "workingWeeksPerYear": 44,
+      "surveyRequired": false,
+      "shiftArrivalBufferMin": 15,
+      "trustedDeclarations": [
+        "dependants",
+        "hasPlate",
+        "businessCarUse"
+      ],
+      "badPt": {
+        "minDeparturesInWindow": 2,
+        "noUsablePtRatio": 5
+      },
+      "siteAccess": {
+        "maxMin": 45,
+        "goodPtMaxChanges": 1,
+        "goodPtPerHour": 2,
+        "walkMin": 15,
+        "bikeMin": 20,
+        "ebikeMin": 30,
+        "bikeCounts": false,
+        "ebikeCounts": false,
+        "parkMin": 3
+      },
+      "quotaGroups": [],
+      "privacyThreshold": 5,
+      "shuttle": {
+        "minPeople": 15,
+        "windowMin": 30,
+        "vehicleHourChf": 95
+      },
+      "defaultSiteId": "y-parc",
+      "mainCarParkId": "atelier-lot",
+      "payroll": {
+        "wageCodes": {
+          "permitFee": {
+            "code": "5410",
+            "label": "Parking permit"
+          },
+          "occasionalFee": {
+            "code": "5420",
+            "label": "Occasional parking days"
+          },
+          "releaseCredit": {
+            "code": "6110",
+            "label": "Parking release credit"
+          },
+          "closureCredit": {
+            "code": "6115",
+            "label": "Parking closure credit"
+          },
+          "ptSubsidy": {
+            "code": "6120",
+            "label": "PT subsidy"
+          },
+          "bikeSubsidy": {
+            "code": "6130",
+            "label": "Bike subsidy"
+          },
+          "mobilityBudget": {
+            "code": "6140",
+            "label": "Mobility budget"
+          },
+          "travelRefund": {
+            "code": "6150",
+            "label": "Business travel refund"
+          }
+        },
+        "cutOffDay": 18,
+        "payDay": 25,
+        "layout": "abacus"
+      },
+      "modules": {
+        "parking": true,
+        "fleet": false,
+        "travelExpense": false,
+        "carpool": true
+      }
+    }
+  },
+  "sites": [
+    {
+      "id": "y-parc",
+      "name": "Y-Parc",
+      "address": "Rue Galilée 15, 1400 Yverdon-les-Bains",
+      "location": {
+        "lat": 46.7655,
+        "lon": 6.6435
+      },
+      "openingHours": {
+        "from": "05:30",
+        "to": "23:00"
+      },
+      "arrivalWindow": {
+        "from": "07:30",
+        "to": "08:00"
+      },
+      "shifts": [
+        {
+          "id": "early",
+          "name": {
+            "fr": "Tôt",
+            "en": "Early",
+            "de": "Früh",
+            "it": "Mattino"
+          },
+          "start": "06:00",
+          "end": "14:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        },
+        {
+          "id": "late",
+          "name": {
+            "fr": "Tard",
+            "en": "Late",
+            "de": "Spät",
+            "it": "Sera"
+          },
+          "start": "14:00",
+          "end": "22:30",
+          "weekdays": [
+            "mon",
+            "tue",
+            "wed",
+            "thu",
+            "fri"
+          ]
+        }
+      ],
+      "helpLine": {
+        "phone": "024 555 20 10",
+        "hours": "07:30–17:00"
+      }
+    }
+  ],
+  "carParks": [
+    {
+      "id": "atelier-lot",
+      "siteId": "y-parc",
+      "name": "Atelier car park",
+      "address": "Rue Galilée 15, Yverdon-les-Bains",
+      "location": {
+        "lat": 46.7652,
+        "lon": 6.6431
+      },
+      "kind": "owned",
+      "accessHours": {
+        "from": "05:00",
+        "to": "23:00"
+      },
+      "totalSpaces": 15,
+      "walkToSiteMin": 1,
+      "slots": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        },
+        {
+          "id": "early",
+          "from": "06:00",
+          "to": "14:30",
+          "weight": 1,
+          "shiftId": "early",
+          "label": {
+            "fr": "Horaire tôt",
+            "en": "Early shift",
+            "de": "Frühschicht",
+            "it": "Turno del mattino"
+          }
+        },
+        {
+          "id": "late",
+          "from": "14:00",
+          "to": "22:30",
+          "weight": 1,
+          "shiftId": "late",
+          "label": {
+            "fr": "Horaire tard",
+            "en": "Late shift",
+            "de": "Spätschicht",
+            "it": "Turno pomeridiano"
+          }
+        }
+      ],
+      "notes": "In front of the workshop. The two carpool spaces are by the door."
+    }
+  ],
+  "pools": [
+    {
+      "id": "atelier-lot-yearly",
+      "carParkId": "atelier-lot",
+      "category": "yearly",
+      "spaces": 9,
+      "purpose": "yearly",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 1
+        },
+        {
+          "feature": "ev",
+          "spaces": 1,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "atelier-lot-occasional",
+      "carParkId": "atelier-lot",
+      "category": "occasional",
+      "spaces": 2,
+      "purpose": "occasional",
+      "features": [
+        {
+          "feature": "accessible",
+          "spaces": 1
+        },
+        {
+          "feature": "ev",
+          "spaces": 1,
+          "kw": 11
+        }
+      ],
+      "unusedGoesTo": {
+        "accessible": "keep"
+      }
+    },
+    {
+      "id": "atelier-lot-carpool",
+      "carParkId": "atelier-lot",
+      "category": "carpool",
+      "spaces": 2,
+      "purpose": "carpool"
+    },
+    {
+      "id": "atelier-lot-visitor",
+      "carParkId": "atelier-lot",
+      "category": "visitor",
+      "spaces": 2,
+      "purpose": "visitor"
+    }
+  ],
+  "offers": [
+    {
+      "siteIds": [
+        "y-parc"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate",
+        "dependants",
+        "reducedMobility"
+      ],
+      "id": "yearly-permit-y-parc",
+      "type": "yearlyPermit",
+      "name": {
+        "fr": "Abonnement de parking annuel, Y-Parc",
+        "en": "Yearly parking permit, Y-Parc",
+        "de": "Jahresparkbewilligung, Y-Parc",
+        "it": "Permesso di parcheggio annuale, Y-Parc"
+      },
+      "description": {
+        "fr": "Une place à Atelier car park pour l’année. Les personnes qui en ont besoin passent d’abord (mobilité réduite, horaires avant le premier TP, pas d’alternative TP) ; les autres sont classées selon leurs alternatives, à égalité par ancienneté. Libérez-la les jours où vous n’en avez pas besoin : CHF 3 par jour libéré.",
+        "en": "A space in Atelier car park for the year. People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives, ties by seniority. Release it on days you don't need it: CHF 3 per day released.",
+        "de": "Ein Platz in Atelier car park für das Jahr. Wer einen Platz braucht, kommt zuerst (eingeschränkte Mobilität, Schichtbeginn vor dem ersten Zug, keine echte ÖV-Alternative); alle anderen werden nach ihren Alternativen gereiht, bei Gleichstand nach Dienstalter. Geben Sie ihn an Tagen frei, an denen Sie ihn nicht brauchen: CHF 3 pro freigegebenen Tag.",
+        "it": "Un posto in Atelier car park per l’anno. Chi ne ha bisogno passa prima (mobilità ridotta, turni prima del primo treno, nessuna vera alternativa TP); gli altri sono classificati secondo le loro alternative, a parità per anzianità. Lo liberi nei giorni in cui non le serve: CHF 3 per giorno liberato."
+      },
+      "carParkIds": [
+        "atelier-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 60
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "calendarYear",
+        "opensOn": "2026-10-01",
+        "closesOn": "2026-10-31",
+        "runsOn": "2026-11-15"
+      },
+      "roundPolicyId": "policy-yearly-y-parc"
+    },
+    {
+      "siteIds": [
+        "y-parc"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate"
+      ],
+      "id": "occasional",
+      "type": "occasional",
+      "name": {
+        "fr": "Parking occasionnel",
+        "en": "Occasional parking",
+        "de": "Gelegentliches Parkieren",
+        "it": "Parcheggio occasionale"
+      },
+      "description": {
+        "fr": "Un jour ou une demi-journée. Tour de 15 h la veille, puis premier arrivé premier servi.",
+        "en": "A day or half a day. Round at 15:00 the day before, then first come first served.",
+        "de": "Ein Tag oder ein halber Tag. Tagesrunde um 15:00 am Vortag, danach nach Eingang.",
+        "it": "Un giorno o mezza giornata. Turno giornaliero alle 15:00 del giorno prima, poi in ordine di arrivo."
+      },
+      "carParkIds": [
+        "atelier-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "field": "holdsPermit",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "price": {
+        "unit": "day",
+        "chf": 5,
+        "note": {
+          "fr": "CHF 2.5 la demi-journée",
+          "en": "CHF 2.5 a half day",
+          "de": "CHF 2.5 pro halben Tag",
+          "it": "CHF 2.5 per mezza giornata"
+        }
+      },
+      "process": "tieredRound",
+      "calendar": {
+        "period": "day"
+      },
+      "quota": {
+        "perMonth": 6,
+        "byCondition": [
+          {
+            "when": {
+              "field": "holdsPtSubsidy",
+              "op": "isTrue"
+            },
+            "perMonth": 3
+          },
+          {
+            "when": {
+              "field": "isCarpoolPassenger",
+              "op": "isTrue"
+            },
+            "perMonth": 4
+          }
+        ]
+      },
+      "roundPolicyId": "policy-daily"
+    },
+    {
+      "siteIds": [
+        "y-parc"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "visitor",
+      "type": "visitor",
+      "name": {
+        "fr": "Place visiteur",
+        "en": "Visitor space",
+        "de": "Besucherplatz",
+        "it": "Posto visitatori"
+      },
+      "description": {
+        "fr": "Réservée par l'hôte, facturée à son centre de coûts.",
+        "en": "Booked by the host, charged to the host's cost centre.",
+        "de": "Von der gastgebenden Person gebucht, ihrer Kostenstelle belastet.",
+        "it": "Prenotato da chi ospita, addebitato al suo centro di costo."
+      },
+      "carParkIds": [
+        "atelier-lot"
+      ],
+      "eligibility": null,
+      "price": {
+        "unit": "day",
+        "chf": 5,
+        "note": {
+          "fr": "Centre de coûts de l'hôte",
+          "en": "Host's cost centre",
+          "de": "Kostenstelle der gastgebenden Person",
+          "it": "Centro di costo di chi ospita"
+        }
+      },
+      "process": "firstCome",
+      "calendar": {
+        "period": "day"
+      }
+    },
+    {
+      "siteIds": [
+        "y-parc"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "carpoolConfirmed",
+        "hasPlate"
+      ],
+      "id": "carpool",
+      "type": "carpool",
+      "name": {
+        "fr": "Abonnement covoiturage",
+        "en": "Carpool permit",
+        "de": "Fahrgemeinschafts-Bewilligung",
+        "it": "Permesso car pooling"
+      },
+      "description": {
+        "fr": "Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; l’abonnement est accordé dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.",
+        "en": "For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the permit is granted as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.",
+        "de": "Für die fahrende Person: ein Platz zum Fahrgemeinschaftstarif (halber Preis). Laden Sie Kolleginnen und Kollegen auf Ihrem Weg ein; bewilligt wird, sobald eine Person bestätigt. Mitfahrende zahlen nichts und behalten 6 gelegentliche Tage pro Monat.",
+        "it": "Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il permesso è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese."
+      },
+      "carParkIds": [
+        "atelier-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "any": [
+              {
+                "field": "outsideExclusionZone",
+                "op": "isTrue"
+              },
+              {
+                "field": "reducedMobility",
+                "op": "isTrue"
+              }
+            ]
+          },
+          {
+            "field": "contractPct",
+            "op": "gte",
+            "value": 40
+          },
+          {
+            "field": "companyCar",
+            "op": "isFalse"
+          }
+        ]
+      },
+      "exclusivityGroupId": "main-commute-benefit",
+      "price": {
+        "unit": "month",
+        "chf": 30,
+        "note": {
+          "fr": "Payé par la personne qui conduit, pas de partage",
+          "en": "Paid by the driver, no split",
+          "de": "Von der fahrenden Person bezahlt, keine Aufteilung",
+          "it": "Pagato da chi guida, nessuna ripartizione"
+        }
+      },
+      "process": "firstCome",
+      "calendar": {
+        "period": "calendarYear"
+      }
+    },
+    {
+      "siteIds": [
+        "y-parc"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "release",
+      "type": "release",
+      "name": {
+        "fr": "Libérer ma place",
+        "en": "Release my space",
+        "de": "Meinen Platz freigeben",
+        "it": "Liberare il mio posto"
+      },
+      "description": {
+        "fr": "Libérez votre place des jours choisis. CHF 3 par jour libéré.",
+        "en": "Release your space on chosen days. CHF 3 for each day released.",
+        "de": "Geben Sie Ihren Platz an gewählten Tagen frei. CHF 3 pro freigegebenen Tag.",
+        "it": "Liberi il suo posto nei giorni scelti. CHF 3 per ogni giorno liberato."
+      },
+      "carParkIds": [
+        "atelier-lot"
+      ],
+      "eligibility": {
+        "all": [
+          {
+            "field": "holdsPermit",
+            "op": "isTrue"
+          }
+        ]
+      },
+      "price": {
+        "unit": "free",
+        "chf": 0
+      },
+      "releaseRules": {
+        "partial": true,
+        "splitOnRebook": true
+      },
+      "process": "instant",
+      "calendar": {
+        "period": "day"
+      }
+    },
+    {
+      "siteIds": [
+        "y-parc"
+      ],
+      "active": true,
+      "documents": [
+        "ptReceipt"
+      ],
+      "declaredFields": [],
+      "id": "pt-subsidy",
+      "type": "ptSubsidy",
+      "name": {
+        "fr": "Subvention abonnement TP",
+        "en": "PT subscription subsidy",
+        "de": "ÖV-Abo-Beitrag",
+        "it": "Sussidio abbonamento TP"
+      },
+      "description": {
+        "fr": "30 % de l'abonnement annuel calculé pour votre trajet, jusqu'à CHF 450 par an. Accordée de suite ; sur contrôle, la quittance doit montrer un abonnement au moins aussi cher.",
+        "en": "30% of the yearly pass priced for your commute, up to CHF 450 a year. Granted at once; if checked, the receipt must show a pass that costs at least as much.",
+        "de": "30 % des für Ihren Arbeitsweg berechneten Jahresabos, bis CHF 450 pro Jahr. Sofort bewilligt; bei einer Kontrolle muss die Quittung ein mindestens so teures Abo zeigen.",
+        "it": "30 % dell’abbonamento annuale calcolato per il suo tragitto, fino a CHF 450 all’anno. Concesso subito; in caso di controllo, la ricevuta deve mostrare un abbonamento che costa almeno altrettanto."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "exclusivityGroupId": "main-commute-benefit",
+      "subsidy": {
+        "pct": 30,
+        "capChf": 450,
+        "per": "year"
+      },
+      "process": "instant",
+      "calendar": {
+        "period": "calendarYear"
+      }
+    },
+    {
+      "siteIds": [
+        "y-parc"
+      ],
+      "active": true,
+      "documents": [
+        "bikeInvoice"
+      ],
+      "declaredFields": [],
+      "id": "bike-subsidy",
+      "type": "bikeSubsidy",
+      "name": {
+        "fr": "Subvention vélo ou vélo électrique",
+        "en": "Bike or e-bike subsidy",
+        "de": "Beitrag für Velo oder E-Bike",
+        "it": "Sussidio bici o e-bike"
+      },
+      "description": {
+        "fr": "CHF 300 pour un vélo, 800 pour un vélo électrique, une fois tous les 3 ans.",
+        "en": "CHF 300 for a bike, 800 for an e-bike, once every 3 years.",
+        "de": "CHF 300 für ein Velo, 800 für ein E-Bike, einmal alle 3 Jahre.",
+        "it": "CHF 300 per una bici, 800 per una e-bike, una volta ogni 3 anni."
+      },
+      "carParkIds": [],
+      "eligibility": {
+        "all": [
+          {
+            "field": "ebikeMin",
+            "op": "lte",
+            "value": 45
+          }
+        ]
+      },
+      "subsidy": {
+        "capChf": 800,
+        "per": "purchase",
+        "everyYears": 3,
+        "itemCaps": {
+          "bike": 300
+        }
+      },
+      "process": "instant",
+      "calendar": {
+        "period": "oneOff"
+      }
+    }
+  ],
+  "exclusivityGroups": [
+    {
+      "id": "main-commute-benefit",
+      "name": {
+        "fr": "Avantage mobilité principal",
+        "en": "Main commute benefit",
+        "de": "Hauptangebot Arbeitsweg",
+        "it": "Offerta principale per il tragitto"
+      },
+      "rule": "oneOf",
+      "offerIds": [
+        "yearly-permit-y-parc",
+        "carpool",
+        "pt-subsidy"
+      ],
+      "exception": {
+        "fr": "Avec la subvention TP, le parking occasionnel reste ouvert, 3 jours par mois.",
+        "en": "With the PT subsidy, occasional parking stays open, up to 3 days a month.",
+        "de": "Mit dem ÖV-Beitrag bleibt gelegentliches Parkieren offen, bis 3 Tage pro Monat.",
+        "it": "Con il contributo TP il parcheggio occasionale resta aperto, fino a 3 giorni al mese."
+      }
+    }
+  ],
+  "roundPolicies": [
+    {
+      "id": "policy-yearly-y-parc",
+      "name": {
+        "fr": "Paliers annuels, Y-Parc",
+        "en": "Yearly tiers, Y-Parc",
+        "de": "Jahresstufen, Y-Parc",
+        "it": "Livelli annuali, Y-Parc"
+      },
+      "tiers": [
+        {
+          "id": "t1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [
+            "atelier-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "t2-shift",
+          "name": {
+            "fr": "Horaire avant le premier TP utile",
+            "en": "Shift before first useful PT",
+            "de": "Schicht vor dem ersten passenden ÖV",
+            "it": "Turno prima del primo TP utile"
+          },
+          "who": {
+            "field": "shiftGapMin",
+            "op": "gt",
+            "value": 0
+          },
+          "rankedBy": [
+            {
+              "field": "shiftGapMin",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "atelier-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t4-no-pt",
+          "name": {
+            "fr": "Pas de vraie alternative TP",
+            "en": "No real PT alternative",
+            "de": "Keine echte ÖV-Alternative",
+            "it": "Nessuna vera alternativa TP"
+          },
+          "who": {
+            "any": [
+              {
+                "field": "ptCarRatio",
+                "op": "gte",
+                "value": 2
+              },
+              {
+                "field": "ptMin",
+                "op": "gt",
+                "value": 60
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "atelier-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t5-dependants",
+          "name": {
+            "fr": "TP faibles avec enfants",
+            "en": "Weak PT with dependants",
+            "de": "Schwacher ÖV mit Kindern",
+            "it": "TP deboli con figli a carico"
+          },
+          "who": {
+            "all": [
+              {
+                "field": "ptCarRatio",
+                "op": "between",
+                "value": [
+                  1.5,
+                  2
+                ]
+              },
+              {
+                "field": "dependants",
+                "op": "gt",
+                "value": 0
+              }
+            ]
+          },
+          "rankedBy": [
+            {
+              "field": "ptMin",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [
+            "atelier-lot-yearly"
+          ],
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "t6-open",
+          "name": {
+            "fr": "Autres employés",
+            "en": "Other employees",
+            "de": "Übrige Mitarbeitende",
+            "it": "Altri dipendenti"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "score",
+              "dir": "desc"
+            },
+            {
+              "field": "seniorityYears",
+              "dir": "desc"
+            }
+          ],
+          "score": {
+            "parts": [
+              {
+                "field": "ptCarRatio",
+                "weight": 50,
+                "full": 2,
+                "dir": "desc"
+              },
+              {
+                "field": "ptMin",
+                "weight": 30,
+                "full": 60,
+                "dir": "desc"
+              },
+              {
+                "field": "ptChanges",
+                "weight": 20,
+                "full": 2,
+                "dir": "desc"
+              }
+            ]
+          },
+          "poolIds": [
+            "atelier-lot-yearly"
+          ],
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "ptCarRatio",
+          "dir": "desc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 2027,
+      "kind": "yearly",
+      "acceptWithinDays": 7
+    },
+    {
+      "id": "policy-daily",
+      "name": {
+        "fr": "Tour quotidien",
+        "en": "Daily round",
+        "de": "Tagesrunde",
+        "it": "Turno giornaliero"
+      },
+      "tiers": [
+        {
+          "id": "d1-reduced",
+          "name": {
+            "fr": "Mobilité réduite",
+            "en": "Reduced mobility",
+            "de": "Eingeschränkte Mobilität",
+            "it": "Mobilità ridotta"
+          },
+          "who": {
+            "field": "reducedMobility",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
+          ],
+          "releasedSpaces": true,
+          "ifNotGranted": "nextTier",
+          "grantAll": true
+        },
+        {
+          "id": "d3-carpool",
+          "name": {
+            "fr": "Covoiturage",
+            "en": "Carpool",
+            "de": "Fahrgemeinschaft",
+            "it": "Car pooling"
+          },
+          "who": {
+            "field": "carpoolConfirmed",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
+          ],
+          "releasedSpaces": true,
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "d4-shift",
+          "name": {
+            "fr": "Personnel en horaires",
+            "en": "Shift staff",
+            "de": "Schichtpersonal",
+            "it": "Personale a turni"
+          },
+          "who": {
+            "field": "shiftWork",
+            "op": "isTrue"
+          },
+          "rankedBy": [
+            {
+              "field": "requestedAt",
+              "dir": "asc"
+            }
+          ],
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
+          ],
+          "releasedSpaces": true,
+          "ifNotGranted": "nextTier"
+        },
+        {
+          "id": "d5-others",
+          "name": {
+            "fr": "Les autres",
+            "en": "Everyone else",
+            "de": "Alle anderen",
+            "it": "Tutti gli altri"
+          },
+          "who": {
+            "all": []
+          },
+          "rankedBy": [
+            {
+              "field": "ptCarRatio",
+              "dir": "desc"
+            }
+          ],
+          "poolIds": [],
+          "poolPurposes": [
+            "occasional",
+            "yearly",
+            "carpool"
+          ],
+          "releasedSpaces": true,
+          "ifNotGranted": "waitlist"
+        }
+      ],
+      "waitlistRankedBy": [
+        {
+          "field": "requestedAt",
+          "dir": "asc"
+        }
+      ],
+      "renewalTier": false,
+      "departmentFloorPct": null,
+      "lotterySeed": 15,
+      "kind": "daily",
+      "runsAt": "15:00",
+      "leftoversUntil": "09:00"
+    }
+  ],
+  "savedRules": [],
+  "deskUsers": [
+    {
+      "id": "desk-mobility",
+      "name": "Sandrine Jaccard",
+      "role": "mobilityManager",
+      "readOnly": false,
+      "email": "sandrine.jaccard@atelier-nord.ch"
+    },
+    {
+      "id": "desk-hr",
+      "name": "Pierre-Alain Cuche",
+      "role": "hr",
+      "readOnly": false,
+      "email": "pa.cuche@atelier-nord.ch"
+    },
+    {
+      "id": "desk-finance",
+      "name": "Murielle Vuille",
+      "role": "finance",
+      "readOnly": true,
+      "email": "murielle.vuille@atelier-nord.ch"
+    }
+  ],
+  "demoToday": "2026-12-09"
+}
