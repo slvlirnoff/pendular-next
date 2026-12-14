@@ -290,7 +290,7 @@ export function productionGate(g: GateCtx): Hono {
   outer.all('*', async (c) => {
     const url = new URL(c.req.url);
     const method = c.req.method;
-    if (method === 'GET' && url.pathname === '/api/health') return g.inner.fetch(c.req.raw);
+    if (method === 'GET' && (url.pathname === '/api/health' || url.pathname === '/api/health/services')) return g.inner.fetch(c.req.raw);
     if (demoOnly(method, url.pathname)) return bad(c, 404, 'noRoute', `${method} ${url.pathname} is not on this server`);
     let user = current(sessionOf(c)?.user);
     // The bootstrap script acts as a desk user through the normal routes (its lines name that user).

@@ -5,7 +5,7 @@
  * the employee app; the company travels in the link and each app keeps it.
  */
 import { useEffect, useState, type FormEvent } from 'react';
-import { appUrl, LangSwitch, rememberCompany, Show, useApi, useI18n, useRoute, Wordmark, type T } from '@pareto/parking-ui';
+import { appUrl, LangSwitch, rememberCompany, Show, trackDemo, useApi, useI18n, useRoute, Wordmark, type T } from '@pareto/parking-ui';
 import type { DemoAccount, DemoCompany, SignInResult } from '@pareto/parking/contract';
 
 type Step = { kind: 'start' } | { kind: 'sso' } | { kind: 'redirect'; company: DemoCompany } | { kind: 'choose'; company: DemoCompany };
@@ -40,16 +40,20 @@ export function SignIn() {
     return () => clearTimeout(id);
   }, [step]);
 
-  const go = (r: SignInResult) => {
+  const go = (r: SignInResult, via: 'card' | 'email' | 'sso') => {
+    // Usage statistics: which demo company and which role or persona (never the person or the e-mail).
+    const list = companies.state === 'ok' ? companies.data.companies : [];
+    const account = list.find((c) => c.id === r.companyId)?.accounts.find((a) => a.id === r.user);
+    trackDemo('sign_in', { company: r.companyId, as: account?.kind === 'desk' ? (account.role ?? 'desk') : (account?.persona ?? r.kind), via });
     rememberCompany(r.companyId);
     location.href = appUrl(r.kind, r.user, r.companyId);
   };
 
-  const signIn = async (address: string, method: 'email' | 'sso') => {
+  const signIn = async (address: string, method: 'email' | 'sso', via: 'card' | 'email' | 'sso' = method) => {
     setBusy(true);
     setError(null);
     try {
-      go(await client.call('POST /api/demo/sign-in', { body: { email: address, method } }));
+      go(await client.call('POST /api/demo/sign-in', { body: { email: address, method } }), via);
     } catch (e) {
       setError((e as { status?: number }).status === 404 ? t('d.login.unknownEmail') : (e as Error).message);
       setBusy(false);
@@ -177,7 +181,7 @@ export function SignIn() {
             <section className="si-demos" aria-labelledby="si-demos">
               <h2 id="si-demos">{t('d.login.demos')}</h2>
               {list.map((c) => (
-                <DemoCard key={c.id} company={c} busy={busy} onPick={(a) => void signIn(a.email, 'email')} />
+                <DemoCard key={c.id} company={c} busy={busy} onPick={(a) => void signIn(a.email, 'email', 'card')} />
               ))}
             </section>
           </div>

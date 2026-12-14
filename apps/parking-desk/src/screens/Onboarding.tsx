@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SettingsLock } from '../components/SettingsLock.js';
 import { COMPANY_MODULES, companyConfigOf, modulesOf, policyKindOf, policyUses, type CompanyModules, shiftSlotsOf, slotListProblems, type CompanyConfig, type ExclusivityGroup, type HrFieldKey, type HrFieldMapping, type Lang, type Localized, type RoundPolicy, type Shift, type Site, type SlotType, type Weekday } from '@pareto/parking';
 import { HR_FIELD_KEYS, ONBOARDING_STEPS, type CompanySetup, type OnboardingProblem, type OnboardingStepId, type OnboardingView, type SiteInput } from '@pareto/parking/contract';
-import { CardHead, DateField, FormActions, href, Notice, Panel, RowMenu, ScreenHead, Segmented, Show, StickyActions, Tabs, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
+import { CardHead, DateField, FormActions, href, Notice, Panel, RowMenu, ScreenHead, Segmented, Show, StickyActions, Tabs, trackDemo, useI18n, useRoute, TimeField } from '@pareto/parking-ui';
 import './parking.css';
 import { AddressSearch } from '../components/AddressSearch.js';
 import { PinMap } from '../components/DeskMap.js';
@@ -230,6 +230,7 @@ function NewCompany() {
         e.preventDefault();
         // B2 (Y15, R1): the new company speaks the desk's language; it opens on the setup checklist.
         if (await run('POST /api/demo/blank', { body: { name, lang } })) {
+          trackDemo('blank_company');
           setOpen(false);
           location.hash = href('onboarding', 'checklist');
         }

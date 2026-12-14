@@ -254,6 +254,22 @@ endpoints:
       # Downloaded once a day by the gateway: it covers today.
       - "[BODY].sources.occupancy.status == ok"
 
+  # --- Pendular's database and live data (GET /api/health/services, apps/parking-api/STATS.md) -----
+  - name: Pendular database
+    <<: *service
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.store.status == up"
+  # Commutes, trips and address checks come from the Pareto API on the same machine.
+  - name: Pendular live data
+    <<: *service
+    interval: 5m
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.live.status == any(up, off)"
+    alerts:
+      - type: telegram
+
   # --- 6. beside them --------------------------------------------------------------------------
   - name: Usage statistics
     group: 6. Others

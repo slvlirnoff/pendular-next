@@ -9,6 +9,7 @@ import { isMockMode, isSimMode, mockFetch } from './mock.js';
 import { isProduction } from './mode.js';
 import { APP_HEADER, DEMO_COMPANY_HEADER } from '@pareto/parking/contract';
 import { toPlainError } from './errors.js';
+import { learnFrom, noteUserSwitch, trackCall, trackDemo, trackDownload, trackEvent } from './stats.js';
 import { useLangOptional } from './i18n.js';
 import { forgetSession, goToSignIn, ME_USER_KEY, rememberCompany, rememberCompanyFromUrl, rememberedCompany } from './session.js';
 
@@ -82,7 +83,19 @@ export function ApiProvider({ defaultUser, storageKey, app, children }: { defaul
     // every row asking GET /api/me) goes out once and they share the answer. Only while it is in
     // flight, and any other call (a write) forgets them, so a reload after a save always asks again.
     const inflight = new Map<string, Promise<unknown>>();
-    const send = (key: Parameters<ParkingClient['call']>[0], args: unknown) => (raw.call as (k: typeof key, a: unknown) => Promise<unknown>)(key, args).catch(plain);
+    // Usage statistics (stats.ts): writes that worked or were refused, and who is using the app.
+    const send = (key: Parameters<ParkingClient['call']>[0], args: unknown) =>
+      (raw.call as (k: typeof key, a: unknown) => Promise<unknown>)(key, args).then(
+        (res) => {
+          if (key.startsWith('GET ')) learnFrom(key, res);
+          else trackCall(key, args, { ok: true });
+          return res;
+        },
+        (e: unknown) => {
+          if (!key.startsWith('GET ') && e instanceof ApiCallError) trackCall(key, args, { ok: false, status: e.status, ...(typeof e.body === 'object' && e.body ? { code: e.body.error } : {}) });
+          return plain(e);
+        },
+      );
     return {
       get user() {
         return raw.user;
@@ -104,7 +117,11 @@ export function ApiProvider({ defaultUser, storageKey, app, children }: { defaul
         }
         return p;
       }) as ParkingClient['call'],
-      download: (key, args) => raw.download(key, args).catch(plain),
+      download: (key, args) =>
+        raw.download(key, args).then((file) => {
+          trackDownload(key);
+          return file;
+        }, plain),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mock, deskView]);
@@ -113,6 +130,7 @@ export function ApiProvider({ defaultUser, storageKey, app, children }: { defaul
     (id: string) => {
       // The desk's read-only view must not change the saved persona of this browser's employee app.
       if (!deskView && !isProduction()) localStorage.setItem(storageKey, id);
+      if (!isProduction()) noteUserSwitch();
       setUserState(id);
       setVersion((v) => v + 1);
     },
@@ -213,6 +231,8 @@ export function useSignOut(userKey: string): () => Promise<void> {
   const { client } = useApi();
   return useCallback(async () => {
     await client.call(isProduction() ? 'POST /api/auth/logout' : 'POST /api/demo/sign-out', {}).catch(() => undefined);
+    if (isProduction()) trackEvent('sign_out');
+    else trackDemo('sign_out');
     forgetSession(userKey);
     goToSignIn(userKey === ME_USER_KEY ? 'me' : undefined);
   }, [client, userKey]);

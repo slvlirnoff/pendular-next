@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
-import { DESK_USER_KEY, href, isProduction, isSimMode, meBase as meAppBase, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useCompanyGuard, useHashPath, useI18n, useRoute, useSignOut, Wordmark } from '@pareto/parking-ui';
+import { DESK_USER_KEY, href, isProduction, isSimMode, trackDemo, meBase as meAppBase, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useCompanyGuard, useHashPath, useI18n, useRoute, useSignOut, Wordmark } from '@pareto/parking-ui';
 import { useAction, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
@@ -157,9 +157,12 @@ function Clock() {
   const { t, lang } = useI18n();
   const { run, busy, error } = useAction();
   const [ran, setRan] = useState<string[] | null>(null);
-  const move = async (now: string) => {
+  const move = async (now: string, step: 'afterRound' | 'nextDay') => {
     const r = await run('POST /api/demo/clock', { body: { now } });
-    if (r) setRan(r.ran ?? []);
+    if (r) {
+      setRan(r.ran ?? []);
+      trackDemo('clock', { step, ran: (r.ran ?? []).length });
+    }
   };
   const [open, setOpen] = useState(false);
   // S0: in a simulation the director moves time; the desk only reads the clock.
@@ -191,13 +194,18 @@ function Clock() {
                 <span className="pd-k">
                   {t('d.clock')}: <b style={{ color: 'var(--text)' }}>{fmtDateTime(c.now, lang)}</b>
                 </span>
-                <button type="button" disabled={busy} onClick={() => move(at(day, afterRound))} title={t('d.clockRoundAtTitle', { time: afterRound })}>
+                <button type="button" disabled={busy} onClick={() => move(at(day, afterRound), 'afterRound')} title={t('d.clockRoundAtTitle', { time: afterRound })}>
                   {t('d.clockRoundAt', { time: afterRound })}
                 </button>
-                <button type="button" disabled={busy} onClick={() => move(at(next.toISOString().slice(0, 10), '07:30'))}>
+                <button type="button" disabled={busy} onClick={() => move(at(next.toISOString().slice(0, 10), '07:30'), 'nextDay')}>
                   {t('d.clockNext', { day: fmtDate(next.toISOString().slice(0, 10), lang, 0) })}
                 </button>
-                <button type="button" disabled={busy} onClick={() => run('POST /api/demo/reset', {}).then(() => setRan(null))}>
+                <button type="button" disabled={busy} onClick={() =>
+                    run('POST /api/demo/reset', {}).then((ok) => {
+                      setRan(null);
+                      if (ok) trackDemo('reset');
+                    })
+                  }>
                   {t('d.clockReset')}
                 </button>
                 {ran ? <span className="pd-k">{ran.length ? t('d.clockRan', { n: ran.length }) : t('d.clockNone')}</span> : null}

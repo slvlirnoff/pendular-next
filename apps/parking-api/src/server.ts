@@ -12,6 +12,8 @@
  * (no demo seed), no recorded data. PARKING_ADMIN_TOKEN (24+ characters) opens /api/admin/* for
  * scripts/bootstrap.mjs. PARKING_TRUST_PROXY=1 behind a TLS proxy; PARKING_PUBLIC_URL for set-password links.
  * See apps/parking-api/PRODUCTION.md.
+ * PARKING_STATS_WEBSITE: the Umami site id the apps count usage for (PARKING_STATS_SEND, default /_s/api/send);
+ * unset = no statistics. GET /api/health/services: store and live API, for the status page. See STATS.md.
  */
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
@@ -61,8 +63,21 @@ const files = await diskBlobs();
 const auditKey = process.env.PARKING_AUDIT_KEY;
 // Perf E: reports and exports in a worker thread (PARKING_EXPORT_WORKER=0 keeps them here).
 const offload = process.env.PARKING_EXPORT_WORKER === '0' ? undefined : exportWorker({ demoDir: process.env.PARKING_DEMO_DIR });
+// Usage statistics (STATS.md): the apps learn the Umami site from GET /api/health.
+const statsWebsite = process.env.PARKING_STATS_WEBSITE?.trim();
+if (statsWebsite && !/^[0-9a-f-]{36}$/i.test(statsWebsite)) throw new Error('PARKING_STATS_WEBSITE is a Umami website id (a UUID)');
+const stats = statsWebsite ? { website: statsWebsite, send: process.env.PARKING_STATS_SEND?.trim() || '/_s/api/send' } : undefined;
+// GET /api/health/services: the live PathWorks API answers its own /api/health.
+const healthChecks = {
+  live: live
+    ? async () => {
+        const r = await fetch(`${live.replace(/\/$/, '')}/api/health`, { signal: AbortSignal.timeout(4000) });
+        if (!r.ok) throw new Error(`live ${r.status}`);
+      }
+    : null,
+};
 let svcRef: { db: { meta: import('./state.js').Snapshot['meta'] } } | null = null;
-const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef?.db.meta) : store, files, ...sources, geocoder, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}), auditHistory: !startState && !production, ...(production ? { auth, realClock: true, blank: { name: process.env.PARKING_COMPANY_NAME ?? 'New company', id: process.env.PARKING_COMPANY_ID ?? 'new-company' } } : {}), ...(startState ? { startState } : {}), ...(startAudit ? { startAudit } : {}) });
+const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(store, () => svcRef?.db.meta) : store, files, ...sources, geocoder, ...(offload ? { offload } : {}), ...(auditKey ? { auditKey } : {}), ...(stats ? { stats } : {}), healthChecks, auditHistory: !startState && !production, ...(production ? { auth, realClock: true, blank: { name: process.env.PARKING_COMPANY_NAME ?? 'New company', id: process.env.PARKING_COMPANY_ID ?? 'new-company' } } : {}), ...(startState ? { startState } : {}), ...(startAudit ? { startAudit } : {}) });
 // The nightly seal and chain check: every hour, sealing the finished days not sealed yet.
 setInterval(() => void service.auditLog?.sealDue(service.db.meta.company.id).catch((err) => console.error('audit seal', err)), 60 * 60 * 1000).unref();
 svcRef = service;
@@ -82,7 +97,7 @@ const ws = companyDirs.length
         open: async () => {
           const state = [join(dir, 'state.json.gz'), join(dir, 'state.json')].find((f) => existsSync(f))!;
           const audit = [join(dir, 'audit.json.gz'), join(dir, 'audit.json')].find((f) => existsSync(f));
-          const api = await openApp(fixtures, { store: memoryStore(), files: await diskBlobs(join(files.dir, 'companies', dir.split('/').pop()!)), ...sources, geocoder, ...(auditKey ? { auditKey } : {}), startState: state, ...(audit ? { startAudit: audit } : {}) });
+          const api = await openApp(fixtures, { store: memoryStore(), files: await diskBlobs(join(files.dir, 'companies', dir.split('/').pop()!)), ...sources, geocoder, ...(auditKey ? { auditKey } : {}), ...(stats ? { stats } : {}), healthChecks, startState: state, ...(audit ? { startAudit: audit } : {}) });
           setInterval(() => void api.service.auditLog?.sealDue(api.service.db.meta.company.id).catch((err) => console.error('audit seal', err)), 60 * 60 * 1000).unref();
           console.log(`demo company ${api.service.db.meta.company.id} open (${api.service.db.all('employees').length} staff)`);
           return api;
