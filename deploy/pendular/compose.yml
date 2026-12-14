@@ -139,7 +139,8 @@ services:
       PARKING_PUBLIC_URL: https://${PENDULAR_DEMO_ADDRESS:-pendular-demo.localhost}
       PARKING_TRUST_PROXY: "1"
     networks: [default, pareto]
-    tmpfs: ["/files"]
+    # Owned by the node user: each demo company makes its own folder in it.
+    tmpfs: ["/files:uid=1000,gid=1000,mode=0755"]
     mem_limit: ${PENDULAR_DEMO_MEM:-5g}
 
   # Puts the demo back to its start state each night (POST /api/demo/reset).
