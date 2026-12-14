@@ -35,7 +35,7 @@ export function FindingList({ v, selected, onPick }: { v: InsightsView; selected
             </span>
             <b className="pd-nw">{findingFigure(t, f, lang)}</b>
           </span>
-          <span className="pd-k">{t(`r.fd.${f.id}.sentence`, factsOf(f, lang))}</span>
+          <span className="pd-k">{t(sentenceKey(f), factsOf(f, lang))}</span>
         </button>
       ))}
     </section>
@@ -97,4 +97,10 @@ function IdleSpaces({ f, carParks, pools, action }: { f: Finding; carParks: CarP
       <DataTable rows={f.idle ?? []} columns={columns} rowKey={(r) => `${r.carParkId}-${r.poolId ?? r.kind}`} />
     </ListCard>
   );
+}
+
+/** A limit learned as 0 min ("at most 0 min slower") reads as "no slower than the car". */
+const SAME_SPEED = new Set(['ptInReach', 'bike']);
+export function sentenceKey(f: Finding): string {
+  return SAME_SPEED.has(f.id) && f.facts?.extra === 0 ? `r.fd.${f.id}.sentenceSame` : `r.fd.${f.id}.sentence`;
 }
