@@ -35,7 +35,7 @@ export const REPORT_SECTIONS = [
 ] as const;
 
 /** G7: the parking and costs report (from Finance). */
-export const PARKING_COSTS_SECTIONS = ['Cover', 'Summary', 'Supply and use', 'Costs by cost centre'] as const;
+export const PARKING_COSTS_SECTIONS = ['Cover', 'Summary', 'Supply and use', 'Money and car parks', 'Costs by cost centre'] as const;
 
 const FONT_DIR = fileURLToPath(new URL('./fonts/', import.meta.url));
 
@@ -225,15 +225,23 @@ export class Writer {
       this.y = y0 + h;
       return h;
     };
+    // A heading stays on one line: a slightly smaller font first; one still too long wraps and the header row grows.
+    this.doc.font('M');
+    const hSize = cols.map((c, i) => {
+      let f = size - 0.5;
+      while (f > size - 2 && this.doc.fontSize(f).widthOfString(c.h) > ws[i]! - 6) f -= 0.5;
+      return f;
+    });
+    const headH = Math.max(rowH + 2, ...cols.map((c, i) => this.doc.fontSize(hSize[i]!).heightOfString(c.h, { width: ws[i]! - 6 }) + 10));
     const header = () => {
-      this.doc.rect(PAGE.m, this.y, W, rowH + 2).fill(C.soft);
+      this.doc.rect(PAGE.m, this.y, W, headH).fill(C.soft);
       const y0 = this.y;
       let x = PAGE.m;
       cols.forEach((c, i) => {
-        this.doc.font('M').fontSize(size - 0.5).fillColor(C.muted).text(c.h, x + 3, y0 + 4, { width: ws[i]! - 6, align: c.align ?? (i === 0 ? 'left' : 'right') });
+        this.doc.font('M').fontSize(hSize[i]!).fillColor(C.muted).text(c.h, x + 3, y0 + 4, { width: ws[i]! - 6, align: c.align ?? (i === 0 ? 'left' : 'right') });
         x += ws[i]!;
       });
-      this.y = y0 + rowH + 2;
+      this.y = y0 + headH;
     };
     this.need(rowH * 3);
     header();
@@ -1153,24 +1161,33 @@ function costs(w: Writer) {
       const all = Object.fromEntries(keys.map((k) => [k, pk.money!.reduce((a, m) => a + m[k], 0)])) as Record<(typeof keys)[number], number>;
       w.table(
         [
-          { h: 'Car park', w: 2.4 },
-          { h: 'Car spaces', w: 0.9 },
+          { h: 'Car park', w: 2.3 },
+          { h: 'Spaces', w: 0.8 },
           { h: 'Permit fees', w: 1.1 },
-          { h: 'Day parking', w: 1 },
+          { h: 'Day bookings', w: 1.1 },
           { h: 'Visitors', w: 0.9 },
           { h: 'Credits', w: 1 },
-          { h: 'Of which empty days', w: 1.2 },
-          { h: 'Net CHF', w: 1.1 },
-          { h: 'Per car space', w: 1.1 },
+          { h: 'Empty days', w: 1.1 },
+          { h: 'Net', w: 1.1 },
+          { h: 'Per space', w: 1 },
         ],
         pk.money.map((m) => [m.name, m.spaces, n0(m.permitFeesChf), n0(m.dayParkingChf), n0(m.visitorChf), n0(m.releaseCreditsChf + m.closureCreditsChf), n0(m.releaseCreditsEmptyChf), n0(m.netChf), m.perSpaceChf !== null ? n0(m.perSpaceChf) : '-']),
         { size: 8, total: ['All', all.spaces, n0(all.permitFeesChf), n0(all.dayParkingChf), n0(all.visitorChf), n0(all.releaseCreditsChf + all.closureCreditsChf), n0(all.releaseCreditsEmptyChf), n0(all.netChf), all.spaces ? n0(all.netChf / all.spaces) : '-'] },
       );
-      w.note('CHF, year to date. Credits = release and closure credits; "of which empty days" = release credits for days nobody rebooked. Space costs (rent, upkeep) are not included: set them against these figures per car park.');
+      w.note('CHF, year to date. Day bookings = fees for days booked. Credits = release and closure credits; empty days = the part of the release credits for days nobody rebooked. Space costs (rent, upkeep) are not included: set them against these figures per car park.');
     }
-  }
+  } else w.p('Parking figures need the parking engine (not available in mock mode).');
+}
+
+/** The cost centres on their own page: parking net, pool vehicles and travel claims of each. */
+function costCentres(w: Writer) {
+  const d = w.d;
+  w.section(5, `Year to date (${day(d.today)})`);
   const cc = d.costCentres;
-  if (!cc?.length) return;
+  if (!cc?.length) {
+    w.p('No cost centre figures.');
+    return;
+  }
   w.h2('By cost centre: parking, pool vehicles, travel claims');
   const sum = (f: (x: CostCentreYear) => number) => cc.reduce((a, x) => a + f(x), 0);
   w.table(
@@ -1227,5 +1244,6 @@ export async function renderParkingCostsPdf(d: ReportData): Promise<{ bytes: Uin
     parkingSummary(w);
     supplyAndUse(w);
     costs(w);
+    costCentres(w);
   });
 }

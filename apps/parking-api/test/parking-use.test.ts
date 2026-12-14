@@ -114,7 +114,7 @@ describe('Parking and costs PDF figures (U1)', () => {
     }
     const r = await app.request('/api/exports/parking-costs.pdf?year=2026', { headers: as('desk-finance') });
     expect(r.status).toBe(200);
-    expect(PARKING_COSTS_SECTIONS).toEqual(['Cover', 'Summary', 'Supply and use', 'Costs by cost centre']);
+    expect(PARKING_COSTS_SECTIONS).toEqual(['Cover', 'Summary', 'Supply and use', 'Money and car parks', 'Costs by cost centre']);
   });
 });
 
