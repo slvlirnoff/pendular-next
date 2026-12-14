@@ -126,6 +126,9 @@ function insightsInputAll(svc: Service): InsightsInput {
     requests: svc.db.all('requests'),
     carParks: svc.db.all('carParks'),
     pools: svc.db.all('pools'),
+    crews: svc.db.all('crews'),
+    // R1 recorded figures; R7: PT at other starts a live API fetched for this company wins.
+    routing: svc.db.meta.ptAt ? { ...(svc.fx.routing ?? { source: 'recorded', generatedAt: '', generator: 'trips job', referenceDate: svc.today(), car: [], stations: [] }), ptAt: { ...(svc.fx.routing?.ptAt ?? {}), ...svc.db.meta.ptAt } } : (svc.fx.routing ?? null),
     today: svc.today(),
   };
 }

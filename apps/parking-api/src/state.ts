@@ -7,7 +7,7 @@
 import type { PersonaId } from '@pareto/parking/types';
 import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
-import type { CommuteRecord } from '@pareto/parking/fixtures';
+import type { CommuteRecord, RoutingFile } from '@pareto/parking/fixtures';
 import type { AuditEvent, DocChange, UploadColumn } from '@pareto/parking/contract';
 import type {
   BusinessTrip,
@@ -241,6 +241,8 @@ export interface Meta {
   dayAccess?: DayAccess[];
   /** Employee data still to look up after an upload (addresses, commutes, trips): dataJobs.ts. */
   dataQueue?: { addresses: string[]; commutes: string[]; trips: string[] };
+  /** R7: PT at other starts fetched by the trips job on a live API (a real company), by person. */
+  ptAt?: RoutingFile['ptAt'];
   seed: { generator: string; at: IsoDateTime };
   /**
    * Demo companies (workspaces, 14 Dec 2026): the people of this company's demo stories, for its card on

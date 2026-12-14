@@ -2382,7 +2382,7 @@ export function generate(opts: GenerateOptions = {}): Record<string, unknown> {
 
 /** Compact JSON for big files (one record per line), indented for small ones. */
 export function serialize(name: string, data: unknown): string {
-  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json' || name === 'profiles.json' || name === 'fleet.json') {
+  if (name === 'employees.json' || name === 'commutes.json' || name === 'seed.json' || name === 'profiles.json' || name === 'fleet.json' || name === 'routing.json') {
     const obj = data as Record<string, unknown>;
     const parts = Object.entries(obj).map(([k, v]) => (Array.isArray(v) ? `  ${JSON.stringify(k)}: [\n${v.map((x) => '    ' + JSON.stringify(x)).join(',\n')}\n  ]` : `  ${JSON.stringify(k)}: ${JSON.stringify(v)}`));
     return `{\n${parts.join(',\n')}\n}\n`;

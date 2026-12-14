@@ -16,7 +16,7 @@ import type { PathsPlace, TripFare, TripsAnswer } from '@pareto/paths/types';
 import { fareTrip } from '@pareto/paths/fares';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
-import type { CommuteMode, CommuteRecord, ModeFigures } from '@pareto/parking/fixtures';
+import type { CommuteMode, CommuteRecord, ModeFigures, PtAt, RoutingFile } from '@pareto/parking/fixtures';
 import type { Employee, GeocodeQuality, LatLon, Site } from '@pareto/parking/types';
 import { toMin } from '@pareto/parking/dates';
 import { parkRailsOf, ptPassOf, ptWindowOf, type ParetoOptionLike } from '@pareto/parking';
@@ -230,7 +230,35 @@ export function liveCommutes(opts: LiveOptions, fallback: CommuteSource): Commut
       const sameDay = got.trips.filter((t) => new Date(t.departure).getTime() >= zurichMidnight(date));
       return sameDay.length || got.direct.length ? got : ask('04:00', false);
     },
+    async ptAt(e, site, date) {
+      const from = e.home.location;
+      if (!from) return {};
+      const shift = e.workPattern.shiftId ? site.shifts.find((x) => x.id === e.workPattern.shiftId) : undefined;
+      const start = toMin(shift?.start ?? e.workPattern.start);
+      const by = async (m: number): Promise<PtAt | null> => {
+        const time = hhmm(m);
+        const got = await call<TripsAnswer>(`/api/paths/trips?${new URLSearchParams({ from: `${from.lat},${from.lon}`, to: `${site.location.lat},${site.location.lon}`, time: `${date}T${time}`, lang: e.language, arr: '1' })}`);
+        return ptArrivingBy(got, date, time);
+      };
+      const out: RoutingFile['ptAt'][string] = { early: await by(start - 30), late: await by(start + 30) };
+      if (start < toMin('07:30') || start > toMin('08:30')) out.at0800 = await by(toMin('08:00'));
+      return out;
+    },
   };
+}
+
+/**
+ * R7: the PT trip of a Paths answer arriving in the 30 minutes before `by` (local): the shortest
+ * of them; null when none does (as record.ts routing reads MOTIS).
+ */
+export function ptArrivingBy(a: TripsAnswer, date: string, by: string): PtAt | null {
+  const t = zurichMidnight(date) + toMin(by) * 60_000;
+  const trips = a.trips
+    .map((x) => ({ end: new Date(x.arrival).getTime(), min: x.durationMin, changes: x.changes }))
+    .filter((x) => x.end <= t && t - x.end <= 30 * 60_000)
+    .sort((p, q) => p.min - q.min);
+  const x = trips[0];
+  return x ? { minutes: Math.round(x.min), changes: x.changes, arrival: zurichClock(new Date(x.end).toISOString()) } : null;
 }
 
 /** Prism's /locate: a point for an address, or failed. */

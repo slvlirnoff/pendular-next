@@ -9,7 +9,7 @@ import { loadFixtures } from '@pareto/parking/node';
 import { nameTripEnds } from '@pareto/parking';
 import { createApp } from '../src/app.js';
 import { type CommuteSource, SourceUnavailable, recordedCommutes } from '../src/sources.js';
-import { type FetchFn, coverWindow, liveCommutes, ownSpace, zurichClock, zurichMidnight } from '../src/live.js';
+import { type FetchFn, coverWindow, liveCommutes, ownSpace, ptArrivingBy, zurichClock, zurichMidnight } from '../src/live.js';
 import { openApp } from '../src/app.js';
 import { memoryStore } from '../src/store/store.js';
 
@@ -243,6 +243,26 @@ describe('live source (T9)', () => {
     const again: string[] = [];
     await coverWindow(page(['06:55', '07:58'], 'p1'), { from: '07:00', to: '08:00', minutes: 60 }, async (c) => (again.push(c), pages[c]!));
     expect(again).toEqual([]);
+  });
+
+  it('R7: PT at other starts from Paths: the shortest trip arriving in the 30 min before, three searches for a shift', async () => {
+    const trip = (dep: string, arr: string, min: number, changes = 0) => ({ id: `t${arr}`, departure: `2027-01-19T${dep}:00+01:00`, arrival: `2027-01-19T${arr}:00+01:00`, durationMin: min, changes, legs: [] }) as unknown as TripsAnswer['trips'][number];
+    const a: TripsAnswer = { now: '', trips: [trip('06:50', '07:20', 30, 1), trip('06:40', '07:25', 45), trip('06:10', '06:55', 45)], direct: [] };
+    expect(ptArrivingBy(a, '2027-01-19', '07:30')).toEqual({ minutes: 30, changes: 1, arrival: '07:20' });
+    expect(ptArrivingBy(a, '2027-01-19', '06:00')).toBeNull();
+    const asked: string[] = [];
+    const fetch: FetchFn = async (url) => {
+      asked.push(new URL(url).searchParams.get('time')!);
+      return { ok: true, status: 200, json: async () => structuredClone(a), text: async () => '' };
+    };
+    const live = liveCommutes({ apiUrl: 'http://api.test/', fetch }, recordedCommutes(fx));
+    const site = fx.company.sites[0]!;
+    const e = { ...fx.employees.employees.find((x) => x.siteId === site.id)!, workPattern: { weekdays: ['mon'], start: '06:00', end: '14:00' } } as (typeof fx.employees.employees)[number];
+    const got = await live.ptAt!(e, site, '2027-01-19');
+    // Start 06:00: by 05:30, by 06:30, and by 08:00 (outside 07:30-08:30).
+    expect(asked).toEqual(['2027-01-19T05:30', '2027-01-19T06:30', '2027-01-19T08:00']);
+    // The answer's trips arrive 06:55 to 07:25: none in the 30 min before 05:30, 06:30 or 08:00.
+    expect(got).toEqual({ early: null, late: null, at0800: null });
   });
 
   it('a refused call is SourceUnavailable with the status', async () => {

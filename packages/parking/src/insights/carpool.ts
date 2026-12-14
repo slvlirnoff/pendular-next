@@ -23,7 +23,23 @@ export interface Crew {
   /** Minutes the pick-ups add to the driver's trip. */
   detourMin: number;
   sector: number;
+  /** R2: the detour was measured by road (data/demo/routing.json), not estimated from the route's geometry. */
+  measured?: boolean;
 }
+
+/** R2: rush-hour car minutes between two places of the routing file (`id` or `site:<id>`), or undefined. */
+export function carTimes(ctx: Context): ((from: string, to: string) => number | undefined) | null {
+  const r = ctx.input.routing;
+  if (!r?.car.length) return null;
+  let m = carIndex.get(r);
+  if (!m) {
+    m = new Map(r.car.map((x) => [`${x.from}|${x.to}`, x.min]));
+    carIndex.set(r, m);
+  }
+  const idx = m;
+  return (from, to) => idx.get(`${from}|${to}`);
+}
+const carIndex = new WeakMap<object, Map<string, number>>();
 
 const SECTORS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 
@@ -130,7 +146,7 @@ export function carpoolCrews(ctx: Context, opts: { exhaustive?: boolean } = {}):
   const partnersKey = ctx.people.filter((p) => p.employee.declared.carpoolPartnerIds?.length).map((p) => `${p.employee.id}>${p.employee.declared.carpoolPartnerIds!.join('+')}`).join(';');
   const key = opts.exhaustive
     ? null
-    : JSON.stringify([c0, o0.roadFactor, o0.carpoolDetourKmh, o0.carpoolStopMin, o0.carpoolRiderShare, partnersKey]) +
+    : JSON.stringify([c0, o0.roadFactor, o0.carpoolDetourKmh, o0.carpoolStopMin, o0.carpoolRiderShare, partnersKey, ctx.input.routing?.generatedAt ?? null]) +
       all.map((x) => `${x.p.employee.id}|${x.p.employee.siteId}|${x.home.lat},${x.home.lon}|${x.km}|${x.minutes}|${x.start}|${x.route.length}|${x.route[0]}|${x.route[x.route.length - 1]}`).join(';');
   const hit = key !== null ? crewMemo.get(key) : undefined;
   if (hit) return hit;
@@ -156,6 +172,32 @@ function computeCrews(ctx: Context, all: Candidate[], useGrid: boolean): Crew[] 
   }
   const stopMin = o.carpoolStopMin ?? 0;
   const riderShare = o.carpoolRiderShare ?? 0;
+  // R2: measured by road at rush hour when the routing file has the pair; it was recorded for every
+  // pair geometry finds within 25 min, so a pair it lacks is not on the way.
+  const car = carTimes(ctx);
+  const at = (host: Candidate, b: Candidate): { min: number; along: number } | null => {
+    if (!car) return pickUp(host, b.home, o.roadFactor, o.carpoolDetourKmh, { stopMin });
+    const site = `site:${host.p.employee.siteId}`;
+    const toB = car(host.p.employee.id, b.p.employee.id), bSite = car(b.p.employee.id, site), hSite = car(host.p.employee.id, site);
+    if (toB === undefined || bSite === undefined || hSite === undefined) return null;
+    return { min: Math.max(0, toB + bSite - hSite) + stopMin, along: toB };
+  };
+  /** The whole detour of a crew, riders in pick-up order: measured legs where the file has them. */
+  const crewDetour = (host: Candidate, riders: { b: Candidate; at: { min: number; along: number } }[]): number => {
+    if (!car || riders.length < 2) return riders.reduce((a, x) => a + x.at.min, 0);
+    const site = `site:${host.p.employee.siteId}`;
+    const order = [...riders].sort((x, y) => x.at.along - y.at.along);
+    let t = car(host.p.employee.id, order[0]!.b.p.employee.id);
+    for (let i = 1; i < order.length && t !== undefined; i++) {
+      const leg = car(order[i - 1]!.b.p.employee.id, order[i]!.b.p.employee.id);
+      t = leg === undefined ? undefined : t + leg;
+    }
+    const last = car(order[order.length - 1]!.b.p.employee.id, site), hSite = car(host.p.employee.id, site);
+    if (t === undefined || last === undefined || hSite === undefined) return riders.reduce((a, x) => a + x.at.min, 0);
+    return Math.max(0, t + last - hSite) + stopMin * riders.length;
+  };
+  const depWindow = c.departureWindowMin ?? c.arrivalWindowMin;
+  const endOf = (x: Candidate) => minutesOf(x.p.end);
   const crews: Crew[] = [];
   for (const [siteId, list] of [...bySite.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     // Farthest drivers first: they pass the most homes on the way in.
@@ -170,13 +212,15 @@ function computeCrews(ctx: Context, all: Candidate[], useGrid: boolean): Crew[] 
       const pool = grid ? grid.near(host.route, reach) : null;
       const options = (pool ? sorted.filter((b) => pool.has(b)) : sorted)
         .filter((b) => b !== host && !taken.has(b.p.employee.id) && Math.abs(b.start - host.start) <= c.arrivalWindowMin)
+        // Both ways (Cyprien 14 Dec): they also go home together.
+        .filter((b) => Math.abs(endOf(b) - endOf(host)) <= depWindow)
         // People with declared partners ride with them, not in someone else's crew.
         .filter((b) => !partners.has(b.p.employee.id))
         // A pick-up nearer the site than the driver, so the colleague's own trip is not longer.
         .filter((b) => b.km <= host.km + 0.5 && haversineKm(b.home, b.site) <= haversineKm(host.home, host.site) + 0.5)
         // A rider shares a real part of the way: their own drive is at least `carpoolRiderShare` of the driver's.
         .filter((b) => b.km >= host.km * riderShare)
-        .map((b) => ({ b, at: pickUp(host, b.home, o.roadFactor, o.carpoolDetourKmh, { stopMin }) }))
+        .map((b) => ({ b, at: at(host, b) }))
         .filter((x): x is { b: Candidate; at: { min: number; along: number } } => !!x.at && x.at.min <= limit)
         .sort((x, y) => x.at.min - y.at.min || x.b.p.employee.id.localeCompare(y.b.p.employee.id));
       // Partners the driver already declared ride together whatever the detour.
@@ -185,23 +229,24 @@ function computeCrews(ctx: Context, all: Candidate[], useGrid: boolean): Crew[] 
       let detour = 0;
       for (const b of sorted) {
         if (!declared.has(b.p.employee.id) || taken.has(b.p.employee.id) || crew.length + 1 >= c.crewMax) continue;
-        const at = pickUp(host, b.home, o.roadFactor, o.carpoolDetourKmh, { stopMin }) ?? { min: 0, along: 1 };
-        crew.push({ b, at });
-        detour += at.min;
+        const p = at(host, b) ?? { min: 0, along: 1 };
+        crew.push({ b, at: p });
+        detour += p.min;
       }
       for (const x of options) {
         if (declared.has(x.b.p.employee.id)) continue;
         if (crew.length + 1 >= c.crewMax) break;
-        if (detour + x.at.min > limit) continue;
+        const next = crewDetour(host, [...crew, x]);
+        if (next > limit) continue;
         crew.push(x);
-        detour += x.at.min;
+        detour = next;
       }
       if (crew.length + 1 < c.crewMin) continue;
       crew.sort((x, y) => x.at.along - y.at.along);
       const members = [host.p.employee.id, ...crew.map((x) => x.b.p.employee.id)];
       for (const id of members) taken.add(id);
       const sector = Math.round(bearing(host.site, host.home) / 45) % 8;
-      crews.push({ siteId, members, detourMin: Math.round(detour), sector });
+      crews.push({ siteId, members, detourMin: Math.round(detour), sector, ...(car ? { measured: true } : {}) });
     }
   }
   return crews;

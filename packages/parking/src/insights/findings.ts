@@ -12,7 +12,9 @@
 import type { Finding, FindingRow, IdleSpaceRow } from '../contract/dto.js';
 import type { CarPark, EmployeeId, Grant, IsoDate, SiteId, SpacePool, Weekday } from '../types.js';
 import { carpoolCrews } from './carpool.js';
-import { parkRailUseful, shiftGapMin, type Context, type Person } from './people.js';
+import { minutesOf, parkRailUseful, shiftGapMin, type Context, type Person } from './people.js';
+import { homeGap } from '../engine/rules.js';
+import { aboard, isLiveCrew, nearestFit, type MatchWorld } from '../engine/carpool.js';
 
 const WEEKDAYS: Weekday[] = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
@@ -119,9 +121,79 @@ const median = (xs: number[]) => {
   return s.length ? s[Math.floor((s.length - 1) / 2)]! : 0;
 };
 
+/** The 75th percentile (nearest rank). */
+const p75 = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s[Math.max(0, Math.ceil(s.length * 0.75) - 1)]!;
+};
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/** I11: fewest people who already commute that way for a limit to be learned from them. */
+export const LEARN_MIN_PEOPLE = 30;
+
+/** I11: the limits of one site, and where they come from. */
+export interface Learned {
+  findings: Context['opts']['findings'];
+  ebikeKm: number;
+  /** People the PT and bike limits were read from; 0 = the defaults. */
+  ptUsers: number;
+  bikeUsers: number;
+}
+
+/**
+ * I11 (Cyprien 14 Dec, Q7 "derive thresholds from data, it's insights"): a site's limits are what
+ * three in four of the people who already come by PT (or by bike) live with: the 75th percentile
+ * of their PT minutes and of PT minus car, and of their bike km and e-bike minus car. A site with
+ * fewer than `LEARN_MIN_PEOPLE` such people keeps the defaults.
+ */
+export function learnedOf(ctx: Context, people: Person[], use: Map<EmployeeId, Usage>): Learned {
+  const o = ctx.opts;
+  const declared = (p: Person, modes: string[]) => {
+    const d = p.declaredDays as Record<string, number | undefined>;
+    const work = Object.entries(d).filter(([m]) => m !== 'telework').reduce((a, [, x]) => a + (x ?? 0), 0);
+    const n = modes.reduce((a, m) => a + (d[m] ?? 0), 0);
+    return work > 0 && n * 2 >= work;
+  };
+  const walks = (p: Person) => (p.commute?.modes.walk?.minutes ?? Infinity) <= o.walkMaxMin;
+  const car = (p: Person) => p.commute!.modes.car?.minutes ?? p.commute!.carRoute.minutes;
+  const bikeUser = (p: Person) => p.allocated === 'bikeSubsidy' || declared(p, ['bike', 'ebike']);
+  const ptUser = (p: Person) =>
+    !use.get(p.employee.id)?.parks && !walks(p) && !!p.commute?.modes.pt && !bikeUser(p) && (p.allocated === 'ptSubsidy' || declared(p, ['pt', 'parkRail']) || (!p.answer && p.allocated === 'none'));
+  const pt = people.filter(ptUser);
+  const bike = people.filter((p) => !use.get(p.employee.id)?.parks && bikeUser(p) && p.commute && (p.commute.modes.ebike?.km ?? p.commute.modes.bike?.km) !== undefined);
+  const f = { ...o.findings };
+  let ebikeKm = o.bike.ebikeKm;
+  if (pt.length >= LEARN_MIN_PEOPLE) {
+    f.ptMaxMin = clamp(Math.round(p75(pt.map((p) => p.commute!.modes.pt!.minutes))), 20, 90);
+    f.ptExtraMin = clamp(Math.round(p75(pt.map((p) => p.commute!.modes.pt!.minutes - car(p)))), 0, 30);
+  }
+  if (bike.length >= LEARN_MIN_PEOPLE) {
+    ebikeKm = clamp(Math.round(p75(bike.map((p) => p.commute!.modes.ebike?.km ?? p.commute!.modes.bike!.km)) * 10) / 10, 2, 20);
+    const withEbike = bike.filter((p) => p.commute!.modes.ebike);
+    if (withEbike.length >= LEARN_MIN_PEOPLE) f.bikeExtraMin = clamp(Math.round(p75(withEbike.map((p) => p.commute!.modes.ebike!.minutes - car(p)))), 0, 30);
+  }
+  return { findings: f, ebikeKm, ptUsers: pt.length >= LEARN_MIN_PEOPLE ? pt.length : 0, bikeUsers: bike.length >= LEARN_MIN_PEOPLE ? bike.length : 0 };
+}
+
 /** Tier 1 and 2 people of a daily policy: a need (reduced mobility) or a shift PT misses, way in or home. */
 function hasNeed(p: Person): boolean {
   return !!p.employee.declared.reducedMobility || (shiftGapMin(p) ?? 0) > 0;
+}
+
+/** R4: why the person needs the car: reduced mobility, or the way PT misses their shift (in, home, both). */
+function needOf(p: Person): 'reducedMobility' | 'wayIn' | 'wayHome' | 'both' {
+  if (p.employee.declared.reducedMobility) return 'reducedMobility';
+  const c = p.commute;
+  const wayIn = !c?.firstPtArrival || minutesOf(c.firstPtArrival) > minutesOf(p.start) - (p.shiftBufferMin ?? 0);
+  const home = c ? homeGap(c, p.end) : null;
+  const wayHome = home !== null && home > 0;
+  return wayIn && wayHome ? 'both' : wayHome ? 'wayHome' : 'wayIn';
+}
+
+/** The first PT home as a clock time, "none" when there is none that evening, null when not recorded. */
+function ptHomeOf(p: Person): string | null {
+  const h = p.commute?.ptHome;
+  return h === undefined ? null : h === null ? 'none' : h.departure;
 }
 
 function walkMin(p: Person): number | null {
@@ -157,10 +229,11 @@ function idleSpaces(ctx: Context, siteId: SiteId): IdleSpaceRow[] {
 
 /** The findings of one site, ranked. */
 export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
-  const o = ctx.opts;
-  const f = o.findings;
   const people = ctx.people.filter((p) => p.employee.siteId === siteId);
   const use = usageOf(ctx, people);
+  const learned = learnedOf(ctx, people, use);
+  const o = { ...ctx.opts, bike: { ...ctx.opts.bike, ebikeKm: learned.ebikeKm } };
+  const f = learned.findings;
   const u = (p: Person) => use.get(p.employee.id)!;
   const row = (p: Person, cells: FindingRow['cells']): FindingRow => ({ employeeId: p.employee.id, name: nameOf(p), cells });
   const out: Finding[] = [];
@@ -179,8 +252,9 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     unit: 'days',
     people: away.length,
     facts: { n: away.length, days: awayDays, refused: away.reduce((a, p) => a + u(p).refused, 0) },
-    columns: ['start', 'firstPt', 'refused', 'waitlisted', 'parked'],
-    rows: away.map((p) => row(p, { start: p.start, firstPt: p.commute?.firstPtArrival ?? null, refused: u(p).refused, waitlisted: u(p).waitlisted, parked: u(p).parkedDays })),
+    // R4: which way PT misses (in, home, both), next to the first PT in and the first PT home.
+    columns: ['need', 'start', 'firstPt', 'end', 'ptHome', 'refused', 'waitlisted', 'parked'],
+    rows: away.map((p) => row(p, { need: needOf(p), start: p.start, firstPt: p.commute?.firstPtArrival ?? null, end: p.end, ptHome: ptHomeOf(p), refused: u(p).refused, waitlisted: u(p).waitlisted, parked: u(p).parkedDays })),
     action: { key: 'quotaExempt', route: 'rounds/policies' },
   });
 
@@ -236,6 +310,7 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     unit: 'spaces',
     people: crewRows.length,
     facts: { crews: crews.length, n: crewRows.length, spaces: freed },
+    source: crews.some((c) => c.measured) ? 'measured' : 'estimated',
     columns: ['crew', 'role', 'town', 'start', 'detour'],
     rows: crewRows,
     action: { key: 'crews', route: 'crews' },
@@ -259,6 +334,7 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     unit: 'tCo2',
     people: pt.length,
     facts: { n: pt.length, t: round1(ptT), extra: f.ptExtraMin, max: f.ptMaxMin },
+    basis: { from: learned.ptUsers ? 'learned' : 'default', users: learned.ptUsers, mode: 'pt' },
     columns: ['car', 'pt', 'changes', 'co2'],
     rows: pt.sort((a, b) => co2(b, 0) - co2(a, 0)).map((p) => row(p, { car: car(p), pt: p.commute!.modes.pt!.minutes, changes: p.commute!.modes.pt!.changes, co2: Math.round(co2(p, p.commute!.modes.pt?.co2KgPerYear ?? 0)) })),
     action: { key: 'offers', route: 'offers' },
@@ -278,6 +354,7 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     unit: 'tCo2',
     people: pr.length,
     facts: { n: pr.length, t: round1(prT), stations: top },
+    basis: { from: learned.ptUsers ? 'learned' : 'default', users: learned.ptUsers, mode: 'pt' },
     columns: ['station', 'drive', 'parkRail', 'car'],
     rows: pr.map((p) => row(p, { station: p.commute!.parkRail!.station, drive: p.commute!.parkRail!.driveMin, parkRail: p.commute!.modes.parkRail?.minutes ?? null, car: car(p) })),
     action: { key: 'offers', route: 'offers' },
@@ -296,12 +373,85 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     unit: 'tCo2',
     people: bike.length,
     facts: { n: bike.length, t: round1(bikeT), extra: f.bikeExtraMin, km: o.bike.ebikeKm },
+    basis: { from: learned.bikeUsers ? 'learned' : 'default', users: learned.bikeUsers, mode: 'bike' },
     columns: ['km', 'ebike', 'car', 'climb'],
     rows: bike.map((p) => row(p, { km: round1(p.commute!.modes.ebike?.km ?? p.commute!.modes.bike?.km ?? 0), ebike: p.commute!.modes.ebike!.minutes, car: car(p), climb: p.commute!.bikeClimbM })),
     action: { key: 'offers', route: 'offers' },
   });
 
-  // 8. Long PT commutes: people who do not park and spend an hour or more on PT, or have no usable PT.
+  // 7b. Flexible start (R5): people who park and whose PT 30 min earlier or later is within the limits PT in reach uses.
+  const ptAt = ctx.input.routing?.ptAt;
+  if (ptAt) {
+    const fits = (x: { minutes: number } | null | undefined, p: Person) => !!x && x.minutes <= f.ptMaxMin && x.minutes <= car(p) + f.ptExtraMin;
+    const flex = drivers
+      .filter((p) => !taken.has(p.employee.id) && !bike.includes(p))
+      .map((p) => ({ p, at: ptAt[p.employee.id] }))
+      .filter((x) => x.at && (fits(x.at.early, x.p) || fits(x.at.late, x.p)));
+    const shift = (x: (typeof flex)[number]) => (fits(x.at!.early, x.p) && (!fits(x.at!.late, x.p) || x.at!.early!.minutes <= x.at!.late!.minutes) ? -30 : 30);
+    const flexT = flex.reduce((a, x) => a + co2(x.p, x.p.commute!.modes.pt?.co2KgPerYear ?? 0), 0) / 1000;
+    out.push({
+      id: 'flexStart',
+      kind: 'co2',
+      figure: round1(flexT),
+      unit: 'tCo2',
+      people: flex.length,
+      facts: { n: flex.length, t: round1(flexT), earlier: flex.filter((x) => shift(x) < 0).length, later: flex.filter((x) => shift(x) > 0).length },
+      basis: { from: learned.ptUsers ? 'learned' : 'default', users: learned.ptUsers, mode: 'pt' },
+      source: 'measured',
+      columns: ['start', 'pt', 'shift', 'ptShifted', 'car'],
+      rows: flex.map((x) => {
+        const d = shift(x);
+        const alt = d < 0 ? x.at!.early! : x.at!.late!;
+        return row(x.p, { start: x.p.start, pt: x.p.commute!.modes.pt?.minutes ?? null, shift: d, ptShifted: alt.minutes, car: car(x.p) });
+      }),
+      action: { key: 'offers', route: 'offers' },
+    });
+  }
+
+  // 8. Opted in, no crew (R8): people who said yes to carpooling and ride with nobody, the reason and the nearest fit.
+  const live = (ctx.input.crews ?? []).filter((c) => c.siteId === siteId && isLiveCrew(c));
+  const riding = new Set(live.flatMap((c) => (aboard(c).length ? [c.driverId, ...aboard(c).map((x) => x.employeeId)] : [])));
+  const alone = people.filter((p) => p.employee.carpool?.optedIn && !riding.has(p.employee.id) && !(p.employee.employment?.to && p.employee.employment.to < yearOf(ctx).to));
+  if (alone.length) {
+    const world: MatchWorld = { employees: ctx.input.employees, commuteOf: (e) => ctx.byId.get(e.id)?.commute ?? null, crews: ctx.input.crews ?? [], config: ctx.config.carpool };
+    const left = new Set(ctx.input.employees.filter((e) => e.employment?.to && e.employment.to < yearOf(ctx).to).map((e) => e.id));
+    const optedRows = alone.map((p) => {
+      const opted = nearestFit(p.employee, world, { optedOnly: true, skip: new Set([...left, ...riding]) });
+      const other = opted?.timesFit ? null : nearestFit(p.employee, world, { optedOnly: false, skip: left });
+      const fit = opted?.timesFit ? opted : other?.timesFit ? other : (opted ?? other);
+      const reason = opted?.timesFit ? 'match' : other?.timesFit ? 'colleague' : fit ? 'times' : 'none';
+      const n = fit ? ctx.byId.get(fit.other.id) : undefined;
+      return {
+        reason,
+        row: row(p, {
+          role: p.employee.carpool!.role,
+          town: p.employee.home.town,
+          start: p.start,
+          reason,
+          nearest: n ? `${fit!.other.id} ${nameOf(n)}` : null,
+          nearestTown: fit?.other.home.town ?? null,
+          detour: fit ? fit.detourMin : null,
+          gap: fit ? Math.max(fit.arriveGapMin, fit.departGapMin) : null,
+        }),
+      };
+    });
+    const order = ['match', 'colleague', 'times', 'none'];
+    optedRows.sort((a, b) => order.indexOf(a.reason) - order.indexOf(b.reason));
+    const count = (r: string) => optedRows.filter((x) => x.reason === r).length;
+    out.push({
+      id: 'optedAlone',
+      kind: 'space',
+      figure: alone.length,
+      unit: 'people',
+      people: alone.length,
+      facts: { n: alone.length, match: count('match'), colleague: count('colleague'), times: count('times'), none: count('none') },
+      columns: ['role', 'town', 'start', 'reason', 'nearest', 'nearestTown', 'detour', 'gap'],
+      rows: optedRows.map((x) => x.row),
+      action: { key: 'crews', route: 'crews' },
+    });
+  }
+
+  // 9. Long PT commutes: people who do not park and spend an hour or more on PT, or have no usable PT.
   const noUsable = ctx.config.badPt?.noUsablePtRatio ?? 5;
   const long = people
     .filter((p) => !u(p).parks && !walkable(p) && p.commute?.modes.pt && (p.commute.modes.pt.minutes >= f.longPtMin || (p.commute.ptCarRatio ?? 0) >= noUsable))
@@ -312,10 +462,15 @@ export function findingsOf(ctx: Context, siteId: SiteId): Finding[] {
     figure: long.length,
     unit: 'people',
     people: long.length,
-    facts: { n: long.length, median: median(long.map((p) => p.commute!.modes.pt!.minutes)), min: f.longPtMin },
+    facts: { n: long.length, median: median(long.map((p) => p.commute!.modes.pt!.minutes)), min: f.longPtMin, shiftTime: ptAt ? long.filter((p) => (ptAt[p.employee.id]?.at0800?.minutes ?? Infinity) < f.longPtMin).length : 0 },
     // Cyprien 14 Dec: the start (a shift's) and the first PT arrival, so a long trip for a 04:30 shift reads as such.
-    columns: ['town', 'start', 'firstPt', 'pt', 'car', 'changes'],
-    rows: long.map((p) => row(p, { town: p.employee.home.town, start: p.start, firstPt: p.commute!.firstPtArrival ?? null, pt: p.commute!.modes.pt!.minutes, car: car(p), changes: p.commute!.modes.pt!.changes })),
+    // R4: "shift time" when the same trip arriving by 08:00 is shorter than the limit, else "far" (needs routing.json).
+    columns: ['town', 'start', 'firstPt', 'pt', 'car', 'changes', ...(ptAt ? ['why', 'pt0800'] : [])],
+    rows: long.map((p) => {
+      const at8 = ptAt?.[p.employee.id]?.at0800;
+      const why = !ptAt ? undefined : at8 && at8.minutes < f.longPtMin ? 'shiftTime' : 'far';
+      return row(p, { town: p.employee.home.town, start: p.start, firstPt: p.commute!.firstPtArrival ?? null, pt: p.commute!.modes.pt!.minutes, car: car(p), changes: p.commute!.modes.pt!.changes, ...(ptAt ? { why: why!, pt0800: at8?.minutes ?? null } : {}) });
+    }),
   });
 
   return out.filter((x) => x.people > 0 || (x.idle?.length ?? 0) > 0);

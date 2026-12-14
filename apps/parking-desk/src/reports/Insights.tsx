@@ -309,6 +309,9 @@ function Carpool({ v, settings }: { v: InsightsView; settings: CompanyConfig }) 
   );
 }
 
+/** "06:12, 06:42, 07:12 and 4 more": a run list kept short. */
+const clockList = (xs: string[]) => (xs.length > 5 ? `${xs.slice(0, 5).join(', ')} +${xs.length - 5}` : xs.join(', ') || '–');
+
 function Shuttles({ v, settings }: { v: InsightsView; settings: CompanyConfig }) {
   const { t, lang } = useRt();
   const need = settings.shuttle?.minPeople ?? 0;
@@ -331,6 +334,7 @@ function Shuttles({ v, settings }: { v: InsightsView; settings: CompanyConfig })
             {t(`r.ins.shuttle.${s.kind}`)}, {t('r.ins.shuttle.arrives', { from: s.window.from, to: s.window.to, runs: s.runs ?? 1 })} · {t('r.ins.perYear', { chf: formatChf(s.yearlyCostChf, lang) })}
             {s.driversMoved !== undefined ? ` · ${t('r.fd.shuttle.moved', { n: s.driversMoved, chf: formatChf(s.spaceValueChf ?? 0, lang) })}` : ` · ${t('r.ins.freed', { n: s.spacesFreed })}`}
           </span>
+          {s.timetable ? <span className="pd-k" data-testid="shuttle-trains">{t('r.ins.shuttle.trains', { in: clockList(s.timetable.in), out: clockList(s.timetable.out), vehicles: s.timetable.vehicles, ride: s.timetable.rideMin })}</span> : null}
           {s.pays !== undefined ? <span className={s.pays ? 'rp-pays' : 'pd-k'}>{t(s.pays ? 'r.fd.shuttle.pays' : 'r.fd.shuttle.noPay')}</span> : null}
         </div>
       ))}
