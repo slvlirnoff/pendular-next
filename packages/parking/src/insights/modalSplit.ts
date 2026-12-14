@@ -15,7 +15,7 @@ import { modelledMode, parkRailUseful, type Allocated, type Context, type Person
 
 export const ALLOCATED_ORDER: Allocated[] = ['permit', 'carpoolPermit', 'ptSubsidy', 'bikeSubsidy', 'budget', 'none'];
 export const MODE_ORDER: MainMode[] = ['carAlone', 'carpool', 'motorbike', 'parkRail', 'pt', 'ebike', 'bike', 'walk', 'telework'];
-const LEVERS: SurveyLever[] = ['ptSubsidy75', 'carpoolPartner', 'guaranteedRideHome', 'bikeParking', 'shuttle', 'flexibleStart'];
+const LEVERS: SurveyLever[] = ['ptSubsidy', 'ptSubsidy75', 'bikeSubsidy', 'carpoolPartner', 'guaranteedRideHome', 'bikeParking', 'shuttle', 'flexibleStart'];
 const CAR: MainMode[] = ['carAlone', 'carpool', 'motorbike'];
 
 export function parts<K extends string>(counts: Map<K, number>, order: K[], digits = 0): SplitPart[] {
@@ -85,7 +85,7 @@ export function daysByMode(ctx: Context, people: Person[], year?: number): Map<E
   for (const p of people) {
     const b = benefits.get(p.employee.id);
     if (counts(p)) {
-      if (b && b.from > p.answer!.submittedAt.slice(0, 10)) {
+      if (b && b.from > (p.answer!.weekAt ?? p.answer!.submittedAt).slice(0, 10)) {
         // The benefit came after the answer: their days on site take its mode, telework stays theirs.
         const tele = p.declaredDays.telework ?? 0;
         const onSite = surveyDays(p) - tele;

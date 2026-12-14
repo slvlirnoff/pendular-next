@@ -52,6 +52,7 @@ import type {
   RequestMessage,
   SpacePool,
   SurveyAnswer,
+  SurveyCampaign,
 } from '@pareto/parking/types';
 
 /** A Paths answer fetched live for a person and a date (T9), kept so the next view has it. */
@@ -239,6 +240,10 @@ export interface Meta {
   holidays: IsoDate[];
   /** Plates reception added to a day's access (Cyprien 10 Dec); kept in meta, so no migration. */
   dayAccess?: DayAccess[];
+  /** Survey work package (14 Dec 2026): the yearly commute survey campaigns; kept in meta, so no migration. */
+  surveys?: SurveyCampaign[];
+  /** The day the survey job last ran (it runs once a day). */
+  surveyTickOn?: IsoDate;
   /** Employee data still to look up after an upload (addresses, commutes, trips): dataJobs.ts. */
   dataQueue?: { addresses: string[]; commutes: string[]; trips: string[] };
   /** R7: PT at other starts fetched by the trips job on a live API (a real company), by person. */

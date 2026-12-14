@@ -10,8 +10,10 @@ const paths = (m: ReturnType<typeof menuFor>) => flatMenu(m).map((i) => i.path);
 
 describe('menu and modules', () => {
   it('everything shows when the modules are on (or unknown yet)', () => {
-    expect(paths(menuFor(see, 'mobilityManager'))).toEqual(paths(menuFor(see, 'mobilityManager', { parking: true, fleet: true, travelExpense: true, carpool: true })));
+    expect(paths(menuFor(see, 'mobilityManager'))).toEqual(paths(menuFor(see, 'mobilityManager', { parking: true, fleet: true, travelExpense: true, carpool: true, survey: true })));
     expect(paths(menuFor(see, 'mobilityManager'))).toEqual(expect.arrayContaining(['crews', 'fleet', 'travel', 'travel-policy', 'fleet-report']));
+    // SV0: the survey module hides the Survey screen.
+    expect(paths(menuFor(see, 'mobilityManager', { parking: true, fleet: true, travelExpense: true, carpool: true, survey: false }))).not.toContain('survey');
   });
   it('hides each module on its own, and the travel group when both travel modules are off', () => {
     const p = paths(menuFor(see, 'mobilityManager', { parking: true, fleet: false, travelExpense: true, carpool: false }));

@@ -4,6 +4,7 @@ import type { CarPark, Condition, Offer, OfferType, PersonaId, PoolCategory, Pro
 import { RULE_FIELDS } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
 import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
+import { surveyTick } from './survey.js';
 import type { Handlers } from './router.js';
 import { carpool } from '../domain/carpool.js';
 import { applyDueMoves } from '../domain/address.js';
@@ -332,5 +333,7 @@ export async function advanceClock(svc: Service, now: string): Promise<{ now: st
   closeNoShows(svc);
   // Cyprien 14 Dec: the host hears when a visitor is 30 minutes late.
   remindLateVisitors(svc);
+  // Survey work package: the survey's opening news, reminders and closing; week checks after a change.
+  surveyTick(svc);
   return { now: svc.now, ran };
 }

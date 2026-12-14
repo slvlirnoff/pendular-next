@@ -799,7 +799,10 @@ export interface Offer {
   version?: number;
   /** From when the version takes new requests. Absent on version 1: since the offer exists. */
   validFrom?: IsoDate;
-  /** The mobility survey must be answered before asking for this offer (T12). */
+  /**
+   * The week check must be answered before asking for this offer (T12; survey work package 14 Dec:
+   * the usual week only, one pre-filled screen, any time of year; never the survey's views).
+   */
   requiresSurvey?: boolean;
   /** Whether a published decision can be appealed, and what upholding it gives (X0, C2 builds it). Absent: `appealOf()` in config.ts (default by offer type). */
   appeal?: OfferAppeal;
@@ -1664,7 +1667,19 @@ export interface PayrollRow {
 
 export type MainMode = 'carAlone' | 'carpool' | 'pt' | 'parkRail' | 'bike' | 'ebike' | 'walk' | 'motorbike' | 'telework' | 'off';
 
-export type SurveyLever = 'ptSubsidy75' | 'carpoolPartner' | 'guaranteedRideHome' | 'bikeParking' | 'shuttle' | 'flexibleStart';
+/**
+ * A measure a survey asks about ("would you come by train if …"). `ptSubsidy75` is the fixed lever of
+ * the first survey (2026 answers); the survey work package (14 Dec 2026) asks about the company's own
+ * measures instead: its live offers (`ptSubsidy`, `bikeSubsidy`, `carpoolPartner`) and the measures the
+ * desk plans and names in the campaign (`SurveyCampaign.measures`).
+ */
+export type SurveyLever = 'ptSubsidy75' | 'ptSubsidy' | 'bikeSubsidy' | 'carpoolPartner' | 'guaranteedRideHome' | 'bikeParking' | 'shuttle' | 'flexibleStart';
+
+/** A measure the desk plans and may ask about in a campaign (not an offer yet). */
+export type SurveyMeasure = 'guaranteedRideHome' | 'bikeParking' | 'shuttle' | 'flexibleStart';
+
+/** What a person agrees to be contacted about after the survey (the only way a view becomes a named contact). */
+export type SurveyContact = 'carpool' | 'ptSubsidy' | 'bikeSubsidy';
 
 export interface SurveyAnswer {
   employeeId: EmployeeId;
@@ -1673,10 +1688,71 @@ export interface SurveyAnswer {
   /** Main mode per working day, and an optional second mode for combined trips. */
   week: Partial<Record<Weekday, { main: MainMode; second?: MainMode }>>;
   car?: { fuel: 'petrol' | 'diesel' | 'hybrid' | 'electric'; occupants: number };
-  satisfaction: 1 | 2 | 3 | 4 | 5;
+  /**
+   * 1 to 5. Absent on an answer made by a week check alone (the survey's views not given), and when
+   * the person skipped it (survey work package: views are never required).
+   */
+  satisfaction?: 1 | 2 | 3 | 4 | 5;
   /** Per alternative computed as realistic for that person, per lever. */
   willingness: { alternative: MainMode; lever: SurveyLever; answer: 'yes' | 'maybe' | 'no' }[];
   mainBarrier?: { choice: string; text?: string };
+  /** Survey work package (14 Dec 2026). Absent on older answers. */
+  /** The week was last confirmed then (a week check, or the survey itself); the climate report counts the week from that day. */
+  weekAt?: IsoDateTime;
+  /** `survey`: the yearly survey's screens; `weekCheck`: only the week, from a request or an event. */
+  via?: 'survey' | 'weekCheck';
+  /** Comes differently in winter: that mode on commuting days for that many months. */
+  winter?: { mode: MainMode; months: number };
+  /** Company measures the person knew about (offer types and planned measures). */
+  known?: string[];
+  /** Agreed to be contacted about these. */
+  contact?: SurveyContact[];
+  /** Company questions: question id -> choice indexes, a 1-5 score or a text. */
+  company?: Record<string, number[] | number | string>;
+}
+
+/** Survey work package (14 Dec 2026): one company question of a campaign. */
+export interface SurveyQuestion {
+  id: string;
+  /** In the languages the desk wrote; a missing language shows English, then French. */
+  text: Localized;
+  kind: 'one' | 'many' | 'scale' | 'text';
+  choices?: Localized[];
+  /** Who sees it: everyone, one site, people with a car day, people with a PT day. */
+  ask: 'all' | 'carDay' | 'ptDay' | { siteId: SiteId };
+  /** Taken from the question bank (`SURVEY_BANK`). */
+  bankId?: string;
+}
+
+export type SurveyReward = { kind: 'none' } | { kind: 'draw'; prize: Localized; winners: number } | { kind: 'credit'; chf: Chf };
+
+/**
+ * Survey work package (14 Dec 2026): the yearly commute survey the desk runs. One per year, kept in
+ * the company meta (`Meta.surveys`). The core questions are the tool's and stay the same every year;
+ * the desk adds up to five of its own. `launchedAt`: the desk opened it (it opens to people on
+ * `opensOn`); `closedAt`: the desk closed it early (else it closes after `closesOn`).
+ */
+export interface SurveyCampaign {
+  year: number;
+  /** Absent = every site. */
+  siteIds?: SiteId[];
+  opensOn: IsoDate;
+  closesOn: IsoDate;
+  /** Reminders to those who have not answered: days after opening, and days before closing. */
+  reminders: { afterDays: number[]; beforeCloseDays?: number };
+  reward: SurveyReward;
+  questions: SurveyQuestion[];
+  /** Planned measures asked about on top of the live offers. */
+  measures: SurveyMeasure[];
+  /** Answer share the desk aims for (percent). */
+  targetPct: number;
+  createdAt: IsoDateTime;
+  launchedAt?: IsoDateTime;
+  closedAt?: IsoDateTime;
+  /** What the tool sent: the opening news, and each reminder's day. */
+  sent?: { opened?: IsoDateTime; reminders: IsoDate[]; closed?: IsoDateTime };
+  /** The prize draw, once made (seeded, in the audit log). */
+  draw?: { at: IsoDateTime; seed: string; winners: EmployeeId[] };
 }
 
 export type FinderId = 'badPt' | 'couldSwitch' | 'bikePotential' | 'parkRail' | 'shiftGap' | 'carpoolPotential';
@@ -1904,6 +1980,12 @@ export interface CompanyModules {
   travelExpense: boolean;
   /** Carpooling: the profile, matches, crews and the carpool permit. */
   carpool: boolean;
+  /**
+   * The commute survey (14 Dec 2026): the yearly survey, the week check before an offer or after a
+   * change, the desk's Survey screen. Off: the climate report counts benefits held and similar
+   * colleagues only; answers already given are kept. Absent = on.
+   */
+  survey: boolean;
 }
 export type CompanyModule = keyof CompanyModules;
 
@@ -2023,7 +2105,9 @@ export type NotificationKind =
   /** U5: a carpool crew changed (a passenger confirmed or left). */
   | 'carpool'
   /** Q3: welcome to a joiner (on upload, and 5 working days before the first day). */
-  | 'welcome';
+  | 'welcome'
+  /** Survey work package (14 Dec 2026): the yearly survey opened, a reminder, the draw; a week check is due. */
+  | 'survey';
 
 /**
  * D0 (P5): news for one employee: a card on Home (M10) and, per their preference, an e-mail with
@@ -2045,7 +2129,7 @@ export interface Notification {
   tripId?: BusinessTripId;
   claimId?: ClaimId;
   /** The one thing to do, when there is one. */
-  action?: { kind: 'open' | 'sendDocument' | 'answerOffer' | 'appeal' | 'request' | 'statement' | 'fleetBooking' | 'trip' | 'claim'; requestId?: RequestId; label: Localized };
+  action?: { kind: 'open' | 'sendDocument' | 'answerOffer' | 'appeal' | 'request' | 'statement' | 'fleetBooking' | 'trip' | 'claim' | 'survey' | 'weekCheck'; requestId?: RequestId; label: Localized };
   /** Set when an e-mail was written to the outbox (the demo sends nothing). */
   emailedAt?: IsoDateTime;
   readAt?: IsoDateTime;

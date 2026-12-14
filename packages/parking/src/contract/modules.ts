@@ -41,6 +41,14 @@ export const MODULE_ROUTES: Partial<Record<RouteKey, CompanyModule>> = {
   'POST /api/closures': 'parking',
   'POST /api/reception/access': 'parking',
   'POST /api/reception/let-in': 'parking',
+  // Survey (14 Dec 2026): answers already given stay readable in the reports.
+  'PUT /api/me/survey': 'survey',
+  'PUT /api/me/week-check': 'survey',
+  'PUT /api/surveys/:year': 'survey',
+  'PUT /api/surveys/required': 'survey',
+  'POST /api/surveys/:year/launch': 'survey',
+  'POST /api/surveys/:year/close': 'survey',
+  'POST /api/surveys/:year/draw': 'survey',
 };
 
 /** The sentence a refused call carries (the error mapping turns `moduleOff` into each language). */
@@ -49,6 +57,7 @@ export const MODULE_OFF_TEXT: Record<CompanyModule, string> = {
   fleet: 'The company does not run pool vehicles in this tool',
   travelExpense: 'The company does not take travel expense claims in this tool',
   carpool: 'The company does not run carpooling in this tool',
+  survey: 'The company does not run the commute survey in this tool',
 };
 
 /** The module a call needs and is off, else null. Cancelling, returning, leaving and deciding stay allowed. */
@@ -128,6 +137,7 @@ export const AREA_MODULES: Partial<Record<DeskArea, CompanyModule[]>> = {
   setup: ['parking', 'fleet'],
   fleet: ['fleet'],
   travel: ['travelExpense', 'fleet'],
+  survey: ['survey'],
 };
 
 export function areaOn(a: DeskArea, modules: CompanyModules): boolean {

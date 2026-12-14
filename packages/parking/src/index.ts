@@ -11,3 +11,4 @@ export * from './ptFrequency.js';
 export * from './paretoOptions.js';
 export * from './policies.js';
 export * from './flows.js';
+export * from './survey/index.js';

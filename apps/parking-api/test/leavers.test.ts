@@ -5,7 +5,7 @@
  * day, and an upload that shows who joins and who leaves.
  */
 import { describe, expect, it } from 'vitest';
-import type { LeaveResult, PrepublishCheck, SurveyView, UploadResult } from '@pareto/parking/contract';
+import type { LeaveResult, PrepublishCheck, SurveyView, UploadResult, WeekCheckView } from '@pareto/parking/contract';
 import type { Grant, ParkingRequest, Round } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -147,14 +147,15 @@ describe('T13: joiners ask before their first day', () => {
     expect(day.body.error).toBe('notEmployed');
   });
 
-  it('is invited to the survey until 30 days after the first day', async () => {
+  it('a joiner after the survey closes is not in it; the week check asks them 4 weeks in (SV3)', async () => {
     const call = client();
     const j = JOINERS[2]!;
     const s = (await call<SurveyView>('GET', '/api/me/survey', j.id)).body;
-    expect(s.invitation).toEqual({ kind: 'joiner', startsOn: '2027-01-18' });
-    expect(s.open.to).toBe('2027-02-17');
-    // Everyone else keeps the yearly window.
-    expect((await call<SurveyView>('GET', '/api/me/survey', 'E-0001')).body.invitation).toBeUndefined();
+    expect(s.state).toBe('none');
+    expect(s.invitation).toBeUndefined();
+    const wc = (await call<WeekCheckView>('GET', '/api/me/week-check', j.id)).body;
+    expect(wc.due).toBeNull();
+    expect((await call<SurveyView>('GET', '/api/me/survey', 'E-0001')).body.state).toBe('open');
   });
 
   it('the staff list filters joiners and leavers', async () => {

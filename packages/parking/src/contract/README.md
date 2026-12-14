@@ -441,8 +441,10 @@ A route used by several screens is listed under each.
 
 | Route | What |
 |---|---|
-| `GET /api/me/survey` | The survey with my realistic alternatives |
-| `PUT /api/me/survey` | Save my answers |
+| `GET /api/me/survey` | Commute survey (SV0): the year's campaign state, my week pre-filled from what the tool knows (`prefill`: HR days, grants, bookings, crews, releases, last answer), levers from live offers and the campaign's measures, company questions for my site, reward. `state` `notYet` before the window, `none` without a campaign |
+| `PUT /api/me/survey` | Save my answers (only the week is required; views optional). 409 `closed` outside my window (a joiner's window runs 30 days from their first day, unless the desk closed the campaign) |
+| `GET /api/me/week-check` | Week check (SV3): my usual week pre-filled, `current` (a week given within 365 days), `due` (joiner +4 weeks, approved move, benefit start or end, work-day change; at most once a month) |
+| `PUT /api/me/week-check` | Confirm my usual week (week, car, winter). Kept on the year's answer (`via: 'weekCheck'`, `weekAt`). An offer with `requiresSurvey` answers 409 `surveyFirst` until the week is current |
 
 ### Next phase routes (X0)
 
@@ -940,3 +942,28 @@ Review page: https://claude.ai/artifact/7pZ2Drv7AuXR1pL6BZyXrd (decided with Cyp
 - `FleetVehicleRow` and `FleetCalendarRow` carry the same row label: `shape`, `electric`, `now: FleetNow` (driver with contact, `until`, `reason`, `late`); the list adds `next` and `use90`. Both sort by shape, site, name. A one-day calendar range is the Day view.
 - Q9: an open damage report with severity `blocks` and no applied block holds the vehicle (`FleetState.damage`, `stopsBookings`): no new booking until the desk applies a block or closes the report.
 - Report: `byVehicle` one row per vehicle (e-bikes too) with `shape`, `electric`, `siteName`, `use`; `byShape` totals; `damage` (reports, blocking, working days lost); idle text and headline per type target (`fleetReport.under*`, `headlineUnder`).
+
+
+## Commute survey (SV0-SV9, 14 Dec 2026)
+
+Review page: https://claude.ai/artifact/D5odFc4u3jXHnncVpExbVW (Q1-Q12 decided with Cyprien). Company module `survey`
+(`CompanyConfig.modules.survey`, absent = on): off hides the employee survey, the week check, the desk Survey screen and
+the offers' week-check option; writes answer 409 `moduleOff`; answers already given are kept.
+
+- A yearly **campaign** per company (`SurveyCampaign`, kept in API meta `surveys`, seed `surveys`): audience (`siteIds`),
+  window (`opensOn`..`closesOn`), reminders (`afterDays`, `beforeCloseDays`; sent by the daily job to people who have
+  not answered, one per clock jump), reward (`none` or a seeded prize `draw`; `credit` not built), up to 5 company
+  questions (`SurveyQuestion`, 4 kinds, from `SURVEY_BANK` or own), measures the company could offer (levers).
+- Answers: facts per person (week, car, winter), views only as totals on the desk (satisfaction, barriers,
+  would-change, company questions; comments unsigned). Opt-ins `contact` (named lists for the desk).
+- **Week check**: the only part an offer can require (`Offer.requiresSurvey`, desk `PUT /api/surveys/required`).
+
+| Route | What |
+|---|---|
+| `GET /api/surveys` | Campaigns with state and progress (by site/department, low groups), the next reminder, a draft for the next one, the question bank, the offers and which need the week check |
+| `PUT /api/surveys/required` | The offers that need the week check first |
+| `PUT /api/surveys/:year` | Create or change the campaign of a year (409 once closed; questions fixed once open) |
+| `POST /api/surveys/:year/launch` | Launch it (people see it from `opensOn`; opening news then) |
+| `POST /api/surveys/:year/close` | Close it now |
+| `POST /api/surveys/:year/draw` | Draw the prize winners once closed (seeded; week-check-only answers excluded); winners get news |
+| `GET /api/surveys/:year/results` | Totals: week split (before/after winter), car, satisfaction, barriers, would-change, measures known, company questions, comments; contact lists by name |

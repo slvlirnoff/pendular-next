@@ -96,6 +96,12 @@ export const ACTION_EVENTS: Partial<Record<RouteKey, string>> = {
   'POST /api/me/address': 'address_move',
   'POST /api/me/address/correct': 'address_correct',
   'PUT /api/me/survey': 'survey_save',
+  'PUT /api/me/week-check': 'week_check_confirm',
+  'PUT /api/surveys/:year': 'survey_campaign_save',
+  'PUT /api/surveys/required': 'survey_required_save',
+  'POST /api/surveys/:year/launch': 'survey_launch',
+  'POST /api/surveys/:year/close': 'survey_close',
+  'POST /api/surveys/:year/draw': 'survey_draw',
   'POST /api/me/desk-thread': 'message_to_desk',
   'POST /api/me/incidents': 'incident_report',
   // Desk

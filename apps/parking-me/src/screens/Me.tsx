@@ -11,13 +11,14 @@ import { fmtDay } from '../lib/ui.js';
 import { useWide } from '../lib/layout.js';
 import { DeskThreadScreen, LifeEventsScreen } from './DeskThread.js';
 import { Settings } from './News.js';
-import { Survey } from './Survey.js';
+import { Survey, WeekCheck } from './Survey.js';
 
 const SUB: Record<string, () => ReactNode> = {
   messages: () => <DeskThreadScreen />,
   changed: () => <LifeEventsScreen />,
   settings: () => <Settings />,
   survey: () => <Survey />,
+  week: () => <WeekCheck />,
 };
 
 export function MeScreen() {
@@ -67,8 +68,9 @@ function MeMenu() {
   const unread = thread.state === 'ok' ? thread.data.unread : 0;
   const days = thread.state === 'ok' ? thread.data.answerWithinDays : undefined;
   const sv = survey.state === 'ok' ? survey.data : null;
-  // The survey shows while its window is open (a joiner's runs 30 days from their first day).
-  const svOpen = !!sv && !!today && sv.open.from <= today && today <= sv.open.to;
+  const surveyOn = useModules().survey;
+  // The survey shows while its window is open (a joiner's runs 30 days from their first day); the week check always.
+  const svOpen = surveyOn && !!sv && sv.state === 'open' && !!today && sv.open.from <= today && today <= sv.open.to;
   return (
     <>
       <header className="me-head">
@@ -81,6 +83,7 @@ function MeMenu() {
         <Row href={to.messages()} title={t('m.me.messages')} sub={days ? t('m.me.answerDays', { n: days }) : undefined} badge={unread} testId="me-messages" />
         <Row href={to.changed()} title={t('m.p9.changed')} sub={t(parkingOn ? 'm.me.changedSub' : 'm.mo.changedSub')} />
         <Row href={to.settings()} title={t('m.me.settings')} />
+        {surveyOn ? <Row href={to.week()} title={t('m.me.week')} /> : null}
         {svOpen && sv ? <Row href={to.survey()} title={t('m.me.survey', { year: sv.year })} sub={sv.answer ? t('m.me.surveyDone') : t('m.me.surveyUntil', { date: fmtDay(sv.open.to, lang) })} /> : null}
       </nav>
       <section className="pd-card me-stack">

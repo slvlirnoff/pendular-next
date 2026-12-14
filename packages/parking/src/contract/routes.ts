@@ -143,6 +143,12 @@ import type {
   StoredFile,
   SurveyBody,
   SurveyView,
+  SurveysView,
+  SurveyCampaignView,
+  SurveyCampaignBody,
+  SurveyResults,
+  WeekCheckView,
+  WeekCheckBody,
   UploadBody,
   UploadResult,
   EmployeeDataStatus,
@@ -388,6 +394,16 @@ export interface Api {
   // E6 survey
   'GET /api/me/survey': R<never, never, never, SurveyView>;
   'PUT /api/me/survey': R<never, never, SurveyBody, SurveyAnswer>;
+  'GET /api/me/week-check': R<never, never, never, WeekCheckView>;
+  'PUT /api/me/week-check': R<never, never, WeekCheckBody, SurveyAnswer>;
+  // Survey work package (14 Dec 2026): A21 the desk's Survey screen
+  'GET /api/surveys': R<never, never, never, SurveysView>;
+  'PUT /api/surveys/required': R<never, never, { offerIds: string[] }, { offerIds: string[] }>;
+  'PUT /api/surveys/:year': R<P<'year'>, never, SurveyCampaignBody, SurveyCampaignView>;
+  'POST /api/surveys/:year/launch': R<P<'year'>, never, never, SurveyCampaignView>;
+  'POST /api/surveys/:year/close': R<P<'year'>, never, never, SurveyCampaignView>;
+  'POST /api/surveys/:year/draw': R<P<'year'>, never, never, SurveyCampaignView>;
+  'GET /api/surveys/:year/results': R<P<'year'>, never, never, SurveyResults>;
 
   // X0: company configuration (C1 fills, T16 edits)
   'GET /api/company/config': R<never, never, never, CompanyConfigView>;
@@ -609,7 +625,7 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 /** D0: A13 person page (M2), A14 reception (M9), E7 "Ask the desk" and life events (M10). */
 /** A0: A20 audit (the auditor role's screen). */
 /** F0: A15 fleet calendar, A16 vehicle detail, A17 trips and claims, A18 fleet and travel report, A19 travel policy; E8 trip for work, E9 my vehicle booking, E10 claims. */
-export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'A20' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell' | 'login';
+export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'A20' | 'A21' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell' | 'login';
 
 export interface RouteInfo {
   key: RouteKey;
@@ -732,6 +748,15 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/me/address', ['E2'], 'Ask to change my home address (the desk approves)'),
   route('GET /api/me/survey', ['E6'], 'The survey with my realistic alternatives'),
   route('PUT /api/me/survey', ['E6'], 'Save my answers'),
+  route('GET /api/me/week-check', ['E6'], 'My usual week as the tool knows it, and whether a check is due'),
+  route('PUT /api/me/week-check', ['E6'], 'Confirm or change my usual week'),
+  route('GET /api/surveys', ['A21'], 'Every survey campaign with progress, a draft, the question bank, offers needing the week check'),
+  route('PUT /api/surveys/required', ['A21'], 'The offers that need the week check first'),
+  route('PUT /api/surveys/:year', ['A21'], 'Create or change the campaign of a year'),
+  route('POST /api/surveys/:year/launch', ['A21'], 'Open the campaign (people see it from its opening day)'),
+  route('POST /api/surveys/:year/close', ['A21'], 'Close the campaign now'),
+  route('POST /api/surveys/:year/draw', ['A21'], 'Draw the prize winners (seeded, in the audit log)'),
+  route('GET /api/surveys/:year/results', ['A21'], 'Totals, views without names, the people who asked to be contacted'),
   route('GET /api/company/config', ['A4', 'shell'], 'The company configuration: every company rule in one object'),
   route('PUT /api/company/config', ['A4'], 'Save the company configuration (onboarding, T16)'),
   route('GET /api/settings/lock', ['A11', 'A12', 'A19'], 'Settings lock: open or frozen, since when, by whom, why'),

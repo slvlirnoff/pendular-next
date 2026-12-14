@@ -153,6 +153,7 @@ function TodayBody({ h, co, today, now, dayIx, pareto, onDone, noHead }: { h: Ho
         </>
       )}
       <Employment e={h.employee.employment} today={today} />
+      {dayIx === 0 && !noHead ? <SurveyCard /> : null}
       {dayIx === 0 ? <FirstDaysCard h={h} /> : null}
       {parking ? <DayCard day={day} co={co} today={today} onDone={onDone} /> : null}
       {parking && dayIx === 0 ? <YearlyAskCard h={h} today={today} /> : null}
@@ -370,7 +371,41 @@ function FirstDaysCard({ h }: { h: HomeView }) {
   );
 }
 
-/** T13: a joiner sees their first day (and the welcome survey), a leaver their last day. */
+/**
+ * SV2, SV3: the commute survey while it is open and not answered, else the week check when a change
+ * asks for it (a joiner 4 weeks in, a move, a benefit, work days). Nothing when the module is off.
+ */
+function SurveyCard() {
+  const { t, lang } = useI18n();
+  const on = useModules().survey;
+  const sv = useRoute('GET /api/me/survey', {});
+  const wc = useRoute('GET /api/me/week-check', {});
+  if (!on) return null;
+  const s = sv.state === 'ok' ? sv.data : null;
+  if (s && s.state === 'open' && !s.answer)
+    return (
+      <section className="pd-card me-stack" data-testid="survey-card">
+        <b>{t('m.sv.card', { year: s.year, date: fmtDay(s.open.to, lang, { day: 'numeric', month: 'long' }) })}</b>
+        <a className="pd-btn pri" href={to.survey()}>
+          {t('m.sv.cardGo')}
+        </a>
+      </section>
+    );
+  const w = wc.state === 'ok' ? wc.data : null;
+  if (w?.due)
+    return (
+      <section className="pd-card me-stack" data-testid="week-check-card">
+        <b>{t('m.sv.wcCard')}</b>
+        <span className="pd-k">{t(`m.sv.wcWhy.${w.due.reason}`)}</span>
+        <a className="pd-btn pri" href={to.week()}>
+          {t('m.sv.wcGo')}
+        </a>
+      </section>
+    );
+  return null;
+}
+
+/** T13: a joiner sees their first day, a leaver their last day (the week check asks them 4 weeks in). */
 function Employment({ e, today }: { e: HomeView['employee']['employment']; today: string }) {
   const { t, lang } = useI18n();
   // Modules (14 Dec): no permit and no waitlist without parking.
@@ -380,7 +415,6 @@ function Employment({ e, today }: { e: HomeView['employee']['employment']; today
     return (
       <section className="pd-card me-stack" role="status">
         <span>{t(parkingOn ? 'm.emp.startsOn' : 'm.mo.emp.startsOn', { day: fmtDay(e.from, lang, { weekday: 'long', day: 'numeric', month: 'long' }) })}</span>
-        <a href={to.survey()}>{t('m.emp.surveyInvite')}</a>
       </section>
     );
   return null;

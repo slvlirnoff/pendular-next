@@ -267,6 +267,12 @@ export const AUDIT_WRITES: Partial<Record<RouteKey, readonly [action: string, ca
   'POST /api/me/address/correct': ['address.correct.self', 'change'],
   'POST /api/me/address/confirm': ['address.confirm', 'change'],
   'PUT /api/me/survey': ['survey.answer', 'change'],
+  'PUT /api/me/week-check': ['survey.weekCheck', 'change'],
+  'PUT /api/surveys/required': ['survey.required', 'config'],
+  'PUT /api/surveys/:year': ['survey.campaign.change', 'config'],
+  'POST /api/surveys/:year/launch': ['survey.campaign.launch', 'config'],
+  'POST /api/surveys/:year/close': ['survey.campaign.close', 'config'],
+  'POST /api/surveys/:year/draw': ['survey.campaign.draw', 'change'],
   'PUT /api/company/config': ['company.config.change', 'config'],
   'POST /api/settings/open': ['settings.open', 'config'],
   'POST /api/settings/freeze': ['settings.freeze', 'config'],
@@ -440,6 +446,9 @@ export const AUDIT_READS: Partial<Record<RouteKey, AuditReadClass>> = {
   'GET /api/me/address': OWN,
   'GET /api/me/address/ask': OWN,
   'GET /api/me/survey': OWN,
+  'GET /api/me/week-check': OWN,
+  'GET /api/surveys': N,
+  'GET /api/surveys/:year/results': NAMES,
   'GET /api/company/config': N,
   'GET /api/settings/lock': N,
   'GET /api/me/vehicles': OWN,
@@ -575,10 +584,11 @@ export const COLLECTION_SUBJECT: Record<string, AuditSubjectKind> = {
   'meta.holidays': 'config',
   'meta.dayAccess': 'other',
   'meta.uploadMapping': 'config',
+  'meta.surveys': 'config',
 };
 
 /** Meta keys that are settings and get a diff; the rest (clock, counters, queues, seed) are bookkeeping. */
-export const AUDIT_META_KEYS = ['company', 'sites', 'deskUsers', 'holidays', 'dayAccess', 'uploadMapping'] as const;
+export const AUDIT_META_KEYS = ['company', 'sites', 'deskUsers', 'holidays', 'dayAccess', 'uploadMapping', 'surveys'] as const;
 
 /** The person a document belongs to, when it belongs to one. */
 export function ownerOf(coll: string, doc: unknown): EmployeeId | undefined {
@@ -666,7 +676,8 @@ export function auditChanges(changes: DocChange[], sensitive: typeof sensitiveOf
   const sens = new Set<AuditSensitive>();
   for (const c of [...changes].sort((x, y) => (x.coll === y.coll ? (x.id < y.id ? -1 : x.id > y.id ? 1 : 0) : x.coll < y.coll ? -1 : 1))) {
     const op: AuditChange['op'] = c.before === undefined ? 'create' : c.after === undefined ? 'delete' : 'update';
-    const diff = op === 'update' ? diffDocs(c.before, c.after) : undefined;
+    // Survey privacy rule (14 Dec 2026): the log keeps which fields of an answer changed, never their values.
+    const diff = op === 'update' ? (c.coll === 'survey' ? diffDocs(c.before, c.after).map((d) => ({ path: d.path })) : diffDocs(c.before, c.after)) : undefined;
     if (op === 'update' && !diff?.length) continue;
     out.push(diff ? { coll: c.coll, id: c.id, op, diff } : { coll: c.coll, id: c.id, op });
     const doc = c.after ?? c.before;

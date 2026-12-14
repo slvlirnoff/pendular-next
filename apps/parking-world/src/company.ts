@@ -12,6 +12,8 @@ export interface CompanyShape {
   parking: boolean;
   fleet: boolean;
   travel: boolean;
+  /** SV9: the company runs the commute survey in the tool. */
+  survey: boolean;
   sites: string[];
   mainSite: string;
   /** The car park each site's staff drive to (the biggest one with day or yearly spaces). */
@@ -26,6 +28,7 @@ export const shape: CompanyShape = {
   parking: true,
   fleet: true,
   travel: true,
+  survey: true,
   sites: ['lausanne-hq', 'renens'],
   mainSite: 'lausanne-hq',
   park: { 'lausanne-hq': 'lhq-garage', renens: 'renens-lot' },
@@ -53,6 +56,7 @@ export function useCompany(fx: Pick<Fixtures, 'company'>): CompanyShape {
     parking,
     fleet: on('fleet'),
     travel: on('travelExpense'),
+    survey: on('survey'),
     sites: c.sites.map((s) => s.id),
     mainSite: c.company.config?.defaultSiteId ?? c.sites[0]?.id ?? '',
     park,

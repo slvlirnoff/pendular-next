@@ -517,7 +517,7 @@ export function stepChanges(earlier: DocChange[], later: DocChange[]): DocChange
 function metaDocChanges(before?: Record<string, unknown>, after?: Record<string, unknown>): DocChange[] {
   if (!before || !after) return [];
   const out: DocChange[] = [];
-  for (const k of ['company', 'sites', 'deskUsers', 'holidays', 'dayAccess', 'uploadMapping']) {
+  for (const k of ['company', 'sites', 'deskUsers', 'holidays', 'dayAccess', 'uploadMapping', 'surveys']) {
     if (canonicalJson(before[k]) !== canonicalJson(after[k])) out.push({ coll: `meta.${k}`, id: k, before: before[k], after: after[k] });
   }
   return out;

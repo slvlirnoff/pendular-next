@@ -28,7 +28,8 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     .replace(':proofId', req.appeal?.proofs[0]?.id ?? 'P-1')
     .replace(':siteId', 'lausanne-hq')
     .replace(':month', '2026-12')
-    .replace(':year', '2026');
+    // SV0: the 2026 survey is open in the seed (closed, then drawn); 2027 is made and launched.
+    .replace(':year', /PUT \/api\/surveys\/:year$|\/launch$/.test(key) ? '2027' : '2026');
   const q: Partial<Record<RouteKey, string>> = {
     'GET /api/employees/:id/trips': '?date=2026-12-09',
     'GET /api/occupancy': '?carParkId=lhq-garage&from=2026-12-08&to=2026-12-12',
@@ -78,6 +79,9 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/desk/remind': { requestIds: [req.id] },
     'POST /api/me/requests/:id/appeal': { text: 'please' },
     'PUT /api/me/survey': { week: {}, satisfaction: 3, willingness: [] },
+    'PUT /api/me/week-check': { week: { mon: { main: 'pt' }, tue: { main: 'carAlone' } }, car: { fuel: 'petrol', occupants: 1 } },
+    'PUT /api/surveys/required': { offerIds: ['pt-subsidy'] },
+    'PUT /api/surveys/:year': { targetPct: 55 },
     'PUT /api/me/settings': { email: 'digest' },
     'PUT /api/me/vehicles': { vehicles: [{ plate: 'VD 482 117', kind: 'car' }] },
     'POST /api/desk/address-changes/:id/decide': { approve: true, location: { lat: 46.6, lon: 6.6 } },

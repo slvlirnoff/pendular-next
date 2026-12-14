@@ -192,6 +192,16 @@ Review page: https://claude.ai/artifact/1WnwtHEvMi4X3q99mCrMdn. Pieces live in `
   (the last rows stay, dimmed via `ListCard busy`, until the new answer); a header line that waits for data keeps its
   place (`sub` = a non-breaking space while loading).
 
+## Commute survey (SV0-SV9, Cyprien 14 Dec 2026)
+
+Review page https://claude.ai/artifact/D5odFc4u3jXHnncVpExbVW (Q1-Q12 decided). Module `survey` (`CompanyConfig.modules.survey`,
+absent = on). Logic in `packages/parking/src/survey/` (campaign, pre-fill, answers, results, bank, news, views; API and mock
+both build from it). Campaigns live in API meta `surveys` (seed `surveys`); the daily job (`surveyTick`, on each clock move)
+sends the opening and reminders to people who have not answered. Employee: `#me/survey` (3 steps from the pre-fill, only the
+week needed), `#me/week` (week check: the only part an offer can require, `Offer.requiresSurvey`; asked after joiner +4 weeks,
+a move, a benefit start or end, a work-day change, at most once a month), a Today card. Desk: `#survey` (A21, Reports).
+Views reach the desk as totals only; the contact opt-ins are named. Reward: none or a seeded prize draw (credit not built).
+
 ## Not built yet (todo)
 
 - **Outreach campaigns from insights** (Cyprien, 10 Dec 2026): pick a finder's people and contact

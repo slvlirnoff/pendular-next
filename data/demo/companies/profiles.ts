@@ -93,7 +93,7 @@ export interface CompanyProfile {
   about: string;
   staff: number;
   seed: number;
-  modules: Required<Pick<CompanyModules, 'parking' | 'fleet' | 'travelExpense' | 'carpool'>>;
+  modules: Required<Pick<CompanyModules, 'parking' | 'fleet' | 'travelExpense' | 'carpool' | 'survey'>>;
   /** Employee language mix; names come from `names` (first and last name pools). */
   languages: Partial<Record<Lang, number>>;
   names: { first: string[]; last: string[]; weight: number; lang?: Lang }[];
@@ -151,7 +151,7 @@ export const PROFILES: CompanyProfile[] = [
     about: 'Precision workshop at Y-Parc, Yverdon-les-Bains. Weak public transport, 15 spaces for 50 people, two shifts in the workshop.',
     staff: 50,
     seed: 20261402,
-    modules: { parking: true, fleet: false, travelExpense: false, carpool: true },
+    modules: { parking: true, fleet: false, travelExpense: false, carpool: true, survey: true },
     languages: { fr: 0.9, de: 0.05, it: 0.05 },
     names: [FR_JURA, PT_NAMES, IT_NAMES, BALKAN],
     contractPct: [100, 100, 100, 100, 100, 100, 100, 80, 80, 60],
@@ -194,7 +194,7 @@ export const PROFILES: CompanyProfile[] = [
     about: 'Intercommunal technical services: roads, water, parks and buildings for the Broye communes. Pool vehicles booked by the field teams, no parking management.',
     staff: 140,
     seed: 20261403,
-    modules: { parking: false, fleet: true, travelExpense: false, carpool: false },
+    modules: { parking: false, fleet: true, travelExpense: false, carpool: false, survey: false },
     languages: { fr: 0.75, de: 0.25 },
     names: [FR_BROYE, DE_SEELAND, PT_NAMES, BALKAN],
     contractPct: [100, 100, 100, 100, 100, 100, 80, 80, 50],
@@ -262,7 +262,7 @@ export const PROFILES: CompanyProfile[] = [
     about: 'Management consultancy in Cully, clients across Switzerland: business trips by train and own car, expense claims. No car park, no pool cars.',
     staff: 80,
     seed: 20261404,
-    modules: { parking: false, fleet: false, travelExpense: true, carpool: false },
+    modules: { parking: false, fleet: false, travelExpense: true, carpool: false, survey: false },
     languages: { fr: 0.6, de: 0.25, en: 0.15 },
     names: [INTL, DE_ZH, EN_NAMES],
     contractPct: [100, 100, 100, 100, 100, 90, 80, 80, 80, 60],
@@ -309,7 +309,7 @@ export const PROFILES: CompanyProfile[] = [
     about: 'Hospital group on five sites between Vevey and Monthey (Vaud and Valais), about 4,000 staff, 24-hour shifts, patients and visitors on every car park.',
     staff: 4000,
     seed: 20261406,
-    modules: { parking: true, fleet: true, travelExpense: true, carpool: true },
+    modules: { parking: true, fleet: true, travelExpense: true, carpool: true, survey: true },
     languages: { fr: 0.88, de: 0.04, it: 0.05, en: 0.03 },
     names: [FR_CHABLAIS, { ...PT_NAMES, weight: 0.2 }, { ...IT_NAMES, weight: 0.1 }, { ...BALKAN, weight: 0.15 }, { ...DE_SEELAND, weight: 0.05 }, { ...EN_NAMES, weight: 0.05 }],
     contractPct: [100, 100, 100, 100, 90, 80, 80, 80, 70, 60, 60, 50],

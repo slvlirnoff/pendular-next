@@ -106,8 +106,8 @@ export function siteAccessOf(config: Pick<CompanyConfig, 'siteAccess'> | null | 
 }
 
 /** Every module on: a company that says nothing about modules runs them all. */
-export const MODULE_DEFAULTS: CompanyModules = { parking: true, fleet: true, travelExpense: true, carpool: true };
-export const COMPANY_MODULES: CompanyModule[] = ['parking', 'fleet', 'travelExpense', 'carpool'];
+export const MODULE_DEFAULTS: CompanyModules = { parking: true, fleet: true, travelExpense: true, carpool: true, survey: true };
+export const COMPANY_MODULES: CompanyModule[] = ['parking', 'fleet', 'travelExpense', 'carpool', 'survey'];
 
 /** The company's modules, complete (absent = on). */
 export function modulesOf(config: Pick<CompanyConfig, 'modules'> | null | undefined): CompanyModules {
@@ -313,8 +313,13 @@ export function appealOf(offer: Pick<Offer, 'type' | 'appeal'>): OfferAppeal {
   return { allowed, onUphold, ...(allowed ? { withinDays: DEFAULT_APPEAL_DAYS } : {}) };
 }
 
-/** T12 / process flows G3: whether a person must answer the commute survey before asking for this offer. */
-export function surveyFirst(offer: Pick<Offer, 'requiresSurvey'>, config: Pick<CompanyConfig, 'surveyRequired'>, answered: boolean): boolean {
+/**
+ * T12 / process flows G3: whether a person must answer the week check before asking for this offer.
+ * Survey work package (14 Dec 2026): only the usual week is required (`answered` = a week given or
+ * confirmed in the last 12 months, `weekCurrent` in survey/), and never while the survey module is off.
+ */
+export function surveyFirst(offer: Pick<Offer, 'requiresSurvey'>, config: Pick<CompanyConfig, 'surveyRequired' | 'modules'>, answered: boolean): boolean {
+  if (!modulesOf(config).survey) return false;
   return !answered && !!(offer.requiresSurvey || config.surveyRequired);
 }
 

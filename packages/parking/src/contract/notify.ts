@@ -145,6 +145,7 @@ export function newsPath(n: Pick<Notification, 'kind' | 'action' | 'requestId' |
   if (n.kind === 'deskMessage' && !n.requestId && !a?.requestId) return seg('me', 'messages');
   if (n.kind === 'carpool' && !n.requestId) return a?.kind === 'request' ? seg('today', 'days', 'book') : seg('commute', 'carpool');
   const req = (id?: string) => seg('benefits', 'requests', ...(id ? [id] : []));
+  if (n.kind === 'survey') return a?.kind === 'weekCheck' ? seg('me', 'week') : seg('me', 'survey');
   if (!a) return req(n.requestId);
   if (a.kind === 'request') return seg('benefits', 'ask');
   if (a.kind === 'statement') return seg('benefits', 'payments');

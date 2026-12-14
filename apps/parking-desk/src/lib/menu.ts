@@ -72,7 +72,9 @@ export const GROUPS: MenuGroup[] = [
       { path: 'insights', key: 'd.nav.insights', also: 'prism map carte' },
       // Reports review U2 (14 Dec): percentiles, turned away, releases rebooked, permit share.
       { path: 'parking-use', key: 'd.nav.parkingUse', also: 'peak percentile p95 occupation taux usage auslastung utilizzo releases rebooked', modules: ['parking'] },
-      { path: 'climate', key: 'd.nav.modalSplit', also: 'co2 scope 3 climat klima modal split survey enquête' },
+      { path: 'climate', key: 'd.nav.modalSplit', also: 'co2 scope 3 climat klima modal split' },
+      // SV4 (14 Dec): the commute survey, its own module.
+      { path: 'survey', key: 'd.nav.survey', also: 'survey enquête umfrage sondaggio questionnaire mobility plan plan de mobilité week semaine', modules: ['survey'] },
       { path: 'fleet-report', key: 'd.nav.fleetReport', also: 'fleet travel report', modules: ['fleet'] },
       // G7: Payroll is a tab of Finance.
       { path: 'finance', key: 'd.nav.finance', also: 'ledger revenue revenus cost centre centre de coûts payroll salary salaires lohn export abacus' },
