@@ -4,7 +4,7 @@
  * and the order of the evidence cards per reason.
  */
 import { appealOf, type DeskAction, type InboxReason, type Lang, type Offer, type TextRef } from '@pareto/parking';
-import { ACTIONS_NEEDING_REASON, BACK_IN_ROUND, DECIDED, sharedActions, upholdOutcomeOf, upholdSentence, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
+import { BACK_IN_ROUND, reasonNeeded, DECIDED, sharedActions, upholdOutcomeOf, upholdSentence, type AskedSummary, type DeskTask, type InboxItem, type RequestDetail } from '@pareto/parking/contract';
 import type { T } from '@pareto/parking-ui';
 import { fmtDate, fmtPeriod } from './format.js';
 
@@ -18,7 +18,7 @@ export function tr(t: T, ref: TextRef | undefined): string {
 /** The older four decisions, behind "Other decision". */
 export const OTHER_DECISIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument'];
 
-export const needsReason = (a: DeskAction) => ACTIONS_NEEDING_REASON.includes(a);
+export const needsReason = (a: DeskAction, r?: Pick<RequestDetail['request'], 'inbox'>) => reasonNeeded(a, r);
 
 /** Decisions that ask "Are you sure?" with what follows before they are sent (R5: both appeal outcomes). */
 export const CONFIRM_ACTIONS: DeskAction[] = ['upholdAppeal', 'rejectAppeal'];

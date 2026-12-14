@@ -12,7 +12,7 @@
  * Pool cars, their places (customers, suppliers) and driving licences are entered by the fleet
  * manager and the desk through their screens' routes.
  */
-import { demoOnboardingCalls, fillPath } from '@pareto/parking/contract';
+import { campaignOf, demoOnboardingCalls, fillPath } from '@pareto/parking/contract';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type { IsoDate, Offer, Round } from '@pareto/parking';
 import type { Tool } from './api.js';
@@ -77,10 +77,13 @@ export async function setUp(tool: Tool, fx: Fixtures, plan: YearPlan = YEAR_2026
       const seedRound = (fx.seed.rounds as Round[]).find((r) => r.kind === 'yearly' && r.offerId === o.id);
       const existing = (tool.db.all('rounds') as Round[]).find((r) => r.kind === 'yearly' && r.siteId === siteId);
       const dates = { opensAt: at(f.opensOn, '00:00'), closesAt: at(f.closesOn, '23:59'), runsAt: at(f.runsOn, '06:00'), covers: { from: f.permitsFrom, to: `${f.permitsFrom.slice(0, 4)}-12-31` } };
-      if (existing) await must(tool, 'PUT', `/api/rounds/${existing.id}/dates`, 'desk-mobility', dates);
+      // sim-world-1 T-006: the offer already drafted its next round (2027); the 2026 round is a round of its
+      // own (2026 id, so its draw seed), not that draft re-dated. The draft stays for 2027.
+      if (existing && existing.covers.from === dates.covers.from) await must(tool, 'PUT', `/api/rounds/${existing.id}/dates`, 'desk-mobility', dates);
       else await must(tool, 'POST', '/api/rounds', 'desk-mobility', { kind: 'yearly', id: `round-yearly-${f.permitsFrom.slice(0, 4)}-${siteId}`, siteId, offerId: o.id, policyId: seedRound?.policy.id ?? o.roundPolicyId, ...dates, ...(seedRound ? { carParkIds: seedRound.carParkIds } : {}) });
     }
   }
+  await saveCampaigns(tool);
   // Pool cars and their bays, company places, driving licences seen by the fleet manager.
   const fleet = fx.fleet;
   let vehicles = 0;
@@ -138,6 +141,7 @@ export async function holdNextRoundOpen(tool: Tool, plan: YearPlan = YEAR_2026):
     const res = await tool.call('PUT', `/api/rounds/${r.id}/dates`, 'desk-mobility', { closesAt: plan.nextRound.closesAt, runsAt: plan.nextRound.runsAt });
     if (res.status === 200) moved.push(r.id);
   }
+  if (moved.length) await saveCampaigns(tool);
   return moved;
 }
 
@@ -147,4 +151,20 @@ export function followPlaces(tool: Tool, world: World): void {
     const p = (tool.db.all('places') as { id: string; name: string }[]).find((x) => x.name === c.name);
     if (p && p.id !== c.placeId) (world.customers.delete(c.placeId), world.customers.set(p.id, { ...c, placeId: p.id }));
   }
+}
+
+/**
+ * sim-world-1 T-005: the desk saves each coming round's campaign (the default dates and texts) before it
+ * opens, so the tool sends the announce on the opening day and the reminders after it. A round never saved
+ * sends nothing: the 2027 announce of 1 Oct never went out.
+ */
+export async function saveCampaigns(tool: Tool): Promise<string[]> {
+  const saved: string[] = [];
+  for (const r of tool.db.all('rounds') as Round[]) {
+    if (r.kind !== 'yearly' || r.status === 'published' || r.campaign || Date.parse(r.opensAt) <= Date.parse(tool.now)) continue;
+    const res = await tool.call('PUT', `/api/rounds/${r.id}/campaign`, 'desk-mobility', campaignOf(r, tool.db.get('offers', r.offerId) as Offer | undefined));
+    if (res.status === 200) saved.push(r.id);
+    else console.warn(`campaign ${r.id}: ${res.status} ${JSON.stringify(res.body).slice(0, 200)}`);
+  }
+  return saved;
 }

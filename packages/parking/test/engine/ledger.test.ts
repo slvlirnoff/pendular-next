@@ -110,3 +110,20 @@ group('occupancy', () => {
     expect(occupancy('g', '2026-12-10', '2026-12-10', c).find((x) => x.poolId === 'g-carpool')).toMatchObject({ granted: 1, free: 0 });
   });
 });
+
+group('outside review F1: payroll rows by cost centre', () => {
+  it("keeps the person's cost centre whatever the line order; a refund charged elsewhere is its own row", () => {
+    const lines = [
+      { month: '2026-12', kind: 'travelRefund' as const, chf: -50, employeeId: 'H', costCentre: 'CC-9', ref: 'C1' },
+      { month: '2026-12', kind: 'permitFee' as const, chf: 110, employeeId: 'H', costCentre: 'CC-1', ref: 'GH' },
+      { month: '2026-12', kind: 'travelRefund' as const, chf: -20, employeeId: 'H', costCentre: 'CC-1', ref: 'C2' },
+    ];
+    for (const ls of [lines, [...lines].reverse()]) {
+      const rows = payrollRows(ls);
+      expect(rows.map((r) => [r.costCentre, r.permitFee, r.subsidies, r.net])).toEqual([
+        ['CC-1', 110, -20, 90],
+        ['CC-9', 0, -50, -50],
+      ]);
+    }
+  });
+});

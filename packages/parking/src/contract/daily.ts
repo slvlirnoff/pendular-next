@@ -763,6 +763,11 @@ export interface IncidentBody {
   text: string;
 }
 
+/** POST /api/desk/incidents/:id/close (sim-world-1): what was done about it, kept on the incident. */
+export interface CloseIncidentBody {
+  reason: string;
+}
+
 // ---------------------------------------------------------------------------------------------
 // P9: life events and the desk thread (M10)
 // ---------------------------------------------------------------------------------------------

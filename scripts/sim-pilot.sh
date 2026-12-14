@@ -12,6 +12,8 @@ ME_PORT=${SIM_ME_PORT:-5188}
 BROWSER_PORT=${SIM_PORT:-8799}
 CONFIG=${SIM_CONFIG:-docs/usability/sim/pilot.json}
 OUT=docs/usability/sim/pilot-out
+# "state": "world" in the config starts the API from the year run (data/demo/world), otherwise the classic seed.
+CFG_STATE=$(node -e "const s=require('./'+process.argv[1]).state; console.log(s === 'world' ? process.cwd() + '/data/demo/world/state.json.gz' : (s || 'classic'))" "$CONFIG")
 mkdir -p "$OUT"
 
 # Playwright is not a repo dependency: a global install, the repo's, or NODE_PATH pointing at one.
@@ -28,7 +30,7 @@ pids=()
 # pnpm and tsx watch start children of their own: kill the whole tree, or the API stays on its port.
 killtree() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do killtree "$c"; done; kill "$1" 2>/dev/null || true; }
 trap 'for p in "${pids[@]}"; do killtree "$p"; done' EXIT INT TERM
-PARKING_DEMO_STATE=${PARKING_DEMO_STATE:-classic} PARKING_API_PORT=$API_PORT pnpm --filter @pareto/parking-api dev >"$OUT/api.log" 2>&1 & pids+=($!)
+PARKING_DEMO_STATE=${PARKING_DEMO_STATE:-$CFG_STATE} PARKING_API_PORT=$API_PORT pnpm --filter @pareto/parking-api dev >"$OUT/api.log" 2>&1 & pids+=($!)
 PARKING_API_URL=http://127.0.0.1:$API_PORT pnpm --filter @pareto/parking-desk exec vite --port "$DESK_PORT" --strictPort >"$OUT/desk.log" 2>&1 & pids+=($!)
 PARKING_API_URL=http://127.0.0.1:$API_PORT pnpm --filter @pareto/parking-me exec vite --port "$ME_PORT" --strictPort >"$OUT/me.log" 2>&1 & pids+=($!)
 

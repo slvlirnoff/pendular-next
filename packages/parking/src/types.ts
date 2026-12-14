@@ -2177,6 +2177,8 @@ export interface Incident {
   /** B5 (QW1): the desk closed it (dashboard to-do); absent = open. */
   closedAt?: IsoDateTime;
   closedBy?: DeskUserId;
+  /** sim-world-1: what the desk did about it (asked when closing). */
+  closeReason?: string;
 }
 
 /** D0 (P9): what changed in the person's life ("Something changed?", M10). */

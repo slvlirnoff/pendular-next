@@ -137,8 +137,11 @@ for (const [name, make] of [['API', api], ['mock', mock]] as const) {
         const again = await call<MeIncidentResult>('POST', '/api/me/incidents', 'E-0002', { kind: 'full', carParkId: 'lhq-garage' });
         expect((await call('POST', `/api/me/incidents/${again.body.incident.id}/take`, 'E-0002')).status).toBe(409);
       }
-      const closed = await call('POST', `/api/desk/incidents/${rep.body.incident.id}/close`);
+      // sim-world-1: closing needs what was done about it.
+      expect((await call('POST', `/api/desk/incidents/${rep.body.incident.id}/close`, undefined, {})).status).toBe(400);
+      const closed = await call<{ closeReason?: string }>('POST', `/api/desk/incidents/${rep.body.incident.id}/close`, undefined, { reason: 'Space freed, car moved' });
       expect(closed.status).toBe(200);
+      expect(closed.body.closeReason).toBe('Space freed, car moved');
       expect((await call<Inbox>('GET', '/api/desk/inbox')).body.incidents!.map((i) => i.incident.id)).not.toContain(rep.body.incident.id);
     });
 

@@ -118,6 +118,10 @@ describe('report from the demo data', () => {
       expect(parts.reduce((a, p) => a + p.pct, 0)).toBeCloseTo(100, 0);
     }
     expect(data.carDriverPct).toBe(data.split.basis.find((p) => p.label === 'carAlone')!.pct);
+    // Outside review C4: the same figure as the CO2 workbook's person-days (drive alone / days on site).
+    const onSite = data.co2.rows.filter((r) => r.mode !== 'telework').reduce((a, r) => a + r.days, 0);
+    const alone = data.co2.rows.filter((r) => r.mode === 'car').reduce((a, r) => a + r.days, 0);
+    expect(data.carDriverPct).toBeCloseTo((alone / onSite) * 100, 1);
     expect(data.split.trend.at(-1)).toEqual({ year: 2026, pct: data.carDriverPct });
     // Benefits held: among the days with a benefit; no "unknown" part.
     expect(data.split.observed.some((p) => p.label === 'unknown')).toBe(false);

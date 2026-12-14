@@ -198,3 +198,15 @@ export function assignmentCheck(result: RoundResult | undefined): PrepublishChec
     });
   return { accessibleOverflow: acc, evList: ev, text };
 }
+
+/**
+ * Requests of a published round that its published result does not rank (T-006, Claire): asked
+ * after publication, they wait at the end of the waitlist or got a space the round left free, so
+ * the round's tiers do not count them while its request count does.
+ */
+export const afterPublishOf = <T extends Pick<ParkingRequest, 'id'>>(round: Pick<Round, 'status' | 'result'>, requests: readonly T[]): T[] => {
+  if (round.status !== 'published' || !round.result) return [];
+  const r = round.result;
+  const ranked = new Set([...r.tiers.flatMap((t) => t.placements), ...r.waitlist, ...(r.late ?? [])].map((p) => p.requestId));
+  return requests.filter((x) => !ranked.has(x.id));
+};

@@ -31,9 +31,18 @@ export function setNoUsablePtRatio(n: number | null | undefined): void {
 const MINUS = '−';
 
 /** "1’234", "1’234.5" with `digits` decimals (fixed); negatives with a true minus. */
+/**
+ * `n` rounded to `digits` decimals, halves away from zero as on paper and in Excel: 4.965 gives
+ * 4.97 (toFixed gives 4.96, as 4.965 is stored as 4.96499…). Outside review C4.
+ */
+export function roundTo(n: number, digits = 0): number {
+  const f = 10 ** digits;
+  return (Math.sign(n) * Math.round(Number((Math.abs(n) * f).toPrecision(15)))) / f;
+}
+
 export function fmtNumber(n: number, digits = 0): string {
   if (!Number.isFinite(n)) return '–';
-  const fixed = Math.abs(n).toFixed(digits);
+  const fixed = roundTo(Math.abs(n), digits).toFixed(digits);
   const [int = '0', dec] = fixed.split('.');
   const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, THOUSANDS);
   const neg = n < 0 && Number(fixed) !== 0;

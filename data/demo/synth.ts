@@ -39,7 +39,7 @@ import { applyLeavers, employmentPlan } from './employment.js';
 import { leaverEffects } from '../../packages/parking/src/engine/employment.js';
 import type { EmploymentFile } from '../../packages/parking/src/fixtures.js';
 import { carpoolPlan, declaredProfiles } from './profiles.js';
-import { contextFromFixtures, crewGrants, evaluate, liftCarpoolLeave, featuredFree, NOTE, passengerSeatsOf, publishRound, runDailyRound, runTieredRound, seedForRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
+import { contextFromFixtures, crewGrants, evaluate, liftCarpoolLeave, featuredFree, passengerSeatsOf, publishRound, runDailyRound, runTieredRound, seedForRound, slotIdOf, spareFree, subjectFor } from '../../packages/parking/src/process.js';
 import { DEFAULT_SLOT_TYPES, withPlaceSlots } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
@@ -620,8 +620,9 @@ function companyFile(): CompanyFile {
     tiers: [
       { id: 'd1-reduced', name: { fr: 'Mobilité réduite', en: 'Reduced mobility', de: 'Eingeschränkte Mobilität', it: 'Mobilità ridotta' }, who: { field: 'reducedMobility', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier', grantAll: true },
       { id: 'd3-carpool', name: { fr: 'Covoiturage', en: 'Carpool', de: 'Fahrgemeinschaft', it: 'Car pooling' }, who: { field: 'carpoolConfirmed', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier' },
-      { id: 'd4-shift', name: { fr: 'Personnel en horaires', en: 'Shift staff', de: 'Schichtpersonal', it: 'Personale a turni' }, who: { field: 'shiftWork', op: 'isTrue' }, rankedBy: [{ field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier' },
-      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'waitlist' },
+      // Cyprien 13 Dec: as in the yearly round, a shift that starts before the first useful PT, earliest gap first.
+      { id: 'd4-shift', name: { fr: 'Horaire avant le premier TP utile', en: 'Shift before first useful PT', de: 'Schicht vor dem ersten passenden ÖV', it: 'Turno prima del primo TP utile' }, who: { field: 'shiftGapMin', op: 'gt', value: 0 }, rankedBy: [{ field: 'shiftGapMin', dir: 'desc' }, { field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'nextTier' },
+      { id: 'd5-others', name: { fr: 'Les autres', en: 'Everyone else', de: 'Alle anderen', it: 'Tutti gli altri' }, who: { all: [] }, rankedBy: [{ field: 'ptCarRatio', dir: 'desc' }, { field: 'requestedAt', dir: 'asc' }], poolIds: [], poolPurposes: DAILY_SOURCES, releasedSpaces: true, ifNotGranted: 'waitlist' },
     ],
     waitlistRankedBy: [{ field: 'requestedAt', dir: 'asc' }],
     renewalTier: false,
@@ -1827,12 +1828,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     q.decision = { at: q.createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : CHF ${prev.subsidyChf} par an pour votre abonnement.`, en: `Granted: CHF ${prev.subsidyChf} a year towards your pass.`, de: `Bewilligt: CHF ${prev.subsidyChf} pro Jahr an Ihr Abo.`, it: `Concesso: CHF ${prev.subsidyChf} all’anno per il suo abbonamento.` } };
     grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2027-01-01', to: '2027-12-31', subsidyChf: prev.subsidyChf! });
   }
-  // Ties at the cut-off, as the engine flagged them (none when the boundary pair differs).
-  for (const p of tiers.flatMap((t) => t.placements).filter((p) => (p.note ?? '').includes(NOTE.tieAtCutOff))) {
-    const r = requests.find((q) => q.id === p.requestId)!;
-    r.inbox = ['tieAtCutOff'];
-    r.dueOn = '2026-12-12';
-  }
+  // Ties at the cut-off are settled by the tie-break and noted on the placement (Cyprien 13 Dec: not a desk task).
 
   // The crews picked before the round, with their 2026 history (see above).
   const carpoolOffer = company.offers.find((o) => o.type === 'carpool')!;

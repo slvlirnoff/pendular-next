@@ -879,7 +879,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   };
   const button = (a: DeskAction, primary: boolean, extra?: Extra, disabled = false) => {
     const hint = a === 'grant' && plain ? { key: 'd.p3.plain', params: {} } : actionHint(a, ctx);
-    const blocked = needsReason(a) && !reason.trim();
+    const blocked = needsReason(a, r) && !reason.trim();
     // Layout round 2 (R2): a read-only role sees the facts, not buttons it cannot use.
     if (readOnly) return null;
     if (a === 'waitlist' && lateYearly && !extra) extra = { waitlistAt: waitAt };
@@ -901,7 +901,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         {hint ? (
           <span className="pd-k dk-action-hint">
             {a === 'grant' && plain ? plain.hint : t(hint.key, hint.params)}
-            {needsReason(a) ? ` · ${t('d.task.reasonNeeded')}` : ''}
+            {needsReason(a, r) ? ` · ${t('d.task.reasonNeeded')}` : ''}
           </span>
         ) : null}
       </div>
@@ -1051,7 +1051,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           ) : null}
           {primary.length ? (
             <>
-              {task.quotaDays?.length || !primary.some(needsReason) ? null : reasonBox}
+              {task.quotaDays?.length || !primary.some((a) => needsReason(a, r)) ? null : reasonBox}
               <div className="dk-actions">{primary.map((a, i) => button(a, i === 0, qi && a === 'grant' && give !== qi.askedPerMonth ? { grantedPerMonth: give } : undefined, !!qi && a === 'grant' && !(give > qi.currentPerMonth && give <= qi.askedPerMonth)))}</div>
             </>
           ) : null}
@@ -1100,7 +1100,7 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
         <details open={!task}>
           <summary style={{ cursor: 'pointer' }}>{t('d.task.other')}</summary>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
-            {task && (primary.some(needsReason) || task.quotaDays?.length) ? null : reasonBox}
+            {task && (primary.some((a) => needsReason(a, r)) || task.quotaDays?.length) ? null : reasonBox}
             <div className="dk-actions">{other.map((a) => button(a, false))}</div>
           </div>
         </details>
