@@ -40,7 +40,7 @@ import type {
 import type { BusinessTripFile } from '../fixtures.js';
 import { modulesOf, travelPolicyOf } from '../config.js';
 import { tzOffset } from '../calendar.js';
-import { licenceProblem, licenceValid } from '../fleet/licence.js';
+import { licenceCheckDue, licenceCheckPolicyOf, licenceCheckProblem, licenceDeadline } from '../fleet/licence.js';
 import { aroundTrip, freeVehicles, isFree, MIN, ms, windowProblem, type FleetState, type Window } from '../fleet/availability.js';
 import { co2PerKm, policyOptions } from '../fleet/policy.js';
 import { refundReference } from '../fleet/refund.js';
@@ -418,7 +418,7 @@ export function tripOps(s: TripStore) {
   };
 
   /** Everything the search knew, for the verdicts (and kept for F9's preview). */
-  const factsOf = async (e: Employee, t: Pick<BusinessTrip, 'date' | 'time' | 'returnAt' | 'from' | 'to'>, place: Place | null, a: Answer): Promise<{ facts: TripFacts; outPick: Trip | null; backPick: Trip | null; licence: boolean }> => {
+  const factsOf = async (e: Employee, t: Pick<BusinessTrip, 'date' | 'time' | 'returnAt' | 'from' | 'to'>, place: Place | null, a: Answer): Promise<{ facts: TripFacts; outPick: Trip | null; backPick: Trip | null }> => {
     const p = policy();
     const f = a.file;
     const returns = t.returnAt !== null;
@@ -456,7 +456,6 @@ export function tripOps(s: TripStore) {
         ...(ways.length ? { ways } : {}),
       };
     }
-    const licence = licenceValid(e, t.date);
     const fleetOn = modulesOf(s.config()).fleet;
     const siteId = t.from.siteId ?? e.siteId;
     const cw = windowOf(t, car.durationMin);
@@ -466,15 +465,14 @@ export function tripOps(s: TripStore) {
       pt,
       car,
       bike,
-      // No licence seen by the desk: no pool car (the screen says why).
-      // No fleet module: no pool vehicle to offer.
-      fleetCars: licence && fleetOn ? fleetFacts(e, siteId, cw, CAR_KINDS) : [],
-      ...(!fleetOn ? { noFleetCar: 'module' as const } : !licence ? { noFleetCar: 'licence' as const } : {}),
+      // No fleet module: no pool vehicle to offer. The licence no longer decides (Cyprien 14 Dec): the desk checks it before pick-up.
+      fleetCars: fleetOn ? fleetFacts(e, siteId, cw, CAR_KINDS) : [],
+      ...(!fleetOn ? { noFleetCar: 'module' as const } : {}),
       fleetBikes: fleetOn ? fleetFacts(e, siteId, bw, BIKE_KINDS) : [],
       bookedHours: r1((ms(cw.to) - ms(cw.from)) / (60 * MIN)),
       partners: p.partners.filter((x) => !x.siteIds || x.siteIds.includes(siteId)),
     };
-    return { facts, outPick, backPick, licence };
+    return { facts, outPick, backPick };
   };
 
   const policyText = (p: TravelPolicy): TextRef => ({
@@ -492,16 +490,22 @@ export function tripOps(s: TripStore) {
       : { key: `travel.prices.${k}`, fallback: base };
   };
 
-  const poolCarsAhead = (id: string): number => {
-    const cars = new Set(policy().categories.filter((c) => CAR_KINDS.includes(c.kind)).map((c) => c.id));
-    return s.bookings().filter((b) => b.employeeId === id && cars.has(b.categoryId) && b.status === 'confirmed' && b.from.slice(0, 10) >= s.today()).length;
+  /**
+   * Licence check at pick-up (Cyprien 14 Dec): when the desk has not seen the person's licence, or
+   * saw it too long ago, the trip says where and by when to show it. The key code waits for it.
+   */
+  const licenceHint = (e: Employee, t: BusinessTrip): TextRef[] => {
+    const cfg = s.config();
+    if (!modulesOf(cfg).fleet || !licenceCheckProblem(e, 'B', t.date, licenceCheckPolicyOf(cfg).recheckMonths)) return [];
+    const from = windowOf(t, travelMinOf(t, 'car')).from;
+    const by = licenceDeadline(from, cfg, siteOfTrip(t));
+    return ms(s.now()) > ms(by)
+      ? [{ key: 'travel.hint.licencePickUp', fallback: 'Pool car: show your driving licence to the mobility desk before pick-up. You get the key once the desk has seen it.' }]
+      : [{ key: 'travel.hint.licenceBy', fallback: `Pool car: show your driving licence to the mobility desk by ${by.slice(0, 16).replace('T', ' ')}. You get the key once the desk has seen it.`, params: { when: by } }];
   };
-  const hintsOf = (e: Employee, date: IsoDate, source: TripView['source']): TextRef[] => [
+  const hintsOf = (e: Employee, t: BusinessTrip, source: TripView['source']): TextRef[] => [
     ...(source === 'estimate' ? [{ key: 'travel.hint.estimate', fallback: 'Times and prices estimated from distances: the route planner has no timetable for this trip in the demo.' }] : []),
-    ...(licenceProblem(e, date) === 'none' ? [{ key: 'travel.hint.noLicence', fallback: 'No pool car: the mobility desk has not seen your driving licence yet.' }] : []),
-    // R5 (N-06): pool cars booked before the licence went stay booked; say so, so the two do not read as a contradiction.
-    ...(licenceProblem(e, date) && poolCarsAhead(e.id) ? [{ key: 'travel.hint.bookedBefore', fallback: `Pool car bookings made before stay booked (${poolCarsAhead(e.id)}); a new one needs a driving licence on file.`, params: { n: poolCarsAhead(e.id) } }] : []),
-    ...(licenceProblem(e, date) === 'expired' ? [{ key: 'travel.hint.licenceExpired', fallback: 'No pool car: your driving licence on file has ended. Show the new one to the mobility desk.' }] : []),
+    ...licenceHint(e, t),
   ];
 
   /** The trip's view: its options as shown, and the PT rows out and back. */
@@ -515,7 +519,7 @@ export function tripOps(s: TripStore) {
     const pass = e.ptPass ?? null;
     const out = rows(ans.file.out, 'out', ans.file, pass, pick?.out, t.time.arriveBy, t.date);
     const back = rows(ans.file.back, 'back', ans.file, pass, pick?.back, undefined, t.date);
-    const hints = hintsOf(e, t.date, ans.source);
+    const hints = hintsOf(e, t, ans.source);
     return {
       trip: t,
       options: t.options,
@@ -594,19 +598,16 @@ export function tripOps(s: TripStore) {
     const w = windowOf(t, travelMinOf(t, bike ? 'bike' : 'car'));
     const st = state();
     const kinds = bike ? BIKE_KINDS : CAR_KINDS;
-    const licence = bike || licenceValid(e, t.date);
     const siteCats = p.categories.filter((c) => kinds.includes(c.kind) && st.vehicles.some((v) => v.categoryId === c.id && v.siteId === siteId && v.status === 'active'));
     const freeAt = (cid: string) => freeVehicles(cid, w, st, { siteId }).filter((v) => v.siteId === siteId && v.status === 'active');
-    const vehicles = licence ? freeAt(category.id).map((vehicle) => ({ vehicle, carParkName: s.carParkName(vehicle.carParkId), whereText: whereTextOf(vehicle, s.carParkName(vehicle.carParkId)) })) : [];
+    const vehicles = freeAt(category.id).map((vehicle) => ({ vehicle, carParkName: s.carParkName(vehicle.carParkId), whereText: whereTextOf(vehicle, s.carParkName(vehicle.carParkId)) }));
     const ways = t.returnAt !== null ? 2 : 1;
     const km = bike ? (t.facts?.bike?.km ?? kmOf(t)) : kmOf(t);
     const v0 = vehicles[0]?.vehicle ?? st.vehicles.find((v) => v.categoryId === category.id);
     const hours = (ms(w.to) - ms(w.from)) / (60 * MIN);
     const estimate = v0 ? r2(km * ways * v0.internalPrice.perKmChf + hours * (v0.internalPrice.perHourChf ?? 0)) : (opt?.costChf ?? 0);
     const factor = category.kind === 'cargoBike' ? 'ebike' : category.kind;
-    const verdict = !licence
-      ? { level: 'notOffered' as const, text: licenceProblem(e, t.date) === 'expired' ? { key: 'travel.verdict.licenceExpired', fallback: 'Your driving licence on file has ended' } : { key: 'travel.verdict.noLicence', fallback: 'The desk has not seen your driving licence' } }
-      : !vehicles.length
+    const verdict = !vehicles.length
         ? { level: 'notOffered' as const, text: { key: 'travel.verdict.noneFree', fallback: 'None free then' } }
         : opt && opt.mode === (bike ? 'fleetBike' : 'fleetCar')
           ? opt.verdict // The policy's verdict is per mode, not per category.
@@ -616,7 +617,7 @@ export function tripOps(s: TripStore) {
     return {
       tripId: t.id,
       category,
-      categories: siteCats.map((c) => ({ category: c, free: licence || BIKE_KINDS.includes(c.kind) ? freeAt(c.id).length : 0 })),
+      categories: siteCats.map((c) => ({ category: c, free: freeAt(c.id).length })),
       vehicles,
       from: w.from,
       to: w.to,
@@ -666,7 +667,6 @@ export function tripOps(s: TripStore) {
       const isBike = BIKE_KINDS.includes(cat.kind);
       // The verdict checked above is the option's mode: the category must be of that mode.
       if (isBike !== (o.mode === 'fleetBike')) bad(`${cat.label.en} is not a ${o.mode === 'fleetBike' ? 'bike' : 'car'} category`);
-      if (!isBike && !licenceValid(e, t.date)) throw licenceProblem(e, t.date) === 'expired' ? new TripError(403, 'licenceExpired', 'Your driving licence on file has ended: show the new one to the mobility desk') : new TripError(403, 'noLicence', 'The mobility desk has not seen your driving licence');
       const siteId = siteOfTrip(t);
       const dflt = windowOf(t, travelMinOf(t, isBike ? 'bike' : 'car'));
       const w: Window = { from: body!.from ?? dflt.from, to: body!.to ?? dflt.to };
@@ -730,9 +730,15 @@ export function tripOps(s: TripStore) {
     s.putTrip(trip);
     const v = booking ? s.vehicles().find((x) => x.id === booking!.vehicleId) : undefined;
     const clock = (x: string) => localParts(x, s.config().timezone)?.clock ?? x.slice(11, 16);
+    // Licence check at pick-up (Cyprien 14 Dec): the booking stands; the desk sees the licence before the key.
+    const licenceDue = booking && v ? licenceCheckDue(e, v, booking, s.config(), s.now()) : null;
     const done: TextRef =
       approval === 'pending'
         ? { key: 'travel.done.approval', fallback: v ? `Asked: ${v.name}, held for you until the desk answers.` : 'Sent to the mobility desk: you hear back before the trip.', params: { vehicle: v?.name ?? '' } }
+        : booking && v && licenceDue
+          ? licenceDue.late
+            ? { key: 'travel.done.fleetLicencePickUp', fallback: `Booked: ${v.name} from ${clock(booking.from)}. Show your driving licence to the mobility desk before pick-up: you get the key once the desk has seen it.`, params: { vehicle: v.name, from: clock(booking.from), to: clock(booking.to) } }
+            : { key: 'travel.done.fleetLicence', fallback: `Booked: ${v.name} from ${clock(booking.from)}. Show your driving licence to the mobility desk by ${licenceDue.dueBy.slice(0, 16).replace('T', ' ')}: you get the key once the desk has seen it.`, params: { vehicle: v.name, from: clock(booking.from), to: clock(booking.to), when: licenceDue.dueBy } }
         : booking && v
           ? { key: 'travel.done.fleet', fallback: `Booked: ${v.name} from ${clock(booking.from)}, key box code the day before.`, params: { vehicle: v.name, from: clock(booking.from), to: clock(booking.to) } }
           : o.mode === 'pt'
@@ -814,6 +820,7 @@ export function tripOps(s: TripStore) {
     return {
       state: state(),
       config: s.config(),
+      employee: (id: string) => s.employee(id),
       now: s.now(),
       carParkName: s.carParkName,
       tripLabel: (id: string) => trips.get(id)?.to.label,

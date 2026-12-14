@@ -1,27 +1,38 @@
 /**
  * Y10 (run 4 F-03): driving licences the desk has seen (A16, Driving licences tab). Expired and
  * soon-ending ones first; record a licence for a colleague, change its categories or end date,
- * remove it. Pool cars and vans are booked only on a licence valid that day. Rules: `contract/licences.ts`.
+ * remove it. Rules: `contract/licences.ts`.
+ *
+ * Licence check at pick-up (Cyprien 14 Dec): anyone may book a pool car; the desk sees the licence in
+ * person before the key is handed over. The "Check before pick-up" list shows the bookings of the
+ * next 14 days still waiting for it; `#/fleet-licences/<employee>` opens the form for that person.
  */
 import { useState } from 'react';
-import type { LicenceRow, LicenceState, LicenceList } from '@pareto/parking/contract';
+import type { LicenceDueRow, LicenceRow, LicenceState, LicenceList } from '@pareto/parking/contract';
 import { DataTable, FormActions, href, ListCard, Panel, ScreenHead, Show, StatTile, StatTiles, useApi, useI18n, usePaged, useRoute, DateField, type Column, type Loaded } from '@pareto/parking-ui';
 import { PersonName } from '../../components/InboxM5.js';
 import { errorText } from '../../lib/errors.js';
 import { fmtDateYear } from '../../lib/format.js';
+import { when } from './FleetParts.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
 import { PersonPick } from '../../components/PersonPick.js';
 import { FleetTabs } from './FleetTabs.js';
 
-type Filter = 'all' | 'expired' | 'expiresSoon';
+type Filter = 'all' | 'expired' | 'expiresSoon' | 'recheck';
 
-export function LicencesScreen() {
+export function LicencesScreen({ person }: { person?: string | undefined }) {
   const { t } = useI18n();
   const res = useRoute('GET /api/fleet/licences', {});
   const canWrite = useCanWrite('fleet');
   const [filter, setFilter] = useState<Filter>('all');
-  const [editing, setEditing] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  // A person in the address (from Needs you or the list below) opens their form.
+  const editing = picked ?? (person && canWrite ? person : null);
+  const setEditing = (id: string | null) => {
+    setPicked(id);
+    if (id === null && person) location.hash = href('fleet-licences');
+  };
   return (
     <>
       {/* Same title as the Fleet tabs it sits under, like Rounds | Tier policies. */}
@@ -40,18 +51,50 @@ export function LicencesScreen() {
       {editing === '' ? <LicenceForm onDone={() => setEditing(null)} /> : null}
       {editing !== null && editing !== '' ? <LicenceEdit id={editing} res={res} onDone={() => setEditing(null)} /> : null}
       <Show res={res}>
-        {(v) => <LicenceTable v={v} filter={filter} setFilter={setFilter} canWrite={canWrite} onEdit={setEditing} />}
+        {(v) => (
+          <>
+            <DueTable v={v} canWrite={canWrite} onRecord={setEditing} />
+            <LicenceTable v={v} filter={filter} setFilter={setFilter} canWrite={canWrite} onEdit={setEditing} />
+          </>
+        )}
       </Show>
     </>
   );
 }
 
 function LicenceEdit({ id, res, onDone }: { id: string; res: Loaded<LicenceList>; onDone(): void }) {
-  const row = res.state === 'ok' ? res.data.rows.find((r) => r.employeeId === id) : undefined;
-  return row ? <LicenceForm row={row} onDone={onDone} /> : null;
+  if (res.state !== 'ok') return null;
+  const row = res.data.rows.find((r) => r.employeeId === id);
+  const due = res.data.due.find((r) => r.employeeId === id);
+  // Seen again: today's check; a person with nothing on file starts with B.
+  return row ? <LicenceForm row={row} onDone={onDone} /> : <LicenceForm employeeId={id} {...(due ? { name: due.name } : {})} onDone={onDone} />;
 }
 
-const TONE: Record<LicenceState, string> = { expired: 'dk-tone-bad', expiresSoon: 'dk-tone-warn', valid: '' };
+const TONE: Record<LicenceState, string> = { expired: 'dk-tone-bad', recheck: 'dk-tone-warn', expiresSoon: 'dk-tone-warn', valid: '' };
+
+/** Bookings whose driver must still show their licence before the key is handed over. */
+function DueTable({ v, canWrite, onRecord }: { v: LicenceList; canWrite: boolean; onRecord(id: string): void }) {
+  const { t, lang } = useI18n();
+  if (!v.due.length) return null;
+  const columns: Column<LicenceDueRow>[] = [
+    { key: 'id', head: t('d.lay.id'), nowrap: true, cell: (r) => <a className="pd-idlink" href={href('people', r.employeeId)}>{r.employeeId}</a> },
+    { key: 'who', head: t('d.fl.who'), cell: (r) => (<><PersonName id={r.employeeId} name={r.name} /> <span className="pd-k">{r.department}</span></>) },
+    { key: 'vehicle', head: t('d.lp.vehicle'), cell: (r) => `${r.vehicleName} · ${when(r.from, lang)}` },
+    { key: 'by', head: t('d.lp.by'), nowrap: true, cell: (r) => (r.late ? <span className="dk-tone-bad">{t('d.lp.beforePickUp')}</span> : when(r.dueBy, lang)) },
+    { key: 'why', head: t('d.lp.reason'), cell: (r) => t(`d.fs.licenceWhy.${r.reason}`, { need: r.need }) },
+  ];
+  return (
+    <ListCard title={t('d.lp.dueTitle')} count={v.due.length}>
+      <DataTable
+        rows={v.due}
+        columns={columns}
+        rowKey={(r) => r.bookingId}
+        actionsLabel={t('d.lay.more')}
+        {...(canWrite ? { actions: (r: LicenceDueRow) => [{ label: t('d.fs.recordLicence'), onClick: () => onRecord(r.employeeId) }] } : {})}
+      />
+    </ListCard>
+  );
+}
 
 function LicenceTable({ v, filter, setFilter, canWrite, onEdit }: { v: LicenceList; filter: Filter; setFilter(f: Filter): void; canWrite: boolean; onEdit(id: string): void }) {
   const { t, lang } = useI18n();
@@ -78,6 +121,7 @@ function LicenceTable({ v, filter, setFilter, canWrite, onEdit }: { v: LicenceLi
         <StatTile label={t('d.b7.lic.onFile')} value={v.counts.onFile} active={filter === 'all'} onClick={() => setFilter('all')} />
         <StatTile label={t('d.b7.lic.expired')} value={v.counts.expired} {...(v.counts.expired ? { tone: 'warn' as const } : {})} active={filter === 'expired'} onClick={() => setFilter('expired')} />
         <StatTile label={t('d.b7.lic.soon', { n: v.soonDays })} value={v.counts.expiresSoon} active={filter === 'expiresSoon'} onClick={() => setFilter('expiresSoon')} />
+        <StatTile label={t('d.lp.recheck', { n: v.recheckMonths })} value={v.counts.recheck} active={filter === 'recheck'} onClick={() => setFilter('recheck')} />
       </StatTiles>
       <ListCard title={t('d.b7.lic.title')} count={rows.length} footer={page.pager}>
         <DataTable
@@ -100,10 +144,10 @@ function LicenceTable({ v, filter, setFilter, canWrite, onEdit }: { v: LicenceLi
   );
 }
 
-function LicenceForm({ row, onDone }: { row?: LicenceRow; onDone(): void }) {
+function LicenceForm({ row, employeeId: preset, name, onDone }: { row?: LicenceRow; employeeId?: string; name?: string; onDone(): void }) {
   const { t } = useI18n();
   const { client, refresh } = useApi();
-  const [employeeId, setEmployeeId] = useState(row?.employeeId ?? '');
+  const [employeeId, setEmployeeId] = useState(row?.employeeId ?? preset ?? '');
   const [cats, setCats] = useState(row?.licence.categories.join(', ') ?? 'B');
   const [until, setUntil] = useState(row?.licence.expiresOn ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +172,7 @@ function LicenceForm({ row, onDone }: { row?: LicenceRow; onDone(): void }) {
   };
   return (
     <Panel
-      title={row ? `${t('d.b7.lic.title')} · ${row.name}` : t('d.b7.lic.record')}
+      title={row ? `${t('d.b7.lic.title')} · ${row.name}` : name ? `${t('d.b7.lic.record')} · ${name}` : t('d.b7.lic.record')}
       onClose={onDone}
       testId="licence-form"
       footer={
@@ -159,7 +203,8 @@ function LicenceForm({ row, onDone }: { row?: LicenceRow; onDone(): void }) {
           void go(false);
         }}
       >
-        {row ? null : <PersonPick value={employeeId} onChange={setEmployeeId} label={t('d.fl.who')} placeholder={t('d.fl.whoHint')} />}
+        {row ? <p className="pd-k">{t('d.lp.seenNow')}</p> : null}
+        {row || preset ? null : <PersonPick value={employeeId} onChange={setEmployeeId} label={t('d.fl.who')} placeholder={t('d.fl.whoHint')} />}
         <label className="dk-field">
           <span className="pd-k">{t('d.b7.lic.cats')}</span>
           <input className="dk-input" required value={cats} onChange={(e) => setCats(e.target.value.toUpperCase())} placeholder="B, BE" />

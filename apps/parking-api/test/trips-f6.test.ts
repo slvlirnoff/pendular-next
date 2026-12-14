@@ -140,7 +140,7 @@ describe.each([
     expect((await call('/api/fleet/bookings/FB-00442', 'desk-mobility')).body.keys.code).toMatch(/^\d{4}$/);
   });
 
-  it('lists places and saves my own; no pool car without a licence seen', async () => {
+  it('lists places and saves my own; a pool car without a licence seen: booked, licence first, key held', async () => {
     const call = make();
     const hits = (await call('/api/places?q=yverdon')).body;
     expect(hits[0].place.id).toBe('PL-yverdon-atelier-nord');
@@ -151,10 +151,57 @@ describe.each([
     // Only the desk sees everyone's places (no header counts as the desk in the API, as on every desk route).
     expect((await call('/api/places?q=rochat', 'desk-mobility')).body).toHaveLength(1);
     expect((await call('/api/places', 'E-0001', 'POST', { name: 'x', kind: 'customer', address: 'a', town: 't' })).status).toBe(403);
+    // Licence check at pick-up (Cyprien 14 Dec): the car is offered; the trip says where and by when to show the licence.
     const noLicence = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && !fx.fleet?.licences?.[e.id] && !e.persona)!;
     const s = await call('/api/me/trips/search', noLicence.id, 'POST', { ...yverdon, to: { placeId: 'PL-bulle-gruyere-composants' } });
     expect(s.status, JSON.stringify(s.body)).toBe(200);
-    expect(s.body.options.some((o: any) => o.mode === 'fleetCar')).toBe(false);
-    expect(s.body.hints.map((h: any) => h.key)).toContain('travel.hint.noLicence');
+    const car = s.body.options.find((o: any) => o.mode === 'fleetCar');
+    expect(car).toBeTruthy();
+    const hint = s.body.hints.find((h: any) => h.key === 'travel.hint.licenceBy');
+    // The working day before pick-up (Thu 17 Dec), at 17:00.
+    expect(hint?.params.when).toBe('2026-12-16T17:00:00+01:00');
+    const done = await call(`/api/me/trips/${s.body.trip.id}/choose`, noLicence.id, 'POST', { optionId: car.id, reason: { kind: 'equipment' } });
+    expect(done.status, JSON.stringify(done.body)).toBe(200);
+    expect(done.body.done.key).toBe('travel.done.fleetLicence');
+    const id = done.body.booking.id;
+    const held = (await call(`/api/me/fleet-bookings/${id}`, noLicence.id)).body;
+    expect(held.licenceCheck).toMatchObject({ reason: 'none', need: 'B', late: false, dueBy: '2026-12-16T17:00:00+01:00' });
+    expect(held.keys.code).toBeUndefined();
+    expect(held.can.checkOut).toBe(false);
+    // The fleet manager sees it in Needs you and on Driving licences, records the licence, and the key shows.
+    // Needs you lists the coming 7 days: not yet on Wed 9 Dec, on Mon 14 Dec.
+    expect((await call('/api/fleet/overview', 'desk-fleet')).body.needsYou.some((n: any) => n.bookingId === id)).toBe(false);
+    expect((await call('/api/demo/clock', 'desk-mobility', 'POST', { now: '2026-12-14T08:00:00+01:00' })).status).toBe(200);
+    const needs = (await call('/api/fleet/overview', 'desk-fleet')).body.needsYou;
+    expect(needs.some((n: any) => n.kind === 'licence' && n.bookingId === id && n.driver.id === noLicence.id)).toBe(true);
+    const lic = (await call('/api/fleet/licences', 'desk-fleet')).body;
+    expect(lic.due.find((r: any) => r.bookingId === id)).toMatchObject({ employeeId: noLicence.id, reason: 'none' });
+    expect((await call(`/api/fleet/licences/${noLicence.id}`, 'desk-fleet', 'PUT', { categories: ['B'] })).status).toBe(200);
+    const ok = (await call(`/api/me/fleet-bookings/${id}`, noLicence.id)).body;
+    expect(ok.licenceCheck).toBeUndefined();
+    // The code itself shows from the day before (the desk sees it at once).
+    expect((await call(`/api/fleet/bookings/${id}`, 'desk-mobility')).body.keys.code).toMatch(/^\d{4}$/);
+    expect((await call('/api/fleet/licences', 'desk-fleet')).body.due.some((r: any) => r.bookingId === id)).toBe(false);
   });
+
+  it('a booking whose licence was never seen closes as not picked up when the key window ends, without charge', async () => {
+    const call = make();
+    const noLicence = fx.employees.employees.find((e) => e.siteId === 'lausanne-hq' && !fx.fleet?.licences?.[e.id] && !e.persona)!;
+    const s = (await call('/api/me/trips/search', noLicence.id, 'POST', { ...yverdon, to: { placeId: 'PL-bulle-gruyere-composants' } })).body;
+    const car = s.options.find((o: any) => o.mode === 'fleetCar');
+    const done = (await call(`/api/me/trips/${s.trip.id}/choose`, noLicence.id, 'POST', { optionId: car.id, reason: { kind: 'equipment' } })).body;
+    const from = Date.parse(done.booking.from);
+    // Before the key window ends it stays booked; after, it closes.
+    const at = (ms: number) => new Date(ms).toISOString().replace('.000Z', 'Z');
+    expect((await call('/api/demo/clock', 'desk-mobility', 'POST', { now: at(from + 30 * 60_000) })).status).toBe(200);
+    expect((await call(`/api/me/fleet-bookings/${done.booking.id}`, noLicence.id)).body.booking.status).toBe('confirmed');
+    expect((await call('/api/demo/clock', 'desk-mobility', 'POST', { now: at(from + 50 * 60_000) })).status).toBe(200);
+    const closed = (await call(`/api/me/fleet-bookings/${done.booking.id}`, noLicence.id)).body.booking;
+    expect(closed).toMatchObject({ status: 'noShow', noShowReason: 'licenceNotChecked' });
+    expect(closed.chargeChf).toBeUndefined();
+    const news = (await call('/api/me/notifications', noLicence.id)).body;
+    const list = Array.isArray(news) ? news : (news.items ?? news.notifications ?? []);
+    expect(list.some((n: any) => n.fleetBookingId === done.booking.id && n.kind === 'fleet')).toBe(true);
+  });
+
 });
