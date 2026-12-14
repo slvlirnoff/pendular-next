@@ -80,6 +80,13 @@ tar -C /srv/pendular/files -xzf /srv/pendular/backups/<date>/files.tar.gz
 docker compose start pendular-api
 ```
 
+## Address register
+
+`pendular-register` downloads swisstopo's official building address directory every day at 04:00 UTC
+into `/srv/pendular/register/building-addresses.csv` (cantons `PENDULAR_REGISTER_CANTONS`, default
+Romandie and Bern), which both APIs read for the address checks (`PARKING_REGISTER_FILE`) and reload
+within the hour. An update now: `docker compose exec pendular-register python /register.py now`.
+
 ## Memory
 
 `pendular-demo-api` holds the demo company in memory: about 1.6 GB after start, and each other demo company adds its own once opened (limit 5 GB). The real

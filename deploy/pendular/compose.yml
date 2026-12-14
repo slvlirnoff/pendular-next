@@ -85,8 +85,10 @@ services:
       PARKING_PASSWORD_LOGIN: ${PENDULAR_PASSWORD_LOGIN:-1}
       # Live Paths and Pareto from the Pareto app on the same VM (through Pareto's network).
       PARKING_LIVE_API_URL: ${PENDULAR_LIVE_API_URL:-}
+      PARKING_REGISTER_FILE: /register/building-addresses.csv
     volumes:
       - ${PENDULAR_DATA_DIR:-./data}/files:/files
+      - ${PENDULAR_DATA_DIR:-./data}/register:/register:ro
     networks: [default, pareto]
     mem_limit: ${PENDULAR_API_MEM:-1g}
 
@@ -131,6 +133,21 @@ services:
     mem_limit: 256m
     logging: *logging
 
+  # swisstopo's building address directory for the address checks of both APIs (register.py): daily
+  # at 04:00 UTC into $PENDULAR_DATA_DIR/register, the cantons in PENDULAR_REGISTER_CANTONS.
+  pendular-register:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    environment:
+      REGISTER_CANTONS: ${PENDULAR_REGISTER_CANTONS:-VD,FR,GE,VS,NE,JU,BE}
+      REGISTER_HOUR: ${PENDULAR_REGISTER_HOUR:-4}
+    volumes:
+      - ./register.py:/register.py:ro
+      - ${PENDULAR_DATA_DIR:-./data}/register:/register
+    entrypoint: ["python", "-u", "/register.py"]
+    mem_limit: 256m
+    logging: *logging
+
   pendular-demo-api:
     <<: *api
     environment:
@@ -138,6 +155,9 @@ services:
       PARKING_LIVE_API_URL: ${PENDULAR_LIVE_API_URL:-}
       PARKING_PUBLIC_URL: https://${PENDULAR_DEMO_ADDRESS:-pendular-demo.localhost}
       PARKING_TRUST_PROXY: "1"
+      PARKING_REGISTER_FILE: /register/building-addresses.csv
+    volumes:
+      - ${PENDULAR_DATA_DIR:-./data}/register:/register:ro
     networks: [default, pareto]
     # Owned by the node user: each demo company makes its own folder in it.
     tmpfs: ["/files:uid=1000,gid=1000,mode=0755"]
