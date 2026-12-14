@@ -6,7 +6,7 @@ Entries with `"map": true` show a map and need the browser to reach the map tile
 
 ```sh
 pnpm dev:parking   # in another terminal
-npx -y -p playwright@1.49.1 node scripts/product-screens/shoot.mjs --only desk-insights,emp-trip-results
+npx -y -p playwright@1.66.0 node scripts/product-screens/shoot.mjs --only desk-insights,emp-trip-results
 ```
 
 The script finds Playwright in the npx cache by itself, and folds map credits to their (i) button before each shot.

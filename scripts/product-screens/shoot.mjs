@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Screenshots for the product overview (project files docs/product/). Needs `pnpm dev:parking`
 // running (desk :5177, employee :5178) and Playwright with Chromium:
-//   npx -y -p playwright@1.49.1 node scripts/product-screens/shoot.mjs [--only a,b] [--out dir] [--scale 2]
+//   npx -y -p playwright@1.66.0 node scripts/product-screens/shoot.mjs [--only a,b] [--out dir] [--scale 2]
 // Writes one JPEG per entry of screens.json. Map tiles need internet access from the browser.
 import { readFileSync, mkdirSync, realpathSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -29,7 +29,7 @@ async function loadPlaywright() {
     while (d !== '/' && !d.endsWith('/node_modules')) d = dirname(d);
     try { return createRequire(join(d, 'noop.js'))('playwright'); } catch {}
   }
-  throw new Error('Playwright not found: run with npx -y -p playwright@1.49.1 node scripts/product-screens/shoot.mjs');
+  throw new Error('Playwright not found: run with npx -y -p playwright@1.66.0 node scripts/product-screens/shoot.mjs');
 }
 const { chromium } = await loadPlaywright();
 
