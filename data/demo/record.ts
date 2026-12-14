@@ -33,7 +33,8 @@ import { resolve } from 'node:path';
 import { wgs84ToLv95 } from '../../packages/reach/src/geo.js';
 import { decodeEvent, encodeEvent } from '../../packages/reach/src/wire.js';
 import { UNREACHED, type Field } from '../../packages/reach/src/types.js';
-import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, HectaresFile, ModeFigures, ParetoFile, TripFile } from '../../packages/parking/src/fixtures.js';
+import type { CommuteMode, CommuteRecord, CommutesFile, CompanyFile, EmployeesFile, HectaresFile, ModeFigures, ParetoFile, PtAt, RoutingFile, TripFile } from '../../packages/parking/src/fixtures.js';
+import { pickUp } from '../../packages/parking/src/insights/carpool.js';
 import { DEMO_DATES } from '../../packages/parking/src/fixtures.js';
 import { siteAccessOf } from '../../packages/parking/src/config.js';
 import { toMin } from '../../packages/parking/src/engine/dates.js';
@@ -679,10 +680,219 @@ async function ptHomeOnly(): Promise<void> {
   console.log(`commutes.json: ptHome for ${todo.length - missed} of ${todo.length} records (${none} with no PT home that evening)`);
 }
 
+// --- R1 routing: measured figures for the insights (engines doc, 14 Dec) ---------------------------
+
+type Cost = { min: number; km: number } | null;
+
+/** Valhalla matrix at the stack's rush-hour speeds, chunked to 50 x 50. Minutes and km; null = no route. */
+async function matrix(sources: LatLon[], targets: LatLon[]): Promise<Cost[][]> {
+  const out: Cost[][] = sources.map(() => targets.map(() => null));
+  for (let i = 0; i < sources.length; i += 50) {
+    for (let j = 0; j < targets.length; j += 50) {
+      const src = sources.slice(i, i + 50), tgt = targets.slice(j, j + 50);
+      const d = await post<{ sources_to_targets: ({ time: number | null; distance: number | null; from_index?: number; to_index?: number } | null)[] | ({ time: number | null; distance: number | null } | null)[][] }>(`${VALHALLA}/sources_to_targets`, {
+        sources: src.map((x) => ({ lat: x.lat, lon: x.lon })),
+        targets: tgt.map((x) => ({ lat: x.lat, lon: x.lon })),
+        costing: 'auto',
+        units: 'kilometers',
+      });
+      const rows = d.sources_to_targets;
+      const put = (a: number, b: number, c: { time: number | null; distance: number | null } | null) => {
+        if (c && c.time !== null && c.distance !== null) out[i + a]![j + b] = { min: Math.round((c.time / 60) * 10) / 10, km: r1(c.distance) };
+      };
+      // Valhalla answers rows of columns, or (newer) one flat list with indexes.
+      if (Array.isArray(rows[0])) (rows as ({ time: number | null; distance: number | null } | null)[][]).forEach((row, a) => row.forEach((c, b) => put(a, b, c)));
+      else (rows as ({ time: number | null; distance: number | null; from_index?: number; to_index?: number } | null)[]).forEach((c, k) => put(c?.from_index ?? Math.floor(k / tgt.length), c?.to_index ?? k % tgt.length, c));
+    }
+  }
+  return out;
+}
+
+const clockOfMs = (ms: number): string => {
+  const local = new Date(ms + 3600_000); // CET in January
+  return `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
+};
+
+/** PT arriving by `by` (local): the latest PT trip arriving in the 30 minutes before, the shortest of those. */
+async function ptArrivingBy(from: LatLon, to: LatLon, date: string, by: string): Promise<PtAt | null | undefined> {
+  const t = new Date(`${date}T${by}:00+01:00`).getTime();
+  try {
+    const r = await fetch(`${MOTIS}/api/v1/plan?fromPlace=${from.lat},${from.lon}&toPlace=${to.lat},${to.lon}&time=${new Date(t).toISOString()}&arriveBy=true&numItineraries=4&searchWindow=1800&maxPreTransitTime=1500`);
+    const d = (await r.json()) as { itineraries?: { startTime: string; endTime: string; transfers?: number; legs: { mode: string }[] }[] };
+    const trips = (d.itineraries ?? [])
+      .filter((i) => i.legs.some((l) => l.mode !== 'WALK'))
+      .map((i) => ({ end: new Date(i.endTime).getTime(), min: Math.round((new Date(i.endTime).getTime() - new Date(i.startTime).getTime()) / 60_000), changes: i.transfers ?? Math.max(0, i.legs.filter((l) => l.mode !== 'WALK').length - 1) }))
+      .filter((x) => x.end <= t && t - x.end <= 30 * 60_000)
+      .sort((a, b) => a.min - b.min);
+    const x = trips[0];
+    return x ? { minutes: x.min, changes: x.changes, arrival: clockOfMs(x.end) } : null;
+  } catch { return undefined; }
+}
+
+/** A stop's id and place from its name (MOTIS geocoder). */
+async function stopByName(name: string, near: LatLon): Promise<{ id: string; location: LatLon } | null> {
+  try {
+    const r = await fetch(`${MOTIS}/api/v1/geocode?text=${encodeURIComponent(name)}&type=STOP&place=${near.lat},${near.lon}`);
+    const d = (await r.json()) as { id: string; name: string; lat: number; lon: number }[];
+    const hit = d.find((x) => x.name === name) ?? d[0];
+    return hit ? { id: hit.id, location: { lat: hit.lat, lon: hit.lon } } : null;
+  } catch { return null; }
+}
+
+/** Train times at a stop between two local times: arrivals or departures (MOTIS stop times). */
+async function trainTimes(stopId: string, date: string, from: string, to: string, which: 'arrival' | 'departure'): Promise<string[]> {
+  const t0 = new Date(`${date}T${from}:00+01:00`).getTime(), t1 = new Date(`${date}T${to}:00+01:00`).getTime();
+  const out = new Set<string>();
+  let time = t0;
+  for (let page = 0; page < 6 && time < t1; page++) {
+    const r = await fetch(`${MOTIS}/api/v1/stoptimes?stopId=${encodeURIComponent(stopId)}&time=${new Date(time).toISOString()}&n=200&arriveBy=false`);
+    const d = (await r.json()) as { stopTimes?: { mode: string; place: { arrival?: string; departure?: string; scheduledArrival?: string; scheduledDeparture?: string } }[] };
+    const rows = (d.stopTimes ?? []).filter((x) => /RAIL|TRAIN|REGIONAL|SUBURBAN|HIGHSPEED|LONG_DISTANCE/.test(x.mode));
+    let last = time;
+    for (const x of d.stopTimes ?? []) {
+      const at = x.place.departure ?? x.place.arrival;
+      if (at) last = Math.max(last, new Date(at).getTime());
+    }
+    for (const x of rows) {
+      const at = which === 'arrival' ? (x.place.arrival ?? x.place.scheduledArrival) : (x.place.departure ?? x.place.scheduledDeparture);
+      if (!at) continue;
+      const ms = new Date(at).getTime();
+      if (ms >= t0 && ms <= t1) out.add(clockOfMs(ms));
+    }
+    if (last <= time) break;
+    time = last + 60_000;
+  }
+  return [...out].sort();
+}
+
+const startOfEmp = (e: Employee): string => {
+  const sh = e.workPattern.shiftId ? siteOf.get(e.siteId)?.shifts.find((x) => x.id === e.workPattern.shiftId) : undefined;
+  return sh?.start ?? e.workPattern.start;
+};
+
+/**
+ * R1: `record.ts routing` writes data/demo/routing.json: the carpool pairs measured by road
+ * (Valhalla matrix), PT at start -30 / +30 / 08:00 (MOTIS), and the stations a shuttle could serve
+ * with their train times. About 30 to 40 minutes for Demo SA with --parallel 3.
+ */
+async function routing(): Promise<void> {
+  const commutes = JSON.parse(readFileSync(resolve(HERE, 'commutes.json'), 'utf8')) as CommutesFile;
+  const date = commutes.referenceDate;
+  const rec = new Map(commutes.records.map((r) => [r.employeeId, r]));
+  const people = staff.employees.filter((e) => e.home.location && rec.has(e.id) && (!ONLY || ONLY.includes(e.id)));
+  const placeOf = (e: Employee): LatLon => (e.carpool?.optedIn ? (e.carpool.pickUp.location ?? e.home.location!) : e.home.location!);
+  const car: RoutingFile['car'] = [];
+  const seen = new Set<string>();
+  const add = (from: string, to: string, c: Cost) => {
+    const k = `${from}|${to}`;
+    if (!c || seen.has(k)) return;
+    seen.add(k);
+    car.push({ from, to, min: c.min, km: c.km });
+  };
+  const t0 = Date.now();
+
+  // 1. Carpool: geometry finds the candidates (generously), the matrix measures them.
+  for (const site of company.sites) {
+    const here = people.filter((e) => e.siteId === site.id);
+    const siteKey = `site:${site.id}`;
+    // Everyone to the site.
+    const toSite = await matrix(here.map(placeOf), [site.location]);
+    here.forEach((e, i) => add(e.id, siteKey, toSite[i]![0]!));
+    let pairs = 0;
+    for (const d of here) {
+      const dr = rec.get(d.id)!;
+      const route = dr.carRoute?.coordinates;
+      if (!route || route.length < 2) continue;
+      const cands = here
+        .filter((r) => {
+          if (r.id === d.id) return false;
+          const rr = rec.get(r.id)!;
+          if (rr.homeKm >= dr.homeKm || rr.homeKm < dr.homeKm * 0.3) return false;
+          if (Math.abs(toMin(startOfEmp(r)) - toMin(startOfEmp(d))) > 30) return false;
+          const p = pickUp({ route, km: dr.carRoute.km, minutes: dr.carRoute.minutes }, placeOf(r), 1.3, 35, { stopMin: 0 });
+          return !!p && p.min <= 25;
+        })
+        .slice(0, 40);
+      if (!cands.length) continue;
+      const m = await matrix([d.home.location!], cands.map(placeOf));
+      cands.forEach((r, j) => add(d.id, r.id, m[0]![j]!));
+      // Riders of the same driver to each other (crews of three), the nearest 15.
+      const near = cands.slice(0, 15);
+      if (near.length > 1) {
+        const mm = await matrix(near.map(placeOf), near.map(placeOf));
+        near.forEach((a, i) => near.forEach((b, j) => i !== j && add(a.id, b.id, mm[i]![j]!)));
+      }
+      pairs += cands.length;
+    }
+    console.log(`${site.id}: ${here.length} people, ${pairs} driver-rider pairs measured, ${Math.round((Date.now() - t0) / 1000)} s`);
+  }
+
+  // 2. PT at other starts (R5, R4).
+  const ptAt: RoutingFile['ptAt'] = {};
+  let next = 0;
+  await Promise.all(Array.from({ length: PARALLEL }, async () => {
+    while (next < people.length) {
+      const e = people[next++]!;
+      const site = siteOf.get(e.siteId)!;
+      const s = toMin(startOfEmp(e));
+      const x: RoutingFile['ptAt'][string] = {};
+      const early = await ptArrivingBy(e.home.location!, site.location, date, hhmm(s - 30));
+      const late = await ptArrivingBy(e.home.location!, site.location, date, hhmm(s + 30));
+      if (early !== undefined) x.early = early;
+      if (late !== undefined) x.late = late;
+      if (s < toMin('07:30') || s > toMin('08:30')) {
+        const at = await ptArrivingBy(e.home.location!, site.location, date, '08:00');
+        if (at !== undefined) x.at0800 = at;
+      }
+      ptAt[e.id] = x;
+      if (next % 100 === 0) console.log(`PT at other starts: ${next} / ${people.length}, ${Math.round((Date.now() - t0) / 1000)} s`);
+    }
+  }));
+
+  // 3. Stations (R3): the last train stops of the PT trips, used by 5 people or more.
+  const stations: RoutingFile['stations'] = [];
+  for (const site of company.sites) {
+    const use = new Map<string, number>();
+    for (const r of commutes.records) if (r.siteId === site.id && r.ptLastLeg && r.ptLastLeg.mode !== 'walk') use.set(r.ptLastLeg.from, (use.get(r.ptLastLeg.from) ?? 0) + 1);
+    for (const r of commutes.records) if (r.siteId === site.id && r.ptLastLeg?.mode === 'walk') use.set(r.ptLastLeg.from, (use.get(r.ptLastLeg.from) ?? 0) + 1);
+    for (const [name, n] of [...use].sort((a, b) => b[1] - a[1])) {
+      if (n < 5) break;
+      const stop = await stopByName(name, site.location);
+      if (!stop || km(stop.location, site.location) > 8) continue;
+      const c = (await matrix([stop.location], [site.location]))[0]![0];
+      const back = (await matrix([site.location], [stop.location]))[0]![0];
+      stations.push({
+        siteId: site.id,
+        name,
+        location: stop.location,
+        driveMin: c && back ? Math.round(((c.min + back.min) / 2) * 10) / 10 : c?.min ?? 0,
+        driveKm: c?.km ?? 0,
+        arrivals: await trainTimes(stop.id, date, '05:00', '10:00', 'arrival'),
+        departures: await trainTimes(stop.id, date, '15:00', '23:59', 'departure'),
+      });
+      console.log(`station ${name} (${site.id}): ${n} people, ${stations.at(-1)!.arrivals.length} arrivals, ${stations.at(-1)!.departures.length} departures`);
+    }
+  }
+
+  const file: RoutingFile = {
+    source: 'recorded',
+    generatedAt: new Date().toISOString(),
+    generator: 'data/demo/record.ts routing',
+    notes: `Valhalla matrix at the stack's rush-hour speeds (carpool candidates found by geometry, then measured); MOTIS 2027 timetable on ${date}: PT arriving by start - 30, start + 30, 08:00; train times at the stations staff change at.`,
+    referenceDate: date,
+    car,
+    ptAt,
+    stations,
+  };
+  writeFileSync(resolve(HERE, 'routing.json'), serialize('routing.json', file));
+  console.log(`routing.json: ${car.length} car times, ${Object.keys(ptAt).length} people, ${stations.length} stations, ${Math.round((Date.now() - t0) / 1000)} s`);
+}
+
 const cmd = process.argv[2];
 if (cmd === 'commutes') await commutes();
 else if (cmd === 'pt-arrivals') await ptArrivalsOnly();
 else if (cmd === 'pt-home') await ptHomeOnly();
+else if (cmd === 'routing') await routing();
 else if (cmd === 'personas') await personas();
 else if (cmd === 'trips') await trips();
 else if (cmd === 'pareto') await pareto();
