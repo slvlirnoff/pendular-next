@@ -1378,10 +1378,15 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         }
         const cp = r.carParkId ?? o.carParkIds[0];
         if (days ?? r.dates?.length) {
+          // As the API (Cyprien 13 Dec): a day the desk grants takes a free space, else waits on that day's waitlist.
+          const fields = slotFields(config(), slotIdOf(r));
           for (const d of days ?? r.dates!) {
-            const pending = state.bookings.find((x) => x.requestId === r.id && x.date === d);
-            if (pending) pending.status = 'granted';
-            else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: cp ?? carParkFor(empById.get(r.employeeId)?.siteId), date: d, ...slotFields(config(), slotIdOf(r)), status: 'granted', requestId: r.id, createdAt: now, poolId: `${cp}-occasional` });
+            const pending = state.bookings.find((x) => x.requestId === r.id && x.date === d && x.status !== 'cancelled');
+            if (pending?.status === 'granted') continue;
+            const where = pending?.carParkId ?? cp ?? carParkFor(empById.get(r.employeeId)?.siteId);
+            const status = spacesLeft([where], d, fields) > 0 ? ('granted' as const) : ('waitlisted' as const);
+            if (pending) Object.assign(pending, { status, poolId: pending.poolId ?? `${where}-occasional` });
+            else state.bookings.push({ id: `B-${r.id}-${d}`, employeeId: r.employeeId, carParkId: where, date: d, ...fields, status, requestId: r.id, createdAt: now, poolId: `${where}-occasional` });
           }
           return;
         }
@@ -1525,7 +1530,11 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
               rejected.push({ requestId: id, why: err.message });
               continue;
             }
-            decide(r, 'granted', DECIDED.granted);
+            // As the API: days without a free space wait on their day's waitlist, and the decision says so.
+            const dayWait = r.dates?.length ? state.bookings.filter((x) => x.requestId === r.id && x.status === 'waitlisted').map((x) => x.date) : [];
+            const dayGot = dayWait.length ? state.bookings.filter((x) => x.requestId === r.id && x.status === 'granted').map((x) => x.date) : [];
+            if (dayWait.length) decide(r, dayGot.length ? 'granted' : 'waitlisted', DECIDED.daysWaiting(dayGot, dayWait, []));
+            else decide(r, 'granted', DECIDED.granted);
             putTerms(r, b.terms, by, state.grants.slice(n));
             break;
           }
@@ -1678,7 +1687,10 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
               text = doneText(a, 'refused', { n: days.length });
             } else {
               drop('quota');
-              decide(r, 'granted', refusedDays.length ? DECIDED.daysSome(allowed, refusedDays) : DECIDED.days(allowed));
+              // As the API: allowed days without a free space wait on that day's waitlist.
+              const waiting = allowed.filter((d) => state.bookings.some((x) => x.requestId === r.id && x.date === d && x.status === 'waitlisted'));
+              const got = allowed.filter((d) => !waiting.includes(d));
+              decide(r, got.length ? 'granted' : 'waitlisted', waiting.length ? DECIDED.daysWaiting(got, waiting, refusedDays) : refusedDays.length ? DECIDED.daysSome(allowed, refusedDays) : DECIDED.days(allowed));
               text = doneText(a, undefined, { n: days.length });
             }
             r.history[r.history.length - 1]!.status = r.status;

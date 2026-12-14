@@ -178,6 +178,15 @@ function settle(svc: Service, r: ParkingRequest): { request: ParkingRequest; var
 function grantNow(svc: Service, r: ParkingRequest, by: string, sentence: Localized, action: DeskAction, text?: string, terms?: GrantTerms): void {
   const next: ParkingRequest = { ...r, status: 'granted', inbox: r.inbox.filter((x) => x !== 'manualProcess' && x !== 'tieAtCutOff'), decision: { at: svc.now, by, outcome: 'granted', ...(text ? { reason: text } : {}), sentence }, history: [...r.history, event(svc, by, action, 'granted', text)] };
   let made = holdsFrom(svc, r) ? { grants: [] as Grant[], bookings: [] as Booking[] } : deskGrant(svc, requestWithTerms(next, terms, svc.today()));
+  // Days that found no free space wait on their day's waitlist: the decision says so (never "granted" for them).
+  const waiting = made.bookings.filter((b) => b.requestId === r.id && b.status === 'waitlisted').map((b) => b.date);
+  if (waiting.length) {
+    const got = made.bookings.filter((b) => b.requestId === r.id && b.status === 'granted').map((b) => b.date);
+    const outcome = got.length ? ('granted' as const) : ('waitlisted' as const);
+    next.status = outcome;
+    next.decision = { ...next.decision!, outcome, sentence: DECIDED.daysWaiting(got, waiting, []) };
+    next.history = [...r.history, event(svc, by, action, outcome, text)];
+  }
   // P3: the desk's terms (car park, space, dates, review, condition); the person reads them in one sentence.
   const mine = terms && made.grants.length ? grantsWithTerms(svc, next, made.grants, terms, by) : undefined;
   if (mine) made = { ...made, grants: mine };

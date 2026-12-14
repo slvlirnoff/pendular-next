@@ -178,12 +178,19 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
   keepResult: 'addressCorrected',
 };
 
+/**
+ * Whether this action on this request needs a reason the employee reads. AG4: upholding the result of
+ * an address correction needs none (the correction is the reason). The desk screen asks the same.
+ */
+export function reasonNeeded(action: DeskAction, r?: Pick<ParkingRequest, 'inbox'>): boolean {
+  if (!ACTIONS_NEEDING_REASON.includes(action)) return false;
+  return !(action === 'upholdAppeal' && r && r.inbox.includes('addressCorrected') && !r.inbox.includes('appeal'));
+}
+
 /** Why a desk action cannot apply to a request, or null when it can. Same answer in both APIs. */
 export function actionRefusal(r: ParkingRequest, action: DeskAction, body: { reason?: string; days?: string[]; location?: { lat: number; lon: number }; grantedPerMonth?: number; terms?: unknown; preview?: boolean }, bookings?: Booking[]): string | null {
   if (r.status === 'cancelled' || r.status === 'expired') return `The request is ${r.status}`;
-  // AG4: upholding the result of an address correction needs no reason (the correction is the reason).
-  const ag4 = action === 'upholdAppeal' && r.inbox.includes('addressCorrected') && !r.inbox.includes('appeal');
-  if (ACTIONS_NEEDING_REASON.includes(action) && !ag4 && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
+  if (reasonNeeded(action, r) && !body.reason?.trim()) return `${action} needs a reason the employee reads`;
   // P4: a quota increase is granted (all or part) or refused, once.
   const qi = quotaIncreaseRefusal(r, action, body.grantedPerMonth);
   if (qi) return qi;
