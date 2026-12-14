@@ -116,7 +116,8 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 - **Never over capacity (Cyprien 14 Dec)**, by any path, the desk included. A day the desk grants or allows over the quota,
   a reception let-in and a gate report take a free pool space or consume a release (`freeDaySpace`), else wait; a new permit
   starts after days already booked on its pool (`permitStartIn`); a "grant everyone" tier (reduced mobility) takes the free
-  spaces, then leads the waitlist; a desk pin needs a space. Closures: holders with the best PT alternative give way first
+  spaces, then leads the waitlist; a desk pin needs a space, and a desk move needs a free space in the car park it moves to
+  (else the person is ranked as usual, note `moveNoSpace`). Closures: holders with the best PT alternative give way first
   (fewest days given this year; reduced mobility, shifts before the first train, carpool drivers last), the proposal
   settles every day to zero and saving is refused while `overLeft` is not empty. The world's year run fails on any
   pool-day over capacity (`overCapacity`, `--allow-over`).
