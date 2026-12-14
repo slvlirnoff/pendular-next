@@ -285,6 +285,9 @@ export async function postgresStore(url: string): Promise<Store & { pool: pg.Poo
   return {
     kind: 'postgres',
     pool,
+    async ping() {
+      await pool.query('select 1');
+    },
     async load() {
       const meta = await pool.query<{ value: Snapshot['meta'] }>("select value from parking.meta where key = 'meta'");
       if (!meta.rows[0]) return null;

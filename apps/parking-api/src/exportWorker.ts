@@ -73,6 +73,7 @@ export function exportWorker(opts: { demoDir?: string } = {}): Offload {
         // A2: the audit log stays with the API's store; the worker only reads reports.
         audit: store.audit,
         credentials: store.credentials,
+        ...(store.ping ? { ping: () => store.ping!() } : {}),
         async replace(snapshot: Snapshot) {
           await store.replace(snapshot);
           worker.postMessage({ t: 'replace', snapshot });

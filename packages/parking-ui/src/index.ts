@@ -5,6 +5,7 @@ export * from './session.js';
 export * from './router.js';
 export { isMockMode, isSimMode, mockFetch } from './mock.js';
 export * from './mode.js';
+export { startStats, trackDemo, trackEvent, statsOn } from './stats.js';
 export * from './components/Money.js';
 export * from './components/StatusChip.js';
 export * from './components/CommuteBars.js';
