@@ -37,6 +37,7 @@ Split of 14 Dec 2026: the same code runs the demo (default) or one real company.
 | `PARKING_OIDC_CLIENT_ID`, `PARKING_OIDC_CLIENT_SECRET` | company sign-in; both set = on |
 | `PARKING_OIDC_ISSUER` | default `https://login.infomaniak.com` (endpoints from its `/.well-known/openid-configuration`) |
 | `PARKING_OIDC_AUTHORIZE_URL`, `_TOKEN_URL`, `_USERINFO_URL` | all three instead of discovery (Infomaniak: `https://login.infomaniak.com/authorize`, `/token`, `/oauth2/userinfo`) |
+| `PARKING_OIDC_DOMAINS` | e.g. `pathworkstech.ch`: the sign-in page shows one e-mail field; an address of these domains goes to the company sign-in (typed address passed as `login_hint`), any other asks for the password. Unset: a "Sign in with …" button |
 | `PARKING_OIDC_SCOPES` | default `openid email profile` |
 | `PARKING_OIDC_LABEL` | button text, default `Infomaniak` |
 | `PARKING_PASSWORD_LOGIN=0` | company sign-in only |

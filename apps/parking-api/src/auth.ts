@@ -135,7 +135,7 @@ export interface AuthKit {
   meBase: string;
   deskBase: string;
   /** Company sign-in (OpenID Connect), when PARKING_OIDC_* is set. */
-  sso?: { label: string; clientId: string; clientSecret: string; scopes: string; endpoints: () => Promise<{ authorize: string; token: string; userinfo: string }> };
+  sso?: { label: string; clientId: string; clientSecret: string; scopes: string; /** PARKING_OIDC_DOMAINS: e-mail domains sent to it from the one sign-in field. */ domains: string[]; endpoints: () => Promise<{ authorize: string; token: string; userinfo: string }> };
   pkce: typeof pkce;
   /** Signs the SSO state cookie. */
   sealer: ReturnType<typeof signedValue>;
@@ -148,7 +148,7 @@ export function authKit(env: NodeJS.ProcessEnv, fetchFn: typeof fetch = fetch): 
   const oidc = oidcFromEnv(env);
   if (oidc && !env.PARKING_PUBLIC_URL) throw new Error('PARKING_OIDC_* needs PARKING_PUBLIC_URL (the redirect URI is <PARKING_PUBLIC_URL>/api/auth/sso/callback)');
   return {
-    ...(oidc ? { sso: { label: oidc.label, clientId: oidc.clientId, clientSecret: oidc.clientSecret, scopes: oidc.scopes, endpoints: oidcEndpoints(oidc, fetchFn) } } : {}),
+    ...(oidc ? { sso: { label: oidc.label, clientId: oidc.clientId, clientSecret: oidc.clientSecret, scopes: oidc.scopes, domains: (env.PARKING_OIDC_DOMAINS ?? '').split(',').map((d) => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean), endpoints: oidcEndpoints(oidc, fetchFn) } } : {}),
     pkce,
     sealer: signedValue(env.PARKING_SESSION_SECRET ?? ''),
     passwordLogin: env.PARKING_PASSWORD_LOGIN !== '0',
