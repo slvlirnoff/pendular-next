@@ -51,6 +51,7 @@ import type {
   SiteId,
   SpacePool,
   SurveyAnswer,
+  SurveyCampaign,
   TimeWindow,
   Vehicle,
 } from './types.js';
@@ -300,6 +301,8 @@ export interface SeedFile extends FixtureHeader {
   bookings: Booking[];
   releases: Release[];
   survey: SurveyAnswer[];
+  /** Commute survey campaigns (desk). */
+  surveys?: SurveyCampaign[];
   /** Address changes waiting for or decided by the desk (T8). Absent = none. */
   addressChanges?: AddressChangeRequest[];
   /** B8 (AG7): open and answered asks to confirm a home. Absent = none. */

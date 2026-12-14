@@ -45,6 +45,7 @@ import type {
   Localized,
   MainMode,
   Offer,
+  OfferType,
   OfferVersion,
   OccupancyCell,
   ParkingRequest,
@@ -64,6 +65,9 @@ import type {
   SlotTypeId,
   SpacePool,
   SurveyAnswer,
+  SurveyCampaign,
+  SurveyMeasure,
+  SurveyQuestion,
   TextRef,
   Tier,
   CarpoolCrew,
@@ -85,6 +89,7 @@ import type { Contact, Incident, Notification } from '../types.js';
 import type { FleetBookingView } from './fleet.js';
 import type { ContactDetails, InboxSiteLine } from './dashboard.js';
 import type { ObservedSplitInfo } from './climateTypes.js';
+import type { SurveyProgress } from '../survey/results.js';
 import type { RuleCheck } from '../engine/ruleWords.js';
 
 // ---------------------------------------------------------------------------------------------
@@ -1567,18 +1572,37 @@ export interface AddressChangeBody {
   effectiveOn: IsoDate;
 }
 
-export interface SurveyView {
-  year: number;
-  open: { from: IsoDate; to: IsoDate };
-  answer: SurveyAnswer | null;
-  /** Alternatives computed as realistic for this person, and why ("74 min for you, vs 26 by car"). */
-  alternatives: { mode: MainMode; why: Localized }[];
-  levers: { id: string; text: Localized }[];
-  /** T13: a joiner is invited from their arrival (the window stays open 30 days after their first day). */
-  invitation?: { kind: 'joiner'; startsOn: IsoDate };
+export type { SurveyView, WeekCheckView } from '../survey/view.js';
+export type { SurveyProgress, SurveyResults } from '../survey/results.js';
+export type { WeekPrefill } from '../survey/answer.js';
+
+/** PUT /api/me/survey: the yearly survey's answer (views may be left out). */
+export type SurveyBody = Omit<SurveyAnswer, 'employeeId' | 'submittedAt' | 'year' | 'satisfaction' | 'willingness' | 'weekAt' | 'via'> & { satisfaction?: 1 | 2 | 3 | 4 | 5 | null; willingness?: SurveyAnswer['willingness'] };
+/** PUT /api/me/week-check: the usual week (and the car, winter). */
+export type WeekCheckBody = Pick<SurveyAnswer, 'week' | 'car' | 'winter'>;
+
+/** GET /api/surveys: every campaign, a draft for the next one, the bank, the offers that need the week check. */
+export interface SurveysView {
+  campaigns: SurveyCampaignView[];
+  /** The campaign the desk would make for this year (or next, once this year's exists). */
+  draft: SurveyCampaign;
+  bank: (Omit<SurveyQuestion, 'id' | 'bankId'> & { bankId: string })[];
+  measures: SurveyMeasure[];
+  /** Offers people ask for, and whether each needs the week check first. */
+  offers: { offerId: string; name: Localized; type: OfferType; requiresSurvey: boolean }[];
+  /** CompanyConfig.surveyRequired: every offer needs the week check. */
+  allOffers: boolean;
 }
 
-export type SurveyBody = Omit<SurveyAnswer, 'employeeId' | 'submittedAt' | 'year'>;
+export interface SurveyCampaignView {
+  campaign: SurveyCampaign;
+  state: 'draft' | 'scheduled' | 'open' | 'closed';
+  progress: SurveyProgress;
+  /** The next reminder and how many people it would go to (names never shown). */
+  nextReminder: { on: IsoDate; people: number } | null;
+}
+
+export type SurveyCampaignBody = Partial<Pick<SurveyCampaign, 'siteIds' | 'opensOn' | 'closesOn' | 'reminders' | 'reward' | 'questions' | 'measures' | 'targetPct'>>;
 
 // ---------------------------------------------------------------------------------------------
 // Company configuration (X0; C1 fills, T16 edits)

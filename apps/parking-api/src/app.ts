@@ -54,6 +54,7 @@ import { fileReasonRequired, hasOpenRequest, roundRunningAt, AUDIT_READS, AUDIT_
 import type { DeskUser, Lang } from '@pareto/parking/types';
 import { bytesHash, readFacts } from './auditReads.js';
 import { auditRoutes } from './routes/audit.js';
+import { surveyRoutes } from './routes/survey.js';
 
 export const VERSION = '0.2.0';
 
@@ -238,7 +239,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       return { kind: 'anonymous' };
     }
   };
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes, ...correctionRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes, ...correctionRoutes, ...surveyRoutes };
   /**
    * A3: "Open their app" sends the desk user looking (X-Demo-View-By). They must exist and see
    * people; the app is read only (any write is refused); their reads are logged as theirs.
@@ -733,6 +734,6 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
-  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes, ...correctionRoutes };
+  const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes, ...correctionRoutes, ...surveyRoutes };
   return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank' && k !== 'POST /api/demo/sign-in' && k !== 'POST /api/demo/sign-out' && !k.startsWith('POST /api/auth/'));
 }

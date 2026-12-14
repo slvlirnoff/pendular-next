@@ -452,7 +452,7 @@ describe('review fixes', () => {
     expect(again.status).toBe(409);
     expect(again.body.error).toBe('alreadyAppealed');
     await call('POST', '/api/demo/clock', DESK, { now: '2026-12-09T10:00:00+01:00' });
-    const sv = await call('PUT', '/api/me/survey', 'E-0001', { week: { mon: { main: 'car' } }, satisfaction: 3, junk: 'x' });
+    const sv = await call('PUT', '/api/me/survey', 'E-0001', { week: { mon: { main: 'carAlone' } }, satisfaction: 3, junk: 'x' });
     expect(sv.status).toBe(200);
     expect(sv.body.junk).toBeUndefined();
     const { toCsv } = await import('../src/util.js');

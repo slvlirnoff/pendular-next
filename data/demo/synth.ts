@@ -45,6 +45,7 @@ import { toMin } from '../../packages/parking/src/engine/dates.js';
 import { campaignNews } from '../../packages/parking/src/contract/campaign.js';
 import { waitsForProof } from '../../packages/parking/src/contract/prepublish.js';
 import { notify } from '../../packages/parking/src/contract/notify.js';
+import { SURVEY_BANK } from '../../packages/parking/src/survey/bank.js';
 import { addressChecks } from '../../packages/parking/src/contract/addressCheck.js';
 import type {
   Booking,
@@ -73,6 +74,8 @@ import type {
   RoundPolicy,
   SpacePool,
   SurveyAnswer,
+  SurveyCampaign,
+  SurveyQuestion,
   MainMode,
   TierResult,
   Weekday,
@@ -2129,6 +2132,41 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     });
   }
 
+  // Commute survey 2026 (SV0): the desk's campaign, 2 Nov to 18 Dec, reminders after 14 days and 3 days
+  // before close, prize draw. One company question for Renens and one from the bank.
+  const renensQ: SurveyQuestion = {
+    id: 'q-renens-shuttle',
+    text: { fr: 'Prendriez-vous une navette depuis la gare de Renens ?', en: 'Would you take a shuttle from Renens station?', de: 'Würden Sie einen Shuttle ab Bahnhof Renens nehmen?', it: 'Prenderebbe una navetta dalla stazione di Renens?' },
+    kind: 'one',
+    choices: [{ fr: 'Oui', en: 'Yes', de: 'Ja', it: 'Sì' }, { fr: 'Peut-être', en: 'Maybe', de: 'Vielleicht', it: 'Forse' }, { fr: 'Non', en: 'No', de: 'Nein', it: 'No' }],
+    ask: { siteId: 'renens' },
+  };
+  const { bankId: _b, ...tripsQ } = SURVEY_BANK.find((q) => q.bankId === 'workTrips')!;
+  const surveyQuestions: SurveyQuestion[] = [renensQ, { ...tripsQ, id: 'q-work-trips', bankId: 'workTrips' }];
+  const surveys: SurveyCampaign[] = [{
+    year: 2026,
+    opensOn: '2026-11-02',
+    closesOn: '2026-12-18',
+    reminders: { afterDays: [14], beforeCloseDays: 3 },
+    reward: { kind: 'draw', prize: { fr: 'Bon CFF de CHF 50', en: 'CHF 50 SBB voucher', de: 'SBB-Gutschein CHF 50', it: 'Buono FFS di CHF 50' }, winners: 5 },
+    questions: surveyQuestions,
+    measures: ['guaranteedRideHome', 'bikeParking', 'flexibleStart'],
+    targetPct: 60,
+    createdAt: at('2026-10-20', '09:00'),
+    launchedAt: at('2026-10-20', '09:15'),
+    sent: { opened: at('2026-11-02', '07:00'), reminders: ['2026-11-16'] },
+  }];
+  for (const a of survey) {
+    const e = people.employees.find((x) => x.id === a.employeeId)!;
+    a.via = 'survey';
+    const x = hash01(`known${a.employeeId}`);
+    a.known = x < 0.35 ? ['ptSubsidy', 'bikeSubsidy'] : x < 0.6 ? ['ptSubsidy'] : [];
+    a.company = {
+      'q-work-trips': [Math.floor(hash01(`wt${a.employeeId}`) * 4)],
+      ...(e.siteId === 'renens' ? { 'q-renens-shuttle': [Math.floor(hash01(`sh${a.employeeId}`) * 3)] } : {}),
+    };
+  }
+
   // P5: the 2027 campaign. The announce and two reminders went out in October (counts as the tool
   // would have reached then); results are planned for 14 Dec, appeals until 28 Dec. Personas at HQ
   // got the announce, and a reminder when they had not asked yet; all read (Home folds them).
@@ -2308,7 +2346,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   const ag7 = addressStories(people, at);
   quietAddressChecks(people, ag7, { requests, rounds: [round, renensRound, daily, renensDaily], company, at });
 
-  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, renensRound, ...pastDaily, daily, renensDaily], bookings, releases, survey, crews, closures, contacts, payrollMonths, notifications, outbox, ...ag7 };
+  return { ...header('Light starting state for mock mode. The 2027 yearly round is run by the allocation engine (packages/parking/src/engine).'), requests, grants, rounds: [round, renensRound, ...pastDaily, daily, renensDaily], bookings, releases, survey, surveys, crews, closures, contacts, payrollMonths, notifications, outbox, ...ag7 };
 }
 
 // ---------------------------------------------------------------------------------------------

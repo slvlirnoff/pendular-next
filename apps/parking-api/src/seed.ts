@@ -324,6 +324,7 @@ export function buildSeed(fx: Fixtures): Snapshot {
       uploadMapping: {},
       holidays: holidays.holidays(year - 1, year + 1),
       seed: { generator: SEED_GENERATOR, at: at(c.demoToday, '10:00') },
+      ...(s.surveys?.length ? { surveys: s.surveys } : {}),
     },
     collections: {} as Snapshot['collections'],
   };

@@ -16,6 +16,7 @@ import { fleetTodayOf } from './trips.js';
 import { proofsFrom } from './files.js';
 import { messageCounts } from './messages.js';
 import { carpool } from '../domain/carpool.js';
+import { weekIsCurrent } from './survey.js';
 import { withDayOff } from '@pareto/parking';
 import { surveyFirst, isPeriodGrant, suspendedOn, suspensionOn, appealOf, bookableSlots, companySlots, featuredBookingMark, fmtChf, fullSlot, reducedMobilityOf, releaseRulesOf, slotFields, slotFor, slotIdOf, slotsOverlap } from '@pareto/parking';
 
@@ -48,22 +49,6 @@ function bookableHere(svc: Service, e: Employee, offer: Offer, carParkId: string
   const site = cp ? svc.db.meta.sites.find((s) => s.id === cp.siteId) : undefined;
   return bookableSlots(svc.config, offer, cp, site, e);
 }
-/** The survey window (guess: early November to mid December). */
-const surveyOpen = (year: number) => ({ from: `${year}-11-03`, to: `${year}-12-19` });
-/** T13: how long a joiner's invitation stays open after their first day. */
-const JOINER_SURVEY_DAYS = 30;
-/**
- * The survey window for a person: the yearly one, or for a joiner whose first day comes after it
- * opened, from now until 30 days after their first day (they are invited when they arrive).
- */
-function surveyFor(e: Employee, year: number, today: IsoDate): { open: { from: IsoDate; to: IsoDate }; invitation?: { kind: 'joiner'; startsOn: IsoDate } } {
-  const open = surveyOpen(year);
-  const from = e.employment?.from;
-  if (!from || from < open.from) return { open };
-  const to = addDays(from, JOINER_SURVEY_DAYS);
-  return { open: { from: open.from < today ? open.from : today, to: to > open.to ? to : open.to }, invitation: { kind: 'joiner', startsOn: from } };
-}
-
 function holdingOn(svc: Service, e: Employee, date: IsoDate): DayHolding {
   const g = svc.activeGrants(e.id, date);
   const permit = g.find(isPermitGrant);
@@ -326,7 +311,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
   const offer = svc.offer(b.offerId);
   if (!offer.active) conflict('inactive', 'This offer is closed');
   // G3 (process flows): an offer may need the commute survey first (the person's own asks; the desk acting for them is not held).
-  if (!act && surveyFirst(offer, svc.config, svc.db.all('survey').some((a) => a.employeeId === e.id))) conflict('surveyFirst', 'Answer the commute survey first');
+  if (!act && surveyFirst(offer, svc.config, weekIsCurrent(svc, e, svc.today()))) conflict('surveyFirst', 'Confirm your usual week first');
   // Sites (10 Dec): people only ask for car parks of their own site.
   const carParks = svc.db.all('carParks');
   if (!engine.offerAtSite(offer, e.siteId, carParks)) conflict('otherSite', 'This offer is not for your site');
@@ -796,7 +781,7 @@ export const meRoutes: Handlers = {
     // A granted request for a period still to come counts as held too (a 2027 permit before its grant starts).
     // B3 (Y1): only a benefit for a period is "held"; a day offer (occasional, motorbike, visitor) can always be asked again.
     const heldIds = new Set([...kept.filter((g) => g.crewRole !== 'passenger' && isPeriodGrant(g)).map((g) => g.offerId), ...grantedAhead(svc, e.id, today).map((r) => r.offerId)]);
-    const answeredSurvey = svc.db.all('survey').some((a) => a.employeeId === e.id);
+    const answeredSurvey = weekIsCurrent(svc, e, svc.today());
     const heldDays = heldDaysOf(svc.bookingsOf(e.id), svc.requestsOf(e.id), today);
     const asked = new Set(mine.filter((r) => !r.dates?.length).map((r) => r.offerId));
     const subject = svc.subject(e.id);
@@ -1106,59 +1091,5 @@ export const meRoutes: Handlers = {
     return svc.db.put('requests', { ...svc.request(r.id), status: 'cancelled', inbox: [], history: [...r.history, { at: svc.now, by: e.id, kind: 'cancelled', status: 'cancelled' }] });
   },
 
-  'GET /api/me/survey': ({ svc, who }) => {
-    const e = svc.employeeOf(who);
-    const year = Number(svc.today().slice(0, 4));
-    const r = svc.commuteOf(e);
-    const alt: { mode: MainMode; why: ReturnType<typeof L> }[] = [];
-    const car = r?.modes.car?.minutes;
-    if (r?.modes.pt && r.modes.pt.minutes <= Math.max(60, (car ?? 0) * 2)) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${car ?? '–'} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${car ?? '–'} en voiture`, `Sie brauchen ${r.modes.pt.minutes} Min., gegenüber ${car ?? '–'} mit dem Auto`, `Le servono ${r.modes.pt.minutes} min, contro ${car ?? '–'} in auto`) });
-    if (r?.parkRail && r.modes.parkRail) alt.push({ mode: 'parkRail', why: L(`${r.modes.parkRail.minutes} min with P+Rail at ${r.parkRail.station}`, `${r.modes.parkRail.minutes} min avec P+Rail à ${r.parkRail.station}`, `${r.modes.parkRail.minutes} Min. mit P+Rail in ${r.parkRail.station}`, `${r.modes.parkRail.minutes} min con P+Rail a ${r.parkRail.station}`) });
-    if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`, `${r.modes.ebike.minutes} Min. mit dem E-Bike`, `${r.modes.ebike.minutes} min in e-bike`) });
-    if (r && r.segment === 'noAlternative') alt.push({ mode: 'carpool', why: L('Colleagues live along your way', 'Des collègues habitent sur votre trajet', 'Kolleginnen und Kollegen wohnen an Ihrem Weg', 'Dei colleghi abitano lungo il suo tragitto') });
-    const { open, invitation } = surveyFor(e, year, svc.today());
-    return {
-      year,
-      open,
-      ...(invitation ? { invitation } : {}),
-      answer: svc.db.get('survey', `${e.id}@${year}`) ?? null,
-      alternatives: alt,
-      levers: [
-        { id: 'ptSubsidy75', text: L('the PT subsidy covered 75% of the pass', 'la subvention TP couvrait 75 % de l’abonnement', 'der ÖV-Beitrag 75 % des Abos decken würde', 'il contributo TP coprisse il 75% dell’abbonamento') },
-        { id: 'carpoolPartner', text: L('a carpool partner were found for me', 'on me trouvait un partenaire de covoiturage', 'sich ein Fahrgemeinschafts-Partner für mich fände', 'mi si trovasse un partner di car pooling') },
-        { id: 'guaranteedRideHome', text: L('a guaranteed ride home existed for late shifts', 'un retour garanti existait pour les horaires tardifs', 'es eine garantierte Heimfahrt bei späten Schichten gäbe', 'esistesse un rientro garantito per i turni serali') },
-        { id: 'bikeParking', text: L('there were secure bike parking and showers', 'il y avait un parking vélo sûr et des douches', 'es sichere Veloabstellplätze und Duschen gäbe', 'ci fossero parcheggi bici sicuri e docce') },
-        { id: 'shuttle', text: L('a shuttle ran from my station at shift times', 'une navette partait de ma gare aux heures de service', 'ein Shuttle zu Schichtzeiten ab meinem Bahnhof führe', 'una navetta partisse dalla mia stazione agli orari dei turni') },
-        { id: 'flexibleStart', text: L('I could start 30 min later', 'je pouvais commencer 30 min plus tard', 'ich 30 Min. später anfangen könnte', 'potessi iniziare 30 min più tardi') },
-      ],
-    };
-  },
-  'PUT /api/me/survey': ({ svc, who, body }) => {
-    const e = svc.employeeOf(who);
-    const year = Number(svc.today().slice(0, 4));
-    const today = svc.today();
-    const { open } = surveyFor(e, year, today);
-    if (today < open.from || today > open.to) throw new HttpError(409, 'closed', `The survey is open from ${open.from} to ${open.to}`);
-    if (!body?.week || typeof body.week !== 'object') badRequest('week is required');
-    if (![1, 2, 3, 4, 5].includes(body.satisfaction)) badRequest('satisfaction is 1 to 5');
-    const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 1000) : undefined);
-    const week: SurveyAnswer['week'] = {};
-    for (const [day, v] of Object.entries(body.week as Record<string, unknown>)) {
-      if (!WEEKDAYS.includes(day as never)) badRequest(`${day} is not a weekday (mon to sun)`);
-      const t = v as { main?: unknown; second?: unknown } | null;
-      if (typeof t?.main !== 'string') badRequest(`week.${day}.main is a mode`);
-      week[day as keyof SurveyAnswer['week']] = { main: t!.main as MainMode, ...(typeof t!.second === 'string' ? { second: t!.second as MainMode } : {}) };
-    }
-    if (body.willingness !== undefined && !Array.isArray(body.willingness)) badRequest('willingness is a list');
-    const willingness = (body.willingness ?? []).map((w) => {
-      if (!w || typeof w.alternative !== 'string' || typeof w.lever !== 'string' || !['yes', 'maybe', 'no'].includes(w.answer)) badRequest('each willingness has alternative, lever and answer (yes, maybe, no)');
-      return { alternative: w.alternative, lever: w.lever, answer: w.answer };
-    });
-    const car = body.car && typeof body.car === 'object' ? body.car : undefined;
-    if (car && (!['petrol', 'diesel', 'hybrid', 'electric'].includes(car.fuel) || !Number.isInteger(car.occupants) || car.occupants < 1 || car.occupants > 9)) badRequest('car is { fuel, occupants 1 to 9 }');
-    const barrier = body.mainBarrier && typeof body.mainBarrier.choice === 'string' ? { choice: body.mainBarrier.choice.slice(0, 100), ...(text(body.mainBarrier.text) ? { text: text(body.mainBarrier.text)! } : {}) } : undefined;
-    const a: SurveyAnswer = { employeeId: e.id, year, submittedAt: svc.now, week, satisfaction: body.satisfaction, willingness, ...(car ? { car: { fuel: car.fuel, occupants: car.occupants } } : {}), ...(barrier ? { mainBarrier: barrier } : {}) };
-    return svc.db.put('survey', a);
-  },
 };
 

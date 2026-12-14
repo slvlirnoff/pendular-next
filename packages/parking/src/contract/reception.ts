@@ -45,6 +45,7 @@ const SCREEN_AREAS: Partial<Record<Screen, DeskArea[]>> = {
   A18: ['fleet', 'travel'],
   A19: ['config'],
   A20: ['audit'],
+  A21: ['survey'],
 };
 
 /** Read by every desk screen for names and settings (no personal data): any desk role. */
@@ -139,6 +140,8 @@ export const VIEWER_ROUTES: ReadonlySet<RouteKey> = new Set<RouteKey>([
   'GET /api/exports/scope3-cat6.xlsx',
   'GET /api/offers',
   'GET /api/offers/:id',
+  'GET /api/surveys',
+  'GET /api/surveys/:year/results',
 ]);
 
 /**

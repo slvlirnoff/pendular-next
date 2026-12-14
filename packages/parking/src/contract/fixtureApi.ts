@@ -177,6 +177,8 @@ import type { ClosureBody } from './daily.js';
 import type { DeskThreadBody } from './daily.js';
 import { permitFixesOn } from '../engine/closures.js';
 import type { Closure } from '../types.js';
+import type { SurveyAnswer, SurveyCampaign } from '../types.js';
+import { campaignProblems, defaultCampaign, drawWinners, inAudience, nextReminder, questionsFor, surveyAnswerOf, surveyAnswers, surveyAudienceOf, surveyCampaignOf, surveyDue, SurveyInputError, surveyOpenNews, surveyProgress, surveyReminderNews, surveyResults, surveyStateOf, surveyViewOf, surveyWinnerNews, weekCheckAnswer, weekCheckNews, weekCheckViewOf, weekCurrent, windowFor, SURVEY_BANK, SURVEY_MEASURES, type SurveyInput } from '../survey/index.js';
 
 export interface FixtureRequest {
   method: string;
@@ -423,6 +425,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   let outbox: OutboxEmail[] = [];
   /** P6: closures with dates. */
   let closures: Closure[] = [];
+  /** Survey work package: the yearly survey campaigns (the API keeps them in its meta). */
+  let surveys: SurveyCampaign[] = [];
+  let surveyTickOn = '';
   /** F5/F6/F7: the fleet state (vehicles, bookings, blocks, trips, damage, places), from the fleet file. */
   type FleetMock = { vehicles: FleetVehicle[]; bookings: FleetBooking[]; blocks: VehicleBlock[]; trips: BusinessTrip[]; damage: DamageReport[]; places: Place[]; claims: ExpenseClaim[]; passes: Record<string, PtPass> };
   let fleet: FleetMock = { vehicles: [], bookings: [], blocks: [], trips: [], damage: [], places: [], claims: [], passes: {} };
@@ -453,6 +458,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return x.files && e ? { ...x, files: x.files.map((p) => withSampleFile(p, () => `data:application/pdf;base64,${toBase64(samplePdf({ proof: p, employee: e }))}`)) } : x;
     });
     closures = clone(state.closures ?? []);
+    surveys = clone(state.surveys ?? []);
+    surveyTickOn = '';
     fleet = clone({ vehicles: fx.fleet?.vehicles ?? [], bookings: fx.fleet?.bookings ?? [], blocks: fx.fleet?.blocks ?? [], trips: fx.fleet?.trips ?? [], damage: fx.fleet?.damage ?? [], places: fx.fleet?.places ?? [], claims: fx.fleet?.claims ?? [], passes: fx.fleet?.passes ?? {} });
     files = [];
     messages = [];
@@ -1243,6 +1250,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       promoteVersions();
       settleConditions();
       applyDueMoves();
+      surveyTick();
       // Process flows Q2: as the API, a space the desk offered and nobody answered in time is withdrawn.
       for (const m of offersToExpire(messages, config().acceptWithinDays, today())) {
         messages = messages.map((x) => (x.id === m.id ? { ...x, answer: 'expired' as const, answeredAt: now } : x));
@@ -2719,7 +2727,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
                 return { offerId: x, sentence: L(`You give up: ${offerById.get(x)!.name.en}`, `Vous renoncez à : ${offerById.get(x)!.name.fr}`, `Sie verzichten auf: ${offerById.get(x)!.name.de ?? offerById.get(x)!.name.fr}`, `Rinuncia a: ${offerById.get(x)!.name.it ?? offerById.get(x)!.name.fr}`), offerName: offerById.get(x)!.name, ...(g ? { grantId: g.id, endsOn: addDays(earliest, -1) } : {}) };
               })
           : [];
-        const surveyRequired = surveyFirst(o, config(), state.survey.some((a) => a.employeeId === e.id));
+        const surveyRequired = surveyFirst(o, config(), weekCurrent(state.survey, e.id, today()));
         const window = offerWindow(o, today(), siteRound(o, e.siteId));
         // Y7: the same condition lines as the API (the engine's words and rule subject).
         const checks = ruleChecksFor(o.eligibility, subjectFor({ employee: e, commute: commuteOf.get(e.id) ?? null, grants: activeGrants(e.id), offers: company.offers, config: config(), requests: state.requests.filter((r) => r.employeeId === e.id) }));
@@ -2730,7 +2738,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const e = me(c);
       const o = offerById.get(c.body.offerId) ?? notFound(`offer ${c.body.offerId}`);
       // The API's guards (T4), so ?mock=1 refuses what the API refuses.
-      if (!deskActing && surveyFirst(o, config(), state.survey.some((a) => a.employeeId === e.id))) throw new HttpError(409, 'surveyFirst', 'Answer the commute survey first');
+      if (!deskActing && surveyFirst(o, config(), weekCurrent(state.survey, e.id, today()))) throw new HttpError(409, 'surveyFirst', 'Confirm your usual week first');
       if (!offerAtSite(o, e.siteId, company.carParks)) throw new HttpError(409, 'otherSite', 'This offer is not for your site');
       if (c.body.carParkId && !anySiteOffer(o) && siteOfCarPark(c.body.carParkId, company.carParks) !== e.siteId) throw new HttpError(409, 'otherSite', `${c.body.carParkId} is not a car park of your site`);
       const dayOffer = isDayOffer(o);
@@ -3227,37 +3235,109 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (ask) Object.assign(ask, { status: 'answered', answer: 'moving', answeredAt: now, changeId: a.id });
       return a;
     },
-    'GET /api/me/survey': (c) => {
-      const e = me(c);
-      const r = commuteOf.get(e.id);
-      const alt: { mode: 'pt' | 'ebike' | 'carpool'; why: Localized }[] = [];
-      if (r?.modes.pt) alt.push({ mode: 'pt', why: L(`It takes ${r.modes.pt.minutes} min for you, vs ${r.modes.car?.minutes} by car`, `Il vous faut ${r.modes.pt.minutes} min, contre ${r.modes.car?.minutes} en voiture`, `Sie brauchen ${r.modes.pt.minutes} Min., gegenüber ${r.modes.car?.minutes} mit dem Auto`, `Le servono ${r.modes.pt.minutes} min, contro ${r.modes.car?.minutes} in auto`) });
-      if (r?.modes.ebike && r.modes.ebike.minutes <= 45) alt.push({ mode: 'ebike', why: L(`${r.modes.ebike.minutes} min by e-bike`, `${r.modes.ebike.minutes} min en vélo électrique`, `${r.modes.ebike.minutes} Min. mit dem E-Bike`, `${r.modes.ebike.minutes} min in e-bike`) });
-      // T13: a joiner is invited until 30 days after their first day (same rule as the API).
-      const joins = e.employment?.from && e.employment.from >= '2026-11-03' ? e.employment.from : undefined;
-      const until = joins ? addDays(joins, 30) : '2026-12-19';
-      return {
-        year: 2026,
-        open: { from: '2026-11-03', to: until > '2026-12-19' ? until : '2026-12-19' },
-        ...(joins ? { invitation: { kind: 'joiner' as const, startsOn: joins } } : {}),
-        answer: state.survey.find((a) => a.employeeId === e.id) ?? null,
-        alternatives: alt,
-        levers: [
-          { id: 'ptSubsidy75', text: L('the PT subsidy covered 75% of the pass', 'la subvention TP couvrait 75 % de l’abonnement', 'der ÖV-Beitrag 75 % des Abos decken würde', 'il contributo TP coprisse il 75% dell’abbonamento') },
-          { id: 'carpoolPartner', text: L('a carpool partner were found for me', 'on me trouvait un partenaire de covoiturage', 'sich ein Fahrgemeinschafts-Partner für mich fände', 'mi si trovasse un partner di car pooling') },
-          { id: 'guaranteedRideHome', text: L('a guaranteed ride home existed for late shifts', 'un retour garanti existait pour les horaires tardifs', 'es eine garantierte Heimfahrt bei späten Schichten gäbe', 'esistesse un rientro garantito per i turni serali') },
-          { id: 'bikeParking', text: L('there were secure bike parking and showers', 'il y avait un parking vélo sûr et des douches', 'es sichere Veloabstellplätze und Duschen gäbe', 'ci fossero parcheggi bici sicuri e docce') },
-          { id: 'shuttle', text: L('a shuttle ran from my station at shift times', 'une navette partait de ma gare aux heures de service', 'ein Shuttle zu Schichtzeiten ab meinem Bahnhof führe', 'una navetta partisse dalla mia stazione agli orari dei turni') },
-          { id: 'flexibleStart', text: L('I could start 30 min later', 'je pouvais commencer 30 min plus tard', 'ich 30 Min. später anfangen könnte', 'potessi iniziare 30 min più tardi') },
-        ],
-      };
-    },
+    // Survey work package (14 Dec 2026): the same rules as the API (src/survey).
+    'GET /api/me/survey': (c) => surveyViewOf(surveyIn(me(c))),
     'PUT /api/me/survey': (c) => {
       const e = me(c);
-      const a = { ...c.body, employeeId: e.id, year: 2026, submittedAt: now };
-      state.survey = state.survey.filter((x) => x.employeeId !== e.id);
-      state.survey.push(a);
+      const year = Number(today().slice(0, 4));
+      const sc = surveyCampaignOf(surveys, year);
+      const w = sc ? windowFor(sc, e) : null;
+      if (!sc || !sc.launchedAt || !inAudience(sc, e) || !w || today() < w.from || today() > w.to) throw new HttpError(409, 'closed', w ? `The survey is open from ${w.from} to ${w.to}` : `No survey is open in ${year}`);
+      const input = surveyIn(e);
+      const view = surveyViewOf(input);
+      const prev = state.survey.find((x) => x.employeeId === e.id && x.year === year) ?? null;
+      const a = surveyGuard(() => surveyAnswerOf(c.body, { employeeId: e.id, year, now, prev, questions: questionsFor(sc, e.siteId, (c.body as { week?: SurveyAnswer['week'] } | undefined)?.week ?? {}), levers: view.levers.map((l) => l.id), contacts: view.contacts, known: view.measures.map((m) => m.id) }));
+      putSurvey(a);
       return a;
+    },
+    'GET /api/me/week-check': (c) => weekCheckViewOf(surveyIn(me(c))),
+    'PUT /api/me/week-check': (c) => {
+      const e = me(c);
+      const year = Number(today().slice(0, 4));
+      const prev = state.survey.find((x) => x.employeeId === e.id && x.year === year) ?? null;
+      const a = surveyGuard(() => weekCheckAnswer(c.body, prev, e.id, year, now));
+      putSurvey(a);
+      return a;
+    },
+    'GET /api/surveys': (c) => {
+      deskOrThrow(c, false);
+      const year = Number(today().slice(0, 4));
+      const draftYear = surveys.some((x) => x.year === year) ? year + 1 : year;
+      const offers = company.offers.filter((o) => o.active && ['yearlyPermit', 'monthlyPermit', 'occasional', 'carpool', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'motorbike'].includes(o.type));
+      return {
+        campaigns: surveys.map(surveyCampaignView).reverse(),
+        draft: defaultCampaign(draftYear, now),
+        bank: SURVEY_BANK,
+        measures: SURVEY_MEASURES,
+        offers: offers.map((o) => ({ offerId: o.id, name: o.name, type: o.type, requiresSurvey: !!o.requiresSurvey })),
+        allOffers: !!config().surveyRequired,
+      };
+    },
+    'PUT /api/surveys/required': (c) => {
+      deskOrThrow(c, 'survey');
+      const ids: unknown = c.body?.offerIds;
+      if (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string')) throw new HttpError(400, 'badRequest', 'offerIds is a list of offer ids');
+      const want = new Set(ids as string[]);
+      for (const id of want) if (!offerById.has(id)) notFound(`offer ${id}`);
+      for (const o of company.offers) {
+        if (!!o.requiresSurvey === want.has(o.id)) continue;
+        const { requiresSurvey: _r, ...rest } = o;
+        putOffer(want.has(o.id) ? { ...rest, requiresSurvey: true } : rest);
+      }
+      return { offerIds: [...want].sort() };
+    },
+    'PUT /api/surveys/:year': (c) => {
+      deskOrThrow(c, 'survey');
+      const year = surveyYearOf(c.params.year);
+      const old = surveyCampaignOf(surveys, year);
+      if (old && surveyStateOf(old, today()) === 'closed') throw new HttpError(409, 'surveyClosed', 'This survey is closed');
+      const next: SurveyCampaign = { ...(old ?? defaultCampaign(year, now)) };
+      const b = (c.body ?? {}) as Record<string, unknown>;
+      for (const k of ['siteIds', 'opensOn', 'closesOn', 'reminders', 'reward', 'questions', 'measures', 'targetPct'] as const) if (b[k] !== undefined) (next as unknown as Record<string, unknown>)[k] = b[k];
+      if (Array.isArray(next.siteIds) && !next.siteIds.length) delete next.siteIds;
+      if (old?.launchedAt && surveyStateOf(old, today()) === 'open' && JSON.stringify(old.questions) !== JSON.stringify(next.questions)) throw new HttpError(409, 'surveyOpen', 'Questions cannot change while the survey is open');
+      const problems = campaignProblems(next, company.sites.map((x) => x.id));
+      if (problems.length) throw new HttpError(400, 'badRequest', problems.join('; '));
+      saveSurvey(next);
+      return surveyCampaignView(next);
+    },
+    'POST /api/surveys/:year/launch': (c) => {
+      deskOrThrow(c, 'survey');
+      const year = surveyYearOf(c.params.year);
+      const sc = surveyCampaignOf(surveys, year) ?? notFound(`survey ${year}`);
+      if (sc.launchedAt) throw new HttpError(409, 'surveyLaunched', 'This survey is already open');
+      if (sc.closesOn < today()) throw new HttpError(409, 'surveyClosed', 'This survey closes before today');
+      saveSurvey({ ...sc, launchedAt: now });
+      surveyTick(true);
+      return surveyCampaignView(surveyCampaignOf(surveys, year)!);
+    },
+    'POST /api/surveys/:year/close': (c) => {
+      deskOrThrow(c, 'survey');
+      const year = surveyYearOf(c.params.year);
+      const sc = surveyCampaignOf(surveys, year) ?? notFound(`survey ${year}`);
+      if (surveyStateOf(sc, today()) === 'closed') throw new HttpError(409, 'surveyClosed', 'This survey is closed');
+      saveSurvey({ ...sc, ...(sc.launchedAt ? {} : { launchedAt: now }), closedAt: now });
+      surveyTick(true);
+      return surveyCampaignView(surveyCampaignOf(surveys, year)!);
+    },
+    'POST /api/surveys/:year/draw': (c) => {
+      deskOrThrow(c, 'survey');
+      const year = surveyYearOf(c.params.year);
+      const sc = surveyCampaignOf(surveys, year) ?? notFound(`survey ${year}`);
+      if (sc.reward.kind !== 'draw') throw new HttpError(409, 'noDraw', 'This survey has no prize draw');
+      if (surveyStateOf(sc, today()) !== 'closed') throw new HttpError(409, 'surveyOpen', 'Draw once the survey is closed');
+      if (sc.draw) throw new HttpError(409, 'drawn', 'The winners are already drawn');
+      const seed = `${company.company.id ?? 'company'}-${year}-${now}`;
+      const winners = drawWinners(sc, state.survey, seed);
+      saveSurvey({ ...sc, draw: { at: now, seed, winners } });
+      for (const id of winners) notifyOne(surveyWinnerNews(id, sc));
+      return surveyCampaignView(surveyCampaignOf(surveys, year)!);
+    },
+    'GET /api/surveys/:year/results': (c) => {
+      deskOrThrow(c, false);
+      const year = surveyYearOf(c.params.year);
+      const sc = surveyCampaignOf(surveys, year) ?? notFound(`survey ${year}`);
+      return surveyResults(sc, state.survey, employees, surveyStateOf(sc, today()) === 'open');
     },
 
     // X0: company configuration and messages on a request.
@@ -3384,6 +3464,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       employees.length = 0;
       empById.clear();
       state = { ...state, requests: [], grants: [], rounds: [], bookings: [], releases: [], survey: [], addressChanges: [], crews: [] };
+      surveys = [];
       addressChanges = [];
       crews = [];
       contacts = [];
@@ -3759,6 +3840,76 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     notifications.push(notification);
     if (email) outbox.push({ ...email, id: nid('MAIL') });
     return notification;
+  };
+
+  // Survey work package (14 Dec 2026): helpers of the survey routes, the same rules as the API.
+  const surveyIn = (e: Employee): SurveyInput => {
+    const asked = notifications.filter((n) => n.employeeId === e.id && n.kind === 'survey' && n.action?.kind === 'weekCheck').map((n) => n.at.slice(0, 10)).sort().pop();
+    return {
+      employee: e,
+      config: config(),
+      campaigns: surveys,
+      answers: state.survey.filter((a) => a.employeeId === e.id),
+      grants: state.grants.filter((g) => g.employeeId === e.id),
+      offers: company.offers,
+      crews,
+      releases: state.releases.filter((r) => r.employeeId === e.id),
+      commute: commuteOf.get(e.id),
+      moves: addressChanges.filter((m) => m.employeeId === e.id && m.kind !== 'correction'),
+      ...(asked ? { askedOn: asked } : {}),
+      today: today(),
+    };
+  };
+  const surveyGuard = <T,>(f: () => T): T => {
+    try {
+      return f();
+    } catch (err) {
+      if (err instanceof SurveyInputError) throw new HttpError(400, 'badRequest', err.message);
+      throw err;
+    }
+  };
+  const putSurvey = (a: SurveyAnswer) => {
+    state.survey = [...state.survey.filter((x) => !(x.employeeId === a.employeeId && x.year === a.year)), a];
+  };
+  const saveSurvey = (sc: SurveyCampaign) => {
+    surveys = [...surveys.filter((x) => x.year !== sc.year), sc].sort((a, b) => a.year - b.year);
+  };
+  const surveyYearOf = (v: string | undefined): number => {
+    const y = Number(v);
+    if (!Number.isInteger(y) || y < 2000 || y > 2100) throw new HttpError(400, 'badRequest', 'year is a year (2026)');
+    return y;
+  };
+  const surveyCampaignView = (sc: SurveyCampaign) => {
+    const st = surveyStateOf(sc, today());
+    const state2 = st === 'none' ? 'draft' : st;
+    const next = nextReminder(sc, today());
+    const answered = new Set(surveyAnswers(state.survey, sc.year).map((a) => a.employeeId));
+    return { campaign: sc, state: state2, progress: surveyProgress(sc, state.survey, employees, state2 === 'open'), nextReminder: next ? { on: next, people: surveyAudienceOf(sc, employees).filter((e) => !answered.has(e.id)).length } : null };
+  };
+  /** As the API's daily survey job: opening news, the due reminder, closing; week checks after a change. */
+  const surveyTick = (force = false) => {
+    if (!modulesOf(config()).survey) return;
+    if (!force && surveyTickOn === today()) return;
+    surveyTickOn = today();
+    for (const sc of surveys) {
+      if (!sc.launchedAt) continue;
+      const due = surveyDue(sc, today(), now);
+      if (due.next === sc) continue;
+      saveSurvey(due.next);
+      if (!due.open && !due.reminder) continue;
+      const answered = new Set(surveyAnswers(state.survey, sc.year).map((a) => a.employeeId));
+      for (const e of surveyAudienceOf(sc, employees)) {
+        if (answered.has(e.id) || (e.employment?.from && e.employment.from > today())) continue;
+        const w = windowFor(sc, e);
+        if (w.to < today()) continue;
+        notifyOne(due.open ? surveyOpenNews(e.id, sc, w.to) : surveyReminderNews(e.id, sc, w.to));
+      }
+    }
+    for (const e of employees) {
+      if (e.employment?.to && e.employment.to < today()) continue;
+      const v = weekCheckViewOf(surveyIn(e));
+      if (v.due && !v.surveyOpen) notifyOne(weekCheckNews(e.id, v.due.reason));
+    }
   };
   const campaignInput = () => ({ employees, requests: state.requests, grants: state.grants, carParks: company.carParks });
   const sendStep = (round: Round, step: 'announce' | 'reminder', people: string[]) => people.flatMap((id) => (empById.get(id) ? [notifyOne(campaignNews(round, step, empById.get(id)!, offerById.get(round.offerId))).id] : []));
