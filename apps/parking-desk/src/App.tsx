@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
-import { href, isSimMode, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { DESK_USER_KEY, href, isSimMode, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useCompanyGuard, useHashPath, useI18n, useRoute, useSignOut, Wordmark } from '@pareto/parking-ui';
 import { useAction, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
@@ -296,7 +296,20 @@ function Menu({ menu, active }: { menu: ReturnType<typeof menuFor>; active: stri
   );
 }
 
+/** S1: back to the sign-in page (also how a presenter switches demo company). */
+function SignOut() {
+  const { t } = useI18n();
+  const signOut = useSignOut(DESK_USER_KEY);
+  return (
+    <button type="button" className="pd-linkbtn dk-top-control" onClick={() => void signOut()} data-testid="sign-out">
+      {t('d.signOut')}
+    </button>
+  );
+}
+
 export function App() {
+  // S1: a browser kept from another company signs in again.
+  useCompanyGuard(DESK_USER_KEY);
   const [hashFirst, ...rest] = useHashPath();
   const { t } = useI18n();
   const { mock } = useApi();
@@ -356,6 +369,7 @@ export function App() {
               <Clock />
               {/* S0: an agent playing one desk user stays that user. */}
               {isSimMode() ? null : <UserSwitch meUrl={meUrl} />}
+              {isSimMode() ? null : <SignOut />}
               <LangSwitch />
             </span>
           </div>

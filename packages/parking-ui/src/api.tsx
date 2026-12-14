@@ -5,9 +5,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiCallError, DESK_VIEW_TRY, createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
-import { isMockMode, mockFetch } from './mock.js';
+import { isMockMode, isSimMode, mockFetch } from './mock.js';
 import { toPlainError } from './errors.js';
 import { useLangOptional } from './i18n.js';
+import { forgetSession, goToSignIn, rememberCompany, rememberCompanyFromUrl, rememberedCompany } from './session.js';
 
 interface ApiValue {
   client: ParkingClient;
@@ -39,7 +40,19 @@ const Ctx = createContext<ApiValue | null>(null);
 export function ApiProvider({ defaultUser, storageKey, children }: { defaultUser: string; storageKey: string; children: ReactNode }) {
   const mock = useMemo(isMockMode, []);
   const deskView = useMemo(isDeskView, []);
-  const [user, setUserState] = useState(() => new URLSearchParams(location.search).get('as') ?? localStorage.getItem(storageKey) ?? defaultUser);
+  const [user, setUserState] = useState(() => {
+    const as = new URLSearchParams(location.search).get('as');
+    // S1: a user in the address (the sign-in page, a shared link) stays signed in after a reload.
+    if (as && !isDeskView()) {
+      try {
+        localStorage.setItem(storageKey, as);
+      } catch {
+        /* private mode */
+      }
+      rememberCompanyFromUrl();
+    }
+    return as ?? localStorage.getItem(storageKey) ?? defaultUser;
+  });
   const [version, setVersion] = useState(0);
   const lang = useLangOptional();
   // U4a: a failed call throws its plain sentence in the page's language (status and body kept).
@@ -161,4 +174,33 @@ export function useRoute<K extends RouteKey>(key: K, args: CallArgs<K>, opts?: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [client, key, dep, user, version, skip]);
   return res;
+}
+
+/**
+ * S1: the company this browser signed in to must be the one the server holds. Another company's
+ * kept user (ids repeat across companies) is forgotten and the sign-in page opens. A browser that
+ * signed in before the sign-in page existed keeps its user and learns the company.
+ */
+export function useCompanyGuard(userKey: string): void {
+  const company = useRoute('GET /api/company', {});
+  const id = company.state === 'ok' ? company.data.company.id : null;
+  useEffect(() => {
+    if (!id || isSimMode() || isDeskView()) return;
+    const kept = rememberedCompany();
+    if (!kept) rememberCompany(id);
+    else if (kept !== id) {
+      forgetSession(userKey);
+      goToSignIn();
+    }
+  }, [id, userKey]);
+}
+
+/** S1: "Sign out": kept in the audit log, then the user of this app and the company are forgotten. */
+export function useSignOut(userKey: string): () => Promise<void> {
+  const { client } = useApi();
+  return useCallback(async () => {
+    await client.call('POST /api/demo/sign-out', {}).catch(() => undefined);
+    forgetSession(userKey);
+    goToSignIn();
+  }, [client, userKey]);
 }

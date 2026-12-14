@@ -14,6 +14,7 @@ import { closeNoShows } from './fleet.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { yearlyRoundSpaces, slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
+import { demoCompanies, openDemoCompany } from '@pareto/parking/contract';
 import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
@@ -146,6 +147,18 @@ export const setupRoutes: Handlers = {
       ],
     };
   },
+  // S1: the sign-in page's demo picker (no user needed; lists names like the role switcher).
+  'GET /api/demo/companies': ({ svc }) =>
+    demoCompanies(
+      openDemoCompany({
+        company: svc.db.meta.company,
+        sites: svc.db.meta.sites.length,
+        deskUsers: svc.db.meta.deskUsers,
+        employees: svc.db.all('employees'),
+        personas: svc.fx.employees.personas,
+        nameOf: (e) => svc.nameOf(e),
+      }),
+    ),
   'GET /api/demo/clock': ({ svc }) => ({ now: svc.now }),
   'POST /api/demo/clock': async ({ svc, body }) => {
     if (typeof body?.now !== 'string') badRequest('now is required');

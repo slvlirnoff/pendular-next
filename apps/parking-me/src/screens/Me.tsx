@@ -4,7 +4,7 @@
  * no longer takes a row on every screen).
  */
 import type { ReactNode } from 'react';
-import { isSimMode, LangSwitch, Show, UnreadBadge, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { isDeskView, isSimMode, LangSwitch, ME_USER_KEY, Show, UnreadBadge, useApi, useI18n, useRoute, useSignOut } from '@pareto/parking-ui';
 import { ScreenPathProvider, to, useScreenPath } from '../lib/nav.js';
 import { fmtDay } from '../lib/ui.js';
 import { useWide } from '../lib/layout.js';
@@ -86,9 +86,23 @@ function MeMenu() {
           <LangSwitch />
         </div>
       </section>
-      {/* S0: an agent playing one employee stays that employee. */}
+      {/* S0: an agent playing one employee stays that employee; the desk's read-only view signs nobody out. */}
+      {isSimMode() || isDeskView() ? null : <SignOutRow />}
       {isSimMode() ? null : <DemoBox />}
     </>
+  );
+}
+
+/** S1: back to the sign-in page. */
+function SignOutRow() {
+  const { t } = useI18n();
+  const signOut = useSignOut(ME_USER_KEY);
+  return (
+    <section className="pd-card me-stack">
+      <button type="button" className="pd-btn" onClick={() => void signOut()} data-testid="sign-out">
+        {t('m.me.signOut')}
+      </button>
+    </section>
   );
 }
 

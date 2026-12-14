@@ -40,7 +40,7 @@ import { grantRoutes } from './routes/grants.js';
 import { threadRoutes } from './routes/thread.js';
 import { noteRoutes } from './routes/notes.js';
 import { correctionRoutes } from './routes/correction.js';
-import { idProblem, slugOf } from '@pareto/parking/contract';
+import { auditSignIn, idProblem, signInLookup, slugOf } from '@pareto/parking/contract';
 import { fileRoutes, serveFile } from './routes/files.js';
 import { receptionRoutes } from './routes/reception.js';
 import { memoryBlobs } from './files/blobs.js';
@@ -305,6 +305,32 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   );
 
   // T16: start onboarding from an empty company (demo only; POST /api/demo/reset goes back to the seed).
+  // S1: e-mail sign-in (demo: no password); the page's simulated company sign-in ends here too.
+  // Kept in the security stream of the audit log: auth.signIn, or auth.signInFailed for an unknown address.
+  app.post('/api/demo/sign-in', async (c) => {
+    try {
+      let body: { email?: unknown; method?: unknown } = {};
+      try {
+        body = JSON.parse((await c.req.text()) || '{}');
+      } catch {
+        throw new HttpError(400, 'badRequest', 'The body is not valid JSON');
+      }
+      if (typeof body.email !== 'string' || !body.email.trim()) throw new HttpError(400, 'badRequest', 'email is required');
+      const method = body.method === 'sso' ? 'sso' : 'demo';
+      const found = signInLookup(body.email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) });
+      const actor: AuditActor = !found ? { kind: 'anonymous', id: 'anonymous' } : found.kind === 'desk' ? { kind: 'desk', id: found.user, role: svc.db.meta.deskUsers.find((u) => u.id === found.user)!.role } : { kind: 'employee', id: found.user };
+      await logAlone([{ ...auditSignIn({ at: auditLog.now(), company: company(), actor, what: found ? 'signIn' : 'signInFailed', method }), appAt: svc.now }]);
+      if (!found) throw new HttpError(404, 'unknownEmail', 'No account with this address');
+      return c.json(found);
+    } catch (err) {
+      return fail(c, err);
+    }
+  });
+  app.post('/api/demo/sign-out', async (c) => {
+    const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
+    if (who.kind !== 'anonymous') await logAlone([{ ...auditSignIn({ at: auditLog.now(), company: company(), actor: actorOf(who), what: 'signOut', method: 'demo' }), appAt: svc.now }]);
+    return c.json({ ok: true as const });
+  });
   app.post('/api/demo/blank', (c) =>
     serial(async () => {
       try {
@@ -575,5 +601,5 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
 /** Routes of the contract the API has no handler for (none, a test checks it). */
 export function missingRoutes(): RouteKey[] {
   const handlers: Handlers = { ...stubRoutes, ...setupRoutes, ...deskRoutes, ...roundRoutes, ...employeeRoutes, ...reportRoutes, ...meRoutes, ...fileRoutes, ...messageRoutes, ...onboardingRoutes, ...notificationRoutes, ...closureRoutes, ...peopleRoutes, ...contactRoutes, ...payrollRoutes, ...grantRoutes, ...receptionRoutes, ...threadRoutes, ...noteRoutes, ...travelRoutes, ...fleetRoutes, ...fleetReportRoutes, ...climateRoutes, ...claimRoutes, ...tripRoutes, ...auditRoutes, ...correctionRoutes };
-  return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank');
+  return ROUTES.map((r) => r.key).filter((k) => !handlers[k] && k !== 'GET /api/health' && k !== 'POST /api/demo/reset' && k !== 'POST /api/demo/blank' && k !== 'POST /api/demo/sign-in' && k !== 'POST /api/demo/sign-out');
 }

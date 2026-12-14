@@ -10,6 +10,7 @@ import type { CompareResult } from '@pareto/engine/types';
 import type { TripsAnswer } from '@pareto/paths/types';
 import type { HectaresFile } from '../fixtures.js';
 import type { RoundDates } from './nextRound.js';
+import type { DemoCompanies, SignInBody, SignInResult } from './demoCompanies.js';
 import type {
   BlockBody,
   BlockImpact,
@@ -240,6 +241,9 @@ export interface Api {
   'GET /api/demo/clock': R<never, never, never, DemoClock>;
   'POST /api/demo/clock': R<never, never, { now: string }, DemoClock>;
   'POST /api/demo/reset': R<never, never, never, { ok: true }>;
+  'GET /api/demo/companies': R<never, never, never, DemoCompanies>;
+  'POST /api/demo/sign-in': R<never, never, SignInBody, SignInResult>;
+  'POST /api/demo/sign-out': R<never, never, never, { ok: true }>;
   'GET /api/me': R<never, never, never, Me>;
 
   // A4 parking setup
@@ -584,7 +588,7 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 /** D0: A13 person page (M2), A14 reception (M9), E7 "Ask the desk" and life events (M10). */
 /** A0: A20 audit (the auditor role's screen). */
 /** F0: A15 fleet calendar, A16 vehicle detail, A17 trips and claims, A18 fleet and travel report, A19 travel policy; E8 trip for work, E9 my vehicle booking, E10 claims. */
-export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'A20' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell';
+export type Screen = 'A1' | 'A2' | 'A3' | 'A4' | 'A5' | 'A6' | 'A7' | 'A8' | 'A9' | 'A10' | 'A11' | 'A12' | 'A13' | 'A14' | 'A15' | 'A16' | 'A17' | 'A18' | 'A19' | 'A20' | 'E1' | 'E2' | 'E3' | 'E4' | 'E5' | 'E6' | 'E7' | 'E8' | 'E9' | 'E10' | 'shell' | 'login';
 
 export interface RouteInfo {
   key: RouteKey;
@@ -606,6 +610,9 @@ export const ROUTES: RouteInfo[] = [
   route('GET /api/demo/clock', ['shell'], "The demo's now"),
   route('POST /api/demo/clock', ['shell'], 'Move the demo clock; runs rounds whose time passed'),
   route('POST /api/demo/reset', ['shell'], 'Back to the seeded state'),
+  route('GET /api/demo/companies', ['login'], 'Sign-in page: the demo companies and their accounts (demo only: lists names, S1)'),
+  route('POST /api/demo/sign-in', ['login'], 'Sign in with a work e-mail (demo: no password); the simulated SSO ends here too'),
+  route('POST /api/demo/sign-out', ['shell'], 'Sign out (kept in the audit log)'),
   route('GET /api/me', ['shell'], 'Who the X-Demo-User header is'),
   route('GET /api/company', ['A4', 'shell'], 'Company, sites, car parks, pools'),
   route('POST /api/carparks', ['A4'], 'Add a car park with its pools'),

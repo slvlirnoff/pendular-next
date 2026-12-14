@@ -138,6 +138,7 @@ import { employedOn, leaverEffects } from '../engine/employment.js';
 import { closeMonth, closeProblem, freezeSeededMonths, grantsAsOf, payrollMonthOf, payrollMonthView, payrollYear, statementOf, wageLinesOf, withoutLines, type PayrollInputs } from '../engine/payroll.js';
 import { ROLE_ACCESS, type DeskArea } from './daily.js';
 import { moduleRefusal } from './modules.js';
+import { demoCompanies, openDemoCompany, signInLookup } from './demoCompanies.js';
 import { dueVersion, editInPlace, holderPriceChanges, withHolderPrice, holdersFromProblem, offerAt, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '../offerVersions.js';
 import { crewNews, priceChangeNews, welcomesDue } from './deskNews.js';
 import { startsOnLeave, withDayOff } from '../engine/carpool.js';
@@ -1229,6 +1230,14 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       for (const b of noShowsDue(fleet.bookings, now)) upsert(fleet.bookings, { ...b, status: 'noShow' as const });
       return { now, ran: [] };
     },
+    // S1: the sign-in page in mock mode, as the API (no audit log in the browser).
+    'GET /api/demo/companies': () => demoCompanies(openDemoCompany({ company: company.company, sites: company.sites.length, deskUsers: company.deskUsers, employees, personas: fx.employees.personas, nameOf })),
+    'POST /api/demo/sign-in': (c) => {
+      const email = (c.body as { email?: unknown } | undefined)?.email;
+      if (typeof email !== 'string' || !email.trim()) throw new HttpError(400, 'badRequest', 'email is required');
+      return signInLookup(email, { company: company.company, deskUsers: company.deskUsers, employees, today: today(), nameOf }) ?? (() => { throw new HttpError(404, 'unknownEmail', 'No account with this address'); })();
+    },
+    'POST /api/demo/sign-out': () => ({ ok: true }),
     'POST /api/demo/reset': () => {
       reset();
       return { ok: true };

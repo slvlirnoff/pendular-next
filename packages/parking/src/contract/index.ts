@@ -50,6 +50,7 @@ export * from './fleetReport.js';
 export * from './licences.js';
 export * from './carParkChecks.js';
 export * from './modules.js';
+export * from './demoCompanies.js';
 export * from './dashboard.js';
 export * from './climateTypes.js';
 export * from './climate.js';

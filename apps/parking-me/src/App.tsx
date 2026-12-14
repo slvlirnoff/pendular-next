@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { DeskViewBanner, href, MockBanner, UnreadBadge, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { DeskViewBanner, href, ME_USER_KEY, MockBanner, UnreadBadge, useCompanyGuard, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { TodayScreen } from './screens/Home.js';
 import { CommuteScreen } from './screens/Commute.js';
 import { BenefitsScreen } from './screens/Benefits.js';
@@ -105,6 +105,8 @@ function DeskBanner() {
 }
 
 export function App() {
+  // S1: a browser kept from another company signs in again.
+  useCompanyGuard(ME_USER_KEY);
   const raw = useHashPath();
   const path = canonical(raw);
   const { t } = useI18n();
