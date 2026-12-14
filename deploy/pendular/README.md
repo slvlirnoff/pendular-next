@@ -61,7 +61,7 @@ cd ~/pendular && git pull --ff-only && cd deploy/pendular && docker compose up -
 touched after each good one. A backup now: `docker compose exec pendular-backup sh /backup.sh now`.
 
 Off-site: `pendular-offsite` (profile `offsite`: `COMPOSE_PROFILES=offsite` in `.env`) copies the last three
-days of backups at 03:00 UTC to the Swift container `pendular-backups` (Infomaniak Public Cloud) and removes
+days of backups at 03:00 UTC to `pendular/` in the Swift container `Backup` (Infomaniak Public Cloud) and removes
 copies there older than 60 days (`offsite.sh`). Its credentials are the `OS_*` values of an OpenStack RC
 file, written once as `offsite.env` (git-ignored, mode 600; single quotes keep a `$` in the password as it
 is, so the password must not contain a single quote):

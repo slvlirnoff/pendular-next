@@ -4,7 +4,7 @@
 # the OS_* variables of offsite.env), and the copies there older than OFFSITE_KEEP_DAYS are removed.
 # "now" as argument: one copy, then exit.
 set -u
-: "${OFFSITE_TARGET:=sw:pendular-backups}" "${OFFSITE_HOUR:=03}" "${OFFSITE_KEEP_DAYS:=60}"
+: "${OFFSITE_TARGET:=sw:Backup/pendular}" "${OFFSITE_HOUR:=03}" "${OFFSITE_KEEP_DAYS:=60}"
 
 sync_now() {
   if rclone copy /backups "$OFFSITE_TARGET" --exclude last-ok --max-age 3d --config /dev/null \

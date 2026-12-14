@@ -119,7 +119,7 @@ services:
     environment:
       RCLONE_CONFIG_SW_TYPE: swift
       RCLONE_CONFIG_SW_ENV_AUTH: "true"
-      OFFSITE_TARGET: ${PENDULAR_OFFSITE_TARGET:-sw:pendular-backups}
+      OFFSITE_TARGET: ${PENDULAR_OFFSITE_TARGET:-sw:Backup/pendular}
       OFFSITE_HOUR: ${PENDULAR_OFFSITE_HOUR:-03}
       OFFSITE_KEEP_DAYS: ${PENDULAR_OFFSITE_KEEP_DAYS:-60}
     volumes:
