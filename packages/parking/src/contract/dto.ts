@@ -1192,7 +1192,7 @@ export interface MyOffer {
    */
   yearlyChf?: Chf;
   /** B3 (Y1): a day offer's days already granted from today (a visitor's name with each visitor day); asking more stays open. */
-  heldDays?: { date: IsoDate; visitor?: string }[];
+  heldDays?: HeldDay[];
   /** "yearly round closes 31 Oct". */
   dates?: Localized;
   priceLine?: Localized;
@@ -1765,3 +1765,21 @@ export interface ApiError {
 }
 
 export type { AddressChangeRequest, Booking, HomeAddress, Release, Tier };
+
+/**
+ * B3 (Y1): a day of a day offer granted from today. sim-world-1: a visitor day carries its booking (to
+ * cancel it or give the plate later), the plate and the arrival time.
+ */
+export interface HeldDay {
+  date: IsoDate;
+  visitor?: string;
+  bookingId?: string;
+  plate?: string;
+  arrival?: ClockTime;
+}
+
+/** PUT /api/me/bookings/:id/visitor (sim-world-1): the plate (empty = none yet) and arrival of a visitor day. */
+export interface VisitorDayBody {
+  plate?: string;
+  arrival?: ClockTime | '';
+}

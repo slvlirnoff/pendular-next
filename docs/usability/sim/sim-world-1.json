@@ -87,6 +87,15 @@
    "card": "actors-world/ines.md",
    "offDays": [
     3
+   ],
+   "habits": [
+    {
+     "days": [
+      0
+     ],
+     "at": "19:00",
+     "text": "Sunday evening: look at the week ahead and release the days you will not drive."
+    }
    ]
   },
   {
@@ -96,7 +105,16 @@
    "app": "me",
    "device": "phone",
    "model": "claude-sonnet-5-5",
-   "card": "actors-world/lea.md"
+   "card": "actors-world/lea.md",
+   "habits": [
+    {
+     "days": [
+      4
+     ],
+     "at": "20:30",
+     "text": "Thursday evening: plan next week's car days and ask for them."
+    }
+   ]
   },
   {
    "id": "camille",
@@ -105,7 +123,16 @@
    "app": "me",
    "device": "phone",
    "model": "claude-sonnet-5-5",
-   "card": "actors-world/camille.md"
+   "card": "actors-world/camille.md",
+   "habits": [
+    {
+     "days": [
+      0
+     ],
+     "at": "18:00",
+     "text": "Sunday evening: check the week ahead."
+    }
+   ]
   },
   {
    "id": "sofia",
@@ -114,7 +141,16 @@
    "app": "me",
    "device": "phone",
    "model": "claude-sonnet-5-5",
-   "card": "actors-world/sofia.md"
+   "card": "actors-world/sofia.md",
+   "habits": [
+    {
+     "days": [
+      1
+     ],
+     "at": "07:00",
+     "text": "Monday morning: agree this week's rides with Léo and Julien."
+    }
+   ]
   },
   {
    "id": "thomas",
@@ -128,6 +164,15 @@
    "routine": [
     "08:00",
     "14:00"
+   ],
+   "habits": [
+    {
+     "days": [
+      1
+     ],
+     "at": "08:30",
+     "text": "Monday morning: book next week's visitor spaces for the regular contractors."
+    }
    ]
   }
  ],

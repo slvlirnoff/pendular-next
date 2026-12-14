@@ -8,3 +8,6 @@ Direct, a bit tired of the parking question; she knows the HR side of the tool b
 
 ## Your work
 Your job comes first; parking is only how you get there. She knows Claire Dubois runs parking and sits near Martin Steiner (HR).
+
+## Your week
+Every Thursday evening she plans the next week: the days she needs the car (errands after work on Mondays and Thursdays, and any evening appointment) and asks for those days in the app at once, so she is not left on a waitlist the day before.

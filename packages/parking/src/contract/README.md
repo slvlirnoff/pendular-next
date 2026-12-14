@@ -410,6 +410,7 @@ A route used by several screens is listed under each.
 | `GET /api/me/calendar` | Book and release calendar for a month |
 | `POST /api/me/bookings` | Book days |
 | `DELETE /api/me/bookings/:id` | Cancel a booking |
+| `PUT /api/me/bookings/:id/visitor` | A visitor day's plate (given later, empty = none yet) or arrival time (sim-world-1); `MyOffer.heldDays` carries `bookingId`, `plate`, `arrival` |
 | `POST /api/me/releases` | Release my space on days |
 | `DELETE /api/me/releases/:id` | Undo a release before the round runs |
 | `GET /api/me/grants` | What I hold |

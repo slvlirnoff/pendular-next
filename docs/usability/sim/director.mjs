@@ -127,6 +127,11 @@ function seed() {
         const t = ms(`${dayOf(d + 43_200_000)}T${hhmm}:00${TZ}`);
         if (t >= start && t <= end && isWorkday(t) && !(a.offDays ?? []).includes(weekday(t))) push({ at: t, actor: a.id, kind: 'wake', text: 'Your usual look at the tool.', routine: true });
       }
+      // sim-world-1: weekly habits ({ days: [weekday numbers as offDays], at: "HH:MM", text }), e.g. planning next week's car days.
+      for (const h of a.habits ?? []) {
+        const t = ms(`${dayOf(d + 43_200_000)}T${h.at}:00${TZ}`);
+        if (t >= start && t <= end && (h.days ?? []).includes(weekday(t))) push({ at: t, actor: a.id, kind: 'wake', text: h.text });
+      }
     }
   }
   for (const e of cfg.events) push({ at: ms(e.at), actor: e.actor, kind: 'event', text: e.text });

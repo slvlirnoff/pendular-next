@@ -2942,6 +2942,20 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       state.bookings.push(...out);
       return [...out, ...deskOut];
     },
+    'PUT /api/me/bookings/:id/visitor': (c) => {
+      const e = me(c);
+      const b = state.bookings.find((x) => x.id === c.params.id && x.employeeId === e.id && x.visitor) ?? notFound(`visitor booking ${c.params.id}`);
+      if (b.status === 'cancelled') throw new HttpError(409, 'cancelled', 'This visitor day was cancelled');
+      if (b.date < today()) throw new HttpError(409, 'past', 'A past day cannot be changed');
+      const plate = typeof c.body?.plate === 'string' ? c.body.plate.trim().toUpperCase() : b.plate;
+      const arrival = typeof c.body?.arrival === 'string' ? c.body.arrival.trim() : b.arrival;
+      if (arrival && !/^([01]\d|2[0-3]):[0-5]\d$/.test(arrival)) throw new HttpError(400, 'badRequest', 'The arrival time is HH:MM, e.g. 09:30');
+      delete b.plate;
+      delete b.arrival;
+      if (plate) b.plate = plate;
+      if (arrival) b.arrival = arrival;
+      return b;
+    },
     'DELETE /api/me/bookings/:id': (c) => {
       const e = me(c);
       const b = state.bookings.find((x) => x.id === c.params.id && x.employeeId === e.id) ?? notFound(`booking ${c.params.id}`);
@@ -3438,7 +3452,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (d.readOnly && !(d.role === 'reception' && canWrite(d, 'reception'))) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
       const inc = incidents.find((i) => i.id === c.params.id) ?? notFound(`incident ${c.params.id}`);
       if (d.role === 'reception' && !scope(c).includes(inc.carParkId)) throw new HttpError(403, 'notYourCarPark', `You do not work for car park ${inc.carParkId}`);
-      if (!inc.closedAt) Object.assign(inc, { closedAt: now, closedBy: d.id });
+      const reason = typeof c.body?.reason === 'string' ? c.body.reason.trim() : '';
+      if (!inc.closedAt && !reason) throw new HttpError(400, 'badRequest', 'Closing an incident needs a reason: say what was done about it');
+      if (!inc.closedAt) Object.assign(inc, { closedAt: now, closedBy: d.id, closeReason: reason });
       return inc;
     };
     // B5 (QW1): an employee's report, and the space offered after it, as the API.

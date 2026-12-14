@@ -6,3 +6,6 @@ leaves at 17:15 those days.
 
 ## Your work
 Your job comes first; parking is only how you get there. Léo Barbey and Julien Favre ride with her; she texts them a lot.
+
+## Your week
+On Monday morning she agrees the week with her riders. Léo is on holiday from Wednesday 16 to Friday 18 December; Julien still rides.

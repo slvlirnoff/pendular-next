@@ -96,6 +96,10 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
     // Accessible and EV spaces in use, per pool and feature ("<pool>|<feature>").
     const featUsed = new Map<string, Counts>();
     const releasedGrantSegs = new Map<string, Set<Seg>>();
+    // sim-world-1: suspended permits (a carpool passenger's own permit on leave) lend their space to the
+    // occasional pool with no release record: a day booked on it is that space rebooked, not the
+    // occasional pool over its size (HQ showed "12 of 10").
+    const suspended = new Map<string, Counts>();
     // P6: spaces closed that day, permits sent elsewhere by a closure, and those sent here.
     const closed = closedOn(ctx, carParkId, date);
     const { away, movedTo } = permitFixesOn(ctx.closures, date);
@@ -117,6 +121,7 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
       // P3: a suspended permit is not at the gate; its space counts as released into the occasional pool.
       if (suspendedOn(g, date)) {
         bumpIn(released, pool, grid.segs);
+        bumpIn(suspended, pool, grid.segs);
         if (receiver && receiver.id !== pool) bumpIn(movedIn, receiver.id, grid.segs);
         continue;
       }
@@ -153,6 +158,24 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
       const f = FEATURED.find((x) => b.id.endsWith(featuredBookingMark(x)));
       if (f && !b.releaseId) bumpIn(featUsed, `${bookingPool(b)}|${f}`, segs);
     }
+    const lentBack = new Map<string, Counts>();
+    const recvOver: Counts = {};
+    if (receiver) {
+      const recvSize = Math.max(0, receiver.spaces - (closed.get(receiver.id) ?? 0));
+      for (const part of grid.segs) {
+        let over = Math.max(0, (ownBooked.get(receiver.id)?.[part] ?? 0) - recvSize);
+        recvOver[part] = 0;
+        for (const [pool, c] of suspended) {
+          const take = Math.min(over, c[part] ?? 0);
+          if (!take) continue;
+          over -= take;
+          recvOver[part] = (recvOver[part] ?? 0) + take;
+          const l = lentBack.get(pool) ?? {};
+          l[part] = (l[part] ?? 0) + take;
+          lentBack.set(pool, l);
+        }
+      }
+    }
     const byPool: OccupancyCell[][] = [];
     for (const pool of pools) {
       const parts: OccupancyCell[] = [];
@@ -167,8 +190,8 @@ export function occupancy(carParkId: string, from: IsoDate, to: IsoDate, ctx: Pr
         const shut = closed.get(pool.id) ?? 0;
         const capacity = Math.max(0, pool.spaces - shut - out + inn);
         const fleet = poolPurposeOf(pool) === 'fleet';
-        const reb = Math.min(rel, rebooked.get(pool.id)?.[part] ?? 0);
-        const own = ownBooked.get(pool.id)?.[part] ?? 0;
+        const reb = Math.min(rel, (rebooked.get(pool.id)?.[part] ?? 0) + (lentBack.get(pool.id)?.[part] ?? 0));
+        const own = (ownBooked.get(pool.id)?.[part] ?? 0) - (receiver?.id === pool.id ? (recvOver[part] ?? 0) : 0);
         const size = Math.max(0, pool.spaces - shut);
         const use: OccupancyUse = {
           size,

@@ -29,7 +29,7 @@ import type {
 } from '../types.js';
 import type { CampaignPreview, CampaignView, NotAskedSummary } from './daily.js';
 import type { FirstDays, RoundDatesView, YearlyAsk } from './dto.js';
-import { addDays } from '../engine/dates.js';
+import { addDays, nextWorkingDay } from '../engine/dates.js';
 import { DEFAULT_APPEAL_DAYS, appealDaysOf } from '../config.js';
 import { fillCampaign, longDate, NOTIFY_LANGS, type News } from './notify.js';
 
@@ -99,7 +99,9 @@ const dateOf = (iso: string): IsoDate => iso.slice(0, 10);
 
 /** The campaign a round starts with when the desk has set none: its own dates and the default messages. */
 export function defaultCampaign(round: Pick<Round, 'id' | 'opensAt' | 'closesAt' | 'runsAt'>): RoundCampaign {
-  const results = dateOf(round.runsAt) > dateOf(round.closesAt) ? dateOf(round.runsAt) : addDays(dateOf(round.closesAt), 14);
+  // sim-world-1: the desk checks the simulation before it publishes, so results are promised two working
+  // days after the run (run Tue 15 -> Thu 17 Dec), not on the run day.
+  const results = dateOf(round.runsAt) > dateOf(round.closesAt) ? nextWorkingDay(nextWorkingDay(dateOf(round.runsAt))) : addDays(dateOf(round.closesAt), 14);
   return {
     dates: [
       { id: `${round.id}-announce`, step: 'announce', on: dateOf(round.opensAt) },

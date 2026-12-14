@@ -8,3 +8,6 @@ Busy with a software release this month. Opens the parking app only when she mus
 
 ## Your work
 Your job comes first; parking is only how you get there. Her manager is in R&D; she knows Claire Dubois runs parking. She writes to the desk only when the app does not answer her.
+
+## Your week
+On Sunday evening she looks at the week ahead and releases the days she will not drive (home office on Mondays this month while the release is on).

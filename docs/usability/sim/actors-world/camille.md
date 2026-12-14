@@ -6,3 +6,6 @@ Single mother of one (9); her mother takes the girl to school.
 
 ## Your work
 Your job comes first; parking is only how you get there. Her manager in Finance knows about the early shift. She knows Claire Dubois runs parking.
+
+## Your week
+On Sunday evening she checks the week ahead. She takes Friday 18 December off for her daughter's school show and means to give that day back in the app.

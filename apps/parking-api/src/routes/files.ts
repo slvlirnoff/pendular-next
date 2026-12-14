@@ -9,7 +9,7 @@
  */
 import { sampleReceiptPdf, type ProofInput } from '@pareto/parking/contract';
 import type { Employee, ParkingRequest, Proof } from '@pareto/parking/types';
-import { MAX_PROOF_BYTES, PROOF_MIMES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, type ProofMime } from '@pareto/parking/proofs';
+import { MAX_PROOF_BYTES, PROOF_MIMES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, samplePdfName, sniffMime, type ProofMime } from '@pareto/parking/proofs';
 import { HttpError, badRequest, notFound, type Service } from '../service.js';
 import { safeFileId } from '../files/blobs.js';
 import type { FileRecord } from '../state.js';
@@ -66,7 +66,17 @@ export async function serveFile(svc: Service, user: string | undefined, fileId: 
   if (rec) {
     if (!mayOpen(rec.employeeId)) return missing();
     const bytes = await svc.opts.files.get(rec.id);
-    if (!bytes) throw new HttpError(410, 'gone', `The file ${rec.fileName} is no longer on the server`);
+    if (!bytes) {
+      // sim-world-1 T-002: a saved start state (the world's year run) keeps the file records, not their bytes:
+      // its uploads open as the sample document of their proof, like the seed's S- files.
+      const e = svc.opts.startState ? svc.db.get('employees', rec.employeeId) : undefined;
+      if (e) {
+        const s = sampleOf(svc, fileId);
+        const proof = s?.p ?? { id: rec.id, kind: 'other' as const, fileName: rec.fileName, uploadedAt: rec.uploadedAt };
+        return { bytes: samplePdf({ proof, employee: e, ...(s?.r.period ? { period: s.r.period } : {}) }), mimeType: 'application/pdf', fileName: samplePdfName(rec.fileName), employeeId: e.id };
+      }
+      throw new HttpError(410, 'gone', `The file ${rec.fileName} is no longer on the server`);
+    }
     return { bytes, mimeType: rec.mimeType, fileName: rec.fileName, employeeId: rec.employeeId };
   }
   // F7: the demo's seeded claim receipts ("sample-receipt-EC-00439"), drawn from the claim.

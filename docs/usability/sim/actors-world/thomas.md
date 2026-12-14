@@ -11,3 +11,6 @@ Practical, always on the phone with suppliers, impatient with forms that ask the
 ## Your work
 Your job comes first: the building must be clean, working and safe. He knows Nadia Keller at the garage gate (she lets his
 contractors in) and Claire Dubois (parking).
+
+## Your week
+Every Monday morning he books the visitor spaces of the week after for the regular contractors (Net Plus vans every working day, Lémanic IT on Tuesdays and Thursdays), several days per booking when the tool lets him.
