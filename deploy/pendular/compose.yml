@@ -109,6 +109,26 @@ services:
     mem_limit: 256m
     logging: *logging
 
+  # Copies the backups off the VM (OpenStack Swift) at 03:00 UTC and removes copies older than
+  # 60 days (offsite.sh). Credentials: offsite.env, from an OpenStack RC file (README, "Backups").
+  pendular-offsite:
+    image: rclone/rclone:1.68
+    restart: unless-stopped
+    profiles: ["offsite"]
+    env_file: [{ path: offsite.env, required: false }]
+    environment:
+      RCLONE_CONFIG_SW_TYPE: swift
+      RCLONE_CONFIG_SW_ENV_AUTH: "true"
+      OFFSITE_TARGET: ${PENDULAR_OFFSITE_TARGET:-sw:pendular-backups}
+      OFFSITE_HOUR: ${PENDULAR_OFFSITE_HOUR:-03}
+      OFFSITE_KEEP_DAYS: ${PENDULAR_OFFSITE_KEEP_DAYS:-60}
+    volumes:
+      - ./offsite.sh:/offsite.sh:ro
+      - ${PENDULAR_DATA_DIR:-./data}/backups:/backups:ro
+    entrypoint: ["/bin/sh", "/offsite.sh"]
+    mem_limit: 256m
+    logging: *logging
+
   pendular-demo-api:
     <<: *api
     environment:

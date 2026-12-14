@@ -60,6 +60,17 @@ cd ~/pendular && git pull --ff-only && cd deploy/pendular && docker compose up -
 `files.tar.gz` (uploaded proof files) at 02:00 UTC and keeps 14 days; `/srv/pendular/backups/last-ok` is
 touched after each good one. A backup now: `docker compose exec pendular-backup sh /backup.sh now`.
 
+Off-site: `pendular-offsite` (profile `offsite`: `COMPOSE_PROFILES=offsite` in `.env`) copies the last three
+days of backups at 03:00 UTC to the Swift container `pendular-backups` (Infomaniak Public Cloud) and removes
+copies there older than 60 days (`offsite.sh`). Its credentials are the `OS_*` values of an OpenStack RC
+file, written once as `offsite.env` (git-ignored, mode 600; single quotes keep a `$` in the password as it
+is, so the password must not contain a single quote):
+
+```sh
+( set -a; . ~/.openstack-rc; umask 077; env | grep '^OS_' | sed "s/=\(.*\)/='\1'/" > offsite.env )
+docker compose run --rm pendular-offsite now     # a copy now
+```
+
 Restore into a stopped API:
 
 ```sh
