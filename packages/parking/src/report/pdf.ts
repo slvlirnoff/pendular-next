@@ -409,7 +409,7 @@ function cover(w: Writer, standard: string, purpose: string, co2 = true) {
     ...(co2 ? [['Base year', `${d.baseYear} (first year on record)`] as [string, string]] : []),
     ['Report date', day(d.today)],
     ['Standard', standard],
-    ...(co2 ? [['Emission factors', `${versionText(d.factorVersion)}; full life cycle for the headline, direct only alongside; pool vehicles as Scope 1 and 2`] as [string, string]] : []),
+    ...(co2 ? [['Emission factors', `${versionText(d.factorVersion)}; full life cycle for the headline, direct only alongside${d.modules.fleet ? '; pool vehicles as Scope 1 and 2' : ''}`] as [string, string]] : []),
     ['Prepared for', purpose],
   ];
   for (const [k, v] of rows) {
@@ -443,12 +443,16 @@ function summary(w: Writer) {
   w.section(2, `${d.company.name}, ${d.scopeName}, ${d.year}`);
   const prev = d.split.trend.filter((t) => t.year < d.year).at(-1);
   const fleetT = c ? c.fleet.scope1T + c.fleet.scope2T : 0;
+  // Modules (14 Dec): parts of a switched-off module go, unless they hold figures from before the switch.
+  const m = d.modules;
+  const fleetOn = m.fleet || !!c?.fleet.trips;
+  const claimsOn = m.travelExpense || !!c?.policy.claims.sent;
   w.tiles([
     { label: 'Commuting, cat. 7', value: `${nf(d.co2.total)} t`, sub: `Life cycle, ${nf(d.co2.perFte, 2)} t per FTE; direct ${nf(d.co2.totalDirect)} t`, accent: true },
     c
       ? { label: 'Business travel, cat. 6', value: `${nf(c.travel.tCo2e, 1)} t`, sub: ty && ty.factor > 1 ? `${dayShort(ty.from)} to ${dayShort(ty.to)}; ${fullYear(d, c.travel.tCo2e)}` : 'Trips in the trip search' }
       : { label: 't CO2e per FTE', value: nf(d.co2.perFte, 2), sub: `${nf(d.totals.fte)} FTE, ${nf(d.totals.headcount)} staff` },
-    c ? { label: 'Pool vehicles, Scope 1-2', value: `${nf(fleetT, 1)} t`, sub: `Fuel and electricity; ${nf(c.fleet.tCo2e, 1)} t over the life cycle` } : { label: 'Staff', value: nf(d.totals.headcount), sub: `${nf(d.totals.fte)} FTE` },
+    c && fleetOn ? { label: 'Pool vehicles, Scope 1-2', value: `${nf(fleetT, 1)} t`, sub: `Fuel and electricity; ${nf(c.fleet.tCo2e, 1)} t over the life cycle` } : { label: 'Staff', value: nf(d.totals.headcount), sub: `${nf(d.totals.fte)} FTE` },
     { label: 'Drive alone', value: pct(d.carDriverPct, 1), sub: prev ? `${nf(d.carDriverPct - prev.pct, 1)} pts vs ${prev.year}` : 'Of the days on site' },
   ]);
   if (!d.split.trend.some((t) => t.year < d.year)) w.note(`No earlier year on record: ${d.year} is the base year, so the changes against last year and the base year start with the next report.`);
@@ -463,23 +467,26 @@ function summary(w: Writer) {
     `Commuting caused ${nf(d.co2.total)} t CO2e over the full life cycle (${nf(d.co2.totalDirect)} t direct only), ${nf(d.co2.perFte, 2)} t per full-time post. Driving alone is ${car && d.co2.total ? pct((car.t / d.co2.total) * 100) : '0%'} of it; ${pct(d.co2.top80StaffPct)} of staff cause 80% of the tonnes.`,
     ...(c
       ? [
-          `Business travel${ty && ty.factor > 1 ? ` from ${day(ty.from)}` : ''}: ${nf(t.made)} trips, ${pct(t.made ? (t.pt / t.made) * 100 : 0)} by train and bus, and ${nf(t.video)} meetings held by video instead. ${nf(c.travel.tCo2e, 1)} t CO2e in category 6${ty && ty.factor > 1 ? ` (${fullYear(d, c.travel.tCo2e)})` : ''} and ${nf(fleetT, 1)} t from pool vehicles (Scope 1 and 2). Flights and hotels are not included yet.`,
-          `Travel policy: ${pct(c.policy.trips ? (c.policy.within / c.policy.trips) * 100 : 0)} of trips within it; ${nf(c.policy.approvedOutside)} approved outside it; ${pct(c.policy.claims.sent ? (c.policy.claims.auto / c.policy.claims.sent) * 100 : 0)} of claims approved on sending.`,
+          `Business travel${ty && ty.factor > 1 ? ` from ${day(ty.from)}` : ''}: ${nf(t.made)} trips, ${pct(t.made ? (t.pt / t.made) * 100 : 0)} by train and bus, and ${nf(t.video)} meetings held by video instead. ${nf(c.travel.tCo2e, 1)} t CO2e in category 6${ty && ty.factor > 1 ? ` (${fullYear(d, c.travel.tCo2e)})` : ''}${fleetOn ? ` and ${nf(fleetT, 1)} t from pool vehicles (Scope 1 and 2)` : ''}. Flights and hotels are not included yet.`,
+          `Travel policy: ${pct(c.policy.trips ? (c.policy.within / c.policy.trips) * 100 : 0)} of trips within it; ${nf(c.policy.approvedOutside)} approved outside it${claimsOn ? `; ${pct(c.policy.claims.sent ? (c.policy.claims.auto / c.policy.claims.sent) * 100 : 0)} of claims approved on sending` : ''}.`,
         ]
       : []),
     d.split.bestSource === 'prism'
-      ? `${pct(d.carDriverPct, 1)} of the days on site are driven alone. On the best way of each home within the company's limits (Prism), the car would be the pick for ${pct(bestCar, 1)} of staff, and ${pct(noWay, 1)} have no way within the limits. On the days someone has a grant, ${pct(obsCar, 1)} are parking days.`
-      : `${pct(d.carDriverPct, 1)} of the days on site are driven alone, against ${pct(bestCar, 1)} if everyone took their best option; on the days someone has a grant, ${pct(obsCar, 1)} are parking days.`,
-    `${nf(couldSwitch?.count ?? 0)} permit holders have a public transport trip under 1.3 times their car time; moving their car days would save about ${nf(d.potential.couldSwitchT)} t CO2e a year.`,
+      ? `${pct(d.carDriverPct, 1)} of the days on site are driven alone. On the best way of each home within the company's limits (Prism), the car would be the pick for ${pct(bestCar, 1)} of staff, and ${pct(noWay, 1)} have no way within the limits.${m.parking ? ` On the days someone has a grant, ${pct(obsCar, 1)} are parking days.` : ''}`
+      : `${pct(d.carDriverPct, 1)} of the days on site are driven alone, against ${pct(bestCar, 1)} if everyone took their best option${m.parking ? `; on the days someone has a grant, ${pct(obsCar, 1)} are parking days` : ''}.`,
+    ...(m.parking ? [`${nf(couldSwitch?.count ?? 0)} permit holders have a public transport trip under 1.3 times their car time; moving their car days would save about ${nf(d.potential.couldSwitchT)} t CO2e a year.`] : []),
   ]);
   w.h2('Coverage');
   const rest = Math.max(0, d.totals.headcount - d.totals.surveyed - d.totals.benefit);
-  w.p(`${nf(d.totals.answered)} of ${nf(d.totals.headcount)} staff answered this year's mobility survey (${pct((d.totals.answered / Math.max(1, d.totals.headcount)) * 100, 1)}). ${nf(d.totals.benefit)} take the mode of a grant they have (permit, carpool permit, PT or bike subsidy)${d.totals.benefitAfterSurvey ? `, ${nf(d.totals.benefitAfterSurvey)} of them because they got it after answering` : ''}. The other ${nf(rest)} take the survey shares of similar colleagues. ${nf(d.totals.withAddress)} home addresses were routed. Section 9 gives the method and the data quality.`);
+  w.p(`${nf(d.totals.answered)} of ${nf(d.totals.headcount)} staff answered this year's mobility survey (${pct((d.totals.answered / Math.max(1, d.totals.headcount)) * 100, 1)}). ${m.parking || d.totals.benefit ? `${nf(d.totals.benefit)} take the mode of a grant they have (permit, carpool permit, PT or bike subsidy)${d.totals.benefitAfterSurvey ? `, ${nf(d.totals.benefitAfterSurvey)} of them because they got it after answering` : ''}. ` : ''}The other ${nf(rest)} take the survey shares of similar colleagues. ${nf(d.totals.withAddress)} home addresses were routed. Section 9 gives the method and the data quality.`);
 }
 
 function scope(w: Writer) {
   const d = w.d;
   w.section(3, 'Who and what the report covers');
+  // Modules (14 Dec): grants are parking's (permits, subsidies); no parking and none held, no column.
+  const grants = d.modules.parking || d.totals.benefit > 0;
+  const g = <T,>(x: T[]): T[] => (grants ? x : []);
   w.table(
     [
       { h: 'Site', w: 3 },
@@ -487,17 +494,17 @@ function scope(w: Writer) {
       { h: 'FTE', w: 1 },
       { h: 'Address routed', w: 1.4 },
       { h: 'Survey answer', w: 1.4 },
-      { h: 'Grant', w: 1.4 },
+      ...g([{ h: 'Grant', w: 1.4 }]),
       { h: 'Like colleagues', w: 1.4 },
     ],
-    d.sites.map((s) => [s.name, s.headcount, nf(s.fte, 1), s.withAddress, s.surveyed, s.benefit, s.headcount - s.surveyed - s.benefit]),
-    { total: ['All', d.totals.headcount, nf(d.totals.fte, 1), d.totals.withAddress, d.totals.surveyed, d.totals.benefit, d.totals.headcount - d.totals.surveyed - d.totals.benefit] },
+    d.sites.map((s) => [s.name, s.headcount, nf(s.fte, 1), s.withAddress, s.surveyed, ...g([s.benefit]), s.headcount - s.surveyed - s.benefit]),
+    { total: ['All', d.totals.headcount, nf(d.totals.fte, 1), d.totals.withAddress, d.totals.surveyed, ...g([d.totals.benefit]), d.totals.headcount - d.totals.surveyed - d.totals.benefit] },
   );
   w.h2('Boundary');
   w.bullets([
     `Staff: everyone in the HR file of ${d.company.legalEntities.join(' and ')} during ${d.year}, including part-time staff (FTE from the contract %).`,
     `Commuting (category 7): home to work and back, on the days each person works on site. ${d.options.workingWeeksPerYear} working weeks a year. Car alone, carpool, Park and Rail, public transport, e-bike, bike, walking.`,
-    'Business travel (category 6): work trips planned in the trip search (train and bus, own car, car sharing), with their claims; meetings held by video instead are counted, with no emissions. Pool vehicles are the company\'s own: Scope 1 and 2, shown beside it.',
+    'Business travel (category 6): work trips planned in the trip search (train and bus, own car, car sharing), with their claims; meetings held by video instead are counted, with no emissions.' + (d.modules.fleet ? ' Pool vehicles are the company\'s own: Scope 1 and 2, shown beside it.' : ''),
     'Telework: counted as days not on site. Its home energy is left out (optional in the GHG Protocol guidance).',
   ]);
   w.h2('Left out, with the reason');
@@ -522,17 +529,20 @@ function commuting(w: Writer) {
   const s = d.split;
   w.section(4, 'How staff come to work: mode, distance, days and access');
   w.h2('Main commute mode, by source');
-  w.stack('Used for CO2', 'Survey, grant, else like colleagues', s.basis);
+  const grants = d.modules.parking || d.totals.benefit > 0;
+  w.stack('Used for CO2', grants ? 'Survey, grant, else like colleagues' : 'Survey, else like colleagues', s.basis);
   if (s.survey.length) w.stack('Survey', `Survey week, ${nf(d.totals.surveyed)} answers (${pct(s.coverage.surveyedPct)})`, s.survey);
-  if (s.observed.length) w.stack('Grants', `${pct(s.observedKnownPct)} of working days with a grant`, s.observed);
+  if (s.observed.length && grants) w.stack('Grants', `${pct(s.observedKnownPct)} of working days with a grant`, s.observed);
   w.stack('Best option', s.bestSource === 'prism' ? `Prism, best way of each home within the limits` : 'Commute records, best option', s.best);
   w.legend([...new Set([s.basis, s.survey, s.observed, s.best].flat().map((p) => p.label))]);
   w.note(
     [
       `Shares of the days on site, each person split by their days; telework (${pct(d.teleworkPct, 1)} of working days) is shown with the days on site below.`,
       'Survey: what people say about their survey week.',
-      `Used for CO2: each person's survey week, unless they got a grant after answering (a permit means driving, a PT or bike subsidy PT or bike, on their days on site); without an answer, the grant they have (telework share of similar colleagues); else the survey shares of similar colleagues${s.coverage.modelledPct > 0 ? `, else their best option (${pct(s.coverage.modelledPct, 1)})` : ''}.`,
-      s.observedFrom && s.observedTo ? `Grants: weekdays from ${day(s.observedFrom)} to ${day(s.observedTo)} on which a person has one: a permit not released or a day booking is a car day, a PT or bike subsidy a PT or bike day.` : '',
+      grants
+        ? `Used for CO2: each person's survey week, unless they got a grant after answering (a permit means driving, a PT or bike subsidy PT or bike, on their days on site); without an answer, the grant they have (telework share of similar colleagues); else the survey shares of similar colleagues${s.coverage.modelledPct > 0 ? `, else their best option (${pct(s.coverage.modelledPct, 1)})` : ''}.`
+        : `Used for CO2: each person's survey week; without an answer, the survey shares of similar colleagues${s.coverage.modelledPct > 0 ? `, else their best option (${pct(s.coverage.modelledPct, 1)})` : ''}.`,
+      grants && s.observedFrom && s.observedTo ? `Grants: weekdays from ${day(s.observedFrom)} to ${day(s.observedTo)} on which a person has one: a permit not released or a day booking is a car day, a PT or bike subsidy a PT or bike day.` : '',
       s.bestSource === 'prism' ? `Best option: the first way within the company's limits (on foot, ${d.prism[0]?.view.bikeOn || d.prism[0]?.view.ebikeOn ? 'bike, e-bike, ' : ''}good PT, a car park, the car), as Prism counts it below.${d.prism[0]?.view.bikeOn || d.prism[0]?.view.ebikeOn ? '' : ' Bike and e-bike are not counted as a best way (company setting); their reach is in the chart below.'}` : '',
     ]
       .filter(Boolean)
@@ -632,7 +642,9 @@ function businessTravel(w: Writer) {
   const d = w.d;
   const c = d.climate;
   const ty = d.travelYear;
-  w.section(5, `Work trips in the trip search, pool vehicles, claims and the travel policy, ${d.year}`);
+  const fleetOn = d.modules.fleet || !!c?.fleet.trips;
+  const claimsOn = d.modules.travelExpense || !!c?.policy.claims.sent;
+  w.section(5, `Work trips in the trip search${fleetOn ? ', pool vehicles' : ''}${claimsOn ? ', claims' : ''} and the travel policy, ${d.year}`);
   if (!c) {
     w.p('Business travel figures were not given to this report.');
     return;
@@ -642,7 +654,7 @@ function businessTravel(w: Writer) {
   w.tiles([
     { label: 'Trips', value: nf(t.made), sub: ty ? `${dayShort(ty.from)} to ${dayShort(ty.to)}${ty.factor > 1 ? ` (${pct((ty.weekdays / ty.yearWeekdays) * 100)} of the year)` : ''}` : 'None this year', accent: true },
     { label: 'Category 6', value: `${nf(c.travel.tCo2e, 2)} t`, sub: ty && ty.factor > 1 ? fullYear(d, c.travel.tCo2e) : `${nf(c.travel.pkm)} person-km` },
-    { label: 'Pool vehicles, Scope 1-2', value: `${nf(c.fleet.scope1T + c.fleet.scope2T, 2)} t`, sub: `${nf(c.fleet.pkm)} vehicle-km` },
+    ...(fleetOn ? [{ label: 'Pool vehicles, Scope 1-2', value: `${nf(c.fleet.scope1T + c.fleet.scope2T, 2)} t`, sub: `${nf(c.fleet.pkm)} vehicle-km` }] : []),
     { label: 'Held by video', value: nf(t.video), sub: 'Meetings instead of a trip' },
   ]);
   if (ty && ty.factor > 1) w.note(`The trip search holds trips from ${day(ty.from)} only: the tonnes are those measured. The full-year estimate scales them by the year's weekdays (${nf(ty.factor, 1)} times); it is not added to the disclosure.`);
@@ -660,7 +672,7 @@ function businessTravel(w: Writer) {
       s.expensed.map((x) => [CLAIM_NAME[x.kind] ?? x.kind, x.claims, x.km ? nf(x.km) : '-', chf(x.chf)]),
     );
   }
-  w.note('Imports (SBB Business emission report, travel agency file for flights and hotels): none yet. The CO2 (section 7) counts the trips of the trip search, with the pool vehicle odometer where a trip used one; claims say what was paid back.');
+  w.note(`Imports (SBB Business emission report, travel agency file for flights and hotels): none yet. The CO2 (section 7) counts the trips of the trip search${fleetOn ? ', with the pool vehicle odometer where a trip used one' : ''}${claimsOn ? '; claims say what was paid back' : ''}.`);
   const p = c.policy;
   const share = (n: number, of: number) => (of ? pct((n / of) * 100) : '-');
   w.h2('Travel policy');
@@ -676,14 +688,18 @@ function businessTravel(w: Writer) {
       ...(p.refusedOutside ? [['Outside the policy, refused', p.refusedOutside, share(p.refusedOutside, p.trips)]] : []),
       ...(p.pendingOutside ? [['Outside the policy, waiting', p.pendingOutside, share(p.pendingOutside, p.trips)]] : []),
       ['Car where the train was the pick (reason or approval)', p.carOverPt, share(p.carOverPt, p.trips)],
-      ['Claims approved on sending (within the reference)', p.claims.auto, share(p.claims.auto, p.claims.sent)],
-      ['Claims stopped for the desk', p.claims.checked, share(p.claims.checked, p.claims.sent)],
-      ...(p.claims.waiting ? [['   of which still waiting for the desk', p.claims.waiting, share(p.claims.waiting, p.claims.sent)]] : []),
-      ...(p.claims.refused ? [['Claims refused', p.claims.refused, share(p.claims.refused, p.claims.sent)]] : []),
+      ...(claimsOn
+        ? [
+            ['Claims approved on sending (within the reference)', p.claims.auto, share(p.claims.auto, p.claims.sent)],
+            ['Claims stopped for the desk', p.claims.checked, share(p.claims.checked, p.claims.sent)],
+            ...(p.claims.waiting ? [['   of which still waiting for the desk', p.claims.waiting, share(p.claims.waiting, p.claims.sent)]] : []),
+            ...(p.claims.refused ? [['Claims refused', p.claims.refused, share(p.claims.refused, p.claims.sent)]] : []),
+          ]
+        : []),
     ],
-    { total: ['Trips and meetings / claims sent', `${nf(p.trips)} / ${nf(p.claims.sent)}`, ''] },
+    { total: claimsOn ? ['Trips and meetings / claims sent', `${nf(p.trips)} / ${nf(p.claims.sent)}`, ''] : ['Trips and meetings', nf(p.trips), ''] },
   );
-  w.note('The policy picks the first allowed way in the company\'s order (train first); a car needs a reason or the desk\'s approval when the train is the pick. Claims within the reference price are approved on sending.');
+  w.note(`The policy picks the first allowed way in the company's order (train first); a car needs a reason or the desk's approval when the train is the pick.${claimsOn ? ' Claims within the reference price are approved on sending.' : ''}`);
 }
 
 /** Two-part bars: yes (dark) and maybe (light), with a text at the end. */
@@ -784,6 +800,7 @@ function co2(w: Writer) {
       { total: ['Category 6', trips, nf(c.travel.pkm), nf(c.travel.tCo2e, 2), nf(c.travel.tCo2eDirect, 2)] },
     );
     w.note(`Train and bus as Swiss rail (mobitool regional rail, long-distance rail from 40 km one way); own car and car sharing per vehicle-km, one person in the car.${tripsMade(d).video ? ` ${nf(tripsMade(d).video)} meetings held by video count no emissions.` : ''}${ty && ty.factor > 1 ? ` Trips from ${day(ty.from)} only: ${fullYear(d, c.travel.tCo2e, 2)}.` : ''}`);
+    if (d.modules.fleet || c.fleet.trips) {
     w.h2('Pool vehicles, Scope 1 and 2 (beside category 6)');
     w.table(
       [
@@ -798,6 +815,7 @@ function co2(w: Writer) {
       { total: ['Pool vehicles', '', c.fleet.trips, nf(c.fleet.pkm), nf(c.fleet.scope1T + c.fleet.scope2T, 2), nf(c.fleet.tCo2e, 2)] },
     );
     w.note('The company owns the pool vehicles (GHG Protocol, ch. 4): the fuel they burn is Scope 1 (mobitool direct), the electricity they charge Scope 2 (mobitool energy chain, Swiss consumer mix: location-based). Building and keeping the vehicles is the rest of the life cycle, shown beside. Not category 6; shown here so business travel reads whole.');
+    }
   }
   w.h2('Disclosure (GHG Protocol Scope 3 Standard, ch. 11)');
   w.table(
@@ -807,11 +825,11 @@ function co2(w: Writer) {
     ],
     [
       ['Categories', `7, employee commuting${c ? '; 6, business travel planned in the trip search' : ''}`],
-      ['Total', `Category 7: ${nf(d.co2.total, 1)} t CO2e (life cycle), ${nf(d.co2.totalDirect, 1)} t direct only.${c ? ` Category 6: ${nf(c.travel.tCo2e, 2)} t (${nf(c.travel.tCo2eDirect, 2)} t direct)${ty && ty.factor > 1 ? `, trips from ${day(ty.from)} only` : ''}. Pool vehicles: Scope 1 ${nf(c.fleet.scope1T, 2)} t, Scope 2 ${nf(c.fleet.scope2T, 2)} t (location-based).` : ''} No offsets netted.`],
+      ['Total', `Category 7: ${nf(d.co2.total, 1)} t CO2e (life cycle), ${nf(d.co2.totalDirect, 1)} t direct only.${c ? ` Category 6: ${nf(c.travel.tCo2e, 2)} t (${nf(c.travel.tCo2eDirect, 2)} t direct)${ty && ty.factor > 1 ? `, trips from ${day(ty.from)} only` : ''}.${d.modules.fleet || c.fleet.trips ? ` Pool vehicles: Scope 1 ${nf(c.fleet.scope1T, 2)} t, Scope 2 ${nf(c.fleet.scope2T, 2)} t (location-based).` : ''}` : ''} No offsets netted.`],
       ['Method', 'Distance-based: commuting one-way routed km x 2 x days a year by mode x factor per person-km; business travel km of each trip x factor per km'],
       ['Out of the boundary', 'Flights, hotels and trips booked outside the trip search (no import yet); visitors; telework home energy'],
       ['Factors', `${versionText(d.factorVersion)}, GWP100a`],
-      ['Data', `Survey (${pct(d.split.coverage.surveyedPct, 1)} answered), grants (${pct(d.split.coverage.benefitPct, 1)} of staff), HR file, routed home addresses`],
+      ['Data', `Survey (${pct(d.split.coverage.surveyedPct, 1)} answered), ${d.modules.parking || d.split.coverage.benefitPct ? `grants (${pct(d.split.coverage.benefitPct, 1)} of staff), ` : ''}HR file, routed home addresses`],
       ['Primary data', `${pct(d.co2.bySource.surveyed + d.co2.bySource.benefit, 1)} of the commuting tonnes from people's own survey answers or grants (survey ${pct(d.co2.bySource.surveyed, 1)}, grant ${pct(d.co2.bySource.benefit, 1)}), ${pct(d.co2.bySource.extrapolated, 1)} extrapolated${d.co2.bySource.modelled ? `, ${pct(d.co2.bySource.modelled, 1)} modelled` : ''}`],
       ['Base year', `${d.baseYear}; recalculated when headcount or the boundary changes by more than 5%, or the factor version changes`],
       ['Bridge to base year', d.baseYear === d.year ? 'Starts next year (headcount, mode shift, distance, factors)' : `From ${d.baseYear}`],
@@ -857,12 +875,12 @@ function potential(w: Writer) {
       { h: 'What it means', w: 4, align: 'left' },
     ],
     [
-      ['Could switch to PT', f('couldSwitch'), `Hold a permit, with a PT trip under 1.3x the car time; about ${nf(d.potential.couldSwitchT, 1)} t CO2e a year if they switch`],
+      ...(d.modules.parking ? [['Could switch to PT', f('couldSwitch'), `Hold a permit, with a PT trip under 1.3x the car time; about ${nf(d.potential.couldSwitchT, 1)} t CO2e a year if they switch`]] : []),
       ['Bike potential', f('bikePotential'), `Live within ${nf(8)} km by bike or 15 km by e-bike, without a big climb; about ${nf(d.potential.bikeT, 1)} t CO2e a year if their car days move to the e-bike`],
       ['Park and Rail', f('parkRail'), 'A station on the way makes the train the faster option for most of the trip'],
-      ['Carpool potential', f('carpoolPotential'), `${nf(d.potential.carpool.crews)} possible crews on ${nf(d.potential.carpool.corridors)} corridors, ${nf(d.potential.carpool.spacesFreed)} spaces freed`],
-      ...(sh.people ? [['Shuttle candidates', sh.people, `${nf(sh.count)} lines, ${chf(sh.yearlyCostChf)} a year, ${nf(sh.spacesFreed)} spaces freed`]] : []),
-      ['Bad PT', f('badPt'), 'No realistic PT trip: keep a space for them (need tier)'],
+      ['Carpool potential', f('carpoolPotential'), `${nf(d.potential.carpool.crews)} possible crews on ${nf(d.potential.carpool.corridors)} corridors${d.modules.parking ? `, ${nf(d.potential.carpool.spacesFreed)} spaces freed` : ''}`],
+      ...(sh.people ? [['Shuttle candidates', sh.people, `${nf(sh.count)} lines, ${chf(sh.yearlyCostChf)} a year${d.modules.parking ? `, ${nf(sh.spacesFreed)} spaces freed` : ''}`]] : []),
+      ['Bad PT', f('badPt'), d.modules.parking ? 'No realistic PT trip: keep a space for them (need tier)' : 'No realistic PT trip'],
       ['Shift gap', f('shiftGap'), 'No PT before the start or after the end'],
     ],
   );
@@ -875,6 +893,9 @@ function measures(w: Writer) {
   const c = d.climate;
   const ty = d.travelYear;
   w.h2('Measures in place');
+  // Modules (14 Dec): the measures are the parking offers (permits, subsidies, budget, credits).
+  if (!d.modules.parking && !d.measures.some((x) => x.holders || x.chfYear)) w.p('None in this tool: the company runs no parking or subsidy offers here.');
+  else {
   w.table(
     [
       { h: 'Measure', w: 3 },
@@ -885,6 +906,7 @@ function measures(w: Writer) {
     d.measures.map((m) => [m.name, m.id === 'releaseCredit' ? `${nf(m.holders)} days` : nf(m.holders), m.chfYear === null ? '-' : chf(m.chfYear), m.note]),
   );
   w.note('CHF: what the company received (permit fees) or paid (subsidies, budgets and credits, negative) this year.');
+  }
   w.need(250);
   w.h2('Targets');
   w.p('No targets are set yet. Each objective of the action plan should name its indicator, the value to reach and the year (Vaud employer manual, step 4). The indicators below are the ones this report tracks every year:');
@@ -902,12 +924,16 @@ function measures(w: Writer) {
       ['Drive-alone share of the days on site', pct(d.carDriverPct, 1), 'to set', '-'],
       ...(c
         ? [
-            [`Business travel t CO2e, cat. 6 and pool vehicles${ty && ty.factor > 1 ? ` (from ${dayShort(ty.from)})` : ''}`, nf(c.travel.tCo2e + c.fleet.scope1T + c.fleet.scope2T, 2), 'to set', '-'],
+            [`Business travel t CO2e, cat. 6${d.modules.fleet || c.fleet.trips ? ' and pool vehicles' : ''}${ty && ty.factor > 1 ? ` (from ${dayShort(ty.from)})` : ''}`, nf(c.travel.tCo2e + c.fleet.scope1T + c.fleet.scope2T, 2), 'to set', '-'],
             ['Business trips by train and bus', pct(t.made ? (t.pt / t.made) * 100 : 0), 'to set', '-'],
           ]
         : []),
-      ['Parking spaces per 100 FTE', d.parking ? nf(d.parking.spacesPer100Fte, 1) : '-', 'to set', '-'],
-      ['PT subsidy holders', nf(d.measures.find((m) => m.id === 'ptSubsidy')?.holders ?? 0), 'to set', '-'],
+      ...(d.modules.parking
+        ? [
+            ['Parking spaces per 100 FTE', d.parking ? nf(d.parking.spacesPer100Fte, 1) : '-', 'to set', '-'],
+            ['PT subsidy holders', nf(d.measures.find((m) => m.id === 'ptSubsidy')?.holders ?? 0), 'to set', '-'],
+          ]
+        : []),
     ],
   );
 }
@@ -919,11 +945,15 @@ function method(w: Writer) {
     'Standard: GHG Protocol Scope 3 Standard, category 7, distance-based method (technical guidance, ch. 7). Average-data fallback: staff without a routed address take their site\'s median distance per mode.',
     `Boundary: all staff in the HR file, all sites in the scope, calendar year ${d.year}. Telework counted as days off site, without home energy. Contractors out (section 3).`,
     `Activity data: home addresses from the HR file and the employee app, routed per mode (car, PT, bike) by the PathWorks engines; one-way distance x 2 x days a week x ${d.options.workingWeeksPerYear} weeks. Straight line x ${d.options.roadFactor} where a mode has no route.`,
-    'Mode per person, in this order: the survey week; overridden by a grant the person got after answering (permit: car alone; carpool permit: carpool; PT subsidy: PT; bike subsidy: bike or e-bike), on their days on site with their own telework; without an answer, the grant they have (telework share of similar colleagues); else the survey shares of similar people (same site, PT segment, permit or not); else the best modelled option.',
+    d.modules.parking || d.totals.benefit
+      ? 'Mode per person, in this order: the survey week; overridden by a grant the person got after answering (permit: car alone; carpool permit: carpool; PT subsidy: PT; bike subsidy: bike or e-bike), on their days on site with their own telework; without an answer, the grant they have (telework share of similar colleagues); else the survey shares of similar people (same site, PT segment, permit or not); else the best modelled option.'
+      : 'Mode per person, in this order: the survey week, on their days on site with their own telework; without an answer, the survey shares of similar people (same site, PT segment); else the best modelled option.',
     `Car: factor per vehicle-km, 1 occupant alone, the survey's occupants in a carpool (else ${d.options.carpoolOccupants}), electric when declared. PT: ${Object.entries(d.options.ptMix).map(([k, v]) => `${Math.round(v * 100)}% ${k}`).join(', ')}, as legs are not known per person. Park and Rail: car to the station, then regional train.`,
-    'Business travel: trips planned in the trip search. Km from the pool vehicle odometer, else the trip search as shown, else road km estimated. Train and bus as Swiss rail (regional, long-distance from 40 km one way); own car and car sharing per vehicle-km with one person. Pool vehicles: Scope 1 = fuel (direct), Scope 2 = electricity (energy chain), vans as cars. Trips up to the report date.',
+    d.modules.fleet
+      ? 'Business travel: trips planned in the trip search. Km from the pool vehicle odometer, else the trip search as shown, else road km estimated. Train and bus as Swiss rail (regional, long-distance from 40 km one way); own car and car sharing per vehicle-km with one person. Pool vehicles: Scope 1 = fuel (direct), Scope 2 = electricity (energy chain), vans as cars. Trips up to the report date.'
+      : 'Business travel: trips planned in the trip search. Km from the trip search as shown, else road km estimated. Train and bus as Swiss rail (regional, long-distance from 40 km one way); own car and car sharing per vehicle-km with one person. Trips up to the report date.',
     `Emission factors: ${versionText(d.factorVersion)}, GWP100a, all Kyoto gases. Headline: full life cycle (column "sum": direct, energy chain, vehicle, maintenance, end of life, road), as SBB reports. Alongside: direct only (columns "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports. The car's life-cycle factor is 65% above its direct one; trains and trams are almost all upstream.`,
-    'Pool vehicles are disclosed as Scope 1 and 2 (fuel burnt, electricity used), with their life cycle beside them. Any total across the three (commuting, business travel, pool vehicles) and the CO2 per person use the life cycle for all three, so they add on one basis.',
+    ...(d.modules.fleet ? ['Pool vehicles are disclosed as Scope 1 and 2 (fuel burnt, electricity used), with their life cycle beside them. Any total across the three (commuting, business travel, pool vehicles) and the CO2 per person use the life cycle for all three, so they add on one basis.'] : []),
     ...(d.prism.length
       ? [`Site access (section 4 and annex): Prism's field of each site, weekday timetable of ${d.prism.map((p) => day(p.field.meta.date)).filter((x, i, xs) => xs.indexOf(x) === i).join(', ')}, by hectare (100 m): each staff home takes the times of its hectare, or of the nearest inhabited one within 300 m. Limits from the company's settings: ${d.prism[0]!.view.D} min door to door; on foot ${d.prism[0]!.view.walk}, bike ${d.prism[0]!.view.bike}, e-bike ${d.prism[0]!.view.ebike} min${d.prism[0]!.view.bikeOn || d.prism[0]!.view.ebikeOn ? '' : ' (bike and e-bike in the reach chart only, not as best way)'}; good PT at most ${d.prism[0]!.view.cap} change${d.prism[0]!.view.cap === 1 ? '' : 's'}${d.prism[0]!.view.freq ? `, ${d.prism[0]!.view.freq} connections an hour` : ''}; ${d.prism[0]!.field.meta.parkMin} min to park at the site. Public transport: the fastest connection in the arrival window, searched every 5 minutes; car with rush-hour traffic; on foot and by bike along the paths, slopes counted. Timetable and car parks: opentransportdata.swiss; roads and paths: OpenStreetMap contributors.`]
       : []),
@@ -939,7 +969,7 @@ function method(w: Writer) {
     ],
     [
       ['Survey week (this year)', pct((d.totals.surveyed / hc) * 100, 1), pct(d.co2.bySource.surveyed, 1)],
-      ['Grant (mode of the grant)', pct((d.totals.benefit / hc) * 100, 1), pct(d.co2.bySource.benefit, 1)],
+      ...(d.modules.parking || d.totals.benefit ? [['Grant (mode of the grant)', pct((d.totals.benefit / hc) * 100, 1), pct(d.co2.bySource.benefit, 1)]] : []),
       ['Like similar colleagues (extrapolated)', pct((d.totals.extrapolated / hc) * 100, 1), pct(d.co2.bySource.extrapolated, 1)],
       ...(d.co2.bySource.modelled > 0 ? [['Modelled best option', pct(((hc - d.totals.surveyed - d.totals.benefit - d.totals.extrapolated) / hc) * 100, 1), pct(d.co2.bySource.modelled, 1)]] : []),
     ],
@@ -1198,7 +1228,7 @@ async function render(w: Writer, draw: (w: Writer) => void): Promise<{ bytes: Ui
 /** Renders the climate report. `sections` lists the section titles drawn, in order (all ten). */
 export async function renderReportPdf(d: ReportData): Promise<{ bytes: Uint8Array; sections: string[]; pages: number }> {
   return render(new Writer(d), (w) => {
-    cover(w, 'GHG Protocol Scope 3, categories 7 (employee commuting) and 6 (business travel), distance-based method; pool vehicles as Scope 1-2', 'The Scope 3 disclosure of the climate report, and the mobility plan diagnostic and evaluation');
+    cover(w, `GHG Protocol Scope 3, categories 7 (employee commuting) and 6 (business travel), distance-based method${d.modules.fleet ? '; pool vehicles as Scope 1-2' : ''}`, 'The Scope 3 disclosure of the climate report, and the mobility plan diagnostic and evaluation');
     summary(w);
     scope(w);
     commuting(w);
