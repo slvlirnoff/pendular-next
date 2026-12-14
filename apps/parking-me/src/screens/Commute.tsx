@@ -52,7 +52,7 @@ export function CommuteScreen() {
         items={[
           { id: 'options', label: t('m.com.options'), href: to.commute() },
           ...(mods.carpool && !wide ? [{ id: 'carpool', label: t('m.com.carpool'), href: to.carpool(), badge: w.carpool }] : []),
-          { id: 'home', label: t('m.com.home'), href: href('commute', 'home') },
+          { id: 'home', label: t(mods.parking || mods.carpool ? 'm.com.home' : 'm.mo.com.home'), href: href('commute', 'home') },
         ]}
       />
       {view === 'carpool' ? <CarpoolScreen /> : view === 'home' ? <HomeAndCar /> : <Commute />}
@@ -63,12 +63,14 @@ export function CommuteScreen() {
 /** My address (a move goes to the desk) and my vehicles (the permit's plate follows). */
 function HomeAndCar() {
   const res = useRoute('GET /api/me/commute', {});
+  // Modules (14 Dec): the plate serves the gate (parking) and the seats a crew (carpool); with neither, no vehicle card.
+  const mods = useModules();
   return (
     <Show res={res}>
       {(c) => (
         <>
           <AddressCard home={c.employee.home} />
-          <VehiclesCard />
+          {mods.parking || mods.carpool ? <VehiclesCard /> : null}
         </>
       )}
     </Show>
@@ -87,6 +89,7 @@ function Commute() {
 
 function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; location: { lat: number; lon: number }; arrivalWindow: { from: string; to: string } } | null }) {
   const { t, l, lang } = useI18n();
+  const parkingOn = useModules().parking;
   const [m, setM] = useState<Measure>('minutes');
   const rows = commuteRows(c.pareto, c.record, c.current, c.effects);
   const me = useRoute('GET /api/me', {});
@@ -176,7 +179,7 @@ function CommuteBody({ c, site }: { c: CommuteView; site: { name: string; locati
         list
       )}
       <p className="pd-k" style={{ fontSize: 11.5 }}>
-        {t('m.commute.foot')} {pareto ? <a href={pareto} target="_blank" rel="noreferrer">{t('m.commute.openPareto')}</a> : null}
+        {t(parkingOn ? 'm.commute.foot' : 'm.mo.commute.foot')} {pareto ? <a href={pareto} target="_blank" rel="noreferrer">{t('m.commute.openPareto')}</a> : null}
       </p>
     </>
   );

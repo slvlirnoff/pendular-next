@@ -15,6 +15,7 @@ import { tr } from '../../lib/task.js';
 import { fmtDate } from '../../lib/format.js';
 import { useCanWrite } from '../../lib/roles.js';
 import { useSettingsFrozen } from '../../lib/data.js';
+import { useModules } from '../../lib/modules.js';
 
 const MODES: TripMode[] = ['video', 'pt', 'fleetBike', 'fleetCar', 'ownCar', 'partner'];
 
@@ -91,14 +92,21 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
       onChange={(e) => on(e.target.value === '' ? NaN : Number(e.target.value))}
     />
   );
-  const order = [...p.modeOrder, ...MODES.filter((m) => !p.modeOrder.includes(m))];
+  // Modules (14 Dec): pool vehicles off = no pool car or bike to rank, no fleet rules; travel expenses off = no refund rules.
+  const mods = useModules();
+  const fleetOn = mods.fleet;
+  const claimsOn = mods.travelExpense;
+  const full = [...p.modeOrder, ...MODES.filter((m) => !p.modeOrder.includes(m))];
+  const shown = (m: TripMode) => fleetOn || (m !== 'fleetCar' && m !== 'fleetBike');
+  const order = full.filter(shown);
   const move = (i: number, d: -1 | 1) =>
     set((x) => {
       const o = [...order];
       const j = i + d;
       if (j < 0 || j >= o.length) return x;
       [o[i], o[j]] = [o[j]!, o[i]!];
-      return { ...x, modeOrder: o };
+      // Hidden modes keep their place after the shown ones.
+      return { ...x, modeOrder: [...o, ...full.filter((m) => !shown(m))] };
     });
   const modeName = (m: TripMode) => (m === 'partner' ? p.partners.map((x) => x.name).join(', ') || t('travel.mode.partners') : t(`travel.mode.${m}`));
   const firstH = p.ptRefund.firstClassAboveMin;
@@ -124,6 +132,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             ))}
           </ol>
         </Row>
+        {fleetOn ? (
         <Row label={t('d.tp.car')} hint={t('d.tp.carHint')}>
           <Inline>
             {t('d.tp.carSaves')} {num(p.fleetCar.minSavedMin, (n) => set((x) => ({ ...x, fleetCar: { ...x.fleetCar, minSavedMin: n } })), { label: t('d.tp.carSaves') })} {t('d.tp.minEachWay')}
@@ -136,23 +145,29 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
           </Inline>
           <span className="pd-k">{t('d.tp.carElse')}</span>
         </Row>
+        ) : null}
+        {fleetOn ? (
         <Row label={t('d.tp.bike')}>
           <Inline>
             {t('d.tp.bikeUpTo')} {num(p.fleetBike.maxKm, (n) => set((x) => ({ ...x, fleetBike: { maxKm: n } })), { label: t('d.tp.bike') })} {t('d.tp.kmEachWay')}
           </Inline>
         </Row>
+        ) : null}
         <Row label={t('d.tp.own')}>
+          {claimsOn ? (
           <Inline>
             {t('d.tp.ownKm')} {num(p.ownCar.kmAllowanceChf, (n) => set((x) => ({ ...x, ownCar: { ...x.ownCar, kmAllowanceChf: n } })), { label: t('d.tp.ownKm'), step: 0.05, max: 5 })} {t('d.tp.ownPerKm')}
           </Inline>
+          ) : null}
           <select className="pd-select" style={{ maxWidth: '100%' }} disabled={ro} aria-label={t('d.tp.own')} value={p.ownCar.allowed} onChange={(e) => set((x) => ({ ...x, ownCar: { ...x.ownCar, allowed: e.target.value as TravelPolicy['ownCar']['allowed'] } }))}>
-            {(['noPoolCarFree', 'always', 'approval'] as const).map((k) => (
+            {(['noPoolCarFree', 'always', 'approval'] as const).filter((k) => fleetOn || k !== 'noPoolCarFree' || p.ownCar.allowed === k).map((k) => (
               <option key={k} value={k}>
                 {t(`d.tp.own.${k}`)}
               </option>
             ))}
           </select>
         </Row>
+        {claimsOn ? (
         <Row label={t('d.tp.pt')} hint={t('d.tp.ptHint')}>
           <select className="pd-select" style={{ maxWidth: '100%' }} disabled={ro} aria-label={t('d.tp.pt')} value={p.ptRefund.basis} onChange={(e) => set((x) => ({ ...x, ptRefund: { ...x.ptRefund, basis: e.target.value as 'halfFare' | 'fullFare' } }))}>
             <option value="halfFare">{t('d.tp.basis.halfFare')}</option>
@@ -169,11 +184,14 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             )}
           </Inline>
         </Row>
+        ) : null}
+        {claimsOn ? (
         <Row label={t('d.tp.pass')} hint={t('d.tp.passHint')}>
           <Inline grow>
             <input type="checkbox" disabled={ro} checked={p.passCoverage} onChange={(e) => set((x) => ({ ...x, passCoverage: e.target.checked }))} /> <span style={{ flex: '1 1 0', minWidth: 0 }}>{t('d.tp.passOn')}</span>
           </Inline>
         </Row>
+        ) : null}
         <Row label={t('d.tp.home')} hint={t('d.tp.homeHint')}>
           <select className="pd-select" style={{ maxWidth: '100%' }} disabled={ro} aria-label={t('d.tp.home')} value={p.fromHome} onChange={(e) => set((x) => ({ ...x, fromHome: e.target.value as TravelPolicy['fromHome'] }))}>
             {(['shorter', 'home', 'site'] as const).map((k) => (
@@ -183,6 +201,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             ))}
           </select>
         </Row>
+        {claimsOn ? (
         <Row label={t('d.tp.claims')}>
           <Inline>
             {t('d.tp.claimsPct')} {num(p.claims.autoApproveWithinPct, (n) => set((x) => ({ ...x, claims: { ...x.claims, autoApproveWithinPct: n } })), { label: t('d.tp.claimsPct'), max: 100 })} {t('d.tp.pctOfRef')}
@@ -191,6 +210,8 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             {t('d.tp.receipts')} {num(p.claims.withinDays, (n) => set((x) => ({ ...x, claims: { ...x.claims, withinDays: n } })), { label: t('d.tp.receipts'), min: 1 })} {t('d.tp.days')}
           </Inline>
         </Row>
+        ) : null}
+        {fleetOn ? (
         <Row label={t('d.tp.fleet')} hint={t('d.tp.privateHint')}>
           <Inline>
             {t('d.tp.bufferEv')} {num(p.fleet.bufferMin.ev ?? 0, (n) => set((x) => ({ ...x, fleet: { ...x.fleet, bufferMin: { ...x.fleet.bufferMin, ev: n } } })), { label: t('d.tp.bufferEv') })} {t('d.tp.min')}
@@ -211,7 +232,9 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             <option value="no">{t('d.tp.privateNo')}</option>
           </select>
         </Row>
+        ) : null}
         {/* Fleet screens (11 Dec): the use each vehicle type should reach; the Fleet list and report mark vehicles under it. */}
+        {fleetOn ? (
         <Row label={t('d.tp.targets')}>
           {(['car', 'van', 'ebike', 'cargoBike'] as const).map((k) => {
             const hours = k === 'car' || k === 'van';
@@ -228,6 +251,8 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             );
           })}
         </Row>
+        ) : null}
+        {fleetOn ? (
         <Row label={t('d.tp.cats')} hint={t('d.tp.catsHint')}>
           {p.categories.map((x) => (
             <span key={x.id} className="pd-pill">
@@ -240,6 +265,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
             </a>
           ))}
         </Row>
+        ) : null}
         {problems.length ? (
           <div role="alert" className="pd-banner" style={{ marginTop: 8 }}>
             {t('d.tp.problems')}

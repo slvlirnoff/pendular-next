@@ -6,6 +6,7 @@ import { AskAddress, CorrectAddress } from '../components/CorrectAddress.js';
 import { FileButton } from '../reports/parts.js';
 import { useAction, useCompany, useStaff } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
+import { useModules } from '../lib/modules.js';
 import { PersonName } from '../components/InboxM5.js';
 import { fmtDate, fmtNum } from '../lib/format.js';
 import { columnFromHr, guessColumn, guessMapping, NEEDED_COLUMNS, uploadLines } from '../lib/upload.js';
@@ -117,6 +118,7 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
     return n;
   });
   const askable = shown.filter((f) => !f.ask);
+  const parkingOn = useModules().parking;
   return (
     <section className="pd-card" style={{ flex: '2 1 480px', minWidth: 0, padding: 0, overflow: 'hidden' }} aria-labelledby="fix" data-testid="addresses-to-check">
       {open ? <CheckAddress employeeId={open.employeeId} name={open.name ?? open.employeeId} onClose={() => setOpen(null)} /> : null}
@@ -125,7 +127,7 @@ function FixQueue({ q, readOnly }: { q: FixQueueItem[]; readOnly: boolean }) {
         <h2 id="fix">
           {t('d.employees.fix')} <span className="pd-k">{q.length}</span>
         </h2>
-        <span className="pd-k">{t('d.employees.fixHint')}</span>
+        <span className="pd-k">{t(parkingOn ? 'd.employees.fixHint' : 'd.mo.employees.fixHint')}</span>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', padding: '0 16px 8px' }}>
         <select className="pd-select" aria-label={t('d.ag.filter')} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
@@ -563,6 +565,8 @@ export function LeavePanel({ id, current }: { id: string; current?: string }) {
 
 /** Everyone, filtered by site, segment, geocoding, department or a search; one opens below. */
 function StaffTable() {
+  // Modules (14 Dec): grants are permits and subsidies; without parking the column goes (unless someone still holds one).
+  const parkingOn = useModules().parking;
   const { t, lang } = useI18n();
   const roWhy = useCanWrite('employees') ? undefined : t('d.ro.employees');
   const company = useCompany();
@@ -646,7 +650,9 @@ function StaffTable() {
         </span>
       </div>
       <Show res={res}>
-        {(l) => (
+        {(l) => {
+          const grantsCol = parkingOn || l.rows.some((r) => r.holds.length > 0);
+          return (
           <>
             {l.rows.length ? <DataAge employeeIds={l.rows.map((r) => r.id)} names={Object.fromEntries(l.rows.map((r) => [r.id, r.name]))} disabledWhy={roWhy} what={['commute', 'pareto']} data={undefined} label={t('c.data.list', { n: l.rows.length })} style={{ padding: '0 16px 10px' }} /> : null}
             <div className="pd-listcard-body">
@@ -662,7 +668,7 @@ function StaffTable() {
                     <th className="num">{t('d.mode.car')}</th>
                     <th className="num">{t('d.employees.ratio')}</th>
                     <th>{t('d.request.segment')}</th>
-                    <th>{t('d.employees.holds')}</th>
+                    {grantsCol ? <th>{t('d.employees.holds')}</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -692,7 +698,7 @@ function StaffTable() {
                         <td className="num">{r.carMin ?? '–'}</td>
                         <td className="num">{fmtRatio(r.ptCarRatio, lang, 2)}</td>
                         <td>{r.segment ? <span style={{ color: `var(--seg-${r.segment})`, fontWeight: 600 }}>{t(`d.segment.${r.segment}`)}</span> : '–'}</td>
-                        <td>{r.holds.map((h) => t(`d.grant.${h}`)).join(', ') || '–'}</td>
+                        {grantsCol ? <td>{r.holds.map((h) => t(`d.grant.${h}`)).join(', ') || '–'}</td> : null}
                       </tr>
                   ))}
                 </tbody>
@@ -701,7 +707,8 @@ function StaffTable() {
             </div>
             <Pager total={l.total} offset={(l.page - 1) * l.pageSize} shown={l.rows.length} pageSize={l.pageSize} onPage={(p) => setF({ ...f, page: p })} />
           </>
-        )}
+          );
+        }}
       </Show>
     </section>
   );

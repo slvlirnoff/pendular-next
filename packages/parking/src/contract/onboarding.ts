@@ -6,7 +6,7 @@
  * company rule), car parks and pools, offers and their exclusivity groups, tier policies and the
  * yearly round of each site, the HR field mapping and the staff upload.
  */
-import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS, travelPolicyOf, travelPolicyProblems, withPlaceSlots } from '../config.js';
+import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, modulesOf, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS, travelPolicyOf, travelPolicyProblems, withPlaceSlots } from '../config.js';
 import { slotListProblems } from '../engine/slots.js';
 import { oneSiteOffer } from '../sites.js';
 import { dailyPolicyOf, samePolicy } from '../policies.js';
@@ -290,6 +290,8 @@ const P = (level: OnboardingProblem['level'], key: string, text: string, params?
  */
 export function onboardingReview(x: OnboardingInput): OnboardingView {
   const config = companyConfigOf(x.company);
+  // Modules (14 Dec): a switched-off module has no step and no problem here (a travel-only company has no car park to add).
+  const mods = modulesOf(x.company.config);
   const steps: OnboardingStep[] = [];
   const step = (id: OnboardingStepId, empty: boolean, counts: Record<string, number>, problems: OnboardingProblem[]) =>
     steps.push({ id, counts, problems, state: empty ? 'todo' : problems.some((p) => p.level === 'fix') ? 'fix' : problems.length ? 'check' : 'done' });
@@ -317,22 +319,22 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     const p: OnboardingProblem[] = [];
     for (const t of configProblemsFor(config, { sites: x.sites, carParks: x.carParks })) p.push(P('fix', 'config', t, { text: t }));
     if (!x.company.config) p.push(P('check', 'configNotSaved', 'Nothing saved yet: the tool defaults apply until you save the rules once'));
-    if (config.exclusionZone.maxWalkMin === 0) p.push(P('check', 'noExclusionZone', 'No exclusion zone: people living next door can ask for a permit'));
+    if (mods.parking && config.exclusionZone.maxWalkMin === 0) p.push(P('check', 'noExclusionZone', 'No exclusion zone: people living next door can ask for a permit'));
     const own = Object.keys(x.company.config ?? {}).length;
     step('rules', false, { set: own }, p);
   }
-  // Car parks and pools
-  {
+  // Car parks and pools: parking, or fleet (pool cars have their spaces in a car park; none needed).
+  if (mods.parking || mods.fleet) {
     const p: OnboardingProblem[] = [];
-    if (!x.carParks.length) p.push(P('fix', 'noCarPark', 'Add at least one car park'));
-    for (const s of x.sites) if (x.carParks.length && !x.carParks.some((c) => c.siteId === s.id)) p.push(P('check', 'siteNoCarPark', `${s.name} has no car park`, { site: s.name }));
+    if (mods.parking && !x.carParks.length) p.push(P('fix', 'noCarPark', 'Add at least one car park'));
+    for (const s of x.sites) if (mods.parking && x.carParks.length && !x.carParks.some((c) => c.siteId === s.id)) p.push(P('check', 'siteNoCarPark', `${s.name} has no car park`, { site: s.name }));
     for (const c of x.carParks) {
       const mine = x.pools.filter((q) => q.carParkId === c.id);
       const sum = mine.reduce((a, q) => a + q.spaces, 0);
       if (!mine.length) p.push(P('fix', 'noPools', `${c.name} has no pool: say which spaces are for what`, { carPark: c.name }));
       if (sum > c.totalSpaces) p.push(P('fix', 'poolsOver', `${c.name}: pools hold ${sum} spaces, more than its ${c.totalSpaces}`, { carPark: c.name, sum, total: c.totalSpaces }));
       // 10 Dec: accessible and EV spaces are features of the yearly, occasional and visitor pools, not pools of their own.
-      for (const q of mine.filter((q) => q.category === 'reducedMobility' || q.category === 'ev'))
+      for (const q of mods.parking ? mine.filter((q) => q.category === 'reducedMobility' || q.category === 'ev') : [])
         p.push(
           q.category === 'ev'
             ? P('check', 'evPool', `${c.name}: make the ${q.spaces} spaces of the EV pool EV charging spaces of the yearly, occasional or visitor pool`, { carPark: c.name, spaces: q.spaces })
@@ -340,16 +342,16 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
         );
     }
     if (config.mainCarParkId && !x.carParks.some((c) => c.id === config.mainCarParkId)) p.push(P('fix', 'mainCarPark', 'The main car park of the configuration does not exist'));
-    step('carParks', !x.carParks.length, { carParks: x.carParks.length, pools: x.pools.length, spaces: x.carParks.reduce((a, c) => a + c.totalSpaces, 0) }, p);
+    step('carParks', mods.parking && !x.carParks.length, { carParks: x.carParks.length, pools: x.pools.length, spaces: x.carParks.reduce((a, c) => a + c.totalSpaces, 0) }, p);
   }
   // Slots (T6; per car park since 10 Dec): the slots the car parks sell, checked against their access hours.
-  {
+  if (mods.parking) {
     const sold = withPlaceSlots(config, { carParks: x.carParks, sites: x.sites }).slotTypes;
     const p: OnboardingProblem[] = slotListProblems(sold, x.carParks).map((text) => P('fix', 'slot', text, { text }));
     step('slots', false, { slots: sold.length }, p);
   }
   // Offers
-  {
+  if (mods.parking) {
     const p: OnboardingProblem[] = [];
     const active = x.offers.filter((o) => o.active);
     if (!active.length) p.push(P('fix', 'noOffer', 'No active offer: employees have nothing to ask for'));
@@ -392,7 +394,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     step('offers', !x.offers.length, { offers: x.offers.length, active: active.length, groups: x.exclusivityGroups.length }, p);
   }
   // Tiers and the yearly round of each site
-  {
+  if (mods.parking) {
     const p: OnboardingProblem[] = [];
     for (const pol of x.roundPolicies) for (const t of policyProblems(pol, x.pools).filter((y) => !y.includes('HR data'))) p.push(P('fix', 'policy', `${pol.name.en ?? pol.name.fr}: ${t}`, { policy: pol.name.en ?? pol.name.fr, text: t }));
     const yearlyOffer = x.offers.filter((o) => o.active && o.type === 'yearlyPermit' && o.process === 'tieredRound');
@@ -430,12 +432,12 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     for (const o of x.offers) for (const f of fieldsOf(o.eligibility)) used.set(f as RuleField, o.name.en ?? o.name.fr);
     for (const pol of x.roundPolicies) for (const t of pol.tiers) for (const f of [...fieldsOf(t.who), ...rankFields(t.rankedBy)]) used.set(f as RuleField, t.name.en ?? t.name.fr);
     for (const [f, where] of used) if (hidden.has(f)) p.push(P('fix', 'hiddenField', `${where} uses ${f}, which your HR data does not have`, { field: f, where }));
-    if (config.reducedMobility.source !== 'declaredProof' && !config.hrFields.reducedMobility) p.push(P('fix', 'rmSource', 'Reduced mobility comes from HR, but no HR field is mapped to it'));
+    if (mods.parking && config.reducedMobility.source !== 'declaredProof' && !config.hrFields.reducedMobility) p.push(P('fix', 'rmSource', 'Reduced mobility comes from HR, but no HR field is mapped to it'));
     const mapped = Object.values(config.hrFields).filter((m) => m && m.source !== 'none').length;
     step('hr', mapped === 0, { mapped }, p);
   }
   // Fleet and travel (F9): optional; the tool defaults apply until the company sets its own.
-  {
+  if (mods.travelExpense || mods.fleet) {
     const travel = travelPolicyOf(config);
     const p: OnboardingProblem[] = travelPolicyProblems(travel).map((text) => P('fix', 'travel', text, { text }));
     const fleetPools = x.pools.filter((q) => poolPurposeOf(q) === 'fleet');

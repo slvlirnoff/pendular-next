@@ -8,6 +8,7 @@
  * fixture API does the same), sends campaign steps whose day came, marks a published round's
  * results as sent, and writes the digests that fell due.
  */
+import { modulesOf } from '@pareto/parking';
 import { crewNews, welcomesDue, audienceOf, campaignNews, campaignOf, digestEmail, dueSteps, emailPreferenceOf, markSent, newsFromChanges, notify, resultsSent, roundForNews, type News } from '@pareto/parking/contract';
 import type { Notification, Round } from '@pareto/parking/types';
 import type { Service, Who } from './service.js';
@@ -84,7 +85,7 @@ export function afterWrite(svc: Service, who: Who): void {
   const cal = svc.holidays;
   // Only people whose first day is still ahead (indexed by first day), not all staff.
   const joiners = [...svc.db.by('employees', 'firstDay', (e) => e.employment?.from).entries()].filter(([d]) => d > today).flatMap(([, list]) => list);
-  for (const n of welcomesDue(joiners, welcomes, today, (d) => cal.isWorkingDay(d))) notifyEmployee(svc, n);
+  for (const n of welcomesDue(joiners, welcomes, today, (d) => cal.isWorkingDay(d), modulesOf(svc.config).parking)) notifyEmployee(svc, n);
   // 3. Digests: once the day's digest time passed, one e-mail with what was not mailed yet.
   writeDigests(svc);
 }

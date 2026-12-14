@@ -163,9 +163,10 @@ export function Dashboard() {
       ) : (
       <>
       {sources.parking && !readOnly ? <SetupCard /> : null}
-      {sources.parking ? (
+      {/* Modules (14 Dec): the site line is parking's (occupancy, gate list, rounds); off, the payroll or fleet line shows. */}
+      {sources.parking && modules.parking ? (
         <SiteStrip lines={siteId ? lines.filter((s) => s.siteId === siteId) : lines} />
-      ) : sources.travel && todo.travel ? (
+      ) : sources.travel && todo.travel && modules.travelExpense ? (
         <PayrollStrip x={todo.travel} />
       ) : sources.fleet && todo.fleet ? (
         <FleetStrip x={todo.fleet} />

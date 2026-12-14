@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useModules } from '../lib/modules.js';
 import type { HomeView, MySettings } from '@pareto/parking/contract';
 import { newsPath, senderOf } from '@pareto/parking/contract';
 import type { EmailPreference, Lang, Notification } from '@pareto/parking';
@@ -100,6 +101,8 @@ export function Settings() {
 
 function SettingsForm({ s, langs }: { s: MySettings; langs: Lang[] }) {
   const { t } = useI18n();
+  // Modules (14 Dec): no offered spaces without parking.
+  const parkingOn = useModules().parking;
   const { run, busy, error } = useAct();
   const [email, setEmail] = useState(s.email);
   const [language, setLanguage] = useState(s.language);
@@ -118,7 +121,7 @@ function SettingsForm({ s, langs }: { s: MySettings; langs: Lang[] }) {
             <span>
               <b>{t(`m.settings.email.${p}`)}</b>
               <span className="pd-k" style={{ display: 'block' }}>
-                {t(`m.settings.email.${p}.sub`)}
+                {t(!parkingOn && (p === 'each' || p === 'digest') ? `m.mo.email.${p}.sub` : `m.settings.email.${p}.sub`)}
               </span>
             </span>
           </label>

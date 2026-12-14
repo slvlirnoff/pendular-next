@@ -8,6 +8,9 @@ import { fmtDate } from '../lib/format.js';
 import { LOCALE } from './i18n.js';
 import { CardHead, Field, FileButton, FinanceTabs } from './parts.js';
 import { useAccess } from '../lib/roles.js';
+import { useModules } from '../lib/modules.js';
+import { LEDGER_MODULE } from '@pareto/parking/contract';
+import type { CompanyModules } from '@pareto/parking';
 
 type View = 'fixed' | 'days' | 'corrections' | 'travel' | 'year';
 type Layout = 'generic' | 'abacus' | 'sap' | 'swissSalary';
@@ -156,6 +159,17 @@ function MonthBody({ v, today, view, onView }: { v: PayrollMonthView; today: str
   const fixed = v.changes.filter((c) => !DAY_KINDS.has(c.kind));
   const days = v.changes.filter((c) => DAY_KINDS.has(c.kind));
   const year = Number(v.month.month.slice(0, 4));
+  // Modules (14 Dec): permits, days and subsidies are parking's, refunds travel expenses'; a tab of a switched-off module goes unless it holds lines.
+  const mods = useModules();
+  const tabs = [
+    ...(mods.parking || fixed.length ? [{ id: 'fixed', label: t('d.pay.view.fixed'), count: fixed.length }] : []),
+    ...(mods.parking || days.length ? [{ id: 'days', label: t('d.pay.view.days'), count: days.length }] : []),
+    { id: 'corrections', label: t('d.pay.view.corrections'), count: v.corrections.length },
+    // J3 (Cyprien 10 Dec): business travel refunds are paid here; the trips screen no longer "exports for payroll".
+    ...(mods.travelExpense || v.travel?.length ? [{ id: 'travel', label: t('d.pay.view.travel'), count: v.travel?.length ?? 0 }] : []),
+    { id: 'year', label: t('d.pay.view.year', { year }) },
+  ];
+  const shownView: View = tabs.some((x) => x.id === view) ? view : (tabs[0]!.id as View);
   return (
     <>
       <CloseBox v={v} today={today} />
@@ -169,20 +183,13 @@ function MonthBody({ v, today, view, onView }: { v: PayrollMonthView; today: str
           <Tabs
             size="s"
             label={t('d.pay.title')}
-            value={view}
+            value={shownView}
             onChange={(x) => onView(x as View)}
-            items={[
-              { id: 'fixed', label: t('d.pay.view.fixed'), count: fixed.length },
-              { id: 'days', label: t('d.pay.view.days'), count: days.length },
-              { id: 'corrections', label: t('d.pay.view.corrections'), count: v.corrections.length },
-              // J3 (Cyprien 10 Dec): business travel refunds are paid here; the trips screen no longer "exports for payroll".
-              { id: 'travel', label: t('d.pay.view.travel'), count: v.travel?.length ?? 0 },
-              { id: 'year', label: t('d.pay.view.year', { year }) },
-            ]}
+            items={tabs}
           />
-          <span className="pd-k">{t(`d.pay.viewHint.${view}`)}</span>
+          <span className="pd-k">{t(`d.pay.viewHint.${shownView}`)}</span>
         </div>
-        {view === 'year' ? <YearTable year={year} /> : view === 'travel' ? <TravelTable rows={v.travel ?? []} /> : <ChangeTable rows={view === 'fixed' ? fixed : view === 'days' ? days : v.corrections} month={v.month.month} corrections={view === 'corrections'} />}
+        {shownView === 'year' ? <YearTable year={year} /> : shownView === 'travel' ? <TravelTable rows={v.travel ?? []} /> : <ChangeTable rows={shownView === 'fixed' ? fixed : shownView === 'days' ? days : v.corrections} month={v.month.month} corrections={shownView === 'corrections'} />}
       </section>
       <p className="pd-k">{t('d.pay.signs')}</p>
     </>
@@ -295,8 +302,14 @@ const YEAR_COLS: { id: string; kinds: PayrollYearRow['byKind'] extends Partial<R
   { id: 'travel', kinds: ['travelRefund'] },
 ];
 
+/** The year columns of the company's modules (a column of a switched-off module stays when a row has an amount in it). */
+function yearColsFor(mods: CompanyModules, rows: PayrollYearRow[]): typeof YEAR_COLS {
+  return YEAR_COLS.filter((c) => c.kinds.some((k) => mods[LEDGER_MODULE[k]]) || rows.some((r) => c.kinds.some((k) => Math.abs(r.byKind[k] ?? 0) >= 0.005)));
+}
+
 function YearTable({ year }: { year: number }) {
   const { t, lang } = useI18n();
+  const mods = useModules();
   const res = useRoute('GET /api/payroll/year/:year', { params: { year: String(year) } });
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<PayrollYearRow | null>(null);
@@ -304,6 +317,7 @@ function YearTable({ year }: { year: number }) {
     <Show res={res}>
       {(rows) => {
         const s = q.trim().toLowerCase();
+        const cols = yearColsFor(mods, rows);
         const shown = s ? rows.filter((r) => r.name.toLowerCase().includes(s) || r.employeeId.toLowerCase().includes(s)) : rows;
         return (
           <div className="rp-scroll">
@@ -316,7 +330,7 @@ function YearTable({ year }: { year: number }) {
                 <tr>
                   <th>{t('d.pay.col.person')}</th>
                   <th>{t('d.b3.pay.cc')}</th>
-                  {YEAR_COLS.map((c) => (
+                  {cols.map((c) => (
                     <th key={c.id} className="num">
                       {t(`d.b3.pay.col.${c.id}`)}
                     </th>
@@ -332,7 +346,7 @@ function YearTable({ year }: { year: number }) {
                       <PersonLink id={r.employeeId} name={r.name} />
                     </td>
                     <td className="pd-k">{r.costCentre}</td>
-                    {YEAR_COLS.map((c) => {
+                    {cols.map((c) => {
                       const v = c.kinds.reduce((a, k) => a + (r.byKind[k] ?? 0), 0);
                       return (
                         <td key={c.id} className="num">

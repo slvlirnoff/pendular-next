@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { FinanceView, WhatIfBody, WhatIfResult } from '@pareto/parking/contract';
 import { FormActions, formatChf, Money, Panel, ScreenHead, Show, Stat, useApi, useRoute } from '@pareto/parking-ui';
 import { useAccess } from '../lib/roles.js';
+import { useModules } from '../lib/modules.js';
+import { ledgerKindShown } from '@pareto/parking/contract';
 import { fmtNum } from '../lib/format.js';
 import { tr } from '../lib/task.js';
 import { LOCALE, useRt } from './i18n.js';
@@ -25,6 +27,8 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
   const [whatIf, setWhatIf] = useState(false);
   const canPayroll = useAccess()?.see.includes('payroll') ?? false;
   const mock = useApi().mock;
+  // Modules (14 Dec): the what-if (spaces and prices) and the parking cost PDF are parking's.
+  const parkingOn = useModules().parking;
   const res = useRoute('GET /api/finance', { query: { month } });
   const monthName = (m: string, o: Intl.DateTimeFormatOptions = { month: 'long', year: 'numeric' }) => new Date(`${m}-15T12:00:00Z`).toLocaleDateString(LOCALE[lang], { timeZone: 'UTC', ...o });
   const months = Array.from({ length: 12 }, (_, i) => `${thisMonth.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`).reverse();
@@ -43,16 +47,20 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
               ))}
             </select>
           </Field>
-          <button type="button" className="pd-btn" aria-expanded={whatIf} onClick={() => setWhatIf(!whatIf)}>
-            {t('r.fin.whatif')}
-          </button>
-          <FileButton route="GET /api/exports/parking-costs.pdf" args={{ query: { year: Number(month.slice(0, 4)) } }} file={`parking-costs-${month.slice(0, 4)}.pdf`} disabled={mock} title={mock ? t('r.ms.reportMock') : t('r.fin.pdfSub')}>
-            {t('r.fin.pdf', { year: month.slice(0, 4) })}
-          </FileButton>
+          {parkingOn ? (
+            <>
+              <button type="button" className="pd-btn" aria-expanded={whatIf} onClick={() => setWhatIf(!whatIf)}>
+                {t('r.fin.whatif')}
+              </button>
+              <FileButton route="GET /api/exports/parking-costs.pdf" args={{ query: { year: Number(month.slice(0, 4)) } }} file={`parking-costs-${month.slice(0, 4)}.pdf`} disabled={mock} title={mock ? t('r.ms.reportMock') : t('r.fin.pdfSub')}>
+                {t('r.fin.pdf', { year: month.slice(0, 4) })}
+              </FileButton>
+            </>
+          ) : null}
         </div>
       </div>
       {canPayroll ? <FinanceTabs value="finance" /> : null}
-      {whatIf ? <WhatIf onClose={() => setWhatIf(false)} /> : null}
+      {whatIf && parkingOn ? <WhatIf onClose={() => setWhatIf(false)} /> : null}
       <Show res={res}>{(f) => <FinanceBody f={f} month={month} onMonth={setMonth} monthName={monthName} />}</Show>
     </>
   );
@@ -60,6 +68,9 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
 
 function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: string; onMonth(m: string): void; monthName(m: string, o?: Intl.DateTimeFormatOptions): string }) {
   const { t, lang } = useRt();
+  // Modules (14 Dec): a line of a switched-off module goes unless it holds an amount this year (history).
+  const mods = useModules();
+  const lines = f.lines.filter((l) => ledgerKindShown(l.kind, mods, l.month !== 0 || l.yearToDate !== 0));
   const revenue = f.lines.filter((l) => l.month > 0).reduce((a, l) => a + l.month, 0);
   const spent = f.lines.filter((l) => l.month < 0).reduce((a, l) => a + l.month, 0);
   const hasBudget = f.lines.some((l) => l.budget !== undefined);
@@ -67,8 +78,8 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
   return (
     <>
       <div className="pd-stats">
-        <Stat label={t('r.fin.revenue')} value={formatChf(revenue, lang)} sub={t('r.fin.revenueSub')} />
-        <Stat label={t('r.fin.spent')} value={formatChf(-spent, lang)} sub={t('r.fin.spentSub')} />
+        {mods.parking || revenue ? <Stat label={t('r.fin.revenue')} value={formatChf(revenue, lang)} sub={t('r.fin.revenueSub')} /> : null}
+        <Stat label={t('r.fin.spent')} value={formatChf(-spent, lang)} sub={mods.parking ? t('r.fin.spentSub') : [mods.travelExpense ? t('d.mo.fin.refunds') : '', mods.fleet ? t('d.mo.fin.fleet') : ''].filter(Boolean).join(', ')} />
         <Stat
           label={t('r.fin.net')}
           value={<span style={{ color: f.net.month < 0 ? 'var(--signal)' : 'var(--accent)' }}>{formatChf(f.net.month, lang, { sign: true })}</span>}
@@ -93,7 +104,7 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
                 </tr>
               </thead>
               <tbody>
-                {f.lines.map((l) => (
+                {lines.map((l) => (
                   <tr key={l.kind}>
                     <td>{t(`r.ledger.${l.kind}`)}</td>
                     <td className="pd-k">{l.basisText ? tr(t, { ...l.basisText, fallback: l.basis }) : l.basis}</td>
@@ -135,6 +146,7 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
           </CardHead>
           <MonthChart f={f} month={month} onMonth={onMonth} monthName={monthName} />
         </section>
+        {mods.parking || f.holders.some((h) => h.count) ? (
         <section className="pd-card rp-side">
           <CardHead title={t('r.fin.holders')} note={t('r.fin.holdersSub')} />
           <div className="rp-bars">
@@ -151,6 +163,7 @@ function FinanceBody({ f, month, onMonth, monthName }: { f: FinanceView; month: 
             ))}
           </div>
         </section>
+        ) : null}
       </div>
       <CostCentres f={f} month={month} monthName={monthName} />
     </>
@@ -222,6 +235,8 @@ function CarParks({ rows }: { rows: NonNullable<FinanceView['byCarPark']> }) {
 function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; monthName(m: string, o?: Intl.DateTimeFormatOptions): string }) {
   const { t, lang } = useRt();
   const withFleet = f.byCostCentre.some((c) => c.fleet);
+  // Modules (14 Dec): the parking columns go when the company runs no parking and nothing was charged.
+  const withParking = useModules().parking || f.byCostCentre.some((c) => c.month !== 0 || c.yearToDate !== 0 || !!c.subsidies?.yearToDate);
   const withClaims = f.byCostCentre.some((c) => c.claims && (c.claims.yearToDate !== 0 || c.claims.month !== 0));
   const total = (c: FinanceView['byCostCentre'][number]) => c.yearToDate + (c.subsidies?.yearToDate ?? 0) + (c.fleet?.yearToDate ?? 0) + (c.claims?.yearToDate ?? 0);
   const rows = [...f.byCostCentre].sort((a, b) => total(b) - total(a));
@@ -238,9 +253,9 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
           <thead>
             <tr>
               <th>{t('r.fin.cc')}</th>
-              <th className="num">{t('r.fin.ccParking', { month: monthName(month, { month: 'short' }) })}</th>
-              <th className="num">{t('r.fin.ccParkingYtd')}</th>
-              <th className="num">{t('r.fin.ccSubsidies')}</th>
+              {withParking ? <th className="num">{t('r.fin.ccParking', { month: monthName(month, { month: 'short' }) })}</th> : null}
+              {withParking ? <th className="num">{t('r.fin.ccParkingYtd')}</th> : null}
+              {withParking ? <th className="num">{t('r.fin.ccSubsidies')}</th> : null}
               {withFleet ? <th className="num">{t('r.fin.ccFleet')}</th> : null}
               {withClaims ? <th className="num">{t('r.fin.ccClaims')}</th> : null}
               <th className="num">{t('r.fin.ccTotal')}</th>
@@ -251,15 +266,19 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
             {rows.map((c) => (
               <tr key={c.costCentre}>
                 <td>{c.costCentre}</td>
-                <td className="num">
-                  <Money chf={c.month} lang={lang} />
-                </td>
-                <td className="num">
-                  <Money chf={c.yearToDate} lang={lang} />
-                </td>
-                <td className="num">
-                  <Money chf={c.subsidies?.yearToDate ?? 0} lang={lang} />
-                </td>
+                {withParking ? (
+                  <>
+                    <td className="num">
+                      <Money chf={c.month} lang={lang} />
+                    </td>
+                    <td className="num">
+                      <Money chf={c.yearToDate} lang={lang} />
+                    </td>
+                    <td className="num">
+                      <Money chf={c.subsidies?.yearToDate ?? 0} lang={lang} />
+                    </td>
+                  </>
+                ) : null}
                 {withFleet ? (
                   <td className="num">
                     <Money chf={c.fleet?.yearToDate ?? 0} lang={lang} />
@@ -282,15 +301,19 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
             ))}
             <tr className="rp-total">
               <td>{t('r.fin.ccAll')}</td>
-              <td className="num">
-                <Money chf={sum((c) => c.month)} lang={lang} />
-              </td>
-              <td className="num">
-                <Money chf={sum((c) => c.yearToDate)} lang={lang} />
-              </td>
-              <td className="num">
-                <Money chf={sum((c) => c.subsidies?.yearToDate ?? 0)} lang={lang} />
-              </td>
+              {withParking ? (
+                <>
+                  <td className="num">
+                    <Money chf={sum((c) => c.month)} lang={lang} />
+                  </td>
+                  <td className="num">
+                    <Money chf={sum((c) => c.yearToDate)} lang={lang} />
+                  </td>
+                  <td className="num">
+                    <Money chf={sum((c) => c.subsidies?.yearToDate ?? 0)} lang={lang} />
+                  </td>
+                </>
+              ) : null}
               {withFleet ? (
                 <td className="num">
                   <Money chf={sum((c) => c.fleet?.yearToDate ?? 0)} lang={lang} />

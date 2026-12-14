@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { cantonHolidays, COMPANY_MODULES, companyConfigOf, configSources, modulesOf, fmtChf, formatToday, type CompanyConfig, type Lang, type Localized } from '@pareto/parking';
-import type { CompanySetup } from '@pareto/parking/contract';
+import { configKeyOn, LEDGER_MODULE, type CompanySetup } from '@pareto/parking/contract';
+import type { CompanyModules, LedgerKind } from '@pareto/parking';
 import { href, useI18n } from '@pareto/parking-ui';
 import { Onboarding } from './Onboarding.js';
 import { fmtDate } from '../lib/format.js';
@@ -36,6 +37,22 @@ export function companyPart(k: string, v: unknown): unknown {
 }
 
 type T = (k: string, p?: Record<string, string | number>) => string;
+
+/**
+ * Modules (14 Dec): the groups of values a company with these modules sets; a value that serves only
+ * a switched-off module goes, and so does a group left empty (a company without carpooling has no Carpool tab).
+ */
+export function configGroupsFor(mods: CompanyModules): { id: string; keys: (keyof CompanyConfig)[] }[] {
+  return CONFIG_GROUPS.map((g) => ({ ...g, keys: g.keys.filter((k) => configKeyOn(k, mods)) })).filter((g) => g.keys.length > 0);
+}
+
+/** A value as the company's modules show it: payroll wage codes of a switched-off module go. */
+export function modulePart(k: keyof CompanyConfig, v: unknown, mods: CompanyModules): unknown {
+  if (k !== 'payroll' || !v || typeof v !== 'object') return v;
+  const p = v as { wageCodes?: Partial<Record<LedgerKind, unknown>> };
+  if (!p.wageCodes) return v;
+  return { ...p, wageCodes: Object.fromEntries(Object.entries(p.wageCodes).filter(([kind]) => mods[LEDGER_MODULE[kind as LedgerKind] ?? 'parking'])) };
+}
 
 /** A label from a key, or the key itself when the dictionary has none (never a raw "d.cfg…" on screen). */
 function word(t: T, k: string, raw: string): string {
@@ -129,6 +146,7 @@ export function ConfigValues({ c }: { c: CompanySetup }) {
   const { t, lang } = useI18n();
   const config = companyConfigOf(c.company);
   const rows = configSources(c.company);
+  const mods = modulesOf(c.company.config);
   const year = Number(formatToday().slice(0, 4));
   const canton = config.holidayCalendar.canton;
   const holidays = canton ? cantonHolidays(canton, year) : [];
@@ -141,13 +159,12 @@ export function ConfigValues({ c }: { c: CompanySetup }) {
           <a href={href('onboarding', stepOf(k))}>{t(`d.cfg.k.${k}`)}</a>
         </th>
         <td>
-          {valueWords(k, companyPart(k, config[k]), c, t, lang)}
+          {valueWords(k, modulePart(k, companyPart(k, config[k]), mods), c, t, lang)}
           {isDefault ? <span className="pd-k"> ({t('d.cfg.isDefault')})</span> : null}
         </td>
       </tr>
     );
   };
-  const mods = modulesOf(c.company.config);
   return (
     <>
       <section className="pd-card dk-values">
@@ -165,7 +182,7 @@ export function ConfigValues({ c }: { c: CompanySetup }) {
           </tbody>
         </table>
       </section>
-      {CONFIG_GROUPS.map((g) => (
+      {configGroupsFor(mods).map((g) => (
         <section key={g.id} className="pd-card dk-values">
           <h2 style={{ marginTop: 0 }}>{t(`d.cfg.g.${g.id}`)}</h2>
           <table className="pd-table" style={{ width: '100%' }}>
@@ -178,7 +195,7 @@ export function ConfigValues({ c }: { c: CompanySetup }) {
           ) : null}
         </section>
       ))}
-      <p className="pd-k">{t('d.cfg.offersNote')}</p>
+      {mods.parking ? <p className="pd-k">{t('d.cfg.offersNote')}</p> : null}
     </>
   );
 }
