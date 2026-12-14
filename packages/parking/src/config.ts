@@ -151,6 +151,7 @@ function withDefaults(c: CompanyConfig): CompanyConfig {
     badPt: { ...TOOL_DEFAULTS.badPt, ...c.badPt },
     holidayCalendar: { ...c.holidayCalendar },
     shuttle: c.shuttle ?? { ...TOOL_DEFAULTS.shuttle },
+    spaceYearlyChf: c.spaceYearlyChf ?? TOOL_DEFAULTS.spaceYearlyChf,
     slotTypes: c.slotTypes?.length ? c.slotTypes.map((x) => ({ ...x, weight: typeof x.weight === 'number' && x.weight > 0 ? x.weight : 1 })) : DEFAULT_SLOT_TYPES,
     release: { ...TOOL_DEFAULTS.release, ...c.release },
     shiftSlotsOpenToAll: c.shiftSlotsOpenToAll ?? false,
@@ -185,6 +186,7 @@ export function defaultConfig(timezone: string = TOOL_DEFAULTS.timezone): Compan
     quotaGroups: [],
     privacyThreshold: t.privacyThreshold,
     shuttle: { ...t.shuttle },
+    spaceYearlyChf: t.spaceYearlyChf,
     siteAccess: { ...t.siteAccess },
   };
 }
