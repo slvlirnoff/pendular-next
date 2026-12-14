@@ -71,7 +71,7 @@ import { PLACES } from './i18n/places.js';
 const BASE: Dicts = {
   fr: {
     'd.app': 'Bureau mobilité',
-    'd.nav.inbox': 'À traiter', 'd.nav.rounds': "Tours d’attribution", 'd.nav.occupancy': 'Occupation', 'd.nav.insights': 'Analyses', 'd.nav.modalSplit': 'Rapport climat', 'd.nav.offers': 'Offres', 'd.nav.setup': 'Parkings', 'd.nav.employees': 'Collaborateurs', 'd.nav.finance': 'Finances',
+    'd.nav.inbox': 'À traiter', 'd.nav.rounds': "Tours d’attribution", 'd.nav.occupancy': 'Occupation', 'd.nav.parkingUse': 'Utilisation du parking', 'd.nav.insights': 'Analyses', 'd.nav.modalSplit': 'Rapport climat', 'd.nav.offers': 'Offres', 'd.nav.setup': 'Parkings', 'd.nav.employees': 'Collaborateurs', 'd.nav.finance': 'Finances',
     'd.switchTo': 'Passer à la vue', 'd.employeeView': 'Vue employé·e', 'd.clock': 'Horloge de démo',
     'd.inbox.title': 'À traiter', 'd.inbox.occupancy': "Occupation aujourd’hui", 'd.inbox.open': 'Demandes ouvertes', 'd.inbox.next': 'Prochain tour', 'd.inbox.yearly': 'Abonnements annuels', 'd.inbox.needs': 'À vérifier',
     'd.col.employee': 'Collaborateur', 'd.col.request': 'Demande', 'd.col.why': 'Motif', 'd.col.standing': 'Rang', 'd.col.due': 'Échéance',
@@ -79,7 +79,7 @@ const BASE: Dicts = {
   },
   en: {
     'd.app': 'Mobility desk',
-    'd.nav.inbox': 'Inbox', 'd.nav.rounds': 'Allocation rounds', 'd.nav.occupancy': 'Occupancy', 'd.nav.insights': 'Insights', 'd.nav.modalSplit': 'Climate report', 'd.nav.offers': 'Offers', 'd.nav.setup': 'Parking setup', 'd.nav.employees': 'Employees', 'd.nav.finance': 'Finance',
+    'd.nav.inbox': 'Inbox', 'd.nav.rounds': 'Allocation rounds', 'd.nav.occupancy': 'Occupancy', 'd.nav.parkingUse': 'Parking use', 'd.nav.insights': 'Insights', 'd.nav.modalSplit': 'Climate report', 'd.nav.offers': 'Offers', 'd.nav.setup': 'Parking setup', 'd.nav.employees': 'Employees', 'd.nav.finance': 'Finance',
     'd.switchTo': 'Switch to', 'd.employeeView': 'Employee view', 'd.clock': 'Demo clock',
     'd.inbox.title': 'Inbox', 'd.inbox.occupancy': 'Occupancy today', 'd.inbox.open': 'Open requests', 'd.inbox.next': 'Next round', 'd.inbox.yearly': 'Yearly permits', 'd.inbox.needs': 'Needs a check',
     'd.col.employee': 'Employee', 'd.col.request': 'Request', 'd.col.why': 'Reason', 'd.col.standing': 'Standing', 'd.col.due': 'Due',
@@ -87,7 +87,7 @@ const BASE: Dicts = {
   },
   de: {
     'd.app': 'Mobilitätsbüro',
-    'd.nav.inbox': 'Eingang', 'd.nav.rounds': 'Vergaberunden', 'd.nav.occupancy': 'Belegung', 'd.nav.insights': 'Analysen', 'd.nav.modalSplit': 'Klimabericht', 'd.nav.offers': 'Angebote', 'd.nav.setup': 'Parkplätze', 'd.nav.employees': 'Mitarbeitende', 'd.nav.finance': 'Finanzen',
+    'd.nav.inbox': 'Eingang', 'd.nav.rounds': 'Vergaberunden', 'd.nav.occupancy': 'Belegung', 'd.nav.parkingUse': 'Parkplatznutzung', 'd.nav.insights': 'Analysen', 'd.nav.modalSplit': 'Klimabericht', 'd.nav.offers': 'Angebote', 'd.nav.setup': 'Parkplätze', 'd.nav.employees': 'Mitarbeitende', 'd.nav.finance': 'Finanzen',
     'd.switchTo': 'Wechseln zur', 'd.employeeView': 'Mitarbeiteransicht', 'd.clock': 'Demo-Uhr',
     'd.inbox.title': 'Eingang', 'd.inbox.occupancy': 'Belegung heute', 'd.inbox.open': 'Offene Anträge', 'd.inbox.next': 'Nächste Runde', 'd.inbox.yearly': 'Jahresbewilligungen', 'd.inbox.needs': 'Zu prüfen',
     'd.col.employee': 'Mitarbeitende', 'd.col.request': 'Antrag', 'd.col.why': 'Grund', 'd.col.standing': 'Rang', 'd.col.due': 'Fällig',
@@ -95,7 +95,7 @@ const BASE: Dicts = {
   },
   it: {
     'd.app': 'Ufficio mobilità',
-    'd.nav.inbox': 'Da trattare', 'd.nav.rounds': 'Turni di assegnazione', 'd.nav.occupancy': 'Occupazione', 'd.nav.insights': 'Analisi', 'd.nav.modalSplit': 'Rapporto clima', 'd.nav.offers': 'Offerte', 'd.nav.setup': 'Parcheggi', 'd.nav.employees': 'Collaboratori', 'd.nav.finance': 'Finanze',
+    'd.nav.inbox': 'Da trattare', 'd.nav.rounds': 'Turni di assegnazione', 'd.nav.occupancy': 'Occupazione', 'd.nav.parkingUse': 'Uso del parcheggio', 'd.nav.insights': 'Analisi', 'd.nav.modalSplit': 'Rapporto clima', 'd.nav.offers': 'Offerte', 'd.nav.setup': 'Parcheggi', 'd.nav.employees': 'Collaboratori', 'd.nav.finance': 'Finanze',
     'd.switchTo': 'Passa alla', 'd.employeeView': 'Vista collaboratore', 'd.clock': 'Orologio demo',
     'd.inbox.title': 'Da trattare', 'd.inbox.occupancy': 'Occupazione oggi', 'd.inbox.open': 'Richieste aperte', 'd.inbox.next': 'Prossimo turno', 'd.inbox.yearly': 'Permessi annuali', 'd.inbox.needs': 'Da verificare',
     'd.col.employee': 'Collaboratore', 'd.col.request': 'Richiesta', 'd.col.why': 'Motivo', 'd.col.standing': 'Rango', 'd.col.due': 'Scadenza',

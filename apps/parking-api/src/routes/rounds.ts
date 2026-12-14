@@ -1,5 +1,5 @@
 /** A3 allocation rounds: list, policy, simulate, overrides, compare, run, pre-publish check, publish (T2). */
-import { afterPublishOf, stillWaiting, type RoundSummary } from '@pareto/parking/contract';
+import { afterPublishOf, roundYears, stillWaiting, type RoundSummary } from '@pareto/parking/contract';
 import type { Round, RoundOverride } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
 import { type Service, badRequest, conflict } from '../service.js';
@@ -20,6 +20,13 @@ function grantedOutside(svc: Service, r: Round): number {
 
 export const roundRoutes: Handlers = {
   // Rounds hold every candidate's placement and sentence: desk only (privacy between employees).
+  // U3 (reports review): yearly rounds over the years.
+  'GET /api/rounds/years': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    const siteId = query.get('siteId') || undefined;
+    if (siteId) svc.site(siteId);
+    return roundYears({ rounds: svc.db.all('rounds'), requests: svc.db.all('requests'), today: svc.today(), siteId, siteOf: new Map(svc.db.all('employees').map((e) => [e.id, e.siteId])) });
+  },
   'GET /api/rounds': ({ svc, who, query }) => {
     svc.deskRead(who);
     const kind = query.get('kind');

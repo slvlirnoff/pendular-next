@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { CarPark, CarParkKind, PoolCategory, SpacePool } from '@pareto/parking';
+import { spaceYearlyChfOf } from '@pareto/parking';
 import type { CarParkInput, CompanySetup } from '@pareto/parking/contract';
 import { CarParkSlots } from '../components/CarParkSlots.js';
 import { SettingsLock } from '../components/SettingsLock.js';
@@ -196,6 +197,8 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
     if (problems.length) return;
     const { id: _id, ...rest } = { ...(f as CarPark) };
     const body: CarParkInput = { ...rest, totalSpaces: f.totalSpaces || inPools, pools };
+    // U4: a cost taken off goes back to the company's figure (the API keeps a field the body leaves out).
+    if (park?.spaceYearlyChf !== undefined && f.spaceYearlyChf === undefined) (body as { spaceYearlyChf?: number | null }).spaceYearlyChf = null;
     setBusy(true);
     try {
       // R2 (A-09): car parks are settings; frozen, the save asks why.
@@ -283,6 +286,20 @@ function CarParkForm({ c, park, onDone }: { c: CompanySetup; park?: CarPark; onD
         <label className="dk-field">
           <span className="pd-k">{t('d.setup.total')}</span>
           <input className="dk-input" type="number" min={0} value={f.totalSpaces} onChange={(e) => set('totalSpaces', Number(e.target.value))} />
+        </label>
+        {/* U4 (reports review, 14 Dec): this car park's yearly cost of one space; empty = the company's figure. */}
+        <label className="dk-field">
+          <span className="pd-k">{t('d.setup.spaceCost')}</span>
+          <input
+            className="dk-input"
+            type="number"
+            min={0}
+            step={10}
+            value={f.spaceYearlyChf ?? ''}
+            placeholder={String(spaceYearlyChfOf(undefined, c.company.config ?? {}))}
+            onChange={(e) => setF((x) => { const { spaceYearlyChf: _s, ...rest } = x; return e.target.value === '' ? rest : { ...rest, spaceYearlyChf: Math.max(0, Number(e.target.value)) }; })}
+          />
+          <span className="pd-k">{t('d.setup.spaceCostHelp', { chf: spaceYearlyChfOf(undefined, c.company.config ?? {}) })}</span>
         </label>
         <label className="dk-field" style={{ gridColumn: '1 / -1' }}>
           <span className="pd-k">{t('d.setup.notes')}</span>

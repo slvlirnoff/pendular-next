@@ -70,6 +70,8 @@ export const GROUPS: MenuGroup[] = [
     key: 'd.b3.group.reports',
     items: [
       { path: 'insights', key: 'd.nav.insights', also: 'prism map carte' },
+      // Reports review U2 (14 Dec): percentiles, turned away, releases rebooked, permit share.
+      { path: 'parking-use', key: 'd.nav.parkingUse', also: 'peak percentile p95 occupation taux usage auslastung utilizzo releases rebooked', modules: ['parking'] },
       { path: 'climate', key: 'd.nav.modalSplit', also: 'co2 scope 3 climat klima modal split survey enquête' },
       { path: 'fleet-report', key: 'd.nav.fleetReport', also: 'fleet travel report', modules: ['fleet'] },
       // G7: Payroll is a tab of Finance.

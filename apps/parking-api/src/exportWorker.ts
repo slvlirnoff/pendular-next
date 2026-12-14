@@ -15,6 +15,8 @@ import type { Store } from './store/store.js';
 export const WORKER_ROUTES = new Set<RouteKey>([
   'GET /api/exports/report.pdf',
   'GET /api/exports/parking-costs.pdf',
+  'GET /api/reports/parking-use',
+  'GET /api/exports/parking-use.xlsx',
   'GET /api/exports/climate.xlsx',
   'GET /api/exports/scope3.xlsx',
   'GET /api/exports/scope3-cat6.xlsx',

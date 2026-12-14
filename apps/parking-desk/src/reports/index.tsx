@@ -5,11 +5,14 @@ import { Finance } from './Finance.js';
 import { Insights } from './Insights.js';
 import { Climate } from './Climate.js';
 import { Payroll } from './Payroll.js';
+import { ParkingUse } from './ParkingUse.js';
 
 /** Desk screens A7 to A10, owned by W5: the shell (W4) mounts these by path. */
 export const REPORT_SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   // Dashboard: `#/occupancy/<car park>/gate` opens a car park and scrolls to its gate list.
   occupancy: ({ rest }) => <Occupancy key={rest.join('/')} carParkId={rest[0]} at={rest[1]} />,
+  // Reports review U2 (14 Dec): parking use over a period.
+  'parking-use': () => <ParkingUse />,
   finance: () => <Finance />,
   // P7: payroll month close (M8).
   payroll: () => <Payroll />,

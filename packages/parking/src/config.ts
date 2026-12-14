@@ -457,3 +457,8 @@ export function travelPolicyProblems(t: TravelPolicy): string[] {
   }
   return out;
 }
+
+/** U4: yearly cost of one space in a car park: its own, else the company's, else the tool default. */
+export function spaceYearlyChfOf(cp: { spaceYearlyChf?: number } | undefined, config: { spaceYearlyChf?: number }): number {
+  return cp?.spaceYearlyChf ?? config.spaceYearlyChf ?? TOOL_DEFAULTS.spaceYearlyChf;
+}
