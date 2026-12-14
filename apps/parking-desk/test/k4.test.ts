@@ -36,9 +36,8 @@ describe('pool features', () => {
     expect(dailySwitchApplies(pools[2]!)).toBe(false);
     const reserve = { category: 'reserve' as const, spaces: 4 };
     expect(dailySwitchApplies(reserve)).toBe(true);
-    // I10 (Cyprien 14 Dec): reserve and visitor pools are open by default too.
-    expect(openToDailyOf(reserve)).toBe(true);
-    expect(openToDailyOf({ ...reserve, openToDaily: false })).toBe(false);
+    expect(openToDailyOf(reserve)).toBe(false);
+    expect(openToDailyOf({ ...reserve, openToDaily: true })).toBe(true);
     expect(openToDailyOf({ category: 'yearly', spaces: 10 })).toBe(true);
   });
   it('edits feature counts and kW, and flags counts over the pool', () => {

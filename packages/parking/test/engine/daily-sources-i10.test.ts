@@ -36,13 +36,15 @@ group('I10: releases of the site’s car parks with no daily round', () => {
   });
 });
 
-group('I10: visitor and reserve pools open to the daily round by default', () => {
-  const visitor: SpacePool = { id: 'v', carParkId: 'g', category: 'visitor', purpose: 'visitor', spaces: 3 };
-  const reserve: SpacePool = { id: 'r', carParkId: 'g', category: 'reserve', purpose: 'reserve', spaces: 2 };
-  it('open unless the pool says no', () => {
+group('I10: visitor and reserve pools the desk opened to the daily round', () => {
+  const visitor: SpacePool = { id: 'v', carParkId: 'g', category: 'visitor', purpose: 'visitor', spaces: 3, openToDaily: true };
+  const reserve: SpacePool = { id: 'r', carParkId: 'g', category: 'reserve', purpose: 'reserve', spaces: 2, openToDaily: true };
+  it('closed until the desk opens them (same-day visitors, reserve for appeals)', () => {
+    const { openToDaily: _v, ...closedVisitor } = visitor;
+    const { openToDaily: _r, ...closedReserve } = reserve;
+    expect(opensToDaily(closedVisitor)).toBe(false);
+    expect(opensToDaily(closedReserve)).toBe(false);
     expect(opensToDaily(visitor)).toBe(true);
-    expect(opensToDaily(reserve)).toBe(true);
-    expect(opensToDaily({ ...visitor, openToDaily: false })).toBe(false);
   });
   it('a tier taking released spaces takes them just before released ones; a tier that does not, does not', () => {
     expect(dailySources({ poolIds: [], poolPurposes: ['occasional'], releasedSpaces: true }, [visitor, reserve])).toEqual(['occasional', 'reserve', 'visitor', 'released']);

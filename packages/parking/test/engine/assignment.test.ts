@@ -395,8 +395,8 @@ group('daily round: whole pools open to it, own featured spaces counted once (Cy
   const reqs = people.map((p) => day(p.id));
   const base: SpacePool[] = [
     { id: 'g-occasional', carParkId: 'g', category: 'occasional', purpose: 'occasional', spaces: 2, features: [{ feature: 'ev', spaces: 1 }] },
-    { id: 'g-visitor', carParkId: 'g', category: 'visitor', purpose: 'visitor', spaces: 2, features: [{ feature: 'ev', spaces: 1 }], openToDaily: false },
-    { id: 'g-reserve', carParkId: 'g', category: 'reserve', purpose: 'reserve', spaces: 2, openToDaily: false },
+    { id: 'g-visitor', carParkId: 'g', category: 'visitor', purpose: 'visitor', spaces: 2, features: [{ feature: 'ev', spaces: 1 }] },
+    { id: 'g-reserve', carParkId: 'g', category: 'reserve', purpose: 'reserve', spaces: 2 },
   ];
   const run = (pools: SpacePool[]) => {
     const ctx = ctxWithPools({ people, now: '2026-12-09T15:00:00+01:00' }, pools);
@@ -404,7 +404,7 @@ group('daily round: whole pools open to it, own featured spaces counted once (Cy
     return { res, bookings: publishRound({ ...daily, result: res }, reqs, ctx).flatMap((x) => x.bookings) };
   };
 
-  it('the occasional pool’s EV space is one of its spaces, not one more; visitor and reserve pools closed to it stay out', () => {
+  it('the occasional pool’s EV space is one of its spaces, not one more; visitor and reserve spaces stay out', () => {
     const { bookings } = run(base);
     expect(bookings.map((b) => [b.employeeId, b.poolId])).toEqual([
       ['A', 'g-occasional'],
@@ -433,9 +433,6 @@ group('daily round: whole pools open to it, own featured spaces counted once (Cy
 
   it('a reserve pool open to the daily round lends its spaces nobody holds or booked that day', () => {
     const open = base.map((p) => (p.id === 'g-reserve' ? { ...p, openToDaily: true } : p));
-    // I10 (Cyprien 14 Dec): open is the default for visitor and reserve pools too.
-    const byDefault = base.map(({ openToDaily: _o, ...p }) => p);
-    expect(run(byDefault).bookings.map((b) => b.poolId).sort()).toEqual(['g-occasional', 'g-occasional', 'g-reserve', 'g-reserve', 'g-visitor']);
     const { res, bookings } = run(open);
     expect(res.capacity).toBe(1 + 2);
     expect(bookings.map((b) => b.poolId).sort()).toEqual(['g-occasional', 'g-occasional', 'g-reserve', 'g-reserve']);

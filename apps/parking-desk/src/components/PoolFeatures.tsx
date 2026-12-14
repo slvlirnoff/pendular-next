@@ -76,7 +76,7 @@ type PoolDraft = Omit<SpacePool, 'id' | 'carParkId'>;
 function dailyNote(p: SpacePool): string | null {
   if (!dailySwitchApplies(p)) return null;
   const purpose = poolPurposeOf(p);
-  const usual = true; // I10: every pool that may lend is open by default
+  const usual = purpose === 'yearly' || purpose === 'carpool';
   const open = openToDailyOf(p);
   if (open && !usual) return 'd.k4.daily.on';
   if (!open && usual) return 'd.k4.daily.off';
@@ -164,7 +164,7 @@ export function PoolFeaturesEditor({ pool, poolName, onChange }: { pool: PoolDra
             checked={openToDailyOf(pool)}
             onChange={(e) => {
               const { openToDaily: _o, ...rest } = pool;
-              const usual = true; // I10: every pool that may lend is open by default
+              const usual = purpose === 'yearly' || purpose === 'carpool';
               onChange(e.target.checked === usual ? rest : { ...rest, openToDaily: e.target.checked });
             }}
           />

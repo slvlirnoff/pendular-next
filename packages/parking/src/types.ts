@@ -250,9 +250,9 @@ export interface SpacePool {
   dailyFirst?: Partial<Record<SpaceFeature, Condition>>;
   /**
    * The whole pool (10 Dec): its spaces nobody holds or booked on a day can be booked in the daily
-   * round, after the occasional pool and before released spaces. Default: on (yearly and carpool
-   * pools, Cyprien 9 Dec; visitor and reserve pools too since I10, Cyprien 14 Dec: a tier taking
-   * released spaces takes them just before). The occasional pool is the daily round's own; fleet pools never.
+   * round, after the occasional pool and before released spaces. Default: on for yearly and
+   * carpool pools (Cyprien, 9 Dec), off for visitor and reserve pools (e.g. turn it on for the
+   * reserve kept for appeals). The occasional pool is the daily round's own; fleet pools never.
    */
   openToDaily?: boolean;
 }

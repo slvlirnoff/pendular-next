@@ -54,7 +54,8 @@ export function holdsCars(p: SpacePool): boolean {
 
 /**
  * Whether a pool may lend its spaces nobody holds or booked on a day to the daily round (the
- * whole pool, 10 Dec): `openToDaily`, else yes (I10, 14 Dec: visitor and reserve pools too). Fleet pools and pools that hold no car never. Whether a daily round actually
+ * whole pool, 10 Dec): `openToDaily`, else yes for yearly and carpool pools, no for visitor and
+ * reserve pools. Fleet pools and pools that hold no car never. Whether a daily round actually
  * takes them is the tier policy's choice (`dailySources`, Cyprien 11 Dec): a pool that may lend
  * only lends to a tier that ticks its purpose.
  */
@@ -63,10 +64,10 @@ export function opensToDaily(p: SpacePool): boolean {
   const purpose = poolPurposeOf(p);
   if (purpose === 'occasional') return true;
   if (purpose === 'fleet') return false;
-  // I10 (Cyprien 14 Dec): visitor and reserve spaces nobody booked go to the daily round too,
-  // unless the pool says no. Insights on the 2026 year: the HQ visitor pool never used 9 of its 21
-  // spaces, the Renens one 81 % of the time, while Renens had a day waitlist on 61 days.
-  return p.openToDaily ?? true;
+  // Visitor and reserve pools stay closed unless the desk opens them: visitors are often booked on
+  // the day, after the daily round, and an upheld appeal needs a free reserve space (I10, 14 Dec).
+  // Once open, a tier that takes released spaces takes theirs just before (`dailySources`).
+  return p.openToDaily ?? (purpose === 'yearly' || purpose === 'carpool');
 }
 
 /**
