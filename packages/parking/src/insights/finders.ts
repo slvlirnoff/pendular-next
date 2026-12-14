@@ -17,7 +17,7 @@ export const FINDER_NAMES: Record<FinderId, Localized> = {
   couldSwitch: L('Could switch to PT', 'Pourrait passer aux TP', 'Könnte auf den ÖV umsteigen', 'Potrebbe passare ai TP'),
   bikePotential: L('Bike potential', 'Potentiel vélo', 'Velopotenzial', 'Potenziale bici'),
   parkRail: L('Park and Rail', 'P+Rail', 'P+Rail', 'P+Rail'),
-  shiftGap: L('Shift gap', 'Horaire avant le premier TP', 'Schichtbeginn vor dem ersten ÖV', 'Turno prima del primo TP'),
+  shiftGap: L('Shift gap', 'Horaire hors des TP', 'Schicht ausserhalb des ÖV', 'Turno fuori dagli orari dei TP'),
   carpoolPotential: L('Carpool potential', 'Potentiel de covoiturage', 'Fahrgemeinschaftspotenzial', 'Potenziale car pooling'),
 };
 

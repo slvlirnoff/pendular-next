@@ -2102,7 +2102,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today() : !!e.employment?.to))
         .map((e) => {
           const r = commuteOf.get(e.id);
-          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: r?.ptCarRatio ?? null, holds: activeGrants(e.id).map((g) => g.kind), ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) };
+          return { id: e.id, name: nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: ptCarRatioOf(r ?? null), holds: activeGrants(e.id).map((g) => g.kind), ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) };
         });
       const bySegment = { goodPt: 0, cycling: 0, noAlternative: 0 } as Record<Segment, number>;
       const byQuality = { exact: 0, street: 0, locality: 0, failed: 0 } as Record<GeocodeQuality, number>;

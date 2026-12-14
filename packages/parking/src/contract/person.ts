@@ -309,7 +309,7 @@ export function personCommute(e: Pick<Employee, 'home'>, r: CommuteRecord, zoneL
     carMin: r.modes.car?.minutes ?? null,
     ptCarRatio: ptCarRatioOf(r),
     ...(r.firstPtArrival ? { firstPtArrival: r.firstPtArrival } : {}),
-    ...(r.ptHome !== undefined ? { ptHome: r.ptHome } : {}),
+    ...(r.ptHome !== undefined && !(r.ptHome === null && r.modes.walk) ? { ptHome: r.ptHome } : {}),
     ...(yearly.length ? { yearly } : {}),
     ...(zones ? { zones } : {}),
     ...(parkRails.length ? { parkRails } : {}),

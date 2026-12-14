@@ -26,7 +26,7 @@ import { PtConnections } from '../components/PtConnections.js';
 import { DeskNote } from '../components/DeskNote.js';
 import { DeskMessages } from '../components/DeskMessages.js';
 import { companyConfigOf, slotFor, withPlaceSlots } from '@pareto/parking';
-import { arrivalsIn, certificateCover, certifiedPeriod, fmtRatio, isTemporaryOffer, ptConnectionsOf, ptWindowOf, stayDays } from '@pareto/parking';
+import { arrivalsIn, certificateCover, certifiedPeriod, fmtRatio, homeGap, isTemporaryOffer, ptCarRatioOf, ptConnectionsOf, ptWindowOf, stayDays } from '@pareto/parking';
 import { GrantTermsForm } from '../components/GrantTerms.js';
 import { GrantActions } from '../components/GrantActions.js';
 import { say } from '../lib/person.js';
@@ -493,6 +493,10 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
   if (!c) return <section className="pd-card pd-k">{t('d.request.noCommute')}</section>;
   const arrive = arriveBy(e, site);
   const ptLate = c.firstPtArrival && e.workPattern.shiftId ? toMin(c.firstPtArrival) > toMin(arrive) : false;
+  // The way home (PR 212): the shift rule and the ratio read it too, so the desk sees it here.
+  const end = (e.workPattern.shiftId ? site?.shifts.find((x) => x.id === e.workPattern.shiftId)?.end : undefined) ?? e.workPattern.end;
+  const showHome = c.ptHome !== undefined && !(c.ptHome === null && c.modes.walk);
+  const homeLate = !!e.workPattern.shiftId && (homeGap(c, end) ?? 0) > 0;
   const best = Math.min(...MODES.map((m) => c.modes[m]?.minutes ?? Infinity));
   return (
     <section className="pd-card">
@@ -550,7 +554,7 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
       </div>
       <div className="dk-facts">
         <span>
-          {fieldLabel('ptCarRatio', lang)} <b>{fmtRatio(c.ptCarRatio, lang, 2)}</b>
+          {fieldLabel('ptCarRatio', lang)} <b>{fmtRatio(ptCarRatioOf(c) ?? c.ptCarRatio, lang, 2)}</b>
         </span>
         <span>
           {fieldLabel('homeKm', lang)} <b>{fmtNum(c.homeKm, lang, 1)} km</b>
@@ -562,6 +566,11 @@ function Evidence({ d, site }: { d: Detail; site: Site | undefined }) {
         {e.workPattern.shiftId && c.firstPtArrival ? (
           <span style={ptLate ? { color: 'var(--signal)' } : undefined}>
             {t('d.request.shiftGap', { start: e.workPattern.start, first: c.firstPtArrival })}
+          </span>
+        ) : null}
+        {showHome ? (
+          <span data-testid="request-pt-home" style={homeLate ? { color: 'var(--signal)' } : undefined}>
+            {c.ptHome ? t('d.person.ptHome', { time: c.ptHome.departure, min: c.ptHome.minutes }) : t('d.person.ptHomeNone', { time: end })}
           </span>
         ) : null}
       </div>
