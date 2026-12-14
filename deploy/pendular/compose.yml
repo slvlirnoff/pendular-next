@@ -110,6 +110,9 @@ services:
       PGPASSWORD: ${PENDULAR_DB_PASSWORD}
       BACKUP_HOUR: ${PENDULAR_BACKUP_HOUR:-02}
       BACKUP_KEEP_DAYS: ${PENDULAR_BACKUP_KEEP_DAYS:-14}
+      # The status page's "Pendular backup" line (deploy/status), told after each backup.
+      STATUS_PUSH_URL: ${PENDULAR_STATUS_URL:-}${PENDULAR_STATUS_URL:+/api/v1/endpoints/3--data_pendular-backup/external}
+      STATUS_PUSH_TOKEN: ${PENDULAR_STATUS_TOKEN:-}
     volumes:
       - ./backup.sh:/backup.sh:ro
       - ${PENDULAR_DATA_DIR:-./data}/backups:/backups
@@ -132,6 +135,8 @@ services:
       OFFSITE_TARGET: ${PENDULAR_OFFSITE_TARGET:-sw:Backup/pendular}
       OFFSITE_HOUR: ${PENDULAR_OFFSITE_HOUR:-03}
       OFFSITE_KEEP_DAYS: ${PENDULAR_OFFSITE_KEEP_DAYS:-60}
+      STATUS_PUSH_URL: ${PENDULAR_STATUS_URL:-}${PENDULAR_STATUS_URL:+/api/v1/endpoints/3--data_pendular-off-site-backup/external}
+      STATUS_PUSH_TOKEN: ${PENDULAR_STATUS_TOKEN:-}
     volumes:
       - ./offsite.sh:/offsite.sh:ro
       - ${PENDULAR_DATA_DIR:-./data}/backups:/backups:ro

@@ -1,10 +1,13 @@
 // Run inside the Umami container by setup-stats.sh: gives the dashboard's "admin" a password of
-// its own and creates the three sites the pages count for. Safe to run again.
+// its own and creates the sites the pages count for. Safe to run again.
 // The ids are those of apps/web/src/lib/track.ts: a page says which site it counts for.
 const SITES = [
   { id: '0c268647-09ef-4862-b86e-acb2bc246be0', name: 'Pareto', domain: process.env.SITE_DOMAIN },
   { id: 'ec55a02f-d397-47f3-9f07-8a81042e7b3b', name: 'Paths', domain: process.env.PATHS_DOMAIN },
   { id: '4d6cf11b-adbc-4d1c-bf31-a2fff311195a', name: 'Prism', domain: process.env.PRISME_DOMAIN },
+  // Pendular (deploy/pendular): the real company and the demo, counted apart.
+  { id: '419ad429-a5aa-4d68-a034-1474656094ae', name: 'Pendular', domain: process.env.PENDULAR_DOMAIN },
+  { id: '2264af62-fb25-4864-950e-06c22e2482d0', name: 'Pendular demo', domain: process.env.PENDULAR_DEMO_DOMAIN },
 ];
 const BASE = 'http://127.0.0.1:3000/api';
 const wanted = process.env.ADMIN_PASSWORD;

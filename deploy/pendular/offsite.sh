@@ -6,12 +6,21 @@
 set -u
 : "${OFFSITE_TARGET:=sw:Backup/pendular}" "${OFFSITE_HOUR:=03}" "${OFFSITE_KEEP_DAYS:=60}"
 
+# Tells the status page how it went (STATUS_PUSH_URL: its line's address, STATUS_PUSH_TOKEN), if set.
+tell() {
+  [ -n "${STATUS_PUSH_URL:-}" ] && [ -n "${STATUS_PUSH_TOKEN:-}" ] || return 0
+  wget -q -O /dev/null --header "Authorization: Bearer $STATUS_PUSH_TOKEN" --post-data "" \
+    "$STATUS_PUSH_URL?success=$1${2:+&error=$2}" || echo "status page not told"
+}
+
 sync_now() {
   if rclone copy /backups "$OFFSITE_TARGET" --exclude last-ok --max-age 3d --config /dev/null \
     && rclone delete "$OFFSITE_TARGET" --min-age "${OFFSITE_KEEP_DAYS}d" --config /dev/null; then
     echo "$(date -u -Iseconds) offsite copy ok"
+    tell true
   else
     echo "$(date -u -Iseconds) offsite copy FAILED"
+    tell false offsite-failed
   fi
 }
 

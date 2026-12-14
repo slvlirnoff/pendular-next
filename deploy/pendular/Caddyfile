@@ -18,6 +18,22 @@
 		-Server
 	}
 
+	# Usage statistics: the sites post to /_s/api/send on their own host (as Pareto's do, deploy/Caddyfile);
+	# handed to Umami on Pareto's network. The visitor's address comes from Pareto's Caddy.
+	@stats {
+		method POST
+		path /_s/api/send
+	}
+	handle @stats {
+		request_body {
+			max_size 16KB
+		}
+		rewrite * /api/send
+		reverse_proxy umami:3000 {
+			header_up X-Stats-Client {http.request.header.X-Forwarded-For}
+		}
+	}
+
 	# The desk at /desk/, the employee app at /; each is a single-page app.
 	redir /desk /desk/
 	handle_path /desk/* {
