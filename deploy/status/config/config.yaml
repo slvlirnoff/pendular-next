@@ -216,26 +216,6 @@ endpoints:
     alerts:
       - type: telegram
         failure-threshold: 1
-  # Pendular's nightly backup of the real company (deploy/pendular/backup.sh, 02:00 UTC) and its
-  # off-site copy (offsite.sh, 03:00 UTC): each says how it went. Nothing for two days is a failure.
-  - name: Pendular backup
-    group: 3. Data
-    token: "${STATUS_PUSH_TOKEN}"
-    heartbeat:
-      interval: 48h
-    alerts:
-      - type: telegram
-        failure-threshold: 1
-      - type: email
-        failure-threshold: 1
-  - name: Pendular off-site backup
-    group: 3. Data
-    token: "${STATUS_PUSH_TOKEN}"
-    heartbeat:
-      interval: 48h
-    alerts:
-      - type: telegram
-        failure-threshold: 1
 
   # --- 4. real time ----------------------------------------------------------------------------
   - name: Feeds fetched
@@ -294,6 +274,26 @@ external-endpoints:
     token: "${STATUS_PUSH_TOKEN}"
     heartbeat:
       interval: 192h
+    alerts:
+      - type: telegram
+        failure-threshold: 1
+  # Pendular's nightly backup of the real company (deploy/pendular/backup.sh, 02:00 UTC) and its
+  # off-site copy (offsite.sh, 03:00 UTC): each says how it went. Nothing for two days is a failure.
+  - name: Pendular backup
+    group: 3. Data
+    token: "${STATUS_PUSH_TOKEN}"
+    heartbeat:
+      interval: 48h
+    alerts:
+      - type: telegram
+        failure-threshold: 1
+      - type: email
+        failure-threshold: 1
+  - name: Pendular off-site backup
+    group: 3. Data
+    token: "${STATUS_PUSH_TOKEN}"
+    heartbeat:
+      interval: 48h
     alerts:
       - type: telegram
         failure-threshold: 1
