@@ -90,7 +90,7 @@ services:
       - ${PENDULAR_DATA_DIR:-./data}/files:/files
       - ${PENDULAR_DATA_DIR:-./data}/register:/register:ro
     networks: [default, pareto]
-    mem_limit: ${PENDULAR_API_MEM:-1g}
+    mem_limit: ${PENDULAR_API_MEM:-2g}
 
   pendular-backup:
     image: postgres:16-alpine
