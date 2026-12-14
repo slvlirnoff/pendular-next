@@ -78,6 +78,8 @@ export interface Person {
   end: ClockTime;
   /** Drives to work: a permit, a declared car week, or no alternative and no PT or bike subsidy. */
   drives: boolean;
+  /** Minutes on site before the start, from the company configuration (C1 shiftArrivalBufferMin). */
+  shiftBufferMin?: number;
 }
 
 export const minutesOf = (t: ClockTime) => {
@@ -153,7 +155,7 @@ export function buildContext(input: InsightsInput): Context {
       const car = (declaredDays.carAlone ?? 0) + (declaredDays.carpool ?? 0);
       drives = work > 0 && car * 2 >= work;
     } else drives = !!commute && commute.segment === 'noAlternative' && allocated !== 'ptSubsidy' && allocated !== 'bikeSubsidy';
-    return { employee, commute, grants, allocated, holdsPermit, answer, declaredDays, start, end, drives };
+    return { employee, commute, grants, allocated, holdsPermit, answer, declaredDays, start, end, drives, shiftBufferMin: input.config.shiftArrivalBufferMin ?? SHIFT_ARRIVAL_BUFFER_MIN };
   });
   const shared = input.audience === 'shared';
   return { input, config: input.config, opts, minGroup: shared ? Math.max(1, input.config.privacyThreshold) : 1, ids: !shared, people, byId: new Map(people.map((p) => [p.employee.id, p])) };
@@ -173,7 +175,7 @@ export function shiftGapOf(commute: CommuteRecord | null, start: ClockTime, end?
 }
 
 export function shiftGapMin(p: Person): number | null {
-  return shiftGapOf(p.commute, p.start, p.end);
+  return shiftGapOf(p.commute, p.start, p.end, p.shiftBufferMin);
 }
 
 /** Park and Rail is useful: a short drive to the station and a train that beats PT by enough. */
