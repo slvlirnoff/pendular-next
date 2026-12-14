@@ -51,3 +51,19 @@ describe('never over capacity (Cyprien 14 Dec)', () => {
     expect(permitStartIn(pools[0]!, '2026-12-10', '2026-12-31', full)).toBeNull();
   });
 });
+
+describe('a first-come permit that starts later (review of PR 204)', () => {
+  it('ends what it replaces the day before it really starts, not before the day asked', async () => {
+    const { OFFERS } = await import('./build.js');
+    const { runFirstCome } = await import('../../src/process.js');
+    const { request } = await import('./build.js');
+    const offers = OFFERS.map((o) => (o.id === 'yearly' ? { ...o, process: 'firstCome' as const } : o));
+    const pools: SpacePool[] = [{ id: 'g-yearly', carParkId: 'g', category: 'yearly', spaces: 1 }];
+    const pt: Grant = { id: 'G-PT', requestId: 'R-PT', employeeId: 'E1', offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2026-12-31' };
+    // The pool's one space is given to a day on 10 Dec: the permit can only start on 11 Dec.
+    const ctx = { ...context({ people, grants: [pt], bookings: [day('B1', 'g-yearly', { employeeId: 'X' })] }), pools, offers };
+    const res = runFirstCome(request('E1', 'yearly', { period: { from: DAY, to: '2026-12-31' } }), ctx);
+    expect(res.grants[0]).toMatchObject({ kind: 'permit', from: '2026-12-11' });
+    expect(res.ended?.find((g) => g.id === 'G-PT')?.endedOn).toBe(DAY);
+  });
+});

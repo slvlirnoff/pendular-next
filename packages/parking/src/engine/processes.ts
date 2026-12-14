@@ -369,7 +369,8 @@ export function runFirstCome(request: ParkingRequest, ctx: ProcessContext): Proc
     if (start === null) continue;
     const price = priceFor(offer, pool.carParkId);
     const grant: Grant = { id: `G-${request.id}`, requestId: request.id, employeeId: request.employeeId, offerId: offer.id, kind: 'permit', carParkId: pool.carParkId, poolId: pool.id, from: start, to, ...(price !== undefined ? { priceChf: price } : {}) };
-    const ended = giveUp(request.employeeId, offer, from, to, ctx);
+    // What it replaces ends the day before the permit really starts (no day with neither).
+    const ended = giveUp(request.employeeId, offer, start, to, ctx);
     return { request: decide(request, ctx.now, 'granted', grantSentence(offer, null)), grants: [grant], bookings: [], ...(ended.length ? { ended } : {}) };
   }
   return { request: decide(request, ctx.now, 'waitlisted', FULL), grants: [], bookings: [] };
