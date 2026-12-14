@@ -135,6 +135,16 @@ describe('revenue per car park (Cyprien 14 Dec: no space cost in the tool)', () 
     expect(m.lines.map((l: any) => l.kind)).not.toContain('rentedSpaces');
   });
 
+  it('per cost centre, parking (fees less credits) and subsidies are apart and add up to the ledger', async () => {
+    const { body: f } = await get<any>('/api/finance?month=2026-11', 'desk-finance');
+    const ytd = (ks: string[]) => f.lines.filter((l: any) => ks.includes(l.kind)).reduce((a: number, l: any) => a + l.yearToDate, 0);
+    const parking = f.byCostCentre.reduce((a: number, c: any) => a + c.yearToDate, 0);
+    const subsidies = f.byCostCentre.reduce((a: number, c: any) => a + (c.subsidies?.yearToDate ?? 0), 0);
+    expect(parking).toBeCloseTo(ytd(['permitFee', 'occasionalFee', 'visitorCharge', 'releaseCredit', 'closureCredit']), 0);
+    expect(subsidies).toBeCloseTo(ytd(['ptSubsidy', 'bikeSubsidy', 'mobilityBudget']), 0);
+    expect(subsidies).toBeLessThan(0);
+  });
+
   it('a car park has no space cost field any more', async () => {
     const { app: a, service: svc } = await openApp(fx);
     const company = (await (await a.request('/api/company', { headers: as('desk-mobility') })).json()) as { carParks: any[]; pools: any[] };

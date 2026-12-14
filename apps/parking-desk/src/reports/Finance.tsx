@@ -223,7 +223,7 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
   const { t, lang } = useRt();
   const withFleet = f.byCostCentre.some((c) => c.fleet);
   const withClaims = f.byCostCentre.some((c) => c.claims && (c.claims.yearToDate !== 0 || c.claims.month !== 0));
-  const total = (c: FinanceView['byCostCentre'][number]) => c.yearToDate + (c.fleet?.yearToDate ?? 0) + (c.claims?.yearToDate ?? 0);
+  const total = (c: FinanceView['byCostCentre'][number]) => c.yearToDate + (c.subsidies?.yearToDate ?? 0) + (c.fleet?.yearToDate ?? 0) + (c.claims?.yearToDate ?? 0);
   const rows = [...f.byCostCentre].sort((a, b) => total(b) - total(a));
   const ccMax = Math.max(1, ...rows.map((c) => Math.abs(total(c))));
   const sum = (g: (c: FinanceView['byCostCentre'][number]) => number) => rows.reduce((a, c) => a + g(c), 0);
@@ -231,7 +231,7 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
     <section className="pd-card" style={{ padding: 0, marginTop: 16 }}>
       <div className="rp-cardhead" style={{ padding: '14px 16px 6px' }}>
         <h2>{t('r.fin.byCc')}</h2>
-        {withFleet || withClaims ? <span className="pd-k">{t('r.fin.ccNote')}</span> : null}
+        <span className="pd-k">{t('r.fin.ccNote')}</span>
       </div>
       <div className="rp-scroll">
         <table className="pd-table">
@@ -240,9 +240,10 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
               <th>{t('r.fin.cc')}</th>
               <th className="num">{t('r.fin.ccParking', { month: monthName(month, { month: 'short' }) })}</th>
               <th className="num">{t('r.fin.ccParkingYtd')}</th>
+              <th className="num">{t('r.fin.ccSubsidies')}</th>
               {withFleet ? <th className="num">{t('r.fin.ccFleet')}</th> : null}
               {withClaims ? <th className="num">{t('r.fin.ccClaims')}</th> : null}
-              {withFleet || withClaims ? <th className="num">{t('r.fin.ccTotal')}</th> : null}
+              <th className="num">{t('r.fin.ccTotal')}</th>
               <th />
             </tr>
           </thead>
@@ -256,6 +257,9 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
                 <td className="num">
                   <Money chf={c.yearToDate} lang={lang} />
                 </td>
+                <td className="num">
+                  <Money chf={c.subsidies?.yearToDate ?? 0} lang={lang} />
+                </td>
                 {withFleet ? (
                   <td className="num">
                     <Money chf={c.fleet?.yearToDate ?? 0} lang={lang} />
@@ -266,11 +270,9 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
                     <Money chf={c.claims?.yearToDate ?? 0} lang={lang} />
                   </td>
                 ) : null}
-                {withFleet || withClaims ? (
-                  <td className="num">
-                    <Money chf={total(c)} lang={lang} />
-                  </td>
-                ) : null}
+                <td className="num">
+                  <Money chf={total(c)} lang={lang} />
+                </td>
                 <td style={{ width: '18%' }}>
                   <span className="pd-bar" aria-hidden="true">
                     <span style={{ width: `${(Math.abs(total(c)) / ccMax) * 100}%`, background: total(c) < 0 ? COST : REVENUE }} />
@@ -286,6 +288,9 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
               <td className="num">
                 <Money chf={sum((c) => c.yearToDate)} lang={lang} />
               </td>
+              <td className="num">
+                <Money chf={sum((c) => c.subsidies?.yearToDate ?? 0)} lang={lang} />
+              </td>
               {withFleet ? (
                 <td className="num">
                   <Money chf={sum((c) => c.fleet?.yearToDate ?? 0)} lang={lang} />
@@ -296,11 +301,9 @@ function CostCentres({ f, month, monthName }: { f: FinanceView; month: string; m
                   <Money chf={sum((c) => c.claims?.yearToDate ?? 0)} lang={lang} />
                 </td>
               ) : null}
-              {withFleet || withClaims ? (
-                <td className="num">
-                  <Money chf={sum(total)} lang={lang} />
-                </td>
-              ) : null}
+              <td className="num">
+                <Money chf={sum(total)} lang={lang} />
+              </td>
               <td />
             </tr>
           </tbody>

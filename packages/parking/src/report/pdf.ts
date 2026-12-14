@@ -1188,20 +1188,21 @@ function costCentres(w: Writer) {
     w.p('No cost centre figures.');
     return;
   }
-  w.h2('By cost centre: parking, pool vehicles, travel claims');
+  w.h2('By cost centre: parking, subsidies, pool vehicles, travel claims');
   const sum = (f: (x: CostCentreYear) => number) => cc.reduce((a, x) => a + f(x), 0);
   w.table(
     [
-      { h: 'Cost centre', w: 2 },
-      { h: 'Parking net', w: 1.5 },
-      { h: 'Pool vehicles', w: 1.5 },
-      { h: 'Travel claims', w: 1.5 },
-      { h: 'Total', w: 1.5 },
+      { h: 'Cost centre', w: 1.6 },
+      { h: 'Parking', w: 1.4 },
+      { h: 'Subsidies', w: 1.4 },
+      { h: 'Pool vehicles', w: 1.4 },
+      { h: 'Travel claims', w: 1.4 },
+      { h: 'Total', w: 1.4 },
     ],
-    cc.map((x) => [x.costCentre, chf(x.parkingChf), chf(x.fleetChf), chf(x.claimsChf), chf(x.parkingChf + x.fleetChf + x.claimsChf)]),
-    { total: ['All', chf(sum((x) => x.parkingChf)), chf(sum((x) => x.fleetChf)), chf(sum((x) => x.claimsChf)), chf(sum((x) => x.parkingChf + x.fleetChf + x.claimsChf))], size: 8 },
+    cc.map((x) => [x.costCentre, chf(x.parkingChf), chf(x.subsidiesChf), chf(x.fleetChf), chf(x.claimsChf), chf(x.parkingChf + x.subsidiesChf + x.fleetChf + x.claimsChf)]),
+    { total: ['All', chf(sum((x) => x.parkingChf)), chf(sum((x) => x.subsidiesChf)), chf(sum((x) => x.fleetChf)), chf(sum((x) => x.claimsChf)), chf(sum((x) => x.parkingChf + x.subsidiesChf + x.fleetChf + x.claimsChf))], size: 8 },
   );
-  w.note('Parking net = fees and visitor charges less credits and subsidies, by the cost centre of the person. Pool vehicles at their internal price; claims as refunded. CO2 is in the climate report.');
+  w.note('Parking = permit fees, day bookings and visitor charges less release and closure credits. Subsidies = PT and bike subsidies and mobility budgets. Both by the cost centre of the person. Pool vehicles at their internal price; claims as refunded. CO2 is in the climate report.');
 }
 
 async function render(w: Writer, draw: (w: Writer) => void): Promise<{ bytes: Uint8Array; sections: string[]; pages: number }> {

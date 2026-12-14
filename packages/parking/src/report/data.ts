@@ -144,7 +144,10 @@ export function prismSite(f0: Field, site: { id: string; name: string }, homes: 
 /** G7: one cost centre's year to date: parking net, pool vehicle charges, refunded claims. */
 export interface CostCentreYear {
   costCentre: string;
+  /** Fees and charges less credits. */
   parkingChf: number;
+  /** PT, bike subsidies and mobility budgets (negative). */
+  subsidiesChf: number;
   fleetChf: number;
   claimsChf: number;
 }
