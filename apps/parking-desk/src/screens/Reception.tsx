@@ -8,7 +8,7 @@ import type { PlateHit, PlateLookup, ReceptionRow } from '@pareto/parking/contra
 import type { Incident } from '@pareto/parking/types';
 import { DataTable, FilterBar, FilterChips, FormActions, ListCard, Paged, Panel, ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useAction, useCompany } from '../lib/data.js';
-import { fmtDate, fmtDateTime } from '../lib/format.js';
+import { fmtDate, fmtDateTime, fmtTime } from '../lib/format.js';
 import { useCanWrite } from '../lib/roles.js';
 import { useAskReason } from '../components/ReasonPrompt.js';
 
@@ -360,7 +360,7 @@ function TodayList({ carParkId, q, found }: { carParkId: string; q: string; foun
                       </>
                     ),
                   },
-                  { key: 'act', head: '', nowrap: true, cell: (r) => (r.accessId ? <RemoveAccess id={r.accessId} /> : null) },
+                  { key: 'act', head: '', nowrap: true, cell: (r) => (r.accessId ? <RemoveAccess id={r.accessId} /> : r.bookingId ? <Arrived id={r.bookingId} at={r.arrivedAt} /> : null) },
                 ]}
               />
             </ListCard>
@@ -488,6 +488,30 @@ function AddAccess({ carParkId }: { carParkId: string }) {
         </form>
       </Panel>
     </>
+  );
+}
+
+/** Cyprien 14 Dec: tick a visitor in (the host gets a note); a tick made by mistake is taken back. */
+function Arrived({ id, at }: { id: string; at?: string }) {
+  const { t, lang } = useI18n();
+  const canWrite = useCanWrite('reception');
+  const { run, busy } = useAction();
+  if (at)
+    return (
+      <span className="pd-row" data-testid="visitor-arrived">
+        <span className="pd-k">{t('d.rcp.arrivedAt', { time: fmtTime(at, lang) })}</span>
+        {canWrite ? (
+          <button type="button" className="pd-linkbtn" disabled={busy} onClick={() => void run('POST /api/reception/visitors/:id/arrived', { params: { id }, body: { undo: true } })}>
+            {t('d.rcp.undo')}
+          </button>
+        ) : null}
+      </span>
+    );
+  if (!canWrite) return null;
+  return (
+    <button type="button" className="pd-btn pd-btn-s" disabled={busy} onClick={() => void run('POST /api/reception/visitors/:id/arrived', { params: { id }, body: {} })}>
+      {t('d.rcp.arrived')}
+    </button>
   );
 }
 

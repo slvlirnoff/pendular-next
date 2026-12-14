@@ -1,5 +1,5 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
-import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type DamageCorrectBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
+import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type ReturnCheckBody, type DamageCorrectBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
 import { scope3Cat6Workbook } from '@pareto/parking/report';
 import { noShowsDue } from '@pareto/parking/fleet';
 import { HttpError, type Service } from '../service.js';
@@ -117,6 +117,10 @@ export const fleetRoutes: Handlers = {
   'PUT /api/fleet/bookings/:id': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, 'fleet');
     return run(() => ops(svc).change(params.id, body as DeskFleetBookingChange, by));
+  },
+  'POST /api/fleet/bookings/:id/check': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who, 'fleet');
+    return run(() => ops(svc).checkReturn(params.id, body as ReturnCheckBody, by));
   },
   'DELETE /api/fleet/bookings/:id': ({ svc, who, params }) => {
     const by = svc.deskWrite(who, 'fleet');

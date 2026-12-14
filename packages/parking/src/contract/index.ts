@@ -26,6 +26,7 @@ export * from './onboarding.js';
 export * from './onboardingDemo.js';
 export * from './daily.js';
 export * from './reception.js';
+export * from './visitorArrival.js';
 export * from './inboxExtras.js';
 export * from './quotaIncrease.js';
 export * from './contacts.js';

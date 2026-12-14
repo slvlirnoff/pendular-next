@@ -13,6 +13,7 @@ export const B8: Dicts = {
     'd.b8.offerType.temporary': 'Parking temporaire (médical)',
     'd.b8.arrival': 'Arrivée (facultatif)',
     'd.b8.arrives': 'arrivée {time}',
+    'd.rcp.arrived': 'Arrivé', 'd.rcp.arrivedAt': 'arrivé {time}', 'd.rcp.undo': 'Annuler',
   },
   en: {
     'd.b8.occ.asks': 'Day asks waiting',
@@ -25,6 +26,7 @@ export const B8: Dicts = {
     'd.b8.offerType.temporary': 'Temporary parking (medical)',
     'd.b8.arrival': 'Arrival (optional)',
     'd.b8.arrives': 'arrives {time}',
+    'd.rcp.arrived': 'Arrived', 'd.rcp.arrivedAt': 'arrived {time}', 'd.rcp.undo': 'Undo',
   },
   de: {
     'd.b8.occ.asks': 'Offene Tagesanfragen',
@@ -37,6 +39,7 @@ export const B8: Dicts = {
     'd.b8.offerType.temporary': 'Befristetes Parkieren (medizinisch)',
     'd.b8.arrival': 'Ankunft (freiwillig)',
     'd.b8.arrives': 'Ankunft {time}',
+    'd.rcp.arrived': 'Angekommen', 'd.rcp.arrivedAt': 'angekommen {time}', 'd.rcp.undo': 'Rückgängig',
   },
   it: {
     'd.b8.occ.asks': 'Richieste di giorni in attesa',
@@ -49,5 +52,6 @@ export const B8: Dicts = {
     'd.b8.offerType.temporary': 'Parcheggio temporaneo (medico)',
     'd.b8.arrival': 'Arrivo (facoltativo)',
     'd.b8.arrives': 'arrivo {time}',
+    'd.rcp.arrived': 'Arrivato', 'd.rcp.arrivedAt': 'arrivato {time}', 'd.rcp.undo': 'Annulla',
   },
 };
