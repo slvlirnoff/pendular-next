@@ -10,7 +10,7 @@ import type { Service, Who } from '../service.js';
 import { gate } from './reports.js';
 import { meRoutes } from './me.js';
 import type { Call, Handlers } from './router.js';
-import { passMiss } from '../state.js';
+import { passMiss, workKey } from '../state.js';
 
 /** Zones by hectare per site, read once per demo data set (Prism's layer; the Commute card's fallback). */
 const zoneCache = new WeakMap<object, Map<string, ZoneLookup | null>>();
@@ -129,7 +129,11 @@ export const peopleRoutes: Handlers = {
       ? svc.requestsOf(q.employeeId)
       : q.roundId
         ? svc.roundRequestsAll(q.roundId)
-        : svc.db.sliceMany('requests', 'offer', (r) => r.offerId, svc.db.all('offers').filter((o) => !DAY_OFFER_TYPES.has(o.type)).map((o) => o.id));
+        : [
+            ...svc.db.sliceMany('requests', 'offer', (r) => r.offerId, svc.db.all('offers').filter((o) => !DAY_OFFER_TYPES.has(o.type)).map((o) => o.id)),
+            // JM task 2: a category list shows work days (day requests with `work`).
+            ...(q.category ? svc.db.sliceMany('requests', 'work', workKey, ['w']).filter((r) => DAY_OFFER_TYPES.has(svc.db.get('offers', r.offerId)?.type ?? '')) : []),
+          ];
     const rounds = svc.db.getMany('rounds', [...new Set(requests.map((r) => r.roundId).filter((x): x is string => !!x))]);
     const out = requestList({ ...personSource(svc, true), requests, rounds, notedRequests }, q);
     return { ...out, years: svc.db.aggregate('requestYears') };

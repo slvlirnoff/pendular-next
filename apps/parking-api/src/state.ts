@@ -228,6 +228,10 @@ export const DESK_SLICE_SQL = DESK_SQL;
 /** ST10b: requests with a cost of their own (a taxi, another request type), key 'c'; the ledger reads them. */
 const COST_SQL = "case when coalesce(jsonb_typeof(doc->'taxi'), 'null') <> 'null' or coalesce(jsonb_typeof(doc->'generic'), 'null') <> 'null' then 'c' end";
 export const COST_SLICE_SQL = COST_SQL;
+/** ST10b: work days (requests of the day offer with `work`), key 'w': the business list shows them. */
+const WORK_SQL = "case when coalesce(jsonb_typeof(doc->'work'), 'null') <> 'null' then 'w' end";
+export const WORK_SLICE_SQL = WORK_SQL;
+export const workKey = (r: { work?: unknown }): 'w' | undefined => (r.work != null ? 'w' : undefined);
 export const costKey = (r: { taxi?: unknown; generic?: unknown }): 'c' | undefined => (r.taxi != null || r.generic != null ? 'c' : undefined);
 /** ST10b: a daily round's day (key = covers.from), so the rounds of one day load without the others. */
 const DAILY_DAY_SQL = "case when kind = 'daily' then doc->'covers'->>'from' end";
@@ -237,7 +241,7 @@ export const dailyDayKey = (r: { kind: string; covers: { from: string } }): stri
 export const SLICES: Partial<Record<CollectionName, Record<string, string>>> = {
   employees: { site: 'site_id' },
   bookings: { employee: 'employee_id', date: 'date', request: 'request_id', round: 'round_id' },
-  requests: { employee: 'employee_id', round: 'round_id', status: 'status', offer: 'offer_id', desk: DESK_SQL, costs: COST_SQL, idTail: "ltrim(regexp_replace(regexp_replace(lower(id), '[\\s.\\-/_()]+', '', 'g'), '^r', ''), '0')" },
+  requests: { employee: 'employee_id', round: 'round_id', status: 'status', offer: 'offer_id', desk: DESK_SQL, costs: COST_SQL, work: WORK_SQL, idTail: "ltrim(regexp_replace(regexp_replace(lower(id), '[\\s.\\-/_()]+', '', 'g'), '^r', ''), '0')" },
   grants: { employee: 'employee_id', employeeId: 'employee_id', request: 'request_id', period: "case when kind not in ('days', 'visitor', 'quota') then 'p' end" },
   rounds: { kind: 'kind', status: 'status', day: DAILY_DAY_SQL },
   notifications: { employeeId: 'employee_id', kind: "doc->>'kind'", unmailed: "case when coalesce(doc->>'emailedAt', '') = '' then 'u' end" },
