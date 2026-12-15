@@ -1,6 +1,5 @@
-/** Company modules (fleet, travel expense, carpool): off refuses their writes and hides their data, the same in the API and mock mode. */
+/** Company modules (fleet, travel expense, carpool): off refuses their writes and hides their data. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { companyConfigProblems, defaultConfig, modulesOf } from '@pareto/parking';
 import { moduleRefusal } from '@pareto/parking/contract';
@@ -19,14 +18,6 @@ const real = (): Call => {
     return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'E-0001', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
-    return { status: r.status, body: r.body };
-  };
-};
-
 const yverdon = { to: { placeId: 'PL-yverdon-atelier-nord' }, date: '2026-12-17', arriveBy: '10:00', returnAt: '15:30' };
 
 describe('modules in the configuration', () => {
@@ -60,7 +51,6 @@ describe('modules in the configuration', () => {
 
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('modules off (%s)', (_, make) => {
   it('travel expense off: nothing to claim, claims refused, no reason or approval asked for PT or own car', async () => {
     const call = make();

@@ -3,7 +3,6 @@
  * HR; one PT subsidy was ended after November closed (spot check), so December pays a correction.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -115,21 +114,5 @@ describe('P7 payroll month (API)', () => {
     expect((await call('/api/exports/payroll.xlsx?month=2026-12&layout=nope')).status).toBe(400);
     // Without the new parameters the T10 workbook is unchanged (first sheet: payroll per person).
     expect(readXlsx((await call('/api/exports/payroll.xlsx?month=2026-12')).body).sheets[0]!.name).toBe('Payroll 2026-12');
-  });
-});
-
-describe('P7 mock mode gives the API’s payroll figures', () => {
-  it('same December view, year rows and statement; close works the same', async () => {
-    const real = api();
-    const mock = createFixtureApi(fx, { seed: seedFileOf(fx) });
-    const m = async (path: string, user = 'desk-hr', method = 'GET') => (await mock.handle({ method, url: path, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user } })) as { status: number; body: any };
-    expect((await m('/api/payroll/2026-12')).body).toEqual((await real('/api/payroll/2026-12')).body);
-    expect((await m('/api/payroll/year/2026')).body).toEqual((await real('/api/payroll/year/2026')).body);
-    expect((await m('/api/me/statement', CORRECTED.employeeId)).body).toEqual((await real('/api/me/statement', CORRECTED.employeeId)).body);
-    expect((await m('/api/payroll/2026-12/close', 'desk-finance', 'POST')).status).toBe(403);
-    const closed = await m('/api/payroll/2026-12/close', 'desk-hr', 'POST');
-    expect(closed.status).toBe(200);
-    expect(closed.body.lines).toBeUndefined();
-    expect((await m('/api/payroll/2026-12')).body.month.status).toBe('closed');
   });
 });

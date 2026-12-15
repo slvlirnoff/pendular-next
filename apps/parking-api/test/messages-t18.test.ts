@@ -1,6 +1,6 @@
-/** T18: messages on a request, desk and employee, in the API and in mock mode (same answers). */
+/** T18: messages on a request, desk and employee. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type HomeView, type Inbox, type MessageThread, type MyRequest } from '@pareto/parking/contract';
+import { type HomeView, type Inbox, type MessageThread, type MyRequest } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, ParkingRequest, RequestMessage } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -22,15 +22,7 @@ async function real(): Promise<Call> {
   };
 }
 
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`T18 messages (${name})`, () => {
     it('the desk asks, the employee sees "Mobility desk", an unread badge, and that it waits on them', async () => {
       const call = await open();

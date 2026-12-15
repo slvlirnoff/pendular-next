@@ -1,7 +1,7 @@
 import { companyConfigOf, offersWithConfig } from '@pareto/parking';
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
-import { createFixtureApi } from '@pareto/parking/contract';
+import { apiHandler } from '../../parking-api/test/support/handler.js';
 import type { CalendarDay, CalendarView, MyOffer, SurveyView, WeekCheckView } from '@pareto/parking/contract';
 import type { Offer } from '@pareto/parking';
 import { commuteRows, sortRows } from '../src/lib/commute.js';
@@ -10,7 +10,7 @@ import { askWhere, defaultPeriod, emptyForm, missing, priceLine, requestBody, so
 import { draftFrom, drives, leversFor, sameEveryDay, setDay, stepDone, surveyBody, weekCheckBody, weekDraftFrom } from '../src/lib/survey.js';
 
 const fx = loadFixtures();
-const api = createFixtureApi(fx);
+const api = apiHandler(fx);
 const get = async <T>(url: string, user: string) => (await api.handle({ method: 'GET', url, headers: { 'X-Demo-User': user } })).body as T;
 const put = (url: string, user: string, body: unknown) => api.handle({ method: 'PUT', url, headers: { 'X-Demo-User': user }, body });
 // As the API serves them: values the configuration owns filled in (C1).

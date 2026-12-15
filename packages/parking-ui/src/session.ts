@@ -4,7 +4,7 @@
  * sets it, "Sign out" forgets it. The company is kept beside it, so a browser that last signed in
  * to another company never opens one of its ids here (same ids repeat across companies).
  */
-import { isMockMode, isSimMode } from './mock.js';
+import { isSimMode } from './sim.js';
 import { isProduction } from './mode.js';
 
 export const DESK_USER_KEY = 'pendular.desk.user';
@@ -43,15 +43,14 @@ export function meBase(): string {
   return import.meta.env.DEV ? `${location.protocol}//${location.hostname}:5178/` : '../me/';
 }
 
-/** The sign-in page (mock mode carried along: it sticks per site, and the two apps are two sites in dev). */
+/** The sign-in page. */
 export function signInUrl(): string {
-  return `${deskBase()}${isMockMode() ? '?mock=1' : ''}#login`;
+  return `${deskBase()}#login`;
 }
 
 /** Where a signed-in account opens: the desk for desk users, the employee app for employees. */
 export function appUrl(kind: 'desk' | 'employee', user: string, companyId: string): string {
   const q = new URLSearchParams({ as: user, company: companyId });
-  if (isMockMode()) q.set('mock', '1');
   return `${kind === 'desk' ? deskBase() : meBase()}?${q.toString()}`;
 }
 

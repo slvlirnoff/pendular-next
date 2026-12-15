@@ -2,10 +2,10 @@
  * B1 (run 4 setup tests S7, S8, S13-S17, R6): rounds for a company set up from blank in December.
  * Y13 the offer's dates set the yearly round, which covers 1 January and takes requests made
  * before it existed; Y14 occasional days (first come at once, or a daily round per site);
- * QW4 what a pending yearly request says. Through the API and in mock mode.
+ * QW4 what a pending yearly request says..
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, demoStaffCsv, firstDaysOf, nextYearlyPeriod, roundWindow, withRoundDates, type MyRequest } from '@pareto/parking/contract';
+import { demoStaffCsv, firstDaysOf, nextYearlyPeriod, roundWindow, withRoundDates, type MyRequest } from '@pareto/parking/contract';
 import { pullIntoRound, roundOf, withDailyPolicy } from '@pareto/parking';
 import { loadFixtures } from '@pareto/parking/node';
 import type { ParkingRequest, Round } from '@pareto/parking/types';
@@ -23,14 +23,6 @@ async function real(): Promise<Call> {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as any };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, body, user = DESK) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 type Cal = { opensOn?: string; closesOn?: string; runsOn?: string };
 const SITE = fx.company.sites[0]!;
 const CP = 'lhq-garage';
@@ -105,8 +97,8 @@ describe('roundWindow and the early-start rule (pure)', () => {
   });
 });
 
-// Mock mode stores no staff upload: the request flows run on the API, the round dates in both.
-const both = [['API', real], ['mock', mock]] as const;
+// The request flows and the round dates, on the API.
+const both = [['API', real]] as const;
 describe.each(both)('B1 yearly round of a new company (%s)', (_name, open) => {
   it('Y13: the round covers 1 January, follows the offer’s dates and counts car spaces only (S7, S8, R6)', async () => {
     const call = await open();

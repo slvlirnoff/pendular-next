@@ -112,7 +112,7 @@ export function DataAge({
   /** Names for the per-person report of a list refresh. */
   names?: Record<string, string>;
 }) {
-  const { client, mock, refresh, demoNow } = useApi();
+  const { client, refresh, demoNow } = useApi();
   const { t, lang } = useI18n();
   const ids = employeeIds ?? (employeeId ? [employeeId] : []);
   const key = `${ids.join(',')}|${what.join(',')}|${(dates ?? []).join(',')}`;
@@ -133,28 +133,24 @@ export function DataAge({
       setState({ kind: 'failed', message: err instanceof Error ? err.message : String(err) });
     }
   };
-  // Mock mode cannot fetch anything: say so at once instead of an empty card.
-  const offlineNow = !data && !label && mock && state.kind === 'idle';
   const report = state.kind === 'done' ? state.report : undefined;
-  const note = offlineNow
-    ? t('c.data.offline')
-    : report
-      ? t('c.data.report', { u: report.updated.length, s: report.unchanged.length, f: report.failed.length })
+  const note = report
+    ? t('c.data.report', { u: report.updated.length, s: report.unchanged.length, f: report.failed.length })
       : state.kind === 'done'
-        ? (state.problem ?? t('c.data.updated'))
-        : state.kind === 'failed'
-          ? t('c.data.error', { message: state.message })
-          : null;
+      ? (state.problem ?? t('c.data.updated'))
+      : state.kind === 'failed'
+        ? t('c.data.error', { message: state.message })
+        : null;
   const who = (id: string) => names?.[id] ?? id;
   return (
     <div className="pd-k pd-data-age" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', ...style }} aria-live="polite">
       <span>{label ?? dataAgeText(data, lang, t, demoNow)}</span>
-      {ids.length && !offlineNow ? (
+      {ids.length ? (
         <button type="button" className="pd-btn" style={{ minHeight: 28, padding: '4px 10px', fontSize: 12 }} disabled={state.kind === 'busy' || !!disabledWhy} title={disabledWhy} onClick={run}>
           {state.kind === 'busy' ? t('c.data.refreshing') : data || label ? t('c.data.refresh') : t('c.data.fetch')}
         </button>
       ) : null}
-      {note ? <span style={state.kind === 'failed' || (state.kind === 'done' && (state.problem || report?.failed.length)) || offlineNow ? { color: 'var(--signal)' } : undefined}>{note}</span> : null}
+      {note ? <span style={state.kind === 'failed' || (state.kind === 'done' && (state.problem || report?.failed.length)) ? { color: 'var(--signal)' } : undefined}>{note}</span> : null}
       {disabledWhy ? <span>{disabledWhy}</span> : null}
       {report && report.updated.length + report.unchanged.length + report.failed.length > 0 ? (
         <details style={{ flexBasis: '100%' }}>

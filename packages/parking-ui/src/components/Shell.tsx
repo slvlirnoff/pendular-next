@@ -67,21 +67,6 @@ export function Stat({ label, value, sub }: { label: string; value: ReactNode; s
 }
 
 /**
- * Mock mode (?mock=1) says so at the top of every page (R4, C-04): the figures come from the
- * browser's copy of the demo data and can differ from the API the live demo runs on.
- */
-export function MockBanner() {
-  const { mock } = useApi();
-  const { t } = useI18n();
-  if (!mock) return null;
-  return (
-    <div className="pd-mock-banner" role="status">
-      {t('c.mock.banner')}
-    </div>
-  );
-}
-
-/**
  * The desk opened this person's app from their page ("Open their app", `?deskView=1`): say whose
  * app it is and that nothing can be changed here (api.tsx refuses every write).
  */

@@ -1,6 +1,6 @@
 /**
  * A link that opens a stored file (receipt, proof) in a new tab. A plain link cannot: the API needs
- * the demo user's header, and mock mode serves `data:` URLs that browsers refuse to open as a page.
+ * the demo user’s header.
  * So the file is fetched with the header and opened as a blob: URL.
  */
 import { useState, type ReactNode } from 'react';

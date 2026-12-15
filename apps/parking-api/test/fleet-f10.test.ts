@@ -1,6 +1,5 @@
-/** F10 fixes: vehicle admin (clear a field, numbers), who may add company places, demo trip times; API and mock alike. */
+/** F10 fixes: vehicle admin (clear a field, numbers), who may add company places, demo trip times;. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -17,17 +16,8 @@ const real = (): Call => {
     return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body };
-  };
-};
-
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('F10 fleet fixes (%s)', (_, make) => {
   it('the desk changes a vehicle: a field sent as null is cleared, a price that is not a number is refused', async () => {
     const call = make();
@@ -54,7 +44,6 @@ describe.each([
 
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('Fleet To do (%s)', (_, make) => {
   it('lists each task with its vehicle; a service already planned is not due', async () => {
     const call = make();

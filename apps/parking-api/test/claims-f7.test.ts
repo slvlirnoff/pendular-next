@@ -1,6 +1,5 @@
-/** F7: travel claims priced against Paths, the desk's trips and claims, refunds in payroll; the same in the API and mock mode. */
+/** F7: travel claims priced against Paths, the desk's trips and claims, refunds in payroll. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -17,17 +16,8 @@ const real = (): Call => {
     return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body };
-  };
-};
-
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('F7 claims (%s)', (_, make) => {
   it('Ines claims her train at the Paths price: approved on sending, paid with December', async () => {
     const call = make();
@@ -145,7 +135,6 @@ describe('F7 sample receipt (api)', () => {
 
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('Claims feedback 10 Dec (%s)', (_, make) => {
   it('a train ticket is claimed before the trip; a second ticket is checked against what is left', async () => {
     const call = make();

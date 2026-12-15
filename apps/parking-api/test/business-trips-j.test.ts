@@ -1,6 +1,5 @@
 /** J0-J3 (Cyprien 10 Dec): a trip is the parent of its claims, each decided on its own; the desk's trip list and trip page; refunds in Payroll. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -17,18 +16,10 @@ const real = (): Call => {
     return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body };
-  };
-};
 const reasonTrip = () => fx.fleet!.trips.find((t) => t.approval === 'none' && t.chosen?.reason && t.status === 'planned' && t.date >= '2026-12-10')!;
 
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('Business trips (%s)', (_, make) => {
   it('To decide lists trips asking the desk and trips with a claim waiting, not reasons given', async () => {
     const call = make();

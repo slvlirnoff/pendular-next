@@ -3,7 +3,7 @@
  * Umami of the server (stats.pathworkstech.ch), like Pareto, Paths and Prism (apps/web/src/lib/track.ts).
  *
  * On only when the API names a Umami site in `GET /api/health` (`stats`, from PARKING_STATS_WEBSITE):
- * a development server, a test and `?mock=1` send nothing. Nor do the organic simulation (`?sim=1`),
+ * a development server and a test send nothing. Nor do the organic simulation (`?sim=1`),
  * the desk's read-only view of someone's app, or a browser that asks not to be tracked (Do Not Track,
  * Global Privacy Control). No cookie, nothing kept in the browser; the page posts to `/_s/api/send` on
  * its own host and the server's Caddy hands it to Umami.
@@ -225,12 +225,12 @@ let waiting: (() => void)[] = [];
 
 /**
  * Called once per page, with the API's health answer: on only when it names a Umami site and the
- * page is not a test, a mock, a simulation, the desk's view of someone's app or a Do Not Track browser.
+ * page is not a test, a simulation, the desk's view of someone's app or a Do Not Track browser.
  */
-export function startStats(health: Pick<Health, 'stats' | 'mode'> | null, app: StatsApp, opts: { mock?: boolean; sim?: boolean; deskView?: boolean } = {}): void {
+export function startStats(health: Pick<Health, 'stats' | 'mode'> | null, app: StatsApp, opts: { sim?: boolean; deskView?: boolean } = {}): void {
   config = health?.stats ?? null;
   who = { mode: health?.mode === 'production' ? 'production' : 'demo', app, ...(opts.deskView ? { role: 'deskView' } : app === 'login' ? { role: 'anonymous' } : {}) };
-  off = !config || !!opts.mock || !!opts.sim || !!opts.deskView || typeof window === 'undefined' || doNotTrack(navigator as Navigator & { globalPrivacyControl?: boolean }, window as unknown as { doNotTrack?: string });
+  off = !config || !!opts.sim || !!opts.deskView || typeof window === 'undefined' || doNotTrack(navigator as Navigator & { globalPrivacyControl?: boolean }, window as unknown as { doNotTrack?: string });
   if (off) return;
   // The sign-in page has nobody to wait for; the apps wait a moment for GET /api/me and GET /api/company.
   if (app === 'login') markReady();

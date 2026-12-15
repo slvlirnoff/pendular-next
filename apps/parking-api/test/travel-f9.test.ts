@@ -1,6 +1,5 @@
-/** F9: the travel policy is saved in the company configuration and previewed on a demo trip, the same in the API and mock mode. */
+/** F9: the travel policy is saved in the company configuration and previewed on a demo trip. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { TRAVEL_DEFAULTS } from '@pareto/parking';
 import { createApp } from '../src/app.js';
@@ -17,17 +16,8 @@ const real = (): Call => {
     return { status: res.status, body: await res.json() };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
-    return { status: r.status, body: r.body };
-  };
-};
-
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('F9 travel policy (%s)', (_, make) => {
   it('previews a trip, saves the policy, and the saved policy is the new "before"', async () => {
     const call = make();

@@ -3,7 +3,7 @@
  * (`?mock=1`), which share contract/reception.ts and must answer the same.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, ROUTES, routeAccess, type GateList, type Me, type PlateLookup, type ReceptionList } from '@pareto/parking/contract';
+import { ROUTES, routeAccess, type GateList, type Me, type PlateLookup, type ReceptionList } from '@pareto/parking/contract';
 import type { DeskUser, Incident } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -23,14 +23,6 @@ function api(): Call {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-function mock(): Call {
-  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 describe('role rules', () => {
   it('reception reaches only the reception routes and the shell', () => {
     const open = ROUTES.filter((r) => r.screens.some((s) => /^A\d/.test(s)) && routeAccess('reception', r.key).ok).map((r) => r.key);
@@ -55,7 +47,6 @@ describe('role rules', () => {
 
 describe.each([
   ['API', api],
-  ['mock', mock],
 ])('P8 on the %s', (_name, make) => {
   it('GET /api/me says what the role sees', async () => {
     const call = make();

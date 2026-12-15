@@ -2,13 +2,13 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@pareto/parking-ui/styles.css';
 import './me.css';
-import { ApiProvider, deskBase, goToSignIn, I18nProvider, isDeskView, isMockMode, isProduction, isSimMode, loadServerMode, ME_USER_KEY, serverHealth, signedIn, startStats } from '@pareto/parking-ui';
+import { ApiProvider, deskBase, goToSignIn, I18nProvider, isDeskView, isProduction, isSimMode, loadServerMode, ME_USER_KEY, serverHealth, signedIn, startStats } from '@pareto/parking-ui';
 import { APP_HEADER, type SessionInfo } from '@pareto/parking/contract';
 import { App } from './App.js';
 import { DICTS } from './i18n.js';
 
 const render = (user: string) => {
-  startStats(serverHealth(), 'me', { mock: isMockMode(), sim: isSimMode(), deskView: isDeskView() });
+  startStats(serverHealth(), 'me', { sim: isSimMode(), deskView: isDeskView() });
   return createRoot(document.getElementById('root')!).render(
     <StrictMode>
       <I18nProvider dicts={DICTS}>

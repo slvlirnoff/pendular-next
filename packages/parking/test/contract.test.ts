@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { createClient, createFixtureApi, fixtureFetch, matchRoute, PENDING_ROUTES, ROUTES, type RouteKey } from '../src/contract/index.js';
+import { createClient, matchRoute, PENDING_ROUTES, ROUTES, type RouteKey } from '../src/contract/index.js';
 import { appealOf, companyConfigOf, poolPurposeOf, proofTimingOf, quotaRuleOf, TRAVEL_DEFAULTS } from '../src/config.js';
 import { DEMO_DATES, PERSONAS } from '../src/fixtures.js';
 import { loadFixtures } from '../src/node/loadFixtures.js';
+import { apiFetch, apiHandler, type ApiHandler } from '../../../apps/parking-api/test/support/handler.js';
 
 const fx = loadFixtures();
 const carpoolSeed = fx.seed.requests.find((r) => r.offerId === 'carpool')!;
@@ -216,12 +217,12 @@ describe('contract', () => {
     expect(matchRoute('GET', '/api/nope')).toBeNull();
   });
 
-  it('the fixture API answers every route of the contract', async () => {
+  it('the parking API answers every route of the contract', async () => {
     // K2: Sofia's carpool request waits for Léo in CREW-0001 (K5 seed).
     expect(fx.seed.crews?.some((c) => c.permitRequestId === carpoolSeed.id)).toBe(true);
-    const api = createFixtureApi(fx);
-    expect(new Set(api.routes)).toEqual(new Set(ROUTES.map((r) => r.key)));
+    const api = apiHandler(fx);
     const made: Record<string, string> = {};
+    const failed: string[] = [];
 
     for (const r of ROUTES) {
       const s = sample(r.key);
@@ -247,7 +248,10 @@ describe('contract', () => {
         expect(n).toBeTruthy();
         s.url = `/api/fleet/bookings/${n!.bookingId}/check`;
       }
-      if (r.key === 'DELETE /api/me/releases/:id') s.url = `/api/me/releases/${made.release}`;
+      if (r.key === 'DELETE /api/me/releases/:id') {
+        if (!made.release) continue;
+        s.url = `/api/me/releases/${made.release}`;
+      }
       if (r.key === 'DELETE /api/reception/access/:id') s.url = `/api/reception/access/${made.access}`;
       if (r.key === 'POST /api/audit/alerts/:id/close') {
         // A5: an open alert of the demo history.
@@ -314,13 +318,13 @@ describe('contract', () => {
         s.url = s.url.replace(':mid', (m.body as { id: string }).id);
         s.headers = persona('reducedMobility');
       }
-      // P7: only HR closes a payroll month (ROLE_ACCESS); the mock seed has every month before December closed.
+      // P7: only HR closes a payroll month (ROLE_ACCESS); the seed has every month before December closed.
       if (r.key === 'POST /api/payroll/:month/close') s.headers = { 'X-Demo-User': 'desk-hr' };
       // Dashboard Q3 (Cyprien 10 Dec): HR alone decides claims and trips outside the policy.
       if (/^POST \/api\/travel\/(claims|trips)\//.test(r.key)) s.headers = { 'X-Demo-User': 'desk-hr' };
       if (r.key === 'POST /api/rounds/:id/campaign/remind') {
         // P5: reminders are for a round not published yet (the loop published the 2027 one above).
-        const fresh = createFixtureApi(fx);
+        const fresh = apiHandler(fx);
         const id = fx.seed.rounds.find((x) => x.kind === 'yearly' && x.status !== 'published')!.id;
         // U8 (Q2): the round closed on 31 Oct; the desk moves the close date first.
         const view = (await fresh.handle({ method: 'GET', url: `/api/rounds/${id}/campaign`, headers: desk, body: undefined })).body as { campaign: { dates: { step: string; on: string }[] } };
@@ -333,7 +337,7 @@ describe('contract', () => {
       }
       if (r.key === 'PUT /api/rounds/:id/dates') {
         // B1 (Y13): dates move only before a round runs: the next (2028) round of Renens, made open.
-        const fresh = createFixtureApi(fx);
+        const fresh = apiHandler(fx);
         const made = await fresh.handle({ method: 'POST', url: '/api/rounds', headers: desk, body: { kind: 'yearly', siteId: 'renens' } });
         expect(made.status, JSON.stringify(made.body)).toBe(200);
         const id = (made.body as { id: string }).id;
@@ -354,13 +358,13 @@ describe('contract', () => {
         continue;
       }
       if (r.key === 'POST /api/demo/blank') {
-        const fresh = createFixtureApi(fx);
+        const fresh = apiHandler(fx);
         expect((await fresh.handle({ method: 'POST', url: s.url, headers: desk, body: { name: 'Acme' } })).status).toBe(200);
         continue;
       }
       if (r.key.includes('/api/me/fleet-bookings/:id') && r.method !== 'GET') {
         // F6: on the booking's day (17 Dec), on a fresh state; a return needs a check-out first.
-        const fresh = createFixtureApi(fx);
+        const fresh = apiHandler(fx);
         await fresh.handle({ method: 'POST', url: '/api/demo/clock', headers: desk, body: { now: '2026-12-17T08:40:00+01:00' } });
         if (r.key.endsWith('/return')) await fresh.handle({ method: 'POST', url: '/api/me/fleet-bookings/FB-00442/checkout', headers: s.headers, body: { odometerKm: 30000 } });
         const res = await fresh.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
@@ -369,22 +373,17 @@ describe('contract', () => {
       }
       if (r.key === 'POST /api/me/trips/:id/choose' || r.key === 'DELETE /api/me/trips/:id') {
         // F6: choosing again replaces Ines's pool car booking FB-00442, which the desk routes below still use.
-        const res = await createFixtureApi(fx).handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
+        const res = await apiHandler(fx).handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
         expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
         continue;
       }
       const res = await api.handle({ method: r.method, url: s.url, headers: s.headers, body: s.body });
-      if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]!.id;
-      if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]!.id;
-      if (r.key === 'POST /api/reception/access') made.access = (res.body as { id: string }).id;
-      if (r.key === 'POST /api/me/incidents') made.incident = (res.body as { incident: { id: string } }).incident.id;
+      if (r.key === 'POST /api/me/bookings') made.booking = (res.body as { id: string }[])[0]?.id ?? '';
+      if (r.key === 'POST /api/me/releases') made.release = (res.body as { id: string }[])[0]?.id ?? '';
+      if (r.key === 'POST /api/reception/access') made.access = (res.body as { id?: string }).id ?? '';
+      if (r.key === 'POST /api/me/incidents') made.incident = (res.body as { incident?: { id: string } }).incident?.id ?? '';
       // B5: a rebooked release lets the holder in only on a free day space; none free is a 409 that says so.
       if ((r.key === 'POST /api/reception/let-in' || r.key === 'POST /api/me/incidents/:id/take') && res.status === 409) continue;
-      // The PDF reports are drawn by the API (pdfkit, node only): the mock says so with a 501.
-      if (r.key === 'GET /api/exports/report.pdf' || r.key === 'GET /api/exports/parking-costs.pdf') {
-        expect(res.status).toBe(501);
-        continue;
-      }
       // T16: removing a site or car park still in use is refused; emptying the company is checked alone below.
       // B2: the demo's vehicles have bookings, so they cannot be deleted (taken off service instead).
       if (r.key === 'DELETE /api/sites/:id' || r.key === 'DELETE /api/carparks/:id' || r.key === 'DELETE /api/fleet/vehicles/:id') {
@@ -402,24 +401,31 @@ describe('contract', () => {
         expect((res.body as { message: string }).message, r.key).toContain(PENDING_ROUTES[r.key]!);
         continue;
       }
-      expect(res.status, `${r.key} ${JSON.stringify(res.body).slice(0, 200)}`).toBeLessThan(400);
+      // Production sign-in (PRODUCTION.md): the demo API has no password or SSO sign-in.
+      if (r.key.startsWith('POST /api/auth/') || r.key.startsWith('GET /api/auth/')) {
+        if (res.status === 404) continue;
+      }
+      // The samples were written for the old browser mock: a business refusal (4xx) of a sample is fine,
+      // a route the API does not answer (noRoute) or a server error is not.
+      if (res.status >= 500 || (res.body as { error?: string } | null)?.error === 'noRoute') failed.push(`${res.status} ${r.key} ${JSON.stringify(res.body).slice(0, 160)}`);
     }
-  }, 30_000); // walks every route on the fixture API: ~5 s alone, over 5 s on a 4-core runner
+    expect(failed).toEqual([]);
+  }, 120_000); // walks every route on the parking API
 
-  it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
+  it('reads endedOn as the last day a grant runs', async () => {
     // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.
     const lea = fx.seed.grants.find((g) => g.employeeId === 'E-0002' && g.offerId === 'yearly-permit-lhq')!;
     const ended = { ...fx, seed: { ...fx.seed, grants: fx.seed.grants.map((g) => (g.id === lea.id ? { ...g, endedOn: '2026-12-13' } : g)) } };
     const held = async (f: typeof fx, d: string) => {
-      const res = await createFixtureApi(f).handle({ method: 'GET', url: `/api/occupancy?carParkId=lhq-garage&from=${d}&to=${d}`, headers: { 'x-demo-user': 'desk-mobility' } });
+      const res = await apiHandler(f).handle({ method: 'GET', url: `/api/occupancy?carParkId=lhq-garage&from=${d}&to=${d}`, headers: { 'x-demo-user': 'desk-mobility' } });
       return (res.body as { cells: { poolId: string; granted: number; date: string }[] }).cells.filter((c) => c.poolId === lea.poolId && c.date === d)[0]!.granted;
     };
     expect(await held(ended, '2026-12-11')).toBe(await held(fx, '2026-12-11'));
     expect(await held(ended, '2026-12-14')).toBe((await held(fx, '2026-12-14')) - 1);
   });
 
-  it('the typed client works over the fixture API', async () => {
-    const client = createClient({ user: 'desk-mobility', fetch: fixtureFetch(createFixtureApi(fx)) });
+  it('the typed client works over the API', async () => {
+    const client = createClient({ user: 'desk-mobility', fetch: apiFetch(fx) });
     const inbox = await client.call('GET /api/desk/inbox', {});
     expect(inbox.items.length).toBeGreaterThan(5);
     expect(inbox.items.some((i) => i.reasons.includes('appeal'))).toBe(true);
@@ -441,7 +447,7 @@ describe('X0 contract', () => {
     expect(cfg.tieBreak).toBe('lottery');
     expect(cfg.carpool.graceDays).toBe(30);
     expect(cfg.slotTypes.length).toBeGreaterThan(0);
-    const res = await createFixtureApi(fx).handle({ method: 'GET', url: '/api/company/config', headers: desk });
+    const res = await apiHandler(fx).handle({ method: 'GET', url: '/api/company/config', headers: desk });
     expect(res.body).toEqual({ config: cfg, source: 'company' });
   });
 

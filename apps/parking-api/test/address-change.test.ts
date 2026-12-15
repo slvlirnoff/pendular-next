@@ -2,10 +2,10 @@
  * T8: an employee asks for a new address, the desk approves or refuses it. Approving saves the new
  * home, computes the commute again, forgets saved trips, and sends to the desk (inbox reason
  * addressChange) the open and granted requests whose rules no longer pass: a notice, never an
- * instant withdrawal. Same answers from the parking API and the fixture API (mock mode).
+ * instant withdrawal.
  */
 import { describe, expect, it } from 'vitest';
-import { awaitingMove, checkAddressBody, createFixtureApi, dueMoves, recheckAfterMove, type EmployeeDetail, type Inbox, type RequestDetail } from '@pareto/parking/contract';
+import { awaitingMove, checkAddressBody, dueMoves, recheckAfterMove, type EmployeeDetail, type Inbox, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { companyConfigOf } from '@pareto/parking';
 import type { AddressChangeRequest } from '@pareto/parking/types';
@@ -26,14 +26,6 @@ function realApi(): Call {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, body, as = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 /** The desk approves Ines's move, then the demo clock reaches her move date (Mon 14 Dec). */
 async function approveAndMove(call: Call): Promise<void> {
   expect((await call('POST', '/api/desk/address-changes/AC-0001/decide', { approve: true })).status).toBe(200);
@@ -44,7 +36,6 @@ const inesPermit = seedFileOf(fx).requests.find((r) => r.employeeId === INES && 
 
 describe.each([
   ['parking API', realApi],
-  ['fixture API (mock mode)', mockApi],
 ])('address changes on the %s', (_name, make) => {
   it('the seeded change of Ines waits for the desk, with what it may change', async () => {
     const call = make();

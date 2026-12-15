@@ -1,12 +1,13 @@
 /** Dashboard (A1, Cyprien 10 Dec): one list for every kind of work; badges and chips count the same rows. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, ROLE_ACCESS, type FleetCalendar, type Inbox, type TravelInbox } from '@pareto/parking/contract';
+import { ROLE_ACCESS, type FleetCalendar, type Inbox, type TravelInbox } from '@pareto/parking/contract';
 import type { AddressChangeRequest } from '@pareto/parking';
 import { loadFixtures } from '@pareto/parking/node';
+import { apiHandler } from '../../parking-api/test/support/handler.js';
 import { chipCounts, menuCounts, ofSite, todoRows, todoSources } from '../src/lib/todo.js';
 
 const fx = loadFixtures();
-const api = createFixtureApi(fx);
+const api = apiHandler(fx);
 const get = async <T,>(url: string, user = 'desk-mobility') => (await api.handle({ method: 'GET', url, headers: { 'X-Demo-User': user } })).body as T;
 
 describe('to-do rows', () => {

@@ -1,9 +1,9 @@
 /**
- * T1: every desk verb, run the same way on the parking API and on the fixture API (`?mock=1`),
+ * T1: every desk verb, run the same way,
  * so the desk behaves the same in both.
  */
 import { describe, expect, it } from 'vitest';
-import { dayList, actionRefusal, createFixtureApi, grantRunsOn, reserveFree, roundWaitlistWithTop, sharedActions, topOfWaitlist, type DecideResult, type Inbox, type RequestDetail } from '@pareto/parking/contract';
+import { dayList, actionRefusal, grantRunsOn, reserveFree, roundWaitlistWithTop, sharedActions, topOfWaitlist, type DecideResult, type Inbox, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, ParkingRequest, Round, SpacePool } from '@pareto/parking/types';
 import { createApp } from '../src/app.js';
@@ -29,21 +29,12 @@ function realApi(): Call {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx);
-  return async (method, path, body, as = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 const decide = (call: Call, body: Record<string, unknown>) => call<DecideResult>('POST', '/api/desk/decide', body).then((r) => r.body);
 const request = (call: Call, id: string) => call<RequestDetail>('GET', `/api/requests/${id}`).then((r) => r.body);
 const inboxIds = (call: Call) => call<Inbox>('GET', '/api/desk/inbox').then((r) => r.body.items.map((i) => i.requestId));
 
 describe.each([
   ['parking API', realApi],
-  ['fixture API (mock mode)', mockApi],
 ])('desk verbs on the %s', (_name, make) => {
   it('inbox items have keys, not English, and a standing from the round', async () => {
     const call = make();
@@ -236,7 +227,6 @@ describe('appeal helpers', () => {
 
 describe.each([
   ['parking API', realApi],
-  ['fixture API (mock mode)', mockApi],
 ])('R1 over the quota on the %s', (_name, make) => {
   it('A5-01: Daniel (8 of 8) asks three more days: all go to the desk as one Quota request', async () => {
     const call = make();
@@ -271,7 +261,7 @@ describe.each([
   });
 });
 
-// C2: what an upheld appeal gives follows the offer (Offer.appeal.onUphold), the same in the API and the mock.
+// C2: what an upheld appeal gives follows the offer (Offer.appeal.onUphold).
 const withUphold = (onUphold: 'grant' | 'reserveSpace' | 'topOfWaitlist' | 'subsidy') => {
   const offerId = fx.seed.requests.find((r) => r.id === CAMILLE_APPEAL)!.offerId;
   // A shallow copy: the fixtures carry functions (hectare loaders) that cannot be cloned; only the offers change.
@@ -284,17 +274,8 @@ const realOf = (f: typeof fx): Call => {
     return { status: res.status, body: (await res.json()) as any };
   };
 };
-const mockOf = (f: typeof fx): Call => {
-  const api = createFixtureApi(f);
-  return async (method, path, body, as = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-};
-
 describe.each([
   ['parking API', realOf],
-  ['fixture API (mock mode)', mockOf],
 ])('C2 generic appeals on the %s', (_name, make) => {
   it('topOfWaitlist: first on the waitlist even with reserve spaces free', async () => {
     const call = make(withUphold('topOfWaitlist'));

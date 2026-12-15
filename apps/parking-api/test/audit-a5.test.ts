@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { alertsFor, alertsOf, chainLine, newAlertWatch, offHours, type AuditAlert, type AuditDraft, type AuditEvent } from '@pareto/parking/contract';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
 
@@ -100,16 +99,6 @@ describe('audit A5: alerts', () => {
     expect(alerts.some((a) => a.rule === 'roleChange' && a.actorId === 'desk-mobility')).toBe(true);
   });
 
-  it('the mock answers the same', async () => {
-    const m = createFixtureApi(fx);
-    const h = { 'X-Demo-User': 'desk-audit' };
-    const list = (await m.handle({ method: 'GET', url: '/api/audit/alerts', headers: h })).body as AuditAlert[];
-    const late = list.find((a) => a.rule === 'offHoursExport' && a.actorId === 'desk-hr')!;
-    expect(late).toBeTruthy();
-    const closed = await m.handle({ method: 'POST', url: `/api/audit/alerts/${late.id}/close`, headers: h, body: { note: 'ok' } });
-    expect(closed.status).toBe(200);
-    expect((await m.handle({ method: 'POST', url: `/api/audit/alerts/${late.id}/close`, headers: h, body: {} })).status).toBe(409);
-  });
 });
 
 describe('audit A5: health proof reason (Q11)', () => {
@@ -194,14 +183,4 @@ describe('audit A5: retention and erasure (redaction keeps the chain)', () => {
     await expect(api.store.audit.redact([{ ...any, hash: '0'.repeat(64) }])).rejects.toThrow();
   });
 
-  it('the mock erases the same way', async () => {
-    const m = createFixtureApi(fx);
-    const h = { 'X-Demo-User': 'desk-audit' };
-    expect((await m.handle({ method: 'POST', url: '/api/audit/people/E-0010/erase', headers: h, body: {} })).status).toBe(400);
-    const r = await m.handle({ method: 'POST', url: '/api/audit/people/E-0010/erase', headers: h, body: { reason: 'test' } });
-    expect(r.status).toBe(200);
-    expect((r.body as { lines: number }).lines).toBeGreaterThan(0);
-    const st = (await m.handle({ method: 'GET', url: '/api/audit/status', headers: h })).body as { ok: boolean };
-    expect(st.ok).toBe(true);
-  });
 });

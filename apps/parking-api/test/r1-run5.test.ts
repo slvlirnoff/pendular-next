@@ -1,8 +1,8 @@
 /**
- * R1 (run 5 fixes "grants, dates and plates"), on the parking API and the fixture API (`?mock=1`).
+ * R1 (run 5 fixes "grants, dates and plates").
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CarpoolMatch, type MyCrew, type MyGrant, type MyOffer } from '@pareto/parking/contract';
+import { type CarpoolMatch, type MyCrew, type MyGrant, type MyOffer } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { ParkingRequest } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -24,15 +24,7 @@ async function real(): Promise<Call> {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
-for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, open] of [['parking API', real]] as const) {
   describe(`R1 on the ${label}`, () => {
     it('D-16: an extension granted with terms keeps the first day and space of the grant', async () => {
       const call = await open();

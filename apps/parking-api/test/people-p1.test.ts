@@ -4,7 +4,6 @@
  * and space, and an employee cannot call any of it. "See their app" is what the person sees.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import type { EmployeeAppView, PersonHistory, PersonView, SearchResult } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -22,20 +21,11 @@ function realApi(): Call {
     return { status: res.status, body: await res.json() };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (path, user = DESK) => {
-    const res = await api.handle({ method: 'GET', url: path, headers: { 'X-Demo-User': user } });
-    return { status: res.status, body: JSON.parse(JSON.stringify(res.body)) };
-  };
-}
-
 const ines = fx.employees.employees.find((e) => e.id === 'E-0001')!;
 const camille = fx.employees.employees.find((e) => e.id === 'E-0004')!;
 
 describe.each([
   ['api', realApi],
-  ['mock', mockApi],
 ])('P1 search and person page (%s)', (_, make) => {
   const call = make();
 
@@ -118,17 +108,4 @@ describe.each([
     }
     expect((await call('/api/desk/people/E-9999')).status).toBe(404);
   });
-});
-
-it('API and mock give the same person page and search', async () => {
-  const a = realApi();
-  const m = mockApi();
-  for (const id of ['E-0001', 'E-0002', 'E-0004', 'E-0005']) {
-    const [x, y] = [(await a(`/api/desk/people/${id}`)).body as PersonView, (await m(`/api/desk/people/${id}`)).body as PersonView];
-    expect(y.answer).toEqual(x.answer);
-    expect(y.holds.map((h) => h.line)).toEqual(x.holds.map((h) => h.line));
-    expect(y.waits.map((w) => [w.request.id, w.line.key, w.place ?? null])).toEqual(x.waits.map((w) => [w.request.id, w.line.key, w.place ?? null]));
-  }
-  const [sa, sm] = [(await a('/api/desk/search?q=roch')).body as SearchResult, (await m('/api/desk/search?q=roch')).body as SearchResult];
-  expect(sm.people.map((p) => p.employeeId)).toEqual(sa.people.map((p) => p.employeeId));
 });

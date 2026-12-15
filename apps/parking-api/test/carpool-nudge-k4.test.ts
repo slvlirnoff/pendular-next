@@ -1,10 +1,10 @@
 /**
  * K4: the desk asks an insights carpool corridor's people to opt in (POST /api/desk/carpool/nudge),
- * on the parking API and on the fixture API (`?mock=1`), which share `nudgeCorridor` and must
+ *, which share `nudgeCorridor` and must
  * answer the same. Opted-in people are counted, not asked again; nobody sees who else was asked.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, corridorPeople, type InsightsView } from '@pareto/parking/contract';
+import { corridorPeople, type InsightsView } from '@pareto/parking/contract';
 import type { Employee } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -24,14 +24,6 @@ function api(): Call {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-function mock(): Call {
-  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 const profile = { optedIn: true, role: 'either', days: ['mon', 'tue', 'wed', 'thu', 'fri'], arrive: { from: '07:30', to: '08:30' }, depart: { from: '16:30', to: '17:30' }, pickUp: { kind: 'home' } };
 
 async function story(call: Call) {
@@ -54,7 +46,7 @@ async function story(call: Call) {
 }
 
 describe('carpool corridor nudge (K4)', () => {
-  for (const [name, make] of [['API', api], ['mock', mock]] as const) {
+  for (const [name, make] of [['API', api]] as const) {
     it(`asks the corridor's people who have not opted in (${name})`, async () => {
       const s = await story(make());
       expect(s.people).toBeGreaterThan(1);
@@ -68,9 +60,4 @@ describe('carpool corridor nudge (K4)', () => {
     });
   }
 
-  it('the API and the mock answer the same', async () => {
-    const a = await story(api());
-    const m = await story(mock());
-    expect({ ...m, asked: { ...m.asked, at: 'x' } }).toEqual({ ...a, asked: { ...a.asked, at: 'x' } });
-  });
 });

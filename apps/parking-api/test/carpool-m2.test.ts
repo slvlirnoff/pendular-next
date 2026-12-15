@@ -2,10 +2,10 @@
  * M2 (morning fixes, 11 Dec): the carpool permit runs until the crew stops (renewed each year), a
  * passenger's own permit goes on leave while they ride, any end of a passenger grant leaves the
  * crew, and the desk may offer a space at the other site on medical and yearly requests.
- * Parking API and fixture API (`?mock=1`) answer the same.
+ *
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CarpoolInvitation, type MyCrew } from '@pareto/parking/contract';
+import { type CarpoolInvitation, type MyCrew } from '@pareto/parking/contract';
 import type { CarpoolProfile, Grant, ParkingRequest, RequestMessage } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -33,14 +33,6 @@ function api(): Call {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-function mock(): Call {
-  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 const profile = (role: CarpoolProfile['role']) => ({ optedIn: true, role, days: ['mon', 'tue', 'wed', 'thu', 'fri'], arrive: { from: '05:30', to: '08:30' }, depart: { from: '14:00', to: '17:30' }, pickUp: { kind: 'home' } });
 
 /** A crew from Mon 14 Dec 2026: the driver asks, `rider` confirms. */
@@ -55,7 +47,7 @@ async function crewWith(call: Call, rider: string) {
 const grantsOf = async (call: Call, who: string) => (await call<Grant[]>('GET', '/api/me/grants', who)).body;
 const clock = (call: Call, day: string) => call('POST', '/api/demo/clock', DESK, { now: `${day}T09:00:00+01:00` });
 
-for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, make] of [['parking API', api]] as const) {
   describe(`M2 carpool permit and passenger leave (${label})`, () => {
     it("a passenger's own permit goes on leave while they ride, and comes back the day after they leave", async () => {
       const call = make();

@@ -1,6 +1,6 @@
 /** T2: publish applies what the desk saw, has no hidden side effects, late requests end the waitlist. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type PrepublishCheck, type Simulation } from '@pareto/parking/contract';
+import { type PrepublishCheck, type Simulation } from '@pareto/parking/contract';
 import type { ParkingRequest, Round } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
@@ -120,31 +120,10 @@ describe('publishing a round (T2)', () => {
     expect(r.body.error).toBe('dailyByClock');
   });
 
-  it('answers the same pre-publish check as the browser mock', async () => {
-    const { call } = await setup();
-    const real = (await call<PrepublishCheck>('GET', `/api/rounds/${ROUND}/prepublish`)).body;
-    const mock = (await createFixtureApi(fx).handle({ method: 'GET', url: `/api/rounds/${ROUND}/prepublish`, headers: { 'X-Demo-User': DESK } })).body as PrepublishCheck;
-    expect(mock.counts).toEqual(real.counts);
-    expect(mock.items.map((i) => `${i.kind}:${i.requestId}`)).toEqual(real.items.map((i) => `${i.kind}:${i.requestId}`));
-    expect(mock.notifies).toEqual(real.notifies);
-    expect(real.notifies.refused).toBeGreaterThanOrEqual(0);
-  });
-
   it('requires the simulation id for a yearly round', async () => {
     const { call } = await setup();
     const r = await call('POST', `/api/rounds/${ROUND}/publish`, { confirmOpenItems: true });
     expect(r.status).toBe(400);
-  });
-
-  it('publishes the stored result onto the requests in the browser mock', async () => {
-    const api = createFixtureApi(fx);
-    const h = { 'X-Demo-User': DESK };
-    const round = (await api.handle({ method: 'GET', url: `/api/rounds/${ROUND}`, headers: h })).body as Round;
-    expect((await api.handle({ method: 'POST', url: `/api/rounds/${ROUND}/publish`, headers: h, body: {} })).status).toBe(409);
-    expect((await api.handle({ method: 'POST', url: `/api/rounds/${ROUND}/publish`, headers: h, body: { confirmOpenItems: true } })).status).toBe(200);
-    const winner = round.result!.tiers.flatMap((t) => t.placements).find((p) => p.granted)!;
-    const mine = (await api.handle({ method: 'GET', url: '/api/me/requests', headers: { 'X-Demo-User': winner.employeeId } })).body as { request: ParkingRequest }[];
-    expect(mine.find((x) => x.request.id === winner.requestId)!.request.status).toBe('granted');
   });
 
   it('simulates a daily round with the spaces the 15:00 run will have, so the page and the employee card agree', async () => {

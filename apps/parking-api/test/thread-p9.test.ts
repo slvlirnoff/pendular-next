@@ -1,6 +1,6 @@
-/** P9: life events, long-leave suspension, the desk thread and the desk's address change, in the API and in mock mode (same answers). */
+/** P9: life events, long-leave suspension, the desk thread and the desk's address change. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type DecideResult, type DeskThread, type GateList, type Inbox, type LifeEventOption, type PersonHistory } from '@pareto/parking/contract';
+import { type DecideResult, type DeskThread, type GateList, type Inbox, type LifeEventOption, type PersonHistory } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { AddressChangeRequest, DeskThreadMessage, Grant, Notification, ParkingRequest } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -22,15 +22,7 @@ async function real(): Promise<Call> {
   };
 }
 
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`P9 life events and the desk thread (${name})`, () => {
     it('lists the life events and where each leads', async () => {
       const call = await open();

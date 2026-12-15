@@ -2,11 +2,11 @@
  * Company configuration review (Cyprien, 10 Dec): the tier policy holds what decides a round (daily
  * time and leftover deadline, days to accept), an offer names its policy (a site may have its own),
  * yearly rounds are made on their own once an offer has its policy, and a round whose tiers the desk
- * changed keeps them when the policy is saved. API and mock mode.
+ * changed keeps them when the policy is saved.
  */
 import { describe, expect, it } from 'vitest';
 import { dailyPolicyOf, policyDiff, policyIdOf, policyUses, samePolicy } from '@pareto/parking';
-import { createFixtureApi, demoOnboardingCalls, fillPath } from '@pareto/parking/contract';
+import { demoOnboardingCalls, fillPath } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Offer, Round, RoundPolicy } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -22,15 +22,6 @@ async function api() {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as T };
   };
   return { svc: p.service, call };
-}
-
-function mock() {
-  const m = createFixtureApi(fx);
-  const call = async <T = any>(method: string, path: string, body?: unknown): Promise<{ status: number; body: T }> => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
-    return { status: r.status, body: r.body as T };
-  };
-  return { call };
 }
 
 const policies = fx.company.roundPolicies;
@@ -67,10 +58,7 @@ describe('policy helpers', () => {
   });
 });
 
-describe.each([
-  ['API', api],
-  ['mock', async () => mock()],
-] as const)('rounds and policies (%s)', (_name, open) => {
+describe.each([['API', api]] as const)('rounds and policies (%s)', (_name, open) => {
   it('an onboarded company gets one yearly round per site without a create call', async () => {
     const { call } = await open();
     // The wizard's calls without POST /api/rounds: offers, policies and car parks are enough.

@@ -1,11 +1,11 @@
 /**
  * The person page's Commute card (A13): Pareto's yearly comparison, the PT zones and the P+Rail
- * options, the same from the API and the mock. Older recordings have no Pareto zones: the count
+ * options. Older recordings have no Pareto zones: the count
  * then comes from the home's hectare in Prism's layer. New recordings keep Pareto's own.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, personCommute, type PersonView } from '@pareto/parking/contract';
+import { personCommute, type PersonView } from '@pareto/parking/contract';
 import { hectareZones, parkRailsOf, ptPassOf, type CommuteRecord, type ParetoOptionLike } from '@pareto/parking';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -20,11 +20,6 @@ const realApi = (): Call => {
   const app = createApp(fx);
   return async (path) => (await app.request(path, { headers: { 'X-Demo-User': DESK } })).json();
 };
-const mockApi = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (path) => JSON.parse(JSON.stringify((await api.handle({ method: 'GET', url: path, headers: { 'X-Demo-User': DESK } })).body));
-};
-
 describe('Pareto comparison fields', () => {
   const opts = (JSON.parse(readFileSync(new URL('../../../data/demo/pareto/badPt.json', import.meta.url), 'utf8')) as { result: { options: ParetoOptionLike[] } }).result.options;
 
@@ -48,7 +43,6 @@ describe('Pareto comparison fields', () => {
 
 describe.each([
   ['api', realApi],
-  ['mock', mockApi],
 ])('person page Commute card (%s)', (_, make) => {
   const call = make();
 

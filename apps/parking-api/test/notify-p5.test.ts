@@ -1,6 +1,6 @@
-/** P5: news, e-mails, settings and round campaigns, in the API and in mock mode (same answers). */
+/** P5: news, e-mails, settings and round campaigns. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CampaignView, type HomeView, type MySettings, type NotificationList } from '@pareto/parking/contract';
+import { type CampaignView, type HomeView, type MySettings, type NotificationList } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { OutboxEmail, Round } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -21,17 +21,9 @@ async function real(f = fx): Promise<Call> {
   };
 }
 
-async function mock(f = fx): Promise<Call> {
-  const m = createFixtureApi(f);
-  return async (method, path, user, body) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 const deskIds = fx.company.deskUsers.map((d) => d.id);
 
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`P5 notifications (${name})`, () => {
     it('a desk message reaches the employee as news and an e-mail in their language, never naming the desk user', async () => {
       const call = await open();

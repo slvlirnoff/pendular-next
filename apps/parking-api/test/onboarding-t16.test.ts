@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { companyConfigOf, offersWithConfig } from '@pareto/parking';
-import { createFixtureApi, demoOnboardingCalls, fillPath, onboardingReview, type OnboardingView } from '@pareto/parking/contract';
+import { demoOnboardingCalls, fillPath, onboardingReview, type OnboardingView } from '@pareto/parking/contract';
 import { seedFileOf } from '../src/seed.js';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -140,41 +140,6 @@ describe('company onboarding (T16)', () => {
     for (const r of rounds) {
       const full = (await call('GET', `/api/rounds/${r.id}`)).body;
       if (full.policy.id === pol.id && full.status !== 'published') expect(full.policy.tiers[0].name.en).toBe('Need first');
-    }
-  });
-});
-
-describe('company onboarding in mock mode (T16): same answers as the API', () => {
-  it('rebuilds the demo company setup through the same calls', async () => {
-    const mock = createFixtureApi(fx, { seed: seedFileOf(fx) });
-    const { call } = client();
-    for (const c of demoOnboardingCalls(fx)) {
-      if (c.key === 'POST /api/employees/upload') continue; // mock mode checks uploads, never stores them
-      const [method, path] = c.key.split(' ') as [string, string];
-      const url = fillPath(path, c.params);
-      const m = await mock.handle({ method, url, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' }, body: c.body });
-      const a = await call(method, url, c.body);
-      expect(m.status, `${c.key} ${JSON.stringify(m.body).slice(0, 300)}`).toBe(200);
-      expect(a.status).toBe(200);
-    }
-    const get = async (url: string) => [(await mock.handle({ method: 'GET', url, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' } })).body as any, (await call('GET', url)).body];
-    const [mc, ac] = await get('/api/company');
-    expect(mc).toEqual(ac);
-    const [mo, ao] = await get('/api/offers');
-    expect(mo.offers).toEqual(ao.offers);
-    expect(mo.exclusivityGroups).toEqual(ao.exclusivityGroups);
-    const [mp, ap] = await get('/api/round-policies');
-    expect(mp).toEqual(ap);
-    const [mr, ar] = await get('/api/onboarding');
-    // Staff differ (the mock stores no upload): compare every other step.
-    expect(mr.steps.filter((s: any) => s.id !== 'employees')).toEqual(ar.steps.filter((s: any) => s.id !== 'employees'));
-    // Refusals match too.
-    for (const [method, url, body] of [
-      ['PUT', '/api/company/config', { dailyRoundAt: '25:00' }],
-      ['DELETE', '/api/sites/lausanne-hq', undefined],
-    ] as const) {
-      const m = await mock.handle({ method, url, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' }, body });
-      expect(m.status, url).toBe((await call(method, url, body)).status);
     }
   });
 });

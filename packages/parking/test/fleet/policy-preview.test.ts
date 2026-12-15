@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { companyConfigProblems, companyConfigOf, TRAVEL_DEFAULTS, travelPolicyProblems } from '../../src/config.js';
-import { createFixtureApi, policyPreview, sampleTrips } from '../../src/contract/index.js';
+import { policyPreview, sampleTrips } from '../../src/contract/index.js';
 import { loadFixtures } from '../../src/node/loadFixtures.js';
+import { apiFetch, apiHandler, type ApiHandler } from '../../../../apps/parking-api/test/support/handler.js';
 
 const fx = loadFixtures();
 const trips = fx.fleet!.trips;
@@ -48,8 +49,8 @@ describe('F9 travel policy', () => {
     if (ptBefore.costChf > 0) expect(pt.costChf).toBeGreaterThan(ptBefore.costChf);
   });
 
-  it('the mock answers the preview like the shared op, desk only', async () => {
-    const api = createFixtureApi(fx);
+  it('the API answers the preview, desk only', async () => {
+    const api = apiHandler(fx);
     const body = { policy: { ...TRAVEL_DEFAULTS, fleetBike: { maxKm: 1 } } };
     const r = await api.handle({ method: 'POST', url: '/api/travel/policy/preview', headers: { 'X-Demo-User': 'desk-mobility' }, body });
     expect(r.status).toBe(200);

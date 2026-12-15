@@ -1,8 +1,7 @@
 /**
  * Demo or production (split of 14 Dec 2026). The API says which in GET /api/health; each app reads it
  * once before it renders (`loadServerMode`). Production: a real company, the session cookie decides who
- * is signed in, no ?as=, no ?sim=, no mock, no role switcher, demo box, clock control or reset.
- * Builds with VITE_PARKING_MOCK=0 leave the mock mode (fixtures, seed) out of the bundle.
+ * is signed in, no ?as=, no ?sim=, no role switcher, demo box, clock control or reset.
  */
 import type { Health } from '@pareto/parking/contract';
 
@@ -14,10 +13,7 @@ export interface ServerMode {
 let current: ServerMode = { mode: 'demo' };
 let health: Health | null = null;
 
-/** Mock mode is in this build (VITE_PARKING_MOCK=0 leaves it out). */
-export const MOCK_BUILT: boolean = import.meta.env.VITE_PARKING_MOCK !== '0';
-
-/** Asks the API once; an API that cannot be reached (mock mode, offline) counts as the demo. */
+/** Asks the API once; an API that cannot be reached (offline) counts as the demo. */
 export async function loadServerMode(): Promise<ServerMode> {
   try {
     const r = await fetch('/api/health', { headers: { accept: 'application/json' } });

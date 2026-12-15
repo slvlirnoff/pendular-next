@@ -1,10 +1,10 @@
 /**
  * M1 (Cyprien, 11 Dec): a permit holder's day at another site counts against the monthly quota
  * like any day; at the quota the next day is asked like any day over it (desk approval). Days the
- * desk books for the person still skip the quota check (P2). Parking API and fixture API (`?mock=1`).
+ * desk books for the person still skip the quota check (P2).
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CalendarView, type MyRequest } from '@pareto/parking/contract';
+import { type CalendarView, type MyRequest } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Booking } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -23,17 +23,9 @@ async function real(): Promise<Call> {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 const calendar = async (call: Call) => (await call<CalendarView>('GET', '/api/me/calendar?month=2026-12&carParkId=renens-lot', HOLDER)).body;
 
-for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, open] of [['parking API', real]] as const) {
   describe(`M1 other-site days and the quota on the ${label}`, () => {
     it('each other-site day uses one monthly day; at the quota the next one waits for the desk', async () => {
       const call = await open();

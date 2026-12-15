@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OccupancyCell } from '@pareto/parking';
-import { createFixtureApi, fixtureFetch, createClient } from '@pareto/parking/contract';
+import { createClient } from '@pareto/parking/contract';
+import { apiFetch } from '../../parking-api/test/support/handler.js';
 import { loadFixtures } from '@pareto/parking/node';
 import { addDays, addMonths, byRight, foldSplit, hectareClasses, inUse, measure, modeOf, mondayOf, shadeStep, short, summarize, useOf } from '../src/reports/model.js';
 
@@ -77,7 +78,7 @@ describe('formatting and words', () => {
 
 describe('A9 with the demo data', () => {
   const fx = loadFixtures();
-  const api = createClient({ user: 'desk-mobility', fetch: fixtureFetch(createFixtureApi(fx)) });
+  const api = createClient({ user: 'desk-mobility', fetch: apiFetch(fx) });
 
   it('classes Prism hectares by PT time; no value stays 0', async () => {
     const h = (await fx.hectares('lausanne-hq'))!;
@@ -110,7 +111,7 @@ describe('A9 with the demo data', () => {
   });
 
   it('gives the viewer role the modal split with its departments, without the staff list', async () => {
-    const viewer = createClient({ user: 'desk-viewer', fetch: fixtureFetch(createFixtureApi(fx)) });
+    const viewer = createClient({ user: 'desk-viewer', fetch: apiFetch(fx) });
     const v = await viewer.call('GET /api/modal-split', { query: { department: 'Operations' } });
     expect(v.departments!.length).toBeGreaterThan(1);
     expect(v.departments).toContain('Operations');

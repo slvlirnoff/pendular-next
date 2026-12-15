@@ -31,7 +31,6 @@ const tonnes = (x: number, lang: string) => x.toLocaleString(LOCALE[lang as keyo
 
 function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[]; year: number }) {
   const { t, l, lang } = useRt();
-  const { mock } = useApi();
   // Modules (14 Dec): the observed split reads permits and subsidies (parking).
   const parkingOn = useModules().parking;
   const [siteId, setSite] = useState('all');
@@ -80,8 +79,7 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
             route="GET /api/exports/report.pdf"
             args={{ query: siteId === 'all' ? { year } : { year, siteId } }}
             file={`climate-report-${year}${fileSuffix}.pdf`}
-            disabled={mock}
-            title={mock ? t('r.ms.reportMock') : t('r.cl.pdfSub')}
+            title={t('r.cl.pdfSub')}
           >
             {t('r.ms.report')}
           </FileButton>

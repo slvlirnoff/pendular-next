@@ -7,10 +7,10 @@
  * The test walks every GET an employee can call (all of /api/me, plus their own requests,
  * threads, trips and the shared reference routes) as each persona and the crew members, on the
  * seeded state and again after a day of things happening (crew confirmed, reminder, desk messages
- * and decisions, a released space taken by a colleague), against the API and the mock.
+ * and decisions, a released space taken by a colleague).
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, ROUTES, DESK_AUTHOR } from '@pareto/parking/contract';
+import { ROUTES, DESK_AUTHOR } from '@pareto/parking/contract';
 import type { DeskCrewRow, Inbox, MyRequest } from '@pareto/parking/contract';
 import type { Employee } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
@@ -27,13 +27,6 @@ function realApi(): Call {
   return async (method, path, user, body) => {
     const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, text: await res.text() };
-  };
-}
-function mockApi(): Call {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user, body) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, text: typeof res.body === 'string' ? res.body : JSON.stringify(res.body ?? null) };
   };
 }
 const json = <T>(r: Res): T => JSON.parse(r.text) as T;
@@ -145,7 +138,7 @@ describe('employees see no other employee (T14)', () => {
     expect(await walk(realApi(), VIEWERS)).toEqual([]);
   }, 60_000);
 
-  for (const [name, make] of [['API', realApi], ['mock', mockApi]] as const) {
+  for (const [name, make] of [['API', realApi]] as const) {
     it(`${name}: after a day of crew answers, desk messages and decisions, a released space taken`, async () => {
       const call = make();
       await day(call);

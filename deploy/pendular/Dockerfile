@@ -35,16 +35,11 @@ ARG PARKING_ME_BASE=/
 ARG PARKING_DESK_BASE=/desk/
 ARG VITE_ME_URL=/
 ARG VITE_DESK_URL=/desk/
-# No in-browser mock (?mock=1) in the built sites: both instances have their API.
-ARG VITE_PARKING_MOCK=0
-ENV VITE_PARKING_MOCK=$VITE_PARKING_MOCK
 COPY tsconfig.base.json ./
 COPY packages packages
 # The sites take their fonts, icons, design tokens and pictograms from the Pareto site.
 COPY apps/web/public apps/web/public
 COPY apps/web/src apps/web/src
-# ?mock=1 pulls the API's seed into the sites (packages/parking-ui/src/mock.ts, a lazy chunk).
-COPY apps/parking-api apps/parking-api
 COPY apps/parking-desk apps/parking-desk
 COPY apps/parking-me apps/parking-me
 COPY data/demo data/demo

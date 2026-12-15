@@ -3,7 +3,7 @@
  * that day's waitlist, and the decision says so (never "granted" for a day that has no space). Both APIs.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type DecideResult, type RequestDetail } from '@pareto/parking/contract';
+import { type DecideResult, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 
@@ -19,14 +19,6 @@ function realApi(): Call {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx);
-  return async (method, path, body, as = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 async function closeAll(call: Call, cp: string, day: string) {
   for (const p of fx.company.pools.filter((x) => x.carParkId === cp)) {
     const c = await call('POST', '/api/closures', { carParkId: cp, poolIds: [p.id], spaces: p.spaces, from: day, to: day, reason: { en: 'Works', fr: 'Travaux', de: 'Arbeiten', it: 'Lavori' }, apply: true });
@@ -36,7 +28,6 @@ async function closeAll(call: Call, cp: string, day: string) {
 
 describe.each([
   ['parking API', realApi],
-  ['fixture API (mock mode)', mockApi],
 ])('a full day on the %s', (_n, make) => {
   it('a day allowed over the quota with no free space waits on the waitlist', async () => {
     const call = make();

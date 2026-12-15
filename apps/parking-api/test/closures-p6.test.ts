@@ -1,11 +1,10 @@
 /**
- * P6: closures with dates, in the API and mock mode. The seeded draft (Renens lot, 12 spaces,
+ * P6: closures with dates. The seeded draft (Renens lot, 12 spaces,
  * 14 to 18 Dec) hits permit holders and bookings; applying it moves who fits and compensates
  * the rest, takes the spaces off occupancy and the daily round, changes the gate list, writes
  * a closure credit to the ledger and a notification per person. Both answer the same.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { closedPerPool, contextFromFixtures, type Closure } from '@pareto/parking';
 import { closureOps, type News } from '@pareto/parking/contract';
@@ -26,18 +25,6 @@ function realApi(): { call: Call; app: ReturnType<typeof createApp> } {
     },
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (path, user = 'desk-mobility', method = 'GET', body) => {
-    try {
-      const r = await api.handle({ method, url: path, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-      return { status: r.status, body: r.body };
-    } catch (e) {
-      return { status: (e as { status?: number }).status ?? 500, body: { error: String(e) } };
-    }
-  };
-}
-
 const draft = fx.seed.closures!.find((c) => c.id === 'CL-0001')!;
 const body = { carParkId: draft.carParkId, spaces: draft.spaces, from: draft.from, to: draft.to, reason: draft.reason };
 
@@ -59,13 +46,10 @@ describe('closures with dates (P6)', () => {
     expect((await call('/api/closures', 'E-0001', 'GET')).status).toBe(403);
   });
 
-  it('lists who is hit with a fix for each, the same in the API and the mock', async () => {
+  it('lists who is hit with a fix for each', async () => {
     const { call } = realApi();
-    const mock = mockApi();
     const a = await call('/api/closures/impact?id=CL-0001', 'desk-mobility', 'POST', body);
-    const b = await mock('/api/closures/impact?id=CL-0001', 'desk-mobility', 'POST', body);
     expect(a.status).toBe(200);
-    expect(b.body).toEqual(a.body);
     const imp = a.body;
     // Working days only, capacity 74 (F1: with 4 fleet spaces) less 12.
     expect(imp.days.map((d: any) => d.date)).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18']);
@@ -161,13 +145,4 @@ describe('closures with dates (P6)', () => {
     }
   });
 
-  it('the mock applies the same fixes and shows the same occupancy', async () => {
-    const { call } = realApi();
-    const mock = mockApi();
-    const a = await call('/api/closures/CL-0001', 'desk-mobility', 'PUT', { ...body, apply: true });
-    const b = await mock('/api/closures/CL-0001', 'desk-mobility', 'PUT', { ...body, apply: true });
-    expect(b.body.fixes).toEqual(a.body.fixes);
-    const q = '/api/occupancy?carParkId=renens-lot&from=2026-12-14&to=2026-12-18';
-    expect((await mock(q)).body.cells).toEqual((await call(q)).body.cells);
-  });
 });

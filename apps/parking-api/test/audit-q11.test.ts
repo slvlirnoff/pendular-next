@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import type { AuditEvent } from '@pareto/parking/contract';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
 
@@ -53,12 +52,4 @@ describe('audit Q11: changes that need a reason', () => {
     expect((await call('POST', '/api/desk/decide', { requestIds: ['R-none'], decision: 'refuse' })).body.error).toBe('reasonRequired');
   });
 
-  it('the mock answers the same', async () => {
-    const m = createFixtureApi(fx);
-    const cfg = (await m.handle({ method: 'GET', url: '/api/company/config', headers: { 'X-Demo-User': 'desk-mobility' } })).body as object;
-    const no = await m.handle({ method: 'PUT', url: '/api/company/config', headers: { 'X-Demo-User': 'desk-mobility' }, body: { ...cfg, releaseCreditChf: 5 } });
-    expect(no.status).toBe(400);
-    const yes = await m.handle({ method: 'PUT', url: '/api/company/config', headers: { 'X-Demo-User': 'desk-mobility', 'X-Audit-Reason': 'HR' }, body: { ...cfg, releaseCreditChf: 5 } });
-    expect(yes.status).toBe(200);
-  });
 });

@@ -2,10 +2,10 @@
  * Process flows (Cyprien 11 Dec): the fixes the flow review asked for. Appeal against the desk
  * ending or moving a permit (Q4), an offered space withdrawn after the answer window (Q2), the
  * survey asked first (G3), a carpool offer's process fixed (G14), medical parking as its own kind
- * (Q6). API and mock.
+ * (Q6).
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type MyRequest, type RequestDetail } from '@pareto/parking/contract';
+import { type MyRequest, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, Offer, ParkingRequest, RequestMessage } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -30,17 +30,9 @@ async function real(): Promise<Call> {
   };
 }
 
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, url, user, body) => {
-    const res = await m.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 const mine = async (call: Call, who: string, id: string) => (await call<MyRequest[]>('GET', '/api/me/requests', who)).body.find((x) => x.request.id === id)!;
 
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`process flows fixes (${name})`, () => {
     it('Q4: a permit the desk ended can be appealed; upheld, it runs again to its end', async () => {
       const call = await open();

@@ -48,7 +48,6 @@ export function ParkingUse() {
 function ParkingUseScreen({ today }: { today: string }) {
   const { t, lang } = useRt();
   const company = useCompany();
-  const mock = useApi().mock;
   const periods = periodsOf(today);
   const [periodId, setPeriodId] = useState('year');
   const [siteId, setSiteId] = useState('');
@@ -83,7 +82,7 @@ function ParkingUseScreen({ today }: { today: string }) {
               </select>
             </Field>
           ) : null}
-          <FileButton route="GET /api/exports/parking-use.xlsx" args={{ query }} file={`parking-use-${period.from}-${period.to}.xlsx`} disabled={mock} title={mock ? t('r.ms.reportMock') : undefined}>
+          <FileButton route="GET /api/exports/parking-use.xlsx" args={{ query }} file={`parking-use-${period.from}-${period.to}.xlsx`}>
             {t('r.pu.xlsx')}
           </FileButton>
         </div>

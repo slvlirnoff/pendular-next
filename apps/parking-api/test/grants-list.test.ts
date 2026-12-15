@@ -1,6 +1,6 @@
-/** Grants list and grant page (Cyprien 10 Dec 2026, G1-G4): API and mock mode answer the same. */
+/** Grants list and grant page (Cyprien 10 Dec 2026, G1-G4). */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type GrantList, type GrantPage } from '@pareto/parking/contract';
+import { type GrantList, type GrantPage } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
 
@@ -15,15 +15,7 @@ async function api(): Promise<Call> {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, url, user, body) => {
-    const res = await m.handle({ method, url, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
-for (const [name, open] of [['API', api], ['mock', mock]] as const) {
+for (const [name, open] of [['API', api]] as const) {
   describe(`grants list (${name})`, () => {
     it('lists running grants by default, counts each state, hides day grants', async () => {
       const call = await open();

@@ -49,7 +49,7 @@ The e-mail must match a desk user's or an employee's e-mail in the tool.
 
 ## Builds (apps)
 
-`VITE_PARKING_MOCK=0` (mock mode and the demo seed left out of the bundle), `VITE_ME_URL=/`,
+`VITE_ME_URL=/`,
 `VITE_DESK_URL=/desk/`, and the Vite `base` of each app (`PARKING_ME_BASE=/`, `PARKING_DESK_BASE=/desk/`).
 
 ## Bootstrap

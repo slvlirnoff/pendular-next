@@ -8,7 +8,7 @@ import { openApp } from '../src/app.js';
 
 const fx = loadFixtures();
 
-describe('2026 holder asks for 2027 in the open round (API and mock)', () => {
+describe('2026 holder asks for 2027 in the open round', () => {
   it('API: the yearly permit is open to ask, and the request is accepted', async () => {
     const { app } = await openApp(fx);
     const call = async (method: string, path: string, body?: unknown, user = 'desk-mobility') => {

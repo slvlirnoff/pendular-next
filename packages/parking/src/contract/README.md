@@ -10,7 +10,6 @@ pull request titled `contract: …`; the thread that opens it tells the others w
 | `routes.ts` | `Api`: every route with its params, query, body and response; `ROUTES` at run time |
 | `dto.ts` | Request and response types per screen |
 | `client.ts` | `createClient()`: the typed fetch client both apps use |
-| `fixtureApi.ts` | The contract answered from the fixtures: mock mode (`?mock=1`) and the API's fallback until W3 |
 | `deskTask.ts` | Desk actions per inbox reason, what to check, the asked summary, inbox groups (shared by the API and the fixture API) |
 | `../process.ts` | Signatures of the engine (W2), throwing until written |
 | `../insights/` | Insights compute (W7): finders, carpool crews, shuttles, modal split, Scope 3 rows. The A9 and A10 routes of the fixture API answer from it |
@@ -74,7 +73,7 @@ shared by the API, the fixture API and the app) and `givesUp[].grantId/offerName
 `POST /api/me/requests` answers 409 `alreadyHeld` (offer already granted for that period), 409
 `acknowledge` (a switch without `acknowledgedGivesUp`), 400 when a picked start is not after
 today, and sets `late: true` after the round's window; appeals answer 409 `notAppealable` for a
-day request or a late one. The fixture API (`?mock=1`) applies the same guards.
+day request or a late one.
 `CalendarDay.mine` / `DayHolding` show `requested` and `waitlisted` days; `mine.requestId` names
 the request of a day asked without a booking.
 
@@ -148,7 +147,7 @@ before C1. What moved and where it is read:
 - Working days: `workCalendar(config, siteId?)` (`calendar.ts`) = `workdays` + canton holidays
   (`holidayCalendar.canton`, per site in `bySite`, `cantonHolidays()` for VD, GE, NE, FR, BE, ZH,
   BS, TI; federal days otherwise) + `closingDays`. Engine (release days, daily round time, desk due
-  dates), API (`svc.holidays` is the calendar) and mock all count with it.
+  dates), API (`svc.holidays` is the calendar) count with it.
 - Time zone: `tzOffset(date, time, config.timezone)`; the API helper `at()` follows `setTimeZone()`.
 - Offers are looked up by type (`offerOfType`), never by a demo id. The PT subsidy's share and cap
   live only on its offer; the bike's per-item caps in `Offer.subsidy.itemCaps`.
@@ -356,7 +355,7 @@ A route used by several screens is listed under each.
 | `POST /api/finance/whatif` | Fewer spaces, new price, new subsidy |
 | `GET /api/exports/payroll.csv` | Payroll CSV for a month |
 | `GET /api/exports/parking-costs.pdf` | G7 parking and costs report, PDF (from Finance): car parks, occupancy, permits by tier, money by cost centre incl. pool vehicles and claims. API only: the mock answers 501 |
-| `GET /api/reports/parking-use` | U0/U2 parking use of a period (`from`, `to`, `siteId`; default this year up to yesterday): per car park booked car spaces per working day (busiest time segment, engine occupancy), median/P85/P95/max, days at 85 %/95 %, weekday and month tables, unmet (still waiting on the day) and refused day requests, releases rebooked by weekday, permit share by department/contract/distance (grade for HR only). `parkingUse()` in `contract/parkingUse.ts`, API and mock alike |
+| `GET /api/reports/parking-use` | U0/U2 parking use of a period (`from`, `to`, `siteId`; default this year up to yesterday): per car park booked car spaces per working day (busiest time segment, engine occupancy), median/P85/P95/max, days at 85 %/95 %, weekday and month tables, unmet (still waiting on the day) and refused day requests, releases rebooked by weekday, permit share by department/contract/distance (grade for HR only). `parkingUse()` in `contract/parkingUse.ts` |
 | `GET /api/exports/parking-use.xlsx` | U2 the same as a workbook |
 | `GET /api/exports/payroll.xlsx` | Payroll XLSX for a month (T10), with the finance summary, cost centres and months |
 
@@ -466,7 +465,7 @@ Writes marked with a task are in `PENDING_ROUTES` until that task lands.
 | `POST /api/me/carpool/ask/withdraw` | Passenger takes back an ask the driver has not answered (B4) | B4 |
 | `POST /api/me/carpool/crew/answer` | Driver takes along, or declines, a colleague who asked to ride | desktop |
 | `GET /api/desk/carpool/crews` | Every crew with names and spaces freed | K2 |
-| `POST /api/desk/carpool/nudge` | Ask a corridor's people who have not opted in to do so (`contract/carpoolNudge.ts`, API and mock): sets `Employee.carpoolNudge`; `CarpoolCorridor.optedIn` counts who already did | K4 (done) |
+| `POST /api/desk/carpool/nudge` | Ask a corridor's people who have not opted in to do so (`contract/carpoolNudge.ts`): sets `Employee.carpoolNudge`; `CarpoolCorridor.optedIn` counts who already did | K4 (done) |
 | `GET /api/requests/:id/messages` | Messages on a request (desk and owner) | T18 |
 | `POST /api/requests/:id/messages` | Write: text, ask a document, offer a space, clarify | T18 |
 | `POST /api/requests/:id/messages/:mid/answer` | Accept or decline an offered space | T18 |
@@ -536,7 +535,7 @@ crewEnded, conditionUnmet, daysCancelled), `endedAt`, and for a move `replacedBy
 `settleRequest` (engine/grantModel.ts) keeps this in line: the API runs it on the requests, bookings and grants
 each write changed, the mock after every write, the seed on everything. `isPeriodGrant` = what "held" meant
 before (permit, carpool permit, subsidy, budget). Not yet: the seed's Jan–Nov day history and visitor bookings
-have no request, so no grant; mock mode books app days without a request.
+have no request, so no grant.
 
 **Grants list and grant page (Cyprien 10 Dec 2026, G1-G4).** `GET /api/grants` lists who has what:
 `state` active (default, running or suspended) / due (review in 14 days or a document due) / starting / ended / all,
@@ -573,7 +572,7 @@ once ticked, `arrivedAt`. Reception ticks a visitor in with `POST /api/reception
 (`VisitorArrivalBody.undo` takes a mistaken tick back; only today's granted visitor bookings, 409 `arrived`
 when already ticked); the booking keeps `arrivedAt`/`arrivedBy` and the host gets a note. When the demo clock
 passes `arrival` + 30 minutes with nobody ticked in, the host gets one reminder (`lateNoticeAt`;
-`contract/visitorArrival.ts`, API and mock). The host's visitor day (`HeldDay.arrivedAt`) shows the time.
+`contract/visitorArrival.ts`). The host's visitor day (`HeldDay.arrivedAt`) shows the time.
 
 **Medical parking, prorated amounts, payslip (B6, run 4 Y3, Y8, QW5).** `Offer.maxStayDays` makes
 an offer temporary (demo `temporary-medical`, 90 days): `POST /api/me/requests` needs `period`
@@ -607,7 +606,7 @@ ask on someone's behalf, log a call, suspend or resume a grant): `PUT /api/emplo
 `carriesTo`; the next grant of the same kind carries the rest (`carrySuspensions`).
 
 **Roles (P8, built).** `contract/reception.ts` decides who reaches what, for the API (`app.ts`
-calls `Service.roleAllows` before every route) and the mock alike: a route belongs to the desk
+calls `Service.roleAllows` before every route): a route belongs to the desk
 areas of its screens (A2 = inbox and people, A13 = people, A14 = reception; payroll routes =
 `payroll`; `PUT /api/desk-users` = `users`). A desk role needs one of them in `ROLE_ACCESS.see`,
 and in `write` for a write (what-if, eligibility count and closure impact count as reads). Shell
@@ -664,7 +663,7 @@ Rules the tasks share:
 
 ### P2 as built (contacts and acting on behalf)
 
-- Shared builders in `contract/contacts.ts` (API and mock): `contactProblem`, `newContact`,
+- Shared builders in `contract/contacts.ts`: `contactProblem`, `newContact`,
   `updatedContact`, `listContacts` (`?open=true` = follow-ups not done, earliest first),
   `freeOver` (fewest free spaces over the dates, optionally with a feature), `onBehalfCheck`.
 - `OnBehalfCheck.lines` keys: `check.eligible`, `check.rule` (params `fr`/`en`/`de`/`it`: the rule's
@@ -700,7 +699,7 @@ Rules in `engine/closures.ts`; routes in `contract/closures.ts` (`closureOps`, s
   release credit a day, `closureCompensationOf`), bookings are cancelled (nothing charged).
   The desk may change each person's fix (`ClosureBody.fixes`).
 - **Applying**: a moved permit stays one grant; the fix on the closure is read by occupancy (off
-  its pool, held in the pool it moved to), the gate lists (API and mock) and the ledger
+  its pool, held in the pool it moved to), the gate lists and the ledger
   (`closureCredit` lines, in payroll `subsidies`). Bookings hit are moved or cancelled. One
   `Notification` (`kind: 'closure'`) per person and grant or booking, written to the
   `notifications` collection for P5 to show and e-mail; no other person's name.
@@ -841,7 +840,7 @@ and GDPR retention and erasure. Review page: https://claude.ai/artifact/1u42yRvR
 | `AuditDraft` / `AuditEvent` (actor, `onBehalfOf`, `viewAs`, `via`, action, category, outcome, source, subjects, field diffs, `why`, `sensitive`, `count`, `file`, `ctx`, `cause`, `seq`/`prev`/`hash`), `AuditSeal`, streams `changes` / `access` / `security` | `audit.ts` |
 | `AUDIT_WRITES`: action name and category of every route that may save (fixed names, a test checks every route) | `audit.ts` |
 | `AUDIT_READS`: how each read is logged (`own` never, `names` when the desk or system reads, `sensitive` synchronously, `export` always with a file entry); `FILE_READ` for `/api/files/:id` | `audit.ts` |
-| Builders, pure, API and mock alike: `auditFromWrite` (parent event from `DocChange`s and the meta before/after), `auditSystem` (follow-ups with `cause`), `auditRead`, `auditRefusal`, `auditSignIn`; `diffDocs`, `metaChanges`, `sensitiveOf` | `audit.ts` |
+| Builders, pure: `auditFromWrite` (parent event from `DocChange`s and the meta before/after), `auditSystem` (follow-ups with `cause`), `auditRead`, `auditRefusal`, `auditSignIn`; `diffDocs`, `metaChanges`, `sensitiveOf` | `audit.ts` |
 | Chain: `canonicalJson`, `lineHash` (SHA-256 of prev hash + line), `chainLine`, `verifyChain` (gaps, prev, hash, seals) | `audit.ts` |
 | Rules decided: retention `AUDIT_RETENTION` + `AUDIT_RETENTION_LIMITS` + `retentionMonths(category, config)` (Q5), own file `ownFileAllowed` (Q10, `DeskUser.employeeId`), `reasonRequired` / `fileReasonRequired` (Q11), alerts `AUDIT_ALERTS` (Q12), `CompanyConfig.audit` | `audit.ts`, `../types.ts` |
 | Role `auditor` (area `audit`; sees `audit` and `people`, writes `audit` = closes alerts only); demo user `desk-audit` (Sabine Mettler); screen A20 | `daily.ts`, `reception.ts`, `data/demo/synth.ts` |
@@ -927,7 +926,7 @@ pages (`components/AuditTrail.tsx`).
 Q11 landed (10 Dec): a desk write that `reasonRequired` names (refusals, overrides, ending or
 suspending a grant, config, company, desk users, round policies, audit export) needs a reason: in
 the body (`reason`/`note`/`why`) or `X-Audit-Reason` (`AUDIT_REASON_HEADER`, URI-encoded; client
-`CallArgs.reason`). Without it: 400 `reasonRequired` (API and mock). The reason lands in `why.reason`.
+`CallArgs.reason`). Without it: 400 `reasonRequired`. The reason lands in `why.reason`.
 Desk: `useAction` asks through `components/ReasonPrompt.tsx` when the form had none. Not yet: a
 reason to open a health proof with no open request (`fileReasonRequired`).
 

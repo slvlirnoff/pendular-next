@@ -1,9 +1,8 @@
 /**
  * B7 (run 4 Y7, Y10): offer conditions in words, a vehicle at another site asked first, driving
- * licences with an end date. The API and mock mode answer alike.
+ * licences with an end date.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -17,15 +16,7 @@ const real = (): Call => {
     return { status: res.status, body: await res.json() };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (path, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url: path, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: r.status, body: r.body };
-  };
-};
-
-for (const [name, make] of [['api', real], ['mock', mock]] as const) {
+for (const [name, make] of [['api', real]] as const) {
   describe(`B7 (${name})`, () => {
     it('Y7: an offer lists its conditions with the person’s state; a permit holder reads "only without a parking permit: you have one"', async () => {
       const call = make();
@@ -80,7 +71,7 @@ for (const [name, make] of [['api', real], ['mock', mock]] as const) {
 }
 
 // Review of B7: the fleet manager reads the fleet report without any cost; an ended licence is named as such.
-for (const [name, make] of [['api', real], ['mock', mock]] as const) {
+for (const [name, make] of [['api', real]] as const) {
   describe(`B7 review (${name})`, () => {
     it('the fleet report for the fleet manager holds no cost, claim or person id', async () => {
       const call = make();

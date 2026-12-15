@@ -5,7 +5,7 @@
  * and the geocoder, so those checks run on the parking API only.
  */
 import { describe, expect, it } from 'vitest';
-import { correctionChecks, createFixtureApi, type AddressCheckItem, homeToCheck, pinLevel, sameAddressText, type CorrectionPreview, type EmployeeDetail, type FixQueueItem } from '@pareto/parking/contract';
+import { correctionChecks, type AddressCheckItem, homeToCheck, pinLevel, sameAddressText, type CorrectionPreview, type EmployeeDetail, type FixQueueItem } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { AddressAsk, AddressChangeRequest, HomeAddress, Notification, ParkingRequest } from '@pareto/parking/types';
 import { createApp, openApp } from '../src/app.js';
@@ -29,14 +29,6 @@ function realApi(): Call {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, body, as = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 const homeOf = (id: string) => fx.employees.employees.find((e) => e.id === id)!.home;
 
 describe('pin levels and checks (contract)', () => {
@@ -60,7 +52,6 @@ describe('pin levels and checks (contract)', () => {
 
 describe.each([
   ['parking API', realApi],
-  ['fixture API (mock mode)', mockApi],
 ])('address corrections on the %s', (_name, make) => {
   it('lists homes to check (not house matches), with names', async () => {
     const call = make();
@@ -353,8 +344,5 @@ describe('HR file versus the address on record (AG6)', () => {
     expect(res.status).toBe(200);
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]);
-    const mock = createFixtureApi(fx, { seed: seedFileOf(fx) });
-    const m = await mock.handle({ method: 'GET', url: '/api/exports/address-corrections.xlsx', headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': DESK } });
-    expect(m.status).toBe(200);
   });
 });

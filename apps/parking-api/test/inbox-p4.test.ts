@@ -1,6 +1,6 @@
-/** P4 (M5): inbox tiles, waiting on employees with "remind all", last contact; the quota increase, API and mock alike. */
+/** P4 (M5): inbox tiles, waiting on employees with "remind all", last contact; the quota increase. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CalendarView, type DecideResult, type Inbox, type RemindResult } from '@pareto/parking/contract';
+import { type CalendarView, type DecideResult, type Inbox, type RemindResult } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { ParkingRequest } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -19,18 +19,9 @@ async function api(): Promise<{ call: Call; svc: Awaited<ReturnType<typeof openA
   return { call, svc: p.service };
 }
 
-function mock(): { call: Call } {
-  const m = createFixtureApi(fx);
-  const call: Call = async (method, url, user, body) => {
-    const res = await m.handle({ method, url, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-  return { call };
-}
-
 const occasionalId = fx.company.offers.find((o) => o.type === 'occasional')!.id;
 
-for (const [name, open] of [['API', api], ['mock', mock]] as const) {
+for (const [name, open] of [['API', api]] as const) {
   describe(`P4 quota increase (${name})`, () => {
     it('asked, shown to the desk as a quota task, granted for fewer days; the calendar counts it', async () => {
       const { call } = await open();

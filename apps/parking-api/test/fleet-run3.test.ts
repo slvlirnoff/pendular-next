@@ -6,7 +6,6 @@
  * for a trip of several days.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -22,18 +21,10 @@ const real = (): Call => {
     return { status: res.status, body: await res.json() };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-fleet', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body };
-  };
-};
 const T = (d: string, h: string) => `2026-12-${d}T${h}:00+01:00`;
 
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('Run 3 fleet findings (%s)', (_, make) => {
   it('says who entered the Corolla off-service period, and which Jonas Weber reported the damage', async () => {
     const call = make();

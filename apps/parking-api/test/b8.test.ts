@@ -1,10 +1,10 @@
 /**
- * B8 (run 4 Y9, Y12, AG7) on the parking API and the fixture API (`?mock=1`): a visitor's arrival
+ * B8 (run 4 Y9, Y12, AG7): a visitor's arrival
  * time on the gate list, open day asks on the occupancy grid, the address stories in the seed, and
  * the What if holders per car park.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type ReceptionList, type OccupancyView, type WhatIfResult } from '@pareto/parking/contract';
+import { type ReceptionList, type OccupancyView, type WhatIfResult } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { AddressAsk, AddressChangeRequest, Employee } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -21,15 +21,7 @@ async function real(): Promise<Call> {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
-for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, open] of [['parking API', real]] as const) {
   describe(`B8 on the ${label}`, () => {
     it('a visitor booked with an arrival time shows it on the gate list; a bad time is refused', async () => {
       const call = await open();

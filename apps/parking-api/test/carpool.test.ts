@@ -1,5 +1,5 @@
 /**
- * Driver-led carpool end to end (K2), on the parking API and on the fixture API (`?mock=1`), which
+ * Driver-led carpool end to end (K2), which
  * share the code (`@pareto/parking/contract` carpoolOps, engine runCarpool) and must answer the same.
  *
  * Opt-in profile; the driver asks for the carpool permit and invites opted-in colleagues; granted
@@ -7,7 +7,7 @@
  * others join later; last passenger gone = 30 days of grace, then the standard price.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CarpoolInvitation, type CarpoolMatch, type DeskCrewRow, type MyCrew } from '@pareto/parking/contract';
+import { type CarpoolInvitation, type CarpoolMatch, type DeskCrewRow, type MyCrew } from '@pareto/parking/contract';
 import type { CarpoolProfile, Grant, ParkingRequest } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -36,14 +36,6 @@ function api(): Call {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-function mock(): Call {
-  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 const profile = (role: CarpoolProfile['role'], extra: Partial<CarpoolProfile> = {}) => ({ optedIn: true, role, days: ['mon', 'tue', 'wed', 'thu', 'fri'], arrive: { from: '07:30', to: '08:30' }, depart: { from: '16:30', to: '17:30' }, pickUp: { kind: 'home' }, ...extra });
 const PERIOD = { from: '2027-01-01', to: '2027-12-31' };
 
@@ -55,7 +47,7 @@ async function driverWithPermit(call: Call, seatsOffered?: number) {
   return r.body;
 }
 
-for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, make] of [['parking API', api]] as const) {
   describe(`carpool on the ${label}`, () => {
     it('keeps a profile, checks it, and opting out keeps the answers but lists nobody', async () => {
       const call = make();

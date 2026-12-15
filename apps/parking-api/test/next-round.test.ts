@@ -1,10 +1,10 @@
 /**
  * Next yearly round (Cyprien, 10 Dec): no fixed year. Company setup proposes the site's next period,
  * POST /api/rounds without dates takes it, and publishing a yearly round drafts the following one.
- * In the API and in mock mode (same answers), plus the pure rule.
+ * Through the API, plus the pure rule.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, nextYearlyPeriod, periodLabel, yearlyRoundNow, type MyOffer, type NextRoundView, type Simulation } from '@pareto/parking/contract';
+import { nextYearlyPeriod, periodLabel, yearlyRoundNow, type MyOffer, type NextRoundView, type Simulation } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Offer, Round } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -71,17 +71,8 @@ async function real(): Promise<Call> {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, body, user = DESK) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 describe.each([
   ['API', real],
-  ['mock', mock],
 ])('next yearly round (%s)', (_name, open) => {
   it('Company setup proposes 2028 after the seeded 2027 round, and creates it without dates', async () => {
     const call = await open();

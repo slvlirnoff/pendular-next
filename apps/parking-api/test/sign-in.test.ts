@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, PLANNED_DEMOS, type DemoCompanies, type AuditEvent } from '@pareto/parking/contract';
+import { PLANNED_DEMOS, type DemoCompanies, type AuditEvent } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
 
@@ -61,13 +61,4 @@ describe('S1: sign-in page and demo picker', () => {
     expect(security().map((l) => [l.action, l.actor.id])).toEqual([['auth.signOut', 'E-0002']]);
   });
 
-  it('the mock answers the same', async () => {
-    const mock = createFixtureApi(fx);
-    const list = await mock.handle({ method: 'GET', url: '/api/demo/companies', headers: {} });
-    expect((list.body as DemoCompanies).companies[0]).toMatchObject({ id: 'demo-sa', open: true });
-    const ok = await mock.handle({ method: 'POST', url: '/api/demo/sign-in', headers: {}, body: { email: 'marc.jaquet@demo-sa.ch' } });
-    expect(ok.body).toMatchObject({ user: 'desk-fleet', kind: 'desk' });
-    const no = await mock.handle({ method: 'POST', url: '/api/demo/sign-in', headers: {}, body: { email: 'x@y.ch' } });
-    expect(no.status).toBe(404);
-  });
 });

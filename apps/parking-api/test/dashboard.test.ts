@@ -1,9 +1,8 @@
 /**
- * Dashboard (A1, Cyprien 10 Dec): the site strip (one line per site, the same in mock mode), the
+ * Dashboard (A1, Cyprien 10 Dec): the site strip (one line per site), the
  * staff list's contact details for the call and e-mail links, and the fleet manager role.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -18,40 +17,26 @@ const real: Call = (() => {
     return { status: res.status, body: await res.json() };
   };
 })();
-const mock: Call = (() => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (path, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url: path, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: r.status, body: r.body };
-  };
-})();
-
 describe('dashboard site strip', () => {
-  it('has one line per site, and the mock agrees with the API', async () => {
+  it('has one line per site', async () => {
     const a = (await real('/api/desk/inbox')).body.sites;
-    const m = (await mock('/api/desk/inbox')).body.sites;
     expect(a.map((s: { siteId: string }) => s.siteId)).toEqual(fx.company.sites.map((s) => s.id));
     expect(a.length).toBeGreaterThanOrEqual(2);
     for (const s of a) {
       expect(s.occupancy.capacity).toBeGreaterThan(0);
       expect(s.gateCarParkId).toBeTruthy();
     }
-    // Every site has its own yearly round (PR 92), and both answers name the same rounds.
+    // Every site has its own yearly round (PR 92).
     expect(a.every((s: { yearly: unknown }) => s.yearly)).toBe(true);
-    expect(m.map((s: { yearly: { roundId: string } | null }) => s.yearly?.roundId)).toEqual(a.map((s: { yearly: { roundId: string } | null }) => s.yearly?.roundId));
-    expect(m.map((s: { occupancy: unknown }) => s.occupancy)).toEqual(a.map((s: { occupancy: unknown }) => s.occupancy));
-    // Request counts too: neither side counts cancelled or expired requests.
-    expect(m.map((s: { yearly: unknown; daily: unknown }) => [s.yearly, s.daily])).toEqual(a.map((s: { yearly: unknown; daily: unknown }) => [s.yearly, s.daily]));
   });
   it('keeps to the desk user’s sites, and to ?siteId', async () => {
     const one = fx.company.sites[1]!.id;
     expect((await real(`/api/desk/inbox?siteId=${one}`)).body.sites.map((s: { siteId: string }) => s.siteId)).toEqual([one]);
-    expect((await mock(`/api/desk/inbox?siteId=${one}`)).body.sites.map((s: { siteId: string }) => s.siteId)).toEqual([one]);
   });
 });
 
 describe('contact details for the call and e-mail links', () => {
-  for (const [name, call] of [['api', real], ['mock', mock]] as const)
+  for (const [name, call] of [['api', real]] as const)
     it(`the staff list carries e-mail and phones (${name})`, async () => {
       const rows = (await call('/api/employees?pageSize=500')).body.rows as { id: string; contact?: { email?: string; internalPhone?: string; mobilePhone?: string } }[];
       const ines = rows.find((r) => r.id === 'E-0001')!;
@@ -65,7 +50,7 @@ describe('contact details for the call and e-mail links', () => {
 });
 
 describe('fleet manager and claims (Dashboard Q3, Q4)', () => {
-  for (const [name, call] of [['api', real], ['mock', mock]] as const)
+  for (const [name, call] of [['api', real]] as const)
     it(`the fleet manager reads the fleet, not trips, claims or requests; the mobility manager no longer decides claims (${name})`, async () => {
       expect((await call('/api/fleet/calendar', 'desk-fleet')).status).toBe(200);
       // Cyprien 10 Dec (later): no trips and claims for the fleet manager. Y10 (run 4): the fleet report
@@ -90,7 +75,7 @@ describe('fleet manager and claims (Dashboard Q3, Q4)', () => {
 });
 
 describe('what the fleet manager and HR see of people (Cyprien 10 Dec)', () => {
-  for (const [name, call] of [['api', real], ['mock', mock]] as const) {
+  for (const [name, call] of [['api', real]] as const) {
     it(`the person card is name, department, site and contact only; other person routes are refused (${name})`, async () => {
       const v = (await call('/api/desk/people/E-0001', 'desk-fleet')).body;
       expect(v.scope).toBe('basic');

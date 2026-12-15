@@ -26,7 +26,6 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
   const [month, setMonth] = useState(thisMonth);
   const [whatIf, setWhatIf] = useState(false);
   const canPayroll = useAccess()?.see.includes('payroll') ?? false;
-  const mock = useApi().mock;
   // Modules (14 Dec): the what-if (spaces and prices) and the parking cost PDF are parking's.
   const parkingOn = useModules().parking;
   const res = useRoute('GET /api/finance', { query: { month } });
@@ -52,7 +51,7 @@ function FinanceScreen({ thisMonth }: { thisMonth: string }) {
               <button type="button" className="pd-btn" aria-expanded={whatIf} onClick={() => setWhatIf(!whatIf)}>
                 {t('r.fin.whatif')}
               </button>
-              <FileButton route="GET /api/exports/parking-costs.pdf" args={{ query: { year: Number(month.slice(0, 4)) } }} file={`parking-costs-${month.slice(0, 4)}.pdf`} disabled={mock} title={mock ? t('r.ms.reportMock') : t('r.fin.pdfSub')}>
+              <FileButton route="GET /api/exports/parking-costs.pdf" args={{ query: { year: Number(month.slice(0, 4)) } }} file={`parking-costs-${month.slice(0, 4)}.pdf`} title={t('r.fin.pdfSub')}>
                 {t('r.fin.pdf', { year: month.slice(0, 4) })}
               </FileButton>
             </>

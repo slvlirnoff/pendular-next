@@ -1,6 +1,6 @@
-/** R5 (run 5 N-04): a space the desk offers grants it when accepted, a declined one goes back to the desk. API and mock. */
+/** R5 (run 5 N-04): a space the desk offers grants it when accepted, a declined one goes back to the desk. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type Inbox, type RequestDetail } from '@pareto/parking/contract';
+import { type Inbox, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, Notification, RequestMessage } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -19,21 +19,13 @@ async function real(): Promise<Call> {
   };
 }
 
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, url, user, body) => {
-    const res = await m.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 async function dayAsk(call: Call): Promise<string> {
   const r = await call<{ id: string }>('POST', '/api/me/requests', CAMILLE, { offerId: 'occasional', dates: ['2026-12-11'], declared: {} });
   expect(r.status).toBe(200);
   return r.body.id;
 }
 
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`R5 offered space (${name})`, () => {
     it('an offered period on a day request is granted as its working days, on the offered car park, with a payroll line', async () => {
       const call = await open();
@@ -101,7 +93,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
   });
 }
 
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`R5 N-12 search finds pool vehicles (${name})`, () => {
     it('by plate, with or without spaces, and by name', async () => {
       const call = await open();

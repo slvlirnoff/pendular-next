@@ -4,7 +4,7 @@
  * past trips keep it. Same on the parking API and the fixture API.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type DeskPlaceRow, type PlaceHit } from '@pareto/parking/contract';
+import { type DeskPlaceRow, type PlaceHit } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Place } from '@pareto/parking/types';
 import { createApp } from '../src/app.js';
@@ -19,19 +19,10 @@ function realApi(): Call {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx);
-  return async (method, path, body, as = 'desk-mobility') => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 const NEW = { name: 'Broye Précision SA', kind: 'customer', address: 'Route de l’Industrie 8', town: 'Payerne', location: { lat: 46.8165, lon: 6.9381 }, costCentre: 'CC-510', contact: { name: 'Anne Pittet', phone: '+41 26 660 11 22' } };
 
 describe.each([
   ['API', realApi],
-  ['mock', mockApi],
 ] as const)('%s: Business trips › Places', (_name, make) => {
   it('lists the company places with their trips', async () => {
     const call = make();

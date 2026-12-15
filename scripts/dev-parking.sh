@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Pendular, the parking tool: the parking API (:8789) on the demo fixtures and
 # both sites, the mobility desk (:5177) and the employee front (:5178). Needs no MOTIS, Valhalla,
-# PostgreSQL or keys, and uses the PathWorks API on :8787 when it runs. ?mock=1 runs a site with no API.
+# PostgreSQL or keys, and uses the PathWorks API on :8787 when it runs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

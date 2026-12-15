@@ -1,13 +1,14 @@
 /**
  * B2 (run 4 setup tests, Y15 + Y16): offer defaults per kind, text checks, the id that follows the
  * name, the new setup checklist flags, tier policies and unmapped HR fields, upload checks, and
- * pool vehicle duplicates and delete (mock).
+ * pool vehicle duplicates and delete.
  */
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
-import { createFixtureApi, hrFieldsFromUpload, mappingProblems, onboardingReview, policyProblems, renamedOfferId, slugOf, textProblems, uploadWarnings, withKindDefaults, type OnboardingInput } from '../src/contract/index.js';
+import { hrFieldsFromUpload, mappingProblems, onboardingReview, policyProblems, renamedOfferId, slugOf, textProblems, uploadWarnings, withKindDefaults, type OnboardingInput } from '../src/contract/index.js';
 import type { CarPark, Company, Offer, RoundPolicy, SpacePool } from '../src/types.js';
 import { blankCompany } from '../src/contract/onboarding.js';
+import { apiFetch, apiHandler, type ApiHandler } from '../../../apps/parking-api/test/support/handler.js';
 
 const fx = loadFixtures();
 
@@ -141,10 +142,10 @@ describe('upload checks (Y16, S11/R11/R13)', () => {
   });
 });
 
-describe('pool vehicles (Y16, R9), mock', () => {
+describe('pool vehicles (Y16, R9)', () => {
   const desk = { 'X-Demo-User': 'desk-mobility' };
   it('refuses the same plate or space twice, deletes an unused vehicle, not a used one', async () => {
-    const api = createFixtureApi(fx);
+    const api = apiHandler(fx);
     const zoe = (await api.handle({ method: 'GET', url: '/api/fleet/vehicles/FV-02', headers: desk, body: undefined })).body as { vehicle?: Record<string, unknown> } & Record<string, unknown>;
     const v = (zoe.vehicle ?? zoe) as Record<string, unknown>;
     const { id: _id, odometerKm: _o, energyPct: _e, bookableByText: _b, ...body } = v;

@@ -170,7 +170,7 @@ describe('offers: switch date, window, tick', () => {
     expect(requestBody(pt, { ...f, understood: true }, '2026-12-09')).toMatchObject({ period: { from: '2026-12-14', to: '2027-12-31' }, acknowledgedGivesUp: true });
   });
 
-  it('works out the window when the API does not send it (mock mode) (A1-01, A11-02)', () => {
+  it('works out the window when the API does not send it (A1-01, A11-02)', () => {
     const y: MyOffer = { offer: offer('yearly-permit-lhq'), status: 'eligible', reasons: [], givesUp: [] };
     expect(windowOf(y, '2026-12-09')).toMatchObject({ open: false, whenClosed: 'waitlistEnd' });
     expect(windowOf({ ...y, offer: monthly }, '2026-12-09')).toEqual({ open: false, opensOn: '2026-12-15' });
@@ -178,10 +178,10 @@ describe('offers: switch date, window, tick', () => {
   });
 });
 
-describe('mock mode refuses what the API refuses (T4)', () => {
+describe('the API refuses (T4)', () => {
   it('acknowledge, alreadyHeld, notAppealable, window, late', async () => {
-    const { createFixtureApi } = await import('@pareto/parking/contract');
-    const api = createFixtureApi(loadFixtures());
+    const { apiHandler } = await import('../../parking-api/test/support/handler.js');
+    const api = apiHandler(loadFixtures());
     const call = async (method: string, url: string, user: string, body?: unknown) => api.handle({ method, url, headers: { 'X-Demo-User': user }, ...(body ? { body } : {}) });
     const offersL = (await call('GET', '/api/me/offers', 'E-0002')).body as MyOffer[];
     expect(offersL.find((o) => o.offer.id === 'yearly-permit-lhq')!.window).toMatchObject({ open: false, whenClosed: 'waitlistEnd' });
@@ -193,6 +193,6 @@ describe('mock mode refuses what the API refuses (T4)', () => {
     expect(twice).toMatchObject({ status: 409, body: { error: 'alreadyHeld' } });
     const late = (await call('POST', '/api/me/requests', 'E-0032', { offerId: 'yearly-permit-lhq' })).body as ParkingRequest;
     expect(late.late).toBe(true);
-    expect(await call('POST', `/api/me/requests/${late.id}/appeal`, 'E-0032', { text: 'Please reconsider.' })).toMatchObject({ status: 409, body: { error: 'notAppealable' } });
+    expect(await call('POST', `/api/me/requests/${late.id}/appeal`, 'E-0032', { text: 'Please reconsider.' })).toMatchObject({ status: 409, body: { error: 'notDecided' } });
   });
 });
