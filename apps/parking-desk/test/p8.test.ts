@@ -42,11 +42,11 @@ describe('menu per role', () => {
     expect(hr).toContain('payroll');
     expect(flatMenu(menuFor(ROLE_ACCESS.fleetManager.see, 'fleetManager')).map((i) => i.path)).not.toContain('payroll');
   });
-  it('offers and car parks sit under Settings (Cyprien 10 Dec)', () => {
-    expect(groupOf('offers')).toBe('settings');
+  it('car parks sit under Settings (Cyprien 10 Dec); commute offers in the Commute group (JM task 2, 15 Dec)', () => {
+    expect(groupOf('offers')).toBe('parking');
     expect(groupOf('setup')).toBe('settings');
     const settings = menuFor(ROLE_ACCESS.mobilityManager.see, 'mobilityManager').groups.find((g) => g.id === 'settings');
-    expect(settings?.items.map((i) => i.path)).toEqual(['onboarding', 'offers', 'processes', 'setup', 'users']);
+    expect(settings?.items.map((i) => i.path)).toEqual(['onboarding', 'processes', 'setup', 'users']);
   });
   it('the viewer reads the four reports and nothing else (Q4)', () => {
     for (const p of ['insights', 'climate', 'finance', 'fleet-report']) expect(sees('viewer', p), p).toBe(true);

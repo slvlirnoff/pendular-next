@@ -107,7 +107,8 @@ function hitIcon(h: PlaceHit): string {
  * Destination: company places and mine first, then stops, addresses and places from Paths (MOTIS)
  * as you type, in the Paths look (pictogram, name, the line under it). Arrows and Enter pick.
  */
-function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h: PlaceHit | null): void; near?: { lat: number; lon: number } | null }) {
+/** Also used by the work requests (JM task 2): a new place's address, a taxi's pick-up and destination (`label`, `listId`). */
+export function PlaceField({ value, onPick, near, label: fieldLabel, listId = 'tr-hits' }: { value: PlaceHit | null; onPick(h: PlaceHit | null): void; near?: { lat: number; lon: number } | null; label?: string; listId?: string }) {
   const { t, lang } = useI18n();
   const { client } = useApi();
   const [q, setQ] = useState('');
@@ -152,10 +153,10 @@ function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h:
         type="search"
         role="combobox"
         aria-expanded={shown && hits.length > 0}
-        aria-controls="tr-hits"
-        aria-activedescendant={shown && hits[active] ? `tr-hit-${active}` : undefined}
-        aria-label={t('m.tr.to')}
-        placeholder={t('m.tr.toPh')}
+        aria-controls={listId}
+        aria-activedescendant={shown && hits[active] ? `${listId}-${active}` : undefined}
+        aria-label={fieldLabel ?? t('m.tr.to')}
+        placeholder={fieldLabel ? '' : t('m.tr.toPh')}
         autoComplete="off"
         value={value ? label(value) : q}
         onFocus={() => setOpen(true)}
@@ -180,12 +181,12 @@ function PlaceField({ value, onPick, near }: { value: PlaceHit | null; onPick(h:
         }}
       />
       {shown && (hits.length || (asked && q.trim().length >= 2)) ? (
-        <ul className="tr-hits" id="tr-hits" role="listbox" aria-label={t('m.tr.to')}>
+        <ul className="tr-hits" id={listId} role="listbox" aria-label={fieldLabel ?? t('m.tr.to')}>
           {hits.length === 0 ? <li className="tr-hit-none">{t('m.pl.none')}</li> : null}
           {hits.map((h, i) => (
             <li
               key={h.place?.id ?? `a${i}-${h.address?.location.lat},${h.address?.location.lon}`}
-              id={`tr-hit-${i}`}
+              id={`${listId}-${i}`}
               role="option"
               aria-selected={i === active}
               className={`tr-hit${i === active ? ' on' : ''}`}

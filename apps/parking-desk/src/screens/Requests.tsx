@@ -5,7 +5,8 @@
  * hidden unless asked for: they read as days (the person's Days tab, Occupancy). The Dashboard
  * stays the to-do list.
  */
-import { REQUEST_LIST_STATES, type RequestListState, type RequestRow } from '@pareto/parking/contract';
+import { OFFER_CATEGORIES, REQUEST_LIST_STATES, type RequestListState, type RequestRow } from '@pareto/parking/contract';
+import type { OfferCategory } from '@pareto/parking';
 import { DataTable, FilterBar, href, ListCard, PAGE_SIZE, Pager, ScreenHead, Show, StatusChip, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
 import { useCompany } from '../lib/data.js';
 import { fmtDate, fmtPeriod } from '../lib/format.js';
@@ -13,19 +14,21 @@ import { useHashQuery } from '../lib/hashQuery.js';
 
 const PAGE = PAGE_SIZE;
 
-export function RequestsList() {
+/** JM task 2: `category` fixes the list to one category (the Operations screen shows it without its own head). */
+export function RequestsList({ category, embedded = false }: { category?: OfferCategory; embedded?: boolean } = {}) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   // R5 (N-01): the filters live in the address, so back from a request finds them.
-  const [f, setF] = useHashQuery({ state: 'open', offerId: '', siteId: '', roundId: '', byDesk: '', days: '', q: '', year: '', page: '1' });
+  const [f, setF] = useHashQuery({ state: 'open', offerId: '', siteId: '', roundId: '', byDesk: '', days: '', q: '', year: '', category: '', page: '1' });
   const state = f.state as RequestListState;
   const { offerId, siteId, roundId, q, year } = f;
+  const cat = (category ?? ((OFFER_CATEGORIES as string[]).includes(f.category) ? f.category : '')) as OfferCategory | '';
   const byDesk = f.byDesk === '1';
   const days = f.days === '1';
   const page = Math.max(1, Number(f.page) || 1);
   const set = (patch: Partial<typeof f>) => setF({ page: '1', ...patch });
   const res = useRoute('GET /api/desk/requests', {
-    query: { state, ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(roundId ? { roundId } : {}), ...(byDesk ? { byDesk: true } : {}), ...(days ? { days: true } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(year ? { year: Number(year) } : {}), limit: PAGE, ...(page > 1 ? { offset: (page - 1) * PAGE } : {}) },
+    query: { state, ...(cat ? { category: cat } : {}), ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(roundId ? { roundId } : {}), ...(byDesk ? { byDesk: true } : {}), ...(days ? { days: true } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(year ? { year: Number(year) } : {}), limit: PAGE, ...(page > 1 ? { offset: (page - 1) * PAGE } : {}) },
   }, { keep: true });
   const sites = company?.sites ?? [];
 
@@ -118,7 +121,7 @@ export function RequestsList() {
 
   return (
     <>
-      <ScreenHead id="A2l" title={t('d.rq.title')} sub={res.state === 'ok' ? t('d.gr.sub', { n: res.data.rows.length, total: res.data.total }) : '\u00a0'} />
+      {embedded ? null : <ScreenHead id="A2l" title={t('d.rq.title')} sub={res.state === 'ok' ? t('d.gr.sub', { n: res.data.rows.length, total: res.data.total }) : '\u00a0'} />}
       <Tabs
         label={t('d.gr.filter')}
         value={state}
@@ -133,6 +136,16 @@ export function RequestsList() {
           <FilterBar>
             <span className="pd-row" data-testid="request-filters">
         <input className="dk-input dk-search-field" type="search" value={q} placeholder={t('d.rq.search')} aria-label={t('d.rq.search')} onChange={(e) => set({ q: e.target.value })} />
+        {category ? null : (
+          <select className="pd-select" value={f.category} aria-label={t('d.cat.all')} onChange={(e) => set({ category: e.target.value, offerId: '' })} data-testid="category-filter">
+            <option value="">{t('d.cat.all')}</option>
+            {OFFER_CATEGORIES.map((c) => (
+              <option key={c} value={c}>
+                {t(`d.cat.${c}`)}
+              </option>
+            ))}
+          </select>
+        )}
         <select className="pd-select" value={offerId} aria-label={t('d.gr.allOffers')} onChange={(e) => set({ offerId: e.target.value })}>
           <option value="">{t('d.gr.allOffers')}</option>
           {res.state === 'ok'
