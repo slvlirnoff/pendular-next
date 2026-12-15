@@ -449,8 +449,9 @@ export const employeeRoutes: Handlers = {
     const asks = new Map(svc.db.all('addressAsks').filter((a) => a.status === 'open').map((a) => [a.employeeId, a]));
     // Run 5 C-02: people already asked who answered say so (Anna Meier), latest answer per person.
     const answered = new Map(svc.db.all('addressAsks').filter((a) => a.status === 'answered').sort((a, b) => (a.answeredAt ?? '').localeCompare(b.answeredAt ?? '')).map((a) => [a.employeeId, a]));
-    const openRounds = new Set(svc.db.all('rounds').filter((r) => r.kind === 'yearly' && r.status !== 'published').map((r) => r.id));
-    const inRound = new Set(svc.db.all('requests').filter((r) => r.roundId && openRounds.has(r.roundId) && r.status !== 'cancelled' && r.status !== 'expired').map((r) => r.employeeId));
+    // ST10b: the open yearly rounds' requests only.
+    const openRounds = svc.roundsNotDaily().filter((r) => r.kind === 'yearly' && r.status !== 'published').map((r) => r.id);
+    const inRound = new Set(svc.db.sliceMany('requests', 'round', (r) => r.roundId, openRounds).filter((r) => r.status !== 'cancelled' && r.status !== 'expired').map((r) => r.employeeId));
     return svc.db
       .all('employees')
       .filter((e) => homeToCheck(e.home))

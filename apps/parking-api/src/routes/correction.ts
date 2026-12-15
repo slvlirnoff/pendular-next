@@ -177,11 +177,14 @@ export const correctionRoutes: Handlers = {
   'GET /api/desk/address-checks': ({ svc, who }) => {
     svc.deskRead(who);
     const today = svc.today();
+    // ST10b: the open requests only (the list reads no other), and their rounds in one load.
+    const requests = svc.db.sliceMany('requests', 'status', (r) => r.status, ['submitted', 'needsCheck', 'waitlisted']);
+    const rounds = svc.db.getMany('rounds', [...new Set(requests.flatMap((r) => (r.roundId ? [r.roundId] : [])))]);
     return addressChecks({
       employees: svc.db.all('employees').filter((e) => !e.employment?.to || e.employment.to >= today),
-      requests: svc.db.all('requests'),
+      requests,
       offerOf: (r) => (svc.db.get('offers', r.offerId) ? svc.offerOf(r) : undefined),
-      rounds: svc.db.all('rounds'),
+      rounds,
       policyOf: (o, siteId) => {
         const id = policyIdOf(o, siteId);
         return id ? svc.db.get('roundPolicies', id) : undefined;
