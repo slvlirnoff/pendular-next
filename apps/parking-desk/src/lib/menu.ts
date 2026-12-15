@@ -18,7 +18,7 @@ export interface MenuItem {
 }
 
 export interface MenuGroup {
-  id: 'parking' | 'travel' | 'people' | 'reports' | 'settings';
+  id: 'parking' | 'travel' | 'operations' | 'people' | 'reports' | 'settings';
   key: string;
   items: MenuItem[];
 }
@@ -46,6 +46,8 @@ export const GROUPS: MenuGroup[] = [
       { path: 'rounds', key: 'd.nav.rounds', also: 'campaign campagne round tour', modules: ['parking'] },
       { path: 'occupancy', key: 'd.nav.occupancy', also: 'gate list liste barrière', modules: ['parking'] },
       { path: 'crews', key: 'd.nav.crews', also: 'carpool covoiturage crews', modules: ['carpool'] },
+      // JM task 2 (O3, Cyprien 15 Dec): the group is Commute; its offers (spaces, days, subsidies) sit in it.
+      { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention commute pendulaire', modules: ['parking'] },
     ],
   },
   {
@@ -54,8 +56,15 @@ export const GROUPS: MenuGroup[] = [
     items: [
       { path: 'fleet', key: 'd.nav.fleet', also: 'pool vehicles véhicules damage driving licence permis de conduire', modules: ['fleet'] },
       { path: 'travel', key: 'd.nav.tripsClaims', also: 'trips claims expenses frais', modules: ['travelExpense', 'fleet'] },
-      { path: 'travel-policy', key: 'd.nav.travelPolicy', also: 'policy règlement', modules: ['travelExpense', 'fleet'] },
+      // JM task 2 (O2): Business setup = request types + the travel policy in tabs (was Travel policy). A new place needs no module.
+      { path: 'business-setup', key: 'd.nav.businessSetup', also: 'policy règlement travel policy request types types de demande work day place' },
     ],
+  },
+  {
+    // JM task 2 (O7): things done for someone else (visitors, taxis, other requests), paid by the host's cost centre.
+    id: 'operations',
+    key: 'd.b3.group.operations',
+    items: [{ path: 'operations', key: 'd.nav.operations', also: 'operations taxi visitors visiteurs request types', modules: ['operations'] }],
   },
   {
     id: 'people',
@@ -85,8 +94,6 @@ export const GROUPS: MenuGroup[] = [
     key: 'd.b3.group.settings',
     items: [
       { path: 'onboarding', key: 'd.nav.onboarding', also: 'company setup configuration onboarding calendar slots holidays configuration entreprise' },
-      // Cyprien 10 Dec: offers and car parks are set up once and rarely touched, so they sit with the other settings.
-      { path: 'offers', key: 'd.nav.offers', also: 'permit subsidy abonnement subvention', modules: ['parking'] },
       // PF1: diagrams of every process, read only, from the offers, policies and company settings.
       { path: 'processes', key: 'd.nav.processes', also: 'how it works process flow diagram fonctionnement processus ablauf processo', modules: ['parking'] },
       { path: 'setup', key: 'd.nav.setup', also: 'sites car parks closures parkings fermetures standorte', modules: ['parking', 'fleet'] },
@@ -98,7 +105,7 @@ export const GROUPS: MenuGroup[] = [
 ];
 
 /** Reception keeps its screen as its landing; the mobility manager reaches the gate list from Occupancy (D4). */
-export const RECEPTION: MenuItem = { path: 'reception', key: 'd.nav.reception', also: 'gate plate plaque', modules: ['parking'] };
+export const RECEPTION: MenuItem = { path: 'reception', key: 'd.nav.reception', also: 'gate plate plaque taxi', modules: ['parking', 'operations'] };
 
 /** Paths that are part of another menu item (a tab, a detail page, a merged screen). */
 export const ACTIVE_OF: Record<string, string> = {
@@ -108,12 +115,14 @@ export const ACTIVE_OF: Record<string, string> = {
   company: 'onboarding',
   'modal-split': 'climate',
   payroll: 'finance',
+  'travel-policy': 'business-setup',
 };
 
 /** The menu the role sees: Inbox (if seen) and the groups with their visible items; empty groups go. A switched-off module's screens go too. */
 export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyModules): { inbox: MenuItem | null; pinned: MenuItem[]; groups: MenuGroup[]; reception: MenuItem | null } {
   const can = (p: string) => canSeePath(see, p, role as DeskRole | null);
-  const on = (i: MenuItem) => !i.modules || !modules || i.modules.some((m) => modules[m]);
+  // Absent = on (a company saved before a module existed, e.g. operations).
+  const on = (i: MenuItem) => !i.modules || !modules || i.modules.some((m) => modules[m] !== false);
   return {
     // Fleet screens (Cyprien 11 Dec): the fleet manager has no Dashboard; the Fleet screen holds all of it.
     inbox: can('inbox') && role !== 'fleetManager' ? INBOX : null,
@@ -130,7 +139,7 @@ export function menuFor(see: DeskArea[], role: string | null, modules?: CompanyM
 export function moduleOffAt(path: string, modules: CompanyModules): CompanyModule[] | null {
   const p = ACTIVE_OF[path] ?? path;
   const item = [...PINNED, RECEPTION, ...GROUPS.flatMap((g) => g.items)].find((i) => i.path === p);
-  if (!item?.modules || item.modules.some((m) => modules[m])) return null;
+  if (!item?.modules || item.modules.some((m) => modules[m] !== false)) return null;
   return item.modules;
 }
 

@@ -25,7 +25,8 @@ import { HiddenRuleFields } from './components/RulesBuilder.js';
 import { REPORT_SCREENS } from './reports/index.js';
 import { Reception } from './screens/Reception.js';
 import { DeskUsers } from './screens/DeskUsers.js';
-import { TravelPolicyScreen } from './screens/fleet/TravelPolicy.js';
+import { BusinessSetup } from './screens/BusinessSetup.js';
+import { Operations } from './screens/Operations.js';
 import { FleetReportScreen } from './screens/fleet/FleetReport.js';
 import { FleetScreen } from './screens/fleet/Fleet.js';
 import { LicencesScreen } from './screens/fleet/Licences.js';
@@ -54,7 +55,9 @@ const SCREENS: Record<string, (p: { rest: string[] }) => ReactNode> = {
   company: () => <CompanyConfigScreen />,
   travel: ({ rest }) => <BusinessTrips rest={rest} />,
   'fleet-report': () => <FleetReportScreen />,
-  'travel-policy': () => <TravelPolicyScreen />,
+  'travel-policy': () => <BusinessSetup tab="trips" />,
+  'business-setup': ({ rest }) => <BusinessSetup tab={rest[0]} id={rest[1]} />,
+  operations: ({ rest }) => <Operations tab={rest[0]} id={rest[1]} />,
   fleet: ({ rest }) => <FleetScreen view={rest[0]} />,
   'fleet-vehicles': ({ rest }) => <VehiclesScreen id={rest[0]} action={rest[1]} arg={rest[2]} />,
   'fleet-licences': ({ rest }) => <LicencesScreen person={rest[0]} />,

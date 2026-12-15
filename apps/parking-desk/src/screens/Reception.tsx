@@ -11,6 +11,8 @@ import { useAction, useCompany } from '../lib/data.js';
 import { fmtDate, fmtDateTime, fmtTime } from '../lib/format.js';
 import { useCanWrite } from '../lib/roles.js';
 import { useAskReason } from '../components/ReasonPrompt.js';
+import { useModules } from '../lib/modules.js';
+import { TaxiList } from './Taxis.js';
 
 const FILTERS = ['all', 'visitor', 'booking', 'added'] as const;
 type Filter = (typeof FILTERS)[number];
@@ -59,6 +61,7 @@ export function Reception() {
   const { t, lang } = useI18n();
   const me = useRoute('GET /api/me', {});
   const company = useCompany();
+  const modules = useModules();
   const clock = useRoute('GET /api/demo/clock', {});
   const mine = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.carParkIds : undefined;
   const parks = (company?.carParks ?? []).filter((c) => !mine?.length || mine.includes(c.id));
@@ -70,7 +73,15 @@ export function Reception() {
   const carParkId = picked || parks[0]?.id || '';
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : undefined;
   const parkName = (id?: string) => company?.carParks.find((c) => c.id === id)?.name ?? id ?? '';
-  if (!carParkId) return <ScreenHead id="A14" title={t('d.p8.title')} />;
+  // JM task 2 (O8): reception also books the taxis for visitors.
+  const taxis = modules.operations ? <TaxiList links={false} /> : null;
+  if (!carParkId)
+    return (
+      <>
+        <ScreenHead id="A14" title={t('d.p8.title')} />
+        {taxis}
+      </>
+    );
   return (
     <>
       <ScreenHead
@@ -96,6 +107,7 @@ export function Reception() {
       <PlateSearch carParkId={carParkId} parkName={parkName} plate={plate} setPlate={setPlate} onFound={setFound} />
       <TodayList carParkId={carParkId} q={plate} found={found} />
       <Incidents carParkId={carParkId} />
+      {taxis}
     </>
   );
 }

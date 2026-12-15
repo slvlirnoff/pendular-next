@@ -841,7 +841,7 @@ export const meRoutes: Handlers = {
         // Usage sim (run 3): this year's permit runs, next year's round is open: held is for the
         // round's period, so the next year's permit can be asked for (once: a live ask shows as requested).
         const nextYear = heldIds.has(o.id) && yearRound && windowOf(o, today, yearRound)?.open ? nextPeriodOf(svc, e.id, o.id, kept, period, today) : undefined;
-        const status = nextYear ? (nextYear.asked ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible') : heldIds.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
+        const status = nextYear ? (nextYear.asked ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible') : heldIds.has(o.id) ? 'held' : asked.has(o.id) && !REQUEST_TYPES.includes(o.type) ? 'requested' : ev.pass || ev.needsCheck.length ? 'eligible' : 'notEligible';
         const switchable = canPickStart(o);
         // A switch can start tomorrow: what the person holds from then on may be given up.
         const span = switchable ? { from: earliest, to: period.to } : period;

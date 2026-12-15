@@ -4,9 +4,9 @@ import { AuditTrail } from '../components/AuditTrail.js';
 import { ContactLinks, phoneLine } from '../components/ContactLinks.js';
 import { AUDIT_REASON_HEADER, contactOf } from '@pareto/parking/contract';
 import { assignmentParts } from '../lib/spaces.js';
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { DeskAction, DocumentKind, Employee, LatLon, Localized, Proof, Site } from '@pareto/parking';
-import { isPermitOffer, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
+import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import type { DeskAction, DocumentKind, Employee, LatLon, Localized, OfferType, ParkingRequest, Proof, Site } from '@pareto/parking';
+import { isPermitOffer, REQUEST_TYPES, type AddressText, type RequestDetail as Detail } from '@pareto/parking/contract';
 import type { CommuteMode } from '@pareto/parking/fixtures';
 import { DEMO_DATES } from '@pareto/parking/fixtures';
 import { PersonName } from '../components/InboxM5.js';
@@ -848,14 +848,27 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
   }, [saved]);
 
   /** Appeal decisions wait for a second click (R5, A1-09): what the employee reads and what follows. */
-  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number; terms?: { from?: string; to?: string }; waitlistAt?: 'top' | 'ranked' | 'end' };
+  type Extra = { days?: string[]; location?: LatLon; address?: AddressText; grantedPerMonth?: number; terms?: { from?: string; to?: string }; waitlistAt?: 'top' | 'ranked' | 'end'; taxi?: { company: string; reference?: string }; costChf?: number };
+  // JM task 2: a taxi's company and fare, an other request's cost, a new place's point go with the decision.
+  const [typeIn, setTypeIn] = useState({ company: '', reference: '', cost: '', lat: '', lon: '' });
+  const chfIn = Number(typeIn.cost.replace(',', '.'));
+  const costOk = typeIn.cost.trim() !== '' && Number.isFinite(chfIn) && chfIn >= 0;
+  const point = typeIn.lat.trim() && typeIn.lon.trim() ? { lat: Number(typeIn.lat.replace(',', '.')), lon: Number(typeIn.lon.replace(',', '.')) } : null;
+  const pointOk = !point || (Number.isFinite(point.lat) && Number.isFinite(point.lon) && Math.abs(point.lat) <= 90 && Math.abs(point.lon) <= 180);
+  const typeExtra = (a: DeskAction): Extra | undefined =>
+    a === 'taxiBooked' ? { taxi: { company: typeIn.company.trim(), ...(typeIn.reference.trim() ? { reference: typeIn.reference.trim() } : {}) } }
+    : a === 'taxiDone' ? { costChf: chfIn }
+    : a === 'grant' && d.offer.type === 'genericRequest' && costOk ? { costChf: chfIn }
+    : a === 'grant' && d.offer.type === 'placeRequest' && point && pointOk ? { location: point }
+    : undefined;
+  const typeBlocked = (a: DeskAction): boolean => (a === 'taxiBooked' && !typeIn.company.trim()) || (a === 'taxiDone' && !costOk) || (a === 'grant' && d.offer.type === 'placeRequest' && (!pointOk || (!r.placeAsk?.location && !point)));
   // Cyprien 13 Dec: a request made after its yearly round (a joiner, someone who moved) goes on the waitlist where the desk picks.
   const [waitAt, setWaitAt] = useState<'top' | 'ranked' | 'end'>('end');
   const lateYearly = !!r.late && !!r.roundId && d.offer.type === 'yearlyPermit';
   const [confirming, setConfirming] = useState<{ a: DeskAction; extra: Extra } | null>(null);
   // P3: a grant over a period opens the terms form (car park, space, dates, review, condition, preview).
   const [terms, setTerms] = useState(false);
-  const withTerms = !r.dates?.length && d.offer.type !== 'carpool' && r.kind !== 'quotaIncrease' && r.kind !== 'suspension';
+  const withTerms = !r.dates?.length && d.offer.type !== 'carpool' && !REQUEST_TYPES.includes(d.offer.type) && r.kind !== 'quotaIncrease' && r.kind !== 'suspension';
   // R1 (D-16): an offer the desk decides (deskReview) gets a plain Grant: the dates asked, cut to what the
   // certificate covers when it covers less; an extension keeps the same grant and space. Terms stay one click away.
   const certified = withTerms && d.offer.process === 'deskReview' && r.period ? certifiedPeriod(r.proofs, r.period) : null;
@@ -1066,7 +1079,8 @@ function TaskCard({ d, carParkName, inOpenRound, saved, onSaved }: { d: Detail; 
           {primary.length ? (
             <>
               {task.quotaDays?.length || !primary.some((a) => needsReason(a, r)) ? null : reasonBox}
-              <div className="dk-actions">{primary.map((a, i) => button(a, i === 0, qi && a === 'grant' && give !== qi.askedPerMonth ? { grantedPerMonth: give } : undefined, !!qi && a === 'grant' && !(give > qi.currentPerMonth && give <= qi.askedPerMonth)))}</div>
+              <TypeInputs r={r} type={d.offer.type} actions={primary} value={typeIn} onChange={setTypeIn} readOnly={readOnly} />
+              <div className="dk-actions">{primary.map((a, i) => button(a, i === 0, qi && a === 'grant' && give !== qi.askedPerMonth ? { grantedPerMonth: give } : typeExtra(a), (!!qi && a === 'grant' && !(give > qi.currentPerMonth && give <= qi.askedPerMonth)) || typeBlocked(a)))}</div>
             </>
           ) : null}
         </>
@@ -1277,3 +1291,61 @@ function StayCheck({ r, d }: { r: Detail['request']; d: Detail }) {
 /** B6: "Mon 14 Dec 2026": a stay often crosses a year. */
 export const dayY = (d: string, lang: Parameters<typeof fmtDateLong>[1]): string =>
   new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString(`${lang}-CH`, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/,/g, '');
+
+/** JM task 2: what a work day, new place, taxi or other request asks, and the fields its desk step needs. */
+function TypeInputs({ r, type, actions, value, onChange, readOnly }: { r: ParkingRequest; type: OfferType; actions: DeskAction[]; value: { company: string; reference: string; cost: string; lat: string; lon: string }; onChange(v: { company: string; reference: string; cost: string; lat: string; lon: string }): void; readOnly: boolean }) {
+  const { t, lang } = useI18n();
+  const set = (patch: Partial<typeof value>) => onChange({ ...value, ...patch });
+  const field = (k: keyof typeof value, label: string, decimal = false) => (
+    <label className="dk-field">
+      <span className="pd-k">{label}</span>
+      <input className="dk-input" value={value[k]} disabled={readOnly} {...(decimal ? { inputMode: 'decimal' as const } : {})} onChange={(e) => set({ [k]: e.target.value })} />
+    </label>
+  );
+  const lines: [string, string][] = [];
+  if (r.work) lines.push([t('d.rt.costCentre'), r.work.costCentre], [t('d.rt.reason'), r.work.reason ?? r.work.tripId ?? '']);
+  if (r.placeAsk) lines.push([t('d.rt.place'), `${r.placeAsk.name} · ${t(`d.pl.kind.${r.placeAsk.kind}`)}`], [t('d.rt.address'), `${r.placeAsk.address}, ${r.placeAsk.town}`], [t('d.rt.costCentre'), r.placeAsk.costCentre]);
+  if (r.taxi) {
+    lines.push([t('d.tx.col.guest'), `${r.taxi.guest}${r.taxi.passengers && r.taxi.passengers > 1 ? ` (${r.taxi.passengers})` : ''}`], [t('d.tx.col.at'), fmtDateTime(r.taxi.at, lang)], [t('d.tx.col.ride'), `${r.taxi.pickUp.label} → ${r.taxi.dropOff.label}`], [t('d.rt.costCentre'), r.taxi.costCentre]);
+    if (r.taxi.note) lines.push([t('d.rt.note'), r.taxi.note]);
+    if (r.taxi.booking) lines.push([t('d.tx.company'), [r.taxi.booking.company, r.taxi.booking.reference].filter(Boolean).join(' · ')]);
+  }
+  if (r.generic) {
+    const g = r.generic;
+    if (g.dates?.length) lines.push([t('d.rt.field.dates'), g.dates.map((x) => fmtDate(x, lang)).join(', ')]);
+    if (g.place) lines.push([t('d.rt.field.place'), g.place]);
+    if (typeof g.estimatedChf === 'number') lines.push([t('d.rt.field.estimatedCost'), `CHF ${g.estimatedChf.toFixed(2)}`]);
+    if (g.costCentre) lines.push([t('d.rt.costCentre'), g.costCentre]);
+    if (g.note) lines.push([t('d.rt.note'), g.note]);
+  }
+  if (!lines.length) return null;
+  return (
+    <div className="pd-stack pd-stack-2" data-testid="type-inputs">
+      <dl className="dk-kv">
+        {lines.map(([k, v]) => (
+          <Fragment key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </Fragment>
+        ))}
+      </dl>
+      {actions.includes('taxiBooked') ? (
+        <div className="dk-grid2">
+          {field('company', t('d.tx.company'))}
+          {field('reference', t('d.tx.reference'))}
+        </div>
+      ) : null}
+      {actions.includes('taxiDone') ? field('cost', t('d.tx.fare'), true) : null}
+      {type === 'genericRequest' && actions.includes('grant') ? field('cost', t('d.rt.costAfter'), true) : null}
+      {type === 'placeRequest' && actions.includes('grant') && !r.placeAsk?.location ? (
+        <>
+          <div className="dk-grid2">
+            {field('lat', t('d.rt.lat'), true)}
+            {field('lon', t('d.rt.lon'), true)}
+          </div>
+          <span className="pd-k">{t('d.rt.pointHint')}</span>
+        </>
+      ) : null}
+    </div>
+  );
+}

@@ -2737,7 +2737,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       return company.offers.filter((o) => o.active && offerAtSite(o, e.siteId, company.carParks)).map((o) => offerForSite(o, e.siteId, company.carParks)).map((o): MyOffer => {
         // As the API: the motorbike day ticket is open to all, the form asks for the plate.
         const ok = eligible(o, e);
-        const status = held.has(o.id) ? 'held' : asked.has(o.id) ? 'requested' : ok ? 'eligible' : 'notEligible';
+        // JM task 2, as the API: a request type (taxi, new place…) can be asked again while one is open.
+        const status = held.has(o.id) ? 'held' : asked.has(o.id) && !REQUEST_TYPES.includes(o.type) ? 'requested' : ok ? 'eligible' : 'notEligible';
         const earliest = nextWorkingDay(today());
         const givesUp = group.offerIds.includes(o.id)
           ? group.offerIds

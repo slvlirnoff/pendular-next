@@ -30,7 +30,8 @@ export function siteOfCarPark(carParkId: CarParkId | undefined, carParks: Parks)
 
 /** Visitor spaces stay open at every site of the offer (Cyprien, 10 Dec): a host books a guest where the guest goes. */
 export function anySiteOffer(o: Pick<Offer, 'type'>): boolean {
-  return o.type === 'visitor';
+  // JM task 2 (O4): a work day may be at a car park of any site.
+  return o.type === 'visitor' || o.type === 'workDay';
 }
 
 /** The car parks an offer lists at one site. */
