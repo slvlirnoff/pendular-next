@@ -4,6 +4,8 @@
  * preloaded, each request loading what it reads (state.ts `Miss`). PARKING_TEST_EXTERNAL=1 makes it
  * the tests' default store (test/support), `cacheBytes` 0 drops everything after each request.
  */
+import type { RangeColl } from '../state.js';
+import { lightRequest } from '../state.js';
 import { AGGS, COLLECTIONS, DESK_SLICE_SQL, deskKey, COST_SLICE_SQL, costKey, WORK_SLICE_SQL, workKey, DAILY_DAY_SLICE_SQL, dailyDayKey, EXTERNAL, IN_RANGE, SLICES, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
 import { memoryStore, type Store } from './store.js';
 
@@ -47,6 +49,11 @@ export function backedStore(externals: readonly CollectionName[] = EXTERNAL): St
   };
   const sync = {
     keep,
+    light: (from: string, to: string) => sync.range('requests', from, to).map((d) => lightRequest(d as never)),
+    pluck: (c: CollectionName, field: string, ids: string[]) => ids.flatMap((id) => {
+      const d = rows.get(c)!.get(id) as Record<string, unknown> | undefined;
+      return d ? [{ id, ...(d[field] !== undefined ? { v: copy(d[field]) } : {}) }] : [];
+    }),
     aggregate: (c: CollectionName, name: keyof typeof AGGS) => [(AGGS[name].js as (d: unknown[], other: (c: CollectionName) => unknown[]) => unknown)([...rows.get(c)!.values()].map(copy), (x) => [...rows.get(x)!.values()].map(copy))],
     all: (c: CollectionName) => [...rows.get(c)!.values()].map(copy),
     ids: (c: CollectionName, ids: string[]) => ids.map((id) => rows.get(c)!.get(id)).filter((d) => d !== undefined).map(copy),
@@ -57,7 +64,7 @@ export function backedStore(externals: readonly CollectionName[] = EXTERNAL): St
       const want = new Set(keys);
       return [...rows.get(c)!.values()].filter((d) => want.has(f(d as Record<string, unknown>) as string)).map(copy);
     },
-    range: (c: 'bookings' | 'grants', from: string, to: string) => [...rows.get(c)!.values()].filter((d) => (IN_RANGE[c] as (d: unknown, a: string, b: string) => boolean)(d, from, to)).map(copy),
+    range: (c: RangeColl, from: string, to: string) => [...rows.get(c)!.values()].filter((d) => (IN_RANGE[c] as (d: unknown, a: string, b: string) => boolean)(d, from, to)).map(copy),
   };
   const source: DocSource = {
     sync,
@@ -66,6 +73,8 @@ export function backedStore(externals: readonly CollectionName[] = EXTERNAL): St
     all: async (c) => sync.all(c),
     ids: async (c, ids) => sync.ids(c, ids),
     slice: async (c, slice, keys) => sync.slice(c, slice, keys),
+    pluck: async (c, field, ids) => sync.pluck(c, field, ids),
+    light: async (from, to) => sync.light(from, to),
   };
   return {
     ...base,

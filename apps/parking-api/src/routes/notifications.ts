@@ -35,9 +35,9 @@ export const notificationRoutes: Handlers = {
 
   'GET /api/desk/outbox': ({ svc, who, query }) => {
     svc.deskRead(who);
-    // U5: today's digests not sent yet are listed too (scheduled, with their send time).
+    // U5: today's digests not sent yet are listed too (scheduled, with their send time). ST10c: from the news not mailed (one slice).
     const dueAt = at(svc.today(), svc.config.notifications?.digestAt ?? '17:00');
-    const scheduled = ms(svc.now) < ms(dueAt) && !query.get('roundId') ? scheduledDigests(svc.db.all('employees'), svc.db.all('notifications'), svc.config, svc.now).map((m) => ({ ...m, at: dueAt })) : [];
+    const scheduled = ms(svc.now) < ms(dueAt) && !query.get('roundId') ? scheduledDigests(svc.db.all('employees'), svc.db.by('notifications', 'unmailed', (n) => (n.emailedAt ? undefined : 'u')).get('u') ?? [], svc.config, svc.now).map((m) => ({ ...m, at: dueAt })) : [];
     return outboxList([...svc.db.all('outbox'), ...scheduled], { employeeId: query.get('employeeId'), roundId: query.get('roundId') });
   },
 

@@ -5,7 +5,7 @@
  */
 import { costKey } from '../state.js';
 import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, arrivalProblem, withArrival, visitorArrivedNews, visitorsLateDue, visitorLateNews, type VisitorArrivalBody, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, replacedPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow, receptionTaxiStep, taxiRows, type TaxiStepBody } from '@pareto/parking/contract';
-import { fullSlot, slotWithin } from '@pareto/parking';
+import { fullSlot, isPeriodGrant, slotWithin } from '@pareto/parking';
 import { isPermitGrant } from '../service.js';
 import type { Booking, DeskUser, Incident } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, dateParam, notFound, type Service, type Who } from '../service.js';
@@ -47,10 +47,11 @@ export function freeDayIn(svc: Service, carParkId: string, date: string): number
 function extrasFor(svc: Service, parks: string[], date: string): LookupExtras {
   const full = fullSlot(svc.config);
   // ST10b: grants that ran in the last year up to those starting later (later plates), not all of history.
-  const grants = svc.db.range('grants', addDays(date, -366), addDays(date, 3660));
+  // ST10c: plates live on period attributions (spaces); day attributions only of the day itself.
+  const grants = [...(svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? []).filter((g) => (g.endedOn ?? g.to) >= addDays(date, -366)), ...svc.db.range('grants', date, date).filter((g) => !isPeriodGrant(g))];
   const sites = new Set(parks.map((cp) => svc.db.get('carParks', cp)?.siteId).filter((x): x is string => !!x));
   return {
-    releases: releasesForLookup(svc.db.all('releases'), new Map(grants.map((g) => [g.id, g])), new Map(svc.db.all('employees').map((e) => [e.id, e])), date, parks, (r) => slotWithin(svc.config, { slotId: full.id }, r)),
+    releases: releasesForLookup(svc.db.all('releases'), new Map(grants.map((g) => [g.id, g])), new Map(svc.db.getMany('employees', [...new Set(svc.db.all('releases').filter((r) => r.date === date).map((r) => r.employeeId))]).map((e) => [e.id, e])), date, parks, (r) => slotWithin(svc.config, { slotId: full.id }, r)),
     laterPlates: laterPlatesOf(grants, date),
     replacedPlates: replacedPlatesOf(grants, date),
     freeDaySpaces: (cp) => freeDayIn(svc, cp, date),

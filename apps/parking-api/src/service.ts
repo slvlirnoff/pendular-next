@@ -67,6 +67,10 @@ export const conflict = (code: string, message: string): never => {
 /** Perf F: what the ledger reads (with meta: configuration, clock). */
 export const LEDGER_DEPS: readonly CollectionName[] = ['grants', 'bookings', 'releases', 'offers', 'offerVersions', 'closures', 'expenseClaims', 'employees', 'pools', 'requests', 'carParks'];
 
+/** ST10c: what the ledger of one month reads, by month (MONTHS_OF) and whole. */
+export const LEDGER_MONTHLY: readonly CollectionName[] = ['grants', 'bookings', 'releases', 'requests', 'expenseClaims'];
+export const LEDGER_WHOLE: readonly CollectionName[] = ['offers', 'offerVersions', 'closures', 'employees', 'pools', 'carParks'];
+
 export type Who = { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' };
 
 /** Seeded state per fixtures object (see Service.seeded). */
@@ -152,7 +156,7 @@ export class Service {
     this.inflight++;
     const db = this.db;
     db.inRequest++;
-    const seen = new Map<string, number>();
+    const seen = new Map<string, Set<string>>();
     try {
       for (let i = 0; ; i++) {
         try {
@@ -163,9 +167,12 @@ export class Service {
           // A request that reads one collection key by key (a loop over people) gets it whole after a few.
           // Counted per kind of read (ids, one slice): different reads of a collection do not add up.
           const need = err.need;
-          const k = `${need.coll}|${'ids' in need ? 'ids' : 'slice' in need ? `slice:${need.slice}` : 'range' in need ? 'range' : 'agg' in need ? `agg:${need.agg}` : 'all'}`;
-          const n = (seen.get(k) ?? 0) + 1;
-          seen.set(k, n);
+          const k = `${need.coll}|${'light' in need ? 'light' : 'pluck' in need ? 'pluck' : 'ids' in need ? 'ids' : 'slice' in need ? `slice:${need.slice}` : 'range' in need ? 'range' : 'agg' in need ? `agg:${need.agg}` : 'all'}`;
+          // ST10c: distinct reads only (a slice dropped by the budget and read again is not a loop).
+          const what = 'light' in need ? `${need.light.from}..${need.light.to}` : 'pluck' in need ? need.of.join(',') : 'ids' in need ? need.ids.join(',') : 'slice' in need ? need.keys.join(',') : 'range' in need ? `${need.range.from}..${need.range.to}` : '';
+          const set = seen.get(k) ?? seen.set(k, new Set()).get(k)!;
+          set.add(what);
+          const n = set.size;
           // Only a loop of small reads escalates; a date range or a batch (getMany, sliceMany) never does.
           const small = 'ids' in need ? need.ids.length <= 3 : 'slice' in need ? need.keys.length <= 3 : false;
           await this.fault(n > 3 && small ? { coll: need.coll, all: true } : need);
@@ -184,7 +191,7 @@ export class Service {
     const src = db.source;
     if (!src) throw new Error(`no source for ${need.coll}`);
     const t = Date.now();
-    const docs = 'agg' in need ? await src.aggregate(need.coll, need.agg) : 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : 'range' in need ? await src.range(need.coll, need.range.from, need.range.to) : await src.slice(need.coll, need.slice, need.keys);
+    const docs = 'light' in need ? await src.light(need.light.from, need.light.to) : 'pluck' in need ? await src.pluck(need.coll, need.pluck, need.of) : 'agg' in need ? await src.aggregate(need.coll, need.agg) : 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : 'range' in need ? await src.range(need.coll, need.range.from, need.range.to) : await src.slice(need.coll, need.slice, need.keys);
     this.faults['all' in need || 'agg' in need ? 'all' : 'ids' in need ? 'ids' : 'slice']++;
     this.faults.ms += Date.now() - t;
     // A whole big table read for one request: said in the log, so the route can move to SQL paging.
@@ -507,8 +514,12 @@ export class Service {
    */
   ctxWindow(from: IsoDate, to: IsoDate): ProcessContext {
     const ctx = this.ctx(undefined, undefined, { from: addDays(from, -2), to: addDays(to, 2) });
-    // Materialised once: callers read these several times.
-    return { ...ctx, bookings: ctx.bookings, grants: ctx.grants };
+    // Materialised once: callers read these several times. The other getters stay lazy (ST10c: a spread
+    // would read the requests with a cost for every window).
+    const ds = Object.getOwnPropertyDescriptors(ctx) as Record<string, PropertyDescriptor>;
+    delete ds.grants;
+    delete ds.bookings;
+    return Object.defineProperties({ bookings: ctx.bookings, grants: ctx.grants }, ds) as ProcessContext;
   }
 
   /**
@@ -540,7 +551,8 @@ export class Service {
   ledger(month: string, dropAfter = false): LedgerLine[] {
     // Perf F: kept until one of the collections the ledger reads changes (a desk note does not drop it).
     let computed = false;
-    const out = this.memo('ledger', LEDGER_DEPS, month, () => {
+    // ST10c: kept per month: a write recomputes only the months it touched.
+    const out = this.monthMemo('ledger', month, LEDGER_MONTHLY, LEDGER_WHOLE, '', () => {
       computed = true;
       // Perf: the context, staff and bookings and releases by month are built once per state, not
       // once per month (finance and payroll ask for 12 months; each used to copy and scan all history).
@@ -562,8 +574,13 @@ export class Service {
     });
     // ST10b: a year of months read one after the other: the month's days are dropped once its lines
     // are kept (a read only; a later read loads again and the request reruns on the kept lines).
-    if (dropAfter && computed && this.db.source && !this.db.hasChanges() && this.db.loadedBytes() > this.cacheBytes) this.db.evict(this.cacheBytes);
+    if (dropAfter && computed) this.dropLoaded();
     return out;
+  }
+
+  /** ST10b: in a read, drops what was loaded past the cache budget (a value kept from it stays kept). */
+  dropLoaded(only: readonly CollectionName[] = ['bookings', 'grants', 'requests']): void {
+    if (this.db.source && !this.db.hasChanges() && this.db.loadedBytes() > this.cacheBytes) this.db.evict(this.cacheBytes, only);
   }
 
   /**
@@ -584,6 +601,53 @@ export class Service {
 
   private memos = new Map<string, { key: string; db: Db; values: Map<string, unknown> }>();
 
+  /**
+   * ST10c (kept values, Cyprien 15 Dec): a value about one month, kept until a write touches that month
+   * of `monthly` (MONTHS_OF), changes one of `whole`, or changes the company's settings (configuration,
+   * sites, holidays; not the clock). A year of months asked again after a write computes only the
+   * months the write changed.
+   */
+  monthMemo<T>(name: string, month: string, monthly: readonly CollectionName[], whole: readonly CollectionName[], arg: string, fn: () => T, alsoMonths: readonly string[] = []): T {
+    const key = `${[month, ...alsoMonths].map((m) => this.db.monthKey(monthly, m)).join(';')}#${this.db.collVersions(whole)}#${this.settingsKey()}#${arg}`;
+    if (this.monthDb !== this.db) (this.monthMemos.clear(), (this.monthDb = this.db));
+    const k = `${name}\u0000${month}\u0000${arg}`;
+    const kept = this.monthMemos.get(k);
+    if (kept && kept.key === key) {
+      // Least recently used last.
+      this.monthMemos.delete(k);
+      this.monthMemos.set(k, kept);
+      return kept.value as T;
+    }
+    const value = fn();
+    this.monthMemos.delete(k);
+    this.monthMemos.set(k, { key, value });
+    if (this.monthMemos.size > 2000) this.monthMemos.delete(this.monthMemos.keys().next().value!);
+    return value;
+  }
+
+  private monthMemos = new Map<string, { key: string; value: unknown }>();
+  private monthDb: Db | null = null;
+  private settings: { v: number; db: Db; key: string } | null = null;
+
+  /** ST10c: changes with the company's settings, sites and holidays (not with the clock or counters). */
+  settingsKey(): string {
+    const s = this.settings;
+    if (s && s.db === this.db && s.v === this.db.metaVersion) return s.key;
+    const m = this.db.meta;
+    const text = JSON.stringify([m.company, m.sites, m.holidays]);
+    // A short hash of the text: the key is compared on every read.
+    let h1 = 0x811c9dc5;
+    let h2 = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193);
+      h2 = (Math.imul(h2, 31) + c) | 0;
+    }
+    const key = `${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}${text.length}`;
+    this.settings = { v: this.db.metaVersion, db: this.db, key };
+    return key;
+  }
+
   /** Drops what `memo` kept under a name (a failed computation is not kept). */
   forget(name: string): void {
     this.memos.delete(name);
@@ -594,7 +658,9 @@ export class Service {
     const first = `${month}-01`;
     const ctx = this.ctxWindow(first, lastOfMonth(month));
     // The offer versions the ledger reads from requests, in one load (else one per line, then the whole table).
-    this.db.getMany('requests', [...new Set([...ctx.grants, ...ctx.bookings].flatMap((x) => (x.offerVersion === undefined && x.requestId ? [x.requestId] : [])))]);
+    // ST10c: their version field only (a month's day requests whole would be tens of MB).
+    const versions = this.db.pluck('requests', 'offerVersion', [...new Set([...ctx.grants, ...ctx.bookings].flatMap((x) => (x.offerVersion === undefined && x.requestId ? [x.requestId] : [])))]);
+    ctx.requestVersion = (id) => (versions.has(id) ? (versions.get(id) as number | undefined) : this.db.get('requests', id)?.offerVersion);
     const of = <T extends { date: IsoDate }>(xs: T[]) => new Map([[month, xs.filter((x) => x.date.slice(0, 7) === month)]]);
     return { ctx, employees: this.db.all('employees'), bookingsByMonth: of(ctx.bookings), releasesByMonth: of(ctx.releases) };
   }

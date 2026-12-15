@@ -323,6 +323,21 @@ export function sqlSource(db: SqlClient): DocSource {
     });
   const docs = async (sql: string, params: unknown[] = []) => parse((await db.query<{ t: string }>(sql.replace('select doc from', 'select doc::text t from'), params)).rows);
   return {
+    // ST10c: light copies of requests (state.ts lightRequest), built in SQL from the stored document.
+    light: async (from, to) =>
+      parse(
+        (
+          await db.query<{ t: string }>(
+            `select (jsonb_strip_nulls(jsonb_build_object('id', id, 'employeeId', doc->'employeeId', 'offerId', doc->'offerId', 'status', doc->'status', 'carParkId', doc->'carParkId', 'dates', doc->'dates',
+               'period', case when jsonb_typeof(doc->'period') = 'object' then jsonb_build_object('from', doc->'period'->'from', 'to', doc->'period'->'to') end))
+               || jsonb_build_object('history', coalesce(jsonb_path_query_array(doc->'history', '$[*] ? (@.action == "refuseDays" || @.action == "allowOverQuota")'), '[]'::jsonb)))::text as t
+             from ${T('requests')} where first_day <= $2 and last_day >= $1 order by id`,
+            [from, to],
+          )
+        ).rows,
+      ),
+    // ST10c: one field of some documents (jsonb null = no value).
+    pluck: async (c, field, ids) => (await db.query<{ id: string; v: unknown }>(`select id, doc->($2::text) v from ${T(c)} where id = any($1::text[])`, [ids, field])).rows.map((r) => (r.v === null || r.v === undefined ? { id: r.id } : { id: r.id, v: r.v })),
     // A whole table in pages of 5,000 by id: the driver never holds the whole result at once.
     all: async (c) => {
       const out: unknown[] = [];
@@ -345,7 +360,7 @@ export function sqlSource(db: SqlClient): DocSource {
       return [sql.read((await db.query(sql.text.replace(/\{T:(\w+)\}/g, (_, x: string) => T(x as CollectionName)).replaceAll('{T}', T(c)))).rows)];
     },
     // Same tests as state.ts IN_RANGE, on the typed columns (migration 015).
-    range: (c, from, to) => docs(c === 'bookings' ? `select doc from ${T(c)} where date between $1 and $2 order by id` : `select doc from ${T(c)} where from_day <= $2 and coalesce(doc->>'endedOn', doc->>'to') >= $1 order by id`, [from, to]),
+    range: (c, from, to) => docs(c === 'bookings' ? `select doc from ${T(c)} where date between $1 and $2 order by id` : c === 'requests' ? `select doc from ${T(c)} where first_day <= $2 and last_day >= $1 order by id` : `select doc from ${T(c)} where from_day <= $2 and coalesce(doc->>'endedOn', doc->>'to') >= $1 order by id`, [from, to]),
   };
 }
 

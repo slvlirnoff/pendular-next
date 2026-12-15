@@ -98,9 +98,21 @@ export interface ParkingUseView {
   permitShare: PermitShareGroup[];
 }
 
+/**
+ * ST10c: the day figures of a window, for every car park: the working days (used, spaces, unmet,
+ * refused) and the granted bookings by month (`${carParkId}|${month}`). The API keeps them per month.
+ */
+export interface UsePart {
+  days: Record<string, ParkingUseDay[]>;
+  booked: Record<string, { dayBookings: number; visitors: number }>;
+}
+
 export interface ParkingUseInput {
   ctx: ProcessContext;
-  requests: ParkingRequest[];
+  /** Day requests of the window (with `part`, unused). */
+  requests?: ParkingRequest[];
+  /** ST10c: the day figures from..last (default: computed here from `ctx` and `requests`). */
+  part?: (from: IsoDate, last: IsoDate) => UsePart;
   employees: Employee[];
   /** Home to site, km (commute records). */
   homeKm?: ReadonlyMap<EmployeeId, number>;
@@ -173,22 +185,13 @@ function turnedAway(ctx: ProcessContext, requests: ParkingRequest[], parks: Set<
   return { refused, unmet };
 }
 
-/** U0: parking use of a period, per car park, with the permit share by group. */
-export function parkingUse(input: ParkingUseInput): ParkingUseView {
-  const { ctx, from } = input;
-  // Use is what happened: the period stops yesterday when it reaches today (today's day is not over).
-  const yesterday = addDays(input.today, -1);
-  const last = input.to < yesterday ? input.to : yesterday;
-  const parks = ctx.carParks.filter((c) => !input.siteId || c.siteId === input.siteId);
-  const parkIds = new Set(parks.map((c) => c.id));
+/** ST10c: the day figures of every car park from..last (see UsePart). */
+export function usePart(ctx: ProcessContext, requests: ParkingRequest[], from: IsoDate, last: IsoDate): UsePart {
+  const parkIds = new Set(ctx.carParks.map((c) => c.id));
   const carPools = new Set(ctx.pools.filter((p) => parkIds.has(p.carParkId) && holdsCars(p)).map((p) => p.id));
-  const away = turnedAway(ctx, input.requests, parkIds, from, last);
-  const releases = ctx.releases.filter((r) => !r.undoneAt && parkIds.has(r.carParkId) && r.date >= from && r.date <= last);
-  const totalByDate = new Map<IsoDate, { used: number; spaces: number }>();
-  const unmetDates = new Set<IsoDate>();
-  let workingDays = 0;
-
-  const carParks = parks.map((cp): ParkingUseCarPark => {
+  const away = turnedAway(ctx, requests, parkIds, from, last);
+  const out: UsePart = { days: {}, booked: {} };
+  for (const cp of ctx.carParks) {
     const cal = workCalendar(ctx.config, cp.siteId);
     // Per working day and time segment: car spaces used and their number; the day is its busiest segment.
     const perDay = new Map<IsoDate, Map<string, [number, number]>>();
@@ -201,13 +204,41 @@ export function parkingUse(input: ParkingUseInput): ParkingUseView {
       d.set(c.part, x);
       perDay.set(c.date, d);
     }
-    const days: ParkingUseDay[] = [...perDay.entries()]
+    out.days[cp.id] = [...perDay.entries()]
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([date, segs]) => {
         const xs = [...segs.values()];
         const k = `${cp.id}|${date}`;
         return { date, used: Math.max(0, ...xs.map((x) => x[0])), spaces: Math.max(0, ...xs.map((x) => x[1])), unmet: away.unmet.get(k) ?? 0, refused: away.refused.get(k) ?? 0 };
       });
+  }
+  for (const b of ctx.bookings) {
+    if (!parkIds.has(b.carParkId) || b.status !== 'granted' || b.date < from || b.date > last || (b.poolId && !carPools.has(b.poolId))) continue;
+    const k = `${b.carParkId}|${b.date.slice(0, 7)}`;
+    const x = (out.booked[k] ??= { dayBookings: 0, visitors: 0 });
+    if (b.visitor) x.visitors++;
+    else x.dayBookings++;
+  }
+  return out;
+}
+
+/** U0: parking use of a period, per car park, with the permit share by group. */
+export function parkingUse(input: ParkingUseInput): ParkingUseView {
+  const { ctx, from } = input;
+  // Use is what happened: the period stops yesterday when it reaches today (today's day is not over).
+  const yesterday = addDays(input.today, -1);
+  const last = input.to < yesterday ? input.to : yesterday;
+  const parks = ctx.carParks.filter((c) => !input.siteId || c.siteId === input.siteId);
+  const parkIds = new Set(parks.map((c) => c.id));
+  const carPools = new Set(ctx.pools.filter((p) => parkIds.has(p.carParkId) && holdsCars(p)).map((p) => p.id));
+  const part = input.part ? input.part(from, last) : usePart(ctx, input.requests ?? [], from, last);
+  const releases = ctx.releases.filter((r) => !r.undoneAt && parkIds.has(r.carParkId) && r.date >= from && r.date <= last);
+  const totalByDate = new Map<IsoDate, { used: number; spaces: number }>();
+  const unmetDates = new Set<IsoDate>();
+  let workingDays = 0;
+
+  const carParks = parks.map((cp): ParkingUseCarPark => {
+    const days: ParkingUseDay[] = part.days[cp.id] ?? [];
     workingDays = Math.max(workingDays, days.length);
     for (const d of days) {
       const t = totalByDate.get(d.date) ?? { used: 0, spaces: 0 };
@@ -218,7 +249,17 @@ export function parkingUse(input: ParkingUseInput): ParkingUseView {
     }
     const mine = releases.filter((r) => r.carParkId === cp.id);
     const relWeight = (r: { part?: string }) => (r.part && r.part !== 'full' ? 0.5 : 1);
-    const bookings = ctx.bookings.filter((b) => b.carParkId === cp.id && b.status === 'granted' && b.date >= from && b.date <= last && (!b.poolId || carPools.has(b.poolId)));
+    const booked = (month?: string) => {
+      let dayBookings = 0;
+      let visitors = 0;
+      for (const [k, x] of Object.entries(part.booked)) {
+        const [c, m] = k.split('|');
+        if (c !== cp.id || (month && m !== month)) continue;
+        dayBookings += x.dayBookings;
+        visitors += x.visitors;
+      }
+      return { dayBookings, visitors };
+    };
     const months = new Map<string, ParkingUseDay[]>();
     for (const d of days) months.set(d.date.slice(0, 7), [...(months.get(d.date.slice(0, 7)) ?? []), d]);
     const sumBy = <T,>(xs: T[], f: (x: T) => number) => r1(xs.reduce((a, x) => a + f(x), 0));
@@ -238,7 +279,7 @@ export function parkingUse(input: ParkingUseInput): ParkingUseView {
       byMonth: [...months.entries()].map(([month, ds]) => {
         const inMonth = (d: IsoDate) => d.slice(0, 7) === month;
         const rel = mine.filter((r) => inMonth(r.date));
-        const bk = bookings.filter((b) => inMonth(b.date));
+        const bk = booked(month);
         return {
           month,
           days: ds.length,
@@ -249,8 +290,8 @@ export function parkingUse(input: ParkingUseInput): ParkingUseView {
           refused: ds.reduce((a, d) => a + d.refused, 0),
           released: sumBy(rel, relWeight),
           rebooked: sumBy(rel.filter((r) => r.rebookedBy), relWeight),
-          dayBookings: bk.filter((b) => !b.visitor).length,
-          visitors: bk.filter((b) => b.visitor).length,
+          dayBookings: bk.dayBookings,
+          visitors: bk.visitors,
         };
       }),
       days,
@@ -264,8 +305,7 @@ export function parkingUse(input: ParkingUseInput): ParkingUseView {
       },
       unmet: { requests: days.reduce((a, d) => a + d.unmet, 0), days: days.filter((d) => d.unmet > 0).length },
       refused: { requests: days.reduce((a, d) => a + d.refused, 0), days: days.filter((d) => d.refused > 0).length },
-      dayBookings: bookings.filter((b) => !b.visitor).length,
-      visitors: bookings.filter((b) => b.visitor).length,
+      ...booked(),
     };
   });
 

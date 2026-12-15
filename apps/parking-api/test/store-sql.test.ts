@@ -11,7 +11,8 @@ import { MIGRATIONS, postgresStore, sqlSource } from '../src/store/postgres.js';
 import { pgliteClient, schemaOf, type SqlClient } from '../src/store/sql.js';
 import { TYPED } from '../src/store/schema.js';
 import { SLICE_KEY } from '../src/store/backing.js';
-import { AGGS, EXTERNAL, SLICES, type CollectionName } from '../src/state.js';
+import type { ParkingRequest } from '@pareto/parking/types';
+import { AGGS, EXTERNAL, IN_RANGE, SLICES, lightRequest, type CollectionName } from '../src/state.js';
 
 const fx = loadFixtures();
 const H = { 'X-Demo-User': 'desk-mobility', 'content-type': 'application/json' };
@@ -46,6 +47,27 @@ describe('SQL store on PGlite (ST10)', () => {
           expect(sql, `${coll}.${slice}=${k}`).toEqual(js);
         }
       }
+    }
+    // Every range: the rows SQL picks are those IN_RANGE picks (ST10c: requests by their days too).
+    for (const coll of Object.keys(IN_RANGE) as (keyof typeof IN_RANGE)[]) {
+      const all = (await src.all(coll)) as { id: string }[];
+      for (const [from, to] of [['2026-03-01', '2026-03-31'], ['2026-12-09', '2026-12-09'], ['2025-01-01', '2025-12-31']]) {
+        const sql = ((await src.range(coll, from!, to!)) as { id: string }[]).map((d) => d.id).sort();
+        const js = all.filter((d) => (IN_RANGE[coll] as (d: unknown, a: string, b: string) => boolean)(d, from!, to!)).map((d) => d.id).sort();
+        expect(sql, `${coll} ${from}..${to}`).toEqual(js);
+      }
+    }
+    // ST10c: light copies of requests and one field plucked: the SQL builds what the JS builds.
+    {
+      const all = (await src.all('requests')) as ParkingRequest[];
+      for (const [from, to] of [['2026-03-01', '2026-03-31'], ['2026-12-01', '2026-12-31']]) {
+        const sql = ((await src.light(from!, to!)) as { id: string }[]).sort((a, b) => (a.id < b.id ? -1 : 1));
+        const js = all.filter((d) => (IN_RANGE.requests as (d: unknown, a: string, b: string) => boolean)(d, from!, to!)).map(lightRequest).sort((a, b) => (a.id < b.id ? -1 : 1));
+        expect(sql, `light ${from}`).toEqual(js);
+      }
+      const ids = all.slice(0, 40).map((r) => r.id);
+      const plucked = (await src.pluck('requests', 'offerVersion', [...ids, 'R-nope'])) as { id: string; v?: unknown }[];
+      expect(new Map(plucked.map((p) => [p.id, p.v]))).toEqual(new Map(all.slice(0, 40).map((r) => [r.id, r.offerVersion])));
     }
     // Every aggregate: the SQL answer is the JS one (offers as a set: the order of first sight may differ).
     for (const [name, a] of Object.entries(AGGS)) {

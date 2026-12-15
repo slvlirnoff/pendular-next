@@ -248,7 +248,8 @@ export const SLICES: Partial<Record<CollectionName, Record<string, string>>> = {
 };
 
 /** What a request needs that is not loaded: a whole collection, some ids, or one slice (index name + key). */
-export type Need = { coll: CollectionName; agg: AggName } | { coll: CollectionName; all: true } | { coll: CollectionName; ids: string[] } | { coll: CollectionName; slice: string; keys: string[] } | { coll: RangeColl; range: { from: string; to: string } };
+/** ST10c: `pluck` = one field of some documents (`of` = their ids), without the documents. */
+export type Need = { coll: 'requests'; light: { from: string; to: string } } | { coll: CollectionName; pluck: string; of: string[] } | { coll: CollectionName; agg: AggName } | { coll: CollectionName; all: true } | { coll: CollectionName; ids: string[] } | { coll: CollectionName; slice: string; keys: string[] } | { coll: RangeColl; range: { from: string; to: string } };
 
 /**
  * ST10b: values computed over a whole collection that a SQL store answers with one query (store/postgres.ts
@@ -367,17 +368,88 @@ export interface RoundLine {
 export type AggName = keyof typeof AGGS;
 
 /** ST10b: collections read by a range of days (bookings on the days, grants running over them). */
-export type RangeColl = 'bookings' | 'grants';
+export type RangeColl = 'bookings' | 'grants' | 'requests';
 /** The JS test of a range (the SQL in store/postgres.ts sqlSource and store/backing.ts says the same). */
 export const IN_RANGE: Record<RangeColl, (d: never, from: string, to: string) => boolean> = {
   bookings: (b: { date: string }, from, to) => b.date >= from && b.date <= to,
   grants: (g: { from: string; to: string; endedOn?: string }, from, to) => g.from <= to && (g.endedOn ?? g.to) >= from,
+  // ST10c: a request's days (its period, else its first and last date; generated columns first_day, last_day).
+  requests: (r: { period?: { from: string; to: string }; dates?: string[] }, from, to) => {
+    const a = r.period?.from ?? r.dates?.[0];
+    const b = r.period?.to ?? r.dates?.[r.dates.length - 1];
+    return !!a && !!b && a <= to && b >= from;
+  },
 };
+
+/**
+ * ST10c (kept values, Cyprien 15 Dec): the months a document of a big collection is about. A write bumps
+ * the generation of each month its document touched before and after, so a value kept per month (ledger
+ * lines, parking use, counts) is computed again only for the months a write changed. `tail` = from that
+ * month on, without end (a grant with no near end).
+ */
+export type MonthsOf = { months: string[]; tail?: string };
+const monthsBetween = (from: string, to: string): MonthsOf => {
+  const a = from.slice(0, 7);
+  const b = to.slice(0, 7);
+  if (b < a) return { months: [a] };
+  const out: string[] = [];
+  let [y, m] = [Number(a.slice(0, 4)), Number(a.slice(5, 7))];
+  for (let n = 0; n < 60; n++) {
+    const k = `${y}-${String(m).padStart(2, '0')}`;
+    if (k > b) return { months: out };
+    out.push(k);
+    if (++m > 12) (m = 1), y++;
+  }
+  return { months: [], tail: a };
+};
+const uniq = (xs: (string | undefined | null)[]): string[] => [...new Set(xs.filter((x): x is string => typeof x === 'string' && x.length >= 7).map((x) => x.slice(0, 7)))];
+export const MONTHS_OF: Partial<Record<CollectionName, (d: never) => MonthsOf>> = {
+  bookings: (b: { date: string }) => ({ months: uniq([b.date]) }),
+  releases: (r: { date: string }) => ({ months: uniq([r.date]) }),
+  grants: (g: { from: string; to?: string; endedOn?: string }) => {
+    const end = g.endedOn ?? g.to;
+    return end ? monthsBetween(g.from, end) : { months: [], tail: g.from.slice(0, 7) };
+  },
+  requests: (r: { dates?: string[]; period?: { from: string; to: string }; taxi?: { doneAt?: string }; decision?: { at?: string } }) => {
+    const p = r.period ? monthsBetween(r.period.from, r.period.to) : { months: [] as string[] };
+    return { months: uniq([...(r.dates ?? []), ...p.months, r.taxi?.doneAt, r.decision?.at]), ...(p.tail ? { tail: p.tail } : {}) };
+  },
+  expenseClaims: (c: { date?: string; payrollMonth?: string }) => ({ months: uniq([c.date, c.payrollMonth]) }),
+};
+
+/**
+ * ST10c: what the reports count with of a request (parking use: refused and waiting days; insights:
+ * day counts, days allowed over the quota): a few fields and the history steps that name days. The
+ * SQL in store/postgres.ts LIGHT_SQL builds the same object.
+ */
+export interface LightRequest {
+  id: string;
+  employeeId: string;
+  offerId: string;
+  status: ParkingRequest['status'];
+  carParkId?: string;
+  dates?: string[];
+  period?: { from: string; to: string };
+  history: ParkingRequest['history'];
+}
+export const LIGHT_ACTIONS = ['refuseDays', 'allowOverQuota'] as const;
+export function lightRequest(r: ParkingRequest): LightRequest {
+  return {
+    id: r.id,
+    employeeId: r.employeeId,
+    offerId: r.offerId,
+    status: r.status,
+    ...(r.carParkId != null ? { carParkId: r.carParkId } : {}),
+    ...(r.dates != null ? { dates: r.dates } : {}),
+    ...(r.period != null ? { period: { from: r.period.from, to: r.period.to } } : {}),
+    history: r.history.filter((h) => (LIGHT_ACTIONS as readonly string[]).includes(h.action as string)),
+  };
+}
 
 /** ST10b: thrown by a read of something not loaded; the API loads `need` and runs the request again. */
 export class Miss extends Error {
   constructor(readonly need: Need) {
-    super(`not loaded: ${need.coll} ${'agg' in need ? `agg ${need.agg}` : 'all' in need ? 'all' : 'ids' in need ? need.ids.join(',') : 'range' in need ? `${need.range.from}..${need.range.to}` : `${need.slice}=${need.keys.join(',')}`}`);
+    super(`not loaded: ${need.coll} ${'light' in need ? `light ${need.light.from}..${need.light.to}` : 'pluck' in need ? `${need.pluck} of ${need.of.length}` : 'agg' in need ? `agg ${need.agg}` : 'all' in need ? 'all' : 'ids' in need ? need.ids.join(',') : 'range' in need ? `${need.range.from}..${need.range.to}` : `${need.slice}=${need.keys.join(',')}`}`);
     this.name = 'Miss';
   }
 }
@@ -396,13 +468,17 @@ export const DOC_BYTES = new WeakMap<object, number>();
 /** ST10b: the repositories behind the external collections (SQL, or a memory copy in tests). */
 export interface DocSource {
   /** Test store only: the same reads without waiting, for test code that reads the state outside a request. */
-  sync?: { keep(changes: ChangeSet): void; all(coll: CollectionName): unknown[]; ids(coll: CollectionName, ids: string[]): unknown[]; slice(coll: CollectionName, slice: string, keys: string[]): unknown[]; range(coll: RangeColl, from: string, to: string): unknown[]; aggregate(coll: CollectionName, name: AggName): unknown[] };
+  sync?: { light(from: string, to: string): unknown[]; pluck(coll: CollectionName, field: string, ids: string[]): unknown[]; keep(changes: ChangeSet): void; all(coll: CollectionName): unknown[]; ids(coll: CollectionName, ids: string[]): unknown[]; slice(coll: CollectionName, slice: string, keys: string[]): unknown[]; range(coll: RangeColl, from: string, to: string): unknown[]; aggregate(coll: CollectionName, name: AggName): unknown[] };
   all(coll: CollectionName): Promise<unknown[]>;
   ids(coll: CollectionName, ids: string[]): Promise<unknown[]>;
   slice(coll: CollectionName, slice: string, keys: string[]): Promise<unknown[]>;
   range(coll: RangeColl, from: string, to: string): Promise<unknown[]>;
   /** One value (AGGS), as a one-element list. */
   aggregate(coll: CollectionName, name: AggName): Promise<unknown[]>;
+  /** ST10c: light copies (LIGHT_REQUEST) of the requests whose days run over from..to. */
+  light(from: string, to: string): Promise<unknown[]>;
+  /** ST10c: one field of these documents, as `{ id, v }` (v absent = no value). */
+  pluck(coll: CollectionName, field: string, ids: string[]): Promise<unknown[]>;
 }
 
 /** Read access to one index while only some of its keys are loaded: `get` and `has` per key, nothing else. */
@@ -529,6 +605,67 @@ export class Db {
   private versions = new Map<CollectionName, number>();
   /** Goes up when meta (company, sites, configuration, clock) changes. */
   metaVersion = 0;
+  /** ST10c: per collection of MONTHS_OF, the months each document in memory is about (as last loaded or written). */
+  private seen = new Map<CollectionName, Map<string, MonthsOf>>();
+  /** ST10c: writes per collection and month; `tails` = writes from a month on (no end). */
+  private monthGens = new Map<string, number>();
+  /** ST10c: ids given by nextId since the last commit (new documents: no months before). */
+  private created = new Set<string>();
+  /** ST10c: writes of a document whose months before were unknown (all months moved). */
+  blindWrites = 0;
+  private tails = new Map<CollectionName, Map<string, number>>();
+
+  /** ST10c: what changes when a write touches this month of these collections (see Service.monthMemo). */
+  monthKey(colls: readonly CollectionName[], month: string): string {
+    return colls
+      .map((c) => {
+        let t = 0;
+        for (const [from, n] of this.tails.get(c) ?? []) if (from <= month) t += n;
+        return `${this.monthGens.get(`${c}|${month}`) ?? 0}.${t}`;
+      })
+      .join('|');
+  }
+
+  /** ST10c: the versions of these collections, without meta. */
+  collVersions(colls: readonly CollectionName[]): string {
+    return colls.map((c) => this.versions.get(c) ?? 0).join('|');
+  }
+
+  private seeDoc(coll: CollectionName, id: string, doc: unknown): void {
+    const f = MONTHS_OF[coll];
+    if (!f) return;
+    let m = this.seen.get(coll);
+    if (!m) this.seen.set(coll, (m = new Map()));
+    if (doc === undefined) m.delete(id);
+    else m.set(id, (f as (d: unknown) => MonthsOf)(doc));
+  }
+
+  /** ST10c: a document is written: the months it was about and is about now move on. */
+  private touchMonths(coll: CollectionName, id: string, doc: unknown): void {
+    const f = MONTHS_OF[coll];
+    if (!f) return;
+    const was = this.seen.get(coll)?.get(id);
+    const now = doc === undefined ? undefined : (f as (d: unknown) => MonthsOf)(doc);
+    for (const x of [was, now]) {
+      if (!x) continue;
+      for (const mo of x.months) this.monthGens.set(`${coll}|${mo}`, (this.monthGens.get(`${coll}|${mo}`) ?? 0) + 1);
+      if (x.tail) {
+        let t = this.tails.get(coll);
+        if (!t) this.tails.set(coll, (t = new Map()));
+        t.set(x.tail, (t.get(x.tail) ?? 0) + 1);
+      }
+    }
+    // A document not seen here and not new (an id from nextId): its old months are unknown (it was
+    // dropped from memory since it was read), so every month moves.
+    if (!was && !this.created.has(id) && this.ext.has(coll)) {
+      let t = this.tails.get(coll);
+      if (!t) this.tails.set(coll, (t = new Map()));
+      t.set('0000-00', (t.get('0000-00') ?? 0) + 1);
+      this.blindWrites++;
+    }
+    this.seeDoc(coll, id, doc);
+  }
+
   /** ST10b: per external collection, what is loaded (absent = the collection is all in memory). */
   private ext = new Map<CollectionName, Loaded>();
   /** ST10b: where the external collections come from. */
@@ -539,12 +676,12 @@ export class Db {
   private miss(need: Need): void {
     const sync = this.source?.sync;
     if (sync && !this.inRequest) {
-      this.load(need, 'agg' in need ? sync.aggregate(need.coll, need.agg) : 'all' in need ? sync.all(need.coll) : 'ids' in need ? sync.ids(need.coll, need.ids) : 'range' in need ? sync.range(need.coll, need.range.from, need.range.to) : sync.slice(need.coll, need.slice, need.keys));
+      this.load(need, 'light' in need ? sync.light(need.light.from, need.light.to) : 'pluck' in need ? sync.pluck(need.coll, need.pluck, need.of) : 'agg' in need ? sync.aggregate(need.coll, need.agg) : 'all' in need ? sync.all(need.coll) : 'ids' in need ? sync.ids(need.coll, need.ids) : 'range' in need ? sync.range(need.coll, need.range.from, need.range.to) : sync.slice(need.coll, need.slice, need.keys));
       return;
     }
     if (TRACE) {
       const at = new Error().stack!.split('\n').slice(2).find((l) => !l.includes('/state.ts'))?.trim() ?? '?';
-      const k = `${'agg' in need ? 'agg' : 'all' in need ? 'all' : 'ids' in need ? 'ids' : 'range' in need ? 'range' : 'slice:' + need.slice} ${need.coll} ${at.replace(/^at /, '').replace(/\(.*\/src\//, '(')}`;
+      const k = `${'light' in need ? 'light' : 'pluck' in need ? 'pluck' : 'agg' in need ? 'agg' : 'all' in need ? 'all' : 'ids' in need ? 'ids' : 'range' in need ? 'range' : 'slice:' + need.slice} ${need.coll} ${at.replace(/^at /, '').replace(/\(.*\/src\//, '(')}`;
       TRACE.set(k, (TRACE.get(k) ?? 0) + 1);
     }
     throw new Miss(need);
@@ -592,6 +729,18 @@ export class Db {
       this.aggs.set(need.agg, { v: this.aggKey(need.agg), value: docs[0] });
       return;
     }
+    if ('light' in need) {
+      this.lights.set(`${need.light.from}..${need.light.to}`, { v: this.commits, rows: docs as LightRequest[] });
+      if (this.lights.size > 6) this.lights.delete(this.lights.keys().next().value!);
+      return;
+    }
+    if ('pluck' in need) {
+      const m = this.plucks(need.coll, need.pluck);
+      const got = new Map((docs as { id: string; v?: unknown }[]).map((d) => [d.id, d.v]));
+      // Documents in memory (written since) win; an id the store does not have reads as no value.
+      for (const id of need.of) if (!this.maps[need.coll].has(id)) m.set(id, got.get(id));
+      return;
+    }
     const map = this.maps[need.coll] as Map<string, unknown>;
     let bytes = this.bytes.get(need.coll) ?? 0;
     for (const d of docs) {
@@ -600,6 +749,7 @@ export class Db {
       bytes += DOC_BYTES.get(d as object) ?? 1000;
       map.set(id, d);
       this.reindex(need.coll, id, d);
+      this.seeDoc(need.coll, id, d);
     }
     this.bytes.set(need.coll, bytes);
     if ('all' in need) e.full = true;
@@ -634,17 +784,19 @@ export class Db {
    * Drops the loaded documents of the external collections (between requests: nothing pending); with a
    * budget (bytes of JSON), the collections read whole longest ago go first until what stays is under it.
    */
-  evict(budget = 0): boolean {
+  evict(budget = 0, only?: readonly CollectionName[]): boolean {
     if (this.dirty.size || this.metaBefore !== null) return false;
     let left = this.loadedBytes();
-    // Least recently read whole first, then the largest.
-    const order = [...this.ext.keys()].sort((a, b) => (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0) || this.maps[b].size - this.maps[a].size);
+    // ST10c: the largest first (a small table read whole, like the staff, stays), then least recently read whole.
+    const order = [...this.ext.keys()].sort((a, b) => (this.bytes.get(b) ?? 0) - (this.bytes.get(a) ?? 0) || (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0));
     for (const c of order) {
       if (budget > 0 && left <= budget) break;
+      if (only && !only.includes(c)) continue;
       const e = this.ext.get(c)!;
       left -= this.bytes.get(c) ?? 0;
       this.bytes.delete(c);
       this.maps[c].clear();
+      this.seen.delete(c);
       this.dropIndexes(c);
       e.full = false;
       e.ids.clear();
@@ -671,6 +823,8 @@ export class Db {
       const m = new Map<string, unknown>();
       for (const d of snapshot.collections[c] ?? []) m.set(docId(c, d as never), d);
       (this.maps as Record<string, Map<string, unknown>>)[c] = m;
+      const f = MONTHS_OF[c] as ((d: unknown) => MonthsOf) | undefined;
+      if (f) this.seen.set(c, new Map([...m].map(([id, d]) => [id, f(d)])));
     }
   }
 
@@ -728,6 +882,68 @@ export class Db {
     return keys.flatMap((k) => idx.get(k) ?? []);
   }
 
+  private lights = new Map<string, { v: number; rows: LightRequest[] }>();
+
+  /**
+   * ST10c: light copies of the requests whose days run over from..to (the fields the reports count
+   * with, LIGHT_REQUEST): one narrow load, not the documents. Read again after any write to requests.
+   */
+  lightRequests(from: string, to: string): LightRequest[] {
+    const e = this.ext.get('requests');
+    const inRange = IN_RANGE.requests as (d: unknown, a: string, b: string) => boolean;
+    if (!e || e.full) return [...this.maps.requests.values()].filter((r) => inRange(r, from, to)).map(lightRequest);
+    const k = `${from}..${to}`;
+    const kept = this.lights.get(k);
+    if (!kept || kept.v !== this.commits) this.miss({ coll: 'requests', light: { from, to } });
+    const rows = this.lights.get(k)!.rows;
+    if (!this.dirty.size) return rows;
+    // Inside a write: the store's copies with this write's requests over them.
+    const out = new Map(rows.map((r) => [r.id, r]));
+    for (const d of this.dirty.values()) {
+      if (d.coll !== 'requests') continue;
+      const r = this.maps.requests.get(d.id);
+      if (r && inRange(r, from, to)) out.set(d.id, lightRequest(r));
+      else out.delete(d.id);
+    }
+    return [...out.values()];
+  }
+
+  /** ST10c: per collection and field, the values read without their documents (kept right on every write). */
+  private plucked = new Map<string, Map<string, unknown>>();
+  private plucks(coll: CollectionName, field: string): Map<string, unknown> {
+    const k = `${coll}\u0000${field}`;
+    return this.plucked.get(k) ?? this.plucked.set(k, new Map()).get(k)!;
+  }
+
+  /**
+   * ST10c: one field of some documents (e.g. the offer version of the requests behind a month's
+   * bookings), in one load of that field only: a document in memory answers itself.
+   */
+  pluck<K extends CollectionName>(coll: K, field: keyof Collections[K] & string, ids: readonly string[]): Map<string, unknown> {
+    const m = this.plucks(coll, field);
+    const e = this.ext.get(coll);
+    const out = new Map<string, unknown>();
+    const missing: string[] = [];
+    for (const id of new Set(ids)) {
+      const d = this.maps[coll].get(id) as Record<string, unknown> | undefined;
+      if (d) out.set(id, d[field]);
+      else if (m.has(id)) out.set(id, m.get(id));
+      else if (e && !e.full && !e.ids.has(id)) missing.push(id);
+    }
+    if (missing.length) {
+      this.miss({ coll, pluck: field, of: missing });
+      for (const id of missing) out.set(id, m.get(id));
+    }
+    return out;
+  }
+
+  private repluck(coll: CollectionName, id: string, doc: unknown): void {
+    for (const [k, m] of this.plucked) {
+      const [c, field] = k.split('\u0000') as [string, string];
+      if (c === coll && m.has(id)) m.set(id, doc === undefined ? undefined : (doc as Record<string, unknown>)[field]);
+    }
+  }
+
   /** Several documents at once (ST10b: one load for those not loaded). Missing ids are left out. */
   getMany<K extends CollectionName>(coll: K, ids: readonly string[]): Collections[K][] {
     const e = this.ext.get(coll);
@@ -757,6 +973,8 @@ export class Db {
   put<K extends CollectionName>(coll: K, doc: Collections[K]): Collections[K] {
     const id = docId(coll, doc);
     this.mark(coll, id, false);
+    this.touchMonths(coll, id, doc);
+    this.repluck(coll, id, doc);
     this.maps[coll].set(id, doc);
     this.reindex(coll, id, doc);
     this.bump(coll);
@@ -765,6 +983,8 @@ export class Db {
 
   remove(coll: CollectionName, id: string): void {
     this.mark(coll, id, true);
+    this.touchMonths(coll, id, undefined);
+    this.repluck(coll, id, undefined);
     this.maps[coll].delete(id);
     this.reindex(coll, id, undefined);
     this.bump(coll);
@@ -828,6 +1048,8 @@ export class Db {
   /** Undoes every write since the last commit() (a request that failed half way). */
   rollback(): void {
     for (const d of this.dirty.values()) {
+      this.touchMonths(d.coll, d.id, d.before);
+      this.repluck(d.coll, d.id, d.before);
       if (d.before === undefined) this.maps[d.coll].delete(d.id);
       else (this.maps[d.coll] as Map<string, unknown>).set(d.id, d.before);
       this.dropIndexes(d.coll);
@@ -836,6 +1058,7 @@ export class Db {
     if (this.metaBefore) this.metaVersion++;
     if (this.metaBefore) this.meta = JSON.parse(this.metaBefore) as Meta;
     this.dirty.clear();
+    this.created.clear();
     this.metaDirty = false;
     this.metaBefore = null;
     this.taken = false;
@@ -891,6 +1114,7 @@ export class Db {
     do id = `${prefix}${String(++n).padStart(4, '0')}`;
     while (taken(id));
     this.meta.counters[prefix] = n;
+    this.created.add(id);
     this.metaDirty = true;
     return id;
   }
@@ -941,8 +1165,12 @@ export class Db {
   /** pendingChanges() was called since the last commit (the store got the writes). */
   private taken = false;
 
+  /** ST10c: writes committed (the light copies read from the store are those of one count). */
+  private commits = 0;
+
   /** Forgets the writes once the store has them. */
   commit(): void {
+    if (this.dirty.size) this.commits++;
     // ST10b test store: writes a test made on the state directly reach the store's copy too.
     if (!this.taken && this.dirty.size && this.source?.sync) this.source.sync.keep(this.pendingChanges());
     this.taken = false;
@@ -952,6 +1180,7 @@ export class Db {
       this.version++;
     }
     this.dirty.clear();
+    this.created.clear();
     this.metaDirty = false;
     this.metaBefore = null;
   }
