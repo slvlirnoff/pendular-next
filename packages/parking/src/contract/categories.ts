@@ -13,7 +13,7 @@
  * Business trips, claims and fleet bookings stay module features (O2), set up in the desk's Business setup.
  * Pure: no I/O; the API and the fixture API both read it.
  */
-import type { CompanyModule, CompanyModules, DeskRole, Offer, OfferCategory, OfferType, RequestField } from '../types.js';
+import type { CompanyModule, CompanyModules, DeskRole, Offer, OfferCategory, OfferType, ParkingRequest, RequestField } from '../types.js';
 
 export const OFFER_CATEGORIES: OfferCategory[] = ['commute', 'business', 'operations'];
 
@@ -50,6 +50,11 @@ export const TYPES_OF_CATEGORY: Record<OfferCategory, OfferType[]> = {
 export function categoryOf(o: Pick<Offer, 'type' | 'category'>): OfferCategory {
   if (o.category && !CATEGORY_FIXED(o.type)) return o.category;
   return CATEGORY_OF_TYPE[o.type];
+}
+
+/** A request's category: a work day is booked on the car park's day offer but is business (O4). */
+export function categoryOfRequest(r: Pick<ParkingRequest, 'work'>, o: Pick<Offer, 'type' | 'category'>): OfferCategory {
+  return r.work ? 'business' : categoryOf(o);
 }
 
 /** Whether amounts of the offer can go on payroll (salary deductions, subsidies paid). Only commute offers do. */

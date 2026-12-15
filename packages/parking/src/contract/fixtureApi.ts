@@ -10,7 +10,7 @@
 import { licenceValid } from '../fleet/licence.js';
 import { noShowsDue } from '../fleet/availability.js';
 import { licenceCheckPolicyOf, licenceNoShowNews, licenceNoShowsDue } from '../fleet/licence.js';
-import type { BusinessTrip, DamageReport, FleetBooking, FleetVehicle, Place, VehicleBlock } from '../types.js';
+import type { BusinessTrip, DamageReport, FleetBooking, FleetVehicle, Place, VehicleBlock, WorkDayDetails } from '../types.js';
 import type { CommuteRecord, Fixtures, SeedFile } from '../fixtures.js';
 import { hectareZones, type ZoneLookup } from '../paretoOptions.js';
 import { MAX_PROOF_BYTES, applyProofFacts, base64Size, fromBase64, proofFactsProblem, samplePdf, sniffMime, toBase64, withSampleFile } from '../proofs.js';
@@ -89,6 +89,8 @@ import { poolFeatureProblem } from './carParkChecks.js';
 import { QUOTA_SENTENCES, grantedIncrease, increaseFor, isQuotaIncrease, quotaIncreaseProblem, quotaIncreaseRequest, quotaIncreaseTarget, withIncrease } from './quotaIncrease.js';
 import { quotaDayStates, roundWithPromoted, splitOverQuota, stillWaiting, waitingQuotaDays } from './quota.js';
 import { DECIDED, correctedReason, requestRound, actionRefusal, appealStillOpen, grantChangeToAppeal, upholdOutcomeOf, upholdSentence, askedOf, countGroups, doneText, expectedActions, groupsOf, isPermitOffer, grantRunsOn, placeOf, refusedSentence, reserveFree, freePermitPool, roundWaitlistWithTop, standingText, statusAfterRejectedAppeal, topOfWaitlist, whatToCheck, whyText } from './deskTask.js';
+import { REQUEST_TYPES } from './categories.js';
+import { asDeskTask, checkRequestType, checkWorkDay, deskTypeStep, receptionTaxiStep, taxiRows, type TaxiStepBody } from './requestTypes.js';
 import { affectedOf, holdsCount, awaitingMove, checkAddressBody, dueMoves, recheckAfterMove } from './addressChange.js';
 import { ADDRESS_ASK_WORKING_DAYS, addressSetSentence, askDueOn, askNews, correctionNews, correctionRows, homeLine, homeDoubtOf, homeToCheck, openAsk, openHrAsk } from './addressCorrection.js';
 import { addressChecks } from './addressCheck.js';
@@ -717,6 +719,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     releases: state.releases,
     closures,
     claims: fleet.claims,
+    get requestCosts() { return state.requests.filter((r) => r.taxi || r.generic); },
     subject: () => {
       throw new Error('mock occupancy has no rule subjects');
     },
@@ -907,7 +910,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   // As the API: granted days and days waiting for a round (or not yet decided); days waiting for the desk over the quota do not count twice.
   // B3 (Y6), as the API: each day counts its slot's weight (a half day 0.5).
   // M1: a permit holder's day at another site counts like any day (its request carries the pair, waiting for the round).
-  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId || !!state.requests.find((r) => r.id === b.requestId)?.pairRelease)))).reduce((a, b) => a + weightOf(config(), b), 0);
+  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && !b.work && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId || !!state.requests.find((r) => r.id === b.requestId)?.pairRelease)))).reduce((a, b) => a + weightOf(config(), b), 0);
   /** As the API's `Service.quotaExempt`: the person passes the daily policy's quota-exempt tier or one above it (default car park: the first daily one of their site). */
   const quotaExemptMock = (empId: string, carParkId?: string): boolean => {
     const emp = empById.get(empId);
@@ -1585,6 +1588,21 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           syncWaiting(r);
           updated.push(r);
           done.push({ requestId: id, action: a, text });
+          continue;
+        }
+        // JM task 2, as the API: a new place, a taxi or another request takes its own step.
+        const step = deskTypeStep(r, o, a, b, { now, by, newPlaceId: () => nid('PL-W') });
+        if (step) {
+          if ('bad' in step) {
+            rejected.push({ requestId: id, why: step.bad });
+            continue;
+          }
+          if (step.place) putIn(fleet.places, step.place);
+          Object.assign(r, step.request);
+          answeredByDesk(threadOf(r.id), now).forEach(putMessage);
+          syncWaiting(r);
+          updated.push(r);
+          done.push({ requestId: id, action: a, text: doneText(a, undefined, undefined, step.done) });
           continue;
         }
         switch (a) {
@@ -2739,6 +2757,27 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     'POST /api/me/requests': (c) => {
       const e = me(c);
       const o = offerById.get(c.body.offerId) ?? notFound(`offer ${c.body.offerId}`);
+      // JM task 2, as the API: a work day books a day of the car park's day offer; a new place, a taxi or another request goes to the desk.
+      if (REQUEST_TYPES.includes(o.type)) {
+        if (o.siteIds.length && !o.siteIds.includes(e.siteId)) throw new HttpError(409, 'otherSite', 'This offer is not for your site');
+        if (o.type === 'workDay') {
+          const w = checkWorkDay(c.body.work, (id) => fleet.trips.some((t) => t.id === id && t.employeeId === e.id));
+          if ('bad' in w) throw new HttpError(400, 'badRequest', w.bad);
+          const cp = c.body.carParkId as string | undefined;
+          if (!cp || !company.carParks.some((x) => x.id === cp)) throw new HttpError(400, 'badRequest', 'carParkId must be a known car park');
+          if (o.carParkIds.length && !o.carParkIds.includes(cp)) throw new HttpError(400, 'badRequest', `${cp} is not a car park of this offer`);
+          if (!company.offers.some((x) => x.type === 'occasional' && x.active && x.carParkIds.includes(cp))) throw new HttpError(409, 'noDayParking', `No day parking at ${cp}`);
+          const out = h['POST /api/me/bookings']!({ ...c, body: { carParkId: cp, dates: c.body.dates, ...(c.body.slotId ? { slotId: c.body.slotId } : {}), ...(c.body.part ? { part: c.body.part } : {}), ...(c.body.wishes ? { wishes: c.body.wishes } : {}), work: w.ok } }) as Booking[];
+          const first = out.find((b) => b.requestId);
+          return (first && state.requests.find((r) => r.id === first.requestId)) ?? notFound('work day');
+        }
+        const d = checkRequestType(o, c.body, { now, fileOk: (id) => id.startsWith(`F-${e.id}-`) && files.some((f) => f.fileId === id) });
+        if ('bad' in d) throw new HttpError(400, 'badRequest', d.bad);
+        const base: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: o.id, status: 'submitted', createdAt: now, offerVersion: o.version ?? 1, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }] };
+        const r = asDeskTask(base, o, d.ok);
+        state.requests.push(r);
+        return r;
+      }
       // The API's guards (T4), so ?mock=1 refuses what the API refuses.
       if (!deskActing && surveyFirst(o, config(), weekCurrent(state.survey, e.id, today()))) throw new HttpError(409, 'surveyFirst', 'Confirm your usual week first');
       if (!offerAtSite(o, e.siteId, company.carParks)) throw new HttpError(409, 'otherSite', 'This offer is not for your site');
@@ -3005,7 +3044,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         }
       }
       // B3 (QW11): the charger wish counts with an EV or PHEV declared (K3).
-      const more = { ...(pair ? { pairRelease: pair } : {}), ...(c.body.wishes?.ev === true && hasEv(e) ? { wishes: { ev: true } } : {}) };
+      // JM task 2 (O4), as the API: a work day (set by POST /api/me/requests) is outside the monthly days and says so.
+      const work = c.body.visitor ? undefined : (c.body.work as WorkDayDetails | undefined);
+      const more = { ...(pair ? { pairRelease: pair } : {}), ...(c.body.wishes?.ev === true && hasEv(e) ? { wishes: { ev: true } } : {}), ...(work ? { work } : {}) };
       const slotOffer = offerOfType(company.offers, c.body.visitor ? 'visitor' : 'occasional');
       const slotId = c.body.slotId ?? slotIdOf(c.body);
       if (!bookableSlots(config(), slotOffer, cpRow, company.sites.find((x) => x.id === cpRow?.siteId), e).some((x) => x.id === slotId)) throw new HttpError(400, 'badRequest', `The slot ${slotId} is not sold at ${c.body.carParkId}`);
@@ -3017,7 +3058,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // X0: a configured quota group wins over the offer's own quota.
       const rule = occ ? quotaRuleOf(occ, companyConfigOf(company.company)) : undefined;
       let perMonth = rule?.perMonth ?? null;
-      if (!c.body.visitor && perMonth !== null && occ && !deskActing) {
+      if (!c.body.visitor && !work && perMonth !== null && occ && !deskActing) {
         const within: string[] = [];
         for (const month of [...new Set(asked.map((d) => d.slice(0, 7)))].sort()) {
           const lim = quotaLimit(e.id, occ, month).perMonth;
@@ -3049,6 +3090,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], ...more };
           state.requests.push(r);
           const res = runFirstCome(r, procCtx());
+          if (work) for (const b of res.bookings) b.work = work;
           state.bookings.push(...res.bookings);
           applyResult(res);
           for (const b of res.bookings) pairRelease(b);
@@ -3064,12 +3106,13 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       // B8: a visitor space is first come, granted at once (as the API's runFirstCome), not left for the round.
       // B3 (QW2, Cyprien), as the API: a day at another site waiting for its round releases the
       // holder's own space in the same step (a request per day carries the pair).
-      if (pair && occ) {
+      if (work) for (const b of out) b.work = work;
+      if ((pair || work) && occ) {
         for (const b of out) {
           const r: ParkingRequest = { id: nid('R'), employeeId: e.id, offerId: occ.id, status: 'submitted', createdAt: now, dates: [b.date], ...fields, carParkId: c.body.carParkId, declared: {}, proofs: [], inbox: [], history: [{ at: now, by: e.id, kind: 'submitted', status: 'submitted' }], ...more };
           state.requests.push(r);
           b.requestId = r.id;
-          pairRelease({ ...b, status: 'granted' });
+          if (pair) pairRelease({ ...b, status: 'granted' });
         }
       }
       state.bookings.push(...out);
@@ -3627,6 +3670,21 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!plateKey(plate)) return { plate, date, found: null };
       const cps = c.query.get('carParkId') ? [parkIn(c, c.query.get('carParkId'))] : scope(c);
       return forReception(plateLookup(plate, date, rowsOf(cps, date), employees, extrasOf(cps, date)));
+    };
+    // JM task 2 (O6, O8), as the API: taxis for visitors, booked by reception, the fare entered after the ride.
+    h['GET /api/reception/taxis'] = (c) => {
+      deskOnly(c);
+      return taxiRows(state.requests, employees, { state: c.query.get('state') === 'all' ? 'all' : 'open', now });
+    };
+    h['POST /api/reception/taxis/:id'] = (c) => {
+      deskOnly(c);
+      const d = deskOf(c)!;
+      if (!canWrite(d, 'reception')) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
+      const r = state.requests.find((x) => x.id === c.params.id);
+      const res = receptionTaxiStep(r, c.body as TaxiStepBody, { now, by: d.id });
+      if ('bad' in res) throw new HttpError(res.status, res.status === 404 ? 'notFound' : res.status === 400 ? 'badRequest' : 'conflict', res.bad);
+      Object.assign(r!, res.request);
+      return r;
     };
     // B5 (Q3): "Let in" a permit holder who released today, as the API (routes/reception.ts letIn).
     h['POST /api/reception/let-in'] = (c) => {

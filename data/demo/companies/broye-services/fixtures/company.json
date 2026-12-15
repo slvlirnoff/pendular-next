@@ -468,7 +468,82 @@
       "purpose": "fleet"
     }
   ],
-  "offers": [],
+  "offers": [
+    {
+      "siteIds": [
+        "payerne",
+        "moudon"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "new-place",
+      "type": "placeRequest",
+      "name": {
+        "fr": "Nouveau lieu (client, fournisseur)",
+        "en": "New place (customer, supplier)",
+        "de": "Neuer Ort (Kunde, Lieferant)",
+        "it": "Nuovo luogo (cliente, fornitore)"
+      },
+      "description": {
+        "fr": "Un lieu qui manque dans la liste des lieux de l'entreprise, avec son centre de coûts. Le bureau de la mobilité l'ajoute.",
+        "en": "A place missing from the company places, with its cost centre. The mobility desk adds it.",
+        "de": "Ein Ort, der in der Liste der Firmenorte fehlt, mit seiner Kostenstelle. Das Mobilitätsbüro fügt ihn hinzu.",
+        "it": "Un luogo che manca nell'elenco dei luoghi dell'azienda, con il suo centro di costo. L'ufficio mobilità lo aggiunge."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      }
+    },
+    {
+      "siteIds": [
+        "payerne",
+        "moudon"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "other-business",
+      "type": "genericRequest",
+      "category": "business",
+      "name": {
+        "fr": "Autre demande professionnelle",
+        "en": "Other work request",
+        "de": "Andere geschäftliche Anfrage",
+        "it": "Altra richiesta di lavoro"
+      },
+      "description": {
+        "fr": "Une réservation ou une dépense pour le travail qui ne rentre dans aucun autre type : dates, lieu, coût estimé et centre de coûts.",
+        "en": "A booking or an expense for work that fits no other type: dates, place, estimated cost and cost centre.",
+        "de": "Eine Buchung oder Ausgabe für die Arbeit, die zu keinem anderen Typ passt: Daten, Ort, geschätzte Kosten und Kostenstelle.",
+        "it": "Una prenotazione o una spesa di lavoro che non rientra in nessun altro tipo: date, luogo, costo stimato e centro di costo."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      },
+      "requestFields": [
+        "dates",
+        "place",
+        "estimatedCost",
+        "costCentre",
+        "note"
+      ]
+    }
+  ],
   "exclusivityGroups": [],
   "roundPolicies": [],
   "savedRules": [],

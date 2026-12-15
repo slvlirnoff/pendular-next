@@ -104,6 +104,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'POST /api/reception/access': { carParkId: 'lhq-garage', plate: 'GE 777 111', name: 'Courier Swiss Post' },
     // B5: Ines released today and her space was rebooked (seed L-00145).
     'POST /api/reception/let-in': { carParkId: 'lhq-garage', releaseId: 'L-00145' },
+    'POST /api/reception/taxis/:id': { action: 'taxiBooked', taxi: { company: 'Taxi Lausanne' } },
     'POST /api/me/incidents': { kind: 'full', carParkId: 'lhq-garage' },
     'PUT /api/employees/:id/record': { contractPct: 90 },
     // P2: the desk logs a call and acts for Ines.
@@ -239,6 +240,12 @@ describe('contract', () => {
         const row = (list.body as { rows: { bookingId?: string; name: string }[] }).rows.find((x) => x.name === 'Net Plus Nettoyage' && x.bookingId);
         expect(row).toBeTruthy();
         s.url = `/api/reception/visitors/${row!.bookingId}/arrived`;
+      }
+      if (r.key === 'POST /api/reception/taxis/:id') {
+        // JM task 2: a taxi asked for a visitor, booked from reception's list.
+        const t = await api.handle({ method: 'POST', url: '/api/me/requests', headers: { 'X-Demo-User': 'E-0001' }, body: { offerId: 'taxi', taxi: { guest: 'Mr Guest', pickUp: { label: 'Lausanne station' }, at: '2026-12-10T09:00:00+01:00', dropOff: { label: 'Lausanne HQ' }, costCentre: 'CC-410' } } });
+        expect(t.status, JSON.stringify(t.body)).toBe(200);
+        s.url = `/api/reception/taxis/${(t.body as { id: string }).id}`;
       }
       if (r.key === 'POST /api/fleet/bookings/:id/check') {
         // Cyprien 14 Dec: a return past its time, from the Needs you list.

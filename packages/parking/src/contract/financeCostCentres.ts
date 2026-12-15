@@ -20,16 +20,16 @@ export function financeByCostCentre(
 ): { byCostCentre: FinanceView['byCostCentre']; mobility?: FinanceView['mobility'] } {
   const year = month.slice(0, 4);
   const upTo = [...ledger.keys()].filter((m) => m.slice(0, 4) === year && m <= month);
-  type Row = { parking: MonthYtd; subsidies: MonthYtd; fleet: MonthYtd; claims: MonthYtd };
+  type Row = { parking: MonthYtd; subsidies: MonthYtd; fleet: MonthYtd; claims: MonthYtd; requests: MonthYtd };
   const at = new Map<string, Row>();
   const z = () => ({ month: 0, yearToDate: 0 });
-  const row = (cc: string) => at.get(cc) ?? at.set(cc, { parking: z(), subsidies: z(), fleet: z(), claims: z() }).get(cc)!;
+  const row = (cc: string) => at.get(cc) ?? at.set(cc, { parking: z(), subsidies: z(), fleet: z(), claims: z(), requests: z() }).get(cc)!;
   const SUBSIDY = new Set(['ptSubsidy', 'bikeSubsidy', 'mobilityBudget']);
   const add = (x: MonthYtd, chf: number, thisMonth: boolean) => {
     x.yearToDate = r2(x.yearToDate + chf);
     if (thisMonth) x.month = r2(x.month + chf);
   };
-  for (const m of upTo) for (const l of ledger.get(m) ?? []) add(l.kind === 'travelRefund' ? row(l.costCentre).claims : SUBSIDY.has(l.kind) ? row(l.costCentre).subsidies : row(l.costCentre).parking, l.chf, m === month);
+  for (const m of upTo) for (const l of ledger.get(m) ?? []) add(l.kind === 'travelRefund' ? row(l.costCentre).claims : l.kind === 'requestCost' ? row(l.costCentre).requests : SUBSIDY.has(l.kind) ? row(l.costCentre).subsidies : row(l.costCentre).parking, l.chf, m === month);
   let fleetTotal: MonthYtd | null = null;
   if (fleet) {
     const today = fleet.today();
@@ -48,7 +48,7 @@ export function financeByCostCentre(
   const ccs = [...at.keys()].sort();
   const byCostCentre = ccs.map((cc) => {
     const x = at.get(cc)!;
-    return { costCentre: cc, month: x.parking.month, yearToDate: x.parking.yearToDate, subsidies: x.subsidies, ...(fleet ? { fleet: x.fleet } : {}), claims: x.claims };
+    return { costCentre: cc, month: x.parking.month, yearToDate: x.parking.yearToDate, subsidies: x.subsidies, ...(fleet ? { fleet: x.fleet } : {}), claims: x.claims, ...(x.requests.yearToDate || x.requests.month ? { requests: x.requests } : {}) };
   });
   const total = (f: (x: Row) => MonthYtd): MonthYtd => ({
     month: r2([...at.values()].reduce((a, x) => a + f(x).month, 0)),

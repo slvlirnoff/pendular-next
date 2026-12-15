@@ -107,6 +107,8 @@ export const LEDGER_MODULE: Record<LedgerKind, CompanyModule> = {
   rentedSpaces: 'parking',
   travelRefund: 'travelExpense',
   fleetUsage: 'fleet',
+  // Work days, taxis and other requests: shown with operations on, or when the month holds one.
+  requestCost: 'operations',
 };
 
 /** Whether a ledger kind shows: its module is on, or it holds an amount (history). */
@@ -142,7 +144,7 @@ export const AREA_MODULES: Partial<Record<DeskArea, CompanyModule[]>> = {
   rounds: ['parking'],
   occupancy: ['parking'],
   offers: ['parking'],
-  reception: ['parking'],
+  reception: ['parking', 'operations'],
   setup: ['parking', 'fleet'],
   fleet: ['fleet'],
   travel: ['travelExpense', 'fleet'],

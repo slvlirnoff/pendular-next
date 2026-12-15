@@ -104,6 +104,8 @@ export interface CompanyProfile {
   deskUsers: (Pick<DeskUser, 'id' | 'name' | 'role'> & { readOnly?: boolean; local?: string; siteIds?: string[]; carParkIds?: string[] })[];
   /** Offers kept from the Demo SA templates (parking companies). */
   offers: ('occasional' | 'visitor' | 'carpool' | 'release' | 'pt-subsidy' | 'bike-subsidy' | 'temporary-medical' | 'motorbike-day')[];
+  /** JM task 2: business and operations request types kept from Demo SA (a work day needs day parking). */
+  requestTypes?: ('work-day' | 'new-place' | 'taxi' | 'other-business')[];
   prices: { permitMonth: number; dayChf: number; carpoolMonth?: number; releaseCredit: number; ptSubsidy?: { pct: number; capChf: number }; bikeSubsidy?: { bike: number; ebike: number } };
   /** Tie-break inside a tier (company option): lottery (default) or seniority. */
   tieBreak?: 'lottery' | 'seniority';
@@ -174,6 +176,7 @@ export const PROFILES: CompanyProfile[] = [
       { id: 'desk-finance', name: 'Murielle Vuille', role: 'finance', readOnly: true, local: 'murielle.vuille' },
     ],
     offers: ['occasional', 'visitor', 'carpool', 'release', 'pt-subsidy', 'bike-subsidy'],
+    requestTypes: ['work-day', 'new-place', 'taxi'],
     prices: { permitMonth: 60, dayChf: 5, carpoolMonth: 30, releaseCredit: 3, ptSubsidy: { pct: 30, capChf: 450 }, bikeSubsidy: { bike: 300, ebike: 800 } },
     tieBreak: 'seniority',
     plates: 0.86,
@@ -220,6 +223,7 @@ export const PROFILES: CompanyProfile[] = [
       { id: 'desk-hr', name: 'Frédéric Pillonel', role: 'hr', local: 'frederic.pillonel' },
     ],
     offers: [],
+    requestTypes: ['new-place', 'other-business'],
     prices: { permitMonth: 0, dayChf: 0, releaseCredit: 0 },
     plates: 0.9,
     plateCanton: 'VD',
@@ -284,6 +288,7 @@ export const PROFILES: CompanyProfile[] = [
       { id: 'desk-finance', name: 'Hélène Bertholet', role: 'finance', readOnly: true, local: 'helene.bertholet' },
     ],
     offers: [],
+    requestTypes: ['new-place', 'other-business', 'taxi'],
     prices: { permitMonth: 0, dayChf: 0, releaseCredit: 0 },
     plates: 0.55,
     plateCanton: 'VD',
@@ -346,6 +351,7 @@ export const PROFILES: CompanyProfile[] = [
       { id: 'desk-audit', name: 'Caroline Turin', role: 'auditor', readOnly: true, local: 'caroline.turin' },
     ],
     offers: ['occasional', 'visitor', 'carpool', 'release', 'pt-subsidy', 'bike-subsidy', 'temporary-medical', 'motorbike-day'],
+    requestTypes: ['work-day', 'new-place', 'taxi', 'other-business'],
     prices: { permitMonth: 75, dayChf: 7, carpoolMonth: 35, releaseCredit: 3, ptSubsidy: { pct: 40, capChf: 800 }, bikeSubsidy: { bike: 300, ebike: 600 } },
     plates: 0.78,
     plateCanton: 'VD',
