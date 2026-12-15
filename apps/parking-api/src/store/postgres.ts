@@ -137,6 +137,15 @@ end $$`,
     id: '015_typed_columns',
     sql: typedColumnsSql(),
   },
+  {
+    // ST10c: values kept per month (Store.kept); writes drop those of their months.
+    id: '016_kept',
+    sql: [
+      'create table if not exists parking.kept (name text not null, month text not null, arg text not null, months text[] not null, deps text[] not null, stamp text not null, value jsonb not null, primary key (name, month, arg))',
+      'create table if not exists parking.kept_gen (id int primary key, n bigint not null)',
+      'insert into parking.kept_gen (id, n) values (1, 0) on conflict do nothing',
+    ].join(';\n'),
+  },
 ];
 
 /** The SQL above with `parking` replaced by the client's schema. */
@@ -377,6 +386,7 @@ export async function postgresStore(target: string | SqlClient, opts: PostgresOp
   const T = (c: CollectionName) => S(table(c));
   const external = opts.external ?? globalThis.process?.env?.PARKING_SQL_EXTERNAL !== '0';
   const externals = external ? EXTERNAL : undefined;
+  let keptGen = 0;
   const putMeta = (q: Queryable, meta: unknown) => q.query(S("insert into parking.meta (key, value) values ('meta', $1) on conflict (key) do update set value = excluded.value"), [JSON.stringify(meta)]);
   return {
     kind: 'postgres',
@@ -407,7 +417,10 @@ export async function postgresStore(target: string | SqlClient, opts: PostgresOp
           await insertDocs(client, db.schema, c, docs.map((d) => ({ id: docId(c, d as never), doc: d })));
         }
         await putMeta(client, snapshot.meta);
+        await client.query(S('truncate parking.kept'));
+        await client.query(S('update parking.kept_gen set n = n + 1 where id = 1'));
       });
+      keptGen++;
     },
     audit: postgresAudit(db),
     credentials: {
@@ -435,7 +448,32 @@ export async function postgresStore(target: string | SqlClient, opts: PostgresOp
         for (const [c, rows] of byColl) await insertDocs(client, db.schema, c, rows);
         for (const r of changes.remove) await client.query(`delete from ${T(r.coll)} where id = $1`, [r.id]);
         if (changes.meta) await putMeta(client, changes.meta);
+        // ST10c: the kept values this write changes go in the same transaction.
+        if (changes.kept?.length) {
+          for (const d of changes.kept) {
+            await client.query(
+              S('delete from parking.kept where $1 = any(deps) and ($2 or months && $3::text[] or ($4::text is not null and exists (select 1 from unnest(months) m where m >= $4)))'),
+              [d.coll, !!d.all, d.months, d.from ?? null],
+            );
+          }
+          await client.query(S('update parking.kept_gen set n = n + 1 where id = 1'));
+        }
       });
+      if (changes.kept?.length) keptGen++;
+    },
+    kept: {
+      async load() {
+        const r = await db.query<{ name: string; month: string; arg: string; months: string[]; deps: string[]; stamp: string; value: unknown }>(S('select name, month, arg, months, deps, stamp, value from parking.kept'));
+        keptGen = Number((await db.query<{ n: string }>(S('select n from parking.kept_gen where id = 1'))).rows[0]?.n ?? 0);
+        return r.rows.map((x) => ({ ...x, deps: x.deps as CollectionName[] }));
+      },
+      async save(row, gen) {
+        await db.query(
+          S('insert into parking.kept (name, month, arg, months, deps, stamp, value) select $1, $2, $3, $4, $5, $6, $7 where (select n from parking.kept_gen where id = 1) = $8 on conflict (name, month, arg) do update set months = excluded.months, deps = excluded.deps, stamp = excluded.stamp, value = excluded.value'),
+          [row.name, row.month, row.arg, row.months, row.deps, row.stamp, JSON.stringify(row.value), gen],
+        );
+      },
+      gen: () => keptGen,
     },
     async close() {
       await db.close();

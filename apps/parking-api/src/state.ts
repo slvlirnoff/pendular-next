@@ -583,6 +583,29 @@ export interface ChangeSet {
   audit?: AuditEvent[];
   put: { coll: CollectionName; id: string; doc: unknown }[];
   remove: { coll: CollectionName; id: string }[];
+  /** ST10c: what the values kept in the store (Store.kept) lose with this write, per collection. */
+  kept?: KeptDrop[];
+}
+
+/** ST10c: a write's months per collection (`from` = from that month on; `all` = every month). */
+export interface KeptDrop {
+  coll: CollectionName;
+  months: string[];
+  from?: string;
+  all?: boolean;
+}
+
+/** ST10c: a value kept per month in the store (Service.monthMemo with `persist`). */
+export interface KeptRow {
+  name: string;
+  month: string;
+  arg: string;
+  /** The months whose writes drop it, and the collections it read. */
+  months: string[];
+  deps: CollectionName[];
+  /** The company's settings it was computed under (Service.settingsKey). */
+  stamp: string;
+  value: unknown;
 }
 
 type Maps = { [K in CollectionName]: Map<string, Collections[K]> };
@@ -631,6 +654,12 @@ export class Db {
     return colls.map((c) => this.versions.get(c) ?? 0).join('|');
   }
 
+  /** ST10c: what this write drops of the values kept in the store, per collection. */
+  private drops = new Map<CollectionName, { months: Set<string>; from?: string; all?: boolean }>();
+  private dropOf(coll: CollectionName) {
+    return this.drops.get(coll) ?? this.drops.set(coll, { months: new Set() }).get(coll)!;
+  }
+
   private seeDoc(coll: CollectionName, id: string, doc: unknown): void {
     const f = MONTHS_OF[coll];
     if (!f) return;
@@ -643,12 +672,18 @@ export class Db {
   /** ST10c: a document is written: the months it was about and is about now move on. */
   private touchMonths(coll: CollectionName, id: string, doc: unknown): void {
     const f = MONTHS_OF[coll];
-    if (!f) return;
+    if (!f) {
+      this.dropOf(coll).all = true;
+      return;
+    }
     const was = this.seen.get(coll)?.get(id);
     const now = doc === undefined ? undefined : (f as (d: unknown) => MonthsOf)(doc);
     for (const x of [was, now]) {
       if (!x) continue;
       for (const mo of x.months) this.monthGens.set(`${coll}|${mo}`, (this.monthGens.get(`${coll}|${mo}`) ?? 0) + 1);
+      const drop = this.dropOf(coll);
+      for (const mo of x.months) drop.months.add(mo);
+      if (x.tail && (!drop.from || x.tail < drop.from)) drop.from = x.tail;
       if (x.tail) {
         let t = this.tails.get(coll);
         if (!t) this.tails.set(coll, (t = new Map()));
@@ -662,6 +697,7 @@ export class Db {
       if (!t) this.tails.set(coll, (t = new Map()));
       t.set('0000-00', (t.get('0000-00') ?? 0) + 1);
       this.blindWrites++;
+      this.dropOf(coll).all = true;
     }
     this.seeDoc(coll, id, doc);
   }
@@ -1059,6 +1095,7 @@ export class Db {
     if (this.metaBefore) this.meta = JSON.parse(this.metaBefore) as Meta;
     this.dirty.clear();
     this.created.clear();
+    this.drops.clear();
     this.metaDirty = false;
     this.metaBefore = null;
     this.taken = false;
@@ -1157,7 +1194,8 @@ export class Db {
       if (d.removed) remove.push({ coll: d.coll, id: d.id });
       else put.push({ coll: d.coll, id: d.id, doc: this.maps[d.coll].get(d.id) });
     }
-    const out: ChangeSet = { meta: this.metaDirty ? this.meta : null, put, remove };
+    const kept: KeptDrop[] = [...this.drops].map(([coll, d]) => ({ coll, months: [...d.months], ...(d.from ? { from: d.from } : {}), ...(d.all ? { all: true } : {}) }));
+    const out: ChangeSet = { meta: this.metaDirty ? this.meta : null, put, remove, ...(kept.length ? { kept } : {}) };
     this.taken = true;
     return out;
   }
@@ -1181,6 +1219,7 @@ export class Db {
     }
     this.dirty.clear();
     this.created.clear();
+    this.drops.clear();
     this.metaDirty = false;
     this.metaBefore = null;
   }

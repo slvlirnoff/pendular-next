@@ -26,6 +26,8 @@ for c, rows in s['collections'].items():
         buf.write(f"{esc(i)}\t{e}\t{esc(json.dumps(d, ensure_ascii=False, separators=(',', ':')))}\n")
     subprocess.run(psql + ['-c', f'\\copy parking.{t} (id, employee_id, doc) from stdin'], input=buf.getvalue().encode(), check=True)
     print(c, len(seen))
+# Values kept per month (ST10c) belong to the state they were computed on.
+if 'kept' in tables: subprocess.run(psql + ['-c', 'truncate parking.kept'], check=True)
 m = io.StringIO(); m.write('meta\t' + esc(json.dumps(s['meta'], ensure_ascii=False, separators=(',', ':'))) + '\n')
 subprocess.run(psql + ['-c', "delete from parking.meta where key='meta'"], check=True)
 subprocess.run(psql + ['-c', '\\copy parking.meta (key, value) from stdin'], input=m.getvalue().encode(), check=True)

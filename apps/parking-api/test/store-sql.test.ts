@@ -7,6 +7,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getTableColumns } from 'drizzle-orm';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
+import type { Service } from '../src/service.js';
+import { parkingUseFor } from '../src/routes/reports.js';
 import { MIGRATIONS, postgresStore, sqlSource } from '../src/store/postgres.js';
 import { pgliteClient, schemaOf, type SqlClient } from '../src/store/sql.js';
 import { TYPED } from '../src/store/schema.js';
@@ -90,6 +92,41 @@ describe('SQL store on PGlite (ST10)', () => {
     const row = await db.query<{ status: string; date: string }>("select status, date from parking.bookings where employee_id = 'E-0010' and date = '2026-12-10'");
     expect(row.rows.length).toBeGreaterThan(0);
   }, 120_000);
+
+  it('keeps ledger and parking use months across a restart; a write drops its months (ST10c)', async () => {
+    const months = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`);
+    const read = (svc: Service) => svc.withData(() => ({ ledger: months.map((m) => svc.ledger(m)), use: parkingUseFor(svc, { kind: 'desk', user: svc.db.meta.deskUsers[0]! }, new URLSearchParams()) }));
+    const count = async (where = '') => (await db.query<{ n: number }>(`select count(*)::int n from parking.kept ${where}`)).rows[0]!.n;
+    const settle = async (n: number) => {
+      for (let i = 0; i < 100 && (await count()) < n; i++) await new Promise((r) => setTimeout(r, 20));
+    };
+    const first = await openApp(fx, { store: await postgresStore(db) });
+    const a = await read(first.service);
+    await settle(24);
+    expect(await count("where name = 'ledger'")).toBe(12);
+    expect(await count("where name = 'parkingUse'")).toBeGreaterThanOrEqual(12);
+    // A restart reads the kept months: no booking is loaded for them.
+    const second = await openApp(fx, { store: await postgresStore(db) });
+    const before = second.service.faults.slice + second.service.faults.ids + second.service.faults.all;
+    const b = await read(second.service);
+    expect(b).toEqual(JSON.parse(JSON.stringify(a)));
+    expect(second.service.db.loadedBy().get('bookings') ?? 0).toBe(0);
+    expect(second.service.faults.slice + second.service.faults.ids + second.service.faults.all - before).toBeLessThan(12);
+    // A booking in December drops December (and its neighbours for parking use), not January.
+    const booked = await second.app.request('/api/me/bookings', { method: 'POST', headers: { ...H, 'X-Demo-User': 'E-0011' }, body: JSON.stringify({ carParkId: 'lhq-garage', dates: ['2026-12-11'], part: 'full' }) });
+    expect(booked.status).toBeLessThan(300);
+    expect(await count("where name = 'ledger' and month = '2026-12'")).toBe(0);
+    expect(await count("where name = 'ledger' and month = '2026-01'")).toBe(1);
+    expect(await count("where name = 'parkingUse' and month = '2026-11'")).toBe(0);
+    // After another restart December is computed again from the tables, the others come from the store.
+    const third = await openApp(fx, { store: await postgresStore(db) });
+    const c = await read(third.service);
+    const fresh = await openApp(fx, { store: await postgresStore(db) });
+    (fresh.service as unknown as { persisted: Map<string, unknown> }).persisted.clear();
+    const d = await read(fresh.service);
+    const sorted = (x: typeof c) => ({ ...x, ledger: x.ledger.map((l) => [...l].sort((p, q) => (`${p.kind}|${p.ref}` < `${q.kind}|${q.ref}` ? -1 : 1))) });
+    expect(JSON.parse(JSON.stringify(sorted(c)))).toEqual(JSON.parse(JSON.stringify(sorted(d))));
+  }, 180_000);
 
   it('keeps another company in its own schema', async () => {
     const other = await pgliteClient(schemaOf('atelier-nord'));

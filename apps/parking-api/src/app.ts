@@ -192,6 +192,8 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
   const api = build(fixtures, { ...opts, store }, saved ? new Db(saved) : null);
   // ST10b: a saved state leaves the external collections in the store, read when a request needs them.
   if (saved && store.source && store.externals) api.service.db.attach(store.source, store.externals, false);
+  // ST10c: the values kept per month in the store (a saved state only: a new one starts without).
+  if (saved) await api.service.loadKept();
   if (!saved && opts.blank) {
     const blank = blankSnapshot(api.service, opts.blank.name, opts.blank.id, '\u0000none');
     if (opts.realClock) blank.meta.now = realNow();

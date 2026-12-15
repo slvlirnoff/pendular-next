@@ -33,6 +33,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
+import type { KeptRow } from './state.js';
 import type { FileBlobs } from './files/blobs.js';
 import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
@@ -571,7 +572,7 @@ export class Service {
         }
       }
       return engine.ledgerForMonth(month, { ...base.ctx, bookings, releases }, base.employees);
-    });
+    }, [], true);
     // ST10b: a year of months read one after the other: the month's days are dropped once its lines
     // are kept (a read only; a later read loads again and the request reruns on the kept lines).
     if (dropAfter && computed) this.dropLoaded();
@@ -607,9 +608,10 @@ export class Service {
    * sites, holidays; not the clock). A year of months asked again after a write computes only the
    * months the write changed.
    */
-  monthMemo<T>(name: string, month: string, monthly: readonly CollectionName[], whole: readonly CollectionName[], arg: string, fn: () => T, alsoMonths: readonly string[] = []): T {
-    const key = `${[month, ...alsoMonths].map((m) => this.db.monthKey(monthly, m)).join(';')}#${this.db.collVersions(whole)}#${this.settingsKey()}#${arg}`;
-    if (this.monthDb !== this.db) (this.monthMemos.clear(), (this.monthDb = this.db));
+  monthMemo<T>(name: string, month: string, monthly: readonly CollectionName[], whole: readonly CollectionName[], arg: string, fn: () => T, alsoMonths: readonly string[] = [], persist = false): T {
+    const gens = `${[month, ...alsoMonths].map((m) => this.db.monthKey(monthly, m)).join(';')}#${this.db.collVersions(whole)}`;
+    const key = `${gens}#${this.settingsKey()}#${arg}`;
+    if (this.monthDb !== this.db) (this.monthMemos.clear(), this.persisted.clear(), (this.monthDb = this.db));
     const k = `${name}\u0000${month}\u0000${arg}`;
     const kept = this.monthMemos.get(k);
     if (kept && kept.key === key) {
@@ -618,7 +620,20 @@ export class Service {
       this.monthMemos.set(k, kept);
       return kept.value as T;
     }
+    // ST10c: a value the store kept (a restart): good while nothing it reads was written since this state opened.
+    const stored = persist ? this.persisted.get(k) : undefined;
+    if (stored && stored.stamp === this.settingsKey() && /^[0.|;#]*$/.test(gens)) {
+      this.monthMemos.set(k, { key, value: stored.value });
+      return stored.value as T;
+    }
+    const kept2 = this.opts.store.kept;
+    const gen = kept2?.gen();
+    const clean = !this.db.hasChanges();
     const value = fn();
+    if (persist && kept2 && clean && !this.db.hasChanges() && gen !== undefined) {
+      const row: KeptRow = { name, month, arg, months: [month, ...alsoMonths], deps: [...monthly, ...whole], stamp: this.settingsKey(), value };
+      kept2.save(row, gen).catch((e: unknown) => console.warn(`kept ${name} ${month}: ${(e as Error).message}`));
+    }
     this.monthMemos.delete(k);
     this.monthMemos.set(k, { key, value });
     if (this.monthMemos.size > 2000) this.monthMemos.delete(this.monthMemos.keys().next().value!);
@@ -626,6 +641,15 @@ export class Service {
   }
 
   private monthMemos = new Map<string, { key: string; value: unknown }>();
+  /** ST10c: the values the store kept (Store.kept), as the state opened; dropped with the state (a reset). */
+  private persisted = new Map<string, KeptRow>();
+
+  /** ST10c: reads the store's kept values once the state is open (openApp). */
+  async loadKept(): Promise<void> {
+    const rows = (await this.opts.store.kept?.load()) ?? [];
+    this.monthDb = this.db;
+    this.persisted = new Map(rows.map((r) => [`${r.name}\u0000${r.month}\u0000${r.arg}`, r]));
+  }
   private monthDb: Db | null = null;
   private settings: { v: number; db: Db; key: string } | null = null;
 

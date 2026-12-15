@@ -546,7 +546,7 @@ export function useParts(svc: Service, from: string, last: string): UsePart {
       computed = true;
       // The requests in light copies (the fields the day figures read), one narrow load.
       return usePart(svc.ctxWindow(a, b), svc.db.lightRequests(a, b) as unknown as ParkingRequest[], a, b);
-    }, [addMonths(m, -1), addMonths(m, 1)]);
+    }, [addMonths(m, -1), addMonths(m, 1)], true);
     if (computed) svc.dropLoaded();
     for (const [cp, days] of Object.entries(part.days)) (out.days[cp] ??= []).push(...days);
     Object.assign(out.booked, part.booked);
