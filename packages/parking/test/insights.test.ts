@@ -114,7 +114,7 @@ describe('finders', () => {
     expect(r.count).toBe(2);
   });
 
-  it('could switch: holds a permit and ratio at most 1.3', () => {
+  it('could switch: holds a space and ratio at most 1.3', () => {
     const r = runFinder('couldSwitch', inp);
     expect(r.count).toBe(1);
     expect(r.employeeIds).toEqual(['B']); // the desk sees everyone

@@ -31,7 +31,7 @@ describe('modules in the configuration', () => {
     expect(companyConfigProblems({ ...base, modules: { fleet: 'no' } as never }).join()).toMatch(/modules/);
   });
 
-  it('refuses the routes of a module that is off, and the carpool permit request', () => {
+  it('refuses the routes of a module that is off, and the carpool space request', () => {
     const on = modulesOf(undefined);
     const off = { parking: true, fleet: false, travelExpense: false, carpool: false, survey: true };
     const type = (id: string) => (id === 'carpool' ? ('carpool' as const) : ('yearlyPermit' as const));
@@ -66,7 +66,7 @@ describe.each([
     for (const o of v.options.filter((o: any) => o.mode === 'pt' || o.mode === 'ownCar' || o.mode === 'partner')) expect(['pick', 'allowed', 'notOffered']).toContain(o.verdict.level);
   });
 
-  it('fleet off: no pool vehicle among the options; the Plan search still answers', async () => {
+  it('fleet off: no fleet vehicle among the options; the Plan search still answers', async () => {
     const call = make();
     expect((await call('/api/me/trips/search', 'E-0001', 'POST', yverdon)).body.options.some((o: any) => o.mode === 'fleetCar' || o.mode === 'fleetBike')).toBe(true);
     expect((await call('/api/company/config', 'desk-mobility', 'PUT', { modules: { fleet: false } })).status).toBe(200);
@@ -76,7 +76,7 @@ describe.each([
     expect(r.body.options.some((o: any) => o.mode === 'pt')).toBe(true);
   });
 
-  it('carpool off: profile and the carpool permit refused; reading stays', async () => {
+  it('carpool off: profile and the carpool space refused; reading stays', async () => {
     const call = make();
     expect((await call('/api/company/config', 'desk-mobility', 'PUT', { modules: { carpool: false } })).status).toBe(200);
     expect((await call('/api/me/carpool/profile', 'E-0007', 'PUT', { optedIn: true, role: 'passenger' })).status).toBe(409);

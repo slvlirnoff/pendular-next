@@ -33,8 +33,8 @@ const TERMS = {
 const gate = async (call: Call, date: string, cp = 'lhq-garage') => (await call<GateList>('GET', `/api/occupancy/gate?carParkId=${cp}&date=${date}`, DESK)).body.rows;
 
 for (const [name, open] of [['API', real]] as const) {
-  describe(`P3 grant terms and actions (${name})`, () => {
-    it('previews a grant with terms without saving, then grants with them and asks for the document', async () => {
+  describe(`P3 attribution terms and actions (${name})`, () => {
+    it('previews an attribution with terms without saving, then attributes with them and asks for the document', async () => {
       const call = await open();
       const pre = await call<DecideResult>('POST', '/api/desk/decide', DESK, { requestIds: [MARCO_2027], decision: 'grant', terms: TERMS, preview: true });
       expect(pre.status).toBe(200);
@@ -73,7 +73,7 @@ for (const [name, open] of [['API', real]] as const) {
       expect(other.body.rejected[0]!.why).toMatch(/grant or upholdAppeal/);
     });
 
-    it('lists the actions of a running permit and ends it early: prorated, dry run first', async () => {
+    it('lists the actions of a running space and ends it early: prorated, dry run first', async () => {
       const call = await open();
       const d = await call<GrantDetail>('GET', '/api/grants/G-00001', DESK);
       expect(d.body.employee.id).toBe(INES);
@@ -117,7 +117,7 @@ for (const [name, open] of [['API', real]] as const) {
       expect(back.body.grant.suspensions).toEqual([expect.objectContaining({ from: '2026-12-14', to: '2026-12-20' })]);
     });
 
-    it('moves a running permit: it ends the day before and a new grant runs at the new car park and price', async () => {
+    it('moves a running space: it ends the day before and a new attribution runs at the new car park and price', async () => {
       const call = await open();
       // A Renens holder, from the surface lot to P+Rail Renens (same site, another price).
       const m = await call<GrantActionResult>('POST', `/api/grants/${RENENS_GRANT}/actions`, DESK, { action: 'move', carParkId: 'prail-renens', from: '2026-12-14' });
@@ -132,7 +132,7 @@ for (const [name, open] of [['API', real]] as const) {
       expect((await call('POST', '/api/grants/G-00001/actions', DESK, { action: 'move', carParkId: 'renens-lot', from: '2026-12-14' })).status).toBe(400);
     });
 
-    it('an offered space on a granted request moves the permit when accepted (T18)', async () => {
+    it('an offered space on an attributed request moves the space when accepted (T18)', async () => {
       const call = await open();
       const g = (await call<GrantDetail>('GET', `/api/grants/${RENENS_GRANT}`, DESK)).body.grant;
       // Sites (10 Dec): a permit is never offered at the other site (days requests may be, R5 review).

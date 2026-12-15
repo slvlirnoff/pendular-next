@@ -69,7 +69,7 @@ describe('K3 matches', () => {
 describe('K3 request wishes', () => {
   // Sites (10 Dec): Renens has two car parks for the yearly permit; Lausanne HQ one.
   const yearly = offer('yearly-permit-renens');
-  it('ranks car parks for a permit with several, and asks for the first', () => {
+  it('ranks car parks for a space with several, and asks for the first', () => {
     expect(ranksCarParks(yearly)).toBe(true);
     expect(ranksCarParks(offer('yearly-permit-lhq'))).toBe(false);
     expect(ranksCarParks(offer('pt-subsidy'))).toBe(false);

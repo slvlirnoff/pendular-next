@@ -268,7 +268,7 @@ export const DEMO_CONFIG: CompanyConfig = {
   // P7: the payroll system's wage types (Abacus-style numbers, invented), cut-off and pay day.
   payroll: {
     wageCodes: {
-      permitFee: { code: '5410', label: 'Parking permit' },
+      permitFee: { code: '5410', label: 'Parking space' },
       occasionalFee: { code: '5420', label: 'Occasional parking days' },
       releaseCredit: { code: '6110', label: 'Parking release credit' },
       closureCredit: { code: '6115', label: 'Parking closure credit' },
@@ -367,7 +367,7 @@ function companyFile(): CompanyFile {
       id: 'yearly-permit-lhq',
       type: 'yearlyPermit',
       siteIds: ['lausanne-hq'],
-      name: { fr: 'Abonnement de parking annuel, Lausanne HQ', en: 'Yearly parking permit, Lausanne HQ', de: 'Jahresparkbewilligung, Lausanne HQ', it: 'Permesso di parcheggio annuale, Lausanne HQ' },
+      name: { fr: 'Place de parc annuelle, Lausanne HQ', en: 'Yearly parking space, Lausanne HQ', de: 'Jahresparkplatz, Lausanne HQ', it: 'Posto auto annuale, Lausanne HQ' },
       description: {
         fr: `Une place au garage de Lausanne HQ pour 2027. Ouvert à tous hors de la zone d'exclusion (domicile à ${z.maxWalkMin} min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF ${C.releaseCredit.chf} par jour libéré.`,
         en: `A space in the Lausanne HQ garage for 2027. Open to everyone outside the exclusion zone (homes within a ${z.maxWalkMin} min walk). People who need a space come first (reduced mobility, shifts before the first train, carpools, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF ${C.releaseCredit.chf} back per day released.`,
@@ -387,7 +387,7 @@ function companyFile(): CompanyFile {
       id: 'yearly-permit-renens',
       type: 'yearlyPermit',
       siteIds: ['renens'],
-      name: { fr: 'Abonnement de parking annuel, Renens', en: 'Yearly parking permit, Renens', de: 'Jahresparkbewilligung, Renens', it: 'Permesso di parcheggio annuale, Renens' },
+      name: { fr: 'Place de parc annuelle, Renens', en: 'Yearly parking space, Renens', de: 'Jahresparkplatz, Renens', it: 'Posto auto annuale, Renens' },
       description: {
         fr: `Une place à Renens pour 2027 : parking de surface (CHF 80) ou P+Rail de la gare (CHF 95). Ouvert à tous hors de la zone d'exclusion (domicile à ${z.maxWalkMin} min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF ${C.releaseCredit.chf} par jour libéré.`,
         en: `A space at Renens for 2027: the surface lot (CHF 80) or the station's P+Rail (CHF 95). Open to everyone outside the exclusion zone (homes within a ${z.maxWalkMin} min walk). People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives. Release it on days you don't need it and get CHF ${C.releaseCredit.chf} back per day released.`,
@@ -430,12 +430,12 @@ function companyFile(): CompanyFile {
     offer({
       id: 'carpool',
       type: 'carpool',
-      name: { fr: 'Abonnement covoiturage', en: 'Carpool permit', de: 'Fahrgemeinschafts-Bewilligung', it: 'Permesso car pooling' },
+      name: { fr: 'Place covoiturage', en: 'Carpool space', de: 'Fahrgemeinschaftsplatz', it: 'Posto car pooling' },
       description: {
-        fr: 'Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; l’abonnement est accordé dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.',
-        en: 'For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the permit is granted as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.',
+        fr: 'Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; la place est accordée dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.',
+        en: 'For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the space is attributed as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.',
         de: 'Für die fahrende Person: ein Platz zum Fahrgemeinschaftstarif (halber Preis). Laden Sie Kolleginnen und Kollegen auf Ihrem Weg ein; bewilligt wird, sobald eine Person bestätigt. Mitfahrende zahlen nichts und behalten 6 gelegentliche Tage pro Monat.',
-        it: 'Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il permesso è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese.',
+        it: 'Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il posto è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese.',
       },
       // Only the Lausanne HQ garage has a carpool pool (sites, 10 Dec).
       siteIds: ['lausanne-hq'],
@@ -497,7 +497,7 @@ function companyFile(): CompanyFile {
       id: 'pt-subsidy',
       type: 'ptSubsidy',
       name: { fr: 'Subvention abonnement TP', en: 'PT subscription subsidy', de: 'ÖV-Abo-Beitrag', it: 'Sussidio abbonamento TP' },
-      description: { fr: "50 % de l'abonnement annuel calculé pour votre trajet, jusqu'à CHF 600 par an. Accordée de suite ; sur contrôle, la quittance doit montrer un abonnement au moins aussi cher.", en: '50% of the yearly pass priced for your commute, up to CHF 600 a year. Granted at once; if checked, the receipt must show a pass that costs at least as much.', de: '50 % des für Ihren Arbeitsweg berechneten Jahresabos, bis CHF 600 pro Jahr. Sofort bewilligt; bei einer Kontrolle muss die Quittung ein mindestens so teures Abo zeigen.', it: '50 % dell’abbonamento annuale calcolato per il suo tragitto, fino a CHF 600 all’anno. Concesso subito; in caso di controllo, la ricevuta deve mostrare un abbonamento che costa almeno altrettanto.' },
+      description: { fr: "50 % de l'abonnement annuel calculé pour votre trajet, jusqu'à CHF 600 par an. Accordée de suite ; sur contrôle, la quittance doit montrer un abonnement au moins aussi cher.", en: '50% of the yearly pass priced for your commute, up to CHF 600 a year. Attributed at once; if checked, the receipt must show a pass that costs at least as much.', de: '50 % des für Ihren Arbeitsweg berechneten Jahresabos, bis CHF 600 pro Jahr. Sofort bewilligt; bei einer Kontrolle muss die Quittung ein mindestens so teures Abo zeigen.', it: '50 % dell’abbonamento annuale calcolato per il suo tragitto, fino a CHF 600 all’anno. Concesso subito; in caso di controllo, la ricevuta deve mostrare un abbonamento che costa almeno altrettanto.' },
       carParkIds: [],
       eligibility: null,
       exclusivityGroupId: permitGroup,
@@ -691,9 +691,9 @@ function companyFile(): CompanyFile {
       },
     ],
     carParks: [
-      { id: 'lhq-garage', siteId: 'lausanne-hq', name: 'Lausanne HQ garage', address: 'Avenue de la Gare 10, Lausanne, levels -1 and -2', location: { lat: 46.5184, lon: 6.6293 }, kind: 'owned', accessHours: { from: '05:00', to: '23:00' }, totalSpaces: 366, walkToSiteMin: 1, slots: HQ_SLOTS, notes: 'Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies. Spaces F1 to F6 hold the pool cars and the van.' },
-      { id: 'renens-lot', siteId: 'renens', name: 'Renens surface lot', address: 'Rue du Simplon 5, Renens', location: { lat: 46.5369, lon: 6.5808 }, kind: 'owned', accessHours: '24h', totalSpaces: 74, walkToSiteMin: 1, slots: RENENS_SLOTS, notes: 'Shift staff (Logistics) have priority on the daily round. Spaces R7 to R10 hold the pool cars and the van.' },
-      { id: 'prail-renens', siteId: 'renens', name: 'Park and Rail Renens', address: 'SBB car park, Renens station', location: { lat: 46.5368, lon: 6.5786 }, kind: 'rented', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 4, slots: RENENS_SLOTS, notes: 'Monthly SBB permits held by the company, re-assigned in the yearly round.' },
+      { id: 'lhq-garage', siteId: 'lausanne-hq', name: 'Lausanne HQ garage', address: 'Avenue de la Gare 10, Lausanne, levels -1 and -2', location: { lat: 46.5184, lon: 6.6293 }, kind: 'owned', accessHours: { from: '05:00', to: '23:00' }, totalSpaces: 366, walkToSiteMin: 1, slots: HQ_SLOTS, notes: 'Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies. Spaces F1 to F6 hold the fleet cars and the van.' },
+      { id: 'renens-lot', siteId: 'renens', name: 'Renens surface lot', address: 'Rue du Simplon 5, Renens', location: { lat: 46.5369, lon: 6.5808 }, kind: 'owned', accessHours: '24h', totalSpaces: 74, walkToSiteMin: 1, slots: RENENS_SLOTS, notes: 'Shift staff (Logistics) have priority on the daily round. Spaces R7 to R10 hold the fleet cars and the van.' },
+      { id: 'prail-renens', siteId: 'renens', name: 'Park and Rail Renens', address: 'SBB car park, Renens station', location: { lat: 46.5368, lon: 6.5786 }, kind: 'rented', accessHours: '24h', totalSpaces: 20, walkToSiteMin: 4, slots: RENENS_SLOTS, notes: 'Monthly SBB spaces held by the company, re-assigned in the yearly round.' },
     ],
     pools,
     offers,
@@ -1645,7 +1645,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     id: 'round-yearly-2027-lhq',
     kind: 'yearly',
     offerId: 'yearly-permit-lhq',
-    name: { fr: 'Abonnements annuels 2027, Lausanne HQ', en: 'Yearly permits 2027, Lausanne HQ', de: 'Jahresbewilligungen 2027, Lausanne HQ', it: 'Permessi annuali 2027, Lausanne HQ' },
+    name: { fr: 'Places annuelles 2027, Lausanne HQ', en: 'Yearly spaces 2027, Lausanne HQ', de: 'Jahresparkplätze 2027, Lausanne HQ', it: 'Posti annuali 2027, Lausanne HQ' },
     carParkIds: ['lhq-garage'],
     siteId: 'lausanne-hq',
     opensAt: at('2026-10-01', '00:00'),
@@ -1830,7 +1830,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
   for (const e of spot) {
     const prev = grants.find((g) => g.employeeId === e.id && g.offerId === 'pt-subsidy')!;
     const q = req({ employeeId: e.id, offerId: 'pt-subsidy', status: 'granted', createdAt: at('2026-12-06'), period: { from: '2027-01-01', to: '2027-12-31' }, proofs: [{ id: `P-${e.id}`, kind: 'ptReceipt', fileName: 'abonnement_2027.pdf', uploadedAt: at('2026-12-06') }], inbox: ['spotCheck'], dueOn: '2026-12-15' });
-    q.decision = { at: q.createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : CHF ${prev.subsidyChf} par an pour votre abonnement.`, en: `Granted: CHF ${prev.subsidyChf} a year towards your pass.`, de: `Bewilligt: CHF ${prev.subsidyChf} pro Jahr an Ihr Abo.`, it: `Concesso: CHF ${prev.subsidyChf} all’anno per il suo abbonamento.` } };
+    q.decision = { at: q.createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : CHF ${prev.subsidyChf} par an pour votre abonnement.`, en: `Attributed: CHF ${prev.subsidyChf} a year towards your pass.`, de: `Bewilligt: CHF ${prev.subsidyChf} pro Jahr an Ihr Abo.`, it: `Concesso: CHF ${prev.subsidyChf} all’anno per il suo abbonamento.` } };
     grants.push({ id: gid(), requestId: q.id, employeeId: e.id, offerId: 'pt-subsidy', kind: 'subsidy', from: '2027-01-01', to: '2027-12-31', subsidyChf: prev.subsidyChf! });
   }
   // Ties at the cut-off are settled by the tie-break and noted on the placement (Cyprien 13 Dec: not a desk task).
@@ -1847,7 +1847,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     const plate = car?.plate ?? request.plate;
     // The 2026 request was the carpool permit, asked with the crew.
     Object.assign(request, { offerId: carpoolOffer.id, crewId, createdAt: created, period: { from: story.from, to: '2026-12-31' }, ...(plate ? { plate } : {}) });
-    request.decision = { at: at(story.from, '00:00'), by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage de covoiturage a sa place au garage.', en: 'Granted: your carpool crew has its space in the garage.', de: 'Bewilligt: Ihre Fahrgemeinschaft hat ihren Platz in der Garage.', it: 'Concesso: il suo equipaggio di car pooling ha il suo posto nel garage.' } };
+    request.decision = { at: at(story.from, '00:00'), by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage de covoiturage a sa place au garage.', en: 'Attributed: your carpool crew has its space in the garage.', de: 'Bewilligt: Ihre Fahrgemeinschaft hat ihren Platz in der Garage.', it: 'Concesso: il suo equipaggio di car pooling ha il suo posto nel garage.' } };
     const crew: CarpoolCrew = {
       id: crewId,
       driverId,
@@ -1884,7 +1884,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     if (made.status !== 'active') return;
     const renewedAt = at(`2026-11-${pad(3 + i * 4)}`, '18:40');
     const q = req({ id: `R-${crewId}-2027`, employeeId: driverId, offerId: carpoolOffer.id, status: 'granted', createdAt: renewedAt, period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'lhq-garage', crewId, ...(plate ? { plate } : {}) });
-    q.decision = { at: renewedAt, by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage garde sa place de covoiturage en 2027.', en: 'Granted: your crew keeps its carpool space in 2027.', de: 'Bewilligt: Ihre Fahrgemeinschaft behält ihren Platz 2027.', it: 'Concesso: il suo equipaggio mantiene il posto car pooling nel 2027.' } };
+    q.decision = { at: renewedAt, by: 'system', outcome: 'granted', sentence: { fr: 'Accordé : votre équipage garde sa place de covoiturage en 2027.', en: 'Attributed: your crew keeps its carpool space in 2027.', de: 'Bewilligt: Ihre Fahrgemeinschaft behält ihren Platz 2027.', it: 'Concesso: il suo equipaggio mantiene il posto car pooling nel 2027.' } };
     const riding = made.passengers.filter((p) => p.state === 'confirmed').map((p) => ({ ...p, joinedOn: '2027-01-01' }));
     const next = crewGrants({ id: `G-${q.id}`, requestId: q.id, employeeId: driverId, offerId: carpoolOffer.id, kind: 'carpoolPermit', from: '2027-01-01', to: '2027-12-31', carParkId: 'lhq-garage', poolId: 'lhq-garage-carpool', priceChf: carpoolOffer.price!.chf }, { ...made, passengers: riding }, { grants, groups: company.exclusivityGroups });
     grants.push(...next.grants);
@@ -2255,7 +2255,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
     id: 'round-yearly-2027-renens',
     kind: 'yearly',
     offerId: renensOffer.id,
-    name: { fr: 'Abonnements annuels 2027, Renens', en: 'Yearly permits 2027, Renens', de: 'Jahresbewilligungen 2027, Renens', it: 'Permessi annuali 2027, Renens' },
+    name: { fr: 'Places annuelles 2027, Renens', en: 'Yearly spaces 2027, Renens', de: 'Jahresparkplätze 2027, Renens', it: 'Posti annuali 2027, Renens' },
     carParkIds: renensOffer.carParkIds,
     siteId: 'renens',
     opensAt: round.opensAt,
@@ -2321,7 +2321,7 @@ function makeSeed(people: People, records: CommuteRecord[], company: CompanyFile
       const createdAt = addDay(monday, -3) > TODAY ? at(TODAY, '07:40') : at(addDay(monday, -3), '18:30');
       const q = req({ employeeId: e.id, offerId: bikeOffer.id, status: 'granted', createdAt, dates: picked, part: 'full', carParkId: bikePool.carParkId, plate });
       const say = (loc: string) => picked.map((d) => new Intl.DateTimeFormat(loc, { weekday: 'short', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)).replace(/,/g, '')).join(', ');
-      q.decision = { at: createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : ${say('fr-CH')}.`, en: `Granted: ${say('en-GB')}.`, de: `Bewilligt: ${say('de-CH')}.`, it: `Concesso: ${say('it-CH')}.` } };
+      q.decision = { at: createdAt, by: 'system', outcome: 'granted', sentence: { fr: `Accordé : ${say('fr-CH')}.`, en: `Attributed: ${say('en-GB')}.`, de: `Bewilligt: ${say('de-CH')}.`, it: `Concesso: ${say('it-CH')}.` } };
       for (const d of picked) bookings.push({ id: `B-${pad(++bN, 5)}`, employeeId: e.id, carParkId: bikePool.carParkId, poolId: bikePool.id, date: d, part: 'full', status: 'granted', requestId: q.id, createdAt });
     }
   }

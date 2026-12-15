@@ -54,7 +54,7 @@ function write(svc: Service, e: Employee, side: MessageSide, by: string, body: P
 export function grantSuspension(svc: Service, r: ParkingRequest, by: string, reason?: string): void {
   const action = suspendActionOf(r);
   const g = r.suspension ? svc.db.get('grants', r.suspension.grantId) : undefined;
-  if (!action || !g) conflict('noGrant', 'The grant to suspend is gone');
+  if (!action || !g) conflict('noGrant', 'The attribution to suspend is gone');
   try {
     // The person hears of it once, through the decision (afterWrite), not twice.
     runGrantAction(svc, g!, action!, by, { quiet: true });

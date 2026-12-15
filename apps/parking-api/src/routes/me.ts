@@ -419,7 +419,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
       return svc.db.put('requests', { ...base, ...(round ? { roundId: round.id } : {}), status: 'needsCheck', inbox: ['manualProcess', ...(base.proofs.length ? (['proofToCheck'] as const) : [])], history: [...base.history, { at: svc.now, by: 'system', kind: 'note', status: 'needsCheck', text: why.en, sentence: why }] });
     }
     if (!rules.pass && !rules.needsCheck.length) {
-      const sentence = L(`Not granted: ${rules.failing.map((f) => f.en ?? f.fr).join('; ')}.`, `Pas accordé : ${rules.failing.map((f) => f.fr).join(' ; ')}.`, `Nicht bewilligt: ${rules.failing.map((f) => f.de ?? f.fr).join('; ')}.`, `Non concesso: ${rules.failing.map((f) => f.it ?? f.fr).join('; ')}.`);
+      const sentence = L(`Not attributed: ${rules.failing.map((f) => f.en ?? f.fr).join('; ')}.`, `Pas accordé : ${rules.failing.map((f) => f.fr).join(' ; ')}.`, `Nicht bewilligt: ${rules.failing.map((f) => f.de ?? f.fr).join('; ')}.`, `Non concesso: ${rules.failing.map((f) => f.it ?? f.fr).join('; ')}.`);
       return svc.db.put('requests', { ...base, status: 'refused', decision: { at: svc.now, by: 'system', outcome: 'refused', sentence } });
     }
     const inbox: ParkingRequest['inbox'] = rules.needsCheck.length || base.proofs.length ? ['proofToCheck'] : [];
@@ -760,7 +760,7 @@ export const meRoutes: Handlers = {
     const carpoolOffer = byType('carpool');
     const carpool = carpoolOffer?.price?.chf;
     const permit = held.find((g) => g.kind === 'permit');
-    if (car && carpool && permit?.priceChf && carpoolOffer) effects.push({ offerId: carpoolOffer.id, sentence: L(`Carpooling halves the permit: ${fmtChf(carpool)} a month instead of ${fmtChf(permit.priceChf)}, plus shared fuel.`, `Le covoiturage divise l’abonnement par deux : ${fmtChf(carpool)} par mois au lieu de ${fmtChf(permit.priceChf)}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert die Bewilligung: ${fmtChf(carpool)} pro Monat statt ${fmtChf(permit.priceChf)}, dazu geteiltes Benzin.`, `Il car pooling dimezza il permesso: ${fmtChf(carpool)} al mese invece di ${fmtChf(permit.priceChf)}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
+    if (car && carpool && permit?.priceChf && carpoolOffer) effects.push({ offerId: carpoolOffer.id, sentence: L(`Carpooling halves the space: ${fmtChf(carpool)} a month instead of ${fmtChf(permit.priceChf)}, plus shared fuel.`, `Le covoiturage divise le prix de la place par deux : ${fmtChf(carpool)} par mois au lieu de ${fmtChf(permit.priceChf)}, et l’essence partagée.`, `Eine Fahrgemeinschaft halbiert den Parkplatzpreis: ${fmtChf(carpool)} pro Monat statt ${fmtChf(permit.priceChf)}, dazu geteiltes Benzin.`, `Il car pooling dimezza il prezzo del posto: ${fmtChf(carpool)} al mese invece di ${fmtChf(permit.priceChf)}, più la benzina condivisa.`), yearlyChfBefore: car, yearlyChfAfter: Math.round(car / 2 + (carpool - permit.priceChf) * 12) });
     return {
       employee: { id: e.id, home: e.home, siteId: e.siteId, firstName: e.firstName, lastName: e.lastName },
       record: r,

@@ -55,7 +55,7 @@ group('assignment pass (K1): which space, after who', () => {
     expect(res.assignment).toEqual({ accessibleOverflow: [], evList: [] });
   });
 
-  it('a wish never changes who is granted: same people with and without wishes', () => {
+  it('a wish never changes who is attributed: same people with and without wishes', () => {
     const people: Person[] = Array.from({ length: 12 }, (_, i) => ({ id: `P${i + 10}`, ratio: 4 - i * 0.1 }));
     const plain = people.map((p) => yearly(p.id));
     const wishing = people.map((p, i) => yearly(p.id, { wishes: { ev: i % 2 === 0, carParkPrefs: i % 3 === 0 ? ['h'] : [] } }));
@@ -114,7 +114,7 @@ group('assignment pass (K1): which space, after who', () => {
     ]);
   });
 
-  it('publishes the assigned space and its features on the grant', () => {
+  it('publishes the assigned space and its features on the attribution', () => {
     const people: Person[] = [{ id: 'EV1', ratio: 4 }];
     const ctx = ctxWith({ people });
     const reqs = [yearly('EV1', { wishes: { ev: true } })];

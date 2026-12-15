@@ -29,7 +29,7 @@ describe('carpool crews with their history', () => {
     expect(grace.passengers.every((p) => p.state === 'left')).toBe(true);
   });
 
-  it('the driver holds the carpool space at the carpool rate, passengers ride with no space; a leaver’s grant ends', () => {
+  it('the driver holds the carpool space at the carpool rate, passengers ride with no space; a leaver’s attribution ends', () => {
     for (const c of running) {
       const g = seed.grants.find((x) => x.id === c.grantId)!;
       expect(g).toMatchObject({ employeeId: c.driverId, kind: 'carpoolPermit', crewRole: 'driver', poolId: 'lhq-garage-carpool', priceChf: 55, to: '2026-12-31' });
@@ -45,7 +45,7 @@ describe('carpool crews with their history', () => {
     expect(held.length).toBeLessThan(pool('lhq-garage-carpool').spaces);
   });
 
-  it('running crews renewed for 2027; their members are not in the 2027 permit round', () => {
+  it('running crews renewed for 2027; their members are not in the 2027 space round', () => {
     for (const c of running.filter((x) => x.status === 'active')) {
       expect(seed.grants.some((g) => g.employeeId === c.driverId && g.crewRole === 'driver' && g.from === '2027-01-01')).toBe(true);
       const members = [c.driverId, ...c.passengers.map((p) => p.employeeId)];
@@ -71,7 +71,7 @@ describe('daily rounds decide every occasional day', () => {
     }
   });
 
-  it('every granted occasional booking up to today comes from its round, with the request it decided', () => {
+  it('every attributed occasional booking up to today comes from its round, with the request it decided', () => {
     const reqs = new Map(seed.requests.map((r) => [r.id, r]));
     const occasional = seed.bookings.filter((b) => b.date <= TODAY && b.status === 'granted' && b.roundId?.startsWith('round-daily-'));
     expect(occasional.length).toBeGreaterThan(500);
@@ -109,8 +109,8 @@ describe('daily rounds decide every occasional day', () => {
   });
 });
 
-describe('2026 permits fit their pools', () => {
-  it('Renens: standard permits within the standard spaces, the rest on the 2026 waitlist', () => {
+describe('2026 spaces fit their pools', () => {
+  it('Renens: standard spaces within the standard spaces, the rest on the 2026 waitlist', () => {
     for (const id of ['renens-lot-yearly', 'prail-renens-yearly']) {
       const p = pool(id);
       const held = seed.grants.filter((g) => g.poolId === id && g.from === '2026-01-01');

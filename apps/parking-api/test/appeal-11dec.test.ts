@@ -47,7 +47,7 @@ describe('an appeal with a wrong address does not wait on live services', () => 
 describe.each([
   ['parking API', () => realApi()],
 ])('an appeal upheld before the round runs (%s)', (_name, make) => {
-  it('puts the request back in its round, with no decision and no grant', async () => {
+  it('puts the request back in its round, with no decision and no attribution', async () => {
     const call = make();
     expect((await call('POST', '/api/desk/decide', { requestIds: [PENDING], decision: 'refuse', reason: 'After your move you live close to the office.' })).status).toBe(200);
     const ap = await call<ParkingRequest>('POST', `/api/me/requests/${PENDING}/appeal`, { text: 'The move was recorded wrong: I still live in Moudon.' }, INES);

@@ -2,7 +2,7 @@
   "source": "synthetic",
   "generatedAt": "2026-12-09T09:00:00+01:00",
   "generator": "data/demo/companies/make.ts v1",
-  "notes": "Conseil Lavaux SA: Management consultancy in Cully, clients across Switzerland: business trips by train and own car, expense claims. No car park, no pool cars. Invented company; Demo SA's offers and tiers as templates (data/demo/companies/make.ts).",
+  "notes": "Conseil Lavaux SA: Management consultancy in Cully, clients across Switzerland: business trips by train and own car, expense claims. No car park, no fleet cars. Invented company; Demo SA's offers and tiers as templates (data/demo/companies/make.ts).",
   "company": {
     "id": "conseil-lavaux",
     "name": "Conseil Lavaux SA",
@@ -184,7 +184,7 @@
         "wageCodes": {
           "permitFee": {
             "code": "5410",
-            "label": "Parking permit"
+            "label": "Parking space"
           },
           "occasionalFee": {
             "code": "5420",

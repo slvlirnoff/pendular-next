@@ -124,7 +124,7 @@ export class Desk {
     // The home could not be placed: the desk finds it (the world knows where the person lives).
     if (why.has('addressFailed') && can.has('fixAddress') && p?.home.location) return { decision: 'fixAddress', location: p.home.location, address: { address: p.home.street, postcode: p.home.postcode, town: p.home.town } };
     // A move that no longer meets the permit's rule: most keep it to the end of the period.
-    if (why.has('addressChange') && can.has('keepAfterMove')) return r.chance(0.85) ? { decision: 'keepAfterMove' } : { decision: 'refuse', reason: 'Your new home is within the zone where the permit is not offered' };
+    if (why.has('addressChange') && can.has('keepAfterMove')) return r.chance(0.85) ? { decision: 'keepAfterMove' } : { decision: 'refuse', reason: 'Your new home is within the zone where the space is not offered' };
     if (why.has('addressCorrected') && can.has('keepResult')) return { decision: 'keepResult' };
     // Asked after the round (a joiner, a move): a free space if there is one, else the waitlist by rank.
     // The desk keeps the reserve for appeals and needs: it grants only a space the round left free.

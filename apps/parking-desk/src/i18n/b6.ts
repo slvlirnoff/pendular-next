@@ -35,7 +35,7 @@ export const B6: Dicts = {
     'd.b6.stay': 'Stay asked: {from} to {to} ({n} days, {max} at most)',
     'd.b6.extends': 'Extends the space the person has now, which ends on {day}.',
     'd.b6.covers': 'The certificate covers the whole stay ({from} – {to}).',
-    'd.b6.partial': 'The certificate covers {from} – {to}: not {days}. Grant shorter dates or ask for a new certificate.',
+    'd.b6.partial': 'The certificate covers {from} – {to}: not {days}. Attribution shorter dates or ask for a new certificate.',
     'd.b6.span': '{from} – {to}',
     'd.b6.unknown': 'Type the dates the certificate covers to check them against the stay.',
     'd.b6.none': 'No certificate yet.',

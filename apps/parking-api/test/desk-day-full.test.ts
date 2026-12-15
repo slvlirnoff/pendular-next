@@ -43,7 +43,7 @@ describe.each([
 
 // The fixture API books a day straight into the daily round (no request), so this one is the parking API's.
 describe('a full day on the parking API', () => {
-  it('a day request the desk grants on a full day waits on the waitlist, and the decision says so', async () => {
+  it('a day request the desk attributes on a full day waits on the waitlist, and the decision says so', async () => {
     const call = realApi();
     const day = '2026-12-11';
     await closeAll(call, 'lhq-garage', day);

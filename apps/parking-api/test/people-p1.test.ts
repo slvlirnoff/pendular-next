@@ -69,7 +69,7 @@ describe.each([
     expect(v.actions).not.toContain('release');
   });
 
-  it('person page: Ines holds her permit', async () => {
+  it('person page: Ines holds her space', async () => {
     const v = (await call(`/api/desk/people/${ines.id}`)).body as PersonView;
     expect(v.holds[0]?.grant.kind).toBe('permit');
     expect(v.holds[0]?.line.key).toBe('person.hold.permit');

@@ -42,7 +42,7 @@ export function refusalText(why: string, t: T): string {
   if ((x = m(/^The request is (\w+)$/))) return t('d.refusal.closed', { status: t(`d.status.${x[1]}`) });
   if (m(/needs a reason/)) return t('d.refusal.needsReason');
   if ((x = m(/ answers (\w+), which this request is not waiting for/))) return t('d.refusal.notWaiting', { reason: t(`d.reason.${x[1]}`) });
-  if (why === 'Already granted') return t('d.refusal.alreadyGranted');
+  if (why === 'Already attributed') return t('d.refusal.alreadyGranted');
   if (m(/^Carpool partners have not confirmed/)) return t('d.refusal.partnersPending');
   if (m(/^Already reminded/)) return t('d.refusal.remindedRecently');
   if (m(/^Every partner has already answered/)) return t('d.refusal.allAnswered');

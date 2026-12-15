@@ -75,7 +75,7 @@ describe('process flows from the demo company', () => {
     expect(f.nodes.some((n) => n.id === 'ext')).toBe(true);
   });
 
-  it('yearly policies (Q5): only reduced mobility is drawn as granted over capacity', () => {
+  it('yearly policies (Q5): only reduced mobility is drawn as attributed over capacity', () => {
     for (const p of c.roundPolicies.filter((x) => x.id.startsWith('policy-yearly'))) {
       const f = policyFlow(p, input);
       const over = f.nodes.filter((n) => /^t\d+$/.test(n.id) && n.kind === 'ok');

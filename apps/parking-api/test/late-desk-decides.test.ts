@@ -57,7 +57,7 @@ describe('late requests the desk decides', () => {
     expect(JSON.stringify(me.body)).toContain('number 1');
   });
 
-  it('the desk can grant one when a space is free', async () => {
+  it('the desk can attribute one when a space is free', async () => {
     const { call, lateOnes } = await published();
     const g = await call('POST', '/api/desk/decide', 'desk-mobility', { requestIds: [lateOnes[0].id], decision: 'grant', terms: {} });
     expect(g.status, JSON.stringify(g.body).slice(0, 300)).toBe(200);

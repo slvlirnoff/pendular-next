@@ -29,7 +29,7 @@ const ptHolder = fx.seed.grants.find((g) => g.offerId === ptOffer.id && live(g) 
 const permitHolder = fx.seed.grants.find((g) => g.kind === 'permit' && g.carParkId === 'lhq-garage' && live(g))!.employeeId;
 
 describe('demo data', () => {
-  it('has no mobility budget, no monthly permit, no carpool tier in the yearly policies', () => {
+  it('has no mobility budget, no monthly space, no carpool tier in the yearly policies', () => {
     expect(fx.company.offers.map((o) => o.id)).not.toContain('mobility-budget');
     expect(fx.company.offers.map((o) => o.id)).not.toContain('monthly-permit');
     expect(fx.seed.grants.filter((g) => g.kind === 'budget')).toHaveLength(0);

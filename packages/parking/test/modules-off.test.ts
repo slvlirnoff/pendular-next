@@ -41,14 +41,14 @@ describe('setup checklist and modules', () => {
     expect(todo(v)).toEqual(['hr']);
     expect(todo(onboardingReview(input(ALL)))).toEqual(expect.arrayContaining(['carParks', 'offers', 'tiers']));
   });
-  it('a fleet-only company keeps the car parks step (pool car spaces) but needs no car park', () => {
+  it('a fleet-only company keeps the car parks step (fleet car spaces) but needs no car park', () => {
     const v = onboardingReview(input(FLEET));
     expect(ids(v)).toContain('carParks');
     expect(v.steps.find((s) => s.id === 'carParks')!.state).toBe('done');
     expect(ids(v)).not.toContain('offers');
     expect(todo(v)).toEqual(['hr']);
   });
-  it('with neither travel expenses nor pool vehicles there is no travel step', () => {
+  it('with neither travel expenses nor fleet vehicles there is no travel step', () => {
     expect(ids(onboardingReview(input({ parking: true, fleet: false, travelExpense: false, carpool: true, survey: true })))).not.toContain('travel');
   });
 });

@@ -30,7 +30,7 @@ const out = arg('out', 'out/world')!;
 const pools: string[] = [];
 
 mkdirSync(out, { recursive: true });
-const fmt = (u?: { capacity: number; cars: number; permits: number; released: number; rebooked: number; dayGranted: number; dayWaitlisted: number }) => (u ? `cars ${u.cars}/${u.capacity} permits ${u.permits} rel ${u.released} reb ${u.rebooked} day ${u.dayGranted} wait ${u.dayWaitlisted}` : '');
+const fmt = (u?: { capacity: number; cars: number; permits: number; released: number; rebooked: number; dayGranted: number; dayWaitlisted: number }) => (u ? `cars ${u.cars}/${u.capacity} spaces ${u.permits} rel ${u.released} reb ${u.rebooked} day ${u.dayGranted} wait ${u.dayWaitlisted}` : '');
 // --demo-dir data/demo/companies/<id>/fixtures: another demo company (default: Demo SA in data/demo).
 const demoDir = arg('demo-dir');
 const fx = demoDir ? loadFixtures(demoDir) : loadFixtures();

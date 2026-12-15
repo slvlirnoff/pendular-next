@@ -171,7 +171,7 @@ export const GRANT_WORDS: Record<string, Full> = {
   'grant.change.conditionMet': { fr: 'Document reçu : {document}.', en: 'Document received: {document}.', de: 'Dokument erhalten: {document}.', it: 'Documento ricevuto: {document}.' },
   'grant.change.terms': { fr: 'Conditions modifiées : jusqu’au {to}.', en: 'Terms changed: until {to}.', de: 'Bedingungen geändert: bis {to}.', it: 'Condizioni modificate: fino al {to}.' },
   'grant.change.extended': { fr: 'Prolongé jusqu’au {to} (nouveau certificat).', en: 'Extended to {to} (new certificate).', de: 'Verlängert bis {to} (neues Zeugnis).', it: 'Prorogato fino al {to} (nuovo certificato).' },
-  'grant.change.granted': { fr: 'Attribué : {where}, du {from} au {to}.', en: 'Granted: {where}, {from} to {to}.', de: 'Zugeteilt: {where}, {from} bis {to}.', it: 'Assegnato: {where}, dal {from} al {to}.' },
+  'grant.change.granted': { fr: 'Attribué : {where}, du {from} au {to}.', en: 'Attributed: {where}, {from} to {to}.', de: 'Zugeteilt: {where}, {from} bis {to}.', it: 'Assegnato: {where}, dal {from} al {to}.' },
   // Effects (what the desk reads before and after)
   'grant.effect.gate': { fr: 'La liste de l’entrée affiche {plate} dès le {from}.', en: 'The gate list shows {plate} from {from}.', de: 'Die Einfahrtsliste zeigt {plate} ab {from}.', it: 'La lista dell’ingresso mostra {plate} dal {from}.' },
   'grant.effect.priceChange': { fr: 'Tarif {beforeChf} → {afterChf} dès le {from}.', en: 'Fee {beforeChf} → {afterChf} from {from}.', de: 'Gebühr {beforeChf} → {afterChf} ab {from}.', it: 'Tariffa {beforeChf} → {afterChf} dal {from}.' },
@@ -186,12 +186,12 @@ export const GRANT_WORDS: Record<string, Full> = {
   'grant.effect.review': { fr: 'Arrive dans la boîte « à échéance » le {reviewOn}.', en: 'Comes up in the inbox as due on {reviewOn}.', de: 'Erscheint am {reviewOn} als fällig im Eingang.', it: 'Compare in arrivo come in scadenza il {reviewOn}.' },
   'grant.effect.until': { fr: 'Se termine d’elle-même le {to}.', en: 'Ends by itself on {to}.', de: 'Endet von selbst am {to}.', it: 'Termina da sé il {to}.' },
   'grant.effect.condition': { fr: 'Demande {document} d’ici le {by} (message à la personne).', en: 'Asks for {document} by {by} (a message to the person).', de: 'Verlangt {document} bis {by} (Nachricht an die Person).', it: 'Chiede {document} entro il {by} (messaggio alla persona).' },
-  'grant.effect.conditionEnd': { fr: 'Sans document, la place se termine le {endOn}.', en: 'Without it, the grant ends on {endOn}.', de: 'Ohne Dokument endet die Zuteilung am {endOn}.', it: 'Senza documento, l’assegnazione termina il {endOn}.' },
+  'grant.effect.conditionEnd': { fr: 'Sans document, la place se termine le {endOn}.', en: 'Without it, the attribution ends on {endOn}.', de: 'Ohne Dokument endet die Zuteilung am {endOn}.', it: 'Senza documento, l’assegnazione termina il {endOn}.' },
   'grant.effect.priceOf': { fr: 'Tarif {afterChf} (selon l’offre).', en: 'Fee {afterChf} (from the offer).', de: 'Gebühr {afterChf} (gemäss Angebot).', it: 'Tariffa {afterChf} (secondo l’offerta).' },
   'grant.effect.space': { fr: 'Place {space} attribuée.', en: 'Space {space} given.', de: 'Platz {space} zugeteilt.', it: 'Posto {space} assegnato.' },
-  'grant.effect.carriesOn': { fr: 'Le reste du congé, du {from} au {to}, suspend aussi l’abonnement suivant dès qu’il est accordé.', en: 'The rest of the leave, {from} to {to}, also suspends the next permit as soon as it is granted.', de: 'Der Rest des Urlaubs, vom {from} bis {to}, setzt auch die nächste Zuteilung aus, sobald sie bewilligt ist.', it: 'Il resto del congedo, dal {from} al {to}, sospende anche il permesso successivo appena concesso.' },
-  'grant.news.renewal': { fr: 'Aussi du {from} au {to} sur votre abonnement suivant.', en: 'Also from {from} to {to} on your next permit.', de: 'Auch vom {from} bis {to} auf Ihrer nächsten Bewilligung.', it: 'Anche dal {from} al {to} sul suo permesso successivo.' },
-  'grant.news.carriesOn': { fr: 'Aussi du {from} au {to} sur votre abonnement suivant, dès qu’il est accordé.', en: 'Also from {from} to {to} on your next permit, once it is granted.', de: 'Auch vom {from} bis {to} auf Ihrer nächsten Bewilligung, sobald sie bewilligt ist.', it: 'Anche dal {from} al {to} sul suo permesso successivo, appena concesso.' },
+  'grant.effect.carriesOn': { fr: 'Le reste du congé, du {from} au {to}, suspend aussi la place suivante dès qu’elle est accordée.', en: 'The rest of the leave, {from} to {to}, also suspends the next space as soon as it is attributed.', de: 'Der Rest des Urlaubs, vom {from} bis {to}, setzt auch die nächste Zuteilung aus, sobald sie bewilligt ist.', it: 'Il resto del congedo, dal {from} al {to}, sospende anche il posto successivo appena concesso.' },
+  'grant.news.renewal': { fr: 'Aussi du {from} au {to} sur votre place suivante.', en: 'Also from {from} to {to} on your next space.', de: 'Auch vom {from} bis {to} auf Ihrem nächsten Parkplatz.', it: 'Anche dal {from} al {to} sul suo posto successivo.' },
+  'grant.news.carriesOn': { fr: 'Aussi du {from} au {to} sur votre place suivante, dès qu’elle est accordée.', en: 'Also from {from} to {to} on your next space, once it is attributed.', de: 'Auch vom {from} bis {to} auf Ihrem nächsten Parkplatz, sobald er bewilligt ist.', it: 'Anche dal {from} al {to} sul suo posto successivo, appena concesso.' },
   'grant.effect.renewalSuspended': { fr: 'Aussi suspendu sur la suite du {from} au {to}.', en: 'Also suspended on the renewal, {from} to {to}.', de: 'Auch auf der Verlängerung ausgesetzt, {from} bis {to}.', it: 'Sospeso anche sul rinnovo, dal {from} al {to}.' },
   'grant.effect.renewalEnds': { fr: 'La suite ({from} au {to}) se termine le {lastDay}.', en: 'The renewal ({from} to {to}) ends on {lastDay}.', de: 'Die Verlängerung ({from} bis {to}) endet am {lastDay}.', it: 'Il rinnovo (dal {from} al {to}) termina il {lastDay}.' },
   'grant.effect.renewalNeverRuns': { fr: 'La suite ({from} au {to}) ne commence pas.', en: 'The renewal ({from} to {to}) does not start.', de: 'Die Verlängerung ({from} bis {to}) beginnt nicht.', it: 'Il rinnovo (dal {from} al {to}) non inizia.' },
@@ -411,7 +411,7 @@ export function grantActionProblem(g: Grant, b: GrantActionBody, env: TermsEnv):
   const today = env.today;
   const actions = grantActionsOf(g, today);
   if (!b || typeof b !== 'object' || !('action' in b)) return 'action is required';
-  if (!actions.includes(b.action)) return `${b.action} is not possible on this grant (${actions.join(', ') || 'it has ended'})`;
+  if (!actions.includes(b.action)) return `${b.action} is not possible on this attribution (${actions.join(', ') || 'it has ended'})`;
   const end = grantLastDay(g);
   const renewals = renewalsOf(g, env.grants);
   const chainEnd = chainLastDay(g, renewals);
@@ -419,18 +419,18 @@ export function grantActionProblem(g: Grant, b: GrantActionBody, env: TermsEnv):
   switch (b.action) {
     case 'changeVehicle':
       if (!b.plate?.trim()) return 'plate is required';
-      if (!fromOk(b.from)) return 'from must be between today and the end of the grant';
+      if (!fromOk(b.from)) return 'from must be between today and the end of the attribution';
       return null;
     case 'move': {
-      if (!fromOk(b.from)) return 'from must be between today and the end of the grant';
+      if (!fromOk(b.from)) return 'from must be between today and the end of the attribution';
       const t: GrantTerms = { carParkId: b.carParkId, ...(b.poolId ? { poolId: b.poolId } : {}), ...(b.space ? { space: b.space } : {}) };
       if (!b.carParkId) return 'carParkId is required';
-      if (b.carParkId === g.carParkId && (!b.space || b.space === g.space) && (!b.poolId || b.poolId === g.poolId)) return 'That is where the grant already is';
+      if (b.carParkId === g.carParkId && (!b.space || b.space === g.space) && (!b.poolId || b.poolId === g.poolId)) return 'That is where the attribution already is';
       return termsProblem(t, { from: b.from, to: g.to, carParkId: g.carParkId, employeeId: g.employeeId, id: g.id }, env);
     }
     case 'suspend':
       if (!b.reason?.trim()) return 'reason is required';
-      if (!fromOk(b.from) || !b.to || b.to < b.from) return 'from must be between today and the end of the grant, and to on or after from';
+      if (!fromOk(b.from) || !b.to || b.to < b.from) return 'from must be between today and the end of the attribution, and to on or after from';
       if (b.to > addDays(b.from, 730) && b.to > chainEnd) return 'A long leave is two years at most';
       if ([g, ...renewals].some((x) => (x.suspensions ?? []).some((s) => s.from <= b.to && b.from <= s.to))) return 'It is already suspended over some of those days';
       return null;
@@ -683,7 +683,7 @@ export function conditionMessage(g: Grant, lang: Lang, today: IsoDate): string {
 
 /** The decide preview of one request (M4): what the person would read, and what follows. Nothing saved. */
 export function grantPreviewOf(requestId: string, g: Grant | undefined, t: GrantTerms | undefined, carParkName: string | undefined, offerName: Localized, today: IsoDate): GrantPreview {
-  if (!g) return { requestId, sentence: { fr: 'Accordé.', en: 'Granted.', de: 'Bewilligt.', it: 'Concesso.' }, effects: [] };
+  if (!g) return { requestId, sentence: { fr: 'Accordé.', en: 'Attributed.', de: 'Bewilligt.', it: 'Concesso.' }, effects: [] };
   return {
     requestId,
     sentence: termsSentence(g, carParkName, offerName, today),

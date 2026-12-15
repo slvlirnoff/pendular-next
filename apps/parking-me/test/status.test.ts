@@ -72,7 +72,7 @@ describe('one current sentence per request', () => {
     expect(requestStatus(mine({ ...pt, decision: { ...pt.decision!, by: 'desk-mobility' } }), ctx('pt-subsidy')).proofs[0]!.state).toBe('notNeeded');
     // Read for a rejected appeal, no verdict.
     expect(requestStatus(mine({ ...pt, proofs: [{ ...proofs[0]!, checkedAt: '2026-12-10T09:00:00+01:00' }] }), ctx('pt-subsidy')).proofs[0]!.state).toBe('read');
-    const refused = req({ offerId: 'bike-subsidy', status: 'refused', proofs: [{ ...proofs[0]!, ok: false, checkNote: 'Car rack' }], decision: { at: 'x', by: 'desk-mobility', outcome: 'refused', reason: 'Car rack', sentence: { fr: 'x', en: 'Not granted by the mobility desk.' } } });
+    const refused = req({ offerId: 'bike-subsidy', status: 'refused', proofs: [{ ...proofs[0]!, ok: false, checkNote: 'Car rack' }], decision: { at: 'x', by: 'desk-mobility', outcome: 'refused', reason: 'Car rack', sentence: { fr: 'x', en: 'Not attributed by the mobility desk.' } } });
     const s = requestStatus(mine(refused), ctx('bike-subsidy'));
     expect(s.reason).toBe('Car rack');
     expect(s.proofs[0]).toMatchObject({ state: 'notOk' });
@@ -121,7 +121,7 @@ describe('one current sentence per request', () => {
   });
 
   it('writes ISO dates of the API sentences as days, and finds the round day', () => {
-    expect(plainDates('Granted: 2026-12-10.', (d) => `<${d}>`)).toBe('Granted: <2026-12-10>.');
+    expect(plainDates('Attributed: 2026-12-10.', (d) => `<${d}>`)).toBe('Attributed: <2026-12-10>.');
     expect(dayBefore('2026-12-14')).toBe('2026-12-11');
   });
 });
@@ -158,8 +158,8 @@ describe('Home and Book say pending days', () => {
 });
 
 describe('offers: switch date, window, tick', () => {
-  const pt: MyOffer = { offer: offer('pt-subsidy'), status: 'eligible', reasons: [], givesUp: [{ offerId: 'yearly-permit-lhq', sentence: name, grantId: 'G-2', offerName: { fr: 'Macaron annuel', en: 'Yearly parking permit' }, endsOn: '2026-12-09' }], earliestStart: '2026-12-10' };
-  it('the permit ends the day before the start picked, and not at all once it is over (A8-02)', () => {
+  const pt: MyOffer = { offer: offer('pt-subsidy'), status: 'eligible', reasons: [], givesUp: [{ offerId: 'yearly-permit-lhq', sentence: name, grantId: 'G-2', offerName: { fr: 'Macaron annuel', en: 'Yearly parking space' }, endsOn: '2026-12-09' }], earliestStart: '2026-12-10' };
+  it('the space ends the day before the start picked, and not at all once it is over (A8-02)', () => {
     expect(canPickStart(pt.offer)).toBe(true);
     expect(givesUpFrom(pt, [{ id: 'G-2', to: '2026-12-31' }], '2026-12-14')).toEqual([expect.objectContaining({ offerId: 'yearly-permit-lhq', endsOn: '2026-12-13' })]);
     expect(givesUpFrom(pt, [{ id: 'G-2', to: '2026-12-31' }], '2027-01-01')).toEqual([]);

@@ -16,8 +16,8 @@ async function api(): Promise<Call> {
   };
 }
 for (const [name, open] of [['API', api]] as const) {
-  describe(`grants list (${name})`, () => {
-    it('lists running grants by default, counts each state, hides day grants', async () => {
+  describe(`attributions list (${name})`, () => {
+    it('lists running attributions by default, counts each state, hides day attributions', async () => {
       const call = await open();
       const res = await call<GrantList>('GET', '/api/grants', DESK);
       expect(res.status).toBe(200);
@@ -47,7 +47,7 @@ for (const [name, open] of [['API', api]] as const) {
       expect(days.rows.every((r) => r.kind === 'days' || r.kind === 'visitor' || r.kind === 'quota')).toBe(true);
     });
 
-    it('a grant page has its origin, payments and releases', async () => {
+    it('an attribution page has its origin, payments and releases', async () => {
       const call = await open();
       const p = (await call<GrantPage>('GET', '/api/grants/G-00001', DESK)).body;
       expect(p).toMatchObject({ state: 'active', grant: { id: 'G-00001' }, request: { id: 'R-00001' }, employee: { id: 'E-0001' } });

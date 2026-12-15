@@ -63,7 +63,7 @@ export function accessWorkbook(rows: AccessRow[], meta: { date: string; generate
       ['Company', meta.company],
       ['Day', meta.date],
       ['Generated', meta.generatedAt],
-      ['Who is on it', 'Permit holders who did not release the day, carpool crews (one line a crew member), granted bookings and visitors.'],
+      ['Who is on it', 'Space holders who did not release the day, carpool crews (one line a crew member), attributed bookings and visitors.'],
       ['Expected arrival', "The person's usual start (their shift's start for shift workers); the slot's start for a half-day or slot booking. Visitors: not known."],
       ['One line a person', 'A person with two bookings for the same day and slot is listed once.'],
       ['Car parks', 'One sheet per car park, also when nobody is expected there.'],
@@ -108,7 +108,7 @@ export interface FinanceSummary {
 }
 
 const KIND_NAMES: Record<string, string> = {
-  permitFee: 'Permit fees',
+  permitFee: 'Space fees',
   occasionalFee: 'Occasional days',
   visitorCharge: 'Visitor charges',
   releaseCredit: 'Release credits',
@@ -263,7 +263,7 @@ export function payrollWorkbook(
         { header: 'Employee ID', type: 'text' },
         ...(rows.some((r) => r.name) ? [{ header: 'Name', type: 'text' as const }] : []),
         { header: 'Cost centre', type: 'text' },
-        { header: 'Permit fee', type: 'chf' },
+        { header: 'Space fee', type: 'chf' },
         { header: 'Occasional days', type: 'chf' },
         { header: 'Release credit', type: 'chf' },
         { header: 'Subsidies', type: 'chf' },
@@ -345,7 +345,7 @@ export function payrollWorkbook(
       ['Company', meta.company],
       ['Month', meta.month],
       ['Generated', meta.generatedAt],
-      ['Signs', 'Positive amounts are deducted from pay (permit, occasional days); credits and subsidies are negative.'],
+      ['Signs', 'Positive amounts are deducted from pay (space, occasional days); credits and subsidies are negative.'],
       ...(w
         ? ([
             ['Wage types', `First sheet: one line a person and wage type, in the ${w.layout} layout. Amounts as on the payslip: + paid to the person, − deducted. Wage type codes come from the company configuration.`],
@@ -354,7 +354,7 @@ export function payrollWorkbook(
             ...(w.changesOnly ? [['Changes only', 'Only people whose amounts changed since last month, or with a correction.'] as [string, string]] : []),
           ] as [string, string][])
         : []),
-      ['Net', 'Permit fee + occasional days + release credit + subsidies, per person, in CHF.'],
+      ['Net', 'Space fee + occasional days + release credit + subsidies, per person, in CHF.'],
       ['Cost centres', "Each row carries the person's cost centre. Travel refunds go to the cost centre of the claim: a refund charged elsewhere is a second row for that person, so the rows summed by cost centre match By cost centre (see Reconciliation)."],
       ['Cut-off', `Amounts as on ${meta.generatedAt.slice(0, 10)}. Days booked after that date are counted in their month but not used yet. By month stops at ${meta.month}.`],
       ['Visitors', "Visitor parking is not deducted from anyone's pay: it is charged to the host's cost centre. See the Visitors sheet (one line a visit) and the Visitor charges column of By cost centre."],
@@ -488,7 +488,7 @@ export function scope3NoteLines(d: ReportData, generatedAt: string): [string, st
     ['Direct only', `${d.co2.totalDirect.toFixed(1)} t CO2e, tank-to-wheel (mobitool "direct" and "direct, non-exhaust"), as the federal Exemplary Energy and Climate group reports.`],
     ['Method', 'Distance-based (GHG Protocol Scope 3 technical guidance, ch. 7): one-way routed km x 2 x days a year by mode x factor per person-km, summed per site and mode.'],
     ['Days', `Survey's typical week x ${d.options.workingWeeksPerYear} working weeks a year; contract % only when no weekdays are known.`],
-    ['Who answered', `${d.totals.answered} of ${d.totals.headcount} staff answered the survey. ${d.totals.benefit} take the mode of a benefit they hold (${d.totals.benefitAfterSurvey} of them got it after answering), on every day they are on site. The others take the survey shares of similar people (same site, PT segment, permit or not): extrapolated.`],
+    ['Who answered', `${d.totals.answered} of ${d.totals.headcount} staff answered the survey. ${d.totals.benefit} take the mode of a benefit they hold (${d.totals.benefitAfterSurvey} of them got it after answering), on every day they are on site. The others take the survey shares of similar people (same site, PT segment, space or not): extrapolated.`],
     ['Distances', `Routed km of the person's commute record for that mode; straight line x ${d.options.roadFactor} when the record has none; staff without an address take their site's median.`],
     ['Car', 'Factor per vehicle-km: alone = 1 occupant; carpool = the survey\'s occupants, else ' + d.options.carpoolOccupants + '; electric when the survey says so.'],
     ['Public transport', `A mix of ${Object.entries(d.options.ptMix).map(([k, v]) => `${k} ${Math.round(v * 100)}%`).join(' and ')}, as legs are not known per person.`],

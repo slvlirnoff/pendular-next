@@ -26,7 +26,7 @@ async function real(): Promise<Call> {
 }
 for (const [label, open] of [['parking API', real]] as const) {
   describe(`R1 on the ${label}`, () => {
-    it('D-16: an extension granted with terms keeps the first day and space of the grant', async () => {
+    it('D-16: an extension attributed with terms keeps the first day and space of the attribution', async () => {
       const call = await open();
       const asked = await call<ParkingRequest>('POST', '/api/me/requests', ANNE, { offerId: MEDICAL, carParkId: 'lhq-garage', period: { from: '2026-12-14', to: '2027-01-22' }, proofs: [cert('2026-12-14', '2027-01-22')] });
       expect((await call('POST', '/api/desk/decide', DESK, { requestIds: [asked.body.id], decision: 'grant' })).status).toBe(200);
@@ -43,7 +43,7 @@ for (const [label, open] of [['parking API', real]] as const) {
       const detail = (await call<{ request: ParkingRequest }>('GET', `/api/requests/${ext.body.id}`, DESK)).body;
       expect(detail.request.grantIds).toContain(g.id);
     });
-    it('K-04: asking to ride names a first day; the passenger and the driver keep their permits until the day before', async () => {
+    it('K-04: asking to ride names a first day; the passenger and the driver keep their spaces until the day before', async () => {
       const call = await open();
       const LEA = 'E-0002';
       const CELINE = 'E-0569';
@@ -73,7 +73,7 @@ for (const [label, open] of [['parking API', real]] as const) {
       expect(celine.find((g) => g.kind === 'permit' && g.from <= '2026-12-09')).toMatchObject({ endedOn: '2026-12-13' });
       expect(celine.find((g) => g.crewRole === 'driver')).toMatchObject({ from: '2026-12-14' });
     });
-    it('K-04: the carpool permit asked from the offer page takes a first day from tomorrow, and runs on to the end of next year in December', async () => {
+    it('K-04: the carpool space asked from the offer page takes a first day from tomorrow, and runs on to the end of next year in December', async () => {
       const call = await open();
       const CELINE = 'E-0569';
       const offer = (await call<MyOffer[]>('GET', '/api/me/offers', CELINE)).body.find((x) => x.offer.type === 'carpool')!;
@@ -85,7 +85,7 @@ for (const [label, open] of [['parking API', real]] as const) {
       expect(r.status).toBe(200);
       expect(r.body.period).toMatchObject({ from: '2026-12-14', to: '2027-12-31' });
     });
-    it('K-06: leaving with a last day to come keeps the crew until then and ends next year\'s passenger grant', async () => {
+    it('K-06: leaving with a last day to come keeps the crew until then and ends next year\'s passenger attribution', async () => {
       const call = await open();
       const JEROME = 'E-1134';
       const left = await call<MyCrew>('POST', '/api/me/carpool/crew/leave', JEROME, { lastDay: '2026-12-18' });
@@ -135,7 +135,7 @@ for (const [label, open] of [['parking API', real]] as const) {
       expect(home.address).toBe(was.address);
       expect(home.location).toEqual(was.location);
     });
-    it('D-12: a suspension by the desk is news from the mobility desk and names the part on the next permit', async () => {
+    it('D-12: a suspension by the desk is news from the mobility desk and names the part on the next space', async () => {
       const call = await open();
       const MARCO = 'E-0003';
       const g = (await call<MyGrant[]>('GET', '/api/me/grants', MARCO)).body.find((x) => x.kind === 'permit' && x.from <= '2026-12-09' && x.to === '2026-12-31')!;
@@ -145,7 +145,7 @@ for (const [label, open] of [['parking API', real]] as const) {
       const list = (await call<{ items: { kind: string; from?: string; body: Record<string, string> }[] }>('GET', '/api/me/notifications', MARCO)).body;
       const n = (Array.isArray(list) ? list : list.items).find((x) => x.kind === 'grantChange')!;
       expect(n.from).toBe('desk');
-      expect(n.body.en).toMatch(/Also from .*1 Jan.*2027 to .*15 Jan.*2027 on your next permit/);
+      expect(n.body.en).toMatch(/Also from .*1 Jan.*2027 to .*15 Jan.*2027 on your next space/);
     });
     it('E-17: motorbike days have their own Payments line; half days say half day', async () => {
       const call = await open();

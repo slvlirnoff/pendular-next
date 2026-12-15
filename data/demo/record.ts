@@ -411,7 +411,7 @@ const STORIES: Record<string, { says: string; ok: Story }> = {
   badPt: { says: 'out of town (8 km or more), PT at least 1.6 times the car, car 40 min or less', ok: (r) => r.homeKm >= 8 && r.modes.pt != null && r.ptCarRatio >= 1.6 && (r.modes.car?.minutes ?? 99) <= 40 },
   // Refused a permit (PT under 1.3 times the car), takes the PT subsidy: the finder "could switch" lists her.
   couldSwitch: { says: '5 km or more, PT under 1.3 times the car, 45 min or less, at most one change', ok: (r) => r.homeKm >= 5 && r.ptCarRatio < 1.3 && (r.modes.pt?.minutes ?? 99) <= 45 && (r.modes.pt?.changes ?? 9) <= 1 },
-  reducedMobility: { says: 'well outside the permit\'s 3 km zone: 4 to 15 km', ok: (r) => r.homeKm >= 4 && r.homeKm <= 15 },
+  reducedMobility: { says: 'well outside the space\'s 3 km zone: 4 to 15 km', ok: (r) => r.homeKm >= 4 && r.homeKm <= 15 },
   earlyShift: { says: 'first PT arrival later than 15 min before the shift, car 45 min or less', ok: (r, e) => shiftGap(r, e) > 0 && (r.modes.car?.minutes ?? 99) <= 45 },
   // Eligible through the carpool offer; with PT this bad they drive, so the crew finder sees them.
   carpool: { says: 'no PT alternative (segment), car 45 min or less', ok: (r) => r.segment === 'noAlternative' && (r.modes.car?.minutes ?? 99) <= 45 },

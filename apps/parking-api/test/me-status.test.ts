@@ -51,11 +51,11 @@ describe('offers: windows and switches (T4)', () => {
     expect(offers.find((o) => o.offer.id === 'yearly-permit-lhq')!.window).toMatchObject({ open: false, closesOn: '2026-10-31', whenClosed: 'waitlistEnd' });
   });
 
-  it('switches from a permit to the PT subsidy on the date picked: the permit ends the day before', async () => {
+  it('switches from a space to the PT subsidy on the date picked: the space ends the day before', async () => {
     const call = client();
     const pt = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0002')).body.find((o) => o.offer.id === 'pt-subsidy')!;
     const permit = pt.givesUp.find((g) => g.grantId)!;
-    expect(permit.offerName?.en).toBe('Yearly parking permit, Lausanne HQ');
+    expect(permit.offerName?.en).toBe('Yearly parking space, Lausanne HQ');
     expect(pt.earliestStart).toBe('2026-12-10');
     expect(permit.endsOn).toBe('2026-12-09');
 
@@ -77,7 +77,7 @@ describe('offers: windows and switches (T4)', () => {
     expect(old.history.at(-1)!.text).toBe(`Replaced by ${ok.body.id}`);
   });
 
-  it('does not take a second request for an offer already granted for that period', async () => {
+  it('does not take a second request for an offer already attributed for that period', async () => {
     const call = client();
     // E-0010's PT subsidy is granted from 1 Jan 2027 (grant starting later): held, not asked twice.
     const offers = (await call<MyOffer[]>('GET', '/api/me/offers', 'E-0010')).body;
@@ -123,7 +123,7 @@ describe('request cards: one reason, keep the context (R3)', () => {
     const q = (await call<MyRequest[]>('GET', '/api/me/requests', 'E-0019')).body.find((x) => x.request.inbox.includes('quota'))!.request;
     const res = await call<{ updated: ParkingRequest[] }>('POST', '/api/desk/decide', DESK, { requestIds: [q.id], decision: 'refuseDays', days: q.dates, reason: 'The garage is full those days' });
     // R1: a quota request keeps its asked days, each with its own state.
-    expect(res.body.updated[0]).toMatchObject({ status: 'refused', dates: q.dates, decision: { sentence: { en: 'Not granted: over your monthly quota.' } } });
+    expect(res.body.updated[0]).toMatchObject({ status: 'refused', dates: q.dates, decision: { sentence: { en: 'Not attributed: over your monthly quota.' } } });
     expect(res.body.updated[0]!.decision!.reason).toBe('The garage is full those days');
     const appeal = await call('POST', `/api/me/requests/${q.id}/appeal`, 'E-0019', { text: 'I really need these two days.' });
     expect(appeal.status).toBe(409);

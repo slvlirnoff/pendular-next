@@ -19,7 +19,7 @@ const cell = (date: string, granted: number, booked: number, capacity = 10, rele
 
 describe('A10 split folding', () => {
   it('reads the three label sets of the contract as one mode list', () => {
-    expect(['Parking permit', 'Car', 'carAlone'].map(modeOf)).toEqual(['car', 'car', 'car']);
+    expect(['Parking space', 'Car', 'carAlone'].map(modeOf)).toEqual(['car', 'car', 'car']);
     expect(['PT subsidy', 'PT', 'pt'].map(modeOf)).toEqual(['pt', 'pt', 'pt']);
     expect(['Bike subsidy', 'Bike or e-bike', 'ebike', 'bike'].map(modeOf)).toEqual(['bike', 'bike', 'bike', 'bike']);
     expect(['None', 'telework'].map(modeOf)).toEqual(['none', 'none']);

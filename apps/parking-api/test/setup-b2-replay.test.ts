@@ -38,10 +38,10 @@ describe('B2 replay: setup test 1 on a blank company', () => {
     const ctx = { carParks: co.carParks, pools: co.pools };
 
     // S5a / S9: picking a kind fills process, period, unit and the site's car park.
-    const draft: Omit<Offer, 'id'> = { type: 'occasional', name: { fr: 'Yearly permit', en: 'Yearly permit' }, description: { fr: '' }, siteIds: [siteId], carParkIds: [], eligibility: null, process: 'firstCome', calendar: { period: 'day' }, documents: [], declaredFields: [], active: true, price: { chf: 60, unit: 'day' } } as Omit<Offer, 'id'>;
+    const draft: Omit<Offer, 'id'> = { type: 'occasional', name: { fr: 'Yearly space', en: 'Yearly space' }, description: { fr: '' }, siteIds: [siteId], carParkIds: [], eligibility: null, process: 'firstCome', calendar: { period: 'day' }, documents: [], declaredFields: [], active: true, price: { chf: 60, unit: 'day' } } as Omit<Offer, 'id'>;
     const yearly = withKindDefaults(draft, 'yearlyPermit', ctx);
     expect(yearly).toMatchObject({ process: 'tieredRound', calendar: { period: 'calendarYear' }, price: { chf: 60, unit: 'month' }, carParkIds: [cpRes.body.id] });
-    const y = await call<Offer>('POST', '/api/offers', { ...yearly, name: { fr: 'Yearly permit', en: 'Yearly permit' } });
+    const y = await call<Offer>('POST', '/api/offers', { ...yearly, name: { fr: 'Yearly space', en: 'Yearly space' } });
     expect(y.status, JSON.stringify(y.body)).toBe(200);
     const occ = withKindDefaults({ ...draft, name: { fr: 'Day parking' } }, 'occasional', ctx);
     expect(occ).toMatchObject({ process: 'firstCome', calendar: { period: 'day' }, price: { unit: 'day' } });

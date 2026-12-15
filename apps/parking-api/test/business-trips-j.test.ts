@@ -65,7 +65,7 @@ describe.each([
     expect((await call('/api/travel/trips/R-1')).status).toBe(404);
   });
 
-  it('a pool car trip carries what the company paid', async () => {
+  it('a fleet car trip carries what the company paid', async () => {
     const call = make();
     const t = fx.fleet!.trips.find((x) => x.fleetBookingId && fx.fleet!.bookings.find((b) => b.id === x.fleetBookingId)?.status === 'returned')!;
     const v = (await call(`/api/travel/trips/${t.id}`)).body;

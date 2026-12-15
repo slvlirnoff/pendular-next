@@ -3,8 +3,8 @@ import type { Dicts } from '@pareto/parking-ui';
 
 export const LICENCE_DICTS: Dicts = {
   en: {
-    'travel.hint.licenceBy': 'Pool car: show your driving licence to the mobility desk by {when}. You get the key once the desk has seen it.',
-    'travel.hint.licencePickUp': 'Pool car: show your driving licence to the mobility desk before pick-up. You get the key once the desk has seen it.',
+    'travel.hint.licenceBy': 'Fleet car: show your driving licence to the mobility desk by {when}. You get the key once the desk has seen it.',
+    'travel.hint.licencePickUp': 'Fleet car: show your driving licence to the mobility desk before pick-up. You get the key once the desk has seen it.',
     'travel.done.fleetLicence': 'Booked: {vehicle} from {from} to {to}. Show your driving licence to the mobility desk by {when}: you get the key once the desk has seen it.',
     'travel.done.fleetLicencePickUp': 'Booked: {vehicle} from {from} to {to}. Show your driving licence to the mobility desk before pick-up: you get the key once the desk has seen it.',
     'm.lp.showBy': 'Show your driving licence to the mobility desk by {when}. The key code shows here once the desk has seen it.',
@@ -17,8 +17,8 @@ export const LICENCE_DICTS: Dicts = {
     'm.lp.closed': 'Closed: the mobility desk had not seen your driving licence. Nothing is charged.',
   },
   fr: {
-    'travel.hint.licenceBy': 'Voiture de pool : montrez votre permis de conduire au bureau de la mobilité d’ici {when}. Vous recevez la clé dès que le bureau l’a vu.',
-    'travel.hint.licencePickUp': 'Voiture de pool : montrez votre permis de conduire au bureau de la mobilité avant la prise du véhicule. Vous recevez la clé dès que le bureau l’a vu.',
+    'travel.hint.licenceBy': 'Voiture de la flotte : montrez votre permis de conduire au bureau de la mobilité d’ici {when}. Vous recevez la clé dès que le bureau l’a vu.',
+    'travel.hint.licencePickUp': 'Voiture de la flotte : montrez votre permis de conduire au bureau de la mobilité avant la prise du véhicule. Vous recevez la clé dès que le bureau l’a vu.',
     'travel.done.fleetLicence': 'Réservé : {vehicle} de {from} à {to}. Montrez votre permis de conduire au bureau de la mobilité d’ici {when} : vous recevez la clé dès que le bureau l’a vu.',
     'travel.done.fleetLicencePickUp': 'Réservé : {vehicle} de {from} à {to}. Montrez votre permis de conduire au bureau de la mobilité avant la prise du véhicule : vous recevez la clé dès que le bureau l’a vu.',
     'm.lp.showBy': 'Montrez votre permis de conduire au bureau de la mobilité d’ici {when}. Le code de la boîte à clés s’affiche ici dès que le bureau l’a vu.',
@@ -31,8 +31,8 @@ export const LICENCE_DICTS: Dicts = {
     'm.lp.closed': 'Clôturée : le bureau de la mobilité n’avait pas vu votre permis de conduire. Rien n’est facturé.',
   },
   de: {
-    'travel.hint.licenceBy': 'Poolauto: Zeigen Sie Ihren Führerausweis bis {when} dem Mobilitätsbüro. Den Schlüssel erhalten Sie, sobald das Büro ihn gesehen hat.',
-    'travel.hint.licencePickUp': 'Poolauto: Zeigen Sie Ihren Führerausweis vor der Abholung dem Mobilitätsbüro. Den Schlüssel erhalten Sie, sobald das Büro ihn gesehen hat.',
+    'travel.hint.licenceBy': 'Flottenauto: Zeigen Sie Ihren Führerausweis bis {when} dem Mobilitätsbüro. Den Schlüssel erhalten Sie, sobald das Büro ihn gesehen hat.',
+    'travel.hint.licencePickUp': 'Flottenauto: Zeigen Sie Ihren Führerausweis vor der Abholung dem Mobilitätsbüro. Den Schlüssel erhalten Sie, sobald das Büro ihn gesehen hat.',
     'travel.done.fleetLicence': 'Gebucht: {vehicle} von {from} bis {to}. Zeigen Sie Ihren Führerausweis bis {when} dem Mobilitätsbüro: Den Schlüssel erhalten Sie, sobald das Büro ihn gesehen hat.',
     'travel.done.fleetLicencePickUp': 'Gebucht: {vehicle} von {from} bis {to}. Zeigen Sie Ihren Führerausweis vor der Abholung dem Mobilitätsbüro: Den Schlüssel erhalten Sie, sobald das Büro ihn gesehen hat.',
     'm.lp.showBy': 'Zeigen Sie Ihren Führerausweis bis {when} dem Mobilitätsbüro. Der Code der Schlüsselbox erscheint hier, sobald das Büro ihn gesehen hat.',
@@ -45,8 +45,8 @@ export const LICENCE_DICTS: Dicts = {
     'm.lp.closed': 'Geschlossen: Das Mobilitätsbüro hatte Ihren Führerausweis nicht gesehen. Es wird nichts verrechnet.',
   },
   it: {
-    'travel.hint.licenceBy': 'Auto del pool: mostri la sua licenza di condurre all’ufficio mobilità entro {when}. Riceve la chiave appena l’ufficio l’ha vista.',
-    'travel.hint.licencePickUp': 'Auto del pool: mostri la sua licenza di condurre all’ufficio mobilità prima del ritiro. Riceve la chiave appena l’ufficio l’ha vista.',
+    'travel.hint.licenceBy': 'Auto della flotta: mostri la sua licenza di condurre all’ufficio mobilità entro {when}. Riceve la chiave appena l’ufficio l’ha vista.',
+    'travel.hint.licencePickUp': 'Auto della flotta: mostri la sua licenza di condurre all’ufficio mobilità prima del ritiro. Riceve la chiave appena l’ufficio l’ha vista.',
     'travel.done.fleetLicence': 'Prenotato: {vehicle} dalle {from} alle {to}. Mostri la sua licenza di condurre all’ufficio mobilità entro {when}: riceve la chiave appena l’ufficio l’ha vista.',
     'travel.done.fleetLicencePickUp': 'Prenotato: {vehicle} dalle {from} alle {to}. Mostri la sua licenza di condurre all’ufficio mobilità prima del ritiro: riceve la chiave appena l’ufficio l’ha vista.',
     'm.lp.showBy': 'Mostri la sua licenza di condurre all’ufficio mobilità entro {when}. Il codice della cassetta appare qui appena l’ufficio l’ha vista.',

@@ -92,7 +92,7 @@ describe('T7: offer versions', () => {
     expect(v[0]!.requests).toBeGreaterThan(10);
   });
 
-  it('a permit granted under version 1 keeps its price; one asked for under version 2 gets the new one', async () => {
+  it('a space attributed under version 1 keeps its price; one asked for under version 2 gets the new one', async () => {
     const { svc, call } = await api();
     const old = svc.db.all('grants').find((g) => g.offerId === 'yearly-permit-lhq' && g.priceChf !== undefined && g.to >= '2026-12-31')!;
     const yearly = svc.offer('yearly-permit-lhq');

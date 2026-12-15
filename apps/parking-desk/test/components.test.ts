@@ -87,7 +87,7 @@ describe('TierEditor', () => {
     expect(s).toContain('Ranked by PT/car time ratio, highest first; then seniority, highest first; then a logged lottery.');
     // K4: tiers draw by purpose; the older reduced-mobility pool is a feature of the yearly spaces (K1), so the accessible space comes from the assignment pass.
     expect(s).toContain('Takes spaces from yearly spaces, no cap.');
-    expect(s).toContain('If not granted: goes to the waitlist.');
+    expect(s).toContain('If not attributed: goes to the waitlist.');
     expect(s).toContain('Add tier');
   });
 
@@ -96,6 +96,6 @@ describe('TierEditor', () => {
     const html = await render(() => h(TierEditor, { policy, onChange: () => {}, pools, poolName, readOnly: true }));
     expect(html).not.toContain('<select');
     expect(html).not.toContain('<input');
-    expect(text(html)).toContain('Everyone in it is granted, not ranked.');
+    expect(text(html)).toContain('Everyone in it is attributed, not ranked.');
   });
 });

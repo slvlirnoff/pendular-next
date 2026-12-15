@@ -30,7 +30,7 @@ async function real(): Promise<Call> {
 }
 for (const [label, open] of [['parking API', real]] as const) {
   describe(`B6 medical, money and leavers on the ${label}`, () => {
-    it('Y3: From and Until up to 90 days; granted to Until; reminded five days before; extended on the same grant', async () => {
+    it('Y3: From and Until up to 90 days; attributed to Until; reminded five days before; extended on the same attribution', async () => {
       const call = await open();
       const offer = (await call<MyOffer[]>('GET', '/api/me/offers', ANNE)).body.find((m) => m.offer.id === MEDICAL)!;
       expect(offer.offer.maxStayDays).toBe(90);
@@ -77,7 +77,7 @@ for (const [label, open] of [['parking API', real]] as const) {
       expect(fri.notWorkingDay).toBeUndefined();
     });
 
-    it('QW5: a subsidy grant says its monthly amount and first payslip; the PT offer gives the yearly amount', async () => {
+    it('QW5: a subsidy attribution says its monthly amount and first payslip; the PT offer gives the yearly amount', async () => {
       const call = await open();
       const gs = (await call<MyGrant[]>('GET', '/api/me/grants', ANNE)).body;
       const next = gs.find((x) => x.offerId === 'pt-subsidy' && x.from === '2027-01-01')!;

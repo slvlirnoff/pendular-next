@@ -161,7 +161,7 @@ function financeView(svc: Service, month: string): FinanceView {
           perCarPark.set(cp, (perCarPark.get(cp) ?? new Set()).add(l.employeeId ?? ''));
         }
         const parts = [...perCarPark].sort((a, b) => b[1].size - a[1].size).map(([cp, set]) => `${cp} ${set.size}`);
-        return `${people} permits${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`;
+        return `${people} spaces${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`;
       }
       case 'occasionalFee': return `${ls.length} days and half days`;
       case 'visitorCharge': return `${ls.length} visits`;
@@ -202,9 +202,9 @@ function financeView(svc: Service, month: string): FinanceView {
     const g = svc.db.all('grants').filter((x) => activeOn(x, d));
     const offerType = (id: string) => svc.db.get('offers', id)?.type;
     return {
-      'Yearly permit (car)': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'yearlyPermit').length,
-      'Monthly permit': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'monthlyPermit').length,
-      'Carpool permit': g.filter((x) => x.kind === 'carpoolPermit').length,
+      'Yearly space (car)': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'yearlyPermit').length,
+      'Monthly space': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'monthlyPermit').length,
+      'Carpool space': g.filter((x) => x.kind === 'carpoolPermit').length,
       'PT subsidy': g.filter((x) => offerType(x.offerId) === 'ptSubsidy').length,
       'Bike subsidy (3 years)': g.filter((x) => offerType(x.offerId) === 'bikeSubsidy').length,
       'Mobility budget': g.filter((x) => x.kind === 'budget').length,

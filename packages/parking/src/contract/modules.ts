@@ -54,7 +54,7 @@ export const MODULE_ROUTES: Partial<Record<RouteKey, CompanyModule>> = {
 /** The sentence a refused call carries (the error mapping turns `moduleOff` into each language). */
 export const MODULE_OFF_TEXT: Record<CompanyModule, string> = {
   parking: 'The company does not run parking in this tool',
-  fleet: 'The company does not run pool vehicles in this tool',
+  fleet: 'The company does not run fleet vehicles in this tool',
   travelExpense: 'The company does not take travel expense claims in this tool',
   carpool: 'The company does not run carpooling in this tool',
   survey: 'The company does not run the commute survey in this tool',

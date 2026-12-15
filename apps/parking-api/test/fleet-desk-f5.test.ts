@@ -24,7 +24,7 @@ const T = (d: string, h: string) => `2026-12-${d}T${h}:00+01:00`;
 describe.each([
   ['api', real],
 ])('F5 fleet desk (%s)', (_, make) => {
-  it('shows the week: every vehicle, bars, tiles, where pool cars park', async () => {
+  it('shows the week: every vehicle, bars, tiles, where fleet cars park', async () => {
     const call = make();
     const c = await call('/api/fleet/calendar');
     expect(c.status).toBe(200);

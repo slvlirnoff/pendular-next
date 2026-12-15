@@ -15,11 +15,11 @@ const env: ActionEnv = {
   pools: f.company.pools,
   grants: base.grants,
   priceFor: () => 110,
-  offerName: { fr: 'Abonnement', en: 'Yearly permit' },
+  offerName: { fr: 'Abonnement', en: 'Yearly space' },
 };
 const withGrant = (g: Grant) => ({ ...base, grants: base.grants.map((x) => (x.id === g.id ? g : x)) });
 
-describe('P3 grant actions in the engine', () => {
+describe('P3 attribution actions in the engine', () => {
   const suspended = applyGrantAction(lea, { action: 'suspend', from: '2026-12-14', to: '2026-12-31', reason: 'leave' }, env).grant;
 
   it('a suspension pays no fee for its days', () => {

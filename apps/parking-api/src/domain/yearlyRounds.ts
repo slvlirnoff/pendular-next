@@ -13,7 +13,7 @@ import { at } from '../util.js';
 function yearlyOfferAt(svc: Service, siteId: string, offerId?: string): Offer {
   const site = svc.site(siteId);
   const offer = offerId ? svc.offer(offerId) : svc.db.all('offers').find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
-  if (!offer) badRequest(`No active yearly permit offer at ${site.name}: add one first`);
+  if (!offer) badRequest(`No active yearly space offer at ${site.name}: add one first`);
   // Sites (10 Dec): the round of a site decides that site's yearly offer.
   if (!offer!.siteIds.includes(site.id)) badRequest(`${offer!.name.en ?? offer!.name.fr} is not an offer of ${site.name}`);
   return offer!;

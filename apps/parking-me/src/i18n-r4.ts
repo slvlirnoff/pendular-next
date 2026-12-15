@@ -5,7 +5,7 @@ const en = {
   'm.r4.away.waitlisted': 'You are on the waitlist at {away}.',
   'm.r4.away.granted': 'You park at {away} this day.',
   'm.r4.away.grantedSpace': 'You park at {away} this day, space {space}.',
-  'm.r4.away.held': 'Your space at {home} is released this day while the day at {away} is decided; you get it back if it is not granted.',
+  'm.r4.away.held': 'Your space at {home} is released this day while the day at {away} is decided; you get it back if it is not attributed.',
   'm.r4.away.credit': 'Your space at {home} is released this day: you get {chf} back.',
   'm.r4.away.creditIfRebooked': 'Your space at {home} is released this day: you get {chf} back if a colleague books it.',
   'm.r4.away.cancel': 'Cancel the day at {away}',
@@ -40,7 +40,7 @@ const en = {
   'm.r4.cal.first': 'you first',
   // E-17: motorbike days in the calendar.
   'm.r4.moto.calendar': 'Pick several days in the calendar',
-  'm.r4.next.granted': '{name}: granted at once.',
+  'm.r4.next.granted': '{name}: attributed at once.',
   // T-05: other-site days and the monthly days.
 };
 

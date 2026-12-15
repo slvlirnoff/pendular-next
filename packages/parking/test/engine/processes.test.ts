@@ -18,12 +18,12 @@ const permit = (employeeId: string, extra: Partial<Grant> = {}): Grant => ({
 });
 
 group('instant', () => {
-  it('PT subsidy: half the pass up to the cap, and gives up the permit in the same group', () => {
+  it('PT subsidy: half the pass up to the cap, and gives up the space in the same group', () => {
     const ctx = context({ people: [{ id: 'A', pass: 1480 }, { id: 'B', pass: 900 }], grants: [permit('A')] });
     const a = runInstant(request('A', 'pt-subsidy', { period: { from: '2026-12-15', to: '2027-12-14' }, proofs: [{ id: 'p', kind: 'ptReceipt', fileName: 'r.pdf', uploadedAt: '2026-12-09T09:00:00+01:00' }] }), ctx);
     expect(a.request.status).toBe('granted');
     expect(a.grants[0]).toMatchObject({ kind: 'subsidy', subsidyChf: 600, from: '2026-12-15' });
-    expect(a.request.decision!.sentence.en).toBe('Granted: CHF 600 a year towards your pass.');
+    expect(a.request.decision!.sentence.en).toBe('Attributed: CHF 600 a year towards your pass.');
     expect(a.ended).toEqual([{ ...permit('A'), endedOn: '2026-12-14', endReason: 'switched' }]);
     expect(a.request.inbox).toEqual([]);
     // B6 (Y8): a start on 1 Feb pays eleven twelfths, and the sentence says so.
@@ -40,7 +40,7 @@ group('instant', () => {
     const ctx = context({ people: [{ id: 'A', ebikeMin: 30 }, { id: 'FAR', ebikeMin: 80 }], grants: [old] });
     const out = runInstant(request('A', 'bike'), ctx);
     expect(out.request.status).toBe('refused');
-    expect(out.request.decision!.sentence.en).toBe('Not eligible: already granted on 2025-03-01, again from 2028-03-01.');
+    expect(out.request.decision!.sentence.en).toBe('Not eligible: already attributed on 2025-03-01, again from 2028-03-01.');
     const far = runInstant(request('FAR', 'bike'), ctx);
     expect(far.request.decision!.sentence.en).toBe('Not eligible: E-bike time at most 45 min (yours: 80 min).');
   });
@@ -56,14 +56,14 @@ group('instant', () => {
     expect(late.request.decision!.sentence.en).toBe('Not eligible: the round for 2026-12-10 has already run.');
   });
 
-  it('release: refused without a permit', () => {
+  it('release: refused without a space', () => {
     const out = runInstant(request('X', 'release', { dates: ['2026-12-14'] }), context({ people: [{ id: 'X' }] }));
     expect(out.request.status).toBe('refused');
   });
 });
 
 group('first come, first served', () => {
-  it('monthly permit until the pool is full, then waitlist', () => {
+  it('monthly space until the pool is full, then waitlist', () => {
     const full = Array.from({ length: 10 }, (_, i) => permit(`F${i}`, { carParkId: 'h', poolId: 'h-yearly', from: '2026-12-01', to: '2026-12-31' }));
     const ctx = context({ people: [{ id: 'A' }], grants: full.slice(0, 9) });
     const one = runFirstCome(request('A', 'monthly', { period: { from: '2026-12-01', to: '2026-12-31' } }), ctx);
@@ -140,7 +140,7 @@ group('desk review', () => {
 });
 
 group('waitlist promotion', () => {
-  it('a returned permit goes to the first on the round’s waitlist', () => {
+  it('a returned space goes to the first on the round’s waitlist', () => {
     const ctx = context({ people: [{ id: 'A' }, { id: 'B' }] });
     const wl = (id: string, rank: number) =>
       request(id, 'yearly', { status: 'waitlisted', period: { from: '2026-01-01', to: '2026-12-31' }, placement: { employeeId: id, requestId: `R-${id}`, tierId: null, rank, key: '', granted: false, sentence: { fr: '' } } });

@@ -61,7 +61,7 @@ for (const [name, open] of [['API', api]] as const) {
       expect(after.decision).toEqual(before.decision);
     });
 
-    it('leaves a late request the desk granted outside the round granted, and its grant as it was', async () => {
+    it('leaves a late request the desk attributed outside the round attributed, and its attribution as it was', async () => {
       const { call, grants } = await open();
       // As in run 5 (H-04, N-02): the desk asks a yearly permit for a joiner after the round closed, then grants it outside the round.
       const made = await call<ParkingRequest>('POST', `/api/desk/people/${JOINER}/requests`, { offerId: 'yearly-permit-lhq', period: { from: '2027-01-11', to: '2027-12-31' } });

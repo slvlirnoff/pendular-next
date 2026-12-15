@@ -31,7 +31,7 @@ function routeOne(svc: Service, x: ParkingRequest, event: RequestEvent | undefin
   // Eligibility again, from the new home: a hard failure refuses it now (e.g. inside the exclusion zone).
   const rules = engine.evaluate(offer.eligibility, svc.subject(r.employeeId, r));
   if (!rules.pass && !rules.needsCheck.length) {
-    const sentence = L(`Not granted: ${rules.failing.map((f) => f.en ?? f.fr).join('; ')}.`, `Pas accordé : ${rules.failing.map((f) => f.fr).join(' ; ')}.`);
+    const sentence = L(`Not attributed: ${rules.failing.map((f) => f.en ?? f.fr).join('; ')}.`, `Pas accordé : ${rules.failing.map((f) => f.fr).join(' ; ')}.`);
     svc.db.put('requests', { ...r, status: 'refused', inbox: [], decision: { at: svc.now, by: 'system', outcome: 'refused', sentence } });
     svc.takeBack(r);
     return 'refused';

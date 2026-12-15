@@ -37,7 +37,7 @@ group('exclusivity', () => {
     expect(out.ended).toBeUndefined();
   });
 
-  it('a replaced grant that has not started yet never runs', () => {
+  it('a replaced attribution that has not started yet never runs', () => {
     const next = permit('A', { from: '2027-01-01', to: '2027-12-31' });
     const out = runInstant(request('A', 'pt-subsidy', { period: { from: '2026-12-15', to: '2027-12-14' } }), context({ people: [{ id: 'A' }], grants: [next] }));
     expect(out.ended![0]!.endedOn).toBe('2026-12-14');
@@ -45,7 +45,7 @@ group('exclusivity', () => {
     expect(ledger.filter((l) => l.kind === 'permitFee')).toEqual([]);
   });
 
-  it('publishing a yearly permit ends the PT subsidy the person held', () => {
+  it('publishing a yearly space ends the PT subsidy the person held', () => {
     const sub: Grant = { id: 'GS', requestId: 'RS', employeeId: 'A', offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2027-06-30', subsidyChf: 600 };
     const out = publishRound(round([tier('t1')]), [request('A', 'yearly')], context({ people: [{ id: 'A' }], grants: [sub] }));
     expect(out[0]!.ended).toEqual([{ ...sub, endedOn: '2026-12-31', endReason: 'switched' }]);
@@ -137,7 +137,7 @@ group('quotas', () => {
   });
 });
 
-group('monthly permits', () => {
+group('monthly spaces', () => {
   it('a pool is full only when it is full on some day of the period', () => {
     const grants = [
       ...Array.from({ length: 9 }, (_, i) => permit(`F${i}`, { carParkId: 'h', poolId: 'h-yearly', from: '2026-12-01', to: '2026-12-31' })),
@@ -153,13 +153,13 @@ group('monthly permits', () => {
 group('rounds: pins, car parks, crews', () => {
   const by = { reason: 'test', by: 'desk-mobility', at: '2026-11-14T10:00:00+01:00' };
 
-  it('pinned or moved people in no tier are granted, listed apart', () => {
+  it('pinned or moved people in no tier are attributed, listed apart', () => {
     const people = [{ id: 'A', ratio: 1 }, { id: 'B', ratio: 3 }];
     const r = round([tier('t1', { who: { field: 'ptCarRatio', op: 'gte', value: 2 } })], { capacity: 1, overrides: [{ employeeId: 'A', action: 'pinIn', ...by }] });
     const res = runTieredRound(r, people.map((p) => request(p.id, 'yearly')), context({ people }));
     const a = finalPlacements(res).get('A')!;
     expect(a).toMatchObject({ tierId: DESK_TIER_ID, granted: true, poolId: 'g-yearly' });
-    expect(a.sentence.en).toBe('Granted by the mobility desk.');
+    expect(a.sentence.en).toBe('Attributed by the mobility desk.');
     // The pin took the only space.
     expect(finalPlacements(res).get('B')!.granted).toBe(false);
     expect(publishRound({ ...r, result: res }, people.map((p) => request(p.id, 'yearly')), context({ people })).find((x) => x.request.employeeId === 'A')!.grants).toHaveLength(1);
@@ -182,7 +182,7 @@ group('rounds: pins, car parks, crews', () => {
 });
 
 group('ledger prices per unit', () => {
-  it('a yearly permit price is charged in twelfths; a slot with its own price costs that (T6)', () => {
+  it('a yearly space price is charged in twelfths; a slot with its own price costs that (T6)', () => {
     const yearlyOffer: Offer = { ...offer('yearly'), price: { unit: 'year', chf: 1320 } };
     const halfOffer: Offer = { ...offer('occasional'), price: { unit: 'day', chf: 10, bySlot: { am: 4 } } };
     const ctx = context({ people: [{ id: 'A' }], grants: [permit('A', { priceChf: 1320 })], bookings: [{ id: 'B', employeeId: 'A', carParkId: 'g', poolId: 'g-occasional', date: '2026-12-10', part: 'am', status: 'granted', createdAt: '2026-12-09T15:00:00+01:00' }] });

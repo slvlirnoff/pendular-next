@@ -50,9 +50,9 @@ describe('tier editor steps', () => {
     const pool = (id: string) => ({ rm: 'reduced mobility pool', gen: 'general' })[id] ?? id;
     expect(tierSentences(policy.tiers[0]!, 'en', pool)).toEqual([
       'Who: reduced mobility card checked by the desk.',
-      'Everyone in it is granted, not ranked.',
+      'Everyone in it is attributed, not ranked.',
       'Takes spaces from reduced mobility pool, then general, no cap.',
-      'If not granted: falls to the next tier they qualify for.',
+      'If not attributed: falls to the next tier they qualify for.',
     ]);
     expect(tierSentences(policy.tiers[1]!, 'fr', pool)[1]).toBe('Classé par rapport de temps TP/voiture, le plus haut d’abord; puis un tirage au sort journalisé.');
   });

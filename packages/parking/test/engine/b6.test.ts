@@ -33,7 +33,7 @@ describe('B6 subsidy pay (Y8, QW5)', () => {
     expect(payslipFor('2026-12', '2026-12-10', { months: [{ month: '2026-12', status: 'closed', cutOffOn: '2026-12-18', payOn: '2026-12-25' }] })).toEqual({ month: '2027-01', payOn: '2027-01-25' });
     expect(payslipFor('2027-03', '2026-12-10', { payDay: 27 })).toEqual({ month: '2027-03', payOn: '2027-03-27' });
   });
-  it('days with nothing before a start: a permit ending 31 Dec and a subsidy from 1 Feb leave January', () => {
+  it('days with nothing before a start: a space ending 31 Dec and a subsidy from 1 Feb leave January', () => {
     const permit: Grant = { id: 'G-P', requestId: 'R-P', employeeId: 'E-1', offerId: 'permit', kind: 'permit', from: '2026-01-01', to: '2026-12-31' };
     const type = (id: string) => (id === 'permit' ? ('yearlyPermit' as const) : ('ptSubsidy' as const));
     expect(gapBefore('2027-02-01', [permit], type, '2026-12-10')).toEqual({ from: '2027-01-01', to: '2027-01-31', endedOfferId: 'permit' });

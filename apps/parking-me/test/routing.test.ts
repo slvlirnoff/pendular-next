@@ -17,7 +17,7 @@ describe('bike subsidy form (R2, A9-02)', () => {
     expect(missing(m, f)).toContain('m.form.miss.item');
     expect(missing(m, { ...f, item: 'ebike' })).toEqual([]);
   });
-  it('sends the item and the invoice date; the period asks from today (the grant starts on the decision day)', () => {
+  it('sends the item and the invoice date; the period asks from today (the attribution starts on the decision day)', () => {
     const f = { ...emptyForm(bike, TODAY), item: 'ebike' as const, invoiceDate: '2026-11-30', proofs: [{ kind: 'bikeInvoice' as const, fileName: 'f.pdf', fileId: 'F1' }] };
     const b = requestBody(m, f, TODAY);
     expect(b.period).toEqual({ from: TODAY, to: '2029-12-08' });

@@ -105,12 +105,12 @@ export function dueItems(x: Pick<InboxExtrasInput, 'today' | 'grants' | 'contact
   for (const g of x.grants) {
     const last = g.endedOn ?? g.to;
     if (last < x.today) continue;
-    if (g.reviewOn) add({ kind: 'review', on: g.reviewOn, grantId: g.id, requestId: g.requestId, text: dueText('review', { on: g.reviewOn }, 'Review the grant') }, g.employeeId);
+    if (g.reviewOn) add({ kind: 'review', on: g.reviewOn, grantId: g.id, requestId: g.requestId, text: dueText('review', { on: g.reviewOn }, 'Review the attribution') }, g.employeeId);
     const c = g.condition;
     if (c && !c.metAt) add({ kind: 'condition', on: c.by, grantId: g.id, requestId: g.requestId, text: dueText('condition', { document: c.document, on: c.by }, `Document due: ${c.text ?? c.document}`) }, g.employeeId);
     // Temporary grants only: a grant that runs to the end of a year ends with its round, not as a task.
-    if (!g.endedOn && !g.to.endsWith('-12-31') && g.to >= x.today && (g.kind === 'permit' || g.kind === 'carpoolPermit' || g.madeBy)) add({ kind: 'grantEnds', on: g.to, grantId: g.id, requestId: g.requestId, text: dueText('grantEnds', { on: g.to }, 'Temporary grant ends') }, g.employeeId);
-    for (const s of g.suspensions ?? []) if (s.to >= x.today) add({ kind: 'suspensionEnds', on: s.to, grantId: g.id, requestId: g.requestId, text: dueText('suspensionEnds', { on: s.to }, 'Leave ends, the grant runs again') }, g.employeeId);
+    if (!g.endedOn && !g.to.endsWith('-12-31') && g.to >= x.today && (g.kind === 'permit' || g.kind === 'carpoolPermit' || g.madeBy)) add({ kind: 'grantEnds', on: g.to, grantId: g.id, requestId: g.requestId, text: dueText('grantEnds', { on: g.to }, 'Temporary attribution ends') }, g.employeeId);
+    for (const s of g.suspensions ?? []) if (s.to >= x.today) add({ kind: 'suspensionEnds', on: s.to, grantId: g.id, requestId: g.requestId, text: dueText('suspensionEnds', { on: s.to }, 'Leave ends, the attribution runs again') }, g.employeeId);
   }
   for (const c of x.contacts) {
     if (!c.followUp || c.followUp.doneAt || !c.followUp.on) continue;

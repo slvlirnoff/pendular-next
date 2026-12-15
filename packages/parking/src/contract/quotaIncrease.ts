@@ -97,7 +97,7 @@ export function quotaIncreaseRequest(id: string, employeeId: EmployeeId, body: Q
 /** Why the desk cannot decide an increase this way, or null. */
 export function quotaIncreaseRefusal(r: ParkingRequest, action: DeskAction, grantedPerMonth?: number): string | null {
   if (!isQuotaIncrease(r)) return grantedPerMonth !== undefined ? 'grantedPerMonth is only for a quota increase' : null;
-  if (!QUOTA_INCREASE_ACTIONS.includes(action)) return `A quota increase is granted or refused, not ${action}`;
+  if (!QUOTA_INCREASE_ACTIONS.includes(action)) return `A quota increase is attributed or refused, not ${action}`;
   if (action === 'grant' && grantedPerMonth !== undefined) {
     const qi = r.quotaIncrease!;
     if (!Number.isInteger(grantedPerMonth) || grantedPerMonth <= qi.currentPerMonth || grantedPerMonth > qi.askedPerMonth) return `grantedPerMonth is between ${qi.currentPerMonth + 1} and ${qi.askedPerMonth}`;
@@ -137,7 +137,7 @@ export const QUOTA_SENTENCES = {
   }),
   granted: (n: number, to: IsoDate): Localized => ({
     fr: `Accordé : ${n} jours par mois jusqu’au ${longDay(to, 'fr')}.`,
-    en: `Granted: ${n} days a month until ${longDay(to, 'en')}.`,
+    en: `Attributed: ${n} days a month until ${longDay(to, 'en')}.`,
     de: `Bewilligt: ${n} Tage pro Monat bis ${longDay(to, 'de')}.`,
     it: `Concesso: ${n} giorni al mese fino al ${longDay(to, 'it')}.`,
   }),

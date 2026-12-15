@@ -62,13 +62,13 @@ describe('R6 publishing a yearly round', () => {
     }
   });
 
-  it('leaves a request the desk granted outside the round as it is, and counts it', async () => {
+  it('leaves a request the desk attributed outside the round as it is, and counts it', async () => {
     const { call, svc, publish } = await setup();
     const sim = (await call<Simulation>('POST', `/api/rounds/${ROUND}/simulate`, {})).body;
     const out = sim.round.result!.waitlist.at(-1)!;
     const req = svc.request(out.requestId);
     // As "Grant outside the round" leaves it: granted by a desk user.
-    svc.db.put('requests', { ...req, status: 'granted', inbox: [], decision: { at: svc.now, by: DESK, outcome: 'granted', sentence: { en: 'Granted by the mobility desk.' } } } as unknown as ParkingRequest);
+    svc.db.put('requests', { ...req, status: 'granted', inbox: [], decision: { at: svc.now, by: DESK, outcome: 'granted', sentence: { en: 'Attributed by the mobility desk.' } } } as unknown as ParkingRequest);
     const check = (await call<PrepublishCheck>('GET', `/api/rounds/${ROUND}/prepublish`)).body;
     expect(check.outside?.granted).toBeGreaterThanOrEqual(1);
     expect(check.items.some((i) => i.requestId === out.requestId)).toBe(false);
@@ -102,7 +102,7 @@ describe('R6 a yearly round late or still a draft', () => {
     expect(lhq((await call<Inbox>('GET', '/api/desk/inbox')).body).yearly!.late).toMatchObject({ kind: 'startsSoon', days: 4 });
   });
 
-  it('keeps last year’s space day by day from 1 Jan, then permits start on the publish day', async () => {
+  it('keeps last year’s space day by day from 1 Jan, then spaces start on the publish day', async () => {
     const { call, svc, publish } = await setup();
     svc.setClock('2027-01-01T10:00:00+01:00');
     const inbox = (await call<Inbox>('GET', '/api/desk/inbox')).body;
@@ -142,7 +142,7 @@ describe('R6 a yearly round late or still a draft', () => {
 });
 
 describe('R6 daily round words', () => {
-  it('reads Granted or why not, never a tier and rank, and says why spaces stay unused', async () => {
+  it('reads Attributed or why not, never a tier and rank, and says why spaces stay unused', async () => {
     const { svc } = await setup();
     svc.setClock('2026-12-09T15:01:00+01:00');
     const daily = svc.db.all('rounds').filter((r) => r.kind === 'daily' && r.status === 'published' && r.covers.from === '2026-12-10');
@@ -150,7 +150,7 @@ describe('R6 daily round words', () => {
     for (const r of daily) {
       for (const p of everyone(r)) {
         expect(p.sentence.en).not.toMatch(/tier|rank|cut-off/i);
-        if (p.granted && p.tierId !== 'desk') expect(p.sentence.en).toBe('Granted.');
+        if (p.granted && p.tierId !== 'desk') expect(p.sentence.en).toBe('Attributed.');
       }
       expect(r.result!.segments?.length).toBeGreaterThan(0);
     }

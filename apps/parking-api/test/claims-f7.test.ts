@@ -99,7 +99,7 @@ describe.each([
     // Dashboard Q3 (Cyprien 10 Dec): HR alone decides; the mobility manager reads.
     expect((await call('/api/travel/trips/BT-01058/decide', 'desk-mobility', 'POST', { action: 'approve' })).status).toBe(403);
     expect((await call('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'refuse' })).status).toBe(400);
-    const r = await call('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'refuse', note: 'A pool car is free that afternoon' });
+    const r = await call('/api/travel/trips/BT-01058/decide', 'desk-hr', 'POST', { action: 'refuse', note: 'A fleet car is free that afternoon' });
     expect(r.status).toBe(200);
     expect(r.body.approval).toBe('refused');
     // The demo has one trip asking the desk (Cyprien 10 Dec: the van example is gone): approve it on a fresh demo.

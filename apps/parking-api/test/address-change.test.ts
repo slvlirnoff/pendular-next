@@ -74,7 +74,7 @@ describe.each([
     expect((await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.employee.home.town).not.toBe('Lausanne');
   });
 
-  it('on the move date Ines moves next to the HQ: her permit goes to the desk with a note, it is not withdrawn', async () => {
+  it('on the move date Ines moves next to the HQ: her space goes to the desk with a note, it is not withdrawn', async () => {
     const call = make();
     await approveAndMove(call);
     const a = (await call<AddressChangeRequest[]>('GET', '/api/me/address', undefined, INES)).body[0]!;
@@ -113,7 +113,7 @@ describe.each([
     expect((await call<EmployeeDetail>('GET', `/api/employees/${INES}`)).body.employee.home.address).toBe('Avenue de la Gare 10');
   });
 
-  it('refusing the permit after the move withdraws it from today', async () => {
+  it('refusing the space after the move withdraws it from today', async () => {
     const call = make();
     await approveAndMove(call);
     expect((await call('POST', '/api/desk/decide', { requestIds: [inesPermit.id], decision: 'refuse' })).body.rejected).toHaveLength(1);

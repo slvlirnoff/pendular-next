@@ -33,7 +33,7 @@ for (const [name, open] of [['API', real]] as const) {
       expect((await call('GET', '/api/me/life-events', DESK)).status).toBeGreaterThanOrEqual(400);
     });
 
-    it('a long leave: asked by the employee, granted by the desk, suspends the permit (P3)', async () => {
+    it('a long leave: asked by the employee, attributed by the desk, suspends the space (P3)', async () => {
       const call = await open();
       const bad = await call('POST', '/api/me/suspensions', INES, { grantId: INES_PERMIT, from: '2026-12-14', to: '2026-12-23', reason: '' });
       expect(bad.status).toBe(400);
@@ -84,7 +84,7 @@ for (const [name, open] of [['API', real]] as const) {
     it('the desk thread: the employee writes, the desk reads and answers, the employee reads "desk"', async () => {
       const call = await open();
       expect((await call('POST', '/api/me/desk-thread', INES, { body: '  ' })).status).toBe(400);
-      const m = await call<DeskThreadMessage>('POST', '/api/me/desk-thread', INES, { body: 'Can I pay my permit in two parts?', topic: 'payment' });
+      const m = await call<DeskThreadMessage>('POST', '/api/me/desk-thread', INES, { body: 'Can I pay my space in two parts?', topic: 'payment' });
       expect(m.status).toBe(200);
       let mine = (await call<DeskThread>('GET', '/api/me/desk-thread', INES)).body;
       expect(mine).toMatchObject({ waitingOn: 'desk', unread: 0, answerWithinDays: expect.any(Number) });
@@ -118,7 +118,7 @@ for (const [name, open] of [['API', real]] as const) {
       expect((await call<Inbox>('GET', '/api/desk/inbox', DESK)).body.threads?.map((t) => t.employee.id) ?? []).not.toContain(INES);
     });
 
-    it('a new vehicle moves the permit plate from tomorrow (gate list)', async () => {
+    it('a new vehicle moves the space plate from tomorrow (gate list)', async () => {
       const call = await open();
       const res = await call('PUT', '/api/me/vehicles', INES, { vehicles: [{ plate: 'VD 999 001', kind: 'ev' }] });
       expect(res.status).toBe(200);

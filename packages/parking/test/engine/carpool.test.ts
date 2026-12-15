@@ -39,8 +39,8 @@ function crewOf(passengers: [string, 'invited' | 'confirmed'][], extra: Partial<
 }
 const carpoolReq = (extra = {}) => request('S', 'carpool', { id: 'R-S', crewId: 'C1', period: { from: '2027-01-01', to: '2027-12-31' }, carParkId: 'g', plate: 'VD 1', ...extra });
 
-group('carpool permit (runCarpool)', () => {
-  it('waits for a passenger: nothing is granted while nobody confirmed', () => {
+group('carpool space (runCarpool)', () => {
+  it('waits for a passenger: nothing is attributed while nobody confirmed', () => {
     const ctx = context({ people: [{ id: 'S' }, { id: 'L' }], crews: [crewOf([['L', 'invited']])] });
     const out = runCarpool(carpoolReq(), ctx);
     expect(out.request.status).toBe('needsCheck');
@@ -48,12 +48,12 @@ group('carpool permit (runCarpool)', () => {
     expect(out.grants).toEqual([]);
   });
 
-  it('is granted once ONE passenger confirms: the driver pays the carpool rate, passengers nothing, no split', () => {
+  it('is attributed once ONE passenger confirms: the driver pays the carpool rate, passengers nothing, no split', () => {
     const ctx = context({ people: [{ id: 'S' }, { id: 'L' }, { id: 'M' }], crews: [crewOf([['L', 'confirmed'], ['M', 'invited']])], grants: [permit('S'), permit('L'), ptSubsidy('L')] });
     const out = runCarpool(carpoolReq({ inbox: ['carpoolPartner'], status: 'needsCheck' }), ctx);
     expect(out.request.status).toBe('granted');
     expect(out.request.inbox).toEqual([]);
-    expect(out.request.decision!.sentence.en).toBe('Granted: carpool permit with 1 passenger, CHF 55 a month.');
+    expect(out.request.decision!.sentence.en).toBe('Attributed: carpool space with 1 passenger, CHF 55 a month.');
     expect(out.grants.map((g) => [g.employeeId, g.kind, g.crewRole, g.poolId ?? null, g.priceChf ?? null, g.from])).toEqual([
       ['S', 'carpoolPermit', 'driver', 'g-carpool', 55, '2027-01-01'],
       ['L', 'carpoolPermit', 'passenger', null, null, '2027-01-01'],
@@ -81,7 +81,7 @@ group('carpool permit (runCarpool)', () => {
     expect(out.ended!.map((g) => g.id)).toEqual(['GPT-L']);
   });
 
-  it('takes the carpool pool first, then the yearly pool; a passenger grant holds no space', () => {
+  it('takes the carpool pool first, then the yearly pool; a passenger attribution holds no space', () => {
     const other: Grant = { ...permit('O'), id: 'G-O', kind: 'carpoolPermit', crewRole: 'driver', poolId: 'g-carpool', from: '2027-01-01' };
     const rider: Grant = { ...permit('P'), id: 'G-O-P', kind: 'carpoolPermit', crewRole: 'passenger', from: '2027-01-01' };
     delete rider.poolId;
@@ -90,7 +90,7 @@ group('carpool permit (runCarpool)', () => {
     expect(out.grants[0]!.poolId).toBe('g-yearly');
   });
 
-  it('checks the driver like any permit holder: refused inside the exclusion zone', () => {
+  it('checks the driver like any space holder: refused inside the exclusion zone', () => {
     const ctx = context({ people: [{ id: 'S', homeKm: 2 }, { id: 'L' }], crews: [crewOf([['L', 'confirmed']])] });
     expect(runCarpool(carpoolReq(), ctx).request.status).toBe('refused');
   });
@@ -136,7 +136,7 @@ group('crew changes', () => {
     expect(out.ended!.map((g) => [g.id, g.endedOn, g.suspensions?.[0]?.from])).toEqual([['G-M', undefined, '2026-12-21']]);
   });
 
-  it('a crew whose driver gave the permit back ends, with every passenger’s grant', () => {
+  it('a crew whose driver gave the space back ends, with every passenger’s attribution', () => {
     const out = settleCrew(active, '2027-03-01', { grants: [{ ...driver, endedOn: '2027-02-28' }, rider], offers: OFFERS, config: cfg })!;
     expect(out.crew).toMatchObject({ status: 'ended', endedOn: '2027-02-28' });
     expect(out.grants).toEqual([{ ...rider, endedOn: '2027-02-28', endReason: 'crewEnded' }]);
@@ -166,7 +166,7 @@ group('rounds', () => {
 });
 
 group('prices and seats', () => {
-  it('the carpool offer’s price wins; else the configured discount of the standard permit', () => {
+  it('the carpool offer’s price wins; else the configured discount of the standard space', () => {
     const carpool = OFFERS.find((o) => o.id === 'carpool')!;
     expect(driverRateChf(carpool, OFFERS, 'g', cfg)).toBe(55);
     const { price: _p, ...unpriced } = carpool;

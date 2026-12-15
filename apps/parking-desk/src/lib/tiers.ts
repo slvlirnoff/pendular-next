@@ -57,7 +57,7 @@ export function capSentence(t: Tier, lang: Lang): string {
 }
 
 const TIER_WORDS: Record<Lang, { who: string; ranked: string; all: string; from: string; next: string; wait: string }> = {
-  en: { who: 'Who: {who}.', ranked: 'Ranked by {rank}.', all: 'Everyone in it is granted, not ranked.', from: 'Takes spaces from {pools}, {cap}.', next: 'If not granted: falls to the next tier they qualify for.', wait: 'If not granted: goes to the waitlist.' },
+  en: { who: 'Who: {who}.', ranked: 'Ranked by {rank}.', all: 'Everyone in it is attributed, not ranked.', from: 'Takes spaces from {pools}, {cap}.', next: 'If not attributed: falls to the next tier they qualify for.', wait: 'If not attributed: goes to the waitlist.' },
   fr: { who: 'Qui : {who}.', ranked: 'Classé par {rank}.', all: 'Tout le monde est accordé, sans classement.', from: 'Prend les places de {pools}, {cap}.', next: 'Si non accordé : passe au palier suivant où la personne remplit les conditions.', wait: 'Si non accordé : va sur la liste d’attente.' },
   de: { who: 'Wer: {who}.', ranked: 'Rangiert nach {rank}.', all: 'Alle erhalten einen Platz, ohne Rangliste.', from: 'Nimmt Plätze aus {pools}, {cap}.', next: 'Ohne Zuteilung: weiter zur nächsten Stufe, deren Bedingungen erfüllt sind.', wait: 'Ohne Zuteilung: auf die Warteliste.' },
   it: { who: 'Chi: {who}.', ranked: 'Ordinati per {rank}.', all: 'Tutti ricevono un posto, senza graduatoria.', from: 'Prende i posti da {pools}, {cap}.', next: 'Se non assegnato: passa al livello successivo per cui ha i requisiti.', wait: 'Se non assegnato: va in lista d’attesa.' },

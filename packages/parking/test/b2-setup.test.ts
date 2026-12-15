@@ -53,7 +53,7 @@ describe('offer kind defaults (Y15, S5a/S9)', () => {
 
 describe('texts and ids', () => {
   it('flags a name copied from another language, not a short one', () => {
-    expect(textProblems({ name: { fr: 'Yearly parking permit', en: 'Yearly parking permit' } }, ['fr', 'en'])).toEqual([{ kind: 'copied', lang: 'fr', from: 'en', field: 'name' }]);
+    expect(textProblems({ name: { fr: 'Yearly parking space', en: 'Yearly parking space' } }, ['fr', 'en'])).toEqual([{ kind: 'copied', lang: 'fr', from: 'en', field: 'name' }]);
     expect(textProblems({ name: { fr: 'TP', en: 'TP' } }, ['fr', 'en'])).toEqual([]);
     expect(textProblems({ name: { fr: 'Abonnement' } }, ['fr'])).toEqual([]);
   });
@@ -88,7 +88,7 @@ describe('setup checklist flags (Y15)', () => {
   const keys = (v: ReturnType<typeof onboardingReview>) => v.steps.flatMap((s) => s.problems.map((p) => p.key));
 
   it('a yearly round covering from 9 Jan, an offer with no dates, a copied name', () => {
-    const offer = { ...withKindDefaults({ ...blank, siteIds: ['yverdon'], name: { fr: 'Yearly permit', en: 'Yearly permit' } }, 'yearlyPermit', { carParks, pools }), id: 'yp', roundPolicyId: 'yv' } as Offer;
+    const offer = { ...withKindDefaults({ ...blank, siteIds: ['yverdon'], name: { fr: 'Yearly space', en: 'Yearly space' } }, 'yearlyPermit', { carParks, pools }), id: 'yp', roundPolicyId: 'yv' } as Offer;
     const v = onboardingReview(input({ offers: [offer], rounds: [{ id: 'R', kind: 'yearly', siteId: 'yverdon', carParkIds: ['yv-garage'], status: 'open', policy, covers: { from: '2027-01-09', to: '2027-12-31' }, offerId: 'yp' }] }));
     expect(keys(v)).toEqual(expect.arrayContaining(['roundStart', 'offerNoDates', 'textCopied']));
     expect(v.steps.find((s) => s.id === 'tiers')!.state).toBe('fix');
@@ -142,7 +142,7 @@ describe('upload checks (Y16, S11/R11/R13)', () => {
   });
 });
 
-describe('pool vehicles (Y16, R9)', () => {
+describe('fleet vehicles (Y16, R9)', () => {
   const desk = { 'X-Demo-User': 'desk-mobility' };
   it('refuses the same plate or space twice, deletes an unused vehicle, not a used one', async () => {
     const api = apiHandler(fx);

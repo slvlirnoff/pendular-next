@@ -81,7 +81,7 @@ for (const [label, make] of [['parking API', api]] as const) {
       expect((await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', LEA)).body.map((m) => m.state)).toEqual(['inCrew']);
     });
 
-    it('Q1: a passenger asks a driver with no crew; the driver takes them along and asks for the permit in one go', async () => {
+    it('Q1: a passenger asks a driver with no crew; the driver takes them along and asks for the space in one go', async () => {
       const call = make();
       const { riders, driverMatch } = await setUp(call);
       const [A, B] = riders as [string, string];
@@ -146,7 +146,7 @@ for (const [label, make] of [['parking API', api]] as const) {
       for (const m of (await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', B)).body) expect(m.displayName).not.toBe(short(A));
     });
 
-    it('Y2: a passenger leaves on a chosen date; afterwards no stale invitation and the carpool permit is askable', async () => {
+    it('Y2: a passenger leaves on a chosen date; afterwards no stale invitation and the carpool space is askable', async () => {
       const call = make();
       const { riders, driverMatch } = await setUp(call);
       const A = riders[0]!;

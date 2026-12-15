@@ -5,13 +5,13 @@ export const R6: Dicts = {
   en: {
     'd.event.reminded': 'Reminder sent', 'd.event.partnerDeclined': 'Partner declined',
     'd.note.pinnedIn': 'pinned in by the desk', 'd.note.pinnedOut': 'pinned out by the desk', 'd.note.moved': 'moved to another car park by the desk',
-    'd.note.overCapacity': 'granted over capacity (the tier grants everyone)', 'd.note.noSpaceLeft': 'no space left: first on the waitlist', 'd.note.pinNoSpace': 'pinned in by the desk, but no space was left', 'd.note.moveNoSpace': 'moved by the desk, but that car park had no space left', 'd.note.tieAtCutOff': 'tie at the cut-off, decided by the lottery',
-    'd.note.floorIn': 'granted by the department floor', 'd.note.floorOut': 'gave way to the department floor',
-    'd.note.onceChecked': 'would sit in a higher tier once the desk checks a declared field', 'd.note.ineligible': 'not eligible for the offer, granted as a desk exception',
+    'd.note.overCapacity': 'attributed over capacity (the tier attributes everyone)', 'd.note.noSpaceLeft': 'no space left: first on the waitlist', 'd.note.pinNoSpace': 'pinned in by the desk, but no space was left', 'd.note.moveNoSpace': 'moved by the desk, but that car park had no space left', 'd.note.tieAtCutOff': 'tie at the cut-off, decided by the lottery',
+    'd.note.floorIn': 'attributed by the department floor', 'd.note.floorOut': 'gave way to the department floor',
+    'd.note.onceChecked': 'would sit in a higher tier once the desk checks a declared field', 'd.note.ineligible': 'not eligible for the offer, attributed as a desk exception',
     'd.note.eligibleOnceChecked': 'eligible once the desk checks a declared field', 'd.note.late': 'late', 'd.note.crew': 'crew {names}',
     'd.hist.replacedBy': 'Replaced by {id}', 'd.hist.askedFor': 'Asked for: {document}', 'd.hist.askedForWhy': 'Asked for: {document}. {reason}',
     'd.hist.reminded': 'Reminded {names}', 'd.hist.proofChecked': '{file}: {facts}', 'd.hist.proofCleared': '{file}: facts cleared',
-    'd.refusal.closed': 'the request is {status}', 'd.refusal.needsReason': 'this decision needs a reason the employee reads', 'd.refusal.notWaiting': 'it is not waiting for this ({reason})', 'd.refusal.alreadyGranted': 'already granted', 'd.refusal.partnersPending': 'carpool partners have not confirmed yet; remind them instead', 'd.refusal.remindedRecently': 'already reminded in the last 24 hours', 'd.refusal.allAnswered': 'every partner has already answered', 'd.refusal.missing': 'the request no longer exists', 'd.refusal.dayDecided': 'its days are already decided', 'd.refusal.notItsDays': 'these days are not days of the request', 'd.refusal.noLocation': 'pick a location in Switzerland first',
+    'd.refusal.closed': 'the request is {status}', 'd.refusal.needsReason': 'this decision needs a reason the employee reads', 'd.refusal.notWaiting': 'it is not waiting for this ({reason})', 'd.refusal.alreadyGranted': 'already attributed', 'd.refusal.partnersPending': 'carpool partners have not confirmed yet; remind them instead', 'd.refusal.remindedRecently': 'already reminded in the last 24 hours', 'd.refusal.allAnswered': 'every partner has already answered', 'd.refusal.missing': 'the request no longer exists', 'd.refusal.dayDecided': 'its days are already decided', 'd.refusal.notItsDays': 'these days are not days of the request', 'd.refusal.noLocation': 'pick a location in Switzerland first',
     'd.more': 'more', 'd.less': 'less',
   },
   fr: {

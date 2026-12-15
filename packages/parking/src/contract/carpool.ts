@@ -238,7 +238,7 @@ export function carpoolOps(st: CarpoolStore) {
     invite(me: Employee, body: CrewInviteBody): MyCrew {
       settle();
       const m = crewOf(st.crews(), me.id);
-      if (!m || m.me !== 'driver') return st.fail(409, 'noCarpoolPermit', 'Ask for a carpool permit first; then invite passengers');
+      if (!m || m.me !== 'driver') return st.fail(409, 'noCarpoolPermit', 'Ask for a carpool space first; then invite passengers');
       const crew = m.crew;
       let target: Employee | undefined;
       if (body?.matchId) {
@@ -424,7 +424,7 @@ export function carpoolOps(st: CarpoolStore) {
       let state: 'left' | 'removed' | 'declined';
       if (m.me === 'driver') {
         const name = body?.passengerDisplayName?.trim();
-        if (!name) return st.fail(400, 'badRequest', 'Name the passenger to remove (passengerDisplayName); to stop driving, withdraw your carpool permit request');
+        if (!name) return st.fail(400, 'badRequest', 'Name the passenger to remove (passengerDisplayName); to stop driving, withdraw your carpool space request');
         const hits = m.crew.passengers.filter((p) => (p.state === 'confirmed' || p.state === 'invited') && (() => {
           const e = st.employee(p.employeeId);
           return !!e && (displayNameOf(e) === name || `${e.firstName} ${e.lastName}` === name);

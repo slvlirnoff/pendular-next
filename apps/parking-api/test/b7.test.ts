@@ -18,19 +18,19 @@ const real = (): Call => {
 };
 for (const [name, make] of [['api', real]] as const) {
   describe(`B7 (${name})`, () => {
-    it('Y7: an offer lists its conditions with the person’s state; a permit holder reads "only without a parking permit: you have one"', async () => {
+    it('Y7: an offer lists its conditions with the person’s state; a space holder reads "only without a parking space: you have one"', async () => {
       const call = make();
       const offers = (await call('/api/me/offers', 'E-0001')).body as any[];
       const occasional = offers.find((o) => o.offer.eligibility && JSON.stringify(o.offer.eligibility).includes('holdsPermit'));
       expect(occasional).toBeTruthy();
-      const line = occasional.checks.find((k: any) => k.text.en.toLowerCase().includes('parking permit'));
-      expect(line.text.en).toBe('Only without a parking permit');
+      const line = occasional.checks.find((k: any) => k.text.en.toLowerCase().includes('parking space'));
+      expect(line.text.en).toBe('Only without a parking space');
       expect(line.yours.en).toBe('you have one');
       expect(line.met).toBe(false);
       for (const o of offers) for (const r of o.reasons) expect(r.en).not.toMatch(/: (yes|no)\b/);
     });
 
-    it('Y10: a pool vehicle at another site is booked only once the desk said yes', async () => {
+    it('Y10: a fleet vehicle at another site is booked only once the desk said yes', async () => {
       const call = make();
       const body = { employeeId: 'E-0001', categoryId: 'large-ev', vehicleId: 'FV-10', from: '2026-12-15T09:00:00+01:00', to: '2026-12-15T12:00:00+01:00', channel: 'phone' };
       const first = await call('/api/fleet/bookings', 'desk-fleet', 'POST', body);
@@ -86,7 +86,7 @@ for (const [name, make] of [['api', real]] as const) {
       expect((await call('/api/exports/scope3-cat6.xlsx', 'desk-fleet')).status).toBe(403);
     });
 
-    it('the desk books a pool car on an ended licence: booked, the licence to see again before pick-up', async () => {
+    it('the desk books a fleet car on an ended licence: booked, the licence to see again before pick-up', async () => {
       const call = make();
       const row = (await call('/api/fleet/licences', 'desk-fleet')).body.rows.find((r: any) => r.state === 'expired');
       const b = await call('/api/fleet/bookings', 'desk-fleet', 'POST', { employeeId: row.employeeId, categoryId: 'large-ev', from: '2026-12-16T09:00:00+01:00', to: '2026-12-16T12:00:00+01:00', channel: 'phone', otherSiteOk: true });

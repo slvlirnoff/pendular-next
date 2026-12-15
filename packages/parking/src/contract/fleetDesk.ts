@@ -194,7 +194,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const where = `${carParkName(to.carParkId)}${to.space ? `, ${to.space}` : ''}`;
     say(
       b,
-      L('Your pool vehicle changed', 'Votre véhicule de pool a changé', 'Ihr Poolfahrzeug wurde geändert', 'Il vostro veicolo aziendale è cambiato'),
+      L('Your fleet vehicle changed', 'Votre véhicule de la flotte a changé', 'Ihr Flottenfahrzeug wurde geändert', 'Il vostro veicolo della flotta è cambiato'),
       L(
         `${when(b)}: you now take the ${to.name}, at ${where}.`,
         `${when(b, 'fr')} : vous prenez maintenant la ${to.name}, à ${where}.`,
@@ -206,7 +206,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
   const tellCancelled = (b: FleetBooking) =>
     say(
       b,
-      L('Your pool vehicle booking is cancelled', 'Votre réservation de véhicule est annulée', 'Ihre Fahrzeugbuchung ist storniert', 'La vostra prenotazione del veicolo è annullata'),
+      L('Your fleet vehicle booking is cancelled', 'Votre réservation de véhicule est annulée', 'Ihre Fahrzeugbuchung ist storniert', 'La vostra prenotazione del veicolo è annullata'),
       L(
         `${when(b)}: the vehicle is off service and no other one of the same kind is free. Search the trip again or ask the mobility desk.`,
         `${when(b, 'fr')} : le véhicule est hors service et aucun autre du même type n’est libre. Relancez la recherche ou demandez au bureau mobilité.`,
@@ -325,7 +325,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
         needsYou: { count: openDamage + inspection + late, damage: openDamage, inspectionDue: inspection, lateReturns: late, items },
         bookedPct: pct,
       },
-      ...(list ? { spacesText: ref('fleet.spacesText', `Pool cars use spaces ${list}.`, { list }) } : {}),
+      ...(list ? { spacesText: ref('fleet.spacesText', `Fleet cars use spaces ${list}.`, { list }) } : {}),
     };
   };
 
@@ -866,7 +866,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     const where = `${carParkName(v.carParkId)}${v.space ? `, ${v.space}` : ''}`;
     say(
       b,
-      L('The mobility desk booked a pool vehicle for you', 'Le bureau mobilité vous a réservé un véhicule', 'Das Mobilitätsbüro hat ein Fahrzeug für Sie gebucht', 'L’ufficio mobilità vi ha prenotato un veicolo'),
+      L('The mobility desk booked a fleet vehicle for you', 'Le bureau mobilité vous a réservé un véhicule', 'Das Mobilitätsbüro hat ein Fahrzeug für Sie gebucht', 'L’ufficio mobilità vi ha prenotato un veicolo'),
       L(`${when(b)}: ${v.name}, at ${where}.`, `${when(b, 'fr')} : ${v.name}, à ${where}.`, `${when(b, 'de')}: ${v.name}, ${where}.`, `${when(b, 'it')}: ${v.name}, a ${where}.`),
     );
     return b;
@@ -904,7 +904,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
       else
         say(
           next,
-          L('Your pool vehicle booking changed', 'Votre réservation de véhicule a changé', 'Ihre Fahrzeugbuchung wurde geändert', 'La vostra prenotazione del veicolo è cambiata'),
+          L('Your fleet vehicle booking changed', 'Votre réservation de véhicule a changé', 'Ihre Fahrzeugbuchung wurde geändert', 'La vostra prenotazione del veicolo è cambiata'),
           L(`${v.name}: now ${when(next)}.`, `${v.name} : maintenant ${when(next, 'fr')}.`, `${v.name}: neu ${when(next, 'de')}.`, `${v.name}: ora ${when(next, 'it')}.`),
         );
     }
@@ -919,7 +919,7 @@ export function fleetDeskOps(s: FleetDeskStore) {
     s.putBooking(next);
     say(
       next,
-      L('Your pool vehicle booking is cancelled', 'Votre réservation de véhicule est annulée', 'Ihre Fahrzeugbuchung ist storniert', 'La vostra prenotazione del veicolo è annullata'),
+      L('Your fleet vehicle booking is cancelled', 'Votre réservation de véhicule est annulée', 'Ihre Fahrzeugbuchung ist storniert', 'La vostra prenotazione del veicolo è annullata'),
       L(`${when(next)}: the mobility desk cancelled it.`, `${when(next, 'fr')} : le bureau mobilité l’a annulée.`, `${when(next, 'de')}: Das Mobilitätsbüro hat sie storniert.`, `${when(next, 'it')}: l’ufficio mobilità l’ha annullata.`),
     );
     return next;

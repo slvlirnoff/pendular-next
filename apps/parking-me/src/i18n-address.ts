@@ -11,7 +11,7 @@ const en = {
   'm.addr.town': 'Town',
   'm.addr.date': 'Moving on',
   'm.addr.suggestions': 'Addresses found',
-  'm.addr.explain': 'The mobility desk checks the new address before it counts. Your commute is then computed again, and the rules of your requests and permits are checked from your new home.',
+  'm.addr.explain': 'The mobility desk checks the new address before it counts. Your commute is then computed again, and the rules of your requests and spaces are checked from your new home.',
   'm.addr.send': 'Send to the mobility desk',
   'm.addr.cancel': 'Cancel',
   'm.addr.pending': 'You asked to move to {address} on {date}. The mobility desk has not answered yet.',
@@ -21,7 +21,7 @@ const en = {
   'm.addr.approved': 'Your new address was approved on {date}; your commute was computed again.',
   'm.addr.fromHrFile': 'Your address was updated from the HR staff file on {date}; your commute was computed again.',
   'm.addr.approvedFrom': 'Your new address was approved. It counts from {date}; your commute is computed again on that day.',
-  'm.addr.flagged': '{n, plural, =0 {Your requests and permits still meet their rules.} one {The desk checks # request again: see Requests.} other {The desk checks # requests again: see Requests.}}',
+  'm.addr.flagged': '{n, plural, =0 {Your requests and spaces still meet their rules.} one {The desk checks # request again: see Requests.} other {The desk checks # requests again: see Requests.}}',
 };
 const fr: typeof en = {
   'm.rq.afterMove': 'Depuis votre déménagement, les règles de cette offre ne sont plus remplies depuis votre nouveau domicile. Le bureau de la mobilité vérifie ; rien ne change avant sa décision.',
@@ -33,7 +33,7 @@ const fr: typeof en = {
   'm.addr.town': 'Localité',
   'm.addr.date': 'Date du déménagement',
   'm.addr.suggestions': 'Adresses trouvées',
-  'm.addr.explain': 'Le bureau de la mobilité vérifie la nouvelle adresse avant qu’elle compte. Votre trajet est alors recalculé et les règles de vos demandes et abonnements sont vérifiées depuis votre nouveau domicile.',
+  'm.addr.explain': 'Le bureau de la mobilité vérifie la nouvelle adresse avant qu’elle compte. Votre trajet est alors recalculé et les règles de vos demandes et places sont vérifiées depuis votre nouveau domicile.',
   'm.addr.send': 'Envoyer au bureau de la mobilité',
   'm.addr.cancel': 'Annuler',
   'm.addr.pending': 'Vous avez demandé à déménager au {address} le {date}. Le bureau de la mobilité n’a pas encore répondu.',
@@ -43,7 +43,7 @@ const fr: typeof en = {
   'm.addr.approved': 'Votre nouvelle adresse a été acceptée le {date} ; votre trajet a été recalculé.',
   'm.addr.fromHrFile': 'Votre adresse a été mise à jour depuis le fichier du personnel des RH le {date} ; votre trajet a été recalculé.',
   'm.addr.approvedFrom': 'Votre nouvelle adresse a été acceptée. Elle compte dès le {date} ; votre trajet sera recalculé ce jour-là.',
-  'm.addr.flagged': '{n, plural, =0 {Vos demandes et abonnements remplissent toujours leurs règles.} one {Le bureau revérifie # demande : voir Demandes.} other {Le bureau revérifie # demandes : voir Demandes.}}',
+  'm.addr.flagged': '{n, plural, =0 {Vos demandes et places remplissent toujours leurs règles.} one {Le bureau revérifie # demande : voir Demandes.} other {Le bureau revérifie # demandes : voir Demandes.}}',
 };
 const de: typeof en = {
   'm.rq.afterMove': 'Seit Ihrem Umzug sind die Regeln dieses Angebots ab dem neuen Wohnort nicht mehr erfüllt. Die Mobilitätsstelle prüft; bis zu ihrem Entscheid ändert sich nichts.',
@@ -55,7 +55,7 @@ const de: typeof en = {
   'm.addr.town': 'Ort',
   'm.addr.date': 'Umzugsdatum',
   'm.addr.suggestions': 'Gefundene Adressen',
-  'm.addr.explain': 'Die Mobilitätsstelle prüft die neue Adresse, bevor sie zählt. Danach wird Ihr Arbeitsweg neu berechnet, und die Regeln Ihrer Anträge und Bewilligungen werden ab dem neuen Wohnort geprüft.',
+  'm.addr.explain': 'Die Mobilitätsstelle prüft die neue Adresse, bevor sie zählt. Danach wird Ihr Arbeitsweg neu berechnet, und die Regeln Ihrer Anträge und Parkplätze werden ab dem neuen Wohnort geprüft.',
   'm.addr.send': 'An die Mobilitätsstelle senden',
   'm.addr.cancel': 'Abbrechen',
   'm.addr.pending': 'Sie haben den Umzug an die {address} am {date} beantragt. Die Mobilitätsstelle hat noch nicht geantwortet.',
@@ -65,7 +65,7 @@ const de: typeof en = {
   'm.addr.approved': 'Ihre neue Adresse wurde am {date} angenommen; Ihr Arbeitsweg wurde neu berechnet.',
   'm.addr.fromHrFile': 'Ihre Adresse wurde am {date} aus der Personaldatei der HR übernommen; Ihr Arbeitsweg wurde neu berechnet.',
   'm.addr.approvedFrom': 'Ihre neue Adresse wurde angenommen. Sie gilt ab {date}; Ihr Arbeitsweg wird an diesem Tag neu berechnet.',
-  'm.addr.flagged': '{n, plural, =0 {Ihre Anträge und Bewilligungen erfüllen ihre Regeln weiterhin.} one {Die Stelle prüft # Antrag erneut: siehe Anträge.} other {Die Stelle prüft # Anträge erneut: siehe Anträge.}}',
+  'm.addr.flagged': '{n, plural, =0 {Ihre Anträge und Parkplätze erfüllen ihre Regeln weiterhin.} one {Die Stelle prüft # Antrag erneut: siehe Anträge.} other {Die Stelle prüft # Anträge erneut: siehe Anträge.}}',
 };
 const it: typeof en = {
   'm.rq.afterMove': 'Dal suo trasloco, le regole di questa offerta non sono più rispettate dal nuovo domicilio. L’ufficio mobilità verifica; nulla cambia prima della sua decisione.',
@@ -77,7 +77,7 @@ const it: typeof en = {
   'm.addr.town': 'Località',
   'm.addr.date': 'Data del trasloco',
   'm.addr.suggestions': 'Indirizzi trovati',
-  'm.addr.explain': 'L’ufficio mobilità verifica il nuovo indirizzo prima che conti. Il suo tragitto viene poi ricalcolato e le regole delle sue richieste e dei suoi permessi sono verificate dal nuovo domicilio.',
+  'm.addr.explain': 'L’ufficio mobilità verifica il nuovo indirizzo prima che conti. Il suo tragitto viene poi ricalcolato e le regole delle sue richieste e dei suoi posti sono verificate dal nuovo domicilio.',
   'm.addr.send': 'Inviare all’ufficio mobilità',
   'm.addr.cancel': 'Annullare',
   'm.addr.pending': 'Ha chiesto di traslocare in {address} il {date}. L’ufficio mobilità non ha ancora risposto.',
@@ -87,7 +87,7 @@ const it: typeof en = {
   'm.addr.approved': 'Il suo nuovo indirizzo è stato accettato il {date}; il tragitto è stato ricalcolato.',
   'm.addr.fromHrFile': 'Il suo indirizzo è stato aggiornato dal file del personale delle HR il {date}; il tragitto è stato ricalcolato.',
   'm.addr.approvedFrom': 'Il suo nuovo indirizzo è stato accettato. Vale dal {date}; il tragitto sarà ricalcolato quel giorno.',
-  'm.addr.flagged': '{n, plural, =0 {Le sue richieste e i suoi permessi rispettano ancora le regole.} one {L’ufficio riverifica # richiesta: vedere Richieste.} other {L’ufficio riverifica # richieste: vedere Richieste.}}',
+  'm.addr.flagged': '{n, plural, =0 {Le sue richieste e i suoi posti rispettano ancora le regole.} one {L’ufficio riverifica # richiesta: vedere Richieste.} other {L’ufficio riverifica # richieste: vedere Richieste.}}',
 };
 
 export const ADDRESS_DICTS = { en: { ...en, ...AG_DICTS.en }, fr: { ...fr, ...AG_DICTS.fr }, de: { ...de, ...AG_DICTS.de }, it: { ...it, ...AG_DICTS.it } };

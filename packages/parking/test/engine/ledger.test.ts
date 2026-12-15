@@ -27,7 +27,7 @@ group('ledger', () => {
   const lines = ledgerForMonth('2026-12', ctx, emps);
   const of = (kind: string, who?: string) => lines.filter((l) => l.kind === kind && (!who || l.employeeId === who));
 
-  it('charges permits, prorated by the days they run in the month', () => {
+  it('charges spaces, prorated by the days they run in the month', () => {
     expect(of('permitFee').map((l) => [l.employeeId, l.chf, l.basis])).toEqual([
       ['H', 110, 'month'],
       ['O', 53.25, '15/31 days'],
@@ -59,7 +59,7 @@ group('ledger', () => {
     ]);
   });
 
-  it('pays yearly subsidies in twelfths and purchases in the month granted', () => {
+  it('pays yearly subsidies in twelfths and purchases in the month attributed', () => {
     expect(of('ptSubsidy')[0]).toMatchObject({ employeeId: 'S', chf: -50 });
     expect(of('bikeSubsidy')[0]).toMatchObject({ employeeId: 'S', chf: -600 });
     expect(ledgerForMonth('2027-01', ctx, emps).filter((l) => l.kind === 'bikeSubsidy')).toEqual([]);
@@ -77,7 +77,7 @@ group('ledger', () => {
 });
 
 group('occupancy', () => {
-  it('per pool and half day: held by permits and not released, booked, released, free', () => {
+  it('per pool and half day: held by spaces and not released, booked, released, free', () => {
     const cells = occupancy('g', '2026-12-10', '2026-12-10', ctx);
     const cell = (pool: string, part: string) => cells.find((c) => c.poolId === pool && c.part === part)!;
     // Yearly pool: H and O... O starts on the 17th, so only H holds, and H released the day; S rebooked it.

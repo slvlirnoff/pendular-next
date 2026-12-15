@@ -174,7 +174,7 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
       n('before', 0, R, 'dec', ft('o.beforeRound', 'Asked before {time} the day before?', { time: runs })),
       n('round', 1, R, 'cfg', ft('o.dailyRound', 'Daily round at {time}: tiers of “{policy}”', { time: runs, policy: l(policy?.name) })),
       n('left', 1, R + 2, 'cfg', ft('o.leftovers', 'Spaces left: first come until {time}', { time: left })),
-      n('dayok', 3, R, 'ok', ft('o.dayGranted', 'Day granted (charged)')),
+      n('dayok', 3, R, 'ok', ft('o.dayGranted', 'Day attributed (charged)')),
       n('daywait', 3, R + 1, 'wait', ft('o.dayWaitlist', 'Day waitlist')),
       n('late', 1, R + 3, 'end', ft('o.tooLate', 'After {time}: refused', { time: left })),
       // ST1 (Cyprien 15 Dec): the day's waiting list closes before the day starts.
@@ -185,7 +185,7 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
       e('before', 'round', YES, 'h'),
       e('before', 'left', NO, 'vh'),
       e('round', 'dayok', undefined, 'h'),
-      e('round', 'daywait', ft('o.notGranted', 'not granted'), 'hvh', { mx: -14 }),
+      e('round', 'daywait', ft('o.notGranted', 'not attributed'), 'hvh', { mx: -14 }),
       e('left', 'dayok', ft('o.free', 'space free'), 'hvh', { so: -8, eo: 8, mx: 14 }),
       e('left', 'daywait', undefined, 'hv', { so: 8 }),
       e('left', 'late', ft('o.tooLateShort', 'too late'), 'v'),
@@ -197,15 +197,15 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
     nodes.push(
       n('wait', 0, R, 'wait', ft('o.waitsRound', 'Waits for the yearly round of its site')),
       n('tiers', 1, R, 'cfg', ft('o.tiers', 'Tiers of “{policy}”', { policy: l(policy?.name) })),
-      n('ok', 2, R, 'ok', ft('o.granted', 'Granted')),
+      n('ok', 2, R, 'ok', ft('o.granted', 'Attributed')),
       n('wl', 2, R + 1, 'wait', ft('o.waitlist', 'Waitlist')),
       n('no', 2, R + 2, 'end', ft('o.refusedRules', 'Refused: not eligible')),
       // Cyprien 13 Dec: after publish, a free space goes to a late request at once; or the desk decides (policy).
-      n('late', 0, R + 1, 'wait', policy?.lateRequests === 'desk' ? ft('o.lateDesk', 'Asked after the round: the desk grants a free space or waitlists it (top, ranked or end)') : ft('o.lateEnd', 'Asked after the round closed: end of the waitlist')),
+      n('late', 0, R + 1, 'wait', policy?.lateRequests === 'desk' ? ft('o.lateDesk', 'Asked after the round: the desk attributes a free space or waitlists it (top, ranked or end)') : ft('o.lateEnd', 'Asked after the round closed: end of the waitlist')),
       n('pub', 1, R + 1, 'desk', ft('o.publish', 'Desk publishes the confirmed simulation')),
     );
     down('wait');
-    edges.push(e('wait', 'tiers', undefined, 'h'), e('tiers', 'pub', undefined, 'v'), e('pub', 'ok', undefined, 'hvh', { so: -8 }), e('pub', 'wl', undefined, 'h', { so: 8, eo: 8 }), e('late', 'pub', undefined, 'h', { dashed: true }), e('pub', 'no', undefined, 'vh'), e('wl', 'ok', ft('o.promoted', 'space freed: first in line is granted'), 'R'));
+    edges.push(e('wait', 'tiers', undefined, 'h'), e('tiers', 'pub', undefined, 'v'), e('pub', 'ok', undefined, 'hvh', { so: -8 }), e('pub', 'wl', undefined, 'h', { so: 8, eo: 8 }), e('late', 'pub', undefined, 'h', { dashed: true }), e('pub', 'no', undefined, 'vh'), e('wl', 'ok', ft('o.promoted', 'space freed: first in line is attributed'), 'R'));
     waitId = 'wl';
     refusedId = 'no';
   } else if (route === 'partners') {
@@ -213,31 +213,31 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
       n('inv', 0, R, 'emp', ft('o.invite', 'Driver invites colleagues from their matches')),
       n('wait', 1, R, 'wait', ft('o.waitPassenger', 'Waits for one passenger to confirm')),
       n('free', 2, R, 'dec', ft('o.spaceFree', 'Space free?')),
-      n('ok', 3, R, 'ok', ft('o.carpoolGranted', 'Carpool permit; passengers get a passenger grant')),
+      n('ok', 3, R, 'ok', ft('o.carpoolGranted', 'Carpool space; passengers get a passenger attribution')),
       n('wl', 2, R + 1, 'wait', ft('o.waitlist', 'Waitlist')),
     );
     down('inv');
     edges.push(e('inv', 'wait', undefined, 'h'), e('wait', 'free', undefined, 'h'), e('free', 'ok', YES, 'h'), e('free', 'wl', NO, 'v'), e('wl', 'ok', ft('o.freedShort', 'space freed'), 'hv'));
     waitId = 'wl';
   } else if (route === 'firstCome') {
-    nodes.push(n('free', 0, R, 'dec', ft('o.spaceFree', 'Space free?')), n('ok', 1, R, 'ok', day ? ft('o.dayGranted', 'Day granted (charged)') : ft('o.granted', 'Granted')), n('wl', 0, R + 1, 'wait', day ? ft('o.dayWaitlist', 'Day waitlist') : ft('o.waitlist', 'Waitlist')));
+    nodes.push(n('free', 0, R, 'dec', ft('o.spaceFree', 'Space free?')), n('ok', 1, R, 'ok', day ? ft('o.dayGranted', 'Day attributed (charged)') : ft('o.granted', 'Attributed')), n('wl', 0, R + 1, 'wait', day ? ft('o.dayWaitlist', 'Day waitlist') : ft('o.waitlist', 'Waitlist')));
     down('free');
     edges.push(e('free', 'ok', YES, 'h'), e('free', 'wl', NO, 'v'), e('wl', 'ok', ft('o.freedShort', 'space freed'), 'hv'));
     waitId = 'wl';
   } else if (route === 'instant') {
-    nodes.push(n('ok', 0, R, 'ok', ft('o.instant', 'Granted at once')));
+    nodes.push(n('ok', 0, R, 'ok', ft('o.instant', 'Attributed at once')));
     down('ok');
   } else if (route === 'instantSpotCheck') {
-    nodes.push(n('ok', 0, R, 'ok', ft('o.instant', 'Granted at once')), n('spot', 1, R, 'desk', ft('o.spotCheck', 'Desk may check the document after')), n('wd', 2, R, 'end', ft('o.withdrawn', 'Not valid: withdrawn from that day')));
+    nodes.push(n('ok', 0, R, 'ok', ft('o.instant', 'Attributed at once')), n('spot', 1, R, 'desk', ft('o.spotCheck', 'Desk may check the document after')), n('wd', 2, R, 'end', ft('o.withdrawn', 'Not valid: withdrawn from that day')));
     down('ok');
     edges.push(e('ok', 'spot', undefined, 'h', { dashed: true }), e('spot', 'wd', undefined, 'h', { dashed: true }));
   } else if (route === 'deskChecksFirst') {
-    nodes.push(n('chk', 0, R, 'desk', ft('o.checkFirst', 'Desk checks the document first')), n('ok', 1, R, 'ok', ft('o.granted', 'Granted')), n('no', 1, R + 1, 'end', ft('o.refused', 'Refused')));
+    nodes.push(n('chk', 0, R, 'desk', ft('o.checkFirst', 'Desk checks the document first')), n('ok', 1, R, 'ok', ft('o.granted', 'Attributed')), n('no', 1, R + 1, 'end', ft('o.refused', 'Refused')));
     down('chk');
     edges.push(e('chk', 'ok', ft('o.valid', 'valid'), 'h'), e('chk', 'no', ft('o.notValid', 'not valid'), 'vh'));
     refusedId = 'no';
   } else {
-    nodes.push(n('desk', 0, R, 'desk', ft('o.deskDecides', 'Desk decides within {n} working days', { n: x.config.deskReviewWorkingDays })), n('ok', 1, R, 'ok', ft('o.granted', 'Granted')), n('no', 1, R + 1, 'end', ft('o.refused', 'Refused')));
+    nodes.push(n('desk', 0, R, 'desk', ft('o.deskDecides', 'Desk decides within {n} working days', { n: x.config.deskReviewWorkingDays })), n('ok', 1, R, 'ok', ft('o.granted', 'Attributed')), n('no', 1, R + 1, 'end', ft('o.refused', 'Refused')));
     down('desk');
     edges.push(e('desk', 'ok', undefined, 'h'), e('desk', 'no', undefined, 'vh'));
     refusedId = 'no';
@@ -258,7 +258,7 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
   if (rules) settings.push(set(ft('s.rules', 'Rules'), ft('s.nRules', '{n} conditions', { n: rules }), 'offer'));
   if (group) settings.push(set(ft('s.group', 'Exclusivity group'), ft('s.raw', '{v}', { v: l(group.name) }), 'company'));
   if (q.perMonth !== null) settings.push(set(ft('s.quota', 'Quota'), ft(q.overQuota === 'strict' ? 's.quotaStrict' : 's.quotaDesk', q.overQuota === 'strict' ? '{n} days a month, no more' : '{n} days a month, the desk decides beyond', { n: q.perMonth }), q.source === 'group' ? 'company' : 'offer'));
-  if (o.documents.length) settings.push(set(ft('s.documents', 'Documents'), ft(proofTimingOf(o) === 'before' ? 's.docBefore' : 's.docAfter', proofTimingOf(o) === 'before' ? '{n} to send, checked before the grant' : '{n} to send, may be checked after', { n: o.documents.length }), 'offer'));
+  if (o.documents.length) settings.push(set(ft('s.documents', 'Documents'), ft(proofTimingOf(o) === 'before' ? 's.docBefore' : 's.docAfter', proofTimingOf(o) === 'before' ? '{n} to send, checked before the attribution' : '{n} to send, may be checked after', { n: o.documents.length }), 'offer'));
   if (policy) settings.push(set(ft('s.policy', 'Tier policy'), ft('s.raw', '{v}', { v: l(policy.name) }), 'policy'));
   const exempt = q.perMonth !== null && policy ? quotaExemptText(policy, l) : undefined;
   if (exempt) settings.push(set(ft('s.quotaExempt', 'No quota'), exempt, 'policy'));
@@ -301,16 +301,16 @@ export function policyFlow(p: RoundPolicy, x: FlowInput): Flow {
   const edges: FlowEdge[] = [];
   p.tiers.forEach((t, i) => {
     nodes.push(n(`t${i}`, 1, i, t.grantAll ? 'ok' : 'cfg', tierText(t, i, l), 2));
-    edges.push(i === 0 ? e('reqs', 't0', undefined, 'h') : e(`t${i - 1}`, `t${i}`, p.tiers[i - 1]!.ifNotGranted === 'nextTier' ? ft('r.next', 'not in it, or not granted') : ft('r.notIn', 'not in it'), 'v'));
+    edges.push(i === 0 ? e('reqs', 't0', undefined, 'h') : e(`t${i - 1}`, `t${i}`, p.tiers[i - 1]!.ifNotGranted === 'nextTier' ? ft('r.next', 'not in it, or not attributed') : ft('r.notIn', 'not in it'), 'v'));
     edges.push(e(`t${i}`, 'ok', undefined, 'hv', { so: 0 }));
   });
   const last = p.tiers.length;
   nodes.push(
-    n('ok', 4, 0, 'ok', daily ? ft('o.dayGranted', 'Day granted (charged)') : ft('o.granted', 'Granted')),
+    n('ok', 4, 0, 'ok', daily ? ft('o.dayGranted', 'Day attributed (charged)') : ft('o.granted', 'Attributed')),
     n('wl', 1, last, 'wait', ft('r.waitlist', 'Waitlist, ranked as the tiers'), 2),
     n('tie', 4, last, 'cfg', ft(`r.tie.${p.tieBreak ?? x.config.tieBreak}`, (p.tieBreak ?? x.config.tieBreak) === 'seniority' ? 'Ties: seniority, then a seeded lottery' : 'Ties: seeded lottery')),
   );
-  edges.push(e(`t${last - 1}`, 'wl', ft('r.notGranted', 'not granted'), 'v'));
+  edges.push(e(`t${last - 1}`, 'wl', ft('r.notGranted', 'not attributed'), 'v'));
   if (!daily) {
     nodes.push(n('pub', 4, last + 1, 'desk', ft('r.publish', 'Desk confirms the simulation and publishes; appeals untouched')));
     edges.push(e('tie', 'pub', undefined, 'v', { dashed: true }));
@@ -337,7 +337,7 @@ function grantFlow(x: FlowInput): Flow {
   return {
     id: 'grant',
     group: 'grants',
-    title: ft('g.title', 'A permit or subsidy over time'),
+    title: ft('g.title', 'A space or subsidy over time'),
     nodes: [
       n('start', 0, 1, 'start', ft('g.starting', 'Starting (from a future date)')),
       n('act', 1, 1, 'ok', ft('g.active', 'Active')),
@@ -359,7 +359,7 @@ function releaseFlow(x: FlowInput): Flow {
     group: 'grants',
     title: ft('rel.title', 'Releasing a day'),
     nodes: [
-      n('h', 0, 0, 'start', ft('rel.holder', 'Permit holder releases a day')),
+      n('h', 0, 0, 'start', ft('rel.holder', 'Space holder releases a day')),
       n('cr', 1, 0, 'cfg', c.onlyWhenRebooked ? ft('rel.creditRebooked', 'Credit CHF {chf} if someone parks there', { chf: c.chf }) : ft('rel.credit', 'Credit CHF {chf} on release', { chf: c.chf })),
       n('pool', 2, 0, 'step', ft('rel.pool', 'Day goes to the occasional pool, given out last')),
       n('undo', 1, 1, 'emp', ft('rel.undo', 'Undo while nobody took it')),
@@ -378,7 +378,7 @@ function deskOfferFlow(x: FlowInput): Flow {
     nodes: [
       n('d', 0, 0, 'desk', ft('do.offers', 'Desk offers a car park (and days) on a request')),
       n('a', 1, 0, 'dec', ft('do.answer', 'Answered within {n} days?', { n: d })),
-      n('ok', 2, 0, 'ok', ft('do.accepted', 'Accepted: granted')),
+      n('ok', 2, 0, 'ok', ft('do.accepted', 'Accepted: attributed')),
       n('back', 2, 1, 'desk', ft('do.back', 'Declined or not answered: back to the desk')),
     ],
     edges: [e('d', 'a', undefined, 'h'), e('a', 'ok', ft('do.yesAccept', 'accepted'), 'h'), e('a', 'back', ft('do.noAnswer', 'declined, or no answer'), 'vh')],
@@ -398,7 +398,7 @@ function carpoolFlow(x: FlowInput): Flow {
       n('g', 4, 0, 'wait', ft('cp.grace', 'Driver alone: {n} days at the carpool rate', { n: c.graceDays })),
       n('s', 4, 1, 'end', ft('cp.standard', 'Standard price to 31 December, not renewed')),
       n('r', 2, 1, 'step', ft('cp.renew', 'Renewed each 1 January while someone rides')),
-      n('p', 0, 1, 'emp', ft('cp.passenger', 'Passenger’s own permit on leave while riding')),
+      n('p', 0, 1, 'emp', ft('cp.passenger', 'Passenger’s own space on leave while riding')),
     ],
     edges: [e('f', 'a', ft('cp.confirms', 'a passenger confirms'), 'h'), e('a', 'g', ft('cp.lastLeaves', 'last passenger leaves'), 'h'), e('g', 's', ft('cp.graceOver', 'grace over'), 'v'), e('g', 'a', ft('cp.newPassenger', 'new passenger'), 'T'), e('a', 'r', undefined, 'v', { dashed: true })],
     settings: [set(ft('s.crewMin', 'Crew size from'), ft('s.raw', '{v}', { v: c.crewMin }), 'company'), set(ft('s.grace', 'Grace days'), ft('s.days', '{n} days', { n: c.graceDays }), 'company')],
@@ -413,10 +413,10 @@ function appealFlow(x: FlowInput): Flow {
     title: ft('ap.title', 'Appeals'),
     nodes: [
       n('p', 0, 0, 'step', ft('ap.published', 'Published decision: refused or waitlisted')),
-      n('g', 0, 1, 'step', ft('ap.deskChange', 'Desk ended or moved a permit')),
+      n('g', 0, 1, 'step', ft('ap.deskChange', 'Desk ended or moved a space')),
       n('a', 1, 0, 'emp', ft('ap.appeals', 'Employee appeals within the offer’s days (with documents, or a wrong address)'), 1),
       n('d', 2, 0, 'dec', ft('ap.desk', 'Desk decides')),
-      n('up', 3, 0, 'ok', ft('ap.upheld', 'Upheld: what the offer gives (grant, subsidy, reserve space, top of the waitlist) or the change reverted')),
+      n('up', 3, 0, 'ok', ft('ap.upheld', 'Upheld: what the offer gives (attribution, subsidy, reserve space, top of the waitlist) or the change reverted')),
       n('rj', 3, 1, 'end', ft('ap.rejected', 'Rejected: the decision stands')),
       // Cyprien 11 Dec: a request the desk refused before its round ran goes back in that round.
       n('pr', 0, 2, 'step', ft('ap.beforeRound', 'Desk refused it before the round ran')),
@@ -442,7 +442,7 @@ function addressFlow(x: FlowInput): Flow {
       n('mv', 0, 2, 'emp', ft('ad.move', 'Employee reports a move with its date')),
       n('ap', 1, 2, 'desk', ft('ad.approve', 'Desk approves')),
       n('on', 2, 2, 'step', ft('ad.onDate', 'New home on the move date; rounds read the home on their first day')),
-      n('re', 3, 2, 'desk', ft('ad.recheck', 'Requests and permits whose rules no longer pass go to the desk')),
+      n('re', 3, 2, 'desk', ft('ad.recheck', 'Requests and spaces whose rules no longer pass go to the desk')),
     ],
     edges: [e('fix', 'chk', undefined, 'h'), e('src', 'chk', undefined, 'hv'), e('chk', 'set', undefined, 'h'), e('chk', 'keep', undefined, 'vh', { so: 20 }), e('mv', 'ap', undefined, 'h'), e('ap', 'on', undefined, 'h'), e('on', 're', undefined, 'h')],
     settings: [set(ft('s.subsidyKept', 'Subsidies after an address change'), ft('s.notRecomputed', 'not computed again'), 'tool')],
@@ -473,7 +473,7 @@ function fleetFlow(t: TravelPolicy): Flow {
   return {
     id: 'fleet',
     group: 'travel',
-    title: ft('fl.title', 'A pool vehicle booking'),
+    title: ft('fl.title', 'A fleet vehicle booking'),
     nodes: [
       n('ok', 0, 0, 'ok', ft('fl.confirmed', 'Confirmed (up to {n} days)', { n: t.fleet.maxBookingDays })),
       n('lic', 1, 0, 'dec', ft('fl.licenceChecked', 'Licence seen by the desk in the last {n} months, not expired?', { n: lc.recheckMonths })),

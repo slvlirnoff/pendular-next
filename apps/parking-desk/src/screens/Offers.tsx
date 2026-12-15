@@ -680,7 +680,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
               </FormActions>
             }
           >
-              {/* Run 5 D-10: a permit offer counts permits and today's holders, not "grants or days". */}
+              {/* Run 5 D-10: a permit offer counts permits and today's holders, not "attributions or days". */}
               <b id="ver-ask">{t(permit && !usage.days ? 'd.r3.ver.needPermits' : 'd.ver.need', { r: usage.r, h: permit && !usage.days ? usage.permits : usage.h, now: usage.now, v: offer.version ?? 1, next: waiting?.version ?? (offer.version ?? 1) + 1, fields: changes.filter((c) => !IN_PLACE_FIELDS.includes(c)).map((c) => t(`d.ver.f.${c}`)).join(', ') })}</b>
               {waiting ? <span className="pd-k">{t('d.ver.replacesWaiting', { n: waiting.version, date: fmtDate(waiting.validFrom, lang) })}</span> : null}
               <label className="dk-field" style={{ maxWidth: 240 }}>

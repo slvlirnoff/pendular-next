@@ -187,7 +187,7 @@
         "wageCodes": {
           "permitFee": {
             "code": "5410",
-            "label": "Parking permit"
+            "label": "Parking space"
           },
           "occasionalFee": {
             "code": "5420",
@@ -412,7 +412,7 @@
           }
         }
       ],
-      "notes": "Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies. Spaces F1 to F6 hold the pool cars and the van."
+      "notes": "Released yearly spaces join the occasional pool for that day. Reserve is held by the desk for new hires and emergencies. Spaces F1 to F6 hold the fleet cars and the van."
     },
     {
       "id": "renens-lot",
@@ -504,7 +504,7 @@
           }
         }
       ],
-      "notes": "Shift staff (Logistics) have priority on the daily round. Spaces R7 to R10 hold the pool cars and the van."
+      "notes": "Shift staff (Logistics) have priority on the daily round. Spaces R7 to R10 hold the fleet cars and the van."
     },
     {
       "id": "prail-renens",
@@ -596,7 +596,7 @@
           }
         }
       ],
-      "notes": "Monthly SBB permits held by the company, re-assigned in the yearly round."
+      "notes": "Monthly SBB spaces held by the company, re-assigned in the yearly round."
     }
   ],
   "pools": [
@@ -923,10 +923,10 @@
       "id": "yearly-permit-lhq",
       "type": "yearlyPermit",
       "name": {
-        "fr": "Abonnement de parking annuel, Lausanne HQ",
-        "en": "Yearly parking permit, Lausanne HQ",
-        "de": "Jahresparkbewilligung, Lausanne HQ",
-        "it": "Permesso di parcheggio annuale, Lausanne HQ"
+        "fr": "Place de parc annuelle, Lausanne HQ",
+        "en": "Yearly parking space, Lausanne HQ",
+        "de": "Jahresparkplatz, Lausanne HQ",
+        "it": "Posto auto annuale, Lausanne HQ"
       },
       "description": {
         "fr": "Une place au garage de Lausanne HQ pour 2027. Ouvert à tous hors de la zone d'exclusion (domicile à 30 min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, covoiturage, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
@@ -990,10 +990,10 @@
       "id": "yearly-permit-renens",
       "type": "yearlyPermit",
       "name": {
-        "fr": "Abonnement de parking annuel, Renens",
-        "en": "Yearly parking permit, Renens",
-        "de": "Jahresparkbewilligung, Renens",
-        "it": "Permesso di parcheggio annuale, Renens"
+        "fr": "Place de parc annuelle, Renens",
+        "en": "Yearly parking space, Renens",
+        "de": "Jahresparkplatz, Renens",
+        "it": "Posto auto annuale, Renens"
       },
       "description": {
         "fr": "Une place à Renens pour 2027 : parking de surface (CHF 80) ou P+Rail de la gare (CHF 95). Ouvert à tous hors de la zone d'exclusion (domicile à 30 min à pied ou moins). Les personnes qui ont besoin d'une place passent d'abord (mobilité réduite, horaires avant le premier TP, pas d'alternative TP) ; les autres sont classées selon leurs alternatives. Libérez-la les jours où vous n'en avez pas besoin et recevez CHF 4 par jour libéré.",
@@ -1132,16 +1132,16 @@
       "id": "carpool",
       "type": "carpool",
       "name": {
-        "fr": "Abonnement covoiturage",
-        "en": "Carpool permit",
-        "de": "Fahrgemeinschafts-Bewilligung",
-        "it": "Permesso car pooling"
+        "fr": "Place covoiturage",
+        "en": "Carpool space",
+        "de": "Fahrgemeinschaftsplatz",
+        "it": "Posto car pooling"
       },
       "description": {
-        "fr": "Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; l’abonnement est accordé dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.",
-        "en": "For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the permit is granted as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.",
+        "fr": "Pour la personne qui conduit : une place au tarif covoiturage (la moitié du prix). Invitez des collègues ouverts au covoiturage sur votre trajet ; la place est accordée dès qu’une personne confirme. Les passagers ne paient rien et gardent 6 jours occasionnels par mois.",
+        "en": "For the driver: a space at the carpool rate (half price). Invite colleagues open to carpooling along your way; the space is attributed as soon as one confirms. Passengers pay nothing and keep 6 occasional days a month.",
         "de": "Für die fahrende Person: ein Platz zum Fahrgemeinschaftstarif (halber Preis). Laden Sie Kolleginnen und Kollegen auf Ihrem Weg ein; bewilligt wird, sobald eine Person bestätigt. Mitfahrende zahlen nichts und behalten 6 gelegentliche Tage pro Monat.",
-        "it": "Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il permesso è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese."
+        "it": "Per chi guida: un posto alla tariffa car pooling (metà prezzo). Inviti colleghi aperti al car pooling sul suo tragitto; il posto è concesso appena uno conferma. I passeggeri non pagano e mantengono 6 giorni occasionali al mese."
       },
       "carParkIds": [
         "lhq-garage"
@@ -1330,7 +1330,7 @@
       },
       "description": {
         "fr": "50 % de l'abonnement annuel calculé pour votre trajet, jusqu'à CHF 600 par an. Accordée de suite ; sur contrôle, la quittance doit montrer un abonnement au moins aussi cher.",
-        "en": "50% of the yearly pass priced for your commute, up to CHF 600 a year. Granted at once; if checked, the receipt must show a pass that costs at least as much.",
+        "en": "50% of the yearly pass priced for your commute, up to CHF 600 a year. Attributed at once; if checked, the receipt must show a pass that costs at least as much.",
         "de": "50 % des für Ihren Arbeitsweg berechneten Jahresabos, bis CHF 600 pro Jahr. Sofort bewilligt; bei einer Kontrolle muss die Quittung ein mindestens so teures Abo zeigen.",
         "it": "50 % dell’abbonamento annuale calcolato per il suo tragitto, fino a CHF 600 all’anno. Concesso subito; in caso di controllo, la ricevuta deve mostrare un abbonamento che costa almeno altrettanto."
       },

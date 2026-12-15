@@ -130,7 +130,7 @@ describe('report from the demo data', () => {
     // No Prism field: the best option comes from the commute records.
     expect(data.split.bestSource).toBe('records');
     // The carpool measure no longer says "price split".
-    expect(data.measures.find((m) => m.id === 'carpool')!.name).toBe('Carpool permits');
+    expect(data.measures.find((m) => m.id === 'carpool')!.name).toBe('Carpool spaces');
   });
 
   it('benefits held: override a survey answered before the benefit, and stand in for people without an answer', () => {

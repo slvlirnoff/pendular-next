@@ -31,7 +31,7 @@ export const BUSY_FROM_PCT = IDLE_BELOW_PCT;
 /** Order of the modes in the report and the workbook. */
 export const REPORT_MODES: TripMode[] = ['pt', 'fleetCar', 'ownCar', 'fleetBike', 'partner', 'video'];
 /** English names for the workbook (the screen translates `travel.mode.*`). */
-export const REPORT_MODE_NAMES: Record<TripMode, string> = { pt: 'Train and bus', fleetCar: 'Pool car', ownCar: 'Own car', fleetBike: 'Pool e-bike', partner: 'Car sharing', video: 'Held by video' };
+export const REPORT_MODE_NAMES: Record<TripMode, string> = { pt: 'Train and bus', fleetCar: 'Fleet car', ownCar: 'Own car', fleetBike: 'Fleet e-bike', partner: 'Car sharing', video: 'Held by video' };
 
 export interface FleetReportInput {
   from: IsoDate;
