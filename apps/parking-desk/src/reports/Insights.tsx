@@ -8,7 +8,7 @@ import { errorText } from '../lib/errors.js';
 import { useRt } from './i18n.js';
 import { InsightsMap } from './InsightsMap.js';
 import { BLUE_RAMP, LAYER_BOUNDS, SEGMENT_COLOR, type PrismLayer } from './model.js';
-import { CardHead, Field, Swatch, Toggle } from './parts.js';
+import { CardHead, Field, FiguresAt, Swatch, Toggle } from './parts.js';
 import { fmtRatio } from '@pareto/parking';
 
 /** The finder asked for in the address ("#/insights/lausanne-hq?finder=couldSwitch"), from A10's gap link. */
@@ -31,7 +31,9 @@ function InsightsScreen({ siteId, sites, carParks, pools, settings }: { siteId: 
   const [tab, setTab] = useState<'findings' | 'rules'>(finderFromHash() ? 'rules' : 'findings');
   const [finding, setFinding] = useState<FindingId | null>(null);
   const site = sites.find((s) => s.id === siteId) ?? sites.find((s) => s.id === settings.defaultSiteId) ?? sites[0]!;
-  const res = useRoute('GET /api/insights/:siteId', { params: { siteId: site.id } });
+  // Cyprien 15 Dec: the last figures come at once; Refresh waits for new ones.
+  const [refresh, setRefresh] = useState(0);
+  const res = useRoute('GET /api/insights/:siteId', { params: { siteId: site.id }, ...(refresh ? { query: { refresh } } : {}) }, { keep: true });
   const hect = useRoute('GET /api/insights/:siteId/hectares', { params: { siteId: site.id } });
   const [finder, setFinder] = useState<FinderId | null>(finderFromHash);
   const [layer, setLayer] = useState<PrismLayer>('pt');
@@ -45,7 +47,16 @@ function InsightsScreen({ siteId, sites, carParks, pools, settings }: { siteId: 
         return (
           <>
             <div className="rp-head">
-              <ScreenHead id="A9" title={t('d.insights.title')} sub={t('r.ins.sub', { site: site.name, n: onMap, k })} />
+              <ScreenHead
+                id="A9"
+                title={t('d.insights.title')}
+                sub={
+                  <>
+                    {t('r.ins.sub', { site: site.name, n: onMap, k })}
+                    <FiguresAt at={v.computedAt} busy={res.state === 'loading'} onRefresh={() => setRefresh((n) => n + 1)} />
+                  </>
+                }
+              />
               <div className="rp-filters">
                 <Field label={t('r.site')}>
                   <select className="pd-select" value={site.id} onChange={(e) => (location.hash = href('insights', e.target.value))}>

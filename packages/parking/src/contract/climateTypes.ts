@@ -99,6 +99,8 @@ export interface PolicyCounts {
 
 /** GET /api/reports/climate?year=&siteId=&department= */
 export interface ClimateView {
+  /** When these figures were computed (app clock, with offset): the API shows the last ones at once and computes again after a change (`?refresh=1` waits for new ones). */
+  computedAt?: string;
   year: number;
   siteId: SiteId | 'all';
   department: string | 'all';

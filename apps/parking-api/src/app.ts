@@ -10,7 +10,7 @@ import { binaryType, DEMO_USER_HEADER, forEmployee, forRole, forViewer, moduleRe
 import { modulesOf } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import { COLLECTIONS, Db, Miss, passMiss, type CollectionName } from './state.js';
-import { HttpError, Service, type ServiceOptions, type Who } from './service.js';
+import { HttpError, Service, staleKey, type ServiceOptions, type Who } from './service.js';
 import { memoryStore, type Store } from './store/store.js';
 import { backedStore } from './store/backing.js';
 import { recordedCommutes, recordedGeocoder } from './sources.js';
@@ -77,8 +77,14 @@ const KEPT_ROUTES = new Set<RouteKey>([
   'GET /api/modal-split',
   'GET /api/insights/:siteId',
 ]);
+/**
+ * Cyprien 15 Dec: figures that one more answer or attribution barely moves. The last answer is shown at
+ * once with its time (`computedAt`); after a change it is computed again in the background for the next
+ * call; `?refresh=1` waits for a new one (the screens' Refresh link).
+ */
+export const STALE_ROUTES = new Set<RouteKey>(['GET /api/modal-split', 'GET /api/reports/climate', 'GET /api/insights/:siteId']);
 const CHATTER: CollectionName[] = ['contacts', 'notifications', 'outbox', 'deskThread', 'deskNotes', 'addressAsks', 'messages', 'files', 'savedTrips', 'savedPareto', 'campaigns', 'roundHistory'];
-const REPORT_DEPS = COLLECTIONS.filter((c) => !CHATTER.includes(c));
+export const REPORT_DEPS = COLLECTIONS.filter((c) => !CHATTER.includes(c));
 
 /** POST routes that only fetch and save (T9): not run in the write queue. */
 const FETCH_ROUTES = new Set<RouteKey>(['POST /api/employees/:id/refresh', 'POST /api/employees/refresh']);
@@ -634,12 +640,21 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             // Per viewer: roles see different things (the viewer reads no people), sites too.
             const viewer = who.kind === 'desk' ? who.user.id : who.kind === 'employee' ? who.employee.id : 'anonymous';
             const u = new URL(c.req.url);
-            const p = svc.memo(`route:${route.key}`, REPORT_DEPS, `${viewer}${u.pathname}?${u.searchParams.toString()}`, () => Promise.resolve(call()));
-            try {
-              out = await p;
-            } catch (err) {
-              svc.forget(`route:${route.key}`);
-              throw err;
+            const refresh = u.searchParams.has('refresh');
+            u.searchParams.delete('refresh');
+            // The same figures for every desk user who may read them (the handlers read no viewer): one answer, warmed at start (warm.ts).
+            if (STALE_ROUTES.has(route.key)) {
+              svc.deskRead(who);
+              out = await svc.stale(staleKey(route.key, u.pathname, u.searchParams), REPORT_DEPS, refresh, call, () => svc.withData(call));
+            }
+            else {
+              const p = svc.memo(`route:${route.key}`, REPORT_DEPS, `${viewer}${u.pathname}?${u.searchParams.toString()}`, () => Promise.resolve(call()));
+              try {
+                out = await p;
+              } catch (err) {
+                svc.forget(`route:${route.key}`);
+                throw err;
+              }
             }
           } else out = await call();
           // If the store refuses, the catch below puts memory back to what the store holds.

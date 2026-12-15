@@ -5,7 +5,7 @@ import type { ClimateView, ModalSplitView, Scope3Row } from '@pareto/parking/con
 import { href, ScreenHead, Show, StatTile, StatTiles, useApi, useRoute } from '@pareto/parking-ui';
 import { LOCALE, useRt } from './i18n.js';
 import { foldSplit, MODE_COLOR, modeOf, short, type ModeKey } from './model.js';
-import { CardHead, Field, FileButton, StackBar, useTip } from './parts.js';
+import { CardHead, FiguresAt, Field, FileButton, StackBar, useTip } from './parts.js';
 import { useAccess } from '../lib/roles.js';
 
 /** The view with the optional fields the insights compute (W7, PR 5) adds; read when present. */
@@ -35,8 +35,12 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
   const parkingOn = useModules().parking;
   const [siteId, setSite] = useState('all');
   const [department, setDept] = useState('all');
-  const res = useRoute('GET /api/modal-split', { query: { siteId, department } }, { keep: true });
-  const climate = useRoute('GET /api/reports/climate', { query: { year, siteId, department } }, { keep: true });
+  // Cyprien 15 Dec: the last figures come at once; Refresh waits for new ones.
+  const [refresh, setRefresh] = useState(0);
+  const again = refresh ? { refresh } : {};
+  const res = useRoute('GET /api/modal-split', { query: { siteId, department, ...again } }, { keep: true });
+  const climate = useRoute('GET /api/reports/climate', { query: { year, siteId, department, ...again } }, { keep: true });
+  const computedAt = res.state === 'ok' ? res.data.computedAt : undefined;
   // The departments come with the split (every one, whatever the filter), not from the staff list,
   // which the viewer role may not read. Kept while a new filter loads.
   const [departments, setDepartments] = useState<string[]>([]);
@@ -49,10 +53,19 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
   return (
     <>
       <div className="rp-head">
-        <ScreenHead id="A10" title={t('d.modalSplit.title')} sub={t('r.cl.sub', { scope, year })} />
+        <ScreenHead
+          id="A10"
+          title={t('d.modalSplit.title')}
+          sub={
+            <>
+              {t('r.cl.sub', { scope, year })}
+              <FiguresAt at={computedAt} busy={res.state === 'loading'} onRefresh={() => setRefresh((n) => n + 1)} />
+            </>
+          }
+        />
         <div className="rp-filters">
           <Field label={t('r.site')}>
-            <select className="pd-select" value={siteId} onChange={(e) => setSite(e.target.value)}>
+            <select className="pd-select" value={siteId} onChange={(e) => (setSite(e.target.value), setRefresh(0))}>
               <option value="all">{t('r.allSites')}</option>
               {sites.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -62,7 +75,7 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
             </select>
           </Field>
           <Field label={t('r.dept')}>
-            <select className="pd-select" value={department} onChange={(e) => setDept(e.target.value)}>
+            <select className="pd-select" value={department} onChange={(e) => (setDept(e.target.value), setRefresh(0))}>
               <option value="all">{t('r.allDepts')}</option>
               {departments.map((d) => (
                 <option key={d} value={d}>

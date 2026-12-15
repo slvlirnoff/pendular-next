@@ -6,8 +6,11 @@
  * loaded dropped after it (the cache budget holds); a request that comes meanwhile goes first.
  * PARKING_WARM=0 turns it off.
  */
-import type { Service } from './service.js';
-import { useParts, yearParts } from './routes/reports.js';
+import { staleKey, type Service, type Who } from './service.js';
+import { reportRoutes, useParts, yearParts } from './routes/reports.js';
+import { climateRoutes } from './routes/climate.js';
+import { REPORT_DEPS } from './app.js';
+import type { RouteKey } from '@pareto/parking/contract';
 import { addDays, lastOfMonth } from './util.js';
 
 const pause = () => new Promise<void>((r) => setImmediate(r));
@@ -32,5 +35,28 @@ export async function warmUp(svc: Service, log: (s: string) => void = console.lo
   if (svc.db !== db) return;
   await svc.withData(() => yearParts(svc, y));
   svc.dropLoaded();
-  log(`warm-up: ${months.length} months of ${y} (ledger, parking use, insights) in ${Math.round((Date.now() - t) / 1000)} s`);
+  // The screens' first answers (Service.stale, shared by the desk users): modal split and climate for all
+  // sites, insights per site, as the screens ask for them.
+  const desk = svc.db.meta.deskUsers.find((u) => u.role === 'mobilityManager') ?? svc.db.meta.deskUsers[0];
+  let screens = 0;
+  if (desk) {
+    const who: Who = { kind: 'desk', user: desk };
+    const asks: [RouteKey, string, Record<string, string>, Record<string, string>][] = [
+      ['GET /api/modal-split', '/api/modal-split', {}, { siteId: 'all', department: 'all' }],
+      ['GET /api/reports/climate', '/api/reports/climate', {}, { year: y, siteId: 'all', department: 'all' }],
+      ...svc.db.meta.sites.map((s): [RouteKey, string, Record<string, string>, Record<string, string>] => ['GET /api/insights/:siteId', `/api/insights/${encodeURIComponent(s.id)}`, { siteId: s.id }, {}]),
+    ];
+    const handlers = { ...reportRoutes, ...climateRoutes } as Record<string, (c: unknown) => unknown>;
+    for (const [route, path, params, q] of asks) {
+      if (svc.db !== db) return;
+      const fn = handlers[route];
+      if (!fn) continue;
+      const query = new URLSearchParams(q);
+      const call = () => fn({ svc, who, params, query, body: undefined, save: async () => {} });
+      await svc.stale(staleKey(route, path, query), REPORT_DEPS, false, () => svc.withData(call), () => svc.withData(call));
+      screens++;
+      await pause();
+    }
+  }
+  log(`warm-up: ${months.length} months of ${y} (ledger, parking use, insights), ${screens} screens, in ${Math.round((Date.now() - t) / 1000)} s`);
 }

@@ -34,7 +34,7 @@ async function story(call: Call) {
   const optedBefore = corridor.optedIn ?? 0;
   const first = people.find((id) => !fx.employees.employees.find((e) => e.id === id)?.carpool?.optedIn)!;
   expect((await call('PUT', '/api/me/carpool/profile', first, profile)).status).toBe(200);
-  const after = (await call<InsightsView>('GET', '/api/insights/lausanne-hq')).body.carpool.find((c) => c.id === corridor.id)!;
+  const after = (await call<InsightsView>('GET', '/api/insights/lausanne-hq?refresh=1')).body.carpool.find((c) => c.id === corridor.id)!;
 
   const ro = await call('POST', '/api/desk/carpool/nudge', HR, { siteId: 'lausanne-hq', corridorId: corridor.id });
   const bad = await call('POST', '/api/desk/carpool/nudge', DESK, { siteId: 'lausanne-hq', corridorId: 'nowhere' });

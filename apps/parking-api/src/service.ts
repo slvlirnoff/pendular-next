@@ -73,6 +73,12 @@ export const LEDGER_DEPS: readonly CollectionName[] = ['grants', 'bookings', 're
 export const LEDGER_MONTHLY: readonly CollectionName[] = ['grants', 'bookings', 'releases', 'requests', 'expenseClaims'];
 export const LEDGER_WHOLE: readonly CollectionName[] = ['offers', 'offerVersions', 'closures', 'employees', 'pools', 'carParks'];
 
+/** Cyprien 15 Dec: the key of a report kept for every desk user (Service.stale): route, path, sorted query without `refresh`. */
+export function staleKey(route: string, path: string, query: URLSearchParams): string {
+  const q = [...query].filter(([k]) => k !== 'refresh').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `${route}|${path}?${new URLSearchParams(q).toString()}`;
+}
+
 export type Who = { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' };
 
 /** Seeded state per fixtures object (see Service.seeded). */
@@ -683,6 +689,45 @@ export class Service {
     this.settings = { v: this.db.metaVersion, db: this.db, key };
     return key;
   }
+
+  /**
+   * Cyprien 15 Dec: the last answer of a report whose figures barely move, shown at once with its time
+   * (`computedAt`, the app's clock); once what it reads changed, computed again in the background (one at
+   * a time) for the next call. `refresh` waits for a new answer. `now` runs in the caller's read, `later`
+   * in a read of its own.
+   */
+  async stale(key: string, deps: readonly CollectionName[], refresh: boolean, now: () => unknown, later: () => Promise<unknown>): Promise<unknown> {
+    if (this.staleDb !== this.db) (this.staleCache.clear(), (this.staleDb = this.db));
+    const e = this.staleCache.get(key);
+    const at = (x: { value: unknown; at: string }) => (x.value && typeof x.value === 'object' && !Array.isArray(x.value) && !(x.value instanceof Uint8Array) ? { ...(x.value as object), computedAt: x.at } : x.value);
+    if (e && !refresh) {
+      if (e.v !== this.db.versionKey(deps) && !e.running) {
+        e.running = true;
+        const db = this.db;
+        setTimeout(() => {
+          const v = this.db.versionKey(deps);
+          const stamp = this.now;
+          void later()
+            .then((value) => {
+              if (this.db === db) this.staleCache.set(key, { v, at: stamp, value });
+            })
+            .catch((err: unknown) => console.warn(`background ${key}: ${(err as Error).message}`))
+            .finally(() => (e.running = false));
+        }, 0);
+      }
+      return at(e);
+    }
+    const v = this.db.versionKey(deps);
+    const stamp = this.now;
+    const value = await now();
+    const x = { v, at: stamp, value };
+    this.staleCache.set(key, x);
+    if (this.staleCache.size > 200) this.staleCache.delete(this.staleCache.keys().next().value!);
+    return at(x);
+  }
+
+  private staleCache = new Map<string, { v: string; at: string; value: unknown; running?: boolean }>();
+  private staleDb: Db | null = null;
 
   /** Drops what `memo` kept under a name (a failed computation is not kept). */
   forget(name: string): void {

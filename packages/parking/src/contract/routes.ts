@@ -338,7 +338,7 @@ export interface Api {
   'GET /api/exports/payroll.xlsx': R<never, { month: string; layout?: 'generic' | 'abacus' | 'sap' | 'swissSalary'; changesOnly?: boolean }, never, Uint8Array>;
 
   // A9 insights
-  'GET /api/insights/:siteId': R<P<'siteId'>, never, never, InsightsView>;
+  'GET /api/insights/:siteId': R<P<'siteId'>, { refresh?: number } & Q, never, InsightsView>;
   'GET /api/insights/:siteId/hectares': R<P<'siteId'>, never, never, HectaresFile | null>;
   'POST /api/insights/finders/:id/save': R<P<'id'>, { siteId: SiteId }, SaveFinderBody, SaveFinderResult>;
 

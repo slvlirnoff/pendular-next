@@ -14,8 +14,8 @@ describe('export worker', () => {
     const { app, service } = await openApp(loadFixtures(), { store: worker.tee(memoryStore(), () => meta()), offload: worker });
     meta = () => service.db.meta as never;
     await worker.tee(memoryStore(), () => service.db.meta).replace(service.db.snapshot());
-    const walk = async () => {
-      const r = await app.request('/api/modal-split', { headers: { 'X-Demo-User': 'desk-mobility' } });
+    const walk = async (q = '') => {
+      const r = await app.request(`/api/modal-split${q}`, { headers: { 'X-Demo-User': 'desk-mobility' } });
       expect(r.status).toBe(200);
       return ((await r.json()) as { declared: { label: string; count: number }[] }).declared.find((x) => x.label === 'walk')?.count ?? 0;
     };
@@ -24,7 +24,9 @@ describe('export worker', () => {
       const r = await app.request('/api/me/survey', { method: 'PUT', headers: { 'content-type': 'application/json', 'X-Demo-User': e }, body: JSON.stringify({ week: { mon: { main: 'walk' }, tue: { main: 'walk' }, wed: { main: 'walk' }, thu: { main: 'walk' }, fri: { main: 'walk' } }, satisfaction: 3, willingness: [] }) });
       expect(r.status).toBe(200);
     }
-    expect(await walk()).toBeGreaterThan(before);
+    // The last figures come at once; Refresh waits for new ones (Service.stale).
+    expect(await walk()).toBe(before);
+    expect(await walk('?refresh=1')).toBeGreaterThan(before);
     await app.request('/api/demo/reset', { method: 'POST', headers: { 'X-Demo-User': 'desk-mobility' } });
     expect(await walk()).toBe(before);
     const emp = await app.request('/api/modal-split', { headers: { 'X-Demo-User': 'E-0001' } });
