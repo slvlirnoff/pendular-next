@@ -888,7 +888,7 @@ export interface FinanceView {
    * `month`/`yearToDate`: parking (fees and charges less credits); `subsidies`: PT, bike, mobility budget (costs, negative). G7: `fleet` (pool vehicles at the internal price) and
    * `claims` (refunded travel claims) per cost centre, when the fleet or travel module is on.
    */
-  byCostCentre: { costCentre: string; month: Chf; yearToDate: Chf; subsidies?: { month: Chf; yearToDate: Chf }; fleet?: { month: Chf; yearToDate: Chf }; claims?: { month: Chf; yearToDate: Chf } }[];
+  byCostCentre: { costCentre: string; month: Chf; yearToDate: Chf; subsidies?: { month: Chf; yearToDate: Chf }; fleet?: { month: Chf; yearToDate: Chf }; claims?: { month: Chf; yearToDate: Chf }; /** JM task 2: work days, taxis and other requests (`requestCost`). */ requests?: { month: Chf; yearToDate: Chf } }[];
   /** G7: totals of pool vehicle charges and refunded claims (month, year to date). */
   mobility?: { fleet: { month: Chf; yearToDate: Chf }; claims: { month: Chf; yearToDate: Chf } };
   byMonth: { month: IsoMonth; revenue: Chf; cost: Chf }[];

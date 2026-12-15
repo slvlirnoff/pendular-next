@@ -517,7 +517,7 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/me/statement`, `GET /api/desk/people/:id/statement`, `GET /api/desk-users`,
 `PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`,
 `GET /api/reception/incidents`, `POST /api/reception/incidents`, `POST /api/reception/access`,
-`DELETE /api/reception/access/:id`, `POST /api/reception/visitors/:id/arrived`, `POST /api/reception/let-in`, `POST /api/me/incidents`,
+`DELETE /api/reception/access/:id`, `POST /api/reception/visitors/:id/arrived`, `POST /api/reception/let-in`, `GET /api/reception/taxis`, `POST /api/reception/taxis/:id`, `POST /api/me/incidents`,
 `POST /api/me/incidents/:id/take`, `POST /api/desk/incidents/:id/close`,
 `PUT /api/employees/:id/record`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
@@ -988,4 +988,15 @@ Plan page https://claude.ai/artifact/Cij4PG24V2mNeKkFRZEM6i (O1-O11 decided). He
   offer's modules (a travel-only company asks for a new place or a business request).
 - Who handles (O8, `handlersOf`): the mobility desk all; reception also taxis and visitors. Line managers stay out.
 - `GET /api/desk/requests?category=` lists one category's requests (the desk's Operations list).
+- Behaviour (PR 2, `contract/requestTypes.ts`, API and mock alike): a work day is `POST /api/me/requests` with the
+  `work-day` offer, `carParkId`, `dates`, `work`; it books days of the car park's day offer (same pools, daily round,
+  pair release at another site) with `work` on request and bookings, skips the quota, and the ledger charges the day
+  price to `work.costCentre` (kind `requestCost`, no employee, never payroll). `checkRequestType` / `asDeskTask` file a
+  new place, taxi or other request for the desk; `deskTypeStep` runs its desk step (grant = new company place or
+  approved with an optional `costChf`; a taxi is never "attributed"). Taxi fares and approved costs are `requestCost`
+  lines paid out (negative) in the month entered; finance per cost centre shows them as `requests`.
+  `GET /api/reception/taxis` (open or all) and `POST /api/reception/taxis/:id` (`taxiBooked` / `taxiDone`) are
+  reception's taxi list; reception does not call `/api/desk/decide`. Request rows carry `category` (work days = business).
+- Demo data: Demo SA has `work-day`, `new-place`, `taxi`, `other-business`; the other companies keep what fits
+  (`profiles.ts` `requestTypes`), added to their saved states as offers only (no requests yet).
 - Business trips, claims and fleet bookings stay module features (O2), set up in the desk's Business setup.

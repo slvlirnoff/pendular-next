@@ -195,6 +195,16 @@ function companyFile(p: CompanyProfile, base: CompanyFile): CompanyFile {
       offers.push(o);
     }
   }
+  // JM task 2: business and operations request types, from Demo SA's; a work day uses the company's day parking.
+  for (const id of p.requestTypes ?? []) {
+    const o = tpl(id);
+    if (id === 'work-day') {
+      const d = p.modules.parking ? parksOf('occasional') : [];
+      if (!d.length) continue;
+      Object.assign(o, { carParkIds: d, siteIds: sitesOf(d) });
+    } else Object.assign(o, { siteIds: p.sites.map((s) => s.id) });
+    offers.push(o);
+  }
   const ids = new Set(offers.map((o) => o.id));
   const groupIds = offers.filter((o) => o.exclusivityGroupId).map((o) => o.id);
   const exclusivityGroups: ExclusivityGroup[] = groupIds.length

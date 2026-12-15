@@ -13,7 +13,7 @@ import { moveHome } from '../domain/address.js';
 import { notifyEmployee } from '../notify.js';
 import { appealOf, deskDaySpace, isPeriodGrant, poolPurposeOf, priceAtCarPark, slotFields, slotIdOf, rankInTier, tierOf, withTieBreak } from '@pareto/parking';
 import { deskDecided, messageCounts, postDeskMessage, syncWaiting, threadOf } from './messages.js';
-import { QUOTA_SENTENCES, correctedReason, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
+import { deskTypeStep, QUOTA_SENTENCES, correctedReason, declinedWhy, offerExpired, isDeclinedOffer, grantedIncrease, inboxExtras, openIncidents, isQuotaIncrease, lastEmployeeText, reminderOf, remindPlan, type RemindResult } from '@pareto/parking/contract';
 import type { GrantTerms } from '@pareto/parking/contract';
 import { conditionMessage, grantPreview, grantsWithTerms, requestTermsProblem, requestWithTerms, revertGrantChange, runGrantAction, sentenceOf } from './grants.js';
 
@@ -124,7 +124,7 @@ function deskGrant(svc: Service, r: ParkingRequest): { grants: Grant[]; bookings
   return { grants: [{ id: `G-${r.id}`, requestId: r.id, employeeId: r.employeeId, offerId: offer.id, kind, from: period.from > today ? period.from : today, to: offer.type === 'bikeSubsidy' ? addDays(today, 365 * 3 - 1) : period.to, ...(offer.subsidy?.fixedChf ?? offer.subsidy?.capChf ? { subsidyChf: offer.subsidy?.fixedChf ?? offer.subsidy?.capChf } : {}) }], bookings: [] };
 }
 
-const ALL_ACTIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument', 'proofValid', 'proofInvalid', 'receiptOk', 'withdraw', 'upholdAppeal', 'rejectAppeal', 'allowOverQuota', 'refuseDays', 'remindPartner', 'fixAddress', 'keepAfterMove', 'keepResult'];
+const ALL_ACTIONS: DeskAction[] = ['grant', 'refuse', 'waitlist', 'askDocument', 'proofValid', 'proofInvalid', 'receiptOk', 'withdraw', 'upholdAppeal', 'rejectAppeal', 'allowOverQuota', 'refuseDays', 'remindPartner', 'fixAddress', 'keepAfterMove', 'keepResult', 'taxiBooked', 'taxiDone'];
 
 const nameOfId = (svc: Service, id: string) => {
   const x = svc.db.get('employees', id);
@@ -314,6 +314,14 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
     svc.db.put('requests', { ...r, status: 'refused', inbox: [], decision: { at: svc.now, by, outcome: 'refused', ...(reason ? { reason } : {}), sentence: QUOTA_SENTENCES.refused(r.quotaIncrease!.currentPerMonth) }, history: [...r.history, event(svc, by, action, 'refused', reason)] });
     return doneText(action, undefined, undefined, 'Refused; the employee reads your reason');
   }
+  // JM task 2: a new place, a taxi or another request: its own steps (shared with the mock, contract/requestTypes.ts).
+  const step = deskTypeStep(r, offer, action, body, { now: svc.now, by, newPlaceId: () => svc.db.nextId('PL-W') });
+  if (step) {
+    if ('bad' in step) return conflict('notAllowed', step.bad);
+    if (step.place) svc.db.put('places', step.place);
+    svc.db.put('requests', step.request);
+    return doneText(action, undefined, undefined, step.done);
+  }
   switch (action) {
     case 'askDocument': {
       const d = DOC[body.document ?? 'other'];
@@ -378,8 +386,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
     }
     case 'taxiBooked':
     case 'taxiDone':
-      // JM task 2: the taxi steps come with the API part of the task (contract first).
-      return conflict('notAllowed', 'Taxi requests are not handled yet');
+      return conflict('notAllowed', `${action} is for a taxi request`);
     case 'keepResult': {
       // AG4: the published result stays after an address correction.
       svc.db.put('requests', { ...r, inbox: drop('addressCorrected'), history: [...r.history, event(svc, by, action, r.status, reason)] });

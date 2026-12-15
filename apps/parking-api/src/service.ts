@@ -334,6 +334,7 @@ export class Service {
 
   /** The engine's context; `on` = the first day a round is for (people read at their home that day). */
   ctx(forRequests?: ParkingRequest[], on?: IsoDate): ProcessContext {
+    const db = this.db;
     const byId = new Map((forRequests ?? []).map((r) => [r.employeeId, r]));
     return {
       now: this.now,
@@ -351,6 +352,10 @@ export class Service {
       crews: this.db.all('crews'),
       closures: this.db.all('closures'),
       claims: this.db.all('expenseClaims'),
+      // JM task 2: read only by the ledger, so only when asked.
+      get requestCosts() {
+        return db.all('requests').filter((r) => !!r.taxi || !!r.generic);
+      },
       subject: (emp) => this.subject(emp, byId.get(emp), on),
       dailyTimes: (cp) => this.dailyTimes(cp),
       dailySources: (cp) => {
@@ -1020,7 +1025,8 @@ export class Service {
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
     // B3 (Y6): each day counts its slot's weight (Company configuration: a half day 0.5).
     // M1: a permit holder's day at another site counts like any day (Cyprien, 11 Dec).
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
+    // JM task 2 (O4): a work day is outside the monthly days.
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && !b.work && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
     return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }

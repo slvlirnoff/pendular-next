@@ -4,7 +4,8 @@
  * day bookings (occasional, motorbike, visitor days) hidden unless asked for, since they read as
  * days (the person's Days tab, Occupancy). Pure builders shared by the API and mock mode.
  */
-import type { Employee, IsoDate, Localized, ParkingRequest } from '../types.js';
+import type { Employee, IsoDate, Localized, OfferCategory, ParkingRequest } from '../types.js';
+import { OFFER_CATEGORIES, categoryOfRequest } from './categories.js';
 import type { PersonSource } from './person.js';
 
 type Named = { id: string; name: Localized };
@@ -25,6 +26,8 @@ export interface RequestListQuery {
   days?: boolean;
   /** Name, request id, plate. */
   q?: string;
+  /** JM task 2: requests of one category (commute, business, operations); work days count as business and show without `days`. */
+  category?: OfferCategory;
   /** R5 (N-01): requests whose dates (or, without dates, whose creation) fall in this year. */
   year?: number;
   limit?: number;
@@ -44,6 +47,8 @@ export interface RequestRow {
   id: string;
   employee: { id: string; name: string; siteId: string };
   offer: Named;
+  /** JM task 2: commute, business (work days included) or operations. */
+  category?: OfferCategory;
   kind: NonNullable<ParkingRequest['kind']>;
   status: ParkingRequest['status'];
   createdAt: string;
@@ -120,7 +125,11 @@ export function requestList(src: RequestListSource, query: RequestListQuery = {}
 
   const base = src.requests.filter((r) => {
     if (r.status === 'draft') return false;
-    if (!query.days && isDayRequest(src, r)) return false;
+    if (query.category) {
+      const of = src.offerOf(r);
+      if (!of || categoryOfRequest(r, of) !== query.category) return false;
+    }
+    if (!query.days && !(query.category && r.work) && isDayRequest(src, r)) return false;
     if (query.employeeId && r.employeeId !== query.employeeId) return false;
     if (query.offerId && r.offerId !== query.offerId) return false;
     if (query.roundId && r.roundId !== query.roundId) return false;
@@ -154,6 +163,7 @@ export function requestList(src: RequestListSource, query: RequestListQuery = {}
       id: r.id,
       employee: { id: r.employeeId, name: nameOf(e, r.employeeId), siteId: e?.siteId ?? '' },
       offer: { id: r.offerId, name: offer?.name ?? { fr: r.offerId, en: r.offerId } },
+      ...(offer ? { category: categoryOfRequest(r, offer) } : {}),
       kind: r.kind ?? 'offer',
       status: r.status,
       createdAt: r.createdAt,
@@ -288,6 +298,7 @@ export function requestListQuery(q: URLSearchParams): RequestListQuery {
     ...(yes('byDesk') ? { byDesk: true } : {}),
     ...(yes('days') ? { days: true } : {}),
     ...(q.get('q') ? { q: q.get('q')! } : {}),
+    ...((OFFER_CATEGORIES as readonly string[]).includes(q.get('category') ?? '') ? { category: q.get('category') as OfferCategory } : {}),
     ...(limit > 0 ? { limit } : {}),
     ...(offset > 0 ? { offset } : {}),
     ...(year >= 2000 && year < 2100 ? { year } : {}),

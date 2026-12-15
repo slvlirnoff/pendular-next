@@ -183,6 +183,8 @@ export const REASON_OF_ACTION: Partial<Record<DeskAction, InboxReason>> = {
   fixAddress: 'addressFailed',
   keepAfterMove: 'addressChange',
   keepResult: 'addressCorrected',
+  taxiBooked: 'taxiToBook',
+  taxiDone: 'taxiCost',
 };
 
 /**

@@ -1719,7 +1719,13 @@ export type LedgerKind =
   /** F0: a trip's mobility cost refunded with the salary (claims, paid as a negative line). */
   | 'travelRefund'
   /** F0: pool vehicle use charged to a cost centre (internal; no employee line). */
-  | 'fleetUsage';
+  | 'fleetUsage'
+  /**
+   * JM task 2: business and operations costs on a cost centre, never on payroll (no employee line): work
+   * days at a car park (charged to the cost centre, positive like a visitor day), taxis and other requests
+   * with a cost (paid out, negative).
+   */
+  | 'requestCost';
 
 /**
  * One amount for one month. `chf` is from the company's side: positive = revenue (fee charged
