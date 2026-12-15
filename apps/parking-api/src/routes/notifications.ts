@@ -9,7 +9,7 @@ import type { Handlers } from './router.js';
 const PREFS = ['each', 'digest', 'off'];
 
 export const notificationRoutes: Handlers = {
-  'GET /api/me/notifications': ({ svc, who }) => notificationList(svc.db.all('notifications'), svc.employeeOf(who).id),
+  'GET /api/me/notifications': ({ svc, who }) => notificationList(svc.notificationsOf(svc.employeeOf(who).id), svc.employeeOf(who).id),
 
   'POST /api/me/notifications/read': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);

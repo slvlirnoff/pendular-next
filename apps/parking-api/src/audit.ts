@@ -132,7 +132,7 @@ export interface AuditOptions {
   /** Server clock (tests set it). */
   clock?: () => Date;
   /** A5: what the alert rules need to know of the company now (settings, desk users, rounds). Absent: no alerts. */
-  alertCtx?: (company: string) => AlertCtx;
+  alertCtx?: (company: string) => AlertCtx | Promise<AlertCtx>;
 }
 
 /** The parent and follow-up events of one write, before they are chained. */
@@ -188,7 +188,7 @@ export class AuditLog {
   async chain(company: string, drafts: AuditDraft[]): Promise<AuditEvent[]> {
     // ST10b: what the alert rules read is read now, while a missing piece can still be loaded and the
     // request run again (after the store has the write, nothing may be loaded and run twice).
-    if (drafts.length && this.opts.alertCtx) this.ctxFor.set(company, this.opts.alertCtx(company));
+    if (drafts.length && this.opts.alertCtx) this.ctxFor.set(company, await this.opts.alertCtx(company));
     const tails = { ...(await this.tails(company)) };
     const out: AuditEvent[] = [];
     let parentSeq: number | undefined;
@@ -227,8 +227,10 @@ export class AuditLog {
     if (!this.opts.alertCtx) return;
     let drafts: AuditDraft[];
     try {
-      const ctx = this.ctxFor.get(company) ?? this.opts.alertCtx(company);
+      // Read in chain(), before the lines were kept (ST10b: a background flush may need data loaded first).
+      const ctx = this.ctxFor.get(company);
       this.ctxFor.delete(company);
+      if (!ctx) return;
       drafts = alertsFor(lines, this.watchOf(company), ctx);
     } catch (err) {
       console.error('audit: alert rules failed', err);

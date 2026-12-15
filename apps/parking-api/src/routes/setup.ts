@@ -24,26 +24,25 @@ import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeaturePro
 function versionInfos(svc: Service): OfferVersionInfo[] {
   const records = svc.db.all('offerVersions');
   const today = svc.today();
-  const reqs = new Map<string, number>();
+  // ST10b: the request counts come from one SQL count; only grants still running and days still to come are read.
+  const reqs = new Map(Object.entries(svc.db.aggregate('requestVersions')));
+  const grantsNow = svc.db.range('grants', today, '9999-12-31').filter((g) => isPeriodGrant(g) && !(g.endedOn !== undefined && g.endedOn < g.from));
+  const daysAhead = svc.db.range('bookings', today, '9999-12-31').filter((b) => b.requestId && b.status === 'granted');
   const versionOfRequest = new Map<string, string>();
-  for (const r of svc.db.all('requests')) {
-    const k = versionId(r.offerId, r.offerVersion ?? 1);
-    reqs.set(k, (reqs.get(k) ?? 0) + 1);
-    versionOfRequest.set(r.id, k);
-  }
+  const asked = [...new Set([...grantsNow.filter((g) => !g.offerVersion).map((g) => g.requestId), ...daysAhead.map((b) => b.requestId!)])];
+  for (const r of svc.db.getMany('requests', asked)) versionOfRequest.set(r.id, versionId(r.offerId, r.offerVersion ?? 1));
   const grants = new Map<string, number>();
   const now = new Map<string, number>();
-  for (const g of svc.db.all('grants')) {
+  for (const g of grantsNow) {
     // Day grants count as their days (below), not as grants.
-    if (!isPeriodGrant(g) || (g.endedOn ?? g.to) < today || (g.endedOn !== undefined && g.endedOn < g.from)) continue;
     const k = g.offerVersion ? versionId(g.offerId, g.offerVersion) : (versionOfRequest.get(g.requestId) ?? versionId(g.offerId, 1));
     grants.set(k, (grants.get(k) ?? 0) + 1);
     if (g.from <= today) now.set(k, (now.get(k) ?? 0) + 1);
   }
   const days = new Map<string, number>();
-  for (const b of svc.db.all('bookings')) {
-    const k = b.requestId ? versionOfRequest.get(b.requestId) : undefined;
-    if (k && b.status === 'granted' && b.date >= today) days.set(k, (days.get(k) ?? 0) + 1);
+  for (const b of daysAhead) {
+    const k = versionOfRequest.get(b.requestId!);
+    if (k) days.set(k, (days.get(k) ?? 0) + 1);
   }
   return svc.db.all('offers').flatMap((o) =>
     versionsOf(o, records).map(({ offer, ...rec }) => ({ ...rec, status: versionStatus(rec, o), requests: reqs.get(rec.id) ?? 0, grants: grants.get(rec.id) ?? 0, holdersNow: now.get(rec.id) ?? 0, days: days.get(rec.id) ?? 0, offer })),

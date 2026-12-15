@@ -27,7 +27,7 @@ import type {
   RuleField,
 } from '@pareto/parking/types';
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
-import { Db, Miss, type CollectionName, type Need, type Snapshot } from './state.js';
+import { Db, Miss, deskKey, type CollectionName, type Collections, type Need, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -40,7 +40,7 @@ import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { closuresOf } from './domain/closureStore.js';
-import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
+import { L, addDays, at, clone, dayName, isWorkingDay, lastOfMonth, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
 
@@ -115,6 +115,12 @@ export interface ServiceOptions {
   startState?: string;
 }
 
+/** ST10b: states in which a round was published (see roundsForLock). */
+const PUBLISHED_SEEN = new WeakSet<Db>();
+
+/** ST10b: rows past which loading a whole table is logged (PARKING_WARN_ROWS). */
+const WHOLE_TABLE_WARN = Number(process.env.PARKING_WARN_ROWS ?? 20_000);
+
 export class Service {
   private _db!: Db;
   /** The working state. ST10b: with a store that keeps collections out of memory, a new state is attached to it (whole until the next evict). */
@@ -128,8 +134,11 @@ export class Service {
   }
   /** ST10b: requests running now (evict only when none is). */
   private inflight = 0;
-  /** ST10b: loaded external documents kept between requests (PARKING_CACHE_DOCS, default 20,000). */
-  cacheDocs = Number(globalThis.process?.env?.PARKING_CACHE_DOCS ?? 20_000);
+  /**
+   * ST10b: what stays loaded between requests, in bytes of JSON (PARKING_CACHE_MB, default 64; objects in
+   * memory take about twice that). Desk screens that still read whole tables find them here when they fit.
+   */
+  cacheBytes = Number(globalThis.process?.env?.PARKING_CACHE_MB ?? 64) * 1e6;
   /** ST10b: loads per need kind since start (bench, health). */
   readonly faults = { all: 0, ids: 0, slice: 0, ms: 0 };
 
@@ -161,7 +170,7 @@ export class Service {
     } finally {
       db.inRequest--;
       this.inflight--;
-      if (!this.inflight && this.db.source && this.db.loadedCount() > this.cacheDocs) this.db.evict(this.cacheDocs);
+      if (!this.inflight && this.db.source && this.db.loadedBytes() > this.cacheBytes) this.db.evict(this.cacheBytes);
     }
   }
 
@@ -171,10 +180,52 @@ export class Service {
     const src = db.source;
     if (!src) throw new Error(`no source for ${need.coll}`);
     const t = Date.now();
-    const docs = 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : 'range' in need ? await src.range(need.coll, need.range.from, need.range.to) : await src.slice(need.coll, need.slice, need.key);
-    this.faults['all' in need ? 'all' : 'ids' in need ? 'ids' : 'slice']++;
+    const docs = 'agg' in need ? await src.aggregate(need.coll, need.agg) : 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : 'range' in need ? await src.range(need.coll, need.range.from, need.range.to) : await src.slice(need.coll, need.slice, need.keys);
+    this.faults['all' in need || 'agg' in need ? 'all' : 'ids' in need ? 'ids' : 'slice']++;
     this.faults.ms += Date.now() - t;
+    // A whole big table read for one request: said in the log, so the route can move to SQL paging.
+    if ('all' in need && docs.length >= WHOLE_TABLE_WARN) console.warn(`store: whole ${need.coll} loaded (${docs.length} rows, ${Date.now() - t} ms)${this.route ? ` for ${this.route}` : ''}`);
     db.load(need, docs);
+  }
+
+  /**
+   * What the settings lock reads of the rounds: whether one was ever published. ST10b: once one was, the
+   * state says so without reading the rounds again (a published round stays published).
+   */
+  roundsForLock(): { status: string }[] {
+    if (this.db.meta.company.settingsLock) return [];
+    if (PUBLISHED_SEEN.has(this.db)) return [{ status: 'published' }];
+    const published = this.db.by('rounds', 'status', (r) => r.status).get('published') ?? [];
+    if (published.length) PUBLISHED_SEEN.add(this.db);
+    return published;
+  }
+
+  /**
+   * ST10b: what the desk's to-do list reads of the requests: those with a reason, waiting on someone or
+   * in a round still to run, and those with messages. Memory: every request (the screen filters again).
+   */
+  requestsForDesk(): ParkingRequest[] {
+    if (!this.db.isExternal('requests')) return this.db.all('requests');
+    const out = new Map((this.db.by('requests', 'desk', deskKey).get('d') ?? []).map((r) => [r.id, r]));
+    for (const r of this.db.getMany('requests', [...new Set(this.db.all('messages').map((m) => m.requestId))])) out.set(r.id, r);
+    return [...out.values()];
+  }
+
+  /** Daily rounds still open, and the yearly rounds (dashboard; ST10b: two slices). */
+  roundsOpenAndYearly(): Round[] {
+    const by = this.db.by('rounds', 'kind', (r) => r.kind);
+    const open = (this.db.by('rounds', 'status', (r) => r.status).get('open') ?? []).filter((r) => r.kind === 'daily');
+    return [...open, ...(by.get('yearly') ?? [])];
+  }
+
+  /** Every request of a round (cancelled and expired included; roundRequests leaves those out). */
+  roundRequestsAll(roundId: string): ParkingRequest[] {
+    return this.db.by('requests', 'round', (r) => r.roundId).get(roundId) ?? [];
+  }
+
+  /** One person's news (ST10b: a slice of the store). */
+  notificationsOf(emp: string): Collections['notifications'][] {
+    return this.db.by('notifications', 'employeeId', (n) => n.employeeId).get(emp) ?? [];
   }
 
   /** Yearly and monthly rounds (ST10b: two slices, the daily rounds stay in the store). */
@@ -189,6 +240,8 @@ export class Service {
   }
   /** Background jobs on employee data (set by app.ts). */
   dataJobs?: DataJobs;
+  /** The route being answered (log lines only; reads run side by side, so it is the latest one). */
+  route?: string;
   /** A1: the audit log (set by app.ts). */
   auditLog?: AuditLog;
 
@@ -455,9 +508,11 @@ export class Service {
     return this.memo('ledger', LEDGER_DEPS, month, () => {
       // Perf: the context, staff and bookings and releases by month are built once per state, not
       // once per month (finance and payroll ask for 12 months; each used to copy and scan all history).
-      const base = this.memo('ledgerBase', LEDGER_DEPS, '', () => this.ledgerInputs());
+      // ST10b: with the big collections in the store, only the month's days are read.
+      const base = this.db.isExternal('bookings') ? this.ledgerMonthInputs(month) : this.memo('ledgerBase', LEDGER_DEPS, '', () => this.ledgerInputs());
       const releases = base.releasesByMonth.get(month) ?? [];
       const bookings = [...(base.bookingsByMonth.get(month) ?? [])];
+      this.db.getMany('bookings', releases.map((r) => r.rebookedBy).filter((x): x is string => !!x && !bookings.some((b) => b.id === x)));
       // A release's rebooking is looked up by id; the ledger only bills bookings of the month itself.
       const have = new Set(bookings.map((b) => b.id));
       for (const r of releases) {
@@ -492,6 +547,14 @@ export class Service {
   /** Drops what `memo` kept under a name (a failed computation is not kept). */
   forget(name: string): void {
     this.memos.delete(name);
+  }
+
+  /** ST10b: the ledger inputs of one month (bookings, releases and grants of its days only). */
+  private ledgerMonthInputs(month: string) {
+    const first = `${month}-01`;
+    const ctx = this.ctxWindow(first, lastOfMonth(month));
+    const of = <T extends { date: IsoDate }>(xs: T[]) => new Map([[month, xs.filter((x) => x.date.slice(0, 7) === month)]]);
+    return { ctx, employees: this.db.all('employees'), bookingsByMonth: of(ctx.bookings), releasesByMonth: of(ctx.releases) };
   }
 
   private ledgerInputs() {

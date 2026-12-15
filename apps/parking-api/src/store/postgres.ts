@@ -9,7 +9,7 @@
  * (tests). The SQL below names the schema `parking`; it is rewritten to the client's schema at run time
  * (`parking_<company>` for other workspaces), so one database can hold several companies.
  */
-import { COLLECTIONS, EXTERNAL, SLICES, docEmployee, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
+import { COLLECTIONS, DOC_BYTES, EXTERNAL, SLICES, type AggName, docEmployee, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
 import type { Store } from './store.js';
 import type { AuditStore, Tail } from '../audit.js';
 import { parseCursor, type AuditEvent, type AuditStream } from '@pareto/parking/contract';
@@ -273,17 +273,76 @@ async function insertDocs(client: Queryable, schema: string, coll: CollectionNam
   }
 }
 
+/** ST10b: the SQL of each aggregate (state.ts AGGS says the same in JS; test/store-sql.test.ts compares). */
+const AGG_SQL: Record<AggName, { text: string; read: (rows: Record<string, unknown>[]) => unknown }> = {
+  grantYears: {
+    text: `select distinct y from {T}, generate_series(substr(from_day, 1, 4)::int, least(greatest(substr(from_day, 1, 4)::int, substr(coalesce(doc->>'endedOn', doc->>'to'), 1, 4)::int), substr(from_day, 1, 4)::int + 9)) y order by y desc`,
+    read: (rows) => rows.map((r) => Number(r.y)),
+  },
+  requestYears: {
+    text: `with r as (select substr(coalesce(doc->'period'->>'from', doc->'suspension'->>'from', doc->'quotaIncrease'->'period'->>'from', (select min(d) from jsonb_array_elements_text(case when jsonb_typeof(doc->'dates') = 'array' then doc->'dates' else '[]'::jsonb end) d), doc->>'createdAt'), 1, 4)::int a,
+       substr(coalesce(doc->'period'->>'to', doc->'suspension'->>'to', doc->'quotaIncrease'->'period'->>'to', (select max(d) from jsonb_array_elements_text(case when jsonb_typeof(doc->'dates') = 'array' then doc->'dates' else '[]'::jsonb end) d), doc->>'createdAt'), 1, 4)::int b from {T})
+       select distinct y from r, generate_series(a, least(b, a + 9)) y order by y desc`,
+    read: (rows) => rows.map((r) => Number(r.y)),
+  },
+  requestVersions: {
+    text: `select offer_id || '@' || coalesce(doc->>'offerVersion', '1') k, count(*)::int n from {T} group by 1`,
+    read: (rows) => Object.fromEntries(rows.map((r) => [r.k as string, Number(r.n)])),
+  },
+  roundSummaries: {
+    text: `with q as (select id, round_id from {T:requests} where round_id is not null and status not in ('cancelled', 'expired')),
+       n as (select round_id, count(*)::int n from q group by 1),
+       pub as (select id, doc->'result' res from {T} where status = 'published' and jsonb_typeof(doc->'result') = 'object'),
+       ranked as (select id rid, jsonb_path_query(res, '$.tiers[*].placements[*].requestId') #>> '{}' qid from pub
+         union all select id, jsonb_path_query(res, '$.waitlist[*].requestId') #>> '{}' from pub
+         union all select id, jsonb_path_query(res, '$.late[*].requestId') #>> '{}' from pub),
+       after as (select q.round_id, count(*)::int n from q join pub on pub.id = q.round_id where not exists (select 1 from ranked k where k.rid = q.round_id and k.qid = q.id) group by 1)
+       select r.id, r.kind, r.doc->'name' as name, r.doc->>'siteId' site_id, r.doc->'carParkIds'->>0 car_park_id, r.status, r.doc->>'runsAt' runs_at, r.doc->'covers' covers,
+         (r.doc->>'capacity')::int capacity, r.doc->'policy'->>'id' policy_id, coalesce(n.n, 0) requests, coalesce(after.n, 0) after_publish,
+         case when jsonb_typeof(r.doc->'result') = 'object' then (select coalesce(sum((t->>'granted')::int), 0)::int from jsonb_array_elements(r.doc->'result'->'tiers') t) end granted,
+         case when jsonb_typeof(r.doc->'result') = 'object' then (select count(*)::int from jsonb_array_elements(r.doc->'result'->'waitlist') w where coalesce((w->>'granted')::boolean, false) = false) end waitlisted
+       from {T} r left join n on n.round_id = r.id left join after on after.round_id = r.id order by r.id collate "C"`,
+    read: (rows) =>
+      rows.map((r) => ({ id: r.id, kind: r.kind, name: r.name, siteId: r.site_id ?? null, carParkId: r.car_park_id ?? null, status: r.status, runsAt: r.runs_at, covers: r.covers, capacity: r.capacity, policyId: r.policy_id, requests: r.requests, afterPublish: r.after_publish, granted: r.granted ?? null, waitlisted: r.waitlisted ?? null })),
+  },
+  grantOffers: {
+    text: `select doc->>'offerId' o from {T} where kind not in ('days', 'visitor', 'quota') group by 1 order by min(id)`,
+    read: (rows) => rows.map((r) => r.o as string),
+  },
+};
+
 /** ST10b: the repositories the API reads the external collections from (state.ts DocSource). */
 export function sqlSource(db: SqlClient): DocSource {
   const T = (c: CollectionName) => inSchema(table(c), db.schema);
-  const docs = async (sql: string, params: unknown[] = []) => (await db.query<{ doc: unknown }>(sql, params)).rows.map((r) => r.doc);
+  // The JSON text, parsed here: its length is the document's size for the cache budget (DOC_BYTES).
+  const parse = (rows: { t: string }[]) =>
+    rows.map((r) => {
+      const d = JSON.parse(r.t) as object;
+      DOC_BYTES.set(d, r.t.length);
+      return d;
+    });
+  const docs = async (sql: string, params: unknown[] = []) => parse((await db.query<{ t: string }>(sql.replace('select doc from', 'select doc::text t from'), params)).rows);
   return {
-    all: (c) => docs(`select doc from ${T(c)} order by id`),
+    // A whole table in pages of 5,000 by id: the driver never holds the whole result at once.
+    all: async (c) => {
+      const out: unknown[] = [];
+      let after = '';
+      for (;;) {
+        const page = (await db.query<{ id: string; t: string }>(`select id, doc::text t from ${T(c)} where id > $1 order by id limit 5000`, [after])).rows;
+        out.push(...parse(page));
+        if (page.length < 5000) return out;
+        after = page[page.length - 1]!.id;
+      }
+    },
     ids: (c, ids) => docs(`select doc from ${T(c)} where id = any($1::text[])`, [ids]),
-    slice: (c, slice, key) => {
+    slice: (c, slice, keys) => {
       const col = SLICES[c]?.[slice];
       if (!col) throw new Error(`no slice ${c}.${slice}`);
-      return docs(`select doc from ${T(c)} where ${col} = $1 order by id`, [key]);
+      return docs(`select doc from ${T(c)} where ${col} = any($1::text[]) order by id`, [keys]);
+    },
+    aggregate: async (c, name) => {
+      const sql = AGG_SQL[name];
+      return [sql.read((await db.query(sql.text.replace(/\{T:(\w+)\}/g, (_, x: string) => T(x as CollectionName)).replaceAll('{T}', T(c)))).rows)];
     },
     // Same tests as state.ts IN_RANGE, on the typed columns (migration 015).
     range: (c, from, to) => docs(c === 'bookings' ? `select doc from ${T(c)} where date between $1 and $2 order by id` : `select doc from ${T(c)} where from_day <= $2 and coalesce(doc->>'endedOn', doc->>'to') >= $1 order by id`, [from, to]),

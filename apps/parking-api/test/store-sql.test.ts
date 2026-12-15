@@ -11,7 +11,7 @@ import { MIGRATIONS, postgresStore, sqlSource } from '../src/store/postgres.js';
 import { pgliteClient, schemaOf, type SqlClient } from '../src/store/sql.js';
 import { TYPED } from '../src/store/schema.js';
 import { SLICE_KEY } from '../src/store/backing.js';
-import { EXTERNAL, SLICES, type CollectionName } from '../src/state.js';
+import { AGGS, EXTERNAL, SLICES, type CollectionName } from '../src/state.js';
 
 const fx = loadFixtures();
 const H = { 'X-Demo-User': 'desk-mobility', 'content-type': 'application/json' };
@@ -41,11 +41,20 @@ describe('SQL store on PGlite (ST10)', () => {
         const f = SLICE_KEY[col]!;
         const keys = [...new Set(all.map((d) => f(d)).filter((k): k is string => typeof k === 'string'))].slice(0, 5);
         for (const k of keys) {
-          const sql = ((await src.slice(coll, slice, k)) as { id: string }[]).map((d) => d.id).sort();
+          const sql = ((await src.slice(coll, slice, [k])) as { id: string }[]).map((d) => d.id).sort();
           const js = all.filter((d) => f(d) === k).map((d) => d.id as string).sort();
           expect(sql, `${coll}.${slice}=${k}`).toEqual(js);
         }
       }
+    }
+    // Every aggregate: the SQL answer is the JS one (offers as a set: the order of first sight may differ).
+    for (const [name, a] of Object.entries(AGGS)) {
+      const [sql] = await src.aggregate(a.coll, name as keyof typeof AGGS);
+      const others = new Map<string, unknown[]>();
+      for (const c of (a as { deps?: readonly CollectionName[] }).deps ?? []) others.set(c, await src.all(c));
+      const js = (a.js as (d: unknown[], other: (c: string) => unknown[]) => unknown)(await src.all(a.coll), (c) => others.get(c)!);
+      if (name === 'grantOffers') expect(new Set(sql as string[]), name).toEqual(new Set(js as string[]));
+      else expect(sql, name).toEqual(js);
     }
     // The API answers with nothing of those collections loaded at start, and drops what a request loaded.
     const svc = api.service;

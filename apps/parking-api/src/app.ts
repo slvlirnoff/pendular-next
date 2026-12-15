@@ -225,16 +225,18 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   svc.db.commit();
   // ST10b test mode: the store gets the seed now (createApp does not wait for replace), and each request drops what it loaded.
   if (store.replaceNow && !db) store.replaceNow(svc.db.snapshot());
-  if (testExternal()) svc.cacheDocs = 0;
+  if (testExternal()) svc.cacheBytes = 0;
   const auditLog = new AuditLog(store.audit, {
     ...(opts.auditKey ? { sealKey: opts.auditKey } : {}),
     ...(opts.auditClock ? { clock: opts.auditClock } : {}),
     // A5: the alert rules read the settings, the desk users and the rounds as they are now.
-    alertCtx: () => {
-      // Yearly and monthly rounds only (daily rounds never count), read once (ST10b: before the write is kept).
-      const rounds = svc.roundsNotDaily();
-      return { config: svc.config, deskUsers: svc.db.meta.deskUsers, roundRunning: (at) => roundRunningAt(rounds, at) };
-    },
+    alertCtx: () =>
+      // Yearly and monthly rounds only (daily rounds never count), read once (ST10b: before the write is kept;
+      // withData loads them, also for a batch of reads kept in the background).
+      svc.withData(() => {
+        const rounds = svc.roundsNotDaily();
+        return { config: svc.config, deskUsers: svc.db.meta.deskUsers, roundRunning: (at) => roundRunningAt(rounds, at) };
+      }),
   });
   svc.auditLog = auditLog;
   const company = () => svc.db.meta.company.id;
@@ -243,6 +245,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     try {
       await auditLog.appendAlone(company(), drafts);
     } catch (err) {
+      passMiss(err);
       console.error('audit: could not keep', drafts.map((d) => d.action).join(', '), err);
     }
   };
@@ -316,6 +319,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       try {
         await auditLog.appendAlone(company(), [line]);
       } catch (err) {
+        passMiss(err);
         console.error('audit: sensitive read not kept, answer withheld', err);
         throw new HttpError(503, 'auditUnavailable', 'The audit log cannot keep this read now; try again');
       }
@@ -528,7 +532,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         };
         try {
           await auditLog.appendAlone(company(), [line]);
-        } catch {
+        } catch (err) {
+          passMiss(err);
           throw new HttpError(503, 'auditUnavailable', 'The audit log cannot keep this read now; try again');
         }
       }
@@ -613,7 +618,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
           if (off) throw new HttpError(off.status, off.code, off.message);
           // Q11: refusals, overrides, ending a grant, settings and roles say why (body or X-Audit-Reason).
-          const lock = settingsLockOf(svc.db.meta.company, svc.db.all('rounds'));
+          const lock = settingsLockOf(svc.db.meta.company, svc.roundsForLock());
           const settingsOpen = lock.state === 'open';
           // Open settings: each change carries the reason they were opened with.
           const headerReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER)) ?? (settingsOpen && SETUP_ROUTES.has(route.key) ? lock.reason : undefined);
@@ -710,7 +715,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           return fail(c, err);
         }
       };
-      return write ? serial(() => svc.withData(exec)) : svc.withData(exec);
+      const run = () => ((svc.route = route.key), svc.withData(exec));
+      return write ? serial(run) : run();
     });
   }
 

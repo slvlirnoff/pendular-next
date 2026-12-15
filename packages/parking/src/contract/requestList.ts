@@ -81,7 +81,7 @@ export interface RequestListSource extends PersonSource {
   notedRequests?: Set<string>;
 }
 
-const DAY_OFFER_TYPES = new Set(['occasional', 'motorbike', 'visitor']);
+export const DAY_OFFER_TYPES: ReadonlySet<string> = new Set(['occasional', 'motorbike', 'visitor']);
 const OPEN = new Set<ParkingRequest['status']>(['submitted', 'needsCheck', 'waitlisted']);
 const nameOf = (e: Employee | undefined, id: string) => (e ? `${e.firstName} ${e.lastName}` : id);
 

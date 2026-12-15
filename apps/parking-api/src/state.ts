@@ -218,17 +218,141 @@ export const EXTERNAL: readonly CollectionName[] = ['employees', 'bookings', 're
  * and the SQL value that matches its key function (same name, same meaning). Other indexes need the
  * whole collection.
  */
+/**
+ * ST10b: the requests the desk's to-do list reads (reasons, waiting on the desk or on the employee, a
+ * round still to run): key 'd'. Same test in JS (deskKey) and SQL.
+ */
+const DESK_SQL = "case when coalesce(doc->'inbox', '[]'::jsonb) <> '[]'::jsonb or status in ('submitted', 'needsCheck') or doc->>'waitingOn' = 'employee' then 'd' end";
+export const deskKey = (r: { inbox?: unknown[]; status: string; waitingOn?: string | null }): 'd' | undefined => (r.inbox?.length || r.status === 'submitted' || r.status === 'needsCheck' || r.waitingOn === 'employee' ? 'd' : undefined);
+export const DESK_SLICE_SQL = DESK_SQL;
+
 export const SLICES: Partial<Record<CollectionName, Record<string, string>>> = {
   employees: { site: 'site_id' },
   bookings: { employee: 'employee_id', date: 'date', request: 'request_id', round: 'round_id' },
-  requests: { employee: 'employee_id', round: 'round_id', status: 'status' },
-  grants: { employee: 'employee_id', employeeId: 'employee_id', request: 'request_id' },
+  requests: { employee: 'employee_id', round: 'round_id', status: 'status', offer: 'offer_id', desk: DESK_SQL, idTail: "ltrim(regexp_replace(regexp_replace(lower(id), '[\\s.\\-/_()]+', '', 'g'), '^r', ''), '0')" },
+  grants: { employee: 'employee_id', employeeId: 'employee_id', request: 'request_id', period: "case when kind not in ('days', 'visitor', 'quota') then 'p' end" },
   rounds: { kind: 'kind', status: 'status' },
   notifications: { employeeId: 'employee_id', kind: "doc->>'kind'", unmailed: "case when coalesce(doc->>'emailedAt', '') = '' then 'u' end" },
 };
 
 /** What a request needs that is not loaded: a whole collection, some ids, or one slice (index name + key). */
-export type Need = { coll: CollectionName; all: true } | { coll: CollectionName; ids: string[] } | { coll: CollectionName; slice: string; key: string } | { coll: RangeColl; range: { from: string; to: string } };
+export type Need = { coll: CollectionName; agg: AggName } | { coll: CollectionName; all: true } | { coll: CollectionName; ids: string[] } | { coll: CollectionName; slice: string; keys: string[] } | { coll: RangeColl; range: { from: string; to: string } };
+
+/**
+ * ST10b: values computed over a whole collection that a SQL store answers with one query (store/postgres.ts
+ * AGG_SQL), kept until the collection changes. `js` is the same computation on the documents.
+ */
+export const AGGS = {
+  /** Years a period grant runs in (the grants list's year filter). */
+  grantYears: {
+    coll: 'grants',
+    js: (grants: { from: string; to: string; endedOn?: string }[]) => {
+      const years = new Set<number>();
+      for (const g of grants) {
+        const a = Number(g.from.slice(0, 4));
+        const b = Math.max(a, Number((g.endedOn ?? g.to).slice(0, 4)));
+        for (let y = a; y <= b && y - a < 10; y++) years.add(y);
+      }
+      return [...years].sort((a, b) => b - a);
+    },
+  },
+  /** Years a request covers (the requests list's year filter), as requestList computes them. */
+  requestYears: {
+    coll: 'requests',
+    js: (requests: { period?: { from: string; to: string }; suspension?: { from: string; to: string }; quotaIncrease?: { period: { from: string; to: string } }; dates?: string[]; createdAt: string }[]) => {
+      const years = new Set<number>();
+      for (const r of requests) {
+        const days = r.dates?.length ? [...r.dates].sort() : undefined;
+        const a = Number((r.period?.from ?? r.suspension?.from ?? r.quotaIncrease?.period.from ?? days?.[0] ?? r.createdAt).slice(0, 4));
+        const b = Number((r.period?.to ?? r.suspension?.to ?? r.quotaIncrease?.period.to ?? days?.[days.length - 1] ?? r.createdAt).slice(0, 4));
+        for (let y = a; y <= b && y - a < 10; y++) years.add(y);
+      }
+      return [...years].sort((x, y) => y - x);
+    },
+  },
+  /** Offers of the period grants, in first-seen order. */
+  grantOffers: { coll: 'grants', js: (grants: { kind: string; offerId: string }[]) => [...new Set(grants.filter((g) => !['days', 'visitor', 'quota'].includes(g.kind)).map((g) => g.offerId))] },
+  /** Requests per offer version ("offer@2" → count; the offers screen's version table). */
+  requestVersions: {
+    coll: 'requests',
+    js: (requests: { offerId: string; offerVersion?: number }[]) => {
+      const out: Record<string, number> = {};
+      for (const r of requests) {
+        const k = `${r.offerId}@${r.offerVersion ?? 1}`;
+        out[k] = (out[k] ?? 0) + 1;
+      }
+      return out;
+    },
+  },
+  /**
+   * The rounds list's lines (GET /api/rounds), without the rankings: requests counted per round (not
+   * cancelled or expired), those published rounds never ranked, attributed and still waiting counts.
+   */
+  roundSummaries: {
+    coll: 'rounds',
+    deps: ['requests'],
+    js: (rounds: RoundDoc[], other: (c: CollectionName) => unknown[]) => {
+      const asked = new Map<string, string[]>();
+      for (const q of other('requests') as { id: string; roundId?: string; status: string }[]) if (q.roundId && q.status !== 'cancelled' && q.status !== 'expired') asked.set(q.roundId, [...(asked.get(q.roundId) ?? []), q.id]);
+      return [...rounds]
+        .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+        .map((r): RoundLine => {
+          const mine = asked.get(r.id) ?? [];
+          const res = r.result && typeof r.result === 'object' ? r.result : undefined;
+          const ranked = res && r.status === 'published' ? new Set([...res.tiers.flatMap((t) => t.placements), ...res.waitlist, ...(res.late ?? [])].map((p) => p.requestId)) : undefined;
+          return {
+            id: r.id,
+            kind: r.kind,
+            name: r.name,
+            siteId: r.siteId ?? null,
+            carParkId: r.carParkIds[0] ?? null,
+            status: r.status,
+            runsAt: r.runsAt,
+            covers: r.covers,
+            capacity: r.capacity,
+            policyId: r.policy.id,
+            requests: mine.length,
+            afterPublish: ranked ? mine.filter((id) => !ranked.has(id)).length : 0,
+            granted: res ? res.tiers.reduce((a, t) => a + t.granted, 0) : null,
+            waitlisted: res ? res.waitlist.filter((p) => !p.granted).length : null,
+          };
+        });
+    },
+  },
+} as const satisfies Record<string, { coll: CollectionName; deps?: readonly CollectionName[]; js: (docs: never[], other: (c: CollectionName) => unknown[]) => unknown }>;
+
+/** What roundSummaries reads of a round. */
+interface RoundDoc {
+  id: string;
+  kind: string;
+  name: unknown;
+  siteId?: string;
+  carParkIds: string[];
+  status: string;
+  runsAt: string;
+  covers: { from: string; to: string };
+  capacity: number;
+  policy: { id: string };
+  result?: { tiers: { granted: number; placements: { requestId: string }[] }[]; waitlist: { requestId: string; granted?: boolean }[]; late?: { requestId: string }[] } | null;
+}
+/** One line of roundSummaries. */
+export interface RoundLine {
+  id: string;
+  kind: string;
+  name: unknown;
+  siteId: string | null;
+  carParkId: string | null;
+  status: string;
+  runsAt: string;
+  covers: { from: string; to: string };
+  capacity: number;
+  policyId: string;
+  requests: number;
+  afterPublish: number;
+  granted: number | null;
+  waitlisted: number | null;
+}
+export type AggName = keyof typeof AGGS;
 
 /** ST10b: collections read by a range of days (bookings on the days, grants running over them). */
 export type RangeColl = 'bookings' | 'grants';
@@ -241,7 +365,7 @@ export const IN_RANGE: Record<RangeColl, (d: never, from: string, to: string) =>
 /** ST10b: thrown by a read of something not loaded; the API loads `need` and runs the request again. */
 export class Miss extends Error {
   constructor(readonly need: Need) {
-    super(`not loaded: ${need.coll} ${'all' in need ? 'all' : 'ids' in need ? need.ids.join(',') : 'range' in need ? `${need.range.from}..${need.range.to}` : `${need.slice}=${need.key}`}`);
+    super(`not loaded: ${need.coll} ${'agg' in need ? `agg ${need.agg}` : 'all' in need ? 'all' : 'ids' in need ? need.ids.join(',') : 'range' in need ? `${need.range.from}..${need.range.to}` : `${need.slice}=${need.keys.join(',')}`}`);
     this.name = 'Miss';
   }
 }
@@ -254,14 +378,19 @@ export function passMiss(err: unknown): void {
   if (err instanceof Miss) throw err;
 }
 
+/** ST10b: the size in bytes (JSON) of a document a source loaded, for the cache budget. */
+export const DOC_BYTES = new WeakMap<object, number>();
+
 /** ST10b: the repositories behind the external collections (SQL, or a memory copy in tests). */
 export interface DocSource {
   /** Test store only: the same reads without waiting, for test code that reads the state outside a request. */
-  sync?: { keep(changes: ChangeSet): void; all(coll: CollectionName): unknown[]; ids(coll: CollectionName, ids: string[]): unknown[]; slice(coll: CollectionName, slice: string, key: string): unknown[]; range(coll: RangeColl, from: string, to: string): unknown[] };
+  sync?: { keep(changes: ChangeSet): void; all(coll: CollectionName): unknown[]; ids(coll: CollectionName, ids: string[]): unknown[]; slice(coll: CollectionName, slice: string, keys: string[]): unknown[]; range(coll: RangeColl, from: string, to: string): unknown[]; aggregate(coll: CollectionName, name: AggName): unknown[] };
   all(coll: CollectionName): Promise<unknown[]>;
   ids(coll: CollectionName, ids: string[]): Promise<unknown[]>;
-  slice(coll: CollectionName, slice: string, key: string): Promise<unknown[]>;
+  slice(coll: CollectionName, slice: string, keys: string[]): Promise<unknown[]>;
   range(coll: RangeColl, from: string, to: string): Promise<unknown[]>;
+  /** One value (AGGS), as a one-element list. */
+  aggregate(coll: CollectionName, name: AggName): Promise<unknown[]>;
 }
 
 /** Read access to one index while only some of its keys are loaded: `get` and `has` per key, nothing else. */
@@ -398,12 +527,12 @@ export class Db {
   private miss(need: Need): void {
     const sync = this.source?.sync;
     if (sync && !this.inRequest) {
-      this.load(need, 'all' in need ? sync.all(need.coll) : 'ids' in need ? sync.ids(need.coll, need.ids) : 'range' in need ? sync.range(need.coll, need.range.from, need.range.to) : sync.slice(need.coll, need.slice, need.key));
+      this.load(need, 'agg' in need ? sync.aggregate(need.coll, need.agg) : 'all' in need ? sync.all(need.coll) : 'ids' in need ? sync.ids(need.coll, need.ids) : 'range' in need ? sync.range(need.coll, need.range.from, need.range.to) : sync.slice(need.coll, need.slice, need.keys));
       return;
     }
     if (TRACE) {
       const at = new Error().stack!.split('\n').slice(2).find((l) => !l.includes('/state.ts'))?.trim() ?? '?';
-      const k = `${'all' in need ? 'all' : 'ids' in need ? 'ids' : 'range' in need ? 'range' : 'slice:' + need.slice} ${need.coll} ${at.replace(/^at /, '').replace(/\(.*\/src\//, '(')}`;
+      const k = `${'agg' in need ? 'agg' : 'all' in need ? 'all' : 'ids' in need ? 'ids' : 'range' in need ? 'range' : 'slice:' + need.slice} ${need.coll} ${at.replace(/^at /, '').replace(/\(.*\/src\//, '(')}`;
       TRACE.set(k, (TRACE.get(k) ?? 0) + 1);
     }
     throw new Miss(need);
@@ -415,7 +544,11 @@ export class Db {
    */
   attach(source: DocSource, colls: readonly CollectionName[], loaded: boolean): void {
     this.source = source;
-    for (const c of colls) this.ext.set(c, { full: loaded, ids: new Set(), slices: new Set(), ranges: [] });
+    for (const c of colls) {
+      this.ext.set(c, { full: loaded, ids: new Set(), slices: new Set(), ranges: [] });
+      // A whole snapshot's documents count about 1 KB each until evicted.
+      if (loaded) this.bytes.set(c, this.maps[c].size * 1000);
+    }
   }
 
   isExternal(coll: CollectionName): boolean {
@@ -425,29 +558,52 @@ export class Db {
   /** Throws Miss unless the whole collection is loaded. */
   needAll(coll: CollectionName): void {
     const e = this.ext.get(coll);
-    if (e && !e.full) this.miss({ coll, all: true });
+    if (!e) return;
+    this.used.set(coll, ++this.tick);
+    if (!e.full) this.miss({ coll, all: true });
   }
+
+  /** ST10b: when each external collection was last read whole (evict the oldest first). */
+  private used = new Map<CollectionName, number>();
+  private tick = 0;
 
   needSlice(coll: CollectionName, name: string, key: string): void {
     const e = this.ext.get(coll);
-    if (e && !e.full && !e.slices.has(`${name}\u0000${key}`)) this.miss({ coll, slice: name, key });
+    if (e && !e.full && !e.slices.has(`${name}\u0000${key}`)) this.miss({ coll, slice: name, keys: [key] });
   }
 
   /** Adds what the source gave for a need. Documents written and not yet committed win over the source's. */
   load(need: Need, docs: unknown[]): void {
     const e = this.ext.get(need.coll);
     if (!e) return;
+    if ('agg' in need) {
+      this.aggs.set(need.agg, { v: this.aggKey(need.agg), value: docs[0] });
+      return;
+    }
     const map = this.maps[need.coll] as Map<string, unknown>;
+    let bytes = this.bytes.get(need.coll) ?? 0;
     for (const d of docs) {
       const id = docId(need.coll, d as never);
       if (map.has(id) || this.dirty.has(`${need.coll}\u0000${id}`)) continue;
+      bytes += DOC_BYTES.get(d as object) ?? 1000;
       map.set(id, d);
       this.reindex(need.coll, id, d);
     }
+    this.bytes.set(need.coll, bytes);
     if ('all' in need) e.full = true;
     else if ('ids' in need) for (const id of need.ids) e.ids.add(id);
     else if ('range' in need) e.ranges.push(need.range);
-    else e.slices.add(`${need.slice}\u0000${need.key}`);
+    else for (const k of need.keys) e.slices.add(`${need.slice}\u0000${k}`);
+  }
+
+  /** Bytes (JSON) loaded per external collection since its last eviction. */
+  private bytes = new Map<CollectionName, number>();
+
+  /** Approximate bytes (JSON) of the external documents now in memory. */
+  loadedBytes(): number {
+    let n = 0;
+    for (const c of this.ext.keys()) n += this.bytes.get(c) ?? 0;
+    return n;
   }
 
   /** Documents of the external collections now in memory. */
@@ -464,16 +620,18 @@ export class Db {
 
   /**
    * Drops the loaded documents of the external collections (between requests: nothing pending); with a
-   * budget, the largest collections go first until what stays is under it.
+   * budget (bytes of JSON), the collections read whole longest ago go first until what stays is under it.
    */
   evict(budget = 0): boolean {
     if (this.dirty.size || this.metaBefore !== null) return false;
-    let left = this.loadedCount();
-    const order = [...this.ext.keys()].sort((a, b) => this.maps[b].size - this.maps[a].size);
+    let left = this.loadedBytes();
+    // Least recently read whole first, then the largest.
+    const order = [...this.ext.keys()].sort((a, b) => (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0) || this.maps[b].size - this.maps[a].size);
     for (const c of order) {
-      if (left <= budget) break;
+      if (budget > 0 && left <= budget) break;
       const e = this.ext.get(c)!;
-      left -= this.maps[c].size;
+      left -= this.bytes.get(c) ?? 0;
+      this.bytes.delete(c);
       this.maps[c].clear();
       this.dropIndexes(c);
       e.full = false;
@@ -519,6 +677,43 @@ export class Db {
       }
     }
     return doc;
+  }
+
+  private aggs = new Map<AggName, { v: string; value: unknown }>();
+
+  private aggColls(name: AggName): CollectionName[] {
+    const a = AGGS[name] as { coll: CollectionName; deps?: readonly CollectionName[] };
+    return [a.coll, ...(a.deps ?? [])];
+  }
+
+  private aggKey(name: AggName): string {
+    return this.aggColls(name).map((c) => this.versions.get(c) ?? 0).join('|');
+  }
+
+  /** A value over a whole collection (AGGS): computed here when it is loaded, else asked of the store once per change. */
+  aggregate<N extends AggName>(name: N): ReturnType<(typeof AGGS)[N]['js']> {
+    const a = AGGS[name];
+    const coll = a.coll as CollectionName;
+    const out = this.aggColls(name).some((c) => {
+      const e = this.ext.get(c);
+      return e && !e.full;
+    });
+    if (!out) return (a.js as (d: unknown[], other: (c: CollectionName) => unknown[]) => never)([...this.maps[coll].values()], (c) => [...this.maps[c].values()]);
+    const kept = this.aggs.get(name);
+    if (kept && kept.v === this.aggKey(name)) return kept.value as never;
+    this.miss({ coll, agg: name });
+    return this.aggs.get(name)!.value as never;
+  }
+
+  /** ST10b: several keys of a sliceable index in one load (e.g. the requests of eight people). */
+  sliceMany<K extends CollectionName>(coll: K, name: string, key: (d: Collections[K]) => string | readonly string[] | undefined, keys: readonly string[]): Collections[K][] {
+    const e = this.ext.get(coll);
+    if (e && !e.full && SLICES[coll]?.[name]) {
+      const missing = [...new Set(keys)].filter((k) => !e.slices.has(`${name}\u0000${k}`));
+      if (missing.length) this.miss({ coll, slice: name, keys: missing });
+    }
+    const idx = this.by(coll, name, key);
+    return keys.flatMap((k) => idx.get(k) ?? []);
   }
 
   /** Several documents at once (ST10b: one load for those not loaded). Missing ids are left out. */

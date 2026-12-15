@@ -2,13 +2,14 @@
  * ST10b test store: keeps every document in its own maps (as Postgres would) and leaves the external
  * collections out of the API's state, so the whole suite can run the way a SQL store runs: nothing
  * preloaded, each request loading what it reads (state.ts `Miss`). PARKING_TEST_EXTERNAL=1 makes it
- * the tests' default store (test/support), `cacheDocs` 0 drops everything after each request.
+ * the tests' default store (test/support), `cacheBytes` 0 drops everything after each request.
  */
-import { COLLECTIONS, EXTERNAL, IN_RANGE, SLICES, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
+import { AGGS, COLLECTIONS, DESK_SLICE_SQL, deskKey, EXTERNAL, IN_RANGE, SLICES, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
 import { memoryStore, type Store } from './store.js';
 
 /** The JS value of a slice column (mirror of the SQL in state.ts SLICES / schema.ts). */
 export const SLICE_KEY: Record<string, (d: Record<string, unknown>) => unknown> = {
+  [DESK_SLICE_SQL]: (d) => deskKey(d as never),
   employee_id: (d) => d.employeeId,
   site_id: (d) => d.siteId,
   date: (d) => d.date,
@@ -18,6 +19,9 @@ export const SLICE_KEY: Record<string, (d: Record<string, unknown>) => unknown> 
   kind: (d) => d.kind,
   "doc->>'kind'": (d) => d.kind,
   "case when coalesce(doc->>'emailedAt', '') = '' then 'u' end": (d) => (d.emailedAt ? undefined : 'u'),
+  offer_id: (d) => d.offerId,
+  "ltrim(regexp_replace(regexp_replace(lower(id), '[\\s.\\-/_()]+', '', 'g'), '^r', ''), '0')": (d) => String(d.id).toLowerCase().replace(/[\s.\-/_()]+/g, '').replace(/^r0*/, ''),
+  "case when kind not in ('days', 'visitor', 'quota') then 'p' end": (d) => (['days', 'visitor', 'quota'].includes(d.kind as string) ? undefined : 'p'),
 };
 
 export function backedStore(externals: readonly CollectionName[] = EXTERNAL): Store & { source: DocSource; rows: Map<CollectionName, Map<string, unknown>> } {
@@ -40,22 +44,25 @@ export function backedStore(externals: readonly CollectionName[] = EXTERNAL): St
   };
   const sync = {
     keep,
+    aggregate: (c: CollectionName, name: keyof typeof AGGS) => [(AGGS[name].js as (d: unknown[], other: (c: CollectionName) => unknown[]) => unknown)([...rows.get(c)!.values()].map(copy), (x) => [...rows.get(x)!.values()].map(copy))],
     all: (c: CollectionName) => [...rows.get(c)!.values()].map(copy),
     ids: (c: CollectionName, ids: string[]) => ids.map((id) => rows.get(c)!.get(id)).filter((d) => d !== undefined).map(copy),
-    slice: (c: CollectionName, slice: string, key: string) => {
+    slice: (c: CollectionName, slice: string, keys: string[]) => {
       const col = SLICES[c]?.[slice];
       const f = col ? SLICE_KEY[col] : undefined;
       if (!f) throw new Error(`no slice ${c}.${slice}`);
-      return [...rows.get(c)!.values()].filter((d) => f(d as Record<string, unknown>) === key).map(copy);
+      const want = new Set(keys);
+      return [...rows.get(c)!.values()].filter((d) => want.has(f(d as Record<string, unknown>) as string)).map(copy);
     },
     range: (c: 'bookings' | 'grants', from: string, to: string) => [...rows.get(c)!.values()].filter((d) => (IN_RANGE[c] as (d: unknown, a: string, b: string) => boolean)(d, from, to)).map(copy),
   };
   const source: DocSource = {
     sync,
     range: async (c, from, to) => sync.range(c, from, to),
+    aggregate: async (c, name) => sync.aggregate(c, name),
     all: async (c) => sync.all(c),
     ids: async (c, ids) => sync.ids(c, ids),
-    slice: async (c, slice, key) => sync.slice(c, slice, key),
+    slice: async (c, slice, keys) => sync.slice(c, slice, keys),
   };
   return {
     ...base,

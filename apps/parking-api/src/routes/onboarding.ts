@@ -92,7 +92,7 @@ export const onboardingRoutes: Handlers = {
   // Q11 settings lock (Cyprien 10 Dec): open with a reason, change several settings, freeze.
   'GET /api/settings/lock': ({ svc, who }) => {
     svc.deskRead(who);
-    return settingsLockOf(svc.db.meta.company, svc.db.all('rounds'));
+    return settingsLockOf(svc.db.meta.company, svc.roundsForLock());
   },
   'POST /api/settings/open': ({ svc, who, body }) => {
     const by = svc.deskWrite(who, 'config');

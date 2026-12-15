@@ -10,7 +10,7 @@ import type { Booking, DeskUser, Incident } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, dateParam, notFound, type Service, type Who } from '../service.js';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { notifyEmployee } from '../notify.js';
-import { localDate } from '../util.js';
+import { addDays, localDate } from '../util.js';
 import { gate } from './reports.js';
 import type { Handlers } from './router.js';
 
@@ -45,7 +45,8 @@ export function freeDayIn(svc: Service, carParkId: string, date: string): number
 /** B5 (Y4): what the lookup knows besides the gate rows: today's releases, later plates, free day spaces, sites. */
 function extrasFor(svc: Service, parks: string[], date: string): LookupExtras {
   const full = fullSlot(svc.config);
-  const grants = svc.db.all('grants');
+  // ST10b: grants that ran in the last year up to those starting later (later plates), not all of history.
+  const grants = svc.db.range('grants', addDays(date, -366), addDays(date, 3660));
   const sites = new Set(parks.map((cp) => svc.db.get('carParks', cp)?.siteId).filter((x): x is string => !!x));
   return {
     releases: releasesForLookup(svc.db.all('releases'), new Map(grants.map((g) => [g.id, g])), new Map(svc.db.all('employees').map((e) => [e.id, e])), date, parks, (r) => slotWithin(svc.config, { slotId: full.id }, r)),

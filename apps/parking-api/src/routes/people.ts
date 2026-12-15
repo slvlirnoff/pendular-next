@@ -3,7 +3,7 @@
  * fixture API (`@pareto/parking/contract`, person.ts); this file only hands them the store.
  * "See their app" runs the employee's own /api/me routes as them, then the T14 privacy filter.
  */
-import { forEmployee, personDays, personHistory, personView, requestList, requestListQuery, search, type EmployeeAppView, type PersonSource } from '@pareto/parking/contract';
+import { DAY_OFFER_TYPES, searchKey, forEmployee, personDays, personHistory, personView, requestList, requestListQuery, search, type EmployeeAppView, type PersonSource } from '@pareto/parking/contract';
 import type { Employee } from '@pareto/parking/types';
 import { hectareZones, modulesOf, type ZoneLookup } from '@pareto/parking';
 import type { Service, Who } from '../service.js';
@@ -89,7 +89,21 @@ export const peopleRoutes: Handlers = {
   'GET /api/desk/search': ({ svc, who, query }) => {
     svc.deskRead(who);
     const fleetOn = modulesOf(svc.config).fleet;
-    return search(personSource(svc), query.get('q') ?? '', Number(query.get('limit')) || undefined, fleetOn ? svc.db.all('fleetVehicles') : undefined);
+    const text = query.get('q') ?? '';
+    const limit = Number(query.get('limit')) || undefined;
+    const vehicles = fleetOn ? svc.db.all('fleetVehicles') : undefined;
+    if (!svc.db.isExternal('requests')) return search(personSource(svc), text, limit, vehicles);
+    // ST10b: people are found on the staff alone; then only what the answer reads is loaded: the
+    // requests and grants of the people found, the requests whose id matches, today's grants and bookings.
+    const first = search({ ...personSource(svc, true) }, text, limit, undefined);
+    const ids = first.people.map((p) => p.employeeId);
+    const key = searchKey(text);
+    const tail = /\d/.test(key) && key.length >= 3 ? [key.replace(/^r0*/, '')] : [];
+    const today = svc.today();
+    const requests = [...new Map([...svc.db.sliceMany('requests', 'employee', (r) => r.employeeId, ids), ...svc.db.sliceMany('requests', 'idTail', (r) => searchKey(r.id).replace(/^r0*/, ''), tail)].map((r) => [r.id, r])).values()];
+    const grants = [...new Map([...svc.db.sliceMany('grants', 'employee', (g) => g.employeeId, ids), ...svc.db.range('grants', today, today)].map((g) => [g.id, g])).values()];
+    const rounds = svc.db.getMany('rounds', [...new Set(requests.map((r) => r.roundId).filter((x): x is string => !!x))]);
+    return search({ ...personSource(svc, true), requests, grants, rounds, bookings: svc.db.range('bookings', today, today) }, text, limit, vehicles);
   },
 
   'GET /api/desk/people/:id': async ({ svc, who, params }) => {
@@ -107,7 +121,18 @@ export const peopleRoutes: Handlers = {
   'GET /api/desk/requests': ({ svc, who, query }) => {
     svc.deskRead(who);
     const notedRequests = new Set(svc.db.all('deskNotes').filter((n) => n.kind === 'request' && n.text).map((n) => n.subjectId));
-    return requestList({ ...personSource(svc), notedRequests }, requestListQuery(query));
+    const q = requestListQuery(query);
+    if (!svc.db.isExternal('requests') || q.days) return requestList({ ...personSource(svc), notedRequests }, q);
+    // ST10b: day requests are not listed (but with "days"): read the requests of the other offers only,
+    // or of the one person or round asked for; the years come from the store in one query.
+    const requests = q.employeeId
+      ? svc.requestsOf(q.employeeId)
+      : q.roundId
+        ? svc.roundRequestsAll(q.roundId)
+        : svc.db.sliceMany('requests', 'offer', (r) => r.offerId, svc.db.all('offers').filter((o) => !DAY_OFFER_TYPES.has(o.type)).map((o) => o.id));
+    const rounds = svc.db.getMany('rounds', [...new Set(requests.map((r) => r.roundId).filter((x): x is string => !!x))]);
+    const out = requestList({ ...personSource(svc, true), requests, rounds, notedRequests }, q);
+    return { ...out, years: svc.db.aggregate('requestYears') };
   },
 
   'GET /api/desk/people/:id/history': ({ svc, who, params, query }) => {

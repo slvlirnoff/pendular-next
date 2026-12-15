@@ -104,7 +104,7 @@ function fill(path: string): string | null {
 }
 const QUERY: Record<string, string> = { '/api/desk/search': '?q=mar', '/api/reception/plate': '?plate=VD' };
 
-interface Row { key: string; status: number; bytes: number; first: number; median: number; faults: number; loadMs: number; rssMB: number }
+interface Row { key: string; status: number; bytes: number; first: number; median: number; faults: number; loadMs: number; rssMB: number; heapMB: number; peakHeapMB: number }
 const rows: Row[] = [];
 let peakRss = 0;
 async function time(key: string, url: string, user: string, method = 'GET', body?: unknown, runs = RUNS): Promise<Row> {
@@ -114,6 +114,8 @@ async function time(key: string, url: string, user: string, method = 'GET', body
   const f0 = svc.faults.all + svc.faults.ids + svc.faults.slice;
   const l0 = svc.faults.ms;
   let first = 0;
+  let peakHeap = 0;
+  const sampler = setInterval(() => (peakHeap = Math.max(peakHeap, process.memoryUsage().heapUsed)), 20);
   for (let i = 0; i < runs + 1; i++) {
     const s = t();
     const res = await app.request(url, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user, 'X-Audit-Reason': 'bench' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
@@ -124,11 +126,13 @@ async function time(key: string, url: string, user: string, method = 'GET', body
     if (i === 0) first = e;
     else ms.push(e);
     peakRss = Math.max(peakRss, process.memoryUsage().rss);
+    peakHeap = Math.max(peakHeap, process.memoryUsage().heapUsed);
   }
+  clearInterval(sampler);
   const sorted = [...ms].sort((a, b) => a - b);
-  const row = { key, status, bytes, first, median: sorted.length ? sorted[Math.floor(sorted.length / 2)]! : first, faults: (svc.faults.all + svc.faults.ids + svc.faults.slice - f0) / (runs + 1), loadMs: (svc.faults.ms - l0) / (runs + 1), rssMB: Math.round(process.memoryUsage().rss / 1e6) };
+  const row = { key, status, bytes, first, median: sorted.length ? sorted[Math.floor(sorted.length / 2)]! : first, faults: (svc.faults.all + svc.faults.ids + svc.faults.slice - f0) / (runs + 1), loadMs: (svc.faults.ms - l0) / (runs + 1), rssMB: Math.round(process.memoryUsage().rss / 1e6), heapMB: mem().heapMB, peakHeapMB: Math.round(peakHeap / 1e6) };
   rows.push(row);
-  console.error(`${row.first.toFixed(0).padStart(7)} ${row.median.toFixed(0).padStart(7)} ms ${row.faults.toFixed(1).padStart(5)} loads ${String(row.bytes).padStart(9)} B ${row.status} ${key}`);
+  console.error(`${row.first.toFixed(0).padStart(7)} ${row.median.toFixed(0).padStart(7)} ms ${row.faults.toFixed(1).padStart(5)} loads ${String(row.peakHeapMB).padStart(5)}/${String(row.heapMB).padStart(5)} MB ${String(row.bytes).padStart(9)} B ${row.status} ${key}`);
   return row;
 }
 
