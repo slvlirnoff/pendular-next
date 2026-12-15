@@ -2,7 +2,13 @@
  * The parking API's working state: every collection in memory, indexed, with the writes of the
  * current request tracked so a store (memory or Postgres) can persist them.
  *
- * Plain data only and no Node API, so the same state runs in the browser for mock mode.
+ * Plain data only and no Node API.
+ *
+ * ST10b (storage review, 15 Dec 2026): with a SQL store the collections that grow (`EXTERNAL`) are not
+ * loaded at start. The state holds what requests asked for, read from the store's repositories
+ * (`DocSource`, async): a read of something not loaded throws `Miss`, the API loads it and runs the
+ * request again (app.ts `withData`), and `evict()` drops the loaded documents between requests. So the
+ * routes and the engine keep their plain synchronous code while the data stays in Postgres.
  */
 import type { PersonaId } from '@pareto/parking/types';
 import type { CompareResult } from '@pareto/engine/types';
@@ -204,6 +210,86 @@ export const COLLECTIONS: CollectionName[] = [
   'expenseClaims',
 ];
 
+/** ST10b: the collections a SQL store keeps out of memory (they grow with staff and years). */
+export const EXTERNAL: readonly CollectionName[] = ['employees', 'bookings', 'requests', 'grants', 'rounds', 'notifications'];
+
+/**
+ * ST10b: the slices a repository can read without the whole collection: the name of a `Db.by` index
+ * and the SQL value that matches its key function (same name, same meaning). Other indexes need the
+ * whole collection.
+ */
+export const SLICES: Partial<Record<CollectionName, Record<string, string>>> = {
+  employees: { site: 'site_id' },
+  bookings: { employee: 'employee_id', date: 'date', request: 'request_id', round: 'round_id' },
+  requests: { employee: 'employee_id', round: 'round_id', status: 'status' },
+  grants: { employee: 'employee_id', employeeId: 'employee_id', request: 'request_id' },
+  rounds: { kind: 'kind', status: 'status' },
+  notifications: { employeeId: 'employee_id', kind: "doc->>'kind'", unmailed: "case when coalesce(doc->>'emailedAt', '') = '' then 'u' end" },
+};
+
+/** What a request needs that is not loaded: a whole collection, some ids, or one slice (index name + key). */
+export type Need = { coll: CollectionName; all: true } | { coll: CollectionName; ids: string[] } | { coll: CollectionName; slice: string; key: string };
+
+/** ST10b: thrown by a read of something not loaded; the API loads `need` and runs the request again. */
+export class Miss extends Error {
+  constructor(readonly need: Need) {
+    super(`not loaded: ${need.coll} ${'all' in need ? 'all' : 'ids' in need ? need.ids.join(',') : `${need.slice}=${need.key}`}`);
+    this.name = 'Miss';
+  }
+}
+
+/** Puts a Miss back on its way from code that catches every error (it is not a failure). */
+export function passMiss(err: unknown): void {
+  if (err instanceof Miss) throw err;
+}
+
+/** ST10b: the repositories behind the external collections (SQL, or a memory copy in tests). */
+export interface DocSource {
+  /** Test store only: the same reads without waiting, for test code that reads the state outside a request. */
+  sync?: { keep(changes: ChangeSet): void; all(coll: CollectionName): unknown[]; ids(coll: CollectionName, ids: string[]): unknown[]; slice(coll: CollectionName, slice: string, key: string): unknown[] };
+  all(coll: CollectionName): Promise<unknown[]>;
+  ids(coll: CollectionName, ids: string[]): Promise<unknown[]>;
+  slice(coll: CollectionName, slice: string, key: string): Promise<unknown[]>;
+}
+
+/** Read access to one index while only some of its keys are loaded: `get` and `has` per key, nothing else. */
+class SliceView<T> {
+  constructor(
+    private readonly db: Db,
+    private readonly coll: CollectionName,
+    private readonly name: string,
+    private readonly idx: Map<string, T[]>,
+  ) {}
+  get(key: string): T[] | undefined {
+    this.db.needSlice(this.coll, this.name, key);
+    return this.idx.get(key);
+  }
+  has(key: string): boolean {
+    this.db.needSlice(this.coll, this.name, key);
+    return this.idx.has(key);
+  }
+}
+for (const m of ['keys', 'values', 'entries', 'forEach', Symbol.iterator] as const) {
+  Object.defineProperty(SliceView.prototype, m, {
+    value(this: { db: Db; coll: CollectionName }) {
+      this.db.needAll(this.coll);
+      throw new Error('unreachable');
+    },
+  });
+}
+Object.defineProperty(SliceView.prototype, 'size', {
+  get(this: { db: Db; coll: CollectionName }) {
+    this.db.needAll(this.coll);
+    return 0;
+  },
+});
+
+interface Loaded {
+  full: boolean;
+  ids: Set<string>;
+  slices: Set<string>;
+}
+
 /** The key of a document in its collection. */
 export function docId<K extends CollectionName>(coll: K, doc: Collections[K]): string {
   if (coll === 'commutes') {
@@ -289,6 +375,81 @@ export class Db {
   private versions = new Map<CollectionName, number>();
   /** Goes up when meta (company, sites, configuration, clock) changes. */
   metaVersion = 0;
+  /** ST10b: per external collection, what is loaded (absent = the collection is all in memory). */
+  private ext = new Map<CollectionName, Loaded>();
+  /** ST10b: where the external collections come from. */
+  source: DocSource | null = null;
+  /** ST10b: requests running (Service.withData): a read of something not loaded throws Miss; outside one a sync source loads it. */
+  inRequest = 0;
+
+  private miss(need: Need): void {
+    const sync = this.source?.sync;
+    if (sync && !this.inRequest) {
+      this.load(need, 'all' in need ? sync.all(need.coll) : 'ids' in need ? sync.ids(need.coll, need.ids) : sync.slice(need.coll, need.slice, need.key));
+      return;
+    }
+    throw new Miss(need);
+  }
+
+  /**
+   * ST10b: these collections live in `source`. `loaded` = the snapshot holds them whole (a seed, a
+   * reset): they stay until the next evict(); else they start empty.
+   */
+  attach(source: DocSource, colls: readonly CollectionName[], loaded: boolean): void {
+    this.source = source;
+    for (const c of colls) this.ext.set(c, { full: loaded, ids: new Set(), slices: new Set() });
+  }
+
+  isExternal(coll: CollectionName): boolean {
+    return this.ext.has(coll);
+  }
+
+  /** Throws Miss unless the whole collection is loaded. */
+  needAll(coll: CollectionName): void {
+    const e = this.ext.get(coll);
+    if (e && !e.full) this.miss({ coll, all: true });
+  }
+
+  needSlice(coll: CollectionName, name: string, key: string): void {
+    const e = this.ext.get(coll);
+    if (e && !e.full && !e.slices.has(`${name}\u0000${key}`)) this.miss({ coll, slice: name, key });
+  }
+
+  /** Adds what the source gave for a need. Documents written and not yet committed win over the source's. */
+  load(need: Need, docs: unknown[]): void {
+    const e = this.ext.get(need.coll);
+    if (!e) return;
+    const map = this.maps[need.coll] as Map<string, unknown>;
+    for (const d of docs) {
+      const id = docId(need.coll, d as never);
+      if (map.has(id) || this.dirty.has(`${need.coll}\u0000${id}`)) continue;
+      map.set(id, d);
+      this.reindex(need.coll, id, d);
+    }
+    if ('all' in need) e.full = true;
+    else if ('ids' in need) for (const id of need.ids) e.ids.add(id);
+    else e.slices.add(`${need.slice}\u0000${need.key}`);
+  }
+
+  /** Documents of the external collections now in memory. */
+  loadedCount(): number {
+    let n = 0;
+    for (const c of this.ext.keys()) n += this.maps[c].size;
+    return n;
+  }
+
+  /** Drops the loaded documents of the external collections (between requests: nothing pending). */
+  evict(): boolean {
+    if (this.dirty.size || this.metaBefore !== null) return false;
+    for (const [c, e] of this.ext) {
+      this.maps[c].clear();
+      this.dropIndexes(c);
+      e.full = false;
+      e.ids.clear();
+      e.slices.clear();
+    }
+    return true;
+  }
 
   /** A key that changes whenever one of these collections (or meta) changes: "m3|grants:12|bookings:40". */
   versionKey(colls: readonly CollectionName[]): string {
@@ -311,14 +472,24 @@ export class Db {
   }
 
   all<K extends CollectionName>(coll: K): Collections[K][] {
+    this.needAll(coll);
     return [...this.maps[coll].values()];
   }
 
   get<K extends CollectionName>(coll: K, id: string): Collections[K] | undefined {
-    return this.maps[coll].get(id);
+    const doc = this.maps[coll].get(id);
+    if (doc === undefined) {
+      const e = this.ext.get(coll);
+      if (e && !e.full && !e.ids.has(id)) {
+        this.miss({ coll, ids: [id] });
+        return this.maps[coll].get(id);
+      }
+    }
+    return doc;
   }
 
   count(coll: CollectionName): number {
+    this.needAll(coll);
     return this.maps[coll].size;
   }
 
@@ -407,6 +578,7 @@ export class Db {
     this.dirty.clear();
     this.metaDirty = false;
     this.metaBefore = null;
+    this.taken = false;
     this.version++;
   }
 
@@ -418,6 +590,9 @@ export class Db {
 
   /** Documents grouped by a key, cached until the collection changes. */
   by<K extends CollectionName>(coll: K, name: string, key: (d: Collections[K]) => string | readonly string[] | undefined): Map<string, Collections[K][]> {
+    const e = this.ext.get(coll);
+    // ST10b: an index the repository can slice works per key; any other needs the whole collection.
+    if (e && !e.full && !SLICES[coll]?.[name]) this.needAll(coll);
     const k = `${coll}:${name}`;
     let idx = this.indexes.get(k) as Map<string, Collections[K][]> | undefined;
     if (!idx) {
@@ -437,6 +612,7 @@ export class Db {
       this.indexes.set(k, idx as Map<string, unknown[]>);
       this.indexMeta.set(k, { coll, key: key as (d: never) => string | readonly string[] | undefined, keysOf });
     }
+    if (e && !e.full) return new SliceView(this, coll, name, idx) as unknown as Map<string, Collections[K][]>;
     return idx;
   }
 
@@ -448,6 +624,7 @@ export class Db {
   nextId(prefix: string): string {
     // A seeded document may already use the id (CL-0001 is the seed's draft closure): skip those,
     // so a new document never overwrites one.
+    // (ST10b: of the external collections only what is loaded; their ids come from the counters.)
     const taken = (id: string) => Object.values(this.maps as Record<string, Map<string, unknown>>).some((m) => m.has(id));
     let n = this.meta.counters[prefix] ?? 0;
     let id: string;
@@ -497,11 +674,18 @@ export class Db {
       else put.push({ coll: d.coll, id: d.id, doc: this.maps[d.coll].get(d.id) });
     }
     const out: ChangeSet = { meta: this.metaDirty ? this.meta : null, put, remove };
+    this.taken = true;
     return out;
   }
 
+  /** pendingChanges() was called since the last commit (the store got the writes). */
+  private taken = false;
+
   /** Forgets the writes once the store has them. */
   commit(): void {
+    // ST10b test store: writes a test made on the state directly reach the store's copy too.
+    if (!this.taken && this.dirty.size && this.source?.sync) this.source.sync.keep(this.pendingChanges());
+    this.taken = false;
     // Meta is often changed in place: a write that changed it moves the meta version (perf F caches).
     if (this.metaBefore !== null && JSON.stringify(this.meta) !== this.metaBefore) {
       this.metaVersion++;
@@ -516,6 +700,7 @@ export class Db {
     return this.metaDirty || this.dirty.size > 0;
   }
 
+  /** Everything, external collections included (throws Miss for one not loaded: see `Service.loadAll`). */
   snapshot(): Snapshot {
     const collections = {} as Snapshot['collections'];
     for (const c of COLLECTIONS) (collections as Record<string, unknown[]>)[c] = this.all(c);

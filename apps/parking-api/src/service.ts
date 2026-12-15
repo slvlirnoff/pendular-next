@@ -27,7 +27,7 @@ import type {
   RuleField,
 } from '@pareto/parking/types';
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
-import { Db, type CollectionName, type Snapshot } from './state.js';
+import { Db, Miss, type CollectionName, type Need, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -116,7 +116,77 @@ export interface ServiceOptions {
 }
 
 export class Service {
-  db: Db;
+  private _db!: Db;
+  /** The working state. ST10b: with a store that keeps collections out of memory, a new state is attached to it (whole until the next evict). */
+  get db(): Db {
+    return this._db;
+  }
+  set db(d: Db) {
+    this._db = d;
+    const st = this.opts.store;
+    if (st?.source && st.externals && !d.source) d.attach(st.source, st.externals, true);
+  }
+  /** ST10b: requests running now (evict only when none is). */
+  private inflight = 0;
+  /** ST10b: loaded external documents kept between requests (PARKING_CACHE_DOCS, default 20,000). */
+  cacheDocs = Number(globalThis.process?.env?.PARKING_CACHE_DOCS ?? 20_000);
+  /** ST10b: loads per need kind since start (bench, health). */
+  readonly faults = { all: 0, ids: 0, slice: 0, ms: 0 };
+
+  /**
+   * ST10b: runs `fn` until it finds what it reads loaded: each Miss loads its need from the store's
+   * source and runs `fn` again (`undo` first, e.g. a write's rollback). Synchronous code stays as is.
+   */
+  async withData<T>(fn: () => T | Promise<T>, undo?: () => void): Promise<T> {
+    // Test store only: what a test wrote on the state directly (no request) is kept before a request can undo it.
+    if (!this.inflight && this.db.source?.sync && this.db.hasChanges()) this.db.commit();
+    this.inflight++;
+    const db = this.db;
+    db.inRequest++;
+    const seen = new Map<CollectionName, number>();
+    try {
+      for (let i = 0; ; i++) {
+        try {
+          return await fn();
+        } catch (err) {
+          if (!(err instanceof Miss) || i >= 100) throw err;
+          undo?.();
+          // A request that reads one collection key by key (a loop over people) gets it whole after a few.
+          const k = err.need.coll;
+          const n = (seen.get(k) ?? 0) + 1;
+          seen.set(k, n);
+          await this.fault(n > 3 ? { coll: k, all: true } : err.need);
+        }
+      }
+    } finally {
+      db.inRequest--;
+      this.inflight--;
+      if (!this.inflight && this.db.source && this.db.loadedCount() > this.cacheDocs) this.db.evict();
+    }
+  }
+
+  /** Loads one need from the store's source into the state. */
+  async fault(need: Need): Promise<void> {
+    const db = this.db;
+    const src = db.source;
+    if (!src) throw new Error(`no source for ${need.coll}`);
+    const t = Date.now();
+    const docs = 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : await src.slice(need.coll, need.slice, need.key);
+    this.faults['all' in need ? 'all' : 'ids' in need ? 'ids' : 'slice']++;
+    this.faults.ms += Date.now() - t;
+    db.load(need, docs);
+  }
+
+  /** Yearly and monthly rounds (ST10b: two slices, the daily rounds stay in the store). */
+  roundsNotDaily(): Round[] {
+    const by = this.db.by('rounds', 'kind', (r) => r.kind);
+    return [...(by.get('yearly') ?? []), ...(by.get('monthly') ?? [])];
+  }
+
+  /** ST10b: the whole state, external collections loaded for it (a reset's copy, the export worker). */
+  snapshotAll(): Promise<Snapshot> {
+    return this.withData(() => this.db.snapshot());
+  }
   /** Background jobs on employee data (set by app.ts). */
   dataJobs?: DataJobs;
   /** A1: the audit log (set by app.ts). */

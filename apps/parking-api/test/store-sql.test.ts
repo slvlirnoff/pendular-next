@@ -1,0 +1,77 @@
+/**
+ * ST10a/b: the SQL store in process (PGlite): migrations, typed columns as the Drizzle schema says, the
+ * repositories' slices returning what the JS index would, and the API answering with the six big
+ * collections left in the database (one schema per company).
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { getTableColumns } from 'drizzle-orm';
+import { loadFixtures } from '@pareto/parking/node';
+import { openApp } from '../src/app.js';
+import { MIGRATIONS, postgresStore, sqlSource } from '../src/store/postgres.js';
+import { pgliteClient, schemaOf, type SqlClient } from '../src/store/sql.js';
+import { TYPED } from '../src/store/schema.js';
+import { SLICE_KEY } from '../src/store/backing.js';
+import { EXTERNAL, SLICES, type CollectionName } from '../src/state.js';
+
+const fx = loadFixtures();
+const H = { 'X-Demo-User': 'desk-mobility', 'content-type': 'application/json' };
+
+describe('SQL store on PGlite (ST10)', () => {
+  let db: SqlClient;
+  beforeAll(async () => {
+    db = await pgliteClient('parking');
+  }, 60_000);
+  afterAll(async () => {
+    await db?.close();
+  });
+
+  it('migrates once, the typed columns are the Drizzle schema, the slices match the JS indexes', async () => {
+    const store = await postgresStore(db);
+    const api = await openApp(fx, { store });
+    expect((await db.query<{ id: string }>('select id from parking.migrations order by id')).rows.map((r) => r.id)).toEqual(MIGRATIONS.map((m) => m.id));
+    for (const [name, t] of Object.entries(TYPED)) {
+      const cols = (await db.query<{ column_name: string }>(`select column_name from information_schema.columns where table_schema = 'parking' and table_name = $1`, [name])).rows.map((r) => r.column_name);
+      for (const c of Object.values(getTableColumns(t))) expect(cols, `${name}.${c.name}`).toContain(c.name);
+    }
+    // Every slice: the rows SQL picks are the documents the JS key picks, for a few keys each.
+    const src = sqlSource(db);
+    for (const coll of EXTERNAL) {
+      const all = (await src.all(coll)) as Record<string, unknown>[];
+      for (const [slice, col] of Object.entries(SLICES[coll as CollectionName] ?? {})) {
+        const f = SLICE_KEY[col]!;
+        const keys = [...new Set(all.map((d) => f(d)).filter((k): k is string => typeof k === 'string'))].slice(0, 5);
+        for (const k of keys) {
+          const sql = ((await src.slice(coll, slice, k)) as { id: string }[]).map((d) => d.id).sort();
+          const js = all.filter((d) => f(d) === k).map((d) => d.id as string).sort();
+          expect(sql, `${coll}.${slice}=${k}`).toEqual(js);
+        }
+      }
+    }
+    // The API answers with nothing of those collections loaded at start, and drops what a request loaded.
+    const svc = api.service;
+    svc.db.evict();
+    expect(svc.db.loadedCount()).toBe(0);
+    const me = await api.app.request('/api/me/requests', { headers: { 'X-Demo-User': 'E-0001' } });
+    expect(me.status).toBe(200);
+    expect(svc.faults.slice + svc.faults.ids).toBeGreaterThan(0);
+    const booked = await api.app.request('/api/me/bookings', { method: 'POST', headers: { ...H, 'X-Demo-User': 'E-0010' }, body: JSON.stringify({ carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' }) });
+    expect(booked.status).toBeLessThan(300);
+    const row = await db.query<{ status: string; date: string }>("select status, date from parking.bookings where employee_id = 'E-0010' and date = '2026-12-10'");
+    expect(row.rows.length).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('keeps another company in its own schema', async () => {
+    const other = await pgliteClient(schemaOf('atelier-nord'));
+    try {
+      expect(other.schema).toBe('parking_atelier_nord');
+      const store = await postgresStore(other);
+      await openApp(fx, { store });
+      const n = await other.query<{ n: number }>('select count(*)::int n from parking_atelier_nord.employees');
+      expect(n.rows[0]!.n).toBeGreaterThan(0);
+      const none = await other.query<{ n: number }>("select count(*)::int n from information_schema.tables where table_schema = 'parking'");
+      expect(none.rows[0]!.n).toBe(0);
+    } finally {
+      await other.close();
+    }
+  }, 120_000);
+});

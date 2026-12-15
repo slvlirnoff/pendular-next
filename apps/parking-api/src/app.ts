@@ -9,9 +9,10 @@ import { Hono, type Context } from 'hono';
 import { binaryType, DEMO_USER_HEADER, forEmployee, forRole, forViewer, moduleRefusal, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
 import { modulesOf } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
-import { COLLECTIONS, Db, type CollectionName } from './state.js';
+import { COLLECTIONS, Db, Miss, passMiss, type CollectionName } from './state.js';
 import { HttpError, Service, type ServiceOptions, type Who } from './service.js';
 import { memoryStore, type Store } from './store/store.js';
+import { backedStore } from './store/backing.js';
 import { recordedCommutes, recordedGeocoder } from './sources.js';
 import type { Call, Handlers, Saver } from './routes/router.js';
 import { advanceClock, setupRoutes } from './routes/setup.js';
@@ -180,11 +181,17 @@ export function createApp(fixtures: Fixtures, opts: AppOptions = {}): Hono {
   return build(fixtures, opts, null).app;
 }
 
+/** ST10b: PARKING_TEST_EXTERNAL=1 runs the API the way a SQL store does (nothing preloaded), on a memory copy. */
+const testExternal = () => globalThis.process?.env?.PARKING_TEST_EXTERNAL === '1';
+const defaultStore = (): Store => (testExternal() ? backedStore() : memoryStore());
+
 /** The API on a store: loads what the store saved, or seeds it. */
 export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promise<ParkingApi> {
-  const store = opts.store ?? memoryStore();
+  const store = opts.store ?? defaultStore();
   const saved = await store.load();
   const api = build(fixtures, { ...opts, store }, saved ? new Db(saved) : null);
+  // ST10b: a saved state leaves the external collections in the store, read when a request needs them.
+  if (saved && store.source && store.externals) api.service.db.attach(store.source, store.externals, false);
   if (!saved && opts.blank) {
     const blank = blankSnapshot(api.service, opts.blank.name, opts.blank.id, '\u0000none');
     if (opts.realClock) blank.meta.now = realNow();
@@ -213,14 +220,21 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
 }
 
 function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi {
-  const store = opts.store ?? memoryStore();
+  const store = opts.store ?? defaultStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs(), ...(opts.businessTrips ? { businessTrips: opts.businessTrips } : {}), ...(opts.placeSuggest ? { placeSuggest: opts.placeSuggest } : {}), ...(opts.startState ? { startState: opts.startState } : {}) }, db ?? undefined);
   svc.db.commit();
+  // ST10b test mode: the store gets the seed now (createApp does not wait for replace), and each request drops what it loaded.
+  if (store.replaceNow && !db) store.replaceNow(svc.db.snapshot());
+  if (testExternal()) svc.cacheDocs = 0;
   const auditLog = new AuditLog(store.audit, {
     ...(opts.auditKey ? { sealKey: opts.auditKey } : {}),
     ...(opts.auditClock ? { clock: opts.auditClock } : {}),
     // A5: the alert rules read the settings, the desk users and the rounds as they are now.
-    alertCtx: () => ({ config: svc.config, deskUsers: svc.db.meta.deskUsers, roundRunning: (at) => roundRunningAt(svc.db.all('rounds'), at) }),
+    alertCtx: () => {
+      // Yearly and monthly rounds only (daily rounds never count), read once (ST10b: before the write is kept).
+      const rounds = svc.roundsNotDaily();
+      return { config: svc.config, deskUsers: svc.db.meta.deskUsers, roundRunning: (at) => roundRunningAt(rounds, at) };
+    },
   });
   svc.auditLog = auditLog;
   const company = () => svc.db.meta.company.id;
@@ -235,7 +249,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   const whoOrAnon = (header: string | undefined): Who => {
     try {
       return svc.who(header);
-    } catch {
+    } catch (err) {
+      passMiss(err);
       return { kind: 'anonymous' };
     }
   };
@@ -354,7 +369,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   app.post('/api/demo/snapshot', (c) =>
     serial(async () => {
       try {
-        return c.json(saveSnapshot(svc, (await simBody(c)).name));
+        const name = (await simBody(c)).name;
+        return c.json(await svc.withData(() => saveSnapshot(svc, name)));
       } catch (err) {
         return fail(c, err);
       }
@@ -364,8 +380,13 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     serial(async () => {
       try {
         const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
-        const out = restoreSnapshot(svc, (await simBody(c)).name);
-        await store.replace(svc.db.snapshot());
+        const name = (await simBody(c)).name;
+        // (One withData: the new state goes to the store before anything is dropped from memory.)
+        const out = await svc.withData(async () => {
+          const o = restoreSnapshot(svc, name);
+          await store.replace(svc.db.snapshot());
+          return o;
+        });
         await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who, action: 'demo.restore', reason: out.name })]);
         return c.json(out);
       } catch (err) {
@@ -377,8 +398,12 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     serial(async () => {
       try {
         const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
-        const out = applyScenario(svc, (await simBody(c)).name);
-        await store.replace(svc.db.snapshot());
+        const name = (await simBody(c)).name;
+        const out = await svc.withData(async () => {
+          const o = applyScenario(svc, name);
+          await store.replace(svc.db.snapshot());
+          return o;
+        }, () => svc.db.rollback());
         await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who, action: 'demo.scenario', reason: out.name })]);
         return c.json(out);
       } catch (err) {
@@ -400,7 +425,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       }
       if (typeof body.email !== 'string' || !body.email.trim()) throw new HttpError(400, 'badRequest', 'email is required');
       const method = body.method === 'sso' ? 'sso' : 'demo';
-      const found = signInLookup(body.email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) });
+      const email = body.email;
+      const found = await svc.withData(() => signInLookup(email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) }));
       const actor: AuditActor = !found ? { kind: 'anonymous', id: 'anonymous' } : found.kind === 'desk' ? { kind: 'desk', id: found.user, role: svc.db.meta.deskUsers.find((u) => u.id === found.user)!.role } : { kind: 'employee', id: found.user };
       await logAlone([{ ...auditSignIn({ at: auditLog.now(), company: company(), actor, what: found ? 'signIn' : 'signInFailed', method }), appAt: svc.now }]);
       if (!found) throw new HttpError(404, 'unknownEmail', 'No account with this address');
@@ -448,7 +474,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   // Saves from routes that do not hold the write queue (GETs, refresh): one short transaction each.
   // A1: a save made for a user's call (a refresh, a GET keeping a live answer) is theirs; else the data jobs'.
   const saveAs = (src?: { who: Who; route: RouteKey }): Saver => (writes) =>
-    serial(async () => {
+    serial(() => svc.withData(async () => {
       svc.db.begin();
       try {
         writes();
@@ -464,7 +490,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         svc.db.rollback();
         throw err;
       }
-    });
+    }));
   const serialSave: Saver = saveAs();
   const directSave: Saver = async (writes) => writes();
   // Cyprien 10 Dec: addresses, commutes and trips after an upload, in background jobs.
@@ -639,6 +665,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             // An upload queued addresses: the background jobs start once it is saved.
             svc.dataJobs?.kick();
           }
+          // ST10b: from here the write is kept: what is left (audit read, answer) loads and runs again on its own.
+          const finish = async () => {
           // A3: reads of people, sensitive data and exports (POSTs that only read included).
           if (AUDIT_READS[route.key] || tryOnly) {
             const isFile = route.path.endsWith('.csv') || !!binaryType(route.path);
@@ -668,9 +696,13 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           // Fleet manager and other roles: only what the role may see of people (search, person card, staff list).
           if (who.kind === 'desk') return c.json(forRole(who.user.role, route.key, out ?? null));
           return c.json(out ?? null);
+          };
+          return await svc.withData(finish);
         } catch (err) {
           // A failed request leaves no half change behind, in memory or in the store.
           if (write) svc.db.rollback();
+          // ST10b: something it read was not loaded: withData loads it and runs the request again.
+          if (err instanceof Miss) throw err;
           // A1: a refusal (who may not, or their own file) goes on the security chain.
           if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {
             await logAlone([{ ...auditRefusal({ at: auditLog.now(), company: company(), actor: actorOf(caller), route: route.key, params: c.req.param() as Record<string, string>, status: err.status, code: err.code }), appAt: svc.now }]);
@@ -678,7 +710,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           return fail(c, err);
         }
       };
-      return write ? serial(exec) : exec();
+      return write ? serial(() => svc.withData(exec)) : svc.withData(exec);
     });
   }
 
@@ -688,7 +720,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     // Production: the clock is real time. A tick a minute runs what came due (rounds, moves, reminders),
     // saved as the clock job (the time itself is not a change the audit log keeps).
     const tick = () =>
-      serial(async () => {
+      serial(() => svc.withData(async () => {
         svc.db.begin();
         try {
           await advanceClock(svc, realNow());
@@ -701,9 +733,10 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           svc.db.commit();
         } catch (err) {
           svc.db.rollback();
+          if (err instanceof Miss) throw err;
           console.error('clock tick', err);
         }
-      });
+      }));
     if (opts.background !== false) {
       void tick();
       setInterval(() => void tick(), 60_000).unref();

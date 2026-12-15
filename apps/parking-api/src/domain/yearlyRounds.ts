@@ -6,6 +6,7 @@
 import { followingCampaign, idProblem, newId, nextYearlyPeriod, offerRoundDates, roundDatesProblem, roundWindow, sameRoundDates, withRoundDates, type RoundDates, yearlyRoundName, type CreateRoundBody, type NextRoundView } from '@pareto/parking/contract';
 import { holdsCars, policyIdOf, poolPurposeOf, pullIntoRound, roundSite, yearlyRoundSpaces } from '@pareto/parking';
 import type { Offer, Round } from '@pareto/parking/types';
+import { passMiss } from '../state.js';
 import { badRequest, conflict, type Service } from '../service.js';
 import { at } from '../util.js';
 
@@ -217,7 +218,8 @@ export function ensureYearlyRounds(svc: Service): Round[] {
       try {
         const r = latest ? draftFollowingRound(svc, latest) : createYearlyRound(svc, { kind: 'yearly', siteId, offerId: offer.id, policyId } as CreateRoundBody);
         if (r) made.push(r);
-      } catch {
+      } catch (err) {
+        passMiss(err);
         // Not possible yet (no yearly pool, dates the offer cannot give): the setup checklist says what is missing.
       }
     }

@@ -186,6 +186,9 @@ export class AuditLog {
    * `cause` is -1 points at the first draft of the batch (its parent).
    */
   async chain(company: string, drafts: AuditDraft[]): Promise<AuditEvent[]> {
+    // ST10b: what the alert rules read is read now, while a missing piece can still be loaded and the
+    // request run again (after the store has the write, nothing may be loaded and run twice).
+    if (drafts.length && this.opts.alertCtx) this.ctxFor.set(company, this.opts.alertCtx(company));
     const tails = { ...(await this.tails(company)) };
     const out: AuditEvent[] = [];
     let parentSeq: number | undefined;
@@ -211,6 +214,8 @@ export class AuditLog {
     for (const [company, mine] of byCompany) this.watch(company, mine);
   }
 
+  private ctxFor = new Map<string, AlertCtx>();
+
   private watchOf(company: string): AlertWatch {
     let w = this.watches.get(company);
     if (!w) this.watches.set(company, (w = newAlertWatch()));
@@ -222,7 +227,9 @@ export class AuditLog {
     if (!this.opts.alertCtx) return;
     let drafts: AuditDraft[];
     try {
-      drafts = alertsFor(lines, this.watchOf(company), this.opts.alertCtx(company));
+      const ctx = this.ctxFor.get(company) ?? this.opts.alertCtx(company);
+      this.ctxFor.delete(company);
+      drafts = alertsFor(lines, this.watchOf(company), ctx);
     } catch (err) {
       console.error('audit: alert rules failed', err);
       return;

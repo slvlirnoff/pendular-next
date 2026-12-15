@@ -4,12 +4,17 @@
  * are recorded in parking.migrations. Node only: the browser build never imports this file.
  *
  * Use its own database, e.g. PARKING_DATABASE_URL=postgres://parking:parking@localhost:5432/parking.
+ *
+ * ST10a (15 Dec 2026): the store runs on a SqlClient (./sql.ts): a Postgres server, or PGlite in process
+ * (tests). The SQL below names the schema `parking`; it is rewritten to the client's schema at run time
+ * (`parking_<company>` for other workspaces), so one database can hold several companies.
  */
-import pg from 'pg';
-import { COLLECTIONS, docEmployee, docId, type ChangeSet, type CollectionName, type Snapshot } from '../state.js';
+import { COLLECTIONS, EXTERNAL, SLICES, docEmployee, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
 import type { Store } from './store.js';
 import type { AuditStore, Tail } from '../audit.js';
 import { parseCursor, type AuditEvent, type AuditStream } from '@pareto/parking/contract';
+import { pgClient, type Queryable, type SqlClient } from './sql.js';
+import { typedColumnsSql } from './schema.js';
 
 const table = (c: CollectionName) => `parking.${c.replace(/[A-Z]/g, (x) => `_${x.toLowerCase()}`)}`;
 
@@ -126,10 +131,22 @@ end $$`,
       'create table if not exists parking.password_tokens (token_hash text primary key, user_id text not null, expires_at timestamptz not null, used_at timestamptz)',
     ].join(';\n'),
   },
+  {
+    // ST10a: typed columns, generated from the document, and their indexes on the collections that grow
+    // (employees, bookings, requests, grants, rounds, notifications); see ./schema.ts.
+    id: '015_typed_columns',
+    sql: typedColumnsSql(),
+  },
 ];
 
+/** The SQL above with `parking` replaced by the client's schema. */
+export function inSchema(sql: string, schema: string): string {
+  if (schema === 'parking') return sql;
+  return sql.replace(/\bparking\./g, `${schema}.`).replace(/create schema if not exists parking\b/g, `create schema if not exists ${schema}`);
+}
+
 /** A2: audit lines and their subjects, in the caller's transaction. */
-async function insertAudit(client: pg.PoolClient, lines: AuditEvent[]) {
+async function insertAudit(client: Queryable, lines: AuditEvent[]) {
   for (let i = 0; i < lines.length; i += CHUNK) {
     const part = lines.slice(i, i + CHUNK);
     await client.query(
@@ -148,31 +165,21 @@ async function insertAudit(client: pg.PoolClient, lines: AuditEvent[]) {
 }
 
 /** A2: the audit store on Postgres (lines come through apply() with their write, or append()). */
-function postgresAudit(pool: pg.Pool): AuditStore {
+function postgresAudit(db: SqlClient): AuditStore {
   return {
     async tails(company) {
       const out = { changes: null, access: null, security: null } as Record<AuditStream, Tail>;
-      const r = await pool.query<{ stream: AuditStream; seq: string; hash: string }>('select distinct on (stream) stream, seq, hash from audit.lines where company = $1 order by stream, seq desc', [company]);
+      const r = await db.query<{ stream: AuditStream; seq: string; hash: string }>('select distinct on (stream) stream, seq, hash from audit.lines where company = $1 order by stream, seq desc', [company]);
       for (const row of r.rows) out[row.stream] = { seq: Number(row.seq), hash: row.hash };
       return out;
     },
     async lines(company, stream, fromSeq = 1, limit = 1_000_000) {
-      const r = await pool.query<{ doc: AuditEvent }>('select doc from audit.lines where company = $1 and stream = $2 and seq >= $3 order by seq limit $4', [company, stream, fromSeq, limit]);
+      const r = await db.query<{ doc: AuditEvent }>('select doc from audit.lines where company = $1 and stream = $2 and seq >= $3 order by seq limit $4', [company, stream, fromSeq, limit]);
       return r.rows.map((x) => x.doc);
     },
     async append(lines) {
       if (!lines.length) return;
-      const client = await pool.connect();
-      try {
-        await client.query('begin');
-        await insertAudit(client, lines);
-        await client.query('commit');
-      } catch (err) {
-        await client.query('rollback');
-        throw err;
-      } finally {
-        client.release();
-      }
+      await db.tx((client) => insertAudit(client, lines));
     },
     async find(company, q) {
       const where = ['l.company = $1'];
@@ -195,70 +202,70 @@ function postgresAudit(pool: pg.Pool): AuditStore {
       if (q.subject) where.push(`exists (select 1 from audit.subjects s where s.company = l.company and s.stream = l.stream and s.seq = l.seq ${q.subject.kind ? ` and s.kind = ${arg(q.subject.kind)}` : ''} and upper(s.id) = upper(${arg(q.subject.id)}))`);
       const c = q.before ? parseCursor(q.before) : null;
       if (c) where.push(`(l.at, l.stream, l.seq) < (${arg(c.at)}::timestamptz, ${arg(c.stream)}, ${arg(c.seq)})`);
-      const r = await pool.query<{ doc: AuditEvent }>(`select l.doc from audit.lines l where ${where.join(' and ')} order by l.at desc, l.stream desc, l.seq desc limit ${arg(q.limit + 1)}`, args);
+      const r = await db.query<{ doc: AuditEvent }>(`select l.doc from audit.lines l where ${where.join(' and ')} order by l.at desc, l.stream desc, l.seq desc limit ${arg(q.limit + 1)}`, args);
       return r.rows.map((x) => x.doc);
     },
     async redact(lines) {
       if (!lines.length) return;
-      const client = await pool.connect();
-      try {
-        await client.query('begin');
+      await db.tx(async (client) => {
         await client.query("set local audit.redact = 'on'");
         for (const l of lines) {
           await client.query("update audit.lines set doc = $4, actor = $5 where company = $1 and stream = $2 and seq = $3", [l.company, l.stream, l.seq, JSON.stringify(l), l.actor.id]);
           if (l.redacted?.fields.includes('body')) await client.query('delete from audit.subjects where company = $1 and stream = $2 and seq = $3', [l.company, l.stream, l.seq]);
         }
-        await client.query('commit');
-      } catch (err) {
-        await client.query('rollback');
-        throw err;
-      } finally {
-        client.release();
-      }
+      });
     },
     async seals(company, stream) {
-      const r = await pool.query<{ day: string; last_seq: string; hash: string; signed_at: Date; signature: string | null }>("select to_char(day, 'YYYY-MM-DD') as day, last_seq, hash, signed_at, signature from audit.seals where company = $1 and stream = $2 order by day", [company, stream]);
+      const r = await db.query<{ day: string; last_seq: string; hash: string; signed_at: Date; signature: string | null }>("select to_char(day, 'YYYY-MM-DD') as day, last_seq, hash, signed_at, signature from audit.seals where company = $1 and stream = $2 order by day", [company, stream]);
       return r.rows.map((x) => ({ company, stream, day: x.day, lastSeq: Number(x.last_seq), hash: x.hash, signedAt: x.signed_at.toISOString(), ...(x.signature ? { signature: x.signature } : {}) }));
     },
     async addSeal(s) {
-      await pool.query('insert into audit.seals (company, stream, day, last_seq, hash, signed_at, signature) values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing', [s.company, s.stream, s.day, s.lastSeq, s.hash, s.signedAt, s.signature ?? null]);
+      await db.query('insert into audit.seals (company, stream, day, last_seq, hash, signed_at, signature) values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing', [s.company, s.stream, s.day, s.lastSeq, s.hash, s.signedAt, s.signature ?? null]);
     },
   };
 }
 
-export async function migrate(pool: pg.Pool): Promise<string[]> {
-  const client = await pool.connect();
-  try {
-    await client.query('create schema if not exists parking');
-    await client.query('create table if not exists parking.migrations (id text primary key, at timestamptz not null default now())');
-    const done = new Set((await client.query<{ id: string }>('select id from parking.migrations')).rows.map((r) => r.id));
-    const ran: string[] = [];
-    for (const m of MIGRATIONS) {
-      if (done.has(m.id)) continue;
-      await client.query('begin');
-      try {
-        await client.query(m.sql);
-        await client.query('insert into parking.migrations (id) values ($1)', [m.id]);
-        await client.query('commit');
-        ran.push(m.id);
-      } catch (err) {
-        await client.query('rollback');
-        throw err;
-      }
-    }
-    return ran;
-  } finally {
-    client.release();
+export async function migrate(db: SqlClient): Promise<string[]> {
+  const S = (sql: string) => inSchema(sql, db.schema);
+  await db.query(S('create schema if not exists parking'));
+  await db.query(S('create table if not exists parking.migrations (id text primary key, at timestamptz not null default now())'));
+  const done = new Set((await db.query<{ id: string }>(S('select id from parking.migrations'))).rows.map((r) => r.id));
+  const ran: string[] = [];
+  for (const m of MIGRATIONS) {
+    if (done.has(m.id)) continue;
+    await db.tx(async (q) => {
+      // node-postgres and PGlite both run several statements in one simple query when there are no parameters.
+      for (const stmt of splitSql(S(m.sql))) await q.query(stmt);
+      await q.query(S('insert into parking.migrations (id) values ($1)'), [m.id]);
+    });
+    ran.push(m.id);
   }
+  return ran;
+}
+
+/** Statements of a migration, split on `;` at line ends (the plpgsql bodies keep theirs inside `$$`). */
+function splitSql(sql: string): string[] {
+  const out: string[] = [];
+  let cur = '';
+  let inBody = false;
+  for (const line of sql.split('\n')) {
+    if ((line.match(/\$\$/g)?.length ?? 0) % 2 === 1) inBody = !inBody;
+    if (!inBody && line.trimEnd().endsWith(';')) {
+      out.push((cur + line.trimEnd().slice(0, -1)).trim());
+      cur = '';
+    } else cur += line + '\n';
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out.filter(Boolean);
 }
 
 const CHUNK = 2000;
 
-async function insertDocs(client: pg.PoolClient, coll: CollectionName, rows: { id: string; doc: unknown }[]) {
+async function insertDocs(client: Queryable, schema: string, coll: CollectionName, rows: { id: string; doc: unknown }[]) {
   for (let i = 0; i < rows.length; i += CHUNK) {
     const part = rows.slice(i, i + CHUNK).map((r) => ({ id: r.id, e: docEmployee(r.doc), doc: r.doc }));
     await client.query(
-      `insert into ${table(coll)} (id, employee_id, doc)
+      `insert into ${inSchema(table(coll), schema)} (id, employee_id, doc)
        select x->>'id', x->>'e', x->'doc' from jsonb_array_elements($1::jsonb) x
        on conflict (id) do update set employee_id = excluded.employee_id, doc = excluded.doc`,
       [JSON.stringify(part)],
@@ -266,78 +273,96 @@ async function insertDocs(client: pg.PoolClient, coll: CollectionName, rows: { i
   }
 }
 
-export async function postgresStore(url: string): Promise<Store & { pool: pg.Pool }> {
-  const pool = new pg.Pool({ connectionString: url, max: 4 });
-  await migrate(pool);
-  const tx = async (fn: (c: pg.PoolClient) => Promise<void>) => {
-    const client = await pool.connect();
-    try {
-      await client.query('begin');
-      await fn(client);
-      await client.query('commit');
-    } catch (err) {
-      await client.query('rollback');
-      throw err;
-    } finally {
-      client.release();
-    }
+/** ST10b: the repositories the API reads the external collections from (state.ts DocSource). */
+export function sqlSource(db: SqlClient): DocSource {
+  const T = (c: CollectionName) => inSchema(table(c), db.schema);
+  const docs = async (sql: string, params: unknown[] = []) => (await db.query<{ doc: unknown }>(sql, params)).rows.map((r) => r.doc);
+  return {
+    all: (c) => docs(`select doc from ${T(c)} order by id`),
+    ids: (c, ids) => docs(`select doc from ${T(c)} where id = any($1::text[])`, [ids]),
+    slice: (c, slice, key) => {
+      const col = SLICES[c]?.[slice];
+      if (!col) throw new Error(`no slice ${c}.${slice}`);
+      return docs(`select doc from ${T(c)} where ${col} = $1 order by id`, [key]);
+    },
   };
+}
+
+export interface PostgresOptions {
+  /** ST10b: keep the collections that grow in Postgres only (default; PARKING_SQL_EXTERNAL=0 loads everything at start as before). */
+  external?: boolean;
+}
+
+/** The store on a server (`url`) or on a SqlClient you opened (PGlite in tests, another company's schema). */
+export async function postgresStore(target: string | SqlClient, opts: PostgresOptions = {}): Promise<Store & { db: SqlClient }> {
+  const db = typeof target === 'string' ? pgClient(target) : target;
+  await migrate(db);
+  const S = (sql: string) => inSchema(sql, db.schema);
+  const T = (c: CollectionName) => S(table(c));
+  const external = opts.external ?? globalThis.process?.env?.PARKING_SQL_EXTERNAL !== '0';
+  const externals = external ? EXTERNAL : undefined;
+  const putMeta = (q: Queryable, meta: unknown) => q.query(S("insert into parking.meta (key, value) values ('meta', $1) on conflict (key) do update set value = excluded.value"), [JSON.stringify(meta)]);
   return {
     kind: 'postgres',
-    pool,
+    db,
+    ...(externals ? { externals, source: sqlSource(db) } : {}),
     async ping() {
-      await pool.query('select 1');
+      await db.query('select 1');
     },
     async load() {
-      const meta = await pool.query<{ value: Snapshot['meta'] }>("select value from parking.meta where key = 'meta'");
+      const meta = await db.query<{ value: Snapshot['meta'] }>(S("select value from parking.meta where key = 'meta'"));
       if (!meta.rows[0]) return null;
       const collections = {} as Snapshot['collections'];
       for (const c of COLLECTIONS) {
-        const rows = await pool.query<{ doc: unknown }>(`select doc from ${table(c)} order by id`);
+        if (externals?.includes(c)) {
+          (collections as Record<string, unknown[]>)[c] = [];
+          continue;
+        }
+        const rows = await db.query<{ doc: unknown }>(`select doc from ${T(c)} order by id`);
         (collections as Record<string, unknown[]>)[c] = rows.rows.map((r) => r.doc);
       }
       return { meta: meta.rows[0].value, collections };
     },
     async replace(snapshot) {
-      await tx(async (client) => {
-        await client.query(`truncate ${COLLECTIONS.map(table).join(', ')}`);
+      await db.tx(async (client) => {
+        await client.query(`truncate ${COLLECTIONS.map(T).join(', ')}`);
         for (const c of COLLECTIONS) {
           const docs = snapshot.collections[c] as unknown[];
-          await insertDocs(client, c, docs.map((d) => ({ id: docId(c, d as never), doc: d })));
+          await insertDocs(client, db.schema, c, docs.map((d) => ({ id: docId(c, d as never), doc: d })));
         }
-        await client.query("insert into parking.meta (key, value) values ('meta', $1) on conflict (key) do update set value = excluded.value", [JSON.stringify(snapshot.meta)]);
+        await putMeta(client, snapshot.meta);
       });
     },
-    audit: postgresAudit(pool),
+    audit: postgresAudit(db),
     credentials: {
       async hash(userId) {
-        const r = await pool.query<{ hash: string }>('select hash from parking.credentials where user_id = $1', [userId]);
+        const r = await db.query<{ hash: string }>(S('select hash from parking.credentials where user_id = $1'), [userId]);
         return r.rows[0]?.hash ?? null;
       },
       async setHash(userId, hash, at) {
-        await pool.query('insert into parking.credentials (user_id, hash, set_at) values ($1, $2, $3) on conflict (user_id) do update set hash = excluded.hash, set_at = excluded.set_at', [userId, hash, at]);
+        await db.query(S('insert into parking.credentials (user_id, hash, set_at) values ($1, $2, $3) on conflict (user_id) do update set hash = excluded.hash, set_at = excluded.set_at'), [userId, hash, at]);
       },
       async addToken(tokenHash, userId, expiresAt) {
-        await pool.query('insert into parking.password_tokens (token_hash, user_id, expires_at) values ($1, $2, $3)', [tokenHash, userId, expiresAt]);
+        await db.query(S('insert into parking.password_tokens (token_hash, user_id, expires_at) values ($1, $2, $3)'), [tokenHash, userId, expiresAt]);
       },
       async takeToken(tokenHash, now) {
-        const r = await pool.query<{ user_id: string }>('update parking.password_tokens set used_at = $2 where token_hash = $1 and used_at is null and expires_at >= $2 returning user_id', [tokenHash, now]);
+        const r = await db.query<{ user_id: string }>(S('update parking.password_tokens set used_at = $2 where token_hash = $1 and used_at is null and expires_at >= $2 returning user_id'), [tokenHash, now]);
         return r.rows[0]?.user_id ?? null;
       },
     },
     async apply(changes: ChangeSet) {
       if (!changes.meta && !changes.put.length && !changes.remove.length && !changes.audit?.length) return;
-      await tx(async (client) => {
+      await db.tx(async (client) => {
         if (changes.audit?.length) await insertAudit(client, changes.audit);
         const byColl = new Map<CollectionName, { id: string; doc: unknown }[]>();
         for (const p of changes.put) byColl.set(p.coll, [...(byColl.get(p.coll) ?? []), { id: p.id, doc: p.doc }]);
-        for (const [c, rows] of byColl) await insertDocs(client, c, rows);
-        for (const r of changes.remove) await client.query(`delete from ${table(r.coll)} where id = $1`, [r.id]);
-        if (changes.meta) await client.query("insert into parking.meta (key, value) values ('meta', $1) on conflict (key) do update set value = excluded.value", [JSON.stringify(changes.meta)]);
+        for (const [c, rows] of byColl) await insertDocs(client, db.schema, c, rows);
+        for (const r of changes.remove) await client.query(`delete from ${T(r.coll)} where id = $1`, [r.id]);
+        if (changes.meta) await putMeta(client, changes.meta);
       });
     },
     async close() {
-      await pool.end();
+      await db.close();
     },
   };
 }

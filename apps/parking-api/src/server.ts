@@ -105,7 +105,7 @@ const { app, service } = await openApp(fixtures, { store: offload ? offload.tee(
 setInterval(() => void service.auditLog?.sealDue(service.db.meta.company.id).catch((err) => console.error('audit seal', err)), 60 * 60 * 1000).unref();
 svcRef = service;
 // The worker starts from the state as the API holds it now (seeded or loaded).
-if (offload) await (offload.tee(memoryStore(), () => service.db.meta)).replace(service.db.snapshot());
+if (offload) await (offload.tee(memoryStore(), () => service.db.meta)).replace(await service.snapshotAll());
 // Perf G: gzip JSON and text (a round simulation at 12k staff is 5 MB raw, about 0.4 MB gzipped).
 // Z1 (14 Dec 2026): the demo's other companies, one workspace each, from PARKING_DEMO_COMPANIES (default
 // data/demo/companies): <dir>/<company id>/state.json.gz (+ audit.json.gz), built by the world on the WSL.

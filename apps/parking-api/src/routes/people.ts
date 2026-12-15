@@ -10,6 +10,7 @@ import type { Service, Who } from '../service.js';
 import { gate } from './reports.js';
 import { meRoutes } from './me.js';
 import type { Call, Handlers } from './router.js';
+import { passMiss } from '../state.js';
 
 /** Zones by hectare per site, read once per demo data set (Prism's layer; the Commute card's fallback). */
 const zoneCache = new WeakMap<object, Map<string, ZoneLookup | null>>();
@@ -95,7 +96,7 @@ export const peopleRoutes: Handlers = {
     c.svc.deskRead(c.who);
     const e = c.svc.employee(c.params.id);
     const deskIds = new Set(c.svc.db.meta.deskUsers.map((u) => u.id));
-    const [home, offers, requests, grants] = await Promise.all([asEmployee('GET /api/me/home', c, e).catch(() => null), asEmployee('GET /api/me/offers', c, e), asEmployee('GET /api/me/requests', c, e), asEmployee('GET /api/me/grants', c, e)]);
+    const [home, offers, requests, grants] = await Promise.all([asEmployee('GET /api/me/home', c, e).catch((err) => (passMiss(err), null)), asEmployee('GET /api/me/offers', c, e), asEmployee('GET /api/me/requests', c, e), asEmployee('GET /api/me/grants', c, e)]);
     // Exactly what the person sees: the same filter as every /api/me answer (T14).
     return forEmployee({ employeeId: e.id, home, offers, requests, grants } as EmployeeAppView, deskIds);
   },
