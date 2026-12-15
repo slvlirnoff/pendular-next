@@ -13,6 +13,7 @@ import pg from 'pg';
 import { loadFixtures } from '@pareto/parking/node';
 import { ROUTES } from '@pareto/parking/contract';
 import { openApp } from '../src/app.js';
+import { warmUp } from '../src/warm.js';
 import { postgresStore } from '../src/store/postgres.js';
 import { TRACE } from '../src/state.js';
 
@@ -59,6 +60,12 @@ const s0 = t();
 const store = MODE !== 'memory' ? await postgresStore(URL_!, { external: MODE === 'sql' }) : undefined;
 const api = MODE !== 'memory' ? await openApp(fx, { store, background: false }) : await openApp(fx, { startState: STATE, background: false });
 const openMs = t() - s0;
+// --warm: the server's start-up warm-up (warm.ts) before the routes are timed.
+if (process.argv.includes('--warm')) {
+  const w = t();
+  await warmUp(api.service, console.error);
+  console.error(`warm-up ${Math.round(t() - w)} ms, rss ${Math.round(process.memoryUsage().rss / 1e6)} MB`);
+}
 const svc = api.service;
 const app = api.app;
 const opened = mem();

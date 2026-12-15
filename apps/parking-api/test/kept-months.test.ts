@@ -7,6 +7,7 @@ import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
 import type { Service } from '../src/service.js';
 import { parkingUse } from '@pareto/parking/contract';
+import { warmUp } from '../src/warm.js';
 import { insightsInput, insightsInputAll, parkingUseFor } from '../src/routes/reports.js';
 import { insightsView, modalSplit, runFinder, scope3, FINDER_IDS } from '@pareto/parking/insights';
 import { buildReportData } from '@pareto/parking/report';
@@ -137,4 +138,19 @@ describe('kept months (ST10c)', () => {
       await same(`report ${year}`, (i) => buildReportData({ insights: i, company: svc.db.meta.company, sites: svc.db.meta.sites, carParks: svc.db.all('carParks'), pools: svc.db.all('pools'), year, today: svc.today(), parking: null }), year);
     }
   }, 300_000);
+
+  it('the warm-up after start leaves nothing for finance, parking use and insights to compute', async () => {
+    const { service: svc } = await openApp(loadFixtures());
+    const memos = (svc as unknown as { monthMemos: Map<string, unknown> }).monthMemos;
+    await warmUp(svc, () => {});
+    const n = memos.size;
+    expect(n).toBeGreaterThan(30);
+    const who = { kind: 'desk' as const, user: svc.db.meta.deskUsers[0]! };
+    const year = Number(svc.today().slice(0, 4));
+    await svc.withData(() => parkingUseFor(svc, who, new URLSearchParams()));
+    await svc.withData(() => insightsInput(svc));
+    await svc.withData(() => insightsInput(svc, year));
+    await svc.withData(() => Array.from({ length: Number(svc.today().slice(5, 7)) }, (_, i) => svc.ledger(`${year}-${String(i + 1).padStart(2, '0')}`)));
+    expect(memos.size).toBe(n);
+  }, 120_000);
 });
