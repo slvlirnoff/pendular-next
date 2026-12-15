@@ -44,3 +44,34 @@ describe('figures kept for the desk (Service.stale)', () => {
     expect(rest).toEqual((({ computedAt: __, ...r }) => r)(a.body));
   }, 120_000);
 });
+
+describe('finance kept until a change', () => {
+  it('the warm-up computes this month; a change computes it again, exact', async () => {
+    const { app, service: svc } = await openApp(loadFixtures());
+    const { warmUp } = await import('../src/warm.js');
+    await warmUp(svc, () => {});
+    const month = svc.today().slice(0, 7);
+    let calls = 0;
+    const memos = (svc as unknown as { memos: Map<string, { values: Map<string, unknown> }> }).memos;
+    expect(memos.get('route:GET /api/finance')?.values.size).toBe(1);
+    const get = async (as = 'desk-mobility') => {
+      calls++;
+      const res = await app.request(`/api/finance?month=${month}`, { headers: { 'X-Demo-User': as } });
+      return { status: res.status, body: await res.json() };
+    };
+    const a = await get();
+    expect(a.status).toBe(200);
+    expect(memos.get('route:GET /api/finance')?.values.size).toBe(1);
+    expect((await get('desk-finance')).body).toEqual(a.body);
+    expect((await get('E-0001')).status).toBe(403);
+    expect(calls).toBe(3);
+  }, 120_000);
+});
+
+describe('one kept answer for "all" and no filter', () => {
+  it('modal split with siteId=all equals the bare one', async () => {
+    const { app } = await openApp(loadFixtures());
+    const get = async (p: string) => (await (await app.request(p, { headers: { 'X-Demo-User': 'desk-mobility' } })).json()) as object;
+    expect(await get('/api/modal-split?siteId=all&department=all&refresh=1')).toEqual(await get('/api/modal-split?refresh=1'));
+  }, 60_000);
+});

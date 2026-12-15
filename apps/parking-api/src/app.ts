@@ -76,7 +76,10 @@ const KEPT_ROUTES = new Set<RouteKey>([
   'GET /api/reports/fleet',
   'GET /api/modal-split',
   'GET /api/insights/:siteId',
+  'GET /api/finance',
 ]);
+/** Kept routes whose handler reads no viewer: one answer for every desk user (role filters still apply after), warmed at start (warm.ts). */
+export const SHARED_ROUTES = new Set<RouteKey>(['GET /api/finance']);
 /**
  * Cyprien 15 Dec: figures that one more answer or attribution barely moves. The last answer is shown at
  * once with its time (`computedAt`); after a change it is computed again in the background for the next
@@ -84,6 +87,8 @@ const KEPT_ROUTES = new Set<RouteKey>([
  */
 export const STALE_ROUTES = new Set<RouteKey>(['GET /api/modal-split', 'GET /api/reports/climate', 'GET /api/insights/:siteId']);
 const CHATTER: CollectionName[] = ['contacts', 'notifications', 'outbox', 'deskThread', 'deskNotes', 'addressAsks', 'messages', 'files', 'savedTrips', 'savedPareto', 'campaigns', 'roundHistory'];
+/** The memo argument of a kept route (warm.ts fills the shared ones). */
+export const routeMemoArg = (viewer: string, path: string, query: URLSearchParams): string => `${viewer}${path}?${query.toString()}`;
 export const REPORT_DEPS = COLLECTIONS.filter((c) => !CHATTER.includes(c));
 
 /** POST routes that only fetch and save (T9): not run in the write queue. */
@@ -648,7 +653,11 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
               out = await svc.stale(staleKey(route.key, u.pathname, u.searchParams), REPORT_DEPS, refresh, call, () => svc.withData(call));
             }
             else {
-              const p = svc.memo(`route:${route.key}`, REPORT_DEPS, `${viewer}${u.pathname}?${u.searchParams.toString()}`, () => Promise.resolve(call()));
+              const shared = SHARED_ROUTES.has(route.key);
+              if (shared) svc.deskRead(who);
+              // Finance without a month is this month (the handler's default): the same answer as ?month=.
+              if (route.key === 'GET /api/finance' && !u.searchParams.has('month') && !u.searchParams.has('year')) u.searchParams.set('month', svc.today().slice(0, 7));
+              const p = svc.memo(`route:${route.key}`, REPORT_DEPS, routeMemoArg(shared ? 'desk' : viewer, u.pathname, u.searchParams), () => Promise.resolve(call()));
               try {
                 out = await p;
               } catch (err) {

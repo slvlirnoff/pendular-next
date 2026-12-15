@@ -9,7 +9,7 @@
 import { staleKey, type Service, type Who } from './service.js';
 import { reportRoutes, useParts, yearParts } from './routes/reports.js';
 import { climateRoutes } from './routes/climate.js';
-import { REPORT_DEPS } from './app.js';
+import { REPORT_DEPS, routeMemoArg } from './app.js';
 import type { RouteKey } from '@pareto/parking/contract';
 import { addDays, lastOfMonth } from './util.js';
 
@@ -57,6 +57,22 @@ export async function warmUp(svc: Service, log: (s: string) => void = console.lo
       screens++;
       await pause();
     }
+    // Finance (exact figures: kept only until something changes), this month as the screen asks it.
+    if (svc.db !== db) return;
+    const fin = reportRoutes['GET /api/finance'] as (c: unknown) => unknown;
+    const query = new URLSearchParams({ month: svc.today().slice(0, 7) });
+    const call = () => fin({ svc, who, params: {}, query, body: undefined, save: async () => {} });
+    try {
+      // As the route runner does: the memo is set once the read has what it needs (loading moves no version, a Miss sets nothing).
+      await svc.withData(() => svc.memo('route:GET /api/finance', REPORT_DEPS, routeMemoArg('desk', '/api/finance', query), () => Promise.resolve(call())));
+      screens++;
+    } catch (err) {
+      svc.forget('route:GET /api/finance');
+      throw err;
+    }
   }
+  // What every request reads first (the settings lock, the audit's alert rules): the round slices.
+  if (svc.db !== db) return;
+  await svc.withData(() => (svc.roundsForLock(), svc.roundsNotDaily()));
   log(`warm-up: ${months.length} months of ${y} (ledger, parking use, insights), ${screens} screens, in ${Math.round((Date.now() - t) / 1000)} s`);
 }

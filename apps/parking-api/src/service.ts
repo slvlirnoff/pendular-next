@@ -75,7 +75,8 @@ export const LEDGER_WHOLE: readonly CollectionName[] = ['offers', 'offerVersions
 
 /** Cyprien 15 Dec: the key of a report kept for every desk user (Service.stale): route, path, sorted query without `refresh`. */
 export function staleKey(route: string, path: string, query: URLSearchParams): string {
-  const q = [...query].filter(([k]) => k !== 'refresh').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  // "all" sites or departments is no filter (the reports read it so): one answer for both forms.
+  const q = [...query].filter(([k, v]) => k !== 'refresh' && v !== '' && !((k === 'siteId' || k === 'department') && v === 'all')).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return `${route}|${path}?${new URLSearchParams(q).toString()}`;
 }
 
