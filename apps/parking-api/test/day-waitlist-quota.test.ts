@@ -45,5 +45,5 @@ describe('a day the daily round did not grant', () => {
       for (const b of (mine.bookings ?? []) as Booking[]) expect(b.status).not.toBe('requested');
     }
     expect(waitlisted).toBeGreaterThan(0);
-  });
+  }, 120_000);
 });

@@ -899,6 +899,19 @@ export class Service {
   }
 
   /**
+   * ST1 (Cyprien 15 Dec): waiting lists close before the day starts (slot start, or the company's
+   * `waitlistClosesAt` the day before). Waitlisted day requests whose days all closed expire; their
+   * bookings still waiting are cancelled. Returns what closed, for the notice (advanceClock).
+   */
+  closeWaitlists(): ReturnType<typeof engine.closeWaitlists>['closed'] {
+    const waiting = this.db.by('requests', 'status', (r) => r.status).get('waitlisted') ?? [];
+    const res = engine.closeWaitlists(waiting, (r) => this.bookingsOf(r.employeeId).filter((b) => b.requestId === r.id), this.now, this.config);
+    for (const b of res.bookings) this.db.put('bookings', b);
+    for (const r of res.requests) this.db.put('requests', r);
+    return res.closed;
+  }
+
+  /**
    * Cyprien 15 Dec: a day the daily round did not grant leaves "waiting for the round": waitlisted, it
    * waits as `waitlisted` (no quota used); refused, it is cancelled. Before, the booking stayed
    * `requested` and counted against the monthly quota for ever.

@@ -966,3 +966,21 @@ the offers' week-check option; writes answer 409 `moduleOff`; answers already gi
 | `POST /api/surveys/:year/close` | Close it now |
 | `POST /api/surveys/:year/draw` | Draw the prize winners once closed (seeded; week-check-only answers excluded); winners get news |
 | `GET /api/surveys/:year/results` | Totals: week split (before/after winter), car, satisfaction, barriers, would-change, measures known, company questions, comments; contact lists by name |
+
+## Storage at scale (ST0, ST1, 15 Dec 2026)
+
+Review page https://claude.ai/artifact/FFP6GzkH88TNDjWzL58wYK. The browser mock (`?mock=1`, `fixtureApi.ts`) is gone (MK):
+the parking API answers every route; tests reach it in process with `apps/parking-api/test/support/handler.ts`.
+
+- **Waiting lists close before the day** (ST1): a waitlisted day closes when its slot starts, or at
+  `CompanyConfig.waitlistClosesAt` the day before (e.g. `18:00`; absent/null = slot start). After that,
+  `promoteWaitlist` offers nothing from it. The clock job (`Service.closeWaitlists`, in `advanceClock`) moves the
+  request to `expired` (history line `statusChanged`, `days`), cancels its waiting bookings and sends one notice
+  "No space came free" (`waitlistClosedNews`; only for days closed yesterday or today, older data closes silently).
+  Engine: `engine/waitlistClose.ts` (`waitlistClosesAt`, `waitlistClosed`, `closeWaitlists`). Flows: the day
+  waitlist ends in "Closed when the slot starts"; daily policies show "Waiting list closes".
+- **Quota** (PR 230): a day waiting for a round counts only while that round is unpublished; publishing a daily
+  round moves its bookings on (`waitlisted`, refused = `cancelled`).
+- **New records** (ST0, filled by later tasks): `CommuteVersion` (figures of a person and site at a date, ST5),
+  `MonthCount` (per person and month, ST6), `Placement.commuteVersionId` (ST5) and `Placement.say` (sentence as
+  key + values, ST2).

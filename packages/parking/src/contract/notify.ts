@@ -242,6 +242,31 @@ const DECISION_TITLE: Record<Exclude<Decision['outcome'], 'needsCheck'>, Localiz
 const SEE: Localized = { fr: 'Voir ma demande', en: 'See my request', de: 'Meinen Antrag ansehen', it: 'Vedere la mia richiesta' };
 const APPEAL: Localized = { fr: 'Faire recours', en: 'Appeal', de: 'Einsprache erheben', it: 'Fare ricorso' };
 
+/**
+ * ST1 (Cyprien 15 Dec 2026): a waitlisted day closed before it started without a space. A short
+ * notice; nothing for the desk.
+ */
+export function waitlistClosedNews(c: { requestId: string; employeeId: EmployeeId; dates: IsoDate[] }, carParkName?: string): News {
+  const days = (lang: Lang) => c.dates.map((d) => longDate(d, lang)).join(', ');
+  const at = (lang: Lang) => (carParkName ? { fr: ` (${carParkName})`, en: ` (${carParkName})`, de: ` (${carParkName})`, it: ` (${carParkName})` }[lang] : '');
+  return {
+    employeeId: c.employeeId,
+    kind: 'decision',
+    from: 'pendular',
+    requestId: c.requestId,
+    action: { kind: 'open', requestId: c.requestId, label: SEE },
+    title: { fr: 'Aucune place libérée', en: 'No space came free', de: 'Kein Platz frei geworden', it: 'Nessun posto liberato' },
+    body: each((lang) =>
+      ({
+        fr: `${days(lang)}${at(lang)} : aucune place ne s’est libérée. La liste d’attente est close.`,
+        en: `${days(lang)}${at(lang)}: no space came free. The waiting list is closed.`,
+        de: `${days(lang)}${at(lang)}: Es wurde kein Platz frei. Die Warteliste ist geschlossen.`,
+        it: `${days(lang)}${at(lang)}: non si è liberato alcun posto. La lista d’attesa è chiusa.`,
+      })[lang],
+    ),
+  };
+}
+
 /** The round outcome a request's decision reads as in campaign messages. */
 export function outcomeOf(r: Pick<ParkingRequest, 'decision'>): CampaignOutcome | null {
   const o = r.decision?.outcome;

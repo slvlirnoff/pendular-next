@@ -134,6 +134,7 @@ export {
   type SpaceSlot,
 } from './engine/spaces.js';
 export { consumeRelease, priceAtCarPark, quotaFor, quotaUsed, withinQuota } from './engine/common.js';
+export { closeWaitlists, NO_SPACE_CAME_FREE, waitlistClosed, waitlistClosesAt, type ClosedWaitlists } from './engine/waitlistClose.js';
 export { contextFromFixtures, type FixtureState } from './engine/fixtureContext.js';
 export { clampToEmployment, employedOn, employmentOf, isSettled, leaverClosedSentence, leaverEffects, leaverEndsSentence, leavesLater, promotedFromSentence, startsLater, startsOnSentence, type Freed, type LeaverEffects } from './engine/employment.js';
 

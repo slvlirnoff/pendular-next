@@ -227,6 +227,7 @@ export function companyConfigProblems(c: CompanyConfig): string[] {
     out.push(`modules takes only ${COMPANY_MODULES.join(', ')}, each true or false`);
   if (!time.test(c.dailyRoundAt ?? '')) out.push('dailyRoundAt must be HH:MM');
   if (!time.test(c.leftoversUntil ?? '')) out.push('leftoversUntil must be HH:MM');
+  if (c.waitlistClosesAt != null && !time.test(c.waitlistClosesAt)) out.push('waitlistClosesAt must be HH:MM (the day before) or empty');
   if (!(c.carpool?.crewMin >= 2)) out.push('carpool.crewMin must be 2 or more');
   if (!(c.carpool?.graceDays >= 0)) out.push('carpool.graceDays must be 0 or more');
   if (c.carpool && c.carpool.discountPct === undefined && c.carpool.driverPriceChf === undefined) out.push('carpool needs discountPct or driverPriceChf');

@@ -1391,6 +1391,10 @@ export interface Placement {
   score?: { total: number; parts: { field: RuleField; points: number; max: number }[] };
   /** K0: what the assignment pass gave a granted person. */
   assigned?: SpaceAssignment;
+  /** ST0 (storage review): the commute version the person was ranked on (`CommuteVersion.id`); ST5 fills it. */
+  commuteVersionId?: string;
+  /** ST0: the sentence as a key and its values, written out in the reader's language when shown (ST2 fills it; `sentence` stays until then). */
+  say?: TextRef;
 }
 
 /** K0: which space a granted person got, and how their needs and wishes fared. */
@@ -1880,6 +1884,12 @@ export interface CompanyConfig {
   tieBreak: TieBreak;
   dailyRoundAt: ClockTime;
   leftoversUntil: ClockTime;
+  /**
+   * ST1 (Cyprien 15 Dec 2026): a waitlisted day closes when its slot starts; with a time here, already at
+   * that time the day before (e.g. "18:00"). After closing nothing is offered from that day's waiting list.
+   * Absent or null = the slot's start.
+   */
+  waitlistClosesAt?: ClockTime | null;
   acceptWithinDays: number;
   deskReviewWorkingDays: number;
   /** Public holidays: a Swiss canton ("VD") or none. Per site when sites are in several cantons. */
@@ -2331,4 +2341,41 @@ export interface DeskNote {
   by: string;
   /** Earlier texts, newest first. */
   versions: { text: string; at: IsoDateTime; by: string }[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// ST0 (storage at scale, 15 Dec 2026): records the relational store adds
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * Pareto and Paths figures of one person and site at a date. A new version is written only when the
+ * figures change; `commutes` keeps the current one. A placement points to the version it was ranked on.
+ */
+export interface CommuteVersion {
+  /** "<employeeId>@<siteId>#<hash>" */
+  id: string;
+  employeeId: EmployeeId;
+  siteId: SiteId;
+  /** When these figures were first seen. */
+  at: IsoDateTime;
+  /** Short hash of the figures, so an unchanged refresh writes nothing. */
+  hash: string;
+  /** The commute record as it was (CommuteRecord in fixtures.ts). */
+  record: CommuteRecord;
+}
+
+/**
+ * Per person and month, what quotas, reports, insights and the person page count. Settled when payroll
+ * closes the next month (closing month M settles M-1); until then computed from the bookings.
+ */
+export interface MonthCount {
+  /** "<employeeId>@<YYYY-MM>" */
+  id: string;
+  employeeId: EmployeeId;
+  month: string;
+  /** Days granted (slot weights: a half day 0.5), per quota group or offer id. */
+  daysBooked: Record<string, number>;
+  daysReleased: number;
+  noShows: number;
+  settledAt?: IsoDateTime;
 }

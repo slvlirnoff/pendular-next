@@ -2,6 +2,7 @@
 import type { CarParkInput, EligibilityCount } from '@pareto/parking/contract';
 import type { CarPark, Condition, Offer, OfferType, PersonaId, PoolCategory, ProcessKind, RuleField, SpacePool } from '@pareto/parking/types';
 import { RULE_FIELDS } from '@pareto/parking/types';
+import { addDays } from '../util.js';
 import { engine } from '../domain/engine.js';
 import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
 import { surveyTick } from './survey.js';
@@ -16,7 +17,7 @@ import { remindLateVisitors } from './reception.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { yearlyRoundSpaces, slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
-import { demoCompanies, openDemoCompany, sessionInfo } from '@pareto/parking/contract';
+import { demoCompanies, openDemoCompany, sessionInfo, waitlistClosedNews } from '@pareto/parking/contract';
 import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
@@ -319,6 +320,10 @@ export const setupRoutes: Handlers = {
 /** Moves the clock and runs what is due (demo clock route; the real clock's ticker in production). */
 export async function advanceClock(svc: Service, now: string): Promise<{ now: string; ran: string[] }> {
   const ran = svc.setClock(now);
+  // ST1: waiting lists past their close time: the day requests expire; people whose day just closed hear it.
+  const closed = svc.closeWaitlists();
+  const recent = addDays(svc.today(), -1);
+  for (const c of closed) if (c.dates.some((d) => d >= recent)) notifyEmployee(svc, waitlistClosedNews(c, svc.db.get('carParks', svc.db.get('requests', c.requestId)?.carParkId ?? '')?.name));
   // T8: an approved address change takes effect on its move date.
   await applyDueMoves(svc);
   // AG3: the one reminder of an ask to confirm an address, once its answer date has passed.
