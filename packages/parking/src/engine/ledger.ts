@@ -113,6 +113,7 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       ...(isVisitor ? {} : { employeeId: b.employeeId }),
       costCentre: cc(b.employeeId),
       ref: b.id,
+      carParkId: b.carParkId,
       basis: `${b.date} ${slot.label.en ?? slot.id}${isVisitor && billing === 'free' ? ', free' : ''}`,
     });
   }

@@ -38,7 +38,7 @@ import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
+import { isPeriodGrant, poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { closuresOf } from './domain/closureStore.js';
 import { L, addDays, at, clone, dayName, isWorkingDay, lastOfMonth, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
@@ -161,12 +161,14 @@ export class Service {
           if (!(err instanceof Miss) || i >= 100) throw err;
           undo?.();
           // A request that reads one collection key by key (a loop over people) gets it whole after a few.
-          // Counted per kind of read (ids, one slice, ranges): different reads of a collection do not add up.
+          // Counted per kind of read (ids, one slice): different reads of a collection do not add up.
           const need = err.need;
           const k = `${need.coll}|${'ids' in need ? 'ids' : 'slice' in need ? `slice:${need.slice}` : 'range' in need ? 'range' : 'agg' in need ? `agg:${need.agg}` : 'all'}`;
           const n = (seen.get(k) ?? 0) + 1;
           seen.set(k, n);
-          await this.fault(n > 3 && !('agg' in need) ? { coll: need.coll, all: true } : need);
+          // Only a loop of small reads escalates; a date range or a batch (getMany, sliceMany) never does.
+          const small = 'ids' in need ? need.ids.length <= 3 : 'slice' in need ? need.keys.length <= 3 : false;
+          await this.fault(n > 3 && small ? { coll: need.coll, all: true } : need);
         }
       }
     } finally {
@@ -505,9 +507,11 @@ export class Service {
   }
 
   /** Ledger lines of a month, cached until the state changes. */
-  ledger(month: string): LedgerLine[] {
+  ledger(month: string, dropAfter = false): LedgerLine[] {
     // Perf F: kept until one of the collections the ledger reads changes (a desk note does not drop it).
-    return this.memo('ledger', LEDGER_DEPS, month, () => {
+    let computed = false;
+    const out = this.memo('ledger', LEDGER_DEPS, month, () => {
+      computed = true;
       // Perf: the context, staff and bookings and releases by month are built once per state, not
       // once per month (finance and payroll ask for 12 months; each used to copy and scan all history).
       // ST10b: with the big collections in the store, only the month's days are read.
@@ -526,6 +530,10 @@ export class Service {
       }
       return engine.ledgerForMonth(month, { ...base.ctx, bookings, releases }, base.employees);
     });
+    // ST10b: a year of months read one after the other: the month's days are dropped once its lines
+    // are kept (a read only; a later read loads again and the request reruns on the kept lines).
+    if (dropAfter && computed && this.db.source && !this.db.hasChanges() && this.db.loadedBytes() > this.cacheBytes) this.db.evict(this.cacheBytes);
+    return out;
   }
 
   /**
@@ -555,6 +563,8 @@ export class Service {
   private ledgerMonthInputs(month: string) {
     const first = `${month}-01`;
     const ctx = this.ctxWindow(first, lastOfMonth(month));
+    // The offer versions the ledger reads from requests, in one load (else one per line, then the whole table).
+    this.db.getMany('requests', [...new Set([...ctx.grants, ...ctx.bookings].flatMap((x) => (x.offerVersion === undefined && x.requestId ? [x.requestId] : [])))]);
     const of = <T extends { date: IsoDate }>(xs: T[]) => new Map([[month, xs.filter((x) => x.date.slice(0, 7) === month)]]);
     return { ctx, employees: this.db.all('employees'), bookingsByMonth: of(ctx.bookings), releasesByMonth: of(ctx.releases) };
   }
@@ -576,6 +586,21 @@ export class Service {
 
   /** P7: what the payroll functions read (engine/payroll.ts), on the current state. */
   payrollInputs(): PayrollInputs {
+    if (this.db.isExternal('grants')) {
+      // ST10b: payroll reads the period attributions (fees, subsidies) and the ledger lines; day
+      // attributions pay nothing themselves and bookings are only billed through the ledger.
+      return {
+        today: this.today(),
+        config: this.config,
+        employees: this.db.all('employees'),
+        ledger: (m) => this.ledger(m, true),
+        months: this.db.all('payrollMonths'),
+        grants: this.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [],
+        bookings: [],
+        releases: this.db.all('releases'),
+        offers: this.db.all('offers'),
+      };
+    }
     return {
       today: this.today(),
       config: this.config,

@@ -168,5 +168,6 @@ const out = { mode: MODE, state: STATE, openMs, opened, end, peakRssMB: Math.rou
 console.error(`${MODE}: end heap ${end.heapMB} MB rss ${end.rssMB} MB, peak rss ${out.peakRssMB} MB, faults ${JSON.stringify(svc.faults)}`);
 if (OUT) writeFileSync(OUT, JSON.stringify(out, null, 1));
 if (TRACE) for (const [k, n] of [...TRACE].sort((a, b) => b[1] - a[1]).slice(0, 60)) console.log(String(n).padStart(5), k);
+await svc.auditLog?.flush();
 await store?.close();
 process.exit(0);

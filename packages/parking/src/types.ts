@@ -1642,6 +1642,8 @@ export interface LedgerLine {
   correctionOf?: IsoMonth;
   /** U6: the days a credit is for (closed parking days), for the statement and Payments. */
   dates?: IsoDate[];
+  /** ST10b: the car park of a day or visitor line (its booking's), so per-car-park sums need no booking. */
+  carParkId?: CarParkId;
   /**
    * U7 (B3): a payroll line of days (occasional days, release credits): full days, days at part of
    * the rate (a half day, an evening slot) and the full-day rate, so a statement can say "2 days at

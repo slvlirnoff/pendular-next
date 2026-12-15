@@ -13,7 +13,7 @@ import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
 import type { Handlers } from './router.js';
 import { notifyEmployee } from '../notify.js';
 import { fmtChf, fullSlot, payrollMonthOf, slotFor, slotWithin, wageLinesOf } from '@pareto/parking';
-import { modulesOf } from '@pareto/parking';
+import { isPeriodGrant, modulesOf } from '@pareto/parking';
 import { reportStore } from './fleet.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -146,7 +146,11 @@ function financeView(svc: Service, month: string): FinanceView {
   const year = Number(month.slice(0, 4));
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   const upTo = months.filter((m) => m <= month);
-  const ledger = new Map(months.map((m) => [m, svc.ledger(m)]));
+  const ledger = new Map(months.map((m) => [m, svc.ledger(m, true)]));
+  // ST10b: fees, subsidies and holders come from the period attributions (one slice, not every day's).
+  const periodGrants = svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [];
+  const grantById = new Map(periodGrants.map((g) => [g.id, g]));
+  const grantOf = (id: string) => grantById.get(id) ?? svc.db.get('grants', id);
   const sum = (ms: string[], f: (l: { kind: LedgerKind; chf: number; costCentre: string }) => boolean) => round2(ms.flatMap((m) => ledger.get(m)!).filter(f).reduce((a, l) => a + l.chf, 0));
   const basis = (kind: LedgerKind) => {
     const ls = ledger.get(month)!.filter((l) => l.kind === kind);
@@ -156,7 +160,7 @@ function financeView(svc: Service, month: string): FinanceView {
         // All car parks of the company: say where they are, so 301 is not read against one pool of 240.
         const perCarPark = new Map<string, Set<string>>();
         for (const l of ls) {
-          const g = l.ref ? svc.db.get('grants', l.ref) : undefined;
+          const g = l.ref ? grantOf(l.ref) : undefined;
           const cp = g?.carParkId ? svc.db.get('carParks', g.carParkId)?.name ?? g.carParkId : '?';
           perCarPark.set(cp, (perCarPark.get(cp) ?? new Set()).add(l.employeeId ?? ''));
         }
@@ -182,7 +186,7 @@ function financeView(svc: Service, month: string): FinanceView {
     const ls = ledger.get(month)!.filter((l) => l.kind === kind);
     const perCarPark = new Map<string, Set<string>>();
     if (kind === 'permitFee') for (const l of ls) {
-      const g = l.ref ? svc.db.get('grants', l.ref) : undefined;
+      const g = l.ref ? grantOf(l.ref) : undefined;
       const cp = g?.carParkId ? svc.db.get('carParks', g.carParkId)?.name ?? g.carParkId : '?';
       perCarPark.set(cp, (perCarPark.get(cp) ?? new Set()).add(l.employeeId ?? ''));
     }
@@ -199,7 +203,7 @@ function financeView(svc: Service, month: string): FinanceView {
   };
   const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', ...withText(basisText(kind)), month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
   const holdersAt = (d: string) => {
-    const g = svc.db.all('grants').filter((x) => activeOn(x, d));
+    const g = periodGrants.filter((x) => activeOn(x, d));
     const offerType = (id: string) => svc.db.get('offers', id)?.type;
     return {
       'Yearly space (car)': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'yearlyPermit').length,
@@ -228,8 +232,12 @@ function financeView(svc: Service, month: string): FinanceView {
 
 /** Fees, charges and credits per car park, over the ledger lines given (Finance, Parking and costs PDF). */
 function carParkRevenue(svc: Service, lines: import('@pareto/parking/types').LedgerLine[], on: string, siteId?: string): CarParkRevenueRow[] {
-  const ctx = svc.ctx();
-  return revenueByCarPark({ lines, carParks: ctx.carParks.filter((c) => !siteId || c.siteId === siteId), pools: ctx.pools, grants: ctx.grants, bookings: ctx.bookings, releases: ctx.releases, closures: ctx.closures, on });
+  // ST10b: day lines name their car park; spaces and fees come from the period attributions only.
+  const ext = svc.db.isExternal('grants');
+  const grants = ext ? (svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? []) : svc.db.all('grants');
+  const bookings = ext ? [] : svc.db.all('bookings');
+  const ctx = svc.ctx(); // grants and bookings are read only when asked
+  return revenueByCarPark({ lines, carParks: ctx.carParks.filter((c) => !siteId || c.siteId === siteId), pools: ctx.pools, grants, bookings, releases: ctx.releases, closures: ctx.closures, on });
 }
 
 export const reportRoutes: Handlers = {
