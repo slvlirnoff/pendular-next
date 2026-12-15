@@ -40,7 +40,7 @@ import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
 import { isPeriodGrant, poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { closuresOf } from './domain/closureStore.js';
-import { L, addDays, at, clone, dayName, isWorkingDay, lastOfMonth, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
+import { L, addDays, at, clone, dayName, firstOfMonth, isWorkingDay, lastOfMonth, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
 
@@ -509,6 +509,31 @@ export class Service {
     const ctx = this.ctx(undefined, undefined, { from: addDays(from, -2), to: addDays(to, 2) });
     // Materialised once: callers read these several times.
     return { ...ctx, bookings: ctx.bookings, grants: ctx.grants };
+  }
+
+  /**
+   * ST10b: what a round run reads: the period attributions (spaces, subsidies, any year) and the days of
+   * the months of its period (day attributions and bookings), not every day of every year. `lean` false = the whole
+   * state (memory store; test round-ctx.test.ts checks both give the same result for every round).
+   */
+  roundCtx(round: Round, requests: ParkingRequest[], on: IsoDate, lean = this.db.isExternal('grants')): ProcessContext {
+    const ctx = this.ctx(requests, on);
+    if (!lean) return ctx;
+    // The engine reads each entrant (home, attributions, requests): their records in one load each.
+    const people = [...new Set(requests.map((r) => r.employeeId))];
+    this.db.getMany('employees', people);
+    this.db.sliceMany('grants', 'employee', (g) => g.employeeId, people);
+    this.db.sliceMany('requests', 'employee', (r) => r.employeeId, people);
+    // Whole months: a day's run reads each person's days of the month (quota).
+    const from = addDays(firstOfMonth(monthOf(round.covers.from)), -2);
+    const to = addDays(lastOfMonth(monthOf(round.covers.to)), 2);
+    const period = this.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [];
+    const days = this.db.range('grants', from, to).filter((g) => !isPeriodGrant(g));
+    // The context's own lazy getters stay lazy; grants and bookings are replaced.
+    const ds = Object.getOwnPropertyDescriptors(ctx) as Record<string, PropertyDescriptor>;
+    delete ds.grants;
+    delete ds.bookings;
+    return Object.defineProperties({ grants: [...period, ...days], bookings: this.db.range('bookings', from, to) }, ds) as ProcessContext;
   }
 
   /** Ledger lines of a month, cached until the state changes. */
@@ -993,7 +1018,7 @@ export class Service {
     const { onTime, late } = roundEntrants(round, this.roundRequests(round));
     // People as they will live on the round's first day: a move approved for that day or before counts.
     const on = round.covers.from;
-    const ctx = this.ctx([...onTime, ...late], on);
+    const ctx = this.roundCtx(round, [...onTime, ...late], on);
     const result = round.kind === 'daily' ? engine.runDailyRound(round.covers.from, round, onTime, ctx) : engine.runTieredRound(round, onTime, ctx);
     const offer = this.db.get('offers', round.offerId);
     const placed = new Set([...result.tiers.flatMap((t) => t.placements.map((p) => p.employeeId)), ...result.waitlist.map((p) => p.employeeId)]);
