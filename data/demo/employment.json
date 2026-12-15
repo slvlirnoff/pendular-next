@@ -17,12 +17,12 @@
     {
       "employeeId": "E-0157",
       "to": "2026-12-18",
-      "story": "leaver: 2026 permit holder, asked for 2027"
+      "story": "leaver: 2026 space holder, asked for 2027"
     },
     {
       "employeeId": "E-0655",
       "from": "2027-01-04",
-      "story": "joiner: drives from far, will ask for a permit"
+      "story": "joiner: drives from far, will ask for a space"
     },
     {
       "employeeId": "E-0745",

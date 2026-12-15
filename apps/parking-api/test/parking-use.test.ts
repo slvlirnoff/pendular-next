@@ -69,16 +69,16 @@ describe('GET /api/reports/parking-use (U0)', () => {
     expect(v.total.unmetDays).toBeGreaterThanOrEqual(Math.max(0, ...v.carParks.map((c) => c.unmet.days)));
   });
 
-  it('the workbook has the summary, days, months, weekdays and permit share', async () => {
+  it('the workbook has the summary, days, months, weekdays and space share', async () => {
     const r = await app.request('/api/exports/parking-use.xlsx?from=2026-10-01&to=2026-10-31', { headers: as('desk-mobility') });
     expect(r.status).toBe(200);
     const names = readXlsx(new Uint8Array(await r.arrayBuffer())).sheets.map((s) => s.name);
-    expect(names).toEqual(['Summary', 'Days', 'Months', 'Weekdays', 'Permit share', 'Notes']);
+    expect(names).toEqual(['Summary', 'Days', 'Months', 'Weekdays', 'Space share', 'Notes']);
   });
 });
 
 describe('GET /api/rounds/years (U3)', () => {
-  it('lists the yearly rounds newest first, granted within capacity', async () => {
+  it('lists the yearly rounds newest first, attributed within capacity', async () => {
     const { status, body } = await get<RoundYearsView>('/api/rounds/years');
     expect(status).toBe(200);
     expect(body.rounds.length).toBeGreaterThan(0);

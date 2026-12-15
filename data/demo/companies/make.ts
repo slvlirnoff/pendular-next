@@ -123,7 +123,7 @@ function companyFile(p: CompanyProfile, base: CompanyFile): CompanyFile {
         siteIds: [site.id],
         carParkIds: [park.id],
         roundPolicyId: `policy-yearly-${site.id}`,
-        name: T(`Abonnement de parking annuel, ${site.name}`, `Yearly parking permit, ${site.name}`, `Jahresparkbewilligung, ${site.name}`, `Permesso di parcheggio annuale, ${site.name}`),
+        name: T(`Place de parc annuelle, ${site.name}`, `Yearly parking space, ${site.name}`, `Jahresparkplatz, ${site.name}`, `Posto auto annuale, ${site.name}`),
         description: T(
           `Une place à ${park.name} pour l’année. Les personnes qui en ont besoin passent d’abord (mobilité réduite, horaires avant le premier TP, pas d’alternative TP) ; les autres sont classées selon leurs alternatives${tie ? ', à égalité par ancienneté' : ''}. Libérez-la les jours où vous n’en avez pas besoin : CHF ${pr.releaseCredit} par jour libéré.`,
           `A space in ${park.name} for the year. People who need a space come first (reduced mobility, shifts before the first train, no real PT alternative); everyone else is ranked by their alternatives${tie ? ', ties by seniority' : ''}. Release it on days you don't need it: CHF ${pr.releaseCredit} per day released.`,
@@ -165,7 +165,7 @@ function companyFile(p: CompanyProfile, base: CompanyFile): CompanyFile {
           subsidy: { pct, capChf, per: 'year' },
           description: T(
             `${pct} % de l'abonnement annuel calculé pour votre trajet, jusqu'à CHF ${capChf} par an. Accordée de suite ; sur contrôle, la quittance doit montrer un abonnement au moins aussi cher.`,
-            `${pct}% of the yearly pass priced for your commute, up to CHF ${capChf} a year. Granted at once; if checked, the receipt must show a pass that costs at least as much.`,
+            `${pct}% of the yearly pass priced for your commute, up to CHF ${capChf} a year. Attributed at once; if checked, the receipt must show a pass that costs at least as much.`,
             `${pct} % des für Ihren Arbeitsweg berechneten Jahresabos, bis CHF ${capChf} pro Jahr. Sofort bewilligt; bei einer Kontrolle muss die Quittung ein mindestens so teures Abo zeigen.`,
             `${pct} % dell’abbonamento annuale calcolato per il suo tragitto, fino a CHF ${capChf} all’anno. Concesso subito; in caso di controllo, la ricevuta deve mostrare un abbonamento che costa almeno altrettanto.`,
           ),
@@ -435,7 +435,7 @@ function fleetFile(p: CompanyProfile, base: FleetFile, employees: Employee[]): F
   const seenBy = p.deskUsers.find((u) => u.role === 'fleetManager')?.id ?? 'desk-mobility';
   const licences: NonNullable<FleetFile['licences']> = {};
   if (p.modules.fleet) for (const e of employees) if (e.declared.plates || r() < 0.4) licences[e.id] = { categories: r() < 0.12 ? ['B', 'C1'] : ['B'], seenAt: '2026-01-06T10:00:00+01:00', seenBy } as never;
-  return { ...header(`Pool vehicles, customers and suppliers of ${p.name} (no history: the world engine writes the year).`), vehicles, places, blocks: [], bookings: [], damage: [], trips: [], claims: [], passes: {}, licences };
+  return { ...header(`Fleet vehicles, customers and suppliers of ${p.name} (no history: the world engine writes the year).`), vehicles, places, blocks: [], bookings: [], damage: [], trips: [], claims: [], passes: {}, licences };
 }
 
 const emptySeed = (p: CompanyProfile): SeedFile => ({ ...header(`${p.name}: nothing yet; the world engine sets the company up through the API on 5 Jan 2026.`), requests: [], grants: [], rounds: [], bookings: [], releases: [], survey: [] });

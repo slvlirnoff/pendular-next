@@ -56,8 +56,8 @@ const grantsOf = async (call: Call, who: string) => (await call<Grant[]>('GET', 
 const clock = (call: Call, day: string) => call('POST', '/api/demo/clock', DESK, { now: `${day}T09:00:00+01:00` });
 
 for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', mock]] as const) {
-  describe(`M2 carpool permit and passenger leave (${label})`, () => {
-    it("a passenger's own permit goes on leave while they ride, and comes back the day after they leave", async () => {
+  describe(`M2 carpool space and passenger leave (${label})`, () => {
+    it("a passenger's own space goes on leave while they ride, and comes back the day after they leave", async () => {
       const call = make();
       const r = await crewWith(call, LEA);
       const own = (await grantsOf(call, LEA)).find((g) => g.offerId === 'yearly-permit-lhq')!;
@@ -76,7 +76,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect(back.suspensions).toEqual([expect.objectContaining({ from: '2026-12-14', to: '2026-12-18', reason: 'carpool' })]);
     }, 20_000);
 
-    it('a yearly permit granted while riding starts on leave, and never ends the ride', async () => {
+    it('a yearly space attributed while riding starts on leave, and never ends the ride', async () => {
       const call = make();
       const r = await crewWith(call, NINA);
       expect((await call<ParkingRequest>('POST', `/api/me/requests/${r.id}/confirm-carpool`, NINA, { from: '2026-12-14' })).body.status).toBe('granted');
@@ -96,7 +96,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect(crew.passengers.map((p) => p.state)).toEqual(['confirmed']);
     }, 20_000);
 
-    it('the carpool permit is renewed on 1 January while someone rides; after the grace period it runs at the standard price to 31 December, not renewed', async () => {
+    it('the carpool space is renewed on 1 January while someone rides; after the grace period it runs at the standard price to 31 December, not renewed', async () => {
       const call = make();
       const r = await crewWith(call, NINA);
       await call('POST', `/api/me/requests/${r.id}/confirm-carpool`, NINA, { from: '2026-12-14' });
@@ -137,7 +137,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
   });
 
   describe(`M2 desk offers a space at the other site (${label})`, () => {
-    it('on a yearly request: the offer names the site and its price there; accepting grants a permit at that car park', async () => {
+    it('on a yearly request: the offer names the site and its price there; accepting attributes a space at that car park', async () => {
       const call = make();
       const ask = await call<ParkingRequest>('POST', '/api/me/requests', NINA, { offerId: 'yearly-permit-lhq', carParkId: 'lhq-garage', declared: {} });
       expect(ask.status).toBe(200);
@@ -158,7 +158,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect(o.body.proposal).toMatchObject({ otherSite: 'Renens', price: { chf: 0, unit: 'free' } });
     });
 
-    it('a granted permit still moves within its own site only', async () => {
+    it('an attributed space still moves within its own site only', async () => {
       const call = make();
       const g = (await grantsOf(call, LEA)).find((x) => x.offerId === 'yearly-permit-lhq')!;
       const o = await call('POST', `/api/requests/${g.requestId}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot', period: { from: '2026-12-14', to: '2026-12-31' } } });
@@ -167,8 +167,8 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
   });
 }
 
-describe('M2 any end of a passenger grant leaves the crew', () => {
-  it('a passenger grant the desk ends: the crew shows them gone and the driver enters the grace period', async () => {
+describe('M2 any end of a passenger attribution leaves the crew', () => {
+  it('a passenger attribution the desk ends: the crew shows them gone and the driver enters the grace period', async () => {
     const call = api();
     const r = await crewWith(call, NINA);
     await call('POST', `/api/me/requests/${r.id}/confirm-carpool`, NINA, { from: '2026-12-14' });

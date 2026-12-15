@@ -9,7 +9,7 @@ import { openApp } from '../src/app.js';
 const fx = loadFixtures();
 
 describe('late request and free spaces', () => {
-  it('the on-time waitlist takes the free spaces first, then the late request is granted', async () => {
+  it('the on-time waitlist takes the free spaces first, then the late request is attributed', async () => {
     const { app, service } = await openApp(fx);
     const call = async (method: string, path: string, who: string, body?: unknown) => {
       const res = await app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': who, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });

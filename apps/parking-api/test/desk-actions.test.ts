@@ -56,7 +56,7 @@ describe.each([
     expect(body.items.find((i) => i.requestId === CAMILLE_APPEAL)!.standingText).toMatchObject({ key: 'inbox.standing.waitlist', params: { rank: 4 } });
   });
 
-  it('a valid proof keeps a round request in the round, and grants a bike subsidy', async () => {
+  it('a valid proof keeps a round request in the round, and attributes a bike subsidy', async () => {
     const call = make();
     const d = await decide(call, { requestIds: [MARCO_PROOF], decision: 'proofValid' });
     expect(d.done?.[0]?.text.key).toBe('desk.done.proofValid.round');
@@ -108,7 +108,7 @@ describe.each([
     expect(g.changes ?? []).toEqual(grant.changes ?? []);
   });
 
-  it('an upheld appeal on a permit gives a reserve space when one is free', async () => {
+  it('an upheld appeal on a space gives a reserve space when one is free', async () => {
     const call = make();
     const before = await request(call, CAMILLE_APPEAL);
     expect(before.task?.appealCapacity?.reserveFree).toBeGreaterThan(0);
@@ -147,7 +147,7 @@ describe.each([
     expect(await inboxIds(call)).not.toContain(DANIEL_QUOTA);
   });
 
-  it('R1 (A5-02): allow 11, refuse 14: 11 stays granted and on the calendar; a decided day is not decided again', async () => {
+  it('R1 (A5-02): allow 11, refuse 14: 11 stays attributed and on the calendar; a decided day is not decided again', async () => {
     const call = make();
     const t = (await request(call, DANIEL_QUOTA)).task!;
     expect(t.quotaDays!.every((q) => q.state === 'waiting')).toBe(true);
@@ -163,7 +163,7 @@ describe.each([
     // Without days: the waiting ones only.
     const rest = await decide(call, { requestIds: [DANIEL_QUOTA], decision: 'refuseDays', reason: 'Full that week' });
     expect(rest.updated[0]!.status).toBe('granted');
-    expect(rest.updated[0]!.decision!.sentence.en).toContain(`Not granted: ${dayList([d2], "en")}`);
+    expect(rest.updated[0]!.decision!.sentence.en).toContain(`Not attributed: ${dayList([d2], "en")}`);
     const end = await call<RequestDetail>('GET', `/api/requests/${DANIEL_QUOTA}`).then((r) => r.body);
     expect(end.request.history.filter((h) => h.action === 'refuseDays').at(-1)!.days).toEqual([d2]);
     const cal = await call<{ days: { date: string; mine: { state: string } }[] }>('GET', `/api/me/calendar?month=${d1.slice(0, 7)}&carParkId=lhq-garage`, undefined, 'E-0019');
@@ -171,7 +171,7 @@ describe.each([
     expect(cal.body.days.find((d) => d.date === d2)!.mine.state).toBe('none');
   });
 
-  it('fixes an address: the yearly permit goes back to its round with its original date (R2, B2-03)', async () => {
+  it('fixes an address: the yearly space goes back to its round with its original date (R2, B2-03)', async () => {
     const call = make();
     const before = (await request(call, JONAS_ADDRESS)).request;
     expect((await decide(call, { requestIds: [JONAS_ADDRESS], decision: 'fixAddress' })).rejected).toHaveLength(1);
@@ -218,12 +218,12 @@ describe('appeal helpers', () => {
     const out = roundWaitlistWithTop(round, p('me', 1));
     expect(out.result!.waitlist.map((x) => [x.requestId, x.rank])).toEqual([['me', 1], ['a', 2], ['b', 4]]);
   });
-  it('a grant ending later is still held (endedOn is its last day)', () => {
+  it('an attribution ending later is still held (endedOn is its last day)', () => {
     expect(grantRunsOn({ to: '2026-12-31', endedOn: '2026-12-20' }, '2026-12-09')).toBe(true);
     expect(grantRunsOn({ to: '2026-12-31', endedOn: '2026-12-08' }, '2026-12-09')).toBe(false);
     expect(grantRunsOn({ to: '2026-12-31' }, '2026-12-09')).toBe(true);
   });
-  it('a crew still waiting on its passengers blocks the grant', () => {
+  it('a crew still waiting on its passengers blocks the attribution', () => {
     const r = { status: 'needsCheck', inbox: ['manualProcess'] } as unknown as ParkingRequest;
     expect(actionRefusal(r, 'grant', {})).toBeNull();
     const waiting = { ...r, inbox: ['carpoolPartner'] } as ParkingRequest;
@@ -308,16 +308,16 @@ describe.each([
     expect(r.appeal?.outcome).toBe('upheld');
   });
 
-  it('grant: the offer itself is granted', async () => {
+  it('attribution: the offer itself is attributed', async () => {
     const call = make(withUphold('grant'));
     const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal', reason: 'Shift starts before the first train' });
     expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.granted');
     const after = await request(call, CAMILLE_APPEAL);
     expect(after.request.status).toBe('granted');
-    expect(after.request.decision?.sentence.en).toBe('Granted on appeal.');
+    expect(after.request.decision?.sentence.en).toBe('Attributed on appeal.');
   });
 
-  it('reserveSpace stays the default for a permit', async () => {
+  it('reserveSpace stays the default for a space', async () => {
     const call = make(withUphold('reserveSpace'));
     const d = await decide(call, { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal', reason: 'Shift starts before the first train' });
     expect(d.done?.[0]?.text.key).toBe('desk.done.upholdAppeal.reserve');

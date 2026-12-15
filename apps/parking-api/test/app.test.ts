@@ -154,7 +154,7 @@ describe('seed: a year of history', () => {
 });
 
 describe('daily round and the demo clock', () => {
-  it('waits for the 15:00 round, then grants or waitlists, then first come', async () => {
+  it('waits for the 15:00 round, then attributes or waitlists, then first come', async () => {
     const { call } = client();
     const asked = await call<Booking[]>('POST', '/api/me/bookings', 'E-0010', { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' });
     expect(asked.body[0]).toMatchObject({ status: 'requested', roundId: 'round-daily-2026-12-10' });
@@ -213,7 +213,7 @@ describe('daily round and the demo clock', () => {
 });
 
 describe('yearly round', () => {
-  it('runs, simulates, takes overrides, publishes into 2027 permits', async () => {
+  it('runs, simulates, takes overrides, publishes into 2027 spaces', async () => {
     const { call } = client();
     const ran = await call<Round>('POST', '/api/rounds/round-yearly-2027-lhq/run');
     expect(ran.body.status).toBe('simulated');
@@ -256,7 +256,7 @@ describe('yearly round', () => {
 });
 
 describe('desk decisions and employee requests', () => {
-  it('grants Marco’s permit on his disability card, on an accessible space of the yearly pool', async () => {
+  it('attributions Marco’s space on his disability card, on an accessible space of the yearly pool', async () => {
     const { call } = client();
     const d = await call('POST', '/api/desk/decide', DESK, { requestIds: [MARCO_CHECK, 'nope'], decision: 'grant', reason: 'Disability card checked' });
     expect(d.body.updated[0].status).toBe('granted');
@@ -274,7 +274,7 @@ describe('desk decisions and employee requests', () => {
     expect(ask.body.updated[0]).toMatchObject({ status: 'needsCheck', inbox: ['proofToCheck'] });
     const no = await call('POST', '/api/desk/decide', DESK, { requestIds: [NINA_BIKE], decision: 'refuse', reason: 'The invoice is for a car rack' });
     // The reason is the decision's, not part of its sentence: the card shows it once (R3).
-    expect(no.body.updated[0].decision).toMatchObject({ reason: 'The invoice is for a car rack', sentence: { en: 'Not granted by the mobility desk.' } });
+    expect(no.body.updated[0].decision).toMatchObject({ reason: 'The invoice is for a car rack', sentence: { en: 'Not attributed by the mobility desk.' } });
     expect((await call('POST', `/api/me/requests/${NINA_BIKE}/appeal`, 'E-0001', { text: 'x' })).status).toBe(404);
     const appeal = await call('POST', `/api/me/requests/${NINA_BIKE}/appeal`, 'E-0007', { text: 'Here is the right invoice', proofs: [{ kind: 'bikeInvoice', fileName: 'facture2.pdf' }] });
     expect(appeal.body).toMatchObject({ status: 'needsCheck', inbox: ['appeal'] });

@@ -5,7 +5,7 @@ import type { Grant } from '../src/types.js';
 const env: TermsEnv = { today: '2026-12-09', now: '2026-12-09T10:00:00+01:00', carParks: [], pools: [], grants: [], priceFor: () => undefined };
 const bike = { id: 'G-1', requestId: 'R-1', employeeId: 'E-0007', offerId: 'bike-subsidy', kind: 'subsidy', from: '2026-12-09', to: '2026-12-31', subsidyChf: 600 } as Grant;
 
-describe('grant terms on a subsidy (follow-up to B3)', () => {
+describe('attribution terms on a subsidy (follow-up to B3)', () => {
   it('the desk sets the amount; the sentence says it', () => {
     const g = withTerms(bike, { subsidyChf: 250 }, env);
     expect(g.subsidyChf).toBe(250);

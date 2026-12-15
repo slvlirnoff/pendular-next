@@ -6,12 +6,12 @@ import { context } from './build.js';
 const permit: Grant = { id: 'G1', requestId: 'R', employeeId: 'A', offerId: 'yearly', kind: 'permit', from: '2026-01-01', to: '2026-12-31' };
 
 group('Y7 rule words', () => {
-  it('says what the offer asks and what the person has, never "Parking permit: no"', () => {
+  it('says what the offer asks and what the person has, never "Parking space: no"', () => {
     const ctx = context({ people: [{ id: 'A' }], grants: [permit] });
     const out = evaluate({ field: 'holdsPermit', op: 'isFalse' }, ctx.subject('A'));
     expect(out.pass).toBe(false);
-    expect(out.failing[0]!.en).toBe('Only without a parking permit: you have one');
-    expect(out.failing[0]!.fr).toBe('Seulement sans abonnement de parking : vous en avez un'.replace(' :', ':'));
+    expect(out.failing[0]!.en).toBe('Only without a parking space: you have one');
+    expect(out.failing[0]!.fr).toBe('Seulement sans place de parc : vous en avez une'.replace(' :', ':'));
   });
 
   it('lists every condition, met or not, with the person’s value', () => {
@@ -20,7 +20,7 @@ group('Y7 rule words', () => {
     const checks = ruleChecksFor(c, ctx.subject('A'));
     expect(checks).toHaveLength(2);
     expect(checks[0]!.met).toBe(true);
-    expect(checkSentence(checks[0]!).en).toBe('Only without a parking permit: you have none');
+    expect(checkSentence(checks[0]!).en).toBe('Only without a parking space: you have none');
     expect(checks[1]!.met).toBe(true);
     expect(checkSentence(checks[1]!).en).toBe('PT/car ratio at least 2.0 (yours: 3.0)');
   });

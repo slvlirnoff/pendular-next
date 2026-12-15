@@ -37,13 +37,13 @@ function mock(): Call {
 }
 
 describe('B5 role rules (Q2)', () => {
-  it('HR writes staff records and long leaves, not grants, rounds or decisions', () => {
+  it('HR writes staff records and long leaves, not attributions, rounds or decisions', () => {
     for (const k of ['POST /api/employees/upload', 'POST /api/employees/:id/leave', 'PUT /api/employees/:id/record', 'POST /api/desk/people/:id/requests', 'POST /api/grants/:id/actions'] as const) expect(routeAccess('hr', k).ok, k).toBe(true);
     for (const k of ['POST /api/desk/decide', 'POST /api/rounds/:id/publish', 'PUT /api/offers/:id', 'POST /api/desk/people/:id/bookings'] as const) expect(routeAccess('hr', k).ok, k).toBe(false);
     expect(routeAccess('finance', 'PUT /api/employees/:id/record').ok).toBe(false);
   });
 
-  it('a long leave past the last grant held carries on to the next grant', () => {
+  it('a long leave past the last attribution held carries on to the next attribution', () => {
     const old: Grant = { id: 'G-a', requestId: 'R-a', employeeId: 'E-9', offerId: 'permit', kind: 'permit', from: '2026-01-01', to: '2026-12-31', suspensions: [{ from: '2026-12-01', to: '2026-12-31', carriesTo: '2027-03-31', reason: 'Maternity leave', at: 'x', by: HR }] };
     const next: Grant = { id: 'G-b', requestId: 'R-b', employeeId: 'E-9', offerId: 'permit', kind: 'permit', from: '2027-01-01', to: '2027-12-31' };
     expect(carrySuspensions(next, [old]).suspensions).toEqual([{ from: '2027-01-01', to: '2027-03-31', reason: 'Maternity leave', at: 'x', by: HR }]);
@@ -107,7 +107,7 @@ for (const [name, make] of [['API', api], ['mock', mock]] as const) {
       expect((await call('PUT', `/api/employees/${INES}/record`, 'desk-finance', { contractPct: 90 })).status).toBe(403);
     });
 
-    it('HR may suspend a grant, not end it', async () => {
+    it('HR may suspend an attribution, not end it', async () => {
       const call = make();
       const g = (fx.seed.grants as Grant[]).find((x) => x.id === 'G-00302')!;
       expect(g).toBeDefined();

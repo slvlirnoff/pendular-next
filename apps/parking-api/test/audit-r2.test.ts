@@ -84,12 +84,12 @@ describe('R2 (A-02, A-10, A-03): finding lines', () => {
     expect(page.events.every((l) => l.subjects.some((s) => s.id === offer.id))).toBe(true);
   });
 
-  it("a grant's history lists its request's lines too", async () => {
+  it("an attribution's history lists its request's lines too", async () => {
     const { call } = await client();
     const g = (await call('GET', '/api/grants?state=active', 'desk-mobility')).json.rows[0];
     const gid: string = g.grant?.id ?? g.id;
     const rid: string = g.grant?.requestId ?? g.requestId;
-    expect((await call('POST', `/api/requests/${rid}/messages`, 'desk-mobility', 'test', { kind: 'text', body: 'Your permit runs to 31 Dec.' })).status).toBe(200);
+    expect((await call('POST', `/api/requests/${rid}/messages`, 'desk-mobility', 'test', { kind: 'text', body: 'Your space runs to 31 Dec.' })).status).toBe(200);
     const h = (await call('GET', `/api/audit/history/grant/${gid}`, 'desk-audit')).json as AuditHistory;
     expect(h.events.some((l) => l.subjects.some((s) => s.kind === 'request' && s.id === rid))).toBe(true);
   });

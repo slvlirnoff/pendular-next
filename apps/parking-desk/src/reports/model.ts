@@ -36,13 +36,13 @@ export const SEGMENT_COLOR = { goodPt: '#1d4ed8', cycling: '#00897b', noAlternat
 export const BLUE_RAMP = ['#eaf0fd', '#c7d7fb', '#93b2f2', '#5b86e5', '#1d4ed8', '#1740b0'] as const;
 
 /**
- * The labels the contract uses in the three splits ("Parking permit", "Car", "carAlone"…) as one
+ * The labels the contract uses in the three splits ("Parking space", "Car", "carAlone"…) as one
  * mode, so the three bars read against each other. Unknown labels fall into "other".
  */
 export function modeOf(label: string): ModeKey {
   const k = label.toLowerCase().replace(/[^a-z]/g, '');
-  if (['parkingpermit', 'permit', 'car', 'caralone', 'motorbike'].includes(k)) return 'car';
-  if (['carpoolpermit', 'carpool'].includes(k)) return 'carpool';
+  if (['parkingspace', 'parkingpermit', 'permit', 'car', 'caralone', 'motorbike'].includes(k)) return 'car';
+  if (['carpoolspace', 'carpoolpermit', 'carpool'].includes(k)) return 'carpool';
   // Park and Rail counts with PT: most of the trip is by train.
   if (['ptsubsidy', 'pt', 'parkrail', 'train', 'bus', 'publictransport'].includes(k)) return 'pt';
   if (['bikesubsidy', 'bike', 'ebike', 'bikeorebike', 'walk'].includes(k)) return 'bike';

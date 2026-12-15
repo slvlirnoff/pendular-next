@@ -477,7 +477,7 @@ export function tripOps(s: TripStore) {
 
   const policyText = (p: TravelPolicy): TextRef => ({
     key: 'travel.policy.summary',
-    fallback: `Policy: ${p.modeOrder[0] === 'pt' ? 'PT first' : 'in the company order'}; pool car allowed when it saves ${p.fleetCar.minSavedMin} min or more each way, or PT has under ${p.fleetCar.minPtDeparturesPerHour} departures an hour.`,
+    fallback: `Policy: ${p.modeOrder[0] === 'pt' ? 'PT first' : 'in the company order'}; fleet car allowed when it saves ${p.fleetCar.minSavedMin} min or more each way, or PT has under ${p.fleetCar.minPtDeparturesPerHour} departures an hour.`,
     params: { min: p.fleetCar.minSavedMin, n: p.fleetCar.minPtDeparturesPerHour },
   });
   // Connection prices are always 2nd class; when the refund counts 1st class for this trip
@@ -500,8 +500,8 @@ export function tripOps(s: TripStore) {
     const from = windowOf(t, travelMinOf(t, 'car')).from;
     const by = licenceDeadline(from, cfg, siteOfTrip(t));
     return ms(s.now()) > ms(by)
-      ? [{ key: 'travel.hint.licencePickUp', fallback: 'Pool car: show your driving licence to the mobility desk before pick-up. You get the key once the desk has seen it.' }]
-      : [{ key: 'travel.hint.licenceBy', fallback: `Pool car: show your driving licence to the mobility desk by ${by.slice(0, 16).replace('T', ' ')}. You get the key once the desk has seen it.`, params: { when: by } }];
+      ? [{ key: 'travel.hint.licencePickUp', fallback: 'Fleet car: show your driving licence to the mobility desk before pick-up. You get the key once the desk has seen it.' }]
+      : [{ key: 'travel.hint.licenceBy', fallback: `Fleet car: show your driving licence to the mobility desk by ${by.slice(0, 16).replace('T', ' ')}. You get the key once the desk has seen it.`, params: { when: by } }];
   };
   const hintsOf = (e: Employee, t: BusinessTrip, source: TripView['source']): TextRef[] => [
     ...(source === 'estimate' ? [{ key: 'travel.hint.estimate', fallback: 'Times and prices estimated from distances: the route planner has no timetable for this trip in the demo.' }] : []),
@@ -593,7 +593,7 @@ export function tripOps(s: TripStore) {
     const opt = (asked ? t.options.find((o) => o.categoryId === asked.id) : undefined) ?? t.options.find((o) => o.mode === (asked && BIKE_KINDS.includes(asked.kind) ? 'fleetBike' : 'fleetCar')) ?? (asked ? undefined : t.options.find((o) => o.mode === 'fleetCar' || o.mode === 'fleetBike'));
     const bike = asked ? BIKE_KINDS.includes(asked.kind) : opt?.mode === 'fleetBike';
     const category = asked ?? p.categories.find((c) => c.id === opt?.categoryId) ?? p.categories.find((c) => (bike ? BIKE_KINDS : CAR_KINDS).includes(c.kind));
-    if (!category) throw new TripError(404, 'notFound', 'No pool vehicle category for this trip');
+    if (!category) throw new TripError(404, 'notFound', 'No fleet vehicle category for this trip');
     const siteId = siteOfTrip(t);
     const w = windowOf(t, travelMinOf(t, bike ? 'bike' : 'car'));
     const st = state();
@@ -652,7 +652,7 @@ export function tripOps(s: TripStore) {
     if (o.verdict.level === 'notOffered') conflict('notOffered', o.verdict.text.fallback ?? 'This option is not offered for this trip');
     if (body!.reason && !CAR_REASONS.includes(body!.reason.kind)) bad(`reason.kind is one of ${CAR_REASONS.join(', ')}`);
     const fleetMode = o.mode === 'fleetCar' || o.mode === 'fleetBike';
-    if (fleetMode && !modulesOf(s.config()).fleet) conflict('moduleOff', 'The company does not run pool vehicles in this tool');
+    if (fleetMode && !modulesOf(s.config()).fleet) conflict('moduleOff', 'The company does not run fleet vehicles in this tool');
     if (o.verdict.level === 'reason' && !body!.reason) bad('The policy asks for a reason to take the car');
     if (body!.reason?.kind === 'other' && !body!.reason.note?.trim()) bad('Say why in a few words');
     // The booking this trip held, unless it stays.

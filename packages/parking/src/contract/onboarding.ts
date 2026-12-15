@@ -319,7 +319,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
     const p: OnboardingProblem[] = [];
     for (const t of configProblemsFor(config, { sites: x.sites, carParks: x.carParks })) p.push(P('fix', 'config', t, { text: t }));
     if (!x.company.config) p.push(P('check', 'configNotSaved', 'Nothing saved yet: the tool defaults apply until you save the rules once'));
-    if (mods.parking && config.exclusionZone.maxWalkMin === 0) p.push(P('check', 'noExclusionZone', 'No exclusion zone: people living next door can ask for a permit'));
+    if (mods.parking && config.exclusionZone.maxWalkMin === 0) p.push(P('check', 'noExclusionZone', 'No exclusion zone: people living next door can ask for a space'));
     const own = Object.keys(x.company.config ?? {}).length;
     step('rules', false, { set: own }, p);
   }
@@ -390,7 +390,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
         );
     }
     for (const t of groupProblems(x.exclusivityGroups, x.offers)) p.push(P('fix', 'group', t, { text: t }));
-    if (active.length > 1 && !x.exclusivityGroups.length) p.push(P('check', 'noGroup', 'No exclusivity group: one person can hold a permit and the PT subsidy'));
+    if (active.length > 1 && !x.exclusivityGroups.length) p.push(P('check', 'noGroup', 'No exclusivity group: one person can hold a space and the PT subsidy'));
     step('offers', !x.offers.length, { offers: x.offers.length, active: active.length, groups: x.exclusivityGroups.length }, p);
   }
   // Tiers and the yearly round of each site

@@ -187,7 +187,7 @@ function observed(ctx: Context, people: Person[]): ModalSplitView['observed'] {
   if (!due) return undefined;
   return {
     carSharePct: pct(cars, due),
-    basis: `Permits not released and bookings, ${dates[0]} to ${dates[dates.length - 1]} (${dates.length} days); an upper bound, as a holder may not come without releasing`,
+    basis: `Spaces not released and bookings, ${dates[0]} to ${dates[dates.length - 1]} (${dates.length} days); an upper bound, as a holder may not come without releasing`,
   };
 }
 

@@ -6,9 +6,9 @@ import { shownDetail } from '../src/lib/task.js';
 const detail = (status: string): RequestDetail => ({ request: { id: 'R-01026', status } }) as unknown as RequestDetail;
 
 describe('shownDetail', () => {
-  it('shows the saved request while the reload has not landed (Granted, not To check)', () => {
+  it('shows the saved request while the reload has not landed (Attributed, not To check)', () => {
     const before = detail('needsCheck');
-    const saved = { id: 'R-01026', lines: ['Granted on appeal'], request: detail('granted').request, base: before };
+    const saved = { id: 'R-01026', lines: ['Attributed on appeal'], request: detail('granted').request, base: before };
     expect(shownDetail(before, saved).request.status).toBe('granted');
   });
   it('shows the reloaded data once it lands, and ignores another request or a save without answer', () => {

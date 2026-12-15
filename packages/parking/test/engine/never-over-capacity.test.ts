@@ -40,7 +40,7 @@ describe('never over capacity (Cyprien 14 Dec)', () => {
     expect(freeDaySpace(after, ['g'], DAY, { slotId: 'full', part: 'full' }, 'occasional', 'B3')).toBeNull();
   });
 
-  it('a new permit starts after the days already booked on the pool spare spaces', () => {
+  it('a new space starts after the days already booked on the pool spare spaces', () => {
     const pools: SpacePool[] = [{ id: 'g-carpool', carParkId: 'g', category: 'carpool', spaces: 2 }];
     // One crew holds a space; the daily round gave the other one for 10 Dec.
     const ctx = { ...context({ people, grants: [permit('C1', 'g-carpool')], bookings: [day('B1', 'g-carpool')] }), pools };
@@ -52,7 +52,7 @@ describe('never over capacity (Cyprien 14 Dec)', () => {
   });
 });
 
-describe('a first-come permit that starts later (review of PR 204)', () => {
+describe('a first-come space that starts later (review of PR 204)', () => {
   it('ends what it replaces the day before it really starts, not before the day asked', async () => {
     const { OFFERS } = await import('./build.js');
     const { runFirstCome } = await import('../../src/process.js');

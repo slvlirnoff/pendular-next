@@ -33,7 +33,7 @@ async function sim(opts: Parameters<typeof createApp>[1] = {}): Promise<Call> {
 }
 
 describe('sim run 3: the desk decides and corrects', () => {
-  it('upholding Camille’s appeal grants it at once (the page reloads to Granted)', async () => {
+  it('upholding Camille’s appeal attributes it at once (the page reloads to Attributed)', async () => {
     const call = await sim();
     const up = await call('POST', '/api/desk/decide', { requestIds: [CAMILLE_APPEAL], decision: 'upholdAppeal', reason: 'Early shift from 1 Nov: no public transport before 06:00.' });
     expect(up.status).toBe(200);

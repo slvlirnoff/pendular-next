@@ -35,7 +35,7 @@ describe('T13 seed: three leavers, three joiners', () => {
     for (const e of [PERMIT_LEAVER, WAITLIST_LEAVER, PT_LEAVER, ...JOINERS]) expect(Number(e.id.slice(2))).toBeGreaterThan(20);
   });
 
-  it('the permit holder: permit ends on the last day, the 2027 request is closed with the reason', async () => {
+  it('the space holder: space ends on the last day, the 2027 request is closed with the reason', async () => {
     const call = client();
     const d = (await call('GET', `/api/employees/${PERMIT_LEAVER.id}`)).body;
     const permit = d.grants.find((g: Grant) => g.offerId === 'yearly-permit-lhq' && g.employeeId === PERMIT_LEAVER.id);
@@ -70,7 +70,7 @@ describe('T13 seed: three leavers, three joiners', () => {
 });
 
 describe('T13: the desk sets a last day', () => {
-  it('a dry run changes nothing; the real one ends grants and hands the space on from the day after', async () => {
+  it('a dry run changes nothing; the real one ends attributions and hands the space on from the day after', async () => {
     const call = client();
     // Publish the 2027 round first: there is a waitlist to promote from.
     const sim = await call<Round>('POST', `/api/rounds/${ROUND}/simulate`, DESK, {});
@@ -124,7 +124,7 @@ describe('T13: the desk sets a last day', () => {
 });
 
 describe('T13: joiners ask before their first day', () => {
-  it('a late permit request starts on the first day and waits for the round, unranked', async () => {
+  it('a late space request starts on the first day and waits for the round, unranked', async () => {
     const call = client();
     const j = JOINERS[0]!;
     const r = await call<ParkingRequest>('POST', '/api/me/requests', j.id, { offerId: 'yearly-permit-lhq', carParkId: 'lhq-garage', plate: 'VD 300 300', declared: {} });

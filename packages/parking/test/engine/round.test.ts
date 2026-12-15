@@ -28,7 +28,7 @@ group('tiered round, the spec’s worked example', () => {
   const requests = people.map((p) => request(p.id, 'yearly'));
   const result = runTieredRound(r, requests, ctx);
 
-  it('hands out spaces tier by tier, with each tier’s candidates, granted and cut-off', () => {
+  it('hands out spaces tier by tier, with each tier’s candidates, attributed and cut-off', () => {
     expect(result.tiers.map((t) => [t.tierId, t.candidates, t.granted, t.cutOffRank])).toEqual([
       ['t1', 2, 2, null],
       ['t2', 10, 10, null],
@@ -53,11 +53,11 @@ group('tiered round, the spec’s worked example', () => {
     expect(w.sentence.en).toBe('Tier 4, t4: rank 191 of 200; the spaces went to the first 184. On the waitlist, place 7.');
   });
 
-  it('gives the granted a sentence a person can check', () => {
+  it('gives the attributed a sentence a person can check', () => {
     const p = result.tiers[3]!.placements[11]!;
     expect(p.granted).toBe(true);
     expect(p.key).toBe('3.99×');
-    expect(p.sentence.en).toBe('Granted: your PT trip takes 80 min vs 20 by car (ratio 4.0). Tier 4, t4: rank 12 of 200.');
+    expect(p.sentence.en).toBe('Attributed: your PT trip takes 80 min vs 20 by car (ratio 4.0). Tier 4, t4: rank 12 of 200.');
   });
 
   it('keeps the waitlist in tier order', () => {
@@ -84,7 +84,7 @@ group('tiered round, mechanics', () => {
     expect(finalPlacements(res).get('B')!.fellFrom).toEqual(['t1', 't2']);
   });
 
-  it('"if not granted: waitlist" skips the later tiers', () => {
+  it('"if not attributed: waitlist" skips the later tiers', () => {
     const people = [{ id: 'A', ratio: 3, dept: 'X' }, { id: 'B', ratio: 2.5, dept: 'X' }];
     const ctx = context({ people });
     const tiers = [tier('t1', { who: { field: 'department', op: 'eq', value: 'X' }, cap: { spaces: 1 }, ifNotGranted: 'waitlist' }), tier('t2')];
@@ -108,7 +108,7 @@ group('tiered round, mechanics', () => {
     expect(res.tiers[0]!.placements.map((p) => p.poolId ?? null)).toEqual(['g-reduced', 'g-reduced', 'g-yearly', null]);
   });
 
-  it('a "grant everyone" tier never goes over capacity: past the spaces, first on the waitlist (Cyprien 14 Dec)', () => {
+  it('a "attribution everyone" tier never goes over capacity: past the spaces, first on the waitlist (Cyprien 14 Dec)', () => {
     // The 2 spaces of the older reduced-mobility pool, then 1 in the general capacity, then none left.
     const people = crowd('R', 4, 2, { declared: { reducedMobility: true } });
     const t1 = tier('t1', { who: { field: 'reducedMobility', op: 'isTrue' }, poolIds: ['g-yearly'], grantAll: true });
@@ -173,7 +173,7 @@ group('tiered round, mechanics', () => {
     const [first, second] = res.tiers[0]!.placements;
     expect(first!.employeeId).toBe('B');
     expect(first!.score).toEqual({ total: 83.3, parts: [{ field: 'ptCarRatio', points: 33.3, max: 50 }, { field: 'seniorityYears', points: 50, max: 50 }] });
-    expect(first!.sentence.en).toBe('Granted. Tier 1, t1: rank 1 of 2.');
+    expect(first!.sentence.en).toBe('Attributed. Tier 1, t1: rank 1 of 2.');
     expect(second!.sentence.en).toBe('Tier 1, t1: rank 2 of 2; the space went to the first.');
   });
 
@@ -192,7 +192,7 @@ group('tiered round, mechanics', () => {
     const res = runTieredRound(r, people.map((p) => request(p.id, 'yearly')), ctx);
     const f = finalPlacements(res);
     expect(f.get('P005')).toMatchObject({ granted: true, note: NOTE.pinnedIn });
-    expect(f.get('P005')!.sentence.en).toBe('Granted by the mobility desk. Tier 1, t1: rank 4 of 4.');
+    expect(f.get('P005')!.sentence.en).toBe('Attributed by the mobility desk. Tier 1, t1: rank 4 of 4.');
     expect(f.get('P004')).toMatchObject({ granted: true, carParkId: 'h', note: NOTE.moved });
     expect(f.get('P001')).toMatchObject({ granted: false, tierId: null, note: NOTE.pinnedOut });
     // The pin took one of the two spaces; the move took none: P002 is the only one ranked in.
@@ -200,7 +200,7 @@ group('tiered round, mechanics', () => {
     expect(f.get('P003')!.granted).toBe(false);
   });
 
-  it('a pin in overrides eligibility: granted in the desk list, with a note saying so', () => {
+  it('a pin in overrides eligibility: attributed in the desk list, with a note saying so', () => {
     const people = [...crowd('P', 3, 3), { id: 'N001', ratio: 3, homeKm: 1 }];
     const ctx = context({ people });
     const by = { reason: 'medical, card pending', by: 'desk-mobility', at: '2026-11-14T10:00:00+01:00' };
@@ -212,7 +212,7 @@ group('tiered round, mechanics', () => {
     expect(desk.placements).toHaveLength(1);
     expect(desk.placements[0]).toMatchObject({ employeeId: 'N001', granted: true });
     expect(desk.placements[0]!.note).toContain(NOTE.ineligible);
-    expect(desk.placements[0]!.sentence.en).toBe('Granted by the mobility desk.');
+    expect(desk.placements[0]!.sentence.en).toBe('Attributed by the mobility desk.');
     // The pin used one of the two spaces.
     expect(res.tiers[0]!.granted).toBe(1);
   });
@@ -228,7 +228,7 @@ group('tiered round, mechanics', () => {
     expect(res.tiers[0]!.candidates).toBe(3);
   });
 
-  it('renewal tier (off by default): holders who still meet a tier keep their permit', () => {
+  it('renewal tier (off by default): holders who still meet a tier keep their space', () => {
     const people = crowd('P', 4, 3);
     const held: Grant = { id: 'G-old', requestId: 'R-old', employeeId: 'P004', offerId: 'yearly', kind: 'permit', from: '2026-01-01', to: '2026-12-31' };
     const ctx = context({ people, grants: [held] });
@@ -241,7 +241,7 @@ group('tiered round, mechanics', () => {
     expect(on.tiers[1]!.granted).toBe(1);
   });
 
-  it('department floor (off by default): each department gets at least n% of the granted', () => {
+  it('department floor (off by default): each department gets at least n% of the attributed', () => {
     const people = [...crowd('A', 6, 3, { dept: 'Sales' }), ...crowd('B', 2, 2, { dept: 'IT' })];
     const reqs = people.map((p) => request(p.id, 'yearly'));
     const ctx = context({ people });
@@ -269,13 +269,13 @@ group('what if', () => {
     const after = runTieredRound(round([tC, tS], { capacity: 6 }), reqs, ctx);
     const d = diffResults(before, after);
     expect(d.changed.map((c) => c.employeeId)).toEqual(['C002', 'C003', 'C004', 'C005', 'S002', 'S003', 'S004', 'S005']);
-    expect(d.summary.en).toBe('Changes 8 people: 4 now granted, 4 no longer granted, 0 in another tier or car park.');
+    expect(d.summary.en).toBe('Changes 8 people: 4 now attributed, 4 no longer attributed, 0 in another tier or car park.');
     expect(diffResults(before, before).summary.en).toBe('No change.');
   });
 });
 
 group('publish', () => {
-  it('turns a result into grants, waitlist statuses and refusals, each with its sentence', () => {
+  it('turns a result into attributions, waitlist statuses and refusals, each with its sentence', () => {
     const people = [{ id: 'A', ratio: 3 }, { id: 'B', ratio: 2.5 }, { id: 'NEAR', homeKm: 1 }];
     const ctx = context({ people });
     const reqs = people.map((p) => request(p.id, 'yearly'));
@@ -286,7 +286,7 @@ group('publish', () => {
     expect(by.A!.grants[0]).toMatchObject({ kind: 'permit', carParkId: 'g', poolId: 'g-yearly', space: '-1/001', priceChf: 110, from: '2027-01-01', to: '2027-12-31' });
     // Q2 (process flows): a round result is not an offer to accept: no answer date.
     expect(by.A!.request.dueOn).toBeUndefined();
-    expect(by.A!.request.decision!.sentence.en).toMatch(/^Granted: your PT trip/);
+    expect(by.A!.request.decision!.sentence.en).toMatch(/^Attributed: your PT trip/);
     expect(by.B!.request.status).toBe('waitlisted');
     expect(by.B!.request.placement).toMatchObject({ tierId: null, rank: 1 });
     expect(by.NEAR!.request.status).toBe('refused');
@@ -349,7 +349,7 @@ group('desk moves never go over capacity (Cyprien 14 Dec)', () => {
   const held = (n: number, poolId: string, cp: string, from = '2027-01-01', to = '2027-12-31'): Grant[] =>
     Array.from({ length: n }, (_, i) => ({ id: `GX${i}`, requestId: `RX${i}`, employeeId: `X${i}`, offerId: 'yearly', kind: 'permit' as const, carParkId: cp, poolId, from, to }));
 
-  it('yearly: a move to a car park whose spaces are all held is not granted there; the person is ranked as usual', () => {
+  it('yearly: a move to a car park whose spaces are all held is not attributed there; the person is ranked as usual', () => {
     const people = crowd('P', 3, 3);
     const move = { employeeId: 'P003', action: 'moveCarPark' as const, carParkId: 'h', ...by };
     const reqs = people.map((p) => request(p.id, 'yearly'));

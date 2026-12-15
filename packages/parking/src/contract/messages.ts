@@ -48,7 +48,7 @@ export function messageProblem(body: unknown, from: MessageSide, carParks: CarPa
     if (!p?.carParkId) return 'Offer a space: name the car park';
     if (!carParks.includes(p.carParkId)) {
       const other = elsewhere.find((c) => c.id === p.carParkId);
-      return other ? `${other.name} is at another site: a permit stays at the person's own site` : `Unknown car park ${p.carParkId}`;
+      return other ? `${other.name} is at another site: a space stays at the person's own site` : `Unknown car park ${p.carParkId}`;
     }
     if (p.dates && (!Array.isArray(p.dates) || p.dates.some((d) => !/^\d{4}-\d{2}-\d{2}$/.test(d)))) return 'dates are YYYY-MM-DD';
     if (p.period && !(p.period.from <= p.period.to)) return 'The period ends before it starts';
@@ -250,7 +250,7 @@ export function moveOfProposal(p: NonNullable<RequestMessage['proposal']>, today
 
 /** The decision sentence of a space the employee accepted. */
 export const acceptedSentence = (carPark: string): Localized => ({
-  en: `Granted: you accepted the space the mobility desk offered at ${carPark}.`,
+  en: `Attributed: you accepted the space the mobility desk offered at ${carPark}.`,
   fr: `Accordé : vous avez accepté la place proposée par le bureau de la mobilité à ${carPark}.`,
   de: `Bewilligt: Sie haben den vom Mobilitätsbüro angebotenen Platz in ${carPark} angenommen.`,
   it: `Concesso: ha accettato il posto offerto dall’ufficio mobilità a ${carPark}.`,

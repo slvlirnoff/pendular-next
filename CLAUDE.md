@@ -149,6 +149,13 @@ Text on screen reads like a work tool, not a pitch. Applies to every new or chan
   drop the subtitle or keep only facts (counts, dates, scope).
 - **Greetings only where a person would say them** (an e-mail, not a screen title).
 - Dates on screen are dd.mm.yyyy or "Fri 11 Dec", times 24 h; never ISO, never a raw key or error code.
+- **Words for the thing (JM wording pass, Cyprien 15 Dec 2026)**: what a person gets is a **space** (EN), **place de parc**
+  (FR), **Parkplatz** (DE), **posto auto** (IT), never "permit", "abonnement de parking", "Bewilligung", "permesso".
+  The desk's record is an **attribution** (menu "Attributions", decision "attributed"; FR attribution/accordée, DE
+  Zuteilung/bewilligt, IT assegnazione/concessa), never "grant". The company's cars are **fleet vehicles** (véhicule de
+  la flotte, Flottenfahrzeug, veicolo della flotta), never "pool car", "véhicule de service/de pool", "auto aziendale".
+  Code keeps `permit`, `Grant`, `/api/grants` and `fleet*` names; `apps/parking-desk/test/grant-words.test.ts` checks the
+  screen words. "Abonnement" stays for a PT pass, "auto aziendale"/"voiture de service" for a person's own company car.
 
 ## Shared UI pieces (N0, `packages/parking-ui`)
 

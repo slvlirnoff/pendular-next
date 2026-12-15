@@ -87,7 +87,7 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
       expect(c.quota.used - before).toBe(0.5);
     });
 
-    it('QW2: a holder at HQ books a day at Renens; granted, it releases their HQ space that day; cancelled, gives it back', async () => {
+    it('QW2: a holder at HQ books a day at Renens; attributed, it releases their HQ space that day; cancelled, gives it back', async () => {
       const call = await open(firstCome());
       const ren = (await cal(call, HOLDER, 'carParkId=renens-lot')).body;
       expect(ren.otherSite?.permitCarParkId).toBe('lhq-garage');
@@ -130,7 +130,7 @@ for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', 
 }
 
 describe('B3 on the parking API only', () => {
-  it('QW2 (Cyprien): asking a day at the other site releases the holder’s own space in the same step; granted by its round, the release stands', async () => {
+  it('QW2 (Cyprien): asking a day at the other site releases the holder’s own space in the same step; attributed by its round, the release stands', async () => {
     const p = await openApp(fx);
     const call: Call = async (method, path, user = DESK, body) => {
       const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
@@ -157,7 +157,7 @@ describe('B3 on the parking API only', () => {
     expect(p.service.ctx().releases.some((x) => x.id === rel.id)).toBe(true);
   });
 
-  it('QW2 (Cyprien): the other-site day not granted by its round gives the holder their own space back', async () => {
+  it('QW2 (Cyprien): the other-site day not attributed by its round gives the holder their own space back', async () => {
     const p = await openApp(fx);
     const res = await p.app.request('/api/me/bookings', { method: 'POST', headers: { 'content-type': 'application/json', 'X-Demo-User': HOLDER }, body: JSON.stringify({ carParkId: 'renens-lot', dates: [DAY] }) });
     expect(res.status).toBe(200);
@@ -192,7 +192,7 @@ describe('B3 on the parking API only', () => {
     expect(r.body[0]!.id.endsWith('~ev')).toBe(true);
     expect(day((await cal(call, ev, 'carParkId=lhq-garage')).body).mine.charger).toBe(true);
     const req = (await call<{ request: ParkingRequest }[]>('GET', '/api/me/requests', ev)).body.find((x) => x.request.id === r.body[0]!.requestId)!.request;
-    expect(req.decision?.sentence.en).toMatch(/^Granted: Mon 14 December\. With a charger\.$/);
+    expect(req.decision?.sentence.en).toMatch(/^Attributed: Mon 14 December\. With a charger\.$/);
     expect(req.decision?.sentence.fr).not.toMatch(/\d{4}-\d\d-\d\d/);
   });
 

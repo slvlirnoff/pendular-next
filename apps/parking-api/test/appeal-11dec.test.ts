@@ -57,7 +57,7 @@ describe.each([
   ['parking API', () => realApi()],
   ['fixture API', mockApi],
 ])('an appeal upheld before the round runs (%s)', (_name, make) => {
-  it('puts the request back in its round, with no decision and no grant', async () => {
+  it('puts the request back in its round, with no decision and no attribution', async () => {
     const call = make();
     expect((await call('POST', '/api/desk/decide', { requestIds: [PENDING], decision: 'refuse', reason: 'After your move you live close to the office.' })).status).toBe(200);
     const ap = await call<ParkingRequest>('POST', `/api/me/requests/${PENDING}/appeal`, { text: 'The move was recorded wrong: I still live in Moudon.' }, INES);

@@ -124,7 +124,7 @@ export const messageRoutes: Handlers = {
     const problem = answerProblem(r, m, body?.answer, !!held);
     if (problem === 'noMessage') notFound(`message ${params.mid}`);
     if (problem === 'badAnswer' || problem === 'notAnOffer') badRequest(problem === 'badAnswer' ? 'answer is accepted or declined' : 'Only an offered space is answered');
-    if (problem) conflict(problem, { alreadyAnswered: 'This offer is already answered', alreadyGranted: 'The request is already granted', requestClosed: 'The request is closed' }[problem] ?? problem);
+    if (problem) conflict(problem, { alreadyAnswered: 'This offer is already answered', alreadyGranted: 'The request is already attributed', requestClosed: 'The request is closed' }[problem] ?? problem);
     const answered: RequestMessage = { ...m!, answer: body.answer, answeredAt: svc.now, readAt: m!.readAt ?? svc.now };
     svc.db.put('messages', answered);
     const withLine: ParkingRequest = { ...r, history: [...r.history, answerEvent(answered, e.id, svc.now)] };

@@ -10,7 +10,7 @@ const en = {
   'm.msg.sendDoc': 'The desk asked for: {document}. Attach it here.',
   'm.msg.send': 'Send',
   'm.msg.sent': 'Sent to the mobility desk.',
-  'm.msg.accepted': 'Space accepted: {name} is granted.',
+  'm.msg.accepted': 'Space accepted: {name} is attributed.',
   'm.msg.declined': 'You declined the space. The mobility desk will get back to you.',
   'm.msg.tabUnread': '{n, plural, one {# unread message} other {# unread messages}}',
 };

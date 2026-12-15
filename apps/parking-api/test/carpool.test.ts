@@ -69,7 +69,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect((await call<CarpoolMatch[]>('GET', '/api/me/carpool/matches', NINA)).body).toEqual([]);
     });
 
-    it('only an opted-in driver asks for the permit; passengers are never picked from the staff list', async () => {
+    it('only an opted-in driver asks for the space; passengers are never picked from the staff list', async () => {
       const call = make();
       const before = await call('POST', '/api/me/requests', DRIVER, { offerId: 'carpool', carParkId: 'lhq-garage', period: PERIOD, acknowledgedGivesUp: true });
       expect(before.status).toBe(409);
@@ -78,7 +78,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect((await call('GET', '/api/me/carpool/crew', DRIVER)).body).toBeNull();
     });
 
-    it('waits for a passenger, then grants as soon as ONE confirms: carpool rate for the driver, nothing for passengers', async () => {
+    it('waits for a passenger, then attributes as soon as ONE confirms: carpool rate for the driver, nothing for passengers', async () => {
       const call = make();
       const r = await driverWithPermit(call);
       expect(r).toMatchObject({ status: 'needsCheck', inbox: ['carpoolPartner'] });

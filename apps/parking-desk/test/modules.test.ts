@@ -40,7 +40,7 @@ describe('menu and modules', () => {
 describe('company configuration and modules (14 Dec)', () => {
   const travel = { parking: false, fleet: false, travelExpense: true, carpool: false };
   const all = { parking: true, fleet: true, travelExpense: true, carpool: true };
-  it('a fleet-only company keeps the car parks screen (pool car spaces)', () => {
+  it('a fleet-only company keeps the car parks screen (fleet car spaces)', () => {
     expect(paths(menuFor(see, 'mobilityManager', { parking: false, fleet: true, travelExpense: false, carpool: false }))).toEqual(expect.arrayContaining(['setup', 'fleet', 'travel-policy']));
   });
   it('tabs and values of a switched-off module go', () => {

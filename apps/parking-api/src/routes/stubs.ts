@@ -21,7 +21,7 @@ function pendingGet(key: PendingGetKey, c: Call<RouteKey>): unknown {
   if (need.employee === 'param') ctx.employee = c.svc.employee(params.id!);
   if (need.grant) {
     const g = c.svc.db.get('grants', params.id!);
-    if (!g) throw new HttpError(404, 'notFound', `grant ${params.id}`);
+    if (!g) throw new HttpError(404, 'notFound', `attribution ${params.id}`);
     ctx.grant = g;
     ctx.employee = c.svc.employee(g.employeeId);
   }

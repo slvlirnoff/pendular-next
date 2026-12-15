@@ -23,7 +23,7 @@ describe('leaverEffects', () => {
   };
   const fx = leaverEffects(e, state, NOW, TODAY);
 
-  it('ends the person’s grants on the last day; a grant not started never runs', () => {
+  it('ends the person’s attributions on the last day; an attribution not started never runs', () => {
     expect(fx.grants.map((g) => [g.id, g.endedOn])).toEqual([
       ['G1', '2026-12-18'],
       ['G2', '2026-12-31'],
@@ -81,7 +81,7 @@ describe('carpool crews (K2 rules)', () => {
   const crew = { id: 'C1', driverId: 'E-D', siteId: 's', permitRequestId: 'RD', grantId: 'GD', seats: 4, status: 'active' as const, createdAt: NOW, passengers: [{ employeeId: 'E-P', state: 'confirmed' as const, invitedAt: NOW, invitedVia: 'match' as const, joinedOn: '2026-11-01', grantId: 'GP' }] };
   const state = { grants: [driverGrant, passengerGrant], requests: [], bookings: [], crews: [crew] };
 
-  it('a passenger who leaves leaves the crew: their grant ends, the driver left alone gets the grace period', () => {
+  it('a passenger who leaves leaves the crew: their attribution ends, the driver left alone gets the grace period', () => {
     const fx = leaverEffects({ id: 'E-P', employment: { to: '2026-12-18' } }, state, NOW, TODAY, 'system', cfg);
     expect(fx.grants.map((g) => [g.id, g.endedOn])).toEqual([['GP', '2026-12-18']]);
     expect(fx.crews[0]).toMatchObject({ status: 'grace', graceUntil: '2027-01-17' });

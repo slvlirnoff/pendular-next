@@ -63,7 +63,7 @@ for (const [name, open] of [['API', api], ['mock', mock]] as const) {
   });
 
   describe(`person days (${name})`, () => {
-    it("lists Ines's released days of December and her permit", async () => {
+    it("lists Ines's released days of December and her space", async () => {
       const call = await open();
       const d = (await call<PersonDays>('GET', '/api/desk/people/E-0001/days?month=2026-12', DESK)).body;
       expect(d.month).toBe('2026-12');

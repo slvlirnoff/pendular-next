@@ -97,10 +97,10 @@ export const extensionStart = (g: Pick<Grant, 'to' | 'endedOn'>): IsoDate => add
 
 /** Why an extension cannot be asked for this grant (null when it can). */
 export function extensionProblem(g: Pick<Grant, 'employeeId' | 'offerId' | 'endedOn' | 'to'> | undefined, employeeId: string, offerId: string, today: IsoDate): string | null {
-  if (!g || g.employeeId !== employeeId) return 'No such grant of yours';
-  if (g.offerId !== offerId) return 'The extension is for the same offer as the grant';
-  if (g.endedOn && g.endedOn < g.to) return 'This grant has ended';
-  if (g.to < addDays(today, -1)) return 'This grant has ended';
+  if (!g || g.employeeId !== employeeId) return 'No such attribution of yours';
+  if (g.offerId !== offerId) return 'The extension is for the same offer as the attribution';
+  if (g.endedOn && g.endedOn < g.to) return 'This attribution has ended';
+  if (g.to < addDays(today, -1)) return 'This attribution has ended';
   return null;
 }
 

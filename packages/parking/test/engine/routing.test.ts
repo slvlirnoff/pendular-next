@@ -39,7 +39,7 @@ describe('backToRound', () => {
 });
 
 describe('dates and addresses', () => {
-  it('a withdrawal never ends before the grant starts', () => {
+  it('a withdrawal never ends before the attribution starts', () => {
     expect(lastDayHeld({ from: '2026-12-09' }, '2026-12-09')).toBe('2026-12-09');
     expect(lastDayHeld({ from: '2027-01-01' }, '2026-12-09')).toBe('2026-12-31');
     expect(lastDayHeld({ from: '2026-01-01' }, '2026-12-09', '2026-12-31')).toBe('2026-12-31');

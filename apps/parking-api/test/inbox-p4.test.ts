@@ -32,7 +32,7 @@ const occasionalId = fx.company.offers.find((o) => o.type === 'occasional')!.id;
 
 for (const [name, open] of [['API', api], ['mock', mock]] as const) {
   describe(`P4 quota increase (${name})`, () => {
-    it('asked, shown to the desk as a quota task, granted for fewer days; the calendar counts it', async () => {
+    it('asked, shown to the desk as a quota task, attributed for fewer days; the calendar counts it', async () => {
       const { call } = await open();
       const before = (await call<CalendarView>('GET', '/api/me/calendar?month=2026-12', DANIEL)).body.quotaStatus!;
       expect(before.perMonth).not.toBeNull();

@@ -285,7 +285,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   const yearlyOfferOf = (siteId: string, offerId?: string): { site: Site; offer: Offer } => {
     const site = company.sites.find((x) => x.id === siteId) ?? notFound(`site ${siteId}`);
     const offer = offerId ? (offerById.get(offerId) ?? notFound(`offer ${offerId}`)) : company.offers.find((o) => o.type === 'yearlyPermit' && o.active && o.siteIds.includes(site.id));
-    if (!offer) bad([`No active yearly permit offer at ${site.name}: add one first`]);
+    if (!offer) bad([`No active yearly space offer at ${site.name}: add one first`]);
     if (!offer!.siteIds.includes(site.id)) bad([`${offer!.name.en ?? offer!.name.fr} is not an offer of ${site.name}`]);
     return { site, offer: offer! };
   };
@@ -753,7 +753,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         return ps.length ? `${ps.filter((p) => p.state === 'confirmed').length} of ${ps.length} invited passengers confirmed` : 'No passenger invited yet';
       }
       case 'quota': return isQuotaIncrease(r) ? `Asks for ${r.quotaIncrease?.askedPerMonth} days a month instead of ${r.quotaIncrease?.currentPerMonth}` : `Would go over the monthly quota of occasional days`;
-      case 'spotCheck': return 'Granted instantly, random check of the receipt';
+      case 'spotCheck': return 'Attributed instantly, random check of the receipt';
       case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
       default: return 'Needs a decision';
     }
@@ -1175,7 +1175,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const ls = ledger.get(month)!.filter((l) => l.kind === k);
       const people = new Set(ls.map((l) => l.employeeId)).size;
       switch (k) {
-        case 'permitFee': return `${people} permits`;
+        case 'permitFee': return `${people} spaces`;
         case 'occasionalFee': return `${ls.length} days and half days`;
         case 'visitorCharge': return `${ls.length} visits`;
         case 'releaseCredit': return `${ls.length} released days${cfg.releaseCredit.onlyWhenRebooked ? ', rebooked' : ''}, ${fmtChf(cfg.releaseCredit.chf)}`;
@@ -1545,7 +1545,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           continue;
         }
         if (r.kind === 'suspension' && (b.terms || b.preview)) {
-          rejected.push({ requestId: id, why: 'A long leave takes no terms: grant it to suspend the grant' });
+          rejected.push({ requestId: id, why: 'A long leave takes no terms: attribute it to suspend the space' });
           continue;
         }
         const pd = r.period ?? { from: today(), to: `${today().slice(0, 4)}-12-31` };
@@ -1593,7 +1593,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             if (r.kind === 'suspension') {
               const g = state.grants.find((x) => x.id === r.suspension?.grantId);
               if (!g) {
-                rejected.push({ requestId: id, why: 'The grant to suspend is gone' });
+                rejected.push({ requestId: id, why: 'The attribution to suspend is gone' });
                 continue;
               }
               try {
@@ -1688,17 +1688,17 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
             drop('addressCorrected');
             if (against) {
               // Q4 (process flows), as the API: the desk's end or move of the permit is reverted.
-              const g = state.grants.find((x) => x.id === against.id) ?? notFound(`grant ${against.id}`);
+              const g = state.grants.find((x) => x.id === against.id) ?? notFound(`attribution ${against.id}`);
               let sentence: Localized;
               if (against.action === 'end') {
                 const out = revertEnd(g, state.grants, { today: today(), now, by: c.user! });
-                if (!out.save.length) throw new HttpError(409, 'cannotRevert', 'The permit’s period is over: there is nothing to run again');
+                if (!out.save.length) throw new HttpError(409, 'cannotRevert', 'The space’s period is over: there is nothing to run again');
                 out.save.forEach(putGrant);
                 sentence = out.sentence;
               } else {
                 const ch = [...(g.changes ?? [])].reverse().find((x) => x.action === 'move' && x.at === against.changeAt);
                 const back = ch?.before?.carParkId;
-                if (typeof back !== 'string') throw new HttpError(409, 'cannotRevert', 'The car park before the move is not known: move the permit by hand');
+                if (typeof back !== 'string') throw new HttpError(409, 'cannotRevert', 'The car park before the move is not known: move the space by hand');
                 const poolId = typeof ch!.before!.poolId === 'string' ? ch!.before!.poolId : undefined;
                 sentence = runGrantAction(g, { action: 'move', carParkId: back, ...(poolId ? { poolId } : {}), from: g.from > today() ? g.from : today() }, c.user!, true).sentence;
               }
@@ -2496,9 +2496,9 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const ledgerMap = new Map(ledgerMonths.map((m) => [m, ledgerForMonth(m, ctx, employees)]));
       const cc = financeByCostCentre(ledgerMap, month, modulesOf(config()).fleet ? fleetReportStore : null);
       const kinds: [string, (g: Grant) => boolean][] = [
-        ['Yearly permit (car)', (g) => g.kind === 'permit'],
+        ['Yearly space (car)', (g) => g.kind === 'permit'],
         ['PT subsidy', (g) => g.offerId === idOf('ptSubsidy')],
-        ['Carpool permit', (g) => g.kind === 'carpoolPermit'],
+        ['Carpool space', (g) => g.kind === 'carpoolPermit'],
         ['Bike subsidy (3 years)', (g) => g.offerId === 'bike-subsidy'],
         ['Mobility budget', (g) => g.kind === 'budget'],
       ];
@@ -3107,7 +3107,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
           if (pending) pending.status = 'granted';
           else state.bookings.push({ id: `B-${next.id}-${b.date}`, employeeId: next.employeeId, carParkId: b.carParkId, date: b.date, ...slotFields(config(), slotIdOf(next)), status: 'granted', requestId: next.id, createdAt: now, ...(b.poolId ? { poolId: b.poolId } : {}) });
           next.status = 'granted';
-          next.decision = { at: now, by: 'system', outcome: 'granted', sentence: L('A space came free: granted from the waitlist.', 'Une place s’est libérée : accordée depuis la liste d’attente.') };
+          next.decision = { at: now, by: 'system', outcome: 'granted', sentence: L('A space came free: attributed from the waitlist.', 'Une place s’est libérée : accordée depuis la liste d’attente.') };
           const ri = state.rounds.findIndex((x) => x.id === next.roundId);
           if (ri >= 0) state.rounds[ri] = roundWithPromoted(state.rounds[ri]!, next.id, b.date);
         }
@@ -3383,7 +3383,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const problem = answerProblem(r, m, c.body?.answer, !!held);
       if (problem === 'noMessage') notFound(`message ${c.params.mid}`);
       if (problem === 'badAnswer' || problem === 'notAnOffer') throw new HttpError(400, 'badRequest', problem === 'badAnswer' ? 'answer is accepted or declined' : 'Only an offered space is answered');
-      if (problem) throw new HttpError(409, problem, ({ alreadyAnswered: 'This offer is already answered', alreadyGranted: 'The request is already granted', requestClosed: 'The request is closed' } as Record<string, string>)[problem] ?? problem);
+      if (problem) throw new HttpError(409, problem, ({ alreadyAnswered: 'This offer is already answered', alreadyGranted: 'The request is already attributed', requestClosed: 'The request is closed' } as Record<string, string>)[problem] ?? problem);
       const answered: RequestMessage = { ...m!, answer: c.body.answer, answeredAt: now, readAt: m!.readAt ?? now };
       if (answered.answer === 'accepted' && held) {
         r.history.push(answerEvent(answered, by, now));
@@ -3440,7 +3440,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
     },
     'GET /api/grants/:id': (c) => {
       if (!company.deskUsers.some((u) => u.id === c.user)) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
-      const g = state.grants.find((x) => x.id === c.params.id) ?? notFound(`grant ${c.params.id}`);
+      const g = state.grants.find((x) => x.id === c.params.id) ?? notFound(`attribution ${c.params.id}`);
       return grantPage(grantSource(), g);
     },
     'POST /api/grants/:id/actions': (c) => {
@@ -3448,8 +3448,8 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!d) throw new HttpError(c.user ? 403 : 401, c.user ? 'deskOnly' : 'noUser', 'This is for the mobility desk');
       if (d.readOnly) throw new HttpError(403, 'readOnly', `${d.name} has read-only access`);
       // B5 (Q2), as the API: HR sets long leaves (suspend, resume) only.
-      if (!grantActionAllowed(d.role, (c.body as GrantActionBody | undefined)?.action ?? '')) throw new HttpError(403, 'readOnly', `Only the mobility manager can ${String((c.body as GrantActionBody | undefined)?.action)} a grant; HR sets long leaves (suspend, resume)`);
-      const g = state.grants.find((x) => x.id === c.params.id) ?? notFound(`grant ${c.params.id}`);
+      if (!grantActionAllowed(d.role, (c.body as GrantActionBody | undefined)?.action ?? '')) throw new HttpError(403, 'readOnly', `Only the mobility manager can ${String((c.body as GrantActionBody | undefined)?.action)} an attribution; HR sets long leaves (suspend, resume)`);
+      const g = state.grants.find((x) => x.id === c.params.id) ?? notFound(`attribution ${c.params.id}`);
       return runGrantAction(g, c.body as GrantActionBody, d.id);
     },
 
@@ -3538,7 +3538,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       const grants = state.grants.filter((g) => g.poolId && ids.has(g.poolId) && (g.endedOn ?? g.to) >= today()).length;
       const bookings = state.bookings.filter((b) => b.carParkId === cp.id && b.date >= today() && b.status === 'granted').length;
       const rounds = state.rounds.filter((r) => r.kind !== 'daily' && r.carParkIds.includes(cp.id)).length;
-      if (grants || bookings || rounds) throw new HttpError(409, 'carParkInUse', `${cp.name} has ${grants} running permits, ${bookings} booked days and ${rounds} rounds: it cannot be removed`);
+      if (grants || bookings || rounds) throw new HttpError(409, 'carParkInUse', `${cp.name} has ${grants} running spaces, ${bookings} booked days and ${rounds} rounds: it cannot be removed`);
       company.pools = company.pools.filter((p) => p.carParkId !== cp.id);
       company.carParks = company.carParks.filter((x) => x.id !== cp.id);
       for (const o of company.offers) if (o.carParkIds.includes(cp.id)) putOffer({ ...o, carParkIds: o.carParkIds.filter((x) => x !== cp.id) });
@@ -4312,7 +4312,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
       if (!isNoteKind(kind)) throw new HttpError(400, 'badRequest', 'kind is person, request or grant');
       if (kind === 'person') return (empById.get(id) ?? notFound(`employee ${id}`)).id;
       if (kind === 'request') return (state.requests.find((r) => r.id === id) ?? notFound(`request ${id}`)).employeeId;
-      return (state.grants.find((g) => g.id === id) ?? notFound(`grant ${id}`)).employeeId;
+      return (state.grants.find((g) => g.id === id) ?? notFound(`attribution ${id}`)).employeeId;
     };
     h['GET /api/desk/notes/:kind/:id'] = (c) => {
       deskOrThrow(c, false);
@@ -4703,7 +4703,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         if (need.employee === 'caller') ctx.employee = me(c);
         if (need.employee === 'param') ctx.employee = empById.get(c.params.id!) ?? notFound(`employee ${c.params.id}`);
         if (need.grant) {
-          ctx.grant = state.grants.find((g) => g.id === c.params.id) ?? notFound(`grant ${c.params.id}`);
+          ctx.grant = state.grants.find((g) => g.id === c.params.id) ?? notFound(`attribution ${c.params.id}`);
           ctx.employee = empById.get(ctx.grant.employeeId);
         }
         if (ctx.employee) ctx.siteName = company.sites.find((x) => x.id === ctx.employee!.siteId)?.name;

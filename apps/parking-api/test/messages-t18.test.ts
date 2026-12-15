@@ -84,7 +84,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(inbox.body.unreadMessages).toBeGreaterThanOrEqual(1);
     });
 
-    it('an employee question on a granted request reaches the inbox until the desk answers', async () => {
+    it('an employee question on an attributed request reaches the inbox until the desk answers', async () => {
       const call = await open();
       const q = await call('POST', '/api/requests/R-00001/messages', 'E-0001', { kind: 'text', body: 'Can I park at Renens next week?' });
       expect(q.status).toBe(200);
@@ -98,7 +98,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(inbox.body.items.some((i) => i.requestId === 'R-00001')).toBe(false);
     });
 
-    it('offer a space: accept grants it at the proposed car park; a second answer is refused', async () => {
+    it('offer a space: accept attributes it at the proposed car park; a second answer is refused', async () => {
       const call = await open();
       const offer = await call<RequestMessage>('POST', `/api/requests/${CAMILLE_APPEAL}/messages`, DESK, { kind: 'offerSpace', body: 'A space in the garage is free until the end of the year.', proposal: { carParkId: 'lhq-garage', spaceId: '-2/199', period: { from: '2026-12-14', to: '2026-12-31' } } });
       expect(offer.status).toBe(200);

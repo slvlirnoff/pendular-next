@@ -94,7 +94,7 @@ function checkOffer(svc: Service, body: Partial<Offer> | undefined, id: string):
   if (!body.name?.fr) badRequest('name.fr is required');
   if (!PROCESSES.includes(body.process!)) badRequest(`process must be one of ${PROCESSES.join(', ')}`);
   // G14 (process flows): a carpool permit is granted when a passenger confirms (K2), never by a round or the desk.
-  if (body.type === 'carpool' && body.process !== 'firstCome') badRequest('A carpool offer is granted when a passenger confirms: process is firstCome');
+  if (body.type === 'carpool' && body.process !== 'firstCome') badRequest('A carpool offer is attributed when a passenger confirms: process is firstCome');
   const siteIds = body.siteIds ?? [];
   const carParkIds = body.carParkIds ?? [];
   if (!Array.isArray(siteIds) || !Array.isArray(carParkIds)) badRequest('siteIds and carParkIds are lists');
@@ -208,7 +208,7 @@ export const setupRoutes: Handlers = {
     const keep = new Set(pools.map((p) => `${cp.id}-${p.category}`));
     const drop = svc.db.all('pools').filter((x) => x.carParkId === cp.id && !keep.has(x.id));
     // Checked before any write.
-    for (const p of drop) if (svc.db.all('grants').some((g) => g.poolId === p.id && (g.endedOn ?? g.to) >= svc.today())) badRequest(`Pool ${p.id} still has permits: move them before removing it`);
+    for (const p of drop) if (svc.db.all('grants').some((g) => g.poolId === p.id && (g.endedOn ?? g.to) >= svc.today())) badRequest(`Pool ${p.id} still has spaces: move them before removing it`);
     // World run (13 Dec): a yearly round not yet run hands out the car park's yearly spaces as they are
     // now; it kept the figure from when it was drafted (236 permits for 200 spaces). A figure the desk
     // typed itself (differs from the old pools) stays.

@@ -29,7 +29,7 @@ describe('demo fleet history (F1)', () => {
     }
   });
 
-  it('a booking made from a trip is created when the pool vehicle was chosen on it (sim T-003)', () => {
+  it('a booking made from a trip is created when the fleet vehicle was chosen on it (sim T-003)', () => {
     const trips = new Map(f.trips.map((t) => [t.id, t]));
     for (const b of f.bookings) {
       const t = b.tripId ? trips.get(b.tripId) : undefined;

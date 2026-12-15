@@ -515,7 +515,7 @@ const FIELD: Record<RuleField, { name: Full; unit: Unit; digits?: number }> = {
   businessCarUse: { name: L('voiture utilisée pour le travail', 'car used for work', 'Auto für Geschäftsfahrten', 'auto usata per lavoro'), unit: '' },
   hasPlate: { name: L('plaque déclarée', 'plate declared', 'Kontrollschild angegeben', 'targa dichiarata'), unit: '' },
   drivingLicence: { name: L('permis de conduire vu', 'driving licence seen', 'Führerausweis gesehen', 'licenza di condurre vista'), unit: '' },
-  holdsPermit: { name: L('abonnement de parking', 'parking permit', 'Parkbewilligung', 'abbonamento di parcheggio'), unit: '' },
+  holdsPermit: { name: L('place de parc', 'parking space', 'Parkplatz', 'posto auto'), unit: '' },
   holdsPtSubsidy: { name: L('subvention TP', 'PT subsidy', 'ÖV-Beitrag', 'sussidio TP'), unit: '' },
   holdsBudget: { name: L('budget mobilité', 'mobility budget', 'Mobilitätsbudget', 'budget mobilità'), unit: '' },
   isCarpoolPassenger: { name: L('passager de covoiturage', 'carpool passenger', 'Mitfahrer/in einer Fahrgemeinschaft', 'passeggero di car pooling'), unit: '' },

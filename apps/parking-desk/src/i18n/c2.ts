@@ -23,9 +23,9 @@ export const C2: Dicts = {
   },
   en: {
     'd.task.upholdGives': 'Upholding the appeal: {what}',
-    'd.actHint.upholdAppeal.subsidy': 'grants the subsidy',
+    'd.actHint.upholdAppeal.subsidy': 'attributes the subsidy',
     'd.actHint.upholdAppeal.waitlistTop': 'first of {n} on the waitlist',
-    'desk.done.upholdAppeal.subsidy': 'Appeal upheld: the subsidy is granted.',
+    'desk.done.upholdAppeal.subsidy': 'Appeal upheld: the subsidy is attributed.',
     'desk.done.upholdAppeal.waitlistTop': 'Appeal upheld: first on the waitlist.',
     'inbox.check.appeal.3': 'What upholding gives for this offer (under Uphold)',
     'd.pt.connections': '{n, plural, =0 {No PT connection} one {# PT connection} other {# PT connections}} between {from} and {to}',

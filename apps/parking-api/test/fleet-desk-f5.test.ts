@@ -33,7 +33,7 @@ describe.each([
   ['api', real],
   ['mock', mock],
 ])('F5 fleet desk (%s)', (_, make) => {
-  it('shows the week: every vehicle, bars, tiles, where pool cars park', async () => {
+  it('shows the week: every vehicle, bars, tiles, where fleet cars park', async () => {
     const call = make();
     const c = await call('/api/fleet/calendar');
     expect(c.status).toBe(200);

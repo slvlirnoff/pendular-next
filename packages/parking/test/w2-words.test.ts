@@ -4,8 +4,8 @@ import { financeBasisText } from '../src/contract/financeBasis.js';
 
 describe('W2 (run 5) e-mail and finance words', () => {
   it('drops the title head the body repeats, in each language, and keeps other bodies as they are', () => {
-    const title = { fr: 'Accordé : Parking occasionnel', en: 'Granted: Occasional parking', de: 'Bewilligt: Gelegentliches Parken', it: 'Concesso: Parcheggio occasionale' };
-    const body = { fr: 'Accordé : ven. 11 décembre, garage Lausanne HQ.', en: 'Granted: Fri 11 Dec, Lausanne HQ garage.', de: 'Ihr Platz ist reserviert.', it: 'Concesso: ven 11 dic.' };
+    const title = { fr: 'Accordé : Parking occasionnel', en: 'Attributed: Occasional parking', de: 'Bewilligt: Gelegentliches Parken', it: 'Concesso: Parcheggio occasionale' };
+    const body = { fr: 'Accordé : ven. 11 décembre, garage Lausanne HQ.', en: 'Attributed: Fri 11 Dec, Lausanne HQ garage.', de: 'Ihr Platz ist reserviert.', it: 'Concesso: ven 11 dic.' };
     const out = withoutEcho(title, body);
     expect(out.fr).toBe('Ven. 11 décembre, garage Lausanne HQ.');
     expect(out.en).toBe('Fri 11 Dec, Lausanne HQ garage.');
