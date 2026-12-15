@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
+import { modulesOfOffer } from '@pareto/parking/contract';
 import type { CompanyFile } from '@pareto/parking/fixtures';
 import { generateCompany } from '../../../data/demo/companies/make.js';
 import { PROFILES, profileOf } from '../../../data/demo/companies/profiles.js';
@@ -36,7 +37,8 @@ describe('other demo companies (data/demo/companies)', () => {
       for (const r of c.roundPolicies) for (const t of r.tiers) for (const id of t.poolIds) expect(pools.has(id), `${p.id} ${r.id} ${id}`).toBe(true);
       expect(c.company.config?.modules?.parking).toBe(p.modules.parking);
       // No module: no offer of that kind.
-      if (!p.modules.parking) expect(c.offers).toEqual([]);
+      // JM task 2 (O7): with parking off only the request types that need no parking (a new place, a business request).
+      if (!p.modules.parking) expect(c.offers.filter((o) => modulesOfOffer(o).includes('parking'))).toEqual([]);
       for (const u of c.deskUsers) expect(u.email?.endsWith(`@${p.domain}`)).toBe(true);
     }
   });

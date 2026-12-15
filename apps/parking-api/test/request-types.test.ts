@@ -55,7 +55,7 @@ describe.each([
   it('a new place: the desk adds it to the company places', async () => {
     const call = make();
     expect((await call('/api/me/requests', 'E-0030', 'POST', { offerId: 'new-place', placeAsk: { name: 'Client Nyon', kind: 'customer', address: 'Rue de la Gare 1', town: 'Nyon' } })).status).toBe(400);
-    const r = await call('/api/me/requests', 'E-0030', 'POST', { offerId: 'new-place', placeAsk: { name: 'Client Nyon', kind: 'customer', address: 'Rue de la Gare 1', town: 'Nyon', costCentre: 'CC-510' } });
+    const r = await call('/api/me/requests', 'E-0030', 'POST', { offerId: 'new-place', placeAsk: { name: 'Client Nyon', kind: 'customer', address: 'Rue de la Gare 1', town: 'Nyon', costCentre: 'CC-510', location: { lat: 46.383, lon: 6.239 } } });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
     expect(r.body).toMatchObject({ status: 'needsCheck', inbox: ['manualProcess'] });
     const d = await call('/api/desk/decide', DESK, 'POST', { requestIds: [r.body.id], decision: 'grant' });
@@ -65,6 +65,12 @@ describe.each([
     expect(d.body.updated[0].status).toBe('granted');
     const list = ((await call('/api/desk/places', DESK)).body as { place: { id: string } }[]).map((x) => x.place);
     expect(list.find((p) => p.id === placeId)).toMatchObject({ costCentre: 'CC-510', requestId: r.body.id });
+    // No point from the ask: the desk gives one (the API also tries its geocoder); never a place at 0, 0.
+    const r2 = await call('/api/me/requests', 'E-0030', 'POST', { offerId: 'new-place', placeAsk: { name: 'Fournisseur X', kind: 'supplier', address: 'Nowhere 999', town: 'Zzz', costCentre: 'CC-510' } });
+    const d2 = await call('/api/desk/decide', DESK, 'POST', { requestIds: [r2.body.id], decision: 'grant', location: { lat: 46.38, lon: 6.24 } });
+    expect(d2.body.rejected).toEqual([]);
+    const p2 = ((await call('/api/desk/places', DESK)).body as { place: { id: string; location: { lat: number } } }[]).map((x) => x.place).find((p) => p.id === d2.body.updated[0].placeAsk.placeId);
+    expect(p2?.location.lat).toBe(46.38);
   });
 
   it('a taxi: reception books it, then enters the fare, which goes to the cost centre', async () => {
@@ -80,6 +86,7 @@ describe.each([
     const list = (await call('/api/reception/taxis', 'desk-reception')).body as { requestId: string; state: string; host: { name: string } }[];
     expect(list.find((x) => x.requestId === r.body.id)).toMatchObject({ state: 'asked' });
     expect((await call(`/api/reception/taxis/${r.body.id}`, 'desk-reception', 'POST', { action: 'taxiDone', costChf: 40 })).status).toBe(409);
+    expect((await call('/api/desk/decide', DESK, 'POST', { requestIds: [r.body.id], decision: 'taxiDone', costChf: 40 })).body.rejected).toHaveLength(1);
     expect((await call(`/api/reception/taxis/${r.body.id}`, 'desk-reception', 'POST', { action: 'taxiBooked' })).status).toBe(400);
     const booked = await call(`/api/reception/taxis/${r.body.id}`, 'desk-reception', 'POST', { action: 'taxiBooked', taxi: { company: 'Taxi Lausanne', reference: 'T-77' } });
     expect(booked.status, JSON.stringify(booked.body)).toBe(200);

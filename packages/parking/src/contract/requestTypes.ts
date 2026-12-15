@@ -133,15 +133,18 @@ export interface TypeStep {
  * The desk's step on a place, taxi or generic request (grant, taxiBooked, taxiDone); null for any other
  * request or action (the usual decision code runs). A problem is thrown as `{ bad }` by the caller.
  */
-export function deskTypeStep(r: ParkingRequest, offer: Pick<Offer, 'type'>, action: DeskAction, body: Pick<DecideBody, 'reason' | 'taxi' | 'costChf'>, ctx: { now: IsoDateTime; by: string; newPlaceId: () => string }): TypeStep | { bad: string } | null {
+export function deskTypeStep(r: ParkingRequest, offer: Pick<Offer, 'type'>, action: DeskAction, body: Pick<DecideBody, 'reason' | 'taxi' | 'costChf' | 'location'>, ctx: { now: IsoDateTime; by: string; newPlaceId: () => string }): TypeStep | { bad: string } | null {
   const reason = body.reason?.trim();
   const ev = (status: ParkingRequest['status']) => ({ at: ctx.now, by: ctx.by, kind: 'decided' as const, action, status, ...(reason ? { text: reason } : {}) });
   if (offer.type === 'placeRequest' && action === 'grant') {
     const a = r.placeAsk;
     if (!a) return { bad: 'This request names no place' };
-    const place: Place = { id: ctx.newPlaceId(), name: a.name, kind: a.kind, address: a.address, town: a.town, location: a.location ?? { lat: 0, lon: 0 }, owner: 'company', costCentre: a.costCentre, ...(a.contact ? { contact: a.contact } : {}), requestId: r.id };
+    // The point comes from the employee's address search, the desk (`location`) or the API's geocoder; never a made-up one.
+    const at = a.location ?? body.location;
+    if (!at || !Number.isFinite(at.lat) || !Number.isFinite(at.lon)) return { bad: 'This place has no location: set it on the map (location) or correct the address' };
+    const place: Place = { id: ctx.newPlaceId(), name: a.name, kind: a.kind, address: a.address, town: a.town, location: { lat: at.lat, lon: at.lon }, owner: 'company', costCentre: a.costCentre, ...(a.contact ? { contact: a.contact } : {}), requestId: r.id };
     const sentence = STEP_SENTENCES.placeAdded(a.name);
-    return { place, request: { ...r, placeAsk: { ...a, placeId: place.id }, status: 'granted', inbox: [], decision: { at: ctx.now, by: ctx.by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, ev('granted')] }, done: `Place added: ${place.id}` };
+    return { place, request: { ...r, placeAsk: { ...a, location: place.location, placeId: place.id }, status: 'granted', inbox: [], decision: { at: ctx.now, by: ctx.by, outcome: 'granted', ...(reason ? { reason } : {}), sentence }, history: [...r.history, ev('granted')] }, done: `Place added: ${place.id}` };
   }
   if (offer.type === 'genericRequest' && action === 'grant') {
     if (body.costChf !== undefined && !(typeof body.costChf === 'number' && body.costChf >= 0)) return { bad: 'costChf is the cost in CHF' };

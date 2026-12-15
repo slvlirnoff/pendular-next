@@ -315,6 +315,12 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
     return doneText(action, undefined, undefined, 'Refused; the employee reads your reason');
   }
   // JM task 2: a new place, a taxi or another request: its own steps (shared with the mock, contract/requestTypes.ts).
+  // A new place asked without a point: the geocoder finds it from the address before the desk's step.
+  if (offer.type === 'placeRequest' && action === 'grant' && r.placeAsk && !r.placeAsk.location && !body.location) {
+    const pc = /\b(\d{4})\b/.exec(r.placeAsk.town)?.[1] ?? '';
+    const found = await svc.opts.geocoder.geocode({ address: r.placeAsk.address, postcode: pc, town: r.placeAsk.town.replace(/^\d{4}\s*/, '') }).catch(() => null);
+    if (found?.location) body = { ...body, location: found.location };
+  }
   const step = deskTypeStep(r, offer, action, body, { now: svc.now, by, newPlaceId: () => svc.db.nextId('PL-W') });
   if (step) {
     if ('bad' in step) return conflict('notAllowed', step.bad);
