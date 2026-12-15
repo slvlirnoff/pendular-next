@@ -35,7 +35,7 @@ async function dayAsk(call: Call): Promise<string> {
 
 for (const [name, open] of [['API', real], ['mock', mock]] as const) {
   describe(`R5 offered space (${name})`, () => {
-    it('an offered period on a day request is granted as its working days, on the offered car park, with a payroll line', async () => {
+    it('an offered period on a day request is attributed as its working days, on the offered car park, with a payroll line', async () => {
       const call = await open();
       const id = await dayAsk(call);
       const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'lhq-garage', period: { from: '2026-12-14', to: '2026-12-18' } } });
@@ -64,7 +64,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       }
     });
 
-    it('a car park at the other site can be offered: the offer says other site, and accepting grants it there', async () => {
+    it('a car park at the other site can be offered: the offer says other site, and accepting attributes it there', async () => {
       const call = await open();
       const id = await dayAsk(call);
       const o = await call<RequestMessage>('POST', `/api/requests/${id}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot', dates: ['2026-12-14'], otherSite: 'forged' } });
@@ -102,7 +102,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
 }
 
 for (const [name, open] of [['API', real], ['mock', mock]] as const) {
-  describe(`R5 N-12 search finds pool vehicles (${name})`, () => {
+  describe(`R5 N-12 search finds fleet vehicles (${name})`, () => {
     it('by plate, with or without spaces, and by name', async () => {
       const call = await open();
       const byPlate = (await call('GET', `/api/desk/search?q=${encodeURIComponent('VD 512 344')}`, DESK)).body;

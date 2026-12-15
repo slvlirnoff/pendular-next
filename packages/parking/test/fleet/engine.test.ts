@@ -100,7 +100,7 @@ const facts = (over: Partial<TripFacts> = {}): TripFacts => ({
 });
 
 describe('travel policy verdicts (F2)', () => {
-  it('Yverdon: train is the pick, pool car needs a reason, own car needs approval, e-bike over the limit', () => {
+  it('Yverdon: train is the pick, fleet car needs a reason, own car needs approval, e-bike over the limit', () => {
     const o = policyOptions(facts(), policy);
     const by = Object.fromEntries(o.map((x) => [x.mode, x]));
     expect(o[0]!.mode).toBe('video');
@@ -114,7 +114,7 @@ describe('travel policy verdicts (F2)', () => {
     expect(policyOptions(facts(), policy, 'equipment').find((x) => x.mode === 'fleetCar')!.verdict.level).toBe('allowed');
   });
 
-  it('pool car allowed when it saves 20 min or PT is rare; own car allowed when no pool car is free', () => {
+  it('fleet car allowed when it saves 20 min or PT is rare; own car allowed when no fleet car is free', () => {
     expect(policyOptions(facts({ pt: { durationMin: 62, departuresPerHour: 4, km: 37, refundChf: 20 } }), policy).find((x) => x.mode === 'fleetCar')!.verdict.level).toBe('allowed');
     expect(policyOptions(facts({ pt: { durationMin: 45, departuresPerHour: 1, km: 37, refundChf: 20 } }), policy).find((x) => x.mode === 'fleetCar')!.verdict.level).toBe('allowed');
     const none = policyOptions(facts({ fleetCars: [{ categoryId: 'small-ev', kind: 'ev', label: 'Small EV', free: 0, perKmChf: 0.7 }] }), policy);

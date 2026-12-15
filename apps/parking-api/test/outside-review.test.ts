@@ -39,7 +39,7 @@ describe('outside review: payroll', () => {
     const ccOf = new Map(fx.employees.employees.map((p) => [p.id, p.costCentre]));
     const pay = values((await book('/api/exports/payroll.xlsx?month=2026-12'))[0]!);
     const head = pay[0]!;
-    const [id, cc, permit, occ, rel] = ['Employee ID', 'Cost centre', 'Permit fee', 'Occasional days', 'Release credit'].map((h) => head.indexOf(h)) as [number, number, number, number, number];
+    const [id, cc, permit, occ, rel] = ['Employee ID', 'Cost centre', 'Space fee', 'Occasional days', 'Release credit'].map((h) => head.indexOf(h)) as [number, number, number, number, number];
     const parking = pay.slice(1, -1).filter((r) => Number(r[permit]) || Number(r[occ]) || Number(r[rel]));
     expect(parking.length).toBeGreaterThan(100);
     for (const r of parking) expect(r[cc], String(r[id])).toBe(ccOf.get(String(r[id])));
@@ -71,8 +71,8 @@ describe('outside review: climate', () => {
     const headline = String(notes.find((r) => r[0] === 'Headline')![1]);
     expect(headline.startsWith(`${Number(sum.at(-1)![2]).toFixed(1)} t CO2e`)).toBe(true);
     // Pool vehicles: one figure at 2 decimals in the Summary and in the Notes (no 4.96 beside 4.97).
-    const pool = Number(rows.find((r) => String(r[0]).includes('pool'))![2]);
-    const poolNote = String(notes.find((r) => r[0] === 'Pool vehicles')![1]);
+    const pool = Number(rows.find((r) => String(r[0]).toLowerCase().includes('fleet'))![2]);
+    const poolNote = String(notes.find((r) => r[0] === 'Fleet vehicles')![1]);
     expect(poolNote).toContain(`(${pool.toFixed(2)} t over the life cycle)`);
     // Trip counts are named: trips and meetings held by video apart.
     expect(String(notes.find((r) => r[0] === 'Category 6')![1])).toMatch(/over \d+ trips and \d+ meetings? held by video/);

@@ -77,13 +77,13 @@ export function policyOptions(facts: TripFacts, policy: TravelPolicy, reason?: C
     add({
       id: `fleetCar:${carCat.categoryId}`,
       mode: 'fleetCar',
-      label: { key: 'travel.mode.fleetCar', fallback: 'Pool car', params: { category: carCat.label } },
+      label: { key: 'travel.mode.fleetCar', fallback: 'Fleet car', params: { category: carCat.label } },
       durationMin: car.durationMin,
       km: car.km,
       costChf: round2(cost),
       costBasis: { key: 'travel.basis.internal', fallback: `Internal price CHF ${carCat.perKmChf.toFixed(2)}/km`, params: { chf: carCat.perKmChf.toFixed(2) } },
       co2Kg: round1(car.km * ways * co2PerKm(kindFactor(carCat.kind), policy)),
-      verdict: freeCar ? fleetCarVerdict(facts, car.durationMin, policy, reason) : v('notOffered', t('noneFree', 'No pool car free then')),
+      verdict: freeCar ? fleetCarVerdict(facts, car.durationMin, policy, reason) : v('notOffered', t('noneFree', 'No fleet car free then')),
       categoryId: carCat.categoryId,
       free: carCat.free,
     });
@@ -99,7 +99,7 @@ export function policyOptions(facts: TripFacts, policy: TravelPolicy, reason?: C
     add({
       id: `fleetBike:${bikeCat.categoryId}`,
       mode: 'fleetBike',
-      label: { key: 'travel.mode.fleetBike', fallback: 'Pool e-bike' },
+      label: { key: 'travel.mode.fleetBike', fallback: 'Fleet e-bike' },
       durationMin: bike.durationMin,
       km: bike.km,
       costChf: 0,
@@ -121,10 +121,10 @@ export function policyOptions(facts: TripFacts, policy: TravelPolicy, reason?: C
         : a.allowed === 'approval'
           ? v('approval', t('ownCarApproval', 'Needs the desk'))
           : poolFree
-            ? v('approval', t('poolFree', 'Needs approval: a pool car is free'))
+            ? v('approval', t('poolFree', 'Needs approval: a fleet car is free'))
             : facts.noFleetCar === 'licence'
-              ? v('allowed', t('noPoolCarLicence', 'Allowed: no pool car without a driving licence on file'))
-              : v('allowed', t('noPoolCar', 'Allowed: no pool car free'));
+              ? v('allowed', t('noPoolCarLicence', 'Allowed: no fleet car without a driving licence on file'))
+              : v('allowed', t('noPoolCar', 'Allowed: no fleet car free'));
     add({
       id: 'ownCar',
       mode: 'ownCar',
@@ -153,7 +153,7 @@ export function policyOptions(facts: TripFacts, policy: TravelPolicy, reason?: C
         km: car.km,
         costChf: 0,
         co2Kg: round1(car.km * ways * co2PerKm('car', policy)),
-        verdict: freeCar ? v('notRefunded', t('partnerPoolFree', 'A pool car is free')) : v('allowed', t('partner', `Book in the ${p.name} app`, { name: p.name })),
+        verdict: freeCar ? v('notRefunded', t('partnerPoolFree', 'A fleet car is free')) : v('allowed', t('partner', `Book in the ${p.name} app`, { name: p.name })),
         link: p.url,
       });
     }

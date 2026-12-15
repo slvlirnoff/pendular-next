@@ -6,7 +6,7 @@ import { CONFIG, context, employee } from './build.js';
 const people = [{ id: 'H', costCentre: 'CC-1' }, { id: 'S', costCentre: 'CC-2' }];
 const permit: Grant = { id: 'GH', requestId: 'RH', employeeId: 'H', offerId: 'yearly', kind: 'permit', carParkId: 'g', poolId: 'g-yearly', from: '2026-01-01', to: '2026-12-31', priceChf: 110 };
 const sub: Grant = { id: 'GS', requestId: 'RS', employeeId: 'S', offerId: 'pt-subsidy', kind: 'subsidy', from: '2026-01-01', to: '2026-12-31', subsidyChf: 600 };
-const config = { ...CONFIG, payroll: { wageCodes: { permitFee: { code: '5410', label: 'Parking permit' }, ptSubsidy: { code: '6120', label: 'PT subsidy' } }, cutOffDay: 18, payDay: 25, layout: 'generic' as const } };
+const config = { ...CONFIG, payroll: { wageCodes: { permitFee: { code: '5410', label: 'Parking space' }, ptSubsidy: { code: '6120', label: 'PT subsidy' } }, cutOffDay: 18, payDay: 25, layout: 'generic' as const } };
 
 function world(grants: Grant[], months: PayrollMonth[], today = '2026-12-09'): PayrollInputs {
   const ctx = { ...context({ people, grants }), config };
@@ -52,7 +52,7 @@ describe('payroll months (P7)', () => {
     expect(st.totals).toEqual({ receivedChf: 550, paidChf: 25, netChf: 525 });
   });
 
-  it('seeded closed months freeze as the grants stood when they closed', () => {
+  it('seeded closed months freeze as the attributions stood when they closed', () => {
     const ended: Grant = { ...sub, endedOn: '2026-11-15', changes: [{ at: '2026-12-02T10:00:00+01:00', by: 'desk', action: 'end', from: '2026-11-16', text: { key: 'x' }, before: { endedOn: null } }] };
     expect(grantsAsOf([ended], '2026-11-18T15:00:00Z')[0]!.endedOn).toBeUndefined();
     expect(grantsAsOf([ended], '2026-12-03T00:00:00Z')[0]!.endedOn).toBe('2026-11-15');

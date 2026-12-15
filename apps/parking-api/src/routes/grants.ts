@@ -67,7 +67,7 @@ export function grantPreview(svc: Service, r: ParkingRequest, t: GrantTerms | un
 }
 
 function grantOf(svc: Service, id: string): Grant {
-  return svc.db.get('grants', id) ?? notFound(`grant ${id}`);
+  return svc.db.get('grants', id) ?? notFound(`attribution ${id}`);
 }
 
 /** The person page's source, with crews and the grants that carry a desk note. */
@@ -101,16 +101,16 @@ export function runGrantAction(svc: Service, g: Grant, body: GrantActionBody, by
  * when the move has not started). The holder hears of it with the appeal's decision.
  */
 export function revertGrantChange(svc: Service, appealed: { id: string; action: 'end' | 'move'; changeAt: string }, by: string): { sentence: Localized } {
-  const g = svc.db.get('grants', appealed.id) ?? notFound(`grant ${appealed.id}`);
+  const g = svc.db.get('grants', appealed.id) ?? notFound(`attribution ${appealed.id}`);
   if (appealed.action === 'end') {
     const out = revertEnd(g, svc.db.all('grants'), { today: svc.today(), now: svc.now, by });
-    if (!out.save.length) conflict('cannotRevert', 'The permit’s period is over: there is nothing to run again');
+    if (!out.save.length) conflict('cannotRevert', 'The space’s period is over: there is nothing to run again');
     for (const x of out.save) svc.db.put('grants', x);
     return { sentence: out.sentence };
   }
   const c = [...(g.changes ?? [])].reverse().find((x) => x.action === 'move' && x.at === appealed.changeAt);
   const back = c?.before?.carParkId;
-  if (typeof back !== 'string') conflict('cannotRevert', 'The car park before the move is not known: move the permit by hand');
+  if (typeof back !== 'string') conflict('cannotRevert', 'The car park before the move is not known: move the space by hand');
   const from = g.from > svc.today() ? g.from : svc.today();
   const poolId = typeof c!.before!.poolId === 'string' ? c!.before!.poolId : undefined;
   try {
@@ -163,7 +163,7 @@ export const grantRoutes: Handlers = {
   'POST /api/grants/:id/actions': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);
     // B5 (Q2): HR sets long leaves (suspend, resume); the other actions stay with the mobility manager.
-    if (who.kind === 'desk' && !grantActionAllowed(who.user.role, body?.action)) throw new HttpError(403, 'readOnly', `Only the mobility manager can ${String(body?.action)} a grant; HR sets long leaves (suspend, resume)`);
+    if (who.kind === 'desk' && !grantActionAllowed(who.user.role, body?.action)) throw new HttpError(403, 'readOnly', `Only the mobility manager can ${String(body?.action)} an attribution; HR sets long leaves (suspend, resume)`);
     const g = grantOf(svc, params.id);
     return runGrantAction(svc, g, body, by);
   },

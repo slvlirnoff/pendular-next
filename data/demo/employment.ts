@@ -75,10 +75,10 @@ export function employmentPlan(employees: Employee[], records: CommuteRecord[], 
 
   const out: EmploymentFile['employment'] = [];
   const leave = (e: Employee | undefined, to: string, story: string) => e && out.push({ employeeId: e.id, to, story });
-  leave(l1, LEAVER_DAYS.permit, 'leaver: 2026 permit holder, asked for 2027');
+  leave(l1, LEAVER_DAYS.permit, 'leaver: 2026 space holder, asked for 2027');
   leave(l2, LEAVER_DAYS.waitlisted, 'leaver: on the 2027 waitlist');
   leave(l3, LEAVER_DAYS.ptSubsidy, 'leaver: 2026 PT subsidy');
-  [j1, j2, j3].forEach((e, i) => e && out.push({ employeeId: e.id, from: JOINER_DAYS[i]!, story: ['joiner: drives from far, will ask for a permit', 'joiner: good PT', 'joiner'][i]! }));
+  [j1, j2, j3].forEach((e, i) => e && out.push({ employeeId: e.id, from: JOINER_DAYS[i]!, story: ['joiner: drives from far, will ask for a space', 'joiner: good PT', 'joiner'][i]! }));
   return { ...header, employment: out.sort((a, b) => a.employeeId.localeCompare(b.employeeId)) };
 }
 

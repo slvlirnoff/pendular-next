@@ -34,7 +34,7 @@ export const SIM3: Dicts = {
     'd.s3.reason': 'Reason written to {name}:',
     'd.s3.reasonNone': 'No reason written.',
     'd.s3.reasonFix': 'Correct the reason',
-    'd.s3.reasonFixHint': 'Corrects only the reason’s wording: the decision, dates and grant stay. The old wording stays in the history and the audit log. {name} reads the new wording on the request; an e-mail already sent does not change: send a message if needed.',
+    'd.s3.reasonFixHint': 'Corrects only the reason’s wording: the decision, dates and attribution stay. The old wording stays in the history and the audit log. {name} reads the new wording on the request; an e-mail already sent does not change: send a message if needed.',
     'd.s3.reasonSave': 'Save the reason',
     'd.s3.reasonSaved': 'Reason corrected.',
     'd.hist.reasonCorrected': 'Reason corrected: “{was}” → “{now}”',

@@ -59,7 +59,7 @@ export function periodLabel(covers: { from: IsoDate; to: IsoDate }): string {
 /** "Yearly permits 2028, Renens" in every language. */
 export function yearlyRoundName(covers: { from: IsoDate; to: IsoDate }, siteName: string): Localized {
   const y = periodLabel(covers);
-  return { fr: `Abonnements annuels ${y}, ${siteName}`, en: `Yearly permits ${y}, ${siteName}`, de: `Jahresbewilligungen ${y}, ${siteName}`, it: `Permessi annuali ${y}, ${siteName}` };
+  return { fr: `Places annuelles ${y}, ${siteName}`, en: `Yearly spaces ${y}, ${siteName}`, de: `Jahresparkplätze ${y}, ${siteName}`, it: `Posti annuali ${y}, ${siteName}` };
 }
 
 /** Yearly rounds of a site, oldest period first. */

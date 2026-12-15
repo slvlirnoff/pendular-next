@@ -42,7 +42,7 @@ const mine = async (call: Call, who: string, id: string) => (await call<MyReques
 
 for (const [name, open] of [['API', real], ['mock', mock]] as const) {
   describe(`process flows fixes (${name})`, () => {
-    it('Q4: a permit the desk ended can be appealed; upheld, it runs again to its end', async () => {
+    it('Q4: a space the desk ended can be appealed; upheld, it runs again to its end', async () => {
       const call = await open();
       expect((await mine(call, INES, INES_REQ)).grantAppeal).toBeUndefined();
       const end = await call('POST', `/api/grants/${INES_GRANT}/actions`, DESK, { action: 'end', lastDay: '2026-12-20', reason: 'moved abroad' });
@@ -68,7 +68,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect((await mine(call, INES, INES_REQ)).grantAppeal).toBeUndefined();
     });
 
-    it('Q4: a permit the desk moved can be appealed; upheld, it goes back to its car park', async () => {
+    it('Q4: a space the desk moved can be appealed; upheld, it goes back to its car park', async () => {
       const call = await open();
       const mv = await call('POST', `/api/grants/${RENENS_GRANT}/actions`, DESK, { action: 'move', carParkId: 'prail-renens', from: '2026-12-14' });
       expect(mv.status).toBe(200);
@@ -137,7 +137,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
 }
 
 describe('process flows fixes (API only)', () => {
-  it('G14: a carpool offer is granted when a passenger confirms: its process stays first come', async () => {
+  it('G14: a carpool offer is attributed when a passenger confirms: its process stays first come', async () => {
     const call = await real();
     const o = (await call<Offer>('GET', '/api/offers/carpool', DESK)).body;
     const bad = await call('PUT', '/api/offers/carpool', DESK, { ...o, process: 'tieredRound', reason: 'test' });

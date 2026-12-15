@@ -3,7 +3,7 @@ import type { Dicts } from '@pareto/parking-ui';
 /** P8: roles, desk users and the reception screen (A14, M9). */
 export const P8: Dicts = {
   fr: {
-    'd.p8.why.permit': 'Abonnement', 'd.p8.why.booking': 'Réservation', 'd.p8.why.visitor': 'Visiteur', 'd.p8.why.carpool': 'Covoiturage', 'd.p8.why.reducedMobility': 'Mobilité réduite',
+    'd.p8.why.permit': 'Place', 'd.p8.why.booking': 'Réservation', 'd.p8.why.visitor': 'Visiteur', 'd.p8.why.carpool': 'Covoiturage', 'd.p8.why.reducedMobility': 'Mobilité réduite',
     'd.role.reception': 'réception',
     'd.role.viewer': 'lecture des rapports',
     'd.nav.reception': 'Réception',
@@ -21,7 +21,7 @@ export const P8: Dicts = {
     'd.p8.notAllowed': 'pas d’attribution aujourd’hui',
     'd.p8.space': 'place {space}',
     'd.p8.anySpace': 'place libre au choix',
-    'd.p8.noRight': 'Ni abonnement, ni réservation, ni visite aujourd’hui dans vos parkings.',
+    'd.p8.noRight': 'Ni place, ni réservation, ni visite aujourd’hui dans vos parkings.',
     'd.p8.phone': 'Interne {phone}',
     'd.p8.noPhone': 'Pas de numéro interne',
     'd.p8.logIncident': 'Noter un incident',
@@ -73,7 +73,7 @@ export const P8: Dicts = {
     'd.p8.area.inbox': 'à traiter', 'd.p8.area.people': 'personnes', 'd.p8.area.rounds': 'tours', 'd.p8.area.occupancy': 'occupation', 'd.p8.area.offers': 'offres', 'd.p8.area.setup': 'parkings', 'd.p8.area.employees': 'collaborateurs', 'd.p8.area.finance': 'finances', 'd.p8.area.payroll': 'paie', 'd.p8.area.insights': 'analyses', 'd.p8.area.reception': 'réception', 'd.p8.area.onboarding': 'configuration de l’entreprise', 'd.p8.area.config': 'configuration', 'd.p8.area.users': 'utilisateurs',
   },
   en: {
-    'd.p8.why.permit': 'Permit', 'd.p8.why.booking': 'Booking', 'd.p8.why.visitor': 'Visitor', 'd.p8.why.carpool': 'Carpool', 'd.p8.why.reducedMobility': 'Reduced mobility',
+    'd.p8.why.permit': 'Space', 'd.p8.why.booking': 'Booking', 'd.p8.why.visitor': 'Visitor', 'd.p8.why.carpool': 'Carpool', 'd.p8.why.reducedMobility': 'Reduced mobility',
     'd.role.reception': 'reception',
     'd.role.viewer': 'reports reader',
     'd.nav.reception': 'Reception',
@@ -91,7 +91,7 @@ export const P8: Dicts = {
     'd.p8.notAllowed': 'no right today',
     'd.p8.space': 'space {space}',
     'd.p8.anySpace': 'any free space',
-    'd.p8.noRight': 'No permit, booking or visit today in your car parks.',
+    'd.p8.noRight': 'No space, booking or visit today in your car parks.',
     'd.p8.phone': 'Internal {phone}',
     'd.p8.noPhone': 'No internal phone',
     'd.p8.logIncident': 'Log an incident',
@@ -143,7 +143,7 @@ export const P8: Dicts = {
     'd.p8.area.inbox': 'inbox', 'd.p8.area.people': 'people', 'd.p8.area.rounds': 'rounds', 'd.p8.area.occupancy': 'occupancy', 'd.p8.area.offers': 'offers', 'd.p8.area.setup': 'car parks', 'd.p8.area.employees': 'employees', 'd.p8.area.finance': 'finance', 'd.p8.area.payroll': 'payroll', 'd.p8.area.insights': 'insights', 'd.p8.area.reception': 'reception', 'd.p8.area.onboarding': 'company configuration', 'd.p8.area.config': 'configuration', 'd.p8.area.users': 'users',
   },
   de: {
-    'd.p8.why.permit': 'Bewilligung', 'd.p8.why.booking': 'Buchung', 'd.p8.why.visitor': 'Besuch', 'd.p8.why.carpool': 'Fahrgemeinschaft', 'd.p8.why.reducedMobility': 'Eingeschränkte Mobilität',
+    'd.p8.why.permit': 'Parkplatz', 'd.p8.why.booking': 'Buchung', 'd.p8.why.visitor': 'Besuch', 'd.p8.why.carpool': 'Fahrgemeinschaft', 'd.p8.why.reducedMobility': 'Eingeschränkte Mobilität',
     'd.role.reception': 'Empfang',
     'd.role.viewer': 'Berichte lesen',
     'd.nav.reception': 'Empfang',
@@ -161,7 +161,7 @@ export const P8: Dicts = {
     'd.p8.notAllowed': 'heute kein Recht',
     'd.p8.space': 'Platz {space}',
     'd.p8.anySpace': 'freier Platz nach Wahl',
-    'd.p8.noRight': 'Heute weder Bewilligung, Buchung noch Besuch in Ihren Parkplätzen.',
+    'd.p8.noRight': 'Heute weder Parkplatz, Buchung noch Besuch in Ihren Parkings.',
     'd.p8.phone': 'Intern {phone}',
     'd.p8.noPhone': 'Keine interne Nummer',
     'd.p8.logIncident': 'Vorfall erfassen',
@@ -213,7 +213,7 @@ export const P8: Dicts = {
     'd.p8.area.inbox': 'Eingang', 'd.p8.area.people': 'Personen', 'd.p8.area.rounds': 'Runden', 'd.p8.area.occupancy': 'Belegung', 'd.p8.area.offers': 'Angebote', 'd.p8.area.setup': 'Parkplätze', 'd.p8.area.employees': 'Mitarbeitende', 'd.p8.area.finance': 'Finanzen', 'd.p8.area.payroll': 'Lohn', 'd.p8.area.insights': 'Analysen', 'd.p8.area.reception': 'Empfang', 'd.p8.area.onboarding': 'Unternehmenskonfiguration', 'd.p8.area.config': 'Konfiguration', 'd.p8.area.users': 'Benutzer',
   },
   it: {
-    'd.p8.why.permit': 'Permesso', 'd.p8.why.booking': 'Prenotazione', 'd.p8.why.visitor': 'Visitatore', 'd.p8.why.carpool': 'Car pooling', 'd.p8.why.reducedMobility': 'Mobilità ridotta',
+    'd.p8.why.permit': 'Posto', 'd.p8.why.booking': 'Prenotazione', 'd.p8.why.visitor': 'Visitatore', 'd.p8.why.carpool': 'Car pooling', 'd.p8.why.reducedMobility': 'Mobilità ridotta',
     'd.role.reception': 'reception',
     'd.role.viewer': 'lettura dei rapporti',
     'd.nav.reception': 'Reception',
@@ -231,7 +231,7 @@ export const P8: Dicts = {
     'd.p8.notAllowed': 'nessun diritto oggi',
     'd.p8.space': 'posto {space}',
     'd.p8.anySpace': 'posto libero a scelta',
-    'd.p8.noRight': 'Oggi né permesso, né prenotazione, né visita nei suoi parcheggi.',
+    'd.p8.noRight': 'Oggi né posto, né prenotazione, né visita nei suoi parcheggi.',
     'd.p8.phone': 'Interno {phone}',
     'd.p8.noPhone': 'Nessun numero interno',
     'd.p8.logIncident': 'Registra un incidente',

@@ -44,11 +44,11 @@ describe('appeal decisions need a confirm (A1-09)', () => {
     const request = { decision: { sentence: { fr: 'Liste d’attente', en: 'On the waitlist.' } } } as any;
     const permit = { type: 'yearlyPermit' } as any;
     expect(appealSentence('rejectAppeal', { request, offer: permit }, 3, 'Garage').en).toBe('On the waitlist.');
-    expect(appealSentence('upholdAppeal', { request, offer: permit }, 3, 'Lausanne HQ garage').en).toBe('Granted on appeal: a reserve space at Lausanne HQ garage.');
+    expect(appealSentence('upholdAppeal', { request, offer: permit }, 3, 'Lausanne HQ garage').en).toBe('Attributed on appeal: a reserve space at Lausanne HQ garage.');
     expect(appealSentence('upholdAppeal', { request, offer: permit }, 0, 'Lausanne HQ garage').en).toMatch(/first on the waitlist/);
-    expect(appealSentence('upholdAppeal', { request, offer: { type: 'ptSubsidy' } as any }, 0).en).toBe('Appeal upheld: the subsidy is granted.');
+    expect(appealSentence('upholdAppeal', { request, offer: { type: 'ptSubsidy' } as any }, 0).en).toBe('Appeal upheld: the subsidy is attributed.');
     // C2: the offer says what upholding gives.
-    expect(appealSentence('upholdAppeal', { request, offer: { type: 'occasional', appeal: { allowed: true, onUphold: 'grant' } } as any }, 0).en).toBe('Granted on appeal.');
+    expect(appealSentence('upholdAppeal', { request, offer: { type: 'occasional', appeal: { allowed: true, onUphold: 'grant' } } as any }, 0).en).toBe('Attributed on appeal.');
     expect(appealSentence('upholdAppeal', { request, offer: { ...permit, appeal: { allowed: true, onUphold: 'topOfWaitlist' } } }, 3, 'Lausanne HQ garage').en).toBe('Appeal upheld: you are first on the waitlist.');
   });
 });
@@ -60,7 +60,7 @@ describe('a tier after "Everyone" (B3-04)', () => {
     expect(isEveryone({ all: [shifts] })).toBe(false);
     expect(isEveryone(shifts)).toBe(false);
   });
-  it('says nobody reaches it when the everyone tier sends the rest to the waitlist or grants all', () => {
+  it('says nobody reaches it when the everyone tier sends the rest to the waitlist or attributions all', () => {
     const p = policy([tier('rm', shifts), tier('all', { all: [] }, { ifNotGranted: 'waitlist' }), tier('late', shifts)]);
     expect(shadowedBy(p, 0)).toBeNull();
     expect(shadowedBy(p, 1)).toBeNull();

@@ -20,7 +20,7 @@ export const SURVEY_BANK: (Omit<SurveyQuestion, 'id' | 'bankId'> & { bankId: str
     bankId: 'workTripModes',
     text: L('Comment faites-vous vos déplacements professionnels ?', 'How do you make your work trips?', 'Womit machen Sie Ihre Geschäftsreisen?', 'Come fa i suoi viaggi di lavoro?'),
     kind: 'many',
-    choices: [L('Train', 'Train', 'Bahn', 'Treno'), L('Voiture de service', 'Pool car', 'Poolfahrzeug', 'Auto aziendale'), L('Ma voiture', 'My own car', 'Eigenes Auto', 'La mia auto'), L('Avion', 'Plane', 'Flugzeug', 'Aereo'), L('Vélo ou à pied', 'Bike or on foot', 'Velo oder zu Fuss', 'Bici o a piedi')],
+    choices: [L('Train', 'Train', 'Bahn', 'Treno'), L('Voiture de la flotte', 'Fleet car', 'Flottenfahrzeug', 'Auto della flotta'), L('Ma voiture', 'My own car', 'Eigenes Auto', 'La mia auto'), L('Avion', 'Plane', 'Flugzeug', 'Aereo'), L('Vélo ou à pied', 'Bike or on foot', 'Velo oder zu Fuss', 'Bici o a piedi')],
     ask: 'all',
   },
   {

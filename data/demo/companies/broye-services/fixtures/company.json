@@ -2,7 +2,7 @@
   "source": "synthetic",
   "generatedAt": "2026-12-09T09:00:00+01:00",
   "generator": "data/demo/companies/make.ts v1",
-  "notes": "Services techniques Broye: Intercommunal technical services: roads, water, parks and buildings for the Broye communes. Pool vehicles booked by the field teams, no parking management. Invented company; Demo SA's offers and tiers as templates (data/demo/companies/make.ts).",
+  "notes": "Services techniques Broye: Intercommunal technical services: roads, water, parks and buildings for the Broye communes. Fleet vehicles booked by the field teams, no parking management. Invented company; Demo SA's offers and tiers as templates (data/demo/companies/make.ts).",
   "company": {
     "id": "broye-services",
     "name": "Services techniques Broye",
@@ -186,7 +186,7 @@
         "wageCodes": {
           "permitFee": {
             "code": "5410",
-            "label": "Parking permit"
+            "label": "Parking space"
           },
           "occasionalFee": {
             "code": "5420",

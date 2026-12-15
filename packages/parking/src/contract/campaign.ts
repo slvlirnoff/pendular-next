@@ -66,10 +66,10 @@ export const DEFAULT_MESSAGES: Required<Pick<RoundCampaign, 'announce' | 'remind
   },
   results: {
     granted: {
-      subject: L('Votre place de parc : accordée', 'Your parking space: granted', 'Ihr Parkplatz: bewilligt', 'Il suo posto auto: concesso'),
+      subject: L('Votre place de parc : accordée', 'Your parking space: attributed', 'Ihr Parkplatz: bewilligt', 'Il suo posto auto: concesso'),
       body: L(
         '« {offer} » {year} : accordé, {carPark}. Les détails sont sous Mes attributions.',
-        '"{offer}" {year}: granted, {carPark}. The details are under My grants.',
+        '"{offer}" {year}: attributed, {carPark}. The details are under My attributions.',
         '«{offer}» {year}: bewilligt, {carPark}. Die Einzelheiten stehen unter Meine Zuteilungen.',
         '«{offer}» {year}: concesso, {carPark}. I dettagli sono in Le mie assegnazioni.',
       ),
@@ -78,16 +78,16 @@ export const DEFAULT_MESSAGES: Required<Pick<RoundCampaign, 'announce' | 'remind
       subject: L('Votre place de parc : liste d’attente', 'Your parking space: waitlist', 'Ihr Parkplatz: Warteliste', 'Il suo posto auto: lista d’attesa'),
       body: L(
         '« {offer} » {year} : liste d’attente, place {place}. Quand une place se libère et que vous êtes premier·ère, elle vous est attribuée et vous en êtes informé·e. Recours possible jusqu’au {appealUntil}.',
-        '"{offer}" {year}: waitlist, place {place}. When a space frees up and you are first in line, it is granted to you and you are told. You can appeal until {appealUntil}.',
+        '"{offer}" {year}: waitlist, place {place}. When a space frees up and you are first in line, it is attributed to you and you are told. You can appeal until {appealUntil}.',
         '«{offer}» {year}: Warteliste, Platz {place}. Wird ein Platz frei und sind Sie zuvorderst, wird er Ihnen zugeteilt und Sie werden benachrichtigt. Einsprache bis am {appealUntil} möglich.',
         '«{offer}» {year}: lista d’attesa, posizione {place}. Quando si libera un posto ed è il suo turno, le viene assegnato e ne riceve notizia. Ricorso possibile fino al {appealUntil}.',
       ),
     },
     refused: {
-      subject: L('Votre place de parc : pas accordée', 'Your parking space: not granted', 'Ihr Parkplatz: nicht bewilligt', 'Il suo posto auto: non concesso'),
+      subject: L('Votre place de parc : pas accordée', 'Your parking space: not attributed', 'Ihr Parkplatz: nicht bewilligt', 'Il suo posto auto: non concesso'),
       body: L(
         '« {offer} » {year} : pas accordé. La raison et les autres offres (abonnement TP, vélo, covoiturage) sont sur la demande. Recours possible jusqu’au {appealUntil}.',
-        '"{offer}" {year}: not granted. The reason and the other offers (PT subsidy, bike, carpool) are on the request. You can appeal until {appealUntil}.',
+        '"{offer}" {year}: not attributed. The reason and the other offers (PT subsidy, bike, carpool) are on the request. You can appeal until {appealUntil}.',
         '«{offer}» {year}: nicht bewilligt. Der Grund und die anderen Angebote (ÖV-Beitrag, Velo, Fahrgemeinschaft) stehen beim Antrag. Einsprache bis am {appealUntil} möglich.',
         '«{offer}» {year}: non concesso. Il motivo e le altre offerte (contributo TP, bici, car pooling) sono sulla richiesta. Ricorso possibile fino al {appealUntil}.',
       ),

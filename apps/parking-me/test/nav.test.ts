@@ -42,7 +42,7 @@ describe('N8 addresses', () => {
 
 describe('N10 Mine', () => {
   const g = (x: Partial<Grant>): Grant => ({ id: 'G1', requestId: 'R1', employeeId: 'E-0001', offerId: 'yearly-permit-lhq', kind: 'permit', from: '2026-01-01', to: '2026-12-31', ...x });
-  it('lists what runs now, then what starts later, never a day booking or an ended grant', () => {
+  it('lists what runs now, then what starts later, never a day booking or an ended attribution', () => {
     const rows = mineOf([g({ id: 'next', from: '2027-01-01', to: '2027-12-31' }), g({}), g({ id: 'b', kind: 'days', from: '2026-12-10', to: '2026-12-10', dates: ['2026-12-10'] }), g({ id: 'old', to: '2026-06-30' }), g({ id: 'ended', endedOn: '2026-11-30' })], '2026-12-09');
     expect(rows.map((r) => [r.grant.id, r.when])).toEqual([
       ['G1', 'now'],
@@ -58,7 +58,7 @@ describe('N10 Mine', () => {
 describe('N9/N10 suspended days and the desk acting for me (U2, U5)', () => {
   const st = { dailyRoundAt: '15:00', leftoversUntil: '09:30', releaseCredit: { chf: 4, onlyWhenRebooked: false } };
   const day = (holding: HomeDay['holding']) => ({ date: '2026-12-10', holding, actions: [] as HomeDay['actions'] });
-  it('Today names a suspended permit and what the desk did', () => {
+  it('Today names a suspended space and what the desk did', () => {
     const s = holdingText(day({ kind: 'suspended', grantId: 'G', from: '2026-12-07', until: '2026-12-18' }), '2026-12-09', st, '');
     expect(s.main).toEqual({ key: 'm.hold.suspended', params: {}, dates: ['2026-12-18'] });
     expect(s.pill).toBe('suspended');

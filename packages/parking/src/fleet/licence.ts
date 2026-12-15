@@ -168,7 +168,7 @@ export function licenceNoShowNews(b: FleetBooking, v: Pick<FleetVehicle, 'name'>
     kind: 'fleet',
     fleetBookingId: b.id,
     from: 'desk',
-    title: { en: 'Pool car booking closed', fr: 'Réservation de véhicule de pool clôturée', de: 'Poolfahrzeug-Buchung geschlossen', it: 'Prenotazione del veicolo aziendale chiusa' },
+    title: { en: 'Fleet car booking closed', fr: 'Réservation de véhicule de la flotte clôturée', de: 'Flottenfahrzeug-Buchung geschlossen', it: 'Prenotazione del veicolo della flotta chiusa' },
     body: {
       en: `${v.name}, ${when}: the mobility desk had not seen your driving licence, so the key was not handed over. Nothing is charged. Show your licence to the mobility desk before your next booking.`,
       fr: `${v.name}, ${when} : le bureau de la mobilité n’avait pas vu votre permis de conduire, la clé n’a donc pas été remise. Rien n’est facturé. Montrez votre permis au bureau de la mobilité avant votre prochaine réservation.`,

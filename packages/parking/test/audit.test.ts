@@ -183,7 +183,7 @@ describe('audit rules decided (Q5, Q10, Q11)', () => {
     expect(ownFileAllowed('PUT /api/desk/notes/:kind/:id', { employeeId: 'E-0042' }, subjects)).toBe(true);
   });
 
-  it('asks a reason for refusals, early grant ends, settings, roles and log exports', () => {
+  it('asks a reason for refusals, early attribution ends, settings, roles and log exports', () => {
     expect(reasonRequired('POST /api/desk/decide', { decision: 'refuse' })).toBe(true);
     expect(reasonRequired('POST /api/desk/decide', { decision: 'grant' })).toBe(false);
     expect(reasonRequired('POST /api/grants/:id/actions', { action: 'end', lastDay: '2027-01-31' })).toBe(true);

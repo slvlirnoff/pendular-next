@@ -602,12 +602,12 @@ function addMonth(m: string): string {
 export function makeFleet(header: (notes?: string) => FixtureHeader, employees: Employee[] = [], sites: Site[] = [], personas: Record<string, string> = {}, permitHolders: readonly string[] = [], withHr: Employee[] = []): FleetFile {
   const base = { vehicles: vehicles(), places: places() };
   if (!employees.length || !sites.length) {
-    return { ...header('Pool vehicles and places (data/demo/fleet.ts).'), ...base, blocks: [], bookings: [], damage: [], trips: [], claims: [], passes: {}, licences: {} };
+    return { ...header('Fleet vehicles and places (data/demo/fleet.ts).'), ...base, blocks: [], bookings: [], damage: [], trips: [], claims: [], passes: {}, licences: {} };
   }
   const h = beforeFirstDay(makeHistory(employees, sites, personas, permitHolders), withHr);
   // makeHistory moved the odometers on its own copy of the vehicles: read them back.
   return {
-    ...header('Pool vehicles, places and three months of fleet and trip history (F1, data/demo/fleet.ts).'),
+    ...header('Fleet vehicles, places and three months of fleet and trip history (F1, data/demo/fleet.ts).'),
     vehicles: h.vehicles,
     places: base.places,
     blocks: h.blocks,

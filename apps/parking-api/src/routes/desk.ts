@@ -42,7 +42,7 @@ function why(svc: Service, r: ParkingRequest): string {
       return ps.length ? `${ps.filter((p) => p.state === 'confirmed').length} of ${ps.length} invited passengers confirmed` : 'No passenger invited yet';
     }
     case 'quota': return isQuotaIncrease(r) ? `Asks for ${r.quotaIncrease?.askedPerMonth} days a month instead of ${r.quotaIncrease?.currentPerMonth}` : 'Would go over the monthly quota of occasional days';
-    case 'spotCheck': return 'Granted instantly, random check of the receipt';
+    case 'spotCheck': return 'Attributed instantly, random check of the receipt';
     case 'tieAtCutOff': return 'Tie at the cut-off of its tier';
     case 'manualProcess': return 'Decided by the desk for this offer';
     default: return 'Needs a decision';
@@ -309,7 +309,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const next = grantedIncrease(r, by, svc.now, body.grantedPerMonth, reason, { month, used: svc.quota(r.employeeId, month, r.offerId).used });
       svc.db.put('requests', next);
       const n = next.quotaIncrease!.grantedPerMonth ?? next.quotaIncrease!.askedPerMonth;
-      return doneText(action, 'quotaIncrease', { n }, `Granted: ${n} days a month`);
+      return doneText(action, 'quotaIncrease', { n }, `Attributed: ${n} days a month`);
     }
     svc.db.put('requests', { ...r, status: 'refused', inbox: [], decision: { at: svc.now, by, outcome: 'refused', ...(reason ? { reason } : {}), sentence: QUOTA_SENTENCES.refused(r.quotaIncrease!.currentPerMonth) }, history: [...r.history, event(svc, by, action, 'refused', reason)] });
     return doneText(action, undefined, undefined, 'Refused; the employee reads your reason');
@@ -327,10 +327,10 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       // P9: a long-leave request suspends the grant it names (P3), it grants nothing new.
       if (r.kind === 'suspension') {
         grantSuspension(svc, r, by, reason);
-        return doneText(action, 'suspended', undefined, 'Granted: the grant is suspended for the leave');
+        return doneText(action, 'suspended', undefined, 'Attributed: the attribution is suspended for the leave');
       }
       grantNow(svc, { ...r, proofs: checked(r, svc, by, true), inbox: [] }, by, DECIDED.granted, action, reason, body.terms);
-      return doneText(action, undefined, undefined, 'Granted');
+      return doneText(action, undefined, undefined, 'Attributed');
     case 'refuse':
       refuseNow(svc, r, by, reason!, action, { proofs: checked(r, svc, by, false, reason) });
       return doneText(action, undefined, undefined, 'Refused; the employee reads your reason');
@@ -349,7 +349,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       if (s.variant === 'decide' && !isPermitOffer(offer)) {
         // The desk's reason goes with the decision the person reads (T-006), in one history line.
         grantNow(svc, { ...s.request, history: r.history, inbox: [] }, by, DECIDED.grantedProofOk, action, reason);
-        return doneText(action, 'granted', undefined, 'Proof valid: granted');
+        return doneText(action, 'granted', undefined, 'Proof valid: attributed');
       }
       // R6 (N-15): a published round left this request out while its proof waited: it goes in its tier now.
       if (s.variant === 'decide' && isPermitOffer(offer)) {
@@ -400,7 +400,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
         const { sentence } = revertGrantChange(svc, r.appeal.grant, by);
         const decision = { at: svc.now, by, outcome: 'granted' as const, ...(reason ? { reason } : {}), sentence };
         svc.db.put('requests', { ...base, status: 'granted', decision, history: [...r.history, event(svc, by, action, 'granted', reason)] });
-        return doneText(action, r.appeal.grant.action === 'end' ? 'revertedEnd' : 'revertedMove', undefined, r.appeal.grant.action === 'end' ? 'Appeal upheld: the permit runs again' : 'Appeal upheld: the permit is back in its car park');
+        return doneText(action, r.appeal.grant.action === 'end' ? 'revertedEnd' : 'revertedMove', undefined, r.appeal.grant.action === 'end' ? 'Appeal upheld: the space runs again' : 'Appeal upheld: the space is back in its car park');
       }
       if (holdsFrom(svc, r)) {
         svc.db.put('requests', { ...base, status: 'granted', history: [...r.history, event(svc, by, action, 'granted', reason)] });
@@ -424,7 +424,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const outcome = upholdOutcomeOf(offer, { reserveFree: res.poolId ? res.free : 0, ...(cap.carParkId ? { carParkId: cap.carParkId } : {}) });
       if (outcome === 'grant' || outcome === 'subsidy') {
         grantNow(svc, base, by, upholdSentence(outcome, offer), action, reason, body.terms);
-        return doneText(action, outcome === 'subsidy' ? 'subsidy' : 'granted', undefined, outcome === 'subsidy' ? 'Appeal upheld: the subsidy is granted' : 'Appeal upheld: granted');
+        return doneText(action, outcome === 'subsidy' ? 'subsidy' : 'granted', undefined, outcome === 'subsidy' ? 'Appeal upheld: the subsidy is attributed' : 'Appeal upheld: attributed');
       }
       if (outcome === 'reserve' && res.poolId && cap.carParkId) {
         const cpName = svc.db.get('carParks', cap.carParkId)?.name ?? cap.carParkId;
@@ -522,7 +522,7 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       const { variant, affects } = await moveHome(svc, e, home, by, { focus: r.id, event: event(svc, by, action, undefined, reason), corrected: true });
       // AG0: kept as a correction record (person page history, the employee's address card).
       recordPinFix(svc, e.id, e.home, home, by, affects);
-      const fallback = { round: 'Address fixed: the request waits for its round', decide: 'Address fixed: decide the request now', granted: 'Address fixed: granted', refused: 'Address fixed: no longer eligible, refused', stays: 'Address fixed' }[variant];
+      const fallback = { round: 'Address fixed: the request waits for its round', decide: 'Address fixed: decide the request now', granted: 'Address fixed: attributed', refused: 'Address fixed: no longer eligible, refused', stays: 'Address fixed' }[variant];
       return doneText(action, variant, undefined, fallback);
     }
   }
@@ -679,7 +679,7 @@ export const deskRoutes: Handlers = {
         continue;
       }
       if (r.kind === 'suspension' && (body.terms || body.preview)) {
-        out.rejected.push({ requestId: id, why: 'A long leave takes no terms: grant it to suspend the grant' });
+        out.rejected.push({ requestId: id, why: 'A long leave takes no terms: attribute it to suspend the space' });
         continue;
       }
       const termsWhy = requestTermsProblem(svc, r, terms);

@@ -93,7 +93,7 @@ describe.each([
     const made = await call<Round>('POST', '/api/rounds', { kind: 'yearly', siteId: 'renens' });
     expect(made.status).toBe(200);
     expect(made.body).toMatchObject({ id: 'round-yearly-2028-renens', status: 'open', covers: { from: '2028-01-01', to: '2028-12-31' } });
-    expect(made.body.name.en).toBe('Yearly permits 2028, Renens');
+    expect(made.body.name.en).toBe('Yearly spaces 2028, Renens');
     const again = { kind: 'yearly', siteId: 'renens', covers: made.body.covers, opensAt: made.body.opensAt, closesAt: made.body.closesAt, runsAt: made.body.runsAt };
     // 10 Dec: a round nobody worked on yet gives way to a new one for its period; once simulated, it stays.
     expect((await call('POST', '/api/rounds', again)).status).toBe(200);

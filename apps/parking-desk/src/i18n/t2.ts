@@ -59,7 +59,7 @@ export const T2: Dicts = {
   en: {
     'd.tiers.savedRule': 'Add a saved rule…',
     'd.rounds.publish': 'Publish…',
-    'd.rounds.publishYes': 'Publish and notify ({n} granted)',
+    'd.rounds.publishYes': 'Publish and notify ({n} attributed)',
     'd.rounds.publishedBanner': 'Published on {at}. This round can no longer change.',
     'd.rounds.publishedNote': 'Tiers, spaces and overrides are read only. Changes now go through requests (appeals, waitlist). Compare shows it against last year.',
     'd.rounds.publishedDaily': 'The clock published it at its time. Requests made later are served first come.',
@@ -96,7 +96,7 @@ export const T2: Dicts = {
     'd.rounds.check.notInRound': 'Not in the round: the desk decides first',
     'd.rounds.check.lateRequest': 'Late requests',
     'd.rounds.told': 'Notified',
-    'd.rounds.toldCounts': '{granted} granted, {waitlisted} waitlisted, {refused} refused, each in the app with their decision',
+    'd.rounds.toldCounts': '{granted} attributed, {waitlisted} waitlisted, {refused} refused, each in the app with their decision',
     'd.rounds.noUndo': 'Publishing cannot be undone: the decisions go out and the round can no longer change.',
     'd.rounds.anyway': 'Publish anyway: {n, plural, one {the # open item stays as it is} other {the # open items stay as they are}}',
     'prepublish.openAppeal': 'Open appeal: decide it first, the round does not touch it',

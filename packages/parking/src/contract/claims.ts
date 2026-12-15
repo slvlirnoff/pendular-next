@@ -129,7 +129,7 @@ const STOP_TEXT: Record<ClaimStop, string> = {
   firstClass: '1st class ticket; the reference is 2nd class.',
   late: 'Sent after the claim deadline.',
   noReceipt: 'No receipt attached.',
-  poolCarFree: 'A pool car was free for this trip.',
+  poolCarFree: 'A fleet car was free for this trip.',
   noReference: 'No route planner price kept for this trip.',
   other: 'Not a ticket, km or parking: check it.',
 };
@@ -385,7 +385,7 @@ export function claimOps(s: ClaimStore) {
   const tripRow = (t: BusinessTrip): TripRowDesk => {
     const opt = t.chosen ? (t.options.find((o) => o.id === t.chosen!.optionId) ?? t.options.find((o) => o.mode === t.chosen!.mode)) : undefined;
     const mode = t.chosen?.mode ?? 'pt';
-    const what = mode === 'fleetCar' ? (opt?.categoryId === 'van' ? 'Van' : 'Pool car') : mode === 'ownCar' ? 'Own car' : mode === 'fleetBike' ? 'Pool e-bike' : 'Trip';
+    const what = mode === 'fleetCar' ? (opt?.categoryId === 'van' ? 'Van' : 'Fleet car') : mode === 'ownCar' ? 'Own car' : mode === 'fleetBike' ? 'Fleet e-bike' : 'Trip';
     const to = t.to.label.split(',').slice(-1)[0]!.trim();
     const state: TripRowDesk['state'] = t.approval === 'approved' ? 'approved' : t.approval === 'refused' ? 'refused' : t.approval === 'pending' ? 'asksDesk' : 'reasonGiven';
     const note = t.chosen?.reason?.note;

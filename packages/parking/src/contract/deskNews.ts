@@ -75,7 +75,7 @@ export function addressDecisionNews(employeeId: EmployeeId, approved: boolean, a
       const on = day(effectiveOn, l, yearOf(effectiveOn, today));
       const why = reason ? { fr: ` Raison : ${reason}`, en: ` Reason: ${reason}`, de: ` Grund: ${reason}`, it: ` Motivo: ${reason}` }[l] : '';
       return approved
-        ? { fr: `${address}, dès le ${on}. Vos trajets sont recalculés ; le bureau vous écrit si une demande ou une place change.`, en: `${address}, from ${on}. Your trips are worked out again; the desk writes to you if a request or permit changes.`, de: `${address}, ab ${on}. Ihre Wege werden neu berechnet; der Schalter schreibt Ihnen, wenn sich ein Antrag oder eine Bewilligung ändert.`, it: `${address}, dal ${on}. I suoi tragitti sono ricalcolati; lo sportello le scrive se una richiesta o un permesso cambia.` }[l]
+        ? { fr: `${address}, dès le ${on}. Vos trajets sont recalculés ; le bureau vous écrit si une demande ou une place change.`, en: `${address}, from ${on}. Your trips are worked out again; the desk writes to you if a request or space changes.`, de: `${address}, ab ${on}. Ihre Wege werden neu berechnet; der Schalter schreibt Ihnen, wenn sich ein Antrag oder ein Parkplatz ändert.`, it: `${address}, dal ${on}. I suoi tragitti sono ricalcolati; lo sportello le scrive se una richiesta o un posto cambia.` }[l]
         : { fr: `${address} n’est pas enregistrée.${why}`, en: `${address} is not on file.${why}`, de: `${address} wird nicht übernommen.${why}`, it: `${address} non è registrato.${why}` }[l];
     }),
     action: { kind: 'open', label: SEE },
@@ -110,9 +110,9 @@ export function lastDayNews(employeeId: EmployeeId, lastDay: IsoDate, today?: Is
       const on = day(lastDay, l, yearOf(lastDay, today), 'long');
       return {
         fr: `Votre dernier jour de travail est le ${on}. Vos autorisations se terminent ce jour-là ; les demandes pour plus tard sont fermées.`,
-        en: `Your last working day is ${on}. Your grants end that day; requests for later are closed.`,
-        de: `Ihr letzter Arbeitstag ist ${on}. Ihre Bewilligungen enden an diesem Tag; spätere Anträge sind geschlossen.`,
-        it: `Il suo ultimo giorno di lavoro è ${on}. I suoi permessi terminano quel giorno; le richieste per dopo sono chiuse.`,
+        en: `Your last working day is ${on}. Your attributions end that day; requests for later are closed.`,
+        de: `Ihr letzter Arbeitstag ist ${on}. Ihre Parkplätze enden an diesem Tag; spätere Anträge sind geschlossen.`,
+        it: `Il suo ultimo giorno di lavoro è ${on}. I suoi posti terminano quel giorno; le richieste per dopo sono chiuse.`,
       }[l];
     }),
     action: { kind: 'open', label: SEE },
@@ -158,8 +158,8 @@ export function crewLeftNews(driverId: EmployeeId, passenger: string, alone: { u
       const on = day(alone.until, l, yearOf(alone.until, today));
       const price = alone.standardChf !== undefined ? fmtChf(alone.standardChf) : null;
       const then = price
-        ? { fr: ` Invitez quelqu’un d’ici le ${on}, sinon l’abonnement passe au tarif normal (${price} par mois).`, en: ` Invite someone by ${on}, or the permit goes to the standard price (${price} a month).`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis (${price} pro Monat).`, it: ` Inviti qualcuno entro il ${on}, altrimenti il permesso passa al prezzo normale (${price} al mese).` }[l]
-        : { fr: ` Invitez quelqu’un d’ici le ${on}, sinon l’abonnement passe au tarif normal.`, en: ` Invite someone by ${on}, or the permit goes to the standard price.`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis.`, it: ` Inviti qualcuno entro il ${on}, altrimenti il permesso passa al prezzo normale.` }[l];
+        ? { fr: ` Invitez quelqu’un d’ici le ${on}, sinon la place passe au tarif normal (${price} par mois).`, en: ` Invite someone by ${on}, or the space goes to the standard price (${price} a month).`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis (${price} pro Monat).`, it: ` Inviti qualcuno entro il ${on}, altrimenti il posto passa al prezzo normale (${price} al mese).` }[l]
+        : { fr: ` Invitez quelqu’un d’ici le ${on}, sinon la place passe au tarif normal.`, en: ` Invite someone by ${on}, or the space goes to the standard price.`, de: ` Laden Sie bis ${on} jemanden ein, sonst gilt der normale Preis.`, it: ` Inviti qualcuno entro il ${on}, altrimenti il posto passa al prezzo normale.` }[l];
       return left + then;
     }),
     action: { kind: 'open', label: SEE },
@@ -262,7 +262,7 @@ export function askedNews(driverId: EmployeeId, passenger: string, noPermitYet: 
     title: each((l) => ({ fr: `${passenger} demande à covoiturer avec vous`, en: `${passenger} asks to ride with you`, de: `${passenger} möchte bei Ihnen mitfahren`, it: `${passenger} chiede di viaggiare con lei` })[l]),
     body: each((l) =>
       noPermitYet
-        ? { fr: `Répondez dans Covoiturage. Si vous acceptez, l’abonnement covoiturage est demandé en un geste, avec ${passenger} à bord.`, en: `Answer in Carpool. If you say yes, one tap asks for the carpool permit with ${passenger} aboard.`, de: `Antworten Sie unter Fahrgemeinschaft. Wenn Sie zusagen, beantragt ein Tippen die Fahrgemeinschafts-Bewilligung mit ${passenger}.`, it: `Risponda in Car pooling. Se accetta, un tocco chiede il permesso car pooling con ${passenger} a bordo.` }[l]
+        ? { fr: `Répondez dans Covoiturage. Si vous acceptez, la place covoiturage est demandée en un geste, avec ${passenger} à bord.`, en: `Answer in Carpool. If you say yes, one tap asks for the carpool space with ${passenger} aboard.`, de: `Antworten Sie unter Fahrgemeinschaft. Wenn Sie zusagen, beantragt ein Tippen den Fahrgemeinschaftsplatz mit ${passenger}.`, it: `Risponda in Car pooling. Se accetta, un tocco chiede il posto car pooling con ${passenger} a bordo.` }[l]
         : { fr: 'Répondez dans Covoiturage.', en: 'Answer in Carpool.', de: 'Antworten Sie unter Fahrgemeinschaft.', it: 'Risponda in Car pooling.' }[l],
     ),
     action: { kind: 'open', label: SEE },

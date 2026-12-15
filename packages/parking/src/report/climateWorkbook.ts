@@ -39,12 +39,12 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
       rows: [
         ['Scope 3 cat. 7, employee commuting', v.commuting.pkm, cm.lc, cm.direct, shareOf(cm.lc)],
         ['Scope 3 cat. 6, business travel', v.travel.pkm, tr.lc, tr.direct, shareOf(tr.lc)],
-        ['Scope 1-2, pool vehicles', v.fleet.pkm, fl.lc, fl.direct, shareOf(fl.lc)],
+        ['Scope 1-2, fleet vehicles', v.fleet.pkm, fl.lc, fl.direct, shareOf(fl.lc)],
       ],
       footer: [['Total', v.commuting.pkm + v.travel.pkm + v.fleet.pkm, total, totalDirect, 1]],
     },
     ...scope3Sheets(d, { lifecycle: 'Cat 7 (life cycle)', direct: 'Cat 7 direct only', byMode: 'Cat 7 by mode', bySite: 'Cat 7 by site' }),
-    ...cat6Sheets(foot, siteName, { cat6: 'Cat 6 business travel', fleet: 'Scope 1-2 pool vehicles', trips: 'Cat 6 trips' }),
+    ...cat6Sheets(foot, siteName, { cat6: 'Cat 6 business travel', fleet: 'Scope 1-2 fleet vehicles', trips: 'Cat 6 trips' }),
     {
       name: 'Travel splits',
       columns: [
@@ -68,7 +68,7 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
       ],
       rows: [
         // Outside review C4: this count has every trip (category 6, pool vehicles, held by video).
-        ['Trips, all ways (category 6, pool vehicles, held by video)', v.policy.trips],
+        ['Trips, all ways (category 6, fleet vehicles, held by video)', v.policy.trips],
         ['Within the policy', v.policy.within],
         ['Outside the policy, approved', v.policy.approvedOutside],
         ['Outside the policy, refused', v.policy.refusedOutside],
@@ -97,7 +97,7 @@ export function climateWorkbook(d: ReportData, v: ClimateView, foot: TripFootpri
       name: 'Notes',
       title: `Climate report ${d.year}: GHG Protocol Scope 3 categories 6 and 7`,
       lines: [
-        ['Headline', `${fmt1(total)} t CO2e life cycle (${fmt1(totalDirect)} t direct): commuting ${fmt1(cm.lc)} t, business travel ${fmt1(tr.lc)} t, pool vehicles ${fmt1(fl.lc)} t. ${v.perPersonKg} kg a person (all three over the life cycle).`],
+        ['Headline', `${fmt1(total)} t CO2e life cycle (${fmt1(totalDirect)} t direct): commuting ${fmt1(cm.lc)} t, business travel ${fmt1(tr.lc)} t, fleet vehicles ${fmt1(fl.lc)} t. ${v.perPersonKg} kg a person (all three over the life cycle).`],
         ...scope3NoteLines(d, meta.generatedAt).filter(([k]) => k !== 'Excluded' && k !== 'Headline figure' && k !== 'Direct only'),
         ['Commuting excluded', 'Visitors, contractors not in the HR file, telework home energy.'],
         ...cat6NoteLines(foot),

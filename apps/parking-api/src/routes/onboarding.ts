@@ -172,7 +172,7 @@ export const onboardingRoutes: Handlers = {
     const grants = svc.db.all('grants').filter((g) => g.poolId && ids.has(g.poolId) && (g.endedOn ?? g.to) >= today).length;
     const bookings = svc.db.all('bookings').filter((b) => b.carParkId === cp.id && b.date >= today && b.status === 'granted').length;
     const rounds = svc.db.all('rounds').filter((r) => r.kind !== 'daily' && r.carParkIds.includes(cp.id)).length;
-    if (grants || bookings || rounds) conflict('carParkInUse', `${cp.name} has ${grants} running permits, ${bookings} booked days and ${rounds} rounds: it cannot be removed`);
+    if (grants || bookings || rounds) conflict('carParkInUse', `${cp.name} has ${grants} running spaces, ${bookings} booked days and ${rounds} rounds: it cannot be removed`);
     for (const p of pools) svc.db.remove('pools', p.id);
     for (const r of svc.db.all('rounds').filter((r) => r.kind === 'daily' && r.status === 'open' && r.carParkIds.includes(cp.id))) svc.db.remove('rounds', r.id);
     svc.db.remove('carParks', cp.id);

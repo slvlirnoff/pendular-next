@@ -38,7 +38,7 @@ describe.each([
   ['parking API', realApi],
   ['fixture API (mock mode)', mockApi],
 ])('routing on the %s', (_name, make) => {
-  it('a bike invoice goes to the desk before the grant; the grant runs 3 years from the decision day (Cyprien 13 Dec)', async () => {
+  it('a bike invoice goes to the desk before the attribution; the attribution runs 3 years from the decision day (Cyprien 13 Dec)', async () => {
     const call = make();
     const r = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'bike-subsidy', proofs: [invoice] }, LEO);
     expect(r.status).toBeLessThan(300);
@@ -49,7 +49,7 @@ describe.each([
     expect(d.updated[0]).toMatchObject({ status: 'granted', inbox: [], period: { from: TODAY, to: '2029-12-08' } });
   });
 
-  it('a PT subsidy with its receipt is granted at once (spot-checked later)', async () => {
+  it('a PT subsidy with its receipt is attributed at once (spot-checked later)', async () => {
     const call = make();
     const r = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'pt-subsidy', period: { from: '2027-01-01', to: '2027-12-31' }, acknowledgedGivesUp: true, proofs: [{ kind: 'ptReceipt', fileName: 'abo.pdf' }] }, 'E-0002');
     expect(r.status).toBeLessThan(300);
@@ -57,7 +57,7 @@ describe.each([
     expect(r.body.inbox).not.toContain('proofToCheck');
   });
 
-  it('withdrawing a granted subsidy ends it today, with "Withdrawn on" (A9-04)', async () => {
+  it('withdrawing a attributed subsidy ends it today, with "Withdrawn on" (A9-04)', async () => {
     const call = make();
     const r = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'bike-subsidy', proofs: [{ ...invoice, documentDate: TODAY }] }, LEO);
     await call('POST', '/api/desk/decide', { requestIds: [r.body.id], decision: 'proofValid' });
@@ -69,7 +69,7 @@ describe.each([
 });
 
 describe('routing on the parking API only', () => {
-  it('the grant pays the invoice up to the item cap (bike CHF 300)', async () => {
+  it('the attribution pays the invoice up to the item cap (bike CHF 300)', async () => {
     const call = realApi();
     const r = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'bike-subsidy', proofs: [invoice] }, LEO);
     await call('POST', '/api/desk/decide', { requestIds: [r.body.id], decision: 'proofValid' });
@@ -77,7 +77,7 @@ describe('routing on the parking API only', () => {
     expect(g).toMatchObject({ subsidyChf: 300, from: TODAY, to: '2029-12-08' });
   });
 
-  it('a pin inside the exclusion zone refuses the permit with the rule (fixAddress re-runs eligibility)', async () => {
+  it('a pin inside the exclusion zone refuses the space with the rule (fixAddress re-runs eligibility)', async () => {
     const call = realApi();
     const id = fx.seed.requests.find((r) => r.inbox.includes('addressFailed'))!.id;
     const d = await decide(call, { requestIds: [id], decision: 'fixAddress', location: { lat: 46.5212, lon: 6.6203 } });

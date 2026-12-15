@@ -35,7 +35,7 @@ group('Demo SA, yearly round 2027', () => {
     expect(JSON.stringify(runTieredRound(yearly, f.seed.requests, ctx))).toBe(JSON.stringify(res));
   });
 
-  it('never grants more than the capacity plus the tiers’ own pools', () => {
+  it('never attributions more than the capacity plus the tiers’ own pools', () => {
     const own = Object.values(res.ownPools).reduce((a, b) => a + b, 0);
     const spaces = new Set<string>();
     for (const t of res.tiers) for (const p of t.placements) if (p.granted) spaces.add(p.note?.startsWith('crew') ? p.note : p.employeeId);
@@ -48,7 +48,7 @@ group('Demo SA, yearly round 2027', () => {
     expect(res.waitlist.length).toBeGreaterThan(0);
   });
 
-  it('places everyone once, granted or on the waitlist, with a sentence in four languages', () => {
+  it('places everyone once, attributed or on the waitlist, with a sentence in four languages', () => {
     const granted = res.tiers.flatMap((t) => t.placements.filter((p) => p.granted).map((p) => p.employeeId));
     expect(new Set(granted).size).toBe(granted.length);
     for (const p of res.waitlist) expect(granted).not.toContain(p.employeeId);
@@ -57,7 +57,7 @@ group('Demo SA, yearly round 2027', () => {
 
   it('tells the personas their story', () => {
     expect(finals.get(P.badPt)).toMatchObject({ tierId: 't4-no-pt', granted: true });
-    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Granted: your PT trip takes \d+ min (?:in and \d+ min home )?vs \d+ by car \(ratio \d\.\d\)\. Tier 3, [^:]+: rank \d+ of \d+\.$/);
+    expect(finals.get(P.badPt)!.sentence.en).toMatch(/^Attributed: your PT trip takes \d+ min (?:in and \d+ min home )?vs \d+ by car \(ratio \d\.\d\)\. Tier 3, [^:]+: rank \d+ of \d+\.$/);
     expect(finals.get(P.earlyShift)).toMatchObject({ tierId: 't2-shift', granted: true });
     // Sofia and Léo ask for a carpool space instead of permits (one of the group): not in the round.
     expect(finals.has(P.carpool)).toBe(false);
@@ -70,7 +70,7 @@ group('Demo SA, yearly round 2027', () => {
     expect(finals.get(P.reducedMobility)!.note).toContain(NOTE.onceChecked);
   });
 
-  it('grants everyone who needs a space, then cuts the open tier at mid-rank', () => {
+  it('attributes everyone who needs a space, then cuts the open tier at mid-rank', () => {
     // Q5 (process flows, 11 Dec): only reduced mobility is granted past capacity; the other need tiers are ranked and cut.
     expect(yearly.policy.tiers.find((t) => t.id === 't1-reduced')!.grantAll).toBe(true);
     for (const id of ['t2-shift', 't4-no-pt', 't5-dependants']) expect(yearly.policy.tiers.find((t) => t.id === id)!.grantAll, id).toBeFalsy();
@@ -95,7 +95,7 @@ group('Demo SA, yearly round 2027', () => {
     expect(lost).toBeGreaterThan(10);
     expect(lost).toBeLessThanOrEqual(20);
     expect(d.changed).toHaveLength(lost);
-    expect(d.summary.en).toBe(`Changes ${lost} people: 0 now granted, ${lost} no longer granted, 0 in another tier or car park.`);
+    expect(d.summary.en).toBe(`Changes ${lost} people: 0 now attributed, ${lost} no longer attributed, 0 in another tier or car park.`);
   });
 
   it('publishes a decision for every request in the round', () => {

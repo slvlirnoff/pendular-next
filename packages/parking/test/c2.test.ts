@@ -7,7 +7,7 @@ import type { CommuteRecord } from '../src/fixtures.js';
 
 describe('C2 upheld appeal outcome', () => {
   const permit = { type: 'yearlyPermit' as const };
-  it('defaults by type: permit = reserve space else top of the waitlist, subsidy = subsidy', () => {
+  it('defaults by type: space = reserve space else top of the waitlist, subsidy = subsidy', () => {
     expect(upholdOutcomeOf(permit, { reserveFree: 2, carParkId: 'lhq' })).toBe('reserve');
     expect(upholdOutcomeOf(permit, { reserveFree: 0, carParkId: 'lhq' })).toBe('waitlistTop');
     expect(upholdOutcomeOf({ type: 'ptSubsidy' }, { reserveFree: 0 })).toBe('subsidy');
@@ -23,7 +23,7 @@ describe('C2 upheld appeal outcome', () => {
   it('says "no reserve space free" only when a reserve space is what the offer gives', () => {
     expect(upholdSentence('waitlistTop', permit).en).toMatch(/no reserve space/);
     expect(upholdSentence('waitlistTop', { ...permit, appeal: { allowed: true, onUphold: 'topOfWaitlist' } }).en).toBe('Appeal upheld: you are first on the waitlist.');
-    expect(upholdSentence('subsidy', { type: 'ptSubsidy' }).en).toBe('Appeal upheld: the subsidy is granted.');
+    expect(upholdSentence('subsidy', { type: 'ptSubsidy' }).en).toBe('Appeal upheld: the subsidy is attributed.');
   });
   it('closes appeals withinDays after the decision', () => {
     const r = { decision: { at: '2026-12-01T10:00:00+01:00', by: 'desk', outcome: 'refused' as const, sentence: { fr: '', en: '' } }, history: [] };

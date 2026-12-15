@@ -97,7 +97,7 @@ export function roundWithPromoted(round: Round, requestId: string, date: IsoDate
   if (!hit) return round;
   const waitlist: Placement[] = round.result.waitlist.map((p) =>
     p.requestId === requestId
-      ? { ...p, granted: true, note: `freed day ${date}`, sentence: { en: `A space came free on ${date}: granted from the waitlist.`, fr: `Une place s’est libérée le ${date} : accordée depuis la liste d’attente.` } }
+      ? { ...p, granted: true, note: `freed day ${date}`, sentence: { en: `A space came free on ${date}: attributed from the waitlist.`, fr: `Une place s’est libérée le ${date} : accordée depuis la liste d’attente.` } }
       : p,
   );
   return { ...round, result: { ...round.result, waitlist } };

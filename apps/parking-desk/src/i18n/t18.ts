@@ -58,7 +58,7 @@ export const T18: Dicts = {
     'd.msg.dayAdd': 'Add the day',
     'd.msg.dayRemove': 'Remove {day}',
     'inbox.why.declinedOffer': 'Declined the space offered: get back to {name}',
-    'd.msg.offerHint': 'If {name} accepts, the space is granted at once, in your name. Without dates, the request’s period applies.',
+    'd.msg.offerHint': 'If {name} accepts, the space is attributed at once, in your name. Without dates, the request’s period applies.',
     'd.msg.askHint': '{name} answers by sending the document; it joins the documents to check.',
     'd.msg.send': 'Send',
     'd.msg.sent': 'Message sent to {name}.',

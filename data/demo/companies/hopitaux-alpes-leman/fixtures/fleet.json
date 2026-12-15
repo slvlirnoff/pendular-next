@@ -2,7 +2,7 @@
   "source": "synthetic",
   "generatedAt": "2026-12-09T09:00:00+01:00",
   "generator": "data/demo/companies/make.ts v1",
-  "notes": "Pool vehicles, customers and suppliers of Groupe hospitalier Alpes-Léman (no history: the world engine writes the year).",
+  "notes": "Fleet vehicles, customers and suppliers of Groupe hospitalier Alpes-Léman (no history: the world engine writes the year).",
   "vehicles": [
     {"internalPrice":{"perKmChf":0.6},"status":"active","odometerKm":69054,"keys":{"kind":"keyBox","where":{"fr":"Boîte à clés à l’entrée","en":"Key box at the entrance","de":"Schlüsselbox beim Eingang","it":"Cassetta delle chiavi all’ingresso"},"box":"1"},"id":"FV-01","name":"VW ID.3 Rennaz #1","plate":"VD 134 388","kind":"ev","categoryId":"small-ev","energy":"electric","siteId":"rennaz","carParkId":"rennaz-staff","poolId":"rennaz-staff-fleet","space":"R1","seats":5,"rangeKm":400,"energyPct":66,"mfkDue":"2029-10-01","serviceDue":{"atKm":90000},"tyres":"winter","features":["winterTyres"]},
     {"internalPrice":{"perKmChf":0.6},"status":"active","odometerKm":67019,"keys":{"kind":"keyBox","where":{"fr":"Boîte à clés à l’entrée","en":"Key box at the entrance","de":"Schlüsselbox beim Eingang","it":"Cassetta delle chiavi all’ingresso"},"box":"2"},"id":"FV-02","name":"VW ID.3 Rennaz #2","plate":"VD 795 944","kind":"ev","categoryId":"small-ev","energy":"electric","siteId":"rennaz","carParkId":"rennaz-staff","poolId":"rennaz-staff-fleet","space":"R2","seats":5,"rangeKm":400,"energyPct":75,"mfkDue":"2029-08-01","serviceDue":{"atKm":90000},"tyres":"winter","features":["winterTyres"]},

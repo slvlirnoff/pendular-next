@@ -135,7 +135,7 @@ export function lifeEventOptions(x: { employee: Employee; offers: Offer[]; grant
       : { kind: 'temporaryNeed', available: false, goesTo: 'offer', offerIds: [], why: { key: 'life.why.noTemporaryOffer', fallback: 'Your company has no offer for this: ask the desk' } },
     susp.length
       ? { kind: 'longLeave', available: true, goesTo: 'suspension', grantIds: susp.map((g) => g.id) }
-      : { kind: 'longLeave', available: false, goesTo: 'suspension', grantIds: [], why: { key: 'life.why.nothingToSuspend', fallback: 'No grant to suspend, or you already asked.' } },
+      : { kind: 'longLeave', available: false, goesTo: 'suspension', grantIds: [], why: { key: 'life.why.nothingToSuspend', fallback: 'No attribution to suspend, or you already asked.' } },
     { kind: 'carpool', available: true, goesTo: 'carpool' },
   ];
 }
@@ -144,11 +144,11 @@ export function lifeEventOptions(x: { employee: Employee; offers: Offer[]; grant
 export function suspensionProblem(body: unknown, grant: Grant | undefined, employeeId: EmployeeId, requests: ParkingRequest[], today: IsoDate): string | null {
   const b = body as Partial<SuspensionBody> | undefined;
   if (!b || typeof b !== 'object') return 'A suspension needs a body';
-  if (!b.grantId || !grant || grant.employeeId !== employeeId) return 'grantId must be one of your grants';
+  if (!b.grantId || !grant || grant.employeeId !== employeeId) return 'grantId must be one of your attributions';
   if (!b.from || !b.to || !DATE.test(b.from) || !DATE.test(b.to)) return 'from and to are YYYY-MM-DD';
   if (b.to < b.from) return 'The leave ends before it starts';
   if (b.from < today) return 'The leave starts today or later';
-  if (b.from > grantLastDay(grant)) return 'The leave starts after the grant ends';
+  if (b.from > grantLastDay(grant)) return 'The leave starts after the attribution ends';
   if (grant.crewRole === 'passenger') return 'A carpool passenger has no space to suspend';
   const reason = typeof b.reason === 'string' ? b.reason.trim() : '';
   if (!reason) return 'Say why (the desk reads it)';

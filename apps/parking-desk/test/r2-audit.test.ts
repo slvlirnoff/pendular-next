@@ -36,7 +36,7 @@ describe('R2: audit lines in words', () => {
     expect(actionWords(t, { action: 'read.desk.people', category: 'access' })).toBe('Person page read');
     expect(actionWords(t, { action: 'booking.cancel', category: 'change' })).toBe('Booking cancelled');
     expect(actionWords(t, { action: 'round.override.add', category: 'decision' })).toBe('Round override added');
-    expect(actionWords(t, { action: 'system.settleGrants', category: 'system' })).toBe('Grants brought up to date');
+    expect(actionWords(t, { action: 'system.settleGrants', category: 'system' })).toBe('Attributions brought up to date');
   });
 });
 

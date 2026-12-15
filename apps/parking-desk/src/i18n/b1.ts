@@ -16,7 +16,7 @@ export const B1: Dicts = {
     'd.b1.dates.saved': 'Dates enregistrées : demandes jusqu’au {closes}, tour le {runs}.',
     'd.b1.dates.help': 'Les demandes déjà envoyées pour cette période rejoignent le tour. Les dates de l’offre restent celles de départ.',
     'd.b1.dates.ran': 'Le tour a eu lieu : ses dates ne changent plus.',
-    'd.b1.dates.runsLate': 'Le tour a lieu après le début de la période ({from}) : les abonnements partent quand même du {from}.',
+    'd.b1.dates.runsLate': 'Le tour a lieu après le début de la période ({from}) : les places commencent quand même le {from}.',
   },
   en: {
     'd.b1.dates.title': 'Round dates',
@@ -32,7 +32,7 @@ export const B1: Dicts = {
     'd.b1.dates.saved': 'Dates saved: requests until {closes}, round runs {runs}.',
     'd.b1.dates.help': 'Requests already sent for this period join the round. The offer’s dates stay the starting point.',
     'd.b1.dates.ran': 'The round has run: its dates no longer change.',
-    'd.b1.dates.runsLate': 'The round runs after the period starts ({from}): permits still start on {from}.',
+    'd.b1.dates.runsLate': 'The round runs after the period starts ({from}): spaces still start on {from}.',
   },
   de: {
     'd.b1.dates.title': 'Daten der Runde',
@@ -48,7 +48,7 @@ export const B1: Dicts = {
     'd.b1.dates.saved': 'Daten gespeichert: Anträge bis {closes}, Runde am {runs}.',
     'd.b1.dates.help': 'Bereits gesendete Anträge für diesen Zeitraum kommen in die Runde. Die Daten des Angebots bleiben der Ausgangspunkt.',
     'd.b1.dates.ran': 'Die Runde ist gelaufen: Ihre Daten ändern sich nicht mehr.',
-    'd.b1.dates.runsLate': 'Die Runde läuft nach Beginn des Zeitraums ({from}): Bewilligungen beginnen trotzdem am {from}.',
+    'd.b1.dates.runsLate': 'Die Runde läuft nach Beginn des Zeitraums ({from}): Parkplätze beginnen trotzdem am {from}.',
   },
   it: {
     'd.b1.dates.title': 'Date del turno',
@@ -64,6 +64,6 @@ export const B1: Dicts = {
     'd.b1.dates.saved': 'Date salvate: richieste fino al {closes}, turno il {runs}.',
     'd.b1.dates.help': 'Le richieste già inviate per questo periodo entrano nel turno. Le date dell’offerta restano il punto di partenza.',
     'd.b1.dates.ran': 'Il turno si è svolto: le sue date non cambiano più.',
-    'd.b1.dates.runsLate': 'Il turno si svolge dopo l’inizio del periodo ({from}): i permessi partono comunque dal {from}.',
+    'd.b1.dates.runsLate': 'Il turno si svolge dopo l’inizio del periodo ({from}): i posti partono comunque dal {from}.',
   },
 };

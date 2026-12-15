@@ -101,10 +101,10 @@ const BOOL: Partial<Record<RuleField, { need: Full; needNot: Full; yes: Full; no
     no: L('aucun valable enregistré', 'no valid one on file', 'kein gültiger erfasst', 'nessuna valida registrata'),
   },
   holdsPermit: {
-    need: L('Avec un abonnement de parking', 'Only with a parking permit', 'Nur mit einer Parkbewilligung', 'Solo con un abbonamento di parcheggio'),
-    needNot: L('Seulement sans abonnement de parking', 'Only without a parking permit', 'Nur ohne Parkbewilligung', 'Solo senza abbonamento di parcheggio'),
-    yes: L('vous en avez un', 'you have one', 'Sie haben eine', 'lei ne ha uno'),
-    no: L('vous n’en avez pas', 'you have none', 'Sie haben keine', 'lei non ne ha'),
+    need: L('Avec une place de parc', 'Only with a parking space', 'Nur mit einem Parkplatz', 'Solo con un posto auto'),
+    needNot: L('Seulement sans place de parc', 'Only without a parking space', 'Nur ohne Parkplatz', 'Solo senza posto auto'),
+    yes: L('vous en avez une', 'you have one', 'Sie haben einen', 'lei ne ha uno'),
+    no: L('vous n’en avez pas', 'you have none', 'Sie haben keinen', 'lei non ne ha'),
   },
   holdsPtSubsidy: {
     need: L('Avec la subvention TP', 'Only with the PT subsidy', 'Nur mit dem ÖV-Beitrag', 'Solo con il sussidio TP'),

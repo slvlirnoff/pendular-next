@@ -11,7 +11,7 @@ import type { TravelPolicy } from '../types.js';
 import { type CellValue, type Sheet, writeXlsx } from './xlsx.js';
 import { roundTo } from '../format.js';
 
-const BASIS: Record<TripFootprint['basis'], string> = { odometer: 'Pool vehicle odometer', option: 'Trip search (Paths)', estimate: 'Distance estimate' };
+const BASIS: Record<TripFootprint['basis'], string> = { odometer: 'Fleet vehicle odometer', option: 'Trip search (Paths)', estimate: 'Distance estimate' };
 const FACTOR_NAMES: Record<TravelFactor, string> = { pt: 'Public transport', ev: 'Electric car', car: 'Petrol car', van: 'Van', ebike: 'E-bike', none: 'None' };
 const SCOPE_NAMES: Record<TripFootprint['scope'], string> = { cat6: 'Scope 3 cat. 6', scope1: 'Scope 1', scope2: 'Scope 2' };
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -19,7 +19,7 @@ const t = (kg: number) => Math.round(kg) / 1000;
 const sumOf = (xs: TripFootprint[], f: (x: TripFootprint) => number) => xs.reduce((a, x) => a + f(x), 0);
 
 /** The category 6 tables and the pool vehicle (Scope 1/2) table, then one line a trip. */
-export function cat6Sheets(foot: TripFootprint[], siteName: (id: string) => string, names = { cat6: 'Scope 3 cat 6', fleet: 'Scope 1-2 pool vehicles', trips: 'Trips' }): Sheet[] {
+export function cat6Sheets(foot: TripFootprint[], siteName: (id: string) => string, names = { cat6: 'Scope 3 cat 6', fleet: 'Scope 1-2 fleet vehicles', trips: 'Trips' }): Sheet[] {
   const sites = [...new Set(foot.map((f) => f.siteId ?? ''))].sort();
   const cat6 = foot.filter((f) => f.scope === 'cat6');
   const fleet = foot.filter((f) => f.scope !== 'cat6');
@@ -110,9 +110,9 @@ export function cat6NoteLines(foot: TripFootprint[]): [string, string][] {
   const video = foot.filter((f) => f.mode === 'video');
   return [
     ['Category 6', `${roundTo(t(sumOf(cat6, (f) => f.co2Kg)), 2).toFixed(2)} t CO2e life cycle (${roundTo(t(sumOf(cat6, (f) => f.co2KgDirect)), 2).toFixed(2)} t direct) over ${cat6.length - video.length} trips and ${video.length} meeting${video.length === 1 ? '' : 's'} held by video: train and bus, own car, car sharing, held by video.`],
-    ['Pool vehicles', `${roundTo(t(sumOf(fleet, (f) => f.scopeKg)), 2).toFixed(2)} t CO2e Scope 1 and 2 over ${fleet.length} trips (${roundTo(t(sumOf(fleet, (f) => f.co2Kg)), 2).toFixed(2)} t over the life cycle). The company's own vehicles: Scope 1 is the fuel burnt (petrol car, van: mobitool direct), Scope 2 the electricity (electric car, e-bike: mobitool energy chain, Swiss consumer mix, location-based), not category 6 (GHG Protocol, ch. 6). Shown beside it so business travel reads whole.`],
+    ['Fleet vehicles', `${roundTo(t(sumOf(fleet, (f) => f.scopeKg)), 2).toFixed(2)} t CO2e Scope 1 and 2 over ${fleet.length} trips (${roundTo(t(sumOf(fleet, (f) => f.co2Kg)), 2).toFixed(2)} t over the life cycle). The company's own vehicles: Scope 1 is the fuel burnt (petrol car, van: mobitool direct), Scope 2 the electricity (electric car, e-bike: mobitool energy chain, Swiss consumer mix, location-based), not category 6 (GHG Protocol, ch. 6). Shown beside it so business travel reads whole.`],
     ['Method', 'Distance-based (GHG Protocol Scope 3 technical guidance, ch. 6): km of each trip (both ways when there is a return) x a factor per km for its mode, summed by site and mode.'],
-    ['Km', "In this order: the pool vehicle's odometer (returned bookings), the trip search as it was shown to the employee (Paths), else road km estimated from the straight line x 1.3."],
+    ['Km', "In this order: the fleet vehicle's odometer (returned bookings), the trip search as it was shown to the employee (Paths), else road km estimated from the straight line x 1.3."],
     ['Factors', `mobitool v3.1, as for commuting: public transport = Swiss rail (${TRAVEL_FACTOR_KEYS.pt}); car and car sharing per vehicle-km with one person; electric car; e-bike. No van row in the factor file: vans counted as cars (estimate).`],
     ['Trips counted', 'Done and planned trips for work with a chosen way to go, up to today; cancelled, refused and unplanned searches are left out.'],
     ['Held by video', `${video.length} trips held by video call: no emissions, listed so the avoided trips show.`],
@@ -134,7 +134,7 @@ export function scope3Cat6Workbook(
         { header: 'Trips', type: 'int' },
         { header: 'Pool bookings', type: 'int' },
         { header: 'Pool km', type: 'int' },
-        { header: 'Pool vehicles CHF', type: 'chf' },
+        { header: 'Fleet vehicles CHF', type: 'chf' },
         { header: 'Claims', type: 'int' },
         { header: 'Claims CHF', type: 'chf' },
         { header: 't CO2e', type: 'num2' },
@@ -162,7 +162,7 @@ export function scope3Cat6Workbook(
         ['Period', `Calendar year ${meta.year}`],
         ['Generated', meta.generatedAt],
         ...cat6NoteLines(foot),
-        ['Cost centres', 'Pool vehicles at their internal price (per km and per hour), claims as approved (PT tickets, km allowance, parking).'],
+        ['Cost centres', 'Fleet vehicles at their internal price (per km and per hour), claims as approved (PT tickets, km allowance, parking).'],
         ['Life cycle factors', FACTORS_VERSION],
         ['Direct factors', DIRECT_FACTORS_VERSION],
         ['GWP', 'IPCC GWP100a, all Kyoto gases as CO2e.'],

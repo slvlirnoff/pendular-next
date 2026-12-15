@@ -39,7 +39,7 @@ describe('mock mode shows the API’s numbers (R4)', () => {
     }
   });
 
-  it('the climate report (cat. 7, cat. 6, pool vehicles, splits, policy) and the modal split', async () => {
+  it('the climate report (cat. 7, cat. 6, fleet vehicles, splits, policy) and the modal split', async () => {
     for (const path of ['/api/reports/climate?year=2026', '/api/reports/climate?year=2026&siteId=lausanne-hq']) {
       const [a, m] = await Promise.all([api<any>(path), mock<any>(path)]);
       expect(a.commuting.tCo2e, path).toBeGreaterThan(0);

@@ -455,7 +455,7 @@ export function payrollYear(year: number, inp: PayrollInputs): PayrollYearRow[] 
 // --- statement ----------------------------------------------------------------------------------
 
 const KIND_TEXT: Record<LedgerKind, Localized> = {
-  permitFee: { fr: 'Abonnement de parking', en: 'Parking permit', de: 'Parkbewilligung', it: 'Permesso di parcheggio' },
+  permitFee: { fr: 'Place de parc', en: 'Parking space', de: 'Parkplatz', it: 'Posto auto' },
   occasionalFee: { fr: 'Jours occasionnels', en: 'Occasional days', de: 'Gelegentliche Tage', it: 'Giorni occasionali' },
   releaseCredit: { fr: 'Crédit pour places libérées', en: 'Credit for released days', de: 'Gutschrift für freigegebene Tage', it: 'Credito per giorni liberati' },
   closureCredit: { fr: 'Compensation pour parking fermé', en: 'Credit for closed parking days', de: 'Gutschrift für geschlossene Parktage', it: 'Credito per giorni di parcheggio chiuso' },
@@ -465,7 +465,7 @@ const KIND_TEXT: Record<LedgerKind, Localized> = {
   visitorCharge: { fr: 'Visiteurs', en: 'Visitors', de: 'Besuchende', it: 'Visitatori' },
   rentedSpaces: { fr: 'Places louées', en: 'Rented spaces', de: 'Gemietete Plätze', it: 'Posti affittati' },
   travelRefund: { fr: 'Remboursement de déplacements professionnels', en: 'Business travel refund', de: 'Rückerstattung Geschäftsreisen', it: 'Rimborso trasferte di lavoro' },
-  fleetUsage: { fr: 'Véhicules de service', en: 'Pool vehicles', de: 'Poolfahrzeuge', it: 'Veicoli di servizio' },
+  fleetUsage: { fr: 'Véhicules de la flotte', en: 'Fleet vehicles', de: 'Flottenfahrzeuge', it: 'Veicoli della flotta' },
 };
 const LANGS = ['fr', 'en', 'de', 'it'] as const;
 const MONTH_NAMES: Record<(typeof LANGS)[number], string[]> = {

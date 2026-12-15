@@ -73,7 +73,7 @@ export const MESSAGE_WORDS: Dicts = {
     'c.msg.declineAsk': 'Decline this space? The mobility desk will get back to you.',
     'c.msg.declineYes': 'Yes, decline',
     'c.msg.declineNo': 'Keep the offer',
-    'c.msg.answer.accepted': 'Accepted {date}: the space is granted.',
+    'c.msg.answer.accepted': 'Accepted {date}: the space is attributed.',
     'c.msg.answer.declined': 'Declined {date}.',
     'c.msg.answer.expired': 'Not answered, withdrawn {date}.',
     'c.msg.answer.none': 'No answer yet.',

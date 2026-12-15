@@ -71,7 +71,7 @@ group('fieldValue', () => {
     expect(fieldValue('dependants', ctx.subject('I'))).toBe(2);
   });
 
-  it('reads holdings from grants', () => {
+  it('reads holdings from attributions', () => {
     const g: Grant = { id: 'G1', requestId: 'R', employeeId: 'A', offerId: 'yearly', kind: 'permit', from: '2026-01-01', to: '2026-12-31' };
     const ctx = context({ people: [{ id: 'A' }], grants: [g] });
     expect(fieldValue('holdsPermit', ctx.subject('A'))).toBe(true);
@@ -165,11 +165,11 @@ group('describe', () => {
 group('exclusivityConflicts', () => {
   const permit: Grant = { id: 'G1', requestId: 'R1', employeeId: 'A', offerId: 'yearly', kind: 'permit', from: '2026-01-01', to: '2026-12-31' };
 
-  it('"one of": asking for the PT subsidy gives up the permit', () => {
+  it('"one of": asking for the PT subsidy gives up the space', () => {
     const out = exclusivityConflicts(offer('pt-subsidy'), GROUPS, [permit], [], { from: '2026-12-15', to: '2026-12-31' }, OFFERS);
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ offerId: 'yearly', grantId: 'G1' });
-    expect(out[0]!.sentence.en).toBe('You would give up: Yearly permit.');
+    expect(out[0]!.sentence.en).toBe('You would give up: Yearly space.');
   });
 
   it('"one of": an open request in the group counts too; a refused one does not', () => {

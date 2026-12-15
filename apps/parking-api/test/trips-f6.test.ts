@@ -60,7 +60,7 @@ describe.each([
     expect((await call(`/api/me/trips/${v.trip.id}`, 'E-0002')).status).toBe(404);
   });
 
-  it('a pool car needs the reason the policy asks for, books a free car, and the booking shows the keys without other people', async () => {
+  it('a fleet car needs the reason the policy asks for, books a free car, and the booking shows the keys without other people', async () => {
     const call = make();
     const v = (await call('/api/me/trips/search', 'E-0001', 'POST', yverdon)).body;
     const car = v.options.find((o: any) => o.mode === 'fleetCar');
@@ -140,7 +140,7 @@ describe.each([
     expect((await call('/api/fleet/bookings/FB-00442', 'desk-mobility')).body.keys.code).toMatch(/^\d{4}$/);
   });
 
-  it('lists places and saves my own; a pool car without a licence seen: booked, licence first, key held', async () => {
+  it('lists places and saves my own; a fleet car without a licence seen: booked, licence first, key held', async () => {
     const call = make();
     const hits = (await call('/api/places?q=yverdon')).body;
     expect(hits[0].place.id).toBe('PL-yverdon-atelier-nord');

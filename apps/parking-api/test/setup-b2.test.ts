@@ -85,7 +85,7 @@ describe('B2 setup and upload checks (API)', () => {
     expect(kept.body.id).toBe('occasional');
   });
 
-  it('pool vehicles: the same plate or space twice is refused; an unused one can be deleted', async () => {
+  it('fleet vehicles: the same plate or space twice is refused; an unused one can be deleted', async () => {
     const call = client();
     const zoe = (await call<Record<string, unknown>>('GET', '/api/fleet/vehicles/FV-02')).body;
     const v = (zoe.vehicle ?? zoe) as Record<string, unknown>;

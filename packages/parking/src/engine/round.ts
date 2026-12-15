@@ -94,7 +94,7 @@ export const NOTE = {
   pinnedOut: 'pinned out by the desk',
   moved: 'moved to another car park by the desk',
   /** Older results only: before 14 Dec a "grant everyone" tier went over capacity. */
-  overCapacity: 'granted over capacity (tier grants everyone)',
+  overCapacity: 'attributed over capacity (tier attributes everyone)',
   /** Cyprien 14 Dec: a "grant everyone" tier never goes over capacity; with no space left, first on the waitlist. */
   noSpaceLeft: 'no space left: first on the waitlist',
   /** Cyprien 14 Dec: a desk pin needs a free space too. */
@@ -102,10 +102,10 @@ export const NOTE = {
   /** Cyprien 14 Dec: a desk move needs a free space in the car park it moves to. */
   moveNoSpace: 'moved by the desk, but that car park had no space left',
   tieAtCutOff: 'tie at the cut-off, decided by the lottery',
-  floorIn: 'granted by the department floor',
+  floorIn: 'attributed by the department floor',
   floorOut: 'gave way to the department floor',
   onceChecked: 'would sit in a higher tier once the desk checks a declared field',
-  ineligible: 'not eligible for the offer, granted as a desk exception',
+  ineligible: 'not eligible for the offer, attributed as a desk exception',
   eligibleOnceChecked: 'eligible once the desk checks a declared field',
   /** Run 5 D-06 / R6: spaces were left, but none in the part of the day this person asked for. */
   noSlot: 'no space left in the part of the day asked, though spaces are free at other times',
@@ -1145,7 +1145,7 @@ function tierNumber(round: Round, tierId: string | null): number | null {
 }
 
 const T = {
-  granted: L('Accordé', 'Granted', 'Bewilligt', 'Concesso'),
+  granted: L('Accordé', 'Attributed', 'Bewilligt', 'Concesso'),
   commute: {
     fr: (pt: number, car: number, r: string) => `en TP il vous faut ${pt} min contre ${car} en voiture (rapport ${r})`,
     en: (pt: number, car: number, r: string) => `your PT trip takes ${pt} min vs ${car} by car (ratio ${r})`,
@@ -1177,7 +1177,7 @@ const T = {
     it: (cp: string, slot: string | null) => `Nessun posto libero a ${cp}${slot ? ` (${slot.toLowerCase()})` : ''}.`,
   },
   allGiven: L('Toutes les places du jour sont attribuées.', 'All spaces of the day are given.', 'Alle Plätze des Tages sind zugeteilt.', 'Tutti i posti del giorno sono assegnati.'),
-  byDesk: L('accordé par le bureau mobilité', 'granted by the mobility desk', 'vom Mobilitätsbüro bewilligt', 'concesso dall’ufficio mobilità'),
+  byDesk: L('accordé par le bureau mobilité', 'attributed by the mobility desk', 'vom Mobilitätsbüro bewilligt', 'concesso dall’ufficio mobilità'),
   moved: L('dans un autre parking choisi par le bureau mobilité', 'in another car park chosen by the mobility desk', 'in einem anderen Parking, vom Mobilitätsbüro gewählt', 'in un altro parcheggio scelto dall’ufficio mobilità'),
   floor: L('au titre du minimum par département', 'under the department floor', 'über die Mindestquote pro Abteilung', 'grazie alla quota minima per reparto'),
   pinnedOut: L(
@@ -1690,13 +1690,13 @@ const DIFF = {
   none: L('Aucun changement.', 'No change.', 'Keine Änderung.', 'Nessun cambiamento.'),
   // R5 (N-03): singular for 0 and 1 in French, for 1 in German and Italian.
   fr: (n: number, gain: number, lose: number, moved: number) => `Change ${n} personne${n > 1 ? 's' : ''} : ${gain} ${gain > 1 ? 'obtiennent' : 'obtient'} une place, ${lose} ${lose > 1 ? 'la perdent' : 'la perd'}, ${moved} ${moved > 1 ? 'changent' : 'change'} de palier ou de parking.`,
-  en: (n: number, gain: number, lose: number, moved: number) => `Changes ${n} ${n === 1 ? 'person' : 'people'}: ${gain} now granted, ${lose} no longer granted, ${moved} in another tier or car park.`,
+  en: (n: number, gain: number, lose: number, moved: number) => `Changes ${n} ${n === 1 ? 'person' : 'people'}: ${gain} now attributed, ${lose} no longer attributed, ${moved} in another tier or car park.`,
   de: (n: number, gain: number, lose: number, moved: number) => `Betrifft ${n} Person${n === 1 ? '' : 'en'}: ${gain} ${gain === 1 ? 'erhält' : 'erhalten'} neu einen Platz, ${lose} ${lose === 1 ? 'verliert' : 'verlieren'} ihn, ${moved} ${moved === 1 ? 'wechselt' : 'wechseln'} Stufe oder Parking.`,
   it: (n: number, gain: number, lose: number, moved: number) => `Cambia per ${n} ${n === 1 ? 'persona' : 'persone'}: ${gain} ${gain === 1 ? 'ottiene' : 'ottengono'} un posto, ${lose} ${lose === 1 ? 'lo perde' : 'lo perdono'}, ${moved} ${moved === 1 ? 'cambia' : 'cambiano'} livello o parcheggio.`,
   /** R5 (N-03): why people change when the desk changed nothing in the round: grants made outside it hold spaces. */
   outside: {
     fr: (k: number) => ` ${k} demande${k > 1 ? 's' : ''} du tour ${k > 1 ? 'ont été accordées' : 'a été accordée'} hors du tour et ${k > 1 ? 'tiennent' : 'tient'} une place.`,
-    en: (k: number) => ` ${k} ${k === 1 ? 'request' : 'requests'} of the round ${k === 1 ? 'was' : 'were'} granted outside it and ${k === 1 ? 'holds a space' : 'hold spaces'}.`,
+    en: (k: number) => ` ${k} ${k === 1 ? 'request' : 'requests'} of the round ${k === 1 ? 'was' : 'were'} attributed outside it and ${k === 1 ? 'holds a space' : 'hold spaces'}.`,
     de: (k: number) => ` ${k} ${k === 1 ? 'Antrag' : 'Anträge'} der Runde ${k === 1 ? 'wurde' : 'wurden'} ausserhalb bewilligt und ${k === 1 ? 'belegt einen Platz' : 'belegen Plätze'}.`,
     it: (k: number) => ` ${k} ${k === 1 ? 'richiesta' : 'richieste'} del turno ${k === 1 ? 'è stata concessa' : 'sono state concesse'} fuori dal turno e ${k === 1 ? 'occupa un posto' : 'occupano posti'}.`,
   },

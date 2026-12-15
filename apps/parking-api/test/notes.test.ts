@@ -46,7 +46,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect((await call<DeskNoteView>('GET', `/api/desk/notes/grant/${INES_PERMIT}`, HR)).body.note?.text).toBe('Space near the lift (knee, 2025).');
     });
 
-    it("lists the person's notes (own, requests, grants) and leaves cleared ones out", async () => {
+    it("lists the person's notes (own, requests, attributions) and leaves cleared ones out", async () => {
       const call = await open();
       await call('PUT', `/api/desk/notes/person/${INES}`, DESK, { text: 'Prefers e-mail.' });
       await call('PUT', `/api/desk/notes/request/${INES_2027}`, DESK, { text: 'Asked twice about the result.' });

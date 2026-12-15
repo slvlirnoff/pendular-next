@@ -113,7 +113,7 @@ export const OFFERS: Offer[] = [
   {
     id: 'yearly',
     type: 'yearlyPermit',
-    name: t('Yearly permit'),
+    name: t('Yearly space'),
     description: t(''),
     siteIds: ['hq'],
     carParkIds: ['g', 'h'],
@@ -129,7 +129,7 @@ export const OFFERS: Offer[] = [
   {
     id: 'monthly',
     type: 'monthlyPermit',
-    name: t('Monthly permit'),
+    name: t('Monthly space'),
     description: t(''),
     siteIds: ['hq'],
     carParkIds: ['h'],

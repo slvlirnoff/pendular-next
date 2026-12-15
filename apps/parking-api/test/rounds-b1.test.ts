@@ -187,7 +187,7 @@ describe('B1 requests of a new company (API)', () => {
 });
 
 describe('B1 occasional days of a new company (API)', () => {
-  it('Y14: first come occasional days are granted at once; nothing waits for a round (S16)', async () => {
+  it('Y14: first come occasional days are attributed at once; nothing waits for a round (S16)', async () => {
     const call = await real();
     const { staff } = await blankCompany(call, { occasional: 'firstCome' });
     const b = await call<any[]>('POST', '/api/me/bookings', { carParkId: CP, dates: ['2026-12-10', '2026-12-11'], part: 'full' }, staff[0]!.id);

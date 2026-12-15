@@ -8,7 +8,7 @@ const grant = (g: Partial<Grant>): Grant => ({ id: 'G-1', requestId: 'R-1', empl
 const base = { today: '2026-12-09', now: '2026-12-09T10:00:00+01:00', requests: [] as ParkingRequest[], messages: [] as RequestMessage[], contacts: [] as Contact[], grants: [] as Grant[], deskThread: [] as DeskThreadMessage[], items: [], who, offerName: () => ({ fr: 'o', en: 'o', de: 'o', it: 'o' }), acceptWithinDays: 7 };
 
 describe('P4 inbox extras', () => {
-  it('due this week: reviews, conditions not met, temporary grants and leaves ending, calls to return; not year ends', () => {
+  it('due this week: reviews, conditions not met, temporary attributions and leaves ending, calls to return; not year ends', () => {
     const x = inboxExtras({
       ...base,
       grants: [

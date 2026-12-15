@@ -284,7 +284,7 @@ export const MODE_NAMES: Record<string, string> = {
   ebike: 'E-bike',
   walk: 'Walk',
   telework: 'Telework',
-  permit: 'Parking permit',
+  permit: 'Parking space',
   ptSubsidy: 'PT subsidy',
   bikeSubsidy: 'Bike subsidy',
   budget: 'Mobility budget',
@@ -493,11 +493,11 @@ export function buildReportData(ri: ReportInput): ReportData {
   const ptOffer = input.offers?.find((o) => o.type === 'ptSubsidy' && o.active) ?? input.offers?.find((o) => o.type === 'ptSubsidy');
   const ptNote = ptOffer?.subsidy ? `${ptOffer.subsidy.pct ?? 0}% of the pass${ptOffer.subsidy.capChf !== undefined ? `, cap ${fmtChf(ptOffer.subsidy.capChf)}` : ''}` : 'PT pass subsidy';
   const measures: ReportData['measures'] = [
-    { id: 'paidParking', name: 'Paid parking permits', holders: active.filter((g) => g.kind === 'permit').length, chfYear: fin.get('permitFee') ?? null, note: 'Allocated in tiers: need first, then an open tier ranked by alternatives' },
-    { id: 'carpool', name: 'Carpool permits', holders: active.filter((g) => g.kind === 'carpoolPermit').length, chfYear: null, note: `The driver holds one space for the crew at a carpool rate${cfg.carpool.discountPct ? ` (${cfg.carpool.discountPct}% off)` : ''}; ${cfg.carpool.graceDays} days of grace when left alone` },
+    { id: 'paidParking', name: 'Paid parking spaces', holders: active.filter((g) => g.kind === 'permit').length, chfYear: fin.get('permitFee') ?? null, note: 'Allocated in tiers: need first, then an open tier ranked by alternatives' },
+    { id: 'carpool', name: 'Carpool spaces', holders: active.filter((g) => g.kind === 'carpoolPermit').length, chfYear: null, note: `The driver holds one space for the crew at a carpool rate${cfg.carpool.discountPct ? ` (${cfg.carpool.discountPct}% off)` : ''}; ${cfg.carpool.graceDays} days of grace when left alone` },
     { id: 'ptSubsidy', name: 'PT subsidy', holders: active.filter((g) => offerType(g.offerId) === 'ptSubsidy').length, chfYear: fin.get('ptSubsidy') ?? null, note: ptNote },
     { id: 'bikeSubsidy', name: 'Bike subsidy', holders: active.filter((g) => offerType(g.offerId) === 'bikeSubsidy').length, chfYear: fin.get('bikeSubsidy') ?? null, note: 'Purchase subsidy, 3 years' },
-    { id: 'mobilityBudget', name: 'Mobility budget', holders: active.filter((g) => g.kind === 'budget').length, chfYear: fin.get('mobilityBudget') ?? null, note: 'Instead of a permit' },
+    { id: 'mobilityBudget', name: 'Mobility budget', holders: active.filter((g) => g.kind === 'budget').length, chfYear: fin.get('mobilityBudget') ?? null, note: 'Instead of a space' },
     { id: 'releaseCredit', name: 'Credit for released spaces', holders: (cfg.releaseCredit.onlyWhenRebooked ? ri.parking?.releases.rebooked : ri.parking?.releases.released) ?? 0, chfYear: fin.get('releaseCredit') ?? null, note: `${fmtChf(cfg.releaseCredit.chf)} a released day${cfg.releaseCredit.onlyWhenRebooked ? ' that someone rebooks' : ''}` },
   ];
 

@@ -146,7 +146,7 @@ function sample(key: RouteKey): { url: string; body?: unknown; headers: Record<s
     'PUT /api/closures/:id': { ...closure, apply: true },
     // P9: Ines asks to suspend her permit for a leave, writes to the desk; the desk answers and moves her home.
     'POST /api/me/suspensions': { grantId: 'G-00001', from: '2026-12-14', to: '2026-12-23', reason: 'Parental leave' },
-    'POST /api/me/desk-thread': { body: 'Can I pay my permit in two parts?', topic: 'payment' },
+    'POST /api/me/desk-thread': { body: 'Can I pay my space in two parts?', topic: 'payment' },
     'POST /api/desk/people/:id/thread': { body: 'Yes, from January.' },
     // Desk note (Cyprien 10 Dec): an internal note on Ines's request.
     'PUT /api/desk/notes/:kind/:id': { text: 'Manager confirmed the early shift by phone.' },
@@ -406,7 +406,7 @@ describe('contract', () => {
     }
   }, 30_000); // walks every route on the fixture API: ~5 s alone, over 5 s on a 4-core runner
 
-  it('mock mode reads endedOn as the last day a grant runs, like the API', async () => {
+  it('mock mode reads endedOn as the last day an attribution runs, like the API', async () => {
     // Léa's permit ends on 13 Dec (a switch on the 14th): held up to and including the 13th.
     const lea = fx.seed.grants.find((g) => g.employeeId === 'E-0002' && g.offerId === 'yearly-permit-lhq')!;
     const ended = { ...fx, seed: { ...fx.seed, grants: fx.seed.grants.map((g) => (g.id === lea.id ? { ...g, endedOn: '2026-12-13' } : g)) } };

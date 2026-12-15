@@ -38,13 +38,13 @@ describe('B8 follow-ups', () => {
   });
 
   it('the decision news carries the desk’s own reason once', () => {
-    const r = { id: 'R1', employeeId: 'E-0004', offerId: 'o', status: 'granted', createdAt: '2026-10-01T09:00:00+01:00', declared: {}, proofs: [], inbox: [], history: [], decision: { at: '2026-12-09T10:00:00+01:00', by: 'desk-mobility', outcome: 'granted', reason: 'Shift plan checked: first train too late.', sentence: { en: 'Granted on appeal.', fr: 'Accordé sur recours.' } } } as unknown as ParkingRequest;
+    const r = { id: 'R1', employeeId: 'E-0004', offerId: 'o', status: 'granted', createdAt: '2026-10-01T09:00:00+01:00', declared: {}, proofs: [], inbox: [], history: [], decision: { at: '2026-12-09T10:00:00+01:00', by: 'desk-mobility', outcome: 'granted', reason: 'Shift plan checked: first train too late.', sentence: { en: 'Attributed on appeal.', fr: 'Accordé sur recours.' } } } as unknown as ParkingRequest;
     const n = decisionNews(r, undefined, { firstName: 'Camille' })!;
-    expect(n.body.en).toContain('Granted on appeal.');
+    expect(n.body.en).toContain('Attributed on appeal.');
     expect(n.body.en).toContain('The desk wrote: “Shift plan checked: first train too late.”');
     expect(n.body.fr).toContain('Le bureau a écrit');
-    const same = { ...r, decision: { ...r.decision!, reason: 'Granted on appeal.' } } as ParkingRequest;
-    expect(decisionNews(same, undefined, { firstName: 'Camille' })!.body.en).toBe('Granted on appeal.');
+    const same = { ...r, decision: { ...r.decision!, reason: 'Attributed on appeal.' } } as ParkingRequest;
+    expect(decisionNews(same, undefined, { firstName: 'Camille' })!.body.en).toBe('Attributed on appeal.');
   });
 
   it('open day asks per date and car park, decided ones left out', () => {

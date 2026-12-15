@@ -3,7 +3,7 @@
  * new joiner's first days. Merged into DICTS by i18n.ts; every language has every key.
  */
 const en = {
-  'm.b1.legendFirstCome': 'Days are granted at once while spaces last. Free days show the spaces left.',
+  'm.b1.legendFirstCome': 'Days are attributed at once while spaces last. Free days show the spaces left.',
   'm.b1.waitRound': 'Decided by the round on {d0}. Results by {d1}.',
   'm.b1.waitRoundSameDay': 'Decided by the round on {d0}; results the same day.',
   'm.b1.ask.roundSameDay': 'The round runs on {d0}; results the same day.',
@@ -18,9 +18,9 @@ const en = {
   'm.b1.ask.open': 'See the request',
   'm.b1.first.title': 'Parking on your first days',
   'm.b1.first.from': 'You start on {d0}. Until you have a space of your own:',
-  'm.b1.first.bookFirstCome': 'Book a day of {offer} ({chf} a day): granted at once while spaces last.',
+  'm.b1.first.bookFirstCome': 'Book a day of {offer} ({chf} a day): attributed at once while spaces last.',
   'm.b1.first.bookRound': 'Ask for a day of {offer} ({chf} a day): the daily round decides the working day before.',
-  'm.b1.first.bookFree': 'Book a day of {offer}: granted at once while spaces last.',
+  'm.b1.first.bookFree': 'Book a day of {offer}: attributed at once while spaces last.',
   'm.b1.first.pt': 'Public transport and bike: your trips are on the Commute tab.',
   'm.b1.first.yearly': 'Your yearly request is open: its round decides your space.',
   'm.b1.first.book': 'Book a day',

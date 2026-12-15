@@ -69,7 +69,7 @@ export function weekCheckNews(employeeId: EmployeeId, reason: WeekCheckReason): 
   const why = {
     joiner: L('Après vos premières semaines', 'After your first weeks', 'Nach Ihren ersten Wochen', 'Dopo le sue prime settimane'),
     move: L('Après votre déménagement', 'After your move', 'Nach Ihrem Umzug', 'Dopo il suo trasloco'),
-    benefit: L('Après le changement de votre abonnement ou de votre place', 'After the change to your permit or subsidy', 'Nach der Änderung Ihrer Bewilligung oder Ihres Beitrags', 'Dopo il cambio del suo permesso o contributo'),
+    benefit: L('Après le changement de votre place ou de votre subvention', 'After the change to your space or subsidy', 'Nach der Änderung Ihres Parkplatzes oder Ihres Beitrags', 'Dopo il cambio del suo posto o contributo'),
     workDays: L('Après le changement de vos jours de travail', 'After the change to your work days', 'Nach der Änderung Ihrer Arbeitstage', 'Dopo il cambio dei suoi giorni di lavoro'),
   }[reason];
   return {

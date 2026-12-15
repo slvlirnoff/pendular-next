@@ -599,7 +599,7 @@ export function closureSentence(c: Pick<Closure, 'reason'> & Partial<Pick<Closur
 const POOL_WORDS: Record<string, Full> = {
   occasional: { fr: 'places occasionnelles', en: 'occasional spaces', de: 'Gelegenheitsplätze', it: 'posti occasionali' },
   reserve: { fr: 'places de réserve', en: 'reserve spaces', de: 'Reserveplätze', it: 'posti di riserva' },
-  yearly: { fr: 'places à l’année', en: 'permit spaces', de: 'Jahresplätze', it: 'posti annuali' },
+  yearly: { fr: 'places à l’année', en: 'yearly spaces', de: 'Jahresplätze', it: 'posti annuali' },
   visitor: { fr: 'places visiteurs', en: 'visitor spaces', de: 'Besucherplätze', it: 'posti visitatori' },
 };
 

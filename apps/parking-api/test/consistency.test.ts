@@ -49,7 +49,7 @@ describe('B1-01, B8-01: one capacity truth', () => {
     expect(inbox.body.stats.occupancyToday.used).toBeLessThanOrEqual(hqOwned);
   });
 
-  it('never holds more permits in a pool than it has spaces', () => {
+  it('never holds more spaces in a pool than it has spaces', () => {
     for (const d of ['2026-01-05', '2026-06-15', today, '2027-01-04']) {
       const held = new Map<string, number>();
       for (const g of C.grants) if ((g.kind === 'permit' || g.kind === 'carpoolPermit') && g.poolId && g.from <= d && (g.endedOn ? g.endedOn > d : g.to >= d)) held.set(g.poolId, (held.get(g.poolId) ?? 0) + 1);
@@ -81,7 +81,7 @@ describe('A7-03, A8-04, A9-01: exclusivity and once-every-n-years in the seed', 
     expect(C.grants.some((g) => g.employeeId === 'E-0007' && g.offerId === 'bike-subsidy')).toBe(false);
   });
 
-  it('A8-04: the PT spot checks are 2027 subsidies with their grant, outside the permit round', () => {
+  it('A8-04: the PT spot checks are 2027 subsidies with their attribution, outside the space round', () => {
     const spot = C.requests.filter((r) => r.inbox.includes('spotCheck'));
     expect(spot.length).toBeGreaterThan(0);
     for (const r of spot) {
@@ -169,7 +169,7 @@ describe('A3-01: decisions before appeals', () => {
     }
   });
 
-  it('Camille holds no permit and appeals her waitlist place with her recorded first PT arrival', () => {
+  it('Camille holds no space and appeals her waitlist place with her recorded first PT arrival', () => {
     const camille = C.requests.find((r) => r.employeeId === 'E-0004' && r.appeal)!;
     expect(C.grants.some((g) => g.employeeId === 'E-0004' && g.offerId === 'yearly-permit-lhq' && g.from <= today && end(g) >= today)).toBe(false);
     const first = C.commutes.find((c) => c.employeeId === 'E-0004')!.firstPtArrival!;
@@ -194,12 +194,12 @@ describe('A5, B2-03: the inbox stories are possible', () => {
     }
   });
 
-  it('no granted occasional day after today: those days wait for their round', () => {
+  it('no attributed occasional day after today: those days wait for their round', () => {
     const occasional = new Set(C.pools.filter((p) => p.category === 'occasional').map((p) => p.id));
     expect(C.bookings.filter((b) => b.date > today && b.status === 'granted' && b.poolId && occasional.has(b.poolId))).toEqual([]);
   });
 
-  it('the address to fix is a person whose address really failed, with no other permit request', () => {
+  it('the address to fix is a person whose address really failed, with no other space request', () => {
     const r = C.requests.find((x) => x.inbox.includes('addressFailed'))!;
     const e = C.employees.find((x) => x.id === r.employeeId)!;
     expect(['failed', 'locality']).toContain(e.home.quality);
@@ -243,11 +243,11 @@ describe('A6-05, B7-01: occupancy has full-day cells', () => {
 });
 
 describe('B8-01: permits counted per car park', () => {
-  it('says where the permits of the finance line are, each within its car park', async () => {
+  it('says where the spaces of the finance line are, each within its car park', async () => {
     const call = client();
     const fin = await call('GET', '/api/finance?month=2026-12');
     const basis: string = fin.body.lines.find((l: { kind: string }) => l.kind === 'permitFee').basis;
-    const m = /^(\d+) permits \((.+)\)$/.exec(basis)!;
+    const m = /^(\d+) spaces \((.+)\)$/.exec(basis)!;
     expect(m, basis).not.toBeNull();
     const parts = m[2]!.split(', ').map((x) => { const i = x.lastIndexOf(' '); return { name: x.slice(0, i), n: Number(x.slice(i + 1)) }; });
     expect(parts.reduce((a, p) => a + p.n, 0)).toBe(Number(m[1]));
@@ -259,8 +259,8 @@ describe('B8-01: permits counted per car park', () => {
   });
 });
 
-describe('endedOn: the last day a grant runs, the same in the engine and the API', () => {
-  it('a switch to the PT subsidy ends the permit the day before, and both sides agree on that day', async () => {
+describe('endedOn: the last day an attribution runs, the same in the engine and the API', () => {
+  it('a switch to the PT subsidy ends the space the day before, and both sides agree on that day', async () => {
     const call = client();
     const held = async (d: string) => (await call<{ cells: OccupancyCell[] }>('GET', `/api/occupancy?carParkId=lhq-garage&from=${d}&to=${d}`)).body.cells.find((c) => c.poolId === 'lhq-garage-yearly' && c.part === 'full')!.granted;
     const before = { d11: await held('2026-12-11'), d14: await held('2026-12-14') };
@@ -276,7 +276,7 @@ describe('endedOn: the last day a grant runs, the same in the engine and the API
     expect(await held('2026-12-14')).toBe(before.d14 - 1);
   });
 
-  it('a permit given back today is not held today, and one not started yet never runs', async () => {
+  it('a space given back today is not held today, and one not started yet never runs', async () => {
     const call = client();
     const lea = C.requests.find((r) => r.employeeId === 'E-0002' && r.offerId === 'yearly-permit-lhq' && r.status === 'granted')!;
     await call('POST', `/api/me/requests/${lea.id}/cancel`, 'E-0002');

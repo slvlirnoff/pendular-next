@@ -24,7 +24,7 @@ const PAUL_CSV = 'id;first_name;last_name;site;department;address;postcode;town;
 const PAUL_MAP = { id: 'id', first_name: 'firstName', last_name: 'lastName', site: 'site', department: 'department', address: 'address', postcode: 'postcode', town: 'town', contract_pct: 'contractPct', hired_on: 'hiredOn', reduced_mobility: 'reducedMobility' };
 
 describe('U1: reduced-mobility exception on desk-made requests (run 3, L-13)', () => {
-  it('upload names Paul as added; the desk-made 2027 permit waits for the desk, never refused', async () => {
+  it('upload names Paul as added; the desk-made 2027 space waits for the desk, never refused', async () => {
     const call = client();
     const up = await call<UploadResult>('POST', '/api/employees/upload', DESK, { csv: PAUL_CSV, mapping: PAUL_MAP });
     expect(up.status).toBe(200);
@@ -73,9 +73,9 @@ describe('U1: reduced-mobility exception on desk-made requests (run 3, L-13)', (
   });
 });
 
-describe('U2: grants that start later, and actions over a renewal (run 3, D-09, D-21, L-12, L-06, L-11)', () => {
+describe('U2: attributions that start later, and actions over a renewal (run 3, D-09, D-21, L-12, L-06, L-11)', () => {
   const ANNE = 'E-0010'; // 2026 PT subsidy G-00302, 2027 PT subsidy G-00607
-  it('the person page lists coming grants with their actions and allowed dates', async () => {
+  it('the person page lists coming attributions with their actions and allowed dates', async () => {
     const call = client();
     const p = (await call<any>('GET', `/api/desk/people/${ANNE}`)).body;
     expect(p.holds.map((h: any) => h.grant.id)).toEqual(['G-00302']);
@@ -102,7 +102,7 @@ describe('U2: grants that start later, and actions over a renewal (run 3, D-09, 
     expect((await call<any>('GET', '/api/grants/G-00607')).body.grant.endedOn).toBe('2027-02-28');
   });
 
-  it('ending a grant early before its renewal starts stops the renewal too', async () => {
+  it('ending an attribution early before its renewal starts stops the renewal too', async () => {
     const call = client();
     const e = await call<any>('POST', '/api/grants/G-00302/actions', DESK, { action: 'end', lastDay: '2026-12-20', reason: 'Leaves' });
     expect(e.status).toBe(200);
@@ -110,7 +110,7 @@ describe('U2: grants that start later, and actions over a renewal (run 3, D-09, 
     expect((await call<any>('GET', '/api/grants/G-00607')).body.grant.endedOn).toBe('2026-12-31');
   });
 
-  it('the leave preview names each grant and request', async () => {
+  it('the leave preview names each attribution and request', async () => {
     const call = client();
     const r = (await call<any>('POST', `/api/employees/${ANNE}/leave`, DESK, { lastDay: '2027-01-31', dryRun: true })).body;
     expect(r.named).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'grant', id: 'G-00607', change: 'ends', on: '2027-01-31', offerName: expect.objectContaining({ en: expect.any(String) }) })]));
@@ -167,7 +167,7 @@ describe('U5: the employee is told what the desk did (run 3, D-12, E-03, D-16, L
     expect(left.body.en).toMatch(/Invite someone by .*standard price/);
   });
 
-  it('a quota card lists the refused day as refused, not granted (Daniel, D-16)', async () => {
+  it('a quota card lists the refused day as refused, not attributed (Daniel, D-16)', async () => {
     const call = client();
     const inbox = (await call<any>('GET', '/api/inbox')).body;
     const id = JSON.stringify(inbox).match(/"(R-[0-9]+)"[^}]*?"quota"/)?.[1] ?? (await call<any[]>('GET', '/api/me/requests', 'E-0019')).body.find((r) => r.request.inbox?.includes('quota'))!.request.id;
@@ -195,7 +195,7 @@ describe('U5: the employee is told what the desk did (run 3, D-12, E-03, D-16, L
     expect(digest?.at).toMatch(/T17:00/);
   });
 
-  it('the grant condition says what happens without the document', async () => {
+  it('the attribution condition says what happens without the document', async () => {
     const { termsSentence } = await import('@pareto/parking');
     const g = { id: 'G', requestId: 'R', employeeId: 'E', offerId: 'o', kind: 'permit', carParkId: 'cp', from: '2026-12-14', to: '2027-01-22', condition: { document: 'other', by: '2026-12-11', ifMissing: 'askDesk' } } as any;
     expect(termsSentence(g, 'HQ', { fr: 'x', en: 'x' }, '2026-12-09').en).toContain('Without it, the mobility desk looks at your space again.');
@@ -317,7 +317,7 @@ describe('U8 (Q1): a price rise for current holders, from a date (run 3, M-04)',
     expect(fee).toBeCloseTo(want, 1);
   });
 
-  it('a rise from 1 Jan reaches the 2027 permits the round grants afterwards', async () => {
+  it('a rise from 1 Jan reaches the 2027 spaces the round attributes afterwards', async () => {
     const call = client();
     const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit-lhq')!;
     const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
