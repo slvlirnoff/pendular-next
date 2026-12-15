@@ -3,6 +3,9 @@ import type { AuditEvent } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
 import { authKit } from '../src/auth.js';
+import { postgresStore } from '../src/store/postgres.js';
+import { pgliteClient } from '../src/store/sql.js';
+import type { Store } from '../src/store/store.js';
 
 const fx = loadFixtures();
 const SECRET = 'x'.repeat(40);
@@ -22,9 +25,9 @@ function provider(email: string, verified: boolean | undefined = true) {
   return { fetchFn, seen };
 }
 
-async function server(env: Record<string, string> = {}, fetchFn?: typeof fetch) {
+async function server(env: Record<string, string> = {}, fetchFn?: typeof fetch, store?: Store) {
   const kit = authKit({ PARKING_SESSION_SECRET: SECRET, PARKING_ADMIN_TOKEN: ADMIN, PARKING_PUBLIC_URL: 'https://pendular.example', PARKING_ME_BASE: '/', PARKING_DESK_BASE: '/desk/', ...env } as NodeJS.ProcessEnv, fetchFn);
-  const api = await openApp(fx, { auth: kit, blank: { name: 'New company', id: 'new-company' }, background: false, auditClock: () => new Date('2026-12-14T08:00:00Z') });
+  const api = await openApp(fx, { auth: kit, blank: { name: 'New company', id: 'new-company' }, background: false, auditClock: () => new Date('2026-12-14T08:00:00Z'), ...(store ? { store } : {}) });
   const jar = new Map<string, string>();
   const call = async <T = any>(method: string, path: string, o: { body?: unknown; headers?: Record<string, string>; anon?: boolean } = {}): Promise<{ status: number; body: T; res: Response }> => {
     const headers: Record<string, string> = { 'content-type': 'application/json', ...(o.headers ?? {}) };
@@ -244,4 +247,30 @@ describe('production mode (split of 14 Dec 2026)', () => {
   it('needs a 32-character session secret', () => {
     expect(() => authKit({ PARKING_SESSION_SECRET: 'short' } as NodeJS.ProcessEnv)).toThrow(/32/);
   });
+
+  // Review of PR 231: on the SQL store the staff is not in memory once dropped; sign-in, the session
+  // check and the admin links read it outside a request, so they must load it themselves.
+  it('signs in on the SQL store with nothing loaded (staff dropped from memory)', async () => {
+    const db = await pgliteClient('parking');
+    try {
+      const s = await server({}, undefined, await postgresStore(db));
+      await bootstrap(s);
+      const drop = () => expect(s.api.service.db.evict()).toBe(true);
+      drop();
+      const link = await s.admin('POST', '/api/admin/password-link', { email: 'bo@pathworks.example' });
+      expect(link.status).toBe(200);
+      const token = new URL(link.body.url.replace('#set-password?', '?')).searchParams.get('token')!;
+      expect((await s.call('POST', '/api/auth/set-password', { body: { token, password: 'a long enough password' } })).status).toBe(200);
+      drop();
+      const login = await s.call('POST', '/api/auth/login', { body: { email: 'bo@pathworks.example', password: 'a long enough password' } });
+      expect(login.status).toBe(200);
+      drop();
+      expect((await s.call('GET', '/api/auth/session')).status).toBe(200);
+      drop();
+      // Their own employee app, with the same session (the session check reads the employee record).
+      expect((await s.call('GET', '/api/me', { headers: { 'x-pendular-app': 'me' } })).status).toBe(200);
+    } finally {
+      await db.close();
+    }
+  }, 120_000);
 });

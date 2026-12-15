@@ -508,12 +508,13 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   app.get('/api/files/:id', async (c) => {
     try {
       const userId = c.req.header(DEMO_USER_HEADER) ?? c.req.query('as');
-      const f = await serveFile(svc, userId, c.req.param('id'));
+      // ST10b (review of PR 231): outside the route runner, so withData loads the people and requests read here.
+      const f = await svc.withData(() => serveFile(svc, userId, c.req.param('id')));
       // A3: a proof opened by the desk (certificates are health data): kept before the bytes go out.
-      const opener = whoOrAnon(userId);
+      const opener = await svc.withData(() => whoOrAnon(userId));
       // A5 (Q11): a proof of a person the desk is not working on (no open request) needs a reason.
       const fileReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER)) ?? (c.req.query('reason')?.trim().slice(0, 2000) || undefined);
-      if (opener.kind === 'desk' && f.employeeId && !fileReason && fileReasonRequired(FILE_READ.sensitive ?? [], hasOpenRequest(svc.db.all('requests'), f.employeeId))) {
+      if (opener.kind === 'desk' && f.employeeId && !fileReason && fileReasonRequired(FILE_READ.sensitive ?? [], await svc.withData(() => hasOpenRequest(svc.requestsOf(f.employeeId!), f.employeeId!)))) {
         throw new HttpError(400, 'reasonRequired', 'Say why: this person has no open request');
       }
       if (opener.kind === 'desk') {

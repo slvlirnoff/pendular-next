@@ -8,6 +8,8 @@ import type { EmployeeDataStatus } from '@pareto/parking/contract';
 import { openApp } from '../src/app.js';
 import { recordedGeocoder, type Geocoder } from '../src/sources.js';
 import { memoryStore, type Store } from '../src/store/store.js';
+import { postgresStore } from '../src/store/postgres.js';
+import { pgliteClient } from '../src/store/sql.js';
 
 const fx = loadFixtures();
 const DESK = 'desk-mobility';
@@ -26,6 +28,29 @@ const staffCsv = (n: number, town = 'Lausanne') =>
   ['id;site;address;postcode;town', ...Array.from({ length: n }, (_, i) => `E-9${String(i).padStart(3, '0')};lausanne-hq;Rue du Test ${i + 1};1004;${town}`)].join('\n');
 
 describe('employee data jobs', () => {
+  // Review of PR 231: the jobs run outside a request; on the SQL store the staff may have been dropped from memory.
+  it('runs on the SQL store with the staff dropped from memory between steps', async () => {
+    const db = await pgliteClient('parking');
+    try {
+      let open!: () => void;
+      const gate = new Promise<void>((r) => (open = r));
+      const recorded = recordedGeocoder(fx);
+      const slow: Geocoder = { kind: 'recorded', geocode: async (q) => (await gate, recorded.geocode(q)) };
+      const { call, service } = await client(slow, await postgresStore(db));
+      // Nothing stays loaded after a request or a save.
+      service.cacheBytes = 0;
+      expect((await call('POST', '/api/employees/upload', { csv: staffCsv(3) })).status).toBe(200);
+      open();
+      await service.dataJobs!.idle();
+      expect(service.db.evict()).toBe(true);
+      const done = await call<EmployeeDataStatus>('GET', '/api/data-jobs');
+      expect(done.body).toMatchObject({ busy: false, addresses: { left: 0, done: 3 }, commutes: { left: 0, done: 3 } });
+      expect((await call('GET', '/api/employees/E-9000')).body.employee.home.location).toBeDefined();
+    } finally {
+      await db.close();
+    }
+  }, 120_000);
+
   it('answers the upload at once; rounds wait until addresses and commutes are in', async () => {
     let open!: () => void;
     const gate = new Promise<void>((r) => (open = r));
