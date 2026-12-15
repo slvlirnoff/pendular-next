@@ -25,7 +25,12 @@ export const roundRoutes: Handlers = {
     svc.deskRead(who);
     const siteId = query.get('siteId') || undefined;
     if (siteId) svc.site(siteId);
-    return roundYears({ rounds: svc.db.all('rounds'), requests: svc.db.all('requests'), today: svc.today(), siteId, siteOf: new Map(svc.db.all('employees').map((e) => [e.id, e.siteId])) });
+    // ST10b: the yearly rounds, their requests and the refusals of their offers only (not every day request).
+    const rounds = svc.roundsNotDaily().filter((r) => r.kind === 'yearly');
+    const ofRounds = svc.db.sliceMany('requests', 'round', (r) => r.roundId, rounds.map((r) => r.id));
+    const refused = svc.db.sliceMany('requests', 'offer', (r) => r.offerId, [...new Set(rounds.map((r) => r.offerId))]).filter((q) => !q.roundId && q.status === 'refused');
+    const people = svc.db.getMany('employees', [...new Set(refused.map((q) => q.employeeId))]);
+    return roundYears({ rounds, requests: [...ofRounds, ...refused], today: svc.today(), siteId, siteOf: new Map(people.map((e) => [e.id, e.siteId])) });
   },
   'GET /api/rounds': ({ svc, who, query }) => {
     svc.deskRead(who);

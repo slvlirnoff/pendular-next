@@ -241,7 +241,7 @@ export const reportRoutes: Handlers = {
     const to = query.get('to') ?? addDays(from, 4);
     if (!DATE.test(from) || !DATE.test(to) || to < from) badRequest('from and to are dates, from before to');
     if (addDays(from, 400) < to) badRequest('At most 400 days at a time');
-    return { carParkId, from, to, cells: engine.occupancy(carParkId, from, to, svc.ctxWindow(from, to)), asks: dayAsksOf(svc.db.all('requests'), carParkId, from, to) };
+    return { carParkId, from, to, cells: engine.occupancy(carParkId, from, to, svc.ctxWindow(from, to)), asks: dayAsksOf(svc.db.sliceMany('requests', 'status', (r) => r.status, ['submitted', 'needsCheck']), carParkId, from, to) };
   },
   'GET /api/occupancy/gate': ({ svc, who, query }) => {
     svc.deskRead(who);

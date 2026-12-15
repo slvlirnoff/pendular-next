@@ -24,7 +24,9 @@ const STATE = arg('state')!;
 const URL_ = arg('db', process.env.PARKING_DATABASE_URL);
 const MODE = arg('mode', 'sql') as 'sql' | 'sqlfull' | 'memory';
 const RUNS = Number(arg('runs', '3'));
-const ONLY = arg('only');
+const ONLY_LIST = arg('only')?.split(',');
+const ONLY = ONLY_LIST?.[0];
+const picked = (key: string) => !ONLY_LIST || ONLY_LIST.some((o) => key.includes(o));
 const OUT = arg('out');
 const fx = arg('fixtures') ? loadFixtures(arg('fixtures')) : loadFixtures();
 const t = () => performance.now();
@@ -112,6 +114,7 @@ async function time(key: string, url: string, user: string, method = 'GET', body
   let status = 0;
   let bytes = 0;
   const f0 = svc.faults.all + svc.faults.ids + svc.faults.slice;
+  const t0 = new Map(TRACE ?? []);
   const l0 = svc.faults.ms;
   let first = 0;
   let peakHeap = 0;
@@ -132,14 +135,17 @@ async function time(key: string, url: string, user: string, method = 'GET', body
   const sorted = [...ms].sort((a, b) => a - b);
   const row = { key, status, bytes, first, median: sorted.length ? sorted[Math.floor(sorted.length / 2)]! : first, faults: (svc.faults.all + svc.faults.ids + svc.faults.slice - f0) / (runs + 1), loadMs: (svc.faults.ms - l0) / (runs + 1), rssMB: Math.round(process.memoryUsage().rss / 1e6), heapMB: mem().heapMB, peakHeapMB: Math.round(peakHeap / 1e6) };
   rows.push(row);
+  // PARKING_FAULT_TRACE=1: the whole-table loads (and repeated small ones) this route made, under its line.
+  const traced = TRACE ? [...TRACE].filter(([k, n]) => n > (t0.get(k) ?? 0) && (k.startsWith('all ') || n - (t0.get(k) ?? 0) > runs + 1)) : [];
   console.error(`${row.first.toFixed(0).padStart(7)} ${row.median.toFixed(0).padStart(7)} ms ${row.faults.toFixed(1).padStart(5)} loads ${String(row.peakHeapMB).padStart(5)}/${String(row.heapMB).padStart(5)} MB ${String(row.bytes).padStart(9)} B ${row.status} ${key}`);
+  for (const [k, n] of traced) console.error(`          whole: ${k} (x${n - (t0.get(k) ?? 0)})`);
   return row;
 }
 
 console.error('  first  median');
 for (const r of ROUTES) {
   if (r.method !== 'GET') continue;
-  if (ONLY && !r.key.includes(ONLY)) continue;
+  if (!picked(r.key)) continue;
   const path = fill(r.path);
   if (!path || path.endsWith('.pdf') || path.endsWith('.xlsx') || path.endsWith('.csv')) continue;
   const user = path.startsWith('/api/me') ? sample.employee : path.startsWith('/api/reception') ? 'desk-reception' : 'desk-mobility';

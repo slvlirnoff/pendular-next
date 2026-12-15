@@ -27,7 +27,7 @@ import type {
   RuleField,
 } from '@pareto/parking/types';
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
-import { Db, Miss, deskKey, type CollectionName, type Collections, type Need, type Snapshot } from './state.js';
+import { Db, Miss, dailyDayKey, deskKey, type CollectionName, type Collections, type Need, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -152,7 +152,7 @@ export class Service {
     this.inflight++;
     const db = this.db;
     db.inRequest++;
-    const seen = new Map<CollectionName, number>();
+    const seen = new Map<string, number>();
     try {
       for (let i = 0; ; i++) {
         try {
@@ -161,10 +161,12 @@ export class Service {
           if (!(err instanceof Miss) || i >= 100) throw err;
           undo?.();
           // A request that reads one collection key by key (a loop over people) gets it whole after a few.
-          const k = err.need.coll;
+          // Counted per kind of read (ids, one slice, ranges): different reads of a collection do not add up.
+          const need = err.need;
+          const k = `${need.coll}|${'ids' in need ? 'ids' : 'slice' in need ? `slice:${need.slice}` : 'range' in need ? 'range' : 'agg' in need ? `agg:${need.agg}` : 'all'}`;
           const n = (seen.get(k) ?? 0) + 1;
           seen.set(k, n);
-          await this.fault(n > 3 ? { coll: k, all: true } : err.need);
+          await this.fault(n > 3 && !('agg' in need) ? { coll: need.coll, all: true } : need);
         }
       }
     } finally {
@@ -587,6 +589,41 @@ export class Service {
     };
   }
 
+  /**
+   * ST10b: what a statement reads for one person: their grants, bookings and releases (the bookings
+   * that rebooked their released days too), their ledger lines only. Same lines as payrollInputs()
+   * filtered to them (test payroll-person.test.ts).
+   */
+  payrollInputsFor(emp: EmployeeId): PayrollInputs {
+    const e = this.employee(emp);
+    this.requestsOf(emp); // their requests in one load (the ledger reads their offer versions)
+    const grants = this.grantsOf(emp);
+    const own = this.bookingsOf(emp);
+    const releases = this.db.all('releases').filter((r) => r.employeeId === emp);
+    const ownIds = new Set(own.map((b) => b.id));
+    const rebooked = this.db.getMany('bookings', releases.map((r) => r.rebookedBy).filter((x): x is string => !!x && !ownIds.has(x)));
+    // The context without its lazy grants/bookings getters (spreading it would read every grant and booking).
+    const base = Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(this.ctx())).filter(([k]) => k !== 'grants' && k !== 'bookings' && k !== 'releases').map(([k, d]) => [k, d.value])) as Omit<ReturnType<Service['ctx']>, 'grants' | 'bookings' | 'releases'>;
+    const lines = new Map<string, LedgerLine[]>();
+    const ledger = (month: string) => {
+      let l = lines.get(month);
+      if (!l) {
+        const inMonth = <T extends { date: IsoDate }>(xs: T[]) => xs.filter((x) => x.date.slice(0, 7) === month);
+        const rel = inMonth(releases);
+        const bks = inMonth(own);
+        const have = new Set(bks.map((b) => b.id));
+        for (const r of rel) {
+          const b = r.rebookedBy && !have.has(r.rebookedBy) ? rebooked.find((x) => x.id === r.rebookedBy) : undefined;
+          if (b) (bks.push(b), have.add(b.id));
+        }
+        l = engine.ledgerForMonth(month, { ...base, grants, bookings: bks, releases: rel }, [e]).filter((x) => x.employeeId === emp);
+        lines.set(month, l);
+      }
+      return l;
+    };
+    return { today: this.today(), config: this.config, employees: [e], ledger, months: this.db.all('payrollMonths'), grants, bookings: [...own, ...rebooked], releases, offers: this.db.all('offers') };
+  }
+
   /** P7: seeded closed months get their lines, each frozen from the ledger as it stood when it closed. */
   private freezeSeededPayroll(): void {
     const months = this.db.all('payrollMonths');
@@ -901,7 +938,9 @@ export class Service {
 
   /** Whether the daily round of a day has run (requests for it are then first come). */
   dailyRoundRan(date: IsoDate, carParkId: string): boolean {
-    const r = this.db.get('rounds', this.dailyRoundId(date, carParkId));
+    // ST10b: the day's daily rounds (one slice), not a load per car park.
+    const id = this.dailyRoundId(date, carParkId);
+    const r = (this.db.by('rounds', 'day', dailyDayKey).get(date) ?? []).find((x) => x.id === id);
     if (r) return r.status === 'published';
     return ms(this.now) >= ms(this.dailyRunAt(date, carParkId));
   }

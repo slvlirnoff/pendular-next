@@ -4,12 +4,13 @@
  * preloaded, each request loading what it reads (state.ts `Miss`). PARKING_TEST_EXTERNAL=1 makes it
  * the tests' default store (test/support), `cacheBytes` 0 drops everything after each request.
  */
-import { AGGS, COLLECTIONS, DESK_SLICE_SQL, deskKey, EXTERNAL, IN_RANGE, SLICES, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
+import { AGGS, COLLECTIONS, DESK_SLICE_SQL, deskKey, DAILY_DAY_SLICE_SQL, dailyDayKey, EXTERNAL, IN_RANGE, SLICES, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
 import { memoryStore, type Store } from './store.js';
 
 /** The JS value of a slice column (mirror of the SQL in state.ts SLICES / schema.ts). */
 export const SLICE_KEY: Record<string, (d: Record<string, unknown>) => unknown> = {
   [DESK_SLICE_SQL]: (d) => deskKey(d as never),
+  [DAILY_DAY_SLICE_SQL]: (d) => dailyDayKey(d as never),
   employee_id: (d) => d.employeeId,
   site_id: (d) => d.siteId,
   date: (d) => d.date,
