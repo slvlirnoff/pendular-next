@@ -3,7 +3,7 @@
  * every route in app.ts (`Service.roleAllows`, rules in contract/reception.ts); here reception
  * is also kept to the car parks it works for (`DeskUser.carParkIds`).
  */
-import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, arrivalProblem, withArrival, visitorArrivedNews, visitorsLateDue, visitorLateNews, type VisitorArrivalBody, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, replacedPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow } from '@pareto/parking/contract';
+import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, arrivalProblem, withArrival, visitorArrivedNews, visitorsLateDue, visitorLateNews, type VisitorArrivalBody, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, replacedPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow, receptionTaxiStep, taxiRows, type TaxiStepBody } from '@pareto/parking/contract';
 import { fullSlot, slotWithin } from '@pareto/parking';
 import { isPermitGrant } from '../service.js';
 import type { Booking, DeskUser, Incident } from '@pareto/parking/types';
@@ -120,6 +120,17 @@ export const receptionRoutes: Handlers = {
     const parks = query.get('carParkId') ? [carParkIn(svc, who, query.get('carParkId'))] : scope(svc, who);
     const rows: ReceptionGateRow[] = parks.flatMap((cp) => gate(svc, cp, date).map((r) => ({ ...r, carParkId: cp })));
     return forReception(plateLookup(plate, date, rows, svc.db.all('employees'), extrasFor(svc, parks, date)));
+  },
+  // JM task 2 (O6, O8): taxis for visitors, booked by reception (or the mobility desk), the fare entered after the ride.
+  'GET /api/reception/taxis': ({ svc, who, query }) => {
+    svc.deskRead(who);
+    return taxiRows(svc.db.all('requests'), svc.db.all('employees'), { state: query.get('state') === 'all' ? 'all' : 'open', now: svc.now });
+  },
+  'POST /api/reception/taxis/:id': ({ svc, who, params, body }) => {
+    const by = svc.deskWrite(who, 'reception');
+    const res = receptionTaxiStep(svc.db.get('requests', params.id!), body as TaxiStepBody, { now: svc.now, by });
+    if ('bad' in res) throw new HttpError(res.status, res.status === 404 ? 'notFound' : res.status === 400 ? 'badRequest' : 'conflict', res.bad);
+    return svc.db.put('requests', res.request);
   },
   // B5 (Q3): "Let in" a permit holder who released today.
   'POST /api/reception/let-in': ({ svc, who, body }) => {

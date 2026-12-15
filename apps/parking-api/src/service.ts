@@ -27,7 +27,7 @@ import type {
   RuleField,
 } from '@pareto/parking/types';
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
-import { Db, Miss, dailyDayKey, deskKey, type CollectionName, type Collections, type Need, type Snapshot } from './state.js';
+import { Db, Miss, costKey, dailyDayKey, deskKey, type CollectionName, type Collections, type Need, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -484,6 +484,11 @@ export class Service {
       crews: this.db.all('crews'),
       closures: this.db.all('closures'),
       claims: this.db.all('expenseClaims'),
+      // JM task 2: read only by the ledger, so only when asked.
+      get requestCosts() {
+        // ST10b: one slice (requests with a taxi or another cost), not every request.
+        return (db.by('requests', 'costs', costKey).get('c') ?? []).filter((r) => !!r.taxi || !!r.generic);
+      },
       subject: (emp) => this.subject(emp, byId.get(emp), on),
       dailyTimes: (cp) => this.dailyTimes(cp),
       dailySources: (cp) => {
@@ -1250,9 +1255,9 @@ export class Service {
     // B3 (Y6): each day counts its slot's weight (Company configuration: a half day 0.5).
     // M1: a permit holder's day at another site counts like any day (Cyprien, 11 Dec).
     // A day waiting for a round counts only while that round has not been published (older states kept
-    // days the round did not grant as `requested`).
+    // days the round did not grant as `requested`). JM task 2 (O4): a work day is outside the monthly days.
     const waiting = (b: Booking) => b.status === 'requested' && !!b.roundId && this.db.get('rounds', b.roundId)?.status !== 'published';
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || waiting(b)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && !b.work && monthOf(b.date) === month && (b.status === 'granted' || waiting(b)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
     return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }

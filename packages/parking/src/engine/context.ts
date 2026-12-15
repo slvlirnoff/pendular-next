@@ -83,6 +83,8 @@ export interface ProcessContext {
   closures?: Closure[];
   /** F7: travel claims; approved ones are refunded with the salary of their payroll month (`travelRefund`). */
   claims?: ExpenseClaim[];
+  /** JM task 2: requests that may carry a cost for a cost centre (taxis, other requests): the ledger's `requestCost` lines. */
+  requestCosts?: ParkingRequest[];
   subject(employeeId: EmployeeId): RuleSubject;
   /**
    * Company configuration review (10 Dec): a car park's daily round time and leftover deadline, from

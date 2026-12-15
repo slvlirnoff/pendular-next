@@ -6,13 +6,14 @@
  * company rule), car parks and pools, offers and their exclusivity groups, tier policies and the
  * yearly round of each site, the HR field mapping and the staff upload.
  */
+import { SPACE_TYPES } from './categories.js';
 import { companyConfigOf, companyConfigProblems, defaultConfig, DEFAULT_SLOT_TYPES, hiddenRuleFields, modulesOf, offersWithConfig, poolPurposeOf, TOOL_DEFAULTS, travelPolicyOf, travelPolicyProblems, withPlaceSlots } from '../config.js';
 import { slotListProblems } from '../engine/slots.js';
 import { oneSiteOffer } from '../sites.js';
 import { dailyPolicyOf, samePolicy } from '../policies.js';
 import type { CarPark, Company, CompanyConfig, Condition, ExclusivityGroup, HrFieldKey, Lang, Offer, RankKey, Round, RoundPolicy, RuleField, Site, SpacePool, Weekday } from '../types.js';
 import { RULE_FIELDS } from '../types.js';
-import { isSubsidyType, textProblems } from './offerDefaults.js';
+import { textProblems } from './offerDefaults.js';
 import type { CompanyProfileBody, OnboardingProblem, OnboardingStep, OnboardingStepId, OnboardingView, SiteInput } from './dto.js';
 
 export const ONBOARDING_STEPS: OnboardingStepId[] = ['company', 'sites', 'rules', 'carParks', 'slots', 'offers', 'tiers', 'hr', 'travel', 'users', 'employees'];
@@ -375,7 +376,7 @@ export function onboardingReview(x: OnboardingInput): OnboardingView {
       if (o.active && o.process === 'tieredRound' && o.type === 'occasional' && !o.roundPolicyId && !dailyPolicyOf({ offers: x.offers, policies: x.roundPolicies, carParks: x.carParks }))
         p.push(P('fix', 'offerNoDaily', `${name}: round by tiers but no daily tier policy, so day asks are never decided`, { offer: name }));
       // B2: a parking offer with no car park cannot give a space.
-      if (o.active && !isSubsidyType(o.type) && !o.carParkIds.length) p.push(P('fix', 'offerNoParks', `${name}: no car park ticked, so no space can be given`, { offer: name }));
+      if (o.active && SPACE_TYPES.includes(o.type) && !o.carParkIds.length) p.push(P('fix', 'offerNoParks', `${name}: no car park ticked, so no space can be given`, { offer: name }));
       // B2 (S7): a yearly round with no dates of its own runs after the year started.
       if (o.active && o.process === 'tieredRound' && o.type !== 'occasional' && (!o.calendar.opensOn || !o.calendar.closesOn || !o.calendar.runsOn))
         p.push(P('check', 'offerNoDates', `${name}: no request or round dates; the tool picks them and the round may run after the period starts`, { offer: name }));

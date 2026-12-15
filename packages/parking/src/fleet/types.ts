@@ -289,6 +289,8 @@ export interface Place {
   contact?: { name?: string; phone?: string; email?: string };
   /** Archived by the desk: off the search for new trips; past trips keep it. */
   archivedOn?: IsoDate;
+  /** JM task 2 (O5): made from an employee's request (`placeRequest` offer) once the desk approved it. */
+  requestId?: string;
 }
 
 /** How a trip for work is made. `video` = held by video call instead (always an option). */

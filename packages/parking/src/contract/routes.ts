@@ -226,10 +226,11 @@ import type {
   SuspensionBody,
   DeskAddressBody,
 } from './daily.js';
-import type { DeskNote, DeskThreadMessage, PayrollMonth } from '../types.js';
+import type { DeskNote, DeskThreadMessage, OfferCategory, PayrollMonth } from '../types.js';
 import type { DeskNoteBody, DeskNoteView } from './deskNotes.js';
 import type { AddressCheckItem } from './addressCheck.js';
 import type { HrAnswerBody, HrAskBody } from './dto.js';
+import type { TaxiRow, TaxiStepBody } from './requestTypes.js';
 import type { GrantList, GrantListKind, GrantListState, GrantPage } from './grants.js';
 import type { PersonDays, RequestList, RequestListState } from './requestList.js';
 import type { AuditAlert, AuditAlertCloseBody, AuditChainStatus, AuditExport, AuditExportBody, AuditEraseBody, AuditErasure, AuditHistory, AuditPage, AuditPersonView, AuditVerifyBody } from './audit.js';
@@ -456,7 +457,7 @@ export interface Api {
   'GET /api/desk/search': R<never, { q: string; limit?: number }, never, SearchResult>;
   'GET /api/desk/people/:id': R<P<'id'>, never, never, PersonView>;
   'GET /api/desk/people/:id/days': R<P<'id'>, { month?: string }, never, PersonDays>;
-  'GET /api/desk/requests': R<never, { state?: RequestListState; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; year?: number; limit?: number; offset?: number }, never, RequestList>;
+  'GET /api/desk/requests': R<never, { state?: RequestListState; category?: OfferCategory; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; year?: number; limit?: number; offset?: number }, never, RequestList>;
   'GET /api/desk/people/:id/history': R<P<'id'>, { kind?: string; before?: string; limit?: number } & Q, never, PersonHistory>;
   'GET /api/desk/people/:id/app': R<P<'id'>, never, never, EmployeeAppView>;
 
@@ -515,6 +516,9 @@ export interface Api {
   'POST /api/reception/visitors/:id/arrived': R<P<'id'>, never, VisitorArrivalBody, VisitorArrival>;
   // B5 (Q3, QW1, Q2): let in a holder who released today; employee reports; the desk closes one; HR's staff record.
   'POST /api/reception/let-in': R<never, never, LetInBody, LetInResult>;
+  // JM task 2 (O6, O8): taxis for visitors; reception books them and enters the fare.
+  'GET /api/reception/taxis': R<never, { state?: 'open' | 'all' }, never, TaxiRow[]>;
+  'POST /api/reception/taxis/:id': R<P<'id'>, never, TaxiStepBody, ParkingRequest>;
   'POST /api/me/incidents': R<never, never, MeIncidentBody, MeIncidentResult>;
   'POST /api/me/incidents/:id/take': R<P<'id'>, never, never, TakeSpaceResult>;
   'POST /api/desk/incidents/:id/close': R<P<'id'>, never, CloseIncidentBody, Incident>;
@@ -836,6 +840,8 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/reception/access', ['A14'], "Add a plate to today's access (a visitor, another car); on the gate list today"),
   route('DELETE /api/reception/access/:id', ['A14'], 'Remove a plate reception added today'),
   route('POST /api/reception/visitors/:id/arrived', ['A14'], 'Tick a visitor in (undo takes it back); the host gets a note'),
+  route('GET /api/reception/taxis', ['A14', 'A1'], 'Taxis for visitors: open ones (asked, booked) or all, soonest first; the host with name, department and phone'),
+  route('POST /api/reception/taxis/:id', ['A14', 'A1'], 'Mark a taxi booked (company, reference) or done with its fare (to the cost centre)'),
   route('POST /api/reception/let-in', ['A14'], 'Let in a permit holder who released today: takes the day back (no credit), or a free day space if it was rebooked'),
   route('POST /api/me/incidents', ['E1'], '"Someone is in my space" or "Area full": logs an incident for the desk and offers the nearest free day space'),
   route('POST /api/me/incidents/:id/take', ['E1'], 'Park on the day space offered after a report, at no charge'),

@@ -98,6 +98,8 @@ export function actionHint(a: DeskAction, c: ActionContext): { key: string; para
     case 'grant':
     case 'refuse':
     case 'waitlist':
+    case 'taxiBooked':
+    case 'taxiDone':
       return { key: `d.actHint.${a}` };
   }
 }

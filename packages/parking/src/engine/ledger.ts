@@ -13,6 +13,7 @@ import { suspendedDays } from './grantActions.js';
 import { priceSpans } from '../offerVersions.js';
 import { compensatedDays } from './closures.js';
 import { subsidyMonthChf } from './subsidyPay.js';
+import { requestCostOf } from '../contract/requestTypes.js';
 
 const SUBSIDY_KIND: Partial<Record<OfferType, LedgerKind>> = {
   ptSubsidy: 'ptSubsidy',
@@ -93,6 +94,14 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
     if (monthOf(b.date) !== month || !(b.status === 'granted' || b.status === 'noShow')) continue;
     // B5 (QW1): a space given because the person's own was taken, or their area full: no charge.
     if (b.incidentId) continue;
+    // JM task 2 (O4): a work day goes to its cost centre at the day price, never on payroll (no employee line).
+    if (b.work) {
+      const offer = occasional ? offerFor(ctx, { offerId: occasional.id, offerVersion: versionOf(b) }) : undefined;
+      const slot = slotFor(ctx.config, b);
+      const amount = chf(priceOf(offer, b.carParkId, slot) ?? 0);
+      lines.push({ month, kind: 'requestCost', chf: amount, costCentre: b.work.costCentre, ref: b.id, basis: `${b.date} ${slot.label.en ?? slot.id}, work day` });
+      continue;
+    }
     const isVisitor = !!b.visitor || (b.poolId !== undefined && poolCat.get(b.poolId) === 'visitor');
     // Visitor days (C1, CompanyConfig.visitor.billing): to the host's cost centre, free (a line at
     // CHF 0 so the day still shows), or not tracked (no line).
@@ -116,6 +125,13 @@ export function ledgerForMonth(month: IsoMonth, ctx: ProcessContext, employees: 
       carParkId: b.carParkId,
       basis: `${b.date} ${slot.label.en ?? slot.id}${isVisitor && billing === 'free' ? ', free' : ''}`,
     });
+  }
+
+  // JM task 2: taxis and other requests with a cost, in the month the cost was entered: paid out by the company (negative).
+  for (const r of ctx.requestCosts ?? []) {
+    const c = requestCostOf(r);
+    if (!c || monthOf(c.at.slice(0, 10)) !== month) continue;
+    lines.push({ month, kind: 'requestCost', chf: -chf(c.chf), costCentre: c.costCentre || cc(r.employeeId), ref: r.id, basis: r.taxi ? `taxi ${r.taxi.at.slice(0, 10)}` : `request ${r.id}` });
   }
 
   const credit = ctx.config.releaseCredit.chf;

@@ -2226,6 +2226,178 @@
       "calendar": {
         "period": "day"
       }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [
+        "hasPlate"
+      ],
+      "id": "work-day",
+      "type": "workDay",
+      "name": {
+        "fr": "Place pour un jour de travail",
+        "en": "Space for a work day",
+        "de": "Parkplatz für einen Arbeitstag",
+        "it": "Posto auto per una giornata di lavoro"
+      },
+      "description": {
+        "fr": "Pour un rendez-vous ou une réunion sur un site : une place ce jour-là, payée par le centre de coûts, hors de vos jours du mois. Indiquez le motif ou le déplacement.",
+        "en": "For a meeting or an appointment at a site: a space that day, paid by the cost centre, outside your monthly days. Give the reason or the trip.",
+        "de": "Für einen Termin oder eine Sitzung an einem Standort: ein Parkplatz an diesem Tag, bezahlt von der Kostenstelle, ausserhalb Ihrer Monatstage. Geben Sie den Grund oder die Reise an.",
+        "it": "Per un appuntamento o una riunione in una sede: un posto auto quel giorno, pagato dal centro di costo, fuori dai suoi giorni del mese. Indichi il motivo o la trasferta."
+      },
+      "carParkIds": [
+        "rennaz-staff",
+        "vevey-garage",
+        "montreux-lot",
+        "aigle-lot",
+        "monthey-lot"
+      ],
+      "eligibility": null,
+      "price": {
+        "unit": "day",
+        "chf": 0,
+        "note": {
+          "fr": "Centre de coûts",
+          "en": "Cost centre",
+          "de": "Kostenstelle",
+          "it": "Centro di costo"
+        }
+      },
+      "process": "firstCome",
+      "calendar": {
+        "period": "day"
+      }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "new-place",
+      "type": "placeRequest",
+      "name": {
+        "fr": "Nouveau lieu (client, fournisseur)",
+        "en": "New place (customer, supplier)",
+        "de": "Neuer Ort (Kunde, Lieferant)",
+        "it": "Nuovo luogo (cliente, fornitore)"
+      },
+      "description": {
+        "fr": "Un lieu qui manque dans la liste des lieux de l'entreprise, avec son centre de coûts. Le bureau de la mobilité l'ajoute.",
+        "en": "A place missing from the company places, with its cost centre. The mobility desk adds it.",
+        "de": "Ein Ort, der in der Liste der Firmenorte fehlt, mit seiner Kostenstelle. Das Mobilitätsbüro fügt ihn hinzu.",
+        "it": "Un luogo che manca nell'elenco dei luoghi dell'azienda, con il suo centro di costo. L'ufficio mobilità lo aggiunge."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "taxi",
+      "type": "taxi",
+      "name": {
+        "fr": "Taxi pour un visiteur",
+        "en": "Taxi for a visitor",
+        "de": "Taxi für einen Besuch",
+        "it": "Taxi per un visitatore"
+      },
+      "description": {
+        "fr": "La réception réserve le taxi et saisit le prix après la course, sur votre centre de coûts.",
+        "en": "Reception books the taxi and enters the fare after the ride, on your cost centre.",
+        "de": "Der Empfang bestellt das Taxi und erfasst den Preis nach der Fahrt, auf Ihre Kostenstelle.",
+        "it": "La reception prenota il taxi e inserisce il prezzo dopo la corsa, sul suo centro di costo."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0,
+        "note": {
+          "fr": "Centre de coûts",
+          "en": "Cost centre",
+          "de": "Kostenstelle",
+          "it": "Centro di costo"
+        }
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      }
+    },
+    {
+      "siteIds": [
+        "rennaz",
+        "vevey",
+        "montreux",
+        "aigle",
+        "monthey"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "other-business",
+      "type": "genericRequest",
+      "category": "business",
+      "name": {
+        "fr": "Autre demande professionnelle",
+        "en": "Other work request",
+        "de": "Andere geschäftliche Anfrage",
+        "it": "Altra richiesta di lavoro"
+      },
+      "description": {
+        "fr": "Une réservation ou une dépense pour le travail qui ne rentre dans aucun autre type : dates, lieu, coût estimé et centre de coûts.",
+        "en": "A booking or an expense for work that fits no other type: dates, place, estimated cost and cost centre.",
+        "de": "Eine Buchung oder Ausgabe für die Arbeit, die zu keinem anderen Typ passt: Daten, Ort, geschätzte Kosten und Kostenstelle.",
+        "it": "Una prenotazione o una spesa di lavoro che non rientra in nessun altro tipo: date, luogo, costo stimato e centro di costo."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      },
+      "requestFields": [
+        "dates",
+        "place",
+        "estimatedCost",
+        "costCentre",
+        "note"
+      ]
     }
   ],
   "exclusivityGroups": [

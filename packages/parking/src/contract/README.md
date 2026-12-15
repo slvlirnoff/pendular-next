@@ -516,7 +516,7 @@ Every D0 route, for the route list check: `GET /api/desk/search`, `GET /api/desk
 `GET /api/me/statement`, `GET /api/desk/people/:id/statement`, `GET /api/desk-users`,
 `PUT /api/desk-users`, `GET /api/reception/plate`, `GET /api/reception/today`,
 `GET /api/reception/incidents`, `POST /api/reception/incidents`, `POST /api/reception/access`,
-`DELETE /api/reception/access/:id`, `POST /api/reception/visitors/:id/arrived`, `POST /api/reception/let-in`, `POST /api/me/incidents`,
+`DELETE /api/reception/access/:id`, `POST /api/reception/visitors/:id/arrived`, `POST /api/reception/let-in`, `GET /api/reception/taxis`, `POST /api/reception/taxis/:id`, `POST /api/me/incidents`,
 `POST /api/me/incidents/:id/take`, `POST /api/desk/incidents/:id/close`,
 `PUT /api/employees/:id/record`, `GET /api/me/life-events`,
 `POST /api/me/suspensions`, `GET /api/me/desk-thread`, `POST /api/me/desk-thread`,
@@ -984,3 +984,36 @@ the parking API answers every route; tests reach it in process with `apps/parkin
 - **New records** (ST0, filled by later tasks): `CommuteVersion` (figures of a person and site at a date, ST5),
   `MonthCount` (per person and month, ST6), `Placement.commuteVersionId` (ST5) and `Placement.say` (sentence as
   key + values, ST2).
+
+## Offer categories (JM task 2, Cyprien 15 Dec 2026)
+
+Plan page https://claude.ai/artifact/Cij4PG24V2mNeKkFRZEM6i (O1-O11 decided). Helpers in `contract/categories.ts`.
+
+- `Offer.category` (`OfferCategory`: `commute` | `business` | `operations`); absent = the type's default
+  (`categoryOf`, `CATEGORY_OF_TYPE`). Only a `genericRequest` picks its own. Screens say "Offers" for commute and
+  "Request types" for business and operations; the code keeps `Offer`.
+- New types: `workDay` (business: a day at a car park for work, first come, occasional pools, never over capacity;
+  `ParkingRequest.work` / `Booking.work` = reason or trip, cost centre), `placeRequest` (business: a company place to
+  add, `PlaceAsk`; approved = a company `Place` with `requestId`), `taxi` (operations: `TaxiDetails`; inbox
+  `taxiToBook` → `taxiBooked` with `DecideBody.taxi`, then `taxiCost` → `taxiDone` with `DecideBody.costChf`;
+  `taxiStateOf`), `genericRequest` (business or operations, `Offer.requestFields` from `REQUEST_FIELDS`, details in
+  `GenericDetails`).
+- Money: only commute offers reach payroll (`onPayroll`); business and operations go to a cost centre. Work days are
+  outside the monthly days (`countsInQuota`).
+- Module `operations` (`CompanyModules.operations`, absent = on): visitor spaces (with parking), taxis, operations
+  requests. `modulesOfOffer` / `offerModuleOff`: `POST /api/me/requests` and `POST /api/offers` are refused by the
+  offer's modules (a travel-only company asks for a new place or a business request).
+- Who handles (O8, `handlersOf`): the mobility desk all; reception also taxis and visitors. Line managers stay out.
+- `GET /api/desk/requests?category=` lists one category's requests (the desk's Operations list).
+- Behaviour (PR 2, `contract/requestTypes.ts`): a work day is `POST /api/me/requests` with the
+  `work-day` offer, `carParkId`, `dates`, `work`; it books days of the car park's day offer (same pools, daily round,
+  pair release at another site) with `work` on request and bookings, skips the quota, and the ledger charges the day
+  price to `work.costCentre` (kind `requestCost`, no employee, never payroll). `checkRequestType` / `asDeskTask` file a
+  new place, taxi or other request for the desk; `deskTypeStep` runs its desk step (grant = new company place or
+  approved with an optional `costChf`; a taxi is never "attributed"). Taxi fares and approved costs are `requestCost`
+  lines paid out (negative) in the month entered; finance per cost centre shows them as `requests`.
+  `GET /api/reception/taxis` (open or all) and `POST /api/reception/taxis/:id` (`taxiBooked` / `taxiDone`) are
+  reception's taxi list; reception does not call `/api/desk/decide`. Request rows carry `category` (work days = business).
+- Demo data: Demo SA has `work-day`, `new-place`, `taxi`, `other-business`; the other companies keep what fits
+  (`profiles.ts` `requestTypes`), added to their saved states as offers only (no requests yet).
+- Business trips, claims and fleet bookings stay module features (O2), set up in the desk's Business setup.

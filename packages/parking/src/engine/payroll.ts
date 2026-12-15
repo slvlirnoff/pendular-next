@@ -466,6 +466,7 @@ const KIND_TEXT: Record<LedgerKind, Localized> = {
   rentedSpaces: { fr: 'Places louées', en: 'Rented spaces', de: 'Gemietete Plätze', it: 'Posti affittati' },
   travelRefund: { fr: 'Remboursement de déplacements professionnels', en: 'Business travel refund', de: 'Rückerstattung Geschäftsreisen', it: 'Rimborso trasferte di lavoro' },
   fleetUsage: { fr: 'Véhicules de la flotte', en: 'Fleet vehicles', de: 'Flottenfahrzeuge', it: 'Veicoli della flotta' },
+  requestCost: { fr: 'Demandes professionnelles et services', en: 'Business and operations requests', de: 'Geschäfts- und Dienstanträge', it: 'Richieste di lavoro e servizi' },
 };
 const LANGS = ['fr', 'en', 'de', 'it'] as const;
 const MONTH_NAMES: Record<(typeof LANGS)[number], string[]> = {

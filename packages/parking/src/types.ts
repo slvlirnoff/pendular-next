@@ -711,7 +711,31 @@ export type OfferType =
   | 'release'
   | 'ptSubsidy'
   | 'bikeSubsidy'
-  | 'mobilityBudget';
+  | 'mobilityBudget'
+  /**
+   * JM task 2 (Cyprien 15 Dec 2026), business: a day at a car park for work (another site, or one's own
+   * site to take a customer out). A day booking marked `work`: a reason or a trip, the cost centre pays,
+   * outside the monthly days; same pools and the same never-over-capacity rule. First come.
+   */
+  | 'workDay'
+  /** Business: ask the desk to add a customer or supplier place, with its cost centre, to the company's places. */
+  | 'placeRequest'
+  /** Operations: a taxi for a customer or a guest, booked by reception or the desk outside the tool; cost entered after the ride. */
+  | 'taxi'
+  /** Business or operations: a request the desk sets up with a title, help text and fixed fields (`requestFields`). */
+  | 'genericRequest';
+
+/**
+ * JM task 2 (Cyprien 15 Dec 2026): what an offer is for. `commute`: what an employee gets for
+ * themselves (spaces, days, subsidies; screens say "Offers"). `business`: for their job (work days,
+ * places, other work requests; paid by a cost centre, never on payroll; screens say "Request types").
+ * `operations`: done for someone else (visitors, taxis; the host's cost centre). Absent on an offer =
+ * the default of its type (`categoryOf`, contract/categories.ts); a generic request says its own.
+ */
+export type OfferCategory = 'commute' | 'business' | 'operations';
+
+/** The fixed fields a generic request can ask for (O9: switched on per offer; no form builder). */
+export type RequestField = 'dates' | 'place' | 'estimatedCost' | 'costCentre' | 'file' | 'note';
 
 /** The four allocation processes (spec, "Allocation processes and calendar"). */
 export type ProcessKind = 'instant' | 'firstCome' | 'tieredRound' | 'deskReview';
@@ -758,6 +782,10 @@ export type DocumentKind = 'disabilityCard' | 'ptReceipt' | 'bikeInvoice' | 'shi
 export interface Offer {
   id: OfferId;
   type: OfferType;
+  /** JM task 2: commute, business or operations. Absent = the type's default (`categoryOf`). */
+  category?: OfferCategory;
+  /** JM task 2 (O9): the fields a generic request asks for, in order. Other types ignore it. */
+  requestFields?: RequestField[];
   name: Localized;
   /** Shown to employees. */
   description: Localized;
@@ -921,7 +949,10 @@ export type RequestStatus = 'draft' | 'submitted' | 'needsCheck' | 'waitlisted' 
  * from it (inside the exclusion zone, PT now good): nothing is withdrawn on its own; the desk keeps
  * it (`keepAfterMove`) or refuses it (a held permit is then withdrawn from today).
  */
-export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'addressChange' | 'addressCorrected' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck' | 'lateRequest';
+export type InboxReason = 'manualProcess' | 'proofToCheck' | 'tieAtCutOff' | 'addressFailed' | 'addressChange' | 'addressCorrected' | 'appeal' | 'carpoolPartner' | 'quota' | 'spotCheck' | 'lateRequest'
+  /** JM task 2: a taxi to book (reception or the desk), then its cost to enter after the ride. */
+  | 'taxiToBook'
+  | 'taxiCost';
 
 /**
  * @deprecated T6: kept one release as a label derived from the slot (`partOfSlot`), for exports
@@ -983,13 +1014,17 @@ export type DeskAction =
   | 'fixAddress'
   | 'keepAfterMove'
   /** AG4: a published result reviewed after an address correction stays as it is. */
-  | 'keepResult';
+  | 'keepResult'
+  /** JM task 2: the taxi is booked (`DecideBody.taxi`: company, reference). */
+  | 'taxiBooked'
+  /** JM task 2: the ride is done, with its cost (`DecideBody.costChf`). */
+  | 'taxiDone';
 
 /** Inbox filter chips (T1): each groups one or more reasons. */
 export type InboxGroup = 'toDecide' | 'proofs' | 'appeals' | 'spotCheck' | 'carpoolPartner' | 'address' | 'quota';
 
 export const INBOX_GROUPS: Record<InboxGroup, InboxReason[]> = {
-  toDecide: ['manualProcess', 'tieAtCutOff', 'lateRequest'],
+  toDecide: ['manualProcess', 'tieAtCutOff', 'lateRequest', 'taxiToBook', 'taxiCost'],
   proofs: ['proofToCheck'],
   appeals: ['appeal'],
   spotCheck: ['spotCheck'],
@@ -1088,6 +1123,14 @@ export interface ParkingRequest {
    * after the grant ends; once granted the same grant runs to the new Until.
    */
   extendsGrantId?: GrantId;
+  /** JM task 2: a work day (offer type `workDay`): why, and who pays. Its days are outside the monthly quota and the payroll. */
+  work?: WorkDayDetails;
+  /** JM task 2: a taxi (offer type `taxi`). */
+  taxi?: TaxiDetails;
+  /** JM task 2: a new company place asked for (offer type `placeRequest`). */
+  placeAsk?: PlaceAsk;
+  /** JM task 2: a generic request (offer type `genericRequest`), with the offer's `requestFields`. */
+  generic?: GenericDetails;
   /** Made after its round closed (T2): never ranked, goes to the end of the waitlist in arrival order. */
   late?: boolean;
   /**
@@ -1509,6 +1552,67 @@ export interface Booking {
    * charge (the incident it answers).
    */
   incidentId?: IncidentId;
+  /** JM task 2: a work day (offer type `workDay`): charged to the cost centre, outside the monthly quota and the payroll. */
+  work?: WorkDayDetails;
+}
+
+/** JM task 2 (O4): why a work day, and the cost centre that pays it. One of `reason` or `tripId`. */
+export interface WorkDayDetails {
+  reason?: string;
+  /** The business trip it serves (BT-…). */
+  tripId?: string;
+  costCentre: string;
+}
+
+/** Where a taxi picks up or drops off: a company place, a site, or an address typed. */
+export interface TaxiStop {
+  label: string;
+  placeId?: string;
+  siteId?: SiteId;
+  location?: LatLon;
+}
+
+/** JM task 2 (O6): a taxi for a guest. Asked, then booked outside the tool, then done with its cost. */
+export interface TaxiDetails {
+  /** The guest's name: desk, reception and the host only, never other employees. */
+  guest: string;
+  passengers?: number;
+  pickUp: TaxiStop;
+  /** Pick-up time. */
+  at: IsoDateTime;
+  dropOff: TaxiStop;
+  costCentre: string;
+  note?: string;
+  /** Booked by reception or the desk: the taxi company and its reference. */
+  booking?: { company: string; reference?: string; at: IsoDateTime; by: DeskUserId };
+  /** After the ride: what it cost (the invoice or the receipt). */
+  costChf?: Chf;
+  doneAt?: IsoDateTime;
+}
+
+/** JM task 2 (O5): a place an employee asks the desk to add to the company's places. */
+export interface PlaceAsk {
+  name: string;
+  kind: 'customer' | 'supplier' | 'site' | 'event' | 'other';
+  address: string;
+  town: string;
+  location?: LatLon;
+  costCentre: string;
+  contact?: { name?: string; phone?: string; email?: string };
+  /** Set when the desk approves it: the company place made from it. */
+  placeId?: string;
+}
+
+/** JM task 2 (O9): what a generic request says, field by field (`Offer.requestFields`). */
+export interface GenericDetails {
+  dates?: IsoDate[];
+  place?: string;
+  estimatedChf?: Chf;
+  costCentre?: string;
+  fileIds?: FileId[];
+  note?: string;
+  /** Entered by the desk once known; goes to the cost centre. */
+  costChf?: Chf;
 }
 
 /**
@@ -1619,7 +1723,13 @@ export type LedgerKind =
   /** F0: a trip's mobility cost refunded with the salary (claims, paid as a negative line). */
   | 'travelRefund'
   /** F0: pool vehicle use charged to a cost centre (internal; no employee line). */
-  | 'fleetUsage';
+  | 'fleetUsage'
+  /**
+   * JM task 2: business and operations costs on a cost centre, never on payroll (no employee line): work
+   * days at a car park (charged to the cost centre, positive like a visitor day), taxis and other requests
+   * with a cost (paid out, negative).
+   */
+  | 'requestCost';
 
 /**
  * One amount for one month. `chf` is from the company's side: positive = revenue (fee charged
@@ -1992,6 +2102,11 @@ export interface CompanyModules {
   travelExpense: boolean;
   /** Carpooling: the profile, matches, crews and the carpool permit. */
   carpool: boolean;
+  /**
+   * JM task 2 (O7, Cyprien 15 Dec 2026): operations, done for someone else: visitor spaces (these also
+   * need parking), taxis and other operations requests, the desk's Operations group. Absent = on.
+   */
+  operations: boolean;
   /**
    * The commute survey (14 Dec 2026): the yearly survey, the week check before an offer or after a
    * change, the desk's Survey screen. Off: the climate report counts benefits held and similar

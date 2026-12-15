@@ -84,7 +84,7 @@ function checkCarPark(b: CarParkInput | undefined): CarParkInput {
 }
 
 const POOL_CATEGORIES: PoolCategory[] = ['yearly', 'occasional', 'visitor', 'carpool', 'reducedMobility', 'ev', 'motorbike', 'bike', 'reserve', 'fleet'];
-const OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'temporaryPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget'];
+const OFFER_TYPES: OfferType[] = ['yearlyPermit', 'monthlyPermit', 'temporaryPermit', 'occasional', 'carpool', 'visitor', 'motorbike', 'release', 'ptSubsidy', 'bikeSubsidy', 'mobilityBudget', 'workDay', 'placeRequest', 'taxi', 'genericRequest'];
 const PROCESSES: ProcessKind[] = ['instant', 'firstCome', 'tieredRound', 'deskReview'];
 
 /** An offer from the desk: known type, process, sites and car parks; missing lists default to empty. */
