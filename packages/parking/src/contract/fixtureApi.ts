@@ -4746,7 +4746,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
         const access = desk ? routeAccess(desk.role, m.route.key) : null;
         if (access && !access.ok) return json(403, { error: access.code, message: access.message });
         // Company modules, as the API: a switched-off module refuses its writes.
-        const off = moduleRefusal(m.route.key, req.body, modulesOf(companyConfigOf(company.company)), (id) => company.offers.find((o) => o.id === id)?.type);
+        const off = moduleRefusal(m.route.key, req.body, modulesOf(companyConfigOf(company.company)), (id) => company.offers.find((o) => o.id === id));
         if (off) return json(off.status, { error: off.code, message: off.message });
         // Q11, as the API: refusals, overrides, ending a grant, settings and roles say why.
         if (desk && reasonRequired(m.route.key, req.body, { settingsOpen: settingsLockOf(company.company, state.rounds).state === 'open' }) && !reasonIn(req.body) && !headers[AUDIT_REASON_HEADER.toLowerCase()]?.trim()) return json(400, { error: 'reasonRequired', message: 'Say why: this change needs a reason' });

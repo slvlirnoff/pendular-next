@@ -61,3 +61,4 @@ export * from './financeBasis.js';
 export * from './parkingUse.js';
 export * from './roundYears.js';
 export * from './carParkRevenue.js';
+export * from './categories.js';

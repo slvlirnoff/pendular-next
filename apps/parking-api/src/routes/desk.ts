@@ -376,6 +376,10 @@ export async function decideOne(svc: Service, r: ParkingRequest, action: DeskAct
       svc.db.put('requests', { ...r, inbox: left, history: [...r.history, event(svc, by, action, r.status, reason)] });
       return doneText(action, undefined, undefined, 'Kept as it is after the move');
     }
+    case 'taxiBooked':
+    case 'taxiDone':
+      // JM task 2: the taxi steps come with the API part of the task (contract first).
+      return conflict('notAllowed', 'Taxi requests are not handled yet');
     case 'keepResult': {
       // AG4: the published result stays after an address correction.
       svc.db.put('requests', { ...r, inbox: drop('addressCorrected'), history: [...r.history, event(svc, by, action, r.status, reason)] });

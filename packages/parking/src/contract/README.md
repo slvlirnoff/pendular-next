@@ -967,3 +967,25 @@ the offers' week-check option; writes answer 409 `moduleOff`; answers already gi
 | `POST /api/surveys/:year/close` | Close it now |
 | `POST /api/surveys/:year/draw` | Draw the prize winners once closed (seeded; week-check-only answers excluded); winners get news |
 | `GET /api/surveys/:year/results` | Totals: week split (before/after winter), car, satisfaction, barriers, would-change, measures known, company questions, comments; contact lists by name |
+
+## Offer categories (JM task 2, Cyprien 15 Dec 2026)
+
+Plan page https://claude.ai/artifact/Cij4PG24V2mNeKkFRZEM6i (O1-O11 decided). Helpers in `contract/categories.ts`.
+
+- `Offer.category` (`OfferCategory`: `commute` | `business` | `operations`); absent = the type's default
+  (`categoryOf`, `CATEGORY_OF_TYPE`). Only a `genericRequest` picks its own. Screens say "Offers" for commute and
+  "Request types" for business and operations; the code keeps `Offer`.
+- New types: `workDay` (business: a day at a car park for work, first come, occasional pools, never over capacity;
+  `ParkingRequest.work` / `Booking.work` = reason or trip, cost centre), `placeRequest` (business: a company place to
+  add, `PlaceAsk`; approved = a company `Place` with `requestId`), `taxi` (operations: `TaxiDetails`; inbox
+  `taxiToBook` → `taxiBooked` with `DecideBody.taxi`, then `taxiCost` → `taxiDone` with `DecideBody.costChf`;
+  `taxiStateOf`), `genericRequest` (business or operations, `Offer.requestFields` from `REQUEST_FIELDS`, details in
+  `GenericDetails`).
+- Money: only commute offers reach payroll (`onPayroll`); business and operations go to a cost centre. Work days are
+  outside the monthly days (`countsInQuota`).
+- Module `operations` (`CompanyModules.operations`, absent = on): visitor spaces (with parking), taxis, operations
+  requests. `modulesOfOffer` / `offerModuleOff`: `POST /api/me/requests` and `POST /api/offers` are refused by the
+  offer's modules (a travel-only company asks for a new place or a business request).
+- Who handles (O8, `handlersOf`): the mobility desk all; reception also taxis and visitors. Line managers stay out.
+- `GET /api/desk/requests?category=` lists one category's requests (the desk's Operations list).
+- Business trips, claims and fleet bookings stay module features (O2), set up in the desk's Business setup.

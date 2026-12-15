@@ -30,6 +30,8 @@ export const REASON_LOOK: Record<InboxReason, [string, string]> = {
   manualProcess: ['var(--bg-alt)', 'var(--text-muted)'],
   lateRequest: ['var(--bg-alt)', 'var(--text-muted)'],
   tieAtCutOff: ['var(--accent-tint)', 'var(--accent-dark)'],
+  taxiToBook: ['var(--accent-tint)', 'var(--accent-dark)'],
+  taxiCost: ['var(--bg-alt)', 'var(--text-muted)'],
 };
 
 export function ReasonPill({ reason }: { reason: InboxReason }) {

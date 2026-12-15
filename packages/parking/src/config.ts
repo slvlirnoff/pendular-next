@@ -106,8 +106,8 @@ export function siteAccessOf(config: Pick<CompanyConfig, 'siteAccess'> | null | 
 }
 
 /** Every module on: a company that says nothing about modules runs them all. */
-export const MODULE_DEFAULTS: CompanyModules = { parking: true, fleet: true, travelExpense: true, carpool: true, survey: true };
-export const COMPANY_MODULES: CompanyModule[] = ['parking', 'fleet', 'travelExpense', 'carpool', 'survey'];
+export const MODULE_DEFAULTS: CompanyModules = { parking: true, fleet: true, travelExpense: true, carpool: true, survey: true, operations: true };
+export const COMPANY_MODULES: CompanyModule[] = ['parking', 'fleet', 'travelExpense', 'carpool', 'survey', 'operations'];
 
 /** The company's modules, complete (absent = on). */
 export function modulesOf(config: Pick<CompanyConfig, 'modules'> | null | undefined): CompanyModules {

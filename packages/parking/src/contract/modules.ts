@@ -4,7 +4,8 @@
  * always stays. A route that only makes sense with a module is refused while it is off (409
  * `moduleOff`), in the API and the fixture API alike; screens hide what belongs to it.
  */
-import type { CompanyConfig, CompanyModule, CompanyModules, LedgerKind, OfferType } from '../types.js';
+import type { CompanyConfig, CompanyModule, CompanyModules, LedgerKind, Offer, OfferType } from '../types.js';
+import { offerModuleOff } from './categories.js';
 import type { RouteKey } from './routes.js';
 import type { DeskArea } from './daily.js';
 import type { DeskRole } from '../types.js';
@@ -29,7 +30,7 @@ export const MODULE_ROUTES: Partial<Record<RouteKey, CompanyModule>> = {
   'POST /api/me/requests/:id/confirm-carpool': 'carpool',
   'POST /api/desk/carpool/nudge': 'carpool',
   // Parking (14 Dec 2026): nothing new starts; cancelling, appeals and deciding what is open stay.
-  'POST /api/me/requests': 'parking',
+  // POST /api/me/requests: by the offer's modules (JM task 2, `modulesOfOffer`), see `moduleRefusal`.
   'POST /api/me/bookings': 'parking',
   'POST /api/me/releases': 'parking',
   'POST /api/me/quota-increase': 'parking',
@@ -37,7 +38,7 @@ export const MODULE_ROUTES: Partial<Record<RouteKey, CompanyModule>> = {
   'POST /api/rounds/:id/run': 'parking',
   'POST /api/rounds/:id/publish': 'parking',
   'POST /api/carparks': 'parking',
-  'POST /api/offers': 'parking',
+  // POST /api/offers: by the new offer's modules (JM task 2: a travel-only company makes business request types).
   'POST /api/closures': 'parking',
   'POST /api/reception/access': 'parking',
   'POST /api/reception/let-in': 'parking',
@@ -58,6 +59,7 @@ export const MODULE_OFF_TEXT: Record<CompanyModule, string> = {
   travelExpense: 'The company does not take travel expense claims in this tool',
   carpool: 'The company does not run carpooling in this tool',
   survey: 'The company does not run the commute survey in this tool',
+  operations: 'The company does not run visitor spaces, taxis or other operations requests in this tool',
 };
 
 /** The module a call needs and is off, else null. Cancelling, returning, leaving and deciding stay allowed. */
@@ -67,15 +69,22 @@ export function moduleOffFor(key: RouteKey, modules: CompanyModules): CompanyMod
 }
 
 /**
- * The refusal for one call, or null: its route's module, and asking for the carpool permit
- * (POST /api/me/requests on a carpool offer) while carpooling is off. Used by the API and the
- * fixture API before the handler runs.
+ * The refusal for one call, or null: its route's module, and for POST /api/me/requests the modules the
+ * asked offer needs (JM task 2, `modulesOfOffer`: commute offers parking, a carpool space carpool too, a
+ * visitor space parking and operations, a taxi operations, a new place or a business request none).
+ * Used by the API and the fixture API before the handler runs. `offerOf` may answer a bare type (older callers).
  */
-export function moduleRefusal(key: RouteKey, body: unknown, modules: CompanyModules, offerTypeOf: (offerId: string) => OfferType | undefined): { status: 409; code: 'moduleOff'; message: string } | null {
+export function moduleRefusal(key: RouteKey, body: unknown, modules: CompanyModules, offerOf: (offerId: string) => OfferType | Pick<Offer, 'type' | 'category'> | undefined): { status: 409; code: 'moduleOff'; message: string } | null {
   let m = moduleOffFor(key, modules);
-  if (!m && key === 'POST /api/me/requests' && !modules.carpool) {
+  if (!m && key === 'POST /api/offers') {
+    const b = body && typeof body === 'object' ? (body as Partial<Pick<Offer, 'type' | 'category'>>) : {};
+    m = typeof b.type === 'string' ? offerModuleOff({ type: b.type, ...(b.category ? { category: b.category } : {}) }, modules) : modules.parking ? null : 'parking';
+  }
+  if (!m && key === 'POST /api/me/requests') {
     const id = body && typeof body === 'object' ? (body as { offerId?: unknown }).offerId : undefined;
-    if (typeof id === 'string' && offerTypeOf(id) === 'carpool') m = 'carpool';
+    const o = typeof id === 'string' ? offerOf(id) : undefined;
+    // An unknown offer: the handler answers 404; with parking off nothing of the old kind may start.
+    m = o ? offerModuleOff(typeof o === 'string' ? { type: o } : o, modules) : modules.parking ? null : 'parking';
   }
   return m ? { status: 409, code: 'moduleOff', message: MODULE_OFF_TEXT[m] } : null;
 }

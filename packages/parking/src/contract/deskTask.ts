@@ -34,6 +34,9 @@ export const ACTIONS_BY_REASON: Record<InboxReason, DeskAction[]> = {
   manualProcess: ['grant', 'refuse', 'askDocument'],
   // Cyprien 13 Dec: asked after its yearly round, the policy lets the desk decide (a joiner, someone who moved).
   lateRequest: ['waitlist', 'grant', 'refuse'],
+  // JM task 2 (O6): reception or the desk books the taxi outside the tool, then enters the cost after the ride.
+  taxiToBook: ['taxiBooked', 'refuse'],
+  taxiCost: ['taxiDone'],
 };
 
 /** Actions that need a reason the employee reads. */
@@ -53,6 +56,8 @@ export const CHECK_LINES: Record<InboxReason, number> = {
   tieAtCutOff: 2,
   manualProcess: 2,
   lateRequest: 2,
+  taxiToBook: 2,
+  taxiCost: 1,
 };
 
 const CHECK_FALLBACK: Record<InboxReason, string[]> = {
@@ -67,6 +72,8 @@ const CHECK_FALLBACK: Record<InboxReason, string[]> = {
   tieAtCutOff: ['The tie-breakers of the tier', 'Spaces left at the cut-off'],
   manualProcess: ['The offer’s rules', 'What the person declared'],
   lateRequest: ['Spaces the round left free', 'Where they go on the waitlist: top, ranked or end'],
+  taxiToBook: ['Pick-up place, time and guest', 'Book with the taxi company, then note the company and the reference'],
+  taxiCost: ['The cost on the invoice or the receipt'],
 };
 
 /**

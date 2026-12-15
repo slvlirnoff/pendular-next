@@ -226,7 +226,7 @@ import type {
   SuspensionBody,
   DeskAddressBody,
 } from './daily.js';
-import type { DeskNote, DeskThreadMessage, PayrollMonth } from '../types.js';
+import type { DeskNote, DeskThreadMessage, OfferCategory, PayrollMonth } from '../types.js';
 import type { DeskNoteBody, DeskNoteView } from './deskNotes.js';
 import type { AddressCheckItem } from './addressCheck.js';
 import type { HrAnswerBody, HrAskBody } from './dto.js';
@@ -456,7 +456,7 @@ export interface Api {
   'GET /api/desk/search': R<never, { q: string; limit?: number }, never, SearchResult>;
   'GET /api/desk/people/:id': R<P<'id'>, never, never, PersonView>;
   'GET /api/desk/people/:id/days': R<P<'id'>, { month?: string }, never, PersonDays>;
-  'GET /api/desk/requests': R<never, { state?: RequestListState; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; year?: number; limit?: number; offset?: number }, never, RequestList>;
+  'GET /api/desk/requests': R<never, { state?: RequestListState; category?: OfferCategory; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; year?: number; limit?: number; offset?: number }, never, RequestList>;
   'GET /api/desk/people/:id/history': R<P<'id'>, { kind?: string; before?: string; limit?: number } & Q, never, PersonHistory>;
   'GET /api/desk/people/:id/app': R<P<'id'>, never, never, EmployeeAppView>;
 

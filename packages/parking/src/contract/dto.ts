@@ -7,6 +7,10 @@ import type { TripsAnswer } from '@pareto/paths/types';
 import type { CommuteMode, CommuteRecord, HectaresFile } from '../fixtures.js';
 import type { SubsidyPay } from '../engine/subsidyPay.js';
 import type {
+  GenericDetails,
+  PlaceAsk,
+  TaxiDetails,
+  WorkDayDetails,
   RequestStatus,
   Lang,
   Vehicle,
@@ -279,6 +283,10 @@ export interface DecideBody {
   grantedPerMonth?: number;
   /** D0 (P3): save nothing; `DecideResult.preview` says what each person would read. */
   preview?: boolean;
+  /** JM task 2: for taxiBooked, the taxi company and its reference. */
+  taxi?: { company: string; reference?: string };
+  /** JM task 2: for taxiDone, and for grant on a generic request when the cost is known: what it cost. */
+  costChf?: number;
 }
 
 /** Street with number, postcode and town, as typed or picked in the address search (T8). */
@@ -1348,6 +1356,14 @@ export interface CreateRequestBody {
   wishes?: RequestWishes;
   /** B6 (Y3): extend this temporary grant; `period.from` is forced to the day after it ends. */
   extendsGrantId?: GrantId;
+  /** JM task 2: a work day (`workDay` offer): a reason or a trip, and the cost centre. */
+  work?: WorkDayDetails;
+  /** JM task 2: a taxi (`taxi` offer); booking, cost and done are the desk's. */
+  taxi?: Omit<TaxiDetails, 'booking' | 'costChf' | 'doneAt'>;
+  /** JM task 2: a new company place (`placeRequest` offer); `placeId` is the desk's. */
+  placeAsk?: Omit<PlaceAsk, 'placeId'>;
+  /** JM task 2: a generic request (`genericRequest` offer); `costChf` is the desk's. */
+  generic?: Omit<GenericDetails, 'costChf'>;
 }
 
 /** POST /api/me/quota-increase (X0): ask for a higher monthly quota for a period; the desk decides (inbox reason `quota`). */
