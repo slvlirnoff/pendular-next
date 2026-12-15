@@ -880,7 +880,10 @@ export class Service {
     const reqs = [...onTime, ...lateIn];
     const toPublish: Round = { ...ran, result: { ...result, waitlist: [...result.waitlist, ...(result.late ?? [])] } };
     // Refusals re-check eligibility: same home as the result (the round's first day), so the reason matches.
-    for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs, ran.covers.from))) this.apply(res, 'system', { keepOtherRequests: true });
+    for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs, ran.covers.from))) {
+      this.apply(res, 'system', { keepOtherRequests: true });
+      if (ran.kind === 'daily') this.settleDayBookings(res.request, ran.id);
+    }
     for (const r of duplicates) {
       const sentence = DUPLICATE_LATE;
       this.db.put('requests', { ...r, roundId: ran.id, status: 'refused', inbox: [], decision: { at: this.now, by: 'system', outcome: 'refused', sentence }, history: [...r.history, { at: this.now, by: 'system', kind: 'decided', status: 'refused', text: sentence.en, sentence }] });
@@ -893,6 +896,19 @@ export class Service {
     const published = this.db.put('rounds', { ...ran, ...signed, status: 'published', publishedAt: this.now });
     this.fillFreePermits(published);
     return published;
+  }
+
+  /**
+   * Cyprien 15 Dec: a day the daily round did not grant leaves "waiting for the round": waitlisted, it
+   * waits as `waitlisted` (no quota used); refused, it is cancelled. Before, the booking stayed
+   * `requested` and counted against the monthly quota for ever.
+   */
+  private settleDayBookings(r: ParkingRequest, roundId: string): void {
+    if (r.status === 'granted') return;
+    const status: Booking['status'] = r.status === 'waitlisted' ? 'waitlisted' : 'cancelled';
+    for (const b of this.bookingsOf(r.employeeId)) {
+      if (b.requestId === r.id && b.roundId === roundId && b.status === 'requested') this.db.put('bookings', { ...b, status });
+    }
   }
 
   /**
@@ -1020,7 +1036,10 @@ export class Service {
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
     // B3 (Y6): each day counts its slot's weight (Company configuration: a half day 0.5).
     // M1: a permit holder's day at another site counts like any day (Cyprien, 11 Dec).
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
+    // A day waiting for a round counts only while that round has not been published (older states kept
+    // days the round did not grant as `requested`).
+    const waiting = (b: Booking) => b.status === 'requested' && !!b.roundId && this.db.get('rounds', b.roundId)?.status !== 'published';
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && monthOf(b.date) === month && (b.status === 'granted' || waiting(b)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
     return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }

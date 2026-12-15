@@ -907,7 +907,7 @@ export function createFixtureApi(fx: Fixtures, opts: { store?: 'fixtures'; seed?
   // As the API: granted days and days waiting for a round (or not yet decided); days waiting for the desk over the quota do not count twice.
   // B3 (Y6), as the API: each day counts its slot's weight (a half day 0.5).
   // M1: a permit holder's day at another site counts like any day (its request carries the pair, waiting for the round).
-  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && (!!b.roundId || !b.requestId || !!state.requests.find((r) => r.id === b.requestId)?.pairRelease)))).reduce((a, b) => a + weightOf(config(), b), 0);
+  const quotaUsed = (empId: string, month: string) => state.bookings.filter((b) => b.employeeId === empId && !b.visitor && b.date.slice(0, 7) === month && (b.status === 'granted' || (b.status === 'requested' && ((!!b.roundId && state.rounds.find((x) => x.id === b.roundId)?.status !== 'published') || !b.requestId || !!state.requests.find((r) => r.id === b.requestId)?.pairRelease)))).reduce((a, b) => a + weightOf(config(), b), 0);
   /** As the API's `Service.quotaExempt`: the person passes the daily policy's quota-exempt tier or one above it (default car park: the first daily one of their site). */
   const quotaExemptMock = (empId: string, carParkId?: string): boolean => {
     const emp = empById.get(empId);
