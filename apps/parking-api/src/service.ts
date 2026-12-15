@@ -30,6 +30,7 @@ import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type Ro
 import { Db, Miss, costKey, dailyDayKey, deskKey, type CollectionName, type Collections, type Need, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
 import { readFileSync } from 'node:fs';
+import { codeVersion } from './codeVersion.js';
 import { gunzipSync } from 'node:zlib';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
@@ -192,12 +193,18 @@ export class Service {
     const src = db.source;
     if (!src) throw new Error(`no source for ${need.coll}`);
     const t = Date.now();
-    const docs = 'light' in need ? await src.light(need.light.from, need.light.to) : 'pluck' in need ? await src.pluck(need.coll, need.pluck, need.of) : 'agg' in need ? await src.aggregate(need.coll, need.agg) : 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : 'range' in need ? await src.range(need.coll, need.range.from, need.range.to) : await src.slice(need.coll, need.slice, need.keys);
-    this.faults['all' in need || 'agg' in need ? 'all' : 'ids' in need ? 'ids' : 'slice']++;
-    this.faults.ms += Date.now() - t;
-    // A whole big table read for one request: said in the log, so the route can move to SQL paging.
-    if ('all' in need && docs.length >= WHOLE_TABLE_WARN) console.warn(`store: whole ${need.coll} loaded (${docs.length} rows, ${Date.now() - t} ms)${this.route ? ` for ${this.route}` : ''}`);
-    db.load(need, docs);
+    const since = db.fetchStart(need);
+    let docs: unknown[];
+    try {
+      docs = 'light' in need ? await src.light(need.light.from, need.light.to) : 'pluck' in need ? await src.pluck(need.coll, need.pluck, need.of) : 'agg' in need ? await src.aggregate(need.coll, need.agg) : 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : 'range' in need ? await src.range(need.coll, need.range.from, need.range.to) : await src.slice(need.coll, need.slice, need.keys);
+      this.faults['all' in need || 'agg' in need ? 'all' : 'ids' in need ? 'ids' : 'slice']++;
+      this.faults.ms += Date.now() - t;
+      // A whole big table read for one request: said in the log, so the route can move to SQL paging.
+      if ('all' in need && docs.length >= WHOLE_TABLE_WARN) console.warn(`store: whole ${need.coll} loaded (${docs.length} rows, ${Date.now() - t} ms)${this.route ? ` for ${this.route}` : ''}`);
+      db.load(need, docs, since);
+    } finally {
+      db.fetchEnd();
+    }
   }
 
   /**
@@ -622,7 +629,7 @@ export class Service {
     }
     // ST10c: a value the store kept (a restart): good while nothing it reads was written since this state opened.
     const stored = persist ? this.persisted.get(k) : undefined;
-    if (stored && stored.stamp === this.settingsKey() && /^[0.|;#]*$/.test(gens)) {
+    if (stored && stored.stamp === this.keptStamp() && /^[0.|;#]*$/.test(gens)) {
       this.monthMemos.set(k, { key, value: stored.value });
       return stored.value as T;
     }
@@ -631,7 +638,7 @@ export class Service {
     const clean = !this.db.hasChanges();
     const value = fn();
     if (persist && kept2 && clean && !this.db.hasChanges() && gen !== undefined) {
-      const row: KeptRow = { name, month, arg, months: [month, ...alsoMonths], deps: [...monthly, ...whole], stamp: this.settingsKey(), value };
+      const row: KeptRow = { name, month, arg, months: [month, ...alsoMonths], deps: [...monthly, ...whole], stamp: this.keptStamp(), value };
       kept2.save(row, gen).catch((e: unknown) => console.warn(`kept ${name} ${month}: ${(e as Error).message}`));
     }
     this.monthMemos.delete(k);
@@ -652,6 +659,11 @@ export class Service {
   }
   private monthDb: Db | null = null;
   private settings: { v: number; db: Db; key: string } | null = null;
+
+  /** ST10c: what a value kept in the store was computed under: the settings and the code (a deploy drops them). */
+  keptStamp(): string {
+    return `${this.settingsKey()}@${codeVersion()}`;
+  }
 
   /** ST10c: changes with the company's settings, sites and holidays (not with the clock or counters). */
   settingsKey(): string {

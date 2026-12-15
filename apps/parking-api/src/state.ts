@@ -613,6 +613,13 @@ type Maps = { [K in CollectionName]: Map<string, Collections[K]> };
 /** A deep copy of a stored document (plain JSON data). */
 const cloneDoc = <T>(x: T): T => (x === undefined ? x : structuredClone(x));
 
+/** Db.fetchStart: what the state was when a fetch began. */
+export interface FetchStamp {
+  removals: number;
+  commits: number;
+  agg?: string;
+}
+
 export class Db {
   meta: Meta;
   private maps: Maps;
@@ -758,15 +765,38 @@ export class Db {
   }
 
   /** Adds what the source gave for a need. Documents written and not yet committed win over the source's. */
-  load(need: Need, docs: unknown[]): void {
+  /**
+   * Review of PR 231: a load is stamped when its fetch starts. A write committed while it was on its way
+   * may have removed documents it brings (they stay out) or changed what an aggregate or light copy says
+   * (kept under the stamp of the start, so the next read asks again).
+   */
+  fetchStart(need: Need): FetchStamp {
+    this.fetching++;
+    return { removals: this.removalSeq, commits: this.commits, ...('agg' in need ? { agg: this.aggKey(need.agg) } : {}) };
+  }
+
+  /** The fetch of `fetchStart` is over (loaded or failed). */
+  fetchEnd(): void {
+    if (--this.fetching <= 0) {
+      this.fetching = 0;
+      this.removedAt.clear();
+    }
+  }
+
+  private fetching = 0;
+  private removalSeq = 0;
+  /** Documents removed by a commit while a fetch was on its way, with the removal's number. */
+  private removedAt = new Map<string, number>();
+
+  load(need: Need, docs: unknown[], since?: FetchStamp): void {
     const e = this.ext.get(need.coll);
     if (!e) return;
     if ('agg' in need) {
-      this.aggs.set(need.agg, { v: this.aggKey(need.agg), value: docs[0] });
+      this.aggs.set(need.agg, { v: since?.agg ?? this.aggKey(need.agg), value: docs[0] });
       return;
     }
     if ('light' in need) {
-      this.lights.set(`${need.light.from}..${need.light.to}`, { v: this.commits, rows: docs as LightRequest[] });
+      this.lights.set(`${need.light.from}..${need.light.to}`, { v: since?.commits ?? this.commits, rows: docs as LightRequest[] });
       if (this.lights.size > 6) this.lights.delete(this.lights.keys().next().value!);
       return;
     }
@@ -774,7 +804,7 @@ export class Db {
       const m = this.plucks(need.coll, need.pluck);
       const got = new Map((docs as { id: string; v?: unknown }[]).map((d) => [d.id, d.v]));
       // Documents in memory (written since) win; an id the store does not have reads as no value.
-      for (const id of need.of) if (!this.maps[need.coll].has(id)) m.set(id, got.get(id));
+      for (const id of need.of) if (!this.maps[need.coll].has(id) && !(since && (this.removedAt.get(`${need.coll}\u0000${id}`) ?? -1) > since.removals)) m.set(id, got.get(id));
       return;
     }
     const map = this.maps[need.coll] as Map<string, unknown>;
@@ -782,6 +812,7 @@ export class Db {
     for (const d of docs) {
       const id = docId(need.coll, d as never);
       if (map.has(id) || this.dirty.has(`${need.coll}\u0000${id}`)) continue;
+      if (since && (this.removedAt.get(`${need.coll}\u0000${id}`) ?? -1) > since.removals) continue;
       bytes += DOC_BYTES.get(d as object) ?? 1000;
       map.set(id, d);
       this.reindex(need.coll, id, d);
@@ -1217,6 +1248,8 @@ export class Db {
       this.metaVersion++;
       this.version++;
     }
+    // A fetch on its way must not bring back what this write removed.
+    if (this.fetching) for (const d of this.dirty.values()) if (d.removed) this.removedAt.set(`${d.coll}\u0000${d.id}`, ++this.removalSeq);
     this.dirty.clear();
     this.created.clear();
     this.drops.clear();

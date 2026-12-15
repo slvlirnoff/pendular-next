@@ -53,8 +53,8 @@ function Sidebar({ path, w }: { path: string[]; w: Waiting }) {
     trips: { href: to.trips(), badge: w.claims, icon: 'trips' },
     messages: { href: to.messages(), badge: w.messages, icon: 'messages' },
   };
-  // 14 Dec: no parking, no Ask for / My benefits (permits, subsidies).
-  const shown = (id: SideId) => (id !== 'carpool' || mods.carpool) && ((id !== 'ask' && id !== 'mine') || mods.parking);
+  // 14 Dec: no parking, no My benefits (permits, subsidies). JM task 2: Ask for stays (work and visitor requests need no parking).
+  const shown = (id: SideId) => (id !== 'carpool' || mods.carpool) && (id !== 'mine' || mods.parking);
   return (
     <nav className="me-side" aria-label="Pendular">
       <a className="me-side-logo" href={to.today()}>

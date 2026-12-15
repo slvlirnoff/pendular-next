@@ -4,7 +4,7 @@
  * the edited policy, next to the saved one (POST /api/travel/policy/preview): nothing is saved.
  * The same form is the optional "Fleet and travel" onboarding step.
  */
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SettingsLock } from '../../components/SettingsLock.js';
 import { useAskReason } from '../../components/ReasonPrompt.js';
 import { ApiCallError, categoryLabel, type CompanySetup, type PolicyPreview } from '@pareto/parking/contract';
@@ -36,7 +36,7 @@ export function TravelPolicyScreen() {
 }
 
 /** The policy form and its preview; `inOnboarding` drops the preview to keep the wizard short. */
-export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inOnboarding?: boolean }) {
+export function PolicyEditor({ c, inOnboarding = false, part }: { c: CompanySetup; inOnboarding?: boolean; part?: PolicyPart }) {
   const { t, lang } = useI18n();
   const { client, refresh } = useApi();
   const canWrite = useCanWrite('config');
@@ -111,12 +111,14 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
   const modeName = (m: TripMode) => (m === 'partner' ? p.partners.map((x) => x.name).join(', ') || t('travel.mode.partners') : t(`travel.mode.${m}`));
   const firstH = p.ptRefund.firstClassAboveMin;
 
+  const noPreview = inOnboarding || (!!part && part !== 'trips');
   return (
-    <div className="tp-wrap" style={{ display: 'grid', gridTemplateColumns: inOnboarding ? '1fr' : 'minmax(0, 7fr) minmax(0, 5fr)', gap: 16, alignItems: 'start' }}>
+    <PartContext.Provider value={part}>
+    <div className="tp-wrap" style={{ display: 'grid', gridTemplateColumns: noPreview ? '1fr' : 'minmax(0, 7fr) minmax(0, 5fr)', gap: 16, alignItems: 'start' }}>
       <section className="pd-card" style={{ display: 'flex', flexDirection: 'column', gap: 0, padding: '4px 16px 12px' }} aria-label={t('d.tp.title')}>
         {!c.company.config?.travel ? <p className="pd-banner" style={{ marginTop: 12 }}>{t('d.tp.defaults')}</p> : null}
         {!canWrite ? <p className="pd-banner" style={{ marginTop: 12 }}>{t('d.tp.readOnly')}</p> : null}
-        <Row label={t('d.tp.order')} hint={t('d.tp.orderHint')}>
+        <Row part="trips" label={t('d.tp.order')} hint={t('d.tp.orderHint')}>
           <ol style={{ margin: 0, paddingLeft: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
             {order.map((m, i) => (
               <li key={m} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -133,7 +135,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
           </ol>
         </Row>
         {fleetOn ? (
-        <Row label={t('d.tp.car')} hint={t('d.tp.carHint')}>
+        <Row part="trips" label={t('d.tp.car')} hint={t('d.tp.carHint')}>
           <Inline>
             {t('d.tp.carSaves')} {num(p.fleetCar.minSavedMin, (n) => set((x) => ({ ...x, fleetCar: { ...x.fleetCar, minSavedMin: n } })), { label: t('d.tp.carSaves') })} {t('d.tp.minEachWay')}
           </Inline>
@@ -147,13 +149,13 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
         </Row>
         ) : null}
         {fleetOn ? (
-        <Row label={t('d.tp.bike')}>
+        <Row part="trips" label={t('d.tp.bike')}>
           <Inline>
             {t('d.tp.bikeUpTo')} {num(p.fleetBike.maxKm, (n) => set((x) => ({ ...x, fleetBike: { maxKm: n } })), { label: t('d.tp.bike') })} {t('d.tp.kmEachWay')}
           </Inline>
         </Row>
         ) : null}
-        <Row label={t('d.tp.own')}>
+        <Row part="trips" label={t('d.tp.own')}>
           {claimsOn ? (
           <Inline>
             {t('d.tp.ownKm')} {num(p.ownCar.kmAllowanceChf, (n) => set((x) => ({ ...x, ownCar: { ...x.ownCar, kmAllowanceChf: n } })), { label: t('d.tp.ownKm'), step: 0.05, max: 5 })} {t('d.tp.ownPerKm')}
@@ -168,7 +170,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
           </select>
         </Row>
         {claimsOn ? (
-        <Row label={t('d.tp.pt')} hint={t('d.tp.ptHint')}>
+        <Row part="claims" label={t('d.tp.pt')} hint={t('d.tp.ptHint')}>
           <select className="pd-select" style={{ maxWidth: '100%' }} disabled={ro} aria-label={t('d.tp.pt')} value={p.ptRefund.basis} onChange={(e) => set((x) => ({ ...x, ptRefund: { ...x.ptRefund, basis: e.target.value as 'halfFare' | 'fullFare' } }))}>
             <option value="halfFare">{t('d.tp.basis.halfFare')}</option>
             <option value="fullFare">{t('d.tp.basis.fullFare')}</option>
@@ -186,13 +188,13 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
         </Row>
         ) : null}
         {claimsOn ? (
-        <Row label={t('d.tp.pass')} hint={t('d.tp.passHint')}>
+        <Row part="claims" label={t('d.tp.pass')} hint={t('d.tp.passHint')}>
           <Inline grow>
             <input type="checkbox" disabled={ro} checked={p.passCoverage} onChange={(e) => set((x) => ({ ...x, passCoverage: e.target.checked }))} /> <span style={{ flex: '1 1 0', minWidth: 0 }}>{t('d.tp.passOn')}</span>
           </Inline>
         </Row>
         ) : null}
-        <Row label={t('d.tp.home')} hint={t('d.tp.homeHint')}>
+        <Row part="trips" label={t('d.tp.home')} hint={t('d.tp.homeHint')}>
           <select className="pd-select" style={{ maxWidth: '100%' }} disabled={ro} aria-label={t('d.tp.home')} value={p.fromHome} onChange={(e) => set((x) => ({ ...x, fromHome: e.target.value as TravelPolicy['fromHome'] }))}>
             {(['shorter', 'home', 'site'] as const).map((k) => (
               <option key={k} value={k}>
@@ -202,7 +204,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
           </select>
         </Row>
         {claimsOn ? (
-        <Row label={t('d.tp.claims')}>
+        <Row part="claims" label={t('d.tp.claims')}>
           <Inline>
             {t('d.tp.claimsPct')} {num(p.claims.autoApproveWithinPct, (n) => set((x) => ({ ...x, claims: { ...x.claims, autoApproveWithinPct: n } })), { label: t('d.tp.claimsPct'), max: 100 })} {t('d.tp.pctOfRef')}
           </Inline>
@@ -212,7 +214,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
         </Row>
         ) : null}
         {fleetOn ? (
-        <Row label={t('d.tp.fleet')} hint={t('d.tp.privateHint')}>
+        <Row part="fleet" label={t('d.tp.fleet')} hint={t('d.tp.privateHint')}>
           <Inline>
             {t('d.tp.bufferEv')} {num(p.fleet.bufferMin.ev ?? 0, (n) => set((x) => ({ ...x, fleet: { ...x.fleet, bufferMin: { ...x.fleet.bufferMin, ev: n } } })), { label: t('d.tp.bufferEv') })} {t('d.tp.min')}
           </Inline>
@@ -235,7 +237,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
         ) : null}
         {/* Fleet screens (11 Dec): the use each vehicle type should reach; the Fleet list and report mark vehicles under it. */}
         {fleetOn ? (
-        <Row label={t('d.tp.targets')}>
+        <Row part="fleet" label={t('d.tp.targets')}>
           {(['car', 'van', 'ebike', 'cargoBike'] as const).map((k) => {
             const hours = k === 'car' || k === 'van';
             return (
@@ -253,7 +255,7 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
         </Row>
         ) : null}
         {fleetOn ? (
-        <Row label={t('d.tp.cats')} hint={t('d.tp.catsHint')}>
+        <Row part="fleet" label={t('d.tp.cats')} hint={t('d.tp.catsHint')}>
           {p.categories.map((x) => (
             <span key={x.id} className="pd-pill">
               {categoryLabel(x, lang)}
@@ -297,12 +299,19 @@ export function PolicyEditor({ c, inOnboarding = false }: { c: CompanySetup; inO
           </StickyActions>
         ) : null}
       </section>
-      {inOnboarding ? null : <Preview policy={p} />}
+      {noPreview ? null : <Preview policy={p} />}
     </div>
+    </PartContext.Provider>
   );
 }
 
-function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+/** JM task 2 (O2): Business setup shows the policy in tabs (trips, claims, fleet); one form, saved whole. */
+export type PolicyPart = 'trips' | 'claims' | 'fleet';
+const PartContext = createContext<PolicyPart | undefined>(undefined);
+
+function Row({ label, hint, children, part }: { label: string; hint?: string; children: ReactNode; part?: PolicyPart }) {
+  const shown = useContext(PartContext);
+  if (shown && part && part !== shown) return null;
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 190px) minmax(0, 1fr)', gap: 12, padding: '10px 0', borderTop: '1px solid var(--border)', alignItems: 'start' }}>
       <div>

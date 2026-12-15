@@ -19,7 +19,7 @@ Two things, both off until the server is configured:
 The API tells the apps in `GET /api/health` (`stats: { website, send }`). No script from elsewhere, no
 cookie, nothing kept in the browser; the content security policy stays `connect-src 'self'`.
 
-**Nothing is sent** when: the API names no site (development, tests), `?mock=1`, `?sim=1` (organic
+**Nothing is sent** when: the API names no site (development, tests), `?sim=1` (organic
 simulation), the desk's read-only view of someone's app, or the browser asks not to be tracked (Do Not
 Track, Global Privacy Control).
 
