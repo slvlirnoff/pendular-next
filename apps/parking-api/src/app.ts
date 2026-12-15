@@ -584,7 +584,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           // A trip search in the desk view runs but keeps nothing: the desk sees the options, the person's data stays as it was.
           const tryOnly = !!viewer && write && DESK_VIEW_TRY.has(route.key);
           // Company modules: a switched-off module refuses its writes (fleet, travel expenses, carpool).
-          const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id)?.type);
+          const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id));
           if (off) throw new HttpError(off.status, off.code, off.message);
           // Q11: refusals, overrides, ending a grant, settings and roles say why (body or X-Audit-Reason).
           const lock = settingsLockOf(svc.db.meta.company, svc.db.all('rounds'));

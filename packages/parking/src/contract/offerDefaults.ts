@@ -39,6 +39,12 @@ export const KIND_DEFAULTS: Record<OfferType, KindDefaults> = {
   ptSubsidy: { process: 'instant', period: 'calendarYear', subsidy: { per: 'year' }, pools: [], documents: ['ptReceipt'], declared: [] },
   bikeSubsidy: { process: 'instant', period: 'oneOff', subsidy: { per: 'purchase', everyYears: 3 }, pools: [], documents: ['bikeInvoice'], declared: [] },
   mobilityBudget: { process: 'instant', period: 'calendarYear', subsidy: { per: 'month' }, pools: [], documents: [], declared: [] },
+  // JM task 2: a work day takes an occasional space, first come, priced per day to the cost centre (O4).
+  workDay: { process: 'firstCome', period: 'day', unit: 'day', pools: ['occasional'], documents: [], declared: ['hasPlate'] },
+  // A new company place and a generic request: the desk decides. A taxi: reception or the desk books it, cost after the ride.
+  placeRequest: { process: 'deskReview', period: 'oneOff', unit: 'free', pools: [], documents: [], declared: [] },
+  taxi: { process: 'deskReview', period: 'oneOff', unit: 'free', pools: [], documents: [], declared: [] },
+  genericRequest: { process: 'deskReview', period: 'oneOff', unit: 'free', pools: [], documents: [], declared: [] },
 };
 
 /**
