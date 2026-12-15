@@ -4,7 +4,7 @@
  * preloaded, each request loading what it reads (state.ts `Miss`). PARKING_TEST_EXTERNAL=1 makes it
  * the tests' default store (test/support), `cacheDocs` 0 drops everything after each request.
  */
-import { COLLECTIONS, EXTERNAL, SLICES, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
+import { COLLECTIONS, EXTERNAL, IN_RANGE, SLICES, docId, type ChangeSet, type CollectionName, type DocSource, type Snapshot } from '../state.js';
 import { memoryStore, type Store } from './store.js';
 
 /** The JS value of a slice column (mirror of the SQL in state.ts SLICES / schema.ts). */
@@ -48,9 +48,11 @@ export function backedStore(externals: readonly CollectionName[] = EXTERNAL): St
       if (!f) throw new Error(`no slice ${c}.${slice}`);
       return [...rows.get(c)!.values()].filter((d) => f(d as Record<string, unknown>) === key).map(copy);
     },
+    range: (c: 'bookings' | 'grants', from: string, to: string) => [...rows.get(c)!.values()].filter((d) => (IN_RANGE[c] as (d: unknown, a: string, b: string) => boolean)(d, from, to)).map(copy),
   };
   const source: DocSource = {
     sync,
+    range: async (c, from, to) => sync.range(c, from, to),
     all: async (c) => sync.all(c),
     ids: async (c, ids) => sync.ids(c, ids),
     slice: async (c, slice, key) => sync.slice(c, slice, key),

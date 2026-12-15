@@ -32,7 +32,13 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const full = fullSlot(svc.config);
   const releasedGrants = new Set(svc.db.all('releases').filter((r) => r.date === date && r.carParkId === carParkId && !r.undoneAt && slotWithin(svc.config, { slotId: full.id }, r)).map((r) => r.grantId));
   const pools = new Map(svc.db.all('pools').map((p) => [p.id, p]));
-  const replaced = replacedPlatesOf(svc.db.all('grants'), date);
+  // ST10b: the grants running that day and the day's bookings, read for the day only (a plate
+  // replaced on a grant counts when that grant ran in the last year).
+  const dayGrants = svc.db.range('grants', date, date);
+  const dayBookings = svc.db.range('bookings', date, date);
+  svc.db.getMany('requests', [...dayGrants, ...dayBookings].map((x) => x.requestId).filter((x): x is string => !!x));
+  svc.db.getMany('employees', [...dayGrants, ...dayBookings].map((x) => x.employeeId));
+  const replaced = replacedPlatesOf(svc.db.range('grants', addDays(date, -366), date), date);
   const plateOf = (emp: string, requestId?: string) => (requestId ? svc.db.get('requests', requestId)?.plate : undefined) ?? svc.employee(emp).declared.plates?.[0] ?? null;
   const cp = svc.db.get('carParks', carParkId);
   const site = cp ? svc.db.meta.sites.find((s) => s.id === cp.siteId) : undefined;
@@ -58,7 +64,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   };
   // P6: permits sent elsewhere by a closure are off this list; those sent here are on it.
   const { away, movedTo } = permitFixesOn(svc.db.all('closures'), date);
-  for (const g of svc.db.all('grants')) {
+  for (const g of dayGrants) {
     // P3: a suspended permit is off the list; a vehicle change shows from its date.
     if (g.carParkId !== carParkId || !isPermitGrant(g) || !activeOn(g, date) || releasedGrants.has(g.id) || away.has(g.id) || suspendedOn(g, date)) continue;
     const e = svc.employee(g.employeeId);
@@ -73,7 +79,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
     push({ plate: temporaryCarOn(e.vehicles, date)?.plate ?? plateOf(e.id, g?.requestId), employeeId: e.id, name: svc.nameOf(e), why: 'permit', ...(f.to?.space ? { space: f.to.space } : {}), part: 'full', ...times(e, 'full') });
   }
   // Full-day bookings first, so a half day of the same person is not listed again.
-  const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
+  const bookings = dayBookings.filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
   for (const b of bookings) {
     const e = svc.employee(b.employeeId);
     push({ plate: b.visitor ? (b.plate ?? null) : bookingPlateOn(e, date, b.plate, replaced, plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor, bookingId: b.id, ...(b.arrivedAt ? { arrivedAt: b.arrivedAt } : {}) } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });

@@ -228,15 +228,26 @@ export const SLICES: Partial<Record<CollectionName, Record<string, string>>> = {
 };
 
 /** What a request needs that is not loaded: a whole collection, some ids, or one slice (index name + key). */
-export type Need = { coll: CollectionName; all: true } | { coll: CollectionName; ids: string[] } | { coll: CollectionName; slice: string; key: string };
+export type Need = { coll: CollectionName; all: true } | { coll: CollectionName; ids: string[] } | { coll: CollectionName; slice: string; key: string } | { coll: RangeColl; range: { from: string; to: string } };
+
+/** ST10b: collections read by a range of days (bookings on the days, grants running over them). */
+export type RangeColl = 'bookings' | 'grants';
+/** The JS test of a range (the SQL in store/postgres.ts sqlSource and store/backing.ts says the same). */
+export const IN_RANGE: Record<RangeColl, (d: never, from: string, to: string) => boolean> = {
+  bookings: (b: { date: string }, from, to) => b.date >= from && b.date <= to,
+  grants: (g: { from: string; to: string; endedOn?: string }, from, to) => g.from <= to && (g.endedOn ?? g.to) >= from,
+};
 
 /** ST10b: thrown by a read of something not loaded; the API loads `need` and runs the request again. */
 export class Miss extends Error {
   constructor(readonly need: Need) {
-    super(`not loaded: ${need.coll} ${'all' in need ? 'all' : 'ids' in need ? need.ids.join(',') : `${need.slice}=${need.key}`}`);
+    super(`not loaded: ${need.coll} ${'all' in need ? 'all' : 'ids' in need ? need.ids.join(',') : 'range' in need ? `${need.range.from}..${need.range.to}` : `${need.slice}=${need.key}`}`);
     this.name = 'Miss';
   }
 }
+
+/** PARKING_FAULT_TRACE=1: where the loads come from (bench). */
+export const TRACE: Map<string, number> | null = globalThis.process?.env?.PARKING_FAULT_TRACE === '1' ? new Map() : null;
 
 /** Puts a Miss back on its way from code that catches every error (it is not a failure). */
 export function passMiss(err: unknown): void {
@@ -246,10 +257,11 @@ export function passMiss(err: unknown): void {
 /** ST10b: the repositories behind the external collections (SQL, or a memory copy in tests). */
 export interface DocSource {
   /** Test store only: the same reads without waiting, for test code that reads the state outside a request. */
-  sync?: { keep(changes: ChangeSet): void; all(coll: CollectionName): unknown[]; ids(coll: CollectionName, ids: string[]): unknown[]; slice(coll: CollectionName, slice: string, key: string): unknown[] };
+  sync?: { keep(changes: ChangeSet): void; all(coll: CollectionName): unknown[]; ids(coll: CollectionName, ids: string[]): unknown[]; slice(coll: CollectionName, slice: string, key: string): unknown[]; range(coll: RangeColl, from: string, to: string): unknown[] };
   all(coll: CollectionName): Promise<unknown[]>;
   ids(coll: CollectionName, ids: string[]): Promise<unknown[]>;
   slice(coll: CollectionName, slice: string, key: string): Promise<unknown[]>;
+  range(coll: RangeColl, from: string, to: string): Promise<unknown[]>;
 }
 
 /** Read access to one index while only some of its keys are loaded: `get` and `has` per key, nothing else. */
@@ -288,6 +300,7 @@ interface Loaded {
   full: boolean;
   ids: Set<string>;
   slices: Set<string>;
+  ranges: { from: string; to: string }[];
 }
 
 /** The key of a document in its collection. */
@@ -385,8 +398,13 @@ export class Db {
   private miss(need: Need): void {
     const sync = this.source?.sync;
     if (sync && !this.inRequest) {
-      this.load(need, 'all' in need ? sync.all(need.coll) : 'ids' in need ? sync.ids(need.coll, need.ids) : sync.slice(need.coll, need.slice, need.key));
+      this.load(need, 'all' in need ? sync.all(need.coll) : 'ids' in need ? sync.ids(need.coll, need.ids) : 'range' in need ? sync.range(need.coll, need.range.from, need.range.to) : sync.slice(need.coll, need.slice, need.key));
       return;
+    }
+    if (TRACE) {
+      const at = new Error().stack!.split('\n').slice(2).find((l) => !l.includes('/state.ts'))?.trim() ?? '?';
+      const k = `${'all' in need ? 'all' : 'ids' in need ? 'ids' : 'range' in need ? 'range' : 'slice:' + need.slice} ${need.coll} ${at.replace(/^at /, '').replace(/\(.*\/src\//, '(')}`;
+      TRACE.set(k, (TRACE.get(k) ?? 0) + 1);
     }
     throw new Miss(need);
   }
@@ -397,7 +415,7 @@ export class Db {
    */
   attach(source: DocSource, colls: readonly CollectionName[], loaded: boolean): void {
     this.source = source;
-    for (const c of colls) this.ext.set(c, { full: loaded, ids: new Set(), slices: new Set() });
+    for (const c of colls) this.ext.set(c, { full: loaded, ids: new Set(), slices: new Set(), ranges: [] });
   }
 
   isExternal(coll: CollectionName): boolean {
@@ -428,6 +446,7 @@ export class Db {
     }
     if ('all' in need) e.full = true;
     else if ('ids' in need) for (const id of need.ids) e.ids.add(id);
+    else if ('range' in need) e.ranges.push(need.range);
     else e.slices.add(`${need.slice}\u0000${need.key}`);
   }
 
@@ -438,15 +457,29 @@ export class Db {
     return n;
   }
 
-  /** Drops the loaded documents of the external collections (between requests: nothing pending). */
-  evict(): boolean {
+  /** Documents loaded per external collection. */
+  loadedBy(): Map<CollectionName, number> {
+    return new Map([...this.ext.keys()].map((c) => [c, this.maps[c].size]));
+  }
+
+  /**
+   * Drops the loaded documents of the external collections (between requests: nothing pending); with a
+   * budget, the largest collections go first until what stays is under it.
+   */
+  evict(budget = 0): boolean {
     if (this.dirty.size || this.metaBefore !== null) return false;
-    for (const [c, e] of this.ext) {
+    let left = this.loadedCount();
+    const order = [...this.ext.keys()].sort((a, b) => this.maps[b].size - this.maps[a].size);
+    for (const c of order) {
+      if (left <= budget) break;
+      const e = this.ext.get(c)!;
+      left -= this.maps[c].size;
       this.maps[c].clear();
       this.dropIndexes(c);
       e.full = false;
       e.ids.clear();
       e.slices.clear();
+      e.ranges = [];
     }
     return true;
   }
@@ -486,6 +519,26 @@ export class Db {
       }
     }
     return doc;
+  }
+
+  /** Several documents at once (ST10b: one load for those not loaded). Missing ids are left out. */
+  getMany<K extends CollectionName>(coll: K, ids: readonly string[]): Collections[K][] {
+    const e = this.ext.get(coll);
+    if (e && !e.full) {
+      const missing = [...new Set(ids)].filter((id) => !this.maps[coll].has(id) && !e.ids.has(id));
+      if (missing.length) {
+        this.miss({ coll, ids: missing });
+      }
+    }
+    return ids.map((id) => this.maps[coll].get(id)).filter((d): d is Collections[K] => d !== undefined);
+  }
+
+  /** Bookings on the days from..to, or grants running over them (ST10b: one range load). */
+  range<K extends RangeColl>(coll: K, from: string, to: string): Collections[K][] {
+    const e = this.ext.get(coll);
+    if (e && !e.full && !e.ranges.some((r) => r.from <= from && r.to >= to)) this.miss({ coll, range: { from, to } });
+    const f = IN_RANGE[coll] as (d: Collections[K], a: string, b: string) => boolean;
+    return [...this.maps[coll].values()].filter((d) => f(d, from, to));
   }
 
   count(coll: CollectionName): number {

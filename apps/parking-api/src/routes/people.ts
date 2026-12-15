@@ -22,7 +22,30 @@ async function loadZones(svc: Service, siteId: string): Promise<void> {
   bySite.set(siteId, file ? hectareZones(file) : null);
 }
 
-export function personSource(svc: Service): PersonSource {
+/**
+ * ST10b: the source for one person's pages: their requests, grants, bookings and news only, the
+ * rounds those requests name, and the requests of a round they wait in (for their place). Read from
+ * the store per person instead of whole collections.
+ */
+export function personSourceFor(svc: Service, emp: string): PersonSource {
+  const base = personSource(svc, true);
+  const mine = svc.requestsOf(emp);
+  const roundIds = [...new Set(mine.map((r) => r.roundId).filter((x): x is string => !!x))];
+  const waitIn = [...new Set(mine.filter((r) => r.status === 'waitlisted' && r.roundId).map((r) => r.roundId!))];
+  const others = waitIn.flatMap((id) => svc.db.by('requests', 'round', (r) => r.roundId).get(id) ?? []);
+  const requests = [...new Map([...mine, ...others].map((r) => [r.id, r])).values()];
+  return {
+    ...base,
+    requests,
+    grants: svc.grantsOf(emp),
+    bookings: svc.bookingsOf(emp),
+    rounds: svc.db.getMany('rounds', roundIds),
+    notifications: svc.db.by('notifications', 'employeeId', (n) => n.employeeId).get(emp) ?? [],
+  };
+}
+
+export function personSource(svc: Service, lazy = false): PersonSource {
+  const all = <K extends 'requests' | 'grants' | 'bookings' | 'rounds' | 'notifications'>(c: K) => (lazy ? ([] as never[]) : svc.db.all(c));
   return {
     parking: modulesOf(svc.config).parking,
     today: svc.today(),
@@ -30,16 +53,16 @@ export function personSource(svc: Service): PersonSource {
     sites: svc.db.meta.sites,
     carParks: svc.db.all('carParks'),
     offerOf: (x) => (svc.db.get('offers', x.offerId) ? svc.offerOf(x) : undefined),
-    requests: svc.db.all('requests'),
-    grants: svc.db.all('grants'),
-    bookings: svc.db.all('bookings'),
+    requests: all('requests'),
+    grants: all('grants'),
+    bookings: all('bookings'),
     releases: svc.db.all('releases'),
-    rounds: svc.db.all('rounds'),
+    rounds: all('rounds'),
     messages: svc.db.all('messages'),
     contacts: svc.db.all('contacts'),
     deskThread: svc.db.all('deskThread'),
     incidents: svc.db.all('incidents'),
-    notifications: svc.db.all('notifications'),
+    notifications: all('notifications'),
     addressChanges: svc.db.all('addressChanges'),
     commuteOf: (e) => svc.commuteOf(e) ?? undefined,
     hectareZones: (siteId) => zoneCache.get(svc.fx)?.get(siteId) ?? undefined,
@@ -73,12 +96,12 @@ export const peopleRoutes: Handlers = {
     svc.deskRead(who);
     const e = svc.employee(params.id);
     await loadZones(svc, svc.commuteOf(e)?.siteId ?? e.siteId);
-    return personView(personSource(svc), e);
+    return personView(personSourceFor(svc, e.id), e);
   },
 
   'GET /api/desk/people/:id/days': ({ svc, who, params, query }) => {
     svc.deskRead(who);
-    return personDays(personSource(svc), svc.employee(params.id).id, query.get('month') ?? undefined);
+    return personDays(personSourceFor(svc, svc.employee(params.id).id), svc.employee(params.id).id, query.get('month') ?? undefined);
   },
 
   'GET /api/desk/requests': ({ svc, who, query }) => {
@@ -89,7 +112,7 @@ export const peopleRoutes: Handlers = {
 
   'GET /api/desk/people/:id/history': ({ svc, who, params, query }) => {
     svc.deskRead(who);
-    return personHistory(personSource(svc), svc.employee(params.id), { kind: query.get('kind'), before: query.get('before'), limit: Number(query.get('limit')) || undefined });
+    return personHistory(personSourceFor(svc, svc.employee(params.id).id), svc.employee(params.id), { kind: query.get('kind'), before: query.get('before'), limit: Number(query.get('limit')) || undefined });
   },
 
   'GET /api/desk/people/:id/app': async (c) => {

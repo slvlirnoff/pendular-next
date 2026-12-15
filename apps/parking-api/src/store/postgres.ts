@@ -285,6 +285,8 @@ export function sqlSource(db: SqlClient): DocSource {
       if (!col) throw new Error(`no slice ${c}.${slice}`);
       return docs(`select doc from ${T(c)} where ${col} = $1 order by id`, [key]);
     },
+    // Same tests as state.ts IN_RANGE, on the typed columns (migration 015).
+    range: (c, from, to) => docs(c === 'bookings' ? `select doc from ${T(c)} where date between $1 and $2 order by id` : `select doc from ${T(c)} where from_day <= $2 and coalesce(doc->>'endedOn', doc->>'to') >= $1 order by id`, [from, to]),
   };
 }
 

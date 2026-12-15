@@ -161,7 +161,7 @@ export class Service {
     } finally {
       db.inRequest--;
       this.inflight--;
-      if (!this.inflight && this.db.source && this.db.loadedCount() > this.cacheDocs) this.db.evict();
+      if (!this.inflight && this.db.source && this.db.loadedCount() > this.cacheDocs) this.db.evict(this.cacheDocs);
     }
   }
 
@@ -171,7 +171,7 @@ export class Service {
     const src = db.source;
     if (!src) throw new Error(`no source for ${need.coll}`);
     const t = Date.now();
-    const docs = 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : await src.slice(need.coll, need.slice, need.key);
+    const docs = 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : 'range' in need ? await src.range(need.coll, need.range.from, need.range.to) : await src.slice(need.coll, need.slice, need.key);
     this.faults['all' in need ? 'all' : 'ids' in need ? 'ids' : 'slice']++;
     this.faults.ms += Date.now() - t;
     db.load(need, docs);
@@ -403,8 +403,9 @@ export class Service {
   }
 
   /** The engine's context; `on` = the first day a round is for (people read at their home that day). */
-  ctx(forRequests?: ParkingRequest[], on?: IsoDate): ProcessContext {
+  ctx(forRequests?: ParkingRequest[], on?: IsoDate, window?: { from: IsoDate; to: IsoDate }): ProcessContext {
     const byId = new Map((forRequests ?? []).map((r) => [r.employeeId, r]));
+    const db = this.db;
     return {
       now: this.now,
       config: this.config,
@@ -413,10 +414,15 @@ export class Service {
       requestVersion: (id) => this.db.get('requests', id)?.offerVersion,
       carParks: this.db.all('carParks'),
       pools: this.db.all('pools'),
-      grants: this.db.all('grants'),
-      bookings: this.db.all('bookings'),
+      // ST10b: read when the engine asks (a window reads only its days from the store).
+      get grants() {
+        return window ? db.range('grants', window.from, window.to) : db.all('grants');
+      },
+      get bookings() {
+        return window ? db.range('bookings', window.from, window.to) : db.all('bookings');
+      },
       // B3 (QW2): a release paired with an undecided day at another site is not handed out yet.
-      releases: this.db.all('releases').filter((x) => !x.pairedWith || !this.pairUndecided(x)),
+      releases: this.db.all('releases').filter((x) => (!window || (x.date >= window.from && x.date <= window.to)) && (!x.pairedWith || !this.pairUndecided(x))),
       groups: this.db.all('exclusivityGroups'),
       crews: this.db.all('crews'),
       closures: this.db.all('closures'),
@@ -438,15 +444,9 @@ export class Service {
    * every past year's bookings for each day asked.
    */
   ctxWindow(from: IsoDate, to: IsoDate): ProcessContext {
-    const ctx = this.ctx();
-    const a = addDays(from, -2);
-    const b = addDays(to, 2);
-    return {
-      ...ctx,
-      bookings: ctx.bookings.filter((x) => x.date >= a && x.date <= b),
-      releases: ctx.releases.filter((x) => x.date >= a && x.date <= b),
-      grants: ctx.grants.filter((g) => g.from <= b && (g.endedOn ?? g.to) >= a),
-    };
+    const ctx = this.ctx(undefined, undefined, { from: addDays(from, -2), to: addDays(to, 2) });
+    // Materialised once: callers read these several times.
+    return { ...ctx, bookings: ctx.bookings, grants: ctx.grants };
   }
 
   /** Ledger lines of a month, cached until the state changes. */
