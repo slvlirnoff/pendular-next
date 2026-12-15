@@ -1,9 +1,10 @@
 import { currentRound } from '../lib/roundPick.js';
 import { useEffect, useMemo, useState } from 'react';
-import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferType, PersonalField, PriceUnit, ProcessKind, ProofItem, QuotaByCondition, RuleField, SpacePool } from '@pareto/parking';
+import type { Condition, DocumentKind, Lang, Offer, OfferCalendar, OfferCategory, OfferType, PersonalField, PriceUnit, ProcessKind, ProofItem, QuotaByCondition, RuleField, SpacePool } from '@pareto/parking';
 import { poolPurposeOf, RULE_FIELDS, IN_PLACE_FIELDS, TEXT_FIELDS, fmtChf, formatToday, inPlaceOnly, offerChanges, oneSiteOffer, offerFlow } from '@pareto/parking';
 import type { EligibilityCount, OfferVersionInfo, OffersView, RoundSummary } from '@pareto/parking/contract';
-import { isSubsidyType, slugOf, textProblems, withKindDefaults } from '@pareto/parking/contract';
+import { categoryOf, isSubsidyType, REQUEST_TYPES, slugOf, textProblems, TYPES_OF_CATEGORY, withKindDefaults } from '@pareto/parking/contract';
+import { RequestTypeEditor } from './RequestTypes.js';
 import { SettingsLock } from '../components/SettingsLock.js';
 import { useConfirm } from '../components/ReasonPrompt.js';
 import { CardHead, FormActions, href, LANGS, Notice, Panel, ScreenHead, Show, StickyActions, Tabs, useApi, useI18n, useRoute, DateField as DateInput } from '@pareto/parking-ui';
@@ -26,39 +27,63 @@ const DECLARED: PersonalField[] = ['reducedMobility', 'dependants', 'carpoolConf
 
 /** A5: offers on the left; the one picked in the editor (eligibility rules, exclusivity, price, process, calendar, texts). */
 
-export function Offers({ id }: { id?: string }) {
+/**
+ * JM task 2 (Cyprien 15 Dec 2026): the same screen for each category. Commute "Offers" (Commute group), business and
+ * operations "Request types" (Business setup, Operations), at `base`; a request type opens its short editor.
+ */
+export function Offers({ id, category = 'commute', base = ['offers'], embedded = false }: { id?: string; category?: OfferCategory; base?: string[]; embedded?: boolean }) {
   const { t } = useI18n();
+  const commute = category === 'commute';
   const res = useRoute('GET /api/offers', {});
   const readOnly = useReadOnly();
   // Kept above the reload: saving reloads the offers, which mounts the editor again.
   const [saved, setSaved] = useState<{ id: string; text: string } | null>(null);
   return (
     <>
+      {embedded ? (
+        readOnly ? null : (
+          <div className="pd-row">
+            <a className="pd-btn pri" href={href(...base, 'new')}>
+              {t('d.rt.new')}
+            </a>
+          </div>
+        )
+      ) : (
       <header style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <ScreenHead id="A5" title={t('d.offers.title')} />
+        <ScreenHead id="A5" title={t(commute ? 'd.offers.title' : 'd.rt.title')} />
         {readOnly ? null : (
-          <a className="pd-btn pri" href={href('offers', 'new')}>
-            {t('d.offers.new')}
+          <a className="pd-btn pri" href={href(...base, 'new')}>
+            {t(commute ? 'd.offers.new' : 'd.rt.new')}
           </a>
         )}
       </header>
+      )}
       {/* R2 (run 5 A-09): offers are settings; frozen, each change says why. */}
       <SettingsLock writersOnly />
+      {commute ? (
       <Tabs
         label={t('d.offers.title')}
         value={id === 'groups' ? 'groups' : 'offers'}
         items={[
-          { id: 'offers', label: t('d.offers.tab.offers'), href: href('offers') },
-          { id: 'groups', label: t('d.offers.tab.groups'), href: href('offers', 'groups') },
+          { id: 'offers', label: t('d.offers.tab.offers'), href: href(...base) },
+          { id: 'groups', label: t('d.offers.tab.groups'), href: href(...base, 'groups') },
         ]}
       />
-      {id === 'groups' ? <GroupsTab /> : <Show res={res}>
+      ) : null}
+      {commute && id === 'groups' ? <GroupsTab /> : <Show res={res}>
         {(v) => {
-          const current = id === 'new' ? null : (v.offers.find((o) => o.id === id) ?? v.offers[0] ?? null);
+          const mine = v.offers.filter((o) => categoryOf(o) === category);
+          const current = id === 'new' ? null : (mine.find((o) => o.id === id) ?? mine[0] ?? null);
+          // A request type (work day, new place, taxi, other request) has its short form; spaces and subsidies the full one.
+          const short = current ? REQUEST_TYPES.includes(current.type) : !commute;
           return (
             <div className="dk-split">
-              <OfferList v={v} current={id === 'new' ? 'new' : (current?.id ?? null)} />
-              <OfferEditor key={`${current?.id ?? 'new'}@${current?.version ?? 1}`} v={v} offer={current} readOnly={readOnly} justSaved={current && saved?.id === current.id ? saved.text : null} onSaved={(id, text) => setSaved(id ? { id, text: text ?? '' } : null)} />
+              <OfferList offers={mine} base={base} current={id === 'new' ? 'new' : (current?.id ?? null)} newLabel={t(commute ? 'd.offers.new' : 'd.rt.new')} />
+              {short ? (
+                <RequestTypeEditor key={`${current?.id ?? 'new'}@${current?.version ?? 1}`} offer={current} category={category} base={base} readOnly={readOnly} />
+              ) : (
+                <OfferEditor key={`${current?.id ?? 'new'}@${current?.version ?? 1}`} v={v} offer={current} base={base} types={TYPES.filter((x) => TYPES_OF_CATEGORY[category].includes(x))} readOnly={readOnly} justSaved={current && saved?.id === current.id ? saved.text : null} onSaved={(id, text) => setSaved(id ? { id, text: text ?? '' } : null)} />
+              )}
             </div>
           );
         }}
@@ -129,12 +154,12 @@ function QuotaRules({ quota, onChange }: { quota: Offer['quota']; onChange(q: Of
   );
 }
 
-function OfferList({ v, current }: { v: OffersView; current: string | null }) {
+function OfferList({ offers, base, current, newLabel }: { offers: Offer[]; base: string[]; current: string | null; newLabel: string }) {
   const { t, l } = useI18n();
   return (
     <nav className="pd-card" style={{ flex: '0 1 260px', padding: 6, display: 'flex', flexDirection: 'column', gap: 2, alignSelf: 'flex-start' }} aria-label={t('d.offers.title')}>
-      {v.offers.map((o) => (
-        <a key={o.id} href={href('offers', o.id)} className="dk-list-item" aria-current={o.id === current ? 'page' : undefined}>
+      {offers.map((o) => (
+        <a key={o.id} href={href(...base, o.id)} className="dk-list-item" aria-current={o.id === current ? 'page' : undefined}>
           <span style={{ fontWeight: 600, color: 'var(--text)' }}>
             {l(o.name)} {o.active ? null : <span className="pd-k">({t('d.offers.inactive')})</span>}
           </span>
@@ -143,7 +168,7 @@ function OfferList({ v, current }: { v: OffersView; current: string | null }) {
       ))}
       {current === 'new' ? (
         <span className="dk-list-item" aria-current="page">
-          <span style={{ fontWeight: 600 }}>{t('d.offers.new')}</span>
+          <span style={{ fontWeight: 600 }}>{newLabel}</span>
         </span>
       ) : null}
     </nav>
@@ -188,7 +213,7 @@ function useEligibility(condition: Condition | null, siteIds: string[]): Eligibi
   return count;
 }
 
-function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView; offer: Offer | null; readOnly: boolean; justSaved: string | null; onSaved(id: string | null, text?: string): void }) {
+function OfferEditor({ v, offer, base, types, readOnly, justSaved, onSaved }: { v: OffersView; offer: Offer | null; base: string[]; types: OfferType[]; readOnly: boolean; justSaved: string | null; onSaved(id: string | null, text?: string): void }) {
   const { t, l, lang } = useI18n();
   const company = useCompany();
   const { departments } = useStaff();
@@ -259,7 +284,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
     if (r) {
       setSaved(textOnly ? t('d.ver.textSaved', { n: r.version ?? 1 }) : t('d.saved'), r.id);
       // B2: a new offer, or an unused one renamed (its id follows the name), opens at its id.
-      if (!id || r.id !== id) location.hash = href('offers', r.id);
+      if (!id || r.id !== id) location.hash = href(...base, r.id);
     }
   };
   // U8 (Q1): a price change may also apply to current holders, from a date (they are told).
@@ -317,7 +342,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
         <label className="dk-field">
           <span className="pd-k">{t('d.offers.type')}</span>
           <select className="pd-select" value={o.type} onChange={(e) => set(withKindDefaults(o, e.target.value as OfferType, kindCtx))}>
-            {TYPES.map((x) => (
+            {(types.includes(o.type) ? types : [o.type, ...types]).map((x) => (
               <option key={x} value={x}>
                 {t(`d.offerType.${x}`)}
               </option>
@@ -741,7 +766,7 @@ function OfferEditor({ v, offer, readOnly, justSaved, onSaved }: { v: OffersView
             <label className="dk-field">
               <span className="pd-k">{t('d.offers.type')}</span>
               <select className="pd-select" value={o.type} onChange={(e) => set(withKindDefaults(o, e.target.value as OfferType, kindCtx))}>
-                {TYPES.map((x) => (
+                {(types.includes(o.type) ? types : [o.type, ...types]).map((x) => (
                   <option key={x} value={x}>
                     {t(`d.offerType.${x}`)}
                   </option>

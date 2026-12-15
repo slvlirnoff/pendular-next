@@ -4,6 +4,8 @@ import type { Grant, RuleCheck } from '@pareto/parking';
 import { routeOf, type DocumentKind } from '@pareto/parking';
 import { formatChf, Show, useApi, useI18n, useRoute, DateField, TimeField } from '@pareto/parking-ui';
 import { useModules } from '../lib/modules.js';
+import { categoryOf, OFFER_CATEGORIES, REQUEST_TYPES } from '@pareto/parking/contract';
+import { AskRequestForm } from './AskRequest.js';
 import { usePanes } from '../lib/layout.js';
 import { to, useScreenPath } from '../lib/nav.js';
 import { askWhere, asksPlate, asksStay, stayMax, switchAmount, switchGap, asksWishes, bikeItems, canPickStart, defaultPeriod, documentsAsked, emptyForm, firstPlate, visitorDays, givesUpFrom, moveCarPark, ranksCarParks, showsEvWish, missing, needsTick, priceLine, requestBody, sortOffers, windowOf, type GiveUp, type RequestForm } from '../lib/offers.js';
@@ -78,6 +80,8 @@ export function Offers() {
 function usePrice() {
   const { t, lang } = useI18n();
   return (m: MyOffer, carParkId?: string) => {
+    // JM task 2: work and visitor requests go to a cost centre, not to the person.
+    if (REQUEST_TYPES.includes(m.offer.type)) return t('m.rq.paidBy');
     const p = priceLine(m.offer, carParkId);
     if (!p) return '';
     const v = Object.fromEntries(Object.entries(p.params).map(([k, x]) => [k, typeof x === 'number' && ['chf', 'cap', 'lo', 'hi'].includes(k) ? formatChf(x, lang) : x]));
@@ -108,10 +112,17 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
   const heldUntilText = useHeldUntilText();
   return (
     <>
+      {/* JM task 2 (Cyprien 15 Dec): Ask for in three groups: benefits, work, visitors and services. */}
+      {OFFER_CATEGORIES.map((cat) => {
+        const list = sortOffers(offers).filter((m) => categoryOf(m.offer) === cat && (m.status !== 'held' || !!m.nextFrom) && askWhere(m.offer) !== 'release' && (m.offer.type !== 'carpool' || mods.carpool));
+        if (!list.length) return null;
+        return (
+      <section key={cat} className="me-stack" data-category={cat}>
+      <h2 className="me-h2">{t(`m.cat.${cat}`)}</h2>
       <div className="me-list">
         {/* N10: what I hold is under Mine; releasing a day lives in the calendar (Today, Other days). */}
         {/* R5 (N-05): a held one-off subsidy stays listed with the day it can be asked again. */}
-        {sortOffers(offers).filter((m) => (m.status !== 'held' || !!m.nextFrom) && askWhere(m.offer) !== 'release' && (m.offer.type !== 'carpool' || mods.carpool)).map((m) => (
+        {list.map((m) => (
           <a key={m.offer.id} className={`pd-card me-offer me-pick${m.offer.id === selected ? ' on' : ''}`} href={to.offer(m.offer.id)} aria-current={m.offer.id === selected ? 'true' : undefined}>
             <div className="me-opt-head">
               <b>{l(m.offer.name)}</b>
@@ -131,6 +142,9 @@ function OfferList({ offers, today, selected }: { offers: MyOffer[]; today: stri
           </a>
         ))}
       </div>
+      </section>
+        );
+      })}
     </>
   );
 }
@@ -182,7 +196,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
             .join(' · ')}
         </div>
         {o.carParkIds.length ? <div className="pd-k">{t('m.offers.carParks', { list: o.carParkIds.map((id) => co.carParks.find((c) => c.id === id)?.name ?? id).join(', ') })}</div> : null}
-        {period && where === 'form' && !canPickStart(o) && !asksStay(o) ? <div className="pd-k">{t('m.offers.period', { from: fmtDay(period.from, lang, { day: 'numeric', month: 'short', year: 'numeric' }), to: fmtDay(period.to, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</div> : null}
+        {period && where === 'form' && !REQUEST_TYPES.includes(o.type) && !canPickStart(o) && !asksStay(o) ? <div className="pd-k">{t('m.offers.period', { from: fmtDay(period.from, lang, { day: 'numeric', month: 'short', year: 'numeric' }), to: fmtDay(period.to, lang, { day: 'numeric', month: 'short', year: 'numeric' }) })}</div> : null}
         {o.process === 'tieredRound' && where === 'form' ? <div className="pd-k">{t('m.offers.roundExplain')}</div> : null}
       </section>
       {windowText ? (
@@ -225,7 +239,7 @@ function OfferDetail({ m, co, today, onSent, inPane }: { m: MyOffer; co: Company
         ) : where === 'release' ? (
           <a className="pd-btn pri" href={to.days('release')}>{t('m.offers.releaseDays')}</a>
         ) : asking ? (
-          <RequestFormView m={m} co={co} today={today} onSent={onSent} />
+          REQUEST_TYPES.includes(o.type) ? <AskRequestForm m={m} co={co} today={today} onSent={onSent} /> : <RequestFormView m={m} co={co} today={today} onSent={onSent} />
         ) : m.surveyRequired ? (
           // G3 (process flows): the offer needs the commute survey first.
           <section className="pd-card me-warn me-stack" role="note">

@@ -3,8 +3,8 @@ import type { Dicts } from '@pareto/parking-ui';
 /** B3 (fix round 4): desk menu groups, inbox, request, person page, employees, money. */
 export const B3: Dicts = {
   fr: {
-    "d.b3.group.parking": "Stationnement",
-    "d.b3.group.travel": "Déplacements professionnels",
+    "d.b3.group.parking": "Pendulaires",
+    "d.b3.group.travel": "Professionnel",
     "d.b3.group.people": "Personnes",
     "d.b3.group.reports": "Rapports",
     "d.b3.group.settings": "Réglages",
@@ -74,8 +74,8 @@ export const B3: Dicts = {
     "d.b3.msg.about": "Au sujet de la demande : {what}",
   },
   en: {
-    "d.b3.group.parking": "Parking",
-    "d.b3.group.travel": "Business travel",
+    "d.b3.group.parking": "Commute",
+    "d.b3.group.travel": "Business",
     "d.b3.group.people": "People",
     "d.b3.group.reports": "Reports",
     "d.b3.group.settings": "Settings",
@@ -145,8 +145,8 @@ export const B3: Dicts = {
     "d.b3.msg.about": "About request: {what}",
   },
   de: {
-    "d.b3.group.parking": "Parkieren",
-    "d.b3.group.travel": "Geschäftsreisen",
+    "d.b3.group.parking": "Pendeln",
+    "d.b3.group.travel": "Geschäftlich",
     "d.b3.group.people": "Personen",
     "d.b3.group.reports": "Berichte",
     "d.b3.group.settings": "Einstellungen",
@@ -216,8 +216,8 @@ export const B3: Dicts = {
     "d.b3.msg.about": "Betrifft Antrag: {what}",
   },
   it: {
-    "d.b3.group.parking": "Parcheggio",
-    "d.b3.group.travel": "Trasferte di lavoro",
+    "d.b3.group.parking": "Pendolarismo",
+    "d.b3.group.travel": "Lavoro",
     "d.b3.group.people": "Persone",
     "d.b3.group.reports": "Rapporti",
     "d.b3.group.settings": "Impostazioni",
