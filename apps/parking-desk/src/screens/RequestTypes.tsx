@@ -116,9 +116,10 @@ export function RequestTypeEditor({ offer, category, base, readOnly }: { offer: 
         {o.type === 'genericRequest' ? (
           <fieldset className="dk-fieldset pd-stack pd-stack-1">
             <legend className="pd-k">{t('d.rt.fields')}</legend>
+            {/* An empty list means the default set, so the last field stays on. */}
             {REQUEST_FIELDS.map((f: RequestField) => (
               <label key={f} className="pd-row pd-check">
-                <input type="checkbox" checked={requestFieldsOf(o).includes(f)} onChange={(e) => set({ requestFields: toggle(requestFieldsOf(o), f, e.target.checked) })} />
+                <input type="checkbox" checked={requestFieldsOf(o).includes(f)} disabled={requestFieldsOf(o).length === 1 && requestFieldsOf(o).includes(f)} onChange={(e) => set({ requestFields: toggle(requestFieldsOf(o), f, e.target.checked) })} />
                 {t(`d.rt.field.${f}`)}
               </label>
             ))}

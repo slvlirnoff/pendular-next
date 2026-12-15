@@ -9,6 +9,7 @@ import { requestFieldsOf } from '@pareto/parking/contract';
 import type { CreateRequestBody } from '@pareto/parking/contract';
 import { DateField, TimeField, useI18n, useRoute } from '@pareto/parking-ui';
 import { fmtDay, useAct } from '../lib/ui.js';
+import { visitorDays } from '../lib/offers.js';
 import { PlaceField } from './trips/Trips.js';
 
 const KINDS = ['customer', 'supplier', 'site', 'event', 'other'] as const;
@@ -25,6 +26,14 @@ function daysBetween(from: string, to: string): string[] {
     d.setUTCDate(d.getUTCDate() + 1);
   }
   return out;
+}
+
+/** A wall-clock time in Zurich as an instant (the person's browser may be set to another zone). */
+export function zurichInstant(date: string, time: string): string {
+  const guess = Date.parse(`${date}T${time}:00Z`);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+  const shown = Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`);
+  return new Date(guess - (shown - guess)).toISOString();
 }
 
 const stop = (h: PlaceHit | null, text: string) =>
@@ -64,7 +73,7 @@ export function AskRequestForm({ m, co, today, onSent }: { m: MyOffer; co: Compa
     const ccOk = costCentre.trim();
     if (o.type === 'workDay') {
       if (!carParkId || !date || !reason.trim() || !ccOk) return null;
-      return { offerId: o.id, carParkId, dates: daysBetween(date, until), part: 'full', work: { reason: reason.trim(), costCentre: ccOk } };
+      return { offerId: o.id, carParkId, dates: visitorDays({ date, visitorUntil: until }), part: 'full', work: { reason: reason.trim(), costCentre: ccOk } };
     }
     if (o.type === 'placeRequest') {
       const a = addr?.address ?? (addr?.place ? { label: addr.place.address, town: addr.place.town, location: addr.place.location } : null);
@@ -75,8 +84,8 @@ export function AskRequestForm({ m, co, today, onSent }: { m: MyOffer; co: Compa
     if (o.type === 'taxi') {
       const n = Number(passengers);
       if (!guest.trim() || !date || !time || !from || !to || !ccOk || !(n >= 1 && n <= 8)) return null;
-      // The pick-up time on that day in Zurich; the API reads the offset.
-      const at = new Date(`${date}T${time}:00`).toISOString();
+      // The pick-up time on that day in Zurich, whatever zone the browser is in.
+      const at = zurichInstant(date, time);
       return { offerId: o.id, taxi: { guest: guest.trim(), passengers: n, pickUp: stop(from, ''), at, dropOff: stop(to, ''), costCentre: ccOk, ...(note.trim() ? { note: note.trim() } : {}) } };
     }
     if (o.type === 'genericRequest') {
