@@ -44,7 +44,7 @@ export const notificationRoutes: Handlers = {
   'GET /api/rounds/:id/campaign': ({ svc, who, params }) => {
     svc.deskRead(who);
     const r = svc.round(params.id);
-    return campaignView(r, campaignData(svc), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
+    return campaignView(r, campaignData(svc, r), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
   },
 
   'PUT /api/rounds/:id/campaign': ({ svc, who, params, body }) => {
@@ -59,7 +59,7 @@ export const notificationRoutes: Handlers = {
     if (moved && 'problem' in moved) badRequest(moved.problem);
     const saved = svc.db.put('rounds', { ...r, ...(moved && 'closesAt' in moved ? { closesAt: moved.closesAt } : {}), campaign });
     // A step dated today or earlier goes out with this save (afterWrite sends due steps).
-    return campaignView(saved, campaignData(svc), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
+    return campaignView(saved, campaignData(svc, saved), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
   },
 
   'POST /api/rounds/:id/campaign/remind': ({ svc, who, params, body }) => {
@@ -67,7 +67,7 @@ export const notificationRoutes: Handlers = {
     const r = svc.round(params.id);
     if (r.kind !== 'yearly') conflict('notYearly', 'Campaigns are for yearly rounds');
     if (r.status === 'published') conflict('published', 'The round is published: its results went out');
-    const notAsked = notAskedOf(r, campaignData(svc)).people.map((p) => p.employeeId);
+    const notAsked = notAskedOf(r, campaignData(svc, r)).people.map((p) => p.employeeId);
     const ids = body?.employeeIds;
     if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) badRequest('employeeIds is a list of employee ids');
     const people = ids ?? notAsked;

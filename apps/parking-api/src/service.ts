@@ -1029,7 +1029,10 @@ export class Service {
 
   /** The pre-publish check of a round, for its stored result or the one about to be published. */
   prepublish(round: Round, result: RoundResult | undefined = round.result): PrepublishCheck {
-    return prepublishCheck(round, this.db.all('requests'), (id) => {
+    // ST10b: the round's requests and its offer's (requests outside the round), their people in one load.
+    const requests = [...new Map([...this.db.sliceMany('requests', 'round', (r) => r.roundId, [round.id]), ...this.db.sliceMany('requests', 'offer', (r) => r.offerId, [round.offerId])].map((r) => [r.id, r])).values()];
+    this.db.getMany('employees', [...new Set(requests.map((r) => r.employeeId))]);
+    return prepublishCheck(round, requests, (id) => {
       const e = this.db.get('employees', id);
       return e ? this.nameOf(e) : id;
     }, result, this.db.all('crews'), (id) => {
