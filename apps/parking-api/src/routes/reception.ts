@@ -3,6 +3,7 @@
  * every route in app.ts (`Service.roleAllows`, rules in contract/reception.ts); here reception
  * is also kept to the car parks it works for (`DeskUser.carParkIds`).
  */
+import { costKey } from '../state.js';
 import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, arrivalProblem, withArrival, visitorArrivedNews, visitorsLateDue, visitorLateNews, type VisitorArrivalBody, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, replacedPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow, receptionTaxiStep, taxiRows, type TaxiStepBody } from '@pareto/parking/contract';
 import { fullSlot, slotWithin } from '@pareto/parking';
 import { isPermitGrant } from '../service.js';
@@ -124,7 +125,9 @@ export const receptionRoutes: Handlers = {
   // JM task 2 (O6, O8): taxis for visitors, booked by reception (or the mobility desk), the fare entered after the ride.
   'GET /api/reception/taxis': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return taxiRows(svc.db.all('requests'), svc.db.all('employees'), { state: query.get('state') === 'all' ? 'all' : 'open', now: svc.now });
+    // ST10b: the requests with a taxi (one slice) and their people, not every request.
+    const taxis = (svc.db.by('requests', 'costs', costKey).get('c') ?? []).filter((r) => !!r.taxi);
+    return taxiRows(taxis, svc.db.getMany('employees', [...new Set(taxis.map((r) => r.employeeId))]), { state: query.get('state') === 'all' ? 'all' : 'open', now: svc.now });
   },
   'POST /api/reception/taxis/:id': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, 'reception');
