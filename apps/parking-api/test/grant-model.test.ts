@@ -108,7 +108,7 @@ describe('attribution model: settleRequest', () => {
 
 for (const [name, open] of [['API', api], ['mock', mock]] as const) {
   describe(`attribution model (${name})`, () => {
-    it('a attributed quota increase is a quota attribution for its period', async () => {
+    it('an attributed quota increase is a quota attribution for its period', async () => {
       const call = await open();
       const cur = (await call<CalendarView>('GET', '/api/me/calendar?month=2026-12', DANIEL)).body.quotaStatus!.perMonth!;
       const asked = await call<ParkingRequest>('POST', '/api/me/quota-increase', DANIEL, { offerId: occasional.id, askedPerMonth: cur + 4, period: { from: '2026-12-10', to: '2027-02-28' }, reason: 'Physiotherapy' });

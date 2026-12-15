@@ -158,7 +158,7 @@ for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', m
       expect(o.body.proposal).toMatchObject({ otherSite: 'Renens', price: { chf: 0, unit: 'free' } });
     });
 
-    it('a attributed space still moves within its own site only', async () => {
+    it('an attributed space still moves within its own site only', async () => {
       const call = make();
       const g = (await grantsOf(call, LEA)).find((x) => x.offerId === 'yearly-permit-lhq')!;
       const o = await call('POST', `/api/requests/${g.requestId}/messages`, DESK, { kind: 'offerSpace', body: '', proposal: { carParkId: 'renens-lot', period: { from: '2026-12-14', to: '2026-12-31' } } });

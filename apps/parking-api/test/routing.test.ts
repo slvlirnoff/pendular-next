@@ -57,7 +57,7 @@ describe.each([
     expect(r.body.inbox).not.toContain('proofToCheck');
   });
 
-  it('withdrawing a attributed subsidy ends it today, with "Withdrawn on" (A9-04)', async () => {
+  it('withdrawing an attributed subsidy ends it today, with "Withdrawn on" (A9-04)', async () => {
     const call = make();
     const r = await call<ParkingRequest>('POST', '/api/me/requests', { offerId: 'bike-subsidy', proofs: [{ ...invoice, documentDate: TODAY }] }, LEO);
     await call('POST', '/api/desk/decide', { requestIds: [r.body.id], decision: 'proofValid' });

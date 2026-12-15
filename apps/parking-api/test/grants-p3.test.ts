@@ -140,7 +140,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect((await call('POST', '/api/grants/G-00001/actions', DESK, { action: 'move', carParkId: 'renens-lot', from: '2026-12-14' })).status).toBe(400);
     });
 
-    it('an offered space on a attributed request moves the space when accepted (T18)', async () => {
+    it('an offered space on an attributed request moves the space when accepted (T18)', async () => {
       const call = await open();
       const g = (await call<GrantDetail>('GET', `/api/grants/${RENENS_GRANT}`, DESK)).body.grant;
       // Sites (10 Dec): a permit is never offered at the other site (days requests may be, R5 review).

@@ -84,7 +84,7 @@ for (const [name, open] of [['API', real], ['mock', mock]] as const) {
       expect(inbox.body.unreadMessages).toBeGreaterThanOrEqual(1);
     });
 
-    it('an employee question on a attributed request reaches the inbox until the desk answers', async () => {
+    it('an employee question on an attributed request reaches the inbox until the desk answers', async () => {
       const call = await open();
       const q = await call('POST', '/api/requests/R-00001/messages', 'E-0001', { kind: 'text', body: 'Can I park at Renens next week?' });
       expect(q.status).toBe(200);
