@@ -40,6 +40,38 @@ describe('SwissPass OIDC mock', () => {
     expect(st.swisspass.signIns[0]).toMatchObject({ name: 'Anna Muster', outcome: 'tokens issued' });
   });
 
+  it('public demo: each visitor who picks a demo person gets their own sub, the same one again next time', async () => {
+    const base = p.url(1);
+    const verifier = 'w'.repeat(50);
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const q = new URLSearchParams({ client_id: 'plaza-demo', redirect_uri: 'http://localhost:5177/api/auth/callback', response_type: 'code', scope: 'openid profile', state: 's', code_challenge: challenge, code_challenge_method: 'S256' });
+    const signIn = async (cookie?: string) => {
+      const page = await fetch(`${base}/authorize?${q}`, { headers: cookie ? { cookie } : {} });
+      const jar = cookie ?? (page.headers.get('set-cookie') ?? '').split(';')[0]!;
+      const r = await fetch(`${base}/authorize`, { method: 'POST', headers: { cookie: jar }, body: new URLSearchParams({ ...Object.fromEntries(q), persona: 'sp-7d1c0a5e-anna', action: 'pick' }), redirect: 'manual' });
+      const code = new URL(r.headers.get('location')!).searchParams.get('code')!;
+      const tok = await (await fetch(`${base}/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: 'http://localhost:5177/api/auth/callback', client_id: 'plaza-demo', client_secret: 'plaza-demo-secret', code_verifier: verifier }) })).json();
+      const claims = JSON.parse(Buffer.from(tok.id_token.split('.')[1], 'base64url').toString());
+      return { jar, sub: claims.sub as string, name: claims.given_name as string };
+    };
+    process.env.DEMO_PUBLIC = '1';
+    try {
+      const a = await signIn();
+      const b = await signIn();
+      const a2 = await signIn(a.jar);
+      expect(a.jar).toMatch(/^sp_mock_visitor=/);
+      expect(a.name).toBe('Anna');
+      expect(a.sub).toMatch(/^sp-7d1c0a5e-anna-[0-9a-f]{12}$/);
+      // The sub does not carry the visitor cookie: it can be shown (Plaza admin) without letting anyone be that visitor.
+      expect(a.sub).not.toContain(a.jar.split('=')[1]!);
+      expect(b.sub).not.toBe(a.sub);
+      expect(a2.sub).toBe(a.sub);
+    } finally {
+      delete process.env.DEMO_PUBLIC;
+    }
+    expect((await signIn()).sub).toBe('sp-7d1c0a5e-anna');
+  });
+
   it('sends access_denied when the fault switch cancels the sign-in', async () => {
     await fetch(`${p.url(0)}/faults`, { method: 'POST', body: JSON.stringify({ partner: 'swisspass', name: 'sign_in_cancelled', value: true }) });
     const q = new URLSearchParams({ client_id: 'plaza-demo', redirect_uri: 'http://localhost:5177/cb', response_type: 'code', scope: 'openid', state: 'x', code_challenge: 'abc', code_challenge_method: 'S256' });

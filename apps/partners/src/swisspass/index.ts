@@ -1,8 +1,8 @@
 import { createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { mockPage } from '../shared/console.js';
-import { Faults, mountConsole, note, recorder, escapeHtml, type Env, type Mock, type MockInfo } from '../shared/mock.js';
+import { Faults, mountConsole, note, recorder, escapeHtml, publicMode, type Env, type Mock, type MockInfo } from '../shared/mock.js';
 import { newId } from '../shared/log.js';
 import { SWISSPASS_CONSOLE_JS } from './console.js';
 
@@ -21,6 +21,10 @@ export interface Persona {
   phone_number: string;
   note?: string;
   created?: boolean;
+  /** Public demo: the visitor (browser) this person belongs to; one visitor never sees another's people. */
+  visitor?: string;
+  /** Public demo: the stock demo person this one copies, with its own sub, for one visitor. */
+  of?: string;
 }
 
 const SEED_PERSONAS: Persona[] = [
@@ -143,7 +147,7 @@ export function createSwissPass(info: MockInfo): Mock {
     }
     const remembered = getCookie(c, 'sp_mock_session');
     c.set('summary', `Sign-in page shown for ${client.name}`);
-    return c.html(signInPage(client, q, scope, remembered, basket));
+    return c.html(signInPage(client, q, scope, remembered, basket, undefined, visitorOf(c)));
   });
 
   app.post('/authorize', async (c) => {
@@ -161,17 +165,19 @@ export function createSwissPass(info: MockInfo): Mock {
     if (f.action === 'create') {
       const missing = ['given_name', 'family_name', 'birthdate', 'email'].filter((k) => !f[k]?.trim());
       if (missing.length || !/^\d{4}-\d{2}-\d{2}$/.test(f.birthdate ?? '')) {
-        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Fill in first name, last name, birth date (yyyy-mm-dd) and email.'), 400);
+        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Fill in first name, last name, birth date (yyyy-mm-dd) and email.', visitorOf(c)), 400);
       }
       persona = {
         sub: newId('sp-new-', 10), given_name: f.given_name!.trim(), family_name: f.family_name!.trim(), birthdate: f.birthdate!,
         email: f.email!.trim(), phone_number: (f.phone_number ?? '').trim(), created: true,
+        ...(publicMode() ? { visitor: visitorOf(c) } : {}),
       };
       personas.push(persona);
     } else {
-      persona = personas.find((p) => p.sub === f.persona);
+      const picked = personas.find((p) => p.sub === f.persona && !p.of && (!p.visitor || p.visitor === visitorOf(c)));
+      persona = picked && publicMode() && !picked.visitor ? ownCopy(picked, visitorOf(c)) : picked;
     }
-    if (!persona) return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Pick a demo person.'), 400);
+    if (!persona) return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Pick a demo person.', visitorOf(c)), 400);
     const code = newId('spc_', 24);
     const scope = (f.scope ?? 'openid').split(/\s+/).filter(Boolean);
     codes.set(code, {
@@ -262,7 +268,7 @@ export function createSwissPass(info: MockInfo): Mock {
 
   function state(basket?: string) {
     return {
-      personas,
+      personas: personas.filter((p) => !p.of && !p.visitor),
       signIns: signIns.filter((s) => !basket || s.basket === basket).slice(-50).reverse(),
       clients: clients.map((x) => ({ id: x.id, name: x.name, redirectPrefixes: x.redirectPrefixes })),
       issuer: iss,
@@ -273,14 +279,44 @@ export function createSwissPass(info: MockInfo): Mock {
     return mockPage({ title: 'SwissPass login', imitates: 'the SwissPass login · no password asked', body, basket, hubUrl: info.hubUrl });
   }
 
-  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: string) {
+  /**
+   * Public demo: each browser gets a visitor id (cookie on the mock), and a stock demo person picked there becomes that
+   * visitor's own copy (same name and profile, own sub), so Plaza keeps one visitor's orders and travellers apart from
+   * another's who picked the same person. Outside public mode everyone shares the stock people (tests, local work).
+   */
+  function visitorOf(c: Context<Env>): string | undefined {
+    if (!publicMode()) return undefined;
+    let v = getCookie(c, 'sp_mock_visitor');
+    if (!v || !/^[a-z0-9]{8,32}$/.test(v)) {
+      v = newId('', 12);
+      setCookie(c, 'sp_mock_visitor', v, { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: 365 * 24 * 3600 });
+    }
+    return v;
+  }
+  const visitorTag = (v: string) => createHash('sha256').update(`visitor:${v}`).digest('hex').slice(0, 12);
+  function ownCopy(p: Persona, visitor: string | undefined): Persona {
+    if (!visitor) return p;
+    // A hash of the visitor id, not the id: the sub travels on (Plaza, its admin), the cookie must not.
+    const sub = `${p.sub}-${visitorTag(visitor)}`;
+    let copy = personas.find((x) => x.sub === sub);
+    if (!copy) {
+      copy = { ...p, sub, of: p.sub, visitor };
+      personas.push(copy);
+    }
+    return copy;
+  }
+
+  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: string, visitor?: string) {
     const shares = [...new Set(scope.flatMap((s) => SCOPE_CLAIMS[s] ?? []))].map(claimLabel);
     const hidden = ['client_id', 'redirect_uri', 'state', 'nonce', 'code_challenge', 'code_challenge_method', 'demo_basket']
       .map((k) => (q[k] ? `<input type="hidden" name="${k}" value="${escapeHtml(q[k])}">` : '')).join('') + `<input type="hidden" name="scope" value="${escapeHtml(scope.join(' '))}">`;
-    const first = personas.find((p) => p.sub === remembered) ?? personas[0]!;
-    const picks = personas.map((p) => `<label class="pick"><input type="radio" name="persona" value="${escapeHtml(p.sub)}"${p.sub === first.sub ? ' checked' : ''}>
+    // The stock people and this visitor's own new ones; a copy counts as its stock person.
+    const shown = personas.filter((p) => !p.of && (!p.visitor || p.visitor === visitor));
+    const isRemembered = (p: Persona) => !!remembered && (p.sub === remembered || (!!visitor && `${p.sub}-${visitorTag(visitor)}` === remembered));
+    const first = shown.find(isRemembered) ?? shown[0]!;
+    const picks = shown.map((p) => `<label class="pick"><input type="radio" name="persona" value="${escapeHtml(p.sub)}"${p.sub === first.sub ? ' checked' : ''}>
       <b>${escapeHtml(p.given_name)} ${escapeHtml(p.family_name)}</b><span class="tab">${p.birthdate.slice(0, 4)}</span>
-      <span>${escapeHtml(p.email)}${p.note ? ` · ${escapeHtml(p.note)}` : ''}${p.sub === remembered ? ' · signed in before' : ''}</span></label>`).join('');
+      <span>${escapeHtml(p.email)}${p.note ? ` · ${escapeHtml(p.note)}` : ''}${isRemembered(p) ? ' · signed in before' : ''}</span></label>`).join('');
     return page(`
       <div><div class="lbl">SwissPass</div><h1>Sign in to continue to ${escapeHtml(client.name)}</h1></div>
       <p class="muted">Pick a demo person. ${escapeHtml(client.name)} will receive their ${shares.join(', ')}.</p>

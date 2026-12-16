@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { api, type CataloguePlace, type RideOption } from '../api';
+import { useEffect, useMemo, useState } from 'react';
+import { api, type CataloguePlace, type RideOption, type Zone } from '../api';
 import { Link, useApp } from '../App';
-import { DaySelect, TimeSelect } from '../components/Fields';
+import { DaySelect, serviceTimes, TimeSelect } from '../components/Fields';
 import { hm, minutesBetween, zurichNow } from '../format';
 
 /** Book an Andermatt ride: where, when, seats → the operator's pick-ups (±15 min) → basket. */
@@ -9,6 +9,7 @@ import { hm, minutesBetween, zurichNow } from '../format';
 export function RidePage({ basketId, from, fromName }: { basketId: string | null; from?: string | null; fromName?: string | null }) {
   const { t, lang, go } = useApp();
   const [places, setPlaces] = useState<CataloguePlace[]>([]);
+  const [hours, setHours] = useState<Zone['hours']>();
   const soon = zurichNow(60);
   soon.time = `${soon.time.slice(0, 3)}${String(Math.ceil(Number(soon.time.slice(3)) / 5) * 5 % 60).padStart(2, '0')}`;
   const [q, setQ] = useState({ from: 'andermatt-station', to: 'realp', date: soon.date, time: soon.time, seats: 1, luggage: false });
@@ -22,6 +23,7 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
       .catalogue()
       .then((c) => {
         const ps = c.places.filter((p) => p.zone === 'gotthard');
+        setHours(c.zones.find((z) => z.id === 'gotthard')?.hours);
         setPlaces(ps);
         if (from || fromName) {
           // Paths sends "lat,lon"; accept "lon,lat" too (Swiss latitudes are above 45, longitudes below 11)
@@ -34,6 +36,18 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
       })
       .catch((e: Error) => setErr(e.message));
   }, []);
+  // Only the times the zone runs, and today not sooner than the booking notice (30 min, rounded up to 5).
+  const times = useMemo(() => {
+    const today = zurichNow(0).date;
+    const now = zurichNow(30);
+    // After about 23:30 the notice already ends tomorrow: today has no time left ('24:00').
+    const m = now.date === today ? Math.ceil((Number(now.time.slice(0, 2)) * 60 + Number(now.time.slice(3, 5))) / 5) * 5 : 1440;
+    const earliest = q.date === today ? (m < 1440 ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : '24:00') : undefined;
+    return serviceTimes(q.date, hours, earliest);
+  }, [q.date, hours]);
+  useEffect(() => {
+    if (times.length && !times.includes(q.time)) setQ((x) => ({ ...x, time: times.find((t) => t >= x.time) ?? times[0]! }));
+  }, [times, q.time]);
   const set = (k: keyof typeof q, v: string | number | boolean) => {
     setQ((x) => ({ ...x, [k]: v }));
     setOptions(null);
@@ -83,10 +97,10 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
               <select value={q.to} onChange={(e) => set('to', e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
             </label>
             <label className="field">{t('date')}<DaySelect value={q.date} lang={lang} onChange={(v) => set('date', v)} /></label>
-            <label className="field">{t('pickupAround')}<TimeSelect value={q.time} onChange={(v) => set('time', v)} /></label>
+            <label className="field">{t('pickupAround')}<TimeSelect value={q.time} times={times} onChange={(v) => set('time', v)} /></label>
             <div className="field">{t('seats')}
               <div className="seg" role="group" aria-label={t('seats')}>
-                {[1, 2, 3, 4].map((n) => <button key={n} type="button" aria-pressed={q.seats === n} onClick={() => set('seats', n)}>{n}</button>)}
+                {[1, 2, 3, 4, 5, 6, 7].map((n) => <button key={n} type="button" aria-pressed={q.seats === n} onClick={() => set('seats', n)}>{n}</button>)}
               </div>
             </div>
             <label className="check" style={{ alignSelf: 'end', minHeight: 44, alignItems: 'center' }}>

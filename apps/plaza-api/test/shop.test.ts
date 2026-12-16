@@ -7,7 +7,7 @@ import { memoryMailer } from '../src/mail.js';
 import { onDemandGateway, smapiGateway } from '../src/partners/osdm.js';
 import { stripeGateway } from '../src/partners/stripe.js';
 import type { SwissPass } from '../src/partners/swisspass.js';
-import { shop } from '../src/shop.js';
+import { plannedWindow, shop } from '../src/shop.js';
 import { dbStore } from '../src/store.js';
 import { fakeFetch, fakeState, type FakeState } from './fakes.js';
 
@@ -83,6 +83,14 @@ async function paidBasket(t: T) {
   return { id: b.id as string, session };
 }
 
+describe('plannedWindow', () => {
+  it('keeps the window Paths showed after a train: Göschenen 09:52-10:02, not the operator\'s 09:52-10:07', () => {
+    expect(plannedWindow({ start: '2026-12-17T08:52:00Z', end: '2026-12-17T09:07:00Z' }, '2026-12-17T08:52:00Z', 10)).toEqual({ start: '2026-12-17T08:52:00.000Z', end: '2026-12-17T09:02:00.000Z' });
+    // A pick-up the operator moved later: the window follows it, still inside the operator's.
+    expect(plannedWindow({ start: '2026-12-17T08:52:00Z', end: '2026-12-17T09:07:00Z' }, '2026-12-17T09:00:00Z', 10)).toEqual({ start: '2026-12-17T09:00:00.000Z', end: '2026-12-17T09:07:00.000Z' });
+  });
+});
+
 describe('Plaza shop', () => {
   let t: T;
   let st: FakeState;
@@ -91,17 +99,22 @@ describe('Plaza shop', () => {
     st = t.st;
   });
 
-  it('turns a Paths link into a train segment and a ride segment, priced for one adult', async () => {
+  it('turns a Paths link into a train segment and a ride segment, priced for one adult with Half Fare as Paths shows', async () => {
     const r = await t.call('POST', '/api/baskets/from-paths', { payload, lang: 'en' });
     expect(r.status).toBe(200);
     const b = r.json;
     expect(b.segments.map((s: any) => s.kind)).toEqual(['train', 'ondemand']);
     expect(b.segments[0].rides).toHaveLength(2);
-    expect(b.segments[0].offer.price.amount).toBe(6640);
+    expect(b.party).toEqual([{ kind: 'adult', card: 'half-fare' }]);
+    expect(b.segments[0].offer.price.amount).toBe(3320);
     // nearest pick-up to the asked window
     expect(b.segments[1].tripId).toBe('TRIP-1');
     expect(b.segments[1].offer.price.amount).toBe(800);
-    expect(b.total).toBe(7440);
+    // After the train: the window Paths showed (10 min from the pick-up), not the operator's longer one.
+    const w = b.segments[1].window;
+    expect(w.start).toBe(b.segments[1].departure);
+    expect((Date.parse(w.end) - Date.parse(w.start)) / 60_000).toBeLessThanOrEqual(10);
+    expect(b.total).toBe(4120);
     expect(b.status).toBe('open');
   });
 

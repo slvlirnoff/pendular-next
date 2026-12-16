@@ -99,7 +99,13 @@ function orderStatus(b: Basket): 'paid' | 'partially_refunded' | 'refunded' | 'f
 }
 
 const operatorOf = (s: Segment) => (s.gateway === 'smapi' ? 'SBB' : 'mybuxi');
-const customerId = (c: Customer) => (c.sub ? `C-sp-${c.sub}` : `C-mail-${c.email.toLowerCase()}`);
+/**
+ * A customer's row id: short and opaque (the admin shows it and puts it in links), the same for the same
+ * SwissPass account or e-mail address, so the row is found again. Before 17.12.2026 it was the raw key.
+ */
+const customerId = (c: Customer) => `C-${createHash('sha256').update(c.sub ? `sp:${c.sub}` : `mail:${c.email.toLowerCase()}`).digest('hex').slice(0, 10).toUpperCase()}`;
+/** The id the same customer had before (kept rows of a running demo). */
+const oldCustomerId = (c: Customer) => (c.sub ? `C-sp-${c.sub}` : `C-mail-${c.email.toLowerCase()}`);
 
 const SOURCE: Record<PlazaEvent['source'], string> = {
   plaza: 'shop',
@@ -299,7 +305,8 @@ export async function dbStore(db: SqlClient): Promise<Store> {
       return r.rows.map((x) => (typeof x.state === 'string' ? JSON.parse(x.state) : x.state) as Basket);
     },
     async nextOrderNo(year) {
-      const r = await db.query<{ n: number }>(`select count(*)::int as n from orders where number like $1`, [`P-${year}-%`]);
+      // The highest number so far, not a count: seeded or deleted orders leave no gap to reuse.
+      const r = await db.query<{ n: number }>(`select coalesce(max(split_part(number, '-', 3)::int), 0)::int as n from orders where number ~ $1`, [`^P-${year}-[0-9]+$`]);
       return `P-${year}-${String((r.rows[0]?.n ?? 0) + 1).padStart(6, '0')}`;
     },
     async addEvent(e) {
@@ -343,8 +350,8 @@ export async function dbStore(db: SqlClient): Promise<Store> {
     async companions(c) {
       if (!c.sub) return [];
       const r = await db.query<{ id: string; first_name: string; last_name: string; birth_date: Date | string; travel_card: string | null }>(
-        'select id, first_name, last_name, birth_date, travel_card from companion where customer_id = $1 and anonymised_at is null order by created_at',
-        [customerId(c)],
+        'select id, first_name, last_name, birth_date, travel_card from companion where customer_id = any($1) and anonymised_at is null order by created_at',
+        [[customerId(c), oldCustomerId(c)]],
       );
       return r.rows.map((x) => ({
         id: x.id,
@@ -372,8 +379,8 @@ export async function dbStore(db: SqlClient): Promise<Store> {
     async ordersOf(c) {
       if (!c.sub) return [];
       const r = await db.query<{ state: Basket | string }>(
-        `select b.state from basket b join orders o on o.basket_id = b.id where b.customer_id = $1 and b.state is not null order by o.created_at desc limit 50`,
-        [customerId(c)],
+        `select b.state from basket b join orders o on o.basket_id = b.id where b.customer_id = any($1) and b.state is not null order by o.created_at desc limit 50`,
+        [[customerId(c), oldCustomerId(c)]],
       );
       return r.rows.map((x) => (typeof x.state === 'string' ? (JSON.parse(x.state) as Basket) : x.state));
     },

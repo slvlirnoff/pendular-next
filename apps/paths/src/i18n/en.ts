@@ -192,6 +192,7 @@ export const en: PathsDict = {
   'p.od.anytime': 'Book up to the last moment',
   'p.od.days': '1 day|{n} days',
   'p.od.online': 'Book online',
+  'p.od.operatorNote': "Operator's note",
   'p.od.phone': 'Phone {phone}',
   'p.od.price': 'Shuttle {price}',
   'p.od.priceNote': '{operator} tariff, one adult, full fare.',

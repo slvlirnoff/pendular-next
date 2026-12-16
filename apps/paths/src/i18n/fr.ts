@@ -195,6 +195,7 @@ export const fr = {
   'p.od.anytime': 'Réservation jusqu’au dernier moment',
   'p.od.days': '1 jour|{n} jours',
   'p.od.online': 'Réserver en ligne',
+  'p.od.operatorNote': 'Note de l’exploitant',
   'p.od.phone': 'Tél. {phone}',
   'p.od.price': 'Bus sur appel {price}',
   'p.od.priceNote': 'Tarif de {operator}, un adulte, plein tarif.',

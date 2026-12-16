@@ -138,7 +138,7 @@ export async function baskets(q: Queryable, s: Scope, a: ListArgs) {
     `select b.id, b.created_at, b.status, b.source, b.partner_site, b.extended_count, b.hold_expires_at, b.checkout_at, b.paid_at, c.name customer, c.id customer_id,
       (select coalesce(sum(price_chf),0) from basket_item i where i.basket_id = b.id ${s.operator ? `and i.operator = $${p.push(s.operator)}` : ''}) value,
       (select string_agg(distinct kind, ', ') from basket_item i where i.basket_id = b.id) kinds,
-      (select type from event e where e.basket_id = b.id order by ts desc, id desc limit 1) last_step,
+      (select case when e.type = 'call' and e.payload->>'summary' <> '' then e.payload->>'summary' else e.type end from event e where e.basket_id = b.id order by ts desc, id desc limit 1) last_step,
       (select o.id from orders o where o.basket_id = b.id) order_id
      ${sql} order by b.created_at desc limit ${size} offset ${offset}`, p);
   return { total, rows: rows.rows };
@@ -264,7 +264,9 @@ export async function rides(q: Queryable, s: Scope, r: Range) {
   const base = `from basket_item i join basket b on b.id = i.basket_id where i.kind = 'ondemand' and b.status = 'paid' and ${inRange('i.departure', r, p)}`;
   const byHour = await q.query<{ dow: number; hour: number; n: number }>(
     `select extract(isodow from i.departure at time zone ${TZ})::int as dow, extract(hour from i.departure at time zone ${TZ})::int as hour, count(*)::int n ${base} group by 1,2`, p);
-  const zones = await q.query<{ zone: string; n: number; revenue: number }>(`select coalesce(i.zone,'') zone, count(*)::int n, sum(i.price_chf) revenue ${base} group by 1 order by 2 desc`, p);
+  // The shop writes the gateway's zone id (odv_31), older rows the service name: one line per zone, by its name.
+  const zones = await q.query<{ zone: string; n: number; revenue: number }>(
+    `select case when i.zone in ('odv_31', 'myBuxi-Gotthard') then 'myBuxi Gotthard' else coalesce(i.zone, '') end zone, count(*)::int n, sum(i.price_chf) revenue ${base} group by 1 order by 2 desc`, p);
   const shift = await q.query<{ avg: number; n: number; total: number }>(
     `select avg(abs(extract(epoch from (i.proposed_time - i.requested_time)) / 60)) filter (where i.proposed_time is not null) avg, count(*) filter (where i.proposed_time is not null)::int n, count(*)::int total ${base}`, p);
   const list = await q.query(

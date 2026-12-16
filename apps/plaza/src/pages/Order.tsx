@@ -6,6 +6,7 @@ import { passValidity } from '../components/SegmentRow';
 import { chf, day, ddmmyyyy, hm, isoDate } from '../format';
 import type { Key } from '../i18n';
 import { Steps, useBasket } from './Basket';
+import { keepPassForRide, PASS_KIND } from '../passCarry';
 
 type Segment = BasketView['segments'][number];
 
@@ -101,7 +102,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
       <div className="stack">
         <section className="stack">
           <div className="stack-8">
-            <span className="chip ok" style={{ alignSelf: 'flex-start' }}>{t('paidBooked')}</span>
+            <span className="chip ok" style={{ alignSelf: 'flex-start' }}>{paidAmount === 0 ? t('bookedFree') : t('paidBooked')}</span>
             <h1>{b.segments.every((s) => s.kind === 'pass') ? t('passReady') : t('bookedTo', { to: last.to.name })}</h1>
             {b.customer?.email && <p className="muted" style={{ margin: 0 }}>{t('sentTo', { email: b.customer.email })}</p>}
           </div>
@@ -119,7 +120,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
               {b.segments.map((s) => <TicketPart key={s.id} s={s} b={b} busy={busy} run={run} />)}
             </div>
             <div className="card-pad stack-8">
-              <div className="sumtotal"><span>{t('paid')}</span><span className="tab">{chf(paidAmount)}</span></div>
+              <div className="sumtotal"><span>{paidAmount === 0 ? t('freeTitle') : t('paid')}</span><span className="tab">{chf(paidAmount)}</span></div>
               {back > 0 && (
                 <>
                   <div className="sumline"><span>{t('refundedLine')}</span><span className="tab">−{chf(back).replace('CHF ', '')}</span></div>
@@ -265,12 +266,12 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
               k.refunded || refunded ? (
                 <figure key={k.fulfillmentId}>
                   <div className="qr-void"><span className="chip">{t('ticketRefunded')}</span></div>
-                  <figcaption className="xs">{nameOf(b, k) ?? ''}{k.refunded ? <span className="subtle"> · {k.refunded.by === 'support' ? t('bySupport') : chf(k.refunded.amount.amount)}</span> : null}</figcaption>
+                  <figcaption className="xs stack-4"><span>{nameOf(b, k) ?? ''}</span>{k.refunded ? <span className="subtle">{k.refunded.by === 'support' ? t('bySupport') : chf(k.refunded.amount.amount)}</span> : null}</figcaption>
                 </figure>
               ) : (
                 <figure key={k.fulfillmentId}>
                   <Qr value={barcode(k)} label={`${train ? t('showConductor') : t('showDriver')}: ${nameOf(b, k) ?? ''}`} />
-                  <figcaption className="xs">{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}{k.controlNumber ? <span className="subtle"> · {k.controlNumber}</span> : null}</figcaption>
+                  <figcaption className="xs stack-4"><span>{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}</span>{k.controlNumber ? <span className="subtle">{k.controlNumber}</span> : null}</figcaption>
                 </figure>
               ),
             )}
@@ -323,7 +324,11 @@ function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolea
             </figure>
           </div>
         )}
-        {!refunded && <div><Link to="/ride/gotthard" className="cta2 cta-s">{t('passBookRide')}</Link></div>}
+        {!refunded && s.pass?.number && holder && (
+          <div>
+            <Link to="/ride/gotthard" className="cta2 cta-s" onClick={() => keepPassForRide({ firstName: holder.firstName, lastName: holder.lastName, birthDate: holder.birthDate, pass: { kind: PASS_KIND[s.pass!.product], number: s.pass!.number! } })}>{t('passBookRide')}</Link>
+          </div>
+        )}
         {refunded && s.refund && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
         {!refunded && !s.refund && !started && (
           <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(b.id, s.id))}>{t('refundAsk')}</button>
@@ -333,7 +338,7 @@ function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolea
             {t('refundConfirm')}: {offerText(s.refund, t)}
           </button>
         )}
-        <span className="xs subtle">{t('passRefundRule')}</span>
+        <span className="xs subtle">{t(s.pass?.product === 'MYBUXI_10' ? 'passRefundRule10' : 'passRefundRuleDays')}</span>
       </div>
     </div>
   );

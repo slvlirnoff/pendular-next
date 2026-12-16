@@ -35,6 +35,16 @@ export function toTransitWindow(w: { start: string; end: string }, pickup: strin
   return { start: new Date(start).toISOString(), end: new Date(Math.min(Date.parse(w.end), p)).toISOString() };
 }
 
+/**
+ * The window of a planned ride that is not on its way to a train: from the pick-up, no longer than the window Paths
+ * showed (10 min), inside the operator's. Paths showed 09:52-10:02, so the basket must not say 09:52-10:07.
+ */
+export function plannedWindow(w: { start: string; end: string }, pickup: string, minutes: number): { start: string; end: string } {
+  const p = Date.parse(pickup);
+  const start = Math.max(Date.parse(w.start), Math.min(p, Date.parse(w.end)));
+  return { start: new Date(start).toISOString(), end: new Date(Math.min(Date.parse(w.end), start + minutes * 60_000)).toISOString() };
+}
+
 export class ShopError extends Error {
   constructor(readonly code: string, message: string, readonly status = 400) {
     super(message);
@@ -132,7 +142,7 @@ export function shop(d: ShopDeps) {
   }
   function applyRide(s: Segment, r: RideOption) {
     s.tripId = r.tripId;
-    s.window = s.toTransit ? toTransitWindow(r.window, r.departure) : r.window;
+    s.window = s.toTransit ? toTransitWindow(r.window, r.departure) : s.plannedWindowMin ? plannedWindow(r.window, r.departure, s.plannedWindowMin) : r.window;
     s.departure = r.departure;
     s.arrival = r.arrival;
     s.from = { ...s.from, ...r.from, name: s.from.name || r.from.name };
@@ -434,6 +444,9 @@ export function shop(d: ShopDeps) {
       const party = (p.travellers ?? []).filter((x) => ['adult', 'child', 'infant'].includes(x.kind)).slice(0, 9);
       // Paths sends {kind:'child', age}; the Paths widget sends kind adult|child|infant and a card.
       if (party.length) b.party = party.map((x) => ({ kind: x.kind === 'child' && typeof x.age === 'number' && x.age < 6 ? 'infant' : x.kind, ...(typeof x.age === 'number' ? { age: Math.max(0, Math.min(17, Math.floor(x.age))) } : {}), card: cardOf(x.card) }));
+      // Paths prices trains for one adult with a Half Fare travelcard: the basket opens at that price, with that card on
+      // the first traveller line (the customer changes it). A party from the widget carries its own cards.
+      else if (!customer && b.segments.some((s) => s.kind === 'train')) b.party = [{ kind: 'adult', card: 'half-fare' }];
       for (const s of b.segments) if (s.kind === 'ondemand') s.seats = Math.max(1, party.length);
       if (customer && !party.length) b.travellers = travellerFromCustomer(customer);
       step(b, 'basket_created', `basket from a Paths link: ${p.from.name} → ${p.to.name}, ${b.segments.map((s) => (s.kind === 'train' ? 'train' : 'ride')).join(' + ')}`);
@@ -445,8 +458,10 @@ export function shop(d: ShopDeps) {
     },
 
     /** Catalogue: pick-ups around a time, before any basket. */
-    rides(basketId: string | undefined, from: Place, to: Place, at: string, seats: number | Traveller[]) {
-      return d.ondemand.rides(basketId ?? 'catalogue', from, to, at, seats);
+    /** The pick-ups near a time; the places keep the names the customer picked (the gateway names its own stops). */
+    async rides(basketId: string | undefined, from: Place, to: Place, at: string, seats: number | Traveller[]) {
+      const options = await d.ondemand.rides(basketId ?? 'catalogue', from, to, at, seats);
+      return options.map((o) => ({ ...o, from: { ...o.from, name: from.name }, to: { ...o.to, name: to.name } }));
     },
 
     /** Catalogue: a basket with one ride (or the ride added to an open basket). */
@@ -940,9 +955,10 @@ export function shop(d: ShopDeps) {
     async present(b: Basket): Promise<Basket> {
       const l = b.orderNo ? await d.store.ledger(b.id) : null;
       const gone = (s: Segment, k: SegmentTicket) => !!k.refunded || s.booking?.status === 'refunded' || !!l?.cancelled[k.fulfillmentId];
-      if (!b.segments.some((s) => s.tickets?.some((k) => gone(s, k)))) return b;
+      // Everything given back on the order, by the shop and by Plaza Admin (a whole booking refunded there has no
+      // ticket amounts, a goodwill refund cancels no ticket at all).
+      if (!b.segments.some((s) => s.tickets?.some((k) => gone(s, k)))) return l?.refunded ? { ...b, refundedTotal: l.refunded } : b;
       const copy = structuredClone(b);
-      // Everything given back on the order, by the shop and by Plaza Admin (a whole booking refunded there has no ticket amounts).
       if (l) copy.refundedTotal = l.refunded;
       for (const s of copy.segments)
         for (const k of s.tickets ?? []) {
@@ -973,7 +989,7 @@ export function shop(d: ShopDeps) {
             ...(r.eta ? { eta: r.eta } : {}),
             at: r.updatedAt,
           };
-          if (r.window) s.window = s.toTransit ? toTransitWindow(r.window, s.departure) : r.window;
+          if (r.window) s.window = s.toTransit ? toTransitWindow(r.window, s.departure) : s.plannedWindowMin ? plannedWindow(r.window, s.departure, s.plannedWindowMin) : r.window;
           if (`${s.rideStatus.status}|${r.window?.start}|${r.window?.end}` !== before) {
             changed = true;
             step(b, 'ride_status', `ride: ${r.status.toLowerCase().replace(/_/g, ' ')}${r.window ? `, pick-up ${hm(r.window.start)}–${hm(r.window.end)}` : ''}`);

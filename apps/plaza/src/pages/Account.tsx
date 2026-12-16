@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type OrderLine, type OwnedPass } from '../api';
+import { api, type OrderLine, type OwnedPass, type Traveller } from '../api';
 import { Link, useApp } from '../App';
 import { chf, ddmmyyyy } from '../format';
 import type { Key } from '../i18n';
@@ -9,10 +9,12 @@ export function AccountPage() {
   const { t, customer, lang } = useApp();
   const [orders, setOrders] = useState<OrderLine[] | null>(null);
   const [passes, setPasses] = useState<OwnedPass[]>([]);
+  const [people, setPeople] = useState<Traveller[]>([]);
   useEffect(() => {
     if (!customer) return;
     api.orders().then((r) => setOrders(r.orders)).catch(() => setOrders([]));
     api.myPasses().then((r) => setPasses(r.passes)).catch(() => setPasses([]));
+    api.companions().then((r) => setPeople(r.companions)).catch(() => setPeople([]));
   }, [customer]);
 
   if (!customer) {
@@ -72,6 +74,25 @@ export function AccountPage() {
           </div>
         ))}
         <div><Link to="/ride/gotthard" className="cta2 cta-s">{t('passBookRide')}</Link></div>
+      </section>
+    )}
+    {people.length > 0 && (
+      <section className="card card-pad">
+        <h2>{t('savedPeople')}</h2>
+        <span className="small muted">{t('savedPeopleHint')}</span>
+        <div className="tablebox">
+          <table className="list">
+            <tbody>
+              {people.map((x) => (
+                <tr key={`${x.firstName}-${x.lastName}-${x.birthDate}`}>
+                  <td>{x.firstName} {x.lastName}</td>
+                  <td className="tab">{ddmmyyyy(`${x.birthDate}T12:00:00Z`)}</td>
+                  <td>{x.card === 'half-fare' ? t('cardHalf') : x.card === 'ga' ? t('cardGa') : x.card === 'junior' ? t('cardJunior') : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </section>
     )}
     </>

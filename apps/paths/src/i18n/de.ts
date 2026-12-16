@@ -192,6 +192,7 @@ export const de: PathsDict = {
   'p.od.anytime': 'Reservation bis zuletzt',
   'p.od.days': '1 Tag|{n} Tage',
   'p.od.online': 'Online reservieren',
+  'p.od.operatorNote': 'Hinweis des Betreibers',
   'p.od.phone': 'Tel. {phone}',
   'p.od.price': 'Rufbus {price}',
   'p.od.priceNote': 'Tarif von {operator}, ein Erwachsener, voller Preis.',

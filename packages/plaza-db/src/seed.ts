@@ -53,12 +53,15 @@ const TRAINS = [
   { from: 'Lugano', to: 'Airolo', price: 28 },
   { from: 'Zug', to: 'Erstfeld', price: 22 },
 ] as const;
+/** Gotthard shuttle rides between the shop's own places; one zone, CHF 8 a person (mybuxi.ch/gotthardregion). */
 const SHUTTLES = [
-  { from: 'Andermatt Bahnhof', to: 'Hospental Dorf', price: 8 },
-  { from: 'Andermatt Bahnhof', to: 'Realp', price: 12 },
-  { from: 'Göschenen Bahnhof', to: 'Andermatt Gemsstock', price: 10 },
-  { from: 'Andermatt Bahnhof', to: 'Zumdorf', price: 10 },
-  { from: 'Hospental Dorf', to: 'Andermatt Bahnhof', price: 8 },
+  { from: 'Andermatt', to: 'Hospental', price: 8 },
+  { from: 'Andermatt', to: 'Realp', price: 8 },
+  { from: 'Göschenen', to: 'Andermatt Reuss, Chedi', price: 8 },
+  { from: 'Andermatt', to: 'Nätschen', price: 8 },
+  { from: 'Göschenen', to: 'Hospental', price: 8 },
+  { from: 'Hospental', to: 'Andermatt', price: 8 },
+  { from: 'Andermatt', to: 'Andermatt, Gotthardstrasse', price: 8 },
 ] as const;
 /** myBuxi Gotthard passes, one zone (mybuxi.ch/gotthardregion, read 16.12.2026). */
 const PASSES = [
@@ -67,7 +70,8 @@ const PASSES = [
   { name: 'myBuxi Gotthard 10-ride card', price: 55 },
 ] as const;
 const PARTNER_SITES = ['hotel-gletschblick.example', 'hoehenweg-guide.example', 'nordtal-bus.example'] as const;
-const ZONE = 'myBuxi-Gotthard';
+/** The gateway zone id the shop writes (myBuxi Gotthard). */
+const ZONE = 'odv_31';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -80,10 +84,17 @@ const YEAR = 365.25 * DAY;
 /** Fare type on the day of travel: under 6 infant (free), 6-15 child, else adult. */
 const fareType = (birth: number, at: number) => { const age = (at - birth) / YEAR; return age < 6 ? 'infant' : age < 16 ? 'child' : 'adult'; };
 const day = (ms: number) => iso(ms).slice(0, 10);
+const zurichHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', hourCycle: 'h23' });
+/** Moves a ride between 00:00 and 06:00 (Zurich) to the morning: the Gotthard shuttle runs 06:00-01:00. */
+const inService = (ms: number) => { const h = Number(zurichHour.format(ms)); return h < 6 ? ms + (7 - h) * HOUR : ms; };
 
 interface Person { first: string; last: string; birth: number; card: string | null; companion_id: string | null }
-/** Demo price factor for one traveller: GA covers trains, Half Fare and children pay half, infants travel free. */
-function factor(kind: string, type: string, card: string | null): number {
+/**
+ * Demo price factor for one traveller. Trains: GA covers, Half Fare and children pay half, infants travel free.
+ * myBuxi rides and passes: under 12 free with an adult, 12-15 half, cards give nothing (as in the shop).
+ */
+function factor(kind: string, type: string, card: string | null, age = 30): number {
+  if (kind !== 'train') return age < 12 ? 0 : age < 16 ? 0.5 : 1;
   if (type === 'infant') return 0;
   if (type === 'child') return kind === 'train' && card === 'junior' ? 0 : 0.5;
   if (kind !== 'train') return 1;
@@ -185,13 +196,15 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     }
     const mix = r.weighted([['combined', source === 'catalogue' ? 2 : 6], ['train', 2], ['ondemand', source === 'catalogue' ? 5 : 2], ['pass', 1]] as const);
     const dep = created + r.int(1, 14) * DAY + r.int(-3, 3) * HOUR;
+    // A pass is personal: its basket has one traveller, the holder (as in the shop).
+    if (mix === 'pass') { const holder = party.find((x) => (dep - x.birth) / YEAR >= 16) ?? party[0]!; party.length = 0; party.push(holder); }
     const party0 = travellerRows.length;
     party.forEach((p, k) => travellerRows.push({ id: `${basketId}-P${k + 1}`, basket_id: basketId, position: k, is_booker: bookerTravels && k === 0, companion_id: p.companion_id, first_name: p.first, last_name: p.last, birth_date: day(p.birth), type: fareType(p.birth, dep), travel_card: p.card, osdm_passenger_ref: `pax-${k + 1}` }));
-    const tvl = travellerRows.slice(party0).map((t) => ({ traveller_id: t.id as string, type: t.type as string, reduction: t.travel_card as string | null }));
+    const tvl = travellerRows.slice(party0).map((t, k) => ({ traveller_id: t.id as string, type: t.type as string, reduction: t.travel_card as string | null, age: (dep - party[k]!.birth) / YEAR }));
     // Each item lists every traveller with their share (OSDM prices per passenger).
     const shares = new Map<Row, number[]>();
     const priced = (row: Row, kind: string, base: number) => {
-      const per = tvl.map((t) => round2(base * factor(kind, t.type, t.reduction)));
+      const per = tvl.map((t) => round2(base * factor(kind, t.type, t.reduction, t.age)));
       shares.set(row, per);
       row.price_chf = round2(per.reduce((a, b) => a + b, 0));
       return row;
@@ -206,7 +219,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     if (mix === 'combined' || mix === 'ondemand') {
       const trainTo = bItems[0]?.to_name;
       const s = trainTo ? r.pick(SHUTTLES.filter((x) => x.from.startsWith(trainTo as string))) : r.pick(SHUTTLES);
-      const req = dep + (mix === 'combined' ? r.int(80, 150) * MIN : 0);
+      const req = inService(dep + (mix === 'combined' ? r.int(80, 150) * MIN : 0));
       const shift = r.chance(0.35) ? r.pick([10, 15, 20, 30, -10]) * MIN : 0;
       bItems.push(priced({ kind: 'ondemand', operator: 'mybuxi', gateway: 'ondemand', zone: ZONE, from_name: s.from, to_name: s.to, departure: iso(req + shift), requested_time: iso(req), proposed_time: shift ? iso(req + shift) : null }, 'ondemand', s.price));
     }
@@ -253,7 +266,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     for (const it of bItems) {
       const itemId = id('I', ++nItem);
       const offerId = `${it.gateway === 'smapi' ? 'smapi' : 'odm'}-of-${(nItem * 104729).toString(36)}`;
-      items.push({ id: itemId, basket_id: basketId, offer_id: offerId, offer_expires_at: iso(holdExp), ...it, travellers: tvl.map((t, k) => ({ ...t, price_chf: shares.get(it)![k] })) });
+      items.push({ id: itemId, basket_id: basketId, offer_id: offerId, offer_expires_at: iso(holdExp), ...it, travellers: tvl.map(({ age: _age, ...t }, k) => ({ ...t, price_chf: shares.get(it)![k] })) });
       ev({ basket_id: basketId, source: it.gateway === 'smapi' ? 'osdm_smapi' : 'osdm_ondemand', direction: 'outbound', type: 'offers_priced', duration_ms: r.int(120, 900), payload: { offer_id: offerId, price_chf: it.price_chf }, ts: iso(created + 90_000) });
     }
     if (extended) ev({ basket_id: basketId, source: 'shop', direction: 'internal', type: 'hold_extended', payload: { gateway: bItems[0]!.gateway, new_expiry: iso(holdExp + 20 * MIN) }, ts: iso(Math.min(holdExp - 2 * MIN, (checkoutAt ?? holdExp) - MIN)) });
@@ -278,8 +291,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
       const gw = its[0]!.gateway as string;
       const src = gw === 'smapi' ? 'osdm_smapi' : 'osdm_ondemand';
       const amount = round2(its.reduce((s, it) => s + (it.price_chf as number), 0));
-      const past = Date.parse(its[0]!.departure as string) < now;
-      const bk: Row = { id: bkId, order_id: orderId, basket_id: basketId, operator: op, gateway: gw, gateway_booking_id: `${gw}-bk-${(nBooking * 15485863).toString(36)}`, prebooking_expires_at: iso(holdExp), status: past ? 'fulfilled' : 'confirmed', amount_chf: amount, created_at: iso(paidAt - 30_000) };
+      const bk: Row = { id: bkId, order_id: orderId, basket_id: basketId, operator: op, gateway: gw, gateway_booking_id: `${gw}-bk-${(nBooking * 15485863).toString(36)}`, prebooking_expires_at: iso(holdExp), status: 'fulfilled', amount_chf: amount, created_at: iso(paidAt - 30_000) };
       orderBookings.push(bk);
       ev({ basket_id: basketId, order_id: orderId, source: src, direction: 'outbound', type: 'hold_placed', duration_ms: r.int(200, 1200), payload: { booking: bk.gateway_booking_id, status: 'provisional' }, ts: iso(paidAt - 30_000) });
       ev({ basket_id: basketId, order_id: orderId, source: src, direction: 'outbound', type: 'booking_confirmed', duration_ms: r.int(200, 1500), payload: { booking: bk.gateway_booking_id, status: 'confirmed' }, ts: iso(paidAt + 20_000) });
@@ -301,8 +313,17 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
       orderStatus = full ? 'refunded' : 'partially_refunded';
       ev({ basket_id: basketId, order_id: orderId, source: 'stripe', direction: 'webhook', type: 'refunded', payload: { amount_chf: amount }, ts: iso(refundAt) });
     }
-    orders.push({ id: orderId, number: `PLZ-${String(10000 + nOrder)}`, basket_id: basketId, customer_id: customer?.id ?? null, stripe_checkout_session_id: `cs_test_${basketId}`, stripe_payment_intent_id: pi, total_chf: total, status: orderStatus, created_at: iso(paidAt) });
+    orders.push({ id: orderId, number: '', basket_id: basketId, customer_id: customer?.id ?? null, stripe_checkout_session_id: `cs_test_${basketId}`, stripe_payment_intent_id: pi, total_chf: total, status: orderStatus, created_at: iso(paidAt) });
     bookings.push(...orderBookings);
+  }
+
+  // Order numbers as the shop writes them (P-<year>-<6 digits>), in the order they were paid; the shop goes on from the highest.
+  const perYear = new Map<string, number>();
+  for (const o of [...orders].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))) {
+    const y = String(o.created_at).slice(0, 4);
+    const n = (perYear.get(y) ?? 0) + 1;
+    perYear.set(y, n);
+    o.number = `P-${y}-${String(n).padStart(6, '0')}`;
   }
 
   // Shuttle searches that never got an offer (outside service hours, no seat, too short notice).

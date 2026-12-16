@@ -1,6 +1,6 @@
 import { useApi, qs } from '../api.js';
 import { useI18n } from '../i18n.js';
-import { chf, int, pct, shortDay, day, dateTime } from '../format.js';
+import { chf, int, pct, shortDay, day, dateTime, eventName } from '../format.js';
 import { href } from '../router.js';
 import type { Ev } from '../types.js';
 import { Card, DateRange, ErrorBox, Kpi, Kpis, Loading, ScreenHead, Badge } from '../kit/Kit.js';
@@ -41,7 +41,7 @@ export function Overview({ query }: { query: Record<string, string> }) {
                 {data.feed.slice(0, 12).map((e) => (
                   <li key={e.id}>
                     <div className="row">
-                      <b className="grow">{e.type}</b>
+                      <b className="grow">{eventName(e)}</b>
                       {e.status !== 'ok' && <Badge tone="bad">{e.status}</Badge>}
                       {e.order_id ? <a href={href('orders', e.order_id)}>{e.order_number ?? e.order_id}</a> : e.basket_id ? <a href={href('baskets', e.basket_id)}>{e.basket_id}</a> : null}
                     </div>

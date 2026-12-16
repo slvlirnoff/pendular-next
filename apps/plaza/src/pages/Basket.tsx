@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, keepToken, type BasketView, type OwnedPass, type PassKind, type RideOption, type Traveller } from '../api';
 import { Link, useApp } from '../App';
+import { takePassForRide } from '../passCarry';
 import { DateText } from '../components/Fields';
 import { passValidity, SegmentRow } from '../components/SegmentRow';
 import { chf, countdown, day, ddmmyyyy, hm } from '../format';
@@ -73,6 +74,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   useEffect(() => {
     if (!b) return;
     if (b.status === 'confirmed' || b.status === 'failed' || b.status === 'refunded') go(`/order/${b.id}`);
+    // A ride booked from a pass's "Book a ride with it": its holder and number fill the first line (rides only).
+    const carried = !b.travellers.length && !b.party?.length && b.segments.every((s) => s.kind === 'ondemand') ? takePassForRide() : null;
     setTravellers((cur) =>
       cur.length
         ? cur
@@ -80,7 +83,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
           ? b.travellers
           : b.party?.length
             ? b.party.map((p, i) => ({ ...blank(i + 1), card: p.card, ...(i === 0 && customer?.birthDate ? { firstName: customer.firstName, lastName: customer.lastName, birthDate: customer.birthDate } : {}) }))
-            : [blank(1)],
+            : [carried ? { ...blank(1), ...carried } : blank(1)],
     );
     setContact((c) => {
       const who = b.customer ?? customer;
@@ -250,7 +253,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                 )}
                 {travellers.map((x, i) => {
                   const age = x.birthDate && first ? ageOn(x.birthDate, first.departure) : null;
-                  const group = age === null ? null : age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult';
+                  // With a train: the SBB age groups. A shuttle only: myBuxi's (under 12 free with an adult, 12-15 half).
+                  const group = age === null ? null : hasTrain ? (age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult') : age < 12 ? 'ageRideFree' : age < 16 ? 'ageRideHalf' : 'ageAdult';
                   return (
                   <div key={i} className="grid2">
                     {travellers.length > 1 && <span className="lbl span2">{i + 1}.{group ? ` ${t(group)}` : ''}</span>}
@@ -268,6 +272,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                     </label>
                     )}
                     {group === 'ageUnder6' && <span className="xs subtle span2">{t('ageInfant')}</span>}
+                    {group === 'ageRideFree' && <span className="xs subtle span2">{t('ageRideFreeNote')}</span>}
                     {ride && (
                       <PassField
                         x={x}
@@ -290,7 +295,14 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                 </div>
               </section>
               <section className="card card-pad">
-                <h2>{t('booker')}</h2>
+                <div className="spread">
+                  <h2>{t('booker')}</h2>
+                  {!customer && travellers[0]?.firstName && travellers[0].lastName && (contact.firstName !== travellers[0].firstName || contact.lastName !== travellers[0].lastName) && (
+                    <button type="button" className="linkbtn" onClick={() => setContact({ ...contact, firstName: travellers[0]!.firstName, lastName: travellers[0]!.lastName })}>
+                      {t('bookerIsTraveller', { name: travellers[0].firstName })}
+                    </button>
+                  )}
+                </div>
                 <span className="small muted">{t('bookerHint')}</span>
                 <div className="grid2">
                   <label className="field">{t('firstName')}<input value={contact.firstName} autoComplete="given-name" readOnly={!!customer} onChange={(e) => setContact({ ...contact, firstName: e.target.value })} /></label>
@@ -308,15 +320,15 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
               <h2>{t('payment')}</h2>
               <span className="lbl">{t('whereTickets')}</span>
               <span className="small">{b.customer ? `${b.customer.firstName} ${b.customer.lastName} · ${b.customer.email}` : contact.email}</span>
-              <label className="check"><input type="checkbox" checked={contact.accept} onChange={(e) => setContact({ ...contact, accept: e.target.checked })} /> {t('accept')}</label>
+              <label className="check"><input type="checkbox" checked={contact.accept} onChange={(e) => setContact({ ...contact, accept: e.target.checked })} /> <span>{t('accept')} <a href="/terms" target="_blank" rel="noreferrer">{t('termsLink')}</a></span></label>
               {b.total === 0 ? (
                 <div className="notice stack-4">
                   <b>{t('freeTitle')}</b>
                   <span className="small">{t('freeNote')}</span>
                 </div>
               ) : (
-                <div className="notice">
-                  <div className="spread"><b>{t('cardOrTwint')}</b><span className="chip">{t('stripeTest')}</span></div>
+                <div className="notice stack-4">
+                  <b>{t('cardOrTwint')}</b>
                   <span className="small">{t('payNote')}</span>
                 </div>
               )}
@@ -345,6 +357,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
           </div>
           <div className="sumtotal"><span>{t('total')}</span><span className="tab">{chf(b.total)}</span></div>
           {!b.travellers.length && !b.party?.length && !b.segments.some((s) => s.kind === 'pass') && <span className="xs subtle">{t('previewPrice')}</span>}
+          {!b.travellers.length && b.source === 'paths' && b.party?.length === 1 && b.party[0]!.card === 'half-fare' && <span className="xs subtle">{t('pathsHalfFare')}</span>}
           {held && left > 0 && (
             <div className="spread">
               <span className="chip od">{t('heldFor', { time: countdown(b.holdUntil!, now) })}</span>

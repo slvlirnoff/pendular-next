@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type Catalogue as CatalogueData, type Zone } from '../api';
 import { chf } from '../format';
-import { Link, useApp } from '../App';
+import { Link, PATHS_URL, useApp } from '../App';
 import type { Key } from '../i18n';
 
 const howKey: Record<Zone['booking'], Key> = { plaza: 'bookHere', phone: 'byPhone', app: 'byApp', web: 'byWeb' };
@@ -29,7 +29,10 @@ export function Catalogue() {
           <div><Link to="/ride/gotthard" className="cta">{t('bookRide')}</Link></div>
         </div>
         <div className="r">
-          <div className="prod"><span>{t('singleRide')}</span><span><b className="tab">CHF 8.00</b> <span className="xs subtle">{t('perSeat')}</span></span></div>
+          <div className="prod"><span>{t('singleRide')}</span><span><b className="tab">{chf(cat?.fare.price ?? 800)}</b> <span className="xs subtle">{t('perSeat')}</span></span></div>
+          {cat?.passes.map((p) => (
+            <Link key={p.product} to={`/pass/${p.product}`} className="prod"><span>{t(`pass_${p.product}` as Key)}</span><b className="tab">{chf(p.price)}</b></Link>
+          ))}
         </div>
       </section>
 
@@ -50,7 +53,7 @@ export function Catalogue() {
                   <td>{z.operator === 'mybuxi' ? 'myBuxi' : z.operator}</td>
                   <td className="muted">{z.runs}</td>
                   <td>{t(howKey[z.booking])}{z.bookingNote ? <span className="subtle"> · {z.bookingNote}</span> : null}</td>
-                  <td>{z.booking === 'plaza' ? <Link to="/ride/gotthard" className="cta2 cta-s">{t('book')}</Link> : <span className="xs subtle">{t('shownInPaths')}</span>}</td>
+                  <td>{z.booking === 'plaza' ? <Link to="/ride/gotthard" className="cta2 cta-s">{t('book')}</Link> : <a href={PATHS_URL} className="xs">{t('shownInPaths')}</a>}</td>
                 </tr>
               ))}
             </tbody>

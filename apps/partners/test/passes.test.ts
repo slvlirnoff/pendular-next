@@ -100,7 +100,7 @@ describe('myBuxi passes', () => {
   });
 
   it('a weekly pass is not refunded while a ride uses it; it is once the ride is refunded', async () => {
-    const start = new Date(Date.now() + 2 * 86400_000);
+    const start = at(6); // a fixed hour of the ride day (the exact time now + 2 days is the next Zurich day after 23:00 UTC)
     const { number, booking: passBooking } = await buy('MYBUXI_WEEK', annaSpec, start.toISOString());
     const pax = [{ ...anna, cards: [{ type: 'TRAVEL_PASS', code: 'MYBUXI_WEEK', issuer: '9039', number }] }];
     const o = await rideOffer(pax, 12);

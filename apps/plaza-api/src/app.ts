@@ -2,6 +2,7 @@
  * Plaza API routes (Hono), all under /api. The web app (apps/plaza) is served beside it.
  * A browser owns the baskets it created (session cookie); the e-mail link carries the basket's token.
  */
+import { OsdmError } from '@pareto/osdm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
@@ -14,7 +15,7 @@ import type { OnDemandGateway, RideOption } from './partners/osdm.js';
 import { problemText } from './partners/osdm.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { BadPayload } from './paths.js';
-import { ShopError, toTransitWindow, type Shop } from './shop.js';
+import { plannedWindow, ShopError, toTransitWindow, type Shop } from './shop.js';
 import { fromZurich } from './time.js';
 
 export interface AppDeps {
@@ -93,6 +94,8 @@ export function plazaApp(d: AppDeps) {
   app.onError((e, c) => {
     if (e instanceof ShopError) return c.json({ error: e.code, message: e.message }, e.status as 400);
     if (e instanceof BadPayload) return c.json({ error: 'bad_payload', message: e.message }, 400);
+    // The operator said no (a pass already started, a seat gone): a refusal for the customer, not a broken partner.
+    if (e instanceof OsdmError && [400, 409, 422].includes(e.status)) return c.json({ error: 'refused', message: problemText(e) }, 409);
     console.error(e);
     return c.json({ error: 'partner', message: problemText(e) }, 502);
   });
@@ -224,7 +227,8 @@ export function plazaApp(d: AppDeps) {
     if (!s) throw new ShopError('not_found', 'no such ride', 404);
     const at = s.requested ?? s.departure;
     const options = await d.shop.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1);
-    return c.json({ at, options: s.toTransit ? options.map((o) => ({ ...o, window: toTransitWindow(o.window, o.departure) })) : options });
+    const win = (o: RideOption) => (s.toTransit ? toTransitWindow(o.window, o.departure) : s.plannedWindowMin ? plannedWindow(o.window, o.departure, s.plannedWindowMin) : o.window);
+    return c.json({ at, options: options.map((o) => ({ ...o, window: win(o) })) });
   });
   app.post('/api/baskets/:id/segments/:seg/ride', async (c) => {
     const b = await owned(c);
