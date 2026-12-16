@@ -38,5 +38,18 @@ describe.skipIf(!url)('plaza admin reports on Postgres', () => {
     const r = (await report(db, { operator: null }, 'settlement', { from: '2026-11-01', to: '2026-11-30' })) as { rows: { operator: string; gross: number; refunds: number; due: number }[] };
     expect(r.rows.map((x) => x.operator).sort()).toEqual(['SBB', 'mybuxi']);
     for (const x of r.rows) expect(x.due).toBeCloseTo(x.gross - x.refunds, 2);
+    const direct = (await db.query<{ s: string }>(
+      `select sum(amount_chf) s from refund where created_at >= timestamp '2026-11-01' at time zone 'Europe/Zurich' and created_at < timestamp '2026-12-01' at time zone 'Europe/Zurich'`)).rows[0]!.s;
+    expect(Number(direct)).toBeGreaterThan(0);
+    expect(r.rows.reduce((t, x) => t + x.refunds, 0)).toBeCloseTo(Number(direct), 2);
+  });
+
+  it('shows a month with refunds and no bookings', async () => {
+    const bk = (await db.query<{ id: string; order_id: string; operator: string }>(`select id, order_id, operator from booking order by id limit 1`)).rows[0]!;
+    await db.query(`insert into refund (id, order_id, booking_id, amount_chf, reason, created_by, created_at) values ('R-PGTEST', $1, $2, 7.5, 'late goodwill', 'admin@plaza.demo', '2027-02-10T10:00:00Z')`, [bk.order_id, bk.id]);
+    const r = (await report(db, { operator: null }, 'settlement', { from: '2027-02-01', to: '2027-02-28' })) as { rows: { month: string; operator: string; bookings: number; gross: number; refunds: number; due: number }[] };
+    expect(r.rows).toEqual([{ month: '2027-02', operator: bk.operator, bookings: 0, gross: 0, refunds: 7.5, due: -7.5 }]);
+    const other = bk.operator === 'SBB' ? 'mybuxi' : 'SBB';
+    expect(((await report(db, { operator: other }, 'settlement', { from: '2027-02-01', to: '2027-02-28' })) as { rows: unknown[] }).rows).toEqual([]);
   });
 });
