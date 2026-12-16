@@ -84,7 +84,7 @@ export function App() {
   if (parts[0] === 'basket' && parts[1] === 'new') page = <FromPaths payload={url.searchParams.get('payload') ?? ''} />;
   else if (parts[0] === 'basket' && parts[1]) page = <BasketPage id={parts[1]} step={url.searchParams.get('step') === 'pay' ? 'pay' : 'basket'} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'order' && parts[1]) page = <OrderPage id={parts[1]} sessionId={url.searchParams.get('paid')} token={url.searchParams.get('t')} />;
-  else if (parts[0] === 'ride') page = <RidePage basketId={url.searchParams.get('basket')} />;
+  else if (parts[0] === 'ride') page = <RidePage basketId={url.searchParams.get('basket')} from={url.searchParams.get('from')} fromName={url.searchParams.get('fromName')} />;
   else page = <Catalogue />;
 
   useEffect(() => {

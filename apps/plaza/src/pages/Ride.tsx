@@ -5,7 +5,8 @@ import { DaySelect, TimeSelect } from '../components/Fields';
 import { hm, minutesBetween, zurichNow } from '../format';
 
 /** Book an Andermatt ride: where, when, seats → the operator's pick-ups (±15 min) → basket. */
-export function RidePage({ basketId }: { basketId: string | null }) {
+/** `from` from Paths (a virtual stop: stop number, place id or "lon,lat") preselects From. */
+export function RidePage({ basketId, from, fromName }: { basketId: string | null; from?: string | null; fromName?: string | null }) {
   const { t, lang, go } = useApp();
   const [places, setPlaces] = useState<CataloguePlace[]>([]);
   const soon = zurichNow(60);
@@ -17,7 +18,19 @@ export function RidePage({ basketId }: { basketId: string | null }) {
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    api.catalogue().then((c) => setPlaces(c.places.filter((p) => p.zone === 'gotthard'))).catch((e: Error) => setErr(e.message));
+    api
+      .catalogue()
+      .then((c) => {
+        const ps = c.places.filter((p) => p.zone === 'gotthard');
+        setPlaces(ps);
+        if (from || fromName) {
+          const [lon, lat] = (from ?? '').split(',').map(Number);
+          const near = lon && lat ? [...ps].filter((p) => p.coord).sort((a, b) => Math.hypot(a.coord![0] - lon, a.coord![1] - lat!) - Math.hypot(b.coord![0] - lon, b.coord![1] - lat!))[0] : undefined;
+          const hit = ps.find((p) => p.id === from || (p.stop && p.stop === from)) ?? near ?? ps.find((p) => fromName && p.name.toLowerCase().startsWith(fromName.toLowerCase()));
+          if (hit) setQ((x) => ({ ...x, from: hit.id, to: x.to === hit.id ? ps.find((p) => p.id !== hit.id)!.id : x.to }));
+        }
+      })
+      .catch((e: Error) => setErr(e.message));
   }, []);
   const set = (k: keyof typeof q, v: string | number | boolean) => {
     setQ((x) => ({ ...x, [k]: v }));
