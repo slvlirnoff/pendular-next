@@ -221,6 +221,19 @@ importers:
         specifier: ^5.4.11
         version: 5.4.21(@types/node@22.20.5)
 
+  apps/paths-embed:
+    dependencies:
+      '@pareto/paths':
+        specifier: workspace:*
+        version: link:../../packages/paths
+    devDependencies:
+      maplibre-gl:
+        specifier: ^4.7.1
+        version: 4.7.1
+      vite:
+        specifier: ^5.4.11
+        version: 5.4.21(@types/node@22.20.5)
+
   apps/prisme:
     dependencies:
       '@pareto/reach':
@@ -365,6 +378,19 @@ importers:
       '@pareto/engine':
         specifier: workspace:*
         version: link:../engine
+
+  packages/plaza-db:
+    dependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.6.3
+        version: 0.6.3
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
 
   packages/reach:
     dependencies:
