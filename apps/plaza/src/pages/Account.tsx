@@ -32,7 +32,7 @@ export function AccountPage() {
       {orders === null && <p className="muted">{t('loading')}</p>}
       {orders?.length === 0 && <p className="muted">{t('accountEmpty')}</p>}
       {!!orders?.length && (
-        <table className="orders">
+        <div className="tablebox"><table className="list orders">
           <thead>
             <tr>
               <th>{t('colOrder')}</th>
@@ -55,7 +55,7 @@ export function AccountPage() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </section>
     {passes.length > 0 && (

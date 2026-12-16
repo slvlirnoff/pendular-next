@@ -21,6 +21,8 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   const { b, setB, err } = useBasket(id, token);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  // Where the last error shows: at the top, or next to the "not travelling" buttons that caused it.
+  const [msgAt, setMsgAt] = useState<'top' | 'travellers'>('top');
   const asked = useRef(false);
 
   // The demo dashboard follows only a basket this browser can open (not one a Reset forgot).
@@ -47,9 +49,10 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   if (err) return <div className="notice warn">{err === 'notFound' ? t('notFound') : t('error', { msg: err })}</div>;
   if (!b) return <p className="muted">{t('loading')}</p>;
 
-  const run = async (fn: () => Promise<BasketView>) => {
+  const run = async (fn: () => Promise<BasketView>, at: 'top' | 'travellers' = 'top') => {
     setBusy(true);
     setMsg('');
+    setMsgAt(at);
     try {
       setB(await fn());
     } catch (e) {
@@ -89,6 +92,8 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
 
   const first = b.segments[0]!;
   const last = b.segments[b.segments.length - 1]!;
+  const paidAmount = b.payment?.amount.amount ?? b.total;
+  const back = refundedTotal(b);
   const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) ? '' : ` · ${t('notTravelling')}`}`);
   return (
     <>
@@ -100,7 +105,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
             <h1>{b.segments.every((s) => s.kind === 'pass') ? t('passReady') : t('bookedTo', { to: last.to.name })}</h1>
             {b.customer?.email && <p className="muted" style={{ margin: 0 }}>{t('sentTo', { email: b.customer.email })}</p>}
           </div>
-          {msg && <div className="notice warn">{msg}</div>}
+          {msg && msgAt === 'top' && <div className="notice warn">{msg}</div>}
           <article className="ticket">
             <div className="ticket-head">
               <span className="word"><b>P</b>laza</span>
@@ -113,7 +118,15 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
             <div className="ticket-body">
               {b.segments.map((s) => <TicketPart key={s.id} s={s} b={b} busy={busy} run={run} />)}
             </div>
-            <div className="card-pad"><div className="sumtotal"><span>{t('paid')}</span><span className="tab">{chf(b.payment?.amount.amount ?? b.total)}</span></div></div>
+            <div className="card-pad stack-8">
+              <div className="sumtotal"><span>{t('paid')}</span><span className="tab">{chf(paidAmount)}</span></div>
+              {back > 0 && (
+                <>
+                  <div className="sumline"><span>{t('refundedLine')}</span><span className="tab">−{chf(back).replace('CHF ', '')}</span></div>
+                  <div className="sumline"><b>{t('keptLine')}</b><b className="tab">{chf(Math.max(0, paidAmount - back))}</b></div>
+                </>
+              )}
+            </div>
           </article>
         </section>
         <aside className="card card-pad">
@@ -125,7 +138,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
                   (s.tickets ?? []).map((k, n) =>
                     hasPdf(k) && !k.refunded && s.booking?.status !== 'refunded' ? (
                       <a key={`${s.id}-${n}`} className="cta2 cta-s" href={api.pdfUrl(b.id, s.id, n)} target="_blank" rel="noreferrer">
-                        {s.kind === 'train' ? 'SBB' : 'mybuxi'} · {nameOf(b, k) ?? t('travellers')}
+                        {s.kind === 'train' ? 'SBB' : 'myBuxi'} · {nameOf(b, k) ?? t('travellers')}
                       </a>
                     ) : null,
                   ),
@@ -136,12 +149,23 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
           {b.pathsPayload && <a href={PATHS_URL} className="small">{t('openPaths')}</a>}
           <h2>{t('changePlans')}</h2>
           <p className="small muted" style={{ margin: 0 }}>{t('cancelFrom', { no: b.orderNo ?? b.id })}</p>
-          {b.status === 'confirmed' && b.travellers.length > 1 && <TravellerRefunds b={b} busy={busy} run={run} />}
+          {b.status === 'confirmed' && b.travellers.length > 1 && <TravellerRefunds b={b} busy={busy} run={(fn) => run(fn, 'travellers')} msg={msgAt === 'travellers' ? msg : ''} />}
         </aside>
       </div>
     </>
   );
 }
+
+/** "Refund CHF 8.00 (fee CHF 2.00)", or without the fee when there is none. */
+const offerText = (r: { amount: { amount: number }; fee?: { amount: number } }, t: ReturnType<typeof useApp>['t']) =>
+  (r.fee?.amount ?? 0) > 0 ? t('refundOffer', { amount: chf(r.amount.amount), fee: chf(r.fee!.amount) }) : t('refundOfferFree', { amount: chf(r.amount.amount) });
+
+/** Money given back so far: whole tickets (segment refunds) plus single travellers' tickets, by the shop or support. */
+export const refundedTotal = (b: BasketView) =>
+  b.segments.reduce(
+    (n, s) => n + (s.refund?.status === 'confirmed' ? s.refund.amount.amount : 0) + (s.tickets ?? []).reduce((m, k) => m + (k.refunded?.amount.amount ?? 0), 0),
+    0,
+  );
 
 /** A confirmed refund whose money has not reached the card yet (Stripe failed). */
 const owes = (r: { status: string; amount: { amount: number }; stripeRefundId?: string }) => r.status === 'confirmed' && r.amount.amount > 0 && !r.stripeRefundId;
@@ -152,7 +176,7 @@ const travelling = (b: BasketView, id: string) =>
   !b.segments.some((s) => s.tickets?.some((k) => k.passengerRef === id));
 
 /** "My son can't come": refund one traveller's tickets at every operator; the others keep theirs. */
-function TravellerRefunds({ b, busy, run }: { b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
+function TravellerRefunds({ b, busy, run, msg }: { b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void>; msg: string }) {
   const { t } = useApp();
   const offered = b.travellerRefunds?.find((r) => r.status === 'offered');
   const done = (b.travellerRefunds ?? []).filter((r) => r.status === 'confirmed');
@@ -161,6 +185,7 @@ function TravellerRefunds({ b, busy, run }: { b: BasketView; busy: boolean; run:
   return (
     <div className="stack-8">
       <p className="small" style={{ margin: 0 }}>{t('travellerIntro')}</p>
+      {msg && <div className="notice warn">{msg}</div>}
       {done.map((r) =>
         owes(r) ? (
           <div key={r.parts[0]?.offerId ?? r.travellerId} className="notice warn stack-8">
@@ -173,11 +198,11 @@ function TravellerRefunds({ b, busy, run }: { b: BasketView; busy: boolean; run:
       )}
       {offered ? (
         <div className="notice stack-8">
-          <span className="small">{t('travellerOffer', { name: name(offered.travellerId), amount: chf(offered.amount.amount), fee: chf(offered.fee.amount) })}</span>
+          <span className="small">{offered.fee.amount > 0 ? t('travellerOffer', { name: name(offered.travellerId), amount: chf(offered.amount.amount), fee: chf(offered.fee.amount) }) : t('travellerOfferFree', { name: name(offered.travellerId), amount: chf(offered.amount.amount) })}</span>
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
             {offered.parts.map((p) => {
               const s = b.segments.find((x) => x.id === p.segId);
-              return <li key={p.offerId}>{s?.kind === 'train' ? 'SBB' : 'mybuxi'} · {s?.from.name} → {s?.to.name}: {chf(p.amount.amount)}</li>;
+              return <li key={p.offerId}>{s?.kind === 'train' ? 'SBB' : 'myBuxi'} · {s?.from.name} → {s?.to.name}: {chf(p.amount.amount)}</li>;
             })}
           </ul>
           <div className="row">
@@ -213,7 +238,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
         <span className="lbl">{train ? t('showConductor') : t('showDriver')}</span>
         <div className="spread">
-          <b>{train ? `Train · SBB · ${t('class2')}` : `mybuxi · ${t('seatsN', { n: s.seats ?? 1 })}`}</b>
+          <b>{train ? `Train · SBB · ${t('class2')}` : `myBuxi · ${t('seatsN', { n: s.seats ?? 1 })}`}</b>
           <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
         </div>
         <ul className="timeline">
@@ -259,7 +284,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
         )}
         {!refunded && s.refund?.status === 'offered' && (
           <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(basketId, s.id))}>
-            {t('refundConfirm')}: {t('refundOffer', { amount: chf(s.refund.amount.amount), fee: chf(s.refund.fee?.amount ?? 0) })}
+            {t('refundConfirm')}: {offerText(s.refund, t)}
           </button>
         )}
       </div>
@@ -273,12 +298,14 @@ function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolea
   const refunded = s.booking?.status === 'refunded';
   const k = s.tickets?.[0];
   const holder = b.travellers[0];
+  // A weekly or monthly pass is refunded only before its first day; the gateway decides for a 10-ride card.
+  const started = s.pass?.product !== 'MYBUXI_10' && Date.parse(s.pass?.validFrom ?? s.departure) <= Date.now();
   return (
     <div className="ticket-part">
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
         <span className="lbl">{t('passNo')}</span>
         <div className="spread">
-          <b>{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · mybuxi Gotthard</b>
+          <b>{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · myBuxi Gotthard</b>
           <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
         </div>
         {s.pass?.number && <span className="passno">{s.pass.number}</span>}
@@ -294,12 +321,12 @@ function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolea
         )}
         {!refunded && <div><Link to="/ride/gotthard" className="cta2 cta-s">{t('passBookRide')}</Link></div>}
         {refunded && s.refund && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
-        {!refunded && !s.refund && (
+        {!refunded && !s.refund && !started && (
           <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(b.id, s.id))}>{t('refundAsk')}</button>
         )}
         {!refunded && s.refund?.status === 'offered' && (
           <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(b.id, s.id))}>
-            {t('refundConfirm')}: {t('refundOffer', { amount: chf(s.refund.amount.amount), fee: chf(s.refund.fee?.amount ?? 0) })}
+            {t('refundConfirm')}: {offerText(s.refund, t)}
           </button>
         )}
         <span className="xs subtle">{t('passRefundRule')}</span>

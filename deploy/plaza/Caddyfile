@@ -86,6 +86,12 @@
 	# The mock partners. Their pages say they are mocks.
 	redir /partners /partners/hub/
 	redir /partners/ /partners/hub/
+	# Without the slash these paths would fall through to the shop's catalogue.
+	redir /partners/hub /partners/hub/
+	redir /partners/swisspass /partners/swisspass/
+	redir /partners/stripe /partners/stripe/
+	redir /partners/smapi /partners/smapi/
+	redir /partners/ondemand /partners/ondemand/
 	handle_path /partners/hub/* {
 		reverse_proxy plaza-partners:8800 {
 			flush_interval -1

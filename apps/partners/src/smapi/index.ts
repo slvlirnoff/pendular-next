@@ -56,7 +56,8 @@ export function createSmapi(info: MockInfo): Mock {
   const mock: Mock = { info, app, faults, reset: () => { core.reset(); faults.reset(); }, state: (basket) => ({ bookings: core.summary(basket), offers: offerSummary(basket) }) };
   app.use('*', recorder('smapi', (p) => p.startsWith('/console') || p === '/favicon.ico'));
   mountConsole(app, () => mock, SMAPI_CONSOLE_JS);
-  app.get('/', (c) => c.redirect('/console'));
+  // Relative: behind Caddy the mock lives under /partners/<name>/, so /console would leave it.
+  app.get('/', (c) => c.redirect('console'));
 
   // Azure AD v2 token endpoint, with or without the tenant segment.
   const token = async (c: import('hono').Context<Env>) => {

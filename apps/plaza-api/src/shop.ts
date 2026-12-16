@@ -458,6 +458,8 @@ export function shop(d: ShopDeps) {
         };
         applyRide(s, input.option);
         b.segments.push(s);
+        // Seats picked before anyone is named: price (and show) one adult per seat until the travellers are set.
+        if (!b.travellers.length && !b.party?.length && input.seats > 1) b.party = Array.from({ length: Math.min(9, input.seats) }, () => ({ kind: 'adult' as const, card: 'none' as const }));
         if (b.status === 'held') await releaseAll(b, 'basket changed');
         b.status = 'open';
         await price(b);
@@ -655,6 +657,14 @@ export function shop(d: ShopDeps) {
         // The bookings already carry the purchaser; the e-mail here is where the tickets go (Stripe's receipt too).
         b.customer = { ...(b.customer ?? { firstName: first.firstName, lastName: first.lastName }), email: contact.email, ...(contact.phone ? { phone: contact.phone } : b.customer?.phone ? { phone: b.customer.phone } : {}) };
         if (b.payment?.status === 'open' && b.payment.url) return b;
+        // Nothing to pay (every ride covered by a pass): no payment page, confirm the bookings straight away.
+        if (total(b) === 0) {
+          b.payment = { sessionId: `free_${b.id}`, status: 'open', amount: { amount: 0, currency: 'CHF' } };
+          b.status = 'paying';
+          step(b, 'checkout_started', 'nothing to pay, booking without a payment page');
+          await paid(b, undefined);
+          return save(b);
+        }
         const n = b.travellers.length;
         const lines = b.segments.map((s) => ({
           name: s.kind === 'train' ? `Train ${s.from.name} → ${s.to.name}, ${n} traveller(s)` : s.kind === 'pass' ? `${s.from.name}, ${first.firstName} ${first.lastName}` : `mybuxi ride ${s.from.name} → ${s.to.name}, ${s.seats ?? n} seat(s)`,

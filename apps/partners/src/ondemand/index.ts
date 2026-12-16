@@ -229,7 +229,8 @@ export function createOndemand(info: MockInfo): Mock {
   const mock: Mock = { info, app, faults, reset, state: (basket) => state(basket) };
   app.use('*', recorder('ondemand', (p) => p.startsWith('/console') || p === '/favicon.ico'));
   mountConsole(app, () => mock, ONDEMAND_CONSOLE_JS);
-  app.get('/', (c) => c.redirect('/console'));
+  // Relative: behind Caddy the mock lives under /partners/<name>/, so /console would leave it.
+  app.get('/', (c) => c.redirect('console'));
   app.post('/oauth/token', async (c) => core.issueToken(c, Object.fromEntries(Object.entries(await c.req.parseBody()).map(([k, v]) => [k, String(v)]))));
   core.mountDocuments(app);
 

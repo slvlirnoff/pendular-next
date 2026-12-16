@@ -158,7 +158,7 @@ export function createHub(o: HubOptions) {
       <main><div class="mockbar" style="border-radius:6px">Demo · these are stand-ins for Plaza's partners, speaking their real interfaces</div>
       <h1 style="margin:0;font:700 24px var(--font-sans)">Plaza demo partners</h1>
       <section class="card"><table><tr><th>Partner</th><th></th><th>Address</th></tr>${rows}
-      <tr><td><b>Test inbox</b><div class="subtle">Mailpit catches every email Plaza sends</div></td><td><a href="${escapeHtml(o.mailpitPublicUrl)}">Inbox</a></td><td class="mono">${escapeHtml(o.mailpitPublicUrl)}</td></tr></table></section>
+      ${publicMode() ? '' : `<tr><td><b>Test inbox</b><div class="subtle">Mailpit catches every email Plaza sends</div></td><td><a href="${escapeHtml(o.mailpitPublicUrl)}">Inbox</a></td><td class="mono">${escapeHtml(o.mailpitPublicUrl)}</td></tr>`}</table></section>
       <section class="card"><h2>Embed the panel</h2><pre>&lt;script src="${escapeHtml(o.publicUrl)}/panel.js"&gt;&lt;/script&gt;
 &lt;plaza-demo-panel hub="${escapeHtml(o.publicUrl)}" basket="B-..."&gt;&lt;/plaza-demo-panel&gt;</pre></section></main>
       <aside><script src="${escapeHtml(o.publicUrl)}/panel.js"></script><plaza-demo-panel hub="${escapeHtml(o.publicUrl)}"></plaza-demo-panel></aside></body></html>`;

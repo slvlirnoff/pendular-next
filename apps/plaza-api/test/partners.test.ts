@@ -389,5 +389,19 @@ describe('Plaza with the partner mocks', () => {
     await call('PUT', `/api/baskets/${r}/travellers`, { travellers: withPasses, contact: booker });
     const items = await db.query<{ travellers: { pass?: { kind: string; number: string } }[] }>(`select travellers from basket_item where basket_id = $1 and kind = 'ondemand'`, [r]);
     expect(items.rows[0]!.travellers[0]!.pass).toEqual({ kind: 'mybuxi-week', number });
+
+    // A ride the pass covers in full: nothing to pay, so no Stripe page; the booking is confirmed at checkout.
+    const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date(Date.now() + 86400_000));
+    const q = (await call('POST', '/api/rides/search', { from: 'andermatt-station', to: 'realp', date: tomorrow, time: '10:05', seats: 1 })).json;
+    const free = (await call('POST', '/api/baskets/rides', { option: q.options.find((o: { fits: boolean }) => o.fits), seats: 1 })).json.id as string;
+    const fp = await call('PUT', `/api/baskets/${free}/travellers`, { travellers: [{ ...anna, pass: { kind: 'mybuxi-week', number } }], contact: booker });
+    expect(fp.json.total).toBe(0);
+    await call('POST', `/api/baskets/${free}/hold`);
+    const fc = await call('POST', `/api/baskets/${free}/checkout`, { email: booker.email, accept: true });
+    expect(fc.status).toBe(200);
+    expect(fc.json.status).toBe('confirmed');
+    expect(fc.json.payment.url).toBeUndefined();
+    expect(fc.json.segments[0].tickets).toHaveLength(1);
+    expect(fc.json.orderNo).toBeTruthy();
   }, 30_000);
 });

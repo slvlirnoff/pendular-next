@@ -253,7 +253,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                   const group = age === null ? null : age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult';
                   return (
                   <div key={i} className="grid2">
-                    {travellers.length > 1 && <span className="lbl span2">{i + 1}. {group ? t(group) : t('travellers')}</span>}
+                    {travellers.length > 1 && <span className="lbl span2">{i + 1}.{group ? ` ${t(group)}` : ''}</span>}
                     <label className="field">{t('firstName')}<input value={x.firstName} autoComplete="given-name" onChange={(e) => setT(i, 'firstName', e.target.value)} /></label>
                     <label className="field">{t('lastName')}<input value={x.lastName} autoComplete="family-name" onChange={(e) => setT(i, 'lastName', e.target.value)} /></label>
                     <label className="field">{t('birthDate')}<DateText value={x.birthDate} onChange={(v) => setT(i, 'birthDate', v)} /></label>
@@ -309,12 +309,19 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
               <span className="lbl">{t('whereTickets')}</span>
               <span className="small">{b.customer ? `${b.customer.firstName} ${b.customer.lastName} · ${b.customer.email}` : contact.email}</span>
               <label className="check"><input type="checkbox" checked={contact.accept} onChange={(e) => setContact({ ...contact, accept: e.target.checked })} /> {t('accept')}</label>
-              <div className="notice">
-                <div className="spread"><b>{t('cardOrTwint')}</b><span className="chip">{t('stripeTest')}</span></div>
-                <span className="small">{t('payNote')}</span>
-              </div>
+              {b.total === 0 ? (
+                <div className="notice stack-4">
+                  <b>{t('freeTitle')}</b>
+                  <span className="small">{t('freeNote')}</span>
+                </div>
+              ) : (
+                <div className="notice">
+                  <div className="spread"><b>{t('cardOrTwint')}</b><span className="chip">{t('stripeTest')}</span></div>
+                  <span className="small">{t('payNote')}</span>
+                </div>
+              )}
               <button type="button" className="cta" disabled={busy || !contact.accept} onClick={() => void toStripe()}>
-                {t('pay', { amount: chf(b.total) })}
+                {b.total === 0 ? t('bookFree') : t('pay', { amount: chf(b.total) })}
               </button>
               <div className="row">
                 <Link to={`/basket/${id}`} className="small">{t('editBasket')}</Link>
@@ -337,7 +344,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
             ))}
           </div>
           <div className="sumtotal"><span>{t('total')}</span><span className="tab">{chf(b.total)}</span></div>
-          {!b.travellers.length && !b.party?.length && <span className="xs subtle">{t('previewPrice')}</span>}
+          {!b.travellers.length && !b.party?.length && !b.segments.some((s) => s.kind === 'pass') && <span className="xs subtle">{t('previewPrice')}</span>}
           {held && left > 0 && (
             <div className="spread">
               <span className="chip od">{t('heldFor', { time: countdown(b.holdUntil!, now) })}</span>
@@ -388,7 +395,7 @@ function PassField({ x, owned, onChange, applied, refused, note }: { x: Travelle
           ))}
         </div>
       )}
-      {applied && <span className="chip ok" style={{ alignSelf: 'flex-start' }}>mybuxi: {appliedText(applied)}</span>}
+      {applied && <span className="chip ok" style={{ alignSelf: 'flex-start' }}>myBuxi: {appliedText(applied)}</span>}
       {refused && <span className="chip warn" style={{ alignSelf: 'flex-start' }}>{t('passRefused', { why: refused })}</span>}
       {note && x.pass && <span className="xs subtle">{t('passRidesNote')}</span>}
     </div>
