@@ -89,7 +89,7 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
   await q.query('delete from basket_item where basket_id = $1', [b.id]);
   const travellers = b.travellers.map((t) => ({
     type: ageOn(t.birthDate, b.segments[0]?.departure ?? b.createdAt) < 16 ? 'child' : 'adult',
-    reduction: t.card === 'none' ? null : t.card === 'ga' ? 'GA' : 'half_fare',
+    reduction: t.card === 'none' ? null : t.card === 'ga' ? 'GA' : t.card === 'junior' ? 'junior' : 'half_fare',
   }));
   for (const s of b.segments) {
     await q.query(

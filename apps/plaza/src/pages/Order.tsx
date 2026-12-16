@@ -81,7 +81,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
 
   const first = b.segments[0]!;
   const last = b.segments[b.segments.length - 1]!;
-  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : ''}`);
+  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}`);
   return (
     <>
       <Steps at={3} />

@@ -20,11 +20,15 @@ export interface GatewayConfig {
   timeoutMs?: number;
 }
 
+/** Junior travelcard; not in SWISS_CARDS yet (agreed with the mocks thread, 16.12.2026). */
+export const JUNIOR: smapi.CardReference = { type: 'REDUCTION_CARD', code: 'JUNIOR', issuer: '1185' };
+
 export const toMoney = (p: smapi.Price | undefined | null): Money => ({ amount: Math.round(priceValue(p) * 100), currency: p?.currency ?? 'CHF' });
 
 function cards(card: Card): smapi.CardReference[] {
   if (card === 'half-fare') return [{ ...SWISS_CARDS.halfFare }];
   if (card === 'ga') return [{ ...SWISS_CARDS.ga2 }];
+  if (card === 'junior') return [{ ...JUNIOR }];
   return [];
 }
 
@@ -39,19 +43,21 @@ export function passengerType(t: Traveller, on: string): string {
 export const anonymousPassengers = (ts: Traveller[], on: string): smapi.AnonymousPassengerSpecification[] =>
   ts.map((t) => ({ externalRef: t.id, type: passengerType(t, on), dateOfBirth: t.birthDate, cards: cards(t.card) }));
 
-export const passengerSpecs = (ts: Traveller[], on: string, contact?: { email?: string; phone?: string }): smapi.PassengerSpecification[] =>
-  ts.map((t, i) => ({
+/** Every traveller by name (a family: the booker enters partner and children); contact details go on the purchaser. */
+export const passengerSpecs = (ts: Traveller[], on: string): smapi.PassengerSpecification[] =>
+  ts.map((t) => ({
     externalRef: t.id,
     type: passengerType(t, on),
     dateOfBirth: t.birthDate,
     cards: cards(t.card),
-    detail: {
-      firstName: t.firstName,
-      lastName: t.lastName,
-      ...(i === 0 && contact?.email ? { email: contact.email } : {}),
-      ...(i === 0 && contact?.phone ? { phoneNumber: contact.phone } : {}),
-    },
+    detail: { firstName: t.firstName, lastName: t.lastName },
   }));
+
+/** The person who books and pays, who may not travel. */
+export const purchaserSpec = (p: { firstName?: string; lastName?: string; email?: string; phone?: string }): smapi.BookingRequest['purchaser'] | undefined =>
+  p.email && p.firstName && p.lastName
+    ? { externalRef: 'purchaser', detail: { firstName: p.firstName, lastName: p.lastName, email: p.email, ...(p.phone ? { phoneNumber: p.phone } : {}) } }
+    : undefined;
 
 /** The cheapest admission offer covering all passengers. */
 function pickOffer(r: smapi.OfferCollectionResponse): smapi.Offer | null {
@@ -88,11 +94,12 @@ export { problemText };
 
 function shared(client: OsdmClient) {
   return {
-    async book(basketId: string, s: Segment, ts: Traveller[], contact: { email?: string; phone?: string }): Promise<SegmentBooking> {
+    async book(basketId: string, s: Segment, ts: Traveller[], purchaser: { firstName?: string; lastName?: string; email?: string; phone?: string }): Promise<SegmentBooking> {
       if (!s.offer) throw new Error('no offer');
       const req: smapi.BookingRequest = {
         offers: [{ offerId: s.offer.offerId, passengerRefs: ts.map((t) => t.id), afterSaleByRetailerOnly: null }],
-        passengerSpecifications: passengerSpecs(ts, s.departure, contact),
+        passengerSpecifications: passengerSpecs(ts, s.departure),
+        ...(purchaserSpec(purchaser) ? { purchaser: purchaserSpec(purchaser)! } : {}),
         externalRef: `${basketId}-${s.id}`,
       };
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.BookingResponse>('/bookings', req, { idempotencyKey: `${basketId}-${s.id}-${s.offer.offerId}` });

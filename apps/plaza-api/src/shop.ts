@@ -142,7 +142,7 @@ export function shop(d: ShopDeps) {
   }
 
   async function book(b: Basket, s: Segment): Promise<void> {
-    s.booking = await gw(s).book(b.id, s, b.travellers, { ...(b.customer?.email ? { email: b.customer.email } : {}), ...(b.customer?.phone ? { phone: b.customer.phone } : {}) });
+    s.booking = await gw(s).book(b.id, s, b.travellers, b.customer ?? {});
   }
 
   async function confirmOne(b: Basket, s: Segment): Promise<void> {

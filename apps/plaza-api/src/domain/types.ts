@@ -6,8 +6,11 @@
 
 export type Lang = 'en' | 'de' | 'fr' | 'it';
 
-/** The customer's choice: SwissPass shares no travel cards (decided 16.12.2026). */
-export type Card = 'none' | 'half-fare' | 'ga';
+/**
+ * The customer's choice per traveller: SwissPass shares no travel cards (decided 16.12.2026).
+ * junior = Junior travelcard (a child 6-15 travelling with a parent who holds a ticket).
+ */
+export type Card = 'none' | 'half-fare' | 'ga' | 'junior';
 
 export interface Traveller {
   id: string;

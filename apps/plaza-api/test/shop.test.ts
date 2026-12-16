@@ -226,6 +226,28 @@ describe('Plaza shop', () => {
     expect(ok.status).toBe(200);
   });
 
+  it('books for a family: each traveller priced by age and card, every one a seat on the ride, the booker as purchaser', async () => {
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
+    const family = [
+      { id: '', firstName: 'Marc', lastName: 'Rochat', birthDate: '1984-05-02', card: 'half-fare' },
+      { id: '', firstName: 'Julie', lastName: 'Rochat', birthDate: '1986-11-20', card: 'none' },
+      { id: '', firstName: 'Léo', lastName: 'Rochat', birthDate: '2015-02-10', card: 'junior' },
+      { id: '', firstName: 'Zoé', lastName: 'Rochat', birthDate: '2022-08-30', card: 'none' },
+    ];
+    const p = (await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: family })).json;
+    expect(p.travellers.map((x: any) => x.id)).toEqual(['T1', 'T2', 'T3', 'T4']);
+    // train: 33.20 half fare + 66.40 full + Junior free + under 6 free; ride: 4 seats
+    expect(p.segments[0].offer.price.amount).toBe(9960);
+    expect(p.segments[1]).toMatchObject({ seats: 4, offer: { price: { amount: 3200 } } });
+    await t.call('POST', `/api/baskets/${b.id}/hold`);
+    const sent = st.lastBooking as any;
+    expect(sent.passengerSpecifications.map((x: any) => [x.detail.firstName, x.type, x.cards.map((c: any) => c.code).join()])).toEqual([
+      ['Marc', 'PERSON', 'HALBTAX'], ['Julie', 'PERSON', ''], ['Léo', 'YOUTH', 'JUNIOR'], ['Zoé', 'FAMILY_CHILD', ''],
+    ]);
+    const c = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'marc@example.ch', accept: true })).json;
+    expect(c.customer).toMatchObject({ firstName: 'Marc', email: 'marc@example.ch' });
+  });
+
   it('books a ride from the catalogue', async () => {
     const q = (await t.call('POST', '/api/rides/search', { from: 'andermatt-station', to: 'realp', date: '2026-12-19', time: '10:05', seats: 2 })).json;
     expect(q.at).toBe('2026-12-19T09:05:00.000Z');

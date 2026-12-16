@@ -7,6 +7,15 @@ import { chf, countdown, day, hm } from '../format';
 
 type Step = 'basket' | 'pay';
 
+/** Age on the travel day (Swiss fares: under 6 free, 6-15 child). */
+export function ageOn(birth: string, on: string): number {
+  const b = new Date(`${birth}T00:00:00Z`);
+  const d = new Date(on);
+  let a = d.getUTCFullYear() - b.getUTCFullYear();
+  if (d.getUTCMonth() < b.getUTCMonth() || (d.getUTCMonth() === b.getUTCMonth() && d.getUTCDate() < b.getUTCDate())) a -= 1;
+  return a;
+}
+
 const blank = (i: number): Traveller => ({ id: `T${i}`, firstName: '', lastName: '', birthDate: '', card: 'none' });
 
 export function useBasket(id: string, token: string | null) {
@@ -172,8 +181,13 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                     </span>
                   )}
                 </div>
-                {travellers.map((x, i) => (
+                <span className="small muted">{t('travellersHint')}</span>
+                {travellers.map((x, i) => {
+                  const age = x.birthDate && first ? ageOn(x.birthDate, first.departure) : null;
+                  const group = age === null ? null : age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult';
+                  return (
                   <div key={i} className="grid2">
+                    {travellers.length > 1 && <span className="lbl span2">{i + 1}. {group ? t(group) : t('travellers')}</span>}
                     <label className="field">{t('firstName')}<input value={x.firstName} autoComplete="given-name" onChange={(e) => setT(i, 'firstName', e.target.value)} /></label>
                     <label className="field">{t('lastName')}<input value={x.lastName} autoComplete="family-name" onChange={(e) => setT(i, 'lastName', e.target.value)} /></label>
                     <label className="field">{t('birthDate')}<DateText value={x.birthDate} onChange={(v) => setT(i, 'birthDate', v)} /></label>
@@ -182,13 +196,16 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                         <option value="none">{t('cardNone')}</option>
                         <option value="half-fare">{t('cardHalf')}</option>
                         <option value="ga">{t('cardGa')}</option>
+                        {(x.card === 'junior' || group === 'ageYouth') && <option value="junior">{t('cardJunior')}</option>}
                       </select>
                     </label>
+                    {group === 'ageUnder6' && <span className="xs subtle span2">{t('ageInfant')}</span>}
                     {travellers.length > 1 && (
                       <div className="span2"><button type="button" className="linkbtn" onClick={() => setTravellers((ts) => ts.filter((_, j) => j !== i))}>{t('removeTraveller')}</button></div>
                     )}
                   </div>
-                ))}
+                  );
+                })}
                 <div className="row">
                   <button type="button" className="linkbtn" onClick={() => setTravellers((ts) => [...ts, blank(ts.length + 1)])}>{t('addTraveller')}</button>
                   {dirty && travellersOk && <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.travellers(id, travellers))}>{t('updatePrices')}</button>}

@@ -13,6 +13,7 @@ export interface FakeState {
   bookings: Map<string, { status: string; offerId: string; fulfilled?: boolean }>;
   refunds: { payment_intent: string; amount: number }[];
   sessions: Map<string, Record<string, unknown>>;
+  lastBooking?: { passengerSpecifications: unknown[]; purchaser?: unknown };
 }
 
 export function fakeState(): FakeState {
@@ -51,10 +52,15 @@ function osdm(name: 'smapi' | 'ondemand', st: FakeState, now: () => Date) {
     return c.json({ trips });
   });
   app.post('/offers', async (c) => {
-    const q = await c.req.json<{ anonymousPassengerSpecifications: { externalRef: string; cards?: { code: string }[] }[]; tripIds?: string[] }>();
+    const q = await c.req.json<{ anonymousPassengerSpecifications: { externalRef: string; type?: string; cards?: { code: string }[] }[]; tripIds?: string[] }>();
     if (name === 'ondemand' && st.rideFull) return c.json({ offers: [], problems: [{ code: 'NO_SEATS', title: 'Ride full', detail: 'no seat left on this ride' }] });
     const pax = q.anonymousPassengerSpecifications;
-    const each = (p: { cards?: { code: string }[] }) => (name === 'ondemand' ? 800 : p.cards?.some((x) => x.code === 'HALBTAX') ? 3320 : 6640);
+    const each = (p: { type?: string; cards?: { code: string }[] }) => {
+      if (name === 'ondemand') return 800; // every traveller takes a seat
+      if (p.type === 'FAMILY_CHILD' || p.cards?.some((x) => x.code === 'JUNIOR' || x.code.startsWith('GA'))) return 0;
+      const full = p.type === 'YOUTH' ? 3320 : 6640;
+      return p.cards?.some((x) => x.code === 'HALBTAX') ? full / 2 : full;
+    };
     const amount = pax.reduce((s, p) => s + each(p), 0);
     return c.json({
       offers: [
@@ -63,7 +69,8 @@ function osdm(name: 'smapi' | 'ondemand', st: FakeState, now: () => Date) {
     });
   });
   app.post('/bookings', async (c) => {
-    const q = await c.req.json<{ offers: { offerId: string }[] }>();
+    const q = await c.req.json<{ offers: { offerId: string }[]; passengerSpecifications: unknown[]; purchaser?: unknown }>();
+    st.lastBooking = q;
     const id = `${name}-BK${++n}`;
     st.bookings.set(id, { status: 'PREBOOKED', offerId: q.offers[0]!.offerId });
     return c.json({ booking: { id, bookingCode: id.toUpperCase(), createdOn: now().toISOString(), passengers: [], confirmationTimeLimit: new Date(now().getTime() + HOLD_MIN * 60_000).toISOString() } });
