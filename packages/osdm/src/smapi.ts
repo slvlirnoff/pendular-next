@@ -1,0 +1,91 @@
+/**
+ * SBB Swiss Mobility API, Ticketing OSDM (OpenAPI 1.1.29, OSDM 3). Types are generated from SBB's own
+ * file (spec/smapi-ticketing-osdm-1.1.29.yaml, `pnpm --filter @pareto/osdm gen`), so the mock and Plaza's
+ * client match the real interface field for field. The aliases below are the schemas Plaza and the mocks use.
+ */
+import type { components, paths, operations } from './smapi.gen.js';
+
+export type { components, paths, operations };
+type S = components['schemas'];
+
+export type Problem = S['Problem'];
+export type Price = S['Price'];
+export type PlaceRef = S['PlaceRef'];
+export type StopPlaceRef = S['StopPlaceRef'];
+export type GeoPositionRef = S['GeoPositionRef'];
+export type Place = S['Place'];
+export type Trip = S['Trip'];
+export type TripLeg = S['TripLeg'];
+export type TimedLeg = S['TimedLeg'];
+export type ContinuousLeg = S['ContinuousLeg'];
+export type ContinuousService = S['ContinuousService'];
+export type DatedJourney = S['DatedJourney'];
+export type TripSpecification = S['TripSpecification'];
+export type TripLegSpecification = S['TripLegSpecification'];
+export type TimedLegSpecification = S['TimedLegSpecification'];
+export type TripSearchCriteria = S['TripSearchCriteria'];
+export type AnonymousPassengerSpecification = S['AnonymousPassengerSpecification'];
+export type PassengerSpecification = S['PassengerSpecification'];
+export type PersonDetail = S['PersonDetail'];
+export type CardReference = S['CardReference'];
+export type Passenger = S['Passenger'];
+export type Offer = S['Offer'];
+export type AdmissionOfferPart = S['AdmissionOfferPart'];
+export type Product = S['Product'];
+export type OfferCollectionRequest = S['OfferCollectionRequest'];
+export type OfferCollectionResponse = S['OfferCollectionResponse'];
+export type OfferSelection = S['OfferSelection'];
+export type BookingRequest = S['BookingRequest'];
+export type BookingResponse = S['BookingResponse'];
+export type Booking = S['Booking'];
+export type BookedOffer = S['BookedOffer'];
+export type Admission = S['Admission'];
+export type BookingPartStatus = Admission['status'];
+export type Fulfillment = S['Fulfillment'];
+export type FulfillmentStatus = Fulfillment['status'];
+export type FulfillmentDocument = S['FulfillmentDocument'];
+export type FulfillmentPostRequest = S['FulfillmentPostRequest'];
+export type FulfillmentResponse = S['FulfillmentResponse'];
+export type FulfillmentCollectionResponse = S['FulfillmentCollectionResponse'];
+export type RefundOffer = S['RefundOffer'];
+export type RefundOfferRequest = S['RefundOfferRequest'];
+export type RefundOfferPatchRequest = S['RefundOfferPatchRequest'];
+export type RefundOfferResponse = S['RefundOfferResponse'];
+export type RefundOfferCollectionResponse = S['RefundOfferCollectionResponse'];
+export type ReductionCardType = S['ReductionCardType'];
+export type ReductionCardCollectionResponse = S['ReductionCardCollectionResponse'];
+export type OnHoldOffer = S['OnHoldOffer'];
+export type Link = S['Link'];
+
+/** The nine operations of the 1.1.29 file. */
+export const SMAPI_OPERATIONS = [
+  'POST /offers',
+  'POST /bookings',
+  'GET /bookings/{bookingId}',
+  'DELETE /bookings/{bookingId}',
+  'POST /bookings/{bookingId}/fulfillments',
+  'GET /fulfillments/{fulfillmentId}',
+  'POST /bookings/{bookingId}/refund-offers',
+  'PATCH /bookings/{bookingId}/refund-offers/{refundOfferId}',
+  'GET /reduction-cards',
+] as const;
+
+/** OSDM card codes the mocks and Plaza use for the Swiss national cards (issuer SBB, 1185). */
+export const SWISS_CARDS = {
+  halfFare: { type: 'REDUCTION_CARD', code: 'HALBTAX', issuer: '1185' },
+  ga2: { type: 'TRAVEL_PASS', code: 'GA_2', issuer: '1185' },
+  ga1: { type: 'TRAVEL_PASS', code: 'GA_1', issuer: '1185' },
+} as const satisfies Record<string, CardReference>;
+
+/** `urn:uic:stn:8503000` → `8503000`; a plain number passes through. */
+export function stopNumberOf(ref: string | undefined | null): string | null {
+  if (!ref) return null;
+  const m = /(\d{7})$/.exec(ref.trim());
+  return m ? m[1]! : null;
+}
+
+export const stopRef = (n: string | number) => `urn:uic:stn:${n}`;
+
+/** CHF amount in OSDM's integer form (scale 2). */
+export const chf = (amount: number): Price => ({ currency: 'CHF', amount: Math.round(amount * 100), scale: 2 });
+export const priceValue = (p: Price | undefined | null): number => (p ? p.amount / 10 ** (p.scale ?? 2) : 0);
