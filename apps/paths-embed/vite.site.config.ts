@@ -17,5 +17,5 @@ export default defineConfig({
       },
     },
   },
-  server: { port: 5177, proxy: { '/api': process.env.API_URL ?? 'http://127.0.0.1:8787' } },
+  server: { port: 5178, proxy: { '/api': process.env.API_URL ?? 'http://127.0.0.1:8787' } },
 });

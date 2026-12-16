@@ -30,7 +30,7 @@ trips), `split` (trips beside a map). Map: `off`, `top`, `side`, `background`.
 ## Run it
 
 ```sh
-pnpm --filter @pareto/paths-embed dev     # http://127.0.0.1:5177/ the configurator, /examples/*.html
+pnpm --filter @pareto/paths-embed dev     # http://127.0.0.1:5178/ the configurator, /examples/*.html
 pnpm --filter @pareto/paths-embed build   # dist/paths-embed.js (ES module), dist/paths-embed.iife.js, dist/site/
 ```
 
