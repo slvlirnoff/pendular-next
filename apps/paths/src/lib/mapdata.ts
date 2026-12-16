@@ -34,7 +34,7 @@ export function routeFeatures(routes: MapRoute[], active: string | null) {
   const features = routes.flatMap((r) =>
     r.legs.map((l) => ({
       type: 'Feature' as const,
-      properties: { route: r.id, active: r.id === active, walk: l.mode === 'walk', street: STREET.has(l.mode) },
+      properties: { route: r.id, active: r.id === active, walk: l.mode === 'walk', street: STREET.has(l.mode), shuttle: l.mode === 'onDemand' },
       geometry: { type: 'LineString' as const, coordinates: legCoords(l) },
     })),
   );

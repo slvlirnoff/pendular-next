@@ -4,10 +4,13 @@ import { FormationView } from './FormationView.js';
 import { Optional } from './Optional.js';
 import { OccupancyGauge } from './OccupancyGauge.js';
 import { Fragment, useState } from 'react';
-import { ticketUrl } from '@pareto/paths/ticket';
+import { hasOnDemand, ticketUrl } from '@pareto/paths/ticket';
 import type { Trip, TripLeg, TripStop } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
 import { CONFIG } from '../config.js';
+import { shuttleFare, type Group } from '../lib/flex.js';
+import { trainPayers, travellersOf } from '@pareto/paths/options';
+import { ShuttleRide } from './Shuttle.js';
 import { isRide, legCoords, type Coord } from '../lib/mapdata.js';
 import { dayLabel, distance, liveEnds, scheduledEnds } from '../lib/time.js';
 import { track } from '../lib/track.js';
@@ -31,6 +34,8 @@ interface Props {
   /** Shows a part of the trip on the map. */
   onShow: (coords: Coord[]) => void;
   onStop: (s: TripStop) => void;
+  /** Who travels: the prices are the group's, and the shop is told. */
+  group: Group;
 }
 
 /** One connection in full: where to be and when, stop by stop. */
@@ -38,7 +43,7 @@ export function TripDetail(props: Props) {
   const { t, lang } = useI18n();
   const { trip } = props;
   const [copied, setCopied] = useState(false);
-  const ticket = ticketUrl(CONFIG.ticketUrl, trip, lang);
+  const ticket = ticketUrl(CONFIG.ticketUrl, trip, lang, undefined, travellersOf(props.group));
 
   const share = async () => {
     const url = props.shareUrl();
@@ -85,13 +90,13 @@ export function TripDetail(props: Props) {
         <LegChain legs={trip.legs} />
       </div>
       <Optional>
-        <Price trip={trip} />
+        <Price trip={trip} group={props.group} />
       </Optional>
       <Timeline {...props} />
       <div className="actions">
         {ticket && (
           <a className="button is-primary" href={ticket} target="_blank" rel="noreferrer" onClick={() => track({ event: 'ticket_click' })}>
-            {t('p.trip.ticket')}
+            {t(hasOnDemand(trip) ? 'p.trip.bookAll' : 'p.trip.ticket')}
           </a>
         )}
         <button type="button" className="button" onClick={share}>
@@ -112,16 +117,41 @@ export function TripDetail(props: Props) {
 }
 
 /** The price of the trip: half fare, second class, "from" (a saver ticket when there is one). */
-function Price({ trip }: { trip: Trip }) {
+function Price({ trip, group }: { trip: Trip; group: Group }) {
   const { t } = useI18n();
   const p = useFares([trip])[trip.id];
-  if (!p?.second) return null;
+  const shuttle = shuttleFare(trip, group);
+  const payers = trainPayers(group);
+  const train = p?.second ? p.second.chf * payers : undefined;
+  const many = group.adults + group.children.length > 1;
+  const who = many ? `${[t('p.fare.adults', { n: group.adults }), group.children.length ? t('p.fare.children', { n: group.children.length }) : ''].filter(Boolean).join(', ')}. ` : '';
+  if (train === undefined && shuttle === null) return null;
+  // With a shuttle, each part has its own price (and its own seller): both, and what they make together.
+  if (shuttle !== null) {
+    const operators = [...new Set(trip.legs.flatMap((l) => (l.onDemand ? [l.onDemand.operator] : [])))].join(', ');
+    return (
+      <p className="trip-detail-price">
+        <b>{train !== undefined ? t('p.fare.total', { price: chf(train + shuttle) }) : t('p.od.price', { price: chf(shuttle) })}</b>
+        {train !== undefined && (
+          <span className="price-parts">
+            {t('p.fare.train', { price: chf(train) })} · {t('p.od.price', { price: chf(shuttle) })}
+          </span>
+        )}
+        <small>
+          {who}
+          {train !== undefined ? `${t(many ? 'p.fare.noteGroup' : 'p.fare.note')}${p?.partial ? ` (${t('p.fare.partial')})` : ''} ` : ''}
+          {t(many ? 'p.od.priceNoteGroup' : 'p.od.priceNote', { operator: operators })}
+        </small>
+      </p>
+    );
+  }
   return (
     <p className="trip-detail-price">
-      <b>{t('p.fare.from', { price: chf(p.second.chf) })}</b>
+      <b>{t('p.fare.from', { price: chf(train!) })}</b>
       <small>
-        {t('p.fare.note')}
-        {p.partial ? ` (${t('p.fare.partial')})` : ''}
+        {who}
+        {t(many ? 'p.fare.noteGroup' : 'p.fare.note')}
+        {p!.partial ? ` (${t('p.fare.partial')})` : ''}
       </small>
     </p>
   );
@@ -142,6 +172,7 @@ function Timeline({ trip, fromName, toName, onShow, onStop }: Props) {
   return (
     <ol className="timeline">
       {legs.map((l, i) => {
+        if (l.mode === 'onDemand') return <ShuttleRide key={i} leg={l} fromName={l.from.name || (i <= 1 ? fromName : '')} toName={l.to.name || (i >= last - 1 ? toName : '')} final={i === last} onShow={onShow} />;
         if (isRide(l)) return <Ride key={i} leg={l} final={i === last} onShow={onShow} onStop={onStop} />;
         const prev = legs[i - 1];
         const next = legs[i + 1];

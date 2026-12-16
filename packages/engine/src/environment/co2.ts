@@ -37,6 +37,8 @@ function keyFor(mode: LegMode, hint?: { category?: string }): string {
     // A shared bike is a bike; the e-bike factor is applied leg by leg where the bike is known.
     case 'sharedBike': return 'bike';
     case 'walk': return 'walk';
+    // A shuttle booked on demand is a car or a minibus driven for few people: counted as a car.
+    case 'onDemand': return 'car';
   }
 }
 

@@ -8,6 +8,8 @@ import { platformLabel } from './Departures.js';
 import { Warning } from './Icons.js';
 import { Clock } from './Clock.js';
 import { chf, useFares } from '../lib/fares.js';
+import { shuttleFare, type Group } from '../lib/flex.js';
+import { trainPayers } from '@pareto/paths/options';
 import { OccupancyGauge, fullest } from './OccupancyGauge.js';
 import { LegChain, ModeIcon } from './LineBadge.js';
 
@@ -15,6 +17,8 @@ export const changesLabel = (n: number, t: T) => (n === 0 ? t('p.res.direct') : 
 
 interface Props {
   state: TripsState;
+  /** Who travels: the prices are the group's. */
+  group: Group;
   /** The search was "now": the next departures say in how many minutes. */
   live: boolean;
   hovered: string | null;
@@ -68,7 +72,11 @@ export function Results(props: Props) {
               const inMin = minutesUntil(trip.departure, now);
               const notices = trip.legs.some((l) => l.notices?.length);
               const cancelled = trip.legs.some((l) => l.cancelled);
-              const price = prices[trip.id]?.second;
+              const one = prices[trip.id]?.second;
+              const train = one ? { chf: one.chf * trainPayers(props.group) } : undefined;
+              const shuttle = shuttleFare(trip, props.group);
+              // With a shuttle, the price of the whole: the train's and the shuttle's, for the whole group.
+              const price = train && shuttle !== null ? { chf: train.chf + shuttle } : train && !trip.legs.some((l) => l.mode === 'onDemand') ? train : undefined;
               const crowd = fullest(trip.legs.filter((l) => l.mode === 'rail').map((l) => l.occupancy));
               return (
                 <li key={trip.id}>

@@ -1,0 +1,77 @@
+import type { TripLeg } from '@pareto/paths/types';
+import { duration, hhmm } from '@web/lib/format.js';
+import { chf } from '../lib/fares.js';
+import { aheadLabel } from '../lib/flex.js';
+import { legCoords, type Coord } from '../lib/mapdata.js';
+import { dayLabel, sameDay } from '../lib/time.js';
+import { useI18n } from '../i18n/index.js';
+import { LineBadge } from './LineBadge.js';
+
+function Time({ at }: { at: string }) {
+  return (
+    <span className="tl-time">
+      <time dateTime={at}>{hhmm(at)}</time>
+    </span>
+  );
+}
+
+/**
+ * An on-demand shuttle in the timeline of a trip: where and when it picks up, by when and how it
+ * is booked, its price. The vehicle has no timetable: the times are the planned ones.
+ */
+export function ShuttleRide({ leg: l, fromName, toName, final, onShow }: { leg: TripLeg; fromName: string; toName: string; final: boolean; onShow: (c: Coord[]) => void }) {
+  const { t, lang } = useI18n();
+  const d = l.onDemand;
+  const bookBy = d ? (sameDay(d.bookBy, l.departure) ? t('p.od.bookBy', { time: hhmm(d.bookBy) }) : t('p.od.bookByDay', { day: dayLabel(d.bookBy, lang), time: hhmm(d.bookBy) })) : '';
+  return (
+    <>
+      <li className="tl-stop is-shuttle">
+        <Time at={l.departure} />
+        <span className="tl-dot" aria-hidden="true" />
+        <strong className="tl-name">{fromName ? t('p.od.pickupAt', { place: fromName }) : l.line?.name}</strong>
+      </li>
+      <li className="tl-leg tl-ride tl-shuttle">
+        <span className="tl-time" />
+        <span className="tl-line" aria-hidden="true" />
+        <div className="tl-body">
+          <button type="button" className="tl-ride-head is-button" onClick={() => onShow(legCoords(l))} title={t('p.trip.showOnMap')}>
+            {l.line && <LineBadge line={{ ...l.line, mode: 'onDemand' }} />}
+            <span>{duration(l.durationMin)}</span>
+          </button>
+          {d && (
+            <ul className="shuttle-facts">
+              <li>{t('p.od.window', { start: hhmm(d.pickup.start), end: hhmm(d.pickup.end) })}</li>
+              <li>
+                <b>{bookBy}</b> · {aheadLabel(d.booking, t)}
+              </li>
+              {(d.booking.url || d.booking.phone) && (
+                <li className="shuttle-book">
+                  {d.booking.url && (
+                    <a href={d.booking.url} target="_blank" rel="noreferrer">
+                      {t('p.od.online')}
+                    </a>
+                  )}
+                  {d.booking.phone && <a href={`tel:${d.booking.phone.replace(/\s+/g, '')}`}>{t('p.od.phone', { phone: d.booking.phone })}</a>}
+                </li>
+              )}
+              {[d.booking.message, ...(d.booking.notes ?? [])].filter(Boolean).map((m) => (
+                <li key={m} className="shuttle-message">
+                  {m}
+                </li>
+              ))}
+              <li>{d.fare ? t('p.od.price', { price: chf(d.fare.chf) }) : t('p.od.noPrice')}</li>
+              <li className="shuttle-note">
+                {t('p.od.by', { operator: d.operator })}. {t('p.od.note')}
+              </li>
+            </ul>
+          )}
+        </div>
+      </li>
+      <li className={final ? 'tl-stop is-end' : 'tl-stop'}>
+        <Time at={l.arrival} />
+        <span className="tl-dot" aria-hidden="true" />
+        <strong className="tl-name">{toName}</strong>
+      </li>
+    </>
+  );
+}

@@ -131,6 +131,101 @@ export interface TripLeg extends Omit<Leg, 'from' | 'to' | 'intermediateStops'> 
   bikes?: true;
   /** On a drive: the car park it ends at. */
   parking?: Parking;
+  /** On an on-demand shuttle (mode `onDemand`): its zone, how to book it, its price. */
+  onDemand?: OnDemandRide;
+}
+
+/** How a demand-responsive service is booked (GTFS-Flex booking_rules). */
+export interface FlexBooking {
+  /** Booked at least this long before the pick-up, in minutes (0: up to the last moment). */
+  minNoticeMin: number;
+  /** And at most this long before; absent when the feed sets no limit. */
+  maxNoticeMin?: number;
+  url?: string;
+  phone?: string;
+  /** What the operator says about booking ("Buchungen nur via App möglich"), in its language. */
+  message?: string;
+  notes?: string[];
+}
+
+/** The hours of a zone: these days of the week ("1111100" = Monday to Friday), local times. */
+export interface FlexHours {
+  days: string;
+  /** "06:00"; `end` may be past midnight ("25:00" = 01:00 the next morning). */
+  start: string;
+  end: string;
+}
+
+/** A price of a ride with an on-demand service, CHF for one adult. */
+export interface FlexFare {
+  chf: number;
+  /** Where the price comes from: the operator's published tariff. */
+  source: string;
+  /** Children under this age ride free with an adult. */
+  freeUnder?: number;
+  /** Young people under this age pay half. */
+  halfUnder?: number;
+}
+
+/** The on-demand part of a trip: a shuttle booked ahead that picks up inside its zone. */
+export interface OnDemandRide {
+  /** The zone (GTFS-Flex location or location group id): "odv_31". */
+  zone: string;
+  /** The zone's name: "myBuxi Gotthardregion". */
+  name: string;
+  /** The service (GTFS route_short_name): "myBuxi-Gotthard". */
+  service: string;
+  /** The operator (GTFS agency_name): "mybuxi AG". */
+  operator: string;
+  /**
+   * When the vehicle comes for the traveller: from the planned time on, or, before a train, up to
+   * it. The operator confirms the time when the ride is booked.
+   */
+  pickup: { start: string; end: string };
+  booking: FlexBooking;
+  /** The latest instant the ride can still be booked (pick-up minus the minimum notice). */
+  bookBy: string;
+  /** The earliest, where the feed sets a limit. */
+  bookFrom?: string;
+  fare?: FlexFare;
+}
+
+/** A demand-responsive zone as the map draws it. */
+export interface FlexZoneSummary {
+  id: string;
+  name: string;
+  service: string;
+  operator: string;
+  /** Picks up anywhere inside an outline (`area`), or only at given stops (`stops`). */
+  kind: 'area' | 'stops';
+  /** [west, south, east, north]. */
+  bbox: [number, number, number, number];
+  /** GeoJSON Polygon or MultiPolygon coordinates of an area. */
+  area?: { type: 'Polygon' | 'MultiPolygon'; coordinates: unknown };
+  /** The stops of a zone of stops. */
+  stops?: FlexStop[];
+}
+
+/** A place where the shuttle picks up: a stop of the zone, or a stop of the timetable inside its outline. */
+export interface FlexStop extends LatLon {
+  id: string;
+  name: string;
+}
+
+/** A zone in full: when it runs, how it is booked, what it costs, whether it runs now. */
+export interface FlexZone extends FlexZoneSummary {
+  operatorUrl?: string;
+  booking: FlexBooking;
+  hours: FlexHours[];
+  fare?: FlexFare;
+  /** The source's clock. */
+  now: string;
+  /** It picks up now. */
+  open: boolean;
+  /** The next time it opens, when it is closed now (within a week). */
+  opensAt?: string;
+  /** Where it picks up: the zone's stops, or the timetable's stops inside an area. */
+  pickups: FlexStop[];
 }
 
 /** Where the car is left before boarding: a P+Rail car park. */
@@ -170,7 +265,26 @@ export interface TripOptions {
   egress: Exclude<AccessMode, 'car'>;
   /** Public transport used; all when every group is there. */
   modes: TransitGroup[];
+  /** On-demand shuttles (GTFS-Flex zones) may take the traveller to or from the stop, or the whole way. */
+  onDemand: boolean;
+  /**
+   * Who travels: the prices are those of the whole group, and the shop is told (a family booked
+   * by one of them). Adults, 1 to 9; the age of each child under 16, at most 8 children.
+   */
+  adults: number;
+  children: number[];
 }
+
+/** One of the people who travel, as the shop is told: an adult, or a child of that age. */
+export interface Traveller {
+  kind: 'adult' | 'child';
+  age?: number;
+}
+
+export const MAX_ADULTS = 9;
+export const MAX_CHILDREN = 8;
+/** A child is under this age (Swiss public transport: the child fare to 16, free under 6). */
+export const CHILD_UNDER = 16;
 
 export const DEFAULT_OPTIONS: TripOptions = {
   maxChanges: null,
@@ -180,6 +294,9 @@ export const DEFAULT_OPTIONS: TripOptions = {
   access: 'walk',
   egress: 'walk',
   modes: [...TRANSIT_GROUPS],
+  onDemand: true,
+  adults: 1,
+  children: [],
 };
 
 /** One end of a trip: a stop by its id, anything else by its position. */
@@ -285,4 +402,7 @@ export interface PathsProvider {
   departures(q: { stopId: string; time?: string; n: number; cursor?: string; lang: string }): Promise<StopBoard>;
   trips(q: TripsQuery): Promise<TripsAnswer>;
   run(q: { tripId: string; lang: string }): Promise<Run | null>;
+  /** The on-demand zones that overlap a section of the map; none without a GTFS-Flex feed. */
+  zonesIn?(q: { min: LatLon; max: LatLon }): Promise<FlexZoneSummary[]>;
+  zone?(q: { id: string; lang: string }): Promise<FlexZone | null>;
 }

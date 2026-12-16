@@ -1,6 +1,8 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Hono, type Context } from 'hono';
 import { PARETO_RULES, localToUtc, type EngineDeps } from '@pareto/engine';
-import { BadRequest, GatewayExtras, MotisPaths, box, departuresQuery, lang, point, token, tripsQuery, type FareTrip, type PathsExtras, type PathsProvider } from '@pareto/paths';
+import { AREA, BadRequest, FlexCatalogue, GatewayExtras, MotisPaths, box, departuresQuery, lang, point, token, tripsQuery, type FareTrip, type FlexFeed, type PathsExtras, type PathsProvider } from '@pareto/paths';
 import { httpGet } from './httpGet.js';
 
 /**
@@ -17,6 +19,22 @@ export function pathsClock(env = process.env): () => Date {
   const [date, time] = at.split('T') as [string, string];
   const offset = localToUtc(date, time, PARETO_RULES.timezone).getTime() - Date.now();
   return () => new Date(Date.now() + offset);
+}
+
+/**
+ * The on-demand zones (data/build/flex.json, built by data/scripts/build-flex.py from the
+ * national GTFS-Flex feed). FLEX_PATH=off, or no file: Paths plans no shuttle.
+ */
+export function loadFlex(env = process.env): FlexCatalogue | undefined {
+  if (env.FLEX_PATH === 'off') return undefined;
+  const path = env.FLEX_PATH ?? resolve(import.meta.dirname, '../../../data/build/flex.json');
+  if (!existsSync(path)) return undefined;
+  try {
+    return new FlexCatalogue(JSON.parse(readFileSync(path, 'utf8')) as FlexFeed, PARETO_RULES.timezone);
+  } catch (e) {
+    console.error(`flex: ${path} unreadable`, e);
+    return undefined;
+  }
 }
 
 /**
@@ -38,6 +56,7 @@ async function asked(c: Context): Promise<URLSearchParams> {
  */
 export function pathsRoutes(cfg: { motisUrl: string; otdUrl?: string }, engine?: Pick<EngineDeps, 'routing' | 'rules' | 'parkRail' | 'trafficFactor'>, provider?: PathsProvider, extrasIn?: PathsExtras): Hono {
   const extras: PathsExtras | undefined = extrasIn ?? (cfg.otdUrl ? new GatewayExtras(cfg.otdUrl) : undefined);
+  const flex = provider ? undefined : loadFlex();
   const paths: PathsProvider =
     provider ??
     new MotisPaths({
@@ -47,6 +66,7 @@ export function pathsRoutes(cfg: { motisUrl: string; otdUrl?: string }, engine?:
       now: pathsClock(),
       bikeCarriage: process.env.PATHS_BIKE_CARRIAGE === '1',
       ...(extras ? { extras } : {}),
+      ...(flex ? { flex } : {}),
       // "By car to the first stop" is Pareto's park and rail: its car parks, its rules, its routing.
       ...(engine?.parkRail.length ? { parkRail: { sites: engine.parkRail, routing: engine.routing, rules: engine.rules, ...(engine.trafficFactor ? { trafficFactor: engine.trafficFactor } : {}) } } : {}),
     });
@@ -67,6 +87,23 @@ export function pathsRoutes(cfg: { motisUrl: string; otdUrl?: string }, engine?:
   app.on(READ, '/stops', async (c) => {
     const q = await asked(c);
     return c.json(await paths.stopsIn({ ...box(q), lang: lang(q) }));
+  });
+  // The on-demand zones in a section of the map, and one zone in full (hours, booking, pick-ups).
+  app.get('/zones', async (c) => {
+    const q = new URL(c.req.url).searchParams;
+    c.header('cache-control', 'public, max-age=3600');
+    // Any size, and clamped to the area served: there are a dozen zones in the whole country.
+    const ll = (v: string | null, name: string) => {
+      const m = /^(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(v ?? '');
+      if (!m) throw new BadRequest(`${name} must be "lat,lon"`);
+      return { lat: Math.min(AREA.maxLat, Math.max(AREA.minLat, Number(m[1]))), lon: Math.min(AREA.maxLon, Math.max(AREA.minLon, Number(m[2]))) };
+    };
+    return c.json((await paths.zonesIn?.({ min: ll(q.get('min'), 'min'), max: ll(q.get('max'), 'max') })) ?? []);
+  });
+  app.get('/zone', async (c) => {
+    const q = new URL(c.req.url).searchParams;
+    const z = await paths.zone?.({ id: token(q.get('id'), 'id'), lang: lang(q) });
+    return z ? c.json(z) : c.json({ error: 'no such zone' }, 404);
   });
   app.on(READ, '/departures', async (c) => c.json(await paths.departures(departuresQuery(await asked(c)))));
   app.on(READ, '/trips', async (c) => c.json(await paths.trips(tripsQuery(await asked(c)))));

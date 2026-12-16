@@ -2,6 +2,8 @@ import { decodePolyline, localToUtc, mapMode, stationId } from '@pareto/engine';
 import type { LatLon, LegMode } from '@pareto/engine/types';
 import type {
   Departure,
+  FlexZone,
+  FlexZoneSummary,
   Endpoint,
   Journey,
   LineRef,
@@ -21,6 +23,7 @@ import type {
   TripsQuery,
 } from './types.js';
 import type { PathsExtras } from './extras.js';
+import { checkTrip, mergeHops, pickupsInside, retimeDirect, type FlexCatalogue } from './flex.js';
 import { BadRequest } from './http.js';
 import { parkRailTrips, type ParkRailDeps } from './parkRail.js';
 import { tripId } from './tripId.js';
@@ -58,6 +61,11 @@ interface MPlace {
   cancelled?: boolean;
   modes?: string[];
   alerts?: MAlert[];
+  /** On a FLEX leg: the zone (GTFS-Flex location or location group) and the hours of its service day. */
+  flex?: string;
+  flexId?: string;
+  flexStartPickupDropOffWindow?: string;
+  flexEndPickupDropOffWindow?: string;
 }
 interface MMatch {
   type: 'STOP' | 'ADDRESS' | 'PLACE';
@@ -143,6 +151,12 @@ export interface MotisPathsOptions {
   parkRail?: ParkRailDeps;
   /** Occupancy forecast (and, for the API, formation and fares): apps/otd-gateway. */
   extras?: PathsExtras;
+  /**
+   * The on-demand zones (GTFS-Flex, data/build/flex.json). With it, MOTIS is asked for shuttles
+   * (FLEX mode, the same feed loaded as a dataset of its own) to and from the stops and for the
+   * whole way, and what MOTIS does not check of them is checked here (flex.ts).
+   */
+  flex?: FlexCatalogue;
 }
 
 const at = (iso: string) => new Date(iso).getTime();
@@ -185,9 +199,12 @@ const STREET_MODE = { walk: 'WALK', bike: 'BIKE', car: 'CAR' } as const;
  * The MOTIS parameters of a trip search, from the traveller's options. `bikeCarriage`: the
  * timetable says which vehicles carry bikes, so that the others can be left out.
  */
-export function planParams(o: TripOptions, bikeCarriage = false): Record<string, string | number | boolean> {
+export function planParams(o: TripOptions, bikeCarriage = false, flex = false): Record<string, string | number | boolean> {
   const access = o.bikeAlong ? 'bike' : o.access;
   const egress = o.bikeAlong ? 'bike' : o.egress;
+  // Shuttles where the traveller would otherwise walk: a bike or a car does not board one.
+  const shuttle = flex && o.onDemand && !o.bikeAlong;
+  const street = (by: 'walk' | 'bike' | 'car') => (shuttle && by === 'walk' ? 'WALK,FLEX' : STREET_MODE[by]);
   // The whole way by the means of getting to the stop, except by car: Paths plans public transport.
   const direct = access === 'bike' ? 'bike' : 'walk';
   const all = TRANSIT_GROUPS.every((g) => o.modes.includes(g));
@@ -199,11 +216,11 @@ export function planParams(o: TripOptions, bikeCarriage = false): Record<string,
     ...(o.walk === 'slow' ? { transferTimeFactor: SLOW_TRANSFER_FACTOR } : {}),
     ...(o.stepFree ? { pedestrianProfile: 'WHEELCHAIR' } : {}),
     ...(o.bikeAlong && bikeCarriage ? { requireBikeTransport: true } : {}),
-    ...(access !== 'walk' ? { preTransitModes: STREET_MODE[access] } : {}),
-    ...(egress !== 'walk' ? { postTransitModes: STREET_MODE[egress] } : {}),
+    ...(access !== 'walk' || shuttle ? { preTransitModes: street(access) } : {}),
+    ...(egress !== 'walk' || shuttle ? { postTransitModes: street(egress) } : {}),
     ...(reach(access) !== ACCESS_MAX_S.walk ? { maxPreTransitTime: reach(access) } : {}),
     ...(reach(egress) !== ACCESS_MAX_S.walk ? { maxPostTransitTime: reach(egress) } : {}),
-    directModes: STREET_MODE[direct],
+    directModes: street(direct),
     maxDirectTime: DIRECT_MAX_S[direct],
     ...(all ? {} : { transitModes: o.modes.flatMap((g) => MODES_OF[g]).join(',') }),
   };
@@ -343,6 +360,7 @@ function pathLengthM(g: [number, number][]): number {
 function tripLeg(l: MLeg, streetAs?: LegMode): TripLeg {
   const mapped = mapMode(l.mode);
   const mode = streetAs && STREET.has(mapped) ? streetAs : mapped;
+  if (mode === 'onDemand') return flexLeg(l);
   const transit = !STREET.has(mode);
   const geometry = l.legGeometry ? decodePolyline(l.legGeometry.points, l.legGeometry.precision) : undefined;
   const n = notices([...(l.alerts ?? []), ...(l.from.alerts ?? []), ...(l.to.alerts ?? [])], l.startTime, l.endTime);
@@ -370,14 +388,59 @@ function tripLeg(l: MLeg, streetAs?: LegMode): TripLeg {
   };
 }
 
-function toTrip(it: MItinerary, streetAs?: LegMode): Trip {
+/**
+ * A shuttle of a GTFS-Flex zone. MOTIS names neither end (the shuttle comes to a point of the
+ * street): the ends are named after the legs around it in `toTrip`. Its line is the service.
+ */
+function flexLeg(l: MLeg): TripLeg {
+  const zone = l.from.flex ?? l.to.flex ?? '';
+  const geometry = l.legGeometry ? decodePolyline(l.legGeometry.points, l.legGeometry.precision) : undefined;
+  return {
+    mode: 'onDemand',
+    from: tripStop(l.from),
+    to: tripStop(l.to),
+    departure: l.startTime,
+    arrival: l.endTime,
+    scheduledDeparture: l.scheduledStartTime ?? l.startTime,
+    scheduledArrival: l.scheduledEndTime ?? l.endTime,
+    realTime: false,
+    durationMin: Math.round(l.duration / 60),
+    distanceM: Math.round(l.distance ?? (geometry ? pathLengthM(geometry) : 0)),
+    line: { name: zone, ...(l.agencyName ? { operator: l.agencyName } : {}) },
+    ...(geometry ? { geometry } : {}),
+  };
+}
+
+function toTrip(it: MItinerary, streetAs?: LegMode, flex?: FlexCatalogue): Trip {
   const legs = it.legs.map((l) => tripLeg(l, streetAs));
+  legs.forEach((leg, i) => {
+    if (leg.mode !== 'onDemand') return;
+    const m = it.legs[i]!;
+    const id = m.from.flexId ?? m.to.flexId;
+    // The ends of the shuttle: the stop it takes the traveller to or from, else the next point named.
+    // MOTIS calls the ends of the search START and END: the page names those itself.
+    const named = (n: string | undefined) => (n && n !== 'START' && n !== 'END' ? n : '');
+    if (!leg.from.name) leg.from = { ...leg.from, name: named(legs[i - 1]?.from.name) };
+    if (!leg.to.name) leg.to = { ...leg.to, name: named(legs[i + 1]?.to.name) };
+    const later = legs.slice(i + 1).some((x) => !STREET.has(x.mode));
+    const ride = id && flex ? flex.ride(id, leg.departure, leg.arrival, later) : null;
+    if (ride) {
+      leg.onDemand = ride;
+      leg.line = { name: ride.service, operator: ride.operator };
+    }
+  });
+  // MOTIS puts a walk of no length on each side of a shuttle (to and from the street): left out.
+  const near = (i: number) => legs[i - 1]?.mode === 'onDemand' || legs[i + 1]?.mode === 'onDemand';
+  const kept = legs.filter((l, i) => !(STREET.has(l.mode) && l.durationMin === 0 && l.distanceM < 50 && near(i) && legs.length > 1));
+  legs.splice(0, legs.length, ...kept);
+  const rides = legs.filter((l) => !STREET.has(l.mode)).length;
   return {
     id: tripId(legs, it.startTime, it.endTime),
     departure: it.startTime,
     arrival: it.endTime,
     durationMin: Math.round(it.duration / 60),
-    changes: it.transfers,
+    // MOTIS does not count boarding the shuttle as a change.
+    changes: legs.some((l) => l.mode === 'onDemand') ? Math.max(0, rides - 1) : it.transfers,
     legs,
   };
 }
@@ -532,12 +595,15 @@ export class MotisPaths implements PathsProvider {
     // By car means park and rail: the timetable is then searched on foot, from the door and
     // from each car park, and the drive is put in front.
     const byCar = !!pr && q.options.access === 'car' && !q.options.bikeAlong;
-    const params = planParams(byCar ? { ...q.options, access: 'walk' } : q.options, this.o.bikeCarriage === true);
+    const flex = this.o.flex;
+    const params = planParams(byCar ? { ...q.options, access: 'walk' } : q.options, this.o.bikeCarriage === true, !!flex);
+    // Driven to a car park: no shuttle from there.
+    if (byCar && typeof params.preTransitModes === 'string') params.preTransitModes = 'WALK';
     // With car parks, "earlier" and "later" are times of our own: one MOTIS cursor per search would not do.
     const page = byCar && q.cursor ? carCursor(q.cursor) : null;
     const time = page?.time ?? this.instant(q.time);
     const arriveBy = page?.arriveBy ?? q.arriveBy;
-    const ask = (fromPlace: string, toPlace: string, at: Date, arr: boolean, more: { pageCursor?: string; searchWindow?: number } = {}) =>
+    const one = (fromPlace: string, toPlace: string, at: Date, arr: boolean, more: { pageCursor?: string; searchWindow?: number }, with_: Record<string, string | number | boolean>) =>
       this.get<MPlan>('/api/v6/plan', {
         fromPlace,
         toPlace,
@@ -545,9 +611,20 @@ export class MotisPaths implements PathsProvider {
         arriveBy: arr,
         detailedTransfers: false,
         language: q.lang,
-        ...params,
+        ...with_,
         ...more,
       });
+    // With shuttles, MOTIS keeps the best of each search only: a shuttle to the door of the
+    // hotel puts the train that stops beside it out of the answer. Public transport alone is
+    // asked too, and the shuttles are added to it (its pages, "earlier" and "later", lead).
+    const plain = planParams(byCar ? { ...q.options, access: 'walk' } : q.options, this.o.bikeCarriage === true, false);
+    const shuttles = params.directModes !== plain.directModes || params.postTransitModes !== plain.postTransitModes || (!byCar && params.preTransitModes !== plain.preTransitModes);
+    const ask = async (fromPlace: string, toPlace: string, at: Date, arr: boolean, more: { pageCursor?: string; searchWindow?: number } = {}): Promise<MPlan> => {
+      if (!shuttles) return one(fromPlace, toPlace, at, arr, more, plain);
+      const [pt, sh] = await Promise.all([one(fromPlace, toPlace, at, arr, more, plain), one(fromPlace, toPlace, at, arr, more, params).catch(() => ({}) as MPlan)]);
+      const withShuttle = (list: MItinerary[] | undefined) => (list ?? []).filter((it) => it.legs.some((l) => l.mode === 'FLEX'));
+      return { ...pt, itineraries: [...(pt.itineraries ?? []), ...withShuttle(sh.itineraries)], direct: [...(pt.direct ?? []), ...withShuttle(sh.direct)] };
+    };
     const cursor = byCar || !q.cursor ? {} : { pageCursor: q.cursor };
     // A link kept for months may hold the id of a stop the new timetable names otherwise:
     // its position still stands.
@@ -560,11 +637,28 @@ export class MotisPaths implements PathsProvider {
       const seen = new Set<string>();
       return list.filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))).sort((a, b) => at(a.departure) - at(b.departure) || at(a.arrival) - at(b.arrival));
     };
-    const home = ordered((res.itineraries ?? []).map((it) => toTrip(it)));
+    const withShuttle = (t: Trip) => {
+      if (!flex) return t;
+      const m = mergeHops(t, flex);
+      return m === t ? t : { ...m, id: tripId(m.legs, m.departure, m.arrival) };
+    };
+    const usable = (t: Trip) => !flex || checkTrip(t, flex, now) === null;
+    const hasShuttle = (it: MItinerary) => it.legs.some((l) => l.mode === 'FLEX');
+    // A shuttle for the whole way is a connection like the others, at the first time it can run.
+    const shuttleOnly = flex
+      ? (res.direct ?? [])
+          .filter(hasShuttle)
+          .slice(0, 1)
+          .flatMap((it) => {
+            const moved = retimeDirect(toTrip(it, undefined, flex), flex, time, now, arriveBy);
+            return moved && usable(moved) ? [{ ...moved, id: tripId(moved.legs, moved.departure, moved.arrival) }] : [];
+          })
+      : [];
+    const home = ordered(undominated([...(res.itineraries ?? []).map((it) => withShuttle(toTrip(it, undefined, flex))).filter(usable), ...shuttleOnly]));
     const answer = (trips: Trip[], more: { earlier?: string; later?: string; notes: TripsAnswer['notes'] }): TripsAnswer => ({
       now: now.toISOString(),
       trips,
-      direct: (res.direct ?? []).slice(0, 1).map((it) => toTrip(it, street)),
+      direct: (res.direct ?? []).filter((it) => !hasShuttle(it)).slice(0, 1).map((it) => toTrip(it, street)),
       ...(more.notes?.length ? { notes: more.notes } : {}),
       ...(more.earlier ? { earlier: more.earlier } : {}),
       ...(more.later ? { later: more.later } : {}),
@@ -584,7 +678,7 @@ export class MotisPaths implements PathsProvider {
       arriveBy,
       timezone: this.o.timezone,
       home,
-      search: async (from, when, arr, searchWindow) => ((await ask(latlon(from), end(q.to), when, arr, searchWindow ? { searchWindow } : {})).itineraries ?? []).map((it) => toTrip(it)),
+      search: async (from, when, arr, searchWindow) => ((await ask(latlon(from), end(q.to), when, arr, searchWindow ? { searchWindow } : {})).itineraries ?? []).map((it) => withShuttle(toTrip(it, undefined, flex))).filter(usable),
     });
     const trips = ordered([...home, ...driven.trips]);
     const minute = (ms: number) => Math.floor(ms / 60000);
@@ -596,6 +690,22 @@ export class MotisPaths implements PathsProvider {
       ...(Number.isFinite(first) ? { earlier: `pr.e.${minute(first) - 1}` } : {}),
       ...(Number.isFinite(last) ? { later: `pr.l.${minute(last) + 1}` } : {}),
     });
+  }
+
+  async zonesIn(q: { min: LatLon; max: LatLon }): Promise<FlexZoneSummary[]> {
+    return this.o.flex?.zonesIn(q.min, q.max) ?? [];
+  }
+
+  async zone(q: { id: string; lang: string }): Promise<FlexZone | null> {
+    const cat = this.o.flex;
+    const s = cat?.summary(q.id);
+    if (!cat || !s) return null;
+    // An area picks up anywhere: its stations and stops are the places to name for it.
+    const pickups =
+      s.kind === 'area'
+        ? pickupsInside(cat, q.id, await this.stopsIn({ min: { lat: s.bbox[1], lon: s.bbox[0] }, max: { lat: s.bbox[3], lon: s.bbox[2] }, lang: q.lang }).catch(() => []))
+        : [];
+    return cat.zone(q.id, this.now(), pickups);
   }
 
   async run(q: { tripId: string; lang: string }): Promise<Run | null> {
@@ -614,6 +724,17 @@ export class MotisPaths implements PathsProvider {
       ...(n ? { notices: n } : {}),
     };
   }
+}
+
+/**
+ * Trips with a shuttle that another trip beats: leaving no earlier and arriving no later, with
+ * no more shuttles. A shuttle costs extra and must be booked; it is offered where it gains time.
+ */
+export function undominated(trips: Trip[]): Trip[] {
+  const shuttles = (t: Trip) => t.legs.filter((l) => l.mode === 'onDemand').length;
+  // Beaten: another trip leaves no earlier, arrives no later, with no more shuttles, and is not the same.
+  const beats = (p: Trip, t: Trip) => p !== t && at(p.departure) >= at(t.departure) && at(p.arrival) <= at(t.arrival) && shuttles(p) <= shuttles(t) && (at(p.departure) > at(t.departure) || at(p.arrival) < at(t.arrival) || shuttles(p) < shuttles(t));
+  return trips.filter((t) => !shuttles(t) || !trips.some((p) => beats(p, t)));
 }
 
 const MODE_ORDER: LegMode[] = ['rail', 'metro', 'tram', 'bus', 'boat', 'funicular', 'cableway'];

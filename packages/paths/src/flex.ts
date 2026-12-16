@@ -1,0 +1,441 @@
+import { localToUtc } from '@pareto/engine';
+import type { LatLon } from '@pareto/engine/types';
+import type { FlexBooking, FlexFare, FlexHours, FlexStop, FlexZone, FlexZoneSummary, OnDemandRide, Trip, TripLeg } from './types.js';
+
+/**
+ * On-demand shuttles from the national GTFS-Flex feed (opentransportdata.swiss, "gtfsflex").
+ * MOTIS plans the shuttle legs from the same feed (FLEX mode) but passes on only the zone's id
+ * and name: this catalogue knows the rest (operator, booking rules, hours, outline), built by
+ * data/scripts/build-flex.py into data/build/flex.json.
+ *
+ * MOTIS 2.11.4 also leaves some checks to us (tested 16.12.2026 on the j27 feed):
+ *  - a shuttle for the whole way ignores the zone's days and hours (offered at 03:30, or on a
+ *    weekday in a weekend-only zone);
+ *  - the minimum notice is not kept (a ride that starts at the time of the search);
+ *  - some chains make no sense (shuttle, one stop by bus, shuttle again).
+ * `checkTrip` leaves those out; a shuttle for the whole way is moved to the first time it can run.
+ */
+
+/** data/build/flex.json, as build-flex.py writes it. */
+export interface FlexFeed {
+  source: string;
+  publisher: string;
+  version: string;
+  validFrom: string;
+  validTo: string;
+  zones: FeedZone[];
+  /** GTFS service_id → its days. `days`: Monday to Sunday, "1" when it runs. Dates YYYYMMDD. */
+  services: Record<string, { days: string; from: string; to: string; added: string[]; removed: string[] }>;
+}
+interface FeedZone {
+  id: string;
+  name: string;
+  service: string;
+  routeId: string;
+  operator: string;
+  operatorUrl?: string;
+  booking: FlexBooking;
+  /** Minutes after midnight of the service day; past 1440 is the next morning. */
+  hours: { service: string; start: number; end: number }[];
+  area?: { type: 'Polygon' | 'MultiPolygon'; coordinates: number[][][] | number[][][][] };
+  stops?: FlexStop[];
+  bbox?: [number, number, number, number];
+}
+
+/**
+ * Prices of a ride, by service (GTFS route_short_name), for one adult. The feed has no fares;
+ * these are the operators' published tariffs. A service not listed is priced when booked.
+ */
+export const FLEX_FARES: Record<string, FlexFare> = {
+  // "1 Zone CHF 8.00, jede weitere Zone CHF 5.00", valid from 16.12.2023 (read 16.12.2026).
+  // "Kinder bis 12 Jahre in Begleitung Erwachsener fahren gratis, Jugendliche bis 16 Jahre zahlen die Hälfte."
+  'myBuxi-Gotthard': { chf: 8, source: 'https://mybuxi.ch/fahrgaeste/regionen/gotthardregion/', freeUnder: 12, halfUnder: 17 },
+};
+
+/**
+ * The time the vehicle may come, as Paths says it: from the planned time on, and up to the train
+ * before a train (the operator gives the exact time when the ride is booked). Minutes.
+ */
+export const PICKUP_WINDOW_MIN = 10;
+/** A stop zone picks up this close to one of its stops. Metres. */
+const STOP_ZONE_M = 150;
+
+const DAY_MS = 86_400_000;
+const pad = (n: number) => String(n).padStart(2, '0');
+const hm = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+
+function addDays(ymd: string, n: number): string {
+  const d = new Date(Date.UTC(Number(ymd.slice(0, 4)), Number(ymd.slice(5, 7)) - 1, Number(ymd.slice(8, 10))) + n * DAY_MS);
+  return d.toISOString().slice(0, 10);
+}
+/** Monday 0 … Sunday 6. */
+const weekday = (ymd: string) => (new Date(`${ymd}T12:00:00Z`).getUTCDay() + 6) % 7;
+
+function localDate(t: Date, timezone: string): string {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+  return p.slice(0, 10);
+}
+
+function inRing(p: LatLon, ring: number[][]): boolean {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i] as [number, number];
+    const [xj, yj] = ring[j] as [number, number];
+    if (yi > p.lat !== yj > p.lat && p.lon < ((xj - xi) * (p.lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function inPolygon(p: LatLon, rings: number[][][]): boolean {
+  const [outer, ...holes] = rings;
+  return !!outer && inRing(p, outer) && !holes.some((h) => inRing(p, h));
+}
+const flatM = (a: LatLon, b: LatLon) => Math.hypot((a.lat - b.lat) * 111_320, (a.lon - b.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180));
+
+export interface Window {
+  start: Date;
+  end: Date;
+}
+
+export class FlexCatalogue {
+  private readonly byId = new Map<string, FeedZone>();
+  constructor(
+    readonly feed: FlexFeed,
+    private readonly timezone = 'Europe/Zurich',
+    private readonly fares: Record<string, FlexFare> = FLEX_FARES,
+  ) {
+    for (const z of feed.zones) this.byId.set(z.id, z);
+  }
+
+  has(id: string): boolean {
+    return this.byId.has(id);
+  }
+
+  private runs(serviceId: string, ymd: string): boolean {
+    const s = this.feed.services[serviceId];
+    if (!s) return false;
+    const d = ymd.replace(/-/g, '');
+    if (s.removed.includes(d)) return false;
+    if (s.added.includes(d)) return true;
+    return d >= s.from && d <= s.to && s.days[weekday(ymd)] === '1';
+  }
+
+  private at(ymd: string, min: number): Date {
+    const day = addDays(ymd, Math.floor(min / 1440));
+    return localToUtc(day, hm(min % 1440), this.timezone);
+  }
+
+  /** The times the zone picks up whose service day is between these local dates. */
+  windows(id: string, fromDay: string, toDay: string): Window[] {
+    const z = this.byId.get(id);
+    if (!z) return [];
+    const out: Window[] = [];
+    for (let d = fromDay; d <= toDay; d = addDays(d, 1))
+      for (const h of z.hours) if (this.runs(h.service, d)) out.push({ start: this.at(d, h.start), end: this.at(d, h.end) });
+    return out.sort((a, b) => a.start.getTime() - b.start.getTime());
+  }
+
+  /** The windows around an instant: from the day before (a night past midnight) to `days` after. */
+  private around(id: string, t: Date, days = 1): Window[] {
+    const d = localDate(t, this.timezone);
+    return this.windows(id, addDays(d, -1), addDays(d, days));
+  }
+
+  /** The window the whole ride from `start` to `end` fits in, if one does. */
+  windowOf(id: string, start: Date, end: Date): Window | undefined {
+    return this.around(id, start).find((w) => w.start <= start && end <= w.end);
+  }
+
+  openAt(id: string, t: Date): boolean {
+    return !!this.windowOf(id, t, t);
+  }
+
+  /** The first instant from `t` on when the zone picks up, within a week. */
+  nextOpen(id: string, t: Date): Date | undefined {
+    for (const w of this.around(id, t, 7)) {
+      if (w.end <= t) continue;
+      return w.start > t ? w.start : t;
+    }
+    return undefined;
+  }
+
+  /** The last instant up to `t` when a ride of `durMs` can end. */
+  lastOpen(id: string, t: Date, durMs: number): Date | undefined {
+    const d = localDate(t, this.timezone);
+    const ws = this.windows(id, addDays(d, -7), addDays(d, 1)).reverse();
+    for (const w of ws) {
+      if (w.start.getTime() + durMs > t.getTime()) continue;
+      return w.end < t ? w.end : t;
+    }
+    return undefined;
+  }
+
+  /** The point is where the zone picks up. */
+  contains(id: string, p: LatLon): boolean {
+    const z = this.byId.get(id);
+    if (!z) return false;
+    if (z.area) {
+      const polys = z.area.type === 'Polygon' ? [z.area.coordinates as number[][][]] : (z.area.coordinates as number[][][][]);
+      return polys.some((rings) => inPolygon(p, rings));
+    }
+    return (z.stops ?? []).some((s) => flatM(s, p) <= STOP_ZONE_M);
+  }
+
+  summary(id: string): FlexZoneSummary | null {
+    const z = this.byId.get(id);
+    if (!z) return null;
+    return {
+      id: z.id,
+      name: z.name,
+      service: z.service,
+      operator: z.operator,
+      kind: z.area ? 'area' : 'stops',
+      bbox: z.bbox ?? [0, 0, 0, 0],
+      ...(z.area ? { area: z.area } : {}),
+      ...(z.stops ? { stops: z.stops } : {}),
+    };
+  }
+
+  /** The zones that overlap a section of the map. */
+  zonesIn(min: LatLon, max: LatLon): FlexZoneSummary[] {
+    return this.feed.zones
+      .filter((z) => z.bbox && z.bbox[0] <= max.lon && z.bbox[2] >= min.lon && z.bbox[1] <= max.lat && z.bbox[3] >= min.lat)
+      .map((z) => this.summary(z.id)!);
+  }
+
+  /**
+   * The zone's hours as a week: the days with the same times put together. Services of
+   * holidays only (no weekday of their own) are left out.
+   */
+  hours(id: string): FlexHours[] {
+    const z = this.byId.get(id);
+    if (!z) return [];
+    const by = new Map<string, number[]>();
+    for (const h of z.hours) {
+      const s = this.feed.services[h.service];
+      if (!s) continue;
+      const key = `${h.start}-${h.end}`;
+      const days = by.get(key) ?? [0, 0, 0, 0, 0, 0, 0];
+      for (let i = 0; i < 7; i++) if (s.days[i] === '1') days[i] = 1;
+      by.set(key, days);
+    }
+    // A day that has two sets of times keeps both (Publicar Vaud: morning and afternoon).
+    return [...by.entries()]
+      .filter(([, d]) => d.some(Boolean))
+      .map(([k, d]) => {
+        const [s, e] = k.split('-').map(Number) as [number, number];
+        return { days: d.join(''), start: hm(s), end: hm(e) };
+      })
+      .sort((a, b) => a.days.indexOf('1') - b.days.indexOf('1') || a.start.localeCompare(b.start));
+  }
+
+  fare(id: string): FlexFare | undefined {
+    const z = this.byId.get(id);
+    return z ? this.fares[z.service] : undefined;
+  }
+
+  booking(id: string): FlexBooking | undefined {
+    return this.byId.get(id)?.booking;
+  }
+
+  /** A zone in full, at the instant `now`; `pickups` are given by the caller for an area. */
+  zone(id: string, now: Date, pickups: FlexStop[]): FlexZone | null {
+    const z = this.byId.get(id);
+    const s = this.summary(id);
+    if (!z || !s) return null;
+    const open = this.openAt(id, now);
+    const next = open ? undefined : this.nextOpen(id, now);
+    const fare = this.fare(id);
+    return {
+      ...s,
+      ...(z.operatorUrl ? { operatorUrl: z.operatorUrl } : {}),
+      booking: z.booking,
+      hours: this.hours(id),
+      ...(fare ? { fare } : {}),
+      now: now.toISOString(),
+      open,
+      ...(next ? { opensAt: next.toISOString() } : {}),
+      pickups: z.stops ?? pickups,
+    };
+  }
+
+  /**
+   * The on-demand part of a leg. `beforeTransit`: the shuttle takes the traveller to a train or
+   * a bus, and must be there in time.
+   */
+  ride(id: string, departure: string, arrival: string, beforeTransit: boolean): OnDemandRide | null {
+    const z = this.byId.get(id);
+    if (!z) return null;
+    const dep = new Date(departure).getTime();
+    const w = PICKUP_WINDOW_MIN * 60_000;
+    const pickup = beforeTransit ? { start: new Date(dep - w).toISOString(), end: departure } : { start: departure, end: new Date(dep + w).toISOString() };
+    const pickAt = new Date(pickup.start).getTime();
+    const fare = this.fare(id);
+    void arrival;
+    return {
+      zone: z.id,
+      name: z.name,
+      service: z.service,
+      operator: z.operator,
+      pickup,
+      booking: z.booking,
+      bookBy: new Date(pickAt - z.booking.minNoticeMin * 60_000).toISOString(),
+      ...(z.booking.maxNoticeMin ? { bookFrom: new Date(pickAt - z.booking.maxNoticeMin * 60_000).toISOString() } : {}),
+      ...(fare ? { fare } : {}),
+    };
+  }
+}
+
+const ROAD = new Set(['bus', 'tram']);
+const ms = (iso: string) => new Date(iso).getTime();
+const isStreet = (l: TripLeg) => l.mode === 'walk' || l.mode === 'bike' || l.mode === 'ebike' || l.mode === 'sharedBike' || l.mode === 'car';
+
+/** Why a trip with a shuttle cannot be offered, or null when it can. */
+export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 'twice' | 'detour';
+
+/**
+ * Whether the shuttles of a trip can be booked as planned, at the instant `now`:
+ *  - each shuttle runs in its zone's hours, the whole ride (MOTIS does not check a shuttle for
+ *    the whole way);
+ *  - it can still be booked (minimum notice) and already be (maximum notice);
+ *  - one shuttle per zone, at the start or the end of the trip;
+ *  - no public transport inside the zone the shuttle already serves, when the trip starts and
+ *    ends in it (shuttle, bus, shuttle), nor back into it after the shuttle left it.
+ */
+export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusal | null {
+  const rides = trip.legs.filter((l) => !isStreet(l));
+  const flex = rides.filter((l) => l.mode === 'onDemand');
+  if (!flex.length) return null;
+  const zones = flex.map((l) => l.onDemand?.zone ?? '');
+  if (zones.some((z) => !cat.has(z))) return 'unknownZone';
+  if (new Set(zones).size < zones.length) return 'twice';
+  for (const l of flex) {
+    const i = rides.indexOf(l);
+    if (i !== 0 && i !== rides.length - 1) return 'twice';
+  }
+  for (const l of flex) {
+    const z = l.onDemand!;
+    if (!cat.windowOf(z.zone, new Date(l.departure), new Date(l.arrival))) return 'closed';
+    if (new Date(z.bookBy) < now) return 'tooSoon';
+    if (z.bookFrom && new Date(z.bookFrom) > now) return 'tooEarly';
+  }
+  const first = trip.legs[0];
+  const last = trip.legs[trip.legs.length - 1];
+  for (const l of flex) {
+    const zone = l.onDemand!.zone;
+    const others = rides.filter((r) => r !== l);
+    if (!others.length) continue;
+    // Starts and ends in the zone: the shuttle could go the whole way.
+    if (first && last && cat.contains(zone, first.from) && cat.contains(zone, last.to)) return 'detour';
+    // Out of the zone by shuttle, then back into it.
+    const i = rides.indexOf(l);
+    if (i === 0 && others.some((r) => cat.contains(zone, r.to) && !cat.contains(zone, r.from))) return 'detour';
+    if (i === rides.length - 1 && others.some((r) => cat.contains(zone, r.from) && !cat.contains(zone, r.to)) && cat.contains(zone, first!.from)) return 'detour';
+  }
+  return null;
+}
+
+/**
+ * MOTIS puts a hop by bus inside the zone next to a shuttle (train to Andermatt, bus 422 one stop
+ * to "Reuss Parking", shuttle from there): the shuttle comes to the stop of the bus instead, at
+ * the time the bus would leave (or takes the traveller on to where the bus would go).
+ */
+export function mergeHops(trip: Trip, cat: FlexCatalogue): Trip {
+  let legs = trip.legs;
+  for (const k of legs.flatMap((l, i) => (l.mode === 'onDemand' && l.onDemand ? [i] : []))) {
+    const zone = legs[k]!.onDemand!.zone;
+    const hop = (j: number) => {
+      const r = legs[j];
+      return !!r && !isStreet(r) && r.mode !== 'onDemand' && (ROAD.has(r.mode) || r.durationMin <= 3) && cat.contains(zone, r.from) && cat.contains(zone, r.to);
+    };
+    let before = k - 1;
+    while (before >= 0 && isStreet(legs[before]!)) before--;
+    let after = k + 1;
+    while (after < legs.length && isStreet(legs[after]!)) after++;
+    const s = legs[k]!;
+    const last = !legs.slice(k + 1).some((l) => !isStreet(l));
+    const first = !legs.slice(0, k).some((l) => !isStreet(l));
+    if (last && before >= 0 && hop(before)) {
+      const r = legs[before]!;
+      // The shuttle has no timetable: it leaves once the traveller is at the stop, not when the bus would.
+      const walkIn = legs[before - 1];
+      const dep = walkIn && isStreet(walkIn) ? ms(walkIn.arrival) : ms(r.departure);
+      const arr = dep + (ms(s.arrival) - ms(s.departure)) + (ms(r.arrival) - ms(r.departure));
+      const shift = arr - ms(s.arrival);
+      const iso = (t: number) => new Date(t).toISOString();
+      const merged: TripLeg = { ...s, from: r.from, departure: iso(dep), scheduledDeparture: iso(dep), arrival: iso(arr), scheduledArrival: iso(arr), durationMin: Math.round((arr - dep) / 60000), distanceM: r.distanceM + s.distanceM, ...(r.geometry && s.geometry ? { geometry: [...r.geometry, ...s.geometry] } : {}) };
+      merged.onDemand = cat.ride(zone, merged.departure, merged.arrival, false) ?? s.onDemand!;
+      const moved = legs.slice(k + 1).map((l) => ({ ...l, departure: iso(ms(l.departure) + shift), arrival: iso(ms(l.arrival) + shift), scheduledDeparture: iso(ms(l.scheduledDeparture) + shift), scheduledArrival: iso(ms(l.scheduledArrival) + shift) }));
+      legs = [...legs.slice(0, before), merged, ...moved];
+      const end = legs[legs.length - 1]!.arrival;
+      trip = { ...trip, arrival: end, durationMin: Math.round((ms(end) - ms(trip.departure)) / 60000) };
+    } else if (first && after < legs.length && hop(after)) {
+      const r = legs[after]!;
+      const later = legs.slice(after + 1).some((l) => !isStreet(l));
+      const merged: TripLeg = { ...s, to: r.to, arrival: r.arrival, scheduledArrival: r.scheduledArrival, durationMin: Math.round((new Date(r.arrival).getTime() - new Date(s.departure).getTime()) / 60000), distanceM: r.distanceM + s.distanceM, ...(r.geometry && s.geometry ? { geometry: [...s.geometry, ...r.geometry] } : {}) };
+      merged.onDemand = cat.ride(zone, merged.departure, merged.arrival, later) ?? s.onDemand!;
+      legs = [...legs.slice(0, k), merged, ...legs.slice(after + 1)];
+    }
+  }
+  if (legs === trip.legs) return trip;
+  const rides = legs.filter((l) => !isStreet(l)).length;
+  return { ...trip, legs, changes: Math.max(0, rides - 1) };
+}
+
+/**
+ * A shuttle for the whole way, moved to the first time it can be booked and run: from the time
+ * asked (or the minimum notice, if later), into the zone's hours. `arriveBy`: the last time it
+ * arrives by the time asked. Null when it cannot run within a week.
+ */
+export function retimeDirect(trip: Trip, cat: FlexCatalogue, asked: Date, now: Date, arriveBy: boolean): Trip | null {
+  const l = trip.legs.find((x) => x.mode === 'onDemand');
+  const z = l?.onDemand;
+  if (!l || !z || !cat.has(z.zone)) return null;
+  const start = new Date(trip.departure).getTime();
+  const durMs = new Date(trip.arrival).getTime() - start;
+  const legOffset = new Date(l.departure).getTime() - start;
+  const legDur = new Date(l.arrival).getTime() - new Date(l.departure).getTime();
+  const notice = (cat.booking(z.zone)?.minNoticeMin ?? 0) * 60_000;
+  const earliest = Math.max(now.getTime() + notice, arriveBy ? 0 : asked.getTime());
+  let dep: number;
+  if (arriveBy) {
+    const end = cat.lastOpen(z.zone, new Date(asked.getTime() - (durMs - legOffset - legDur)), legDur);
+    if (!end) return null;
+    dep = end.getTime() - legDur - legOffset;
+    if (dep < earliest) return null;
+  } else {
+    const open = cat.nextOpen(z.zone, new Date(earliest + legOffset));
+    if (!open) return null;
+    dep = open.getTime() - legOffset;
+    if (!cat.windowOf(z.zone, new Date(dep + legOffset), new Date(dep + legOffset + legDur))) {
+      // Opens too close to its end: the next window.
+      const later = cat.nextOpen(z.zone, new Date(cat.windowOf(z.zone, new Date(dep + legOffset), new Date(dep + legOffset))?.end.getTime() ?? dep + legOffset + 1));
+      if (!later) return null;
+      dep = later.getTime() - legOffset;
+    }
+  }
+  const shift = dep - start;
+  if (shift === 0) return trip;
+  const move = (iso: string | undefined) => (iso ? new Date(new Date(iso).getTime() + shift).toISOString() : iso);
+  const legs = trip.legs.map((x) => {
+    const moved: TripLeg = {
+      ...x,
+      departure: move(x.departure)!,
+      arrival: move(x.arrival)!,
+      scheduledDeparture: move(x.scheduledDeparture)!,
+      scheduledArrival: move(x.scheduledArrival)!,
+    };
+    if (x.onDemand) moved.onDemand = cat.ride(x.onDemand.zone, moved.departure, moved.arrival, false)!;
+    return moved;
+  });
+  return { ...trip, departure: move(trip.departure)!, arrival: move(trip.arrival)!, legs };
+}
+
+/** Pick-up points of an area: the stops of the timetable inside its outline. */
+export function pickupsInside(cat: FlexCatalogue, id: string, stops: (LatLon & { stopId: string; name: string; importance: number })[], max = 40): FlexStop[] {
+  return stops
+    .filter((s) => cat.contains(id, s))
+    .sort((a, b) => b.importance - a.importance)
+    .slice(0, max)
+    .map((s) => ({ id: s.stopId, name: s.name, lat: s.lat, lon: s.lon }));
+}
+

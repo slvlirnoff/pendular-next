@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { LatLon } from '@pareto/engine/types';
 import { changedOptions } from '@pareto/paths/options';
-import { DEFAULT_OPTIONS, TRANSIT_GROUPS, type PathsPlace, type TripOptions } from '@pareto/paths/types';
+import { CHILD_UNDER, DEFAULT_OPTIONS, MAX_ADULTS, MAX_CHILDREN, TRANSIT_GROUPS, type PathsPlace, type TripOptions } from '@pareto/paths/types';
 import { placeName } from '../lib/places.js';
 import { dayLabel } from '../lib/time.js';
 import type { TimeChoice } from '../lib/url.js';
@@ -177,6 +177,38 @@ function OptionsPanel({ options: o, onOptions }: { options: TripOptions; onOptio
   return (
     <fieldset id="plan-options" className="plan-panel">
       <legend className="sr-only">{t('p.opt.title')}</legend>
+      <div className="travellers" role="group" aria-label={t('p.opt.travellers')}>
+        <label className="row-field">
+          <span>{t('p.opt.adults')}</span>
+          <select value={o.adults} onChange={(e) => set({ adults: Number(e.target.value) })}>
+            {Array.from({ length: MAX_ADULTS }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </select>
+        </label>
+        {o.children.map((age, i) => (
+          <div key={i} className="row-field child-row">
+            <label htmlFor={`child-${i}`}>{t('p.opt.childAge', { n: i + 1 })}</label>
+            <select id={`child-${i}`} value={age} onChange={(e) => set({ children: o.children.map((a, j) => (j === i ? Number(e.target.value) : a)) })}>
+              {Array.from({ length: CHILD_UNDER }, (_, n) => n).map((n) => (
+                <option key={n} value={n}>
+                  {t('p.opt.years', { n })}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="icon-button is-plain is-small" aria-label={t('p.opt.removeChild', { n: i + 1 })} title={t('p.opt.removeChild', { n: i + 1 })} onClick={() => set({ children: o.children.filter((_, j) => j !== i) })}>
+              <Close />
+            </button>
+          </div>
+        ))}
+        {o.children.length < MAX_CHILDREN && (
+          <button type="button" className="link-button" onClick={() => set({ children: [...o.children, 8] })}>
+            {t('p.opt.addChild')}
+          </button>
+        )}
+      </div>
       <label className="row-field">
         <span>{t('p.opt.changes')}</span>
         <select value={o.maxChanges === null ? 'any' : String(o.maxChanges)} onChange={(e) => set({ maxChanges: e.target.value === 'any' ? null : (Number(e.target.value) as 0 | 1 | 2) })}>
@@ -204,6 +236,10 @@ function OptionsPanel({ options: o, onOptions }: { options: TripOptions; onOptio
       <label className="check">
         <input type="checkbox" checked={o.bikeAlong} onChange={(e) => set({ bikeAlong: e.target.checked })} />
         <span>{t('p.opt.bikeAlong')}</span>
+      </label>
+      <label className="check">
+        <input type="checkbox" checked={o.onDemand} onChange={(e) => set({ onDemand: e.target.checked })} />
+        <span>{t('p.opt.onDemand')}</span>
       </label>
       {/* With the bike along, both ends are ridden: the two choices below have nothing to add. */}
       {!o.bikeAlong && (
@@ -241,7 +277,7 @@ function OptionsPanel({ options: o, onOptions }: { options: TripOptions; onOptio
         </div>
       </div>
       {changedOptions(o) > 0 && (
-        <button type="button" className="link-button" onClick={() => onOptions({ ...DEFAULT_OPTIONS, modes: [...DEFAULT_OPTIONS.modes] })}>
+        <button type="button" className="link-button" onClick={() => onOptions({ ...DEFAULT_OPTIONS, modes: [...DEFAULT_OPTIONS.modes], children: [] })}>
           {t('p.opt.reset')}
         </button>
       )}
