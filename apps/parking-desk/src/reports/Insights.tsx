@@ -32,8 +32,9 @@ function InsightsScreen({ siteId, sites, carParks, pools, settings }: { siteId: 
   const [finding, setFinding] = useState<FindingId | null>(null);
   const site = sites.find((s) => s.id === siteId) ?? sites.find((s) => s.id === settings.defaultSiteId) ?? sites[0]!;
   // Cyprien 15 Dec: the last figures come at once; Refresh waits for new ones.
-  const [refresh, setRefresh] = useState(0);
-  const res = useRoute('GET /api/insights/:siteId', { params: { siteId: site.id }, ...(refresh ? { query: { refresh } } : {}) }, { keep: true });
+  // A Refresh holds for the site it was asked on (another site shows its last figures at once again).
+  const [refresh, setRefresh] = useState<{ at: string; n: number } | null>(null);
+  const res = useRoute('GET /api/insights/:siteId', { params: { siteId: site.id }, ...(refresh?.at === site.id ? { query: { refresh: refresh.n } } : {}) }, { keep: true });
   const hect = useRoute('GET /api/insights/:siteId/hectares', { params: { siteId: site.id } });
   const [finder, setFinder] = useState<FinderId | null>(finderFromHash);
   const [layer, setLayer] = useState<PrismLayer>('pt');
@@ -53,7 +54,7 @@ function InsightsScreen({ siteId, sites, carParks, pools, settings }: { siteId: 
                 sub={
                   <>
                     {t('r.ins.sub', { site: site.name, n: onMap, k })}
-                    <FiguresAt at={v.computedAt} busy={res.state === 'loading'} onRefresh={() => setRefresh((n) => n + 1)} />
+                    <FiguresAt at={v.computedAt} busy={res.state === 'loading'} onRefresh={() => setRefresh((r) => ({ at: site.id, n: (r?.n ?? 0) + 1 }))} />
                   </>
                 }
               />

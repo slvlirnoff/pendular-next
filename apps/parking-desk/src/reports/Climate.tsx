@@ -36,8 +36,10 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
   const [siteId, setSite] = useState('all');
   const [department, setDept] = useState('all');
   // Cyprien 15 Dec: the last figures come at once; Refresh waits for new ones.
-  const [refresh, setRefresh] = useState(0);
-  const again = refresh ? { refresh } : {};
+  // A Refresh holds for the filters it was asked with (another site or year shows the last figures at once again).
+  const scopeKey = `${year}|${siteId}|${department}`;
+  const [refresh, setRefresh] = useState<{ at: string; n: number } | null>(null);
+  const again = refresh?.at === scopeKey ? { refresh: refresh.n } : {};
   const res = useRoute('GET /api/modal-split', { query: { siteId, department, ...again } }, { keep: true });
   const climate = useRoute('GET /api/reports/climate', { query: { year, siteId, department, ...again } }, { keep: true });
   const computedAt = res.state === 'ok' ? res.data.computedAt : undefined;
@@ -59,13 +61,13 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
           sub={
             <>
               {t('r.cl.sub', { scope, year })}
-              <FiguresAt at={computedAt} busy={res.state === 'loading'} onRefresh={() => setRefresh((n) => n + 1)} />
+              <FiguresAt at={computedAt} busy={res.state === 'loading'} onRefresh={() => setRefresh((r) => ({ at: scopeKey, n: (r?.n ?? 0) + 1 }))} />
             </>
           }
         />
         <div className="rp-filters">
           <Field label={t('r.site')}>
-            <select className="pd-select" value={siteId} onChange={(e) => (setSite(e.target.value), setRefresh(0))}>
+            <select className="pd-select" value={siteId} onChange={(e) => setSite(e.target.value)}>
               <option value="all">{t('r.allSites')}</option>
               {sites.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -75,7 +77,7 @@ function ClimateScreen({ sites, year }: { sites: { id: string; name: string }[];
             </select>
           </Field>
           <Field label={t('r.dept')}>
-            <select className="pd-select" value={department} onChange={(e) => (setDept(e.target.value), setRefresh(0))}>
+            <select className="pd-select" value={department} onChange={(e) => setDept(e.target.value)}>
               <option value="all">{t('r.allDepts')}</option>
               {departments.map((d) => (
                 <option key={d} value={d}>
