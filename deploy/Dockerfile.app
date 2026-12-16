@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Pareto app: builds the site, its redesign, Paths and Prism, runs the API (which also serves
-# them: the site at /, the redesign at /next/, Paths at /paths/, Prism at /prisme/ when the API is
+# them: the site at /, the redesign at /next/, Paths at /paths/ (and its widget at /embed/), Prism at /prisme/ when the API is
 # given a Valhalla, see compose.yml) on :8787.
 # Build context: the repository root (docker compose does this, see compose.yml).
 
@@ -16,6 +16,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY apps/web-next/package.json apps/web-next/
 COPY apps/paths/package.json apps/paths/
+COPY apps/paths-embed/package.json apps/paths-embed/
 COPY apps/prisme/package.json apps/prisme/
 COPY packages/engine/package.json packages/engine/
 COPY packages/paths/package.json packages/paths/
@@ -41,13 +42,15 @@ COPY packages/reach packages/reach
 COPY apps/web apps/web
 COPY apps/web-next apps/web-next
 COPY apps/paths apps/paths
+COPY apps/paths-embed apps/paths-embed
 COPY apps/prisme apps/prisme
 RUN pnpm --filter @pareto/web build && pnpm --filter @pareto/web-next build && pnpm --filter @pareto/prisme-web build \
     && PRISME_BASE=/ PRISME_OUT_DIR=dist-root pnpm --filter @pareto/prisme-web build \
     && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" VITE_PATHS_PLAZA_URL="$VITE_PATHS_PLAZA_URL" VITE_PATHS_RIDE_URL="$VITE_PATHS_RIDE_URL" \
        pnpm --filter @pareto/paths-web build \
     && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" VITE_PATHS_PLAZA_URL="$VITE_PATHS_PLAZA_URL" VITE_PATHS_RIDE_URL="$VITE_PATHS_RIDE_URL" \
-       VITE_PARETO_URL="$VITE_PARETO_URL" PATHS_BASE=/ PATHS_OUT_DIR=dist-root pnpm --filter @pareto/paths-web build
+       VITE_PARETO_URL="$VITE_PARETO_URL" PATHS_BASE=/ PATHS_OUT_DIR=dist-root pnpm --filter @pareto/paths-web build \
+    && pnpm --filter @pareto/paths-embed build
 
 # --- runtime: API sources run with tsx (the engine has no build step) ---
 FROM base AS runtime
@@ -73,6 +76,7 @@ COPY --from=build /app/apps/web/dist apps/web/dist
 COPY --from=build /app/apps/web-next/dist apps/web-next/dist
 COPY --from=build /app/apps/paths/dist apps/paths/dist
 COPY --from=build /app/apps/paths/dist-root apps/paths/dist-root
+COPY --from=build /app/apps/paths-embed/dist apps/paths-embed/dist
 COPY --from=build /app/apps/prisme/dist apps/prisme/dist
 COPY --from=build /app/apps/prisme/dist-root apps/prisme/dist-root
 

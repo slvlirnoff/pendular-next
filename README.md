@@ -15,6 +15,7 @@ cost, door-to-door time, changes, frequency and CO₂. Prices are tuned for the 
 | `apps/web-next` | The redesigned site, installed beside the current one for comparison (see below). |
 | `packages/paths` | Paths, the trip planner: its contract (places, stops, departures, trips), the MOTIS implementation, the ticket link. |
 | `apps/paths` | The site of Paths: one search box on a map (see below). |
+| `apps/paths-embed` | `<paths-planner>`, Paths as one custom element for other sites, with its configurator and three example sites (see its README). |
 | `packages/reach` | Prism's computation: the travel times from every inhabited hectare to one site, by each way of travelling. |
 | `apps/prisme` | The site of Prism: the reach of a work site on a map (see below). |
 | `apps/otd-gateway` | What Pareto takes from opentransportdata.swiss beyond the timetable, with the keys: real time for MOTIS (GTFS-RT and service alerts, repaired), and for Paths occupancy forecast, train formation and prices (see "Real time" and "Occupancy, formation, prices" below). |
