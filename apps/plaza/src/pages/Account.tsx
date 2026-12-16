@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, type OrderLine } from '../api';
+import { api, type OrderLine, type OwnedPass } from '../api';
 import { Link, useApp } from '../App';
 import { chf, ddmmyyyy } from '../format';
 import type { Key } from '../i18n';
@@ -8,9 +8,11 @@ import type { Key } from '../i18n';
 export function AccountPage() {
   const { t, customer, lang } = useApp();
   const [orders, setOrders] = useState<OrderLine[] | null>(null);
+  const [passes, setPasses] = useState<OwnedPass[]>([]);
   useEffect(() => {
     if (!customer) return;
     api.orders().then((r) => setOrders(r.orders)).catch(() => setOrders([]));
+    api.myPasses().then((r) => setPasses(r.passes)).catch(() => setPasses([]));
   }, [customer]);
 
   if (!customer) {
@@ -23,6 +25,7 @@ export function AccountPage() {
     );
   }
   return (
+    <>
     <section className="card card-pad">
       <h1>{t('accountTitle')}</h1>
       <span className="small muted">{customer.firstName} {customer.lastName} · {customer.email}</span>
@@ -44,7 +47,7 @@ export function AccountPage() {
             {orders.map((o) => (
               <tr key={o.id}>
                 <td><Link to={`/order/${o.id}`}>{o.orderNo ?? o.id}</Link></td>
-                <td>{o.from} → {o.to}</td>
+                <td>{o.segments.every((k) => k === 'pass') ? o.from : `${o.from} → ${o.to}`}</td>
                 <td>{o.departure ? ddmmyyyy(o.departure) : ''}</td>
                 <td className="tab">{o.travellers}</td>
                 <td>{t(`order_${o.status}` as Key)}</td>
@@ -55,5 +58,22 @@ export function AccountPage() {
         </table>
       )}
     </section>
+    {passes.length > 0 && (
+      <section className="card card-pad">
+        <h2>{t('myPasses')}</h2>
+        {passes.map((p) => (
+          <div key={p.number} className="passline">
+            <b>{t(`kind_${p.kind}` as Key)}</b>
+            <Link to={`/order/${p.orderId}`} className="tab">{p.number}</Link>
+            <span className="small muted">
+              {p.holder ? `${p.holder.firstName} ${p.holder.lastName} · ` : ''}
+              {typeof p.left === 'number' ? t('passLeft', { n: p.left }) : p.validUntil ? t('passValid', { from: ddmmyyyy(p.validFrom), to: ddmmyyyy(new Date(Date.parse(p.validUntil) - 1).toISOString()) }) : ''}
+            </span>
+          </div>
+        ))}
+        <div><Link to="/ride/gotthard" className="cta2 cta-s">{t('passBookRide')}</Link></div>
+      </section>
+    )}
+    </>
   );
 }

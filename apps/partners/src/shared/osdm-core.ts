@@ -16,7 +16,8 @@ import { qrPng, ticketPdf } from './ticket.js';
 
 export interface StoredOffer {
   offer: Offer;
-  trip: Trip;
+  /** Absent for an offer that is not for a trip (a pass sold through nonTripSearchCriteria). */
+  trip?: Trip;
   passengers: AnonymousPassengerSpecification[];
   createdAt: number;
   basketId?: string;
@@ -47,6 +48,8 @@ export interface CoreHooks {
   /** Booking confirmed (fulfillment created). */
   onConfirm?(b: StoredBooking): void;
   ticket(b: StoredBooking, p: Passenger): { title: string; lines: string[] };
+  /** The ticket's control number (a pass: its number, which the holder shows when booking a ride). */
+  controlNumber?(b: StoredBooking, p: Passenger): string | undefined;
   /** Fee kept on a refund of tickets worth `paid` CHF; null = not refundable any more. */
   refundFee(b: StoredBooking, paid: number): number | null;
   /** Some tickets of the booking refunded (not all): passenger ids whose tickets went. */
@@ -213,7 +216,7 @@ export class OsdmCore {
       const booking: Booking = {
         id: bookingId, bookingCode: newId('', 6).toUpperCase(), createdOn: now.toISOString(), passengers,
         ...(req.purchaser ? { purchaser: { detail: req.purchaser.detail, externalRef: req.purchaser.externalRef } } : {}),
-        provisionalPrice: chf(total), bookedOffers, trips: picked.map((p) => p.trip), confirmationTimeLimit: new Date(holdUntil).toISOString(),
+        provisionalPrice: chf(total), bookedOffers, trips: picked.flatMap((p) => (p.trip ? [p.trip] : [])), confirmationTimeLimit: new Date(holdUntil).toISOString(),
         fulfillmentType: 'INDIVIDUAL', externalRef: req.externalRef,
         _links: [{ rel: 'self', href: `${this.o.info.publicUrl}/bookings/${bookingId}` }],
       } as Booking;
@@ -270,8 +273,8 @@ export class OsdmCore {
         const parts = (b.booking.bookedOffers ?? []).flatMap((bo) => bo.admissions ?? []).filter((a) => a.passengerIds.includes(p.id));
         if (!parts.length) continue;
         const id = newId('ff_', 12);
-        const control = newId('', 8).toUpperCase();
-        const qr = ['DEMO', this.o.issuer.code, b.booking.bookingCode, id, `${p.detail?.firstName ?? ''} ${p.detail?.lastName ?? ''}`.trim() || p.externalRef, b.offers[0]?.trip.startTime?.slice(0, 16) ?? ''].join('|');
+        const control = this.hooks.controlNumber?.(b, p) ?? newId('', 8).toUpperCase();
+        const qr = ['DEMO', this.o.issuer.code, b.booking.bookingCode, id, `${p.detail?.firstName ?? ''} ${p.detail?.lastName ?? ''}`.trim() || p.externalRef, b.offers[0]?.trip?.startTime?.slice(0, 16) ?? ''].join('|');
         const t = this.hooks.ticket(b, p);
         const pdf = ticketPdf({ operator: this.o.issuer.name, title: t.title, lines: [...t.lines, `Booking ${b.booking.bookingCode} · control ${control}`], qr, color: this.o.docColor });
         const png = await qrPng(qr);

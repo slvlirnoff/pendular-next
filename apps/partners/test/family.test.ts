@@ -55,7 +55,8 @@ describe('a family in one booking', () => {
     const od = createOsdmClient({ base: p.url(4), tokenUrl: `${p.url(4)}/oauth/token`, clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret', headers: { 'X-Plaza-Basket': 'B-FAM' } });
     const t = await od.post<TripCollectionResponse>('/trips-collection', { origin: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505165') }, destination: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505163') }, departureTime: new Date(at().getTime() + 2 * 3600_000).toISOString(), anonymousPassengerSpecifications: family });
     const o = await od.post<OfferCollectionResponse>('/offers', { tripIds: [t.trips[0]!.id], anonymousPassengerSpecifications: family });
-    expect(o.offers![0]!.offerSummary!.minimalPrice.amount).toBe(800 + 800 + 400 + 0);
+    // myBuxi Gotthard tariff: children under 12 ride free with an adult; Half Fare and GA give nothing.
+    expect(o.offers![0]!.offerSummary!.minimalPrice.amount).toBe(800 + 800 + 0 + 0);
     const b = await od.post<BookingResponse>('/bookings', { offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: family.map((f) => f.externalRef) }], passengerSpecifications: specs, purchaser });
     const ff = await od.post<FulfillmentCollectionResponse>(`/bookings/${b.booking!.id}/fulfillments`, {});
     expect(ff.fulfillments).toHaveLength(4);

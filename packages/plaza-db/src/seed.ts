@@ -60,9 +60,11 @@ const SHUTTLES = [
   { from: 'Andermatt Bahnhof', to: 'Zumdorf', price: 10 },
   { from: 'Hospental Dorf', to: 'Andermatt Bahnhof', price: 8 },
 ] as const;
+/** myBuxi Gotthard passes, one zone (mybuxi.ch/gotthardregion, read 16.12.2026). */
 const PASSES = [
-  { name: 'myBuxi Gotthard day pass', price: 18 },
-  { name: 'myBuxi Gotthard 6-ride card', price: 42 },
+  { name: 'myBuxi Gotthard weekly pass', price: 60 },
+  { name: 'myBuxi Gotthard monthly pass', price: 90 },
+  { name: 'myBuxi Gotthard 10-ride card', price: 55 },
 ] as const;
 const PARTNER_SITES = ['hotel-gletschblick.example', 'hoehenweg-guide.example', 'nordtal-bus.example'] as const;
 const ZONE = 'myBuxi-Gotthard';

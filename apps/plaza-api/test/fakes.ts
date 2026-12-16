@@ -19,6 +19,8 @@ export interface FakeState {
   refunds: { payment_intent: string; amount: number }[];
   sessions: Map<string, Record<string, unknown>>;
   lastBooking?: { passengerSpecifications: unknown[]; purchaser?: unknown };
+  /** The last booking request per gateway (smapi, ondemand). */
+  bookingsBy?: Record<string, { passengerSpecifications: unknown[]; purchaser?: unknown }>;
 }
 
 export function fakeState(): FakeState {
@@ -92,6 +94,7 @@ function osdm(name: 'smapi' | 'ondemand', st: FakeState, now: () => Date) {
     if (used.has(offerId)) return c.json({ problems: [{ code: 'OFFER_ALREADY_BOOKED', title: 'Offer already booked', detail: `Offer ${offerId} is already booked` }] }, 409);
     used.add(offerId);
     st.lastBooking = q;
+    st.bookingsBy = { ...st.bookingsBy, [name]: q };
     const id = `${name}-BK${++n}`;
     st.bookings.set(id, { status: 'PREBOOKED', offerId, pax: (q.passengerSpecifications as { externalRef: string }[]).map((p) => p.externalRef), limit: now().getTime() + HOLD_MIN * 60_000 });
     if (key) byKey.set(key, id);

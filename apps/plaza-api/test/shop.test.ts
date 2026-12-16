@@ -360,9 +360,12 @@ describe('Plaza shop', () => {
     expect(p.segments[1]).toMatchObject({ seats: 4, offer: { price: { amount: 3200 } } });
     await t.call('POST', `/api/baskets/${b.id}/hold`);
     const sent = st.lastBooking as any;
-    expect(sent.passengerSpecifications.map((x: any) => [x.detail.firstName, x.type, x.cards.map((c: any) => c.code).join()])).toEqual([
+    const train = st.bookingsBy!.smapi as any;
+    expect(train.passengerSpecifications.map((x: any) => [x.detail.firstName, x.type, x.cards.map((c: any) => c.code).join()])).toEqual([
       ['Marc', 'PERSON', 'HALBTAX'], ['Julie', 'PERSON', ''], ['Léo', 'YOUTH', 'JUNIOR'], ['Zoé', 'FAMILY_CHILD', ''],
     ]);
+    // myBuxi takes no SBB card: the ride gets none (only the operator's own passes and cards).
+    expect(sent.passengerSpecifications.every((x: any) => x.cards.length === 0)).toBe(true);
     expect(sent.purchaser).toMatchObject({ detail: { firstName: 'Claire', lastName: 'Rochat', email: 'claire@example.ch' } });
     const c = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'claire@example.ch', accept: true })).json;
     expect(c.customer).toMatchObject({ firstName: 'Claire', email: 'claire@example.ch' });

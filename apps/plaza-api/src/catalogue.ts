@@ -4,7 +4,7 @@
  * booked here; the others are shown with how to book them. Places are the stops and virtual stops
  * the ride form offers (Gotthard).
  */
-import type { Place } from './domain/types.js';
+import type { PassProduct, Place } from './domain/types.js';
 
 export interface CatalogueZone {
   id: string;
@@ -43,3 +43,31 @@ export const PLACES: (Place & { id: string; zone: string })[] = [
   { id: 'andermatt-reuss', zone: 'gotthard', name: 'Andermatt Reuss, Chedi', coord: [8.5995, 46.6372] },
   { id: 'naetschen', zone: 'gotthard', name: 'Nätschen', stop: '8505170', coord: [8.6098, 46.6427] },
 ];
+
+/**
+ * Passes and cards of myBuxi Gotthard (mybuxi.ch/gotthardregion, tariff of 16.12.2023, read 16.12.2026; guest
+ * card: andermatt-sedrun-disentis.ch). Prices for one zone: the demo zone odv_31 is one fare zone. The price
+ * charged comes from the operator's offer; these are for the catalogue.
+ */
+export interface CataloguePass {
+  product: PassProduct;
+  operator: string;
+  zone: string;
+  /** Centimes. */
+  price: number;
+  days?: number;
+  rides?: number;
+  personal: boolean;
+}
+export const PASSES: CataloguePass[] = [
+  { product: 'MYBUXI_WEEK', operator: 'mybuxi', zone: 'gotthard', price: 6000, days: 7, personal: true },
+  { product: 'MYBUXI_MONTH', operator: 'mybuxi', zone: 'gotthard', price: 9000, days: 30, personal: true },
+  { product: 'MYBUXI_10', operator: 'mybuxi', zone: 'gotthard', price: 5500, rides: 10, personal: false },
+];
+/** Cards a traveller shows for a discount on single rides (not sold here). */
+export const DISCOUNT_CARDS = [
+  { kind: 'gotthard-member', percent: 10, note: 'Ski pass Andermatt-Sedrun-Disentis' },
+  { kind: 'andermatt-guest', percent: 10, note: 'Guest card of the Andermatt hotels' },
+] as const;
+/** Single ride fare and the child rule, as published. */
+export const RIDE_FARE = { price: 800, extraZone: 500, freeUnder: 12, halfUnder: 16 };

@@ -1,7 +1,36 @@
 /** Calls to the Plaza API (same origin; /api is proxied in dev). Errors arrive as plain sentences. */
-import type { Basket, Customer, Place, TimeWindow, Traveller } from '../../plaza-api/src/domain/types';
+import type { Basket, Customer, PassKind, PassProduct, Place, TimeWindow, Traveller } from '../../plaza-api/src/domain/types';
 
-export type { Basket, Customer, Place, Traveller };
+export type { Basket, Customer, PassKind, PassProduct, Place, Traveller };
+
+/** A pass in the catalogue (price in centimes, for one zone). */
+export interface CataloguePass {
+  product: PassProduct;
+  operator: string;
+  zone: string;
+  price: number;
+  days?: number;
+  rides?: number;
+  personal: boolean;
+}
+/** A pass the signed-in customer bought, still valid. */
+export interface OwnedPass {
+  number: string;
+  product: PassProduct;
+  kind: PassKind;
+  holder?: { firstName: string; lastName: string; birthDate: string };
+  validFrom: string;
+  validUntil?: string;
+  left?: number;
+  orderId: string;
+}
+export interface Catalogue {
+  zones: Zone[];
+  places: CataloguePlace[];
+  passes: CataloguePass[];
+  cards: { kind: PassKind; percent: number }[];
+  fare: { price: number; extraZone: number; freeUnder: number; halfUnder: number };
+}
 export type BasketView = Basket & { total: number };
 
 export interface RideOption {
@@ -38,7 +67,7 @@ export interface OrderLine {
   departure?: string;
   from?: string;
   to?: string;
-  segments: ('train' | 'ondemand')[];
+  segments: ('train' | 'ondemand' | 'pass')[];
 }
 
 export interface Config {
@@ -80,7 +109,9 @@ export const api = {
   logout: () => call<{ logoutUrl: string | null }>('POST', '/api/auth/logout'),
   loginUrl: (returnTo: string, basket?: string, lang?: string) =>
     `/api/auth/login?${new URLSearchParams({ returnTo, ...(basket ? { basket } : {}), ...(lang ? { lang } : {}) })}`,
-  catalogue: () => call<{ zones: Zone[]; places: CataloguePlace[] }>('GET', '/api/catalogue'),
+  catalogue: () => call<Catalogue>('GET', '/api/catalogue'),
+  buyPass: (q: { product: PassProduct; date?: string; lang: string }) => call<BasketView>('POST', '/api/baskets/passes', q),
+  myPasses: () => call<{ passes: OwnedPass[] }>('GET', '/api/me/passes'),
   searchRides: (q: { from: string; to: string; date: string; time: string; seats: number; basketId?: string }) => call<{ at: string; options: RideOption[] }>('POST', '/api/rides/search', q),
   fromPaths: (payload: string, lang: string) => call<BasketView>('POST', '/api/baskets/from-paths', { payload, lang }),
   addRide: (q: { basketId?: string; option: RideOption; seats: number; extras?: string[]; lang: string }) => call<BasketView>('POST', '/api/baskets/rides', q),

@@ -35,7 +35,7 @@ const payload = Buffer.from(
     departure: z('07:09'),
     arrival: z('09:24'),
     via: ['8505119'],
-    travellers: [{ kind: 'adult', card: 'half' }, { kind: 'adult', card: 'ga' }, { kind: 'child', age: 11, card: 'junior' }, { kind: 'child', age: 4 }],
+    travellers: [{ kind: 'adult', card: 'half' }, { kind: 'adult', card: 'ga' }, { kind: 'child', age: 13, card: 'junior' }, { kind: 'child', age: 4 }],
     legs: [
       { line: 'IR 26', operator: 'SBB', from: 'Zürich HB', to: 'Göschenen', fromStop: '8503000', toStop: '8505119', departure: z('07:09'), arrival: z('08:44') },
       { line: 'R', operator: 'MGB', from: 'Göschenen', to: 'Andermatt', fromStop: '8505119', toStop: '8505165', departure: z('08:52'), arrival: z('09:01') },
@@ -48,7 +48,7 @@ const year = Number(day.slice(0, 4));
 const family = [
   { id: '', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12', card: 'half-fare' },
   { id: '', firstName: 'Marco', lastName: 'Muster', birthDate: '1986-11-02', card: 'ga' },
-  { id: '', firstName: 'Lea', lastName: 'Muster', birthDate: `${year - 11}-03-01`, card: 'junior' },
+  { id: '', firstName: 'Lea', lastName: 'Muster', birthDate: `${year - 13}-03-01`, card: 'junior' },
   { id: '', firstName: 'Nino', lastName: 'Muster', birthDate: `${year - 4}-06-01`, card: 'none' },
 ];
 /** The grandmother books and pays; she does not travel. */
@@ -341,5 +341,48 @@ describe('Plaza with the partner mocks', () => {
     expect((await stripeRefunds()).sort()).toEqual([700, 800]);
     const total = (await db.query<{ t: number; paid: number }>('select (select sum(amount_chf) from refund where order_id = $1 and booking_id = $2) t, (select amount_chf from booking where id = $2) paid', [order, `BK-${id}-S2`])).rows[0]!;
     expect(Number(total.t)).toBe(Number(total.paid));
+  }, 30_000);
+  it('sells a myBuxi weekly pass, then the holder shows it when booking a ride and rides free', async () => {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date());
+    const anna = family[0]!;
+    // Buy: a basket of its own, priced by the operator (CHF 60), the holder is the one traveller.
+    const b0 = await call('POST', '/api/baskets/passes', { product: 'MYBUXI_WEEK', date: today, lang: 'en' });
+    expect(b0.status).toBe(200);
+    const id = b0.json.id as string;
+    expect(b0.json.segments[0]).toMatchObject({ kind: 'pass', offer: { price: { amount: 6000 } }, pass: { product: 'MYBUXI_WEEK' } });
+    expect((await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family.slice(0, 2), contact: booker })).json.error).toBe('pass_holder');
+    expect((await call('PUT', `/api/baskets/${id}/travellers`, { travellers: [anna], contact: booker })).status).toBe(200);
+    await call('POST', `/api/baskets/${id}/hold`);
+    const c = await call('POST', `/api/baskets/${id}/checkout`, { email: booker.email, accept: true });
+    await fetch(c.json.payment.url, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
+    const done = await until(async () => {
+      const r = await call('GET', `/api/baskets/${id}`);
+      return r.json.status === 'confirmed' && r.json;
+    });
+    const number = done.segments[0].pass.number as string;
+    expect(number).toMatch(/^MBX-W-/);
+    expect(done.segments[0].tickets[0].controlNumber).toBe(number);
+    expect(Date.parse(done.segments[0].pass.validUntil) - Date.parse(done.segments[0].pass.validFrom)).toBe(7 * 86400_000);
+    // The e-mail names the pass and its number.
+    await until(async () => mail.box.some((m) => m.text?.includes(number)));
+
+    // A ride for the family: Anna shows the pass (free), Marco a Gotthard Member Club card (10 % off).
+    const r = (await call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
+    const withPasses = [{ ...anna, pass: { kind: 'mybuxi-week', number } }, { ...family[1]!, pass: { kind: 'gotthard-member', number: 'GMC-4471' } }, ...family.slice(2)];
+    const p = await call('PUT', `/api/baskets/${r}/travellers`, { travellers: withPasses, contact: booker });
+    const ride = p.json.segments[1];
+    expect(ride.offer.perTraveller).toMatchObject({ T1: 0, T2: 720, T3: 400, T4: 0 });
+    expect(ride.offer.applied.T1).toContain(number);
+    // The train is not touched by myBuxi passes.
+    expect(p.json.segments[0].offer.applied).toBeUndefined();
+    // Someone else's pass: the full fare and the reason, nothing booked with it.
+    const wrong = await call('PUT', `/api/baskets/${r}/travellers`, { travellers: [anna, { ...family[1]!, pass: { kind: 'mybuxi-week', number } }, ...family.slice(2)], contact: booker });
+    expect(wrong.json.segments[1].offer.perTraveller.T2).toBe(800);
+    expect(wrong.json.segments[1].offer.refused.T2).toMatch(/someone else/);
+    // The signed-out shop lists no passes; the admin's item shows the pass each traveller showed.
+    expect((await call('GET', '/api/me/passes')).json.passes).toEqual([]);
+    await call('PUT', `/api/baskets/${r}/travellers`, { travellers: withPasses, contact: booker });
+    const items = await db.query<{ travellers: { pass?: { kind: string; number: string } }[] }>(`select travellers from basket_item where basket_id = $1 and kind = 'ondemand'`, [r]);
+    expect(items.rows[0]!.travellers[0]!.pass).toEqual({ kind: 'mybuxi-week', number });
   }, 30_000);
 });

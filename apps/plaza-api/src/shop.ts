@@ -6,7 +6,9 @@
  * A lapsed hold: bookings released, payment page closed, basket expired.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { Basket, Customer, Lang, Money, Place, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
+import type { Basket, Customer, Lang, Money, PassKind, PassProduct, Place, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
+import { PASS_KINDS } from './domain/types.js';
+import { PASSES } from './catalogue.js';
 import type { EventBus } from './events.js';
 import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
@@ -45,6 +47,23 @@ export const total = (b: Basket) => b.segments.reduce((n, s) => n + (s.offer?.pr
 
 /** One adult without a card: the price shown before the travellers are known. */
 const PREVIEW: Traveller = { id: 'P1', firstName: '', lastName: '', birthDate: '1990-01-01', card: 'none' };
+
+/** Plain words for a segment in the timeline. */
+const what = (s: Segment) => (s.kind === 'train' ? 'train' : s.kind === 'pass' ? 'pass' : 'ride');
+export const PASS_NAMES: Record<PassProduct, string> = { MYBUXI_WEEK: 'myBuxi Gotthard weekly pass', MYBUXI_MONTH: 'myBuxi Gotthard monthly pass', MYBUXI_10: 'myBuxi Gotthard 10-ride card' };
+
+/** A pass the signed-in customer bought, to show again when booking a ride. */
+export interface OwnedPass {
+  number: string;
+  product: PassProduct;
+  kind: PassKind;
+  holder?: { firstName: string; lastName: string; birthDate: string };
+  validFrom: string;
+  validUntil?: string;
+  left?: number;
+  orderId: string;
+}
+const KIND_OF: Record<PassProduct, PassKind> = { MYBUXI_WEEK: 'mybuxi-week', MYBUXI_MONTH: 'mybuxi-month', MYBUXI_10: 'mybuxi-10' };
 
 export function shop(d: ShopDeps) {
   const now = () => (d.now ? d.now() : new Date());
@@ -125,8 +144,19 @@ export function shop(d: ShopDeps) {
       }
     }
     const missing = b.segments.filter((s) => !s.offer);
+    for (const s of b.segments) {
+      if (s.kind === 'pass' && s.pass && s.offer?.valid) {
+        s.pass.validFrom = s.offer.valid.from;
+        s.pass.validUntil = s.offer.valid.until;
+        s.departure = s.offer.valid.from;
+        s.arrival = s.offer.valid.until;
+      }
+      // What each traveller's pass or card did, in the timeline (the shop shows it beside the price).
+      const shown = Object.entries(s.offer?.refused ?? {}).map(([tid, why]) => `${tid}: ${why}`).concat(Object.entries(s.offer?.applied ?? {}).map(([tid, x]) => `${tid}: ${x.replace(/^myBuxi ride, /, '')}`));
+      if (shown.length) step(b, 'pass_checked', `myBuxi read the passes and cards: ${shown.join('; ')}`, { applied: s.offer?.applied ?? {}, refused: s.offer?.refused ?? {} });
+    }
     if (!missing.length) step(b, 'offers_priced', `priced ${chf(total(b))} for ${ts === b.travellers ? `${ts.length} traveller(s)` : `${ts.length} traveller(s) (preview)`}`, { total: total(b), travellers: ts.length });
-    else step(b, 'offers_priced', `no offer for ${missing.map((s) => `the ${s.kind === 'train' ? 'train' : 'ride'} (${s.problem})`).join(', ')}`, { reason: reasonOf(missing[0]!.problem ?? ''), gateway: missing[0]!.gateway, detail: missing[0]!.problem }, 'no_offer');
+    else step(b, 'offers_priced', `no offer for ${missing.map((s) => `the ${what(s)} (${s.problem})`).join(', ')}`, { reason: reasonOf(missing[0]!.problem ?? ''), gateway: missing[0]!.gateway, detail: missing[0]!.problem }, 'no_offer');
   }
 
   async function releaseAll(b: Basket, why: string): Promise<void> {
@@ -166,7 +196,9 @@ export function shop(d: ShopDeps) {
     if (!tickets.length) throw new Error('no fulfillment');
     s.tickets = tickets;
     s.booking.status = 'confirmed';
-    step(b, 'booking_confirmed', `${s.kind === 'train' ? 'train' : 'ride'} confirmed, ${tickets.length} ticket(s), one per traveller`, { tickets: tickets.map((x) => ({ fulfillmentId: x.fulfillmentId, passengerRef: x.passengerRef, controlNumber: x.controlNumber })) });
+    // A pass: the ticket's control number is the pass number the holder gives when booking a ride.
+    if (s.kind === 'pass' && s.pass && tickets[0]?.controlNumber) s.pass.number = tickets[0].controlNumber;
+    step(b, 'booking_confirmed', `${what(s)} confirmed, ${tickets.length} ticket(s)${s.kind === 'pass' ? `, pass number ${s.pass?.number ?? '?'}` : ', one per traveller'}`, { tickets: tickets.map((x) => ({ fulfillmentId: x.fulfillmentId, passengerRef: x.passengerRef, controlNumber: x.controlNumber })) });
   }
 
   async function paid(b: Basket, paymentIntent: string | undefined): Promise<void> {
@@ -184,7 +216,7 @@ export function shop(d: ShopDeps) {
     for (const s of b.segments) {
       if (s.booking?.status !== 'held' && s.booking?.status !== 'confirmed') {
         failed.push(`${s.gateway}: hold no longer there`);
-        step(b, 'confirm_failed', `${s.kind === 'train' ? 'train ticket' : 'ride'} not confirmed: the hold was released`);
+        step(b, 'confirm_failed', `${what(s)} not confirmed: the hold was released`);
         break;
       }
       if (s.booking.status === 'confirmed' && s.tickets?.length) continue;
@@ -192,7 +224,7 @@ export function shop(d: ShopDeps) {
         await confirmOne(b, s);
       } catch (e) {
         failed.push(`${s.gateway}: ${problemText(e)}`);
-        step(b, 'confirm_failed', `${s.kind === 'train' ? 'train ticket' : 'ride'} not confirmed: ${problemText(e)}`);
+        step(b, 'confirm_failed', `${what(s)} not confirmed: ${problemText(e)}`);
         break;
       }
     }
@@ -403,6 +435,7 @@ export function shop(d: ShopDeps) {
       if (input.basketId) {
         b = await load(input.basketId);
         editable(b);
+        if (b.segments.some((s) => s.kind === 'pass')) throw new ShopError('pass_basket', 'a pass is paid on its own; book the ride after it', 409);
       } else {
         b = newBasket('catalogue', input.lang, input.customer);
         if (input.customer) b.travellers = travellerFromCustomer(input.customer);
@@ -467,6 +500,10 @@ export function shop(d: ShopDeps) {
         for (const t of travellers) {
           if (!t.firstName.trim() || !t.lastName.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(t.birthDate)) throw new ShopError('traveller', 'every traveller needs a name and a date of birth');
           if (!['none', 'half-fare', 'ga', 'junior'].includes(t.card)) throw new ShopError('card', 'unknown travel card');
+          if (t.pass) {
+            if (!PASS_KINDS.includes(t.pass.kind)) throw new ShopError('pass', 'unknown pass or card');
+            if (!/^[A-Za-z0-9-]{4,24}$/.test(String(t.pass.number ?? '').trim())) throw new ShopError('pass_number', `enter the number of ${t.firstName || 'the traveller'}'s pass or card`);
+          }
           // Junior travelcard: children 6-15, travelling with a parent (someone 16 or older with a ticket).
           if (t.card === 'junior' && ageOn(t.birthDate, day) >= 16) throw new ShopError('junior_age', 'the Junior travelcard is for children aged 6 to 15');
         }
@@ -476,8 +513,15 @@ export function shop(d: ShopDeps) {
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ShopError('email', 'enter a valid e-mail');
           if (!contact.firstName?.trim() || !contact.lastName?.trim()) throw new ShopError('contact', 'enter the name of the person booking');
         }
-        const next = travellers.map((t, i): Traveller => ({ ...t, id: `T${i + 1}`, firstName: t.firstName.trim(), lastName: t.lastName.trim() }));
-        const key = (ts: Traveller[]) => JSON.stringify(ts.map((t) => [t.firstName, t.lastName, t.birthDate, t.card]));
+        const forPass = b.segments.some((s) => s.kind === 'pass');
+        if (forPass && travellers.length !== 1) throw new ShopError('pass_holder', 'a pass is for one person: give only the holder');
+        const next = travellers.map((t, i): Traveller => {
+          const { pass, ...rest } = t;
+          // A pass is shown on rides only; a basket that buys a pass has none.
+          const shown = pass && !forPass ? { pass: { kind: pass.kind, number: String(pass.number).trim().toUpperCase() } } : {};
+          return { ...rest, id: `T${i + 1}`, firstName: t.firstName.trim(), lastName: t.lastName.trim(), ...shown };
+        });
+        const key = (ts: Traveller[]) => JSON.stringify(ts.map((t) => [t.firstName, t.lastName, t.birthDate, t.card, t.pass?.kind ?? '', t.pass?.number ?? '']));
         // Same party, offers in hand (only the contact came with it): no new prices, the hold stays.
         const same = key(next) === key(b.travellers) && b.segments.every((s) => s.offer);
         if (same && !contact?.email) return b;
@@ -613,7 +657,7 @@ export function shop(d: ShopDeps) {
         if (b.payment?.status === 'open' && b.payment.url) return b;
         const n = b.travellers.length;
         const lines = b.segments.map((s) => ({
-          name: s.kind === 'train' ? `Train ${s.from.name} → ${s.to.name}, ${n} traveller(s)` : `mybuxi ride ${s.from.name} → ${s.to.name}, ${s.seats ?? n} seat(s)`,
+          name: s.kind === 'train' ? `Train ${s.from.name} → ${s.to.name}, ${n} traveller(s)` : s.kind === 'pass' ? `${s.from.name}, ${first.firstName} ${first.lastName}` : `mybuxi ride ${s.from.name} → ${s.to.name}, ${s.seats ?? n} seat(s)`,
           amount: s.offer!.price.amount,
         }));
         const session = await d.stripe.checkout(b, lines, { success: `${d.webUrl}/order/${b.id}?paid={CHECKOUT_SESSION_ID}`, cancel: `${d.webUrl}/basket/${b.id}?step=pay` }, contact.email);
@@ -929,6 +973,51 @@ export function shop(d: ShopDeps) {
     },
 
     ordersOf: (c: Customer) => d.store.ordersOf(c),
+
+    /** Catalogue: a basket that buys one pass, from a day (week, month) or now (10-ride card). The holder is the one traveller. */
+    async buyPass(input: { product: PassProduct; validFrom?: string; lang: Lang; customer?: Customer }): Promise<Basket> {
+      const def = PASSES.find((p) => p.product === input.product);
+      if (!def) throw new ShopError('pass', 'unknown pass');
+      const from = input.validFrom && def.days ? input.validFrom : iso();
+      if (!Number.isFinite(Date.parse(from))) throw new ShopError('date', 'pick the first day of the pass');
+      const b = newBasket('catalogue', input.lang, input.customer);
+      if (input.customer) b.travellers = travellerFromCustomer(input.customer);
+      b.segments = [{
+        id: 'S1', kind: 'pass', gateway: 'ondemand', from: { name: PASS_NAMES[input.product] }, to: { name: 'myBuxi Gotthard' },
+        departure: from, arrival: from, rides: [], zone: 'odv_31', pass: { product: input.product, validFrom: from },
+      }];
+      step(b, 'basket_created', `basket from the catalogue: ${PASS_NAMES[input.product]}`);
+      await save(b);
+      return locked(b.id, async () => {
+        await price(b);
+        return save(b);
+      });
+    },
+
+    /** The passes a signed-in customer bought and that are still valid, with what the operator says is left. */
+    async passesOf(c: Customer): Promise<OwnedPass[]> {
+      const out: OwnedPass[] = [];
+      for (const b of await d.store.ordersOf(c)) {
+        if (b.status !== 'confirmed') continue;
+        for (const s of b.segments) {
+          if (s.kind !== 'pass' || !s.pass?.number || s.booking?.status !== 'confirmed') continue;
+          if (s.pass.validUntil && Date.parse(s.pass.validUntil) < now().getTime()) continue;
+          const info = await d.ondemand.passInfo(b.id, s.pass.number).catch(() => null);
+          if (info && info.status !== 'valid') continue;
+          const h = b.travellers[0];
+          out.push({
+            number: s.pass.number, product: s.pass.product, kind: KIND_OF[s.pass.product], validFrom: s.pass.validFrom, orderId: b.id,
+            ...(s.pass.validUntil ? { validUntil: s.pass.validUntil } : {}),
+            ...(h && s.pass.product !== 'MYBUXI_10' ? { holder: { firstName: h.firstName, lastName: h.lastName, birthDate: h.birthDate } } : {}),
+            ...(typeof info?.left === 'number' ? { left: info.left } : {}),
+          });
+        }
+      }
+      return out;
+    },
+
+    /** What the operator says of a pass now (order page: fields left on a 10-ride card). */
+    passInfo: (basketId: string, number: string) => d.ondemand.passInfo(basketId, number),
 
     newId: () => randomUUID(),
   };

@@ -31,7 +31,7 @@ export function createSmapi(info: MockInfo): Mock {
   core.hooks = {
     label: (b) => labelOf(b.offers[0]?.trip),
     ticket: (b, p) => {
-      const trip = b.offers[0]!.trip;
+      const trip = b.offers[0]!.trip!;
       const product = b.offers[0]!.offer.products?.[0];
       return {
         title: `${labelOf(trip)}`,
@@ -45,7 +45,7 @@ export function createSmapi(info: MockInfo): Mock {
     },
     // Before the day of travel: free. On the day, before departure: CHF 10 fee. After departure: not refundable.
     refundFee: (b, paid) => {
-      const dep = new Date(b.offers[0]!.trip.startTime).getTime();
+      const dep = new Date(b.offers[0]!.trip!.startTime).getTime();
       if (Date.now() > dep) return null;
       return zurichDate(new Date()) === zurichDate(new Date(dep)) ? Math.min(10, paid) : 0;
     },
@@ -124,7 +124,7 @@ export function createSmapi(info: MockInfo): Mock {
 
   function offerSummary(basket?: string) {
     return [...core.offers.values()].filter((o: StoredOffer) => !basket || o.basketId === basket).slice(-30).reverse().map((o) => ({
-      id: o.offer.offerId, summary: o.offer.summary, price: (o.offer.offerSummary?.minimalPrice.amount ?? 0) / 100, trip: labelOf(o.trip), dep: o.trip.startTime, usedBy: o.usedBy, until: o.offer.preBookableUntil,
+      id: o.offer.offerId, summary: o.offer.summary, price: (o.offer.offerSummary?.minimalPrice.amount ?? 0) / 100, trip: labelOf(o.trip!), dep: o.trip!.startTime, usedBy: o.usedBy, until: o.offer.preBookableUntil,
     }));
   }
 

@@ -93,3 +93,19 @@ at 45 km/h (no road network). Airolo is outside the zone.
 `PARTNERS_PUBLIC_BASE` (e.g. `https://paths-demo.pwt.ch/partners`, or one `*_PUBLIC_URL` per mock),
 `MAILPIT_API` (http://localhost:8025), `MAILPIT_PUBLIC_URL`, `DEMO_PUBLIC`, `DEMO_ADMIN_TOKEN`, `DEMO_RESET_EVERY_S`, plus the
 webhook and client variables above. Deploy: `deploy/plaza` (the whole demo on one host; the mocks under `/partners/<name>/`).
+
+## myBuxi passes and cards (tariff.ts)
+
+Tariff of myBuxi Gotthardregion (mybuxi.ch, read 16.12.2026), one fare zone in the demo: single ride CHF 8,
+children under 12 free with an adult, 12-15 half; Half Fare and GA not accepted.
+
+- Sell: `POST /offers` with `nonTripSearchCriteria.validFrom` and `offerSearchCriteria.productTags`
+  (`MYBUXI_WEEK` CHF 60, `MYBUXI_MONTH` CHF 90, `MYBUXI_10` CHF 55), one passenger; book and fulfil as usual.
+  The fulfillment's `controlNumber` is the pass number (`MBX-W-…`, `MBX-M-…`, `MBX-10-…`).
+- Show on a ride: a `CardReference` with `issuer: '9039'` in the passenger's `cards`: `TRAVEL_PASS`
+  (weekly/monthly, personal: date of birth checked on the offer, name on the booking), `MULTI_RIDE`
+  (10-ride card, transferable, one field per rider taken on prebooking, given back on release or refund),
+  `LOYALTY_CARD` `GOTTHARD_MEMBER` / `ANDERMATT_GUEST` (10 % off single rides, any card number).
+- The offer part says what was applied (`appliedReductions`, `summary`), or why not (`x-cardRefused`, full fare).
+- `GET /x-passes/:number` (not OSDM): validity and fields left. A pass is refunded in full before its first day,
+  a 10-ride card only while unused.

@@ -10,6 +10,7 @@ import { ageOf, fmt, hhmm, isoDuration, OsdmCore, type StoredBooking } from '../
 import { sendWebhook, type Delivery } from '../shared/webhook.js';
 import { Dispatcher, driveMinutes, inZone, STOPS, stopPoint, VEHICLES, WINDOW_MIN, ZONE, type Option, type Point, type Ride } from './dispatcher.js';
 import { ONDEMAND_CONSOLE_JS } from './console.js';
+import { isPassProduct, ISSUER, PASS_PRODUCTS, passNumber, Passes, validity, type IssuedPass, type PassProduct, type RiderFare } from './tariff.js';
 
 /**
  * myBuxi Gotthard reached through OSDM 3.12, its rides sold as trips: POST /trips-collection returns a
@@ -17,14 +18,20 @@ import { ONDEMAND_CONSOLE_JS } from './console.js';
  * fulfillments confirm. A full run is not returned, so the next run is proposed. After booking the mock
  * plays the ride and tells Plaza by OSDM webhooks (BOOKING_TRIP_CHANGED, BOOKING_TRIP_CONFIRMED,
  * BOOKING_REAL_TIME_EVENT_OCCURRED) with the x-ride-status extension for the live part OSDM lacks.
+ *
+ * Passes (tariff.ts): sold as non-trip offers (POST /offers with nonTripSearchCriteria and
+ * offerSearchCriteria.productTags), booked and fulfilled like a ride; the ticket's control number is the pass
+ * number. A rider shows a pass or a discount card as a CardReference (issuer 9039) in the passenger
+ * specifications; the offer part says what it covers, or x-cardRefused why it does not count.
  */
 
 const HOLD_MINUTES = 15;
-const ADULT_FARE = Number(process.env.ONDEMAND_FARE_CHF ?? 8);
 
 interface TripMeta { from: Point; to: Point; option: Option; asked: string; seats: number }
 interface RideState { status: RideStatusCode; rideId: string; vehicleId: string; position?: { lat: number; lon: number }; eta?: string; timer?: NodeJS.Timeout; steps: { at: string; status: RideStatusCode; note: string }[] }
-interface BookingMeta { ride: RideState }
+interface BookingMeta { ride?: RideState; pass?: IssuedPass }
+/** Offer meta of a pass offer. */
+interface PassOfferMeta { pass: { product: PassProduct; validFrom: string; validUntil: string } }
 
 const STEPS: RideStatusCode[] = ['BOOKED', 'WINDOW_NARROWED', 'TIME_CONFIRMED', 'VEHICLE_ON_ITS_WAY', 'PICKED_UP', 'DROPPED_OFF'];
 
@@ -38,6 +45,7 @@ export function createOndemand(info: MockInfo): Mock {
   ]);
   const clients = [{ id: process.env.ONDEMAND_CLIENT_ID ?? 'plaza-demo', secret: process.env.ONDEMAND_CLIENT_SECRET ?? 'plaza-demo-secret' }];
   const dispatcher = new Dispatcher();
+  const passes = new Passes();
   let searches: { at: string; basketId?: string; from: string; to: string; asked: string; proposed: string[]; note: string }[] = [];
   let deliveries: Delivery[] = [];
 
@@ -51,30 +59,100 @@ export function createOndemand(info: MockInfo): Mock {
     },
   }, clients);
 
-  const metaOf = (b: StoredBooking) => b.meta as BookingMeta | undefined;
-  const tripMeta = (b: StoredBooking) => core.trips.get(b.offers[0]!.trip.id)?.meta as TripMeta | undefined;
+  /** A ride booking's live state (none for a pass). */
+  const metaOf = (b: StoredBooking): { ride: RideState } | undefined => {
+    const m = b.meta as BookingMeta | undefined;
+    return m?.ride ? { ride: m.ride } : undefined;
+  };
+  const tripMeta = (b: StoredBooking) => (b.offers[0]?.trip ? (core.trips.get(b.offers[0].trip.id)?.meta as TripMeta | undefined) : undefined);
+  const passOffer = (b: StoredBooking) => (b.offers[0]?.meta as PassOfferMeta | undefined)?.pass;
+  const passOf = (b: StoredBooking) => (b.meta as BookingMeta | undefined)?.pass;
+
+  /** The passes the riders of a ride booking use (from the offer parts' x-use): 10-ride fields, or 0 for a personal pass. */
+  function usesOf(b: StoredBooking): { number: string; externalRef: string; passengerRef: string; n: number }[] {
+    const byRef = new Map(b.booking.passengers.map((p) => [p.externalRef, p.id]));
+    return b.offers.flatMap((so) => (so.offer.admissionOfferParts ?? []).flatMap((part) => {
+      const u = (part as { 'x-use'?: { number: string; fields: number } })['x-use'];
+      const ref = part.passengerRefs[0];
+      return u && ref && byRef.has(ref) ? [{ number: u.number, externalRef: ref, passengerRef: byRef.get(ref)!, n: u.fields }] : [];
+    }));
+  }
+  function giveBack(b: StoredBooking, passengerIds?: string[]) {
+    for (const p of passes.issued.values()) for (const u of p.uses) {
+      if (u.bookingId !== b.booking.id || u.back || (passengerIds && !passengerIds.includes(u.passengerRef))) continue;
+      u.back = true;
+      if (!u.fields) continue;
+      p.left = (p.left ?? 0) + u.fields;
+      note('ondemand', 'note', `${u.fields} field${u.fields > 1 ? 's' : ''} back on the 10-ride card ${p.number} (${p.left} left)`, { basketId: b.basketId });
+    }
+  }
 
   core.hooks = {
     label: (b) => {
+      const po = passOffer(b);
+      if (po) return `${PASS_PRODUCTS[po.product].name}${passOf(b) ? ` ${passOf(b)!.number}` : ''}`;
       const m = tripMeta(b);
       return m ? `${m.from.name} → ${m.to.name}, pickup ${hhmm(m.option.windowStart.toISOString())}–${hhmm(m.option.windowEnd.toISOString())}` : 'a ride';
     },
     onPrebook: (b) => {
+      const po = passOffer(b);
+      if (po) {
+        const def = PASS_PRODUCTS[po.product];
+        const holder = b.booking.passengers.find((p) => core.ridersOf(b).includes(p.id));
+        if (def.personal && (!holder?.detail?.firstName || !holder.detail.lastName || !holder.dateOfBirth)) return `A ${def.name} is personal: give the holder's name and date of birth`;
+        const pass: IssuedPass = {
+          number: passNumber(po.product), product: po.product, validFrom: po.validFrom, validUntil: po.validUntil, status: 'pending', bookingId: b.booking.id, basketId: b.basketId, uses: [],
+          ...(def.personal && holder ? { holder: { firstName: holder.detail!.firstName!, lastName: holder.detail!.lastName!, dateOfBirth: holder.dateOfBirth! } } : {}),
+          ...(def.rides ? { left: def.rides } : {}),
+        };
+        b.meta = { pass } satisfies BookingMeta;
+        return;
+      }
       const m = tripMeta(b);
       if (!m) return 'The trip is unknown or too old; search again';
+      // A personal pass travels with its holder only (riders the offer let ride on it); 10-ride card fields are
+      // taken now, given back on release. Every use is recorded: a pass a live ride uses is not refunded.
+      const need = usesOf(b);
+      const wrong = passes.holderMismatch(b.booking.passengers, new Map(need.map((u) => [u.externalRef, u.number])));
+      if (wrong) return wrong;
+      for (const [num, n] of Object.entries(need.reduce<Record<string, number>>((acc, f) => ({ ...acc, [f.number]: (acc[f.number] ?? 0) + f.n }), {}))) {
+        const card = passes.issued.get(num);
+        if (!card || card.status !== 'valid') return `The pass ${num} is no longer valid`;
+        if (n > 0 && (card.left ?? 0) < n) return `The 10-ride card ${num} has ${card.left ?? 0} field${card.left === 1 ? '' : 's'} left, ${n} needed`;
+      }
       // Re-check: someone may have taken the seat since the search. One seat per traveller the booked
       // offers cover (not everyone in passengerSpecifications: part of a family may not ride).
       const riders = core.ridersOf(b).length;
       const again = dispatcher.options(m.from, m.to, m.option.pickup, riders, { max: 1, allowSoon: true })[0];
       if (!again || again.pickup.getTime() !== m.option.pickup.getTime()) return `That run has no room for ${riders} rider${riders > 1 ? 's' : ''} now; search again for the next one`;
       const ride = dispatcher.place(again, m.from, m.to, riders, 'held', { bookingId: b.booking.id, basketId: b.basketId });
+      for (const f of need) {
+        const card = passes.issued.get(f.number)!;
+        if (f.n > 0) card.left = (card.left ?? 0) - f.n;
+        card.uses.push({ bookingId: b.booking.id, passengerRef: f.passengerRef, fields: f.n, at: new Date().toISOString() });
+      }
       b.meta = { ride: { status: 'BOOKED', rideId: ride.id, vehicleId: ride.vehicleId, steps: [] } } satisfies BookingMeta;
     },
-    onRelease: (b) => {
-      const m = metaOf(b);
-      if (m) { clearInterval(m.ride.timer); dispatcher.remove(m.ride.rideId); m.ride.status = 'CANCELLED'; }
+    onRelease: (b, why) => {
+      const pass = passOf(b);
+      if (pass) {
+        if (why === 'refunded') pass.status = 'refunded';
+        else passes.issued.delete(pass.number);
+        return;
+      }
+      giveBack(b);
+      const m = metaOf(b)?.ride;
+      if (m) { clearInterval(m.timer); dispatcher.remove(m.rideId); m.status = 'CANCELLED'; }
     },
+    controlNumber: (b) => passOf(b)?.number,
     onConfirm: (b) => {
+      const pass = passOf(b);
+      if (pass) {
+        pass.status = 'valid';
+        passes.issued.set(pass.number, pass);
+        note('ondemand', 'note', `Pass issued: ${PASS_PRODUCTS[pass.product].name} ${pass.number}${pass.holder ? ` for ${pass.holder.firstName} ${pass.holder.lastName}` : ''}, valid ${pass.validFrom.slice(0, 10)} to ${pass.validUntil.slice(0, 10)}`, { basketId: b.basketId });
+        return;
+      }
       const m = metaOf(b);
       if (!m) return;
       const ride = dispatcher.rides.find((r) => r.id === m.ride.rideId);
@@ -87,6 +165,20 @@ export function createOndemand(info: MockInfo): Mock {
       }
     },
     ticket: (b, p) => {
+      const pass = passOf(b);
+      if (pass) {
+        const def = PASS_PRODUCTS[pass.product];
+        const d = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso));
+        return {
+          title: def.name,
+          lines: [
+            pass.holder ? `${pass.holder.firstName} ${pass.holder.lastName}, born ${pass.holder.dateOfBirth}` : 'Transferable: one field per rider and zone',
+            `Pass number ${pass.number}`,
+            def.rides ? `${def.rides} rides, valid until ${d(new Date(Date.parse(pass.validUntil) - 1).toISOString())}` : `Valid ${d(pass.validFrom)} to ${d(new Date(Date.parse(pass.validUntil) - 1).toISOString())}`,
+            'myBuxi Gotthard, one zone (odv_31). Give the pass number when you book a ride.',
+          ],
+        };
+      }
       const m = tripMeta(b);
       return {
         title: m ? `${m.from.name} → ${m.to.name}` : 'myBuxi ride',
@@ -99,6 +191,13 @@ export function createOndemand(info: MockInfo): Mock {
       };
     },
     refundFee: (b, paid) => {
+      const pass = passOf(b);
+      if (pass) {
+        // Demo rule: refunded in full while no ride booking uses it, a weekly or monthly pass also only before its first day.
+        if (pass.uses.some((u) => !u.back)) return null;
+        if (pass.product === 'MYBUXI_10') return pass.left === PASS_PRODUCTS.MYBUXI_10.rides ? 0 : null;
+        return Date.now() < Date.parse(pass.validFrom) ? 0 : null;
+      }
       const m = tripMeta(b);
       if (!m) return 0;
       const st = metaOf(b)?.ride.status;
@@ -110,6 +209,7 @@ export function createOndemand(info: MockInfo): Mock {
       // A rider who cancels frees their seat; the rest of the party still rides.
       const ride = dispatcher.rides.find((r) => r.id === metaOf(b)?.ride.rideId);
       if (ride) ride.seats = Math.max(1, ride.seats - passengerIds.length);
+      giveBack(b, passengerIds);
     },
     onHoldAllowed: () => true,
   };
@@ -118,6 +218,7 @@ export function createOndemand(info: MockInfo): Mock {
     for (const b of core.bookings.values()) clearInterval(metaOf(b)?.ride.timer);
     core.reset();
     dispatcher.reset();
+    passes.reset();
     searches = [];
     deliveries = [];
     faults.reset();
@@ -193,7 +294,8 @@ export function createOndemand(info: MockInfo): Mock {
 
   api.post('/offers', async (c) => {
     const req = (await c.req.json().catch(() => null)) as OfferCollectionRequest | null;
-    if (!req?.tripIds?.length) return problem(c, 400, 'BAD_REQUEST', 'Offers need tripIds from POST /trips-collection');
+    if (req && !req.tripIds?.length && req.nonTripSearchCriteria) return passOffers(c, req);
+    if (!req?.tripIds?.length) return problem(c, 400, 'BAD_REQUEST', 'Offers need tripIds from POST /trips-collection, or nonTripSearchCriteria for a pass');
     if (!req.anonymousPassengerSpecifications?.length) return problem(c, 400, 'BAD_REQUEST', 'anonymousPassengerSpecifications is required');
     const offers: Offer[] = [];
     const trips: Trip[] = [];
@@ -209,17 +311,59 @@ export function createOndemand(info: MockInfo): Mock {
         meta.option = again;
         meta.seats = riders;
       }
-      const o = offerOf(t.trip, req.anonymousPassengerSpecifications);
+      const o = offerOf(t.trip, req.anonymousPassengerSpecifications, passes);
       offers.push(o);
       trips.push(t.trip);
       core.offers.set(o.offerId, { offer: o, trip: t.trip, passengers: req.anonymousPassengerSpecifications, createdAt: Date.now(), basketId: c.get('basket') });
     }
     const total = offers[0] ? (offers[0].offerSummary?.minimalPrice.amount ?? 0) / 100 : 0;
-    c.set('summary', `${offers.length} offer${offers.length === 1 ? '' : 's'}: ${fmt(total)} for ${req.anonymousPassengerSpecifications.length} rider${req.anonymousPassengerSpecifications.length === 1 ? '' : 's'}`);
+    const shown = (offers[0]?.admissionOfferParts ?? []).map((p) => (p as { 'x-cardRefused'?: string })['x-cardRefused'] ?? (p.summary?.includes('pass') || p.summary?.includes('card') || p.summary?.includes('% off') ? p.summary.replace('myBuxi ride, ', '') : '')).filter(Boolean);
+    c.set('summary', `${offers.length} offer${offers.length === 1 ? '' : 's'}: ${fmt(total)} for ${req.anonymousPassengerSpecifications.length} rider${req.anonymousPassengerSpecifications.length === 1 ? '' : 's'}${shown.length ? ` (${shown.join('; ')})` : ''}`);
     return c.json({ offers, trips, anonymousPassengerSpecifications: req.anonymousPassengerSpecifications });
   });
 
+  /** Passes: one offer per product asked (offerSearchCriteria.productTags, else all), for the first passenger, from validFrom. */
+  function passOffers(c: import('hono').Context<Env>, req: OfferCollectionRequest) {
+    const pax = req.anonymousPassengerSpecifications ?? [];
+    if (pax.length !== 1) return problem(c, 400, 'BAD_REQUEST', 'A pass is for one person: give one anonymousPassengerSpecification');
+    const tags = (req.offerSearchCriteria?.productTags ?? []).filter(isPassProduct);
+    const products = tags.length ? tags : (Object.keys(PASS_PRODUCTS) as PassProduct[]);
+    const from = req.nonTripSearchCriteria?.validFrom ?? new Date().toISOString();
+    if (Date.parse(from) < Date.now() - 86400_000) return problem(c, 400, 'BAD_REQUEST', 'A pass cannot start in the past');
+    if (Date.parse(from) > Date.now() + 60 * 86400_000) return problem(c, 400, 'BAD_REQUEST', 'A pass can be bought at most 60 days ahead');
+    const now = new Date();
+    const offers: Offer[] = products.map((product) => {
+      const def = PASS_PRODUCTS[product];
+      const v = validity(product, from);
+      const part = {
+        id: newId('aop_', 10), summary: def.name, createdOn: now.toISOString(), validFrom: v.validFrom, validUntil: v.validUntil, price: chf(def.chf),
+        offerMode: 'INDIVIDUAL', passengerRefs: [pax[0]!.externalRef], refundable: 'WITH_CONDITION', exchangeable: 'NO',
+        products: [{ productId: product, legIds: [] }], availableFulfillmentOptions: [{ type: 'ETICKET', media: 'MOBILE_DEVICE' }],
+      } as unknown as AdmissionOfferPart;
+      const o: Offer = {
+        offerId: newId('of_', 16), summary: def.name, createdOn: now.toISOString(), preBookableUntil: new Date(now.getTime() + 30 * 60_000).toISOString(),
+        passengerRefs: [pax[0]!.externalRef],
+        products: [{ id: product, code: product, owner: ISSUER, summary: def.name, flexibility: 'SEMI_FLEX', isTrainBound: false }],
+        admissionOfferParts: [part],
+        offerSummary: { minimalPrice: chf(def.chf), overallServiceClass: { type: 'STANDARD', name: def.name }, overallFlexibility: 'SEMI_FLEX' },
+      } as Offer;
+      core.offers.set(o.offerId, { offer: o, passengers: pax, createdAt: Date.now(), basketId: c.get('basket'), meta: { pass: { product, ...v } } satisfies PassOfferMeta });
+      return o;
+    });
+    c.set('summary', `${offers.length} pass offer${offers.length === 1 ? '' : 's'} from ${from.slice(0, 10)}: ${offers.map((o) => `${o.summary} ${fmt(o.offerSummary!.minimalPrice.amount / 100)}`).join(', ')}`);
+    return c.json({ offers, anonymousPassengerSpecifications: pax });
+  }
+
   core.mountBookings(api);
+
+  /** Not OSDM: a pass by its number (what a controller's app reads), for the shop to show what is left. */
+  api.get('/x-passes/:number', (c) => {
+    const p = passes.issued.get(c.req.param('number').trim().toUpperCase());
+    if (!p) return problem(c, 404, 'PASS_NOT_FOUND', 'No pass with this number');
+    if (p.basketId) c.set('basket', p.basketId);
+    c.set('summary', `Pass read: ${PASS_PRODUCTS[p.product].name} ${p.number}${p.left !== undefined ? `, ${p.left} fields left` : ''}`);
+    return c.json({ number: p.number, product: p.product, name: PASS_PRODUCTS[p.product].name, status: p.status, validFrom: p.validFrom, validUntil: p.validUntil, ...(p.left !== undefined ? { left: p.left } : {}), ...(p.holder ? { holder: `${p.holder.firstName} ${p.holder.lastName}` } : {}) });
+  });
 
   api.get('/bookings/:id/x-ride-status', (c) => {
     const b = core.bookings.get(c.req.param('id'));
@@ -368,6 +512,8 @@ export function createOndemand(info: MockInfo): Mock {
       rides: dispatcher.rides.filter((r: Ride) => Date.parse(r.dropoff) > Date.now() - 3 * 3600_000).sort((a, b) => Date.parse(a.pickup) - Date.parse(b.pickup)).slice(0, 80)
         .map((r) => ({ id: r.id, from: r.from.name, to: r.to.name, fromPt: [r.from.lat, r.from.lon], toPt: [r.to.lat, r.to.lon], seats: r.seats, pickup: r.pickup, dropoff: r.dropoff, windowStart: r.windowStart, windowEnd: r.windowEnd, vehicleId: r.vehicleId, kind: r.kind, bookingId: r.bookingId, basketId: r.basketId, poolId: r.poolId })),
       searches: searches.filter((s) => !basket || s.basketId === basket),
+      passes: [...passes.issued.values()].filter((p) => !basket || p.basketId === basket || p.uses.some((u) => core.bookings.get(u.bookingId)?.basketId === basket))
+        .map((p) => ({ number: p.number, product: p.product, name: PASS_PRODUCTS[p.product].name, status: p.status, validFrom: p.validFrom, validUntil: p.validUntil, left: p.left, uses: p.uses.filter((u) => !u.back).length })),
       bookings,
       deliveries: deliveries.filter((d) => !basket || d.basketId === basket).slice(-40).reverse().map((d) => ({ type: d.type, status: d.status, attempts: d.attempts.length, at: d.attempts[0]?.at })),
       windowMinutes: WINDOW_MIN,
@@ -423,19 +569,23 @@ function tripOf(from: Point, to: Point, o: Option, seats: number): Trip & { 'x-s
   };
 }
 
-/** myBuxi fare in the demo: CHF 8 per adult ride in the zone, children 6-15 half, under 6 free; GA and Half Fare give nothing. */
-function offerOf(trip: Trip, pax: AnonymousPassengerSpecification[]): Offer {
+/** myBuxi fare (tariff.ts): CHF 8 a rider, children under 12 free with an adult, 12-15 half; passes and 10 % cards per rider. GA and Half Fare give nothing. */
+function offerOf(trip: Trip, pax: AnonymousPassengerSpecification[], passes: Passes): Offer {
   const now = new Date();
   const dep = new Date(trip.startTime);
   const ws = new Date(trip.legs[0]!.continuousLeg!.timeWindowStart!);
-  const parts: AdmissionOfferPart[] = pax.map((p) => {
-    const age = ageOf(p, dep);
-    const amount = age < 6 ? 0 : age < 16 ? ADULT_FARE / 2 : ADULT_FARE;
+  const fares: RiderFare[] = passes.fares(pax, (p) => ageOf(p, dep), dep);
+  const parts: AdmissionOfferPart[] = pax.map((p, i) => {
+    const f = fares[i]!;
     return {
-      id: newId('aop_', 10), summary: `myBuxi ride, ${age < 6 ? 'child under 6, free, child seat on board' : age < 16 ? 'child 6-15, half price' : 'adult'}`, createdOn: now.toISOString(),
-      validFrom: ws.toISOString(), validUntil: trip.endTime, price: chf(amount), tripCoverage: { coveredTripId: trip.id }, offerMode: 'INDIVIDUAL',
+      id: newId('aop_', 10), summary: f.summary, createdOn: now.toISOString(),
+      validFrom: ws.toISOString(), validUntil: trip.endTime, price: chf(f.centimes / 100), tripCoverage: { coveredTripId: trip.id }, offerMode: 'INDIVIDUAL',
       passengerRefs: [p.externalRef], refundable: 'WITH_CONDITION', exchangeable: 'NO', products: [{ productId: 'MYBUXI-RIDE', legIds: [trip.legs[0]!.id] }],
       availableFulfillmentOptions: [{ type: 'ETICKET', media: 'MOBILE_DEVICE' }],
+      ...(f.applied.length ? { appliedReductions: f.applied } : {}),
+      // Extensions: why a card the rider showed does not count; the 10-ride card fields this ride takes.
+      ...(f.refused ? { 'x-cardRefused': f.refused } : {}),
+      ...(f.use ? { 'x-use': f.use } : {}),
     } as AdmissionOfferPart;
   });
   const total = parts.reduce((s, p) => s + p.price.amount, 0) / 100;

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { BasketView } from '../api';
 import { useApp } from '../App';
 import { chf, ddmmyyyy, hm } from '../format';
+import type { Key } from '../i18n';
 
 type Segment = BasketView['segments'][number];
 
@@ -10,6 +11,20 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
   const { t } = useApp();
   const train = s.kind === 'train';
   const via = s.rides.slice(0, -1).map((r) => r.to);
+  if (s.kind === 'pass') {
+    return (
+      <div className="segrow">
+        <div className="icon pass" aria-hidden>P</div>
+        <div className="what">
+          <span className="title">{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · mybuxi Gotthard</span>
+          <span className="small muted">{passValidity(s, t)}</span>
+          {s.problem && <span className="chip warn">{t('noOffer', { why: s.problem })}</span>}
+          {children}
+        </div>
+        <span className="price tab">{s.offer ? chf(s.offer.price.amount) : '–'}</span>
+      </div>
+    );
+  }
   return (
     <div className="segrow">
       <div className={train ? 'icon train' : 'icon od'} aria-hidden>{train ? 'T' : 'R'}</div>
@@ -30,4 +45,11 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
       <span className="price tab">{s.offer ? chf(s.offer.price.amount) : '–'}</span>
     </div>
   );
+}
+
+/** "Valid 16.12.2026 to 22.12.2026": the end is exclusive (00:00 of the day after). */
+export function passValidity(s: Segment, t: (k: Key, v?: Record<string, string | number>) => string): string {
+  const from = s.pass?.validFrom ?? s.departure;
+  const until = s.pass?.validUntil;
+  return until ? t('passValid', { from: ddmmyyyy(from), to: ddmmyyyy(new Date(Date.parse(until) - 1).toISOString()) }) : ddmmyyyy(from);
 }

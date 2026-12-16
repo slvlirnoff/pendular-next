@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, keepToken, type BasketView, type RideOption, type Traveller } from '../api';
+import { api, keepToken, type BasketView, type OwnedPass, type PassKind, type RideOption, type Traveller } from '../api';
 import { Link, useApp } from '../App';
 import { DateText } from '../components/Fields';
-import { SegmentRow } from '../components/SegmentRow';
-import { chf, countdown, day, hm } from '../format';
+import { passValidity, SegmentRow } from '../components/SegmentRow';
+import { chf, countdown, day, ddmmyyyy, hm } from '../format';
+import type { Key } from '../i18n';
+
+const PASS_KINDS: PassKind[] = ['mybuxi-week', 'mybuxi-month', 'mybuxi-10', 'gotthard-member', 'andermatt-guest'];
+/** What myBuxi wrote on the offer part, without the "myBuxi ride, adult," lead. */
+const appliedText = (x: string) => x.replace(/^myBuxi ride, /, '').replace(/^(adult|young person 12-15, half price), /, '');
 
 type Step = 'basket' | 'pay';
 
@@ -55,12 +60,14 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const [busy, setBusy] = useState(false);
   const [rides, setRides] = useState<{ seg: string; options: RideOption[] } | null>(null);
   const [saved, setSaved] = useState<Traveller[]>([]);
+  const [owned, setOwned] = useState<OwnedPass[]>([]);
   const now = useNow();
 
   useEffect(() => setPanelBasket(id), [id, setPanelBasket]);
   useEffect(() => refreshMe(), [refreshMe]);
   useEffect(() => {
     if (customer) api.companions().then((r) => setSaved(r.companions)).catch(() => setSaved([]));
+    if (customer) api.myPasses().then((r) => setOwned(r.passes)).catch(() => setOwned([]));
   }, [customer]);
   useEffect(() => {
     if (!b) return;
@@ -115,13 +122,24 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const left = held ? Date.parse(b.holdUntil!) - now : 0;
   const pay = step === 'pay' && held && left > 0;
   const dirty = JSON.stringify(travellers.map(({ id: _i, ...x }) => x)) !== JSON.stringify(b.travellers.map(({ id: _i, ...x }) => x));
-  const travellersOk = travellers.length > 0 && travellers.every((x) => x.firstName.trim() && x.lastName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(x.birthDate));
+  const travellersOk = travellers.length > 0 && travellers.every((x) => x.firstName.trim() && x.lastName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(x.birthDate) && (!x.pass || /^[A-Za-z0-9-]{4,24}$/.test(x.pass.number.trim())));
   const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email.trim()) && contact.email.trim() === contact.email2.trim();
   const contactOk = !!contact.firstName.trim() && !!contact.lastName.trim() && emailOk;
   const contactBody = { firstName: contact.firstName.trim(), lastName: contact.lastName.trim(), email: contact.email.trim(), ...(contact.phone.trim() ? { phone: contact.phone.trim() } : {}) };
   const first = b.segments[0];
   const last = b.segments[b.segments.length - 1];
   const setT = (i: number, k: keyof Traveller, v: string) => setTravellers((ts) => ts.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const setPass = (i: number, pass: Traveller['pass'] | undefined) =>
+    setTravellers((ts) => ts.map((x, j) => {
+      if (j !== i) return x;
+      const { pass: _old, ...rest } = x;
+      return pass ? { ...rest, pass } : rest;
+    }));
+  // A basket that buys a pass has one traveller, the holder; a basket with a ride asks each traveller for a myBuxi pass or card.
+  const forPass = b.segments.some((s) => s.kind === 'pass');
+  const ride = b.segments.find((s) => s.kind === 'ondemand');
+  const hasTrain = b.segments.some((s) => s.kind === 'train');
+  const passSeg = b.segments.find((s) => s.kind === 'pass');
 
   async function toPayment() {
     await run(
@@ -157,7 +175,12 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   return (
     <>
       <Steps at={pay ? 2 : 1} />
-      {first && last && (
+      {passSeg?.pass ? (
+        <div className="stack-4">
+          <h1>{t(`pass_${passSeg.pass.product}` as Key)} · mybuxi Gotthard</h1>
+          <p className="muted" style={{ margin: 0 }}>{passValidity(passSeg, t)}</p>
+        </div>
+      ) : first && last && (
         <div className="stack-4">
           <h1>{first.from.name} → {last.to.name}</h1>
           <p className="muted" style={{ margin: 0 }}>{day(first.departure, lang)}, <span className="tab">{hm(first.departure)} → {hm(last.arrival)}</span></p>
@@ -192,7 +215,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
               </section>
               <section className="card card-pad">
                 <div className="spread">
-                  <h2>{t('travellers')}</h2>
+                  <h2>{forPass ? t('passHolder') : t('travellers')}</h2>
                   {customer ? (
                     <span className="small muted">{t('signedInAs', { name: `${customer.firstName} ${customer.lastName}` })}</span>
                   ) : (
@@ -202,8 +225,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                     </span>
                   )}
                 </div>
-                <span className="small muted">{t('travellersHint')}</span>
-                {saved.some((c) => !travellers.some((x) => x.companionId === c.id)) && (
+                <span className="small muted">{forPass ? (passSeg?.pass?.product === 'MYBUXI_10' ? t('pass10Hint') : t('passHolderHint')) : t('travellersHint')}</span>
+                {!forPass && saved.some((c) => !travellers.some((x) => x.companionId === c.id)) && (
                   <div className="row">
                     <span className="lbl">{t('savedPeople')}</span>
                     {saved.filter((c) => !travellers.some((x) => x.companionId === c.id)).map((c) => (
@@ -233,6 +256,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                     <label className="field">{t('firstName')}<input value={x.firstName} autoComplete="given-name" onChange={(e) => setT(i, 'firstName', e.target.value)} /></label>
                     <label className="field">{t('lastName')}<input value={x.lastName} autoComplete="family-name" onChange={(e) => setT(i, 'lastName', e.target.value)} /></label>
                     <label className="field">{t('birthDate')}<DateText value={x.birthDate} onChange={(v) => setT(i, 'birthDate', v)} /></label>
+                    {hasTrain && (
                     <label className="field">{t('reduction')}
                       <select value={x.card} onChange={(e) => setT(i, 'card', e.target.value)}>
                         <option value="none">{t('cardNone')}</option>
@@ -241,7 +265,18 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                         {(x.card === 'junior' || group === 'ageYouth') && <option value="junior">{t('cardJunior')}</option>}
                       </select>
                     </label>
+                    )}
                     {group === 'ageUnder6' && <span className="xs subtle span2">{t('ageInfant')}</span>}
+                    {ride && (
+                      <PassField
+                        x={x}
+                        owned={owned}
+                        onChange={(p) => setPass(i, p)}
+                        applied={!dirty ? ride.offer?.applied?.[x.id] : undefined}
+                        refused={!dirty ? ride.offer?.refused?.[x.id] : undefined}
+                        note={hasTrain}
+                      />
+                    )}
                     {travellers.length > 1 && (
                       <div className="span2"><button type="button" className="linkbtn" onClick={() => setTravellers((ts) => ts.filter((_, j) => j !== i))}>{t('removeTraveller')}</button></div>
                     )}
@@ -249,7 +284,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                   );
                 })}
                 <div className="row">
-                  <button type="button" className="linkbtn" onClick={() => setTravellers((ts) => [...ts, blank(ts.length + 1)])}>{t('addTraveller')}</button>
+                  {!forPass && <button type="button" className="linkbtn" onClick={() => setTravellers((ts) => [...ts, blank(ts.length + 1)])}>{t('addTraveller')}</button>}
                   {dirty && travellersOk && <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.travellers(id, travellers))}>{t('updatePrices')}</button>}
                 </div>
               </section>
@@ -295,7 +330,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
           <div className="stack-8">
             {b.segments.map((s) => (
               <div key={s.id} className="sumline">
-                <span>{s.kind === 'train' ? t('sumTrain', { n }) : t('sumRide', { n: s.seats ?? n })}</span>
+                <span>{s.kind === 'train' ? t('sumTrain', { n }) : s.kind === 'pass' ? t('sumPass') : t('sumRide', { n: s.seats ?? n })}</span>
                 <span className="tab">{s.offer ? chf(s.offer.price.amount).replace('CHF ', '') : '–'}</span>
               </div>
             ))}
@@ -317,5 +352,44 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
         </aside>
       </div>
     </>
+  );
+}
+
+/**
+ * The myBuxi pass or card a traveller shows on the ride: the kind and its number, or one of the signed-in
+ * customer's passes in one click. After pricing, what myBuxi accepted (ride free, 10 % off) or why not.
+ */
+function PassField({ x, owned, onChange, applied, refused, note }: { x: Traveller; owned: OwnedPass[]; onChange: (p: Traveller['pass'] | undefined) => void; applied?: string; refused?: string; note: boolean }) {
+  const { t } = useApp();
+  // Personal passes fit their holder only; a 10-ride card fits anyone.
+  const fits = owned.filter((p) => !p.holder || (p.holder.birthDate === x.birthDate && p.holder.lastName.toLowerCase() === x.lastName.trim().toLowerCase()));
+  return (
+    <div className="span2 stack-8">
+      <div className="grid2">
+        <label className="field">{t('passOrCard')}
+          <select value={x.pass?.kind ?? ''} onChange={(e) => onChange(e.target.value ? { kind: e.target.value as PassKind, number: x.pass?.number ?? '' } : undefined)}>
+            <option value="">{t('passNone')}</option>
+            {PASS_KINDS.map((k) => <option key={k} value={k}>{t(`kind_${k}` as Key)}</option>)}
+          </select>
+        </label>
+        {x.pass && (
+          <label className="field">{t('passNumber')}
+            <input value={x.pass.number} autoComplete="off" spellCheck={false} placeholder={x.pass.kind.startsWith('mybuxi') ? 'MBX-…' : ''} onChange={(e) => onChange({ kind: x.pass!.kind, number: e.target.value.toUpperCase() })} />
+          </label>
+        )}
+      </div>
+      {fits.filter((p) => p.number !== x.pass?.number).length > 0 && (
+        <div className="row">
+          {fits.filter((p) => p.number !== x.pass?.number).map((p) => (
+            <button key={p.number} type="button" className="cta2 cta-s" onClick={() => onChange({ kind: p.kind, number: p.number })}>
+              {t('passUse', { name: t(`kind_${p.kind}` as Key), number: p.number })}{typeof p.left === 'number' ? ` · ${t('passLeft', { n: p.left })}` : p.validUntil ? ` · ${ddmmyyyy(new Date(Date.parse(p.validUntil) - 1).toISOString())}` : ''}
+            </button>
+          ))}
+        </div>
+      )}
+      {applied && <span className="chip ok" style={{ alignSelf: 'flex-start' }}>mybuxi: {appliedText(applied)}</span>}
+      {refused && <span className="chip warn" style={{ alignSelf: 'flex-start' }}>{t('passRefused', { why: refused })}</span>}
+      {note && x.pass && <span className="xs subtle">{t('passRidesNote')}</span>}
+    </div>
   );
 }
