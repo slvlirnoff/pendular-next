@@ -5,9 +5,10 @@
  * pool vehicle the company paid, and the history. HR decides; the other roles read.
  */
 import { useState, type ReactNode } from 'react';
-import type { ClaimRowDesk, TripDeskView, TripEvent, TripList, TripListRow, TripListView } from '@pareto/parking/contract';
+import type { ClaimRowDesk, ListSort, TripDeskView, TripEvent, TripList, TripListRow, TripListView } from '@pareto/parking/contract';
 import { fmtChf, type TextRef } from '@pareto/parking';
-import { Crumb, DataTable, href, ScreenHead, Show, Tabs, useApi, useI18n, usePaged, useRoute, type T } from '@pareto/parking-ui';
+import { ClearFilters, Crumb, DataTable, FilterBar, FilterMenu, href, ListCard, ScreenHead, SearchBox, Show, SortedBy, Tabs, useApi, useI18n, useListView, useRoute, type T } from '@pareto/parking-ui';
+import { ListExport } from '../../components/ListExport.js';
 import { PersonName } from '../../components/InboxM5.js';
 import { errorText } from '../../lib/errors.js';
 import { tr } from '../../lib/task.js';
@@ -140,11 +141,13 @@ function TripsList({ view }: { view: TripListView }) {
                 {error}
               </p>
             ) : null}
-            <TripList rows={l.rows}>
-              {(rows) => (
+            <TripList rows={l.rows} query={{ view, month }} busy={res.state === 'ok' && !!res.stale}>
+              {(rows, sort, setSort) => (
               <DataTable<TripListRow>
                 rows={rows}
                 rowKey={(r) => r.id}
+                sort={sort}
+                onSort={setSort}
                 empty={t(view === 'todo' ? 'd.bt.noneTodo' : 'd.bt.none')}
                 onRowClick={(r) => open(r.id)}
                 actionsLabel={t('d.bt.actions')}
@@ -155,6 +158,7 @@ function TripsList({ view }: { view: TripListView }) {
                 columns={[
                   {
                     key: 'id',
+                    sort: 'id',
                     head: t('d.lay.id'),
                     nowrap: true,
                     cell: (r) => (
@@ -163,9 +167,10 @@ function TripsList({ view }: { view: TripListView }) {
                       </a>
                     ),
                   },
-                  { key: 'date', head: t('d.bt.col.date'), nowrap: true, cell: (r) => fmtDate(r.date, lang) },
+                  { key: 'date', sort: 'date', firstDir: 'desc', head: t('d.bt.col.date'), nowrap: true, cell: (r) => fmtDate(r.date, lang) },
                   {
                     key: 'who',
+                    sort: 'person',
                     head: t('d.bt.col.person'),
                     minWidth: 150,
                     cell: (r) => (
@@ -179,6 +184,7 @@ function TripsList({ view }: { view: TripListView }) {
                   },
                   {
                     key: 'trip',
+                    sort: 'to',
                     head: t('d.bt.col.trip'),
                     minWidth: 240,
                     cell: (r) => (
@@ -190,6 +196,7 @@ function TripsList({ view }: { view: TripListView }) {
                   },
                   {
                     key: 'policy',
+                    sort: 'check',
                     head: t('d.bt.col.policy'),
                     cell: (r) => (
                       <>
@@ -200,6 +207,7 @@ function TripsList({ view }: { view: TripListView }) {
                   },
                   {
                     key: 'cost',
+                    sort: 'cost',
                     head: t('d.bt.col.cost'),
                     num: true,
                     cell: (r) => (
@@ -211,7 +219,7 @@ function TripsList({ view }: { view: TripListView }) {
                       </>
                     ),
                   },
-                  { key: 'state', head: t('d.bt.col.state'), minWidth: 130, cell: (r) => <StateText r={r} /> },
+                  { key: 'state', sort: 'state', head: t('d.bt.col.state'), minWidth: 130, cell: (r) => <StateText r={r} /> },
                 ]}
               />
               )}
@@ -223,14 +231,62 @@ function TripsList({ view }: { view: TripListView }) {
   );
 }
 
-/** The trips in a list card, 50 a page. */
-function TripList({ rows, children }: { rows: TripListRow[]; children(rows: TripListRow[]): ReactNode }) {
-  const page = usePaged(rows, String(rows.length));
+const MODES = ['pt', 'fleetCar', 'ownCar', 'fleetBike', 'partner', 'video'] as const;
+const CHECKS = ['inside', 'reason', 'approval', 'approved', 'refused'] as const;
+
+/**
+ * The trips in a list card (tables review, TB4): one search box (id, person, department, places,
+ * purpose, cost centre), the way and policy filters, the column sort, 50 a page and the export.
+ */
+function TripList({ rows, query, busy, children }: { rows: TripListRow[]; query: { view: string; month: string }; busy: boolean; children(rows: TripListRow[], sort: ListSort | undefined, setSort: (s: ListSort | undefined) => void): ReactNode }) {
+  const { t } = useI18n();
+  const [mode, setMode] = useState('');
+  const [check, setCheck] = useState('');
+  const view = useListView(rows, {
+    text: (r) => [r.id, r.who.name, r.who.id, r.who.department, r.fromLabel, r.toLabel, r.purpose, r.costCentre],
+    filter: (r) => (!mode || r.mode === mode) && (!check || r.check === check),
+    resetKey: `${mode}|${check}`,
+    sortValue: (r, k) => (k === 'id' ? r.id : k === 'date' ? r.date : k === 'person' ? r.who.name : k === 'to' ? r.toLabel : k === 'check' ? CHECKS.indexOf(r.check) : k === 'cost' ? r.companyChf + r.refundChf || r.expectedChf || 0 : k === 'state' ? r.phase : null),
+  });
+  const cols = [
+    { key: 'id', label: t('d.lay.id') },
+    { key: 'date', label: t('d.bt.col.date') },
+    { key: 'who.name', label: t('d.bt.col.person') },
+    { key: 'who.id', label: t('d.tb.personId') },
+    { key: 'who.department', label: t('d.col.department') },
+    { key: 'mode', label: t('d.tb.mode') },
+    { key: 'fromLabel', label: t('d.tb.from') },
+    { key: 'toLabel', label: t('d.tb.to') },
+    { key: 'purpose', label: t('d.tb.purpose') },
+    { key: 'costCentre', label: t('d.tb.costCentre') },
+    { key: 'check', label: t('d.bt.col.policy') },
+    { key: 'companyChf', label: t('d.tb.companyChf') },
+    { key: 'refundChf', label: t('d.tb.refundChf') },
+    { key: 'phase', label: t('d.bt.col.state') },
+  ];
+  const values = {
+    ...Object.fromEntries(MODES.map((m) => [`mode.${m}`, t(`d.tc.what.${m}`)])),
+    ...Object.fromEntries(CHECKS.map((c) => [`check.${c}`, t(`d.bt.check.${c}`)])),
+    ...Object.fromEntries((['planned', 'travelled', 'settled', 'cancelled'] as const).map((p) => [`phase.${p}`, t(`d.bt.phase.${p}`)])),
+  };
+  const count = (f: (r: TripListRow) => boolean) => rows.filter(f).length;
   return (
-    <section className="pd-card pd-listcard" data-testid="trip-list">
-      <div className="pd-listcard-body">{children(page.rows)}</div>
-      {page.pager}
-    </section>
+    <div data-testid="trip-list">
+      <ListCard
+        busy={busy}
+        footer={view.pager}
+        filters={
+          <FilterBar end={<ListExport list="trips" file="business-trips" query={query} total={view.kept.length} view={cols} values={values} {...(view.kept.length < rows.length ? { ids: view.kept.map((r) => r.id) } : {})} />}>
+            <SearchBox value={view.q} onChange={view.setQ} placeholder={t('d.tb.search.trips')} testId="trip-search" />
+            <FilterMenu label={t('d.tb.mode')} value={mode} onChange={(x) => setMode(x as string)} options={MODES.map((m) => ({ id: m, label: t(`d.tc.what.${m}`), count: count((r) => r.mode === m && (!check || r.check === check)) }))} testId="trip-mode" />
+            <FilterMenu label={t('d.bt.col.policy')} value={check} onChange={(x) => setCheck(x as string)} options={CHECKS.map((c) => ({ id: c, label: t(`d.bt.check.${c}`), count: count((r) => r.check === c && (!mode || r.mode === mode)) }))} testId="trip-check" />
+            <ClearFilters show={!!(view.q || mode || check)} onClear={() => (view.setQ(''), setMode(''), setCheck(''))} />
+          </FilterBar>
+        }
+      >
+        {children(view.rows, view.sort, view.setSort)}
+      </ListCard>
+    </div>
   );
 }
 

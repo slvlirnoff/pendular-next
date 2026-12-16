@@ -318,6 +318,9 @@ export interface Api {
   'POST /api/desk/people/:id/address/ask-hr': R<P<'id'>, never, HrAskBody, AddressAsk>;
   'POST /api/desk/address-asks/:id/answer': R<P<'id'>, never, HrAnswerBody, AddressAsk>;
   'GET /api/exports/address-corrections.xlsx': R<never, { since?: IsoDate }, never, Uint8Array>;
+  /** Tables review (15 Dec): a whole desk list (employees, grants, requests) with its filters and sort, in the columns asked. */
+  'GET /api/exports/list.xlsx': R<never, { list: string; cols: string; values?: string; lang?: string } & Q, never, Uint8Array>;
+  'GET /api/exports/list.csv': R<never, { list: string; cols: string; values?: string; lang?: string } & Q, never, string>;
   'PUT /api/employees/:id/location': R<P<'id'>, never, LocationBody, EmployeeDetail>;
   'POST /api/employees/:id/leave': R<P<'id'>, never, LeaveBody, LeaveResult>;
   'POST /api/employees/:id/refresh': R<P<'id'>, never, RefreshBody | undefined, RefreshResult>;
@@ -457,7 +460,7 @@ export interface Api {
   'GET /api/desk/search': R<never, { q: string; limit?: number }, never, SearchResult>;
   'GET /api/desk/people/:id': R<P<'id'>, never, never, PersonView>;
   'GET /api/desk/people/:id/days': R<P<'id'>, { month?: string }, never, PersonDays>;
-  'GET /api/desk/requests': R<never, { state?: RequestListState; category?: OfferCategory; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; year?: number; limit?: number; offset?: number }, never, RequestList>;
+  'GET /api/desk/requests': R<never, { state?: RequestListState; category?: OfferCategory; offerId?: string; siteId?: string; roundId?: string; employeeId?: string; byDesk?: boolean; days?: boolean; q?: string; year?: number; limit?: number; offset?: number; sort?: string; page?: number; pageSize?: number }, never, RequestList>;
   'GET /api/desk/people/:id/history': R<P<'id'>, { kind?: string; before?: string; limit?: number } & Q, never, PersonHistory>;
   'GET /api/desk/people/:id/app': R<P<'id'>, never, never, EmployeeAppView>;
 
@@ -471,7 +474,7 @@ export interface Api {
   'POST /api/desk/people/:id/releases': R<P<'id'>, never, OnBehalfReleaseBody, Release[]>;
 
   // D0 / P3: grant terms (DecideBody.terms) and grant actions (M4)
-  'GET /api/grants': R<never, { state?: GrantListState; kind?: GrantListKind; offerId?: string; siteId?: string; carParkId?: string; q?: string; year?: number; limit?: number; offset?: number }, never, GrantList>;
+  'GET /api/grants': R<never, { state?: GrantListState; kind?: GrantListKind; offerId?: string; siteId?: string; carParkId?: string; q?: string; year?: number; limit?: number; offset?: number; sort?: string; page?: number; pageSize?: number }, never, GrantList>;
   'GET /api/grants/:id': R<P<'id'>, never, never, GrantPage>;
   'POST /api/grants/:id/actions': R<P<'id'>, never, GrantActionBody, GrantActionResult>;
 
@@ -602,7 +605,7 @@ export interface Api {
   'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
   'PUT /api/fleet/damage/:id': R<P<'id'>, never, DamageCorrectBody, DamageReport>;
   // Y10: driving licences the desk has seen, with their end date (A16 Driving licences tab)
-  'GET /api/fleet/licences': R<never, never, never, LicenceList>;
+  'GET /api/fleet/licences': R<never, { q?: string; state?: string; siteId?: string; cat?: string; sort?: string; page?: number; pageSize?: number } & Q, never, LicenceList>;
   'PUT /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, LicenceBody, LicenceRow>;
   'DELETE /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, never, { employeeId: string; removed: boolean }>;
 
@@ -701,6 +704,8 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/desk/people/:id/address/ask-hr', ['A6', 'A13'], 'Ask HR which address they hold for a person'),
   route('POST /api/desk/address-asks/:id/answer', ['A6', 'A13'], 'HR answers a question about an address'),
   route('GET /api/exports/address-corrections.xlsx', ['A6'], 'Addresses corrected in the tool since a date (default 1 Jan), XLSX for HR'),
+  route('GET /api/exports/list.xlsx', ['A6', 'A13', 'A2', 'A16', 'A14', 'A17', 'A12', 'A15'], 'A whole list as on screen (staff, attributions, requests, licences, gate list, trips, places, crews, desk users, fleet vehicles): filters, search, sort, the columns asked; XLSX'),
+  route('GET /api/exports/list.csv', ['A6', 'A13', 'A2', 'A16', 'A14', 'A17', 'A12', 'A15'], 'The same list as CSV (semicolons)'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
   route('POST /api/employees/:id/leave', ['A6'], 'Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist'),
   route('POST /api/employees/:id/refresh', ['A2', 'A6', 'E1', 'E2'], 'Fetch commute, Pareto and Paths data again (or when missing)'),

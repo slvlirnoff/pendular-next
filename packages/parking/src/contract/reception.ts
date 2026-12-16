@@ -49,7 +49,8 @@ const SCREEN_AREAS: Partial<Record<Screen, DeskArea[]>> = {
 };
 
 /** Read by every desk screen for names and settings (no personal data): any desk role. */
-const ANY_DESK: ReadonlySet<RouteKey> = new Set<RouteKey>(['GET /api/company', 'GET /api/company/config', 'GET /api/desk-users']);
+// The list export checks the role on the list it exports (the list's own route), not here.
+const ANY_DESK: ReadonlySet<RouteKey> = new Set<RouteKey>(['GET /api/company', 'GET /api/company/config', 'GET /api/desk-users', 'GET /api/exports/list.xlsx', 'GET /api/exports/list.csv']);
 
 /** Reference lists the office roles' screens read (offer names, the staff list); not reception. */
 const OFFICE_READS: ReadonlySet<RouteKey> = new Set<RouteKey>(['GET /api/offers', 'GET /api/offers/:id', 'GET /api/employees']);
@@ -227,6 +228,7 @@ export function employeeListFor(role: DeskRole, list: EmployeeList): EmployeeLis
     ...list,
     rows: list.rows.map((r) => ({ id: r.id, name: r.name, siteId: r.siteId, department: r.department, town: '', quality: r.quality, segment: null, ptMin: null, carMin: null, ptCarRatio: null, holds: [], ...(r.employment ? { employment: r.employment } : {}), ...(r.contact ? { contact: r.contact } : {}) })),
     bySegment: Object.fromEntries(Object.keys(list.bySegment).map((k) => [k, 0])) as EmployeeList['bySegment'],
+    ...(list.byRatio ? { byRatio: { lt15: 0, '15to25': 0, gt25: 0 } } : {}),
   };
 }
 

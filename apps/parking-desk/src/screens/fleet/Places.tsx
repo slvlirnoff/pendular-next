@@ -7,7 +7,8 @@
 import { useEffect, useState } from 'react';
 import type { DeskPlaceRow, PlaceHit, PlaceSuggestion } from '@pareto/parking/contract';
 import type { Place } from '@pareto/parking/types';
-import { DataTable, FilterBar, FilterChips, FormActions, ListCard, Panel, Segmented, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataTable, FilterBar, FilterChips, FormActions, ListCard, Panel, SearchBox, Segmented, SortedBy, useApi, useI18n, useListView, useRoute, type Column } from '@pareto/parking-ui';
+import { ListExport } from '../../components/ListExport.js';
 import { useConfirm } from '../../components/ReasonPrompt.js';
 import { useAction } from '../../lib/data.js';
 import { fmtDate } from '../../lib/format.js';
@@ -30,18 +31,50 @@ export function Places() {
   const [editing, setEditing] = useState<Place | 'new' | null>(null);
   const res = useRoute('GET /api/desk/places', { query: { ...(q.trim() ? { q: q.trim() } : {}), ...(show === 'archived' ? { archived: '1' as const } : {}) } }, { keep: true });
   const all: DeskPlaceRow[] = res.state === 'ok' ? res.data : [];
-  const rows = kind ? all.filter((r) => r.place.kind === kind) : all;
+  // Tables review (TB5): the server searches, the browser sorts, filters by kind and pages.
+  const view = useListView(all, {
+    text: () => [],
+    filter: (r) => !kind || r.place.kind === kind,
+    resetKey: kind,
+    sortValue: (r, k) => (k === 'name' ? r.place.name : k === 'kind' ? t(`d.pl.kind.${r.place.kind}`) : k === 'address' ? r.place.town : k === 'cc' ? r.place.costCentre : k === 'trips' ? r.trips : k === 'last' ? r.lastTripOn : null),
+  });
+  const rows = view.kept;
   const archive = async (p: Place, archived: boolean) => {
     if (archived && !(await confirm({ title: t('d.pl.archiveQ', { name: p.name }), note: t('d.pl.archiveSub'), go: t('d.pl.archive') }))) return;
     await run('PUT /api/places/:id', { params: { id: p.id }, body: { archived } });
   };
   const contactText = (p: Place) => [p.contact?.name, p.contact?.phone, p.contact?.email].filter(Boolean).join(' · ');
+  const columns: Column<DeskPlaceRow>[] = [
+    { key: 'name', sort: 'name', head: t('d.pl.col.name'), cell: (r) => <strong>{r.place.name}</strong>, minWidth: 180 },
+    { key: 'kind', sort: 'kind', head: t('d.pl.col.kind'), cell: (r) => <span className="pd-pill">{t(`d.pl.kind.${r.place.kind}`)}</span> },
+    { key: 'address', sort: 'address', head: t('d.pl.col.address'), cell: (r) => addressText(r.place), minWidth: 220 },
+    { key: 'cc', sort: 'cc', head: t('d.pl.col.costCentre'), cell: (r) => r.place.costCentre ?? '–' },
+    { key: 'contact', head: t('d.pl.col.contact'), cell: (r) => contactText(r.place) || '–', minWidth: 160 },
+    { key: 'trips', sort: 'trips', num: true, head: t('d.pl.col.trips'), cell: (r) => (r.upcoming ? `${r.trips} · ${t('d.pl.upcoming', { n: r.upcoming })}` : String(r.trips)) },
+    { key: 'last', sort: 'last', firstDir: 'desc', head: t('d.pl.col.last'), cell: (r) => (r.lastTripOn ? fmtDate(r.lastTripOn, lang) : '–') },
+  ];
+  const exportCols = [
+    { key: 'place.name', label: t('d.pl.col.name') },
+    { key: 'place.kind', label: t('d.pl.col.kind') },
+    { key: 'place.address', label: t('d.pl.col.address') },
+    { key: 'place.town', label: t('d.col.town') },
+    { key: 'place.costCentre', label: t('d.pl.col.costCentre') },
+    { key: 'place.contact.name', label: t('d.pl.col.contact') },
+    { key: 'place.contact.phone', label: t('d.tb.phone') },
+    { key: 'place.contact.email', label: t('d.col.email') },
+    { key: 'trips', label: t('d.pl.col.trips') },
+    { key: 'upcoming', label: t('d.tb.upcoming') },
+    { key: 'lastTripOn', label: t('d.pl.col.last') },
+  ];
+  const values = Object.fromEntries(KINDS.map((k) => [`place.kind.${k}`, t(`d.pl.kind.${k}`)]));
   return (
     <>
       <ListCard
         title={t(show === 'archived' ? 'd.pl.archivedTitle' : 'd.pl.title')}
         count={rows.length}
         busy={res.state === 'loading' || (res.state === 'ok' && !!res.stale)}
+        footer={view.pager}
+        note={<SortedBy sort={view.sort} columns={columns} />}
         actions={
           canWrite ? (
             <button type="button" className="pd-btn pd-btn-s" onClick={() => setEditing('new')}>
@@ -50,8 +83,15 @@ export function Places() {
           ) : undefined
         }
         filters={
-          <FilterBar end={<Segmented label={t('d.pl.title')} size="s" value={show} onChange={(v) => setShow(v as 'active' | 'archived')} items={[{ id: 'active', label: t('d.pl.show.active') }, { id: 'archived', label: t('d.pl.show.archived') }]} />}>
-            <input className="dk-input" type="search" value={q} placeholder={t('d.pl.search')} aria-label={t('d.pl.search')} onChange={(e) => setQ(e.target.value)} />
+          <FilterBar
+            end={
+              <>
+                <Segmented label={t('d.pl.title')} size="s" value={show} onChange={(v) => setShow(v as 'active' | 'archived')} items={[{ id: 'active', label: t('d.pl.show.active') }, { id: 'archived', label: t('d.pl.show.archived') }]} />
+                <ListExport list="places" file="places" query={{ ...(q.trim() ? { q: q.trim() } : {}), ...(show === 'archived' ? { archived: '1' } : {}) }} total={rows.length} view={exportCols} values={values} {...(rows.length < all.length ? { ids: rows.map((r) => r.place.id) } : {})} />
+              </>
+            }
+          >
+            <SearchBox value={q} onChange={setQ} placeholder={t('d.pl.search')} label={t('d.pl.search')} testId="places-search" />
             <FilterChips
               label={t('d.pl.kindFilter')}
               value={kind}
@@ -64,19 +104,13 @@ export function Places() {
         {error ? <p className="pd-error pd-pad">{error}</p> : null}
         {res.state === 'error' ? <p className="pd-error pd-pad">{res.error.message}</p> : null}
         <DataTable<DeskPlaceRow>
-          rows={rows}
+          rows={view.rows}
           rowKey={(r) => r.place.id}
           empty={t(show === 'archived' ? 'd.pl.noneArchived' : 'd.pl.none')}
           {...(canWrite ? { onRowClick: (r: DeskPlaceRow) => setEditing(r.place) } : {})}
-          columns={[
-            { key: 'name', head: t('d.pl.col.name'), cell: (r) => <strong>{r.place.name}</strong>, minWidth: 180 },
-            { key: 'kind', head: t('d.pl.col.kind'), cell: (r) => <span className="pd-pill">{t(`d.pl.kind.${r.place.kind}`)}</span> },
-            { key: 'address', head: t('d.pl.col.address'), cell: (r) => addressText(r.place), minWidth: 220 },
-            { key: 'cc', head: t('d.pl.col.costCentre'), cell: (r) => r.place.costCentre ?? '–' },
-            { key: 'contact', head: t('d.pl.col.contact'), cell: (r) => contactText(r.place) || '–', minWidth: 160 },
-            { key: 'trips', head: t('d.pl.col.trips'), cell: (r) => (r.upcoming ? `${r.trips} · ${t('d.pl.upcoming', { n: r.upcoming })}` : String(r.trips)) },
-            { key: 'last', head: t('d.pl.col.last'), cell: (r) => (r.lastTripOn ? fmtDate(r.lastTripOn, lang) : '–') },
-          ]}
+          columns={columns}
+          sort={view.sort}
+          onSort={view.setSort}
           {...(canWrite
             ? {
                 actions: (r: DeskPlaceRow) => [

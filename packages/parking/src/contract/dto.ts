@@ -537,6 +537,8 @@ export interface EmployeeList {
   /** Counts for the filter chips. */
   bySegment: Record<Segment, number>;
   byQuality: Record<GeocodeQuality, number>;
+  /** Tables review (15 Dec): people per PT/car ratio band (RATIO_BANDS), for the ratio menu. */
+  byRatio?: Record<'lt15' | '15to25' | 'gt25', number>;
   /** B2 (Y16): of those, homes found far from their postcode's town (in the fix queue). */
   farFromTown?: number;
 }

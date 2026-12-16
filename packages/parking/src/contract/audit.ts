@@ -421,6 +421,9 @@ export const AUDIT_READS: Partial<Record<RouteKey, AuditReadClass>> = {
   'GET /api/exports/access.csv': EXPORT('plate'),
   'GET /api/exports/access.xlsx': EXPORT('plate'),
   'GET /api/exports/address-corrections.xlsx': EXPORT('address'),
+  // Tables review (15 Dec): a list with names leaves the tool: logged with its filters, a reason asked.
+  'GET /api/exports/list.xlsx': { names: true, export: true },
+  'GET /api/exports/list.csv': { names: true, export: true },
   'GET /api/exports/payroll.xlsx': EXPORT('payroll'),
   'GET /api/insights/:siteId': NAMES,
   'GET /api/insights/:siteId/hectares': N,

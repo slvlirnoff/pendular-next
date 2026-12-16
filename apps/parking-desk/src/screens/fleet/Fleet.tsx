@@ -9,7 +9,9 @@ import '../../reports/reports.css';
 import { addDays } from '@pareto/parking/dates';
 import { mondayOf, type FleetCalendarRow, type FleetNow, type FleetOverview, type FleetVehicleRow } from '@pareto/parking/contract';
 import { formatToday, type FleetVehicleShape, type IsoDate } from '@pareto/parking';
-import { DataTable, DateField, href, ScreenHead, Show, StatTile, StatTiles, useI18n, useRoute, VehicleIcon, type Column } from '@pareto/parking-ui';
+import { ClearFilters, DataTable, DateField, FilterMenu, href, ScreenHead, SearchBox, Show, StatTile, StatTiles, useI18n, useRoute, VehicleIcon, type Column } from '@pareto/parking-ui';
+import { sortRows, type ListSort } from '@pareto/parking/contract';
+import { ListExport } from '../../components/ListExport.js';
 import { fmtDate, fmtDay } from '../../lib/format.js';
 import { useCompany } from '../../lib/data.js';
 import { useCanWrite } from '../../lib/roles.js';
@@ -92,26 +94,11 @@ export function FleetScreen({ view: v }: { view?: string }) {
       {o ? <NeedsYou items={o.needsYou} canWrite={canWrite} /> : null}
       {/* Filter row as on Requests and Grants: search first, then selects; week arrows as on Occupancy. */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }} data-testid="fleet-filters">
-        <input className="dk-input" style={{ minWidth: 240 }} type="search" value={find} placeholder={t('d.r3.fl.search')} aria-label={t('d.r3.fl.search')} onChange={(e) => setFind(e.target.value)} />
-        <select className="pd-select" value={shape} aria-label={t('d.fs.types')} onChange={(e) => setShape(e.target.value as FleetVehicleShape | '')}>
-          <option value="">{t('d.fs.shape.allTypes')}</option>
-          {SHAPES.filter((x) => !o || o.byShape[x]).map((x) => (
-            <option key={x} value={x}>
-              {t(`d.fs.shape.${x}`)}
-              {o?.byShape[x] ? ` (${o.byShape[x]})` : ''}
-            </option>
-          ))}
-        </select>
-        {(company?.sites.length ?? 0) > 1 ? (
-          <select className="pd-select" value={siteId} aria-label={t('d.fl.site')} onChange={(e) => setSiteId(e.target.value)}>
-            <option value="">{t('d.fl.allSites')}</option>
-            {company?.sites.map((x) => (
-              <option key={x.id} value={x.id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
+        {/* Tables review (TB5): the list's one search box and filter menus, as on every list. */}
+        <SearchBox value={find} onChange={setFind} placeholder={t('d.r3.fl.search')} label={t('d.r3.fl.search')} testId="fleet-search" />
+        <FilterMenu label={t('d.fs.types')} value={shape} onChange={(x) => setShape(x as FleetVehicleShape | '')} options={SHAPES.filter((x) => !o || o.byShape[x]).map((x) => ({ id: x, label: t(`d.fs.shape.${x}`), ...(o?.byShape[x] ? { count: o.byShape[x] } : {}) }))} testId="fleet-shape" />
+        {(company?.sites.length ?? 0) > 1 ? <FilterMenu label={t('d.fl.site')} value={siteId} onChange={(x) => setSiteId(x as string)} options={(company?.sites ?? []).map((x) => ({ id: x.id, label: x.name }))} testId="fleet-site" /> : null}
+        <ClearFilters show={!!(find || shape || siteId || state)} onClear={() => (setFind(''), setShape(''), setSiteId(''), setState(''))} />
         {view !== 'list' ? (
           <>
             <span className="rp-weeknav">
@@ -202,14 +189,18 @@ function CalendarView({ from, to, siteId, f, canWrite }: { from: IsoDate; to: Is
   );
 }
 
+const NOW_RANK: Record<FleetNow['state'], number> = { out: 0, booked: 1, free: 2, offService: 3 };
+
 function ListView({ siteId, f, canWrite }: { siteId: string; f: Filters; canWrite: boolean }) {
   const { t, lang } = useI18n();
   const res = useRoute('GET /api/fleet/vehicles', { query: siteId ? { siteId } : {} });
+  const [sort, setSort] = useState<ListSort | undefined>();
   const q = squash(f.find);
   const keep = (r: FleetVehicleRow) => (!f.shape || r.shape === f.shape) && inState(r.now, f.state) && (!q || squash(`${r.vehicle.name} ${r.vehicle.plate ?? ''}`).includes(q));
   const columns: Column<FleetVehicleRow>[] = [
     {
       key: 'vehicle',
+      sort: 'vehicle',
       head: t('d.fl.vehicle'),
       minWidth: 220,
       cell: (r) => (
@@ -225,9 +216,10 @@ function ListView({ siteId, f, canWrite }: { siteId: string; f: Filters; canWrit
         />
       ),
     },
-    { key: 'now', head: t('d.fl.now'), minWidth: 200, cell: (r) => (r.vehicle.status === 'retired' ? '–' : <NowLine now={r.now} />) },
+    { key: 'now', sort: 'now', head: t('d.fl.now'), minWidth: 200, cell: (r) => (r.vehicle.status === 'retired' ? '–' : <NowLine now={r.now} />) },
     {
       key: 'next',
+      sort: 'next',
       head: t('d.fs.col.next'),
       minWidth: 170,
       cell: (r) =>
@@ -240,7 +232,7 @@ function ListView({ siteId, f, canWrite }: { siteId: string; f: Filters; canWrit
           '–'
         ),
     },
-    { key: 'use', head: t('d.fs.col.use'), minWidth: 170, cell: (r) => <UseBar u={r.use90} /> },
+    { key: 'use', sort: 'use', firstDir: 'desc', head: t('d.fs.col.use'), minWidth: 170, cell: (r) => <UseBar u={r.use90} /> },
   ];
   const actions = (r: FleetVehicleRow) => [
     // Layout rules: the vehicle name opens it; no "Open" action.
@@ -255,17 +247,33 @@ function ListView({ siteId, f, canWrite }: { siteId: string; f: Filters; canWrit
   return (
     <Show res={res}>
       {(all) => {
-        const rows = all.filter(keep);
+        const rows = sortRows(all.filter(keep), sort, (r, k) => (k === 'vehicle' ? r.vehicle.name : k === 'now' ? NOW_RANK[r.now.state] : k === 'next' ? r.next?.from : k === 'use' ? r.bookedPct90 : null));
         const groups = SHAPES.map((s) => ({ s, rows: rows.filter((r) => (r.shape ?? 'car') === s) })).filter((g) => g.rows.length);
         if (!rows.length) return f.find ? <p className="pd-k">{t('d.r3.fl.noMatch', { q: f.find.trim() })}</p> : null;
+        const cols = [
+          { key: 'vehicle.name', label: t('d.fl.vehicle') },
+          { key: 'vehicle.plate', label: t('d.p8.col.plate') },
+          { key: 'category.label', label: t('d.fs.types') },
+          { key: 'siteName', label: t('d.fl.site') },
+          { key: 'carParkName', label: t('d.tb.carPark') },
+          { key: 'vehicle.space', label: t('d.tb.space') },
+          { key: 'now.state', label: t('d.fl.now') },
+          { key: 'next.from', label: t('d.fs.col.next') },
+          { key: 'bookedPct90', label: t('d.fs.col.use') },
+          { key: 'openDamage', label: t('d.tb.openDamage') },
+        ];
+        const values = Object.fromEntries((['free', 'out', 'booked', 'offService'] as const).map((x) => [`now.state.${x}`, t(`d.tb.now.${x}`)]));
         return (
           <div className="fs-list" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="dk-list-tools">
+              <ListExport list="vehicles" file="fleet-vehicles" query={siteId ? { siteId } : {}} total={rows.length} view={cols} values={values} {...(rows.length < all.length ? { ids: rows.map((r) => r.vehicle.id) } : {})} />
+            </div>
             {groups.map((g) => (
               <section key={g.s} className="pd-card" aria-label={t(`d.fs.shape.${g.s}`)}>
                 <div data-group className="fs-group">
                   <VehicleIcon shape={g.s} size={20} /> {t('d.fs.group', { type: t(`d.fs.shape.${g.s}`), n: g.rows.length })}
                 </div>
-                <DataTable rows={g.rows} columns={columns} rowKey={(r) => r.vehicle.id} actions={actions} actionsLabel={t('d.fs.menu')} />
+                <DataTable rows={g.rows} columns={columns} rowKey={(r) => r.vehicle.id} actions={actions} actionsLabel={t('d.fs.menu')} sort={sort} onSort={setSort} />
               </section>
             ))}
           </div>

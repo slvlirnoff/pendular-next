@@ -7,7 +7,9 @@
  */
 import { OFFER_CATEGORIES, REQUEST_LIST_STATES, type RequestListState, type RequestRow } from '@pareto/parking/contract';
 import type { OfferCategory } from '@pareto/parking';
-import { DataTable, FilterBar, href, ListCard, PAGE_SIZE, Pager, ScreenHead, Show, StatusChip, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { ClearFilters, DataTable, FilterBar, FilterChips, FilterMenu, href, ListCard, PAGE_SIZE, Pager, ScreenHead, SearchBox, Show, StatusChip, Tabs, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { parseSort, REQUEST_SORT_KEYS, sortParam } from '@pareto/parking/contract';
+import { ListExport } from '../components/ListExport.js';
 import { useCompany } from '../lib/data.js';
 import { fmtDate, fmtPeriod } from '../lib/format.js';
 import { useHashQuery } from '../lib/hashQuery.js';
@@ -19,7 +21,7 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
   const { t, l, lang } = useI18n();
   const company = useCompany();
   // R5 (N-01): the filters live in the address, so back from a request finds them.
-  const [f, setF] = useHashQuery({ state: 'open', offerId: '', siteId: '', roundId: '', byDesk: '', days: '', q: '', year: '', category: '', page: '1' });
+  const [f, setF] = useHashQuery({ state: 'open', offerId: '', siteId: '', roundId: '', byDesk: '', days: '', q: '', year: '', category: '', sort: '', page: '1' });
   const state = f.state as RequestListState;
   const { offerId, siteId, roundId, q, year } = f;
   const cat = (category ?? ((OFFER_CATEGORIES as string[]).includes(f.category) ? f.category : '')) as OfferCategory | '';
@@ -27,14 +29,16 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
   const days = f.days === '1';
   const page = Math.max(1, Number(f.page) || 1);
   const set = (patch: Partial<typeof f>) => setF({ page: '1', ...patch });
+  const sort = parseSort(f.sort, REQUEST_SORT_KEYS);
   const res = useRoute('GET /api/desk/requests', {
-    query: { state, ...(cat ? { category: cat } : {}), ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(roundId ? { roundId } : {}), ...(byDesk ? { byDesk: true } : {}), ...(days ? { days: true } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(year ? { year: Number(year) } : {}), limit: PAGE, ...(page > 1 ? { offset: (page - 1) * PAGE } : {}) },
+    query: { state, ...(cat ? { category: cat } : {}), ...(offerId ? { offerId } : {}), ...(siteId ? { siteId } : {}), ...(roundId ? { roundId } : {}), ...(byDesk ? { byDesk: true } : {}), ...(days ? { days: true } : {}), ...(q.trim() ? { q: q.trim() } : {}), ...(year ? { year: Number(year) } : {}), ...(f.sort ? { sort: f.sort } : {}), page, pageSize: PAGE },
   }, { keep: true });
   const sites = company?.sites ?? [];
 
   const columns: Column<RequestRow>[] = [
     {
       key: 'id',
+      sort: 'id',
       head: t('d.rq.col.request'),
       nowrap: true,
       cell: (r) => (
@@ -48,6 +52,7 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
     },
     {
       key: 'person',
+      sort: 'person',
       head: t('d.gr.col.person'),
       minWidth: 160,
       cell: (r) => (
@@ -61,6 +66,7 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
     },
     {
       key: 'offer',
+      sort: 'offer',
       head: t('d.pp.req.what'),
       minWidth: 200,
       cell: (r) => (
@@ -73,6 +79,7 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
     },
     {
       key: 'dates',
+      sort: 'dates',
       head: t('d.gr.col.dates'),
       nowrap: true,
       // R5 (N-01): dates with their year.
@@ -80,6 +87,7 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
     },
     {
       key: 'state',
+      sort: 'status',
       head: t('d.gr.col.state'),
       minWidth: 150,
       cell: (r) => (
@@ -94,6 +102,8 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
     },
     {
       key: 'made',
+      sort: 'createdAt',
+      firstDir: 'desc',
       head: t('d.pp.req.made'),
       nowrap: true,
       cell: (r) => (
@@ -119,6 +129,17 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
     },
   ];
 
+  const exportView = [
+    { key: 'id', label: t('d.rq.col.request') },
+    { key: 'person', label: t('d.gr.col.person') },
+    { key: 'offer', label: t('d.pp.req.what') },
+    { key: 'from', label: t('d.tb.from') },
+    { key: 'to', label: t('d.tb.to') },
+    { key: 'status', label: t('d.gr.col.state') },
+    { key: 'createdAt', label: t('d.tb.created') },
+  ];
+  const exportAll = [...exportView.slice(0, 2), { key: 'personId', label: t('d.tb.personId') }, { key: 'site', label: t('d.col.site') }, ...exportView.slice(2), { key: 'dayCount', label: t('d.tb.days') }, { key: 'carPark', label: t('d.gr.col.carPark') }, { key: 'round', label: t('d.tb.round') }, { key: 'place', label: t('d.tb.place') }, { key: 'decidedAt', label: t('d.tb.decided') }];
+  const exportValues = Object.fromEntries((['draft', 'submitted', 'needsCheck', 'waitlisted', 'granted', 'refused', 'cancelled', 'expired'] as const).map((x) => [`status.${x}`, t(`d.status.${x}`)]));
   return (
     <>
       {embedded ? null : <ScreenHead id="A2l" title={t('d.rq.title')} sub={res.state === 'ok' ? t('d.gr.sub', { n: res.data.rows.length, total: res.data.total }) : '\u00a0'} />}
@@ -133,67 +154,37 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
         count={res.state === 'ok' ? res.data.total : undefined}
         busy={res.state !== 'ok' || !!res.stale}
         filters={
-          <FilterBar>
+          <FilterBar
+            end={
+              <ListExport
+                list="requests"
+                file="requests"
+                query={{ state, ...(cat ? { category: cat } : {}), offerId, siteId, roundId, byDesk: byDesk ? '1' : '', days: days ? '1' : '', q: q.trim(), year, sort: f.sort }}
+                total={res.state === 'ok' ? res.data.total : 0}
+                view={exportView}
+                all={exportAll}
+                values={exportValues}
+              />
+            }
+          >
             <span className="pd-row" data-testid="request-filters">
-        <input className="dk-input dk-search-field" type="search" value={q} placeholder={t('d.rq.search')} aria-label={t('d.rq.search')} onChange={(e) => set({ q: e.target.value })} />
-        {category ? null : (
-          <select className="pd-select" value={f.category} aria-label={t('d.cat.all')} onChange={(e) => set({ category: e.target.value, offerId: '' })} data-testid="category-filter">
-            <option value="">{t('d.cat.all')}</option>
-            {OFFER_CATEGORIES.map((c) => (
-              <option key={c} value={c}>
-                {t(`d.cat.${c}`)}
-              </option>
-            ))}
-          </select>
-        )}
-        <select className="pd-select" value={offerId} aria-label={t('d.gr.allOffers')} onChange={(e) => set({ offerId: e.target.value })}>
-          <option value="">{t('d.gr.allOffers')}</option>
-          {res.state === 'ok'
-            ? res.data.offers.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {l(o.name)}
-                </option>
-              ))
-            : null}
-        </select>
-        {!company || sites.length > 1 ? (
-          <select className="pd-select" value={siteId} aria-label={t('d.gr.allSites')} onChange={(e) => set({ siteId: e.target.value })}>
-            <option value="">{t('d.gr.allSites')}</option>
-            {sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-        ) : null}
-        <select className="pd-select" value={roundId} aria-label={t('d.rq.allRounds')} onChange={(e) => set({ roundId: e.target.value })}>
-          <option value="">{t('d.rq.allRounds')}</option>
-          {res.state === 'ok'
-            ? res.data.rounds.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {l(r.name)}
-                </option>
-              ))
-            : null}
-        </select>
-        <select className="pd-select" value={year} aria-label={t('d.r5.allYears')} onChange={(e) => set({ year: e.target.value })} data-testid="year-filter">
-          <option value="">{t('d.r5.allYears')}</option>
-          {res.state === 'ok'
-            ? res.data.years.map((y) => (
-                <option key={y} value={String(y)}>
-                  {y}
-                </option>
-              ))
-            : null}
-        </select>
-        <label className="pd-row">
-          <input type="checkbox" checked={byDesk} onChange={(e) => set({ byDesk: e.target.checked ? '1' : '' })} />
-          {t('d.rq.byDesk')}
-        </label>
-        <label className="pd-row">
-          <input type="checkbox" checked={days} onChange={(e) => set({ days: e.target.checked ? '1' : '' })} />
-          {t('d.pp.req.days')}
-        </label>
+              <SearchBox value={q} onChange={(x) => set({ q: x })} placeholder={t('d.rq.search')} />
+              {category ? null : <FilterMenu label={t('d.tb.kind')} value={f.category} onChange={(x) => set({ category: x as string, offerId: '' })} options={OFFER_CATEGORIES.map((c) => ({ id: c, label: t(`d.cat.${c}`) }))} testId="category-filter" />}
+              <FilterMenu label={t('d.pp.req.what')} value={offerId} onChange={(x) => set({ offerId: x as string })} options={res.state === 'ok' ? res.data.offers.map((o) => ({ id: o.id, label: l(o.name) })) : []} />
+              {!company || sites.length > 1 ? <FilterMenu label={t('d.col.site')} value={siteId} onChange={(x) => set({ siteId: x as string })} options={sites.map((s) => ({ id: s.id, label: s.name }))} /> : null}
+              <FilterMenu label={t('d.tb.round')} value={roundId} onChange={(x) => set({ roundId: x as string })} options={res.state === 'ok' ? res.data.rounds.map((r) => ({ id: r.id, label: l(r.name) })) : []} />
+              <FilterMenu label={t('d.tb.year')} value={year} onChange={(x) => set({ year: x as string })} options={res.state === 'ok' ? res.data.years.map((y) => ({ id: String(y), label: String(y) })) : []} testId="year-filter" />
+              <FilterChips
+                label={t('d.gr.filter')}
+                multi
+                value={[...(byDesk ? ['byDesk'] : []), ...(days ? ['days'] : [])]}
+                onChange={(next) => set({ byDesk: (next as string[]).includes('byDesk') ? '1' : '', days: (next as string[]).includes('days') ? '1' : '' })}
+                items={[
+                  { id: 'byDesk', label: t('d.rq.byDesk') },
+                  { id: 'days', label: t('d.pp.req.days') },
+                ]}
+              />
+              <ClearFilters show={!!(q || (!category && f.category) || offerId || siteId || roundId || year || byDesk || days)} onClear={() => set({ q: '', ...(category ? {} : { category: '' }), offerId: '', siteId: '', roundId: '', year: '', byDesk: '', days: '' })} />
             </span>
           </FilterBar>
         }
@@ -205,10 +196,12 @@ export function RequestsList({ category, embedded = false }: { category?: OfferC
                 rows={d.rows}
                 columns={columns}
                 rowKey={(r) => r.id}
+                sort={sort}
+                onSort={(x) => set({ sort: sortParam(x) ?? '' })}
                 onRowClick={(r) => (location.hash = href('requests', r.id))}
                 empty={t('d.rq.none')}
               />
-              <Pager total={d.total} offset={d.offset} shown={d.rows.length} pageSize={PAGE} onPage={(p) => setF({ page: String(p) })} />
+              <Pager total={d.total} offset={d.offset} shown={d.rows.length} pageSize={d.pageSize ?? PAGE} onPage={(p) => setF({ page: String(p) })} />
             </>
           )}
         </Show>

@@ -7,6 +7,7 @@
 import type { Employee, IsoDate, Localized, OfferCategory, ParkingRequest } from '../types.js';
 import { OFFER_CATEGORIES, categoryOfRequest } from './categories.js';
 import type { PersonSource } from './person.js';
+import { pageOf, parseSort, sortRows, type ListSort } from './listQuery.js';
 
 type Named = { id: string; name: Localized };
 
@@ -33,7 +34,14 @@ export interface RequestListQuery {
   limit?: number;
   /** R5 (N-01): rows to skip (paging past the first `limit`). */
   offset?: number;
+  /** Tables review (15 Dec): one column key (REQUEST_SORT_KEYS); default newest first. */
+  sort?: ListSort;
+  /** Export: every matching row, no page. */
+  all?: boolean;
 }
+
+/** The columns the requests list sorts by. */
+export const REQUEST_SORT_KEYS = ['id', 'person', 'offer', 'dates', 'status', 'createdAt', 'decidedAt', 'place'] as const;
 
 /** The years a request covers: its period or days, else the year it was made. */
 export function requestYears(r: ParkingRequest): [number, number] {
@@ -80,6 +88,9 @@ export interface RequestList {
   years: number[];
   /** Rows skipped before the first one shown. */
   offset: number;
+  /** Tables review (15 Dec): the page shown and its size. */
+  page?: number;
+  pageSize?: number;
 }
 
 export interface RequestListSource extends PersonSource {
@@ -148,9 +159,22 @@ export function requestList(src: RequestListSource, query: RequestListQuery = {}
   });
   const counts = Object.fromEntries(REQUEST_LIST_STATES.map((s) => [s, base.filter((r) => inState(r, s)).length])) as Record<RequestListState, number>;
   const matching = base.filter((r) => inState(r, state)).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
-  const limit = Math.max(1, Math.min(query.limit ?? 300, 2000));
-  const offset = Math.max(0, Math.min(query.offset ?? 0, Math.max(0, matching.length - 1)));
-  const rows = matching.slice(offset, offset + limit).map((r): RequestRow => {
+  const sorted = sortRows(matching, query.sort, (r, key) => {
+    switch (key) {
+      case 'id': return r.id;
+      case 'person': return nameOf(empById.get(r.employeeId), r.employeeId);
+      case 'offer': { const n = src.offerOf(r)?.name; return n ? (n.fr ?? n.en ?? r.offerId) : r.offerId; }
+      case 'dates': return r.period?.from ?? r.suspension?.from ?? r.quotaIncrease?.period.from ?? (r.dates?.length ? [...r.dates].sort()[0] : null);
+      case 'status': return r.status;
+      case 'createdAt': return r.createdAt;
+      case 'decidedAt': return r.decision?.at ?? null;
+      case 'place': return r.status === 'waitlisted' && r.placement && r.placement.tierId === null ? r.placement.rank : null;
+      default: return null;
+    }
+  });
+  const limit = query.all ? Math.max(1, sorted.length) : Math.max(1, Math.min(query.limit ?? 300, 2000));
+  const offset = query.all ? 0 : Math.max(0, Math.min(query.offset ?? 0, Math.max(0, sorted.length - 1)));
+  const rows = sorted.slice(offset, offset + limit).map((r): RequestRow => {
     const e = empById.get(r.employeeId);
     const offer = src.offerOf(r);
     const round = r.roundId ? roundById.get(r.roundId) : undefined;
@@ -192,6 +216,8 @@ export function requestList(src: RequestListSource, query: RequestListQuery = {}
   return {
     rows,
     offset,
+    page: Math.floor(offset / limit) + 1,
+    pageSize: limit,
     years: [...years].sort((a, b) => b - a),
     total: matching.length,
     counts,
@@ -289,6 +315,9 @@ export function requestListQuery(q: URLSearchParams): RequestListQuery {
   const offset = Number(q.get('offset'));
   const year = Number(q.get('year'));
   const yes = (k: string) => q.get(k) === '1' || q.get(k) === 'true';
+  const sort = parseSort(q.get('sort'), REQUEST_SORT_KEYS);
+  // Tables review: page/pageSize (the list contract); limit/offset still read.
+  const paged = q.get('page') || q.get('pageSize') ? pageOf(q) : undefined;
   return {
     ...(state && (REQUEST_LIST_STATES as readonly string[]).includes(state) ? { state } : {}),
     ...(q.get('offerId') ? { offerId: q.get('offerId')! } : {}),
@@ -302,5 +331,8 @@ export function requestListQuery(q: URLSearchParams): RequestListQuery {
     ...(limit > 0 ? { limit } : {}),
     ...(offset > 0 ? { offset } : {}),
     ...(year >= 2000 && year < 2100 ? { year } : {}),
+    ...(sort ? { sort } : {}),
+    ...(q.get('all') === '1' ? { all: true } : {}),
+    ...(paged ? { limit: paged.pageSize, offset: paged.offset } : {}),
   };
 }

@@ -4,6 +4,8 @@
  * Screens use these instead of their own look (focus review, patterns 2, 4, 5 and 6).
  */
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { nextSort, type ListSort, type SortDir } from '@pareto/parking/contract';
+import { useVirtualizer } from '@tanstack/react-virtual';
 
 /* ---------- Tabs ---------- */
 
@@ -190,6 +192,10 @@ export interface Column<T> {
   nowrap?: boolean;
   /** Smallest width in px before the table scrolls in its box. */
   minWidth?: number;
+  /** Tables review (15 Dec): the list's sort key for this column; a click on the head sorts by it. */
+  sort?: string;
+  /** The first direction of a click: numbers and dates start with the highest (default for `num`). */
+  firstDir?: SortDir;
 }
 
 /**
@@ -207,6 +213,9 @@ export function DataTable<T>({
   selected,
   maxHeight,
   caption,
+  sort,
+  onSort,
+  virtual,
 }: {
   rows: T[];
   columns: Column<T>[];
@@ -218,30 +227,63 @@ export function DataTable<T>({
   selected?: string;
   maxHeight?: number;
   caption?: ReactNode;
+  /** The list's sort; a column with `sort` gets a clickable head (click, again reversed, again default). */
+  sort?: ListSort;
+  onSort?(next: ListSort | undefined): void;
+  /**
+   * Tables review (TB6): a long list inside a card scrolls in its box (`maxHeight`, default 640) and
+   * only the rows in view are drawn; the value is the row height to start from (px).
+   */
+  virtual?: number;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const on = !!virtual && rows.length > VIRTUAL_FROM;
+  const v = useVirtualizer({ count: on ? rows.length : 0, getScrollElement: () => box.current, estimateSize: () => virtual ?? 40, overscan: 12 });
   if (rows.length === 0 && empty) return <p className="pd-k">{empty}</p>;
+  const head = (c: Column<T>) => {
+    if (!c.sort || !onSort) return c.head;
+    const on = sort?.key === c.sort ? sort.dir : undefined;
+    return (
+      <button type="button" className={`pd-sorthead${on ? ' on' : ''}`} onClick={() => onSort(nextSort(sort, c.sort!, c.firstDir ?? (c.num ? 'desc' : 'asc')))} data-sort={c.sort}>
+        {c.head}
+        <SortMark dir={on} />
+      </button>
+    );
+  };
+  const ariaSort = (c: Column<T>) => (c.sort && sort?.key === c.sort ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined);
   const cls = (c: Column<T>) => [c.num ? 'num' : '', c.num || c.nowrap ? 'pd-nw' : ''].filter(Boolean).join(' ') || undefined;
+  const items = on ? v.getVirtualItems() : [];
+  const shown = on ? items.map((i) => ({ r: rows[i.index]!, i })) : rows.map((r) => ({ r, i: undefined }));
+  const padTop = on && items.length ? items[0]!.start : 0;
+  const padBottom = on && items.length ? v.getTotalSize() - items[items.length - 1]!.end : 0;
+  const span = columns.length + (actions ? 1 : 0);
+  const height = maxHeight ?? (on ? 640 : undefined);
   return (
-    <TableBox maxHeight={maxHeight}>
+    <div className={`pd-tablebox${on ? ' pd-virtual' : ''}`} ref={box} style={height ? { maxHeight: height, overflowY: 'auto' } : undefined}>
       <table className="pd-table pd-datatable">
         {caption ? <caption>{caption}</caption> : null}
         <thead>
           <tr>
             {columns.map((c) => (
-              <th key={c.key} className={cls(c)} style={c.minWidth ? { minWidth: c.minWidth } : undefined} scope="col">
-                {c.head}
+              <th key={c.key} className={cls(c)} style={c.minWidth ? { minWidth: c.minWidth } : undefined} scope="col" aria-sort={ariaSort(c)}>
+                {head(c)}
               </th>
             ))}
             {actions ? <th className="pd-col-actions" scope="col"><span className="pd-sr">{actionsLabel}</span></th> : null}
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => {
+          {padTop > 0 ? (
+            <tr aria-hidden="true" className="pd-vpad">
+              <td colSpan={span} ref={(el) => void (el && (el.style.height = `${padTop}px`))} />
+            </tr>
+          ) : null}
+          {shown.map(({ r, i }) => {
             const k = rowKey(r);
             return (
-              <tr key={k} className={[onRowClick ? 'pd-row-click' : '', selected === k ? 'on' : ''].filter(Boolean).join(' ') || undefined} onClick={onRowClick ? () => onRowClick(r) : undefined}>
+              <tr key={k} {...(i ? { 'data-index': i.index, ref: v.measureElement } : {})} className={[onRowClick ? 'pd-row-click' : '', selected === k ? 'on' : ''].filter(Boolean).join(' ') || undefined} onClick={onRowClick ? () => onRowClick(r) : undefined}>
                 {columns.map((c) => (
-                  <td key={c.key} className={cls(c)} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
+                  <td key={c.key} className={[cls(c), c.sort && sort?.key === c.sort ? 'pd-sorted' : ''].filter(Boolean).join(' ') || undefined} style={c.minWidth ? { minWidth: c.minWidth } : undefined}>
                     {c.cell(r)}
                   </td>
                 ))}
@@ -253,9 +295,27 @@ export function DataTable<T>({
               </tr>
             );
           })}
+          {padBottom > 0 ? (
+            <tr aria-hidden="true" className="pd-vpad">
+              <td colSpan={span} ref={(el) => void (el && (el.style.height = `${padBottom}px`))} />
+            </tr>
+          ) : null}
         </tbody>
       </table>
-    </TableBox>
+    </div>
+  );
+}
+
+/** Below this many rows a `virtual` table draws every row. */
+export const VIRTUAL_FROM = 80;
+
+/** The two small arrows of a sortable head: the one in use in the accent colour. */
+function SortMark({ dir }: { dir?: SortDir }) {
+  return (
+    <svg className="pd-sortmark" width="8" height="12" viewBox="0 0 10 14" aria-hidden="true">
+      <path d="M5 1 9 5H1z" className={dir === 'asc' ? 'on' : undefined} />
+      <path d="M5 13 1 9h8z" className={dir === 'desc' ? 'on' : undefined} />
+    </svg>
   );
 }
 

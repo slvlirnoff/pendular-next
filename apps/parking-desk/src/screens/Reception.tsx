@@ -4,9 +4,10 @@
  * why the car may park today and the space. Never commute, address, payroll or history.
  */
 import { useEffect, useState } from 'react';
-import type { PlateHit, PlateLookup, ReceptionRow } from '@pareto/parking/contract';
+import { exportRowId, sortRows, type ListSort, type PlateHit, type PlateLookup, type ReceptionRow } from '@pareto/parking/contract';
 import type { Incident } from '@pareto/parking/types';
-import { DataTable, FilterBar, FilterChips, FormActions, ListCard, Paged, Panel, ScreenHead, Show, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataTable, FilterBar, FilterChips, FormActions, ListCard, Paged, Panel, ScreenHead, Show, SortedBy, Tabs, useApi, useI18n, useRoute, type Column } from '@pareto/parking-ui';
+import { ListExport } from '../components/ListExport.js';
 import { useAction, useCompany } from '../lib/data.js';
 import { fmtDate, fmtDateTime, fmtTime } from '../lib/format.js';
 import { useCanWrite } from '../lib/roles.js';
@@ -313,11 +314,51 @@ function TodayList({ carParkId, q, found }: { carParkId: string; q: string; foun
   const deskName = (id: string) => (users.state === 'ok' ? users.data.find((u) => u.id === id)?.name : undefined) ?? id;
   const res = useRoute('GET /api/reception/today', { query: { carParkId } });
   const [f, setF] = useState<Filter>('all');
+  const [sort, setSort] = useState<ListSort | undefined>();
   return (
     <Show res={res}>
       {(l) => {
         // B5 (Y4): a search that matches nobody on today's list leaves the whole list in view.
-        const { rows, kept } = listView(l.rows, f, q, found);
+        const view = listView(l.rows, f, q, found);
+        const kept = view.kept;
+        const rows = sortRows(view.rows, sort, (r, k) => (k === 'plate' ? r.plate : k === 'name' ? r.name : k === 'why' ? t(`d.p8.why.${r.why}`) : k === 'from' ? r.from : null));
+        const columns: Column<ReceptionRow>[] = [
+          { key: 'plate', sort: 'plate', head: t('d.p8.col.plate'), nowrap: true, cell: (r) => r.plate ?? <span className="pd-k">{t('d.p8.noPlate')}</span> },
+          {
+            key: 'name',
+            sort: 'name',
+            head: t('d.p8.col.name'),
+            cell: (r) => (
+              <>
+                {r.name}
+                {r.hostName ? <span className="pd-k"> · {t('d.p8.guestOf', { name: r.hostName })}</span> : null}
+              </>
+            ),
+          },
+          {
+            key: 'why',
+            sort: 'why',
+            head: t('d.p8.col.why'),
+            cell: (r) => (
+              <>
+                {t(`d.p8.why.${r.why}`)}
+                {r.addedBy ? <span className="pd-k"> · {t('d.b4.access.by', { name: deskName(r.addedBy) })}</span> : null}
+                {r.why === 'visitor' && r.from && r.to ? <span className="pd-k"> · {t('d.p8.hours', { from: r.from, to: r.to })}</span> : r.why === 'visitor' && r.from ? <span className="pd-k"> · {t('d.b8.arrives', { time: r.from })}</span> : null}
+              </>
+            ),
+          },
+          { key: 'act', head: '', nowrap: true, cell: (r) => (r.accessId ? <RemoveAccess id={r.accessId} /> : r.bookingId ? <Arrived id={r.bookingId} at={r.arrivedAt} /> : null) },
+        ];
+        const cols = [
+          { key: 'plate', label: t('d.p8.col.plate') },
+          { key: 'name', label: t('d.p8.col.name') },
+          { key: 'hostName', label: t('d.tb.host') },
+          { key: 'why', label: t('d.p8.col.why') },
+          { key: 'from', label: t('d.tb.from') },
+          { key: 'to', label: t('d.tb.to') },
+          { key: 'arrivedAt', label: t('d.tb.arrived') },
+        ];
+        const values = Object.fromEntries((['permit', 'booking', 'visitor', 'carpool', 'reducedMobility', 'added'] as const).map((w) => [`why.${w}`, t(`d.p8.why.${w}`)]));
 
         const n = {
           all: l.counts.all,
@@ -327,14 +368,15 @@ function TodayList({ carParkId, q, found }: { carParkId: string; q: string; foun
         };
         return (
           // Layout round 2 (M7): 50 rows a page, back to page 1 when the filter or search changes.
-          <Paged rows={rows} resetKey={`${f}|${q}`}>
+          <Paged rows={rows} resetKey={`${f}|${q}|${sort?.key ?? ''}${sort?.dir ?? ''}`}>
             {(paged) => (
           <div data-testid="reception-today">
             <ListCard
               title={t('d.b4.reception.today')}
               actions={<AddAccess carParkId={carParkId} />}
+              note={<SortedBy sort={sort} columns={columns} />}
               filters={
-                <FilterBar>
+                <FilterBar end={<ListExport list="gate" file="gate-list" query={{ carParkId }} total={rows.length} view={cols} values={values} {...(rows.length < l.rows.length ? { ids: rows.map((r) => exportRowId('gate', r)) } : {})} />}>
                   <FilterChips label={t('d.p8.filter')} value={f} onChange={(x) => setF(x as Filter)} items={FILTERS.filter((x) => x !== 'added' || n.added > 0).map((x) => ({ id: x, label: t(`d.lay.rec.${x}`), count: n[x] }))} />
                 </FilterBar>
               }
@@ -349,31 +391,9 @@ function TodayList({ carParkId, q, found }: { carParkId: string; q: string; foun
                 rows={paged.rows}
                 rowKey={(r) => `${r.plate ?? ''}-${r.name}-${r.accessId ?? r.why}`}
                 empty={t('d.p8.none')}
-                columns={[
-                  { key: 'plate', head: t('d.p8.col.plate'), nowrap: true, cell: (r) => r.plate ?? <span className="pd-k">{t('d.p8.noPlate')}</span> },
-                  {
-                    key: 'name',
-                    head: t('d.p8.col.name'),
-                    cell: (r) => (
-                      <>
-                        {r.name}
-                        {r.hostName ? <span className="pd-k"> · {t('d.p8.guestOf', { name: r.hostName })}</span> : null}
-                      </>
-                    ),
-                  },
-                  {
-                    key: 'why',
-                    head: t('d.p8.col.why'),
-                    cell: (r) => (
-                      <>
-                        {t(`d.p8.why.${r.why}`)}
-                        {r.addedBy ? <span className="pd-k"> · {t('d.b4.access.by', { name: deskName(r.addedBy) })}</span> : null}
-                        {r.why === 'visitor' && r.from && r.to ? <span className="pd-k"> · {t('d.p8.hours', { from: r.from, to: r.to })}</span> : r.why === 'visitor' && r.from ? <span className="pd-k"> · {t('d.b8.arrives', { time: r.from })}</span> : null}
-                      </>
-                    ),
-                  },
-                  { key: 'act', head: '', nowrap: true, cell: (r) => (r.accessId ? <RemoveAccess id={r.accessId} /> : r.bookingId ? <Arrived id={r.bookingId} at={r.arrivedAt} /> : null) },
-                ]}
+                sort={sort}
+                onSort={setSort}
+                columns={columns}
               />
             </ListCard>
           </div>
