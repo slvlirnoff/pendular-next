@@ -128,6 +128,14 @@ describe('plaza admin api', () => {
     const bd = (await (await mb(`/baskets/${both.basket_id}`)).json()) as { basket: { paths_payload: unknown }; events: { source: string }[] };
     expect(bd.basket.paths_payload).toBeNull();
     expect(bd.events.some((e) => e.source === 'osdm_smapi')).toBe(false);
+    // The shop's working copy (plaza-api adds basket.state) stays out of every answer.
+    await db.query('alter table basket add column if not exists state jsonb');
+    await db.query(`update basket set state = '{"offers":"SBB secret"}' where id = $1`, [both.basket_id]);
+    for (const who of [mb, await login('admin@plaza.demo', 'plaza-admin')]) {
+      const raw = await (await who(`/baskets/${both.basket_id}`)).text();
+      expect(raw).not.toContain('SBB secret');
+      expect(JSON.parse(raw).basket).not.toHaveProperty('state');
+    }
     const od = (await (await mb(`/orders/${both.order_id}`)).json()) as { order: { total_chf: number; stripe_payment_intent_id: string | null }; bookings: { amount_chf: number }[]; customer: { email: string | null } | null };
     expect(od.order.total_chf).toBeCloseTo(od.bookings.reduce((t, b) => t + Number(b.amount_chf), 0), 2);
     expect(od.order.stripe_payment_intent_id).toBeNull();

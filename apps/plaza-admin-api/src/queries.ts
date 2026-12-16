@@ -145,7 +145,10 @@ export async function baskets(q: Queryable, s: Scope, a: ListArgs) {
 }
 
 export async function basketDetail(q: Queryable, s: Scope, id: string) {
-  const b = (await q.query(`select b.*, c.name customer from basket b left join customer c on c.id = b.customer_id where b.id = $1`, [id])).rows[0];
+  // Explicit columns: the shop's working copy (basket.state, both operators' offers) never leaves the API.
+  const b = (await q.query(
+    `select b.id, b.customer_id, b.source, b.partner_site, b.paths_payload, b.status, b.checkout_at, b.paid_at, b.hold_expires_at, b.extended_count, b.created_at, b.updated_at, c.name customer
+     from basket b left join customer c on c.id = b.customer_id where b.id = $1`, [id])).rows[0];
   if (!b) return null;
   const items = (await q.query(`select * from basket_item where basket_id = $1 order by id`, [id])).rows as { operator: string }[];
   if (s.operator && !items.some((i) => i.operator === s.operator)) return null;
