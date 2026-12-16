@@ -13,7 +13,7 @@ ui:
   header: "${STATUS_TITLE}"
   dashboard-heading: "${STATUS_TITLE}"
   dashboard-subheading: "Checked every few minutes from another machine."
-  description: "Whether Pareto, Paths and Prism are running, and the data and services behind them."
+  description: "Whether Pareto, Paths, Prism and Pendular are running, and the data and services behind them."
   default-sort-by: group
   dark-mode: false
   buttons:
@@ -25,6 +25,10 @@ ui:
       link: "${PRISME_URL}"
     - name: Data pipeline
       link: "${PARETO_URL}/pipeline/"
+    - name: Pendular
+      link: "${PENDULAR_URL}"
+    - name: Pendular demo
+      link: "${PENDULAR_DEMO_URL}"
 
 # The history of every check: kept across restarts and updates.
 storage:
@@ -108,6 +112,13 @@ endpoints:
   - name: Prism
     <<: *site
     url: "${PRISME_URL}/fr/"
+  # Pendular (deploy/pendular): the real company's site and the demo; the desk is the same page.
+  - name: Pendular
+    <<: *site
+    url: "${PENDULAR_URL}/"
+  - name: Pendular demo
+    <<: *site
+    url: "${PENDULAR_DEMO_URL}/desk/"
 
   # --- 2. what they run on ---------------------------------------------------------------------
   - name: API
@@ -117,6 +128,36 @@ endpoints:
       - "[STATUS] == 200"
       - "[BODY].ok == true"
       - "[RESPONSE_TIME] < 2000"
+  # Pendular's two APIs: the real company (production, Postgres) and the demo.
+  - name: Pendular API
+    <<: *service
+    url: "${PENDULAR_URL}/api/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[BODY].mode == production"
+      - "[BODY].store == postgres"
+      - "[RESPONSE_TIME] < 2000"
+  - name: Pendular demo API
+    <<: *service
+    url: "${PENDULAR_DEMO_URL}/api/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[BODY].mode == demo"
+      - "[RESPONSE_TIME] < 2000"
+  # Every demo company opens (a company that fails to open answers 503 here).
+  - name: Pendular demo companies
+    <<: *service
+    interval: 10m
+    url: "${PENDULAR_DEMO_URL}/api/demo/companies"
+    client:
+      timeout: 60s
+    conditions:
+      - "[STATUS] == 200"
+      - "len([BODY].companies) >= 6"
+    alerts:
+      - type: telegram
   - name: Routing (MOTIS)
     <<: *service
     conditions:
@@ -213,6 +254,41 @@ endpoints:
       # Downloaded once a day by the gateway: it covers today.
       - "[BODY].sources.occupancy.status == ok"
 
+  # --- Pendular's database and live data (GET /api/health/services, apps/parking-api/STATS.md) -----
+  - name: Pendular database
+    <<: *service
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.store.status == up"
+  # Commutes, trips and address checks come from the Pareto API on the same machine.
+  - name: Pendular live data
+    <<: *service
+    interval: 5m
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.live.status == any(up, off)"
+    alerts:
+      - type: telegram
+
+  # The address search of both apps (swisstopo's search service, asked by the browsers) and the building
+  # address directory behind the address checks, both as Pendular's API sees them.
+  - name: Pendular address search
+    <<: *service
+    interval: 5m
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.addressSearch.status == up"
+    alerts:
+      - type: telegram
+  - name: Pendular address register
+    <<: *service
+    interval: 5m
+    url: "${PENDULAR_URL}/api/health/services"
+    conditions:
+      - "[BODY].services.register.status == any(up, starting)"
+    alerts:
+      - type: telegram
+
   # --- 6. beside them --------------------------------------------------------------------------
   - name: Usage statistics
     group: 6. Others
@@ -233,6 +309,26 @@ external-endpoints:
     token: "${STATUS_PUSH_TOKEN}"
     heartbeat:
       interval: 192h
+    alerts:
+      - type: telegram
+        failure-threshold: 1
+  # Pendular's nightly backup of the real company (deploy/pendular/backup.sh, 02:00 UTC) and its
+  # off-site copy (offsite.sh, 03:00 UTC): each says how it went. Nothing for two days is a failure.
+  - name: Pendular backup
+    group: 3. Data
+    token: "${STATUS_PUSH_TOKEN}"
+    heartbeat:
+      interval: 48h
+    alerts:
+      - type: telegram
+        failure-threshold: 1
+      - type: email
+        failure-threshold: 1
+  - name: Pendular off-site backup
+    group: 3. Data
+    token: "${STATUS_PUSH_TOKEN}"
+    heartbeat:
+      interval: 48h
     alerts:
       - type: telegram
         failure-threshold: 1

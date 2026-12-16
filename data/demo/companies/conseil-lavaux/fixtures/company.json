@@ -1,0 +1,396 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/companies/make.ts v1",
+  "notes": "Conseil Lavaux SA: Management consultancy in Cully, clients across Switzerland: business trips by train and own car, expense claims. No car park, no fleet cars. Invented company; Demo SA's offers and tiers as templates (data/demo/companies/make.ts).",
+  "company": {
+    "id": "conseil-lavaux",
+    "name": "Conseil Lavaux SA",
+    "legalEntities": [
+      "Conseil Lavaux SA"
+    ],
+    "fiscalYearStartMonth": 1,
+    "currency": "CHF",
+    "languages": [
+      "fr",
+      "en",
+      "de",
+      "it"
+    ],
+    "timezone": "Europe/Zurich",
+    "config": {
+      "exclusionZone": {
+        "maxWalkMin": 30
+      },
+      "reducedMobility": {
+        "source": "declaredProof"
+      },
+      "hrFields": {
+        "department": {
+          "source": "upload",
+          "column": "Department"
+        },
+        "costCentre": {
+          "source": "upload",
+          "column": "Cost centre"
+        },
+        "contractPct": {
+          "source": "upload",
+          "column": "Contract %"
+        },
+        "grade": {
+          "source": "upload",
+          "column": "Grade"
+        },
+        "hiredOn": {
+          "source": "upload",
+          "column": "Hired on"
+        },
+        "workPattern": {
+          "source": "upload",
+          "column": "Shift"
+        },
+        "seniorityYears": {
+          "source": "hrExport",
+          "column": "Hired on"
+        },
+        "onCall": {
+          "source": "hrExport",
+          "column": "On call"
+        },
+        "shiftWork": {
+          "source": "hrExport",
+          "column": "Shift work"
+        },
+        "companyCar": {
+          "source": "hrExport",
+          "column": "Company car"
+        }
+      },
+      "slotTypes": [
+        {
+          "id": "full",
+          "from": "07:00",
+          "to": "19:00",
+          "weight": 1,
+          "label": {
+            "fr": "Journée",
+            "en": "Full day",
+            "de": "Ganzer Tag",
+            "it": "Giornata intera"
+          }
+        },
+        {
+          "id": "am",
+          "from": "07:00",
+          "to": "13:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Matin",
+            "en": "Morning",
+            "de": "Vormittag",
+            "it": "Mattina"
+          }
+        },
+        {
+          "id": "pm",
+          "from": "13:00",
+          "to": "19:00",
+          "weight": 0.5,
+          "label": {
+            "fr": "Après-midi",
+            "en": "Afternoon",
+            "de": "Nachmittag",
+            "it": "Pomeriggio"
+          }
+        }
+      ],
+      "visitor": {
+        "billing": "hostCostCentre"
+      },
+      "releaseCredit": {
+        "chf": 0,
+        "onlyWhenRebooked": false
+      },
+      "closureCompensation": {
+        "kind": "credit",
+        "chfPerDay": 0
+      },
+      "notifications": {
+        "defaultEmail": "each",
+        "deskAnswerWorkingDays": 2
+      },
+      "carpool": {
+        "crewMin": 2,
+        "discountPct": 50,
+        "graceDays": 30,
+        "maxDetourMin": 10,
+        "maxDetourPct": 15,
+        "arrivalWindowMin": 15,
+        "departureWindowMin": 15
+      },
+      "tieBreak": "lottery",
+      "dailyRoundAt": "15:00",
+      "leftoversUntil": "09:00",
+      "acceptWithinDays": 7,
+      "deskReviewWorkingDays": 5,
+      "holidayCalendar": {
+        "canton": "VD",
+        "bySite": {
+          "cully": "VD"
+        }
+      },
+      "workdays": [
+        "mon",
+        "tue",
+        "wed",
+        "thu",
+        "fri"
+      ],
+      "timezone": "Europe/Zurich",
+      "workingWeeksPerYear": 44,
+      "surveyRequired": false,
+      "shiftArrivalBufferMin": 15,
+      "trustedDeclarations": [
+        "dependants",
+        "hasPlate",
+        "businessCarUse"
+      ],
+      "badPt": {
+        "minDeparturesInWindow": 2,
+        "noUsablePtRatio": 5
+      },
+      "siteAccess": {
+        "maxMin": 45,
+        "goodPtMaxChanges": 1,
+        "goodPtPerHour": 2,
+        "walkMin": 15,
+        "bikeMin": 20,
+        "ebikeMin": 30,
+        "bikeCounts": false,
+        "ebikeCounts": false,
+        "parkMin": 3
+      },
+      "quotaGroups": [],
+      "privacyThreshold": 5,
+      "shuttle": {
+        "minPeople": 15,
+        "windowMin": 30,
+        "vehicleHourChf": 95
+      },
+      "spaceYearlyChf": 2100,
+      "defaultSiteId": "cully",
+      "payroll": {
+        "wageCodes": {
+          "permitFee": {
+            "code": "5410",
+            "label": "Parking space"
+          },
+          "occasionalFee": {
+            "code": "5420",
+            "label": "Occasional parking days"
+          },
+          "releaseCredit": {
+            "code": "6110",
+            "label": "Parking release credit"
+          },
+          "closureCredit": {
+            "code": "6115",
+            "label": "Parking closure credit"
+          },
+          "ptSubsidy": {
+            "code": "6120",
+            "label": "PT subsidy"
+          },
+          "bikeSubsidy": {
+            "code": "6130",
+            "label": "Bike subsidy"
+          },
+          "mobilityBudget": {
+            "code": "6140",
+            "label": "Mobility budget"
+          },
+          "travelRefund": {
+            "code": "6150",
+            "label": "Business travel refund"
+          }
+        },
+        "cutOffDay": 18,
+        "payDay": 25,
+        "layout": "abacus"
+      },
+      "modules": {
+        "parking": false,
+        "fleet": false,
+        "travelExpense": true,
+        "carpool": false,
+        "survey": false
+      }
+    }
+  },
+  "sites": [
+    {
+      "id": "cully",
+      "name": "Cully",
+      "address": "Place de la Gare 2, 1096 Cully",
+      "location": {
+        "lat": 46.4886,
+        "lon": 6.729
+      },
+      "openingHours": {
+        "from": "07:00",
+        "to": "20:00"
+      },
+      "arrivalWindow": {
+        "from": "07:30",
+        "to": "08:00"
+      },
+      "shifts": [],
+      "helpLine": {
+        "phone": "021 555 77 00",
+        "hours": "08:00–18:00"
+      }
+    }
+  ],
+  "carParks": [],
+  "pools": [],
+  "offers": [
+    {
+      "siteIds": [
+        "cully"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "new-place",
+      "type": "placeRequest",
+      "name": {
+        "fr": "Nouveau lieu (client, fournisseur)",
+        "en": "New place (customer, supplier)",
+        "de": "Neuer Ort (Kunde, Lieferant)",
+        "it": "Nuovo luogo (cliente, fornitore)"
+      },
+      "description": {
+        "fr": "Un lieu qui manque dans la liste des lieux de l'entreprise, avec son centre de coûts. Le bureau de la mobilité l'ajoute.",
+        "en": "A place missing from the company places, with its cost centre. The mobility desk adds it.",
+        "de": "Ein Ort, der in der Liste der Firmenorte fehlt, mit seiner Kostenstelle. Das Mobilitätsbüro fügt ihn hinzu.",
+        "it": "Un luogo che manca nell'elenco dei luoghi dell'azienda, con il suo centro di costo. L'ufficio mobilità lo aggiunge."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      }
+    },
+    {
+      "siteIds": [
+        "cully"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "other-business",
+      "type": "genericRequest",
+      "category": "business",
+      "name": {
+        "fr": "Autre demande professionnelle",
+        "en": "Other work request",
+        "de": "Andere geschäftliche Anfrage",
+        "it": "Altra richiesta di lavoro"
+      },
+      "description": {
+        "fr": "Une réservation ou une dépense pour le travail qui ne rentre dans aucun autre type : dates, lieu, coût estimé et centre de coûts.",
+        "en": "A booking or an expense for work that fits no other type: dates, place, estimated cost and cost centre.",
+        "de": "Eine Buchung oder Ausgabe für die Arbeit, die zu keinem anderen Typ passt: Daten, Ort, geschätzte Kosten und Kostenstelle.",
+        "it": "Una prenotazione o una spesa di lavoro che non rientra in nessun altro tipo: date, luogo, costo stimato e centro di costo."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      },
+      "requestFields": [
+        "dates",
+        "place",
+        "estimatedCost",
+        "costCentre",
+        "note"
+      ]
+    },
+    {
+      "siteIds": [
+        "cully"
+      ],
+      "active": true,
+      "documents": [],
+      "declaredFields": [],
+      "id": "taxi",
+      "type": "taxi",
+      "name": {
+        "fr": "Taxi pour un visiteur",
+        "en": "Taxi for a visitor",
+        "de": "Taxi für einen Besuch",
+        "it": "Taxi per un visitatore"
+      },
+      "description": {
+        "fr": "La réception réserve le taxi et saisit le prix après la course, sur votre centre de coûts.",
+        "en": "Reception books the taxi and enters the fare after the ride, on your cost centre.",
+        "de": "Der Empfang bestellt das Taxi und erfasst den Preis nach der Fahrt, auf Ihre Kostenstelle.",
+        "it": "La reception prenota il taxi e inserisce il prezzo dopo la corsa, sul suo centro di costo."
+      },
+      "carParkIds": [],
+      "eligibility": null,
+      "price": {
+        "unit": "free",
+        "chf": 0,
+        "note": {
+          "fr": "Centre de coûts",
+          "en": "Cost centre",
+          "de": "Kostenstelle",
+          "it": "Centro di costo"
+        }
+      },
+      "process": "deskReview",
+      "calendar": {
+        "period": "oneOff"
+      }
+    }
+  ],
+  "exclusivityGroups": [],
+  "roundPolicies": [],
+  "savedRules": [],
+  "deskUsers": [
+    {
+      "id": "desk-mobility",
+      "name": "Alexandra Lambelet",
+      "role": "mobilityManager",
+      "readOnly": false,
+      "email": "alexandra.lambelet@conseil-lavaux.ch"
+    },
+    {
+      "id": "desk-hr",
+      "name": "Matthias Vischer",
+      "role": "hr",
+      "readOnly": false,
+      "email": "matthias.vischer@conseil-lavaux.ch"
+    },
+    {
+      "id": "desk-finance",
+      "name": "Hélène Bertholet",
+      "role": "finance",
+      "readOnly": true,
+      "email": "helene.bertholet@conseil-lavaux.ch"
+    }
+  ],
+  "demoToday": "2026-12-09"
+}

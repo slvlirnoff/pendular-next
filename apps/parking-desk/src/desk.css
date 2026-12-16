@@ -1,0 +1,342 @@
+.desk { display: flex; min-height: 100vh; }
+.desk-nav { flex: 0 0 236px; background: var(--surface); border-right: 1px solid var(--border); padding: 20px 12px 0; display: flex; flex-direction: column; gap: 2px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.desk-nav a { display: block; padding: 8px 12px; border-radius: var(--r-md); color: var(--text-muted); text-decoration: none; font-size: 13px; font-weight: 500; }
+.desk-nav a:hover { background: var(--bg-alt); color: var(--text); }
+.desk-nav a[aria-current='page'] { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+/* Layout round 2 (M9): the menu scrolls on its own; the footer stays at the bottom with its own background. */
+.desk-nav .foot { margin-top: auto; padding: 16px 12px 16px; display: flex; flex-direction: column; gap: 8px; position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); }
+.desk-main { flex: 1 1 auto; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px; }
+
+/* Desk pieces for A1 to A6 (W4). */
+.desk-main > header h1 { font-size: 24px; }
+.dk-split { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.dk-input { font: inherit; font-size: 13px; padding: 6px 10px; border: 1px solid var(--border-control); border-radius: var(--r-md); background: var(--surface); color: var(--text); min-height: var(--field-h, 36px); }
+.dk-input:focus-visible, .dk-chip:focus-visible, .dk-tier-pick:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
+textarea.dk-input { resize: vertical; line-height: 1.45; }
+.dk-num { width: 84px; font-variant-numeric: tabular-nums; }
+.dk-icon { padding: 4px 9px; min-height: 30px; font-weight: 500; }
+.dk-small { padding: 4px 8px; min-height: 28px; font-size: 11px; font-weight: 500; }
+.dk-link { border-color: transparent; background: transparent; color: var(--accent); padding: 4px 6px; min-height: 28px; font-weight: 500; }
+.dk-link-btn { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--accent); cursor: pointer; text-align: left; }
+.dk-chip { font: inherit; font-size: 12px; font-weight: 500; padding: 5px 10px; min-height: 30px; border-radius: var(--r-md); border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-muted); cursor: pointer; }
+.dk-chip[aria-pressed='true'] { background: var(--accent-tint); color: var(--accent); border-color: var(--accent-tint-strong); }
+.dk-bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; background: var(--accent-tint); border-top: 1px solid var(--accent-tint-strong); border-bottom: 1px solid var(--accent-tint-strong); }
+.dk-note { background: var(--bg-alt); border-radius: var(--r-md); padding: 10px 12px; font-size: 13px; }
+.dk-sr { position: absolute; left: -9999px; }
+.dk-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.dk-num-badge { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--bg-alt); color: var(--text); font-weight: 700; font-size: 12px; flex: none; }
+.dk-dl { display: grid; grid-template-columns: minmax(100px, max-content) 1fr; gap: 6px 12px; font-size: 13px; align-items: baseline; }
+.dk-facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-size: 13px; }
+.dk-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 14px; }
+.dk-grid3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px 12px; }
+.dk-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dk-fieldset { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.dk-plain { border: 0; padding: 0; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.dk-list-item { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--r-md); text-decoration: none; }
+.dk-list-item:hover { background: var(--bg-alt); }
+.dk-list-item[aria-current='page'] { background: var(--accent-tint); }
+.dk-rules { display: flex; flex-direction: column; gap: 8px; }
+.dk-rule-row { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); }
+.dk-rule-row .dk-count { white-space: nowrap; padding-top: 6px; min-width: 70px; text-align: right; }
+.dk-any { display: flex; flex-direction: column; gap: 6px; flex: 1; border-left: 3px solid var(--accent-tint-strong); padding-left: 10px; }
+.dk-tier { display: flex; flex-direction: column; gap: 10px; }
+.dk-tier .dk-form { display: grid; grid-template-columns: 110px 1fr; gap: 10px 12px; align-items: start; }
+.dk-sentences { margin: 0; padding-left: 18px; color: var(--text-muted); line-height: 1.5; }
+.dk-tier-pick { display: flex; gap: 10px; align-items: center; text-align: left; width: 100%; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; cursor: pointer; }
+.dk-tier-pick[aria-pressed='true'] { background: var(--bg-alt); border-color: var(--accent); }
+.pd-table tr.dk-cutoff td { border-top: 2px dashed var(--signal); }
+.dk-trips { margin: 10px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.dk-history { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.dk-steps { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.dk-steps > div { display: flex; gap: 8px; align-items: center; }
+.dk-map { width: 100%; border-radius: var(--r-lg); border: 1px solid var(--border); overflow: hidden; background: var(--bg-alt); }
+.dk-map-wrap { position: relative; }
+.pd-panel-map .dk-map { height: 100% !important; }
+.dk-map-switch { position: absolute; top: 8px; left: 8px; z-index: 2; background: var(--bg); border-radius: var(--r-lg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+.dk-marker { cursor: pointer; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); padding: 0; font: 700 12px Inter, system-ui, sans-serif; }
+.dk-marker-carPark { width: 24px; height: 24px; border-radius: 6px; background: var(--accent); color: #fff; }
+.dk-marker-carPark.on { background: var(--accent-dark); outline: 3px solid var(--accent-tint-strong); }
+.dk-marker-site { width: 14px; height: 14px; border-radius: 50%; background: var(--text); cursor: default; }
+.dk-dest { border-radius: 50%; background: rgba(65, 97, 139, 0.45); border: 2px solid #41618B; }
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+.dk-addr { position: relative; }
+.dk-addr-list { position: absolute; z-index: 20; top: 100%; left: 0; right: 0; margin: 4px 0 0; padding: 4px 0; list-style: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 6px 20px rgba(15, 23, 42, 0.12); max-height: 280px; overflow-y: auto; }
+.dk-addr-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; font-size: 13px; cursor: pointer; }
+.dk-addr-list li.on { background: var(--accent-tint); }
+.dk-addr-list li.dk-addr-note { cursor: default; color: var(--text-muted, inherit); }
+.dk-readonly { display: block; margin-bottom: 14px; }
+.dk-ok { color: var(--accent-dark); font-weight: 600; }
+.dk-pool-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dk-pool-name { min-width: 170px; font-weight: 600; }
+
+/* T11 proof viewer */
+.dk-proofs { display: flex; flex-direction: column; gap: 12px; }
+.dk-proof { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.dk-proof-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: 13px; }
+.dk-proof-body { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.dk-proof-frame { flex: 1 1 380px; min-width: 280px; height: 440px; border: 1px solid var(--border); border-radius: var(--r-sm, 6px); background: #fff; object-fit: contain; }
+.dk-proof-empty { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--text-subtle); } /* M9: no empty box when there is nothing to preview */
+.dk-proof-facts { flex: 0 1 260px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.dk-proof-facts label { display: flex; flex-direction: column; gap: 3px; }
+.dk-proof-facts fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.dk-proof-pay { margin: 0; font-weight: 600; }
+
+/* R5 (B2-08): a read-only user sees the boxes are off, and why next to them. */
+textarea:disabled, input:disabled, select:disabled { background: var(--bg-alt); color: var(--text-muted); cursor: not-allowed; }
+.dk-ro-note { font-style: italic; }
+
+/* T18 composer */
+.dk-msg-form { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border, #e3e6ea); padding-top: 10px; }
+.dk-msg-offer { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.dk-msg-offer label { display: flex; flex-direction: column; gap: 4px; }
+
+/* P5: round tabs (Round, Campaign) */
+.dk-p5-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.dk-p5-tabs a { padding: 8px 12px; text-decoration: none; color: var(--text-muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 500; }
+.dk-p5-tabs a[aria-current='page'] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+/* P2: the "Log a call or e-mail" dialog (M3). */
+.dk-modal-back { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.35); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50; }
+.dk-modal { width: min(720px, 100%); display: flex; flex-direction: column; gap: 14px; box-shadow: 0 12px 40px rgba(15, 23, 42, 0.25); }
+
+/* P1: search box in the header (M1) and the person page (M2). */
+.dk-topbar { display: flex; align-items: center; gap: 12px; margin: -12px 0 -4px; }
+.dk-search { position: relative; flex: 0 1 520px; }
+.dk-search-input { width: 100%; }
+.dk-search-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: 70vh; overflow: auto; padding: 6px; box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+.dk-search-group { padding: 8px 8px 2px; text-transform: uppercase; letter-spacing: 0.04em; font-size: 11px; }
+.dk-search-row { display: block; padding: 6px 8px; border-radius: var(--r-md); color: var(--text); text-decoration: none; font-size: 13px; }
+.dk-search-row[aria-selected='true'], .dk-search-row:hover { background: var(--accent-tint); }
+.dk-person-answer { background: var(--accent-tint); border-radius: var(--r-md); padding: 12px 14px; font-size: 13px; line-height: 1.5; }
+.dk-person-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dk-person-list > li { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.dk-person-list > li:last-child { border-bottom: 0; }
+.dk-menu { position: relative; }
+.dk-menu-pop { position: absolute; z-index: 20; left: 0; top: calc(100% + 4px); min-width: 240px; display: flex; flex-direction: column; padding: 6px; box-shadow: 0 8px 28px rgb(0 0 0 / 0.14); }
+.dk-menu-pop button { text-align: left; border: 0; background: none; font: inherit; font-size: 13px; padding: 6px 8px; border-radius: var(--r-md); cursor: pointer; color: var(--text); }
+.dk-menu-pop button:disabled { color: var(--text-muted); cursor: default; }
+.dk-menu-pop button:not(:disabled):hover { background: var(--accent-tint); }
+/* F10 / V2: fleet and travel work on the Inbox */
+.dk-fx-card { display: flex; flex-direction: column; gap: 0; padding: 0; margin-top: 12px; overflow: hidden; }
+.dk-fx-card:empty { display: none; }
+.dk-fx-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; padding: 10px 16px; color: inherit; text-decoration: none; border-left: 4px solid var(--signal, #B45309); }
+.dk-fx-row + .dk-fx-row { border-top: 1px solid var(--border); }
+.dk-fx-row:hover { background: var(--bg-alt); }
+/* N7: links styled as the segmented control (fleet calendar / vehicles tabs) */
+.pd-seg a { border: 0; background: var(--surface); padding: 4px 10px; color: var(--text-muted); text-decoration: none; font: inherit; }
+.pd-seg a[aria-current='page'] { background: var(--accent); color: #fff; }
+
+/* N0: the desk's screen head without the screen id, and the sticky bar at the bottom of the main column. */
+.desk-main > .pd-screenhead h1 { font-size: 24px; }
+.desk-main > .pd-sticky-actions { margin: 0 -32px -28px; padding: 12px 32px; box-shadow: 0 -4px 12px rgb(15 23 42 / 0.05); }
+
+/* N1: grouped, folded menu; user switch, clock and language in the top bar. */
+.desk-nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+.desk-nav a { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dk-nav-group { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
+.dk-nav-head { display: flex; align-items: center; gap: 6px; width: 100%; border: 0; background: none; font: inherit; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-subtle, var(--text-muted)); padding: 6px 12px; border-radius: var(--r-md); cursor: pointer; text-align: left; }
+.dk-nav-head:hover:not(:disabled) { background: var(--bg-alt); color: var(--text); }
+.dk-nav-head:disabled { cursor: default; opacity: 1; }
+.dk-nav-caret { width: 10px; font-size: 10px; }
+.dk-nav-head .dk-nav-n { margin-left: auto; }
+.dk-nav-items a { padding-left: 28px; }
+.dk-nav-n { min-width: 20px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--signal-tint); color: var(--signal); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+.dk-topbar { flex-wrap: wrap; }
+.dk-topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+/* One control height in the top bar (search, Log, clock, user switch). */
+.dk-topbar .dk-search-input, .dk-topbar .pd-btn, .dk-top-control { height: 36px; min-height: 36px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; font-size: 13px; }
+.dk-topbar .pd-btn { display: inline-flex; align-items: center; white-space: nowrap; }
+.dk-topbar select.dk-top-control { max-width: 240px; }
+.dk-menu-pop-right { left: auto; right: 0; }
+.dk-clock .dk-menu-pop { gap: 2px; }
+
+/* N2: inbox */
+.dk-nowrap { white-space: nowrap; }
+.dk-person-link { color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 2px; }
+.dk-person-link:hover { color: var(--accent); text-decoration-color: currentColor; }
+.dk-rowlinks { display: flex; flex-direction: column; }
+.dk-rowlink { display: flex; gap: 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--border); color: inherit; text-decoration: none; }
+.dk-rowlink:hover { background: var(--bg-alt); }
+.dk-rowlink-text { flex: 1; min-width: 0; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-screenhead .dk-facts a { color: var(--text-muted); }
+.pd-screenhead .dk-facts a:hover { color: var(--accent); }
+
+/* N2: request page. Decision buttons in one even grid (same size, captions under, no wrap). */
+.dk-actions { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 12px; align-items: start; }
+.dk-action { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dk-action > .pd-btn { width: 100%; min-height: 36px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; justify-content: center; }
+.dk-action > .pd-select { width: 100%; min-height: 36px; }
+.dk-action-hint { font-size: 12px; line-height: 1.35; }
+.dk-task-split { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+.dk-task-plain, .dk-task-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.dk-task-proof .dk-proof-frame { height: 380px; }
+.dk-task-proof .dk-proof-body { flex-direction: column; }
+.dk-task-proof .dk-proof-facts { flex: 1 1 auto; }
+@media (max-width: 1100px) { .dk-task-split { grid-template-columns: 1fr; } }
+.dk-this-req { background: var(--accent-tint); border-radius: var(--r-md); padding: 4px 6px; }
+.dk-topbar { flex-wrap: nowrap; }
+.dk-topbar .dk-search { flex: 0 1 520px; min-width: 180px; } /* L8: same width for every role */
+.dk-topbar-right { flex: none; }
+.dk-topbar select.dk-top-control { max-width: 300px; width: auto; }
+.dk-task-proof .dk-proof-frame, .dk-task-proof .dk-proof-empty { flex: none; width: 100%; min-width: 0; box-sizing: border-box; }
+.dk-person-list > li > span:first-child { flex: 1 1 auto; min-width: 0; }
+
+/* Person page grant rows: name and dates left, request id and Change right; the change panel below. */
+.dk-person-list > li.dk-hold { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.dk-hold-row { display: flex; gap: 12px; align-items: center; }
+.dk-hold-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dk-hold-row > a, .dk-hold-row > button { flex: 0 0 auto; white-space: nowrap; }
+/* A decision's follow-up field (amount, question, reason): label above, buttons on the right. */
+.dk-followup { display: flex; gap: 10px; margin-top: 10px; align-items: flex-end; flex-wrap: wrap; padding-top: 10px; border-top: 1px solid var(--border); }
+.dk-followup-btns { display: inline-flex; gap: 8px; margin-left: auto; }
+
+/* Background jobs on employee data (Cyprien 10 Dec): one bar per job. */
+.dk-datajobs { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; font-size: 13px; color: var(--text); }
+.dk-datajobs-rows { display: grid; grid-template-columns: max-content minmax(120px, 320px) max-content; gap: 4px 12px; align-items: center; }
+.dk-datajobs-row { display: contents; }
+.dk-datajobs progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.dk-datajobs .num { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Dashboard (A1, 10 Dec): site strip, To do / Waiting switch, list bar, call and e-mail links. */
+.dk-dash-strip { margin-bottom: 14px; }
+.dk-dash-strip a { color: inherit; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.dk-dash-strip a:hover { text-decoration-color: var(--accent); }
+.dk-dash-switch { font-size: 13px; }
+.dk-dash-switch button { padding: 7px 14px; }
+.dk-dash-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px 8px; }
+.dk-contact { display: inline-flex; gap: 4px; margin-left: 4px; vertical-align: middle; }
+.dk-contact-ic { display: inline-grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 6px; color: var(--text-muted); background: var(--surface); }
+.dk-contact-ic:hover, .dk-contact-ic:focus-visible { color: var(--accent); border-color: var(--accent); }
+
+/* Request page steps (Q7): asked, round or check, decision, grant. Layout round 2 (M9): numbered
+   circles, not a row that looks like tabs. */
+.dk-steps { display: flex; gap: 12px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; counter-reset: dkstep; }
+.dk-step { flex: 1 1 140px; display: flex; flex-direction: column; gap: 2px; padding-left: 30px; position: relative; counter-increment: dkstep; }
+.dk-step::before { content: counter(dkstep); position: absolute; left: 0; top: -2px; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--border-strong); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--text-subtle); background: var(--surface); box-sizing: border-box; }
+.dk-step-done::before { content: '✓'; background: var(--accent); border-color: var(--accent); color: #fff; }
+.dk-step-now::before { border-color: var(--accent); color: var(--accent); }
+.dk-step-todo b { color: var(--text-subtle); font-weight: 600; }
+
+/* Proof check (Cyprien 10 Dec): the document content sits beside the decision, in two columns. */
+.dk-task-facts { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--bg-alt); }
+.dk-task-facts .dk-proof-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px 12px; align-items: end; }
+.dk-task-facts .dk-proof-pay, .dk-task-facts .dk-proof-facts fieldset { grid-column: 1 / -1; }
+/* Y10: person pick list (PersonPick) */
+.dk-pick { position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin: 2px 0 0; padding: 4px 0; list-style: none; background: var(--bg, #fff); border: 1px solid var(--line, #d0d5dd); border-radius: 8px; box-shadow: 0 6px 18px rgba(16, 24, 40, 0.12); max-height: 280px; overflow: auto; }
+.dk-pick li { padding: 6px 10px; cursor: pointer; font-size: 13px; }
+.dk-pick li[aria-selected='true'], .dk-pick li[role='option']:hover { background: var(--bg-alt, #f2f4f7); }
+
+/* Layout review (11 Dec): small helpers that replace inline styles. */
+.dk-mono { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.dk-h3 { font-size: 15px; margin: 12px 0 4px; }
+.dk-preline { white-space: pre-line; }
+.dk-w-num { width: 100px; }
+.dk-ul { margin: 0; padding-left: 18px; }
+.dk-ml-auto { margin-left: auto; }
+.dk-tone-bad { color: var(--signal); font-weight: 600; }
+.dk-tone-warn { color: #9A6700; font-weight: 600; }
+.dk-search-field { min-width: 240px; }
+.dk-what-cell { min-width: 200px; }
+a.dk-what, button.dk-what { color: inherit; text-decoration: none; text-align: left; font: inherit; }
+a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: underline; }
+
+/* PF1: process flow diagrams (FlowDiagram.tsx) */
+.dk-fl-scroll { max-width: 100%; overflow-x: auto; }
+.dk-fl { display: block; max-width: none; color: var(--text); }
+.dk-fl-n { fill: var(--surface); stroke: var(--text); stroke-width: 1.2; }
+.dk-fl-n-start { stroke-width: 2; }
+.dk-fl-n-dec { stroke-width: 1.6; }
+.dk-fl-n-cfg { fill: var(--surface); stroke: var(--border-strong); }
+.dk-fl-cfgbar { fill: var(--accent); }
+.dk-fl-n-ok { fill: var(--text); stroke: var(--text); }
+.dk-fl-n-wait { stroke-width: 2.6; }
+.dk-fl-n-end { fill: var(--bg-alt); stroke: var(--border-strong); }
+.dk-fl-n-desk { fill: var(--accent-tint); stroke: var(--accent); }
+.dk-fl-n-emp { stroke-dasharray: 4 3; }
+.dk-fl-t { font: 600 12px system-ui, sans-serif; fill: var(--text); }
+.dk-fl-t-ok { fill: var(--surface); }
+.dk-fl-t-end { fill: var(--text-muted); }
+.dk-fl-e { fill: none; stroke: currentColor; stroke-width: 1.1; }
+.dk-fl-e-dash { stroke-dasharray: 4 3; }
+.dk-fl-head { fill: currentColor; }
+.dk-fl-el { font: 500 11px system-ui, sans-serif; fill: var(--text-muted); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.dk-fl-legend { display: flex; flex-wrap: wrap; gap: 8px 16px; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--text-muted); }
+.dk-fl-legend li { display: inline-flex; align-items: center; gap: 8px; }
+.dk-fl-set { max-width: 960px; }
+/* Dashboard rows (Cyprien 11 Dec): the task is the link to act on, first and blue; the person is a quiet link. */
+.dk-todo a.dk-what, .dk-todo button.dk-what { color: var(--accent); font-weight: 600; }
+.dk-todo a.dk-what .pd-k { font-weight: 400; }
+.dk-todo-who { display: flex; gap: var(--sp-1); align-items: center; }
+.dk-todo .dk-person-link { font-weight: 400; text-decoration: none; }
+.dk-todo .dk-person-link:hover { text-decoration: underline; }
+.dk-todo tr.pd-row-click { cursor: pointer; }
+.dk-todo tr.pd-row-click:hover td { background: var(--bg-alt); }
+.dk-todo tr.pd-row-click:hover .dk-what > :first-child, .dk-todo tr.pd-row-click:hover button.dk-what { text-decoration: underline; }
+.dk-prewrap { white-space: pre-wrap; }
+/* Settings lock note: its place is kept while it loads (layout round 2, M3). */
+.dk-lock { margin-bottom: var(--sp-3); }
+.dk-lock-ph { min-height: 58px; margin-bottom: var(--sp-3); }
+/* Read views of settings (layout round 2, M2): label / value pairs, and the draft mark on a changed value. */
+.dk-kv { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: var(--sp-2) var(--sp-4); margin: 0; }
+.dk-kv dt { color: var(--text-subtle); font-size: 12px; padding-top: 1px; }
+.dk-kv dd { margin: 0; min-width: 0; }
+.pd-pill.dk-pill-draft { background: var(--accent-tint); color: var(--accent-dark); }
+.dk-tier-name { font-weight: 600; }
+.dk-tier-actions { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+.dk-tier-panel .dk-form { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.dk-tier-panel .dk-form > .pd-k:not(:first-child) { margin-top: 8px; }
+.dk-tier-panel .dk-form > * { min-width: 0; }
+.dk-tier-panel select.pd-select { max-width: 100%; }
+.dk-audit-filters { align-items: flex-end; gap: var(--sp-3); }
+.dk-audit-filters .pd-check { display: inline-flex; align-items: center; min-height: var(--field-h); }
+
+/* Sim run 3: the request's overtaken placement, the saving line, the address typed by hand. */
+.dk-s3-overtaken { margin: 0 0 8px; }
+.dk-s3-flush { margin: 0; }
+.dk-addr-street { flex: 2 1 180px; }
+.dk-addr-postcode { flex: 0 1 80px; }
+.dk-addr-town { flex: 1 1 120px; }
+
+/* A note under a row of fields (round dates saved / refused). */
+.pd-row-note { flex-basis: 100%; margin: 0; }
+.pd-row-note--ok { color: var(--success); }
+
+/* S1: sign-in page and demo picker. */
+.si { min-height: 100vh; background: var(--bg-alt); padding: 16px 24px 48px; }
+.si-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 1120px; margin: 0 auto 24px; }
+.si-grid { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 24px; max-width: 1120px; margin: 0 auto; align-items: start; }
+.si-grid-one { grid-template-columns: minmax(0, 400px); justify-content: center; padding-top: 48px; }
+.si-form { padding: 24px; position: sticky; top: 16px; }
+.si-form h1 { font-size: 24px; margin: 0; }
+.si-wide { width: 100%; justify-content: center; }
+.si-or { text-align: center; color: var(--text-subtle); font-size: 12px; }
+.si-error { color: var(--signal); margin: 0; font-size: 13px; }
+.si-redirect { align-items: center; text-align: center; padding: 24px 0; }
+.si-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: si-spin 0.8s linear infinite; }
+@keyframes si-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .si-spinner { animation: none; } }
+.si-idp { display: grid; gap: 12px; }
+.si-idp-head { display: grid; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.si-idp h1 { font-size: 20px; }
+.si-accounts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 420px; overflow-y: auto; }
+.si-account { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px; border: 1px solid transparent; border-radius: var(--r-md); background: none; text-align: left; cursor: pointer; color: var(--text); font: inherit; }
+.si-account:hover, .si-account:focus-visible { border-color: var(--border); background: var(--bg-alt); }
+.si-account-text { display: grid; gap: 2px; min-width: 0; }
+.si-account-text .pd-k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-avatar { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-tint); color: var(--accent-dark); display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.si-demos { display: grid; gap: 12px; }
+.si-demos h2 { font-size: 15px; margin: 0; }
+.si-demo { display: grid; gap: 8px; }
+.si-demo.off { opacity: 0.62; }
+.si-demo-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; }
+.si-about { margin: 0; font-size: 13px; }
+.si-tags, .si-chips { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.si-tag { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--accent-tint); color: var(--accent-dark); }
+.si-chips .pd-k { min-width: 92px; }
+@media (max-width: 760px) { .si { padding: 12px; } .si-grid { grid-template-columns: minmax(0, 1fr); } .si-form { position: static; } }
+
+/* Sidebar foot: the way to the employee app (demo view, or a desk user's own app). */
+.desk-nav .foot a.dk-foot-link {
+  display: inline;
+  padding: 0;
+}
+.dk-grow { flex: 1 1 420px; min-width: 0; }

@@ -1,0 +1,31 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/companies/make.ts v1",
+  "notes": "Fleet vehicles, customers and suppliers of Atelier Nord SA (no history: the world engine writes the year).",
+  "vehicles": [
+
+  ],
+  "places": [
+    {"id":"PL-delemont-micromecaniquejura","name":"Micro-Mécanique Jura SA","kind":"customer","address":"Rue de l’Industrie 8, 2800 Delémont","town":"Delémont","location":{"lat":47.3594,"lon":7.3437},"owner":"company"},
+    {"id":"PL-saintimier-horlogerieduvallon","name":"Horlogerie du Vallon Sàrl","kind":"customer","address":"Grand-Rue 12, 2610 Saint-Imier","town":"Saint-Imier","location":{"lat":47.1529,"lon":6.9972},"owner":"company"},
+    {"id":"PL-yverdonlesbains-aciersromandssa","name":"Aciers Romands SA","kind":"supplier","address":"Route de Lausanne 40, 1400 Yverdon-les-Bains","town":"Yverdon-les-Bains","location":{"lat":46.7745,"lon":6.6298},"owner":"company"}
+  ],
+  "blocks": [
+
+  ],
+  "bookings": [
+
+  ],
+  "damage": [
+
+  ],
+  "trips": [
+
+  ],
+  "claims": [
+
+  ],
+  "passes": {},
+  "licences": {}
+}

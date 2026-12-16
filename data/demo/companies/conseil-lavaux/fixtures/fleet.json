@@ -1,0 +1,38 @@
+{
+  "source": "synthetic",
+  "generatedAt": "2026-12-09T09:00:00+01:00",
+  "generator": "data/demo/companies/make.ts v1",
+  "notes": "Fleet vehicles, customers and suppliers of Conseil Lavaux SA (no history: the world engine writes the year).",
+  "vehicles": [
+
+  ],
+  "places": [
+    {"id":"PL-bern-banquecantonalesie","name":"Banque cantonale, siège de Berne","kind":"customer","address":"Bundesplatz 8, 3011 Bern","town":"Bern","location":{"lat":46.9466,"lon":7.4441},"owner":"company"},
+    {"id":"PL-zurich-zurcherversicherun","name":"Zürcher Versicherung AG","kind":"customer","address":"Mythenquai 40, 8002 Zürich","town":"Zürich","location":{"lat":47.3594,"lon":8.5366},"owner":"company"},
+    {"id":"PL-geneve-genevecommercesa","name":"Genève Commerce SA","kind":"customer","address":"Rue du Rhône 50, 1204 Genève","town":"Genève","location":{"lat":46.2026,"lon":6.1489},"owner":"company"},
+    {"id":"PL-basel-baslerpharmalogist","name":"Basler Pharma Logistik AG","kind":"customer","address":"Hochbergerstrasse 60, 4057 Basel","town":"Basel","location":{"lat":47.5735,"lon":7.5931},"owner":"company"},
+    {"id":"PL-fribourg-fribourgagroalimen","name":"Fribourg Agroalimentaire SA","kind":"customer","address":"Route des Arsenaux 41, 1700 Fribourg","town":"Fribourg","location":{"lat":46.7983,"lon":7.1496},"owner":"company"},
+    {"id":"PL-sion-energiesduvalaissa","name":"Énergies du Valais SA","kind":"customer","address":"Rue de l’Industrie 43, 1950 Sion","town":"Sion","location":{"lat":46.2286,"lon":7.3592},"owner":"company"},
+    {"id":"PL-neuchatel-neuchatelmicrotech","name":"Neuchâtel Microtech SA","kind":"customer","address":"Rue Jaquet-Droz 1, 2000 Neuchâtel","town":"Neuchâtel","location":{"lat":46.9935,"lon":6.9387},"owner":"company"},
+    {"id":"PL-lugano-ticinoservizisa","name":"Ticino Servizi SA","kind":"customer","address":"Via Pretorio 7, 6900 Lugano","town":"Lugano","location":{"lat":46.0047,"lon":8.9506},"owner":"company"},
+    {"id":"PL-lausanne-lausannehotellerie","name":"Lausanne Hôtellerie SA","kind":"customer","address":"Avenue de Rhodanie 2, 1007 Lausanne","town":"Lausanne","location":{"lat":46.5079,"lon":6.6262},"owner":"company"},
+    {"id":"PL-basel-swissdigitalforum","name":"Swiss Digital Forum","kind":"event","address":"Messeplatz 10, 4058 Basel","town":"Basel","location":{"lat":47.5634,"lon":7.6006},"owner":"company"}
+  ],
+  "blocks": [
+
+  ],
+  "bookings": [
+
+  ],
+  "damage": [
+
+  ],
+  "trips": [
+
+  ],
+  "claims": [
+
+  ],
+  "passes": {},
+  "licences": {}
+}

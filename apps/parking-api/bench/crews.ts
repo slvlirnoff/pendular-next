@@ -1,0 +1,10 @@
+import { loadFixtures } from '@pareto/parking/node';
+import { buildContext } from '../../../packages/parking/src/insights/people.js';
+import { carpoolCrews } from '../../../packages/parking/src/insights/carpool.js';
+import { companyConfigOf } from '../../../packages/parking/src/config.js';
+import { scaleFixtures } from './scale.js';
+const fx = scaleFixtures(loadFixtures(), Number(process.argv[2] ?? 10));
+const ctx = buildContext({ config: companyConfigOf(fx.company.company), employees: fx.employees.employees, commutes: fx.commutes.records, grants: fx.seed.grants, survey: fx.seed.survey ?? [], sites: fx.company.sites, offers: fx.company.offers, today: fx.company.demoToday });
+let t = performance.now(); const full = carpoolCrews(ctx, { exhaustive: true }); console.log('full', full.length, (performance.now() - t).toFixed(0), 'ms');
+t = performance.now(); const grid = carpoolCrews(ctx); console.log('grid', grid.length, (performance.now() - t).toFixed(0), 'ms', JSON.stringify(full) === JSON.stringify(grid) ? 'SAME' : 'DIFFERENT');
+process.exit(0);

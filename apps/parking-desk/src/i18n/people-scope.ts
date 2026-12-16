@@ -1,0 +1,43 @@
+/** Fleet manager's person card (Cyprien 10 Dec): name, department, site and contact only. */
+export const PEOPLE_SCOPE = {
+  fr: {
+    'person.answer.basic': '{department}',
+    'd.pb.note': 'Nom et contact seulement.',
+    'd.pb.contact': 'Contact',
+    'd.pb.licence': 'Permis de conduire',
+    'd.pb.licenceSeen': '{cats}, vu le {date}',
+    'd.pb.licenceUntil': "valable jusqu’au {date}",
+    'd.pb.noLicence': 'Aucun vu par le bureau',
+    'd.pb.costCentre': 'Centre de coûts',
+  },
+  en: {
+    'person.answer.basic': '{department}',
+    'd.pb.note': 'Name and contact only.',
+    'd.pb.contact': 'Contact',
+    'd.pb.licence': 'Driving licence',
+    'd.pb.licenceSeen': '{cats}, seen {date}',
+    'd.pb.licenceUntil': 'valid until {date}',
+    'd.pb.noLicence': 'None seen by the desk',
+    'd.pb.costCentre': 'Cost centre',
+  },
+  de: {
+    'person.answer.basic': '{department}',
+    'd.pb.note': 'Nur Name und Kontakt.',
+    'd.pb.contact': 'Kontakt',
+    'd.pb.licence': 'Führerausweis',
+    'd.pb.licenceSeen': '{cats}, gesehen am {date}',
+    'd.pb.licenceUntil': 'gültig bis {date}',
+    'd.pb.noLicence': 'Keiner vom Büro gesehen',
+    'd.pb.costCentre': 'Kostenstelle',
+  },
+  it: {
+    'person.answer.basic': '{department}',
+    'd.pb.note': 'Solo nome e contatto.',
+    'd.pb.contact': 'Contatto',
+    'd.pb.licence': 'Patente',
+    'd.pb.licenceSeen': '{cats}, vista il {date}',
+    'd.pb.licenceUntil': 'valida fino al {date}',
+    'd.pb.noLicence': 'Nessuna vista dall’ufficio',
+    'd.pb.costCentre': 'Centro di costo',
+  },
+};

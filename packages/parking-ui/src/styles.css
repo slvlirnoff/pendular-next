@@ -1,0 +1,272 @@
+/*
+ * Pendular look, from the restyled mockups v0.2 (PathWorks Tech design system): the system's own
+ * tokens (fonts and colours, generated) plus the few Pendular pieces: cards, pills, buttons, nav.
+ * Fonts are served from apps/web/public (each app's Vite publicDir).
+ */
+@import '../../../apps/web/src/styles/tokens.css';
+
+:root {
+  --r-md: 6px;
+  --r-lg: 10px;
+  /* Pool categories (A4, A7): one hue family, the reduced-mobility pool in the signal colour. */
+  --pool-yearly: #1d4ed8;
+  --pool-occasional: #7ca3d6;
+  --pool-visitor: #41618b;
+  --pool-carpool: #3b87e8;
+  --pool-reduced: #a84c2b;
+  --pool-ev: #43705d;
+  --pool-motorbike: #636b78;
+  --pool-reserve: #cbd5e1;
+  /* Segments (A6, A9). */
+  --seg-goodPt: #1d4ed8;
+  --seg-cycling: #43705d;
+  --seg-noAlternative: #a84c2b;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Inter, system-ui, sans-serif; color: var(--text); background: var(--bg); font-size: 13px; }
+a { color: var(--accent); }
+a:hover { color: var(--accent-dark); }
+h1, h2, h3 { letter-spacing: -0.01em; margin: 0; }
+h1 { font-size: 22px; }
+h2 { font-size: 15px; }
+.pd-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px; }
+.pd-pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; background: var(--bg-alt); color: var(--text); }
+.pd-pill.pd-pill-ok { background: var(--success-tint); color: var(--success); }
+.pd-pill.pd-pill-warn { background: var(--signal-tint); color: var(--signal); }
+.pd-pill.pd-pill-bad { background: #FDECEC; color: #B42318; }
+a.pd-pill { text-decoration: none; }
+.pd-k { font-size: 12px; color: var(--text-subtle); }
+.pd-guess { font-size: 11px; color: var(--signal); background: var(--signal-tint); border-radius: 4px; padding: 1px 5px; font-weight: 500; }
+.pd-btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 600; border: 1px solid var(--border-control); background: var(--surface); color: var(--text); cursor: pointer; font-family: inherit; text-decoration: none; min-height: 36px; }
+.pd-btn:hover { background: var(--bg-alt); }
+.pd-btn.pri { background: var(--accent); color: #fff; border-color: var(--accent); }
+.pd-btn.pri:hover { background: var(--accent-dark); }
+/* 11 Dec: a button that cannot be pressed looks it (it used to look like any other: "nothing happens"). */
+.pd-btn:disabled, .pd-btn:disabled:hover { opacity: 0.5; cursor: not-allowed; }
+/* Layout round 2: a main button that cannot be pressed is grey, not pale blue. */
+.pd-btn.pri:disabled, .pd-btn.pri:disabled:hover { background: var(--bg-alt); color: var(--text-subtle); border-color: var(--border); }
+.pd-btn:focus-visible, a:focus-visible, select:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
+.pd-wm { font-weight: 800; letter-spacing: -0.02em; color: var(--text); }
+.pd-wm b { color: var(--accent); font-weight: 800; }
+.pd-seg { display: inline-flex; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; font-size: 11px; font-weight: 600; }
+.pd-seg button { border: 0; background: var(--surface); padding: 4px 8px; color: var(--text-muted); cursor: pointer; font: inherit; }
+.pd-seg button[aria-pressed='true'] { background: var(--accent); color: #fff; }
+.pd-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.pd-table th { text-align: left; font-weight: 600; color: var(--text-subtle); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; padding: 9px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.pd-table td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.pd-table td.num, .pd-table th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.pd-stat .v { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.pd-banner { font-size: 12px; color: var(--text-muted); background: var(--accent-tint); border-radius: var(--r-md); padding: 6px 10px; }
+.pd-error { color: var(--signal); }
+.pd-bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--bg-alt); }
+.pd-bar > span { display: block; height: 100%; }
+select.pd-select { font: inherit; padding: 6px 8px; border: 1px solid var(--border-control); border-radius: var(--r-md); background: var(--surface); min-height: 32px; }
+.pd-mock-banner { position: sticky; top: 0; z-index: 50; font-size: 12.5px; font-weight: 600; color: #6b4a00; background: #fff3cd; border-bottom: 1px solid #f0d78a; padding: 6px 12px; text-align: center; }
+
+/* T18 messages on a request */
+.pd-thread { display: flex; flex-direction: column; gap: 10px; }
+.pd-thread-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pd-msgs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pd-msg { border: 1px solid var(--border, #e3e6ea); border-radius: 10px; padding: 8px 10px; background: var(--bg-alt); display: flex; flex-direction: column; gap: 4px; max-width: 92%; }
+.pd-msg.own { align-self: flex-end; background: var(--accent-tint); }
+.pd-msg-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; }
+.pd-msg-kind { background: #E8EDF4; color: var(--slate); }
+.pd-msg-body { margin: 0; white-space: pre-wrap; line-height: 1.45; }
+.pd-msg-files { margin: 0; padding-left: 0; list-style: none; font-size: 13px; }
+.pd-msg-read { font-size: 11px; align-self: flex-end; }
+.pd-msg-ok { color: var(--accent); font-weight: 600; }
+.pd-offer { display: flex; flex-direction: column; gap: 6px; border-left: 3px solid var(--accent); padding: 6px 10px; background: var(--bg, #fff); border-radius: 6px; }
+.pd-unread { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--signal); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; }
+
+/* N0 shared pieces (focus review, fix round 4). */
+.pd-nw { white-space: nowrap; }
+.pd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.pd-screenhead { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; min-height: 36px; }
+.pd-screenhead-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pd-screenhead-text .pd-guess { align-self: flex-start; }
+.pd-screenhead-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* Tabs: the one control that switches views (buttons or links). */
+.pd-tabs { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; gap: 2px; padding: 3px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: calc(var(--r-md) + 3px); }
+.pd-tabs > button, .pd-tabs > a { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 500; padding: 6px 12px; min-height: 32px; border-radius: var(--r-md); cursor: pointer; text-decoration: none; white-space: nowrap; }
+.pd-tabs > button:hover, .pd-tabs > a:hover { color: var(--text); }
+.pd-tabs > [aria-selected='true'], .pd-tabs > [aria-current='page'] { background: var(--surface); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgb(15 23 42 / 0.08); }
+.pd-tabs > button:disabled { opacity: 0.5; cursor: default; }
+.pd-tabs > :focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 0; }
+.pd-tabs-b { font-size: 10.5px; min-width: 17px; height: 17px; padding: 0 4px; }
+.pd-tabs-n { font-size: 11px; font-weight: 700; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+.pd-tabs > [aria-selected='true'] .pd-tabs-n, .pd-tabs > [aria-current='page'] .pd-tabs-n { color: var(--accent); }
+.pd-tabs-s > button, .pd-tabs-s > a { font-size: 12px; padding: 4px 9px; min-height: 28px; }
+.pd-tabs-stretch { display: flex; }
+.pd-tabs-stretch > button, .pd-tabs-stretch > a { flex: 1 1 0; justify-content: center; }
+
+/* Stat tiles: one row; a tile that acts looks like a button. */
+.pd-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.pd-tile { display: flex; flex-direction: column; gap: 2px; min-width: 0; text-align: left; padding: 10px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); color: var(--text); font: inherit; text-decoration: none; }
+button.pd-tile, a.pd-tile { cursor: pointer; }
+button.pd-tile:hover, a.pd-tile:hover { border-color: var(--border-strong); background: var(--bg-alt); }
+.pd-tile.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-tint); }
+.pd-tile-k { font-size: 12px; color: var(--text-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-tile-v { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pd-tile-sub { font-size: 12px; color: var(--text-subtle); }
+.pd-tile-warn .pd-tile-v { color: var(--signal); }
+.pd-tile-ok .pd-tile-v { color: var(--accent); }
+
+/* Tables that fit their box. */
+.pd-tablebox { max-width: 100%; overflow-x: auto; }
+.pd-tablebox > .pd-table { min-width: 100%; width: max-content; }
+.pd-datatable td.pd-col-actions, .pd-datatable th.pd-col-actions { width: 1%; text-align: right; white-space: nowrap; }
+.pd-datatable td.pd-col-actions { padding-top: 4px; padding-bottom: 4px; vertical-align: middle; }
+.pd-datatable tr.pd-row-click { cursor: pointer; }
+.pd-datatable tr.pd-row-click:hover td, .pd-datatable tr.on td { background: var(--bg-alt); }
+.pd-btn-s { padding: 4px 10px; min-height: 28px; font-size: 12px; }
+.pd-select.pd-select-s { min-height: 28px; height: 28px; font-size: 12px; padding-top: 2px; padding-bottom: 2px; }
+.pd-btn.danger { color: var(--signal); }
+.pd-rowmenu { position: relative; display: inline-block; }
+.pd-rowmenu-list { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; min-width: 180px; display: flex; flex-direction: column; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: 0 6px 20px rgb(15 23 42 / 0.12); }
+.pd-rowmenu-list > a, .pd-rowmenu-list > button { display: block; text-align: left; padding: 7px 10px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--text); text-decoration: none; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.pd-rowmenu-list > :hover { background: var(--bg-alt); }
+.pd-rowmenu-list > .danger { color: var(--signal); }
+.pd-rowmenu-list > :disabled { opacity: 0.5; cursor: default; }
+
+/* Date and time fields in dd.mm.yyyy and 24 h. */
+.pd-datefield { position: relative; display: inline-flex; align-items: stretch; vertical-align: middle; width: 10em; max-width: 100%; align-self: flex-start; }
+.pd-datefield > input[type='text'] { flex: 1 1 auto; width: 100%; min-width: 0; padding-right: 30px; font-variant-numeric: tabular-nums; }
+.pd-datefield-pick { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--text-subtle); cursor: pointer; }
+.pd-datefield-pick:hover { color: var(--accent); background: var(--bg-alt); }
+.pd-datefield input.pd-date-native { position: absolute !important; left: 0; bottom: 0; width: 100% !important; height: 0 !important; min-height: 0 !important; padding: 0 !important; border: 0 !important; opacity: 0; pointer-events: none; }
+.pd-timefield { width: 5.5em; font-variant-numeric: tabular-nums; }
+.pd-datetimefield { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.pd-datefield > input[aria-invalid='true'], .pd-timefield[aria-invalid='true'] { border-color: var(--signal) !important; }
+
+/* Sticky actions: the screen's main buttons stay in view (each app sets the offset). */
+.pd-sticky-actions { position: sticky; bottom: var(--pd-sticky-bottom, 0px); z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(4px); border-top: 1px solid var(--border); }
+.pd-sticky-note { font-size: 12px; color: var(--text-subtle); min-width: 0; }
+.pd-sticky-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+
+/*
+ * Layout review (11 Dec 2026, L0). Type scale: 11 column heads, 12 meta and help, 13 body,
+ * 15 card titles, 24 page title (22 on a phone). Spacing: 4, 8, 12, 16, 24. One field height:
+ * 36 px on the desk (40 px in the employee app). Buttons: 36 px, 28 px in rows (pd-btn-s), link button.
+ */
+:root { --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --field-h: 36px; }
+.pd-input, select.pd-select { font: inherit; font-size: 13px; color: var(--text); padding: 6px 10px; border: 1px solid var(--border-control); border-radius: var(--r-md); background: var(--surface); min-height: var(--field-h); box-sizing: border-box; }
+.pd-input:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
+.pd-datefield-pick { font: inherit; }
+.pd-linkbtn { border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: var(--accent); cursor: pointer; text-align: left; text-decoration: none; }
+.pd-linkbtn:hover { text-decoration: underline; color: var(--accent-dark); }
+.pd-linkbtn:disabled { color: var(--text-muted); cursor: default; text-decoration: none; }
+
+/* Stack and row helpers instead of inline flex styles. */
+.pd-stack { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.pd-stack-1 { gap: var(--sp-1); } .pd-stack-2 { gap: var(--sp-2); } .pd-stack-4 { gap: var(--sp-4); } .pd-stack-5 { gap: var(--sp-5); }
+.pd-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.pd-strong { font-weight: 600; }
+.pd-pad { padding: 0 16px; }
+.pd-check { gap: var(--sp-2); cursor: pointer; }
+.pd-row-3 { gap: var(--sp-3); } .pd-row-4 { gap: var(--sp-4); }
+.pd-row-end { margin-left: auto; }
+.pd-m0 { margin: 0; }
+.pd-block { display: block; }
+
+/* Page head: way back, title + status, facts, actions on the right. */
+.pd-screenhead-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.pd-screenhead h1 { font-size: 24px; line-height: 1.2; }
+.pd-screenhead-status { display: inline-flex; align-items: center; }
+.pd-crumb { font-size: 12px; color: var(--text-subtle); display: flex; flex-wrap: wrap; gap: 0; }
+.pd-crumb a { color: var(--text-subtle); }
+.pd-crumb a:hover { color: var(--accent); }
+.pd-crumb-sep { padding: 0 6px; }
+
+/* Segmented: views of the same data or a field with few values (both apps). */
+.pd-segc { display: inline-flex; max-width: 100%; align-self: flex-start; border: 1px solid var(--border-control); border-radius: var(--r-md); overflow: hidden; background: var(--surface); }
+.pd-segc > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-left: 1px solid var(--border-control); background: transparent; color: var(--text-muted); font: inherit; font-size: 13px; font-weight: 500; padding: 0 12px; min-height: 34px; cursor: pointer; white-space: nowrap; }
+.pd-segc > button:first-child { border-left: 0; }
+.pd-segc > button:hover { color: var(--text); background: var(--bg-alt); }
+.pd-segc > button[aria-checked='true'] { background: var(--accent-tint); color: var(--accent-dark, var(--accent)); font-weight: 600; box-shadow: inset 0 0 0 1px var(--accent); }
+.pd-segc > button:disabled { opacity: 0.5; cursor: default; }
+.pd-segc > button:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: -3px; }
+.pd-segc-n { font-size: 11px; font-weight: 700; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+.pd-segc-s > button { font-size: 12px; min-height: 28px; padding: 0 9px; }
+.pd-segc-stretch { display: flex; align-self: stretch; width: 100%; }
+.pd-segc-stretch > button { flex: 1 1 0; }
+
+/* Filter chips with counts. */
+.pd-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.pd-chip { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12px; font-weight: 500; padding: 0 10px; min-height: 28px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-muted); cursor: pointer; white-space: nowrap; }
+.pd-chip:hover { color: var(--text); border-color: var(--text-subtle); }
+.pd-chip.on, .pd-chip[aria-pressed='true'] { background: var(--accent-tint); border-color: var(--accent); color: var(--accent-dark, var(--accent)); font-weight: 600; }
+.pd-chip:focus-visible { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
+.pd-chip-n { font-size: 11px; font-weight: 700; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+.pd-chip.on .pd-chip-n { color: inherit; }
+.pd-chip-ic { display: inline-flex; }
+.pd-chip-ic svg { width: 16px; height: 16px; }
+
+/* Lists: card head, filter bar, table flush with the card. */
+.pd-cardhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 28px; }
+.pd-cardhead h2 { font-size: 15px; display: inline-flex; align-items: baseline; gap: 8px; }
+.pd-cardhead-n { font-size: 12px; font-weight: 600; color: var(--text-subtle); font-variant-numeric: tabular-nums; }
+.pd-cardhead-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-left: auto; }
+.pd-filterbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; min-width: 0; }
+.pd-filterbar-main { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; flex: 1 1 auto; }
+.pd-filterbar-main > input[type='search'], .pd-filterbar-main > .pd-search { flex: 0 1 280px; }
+.pd-filterbar-end { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pd-listcard { padding: 0; overflow: hidden; }
+.pd-listcard > .pd-cardhead { padding: 14px 16px 0; }
+.pd-listcard-filters { padding: 12px 16px 0; }
+.pd-listcard-body { padding-top: 12px; }
+.pd-listcard-body > .pd-tablebox > .pd-table th:first-child, .pd-listcard-body > .pd-tablebox > .pd-table td:first-child { padding-left: 16px; }
+.pd-listcard-body > .pd-tablebox > .pd-table tr:last-child td { border-bottom: 0; }
+.pd-listcard-body > .pd-k { padding: 0 16px 16px; margin: 0; }
+.pd-pager { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 16px; border-top: 1px solid var(--border); }
+.pd-pager-buttons { display: inline-flex; gap: 8px; }
+.pd-idlink { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+
+/* Panels: side (480 px on the right), wide (map forms), dialog (short confirmation). */
+.pd-panel-back { position: fixed; inset: 0; z-index: 60; background: rgb(15 23 42 / 0.32); display: flex; }
+.pd-panel-back-side, .pd-panel-back-wide { justify-content: flex-end; }
+.pd-panel-back-dialog { align-items: flex-start; justify-content: center; padding: 56px 16px; overflow-y: auto; }
+.pd-panel { background: var(--surface); color: var(--text); display: flex; flex-direction: column; min-width: 0; box-shadow: -12px 0 40px rgb(15 23 42 / 0.18); }
+.pd-panel-side { width: min(480px, 100%); height: 100%; }
+.pd-panel-wide { width: min(1240px, 92vw); height: 100%; }
+.pd-panel-dialog { width: min(560px, 100%); border-radius: var(--r-lg); box-shadow: 0 12px 40px rgb(15 23 42 / 0.25); }
+.pd-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 20px 12px; border-bottom: 1px solid var(--border); }
+.pd-panel-title { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pd-panel-title h2 { font-size: 15px; line-height: 1.3; }
+.pd-panel-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text-muted); font-size: 22px; line-height: 1; cursor: pointer; }
+.pd-panel-x:hover { background: var(--bg-alt); color: var(--text); }
+.pd-panel-body { flex: 1 1 auto; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+.pd-panel-dialog .pd-panel-body { flex: 0 1 auto; }
+.pd-panel-foot { border-top: 1px solid var(--border); padding: 12px 20px; }
+.pd-panel-wide .pd-panel-body { padding: 0; flex-direction: row; gap: 0; }
+.pd-panel-map { flex: 1 1 auto; min-width: 0; position: relative; min-height: 360px; }
+.pd-panel-map > * { position: absolute; inset: 0; height: 100% !important; }
+.pd-panel-aside { flex: 0 0 380px; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; border-left: 1px solid var(--border); }
+.pd-panel-aside-l { flex-basis: 560px; }
+@media (max-width: 900px) { .pd-panel-wide .pd-panel-body { flex-direction: column; } .pd-panel-aside { flex: none; border-left: 0; border-top: 1px solid var(--border); } .pd-panel-map { min-height: 50vh; } }
+.pd-formactions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pd-formactions-note { flex: 1 1 200px; min-width: 0; }
+.pd-formactions-buttons { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; }
+.pd-formactions-danger { margin-right: auto; }
+
+/* Notices: info, attention, locked. */
+.pd-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-radius: var(--r-md); font-size: 13px; border: 1px solid transparent; }
+.pd-notice-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 300px; }
+.pd-notice-info { background: var(--accent-tint); border-color: var(--accent-tint-strong); }
+.pd-notice-warn { background: var(--signal-tint); border-color: color-mix(in srgb, var(--signal) 30%, transparent); }
+.pd-notice-locked { background: var(--bg-alt); border-color: var(--border); }
+.pd-notice-action { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* File field: shared button, chosen names. */
+.pd-file { display: inline-flex; align-items: center; gap: 10px; max-width: 100%; min-width: 0; }
+.pd-file-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.pd-file label { cursor: pointer; flex: none; }
+.pd-file label.disabled { opacity: 0.55; cursor: not-allowed; }
+.pd-file-input:focus-visible + label { outline: 3px solid var(--accent-tint-strong); outline-offset: 1px; }
+.pd-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* A list reloading for a new tab or filter keeps its last rows, dimmed, so the page does not jump. */
+.pd-listcard[aria-busy='true'] .pd-listcard-body { opacity: 0.55; transition: opacity 0.15s; }
+.pd-screenhead-sub-empty { visibility: hidden; }
+.pd-filterbar select.pd-select { width: 170px; text-overflow: ellipsis; } /* Layout round 2 (M3): options arrive with the data; a fixed width keeps the row from wrapping later. */

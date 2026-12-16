@@ -1,0 +1,19 @@
+{
+  "_structure": "factors.<key> = direct (tank-to-wheel) g CO2-eq per unit of basis: mobitool column Z \"direct\" + column AA \"direct (non-exhaust)\", same rows and basis as co2.json (car per vkm = per pkm x load in column T, 1.6). Keys absent from co2.json's values follow the same fallbacks.",
+  "unit": "g CO2-eq per pkm (vkm for car)",
+  "version": "mobitool-Faktoren v3.1 (2025-04-08), direct only",
+  "readOn": "2026-12-09, sheet mobitool-Faktoren-v3.1, GWP100a, cached values",
+  "factors": {
+    "rail_long": { "value": 0.03, "basis": "pkm", "row": 103 },
+    "rail_regional": { "value": 0.11, "basis": "pkm", "row": 101 },
+    "tram": { "value": 0.37, "basis": "pkm", "row": 18 },
+    "bus_city": { "value": 94.49, "basis": "pkm", "row": 20 },
+    "boat": { "value": 123.65, "basis": "pkm", "row": 105 },
+    "cableway": { "value": 0, "basis": "pkm", "row": 106 },
+    "car": { "value": 180.784, "basis": "vkm", "row": 59, "note": "(110.41 + 2.58) g per pkm x load 1.6" },
+    "car_electric": { "value": 0, "basis": "vkm", "row": 90 },
+    "bike": { "value": 0, "basis": "pkm", "row": 9 },
+    "ebike": { "value": 0, "basis": "pkm", "row": 10 },
+    "walk": { "value": 0, "basis": "pkm", "row": 7 }
+  }
+}

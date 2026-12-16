@@ -1,0 +1,14 @@
+- The tool opens in French on the Tableau de bord. At the top: the clock, the search box (name, plate or request number) and "＋ Noter un appel ou un e-mail". The left menu only shows if I unfold it ("menu"). It has Demandes, Attributions, Stationnement (Tours d'attribution, Occupation, Covoiturage), Déplacements pro, Personnes, Rapports and Réglages.
+- The dashboard "À faire" list is sorted by due date. Chips filter it: Justificatifs, Contrôles, Recours, Quotas, Adresses, Appels à rendre, Véhicules de pool. Clicking the offer link in a row opens the request.
+- Checking a document: the PDF shows on the request page. I type the "Motif montré à …" text, then click "Justificatif valable". It saves straight away with no confirmation, and a "Suivant dans la liste" link takes me to the next item.
+- Appeals: there is a reason field, then "Admettre le recours" (it shows what the person gets, e.g. a reserve space and how many are free) or "Rejeter". Admitting asks for a confirmation that shows exactly what the person will read.
+- After I admitted Camille Rochat's appeal, the page still said "À vérifier / rang 4". I need to check that a decision really went through.
+- Address: on the request, "Vérifier l'adresse" opens a panel with the map, a register search, "Demander à <person>" and "Demander aux RH". I can't save until I pick an address. Marta Pereira's address has no house number → ask HR or Marta.
+- Yearly round: Stationnement › Tours d'attribution › "Abonnements annuels 2027, Lausanne HQ". Requests close 14 Dec, the round runs 15 Dec 06:00, results to staff 17 Dec. I can change dates, edit tiers (Modifier les paliers), Simuler, and Publier….
+- Tier 1 (reduced mobility) is empty until I click Simuler. After I validated Marco Bianchi's card he was in tier 1.
+- Publier… shows the "Avant de publier" check, then "Publier et informer". Publishing is final, so I clicked Annuler. Last simulation: 256 granted, 3 waitlisted.
+- The pre-publish check only flagged Ines Bovet's move. It did not mention Marta Pereira's address that can't be found, even though her request is in the Lausanne round. I must clear the addresses myself before publishing.
+- Person page (click any name): the "Nouveau ▾" menu is the guide's "Do for": grant without rules, request for them, book days, release days, visitor. "⋯ Plus" has more.
+- ⋯ on a grant gives: end early, edit terms, change vehicle, suspend. I did not see "move to another car park" there.
+- The person page shows the commute, statement figures (paid / received) and the internal desk note (never shown to the employee).
+- Not tried yet: Réglages › Parkings (closing spaces), Offres, Covoiturage, Occupation and the gate list.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Turns the usage statistics on (README, "Usage statistics"): writes their secrets to .env,
 # starts Umami and its database, gives the dashboard's "admin" a password of its own and creates
-# the three sites (Pareto, Paths, Prism). Safe to run again: it only adds what is missing, and brings
+# the sites (Pareto, Paths, Prism, Pendular and its demo). Safe to run again: it only adds what is missing, and brings
 # the name and domain of a site up to date.
 #   ./setup-stats.sh
 set -euo pipefail
@@ -41,6 +41,8 @@ docker compose --profile stats exec -T \
   -e SITE_DOMAIN="$(env_of SITE_ADDRESS)" \
   -e PATHS_DOMAIN="$(env_of PATHS_ADDRESS)" \
   -e PRISME_DOMAIN="$(env_of PRISME_ADDRESS)" \
+  -e PENDULAR_DOMAIN="$(env_of PENDULAR_ADDRESS)" \
+  -e PENDULAR_DEMO_DOMAIN="$(env_of PENDULAR_DEMO_ADDRESS)" \
   umami node --input-type=module - < stats-sites.mjs
 
 # Caddy reads STATS_ADDRESS when it starts.

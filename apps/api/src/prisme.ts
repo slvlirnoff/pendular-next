@@ -42,7 +42,8 @@ const AT_ONCE = 2; // computations at once: each asks the timetable about a hund
  * POST /field   {lat, lon, dir, day, from, to} → lines of JSON (see @pareto/reach/wire): start,
  *               progress, cells (hectares as their time is known), then field, or error.
  *               The same request again is answered from memory; two at once share one computation.
- * POST /locate  {rows: string[]} → for each address of a list, where it is (or null). Nothing is kept.
+ * POST /locate  {rows: string[]} → for each address of a list, where it is (or null), and how well
+ *                it matched (`quality`: exact = house number, street, locality = a town or stop). Nothing is kept.
  */
 export function prismeRoutes(cfg: Pick<PrismeConfig, 'motisUrl'>, load: () => ReachDeps): Hono {
   const app = new Hono();
@@ -138,6 +139,7 @@ export function prismeRoutes(cfg: Pick<PrismeConfig, 'motisUrl'>, load: () => Re
     const rows = Array.isArray(body?.rows) ? body.rows : null;
     if (!rows || rows.length > 200 || rows.some((r) => typeof r !== 'string' || r.length > 200)) return c.json({ error: 'rows: at most 200 addresses' }, 400);
     const out: (LatLon | null)[] = new Array<LatLon | null>(rows.length).fill(null);
+    const quality: ('exact' | 'street' | 'locality' | null)[] = new Array(rows.length).fill(null);
     let next = 0;
     const worker = async (): Promise<void> => {
       for (;;) {
@@ -147,17 +149,21 @@ export function prismeRoutes(cfg: Pick<PrismeConfig, 'motisUrl'>, load: () => Re
         if (text.length < 3) continue;
         const url = new URL('/api/v1/geocode', cfg.motisUrl);
         url.searchParams.set('text', text);
-        const hits = await callJson<{ type: string; lat: number; lon: number; score?: number }[]>('GET', url, undefined, 10_000).catch(() => []);
+        const hits = await callJson<{ type: string; lat: number; lon: number; score?: number; houseNumber?: string }[]>('GET', url, undefined, 10_000).catch(() => []);
         // The geocoder always answers something: a match is kept when its score says the text
         // was found (the lower the better; a street and number score under 0, a guess over 50).
         const good = hits.filter((h) => (h.score ?? 0) <= LOCATE_MAX_SCORE);
         // An address before a stop of the same name.
         const hit = good.find((h) => h.type === 'ADDRESS') ?? good[0];
-        if (hit) out[i] = { lat: Number(hit.lat.toFixed(5)), lon: Number(hit.lon.toFixed(5)) };
+        if (hit) {
+          out[i] = { lat: Number(hit.lat.toFixed(5)), lon: Number(hit.lon.toFixed(5)) };
+          // Parking B2 (Y16): a house number match is exact; a street without its number, street.
+          quality[i] = hit.type === 'ADDRESS' ? (hit.houseNumber ? 'exact' : 'street') : 'locality';
+        }
       }
     };
     await Promise.all(Array.from({ length: 6 }, worker));
-    return c.json({ places: out });
+    return c.json({ places: out, quality });
   });
 
   return app;
