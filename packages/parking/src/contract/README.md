@@ -827,6 +827,7 @@ home checked (`pinLevel` ignores `confirmed.by: 'employee'`). An appeal may carr
 a desk-reviewed request under such an offer with a doubtful home gets `addressFailed`. Subsidies
 are never recomputed on an address change.
 | AG6 HR | `GET /api/exports/address-corrections.xlsx` (`since`, default 1 Jan; corrections for HR to apply; no write-back). Upload keeps a file address that is the same place spelled otherwise, or an approved move waiting for its date (`UploadResult.addressesKept`); a real change is a move from today (`origin: 'upload'`), requests checked again once located |
+| Tables (15 Dec) | One list contract for the desk lists (`listQuery.ts`): `q`, `sort` (`key` or `-key`), `page`, `pageSize` (50, at most 200) and the list's filters; `GET /api/employees` adds `ratio` (`lt15`, `15to25`, `gt25`) and `byRatio`; `GET /api/grants` and `GET /api/desk/requests` read `sort`, `page`, `pageSize` (older `limit`/`offset` still read). `GET /api/exports/list.xlsx` and `GET /api/exports/list.csv` (`list` = employees, grants, requests; `cols` = `key:Label|…`; `values` = `field.value:Label|…`; `lang`) export every matching row in the sort shown; logged as an export with a reason |
 
 ## Audit log (A0, 10 Dec 2026)
 

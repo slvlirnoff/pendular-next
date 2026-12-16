@@ -22,4 +22,5 @@ export { errorSentence, toPlainError, PlainApiError, plainIsoDates, fmtLocalStam
 export { ERROR_WORDS } from './i18n-errors.js';
 export * from './components/FleetIcons.js';
 export * from './components/Layout.js';
+export * from './components/ListKit.js';
 export * from './swissMap.js';

@@ -11,6 +11,7 @@ import { grantStateOn, isPeriodGrant } from '../engine/grantModel.js';
 import { addDays } from '../engine/dates.js';
 import type { GrantDetail } from './daily.js';
 import type { PersonSource } from './person.js';
+import { pageOf, parseSort, sortRows, type ListSort, type SortValue } from './listQuery.js';
 
 type Named = { id: string; name: Localized };
 
@@ -34,7 +35,14 @@ export interface GrantListQuery {
   limit?: number;
   /** R5 (N-01): rows to skip (paging past the first `limit`). */
   offset?: number;
+  /** Tables review (15 Dec): one column key (GRANT_SORT_KEYS); default name, then start. */
+  sort?: ListSort;
+  /** Export: every matching row, no page. */
+  all?: boolean;
 }
+
+/** The columns the attributions list sorts by. */
+export const GRANT_SORT_KEYS = ['id', 'person', 'grant', 'carPark', 'plate', 'from', 'to', 'state', 'price'] as const;
 
 export interface GrantRow {
   id: string;
@@ -76,6 +84,9 @@ export interface GrantList {
   years: number[];
   /** Rows skipped before the first one shown. */
   offset: number;
+  /** Tables review (15 Dec): the page shown and its size (`offset` / `pageSize` + 1). */
+  page?: number;
+  pageSize?: number;
 }
 
 /** One month of money on a grant: what the person pays (fee) and receives (subsidy, release and closure credits). */
@@ -146,6 +157,27 @@ function plateOf(src: PersonSource, g: Grant, e: Employee | undefined, req: Park
   return plateOn(g, src.today) ?? req?.plate ?? e?.vehicles?.[0]?.plate ?? e?.declared.plates?.[0];
 }
 
+/** A grant's value in a sortable column (tables review, 15 Dec). */
+function grantSortValue(
+  src: GrantSource,
+  g: Grant,
+  key: string,
+  m: { empById: Map<string, Employee>; reqById: Map<string, ParkingRequest>; cpById: Map<string, { name: string }>; today: IsoDate },
+): SortValue {
+  switch (key) {
+    case 'id': return g.id;
+    case 'person': return nameOf(m.empById.get(g.employeeId), g.employeeId);
+    case 'grant': { const n = src.offerOf(g)?.name; return n ? (n.fr ?? n.en ?? g.offerId) : g.offerId; }
+    case 'carPark': return g.carParkId ? (m.cpById.get(g.carParkId)?.name ?? g.carParkId) : null;
+    case 'plate': return plateOf(src, g, m.empById.get(g.employeeId), m.reqById.get(g.requestId)) ?? null;
+    case 'from': return g.from;
+    case 'to': return g.endedOn ?? g.to;
+    case 'state': return grantStateOn(g, m.today);
+    case 'price': return g.subsidyChf !== undefined ? -g.subsidyChf : g.priceChf !== undefined ? priceToday(g, m.today) : null;
+    default: return null;
+  }
+}
+
 /** GET /api/grants. */
 export function grantList(src: GrantSource, query: GrantListQuery = {}): GrantList {
   const today = src.today;
@@ -182,9 +214,10 @@ export function grantList(src: GrantSource, query: GrantListQuery = {}): GrantLi
       const eb = nameOf(empById.get(b.employeeId), b.employeeId);
       return ea.localeCompare(eb) || a.from.localeCompare(b.from) || a.id.localeCompare(b.id);
     });
-  const limit = Math.max(1, Math.min(query.limit ?? 300, 2000));
-  const offset = Math.max(0, Math.min(query.offset ?? 0, Math.max(0, matching.length - 1)));
-  const rows = matching.slice(offset, offset + limit).map((g): GrantRow => {
+  const sorted = sortRows(matching, query.sort, (g, key) => grantSortValue(src, g, key, { empById, reqById, cpById, today }));
+  const limit = query.all ? Math.max(1, sorted.length) : Math.max(1, Math.min(query.limit ?? 300, 2000));
+  const offset = query.all ? 0 : Math.max(0, Math.min(query.offset ?? 0, Math.max(0, sorted.length - 1)));
+  const rows = sorted.slice(offset, offset + limit).map((g): GrantRow => {
     const e = empById.get(g.employeeId);
     const offer = src.offerOf(g);
     const plate = plateOf(src, g, e, reqById.get(g.requestId));
@@ -221,6 +254,8 @@ export function grantList(src: GrantSource, query: GrantListQuery = {}): GrantLi
   return {
     rows,
     offset,
+    page: Math.floor(offset / limit) + 1,
+    pageSize: limit,
     years: [...years].sort((a, b) => b - a),
     total: matching.length,
     counts,
@@ -323,6 +358,9 @@ export function grantListQuery(q: URLSearchParams): GrantListQuery {
   const limit = Number(q.get('limit'));
   const offset = Number(q.get('offset'));
   const year = Number(q.get('year'));
+  const sort = parseSort(q.get('sort'), GRANT_SORT_KEYS);
+  // Tables review: page/pageSize (the list contract); limit/offset still read.
+  const paged = q.get('page') || q.get('pageSize') ? pageOf(q) : undefined;
   return {
     ...(offset > 0 ? { offset } : {}),
     ...(year >= 2000 && year < 2100 ? { year } : {}),
@@ -333,5 +371,8 @@ export function grantListQuery(q: URLSearchParams): GrantListQuery {
     ...(q.get('carParkId') ? { carParkId: q.get('carParkId')! } : {}),
     ...(q.get('q') ? { q: q.get('q')! } : {}),
     ...(limit > 0 ? { limit } : {}),
+    ...(sort ? { sort } : {}),
+    ...(q.get('all') === '1' ? { all: true } : {}),
+    ...(paged ? { limit: paged.pageSize, offset: paged.offset } : {}),
   };
 }

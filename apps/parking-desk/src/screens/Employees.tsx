@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { GeocodeQuality, Segment } from '@pareto/parking';
 import { DOUBT_ORDER, type EmployeeList, type EmployeeRow, type FixQueueItem, type LeaveResult, type UploadColumn, type UploadResult } from '@pareto/parking/contract';
-import { DataAge, FilterBar, FilterChips, PAGE_SIZE, Pager, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField, formatChf, FileInput } from '@pareto/parking-ui';
+import { ClearFilters, DataAge, DataTable, FilterBar, FilterChips, FilterMenu, PAGE_SIZE, Pager, SearchBox, href, ScreenHead, Show, Tabs, useI18n, useRoute, DateField, formatChf, FileInput, type Column } from '@pareto/parking-ui';
+import { parseSort, RATIO_BANDS, sortParam, type RatioBand } from '@pareto/parking/contract';
+import { ListExport } from '../components/ListExport.js';
 import { AskAddress, CorrectAddress } from '../components/CorrectAddress.js';
 import { FileButton } from '../reports/parts.js';
 import { useAction, useCompany, useStaff } from '../lib/data.js';
@@ -563,7 +565,10 @@ export function LeavePanel({ id, current }: { id: string; current?: string }) {
   );
 }
 
-/** Everyone, filtered by site, segment, geocoding, department or a search; one opens below. */
+/**
+ * Everyone, filtered by site, segment, address, PT/car ratio or a search; sorted by any column head;
+ * exported whole (tables review, Cyprien 15 Dec 2026: one search box, sort and filter, export).
+ */
 function StaffTable() {
   // Modules (14 Dec): grants are permits and subsidies; without parking the column goes (unless someone still holds one).
   const parkingOn = useModules().parking;
@@ -572,7 +577,8 @@ function StaffTable() {
   const company = useCompany();
   // F8: "#/employees?ids=E-0013,E-0016": a list from the fleet report.
   const idsInHash = () => new URLSearchParams(location.hash.split('?')[1] ?? '').get('ids') ?? undefined;
-  const [f, setF] = useState<{ siteId?: string; segment?: Segment; quality?: GeocodeQuality; q?: string; employment?: 'joining' | 'leaving'; ids?: string; page: number }>(() => ({ page: 1, ...(idsInHash() ? { ids: idsInHash() } : {}) }));
+  type F = { siteId?: string; segment?: Segment; quality?: GeocodeQuality; ratio?: RatioBand; q?: string; employment?: 'joining' | 'leaving'; ids?: string; sort?: string; page: number };
+  const [f, setF] = useState<F>(() => ({ page: 1, ...(idsInHash() ? { ids: idsInHash() } : {}) }));
   // The list follows the address: a new "?ids=" (or none) replaces the filter.
   useEffect(() => {
     const on = () => setF((x) => (x.ids === idsInHash() ? x : { ...x, ids: idsInHash(), page: 1 }));
@@ -583,6 +589,7 @@ function StaffTable() {
     history.replaceState(null, '', location.hash.split('?')[0] || '#/employees');
     setF({ ...f, ids: undefined, page: 1 });
   };
+  const set = (patch: Partial<F>) => setF({ ...f, ...patch, page: 1 });
   const clock = useRoute('GET /api/demo/clock', {});
   const today = clock.state === 'ok' ? clock.data.now.slice(0, 10) : '';
   const res = useRoute('GET /api/employees', { query: { ...f, pageSize: PAGE } }, { keep: true });
@@ -596,6 +603,41 @@ function StaffTable() {
     }
   }, [res.state]);
   const site = (id: string) => company?.sites.find((s) => s.id === id)?.name ?? id;
+  const sort = parseSort(f.sort, STAFF_SORTS);
+  const filtered = !!(f.siteId || f.segment || f.quality || f.ratio || f.q || f.employment || f.ids);
+  const grantsCol = parkingOn || (res.state === 'ok' && res.data.rows.some((r) => r.holds.length > 0));
+  const columns: Column<EmployeeRow>[] = [
+    { key: 'id', head: t('d.lay.id'), nowrap: true, sort: 'id', cell: (r) => <a className="pd-idlink" href={href('people', r.id)}>{r.id}</a> },
+    { key: 'name', head: t('d.col.employee'), sort: 'name', minWidth: 170, cell: (r) => <><PersonName id={r.id} name={r.name} /> <EmploymentPill e={r.employment} today={today} /></> },
+    ...((company?.sites.length ?? 0) > 1 ? [{ key: 'site', head: t('d.col.site'), sort: 'site', cell: (r: EmployeeRow) => site(r.siteId) }] : []),
+    { key: 'department', head: t('d.col.department'), sort: 'department', cell: (r) => r.department },
+    {
+      key: 'town',
+      head: t('d.col.town'),
+      sort: 'town',
+      cell: (r) => (
+        <>
+          {r.town}{' '}
+          {r.quality === 'exact' ? null : <span className="pd-pill pd-pill-warn">{t(`d.quality.${r.quality}`)}</span>}
+        </>
+      ),
+    },
+    { key: 'ptMin', head: t('d.mode.pt'), num: true, sort: 'ptMin', cell: (r) => r.ptMin ?? '–' },
+    { key: 'carMin', head: t('d.mode.car'), num: true, sort: 'carMin', cell: (r) => r.carMin ?? '–' },
+    { key: 'ratio', head: t('d.employees.ratio'), num: true, sort: 'ratio', cell: (r) => fmtRatio(r.ptCarRatio, lang, 2) },
+    { key: 'segment', head: t('d.request.segment'), sort: 'segment', cell: (r) => (r.segment ? <span className={`dk-seg dk-seg-${r.segment}`}>{t(`d.segment.${r.segment}`)}</span> : '–') },
+    ...(grantsCol ? [{ key: 'holds', head: t('d.employees.holds'), cell: (r: EmployeeRow) => r.holds.map((h) => t(`d.grant.${h}`)).join(', ') || '–' }] : []),
+  ];
+  // Export: the columns shown (the town column is town; its address check is its own column), or every field.
+  const col = (key: string, label: string) => ({ key, label });
+  const viewCols = [col('id', t('d.lay.id')), col('name', t('d.col.employee')), ...((company?.sites.length ?? 0) > 1 ? [col('site', t('d.col.site'))] : []), col('department', t('d.col.department')), col('town', t('d.col.town')), col('quality', t('d.tb.address')), col('ptMin', t('d.mode.pt')), col('carMin', t('d.mode.car')), col('ratio', t('d.employees.ratio')), col('segment', t('d.request.segment')), ...(grantsCol ? [col('holds', t('d.employees.holds'))] : [])];
+  const allCols = [...viewCols.filter((c) => c.key !== 'site'), col('site', t('d.col.site')), col('email', t('d.col.email')), col('phone', t('d.tb.phone')), col('firstDay', t('d.tb.firstDay')), col('lastDay', t('d.tb.lastDay'))];
+  const values = Object.fromEntries([
+    ...SEGMENTS.map((x) => [`segment.${x}`, t(`d.segment.${x}`)]),
+    ...QUALITIES.map((x) => [`quality.${x}`, t(`d.qualityLong.${x}`)]),
+    ...(['permit', 'subsidy', 'budget', 'carpoolPermit', 'days', 'visitor', 'quota'] as const).map((x) => [`holds.${x}`, t(`d.grant.${x}`)]),
+  ]);
+  const { page: _page, ...exportQuery } = f;
   return (
     <section ref={listRef} className="pd-card pd-listcard" aria-labelledby="staff" aria-busy={res.state !== 'ok' || !!res.stale || undefined}>
       <div className="pd-cardhead">
@@ -603,32 +645,21 @@ function StaffTable() {
           {t('d.employees.staff')}
           {res.state === 'ok' ? <span className="pd-cardhead-n">{fmtNum(res.data.total, lang)}</span> : null}
         </h2>
+        {sort ? <span className="pd-cardhead-sort">{t('c.l.sortedBy', { col: String(columns.find((c) => c.sort === sort.key)?.head ?? sort.key), dir: t(sort.dir === 'asc' ? 'c.l.asc' : 'c.l.desc') })}</span> : null}
       </div>
       <div className="pd-listcard-filters pd-stack pd-stack-2">
-        <FilterBar>
-          <input className="dk-input dk-search-field" type="search" aria-label={t('d.employees.search')} placeholder={t('d.employees.search')} value={f.q ?? ''} onChange={(e) => setF({ ...f, q: e.target.value || undefined, page: 1 })} />
-          <select className="pd-select" aria-label={t('d.offers.sites')} value={f.siteId ?? ''} onChange={(e) => setF({ ...f, siteId: e.target.value || undefined, page: 1 })}>
-            <option value="">{t('d.employees.allSites')}</option>
-            {company?.sites.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-          <select className="pd-select" aria-label={t('d.employees.qualityCol')} value={f.quality ?? ''} onChange={(e) => setF({ ...f, quality: (e.target.value || undefined) as GeocodeQuality | undefined, page: 1 })}>
-            <option value="">{t('d.employees.allQuality')}</option>
-            {QUALITIES.map((q) => (
-              <option key={q} value={q}>
-                {t(`d.qualityLong.${q}`)}
-              </option>
-            ))}
-          </select>
+        <FilterBar end={<ListExport list="employees" file="staff" query={exportQuery} total={res.state === 'ok' ? res.data.total : 0} view={viewCols} all={allCols} values={values} />}>
+          <SearchBox value={f.q ?? ''} onChange={(q) => set({ q: q || undefined })} placeholder={t('d.employees.search')} testId="staff-search" />
+          {(company?.sites.length ?? 0) > 1 ? <FilterMenu label={t('d.col.site')} value={f.siteId ?? ''} onChange={(x) => set({ siteId: (x as string) || undefined })} options={(company?.sites ?? []).map((s) => ({ id: s.id, label: s.name }))} testId="staff-site" /> : null}
+          <FilterMenu label={t('d.tb.address')} value={f.quality ?? ''} onChange={(x) => set({ quality: ((x as string) || undefined) as GeocodeQuality | undefined })} options={QUALITIES.map((q) => ({ id: q, label: t(`d.qualityLong.${q}`), ...(res.state === 'ok' ? { count: res.data.byQuality[q] } : {}) }))} testId="staff-quality" />
+          <FilterMenu label={t('d.employees.ratio')} value={f.ratio ?? ''} onChange={(x) => set({ ratio: ((x as string) || undefined) as RatioBand | undefined })} options={RATIO_BANDS.map((b) => ({ id: b, label: t(`d.tb.ratio.${b}`), ...(res.state === 'ok' && res.data.byRatio ? { count: res.data.byRatio[b] } : {}) }))} testId="staff-ratio" />
+          <ClearFilters show={filtered} onClear={() => (f.ids ? (history.replaceState(null, '', location.hash.split('?')[0] || '#/employees'), setF({ page: 1, ...(f.sort ? { sort: f.sort } : {}) })) : setF({ page: 1, ...(f.sort ? { sort: f.sort } : {}) }))} />
         </FilterBar>
         <span className="pd-row">
           <FilterChips
             label={t('d.employees.segments')}
             value={f.segment ?? 'all'}
-            onChange={(x) => setF({ ...f, segment: x === 'all' ? undefined : (x as Segment), page: 1 })}
+            onChange={(x) => set({ segment: x === 'all' ? undefined : (x as Segment) })}
             items={[{ id: 'all', label: t('d.filter.all') }, ...SEGMENTS.map((s) => ({ id: s, label: t(`d.segment.${s}`), ...(res.state === 'ok' ? { count: res.data.bySegment[s] } : {}) }))]}
           />
           <FilterChips
@@ -639,7 +670,7 @@ function StaffTable() {
               const list = next as string[];
               if (f.ids && !list.includes('ids')) return clearIds();
               const emp = list.filter((x): x is 'joining' | 'leaving' => x === 'joining' || x === 'leaving');
-              setF({ ...f, employment: emp.find((x) => x !== f.employment) ?? (emp.includes(f.employment as never) ? f.employment : undefined), page: 1 });
+              set({ employment: emp.find((x) => x !== f.employment) ?? (emp.includes(f.employment as never) ? f.employment : undefined) });
             }}
             items={[
               ...(f.ids ? [{ id: 'ids', label: `${t('d.employees.fromReport', { n: f.ids.split(',').length })} ×` }] : []),
@@ -650,69 +681,22 @@ function StaffTable() {
         </span>
       </div>
       <Show res={res}>
-        {(l) => {
-          const grantsCol = parkingOn || l.rows.some((r) => r.holds.length > 0);
-          return (
+        {(l) => (
           <>
             {l.rows.length ? <DataAge employeeIds={l.rows.map((r) => r.id)} names={Object.fromEntries(l.rows.map((r) => [r.id, r.name]))} disabledWhy={roWhy} what={['commute', 'pareto']} data={undefined} label={t('c.data.list', { n: l.rows.length })} style={{ padding: '0 16px 10px' }} /> : null}
             <div className="pd-listcard-body">
-            <div className="pd-tablebox">
-              <table className="pd-table">
-                <thead>
-                  <tr>
-                    <th>{t('d.lay.id')}</th>
-                    <th>{t('d.col.employee')}</th>
-                    <th>{t('d.employees.siteDept')}</th>
-                    <th>{t('d.col.town')}</th>
-                    <th className="num">{t('d.mode.pt')}</th>
-                    <th className="num">{t('d.mode.car')}</th>
-                    <th className="num">{t('d.employees.ratio')}</th>
-                    <th>{t('d.request.segment')}</th>
-                    {grantsCol ? <th>{t('d.employees.holds')}</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {l.rows.map((r) => (
-                      <tr key={r.id}>
-                        <td className="pd-nw">
-                          <a className="pd-idlink" href={href('people', r.id)}>
-                            {r.id}
-                          </a>
-                        </td>
-                        <td className="dk-nowrap">
-                          <PersonName id={r.id} name={r.name} /> <EmploymentPill e={r.employment} today={today} />
-                        </td>
-                        <td>
-                          {site(r.siteId)}
-                          <div className="pd-k">{r.department}</div>
-                        </td>
-                        <td>
-                          {r.town}{' '}
-                          {r.quality === 'exact' ? null : (
-                            <span className="pd-pill" style={{ background: 'var(--signal-tint)', color: 'var(--signal)' }}>
-                              {t(`d.quality.${r.quality}`)}
-                            </span>
-                          )}
-                        </td>
-                        <td className="num">{r.ptMin ?? '–'}</td>
-                        <td className="num">{r.carMin ?? '–'}</td>
-                        <td className="num">{fmtRatio(r.ptCarRatio, lang, 2)}</td>
-                        <td>{r.segment ? <span style={{ color: `var(--seg-${r.segment})`, fontWeight: 600 }}>{t(`d.segment.${r.segment}`)}</span> : '–'}</td>
-                        {grantsCol ? <td>{r.holds.map((h) => t(`d.grant.${h}`)).join(', ') || '–'}</td> : null}
-                      </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              <DataTable rows={l.rows} columns={columns} rowKey={(r) => r.id} sort={sort} onSort={(s) => setF({ ...f, sort: sortParam(s), page: 1 })} />
             </div>
             <Pager total={l.total} offset={(l.page - 1) * l.pageSize} shown={l.rows.length} pageSize={l.pageSize} onPage={(p) => setF({ ...f, page: p })} />
           </>
-          );
-        }}
+        )}
       </Show>
     </section>
   );
 }
+
+/** The staff list's sortable columns (the API's EMPLOYEE_SORT_KEYS). */
+const STAFF_SORTS = ['id', 'name', 'site', 'department', 'town', 'quality', 'segment', 'ptMin', 'carMin', 'ratio'] as const;
 
 /** B6: "Sun 31 Jan 2027": the last day with its weekday, so a weekend shows. */
 const dayLong = (d: string, lang: string): string =>

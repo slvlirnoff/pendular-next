@@ -21,6 +21,7 @@ import { commuteFor, forgetSaved, inBatches, refresh } from '../saved.js';
 const REFRESH_MAX = 100;
 const REFRESH_PARALLEL = 4;
 import type { Handlers } from './router.js';
+import { parseSort, ratioBand, RATIO_BANDS, sortRows, type EmployeeList, type RatioBand } from '@pareto/parking/contract';
 
 const detail = (svc: Service, e: Employee): EmployeeDetail => ({
   employee: e,
@@ -172,37 +173,7 @@ const WEEKDAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export const employeeRoutes: Handlers = {
   'GET /api/employees': ({ svc, who, query: q }) => {
     svc.deskRead(who);
-    const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
-    // Perf H: up to 2000 a page, so the desk's staff list (names, departments) takes a few calls, not 24.
-    const size = Math.min(2000, Math.max(1, Number(q.get('pageSize') ?? 50) || 50));
-    const text = (q.get('q') ?? '').toLowerCase();
-    const ids = q.get('ids') ? new Set(q.get('ids')!.split(',')) : null;
-    const today = svc.today();
-    const matched = svc.db
-      .all('employees')
-      .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')))
-      .filter((e) => !text || `${svc.nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
-      // F8: a list from a report ("permit holders who drive to customers").
-      .filter((e) => !ids || ids.has(e.id))
-      // T13: joining = first day still to come; leaving = a last day set (past ones included, the desk still sees them).
-      .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today : q.get('employment') === 'leaving' ? !!e.employment?.to : true))
-      .map((e) => ({ e, r: svc.commuteOf(e) }));
-    // Chip counts ignore the chip's own filter, so every chip shows what it would give.
-    const bySegment: Record<Segment, number> = { goodPt: 0, cycling: 0, noAlternative: 0 };
-    const byQuality: Record<GeocodeQuality, number> = { exact: 0, street: 0, locality: 0, failed: 0 };
-    for (const { e, r } of matched) {
-      const segment = r?.segment ?? null;
-      if (segment && (!q.get('quality') || e.home.quality === q.get('quality'))) bySegment[segment]++;
-      if (!q.get('segment') || segment === q.get('segment')) byQuality[e.home.quality]++;
-    }
-    const farFromTown = matched.filter(({ e }) => !!e.home.farFromTownKm).length;
-    const shown = matched.filter(({ e, r }) => (!q.get('segment') || (r?.segment ?? null) === q.get('segment')) && (!q.get('quality') || e.home.quality === q.get('quality')));
-    // Perf H: the full row (grants held, contact) only for the page asked, not for every person on every page.
-    // ST10c: the attributions held today, one load for the page (not each person's whole history).
-    const held = new Map<string, Set<Grant['kind']>>();
-    for (const g of svc.db.range('grants', today, today)) if (activeOn(g, today)) (held.get(g.employeeId) ?? held.set(g.employeeId, new Set()).get(g.employeeId)!).add(g.kind);
-    const rows: EmployeeRow[] = shown.slice((page - 1) * size, page * size).map(({ e, r }) => ({ id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: ptCarRatioOf(r ?? null), holds: [...(held.get(e.id) ?? [])], ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) }));
-    return { total: shown.length, page, pageSize: size, rows, bySegment, byQuality, ...(farFromTown ? { farFromTown } : {}) };
+    return employeeList(svc, q);
   },
   'GET /api/employees/:id': async ({ svc, who, params, save }) => {
     svc.selfOrDesk(who, params.id);
@@ -569,3 +540,71 @@ export const employeeRoutes: Handlers = {
     return out;
   },
 };
+
+/** The columns the staff list sorts by (tables review, 15 Dec). */
+export const EMPLOYEE_SORT_KEYS = ['id', 'name', 'site', 'department', 'town', 'quality', 'segment', 'ptMin', 'carMin', 'ratio'] as const;
+
+/**
+ * GET /api/employees: the list contract (q, sort, page, pageSize, named filters: siteId, department,
+ * quality, segment, ratio, employment, ids). `all` (export) returns every matching row.
+ */
+export function employeeList(svc: Service, q: URLSearchParams, opts: { all?: boolean } = {}): EmployeeList {
+  const page = Math.max(1, Number(q.get('page') ?? 1) || 1);
+  // Perf H: up to 2000 a page, so the desk's staff list (names, departments) takes a few calls, not 24.
+  const size = Math.min(2000, Math.max(1, Number(q.get('pageSize') ?? 50) || 50));
+  const text = (q.get('q') ?? '').toLowerCase();
+  const ids = q.get('ids') ? new Set(q.get('ids')!.split(',')) : null;
+  const ratio = (RATIO_BANDS as readonly string[]).includes(q.get('ratio') ?? '') ? (q.get('ratio') as RatioBand) : null;
+  const sort = parseSort(q.get('sort'), EMPLOYEE_SORT_KEYS);
+  const today = svc.today();
+  const matched = svc.db
+    .all('employees')
+    .filter((e) => (!q.get('siteId') || e.siteId === q.get('siteId')) && (!q.get('department') || e.department === q.get('department')))
+    .filter((e) => !text || `${svc.nameOf(e)} ${e.id} ${e.home.town}`.toLowerCase().includes(text))
+    // F8: a list from a report ("permit holders who drive to customers").
+    .filter((e) => !ids || ids.has(e.id))
+    // T13: joining = first day still to come; leaving = a last day set (past ones included, the desk still sees them).
+    .filter((e) => !q.get('employment') || (q.get('employment') === 'joining' ? !!e.employment?.from && e.employment.from > today : q.get('employment') === 'leaving' ? !!e.employment?.to : true))
+    .map((e) => {
+      const r = svc.commuteOf(e);
+      return { e, r, ratio: ptCarRatioOf(r ?? null) };
+    });
+  // Chip and menu counts ignore their own filter, so every option shows what it would give.
+  const bySegment: Record<Segment, number> = { goodPt: 0, cycling: 0, noAlternative: 0 };
+  const byQuality: Record<GeocodeQuality, number> = { exact: 0, street: 0, locality: 0, failed: 0 };
+  const byRatio: Record<RatioBand, number> = { lt15: 0, '15to25': 0, gt25: 0 };
+  const segOk = (x: (typeof matched)[number]) => !q.get('segment') || (x.r?.segment ?? null) === q.get('segment');
+  const qualOk = (x: (typeof matched)[number]) => !q.get('quality') || x.e.home.quality === q.get('quality');
+  const ratioOk = (x: (typeof matched)[number]) => !ratio || ratioBand(x.ratio) === ratio;
+  for (const x of matched) {
+    const segment = x.r?.segment ?? null;
+    if (segment && qualOk(x) && ratioOk(x)) bySegment[segment]++;
+    if (segOk(x) && ratioOk(x)) byQuality[x.e.home.quality]++;
+    const band = ratioBand(x.ratio);
+    if (band && segOk(x) && qualOk(x)) byRatio[band]++;
+  }
+  const farFromTown = matched.filter(({ e }) => !!e.home.farFromTownKm).length;
+  const shown = sortRows(
+    matched.filter((x) => segOk(x) && qualOk(x) && ratioOk(x)),
+    sort,
+    ({ e, r, ratio: rt }, key) => {
+      switch (key) {
+        case 'id': return e.id;
+        case 'name': return svc.nameOf(e);
+        case 'site': return svc.db.meta.sites.find((s) => s.id === e.siteId)?.name ?? e.siteId;
+        case 'department': return e.department || null;
+        case 'town': return e.home.town || null;
+        case 'quality': return 3 - QUALITY_ORDER[e.home.quality];
+        case 'segment': return r?.segment ?? null;
+        case 'ptMin': return r?.modes.pt?.minutes ?? null;
+        case 'carMin': return r?.modes.car?.minutes ?? null;
+        case 'ratio': return rt;
+        default: return null;
+      }
+    },
+  );
+  const slice = opts.all ? shown : shown.slice((page - 1) * size, page * size);
+  // Perf H: the full row (grants held, contact) only for the page asked, not for every person on every page.
+  const rows: EmployeeRow[] = slice.map(({ e, r, ratio: rt }) => ({ id: e.id, name: svc.nameOf(e), siteId: e.siteId, department: e.department, town: e.home.town, quality: e.home.quality, segment: r?.segment ?? null, ptMin: r?.modes.pt?.minutes ?? null, carMin: r?.modes.car?.minutes ?? null, ptCarRatio: rt, holds: [...new Set(svc.activeGrants(e.id, today).map((g) => g.kind))], ...(e.employment ? { employment: e.employment } : {}), contact: contactOf(e) }));
+  return { total: shown.length, page: opts.all ? 1 : page, pageSize: opts.all ? Math.max(1, shown.length) : size, rows, bySegment, byQuality, byRatio, ...(farFromTown ? { farFromTown } : {}) };
+}

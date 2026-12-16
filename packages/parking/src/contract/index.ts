@@ -39,6 +39,7 @@ export * from './deskThread.js';
 export * from './deskNotes.js';
 export * from './grants.js';
 export * from './requestList.js';
+export * from './listQuery.js';
 export * from './fleet.js';
 export * from './travelPolicy.js';
 export * from './trips.js';

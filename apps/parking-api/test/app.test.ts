@@ -50,6 +50,8 @@ describe('parking API: shell and contract', () => {
       'GET /api/occupancy/gate': '?carParkId=lhq-garage&date=2026-12-09',
       'GET /api/exports/access.csv': '?carParkId=lhq-garage&date=2026-12-09',
       'GET /api/exports/payroll.csv': '?month=2026-11',
+      'GET /api/exports/list.xlsx': '?list=employees&cols=id:Id|name:Name',
+      'GET /api/exports/list.csv': '?list=grants&cols=id:Id|person:Person&sort=-to',
       'GET /api/rounds/:id/compare': '?with=previous',
       'GET /api/desk/people/:id/check': '?offerId=temporary-medical&from=2026-12-14&to=2027-01-22',
     };

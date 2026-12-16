@@ -340,3 +340,10 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
   padding: 0;
 }
 .dk-grow { flex: 1 1 420px; min-width: 0; }
+
+/* Tables review (15 Dec): the export menu's two-line options. */
+.dk-export-opt { flex-direction: column; align-items: flex-start; gap: 2px; white-space: normal; min-width: 260px; }
+.dk-seg { font-weight: 600; }
+.dk-seg-goodPt { color: var(--seg-goodPt); }
+.dk-seg-cycling { color: var(--seg-cycling); }
+.dk-seg-noAlternative { color: var(--seg-noAlternative); }

@@ -227,6 +227,7 @@ export function employeeListFor(role: DeskRole, list: EmployeeList): EmployeeLis
     ...list,
     rows: list.rows.map((r) => ({ id: r.id, name: r.name, siteId: r.siteId, department: r.department, town: '', quality: r.quality, segment: null, ptMin: null, carMin: null, ptCarRatio: null, holds: [], ...(r.employment ? { employment: r.employment } : {}), ...(r.contact ? { contact: r.contact } : {}) })),
     bySegment: Object.fromEntries(Object.keys(list.bySegment).map((k) => [k, 0])) as EmployeeList['bySegment'],
+    ...(list.byRatio ? { byRatio: { lt15: 0, '15to25': 0, gt25: 0 } } : {}),
   };
 }
 
