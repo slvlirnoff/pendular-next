@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, type Config, type Customer } from './api';
-import { DemoPanel } from './components/DemoPanel';
 import { initialLang, LANGS, translate, type Key, type Lang } from './i18n';
 import { BasketPage } from './pages/Basket';
 import { Catalogue } from './pages/Catalogue';
+import { DemoDashboard, followBasket } from './pages/Demo';
 import { FromPaths } from './pages/FromPaths';
 import { AccountPage } from './pages/Account';
 import { OrderPage } from './pages/Order';
@@ -19,7 +19,7 @@ interface Ctx {
   customer: Customer | null;
   config: Config | null;
   go: (path: string) => void;
-  /** The basket the Behind the scenes panel follows. */
+  /** The basket on screen: sign-in comes back to it, and the demo dashboard (/demo) follows it. */
   setPanelBasket: (id: string | null) => void;
   refreshMe: () => void;
 }
@@ -63,7 +63,6 @@ export function App() {
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
   const [panelBasket, setPanelBasket] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem('plaza.panel') !== 'off');
   const [path, go] = useRoute();
 
   const refreshMe = useCallback(() => void api.me().then((r) => setCustomer(r.customer)).catch(() => setCustomer(null)), []);
@@ -75,7 +74,9 @@ export function App() {
     localStorage.setItem('plaza.lang', lang);
     document.documentElement.lang = lang;
   }, [lang]);
-  useEffect(() => localStorage.setItem('plaza.panel', panelOpen ? 'on' : 'off'), [panelOpen]);
+  useEffect(() => {
+    if (panelBasket) followBasket(panelBasket);
+  }, [panelBasket]);
 
   const t = useCallback((k: Key, v?: Record<string, string | number>) => translate(lang, k, v), [lang]);
   const ctx = useMemo<Ctx>(() => ({ lang, t, customer, config, go, setPanelBasket, refreshMe }), [lang, t, customer, config, go, refreshMe]);
@@ -96,66 +97,47 @@ export function App() {
   // Usage statistics: the kind of page only (track.ts).
   useEffect(() => trackPage(url.pathname, lang), [url.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const demo = config?.demo !== false;
+  // The demo dashboard is a page of its own, outside the shop's frame.
+  if (parts[0] === 'demo') return <C.Provider value={ctx}><DemoDashboard /></C.Provider>;
   return (
     <C.Provider value={ctx}>
-      {demo && (
-        <div className="demo-strip">
-          <div className="in">
-            <span>{t('demoStrip')}</span>
-            <span className="row">
-              <a href="/#demo" className="strip-link">{t('demoHow')}</a>
-              <button type="button" onClick={() => setPanelOpen(!panelOpen)}>{panelOpen ? t('demoHide') : t('demoShow')}</button>
+      <header className="top">
+        <div className="in">
+          <Link to="/" className="brand">
+            <span className="word"><b>P</b>laza</span>
+            <span className="small subtle">{t('tagline')}</span>
+          </Link>
+          <nav>
+            <Link to="/">{t('navCatalogue')}</Link>
+            <a href={PATHS_URL} className="subtle">{t('navPaths')}</a>
+            {customer && <Link to="/account">{t('navAccount')}</Link>}
+            {customer ? (
+              <button
+                type="button"
+                className="linkbtn"
+                onClick={() =>
+                  void api.logout().then((r) => {
+                    setCustomer(null);
+                    if (r.logoutUrl) location.href = r.logoutUrl;
+                  })
+                }
+              >
+                {customer.firstName} · {t('signOut')}
+              </button>
+            ) : (
+              <a href={api.loginUrl(url.pathname + url.search, panelBasket ?? undefined, lang)}>{t('signIn')}</a>
+            )}
+            <span className="langs">
+              {LANGS.map((l) => (
+                <button key={l} type="button" aria-current={l === lang} onClick={() => setLang(l)}>
+                  {l.toUpperCase()}
+                </button>
+              ))}
             </span>
-          </div>
+          </nav>
         </div>
-      )}
-      <div className="frame">
-        <div className="frame-shop">
-          <header className="top">
-            <div className="in">
-              <Link to="/" className="brand">
-                <span className="word"><b>P</b>laza</span>
-                <span className="small subtle">{t('tagline')}</span>
-              </Link>
-              <nav>
-                <Link to="/">{t('navCatalogue')}</Link>
-                <a href={PATHS_URL} className="subtle">{t('navPaths')}</a>
-                {customer && <Link to="/account">{t('navAccount')}</Link>}
-                {customer ? (
-                  <button
-                    type="button"
-                    className="linkbtn"
-                    onClick={() =>
-                      void api.logout().then((r) => {
-                        setCustomer(null);
-                        if (r.logoutUrl) location.href = r.logoutUrl;
-                      })
-                    }
-                  >
-                    {customer.firstName} · {t('signOut')}
-                  </button>
-                ) : (
-                  <a href={api.loginUrl(url.pathname + url.search, panelBasket ?? undefined, lang)}>{t('signIn')}</a>
-                )}
-                <span className="langs">
-                  {LANGS.map((l) => (
-                    <button key={l} type="button" aria-current={l === lang} onClick={() => setLang(l)}>
-                      {l.toUpperCase()}
-                    </button>
-                  ))}
-                </span>
-              </nav>
-            </div>
-          </header>
-          <main className="page">{page}</main>
-        </div>
-        {demo && panelOpen && (
-          <aside className="frame-panel" aria-label={t('demoShow')}>
-            <DemoPanel basket={panelBasket} />
-          </aside>
-        )}
-      </div>
+      </header>
+      <main className="page">{page}</main>
     </C.Provider>
   );
 }

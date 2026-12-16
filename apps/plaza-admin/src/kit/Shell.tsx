@@ -36,7 +36,7 @@ export function Shell({ me, current, onSignOut, children }: { me: Me; current: s
             </a>
           ))}
         </nav>
-        <div className="foot subtle">A PathWorks Tech demo</div>
+        <div className="foot subtle">PathWorks Tech</div>
       </aside>
       <div className="main">
         <div className="top">

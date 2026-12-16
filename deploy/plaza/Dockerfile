@@ -35,6 +35,9 @@ FROM deps AS build
 ARG VITE_PATHS_URL=/paths/
 # The Umami site the shop counts its pages for (deploy/stats-sites.mjs, "Plaza demo"); empty: none.
 ARG VITE_PLAZA_STATS_WEBSITE=""
+# The shop's demo dashboard (/demo) and the admin's demo tools (#/demo) link to each other.
+ARG VITE_PLAZA_ADMIN_URL=/admin/
+ARG VITE_PLAZA_SHOP_URL=/
 COPY tsconfig.base.json ./
 COPY apps/web/public apps/web/public
 # The admin takes the design tokens of the Pareto site.
@@ -42,8 +45,8 @@ COPY apps/web/src/styles apps/web/src/styles
 COPY apps/plaza-api/src apps/plaza-api/src
 COPY apps/plaza apps/plaza
 COPY apps/plaza-admin apps/plaza-admin
-RUN VITE_PATHS_URL="$VITE_PATHS_URL" VITE_PLAZA_STATS_WEBSITE="$VITE_PLAZA_STATS_WEBSITE" pnpm --filter @pareto/plaza-web build \
- && pnpm --filter @pareto/plaza-admin build
+RUN VITE_PATHS_URL="$VITE_PATHS_URL" VITE_PLAZA_STATS_WEBSITE="$VITE_PLAZA_STATS_WEBSITE" VITE_PLAZA_ADMIN_URL="$VITE_PLAZA_ADMIN_URL" pnpm --filter @pareto/plaza-web build \
+ && VITE_PLAZA_SHOP_URL="$VITE_PLAZA_SHOP_URL" pnpm --filter @pareto/plaza-admin build
 
 FROM ${CADDY_IMAGE} AS web
 COPY --from=build /app/apps/plaza/dist /srv/shop

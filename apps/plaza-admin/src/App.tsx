@@ -15,6 +15,7 @@ import { Rides } from './screens/Rides.js';
 import { Events } from './screens/Events.js';
 import { Reports } from './screens/Reports.js';
 import { Settings } from './screens/Settings.js';
+import { DemoTools } from './screens/Demo.js';
 
 const LANG_KEY = 'plaza-admin.lang';
 
@@ -37,9 +38,12 @@ export function App() {
     if (!localStorage.getItem(LANG_KEY)) setLangState(langOf(m.lang));
     if (!location.hash) location.hash = '#/overview';
   };
+  const signOut = async () => { await post('/logout').catch(() => undefined); setMe(null); };
   if (me === undefined) return <I18n lang={lang} setLang={setLang}><Loading /></I18n>;
-  if (!me) return <I18n lang={lang} setLang={setLang}><Login onSignedIn={signedIn} /></I18n>;
   const [screen = 'overview', id] = path;
+  // Demo tools (staff accounts, fault switches): a page of their own, signed in or not.
+  if (screen === 'demo') return <I18n lang={lang} setLang={setLang}><DemoTools me={me} onSignedIn={signedIn} onSignOut={() => void signOut()} /></I18n>;
+  if (!me) return <I18n lang={lang} setLang={setLang}><Login onSignedIn={signedIn} /></I18n>;
   let body;
   switch (screen) {
     case 'baskets': body = id ? <BasketDetail id={id} /> : <Baskets query={query} />; break;
@@ -53,7 +57,7 @@ export function App() {
   }
   return (
     <I18n lang={lang} setLang={setLang}>
-      <Shell me={me} current={screen} onSignOut={async () => { await post('/logout').catch(() => undefined); setMe(null); }}>
+      <Shell me={me} current={screen} onSignOut={() => void signOut()}>
         <div key={`${screen}/${id ?? ''}`} className="stack">{body}</div>
       </Shell>
     </I18n>

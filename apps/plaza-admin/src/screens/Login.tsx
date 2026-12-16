@@ -1,11 +1,9 @@
-import { useEffect, useState } from 'react';
-import { api, post } from '../api.js';
+import { useState } from 'react';
+import { post } from '../api.js';
 import { useI18n, LANGS, type Lang } from '../i18n.js';
 import type { Me } from '../types.js';
 import { Wordmark } from '../kit/Shell.js';
 import { Field } from '../kit/Kit.js';
-
-interface Demo { email: string; name: string; role: string; operator: string | null; password: string }
 
 export function Login({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const { t, lang, setLang } = useI18n();
@@ -13,14 +11,12 @@ export function Login({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [demo, setDemo] = useState<Demo[]>([]);
-  useEffect(() => { api<Demo[]>('/demo-accounts').then(setDemo, () => setDemo([])); }, []);
-  const submit = async (e?: React.FormEvent, creds?: { email: string; password: string }) => {
-    e?.preventDefault();
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setBusy(true);
     setError('');
     try {
-      onSignedIn(await post<Me>('/login', creds ?? { email, password }));
+      onSignedIn(await post<Me>('/login', { email, password }));
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -43,17 +39,6 @@ export function Login({ onSignedIn }: { onSignedIn: (me: Me) => void }) {
         {error && <div className="err" role="alert">{error}</div>}
         <button className="btn primary" type="submit" disabled={busy}>{t('login.submit')}</button>
         <div className="subtle">{t('login.customers')}</div>
-        {demo.length > 0 && (
-          <div className="demo">
-            <span className="subtle">{t('login.demo')}</span>
-            {demo.map((d) => (
-              <button type="button" key={d.email} onClick={() => { setEmail(d.email); setPassword(d.password); void submit(undefined, d); }}>
-                <span><b>{d.name}</b><br /><span className="subtle">{d.email}</span></span>
-                <span className="subtle">{t(`role.${d.role}`)}{d.operator ? ` · ${d.operator}` : ''}</span>
-              </button>
-            ))}
-          </div>
-        )}
       </form>
     </div>
   );

@@ -188,9 +188,11 @@ table.dt { width: 100%; border-collapse: collapse; font-size: 13px; }
 /* Login */
 .login { min-height: 100%; display: grid; place-items: center; padding: 24px; background: var(--bg-alt); }
 .login .box { width: min(400px, 100%); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 32px; display: flex; flex-direction: column; gap: 16px; }
-.login .demo { border-top: 1px solid var(--border); padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
-.login .demo button { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-md); }
-.login .demo button:hover { border-color: var(--accent); }
+/* Demo tools (#/demo) */
+.demo-tools { max-width: 720px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.demo-tools .accounts { display: flex; flex-direction: column; gap: 8px; }
+.demo-tools .accounts button { all: unset; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--r-md); }
+.demo-tools .accounts button:hover, .demo-tools .accounts button[aria-current] { border-color: var(--accent); }
 .err { color: var(--signal); font-size: 12px; }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 dl.kv dt { color: var(--text-muted); font-size: 12px; }

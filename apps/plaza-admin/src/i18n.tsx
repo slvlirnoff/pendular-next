@@ -6,13 +6,14 @@ export const LANGS: Lang[] = ['en', 'de', 'fr'];
 type Dict = Record<string, string>;
 
 const en: Dict = {
+  'demo.title': 'Demo tools', 'demo.dashboard': 'Demo dashboard', 'demo.open': 'Open the admin', 'demo.accounts': 'Staff accounts', 'demo.accountsNote': 'One per role. Click one to sign in.', 'demo.signedInAs': 'Signed in as {name}. Click another account to switch.', 'demo.off': 'Demo accounts are switched off on this server.', 'demo.faultsAdmin': 'Sign in as an admin to switch faults.',
   'od.refundTraveller': 'Refund', 'od.refundFor': 'Refund for {name}', 'od.refundShare': 'Their share', 'od.refundTravellerHelp': "Cancels this traveller's tickets and returns their share, {amount}. The others stay valid.", 'od.cancelNoMoney': 'No money is returned. To return money, use Refund.', 'tv.cancelledN': '{n} cancelled', 'tstatus.valid': 'Valid', 'tstatus.cancelled': 'Cancelled',
   'tv.title': 'Travellers', 'tv.none': 'No travellers', 'tv.booker': 'Booker', 'tv.saved': 'Saved', 'tv.type': 'Fare', 'tv.birth': 'Birth date', 'tv.card': 'Card', 'tv.companions': 'Saved travellers', 'tv.relation': 'Relation', 'tv.anonymised': 'Anonymised', 'ttype.adult': 'Adult', 'ttype.child': 'Child', 'ttype.infant': 'Child under 6', 'card.GA': 'GA', 'card.half_fare': 'Half Fare', 'card.junior': 'Junior card', 'relation.partner': 'Partner', 'relation.child': 'Child', 'od.refundCovers': '{n} tickets on this booking',
   'app.admin': 'Admin',
   'nav.overview': 'Overview', 'nav.baskets': 'Baskets', 'nav.orders': 'Orders', 'nav.customers': 'Customers', 'nav.rides': 'On-demand rides', 'nav.events': 'Event log', 'nav.reports': 'Reports', 'nav.settings': 'Settings',
   'top.signedInAs': 'Signed in as', 'top.signOut': 'Sign out', 'top.lang': 'Language', 'top.operatorScope': 'Showing {operator} only',
   'role.admin': 'Admin', 'role.support': 'Support', 'role.operator': 'Operator',
-  'login.title': 'Staff sign-in', 'login.email': 'E-mail', 'login.password': 'Password', 'login.submit': 'Sign in', 'login.demo': 'Demo accounts', 'login.customers': 'Customers sign in on the shop with SwissPass.',
+  'login.title': 'Staff sign-in', 'login.email': 'E-mail', 'login.password': 'Password', 'login.submit': 'Sign in', 'login.customers': 'Customers sign in on the shop with SwissPass.',
   'c.loading': 'Loading…', 'c.retry': 'Try again', 'c.none': 'Nothing in this period.', 'c.search': 'Search', 'c.all': 'All', 'c.export': 'Export', 'c.cancel': 'Cancel', 'c.close': 'Close', 'c.save': 'Save', 'c.from': 'From', 'c.to': 'To',
   'c.page': 'Page {page} of {pages}', 'c.rows': '{n, plural, one {# row} other {# rows}}', 'c.prev': 'Previous', 'c.next': 'Next', 'c.guest': 'Guest', 'c.reason': 'Reason', 'c.done': 'Done.', 'c.actions': 'Actions',
   'range.7': '7 days', 'range.30': '30 days', 'range.60': '60 days', 'range.custom': 'Dates',
@@ -52,13 +53,14 @@ const en: Dict = {
 };
 
 const de: Dict = {
+  'demo.title': 'Demo-Werkzeuge', 'demo.dashboard': 'Demo-Dashboard', 'demo.open': 'Admin öffnen', 'demo.accounts': 'Mitarbeiterkonten', 'demo.accountsNote': 'Eines pro Rolle. Zum Anmelden anklicken.', 'demo.signedInAs': 'Angemeldet als {name}. Zum Wechseln ein anderes Konto anklicken.', 'demo.off': 'Die Demo-Konten sind auf diesem Server ausgeschaltet.', 'demo.faultsAdmin': 'Melden Sie sich als Admin an, um Störungen zu schalten.',
   'od.refundTraveller': 'Erstatten', 'od.refundFor': 'Erstattung für {name}', 'od.refundShare': 'Ihr Anteil', 'od.refundTravellerHelp': 'Storniert die Billette dieser Person und erstattet ihren Anteil, {amount}. Die anderen bleiben gültig.', 'od.cancelNoMoney': 'Es wird kein Geld zurückgezahlt. Dafür «Erstatten» verwenden.', 'tv.cancelledN': '{n} storniert', 'tstatus.valid': 'Gültig', 'tstatus.cancelled': 'Storniert',
   'tv.title': 'Reisende', 'tv.none': 'Keine Reisenden', 'tv.booker': 'Bucher·in', 'tv.saved': 'Gespeichert', 'tv.type': 'Tarif', 'tv.birth': 'Geburtsdatum', 'tv.card': 'Abo', 'tv.companions': 'Gespeicherte Reisende', 'tv.relation': 'Beziehung', 'tv.anonymised': 'Anonymisiert', 'ttype.adult': 'Erwachsen', 'ttype.child': 'Kind', 'ttype.infant': 'Kind unter 6', 'card.GA': 'GA', 'card.half_fare': 'Halbtax', 'card.junior': 'Junior-Karte', 'relation.partner': 'Partner·in', 'relation.child': 'Kind', 'od.refundCovers': '{n} Tickets in dieser Buchung',
   'app.admin': 'Admin',
   'nav.overview': 'Übersicht', 'nav.baskets': 'Warenkörbe', 'nav.orders': 'Bestellungen', 'nav.customers': 'Kundschaft', 'nav.rides': 'Rufbus-Fahrten', 'nav.events': 'Ereignisprotokoll', 'nav.reports': 'Berichte', 'nav.settings': 'Einstellungen',
   'top.signedInAs': 'Angemeldet als', 'top.signOut': 'Abmelden', 'top.lang': 'Sprache', 'top.operatorScope': 'Nur {operator}',
   'role.admin': 'Admin', 'role.support': 'Support', 'role.operator': 'Unternehmen',
-  'login.title': 'Anmeldung Mitarbeitende', 'login.email': 'E-Mail', 'login.password': 'Passwort', 'login.submit': 'Anmelden', 'login.demo': 'Demo-Konten', 'login.customers': 'Kundinnen und Kunden melden sich im Shop mit SwissPass an.',
+  'login.title': 'Anmeldung Mitarbeitende', 'login.email': 'E-Mail', 'login.password': 'Passwort', 'login.submit': 'Anmelden', 'login.customers': 'Kundinnen und Kunden melden sich im Shop mit SwissPass an.',
   'c.loading': 'Wird geladen…', 'c.retry': 'Erneut versuchen', 'c.none': 'Nichts in diesem Zeitraum.', 'c.search': 'Suchen', 'c.all': 'Alle', 'c.export': 'Exportieren', 'c.cancel': 'Abbrechen', 'c.close': 'Schliessen', 'c.save': 'Speichern', 'c.from': 'Von', 'c.to': 'Bis',
   'c.page': 'Seite {page} von {pages}', 'c.rows': '{n, plural, one {# Zeile} other {# Zeilen}}', 'c.prev': 'Zurück', 'c.next': 'Weiter', 'c.guest': 'Gast', 'c.reason': 'Grund', 'c.done': 'Erledigt.', 'c.actions': 'Aktionen',
   'range.7': '7 Tage', 'range.30': '30 Tage', 'range.60': '60 Tage', 'range.custom': 'Daten',
@@ -98,13 +100,14 @@ const de: Dict = {
 };
 
 const fr: Dict = {
+  'demo.title': 'Outils de démo', 'demo.dashboard': 'Tableau de bord de la démo', 'demo.open': "Ouvrir l'admin", 'demo.accounts': 'Comptes du personnel', 'demo.accountsNote': 'Un par rôle. Cliquez pour vous connecter.', 'demo.signedInAs': 'Connecté·e en tant que {name}. Cliquez sur un autre compte pour changer.', 'demo.off': 'Les comptes de démo sont désactivés sur ce serveur.', 'demo.faultsAdmin': 'Connectez-vous en admin pour activer des pannes.',
   'od.refundTraveller': 'Rembourser', 'od.refundFor': 'Remboursement pour {name}', 'od.refundShare': 'Sa part', 'od.refundTravellerHelp': 'Annule les billets de cette personne et rembourse sa part, {amount}. Les autres restent valables.', 'od.cancelNoMoney': "Aucun montant n'est remboursé. Pour rembourser, utiliser Rembourser.", 'tv.cancelledN': '{n} annulés', 'tstatus.valid': 'Valable', 'tstatus.cancelled': 'Annulé',
   'tv.title': 'Voyageurs', 'tv.none': 'Aucun voyageur', 'tv.booker': 'Réservant·e', 'tv.saved': 'Enregistré', 'tv.type': 'Tarif', 'tv.birth': 'Date de naissance', 'tv.card': 'Abonnement', 'tv.companions': 'Voyageurs enregistrés', 'tv.relation': 'Lien', 'tv.anonymised': 'Anonymisé', 'ttype.adult': 'Adulte', 'ttype.child': 'Enfant', 'ttype.infant': 'Enfant de moins de 6 ans', 'card.GA': 'AG', 'card.half_fare': 'Demi-tarif', 'card.junior': 'Carte Junior', 'relation.partner': 'Partenaire', 'relation.child': 'Enfant', 'od.refundCovers': '{n} billets dans cette réservation',
   'app.admin': 'Admin',
   'nav.overview': 'Vue d’ensemble', 'nav.baskets': 'Paniers', 'nav.orders': 'Commandes', 'nav.customers': 'Clientèle', 'nav.rides': 'Courses à la demande', 'nav.events': 'Journal', 'nav.reports': 'Rapports', 'nav.settings': 'Réglages',
   'top.signedInAs': 'Connecté·e comme', 'top.signOut': 'Se déconnecter', 'top.lang': 'Langue', 'top.operatorScope': '{operator} seulement',
   'role.admin': 'Admin', 'role.support': 'Support', 'role.operator': 'Entreprise',
-  'login.title': 'Connexion du personnel', 'login.email': 'E-mail', 'login.password': 'Mot de passe', 'login.submit': 'Se connecter', 'login.demo': 'Comptes de démo', 'login.customers': 'La clientèle se connecte dans la boutique avec SwissPass.',
+  'login.title': 'Connexion du personnel', 'login.email': 'E-mail', 'login.password': 'Mot de passe', 'login.submit': 'Se connecter', 'login.customers': 'La clientèle se connecte dans la boutique avec SwissPass.',
   'c.loading': 'Chargement…', 'c.retry': 'Réessayer', 'c.none': 'Rien sur cette période.', 'c.search': 'Rechercher', 'c.all': 'Tous', 'c.export': 'Exporter', 'c.cancel': 'Annuler', 'c.close': 'Fermer', 'c.save': 'Enregistrer', 'c.from': 'Du', 'c.to': 'Au',
   'c.page': 'Page {page} sur {pages}', 'c.rows': '{n, plural, one {# ligne} other {# lignes}}', 'c.prev': 'Précédent', 'c.next': 'Suivant', 'c.guest': 'Invité·e', 'c.reason': 'Motif', 'c.done': 'Fait.', 'c.actions': 'Actions',
   'range.7': '7 jours', 'range.30': '30 jours', 'range.60': '60 jours', 'range.custom': 'Dates',
