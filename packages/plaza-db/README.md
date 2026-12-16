@@ -7,7 +7,7 @@ The Plaza database, shared by the webshop (`apps/plaza-api`) and the admin (`app
   plus the admin's staff_user, audit_log and setting. Each migration runs as one SQL script in a transaction.
 - Travel party (`003_travel_party`): one person often books for others (partner, children). `traveller` is a
   basket's party (position 0 = booker; names, birth date, fare type adult/child/infant, travel card, OSDM passenger
-  ref); `companion` holds the people a customer saved to book for again. `basket_item.travellers` lists the
+  ref; the booker may not travel); `companion` holds the people a customer saved to book for again. `basket_item.travellers` lists the
   `traveller_id`s an offer covers with fare type and card; each ticket names its `traveller_id`.
 - `types.ts`: row types.
 - `client.ts`: `openDb()` uses `PLAZA_DATABASE_URL` (Postgres, e.g. `postgres://plaza:plaza@localhost:5432/plaza`)

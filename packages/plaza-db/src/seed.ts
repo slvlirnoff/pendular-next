@@ -43,7 +43,7 @@ function rng(seed: number) {
 
 const FIRST = ['Anna', 'Luca', 'Mia', 'Noah', 'Lea', 'Elias', 'Sofia', 'Jonas', 'Chiara', 'Matteo', 'Laura', 'David', 'Nina', 'Simon', 'Julia', 'Marco', 'Sara', 'Tim', 'Elena', 'Yann', 'Céline', 'Nicolas', 'Ursula', 'Beat'];
 const LAST = ['Muster', 'Bianchi', 'Keller', 'Meier', 'Schmid', 'Weber', 'Huber', 'Rossi', 'Favre', 'Brunner', 'Gerber', 'Baumann', 'Frei', 'Moser', 'Zimmermann', 'Fischer', 'Rochat', 'Imhof', 'Gisler', 'Arnold'];
-const CARDS = [[], [], ['GA'], ['HTA'], ['HTA'], ['GA'], ['Junior']] as const;
+const CARDS = [[], [], ['GA'], ['half_fare'], ['half_fare'], ['GA'], ['junior']] as const;
 
 const TRAINS = [
   { from: 'Zürich HB', to: 'Göschenen', price: 58 },
@@ -83,9 +83,9 @@ interface Person { first: string; last: string; birth: number; card: string | nu
 /** Demo price factor for one traveller: GA covers trains, Half Fare and children pay half, infants travel free. */
 function factor(kind: string, type: string, card: string | null): number {
   if (type === 'infant') return 0;
-  if (type === 'child') return kind === 'train' && card === 'Junior' ? 0 : 0.5;
+  if (type === 'child') return kind === 'train' && card === 'junior' ? 0 : 0.5;
   if (kind !== 'train') return 1;
-  return card === 'GA' ? 0 : card === 'HTA' ? 0.5 : 1;
+  return card === 'GA' ? 0 : card === 'half_fare' ? 0.5 : 1;
 }
 
 interface Row {
@@ -144,8 +144,8 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
       companions.push({ id: cid, customer_id: c.id, first_name: p.first, last_name: p.last, birth_date: day(p.birth), travel_card: p.card, relation, created_at: c.created_at });
       people.push({ ...p, companion_id: cid });
     };
-    if (r.chance(0.85)) add({ first: r.pick(FIRST), last, birth: now - r.int(26, 60) * YEAR - r.int(0, 364) * DAY, card: r.pick([null, 'HTA', 'HTA', 'GA']) }, 'partner');
-    for (let k = r.int(0, 3); k > 0; k--) add({ first: r.pick(FIRST), last, birth: now - r.int(1, 15) * YEAR - r.int(0, 364) * DAY, card: r.chance(0.5) ? 'Junior' : null }, 'child');
+    if (r.chance(0.85)) add({ first: r.pick(FIRST), last, birth: now - r.int(26, 60) * YEAR - r.int(0, 364) * DAY, card: r.pick([null, 'half_fare', 'half_fare', 'GA']) }, 'partner');
+    for (let k = r.int(0, 3); k > 0; k--) add({ first: r.pick(FIRST), last, birth: now - r.int(1, 15) * YEAR - r.int(0, 364) * DAY, card: r.chance(0.5) ? 'junior' : null }, 'child');
     if (people.length) family.set(c.id as string, people);
   }
 
@@ -175,14 +175,16 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     const fam = customer ? family.get(customer.id as string) ?? [] : [];
     const size = fam.length && r.chance(0.6) ? 1 + r.int(1, fam.length) : r.weighted([[1, 6], [2, 3], [3, 1], [4, 1]] as const);
     const booker: Person = customer ? self.get(customer.id as string)! : { first: r.pick(FIRST), last: r.pick(LAST), birth: now - r.int(20, 70) * YEAR, card: null, companion_id: null };
-    const party: Person[] = [booker];
+    // Sometimes the booker stays home (a parent booking for the children): then the party has no booker row.
+    const bookerTravels = !(fam.length >= 2 && size > 1 && r.chance(0.08));
+    const party: Person[] = bookerTravels ? [booker] : [];
     for (let k = 0; party.length < size; k++) {
-      party.push(fam[k] ?? { first: r.pick(FIRST), last: r.chance(0.5) ? booker.last : r.pick(LAST), birth: now - (r.chance(0.7) ? r.int(18, 70) : r.int(2, 15)) * YEAR - r.int(0, 364) * DAY, card: r.pick([null, null, 'HTA', 'GA']), companion_id: null });
+      party.push(fam[k] ?? { first: r.pick(FIRST), last: r.chance(0.5) ? booker.last : r.pick(LAST), birth: now - (r.chance(0.7) ? r.int(18, 70) : r.int(2, 15)) * YEAR - r.int(0, 364) * DAY, card: r.pick([null, null, 'half_fare', 'GA']), companion_id: null });
     }
     const mix = r.weighted([['combined', source === 'catalogue' ? 2 : 6], ['train', 2], ['ondemand', source === 'catalogue' ? 5 : 2], ['pass', 1]] as const);
     const dep = created + r.int(1, 14) * DAY + r.int(-3, 3) * HOUR;
     const party0 = travellerRows.length;
-    party.forEach((p, k) => travellerRows.push({ id: `${basketId}-P${k + 1}`, basket_id: basketId, position: k, is_booker: k === 0, companion_id: p.companion_id, first_name: p.first, last_name: p.last, birth_date: day(p.birth), type: fareType(p.birth, dep), travel_card: p.card, osdm_passenger_ref: `pax-${k + 1}` }));
+    party.forEach((p, k) => travellerRows.push({ id: `${basketId}-P${k + 1}`, basket_id: basketId, position: k, is_booker: bookerTravels && k === 0, companion_id: p.companion_id, first_name: p.first, last_name: p.last, birth_date: day(p.birth), type: fareType(p.birth, dep), travel_card: p.card, osdm_passenger_ref: `pax-${k + 1}` }));
     const tvl = travellerRows.slice(party0).map((t) => ({ traveller_id: t.id as string, type: t.type as string, reduction: t.travel_card as string | null }));
     const price = (kind: string, base: number) => round2(tvl.reduce((sum, t) => sum + base * factor(kind, t.type, t.reduction), 0));
     const paying = Math.max(1, tvl.filter((t) => t.type !== 'infant').length);

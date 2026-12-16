@@ -38,8 +38,9 @@ describe('plaza-db', () => {
     expect(await n(`select count(*)::int n from orders o where not exists (select 1 from booking b where b.order_id = o.id)`)).toBe(0);
     expect(await n(`select count(*)::int n from basket where created_at > '2026-12-16T15:00:00Z'`)).toBe(0);
     expect(await n(`select count(*)::int n from event where status = 'no_offer'`)).toBeGreaterThan(20);
-    // Travel parties: every basket has its booker; families book with saved companions, children and infants.
-    expect(await n(`select count(*)::int n from basket b where not exists (select 1 from traveller t where t.basket_id = b.id and t.is_booker)`)).toBe(0);
+    // Travel parties: families book with saved companions, children and infants; sometimes the booker stays home.
+    expect(await n(`select count(*)::int n from basket b where not exists (select 1 from traveller t where t.basket_id = b.id)`)).toBe(0);
+    expect(await n(`select count(*)::int n from basket b where not exists (select 1 from traveller t where t.basket_id = b.id and t.is_booker)`)).toBeGreaterThan(0);
     expect(await n(`select count(*)::int n from (select basket_id from traveller group by basket_id having count(*) >= 3) x`)).toBeGreaterThan(30);
     expect(await n(`select count(*)::int n from traveller where companion_id is not null`)).toBeGreaterThan(30);
     expect(await n(`select count(*)::int n from traveller where type = 'child'`)).toBeGreaterThan(20);
