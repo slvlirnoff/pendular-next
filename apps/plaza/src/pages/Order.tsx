@@ -52,6 +52,8 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
       setB(await fn());
     } catch (e) {
       setMsg((e as Error).message);
+      // A refund may have gone half way (tickets cancelled, card refund pending): show what the server kept.
+      await api.basket(id).then(setB).catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -85,7 +87,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
 
   const first = b.segments[0]!;
   const last = b.segments[b.segments.length - 1]!;
-  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}`);
+  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) ? '' : ` · ${t('notTravelling')}`}`);
   return (
     <>
       <Steps at={3} />
@@ -113,13 +115,13 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
           </article>
         </section>
         <aside className="card card-pad">
-          {b.segments.some((s) => s.tickets?.some(hasPdf)) && (
+          {b.segments.some((s) => s.booking?.status !== 'refunded' && s.tickets?.some((k) => hasPdf(k) && !k.refunded)) && (
             <div className="stack-8">
               <span className="lbl">{t('downloadPdf')}</span>
               <div className="row">
                 {b.segments.flatMap((s) =>
                   (s.tickets ?? []).map((k, n) =>
-                    hasPdf(k) ? (
+                    hasPdf(k) && !k.refunded && s.booking?.status !== 'refunded' ? (
                       <a key={`${s.id}-${n}`} className="cta2 cta-s" href={api.pdfUrl(b.id, s.id, n)} target="_blank" rel="noreferrer">
                         {s.kind === 'train' ? 'SBB' : 'mybuxi'} · {nameOf(b, k) ?? t('travellers')}
                       </a>
@@ -132,9 +134,63 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
           {b.pathsPayload && <a href={PATHS_URL} className="small">{t('openPaths')}</a>}
           <h2>{t('changePlans')}</h2>
           <p className="small muted" style={{ margin: 0 }}>{t('cancelFrom', { no: b.orderNo ?? b.id })}</p>
+          {b.status === 'confirmed' && b.travellers.length > 1 && <TravellerRefunds b={b} busy={busy} run={run} />}
         </aside>
       </div>
     </>
+  );
+}
+
+/** A confirmed refund whose money has not reached the card yet (Stripe failed). */
+const owes = (r: { status: string; amount: { amount: number }; stripeRefundId?: string }) => r.status === 'confirmed' && r.amount.amount > 0 && !r.stripeRefundId;
+
+/** A traveller still holds a valid ticket of a booking that is not refunded. */
+const travelling = (b: BasketView, id: string) =>
+  b.segments.some((s) => s.booking?.status === 'confirmed' && s.tickets?.some((k) => k.passengerRef === id && !k.refunded)) ||
+  !b.segments.some((s) => s.tickets?.some((k) => k.passengerRef === id));
+
+/** "My son can't come": refund one traveller's tickets at every operator; the others keep theirs. */
+function TravellerRefunds({ b, busy, run }: { b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
+  const { t } = useApp();
+  const offered = b.travellerRefunds?.find((r) => r.status === 'offered');
+  const done = (b.travellerRefunds ?? []).filter((r) => r.status === 'confirmed');
+  const name = (id: string) => b.travellers.find((x) => x.id === id)?.firstName ?? id;
+  const open = b.travellers.filter((x) => travelling(b, x.id) && b.segments.some((s) => s.tickets?.some((k) => k.passengerRef === x.id)));
+  return (
+    <div className="stack-8">
+      <p className="small" style={{ margin: 0 }}>{t('travellerIntro')}</p>
+      {done.map((r) =>
+        owes(r) ? (
+          <div key={r.parts[0]?.offerId ?? r.travellerId} className="notice warn stack-8">
+            <span className="small">{name(r.travellerId)}: {t('refundPending', { amount: chf(r.amount.amount) })}</span>
+            <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.travellerRefund(b.id, r.travellerId))}>{t('tryAgain')}</button>
+          </div>
+        ) : (
+          <span key={r.parts[0]?.offerId ?? r.travellerId} className="chip" style={{ alignSelf: 'flex-start' }}>{t('travellerRefunded', { name: name(r.travellerId), amount: chf(r.amount.amount) })}</span>
+        ),
+      )}
+      {offered ? (
+        <div className="notice stack-8">
+          <span className="small">{t('travellerOffer', { name: name(offered.travellerId), amount: chf(offered.amount.amount), fee: chf(offered.fee.amount) })}</span>
+          <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
+            {offered.parts.map((p) => {
+              const s = b.segments.find((x) => x.id === p.segId);
+              return <li key={p.offerId}>{s?.kind === 'train' ? 'SBB' : 'mybuxi'} · {s?.from.name} → {s?.to.name}: {chf(p.amount.amount)}</li>;
+            })}
+          </ul>
+          <div className="row">
+            <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.travellerRefund(b.id, offered.travellerId))}>{t('refundConfirm')}</button>
+            <button type="button" className="linkbtn" disabled={busy} onClick={() => void run(() => api.dropRefundOffer(b.id))}>{t('keepTickets')}</button>
+          </div>
+        </div>
+      ) : (
+        <div className="row">
+          {open.map((x) => (
+            <button key={x.id} type="button" className="linkbtn" disabled={busy} onClick={() => void run(() => api.travellerRefundOffer(b.id, x.id))}>{t('travellerOut', { name: x.firstName })}</button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -171,17 +227,30 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
         {!train && s.rideStatus && s.booking?.status !== 'refunded' && (
           <span className="chip od" style={{ alignSelf: 'flex-start' }}>{t(`status_${s.rideStatus.status}` as Key)}{s.rideStatus.vehicle ? ` · ${s.rideStatus.vehicle}` : ''}</span>
         )}
-        {!refunded && (
+        {!(refunded && s.refund) && (
           <div className="qrs">
-            {(s.tickets ?? []).map((k) => (
-              <figure key={k.fulfillmentId}>
-                <Qr value={barcode(k)} label={`${train ? t('showConductor') : t('showDriver')}: ${nameOf(b, k) ?? ''}`} />
-                <figcaption className="xs">{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}{k.controlNumber ? <span className="subtle"> · {k.controlNumber}</span> : null}</figcaption>
-              </figure>
-            ))}
+            {(s.tickets ?? []).map((k) =>
+              k.refunded || refunded ? (
+                <figure key={k.fulfillmentId}>
+                  <div className="qr-void"><span className="chip">{t('ticketRefunded')}</span></div>
+                  <figcaption className="xs">{nameOf(b, k) ?? ''}{k.refunded ? <span className="subtle"> · {k.refunded.by === 'support' ? t('bySupport') : chf(k.refunded.amount.amount)}</span> : null}</figcaption>
+                </figure>
+              ) : (
+                <figure key={k.fulfillmentId}>
+                  <Qr value={barcode(k)} label={`${train ? t('showConductor') : t('showDriver')}: ${nameOf(b, k) ?? ''}`} />
+                  <figcaption className="xs">{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}{k.controlNumber ? <span className="subtle"> · {k.controlNumber}</span> : null}</figcaption>
+                </figure>
+              ),
+            )}
           </div>
         )}
-        {refunded && s.refund && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
+        {refunded && s.refund && !owes(s.refund) && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
+        {refunded && s.refund && owes(s.refund) && (
+          <div className="notice warn stack-8">
+            <span className="small">{t('refundPending', { amount: chf(s.refund.amount.amount) })}</span>
+            <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(basketId, s.id))}>{t('tryAgain')}</button>
+          </div>
+        )}
         {!refunded && !s.refund && (
           <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(basketId, s.id))}>{t('refundAsk')}</button>
         )}

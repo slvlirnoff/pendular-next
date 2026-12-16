@@ -28,7 +28,50 @@ export interface Store {
   saveCompanions(b: Basket): Promise<void>;
   /** A signed-in customer's orders, newest first (account page). */
   ordersOf(customer: Customer): Promise<Basket[]>;
+  /** What was refunded on the order so far, by the shop and by Plaza Admin, from the tables (amounts in centimes). */
+  ledger(basketId: string): Promise<Ledger | null>;
+  /**
+   * Reserves refunds before any money moves: in one transaction that locks the order row (as Plaza Admin does),
+   * checks that every ticket is still valid and that no booking nor the order is refunded beyond what was paid,
+   * then records the refund rows and cancels the tickets. Throws RefundRefused otherwise.
+   */
+  claimRefunds(basketId: string, claims: RefundClaim[]): Promise<void>;
+  /** Undoes claims whose refund the gateway did not confirm. */
+  dropClaims(basketId: string, claims: RefundClaim[]): Promise<void>;
 }
+
+/** A refund about to be made: one OSDM refund offer over some tickets of one segment. */
+export interface RefundClaim {
+  /** Refund row id (RF-<refund offer id>). */
+  id: string;
+  segId: string;
+  fulfillmentIds: string[];
+  /** Centimes. */
+  amount: number;
+  /** The most this refund may be, in centimes (the traveller's share, or the segment's price). */
+  max: number;
+  reason: string;
+}
+
+export interface Ledger {
+  /** Order total and everything refunded on it (shop and admin), in centimes. */
+  total: number;
+  refunded: number;
+  /** Refunded per segment (booking), in centimes. */
+  bySegment: Record<string, number>;
+  /** Tickets cancelled in the tables (by a refund here or by Plaza Admin), by fulfillment id. */
+  cancelled: Record<string, { by: 'customer' | 'support'; amount?: number }>;
+}
+
+export class RefundRefused extends Error {
+  constructor(readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+export const orderRowId = (basketId: string) => `O-${basketId}`;
+export const bookingRowId = (basketId: string, segId: string) => `BK-${basketId}-${segId}`;
+export const ticketRowId = (fulfillmentId: string) => `T-${fulfillmentId}`;
 
 export interface Companion {
   id: string;
@@ -145,7 +188,7 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
     );
   }
   if (!b.orderNo || !b.payment) return;
-  const orderId = `O-${b.id}`;
+  const orderId = orderRowId(b.id);
   await q.query(
     `insert into orders (id, number, basket_id, customer_id, stripe_checkout_session_id, stripe_payment_intent_id, total_chf, status, created_at)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9)
@@ -154,7 +197,7 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
   );
   for (const s of b.segments) {
     if (!s.booking) continue;
-    const bookingId = `BK-${b.id}-${s.id}`;
+    const bookingId = bookingRowId(b.id, s.id);
     const st = s.booking.status === 'held' ? 'provisional' : s.booking.status === 'confirmed' ? (s.tickets?.length ? 'fulfilled' : 'confirmed') : 'cancelled';
     await q.query(
       `insert into booking (id, order_id, basket_id, operator, gateway, gateway_booking_id, prebooking_expires_at, status, amount_chf, created_at)
@@ -169,20 +212,30 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
       const pdf = k.documents.find((d) => isPdf(d.format) && (d.content || d.downloadLink)) ? `/api/baskets/${b.id}/segments/${s.id}/tickets/${n}/ticket.pdf` : null;
       const names = (who ? [who] : b.travellers).map((t) => `${t.firstName} ${t.lastName}`).join(', ');
       await q.query(
-        `insert into ticket (id, booking_id, traveller_id, traveller, qr_payload, pdf_url, issued_at) values ($1,$2,$3,$4,$5,$6,$7)
-         on conflict (id) do nothing`,
-        [`T-${k.fulfillmentId}`, bookingId, who ? tid(who) : null, names, qr, pdf, b.updatedAt],
+        `insert into ticket (id, booking_id, traveller_id, traveller, qr_payload, pdf_url, issued_at, status) values ($1,$2,$3,$4,$5,$6,$7,$8)
+         on conflict (id) do update set status = case when excluded.status = 'cancelled' then 'cancelled' else ticket.status end`,
+        [ticketRowId(k.fulfillmentId), bookingId, who ? tid(who) : null, names, qr, pdf, b.updatedAt, k.refunded || s.booking.status === 'refunded' ? 'cancelled' : 'valid'],
       );
     }
-    if (s.refund?.status === 'confirmed') {
+    // Refund rows were reserved by claimRefunds; the confirmed amount and Stripe's refund id are written here.
+    const rows: { id: string; offerId: string; amount: number; stripe?: string; ticket: string | null }[] = [];
+    if (s.refund?.status === 'confirmed') rows.push({ id: `RF-${s.refund.offerId}`, offerId: s.refund.offerId, amount: s.refund.amount.amount, ...(s.refund.stripeRefundId ? { stripe: s.refund.stripeRefundId } : {}), ticket: null });
+    for (const r of b.travellerRefunds ?? []) {
+      if (r.status !== 'confirmed') continue;
+      for (const p of r.parts) if (p.segId === s.id && p.accepted) rows.push({ id: `RF-${p.offerId}`, offerId: p.offerId, amount: p.accepted.amount, ...(r.stripeRefundId ? { stripe: r.stripeRefundId } : {}), ticket: ticketRowId(p.fulfillmentId) });
+    }
+    for (const r of rows) {
       await q.query(
-        `insert into refund (id, order_id, booking_id, amount_chf, reason, osdm_refund_offer_id, stripe_refund_id, created_by, created_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict (id) do nothing`,
-        [`RF-${s.refund.offerId}`, orderId, bookingId, chf(s.refund.amount.amount), 'customer', s.refund.offerId, s.refund.stripeRefundId ?? null, 'customer', b.updatedAt],
+        `insert into refund (id, order_id, booking_id, ticket_id, amount_chf, reason, osdm_refund_offer_id, stripe_refund_id, created_by, created_at)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+         on conflict (id) do update set amount_chf = excluded.amount_chf, stripe_refund_id = coalesce(excluded.stripe_refund_id, refund.stripe_refund_id)`,
+        [r.id, orderId, bookingId, r.ticket, chf(r.amount), r.ticket ? 'customer: traveller not travelling' : 'customer', r.offerId, r.stripe ?? null, 'customer', b.updatedAt],
       );
     }
   }
 }
+
+const cents = (x: number | string) => Math.round(Number(x) * 100);
 
 /** The admin's card codes (plaza-db 8f7506ad): GA, half_fare, junior. */
 const cardCode = (c: Traveller['card']) => (c === 'none' ? null : c === 'ga' ? 'GA' : c === 'junior' ? 'junior' : 'half_fare');
@@ -203,6 +256,26 @@ export function ageOn(birth: string, on: string): number {
   const m = d.getUTCMonth() - b.getUTCMonth();
   if (m < 0 || (m === 0 && d.getUTCDate() < b.getUTCDate())) age -= 1;
   return age;
+}
+
+async function readLedger(q: Queryable, basketId: string, o: { id: string; total_chf: number }): Promise<Ledger> {
+  const refunds = (await q.query<{ booking_id: string | null; ticket_id: string | null; amount_chf: number; created_by: string | null }>(
+    'select booking_id, ticket_id, amount_chf, created_by from refund where order_id = $1', [o.id])).rows;
+  const tickets = (await q.query<{ id: string; booking_id: string; status: string }>(
+    `select k.id, k.booking_id, k.status from ticket k join booking b on b.id = k.booking_id where b.order_id = $1`, [o.id])).rows;
+  const prefix = `BK-${basketId}-`;
+  const bySegment: Record<string, number> = {};
+  for (const r of refunds) if (r.booking_id?.startsWith(prefix)) bySegment[r.booking_id.slice(prefix.length)] = (bySegment[r.booking_id.slice(prefix.length)] ?? 0) + cents(r.amount_chf);
+  const cancelled: Ledger['cancelled'] = {};
+  for (const k of tickets) {
+    if (k.status !== 'cancelled') continue;
+    // The ticket's own refund rows, else the booking's (a whole booking refunded or cancelled in the admin).
+    const own = refunds.filter((r) => r.ticket_id === k.id);
+    const rows = own.length ? own : refunds.filter((r) => r.booking_id === k.booking_id && !r.ticket_id);
+    const by = rows.length && rows.every((r) => r.created_by === 'customer') ? 'customer' : 'support';
+    cancelled[k.id.replace(/^T-/, '')] = { by, ...(own.length ? { amount: own.reduce((t, r) => t + cents(r.amount_chf), 0) } : {}) };
+  }
+  return { total: cents(o.total_chf), refunded: refunds.reduce((t, r) => t + cents(r.amount_chf), 0), bySegment, cancelled };
 }
 
 export async function dbStore(db: SqlClient): Promise<Store> {
@@ -301,6 +374,50 @@ export async function dbStore(db: SqlClient): Promise<Store> {
         [customerId(c)],
       );
       return r.rows.map((x) => (typeof x.state === 'string' ? (JSON.parse(x.state) as Basket) : x.state));
+    },
+    async ledger(basketId) {
+      const o = (await db.query<{ id: string; total_chf: number }>('select id, total_chf from orders where basket_id = $1', [basketId])).rows[0];
+      if (!o) return null;
+      return readLedger(db, basketId, o);
+    },
+    async claimRefunds(basketId, claims) {
+      await db.tx(async (q) => {
+        const o = (await q.query<{ id: string; total_chf: number }>('select id, total_chf from orders where basket_id = $1 for update', [basketId])).rows[0];
+        if (!o) throw new RefundRefused('no_order', 'there is no paid order to refund');
+        const l = await readLedger(q, basketId, o);
+        let sum = 0;
+        const taken: Record<string, number> = {};
+        for (const c of claims) {
+          if (c.amount < 0) throw new RefundRefused('bad_amount', 'a refund cannot be negative');
+          if (c.amount > c.max) throw new RefundRefused('over_refund', `the refund (CHF ${chf(c.amount).toFixed(2)}) is more than was paid for it (CHF ${chf(c.max).toFixed(2)})`);
+          const gone = c.fulfillmentIds.find((f) => l.cancelled[f]);
+          if (gone) throw new RefundRefused('already_refunded', l.cancelled[gone]!.by === 'support' ? 'Plaza support already refunded this ticket' : 'this ticket was already refunded');
+          const bk = (await q.query<{ amount_chf: number }>('select amount_chf from booking where id = $1', [bookingRowId(basketId, c.segId)])).rows[0];
+          if (!bk) throw new RefundRefused('no_booking', 'no such booking on this order');
+          const left = cents(bk.amount_chf) - (l.bySegment[c.segId] ?? 0) - (taken[c.segId] ?? 0);
+          if (c.amount > left) throw new RefundRefused('over_refund', `only CHF ${chf(Math.max(0, left)).toFixed(2)} is left to refund on this booking`);
+          taken[c.segId] = (taken[c.segId] ?? 0) + c.amount;
+          sum += c.amount;
+        }
+        if (l.refunded + sum > l.total) throw new RefundRefused('over_refund', `only CHF ${chf(Math.max(0, l.total - l.refunded)).toFixed(2)} is left to refund on this order`);
+        for (const c of claims) {
+          const one = c.fulfillmentIds.length === 1 ? ticketRowId(c.fulfillmentIds[0]!) : null;
+          await q.query(
+            `insert into refund (id, order_id, booking_id, ticket_id, amount_chf, reason, osdm_refund_offer_id, created_by) values ($1,$2,$3,$4,$5,$6,$7,'customer')`,
+            [c.id, o.id, bookingRowId(basketId, c.segId), one, chf(c.amount), c.reason, c.id.replace(/^RF-/, '')],
+          );
+          for (const f of c.fulfillmentIds) await q.query(`update ticket set status = 'cancelled' where id = $1`, [ticketRowId(f)]);
+        }
+      });
+    },
+    async dropClaims(_basketId, claims) {
+      if (!claims.length) return;
+      await db.tx(async (q) => {
+        for (const c of claims) {
+          await q.query('delete from refund where id = $1 and stripe_refund_id is null', [c.id]);
+          for (const f of c.fulfillmentIds) await q.query(`update ticket set status = 'valid' where id = $1 and not exists (select 1 from refund where ticket_id = $1)`, [ticketRowId(f)]);
+        }
+      });
     },
     async reset() {
       for (const t of ['ticket', 'refund', 'booking', 'orders', 'basket_item', 'traveller', 'event', 'basket', 'companion', 'customer']) await db.query(`delete from ${t}`);
