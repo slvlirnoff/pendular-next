@@ -1,7 +1,8 @@
 import type { TripLeg } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
 import { chf } from '../lib/fares.js';
-import { aheadLabel } from '../lib/flex.js';
+import { groupFare } from '@pareto/paths/fares';
+import { aheadLabel, groupLabel, groupSize, LARGE_GROUP, ONE, type Group } from '../lib/flex.js';
 import { legCoords, type Coord } from '../lib/mapdata.js';
 import { dayLabel, sameDay } from '../lib/time.js';
 import { useI18n } from '../i18n/index.js';
@@ -19,12 +20,22 @@ function Time({ at }: { at: string }) {
  * An on-demand shuttle in the timeline of a trip: where and when it picks up, by when and how it
  * is booked, its price. The vehicle has no timetable: the times are the planned ones.
  */
-export function ShuttleRide({ leg: l, fromName, toName, final, onShow }: { leg: TripLeg; fromName: string; toName: string; final: boolean; onShow: (c: Coord[]) => void }) {
+export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = ONE, wait }: { leg: TripLeg; fromName: string; toName: string; final: boolean; onShow: (c: Coord[]) => void; group?: Group; wait?: number }) {
   const { t, lang } = useI18n();
   const d = l.onDemand;
+  const who = groupLabel(group, t);
   const bookBy = d ? (sameDay(d.bookBy, l.departure) ? t('p.od.bookBy', { time: hhmm(d.bookBy) }) : t('p.od.bookByDay', { day: dayLabel(d.bookBy, lang), time: hhmm(d.bookBy) })) : '';
   return (
     <>
+      {wait !== undefined && (
+        <li className="tl-leg tl-wait">
+          <span className="tl-time" />
+          <span className="tl-line" aria-hidden="true" />
+          <span className="tl-body">
+            <span className="tag is-ondemand">{t('p.od.wait', { n: wait, place: fromName || l.from.name })}</span>
+          </span>
+        </li>
+      )}
       <li className="tl-stop is-shuttle">
         <Time at={l.departure} />
         <span className="tl-dot" aria-hidden="true" />
@@ -59,7 +70,11 @@ export function ShuttleRide({ leg: l, fromName, toName, final, onShow }: { leg: 
                   {m}
                 </li>
               ))}
-              <li>{d.fare ? t('p.od.price', { price: chf(d.fare.chf) }) : t('p.od.noPrice')}</li>
+              <li>
+                {d.fare ? t('p.od.price', { price: chf(groupFare(d.fare, group.adults, group.children)) }) : t('p.od.noPrice')}
+                {who && ` · ${who}`}
+              </li>
+              {groupSize(group) > LARGE_GROUP && <li className="shuttle-message">{t('p.od.largeGroup', { n: groupSize(group) })}</li>}
               <li className="shuttle-note">
                 {t('p.od.by', { operator: d.operator })}. {t('p.od.note')}
               </li>

@@ -126,25 +126,34 @@ export function ticketUrl(pattern: string, trip: Trip, lang: string, timezone = 
     via: p.via.join(','),
     lang,
     payload: base64Url(JSON.stringify(p)),
+    ...groupMarks(travellers),
+  };
+  return pattern.replace(/\{(\w+)\}/g, (whole, k: string) => (k in marks ? encodeURIComponent(marks[k]!) : whole));
+}
+
+/** {adults} and {children} (the children's ages, "4,9"); no travellers: one adult. */
+function groupMarks(travellers?: Traveller[]): { adults: string; children: string } {
+  return {
     adults: String((travellers ?? [{ kind: 'adult' }]).filter((x) => x.kind === 'adult').length),
     children: (travellers ?? []).flatMap((x) => (x.kind === 'child' ? [String(x.age ?? '')] : [])).join(','),
   };
-  return pattern.replace(/\{(\w+)\}/g, (whole, k: string) => (k in marks ? encodeURIComponent(marks[k]!) : whole));
 }
 
 /**
  * The address of a ride in a zone in the shop, from a pattern with these marks:
  *   {zone} the zone's id   {lang}   {from} "lat,lon" of a pick-up point   {fromName} its name
+ *   {adults} {children} who travels, as in ticketUrl
  * A pick-up point that is not given leaves its marks empty.
- * Plaza: "https://plaza.example/ride?zone={zone}&from={from}&fromName={fromName}&lang={lang}".
+ * Plaza: "https://plaza.example/ride?zone={zone}&from={from}&fromName={fromName}&adults={adults}&children={children}&lang={lang}".
  */
-export function rideUrl(pattern: string, zone: string, lang: string, from?: { name: string; lat: number; lon: number }): string | null {
+export function rideUrl(pattern: string, zone: string, lang: string, from?: { name: string; lat: number; lon: number }, travellers?: Traveller[]): string | null {
   if (!pattern) return null;
   const marks: Record<string, string> = {
     zone,
     lang,
     from: from ? `${from.lat.toFixed(6)},${from.lon.toFixed(6)}` : '',
     fromName: from?.name ?? '',
+    ...groupMarks(travellers),
   };
   return pattern.replace(/\{(\w+)\}/g, (whole, k: string) => (k in marks ? encodeURIComponent(marks[k]!) : whole));
 }

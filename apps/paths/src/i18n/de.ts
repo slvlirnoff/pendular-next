@@ -198,6 +198,8 @@ export const de: PathsDict = {
   'p.od.noPrice': 'Preis bei der Reservation',
   'p.od.by': 'Betrieben von {operator}',
   'p.od.zone': 'Zone {name}',
+  'p.od.wait': '{n} Min. Wartezeit auf den Rufbus in {place}',
+  'p.od.largeGroup': 'Gruppe von {n} Personen: Platz beim Betreiber prüfen.',
   'p.od.note': 'Die genaue Zeit bestätigt der Betreiber bei der Reservation.',
   'p.res.shuttle': 'Rufbus',
   'p.fare.train': 'Zug {price}',

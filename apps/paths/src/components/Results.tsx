@@ -8,7 +8,7 @@ import { platformLabel } from './Departures.js';
 import { Warning } from './Icons.js';
 import { Clock } from './Clock.js';
 import { chf, useFares } from '../lib/fares.js';
-import { shuttleFare, type Group } from '../lib/flex.js';
+import { shuttleFare, shuttleWait, type Group } from '../lib/flex.js';
 import { trainPayers } from '@pareto/paths/options';
 import { OccupancyGauge, fullest } from './OccupancyGauge.js';
 import { LegChain, ModeIcon } from './LineBadge.js';
@@ -77,6 +77,7 @@ export function Results(props: Props) {
               const shuttle = shuttleFare(trip, props.group);
               // With a shuttle, the price of the whole: the train's and the shuttle's, for the whole group.
               const price = train && shuttle !== null ? { chf: train.chf + shuttle } : train && !trip.legs.some((l) => l.mode === 'onDemand') ? train : undefined;
+              const wait = shuttleWait(trip);
               const crowd = fullest(trip.legs.filter((l) => l.mode === 'rail').map((l) => l.occupancy));
               return (
                 <li key={trip.id}>
@@ -122,6 +123,7 @@ export function Results(props: Props) {
                               {first.from.platform ? `, ${platformLabel(first.from.platform, first.mode === 'rail', t)}` : ''}
                             </span>
                           )}
+                          {wait && <span className="tag is-ondemand">{t('p.od.wait', { n: wait.min, place: wait.place })}</span>}
                         </>
                       )}
                     </span>

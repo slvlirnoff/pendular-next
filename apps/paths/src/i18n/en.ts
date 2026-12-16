@@ -198,6 +198,8 @@ export const en: PathsDict = {
   'p.od.noPrice': 'Price when booked',
   'p.od.by': 'Run by {operator}',
   'p.od.zone': 'Zone {name}',
+  'p.od.wait': '{n} min wait for the shuttle at {place}',
+  'p.od.largeGroup': 'Group of {n}: check with the operator that there is room.',
   'p.od.note': 'The operator confirms the time when the ride is booked.',
   'p.res.shuttle': 'shuttle',
   'p.fare.train': 'Train {price}',

@@ -23,7 +23,7 @@ export const CONFIG = {
    * "Book a ride in this zone", "Book a ride from here". Empty: no such button. With
    * VITE_PATHS_PLAZA_URL (Plaza, the shop of the demonstration), both point to Plaza.
    */
-  rideUrl: env.VITE_PATHS_RIDE_URL || (env.VITE_PATHS_PLAZA_URL ? `${env.VITE_PATHS_PLAZA_URL.replace(/\/$/, '')}/ride?zone={zone}&from={from}&fromName={fromName}&lang={lang}` : ''),
+  rideUrl: env.VITE_PATHS_RIDE_URL || (env.VITE_PATHS_PLAZA_URL ? `${env.VITE_PATHS_PLAZA_URL.replace(/\/$/, '')}/ride?zone={zone}&from={from}&fromName={fromName}&adults={adults}&children={children}&lang={lang}` : ''),
   /** Where the search box widget opens the planner: this site by default. */
   plannerUrl: env.VITE_PATHS_PLANNER_URL ?? '',
 } as const;

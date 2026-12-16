@@ -494,6 +494,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
                   track({ event: 'plan_start', end: 'to' });
                 }}
                 onPickup={(p) => look({ to: 'point', at: p, zoom: PLACE_ZOOM })}
+                group={view.options}
               />
             )}
             {screen === 'run' && view.place && <RunView state={run} place={view.place} onBack={backToPlace} onStop={openStop} />}

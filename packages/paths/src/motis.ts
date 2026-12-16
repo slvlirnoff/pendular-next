@@ -411,6 +411,9 @@ function flexLeg(l: MLeg): TripLeg {
   };
 }
 
+/** How far from a zone's outline (its box) an end can be and still reach it on foot: some 3 km. */
+const ZONE_REACH_DEG = 0.03;
+
 function toTrip(it: MItinerary, streetAs?: LegMode, flex?: FlexCatalogue): Trip {
   const legs = it.legs.map((l) => tripLeg(l, streetAs));
   legs.forEach((leg, i) => {
@@ -420,8 +423,12 @@ function toTrip(it: MItinerary, streetAs?: LegMode, flex?: FlexCatalogue): Trip 
     // The ends of the shuttle: the stop it takes the traveller to or from, else the next point named.
     // MOTIS calls the ends of the search START and END: the page names those itself.
     const named = (n: string | undefined) => (n && n !== 'START' && n !== 'END' ? n : '');
-    if (!leg.from.name) leg.from = { ...leg.from, name: named(legs[i - 1]?.from.name) };
-    if (!leg.to.name) leg.to = { ...leg.to, name: named(legs[i + 1]?.to.name) };
+    // The leg before ends where the shuttle starts; a walk to it starts at the stop it is named after.
+    const prev = legs[i - 1];
+    const next = legs[i + 1];
+    const zero = (l: TripLeg | undefined) => !!l && STREET.has(l.mode) && l.distanceM < 300;
+    if (!leg.from.name) leg.from = { ...leg.from, name: named(prev?.to.name) || (zero(prev) ? named(prev!.from.name) : '') };
+    if (!leg.to.name) leg.to = { ...leg.to, name: named(next?.from.name) || (zero(next) ? named(next!.to.name) : '') };
     const later = legs.slice(i + 1).some((x) => !STREET.has(x.mode));
     const ride = id && flex ? flex.ride(id, leg.departure, leg.arrival, later) : null;
     if (ride) {
@@ -595,7 +602,9 @@ export class MotisPaths implements PathsProvider {
     // By car means park and rail: the timetable is then searched on foot, from the door and
     // from each car park, and the drive is put in front.
     const byCar = !!pr && q.options.access === 'car' && !q.options.bikeAlong;
-    const flex = this.o.flex;
+    // Shuttles only where one of the ends is in or near a zone: otherwise one search is enough.
+    const near = (e: Endpoint) => !!this.o.flex?.zonesIn({ lat: e.lat - ZONE_REACH_DEG, lon: e.lon - ZONE_REACH_DEG }, { lat: e.lat + ZONE_REACH_DEG, lon: e.lon + ZONE_REACH_DEG }).length;
+    const flex = this.o.flex && (near(q.from) || near(q.to)) ? this.o.flex : undefined;
     const params = planParams(byCar ? { ...q.options, access: 'walk' } : q.options, this.o.bikeCarriage === true, !!flex);
     // Driven to a car park: no shuttle from there.
     if (byCar && typeof params.preTransitModes === 'string') params.preTransitModes = 'WALK';

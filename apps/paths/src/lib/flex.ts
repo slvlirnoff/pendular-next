@@ -8,6 +8,31 @@ import { zone as askZone } from './api.js';
 /** The shuttles of a trip. */
 export const shuttlesOf = (trip: Pick<Trip, 'legs'>): TripLeg[] => trip.legs.filter((l) => l.mode === 'onDemand');
 
+/**
+ * The wait for a shuttle that follows a train or a bus: from the arrival of the ride before it
+ * (the walk to the pick-up included) to the shuttle's departure. Null without one, or under 2 min.
+ */
+export function shuttleWait(trip: Pick<Trip, 'legs'>): { min: number; place: string } | null {
+  const k = trip.legs.findIndex((l) => l.mode === 'onDemand');
+  if (k <= 0) return null;
+  const before = trip.legs.slice(0, k).reverse();
+  const ride = before.find((l) => l.mode !== 'walk');
+  if (!ride) return null;
+  const walk = before.filter((l, i) => i < before.indexOf(ride) && l.mode === 'walk').reduce((s, l) => s + l.durationMin, 0);
+  const min = Math.round((new Date(trip.legs[k]!.departure).getTime() - new Date(ride.arrival).getTime()) / 60_000) - walk;
+  return min >= 2 ? { min, place: trip.legs[k]!.from.name || ride.to.name } : null;
+}
+
+/** More people than a shuttle van is sure to seat. */
+export const LARGE_GROUP = 6;
+export const groupSize = (g: Group) => g.adults + g.children.length;
+
+/** "2 adults, 2 children", or '' for one person. */
+export function groupLabel(g: Group, t: T): string {
+  if (groupSize(g) <= 1) return '';
+  return [t('p.fare.adults', { n: g.adults }), g.children.length ? t('p.fare.children', { n: g.children.length }) : ''].filter(Boolean).join(', ');
+}
+
 /** Who travels, for the prices: one adult unless the options say otherwise. */
 export type Group = Pick<TripOptions, 'adults' | 'children'>;
 export const ONE: Group = { adults: 1, children: [] };

@@ -1,9 +1,11 @@
+import { groupFare } from '@pareto/paths/fares';
+import { travellersOf } from '@pareto/paths/options';
 import { rideUrl } from '@pareto/paths/ticket';
 import type { FlexStop, FlexZone } from '@pareto/paths/types';
 import { hhmm } from '@web/lib/format.js';
 import { CONFIG } from '../config.js';
 import { chf } from '../lib/fares.js';
-import { aheadLabel, hoursLines, type ZoneState } from '../lib/flex.js';
+import { aheadLabel, groupLabel, hoursLines, ONE, type Group, type ZoneState } from '../lib/flex.js';
 import { dayLabel } from '../lib/time.js';
 import { track } from '../lib/track.js';
 import { useI18n } from '../i18n/index.js';
@@ -16,10 +18,12 @@ interface Props {
   onTo: (p: FlexStop) => void;
   /** Shows a pick-up point on the map. */
   onPickup: (p: FlexStop) => void;
+  /** Who travels (the options of the planner): the price is the group's, and the shop is told. */
+  group?: Group;
 }
 
 /** An on-demand zone: who runs it, when, how it is booked, what it costs, and where it picks up. */
-export function ZoneCard({ state, onClose, onTo, onPickup }: Props) {
+export function ZoneCard({ state, onClose, onTo, onPickup, group = ONE }: Props) {
   const { t, lang } = useI18n();
   if (state.status !== 'ready')
     return (
@@ -38,7 +42,9 @@ export function ZoneCard({ state, onClose, onTo, onPickup }: Props) {
       </article>
     );
   const z: FlexZone = state.zone;
-  const book = rideUrl(CONFIG.rideUrl, z.id, lang);
+  const travellers = travellersOf(group);
+  const who = groupLabel(group, t);
+  const book = rideUrl(CONFIG.rideUrl, z.id, lang, undefined, travellers);
   const main = z.pickups[0];
   return (
     <article className="card zone-card" aria-labelledby="zone-h">
@@ -91,8 +97,11 @@ export function ZoneCard({ state, onClose, onTo, onPickup }: Props) {
         <dd>
           {z.fare ? (
             <>
-              <span>{t('p.od.price', { price: chf(z.fare.chf) })}</span>
-              <small>{t('p.od.priceNote', { operator: z.operator })}</small>
+              <span>
+                {t('p.od.price', { price: chf(groupFare(z.fare, group.adults, group.children)) })}
+                {who && ` · ${who}`}
+              </span>
+              <small>{t(who ? 'p.od.priceNoteGroup' : 'p.od.priceNote', { operator: z.operator })}</small>
             </>
           ) : (
             t('p.od.noPrice')
@@ -117,7 +126,7 @@ export function ZoneCard({ state, onClose, onTo, onPickup }: Props) {
           <h3 className="section-title">{t('p.zone.pickups')}</h3>
           <ul className="nearby zone-pickups">
             {z.pickups.slice(0, 12).map((p) => {
-              const from = rideUrl(CONFIG.rideUrl, z.id, lang, p);
+              const from = rideUrl(CONFIG.rideUrl, z.id, lang, p, travellers);
               return (
                 <li key={p.id}>
                   <button type="button" className="nearby-row" onClick={() => onPickup(p)}>

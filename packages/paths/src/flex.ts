@@ -49,7 +49,7 @@ interface FeedZone {
 export const FLEX_FARES: Record<string, FlexFare> = {
   // "1 Zone CHF 8.00, jede weitere Zone CHF 5.00", valid from 16.12.2023 (read 16.12.2026).
   // "Kinder bis 12 Jahre in Begleitung Erwachsener fahren gratis, Jugendliche bis 16 Jahre zahlen die Hälfte."
-  'myBuxi-Gotthard': { chf: 8, source: 'https://mybuxi.ch/fahrgaeste/regionen/gotthardregion/', freeUnder: 12, halfUnder: 17 },
+  'myBuxi-Gotthard': { chf: 8, source: 'https://mybuxi.ch/fahrgaeste/regionen/gotthardregion/', freeUnder: 12, halfUnder: 16 },
 };
 
 /**
@@ -268,9 +268,14 @@ export class FlexCatalogue {
     const dep = new Date(departure).getTime();
     const w = PICKUP_WINDOW_MIN * 60_000;
     const pickup = beforeTransit ? { start: new Date(dep - w).toISOString(), end: departure } : { start: departure, end: new Date(dep + w).toISOString() };
+    // Not before the zone opens (a 06:05 ride to a train in a zone that opens at 06:00), nor after it closes.
+    const open = this.windowOf(id, new Date(departure), new Date(arrival));
+    if (open) {
+      if (new Date(pickup.start) < open.start) pickup.start = open.start.toISOString();
+      if (new Date(pickup.end) > open.end) pickup.end = open.end.toISOString();
+    }
     const pickAt = new Date(pickup.start).getTime();
     const fare = this.fare(id);
-    void arrival;
     return {
       zone: z.id,
       name: z.name,
@@ -314,7 +319,10 @@ export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusa
   }
   for (const l of flex) {
     const z = l.onDemand!;
-    if (!cat.windowOf(z.zone, new Date(l.departure), new Date(l.arrival))) return 'closed';
+    // The whole ride and its pick-up window, in the zone's hours.
+    const start = Math.min(ms(z.pickup.start), ms(l.departure));
+    const end = Math.max(ms(z.pickup.end), ms(l.arrival));
+    if (!cat.windowOf(z.zone, new Date(start), new Date(end))) return 'closed';
     if (new Date(z.bookBy) < now) return 'tooSoon';
     if (z.bookFrom && new Date(z.bookFrom) > now) return 'tooEarly';
   }

@@ -55,6 +55,9 @@ describe('the on-demand zones of the feed', () => {
     const r = cat.ride(GOTTHARD, '2026-12-19T08:00:00Z', '2026-12-19T08:10:00Z', true)!;
     expect(r.pickup).toEqual({ start: '2026-12-19T07:50:00.000Z', end: '2026-12-19T08:00:00Z' });
     expect(new Date(r.bookBy).getTime()).toBe(new Date(r.pickup.start).getTime() - r.booking.minNoticeMin * 60_000);
+    // A 06:05 ride to a train: the window starts when the zone opens, not at 05:55.
+    const early = cat.ride(GOTTHARD, '2026-12-19T05:05:00Z', '2026-12-19T05:12:00Z', true)!;
+    expect(early.pickup.start).toBe('2026-12-19T05:00:00.000Z');
     const after = cat.ride(GOTTHARD, '2026-12-19T09:07:00Z', '2026-12-19T09:16:00Z', false)!;
     expect(after.pickup).toEqual({ start: '2026-12-19T09:07:00Z', end: '2026-12-19T09:17:00.000Z' });
   });
@@ -66,6 +69,7 @@ describe('the price of a shuttle for a group', () => {
     expect(groupFare(fare, 1, [])).toBe(8);
     expect(groupFare(fare, 2, [4, 9])).toBe(16);
     expect(groupFare(fare, 2, [14])).toBe(20);
+    expect(groupFare(fare, 2, [15])).toBe(20); // "bis 16": under 16
     expect(groupFare(fare, 0, [14])).toBe(4);
     expect(groupFare(fare, 0, [8])).toBe(4); // alone: half price, not free
   });
@@ -116,6 +120,26 @@ describe('trips with a shuttle', () => {
     expect(checkTrip(t, cat, new Date('2026-12-19T06:30:00Z'))).toBeNull();
   });
 
+  it('names the ends of the shuttle when MOTIS puts no walk beside it', async () => {
+    const plan = fixture('plan-realp-flex') as { itineraries: { legs: { mode: string; distance?: number; duration: number }[] }[] };
+    const bare = { ...plan, itineraries: plan.itineraries.map((it) => ({ ...it, legs: it.legs.filter((l, i, all) => !(l.mode === 'WALK' && (all[i + 1]?.mode === 'FLEX' || all[i - 1]?.mode === 'FLEX') && l.duration <= 60)) })) };
+    const fetch = (async (input: URL | RequestInfo) => {
+      const flex = new URL(String(input)).searchParams.get('postTransitModes')?.includes('FLEX');
+      return new Response(JSON.stringify(flex ? bare : fixture('plan-realp')), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat });
+    const t = (await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS })).trips.find(hasOnDemand)!;
+    const l = t.legs.find((x) => x.mode === 'onDemand')!;
+    expect(t.legs[t.legs.indexOf(l) - 1]!.mode).toBe('rail');
+    expect(l.from.name).toBe('Andermatt');
+  });
+
+  it('asks once, far from any zone', async () => {
+    const { paths, asked } = provider('2026-12-19T06:30:00Z');
+    await paths.trips({ from: { lat: 46.2102, lon: 6.1424 }, to: { lat: 47.4233, lon: 9.3696 }, arriveBy: false, time: '2026-12-19T08:00', lang: 'en', options: DEFAULT_OPTIONS });
+    expect(asked.filter((u) => u.pathname === '/api/v6/plan')).toHaveLength(1);
+  });
+
   it('asks once, without shuttles, when they are turned off', async () => {
     const { paths, asked } = provider('2026-12-19T06:30:00Z');
     const a = await paths.trips({ ...toRealp, options: options({ onDemand: false }) });
@@ -160,8 +184,8 @@ describe('the basket sent to Plaza', () => {
   });
 
   it('links a ride in a zone, from a pick-up point', () => {
-    expect(rideUrl('https://plaza.test/ride?zone={zone}&from={from}&fromName={fromName}&lang={lang}', GOTTHARD, 'de', { lat: 46.634, lon: 8.595, name: 'Andermatt, Bahnhof' })).toBe(
-      'https://plaza.test/ride?zone=odv_31&from=46.634000%2C8.595000&fromName=Andermatt%2C%20Bahnhof&lang=de',
+    expect(rideUrl('https://plaza.test/ride?zone={zone}&from={from}&fromName={fromName}&adults={adults}&children={children}&lang={lang}', GOTTHARD, 'de', { lat: 46.634, lon: 8.595, name: 'Andermatt, Bahnhof' }, travellersOf({ adults: 2, children: [9] }))).toBe(
+      'https://plaza.test/ride?zone=odv_31&from=46.634000%2C8.595000&fromName=Andermatt%2C%20Bahnhof&adults=2&children=9&lang=de',
     );
   });
 });
