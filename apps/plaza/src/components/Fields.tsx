@@ -58,9 +58,10 @@ export function serviceTimes(date: string, hours?: Hours, earliest?: string): st
   return all.filter((t) => open(t) && (!earliest || mins(t) >= mins(earliest)));
 }
 
-/** Every 5 minutes, 24 h, or the times given. */
+/** Every 5 minutes, 24 h, or the times given (none left: an empty, disabled list). */
 export function TimeSelect({ value, onChange, times }: { value: string; onChange: (t: string) => void; times?: string[] }) {
-  const list = times?.length ? times : Array.from({ length: 288 }, (_, i) => `${String(Math.floor(i / 12)).padStart(2, '0')}:${String((i % 12) * 5).padStart(2, '0')}`);
+  if (times && !times.length) return <select disabled value=""><option value="">–</option></select>;
+  const list = times ? times : Array.from({ length: 288 }, (_, i) => `${String(Math.floor(i / 12)).padStart(2, '0')}:${String((i % 12) * 5).padStart(2, '0')}`);
   const v = list.includes(value) ? value : list.find((t) => mins(t) >= mins(value)) ?? list[0]!;
   return (
     <select value={v} onChange={(e) => onChange(e.target.value)}>

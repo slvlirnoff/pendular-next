@@ -197,7 +197,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     const mix = r.weighted([['combined', source === 'catalogue' ? 2 : 6], ['train', 2], ['ondemand', source === 'catalogue' ? 5 : 2], ['pass', 1]] as const);
     const dep = created + r.int(1, 14) * DAY + r.int(-3, 3) * HOUR;
     // A pass is personal: its basket has one traveller, the holder (as in the shop).
-    if (mix === 'pass') party.length = 1;
+    if (mix === 'pass') { const holder = party.find((x) => (dep - x.birth) / YEAR >= 16) ?? party[0]!; party.length = 0; party.push(holder); }
     const party0 = travellerRows.length;
     party.forEach((p, k) => travellerRows.push({ id: `${basketId}-P${k + 1}`, basket_id: basketId, position: k, is_booker: bookerTravels && k === 0, companion_id: p.companion_id, first_name: p.first, last_name: p.last, birth_date: day(p.birth), type: fareType(p.birth, dep), travel_card: p.card, osdm_passenger_ref: `pax-${k + 1}` }));
     const tvl = travellerRows.slice(party0).map((t, k) => ({ traveller_id: t.id as string, type: t.type as string, reduction: t.travel_card as string | null, age: (dep - party[k]!.birth) / YEAR }));

@@ -165,7 +165,7 @@ export function createSwissPass(info: MockInfo): Mock {
     if (f.action === 'create') {
       const missing = ['given_name', 'family_name', 'birthdate', 'email'].filter((k) => !f[k]?.trim());
       if (missing.length || !/^\d{4}-\d{2}-\d{2}$/.test(f.birthdate ?? '')) {
-        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Fill in first name, last name, birth date (yyyy-mm-dd) and email.'), 400);
+        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Fill in first name, last name, birth date (yyyy-mm-dd) and email.', visitorOf(c)), 400);
       }
       persona = {
         sub: newId('sp-new-', 10), given_name: f.given_name!.trim(), family_name: f.family_name!.trim(), birthdate: f.birthdate!,
@@ -293,9 +293,11 @@ export function createSwissPass(info: MockInfo): Mock {
     }
     return v;
   }
+  const visitorTag = (v: string) => createHash('sha256').update(`visitor:${v}`).digest('hex').slice(0, 12);
   function ownCopy(p: Persona, visitor: string | undefined): Persona {
     if (!visitor) return p;
-    const sub = `${p.sub}-${visitor}`;
+    // A hash of the visitor id, not the id: the sub travels on (Plaza, its admin), the cookie must not.
+    const sub = `${p.sub}-${visitorTag(visitor)}`;
     let copy = personas.find((x) => x.sub === sub);
     if (!copy) {
       copy = { ...p, sub, of: p.sub, visitor };
@@ -310,7 +312,7 @@ export function createSwissPass(info: MockInfo): Mock {
       .map((k) => (q[k] ? `<input type="hidden" name="${k}" value="${escapeHtml(q[k])}">` : '')).join('') + `<input type="hidden" name="scope" value="${escapeHtml(scope.join(' '))}">`;
     // The stock people and this visitor's own new ones; a copy counts as its stock person.
     const shown = personas.filter((p) => !p.of && (!p.visitor || p.visitor === visitor));
-    const isRemembered = (p: Persona) => !!remembered && (p.sub === remembered || `${p.sub}-${visitor}` === remembered);
+    const isRemembered = (p: Persona) => !!remembered && (p.sub === remembered || (!!visitor && `${p.sub}-${visitorTag(visitor)}` === remembered));
     const first = shown.find(isRemembered) ?? shown[0]!;
     const picks = shown.map((p) => `<label class="pick"><input type="radio" name="persona" value="${escapeHtml(p.sub)}"${p.sub === first.sub ? ' checked' : ''}>
       <b>${escapeHtml(p.given_name)} ${escapeHtml(p.family_name)}</b><span class="tab">${p.birthdate.slice(0, 4)}</span>

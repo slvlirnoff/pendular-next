@@ -38,9 +38,11 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
   }, []);
   // Only the times the zone runs, and today not sooner than the booking notice (30 min, rounded up to 5).
   const times = useMemo(() => {
+    const today = zurichNow(0).date;
     const now = zurichNow(30);
-    const m = Math.ceil((Number(now.time.slice(0, 2)) * 60 + Number(now.time.slice(3, 5))) / 5) * 5;
-    const earliest = now.date === q.date && m < 1440 ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : undefined;
+    // After about 23:30 the notice already ends tomorrow: today has no time left ('24:00').
+    const m = now.date === today ? Math.ceil((Number(now.time.slice(0, 2)) * 60 + Number(now.time.slice(3, 5))) / 5) * 5 : 1440;
+    const earliest = q.date === today ? (m < 1440 ? `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` : '24:00') : undefined;
     return serviceTimes(q.date, hours, earliest);
   }, [q.date, hours]);
   useEffect(() => {

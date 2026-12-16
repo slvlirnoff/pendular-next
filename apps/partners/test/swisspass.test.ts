@@ -61,7 +61,9 @@ describe('SwissPass OIDC mock', () => {
       const a2 = await signIn(a.jar);
       expect(a.jar).toMatch(/^sp_mock_visitor=/);
       expect(a.name).toBe('Anna');
-      expect(a.sub).toMatch(/^sp-7d1c0a5e-anna-/);
+      expect(a.sub).toMatch(/^sp-7d1c0a5e-anna-[0-9a-f]{12}$/);
+      // The sub does not carry the visitor cookie: it can be shown (Plaza admin) without letting anyone be that visitor.
+      expect(a.sub).not.toContain(a.jar.split('=')[1]!);
       expect(b.sub).not.toBe(a.sub);
       expect(a2.sub).toBe(a.sub);
     } finally {
