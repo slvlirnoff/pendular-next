@@ -3,7 +3,6 @@
  * cookie carries role and operator. Operators see only their own bookings and revenue; support
  * refunds up to CHF 200; admin does everything. Every write and export goes to audit_log.
  */
-import { timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { SqlClient, StaffRole } from '@pareto/plaza-db';
@@ -435,17 +434,12 @@ export function createApp(o: AppOptions) {
   });
   // Demo tools (#/demo): the whole demo afresh. The shop API wipes its baskets and orders, the mocks and the
   // test inbox (X-Demo-Admin, held here, never sent to the browser); then the admin's demo history is seeded again.
-  // The demo admin's password is public (demo accounts on the login page), so the full reset also asks for
-  // the demo admin token (DEMO_ADMIN_TOKEN, known to the people running the demo). One reset at a time.
+  // Any signed-in admin may reset the demo (Cyprien 16.12: it is a demo). One reset at a time.
   let resetting = false;
   app.post('/demo/reset', async (c) => {
     const denied = need(c, 'admin');
     if (denied) return denied;
     if (!o.demo || !o.plazaApi || !o.demoToken) return c.json({ error: 'not_configured', message: 'The full reset is not set up on this server.' }, 409);
-    const given = String(((await c.req.json().catch(() => ({}))) as { token?: unknown }).token ?? '');
-    const a = Buffer.from(given);
-    const b = Buffer.from(o.demoToken);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) return c.json({ error: 'token_required', message: 'Enter the demo admin token to reset the whole demo.' }, 403);
     if (resetting) return c.json({ error: 'in_progress', message: 'A reset is already running.' }, 409);
     resetting = true;
     try {
