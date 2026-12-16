@@ -186,6 +186,17 @@ const SLOW_WALK_MAX_S = 25 * 60;
 const STEP_FREE_WALK_MAX_S = 30 * 60;
 /** The whole way without public transport is offered up to this long, in seconds. */
 const DIRECT_MAX_S = { walk: 45 * 60, bike: 60 * 60, car: 90 * 60 } as const;
+/**
+ * With shuttles, the way to the first stop (and from the last) is a walk to where the shuttle
+ * picks up, the ride, and a walk to the stop: MOTIS counts all of it against the time of the way
+ * to the stop. A point on a slope above Nätschen is a 17-minute walk from the road, then 11
+ * minutes to Göschenen: over the 15 minutes of a walk alone, and no trip was found.
+ */
+const SHUTTLE_REACH_S = 45 * 60;
+/** The shuttle for the whole way (Realp to Göschenen, the walks to and from the road). */
+const SHUTTLE_DIRECT_S = 60 * 60;
+/** The walk to or from a shuttle, in seconds: further than to a stop, the shuttle saves the rest. */
+const SHUTTLE_WALK_MAX_S = 30 * 60;
 const MODES_OF: Record<TransitGroup, string[]> = {
   rail: ['RAIL'],
   tram: ['TRAM', 'SUBWAY'],
@@ -194,6 +205,25 @@ const MODES_OF: Record<TransitGroup, string[]> = {
   cable: ['FUNICULAR', 'AERIAL_LIFT'],
 };
 const STREET_MODE = { walk: 'WALK', bike: 'BIKE', car: 'CAR' } as const;
+
+/** How long the walk to the first stop (and from the last) may be, in seconds. */
+const walkMaxS = (o: TripOptions) => (o.stepFree ? STEP_FREE_WALK_MAX_S : o.walk === 'slow' ? SLOW_WALK_MAX_S : ACCESS_MAX_S.walk);
+
+/**
+ * Whether the walks of a trip with a shuttle stay within reach. The search with shuttles has the
+ * time of the shuttle's way to the stop ({@link SHUTTLE_REACH_S}) for walks too: a walk to the
+ * shuttle may take up to {@link SHUTTLE_WALK_MAX_S}, a walk to or from a stop of the timetable
+ * no longer than without shuttles. Walks between two rides are changes: not limited here.
+ */
+export function shuttleWalksFit(it: { legs: { mode: string; duration: number }[] }, o: TripOptions): boolean {
+  const legs = it.legs;
+  const walkMax = walkMaxS(o);
+  return legs.every((l, i) => {
+    if (l.mode !== 'WALK') return true;
+    if (legs[i - 1]?.mode === 'FLEX' || legs[i + 1]?.mode === 'FLEX') return l.duration <= Math.max(walkMax, SHUTTLE_WALK_MAX_S);
+    return (i !== 0 && i !== legs.length - 1) || l.duration <= walkMax;
+  });
+}
 
 /**
  * The MOTIS parameters of a trip search, from the traveller's options. `bikeCarriage`: the
@@ -208,8 +238,8 @@ export function planParams(o: TripOptions, bikeCarriage = false, flex = false): 
   // The whole way by the means of getting to the stop, except by car: Paths plans public transport.
   const direct = access === 'bike' ? 'bike' : 'walk';
   const all = TRANSIT_GROUPS.every((g) => o.modes.includes(g));
-  const walkMax = o.stepFree ? STEP_FREE_WALK_MAX_S : o.walk === 'slow' ? SLOW_WALK_MAX_S : ACCESS_MAX_S.walk;
-  const reach = (by: 'walk' | 'bike' | 'car') => (by === 'walk' ? walkMax : ACCESS_MAX_S[by]);
+  const walkMax = walkMaxS(o);
+  const reach = (by: 'walk' | 'bike' | 'car') => (by !== 'walk' ? ACCESS_MAX_S[by] : shuttle ? Math.max(walkMax, SHUTTLE_REACH_S) : walkMax);
   return {
     ...(o.maxChanges !== null ? { maxTransfers: o.maxChanges } : {}),
     ...(o.walk !== 'normal' ? { pedestrianSpeed: WALK_SPEED[o.walk] } : {}),
@@ -221,7 +251,7 @@ export function planParams(o: TripOptions, bikeCarriage = false, flex = false): 
     ...(reach(access) !== ACCESS_MAX_S.walk ? { maxPreTransitTime: reach(access) } : {}),
     ...(reach(egress) !== ACCESS_MAX_S.walk ? { maxPostTransitTime: reach(egress) } : {}),
     directModes: street(direct),
-    maxDirectTime: DIRECT_MAX_S[direct],
+    maxDirectTime: shuttle && direct === 'walk' ? SHUTTLE_DIRECT_S : DIRECT_MAX_S[direct],
     ...(all ? {} : { transitModes: o.modes.flatMap((g) => MODES_OF[g]).join(',') }),
   };
 }
@@ -631,7 +661,7 @@ export class MotisPaths implements PathsProvider {
     const ask = async (fromPlace: string, toPlace: string, at: Date, arr: boolean, more: { pageCursor?: string; searchWindow?: number } = {}): Promise<MPlan> => {
       if (!shuttles) return one(fromPlace, toPlace, at, arr, more, plain);
       const [pt, sh] = await Promise.all([one(fromPlace, toPlace, at, arr, more, plain), one(fromPlace, toPlace, at, arr, more, params).catch(() => ({}) as MPlan)]);
-      const withShuttle = (list: MItinerary[] | undefined) => (list ?? []).filter((it) => it.legs.some((l) => l.mode === 'FLEX'));
+      const withShuttle = (list: MItinerary[] | undefined) => (list ?? []).filter((it) => it.legs.some((l) => l.mode === 'FLEX') && shuttleWalksFit(it, q.options));
       return { ...pt, itineraries: [...(pt.itineraries ?? []), ...withShuttle(sh.itineraries)], direct: [...(pt.direct ?? []), ...withShuttle(sh.direct)] };
     };
     const cursor = byCar || !q.cursor ? {} : { pageCursor: q.cursor };

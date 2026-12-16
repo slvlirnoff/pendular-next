@@ -349,7 +349,8 @@ export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusa
  */
 export function mergeHops(trip: Trip, cat: FlexCatalogue): Trip {
   let legs = trip.legs;
-  for (const k of legs.flatMap((l, i) => (l.mode === 'onDemand' && l.onDemand ? [i] : []))) {
+  // From the last shuttle to the first: a merge changes the places of the legs after it.
+  for (const k of legs.flatMap((l, i) => (l.mode === 'onDemand' && l.onDemand ? [i] : [])).reverse()) {
     const zone = legs[k]!.onDemand!.zone;
     const hop = (j: number) => {
       const r = legs[j];

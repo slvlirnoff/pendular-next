@@ -264,6 +264,9 @@ export function MapView(props: Props) {
         .sort((a, b) => a.d - b.d)[0]?.f;
 
     m.on('click', (e) => {
+      // A click on what lies over the map (the popup and its buttons, a pin) bubbles up to the map
+      // too: it is not a touch on the map, or closing the popup would open it again where it was.
+      if (e.originalEvent.target !== m.getCanvas()) return;
       const stop = nearest(e.point, hits(e.point, 'stops-dot'));
       if (stop) {
         const [lon, lat] = (stop.geometry as GeoJSON.Point).coordinates as Coord;
