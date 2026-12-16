@@ -14,9 +14,16 @@ export const CONFIG = {
   bounds: bounds(env.VITE_PATHS_BOUNDS) ?? ([[5.85, 45.75], [10.6, 47.9]] as [[number, number], [number, number]]),
   /**
    * The address of a ticket shop for a connection (see `ticketUrl` in @pareto/paths/ticket for
-   * its marks). Empty: no "Buy a ticket" button.
+   * its marks). Empty: no "Buy a ticket" button. VITE_PATHS_PLAZA_URL ("http://localhost:5177"):
+   * Plaza's basket, which books the trains and the shuttles of the connection together.
    */
-  ticketUrl: env.VITE_PATHS_TICKET_URL ?? '',
+  ticketUrl: env.VITE_PATHS_TICKET_URL || (env.VITE_PATHS_PLAZA_URL ? `${env.VITE_PATHS_PLAZA_URL.replace(/\/$/, '')}/basket/new?payload={payload}&lang={lang}` : ''),
+  /**
+   * The address of a ride in an on-demand zone in a shop (see `rideUrl` in @pareto/paths/ticket):
+   * "Book a ride in this zone", "Book a ride from here". Empty: no such button. With
+   * VITE_PATHS_PLAZA_URL (Plaza, the shop of the demonstration), both point to Plaza.
+   */
+  rideUrl: env.VITE_PATHS_RIDE_URL || (env.VITE_PATHS_PLAZA_URL ? `${env.VITE_PATHS_PLAZA_URL.replace(/\/$/, '')}/ride?zone={zone}&from={from}&fromName={fromName}&adults={adults}&children={children}&lang={lang}` : ''),
   /** Where the search box widget opens the planner: this site by default. */
   plannerUrl: env.VITE_PATHS_PLANNER_URL ?? '',
 } as const;

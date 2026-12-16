@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LatLon } from '@pareto/engine/types';
-import type { Departure, PathsPlace, Trip, TripOptions, TripStop } from '@pareto/paths/types';
+import type { Departure, FlexStop, FlexZoneSummary, PathsPlace, Trip, TripOptions, TripStop } from '@pareto/paths/types';
 import { encodeOptions } from '@pareto/paths/options';
 import { PLACE_ZOOM } from './config.js';
 import { asBase, I18n, LANGS, translator, type Lang } from './i18n/index.js';
 import { placeAt } from './lib/api.js';
 import { coordOf, routeCoords, routeOfRun, routeOfTrip, type Coord, type MapRoute } from './lib/mapdata.js';
 import { placeName } from './lib/places.js';
+import { useZone, zonesAt } from './lib/flex.js';
 import { remember } from './lib/recent.js';
 import { langFromPath, pageFromPath, pageHref, pageQuery, paretoTripHref } from './lib/route.js';
 import { toLocal } from './lib/time.js';
@@ -23,6 +24,8 @@ import { PlanForm } from './components/PlanForm.js';
 import { Results } from './components/Results.js';
 import { RunView, useRun } from './components/RunView.js';
 import { TripDetail } from './components/TripDetail.js';
+import { ZoneCard } from './components/ZoneCard.js';
+import { ZoneList } from './components/ZoneList.js';
 import { Widget } from './Widget.js';
 
 /** Below this width the panel is a sheet at the bottom of the map, the search a bar at its top. */
@@ -52,7 +55,7 @@ export function App() {
   return <I18n.Provider value={{ lang, t: asBase(t) }}>{page === 'widget' ? <Widget /> : <Planner lang={lang} onLang={setLang} />}</I18n.Provider>;
 }
 
-type Screen = 'explore' | 'place' | 'run' | 'plan' | 'trip';
+type Screen = 'explore' | 'place' | 'run' | 'plan' | 'trip' | 'zone';
 /** What a step of history leads back to, so that "back" on the page is "back" in the browser. */
 type Step = { back?: 'results' | 'place' };
 
@@ -69,6 +72,9 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const [fieldFocused, setFieldFocused] = useState(false);
   const [gone, setGone] = useState(false);
   const [used, setUsed] = useState(false);
+  const [zonesInView, setZonesInView] = useState<FlexZoneSummary[]>([]);
+  const [zonesShown, setZonesShown] = useState(true);
+  const onZones = useCallback((zs: FlexZoneSummary[]) => setZonesInView((cur) => (cur.map((z) => z.id).join() === zs.map((z) => z.id).join() ? cur : zs)), []);
   const narrow = useMedia(NARROW);
   const touch = useMedia(TOUCH);
   const bar = useRef<HTMLDivElement>(null);
@@ -143,7 +149,18 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
     if (runRoute) look({ to: 'bounds', coords: routeCoords(runRoute) });
   }, [runRoute, look]);
 
-  const screen: Screen = view.plan ? (trip ? 'trip' : 'plan') : view.place ? (view.run ? 'run' : 'place') : 'explore';
+  const screen: Screen = view.plan ? (trip ? 'trip' : 'plan') : view.place ? (view.run ? 'run' : 'place') : view.zone ? 'zone' : 'explore';
+  const zoneState = useZone(screen === 'zone' ? view.zone : null, lang);
+  const openZoneData = screen === 'zone' && zoneState.status === 'ready' ? zoneState.zone : null;
+  const placeZones = useMemo(() => (screen === 'place' && view.place ? zonesAt(view.place, zonesInView) : []), [screen, view.place, zonesInView]);
+  // A zone opened from a link, once known: all of it in view.
+  const zoneSeen = useRef<string | null>(null);
+  useEffect(() => {
+    if (!openZoneData || zoneSeen.current === openZoneData.id) return;
+    zoneSeen.current = openZoneData.id;
+    const [w, so, e, n] = openZoneData.bbox;
+    look({ to: 'bounds', coords: [[w, so], [e, n]] });
+  }, [openZoneData, look]);
 
   // A link opens where it points: the place, or the end of a trip already chosen.
   useEffect(() => {
@@ -167,17 +184,17 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
       first.current = false;
       return;
     }
-    const id = screen === 'place' ? 'place-h' : screen === 'run' ? 'run-h' : screen === 'trip' ? 'trip-h' : null;
+    const id = screen === 'place' ? 'place-h' : screen === 'run' ? 'run-h' : screen === 'trip' ? 'trip-h' : screen === 'zone' ? 'zone-h' : null;
     if (id) requestAnimationFrame(() => document.getElementById(id)?.focus({ preventScroll: true }));
     sheet.current?.scrollTo({ top: 0 });
     setSheetOpen(true);
-  }, [screen, placeKey, view.trip]);
+  }, [screen, placeKey, view.trip, view.zone]);
 
   // ---- what the traveller does ----------------------------------------------------------------
   const selectPlace = (place: PathsPlace, source: 'search' | 'map' | 'position' | 'recent', how: 'point' | 'reveal') => {
     setUsed(true);
     setPopup(null);
-    go({ ...view, place, run: null, plan: false, from: null, to: null, trip: null }, samePlace(view.place, place) ? 'replace' : 'push');
+    go({ ...view, place, run: null, plan: false, from: null, to: null, trip: null, zone: null }, samePlace(view.place, place) ? 'replace' : 'push');
     look(how === 'point' ? { to: 'point', at: place, zoom: PLACE_ZOOM } : { to: 'reveal', at: place });
     if (source === 'search') remember(place);
     track({ event: 'place_select', kind: place.kind, source });
@@ -186,7 +203,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const setEnd = (end: 'from' | 'to', place: PathsPlace | null, source?: ChoiceSource) => {
     setPopup(null);
     setGone(false);
-    const next: View = { ...view, plan: true, place: null, run: null, [end]: place, trip: null };
+    const next: View = { ...view, plan: true, place: null, run: null, [end]: place, trip: null, zone: null };
     // The same place at both ends is a swap that was meant.
     const other = end === 'from' ? 'to' : 'from';
     if (place && samePlace(place, view[other])) next[other] = view[end];
@@ -278,8 +295,19 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const closeAll = () => {
     setPopup(null);
     setGone(false);
-    go({ ...view, place: null, run: null, plan: false, from: null, to: null, trip: null }, 'push');
+    go({ ...view, place: null, run: null, plan: false, from: null, to: null, trip: null, zone: null }, 'push');
   };
+  const openZone = (z: FlexZoneSummary, source: 'list' | 'place') => {
+    setUsed(true);
+    setPopup(null);
+    zoneSeen.current = z.id;
+    go({ ...view, zone: z.id, place: null, run: null, plan: false, from: null, to: null, trip: null }, view.zone === z.id ? 'replace' : 'push');
+    look({ to: 'bounds', coords: [[z.bbox[0], z.bbox[1]], [z.bbox[2], z.bbox[3]]] });
+    track({ event: 'zone_open', source });
+  };
+  /** A pick-up point of a zone as an end of a trip: a stop of the timetable in an area, else its position. */
+  const pickupPlace = (p: FlexStop): PathsPlace =>
+    openZoneData?.kind === 'area' ? { name: p.name, kind: 'stop', lat: p.lat, lon: p.lon, stopId: p.id } : { name: p.name, kind: 'place', lat: p.lat, lon: p.lon };
   const change = (part: { time?: TimeChoice; options?: TripOptions }) => {
     setGone(false);
     go({ ...view, ...part, trip: null }, 'replace');
@@ -381,7 +409,13 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         onHoverRoute={setHovered}
         onMoveEnd={dragEnd}
         onView={(c) => (center.current = c)}
+        zonesShown={zonesShown}
+        zone={openZoneData}
+        onZones={onZones}
       />
+      {(screen === 'explore' || screen === 'place' || screen === 'zone') && zonesInView.length > 0 && (
+        <ZoneList zones={zonesInView} shown={zonesShown} open={view.zone} onShown={setZonesShown} onOpen={(z) => openZone(z, 'list')} />
+      )}
 
       <div className="panel" id="panel" tabIndex={-1}>
         <div className="bar" ref={bar}>
@@ -448,7 +482,20 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
           <section className={sheetOpen ? 'sheet' : 'sheet is-closed'} ref={sheet}>
             <button type="button" className="sheet-grip" aria-expanded={sheetOpen} aria-label={t(sheetOpen ? 'p.sheet.close' : 'p.sheet.open')} onClick={() => setSheetOpen(!sheetOpen)} />
             {screen === 'place' && view.place && (
-              <PlaceCard place={view.place} isMe={isMe} board={board.state} onMore={board.more} onRetry={board.retry} onFrom={() => startPlan('from')} onTo={() => startPlan('to')} onClose={closeAll} onRun={openRun} onStop={openStop} />
+              <PlaceCard place={view.place} isMe={isMe} zones={placeZones} onZone={(z) => openZone(z, 'place')} board={board.state} onMore={board.more} onRetry={board.retry} onFrom={() => startPlan('from')} onTo={() => startPlan('to')} onClose={closeAll} onRun={openRun} onStop={openStop} />
+            )}
+            {screen === 'zone' && (
+              <ZoneCard
+                state={zoneState}
+                onClose={closeAll}
+                onTo={(p) => {
+                  setUsed(true);
+                  go({ ...view, zone: null, plan: true, place: null, run: null, from: null, to: pickupPlace(p), trip: null }, 'push');
+                  track({ event: 'plan_start', end: 'to' });
+                }}
+                onPickup={(p) => look({ to: 'point', at: p, zoom: PLACE_ZOOM })}
+                group={view.options}
+              />
             )}
             {screen === 'run' && view.place && <RunView state={run} place={view.place} onBack={backToPlace} onStop={openStop} />}
             {screen === 'plan' && missing && <p className="card hint is-prompt">{t(missing === 'from' ? 'p.plan.pickFrom' : 'p.plan.pickTo')}</p>}
@@ -459,11 +506,12 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
                     {t('p.trip.gone')}
                   </p>
                 )}
-                <Results state={trips.state} live={view.time.mode === 'now'} hovered={hovered} onOpen={(x) => openTrip(x, 'push')} onHover={setHovered} onEarlier={trips.earlier} onLater={trips.later} onRetry={trips.retry} />
+                <Results group={view.options} state={trips.state} live={view.time.mode === 'now'} hovered={hovered} onOpen={(x) => openTrip(x, 'push')} onHover={setHovered} onEarlier={trips.earlier} onLater={trips.later} onRetry={trips.retry} />
               </>
             )}
             {screen === 'trip' && trip && view.from && view.to && (
               <TripDetail
+                group={view.options}
                 trip={trip}
                 fromName={placeName(view.from, t)}
                 toName={placeName(view.to, t)}

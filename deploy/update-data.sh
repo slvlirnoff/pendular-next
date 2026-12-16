@@ -223,6 +223,14 @@ in_data 'cd /pipeline/data/scripts && ./fetch.sh osm' || die "the streets were n
 [ -s "$NEW/raw/switzerland.osm.pbf" ] || die "switzerland.osm.pbf missing"
 facts osm
 
+stage flex "On-demand zones (GTFS-Flex)"
+in_data 'cd /pipeline/data/scripts && ./fetch.sh flex' || die "the on-demand zones were not fetched or not built"
+if grep -q 'input/gtfs-flex.zip' "$REPO_DIR/data/motis/config.yml"; then
+  [ -s "$NEW/raw/gtfs-flex.zip" ] || die "gtfs-flex.zip missing"
+  [ -s "$NEW/build/flex.json" ] || die "flex.json missing"
+fi
+facts flex
+
 stage parking "Station parking"
 in_data 'cd /pipeline/data/scripts && ./fetch.sh parking && cd /pipeline && tsx data/scripts/build-parking.ts' || die "the parking was not fetched or not built"
 [ -s "$NEW/build/parking.json" ] || die "parking.json missing"
@@ -328,9 +336,10 @@ fi
 # in the stack it is the otd service.
 sed -i 's#http://127.0.0.1:8090/#http://otd:8090/#g' "$NEW/motis/config.yml"
 
-# Release layout: parking.json, trip-ids.tsv and release.json at the top, MOTIS data in motis/. The raw downloads are not kept.
+# Release layout: parking.json, trip-ids.tsv, flex.json and release.json at the top, MOTIS data in motis/. The raw downloads are not kept.
 mv "$NEW/build/parking.json" "$NEW/parking.json"
 mv "$NEW/build/trip-ids.tsv" "$NEW/trip-ids.tsv"
+[ ! -f "$NEW/build/flex.json" ] || mv "$NEW/build/flex.json" "$NEW/flex.json"
 [ ! -f "$NEW/build/release.json" ] || mv "$NEW/build/release.json" "$NEW/release.json"
 rmdir "$NEW/build"
 rm -rf "$NEW/raw"
