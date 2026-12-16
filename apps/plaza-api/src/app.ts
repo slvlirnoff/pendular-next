@@ -268,6 +268,10 @@ export function plazaApp(d: AppDeps) {
   // --- Demo ---
   app.get('/api/demo/events', (c) => {
     const basket = c.req.query('basket');
+    // Public demo: every basket's stream would show other visitors' basket ids (the only key to them).
+    if (d.publicDemo && !basket && !(d.adminToken && same(c.req.header('x-demo-admin') ?? '', d.adminToken))) {
+      return c.json({ error: 'forbidden', message: 'Name a basket.' }, 403);
+    }
     return streamSSE(c, async (stream) => {
       const queue: string[] = [];
       let wake: (() => void) | null = null;

@@ -400,6 +400,17 @@ describe('Plaza shop', () => {
     const all = await (await app.request('/api/demo/reset', { method: 'POST', headers: { 'x-demo-admin': 'adm' } })).json();
     expect(all).toMatchObject({ scope: 'all' });
     expect(wiped).toBe(1);
+    // Every basket's event stream would show other visitors' basket ids: only with the admin token.
+    expect((await app.request('/api/demo/events')).status).toBe(403);
+    expect((await app.request('/api/demo/events', { headers: { 'x-demo-admin': 'nope' } })).status).toBe(403);
+    const ac = new AbortController();
+    const own = await app.request(`/api/demo/events?basket=${id}`, { signal: ac.signal });
+    expect(own.status).toBe(200);
+    ac.abort();
+    const ac2 = new AbortController();
+    const adm = await app.request('/api/demo/events', { headers: { 'x-demo-admin': 'adm' }, signal: ac2.signal });
+    expect(adm.status).toBe(200);
+    ac2.abort();
   });
 
   it('books a ride from the catalogue', async () => {

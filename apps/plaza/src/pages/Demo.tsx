@@ -124,7 +124,8 @@ export function DemoDashboard() {
               <button type="submit" className="cta2 cta-s">{t('dashFollow')}</button>
             </form>
           </div>
-          <DemoPanel key={basket ?? ''} basket={basket} />
+          {/* No basket, no panel: a panel for every basket would show other visitors' baskets (the hosted demo refuses it). */}
+          {basket && <DemoPanel key={basket} basket={basket} />}
         </aside>
       </div>
     </div>
