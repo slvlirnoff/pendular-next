@@ -75,6 +75,8 @@ export const SWISS_CARDS = {
   halfFare: { type: 'REDUCTION_CARD', code: 'HALBTAX', issuer: '1185' },
   ga2: { type: 'TRAVEL_PASS', code: 'GA_2', issuer: '1185' },
   ga1: { type: 'TRAVEL_PASS', code: 'GA_1', issuer: '1185' },
+  /** Junior travelcard: a child 6-15 travels free with a parent who holds a ticket. */
+  junior: { type: 'REDUCTION_CARD', code: 'JUNIOR', issuer: '1185' },
 } as const satisfies Record<string, CardReference>;
 
 /** `urn:uic:stn:8503000` → `8503000`; a plain number passes through. */

@@ -165,6 +165,31 @@ importers:
         specifier: workspace:*
         version: link:../parking-api
 
+  apps/partners:
+    dependencies:
+      '@hono/node-server':
+        specifier: ^1.19.0
+        version: 1.19.18(hono@4.13.17)
+      '@pareto/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
+      '@pareto/osdm':
+        specifier: workspace:*
+        version: link:../../packages/osdm
+      hono:
+        specifier: ^4.13.0
+        version: 4.13.17
+      qrcode:
+        specifier: ^1.5.4
+        version: 1.5.4
+    devDependencies:
+      '@types/qrcode':
+        specifier: ^1.5.5
+        version: 1.5.6
+      stripe:
+        specifier: ^23.3.0
+        version: 23.3.0(@types/node@22.20.5)
+
   apps/paths:
     dependencies:
       '@pareto/engine':
@@ -1690,6 +1715,15 @@ packages:
       '@types/node':
         optional: true
 
+  stripe@23.3.0:
+    resolution: {integrity: sha512-bRi5Ow6G0/d+S+lOhlLnpMUqg5j0ZmW/64/GO+Y37VuJghaRctpF0ypnUcC9WKlFczzyFOgZImZsEfR6PPXG6w==}
+    engines: {node: '>=20'}
+    peerDependencies:
+      '@types/node': '>=20'
+    peerDependenciesMeta:
+      '@types/node':
+        optional: true
+
   supercluster@8.0.1:
     resolution: {integrity: sha512-IiOea5kJ9iqzD2t7QJq/cREyLHTtSmUT6gQsweojg9WH2sYJqZK9SswTu6jrscO6D1G5v5vYZ9ru/eq85lXeZQ==}
 
@@ -2919,6 +2953,10 @@ snapshots:
       ansi-regex: 5.0.1
 
   stripe@20.4.1(@types/node@22.20.5):
+    optionalDependencies:
+      '@types/node': 22.20.5
+
+  stripe@23.3.0(@types/node@22.20.5):
     optionalDependencies:
       '@types/node': 22.20.5
 

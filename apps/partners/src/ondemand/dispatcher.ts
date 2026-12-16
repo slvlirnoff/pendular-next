@@ -1,0 +1,206 @@
+import { readFileSync } from 'node:fs';
+
+/**
+ * A small dispatcher for myBuxi Gotthard (GTFS-Flex zone odv_31): four vans, seat capacity, pooling of rides
+ * going the same way at about the same time, the service hours and booking horizon from the feed.
+ * Drive times are straight-line distance × 1.4 at 45 km/h (no road network in the mock).
+ */
+
+export interface Zone {
+  id: string; name: string; carrier: { ref: string; name: string };
+  polygon: { type: 'Polygon'; coordinates: [number, number][][] };
+  hours: { days: string; from: string; to: string }[];
+  minNoticeMinutes: number; maxNoticeDays: number; bookingUrl: string; phone: string; source: string;
+}
+
+export const ZONE: Zone = JSON.parse(readFileSync(new URL('../../data/mybuxi-gotthard.json', import.meta.url), 'utf8')) as Zone;
+
+export interface Stop { id: string; name: string; uic?: string; lat: number; lon: number }
+
+/** Virtual stops shown in the shop and on the console map; any point inside the zone can be booked too. */
+export const STOPS: Stop[] = [
+  { id: 'andermatt', name: 'Andermatt, Bahnhof', uic: '8505165', lat: 46.6356, lon: 8.5945 },
+  { id: 'andermatt-dorf', name: 'Andermatt, Gotthardstrasse', lat: 46.6332, lon: 8.5941 },
+  { id: 'goeschenen', name: 'Göschenen, Bahnhof', uic: '8505119', lat: 46.6676, lon: 8.5878 },
+  { id: 'hospental', name: 'Hospental, Bahnhof', uic: '8505164', lat: 46.6188, lon: 8.5688 },
+  { id: 'realp', name: 'Realp, Bahnhof', uic: '8505163', lat: 46.5987, lon: 8.5027 },
+  { id: 'naetschen', name: 'Andermatt, Nätschen', lat: 46.6385, lon: 8.6125 },
+];
+
+export interface Vehicle { id: string; name: string; plate: string; seats: number; depot: Stop }
+
+export const VEHICLES: Vehicle[] = [
+  { id: 'v1', name: 'Bus 1', plate: 'UR 12 401', seats: 7, depot: STOPS[0]! },
+  { id: 'v2', name: 'Bus 2', plate: 'UR 12 402', seats: 7, depot: STOPS[0]! },
+  { id: 'v3', name: 'Bus 3', plate: 'UR 12 403', seats: 7, depot: STOPS[2]! },
+  { id: 'v4', name: 'Bus 4', plate: 'UR 12 404', seats: 7, depot: STOPS[4]! },
+];
+
+export interface Point { name: string; lat: number; lon: number; stopId?: string; uic?: string }
+
+export interface Ride {
+  id: string;
+  from: Point; to: Point;
+  seats: number;
+  /** Planned pickup and drop-off (ISO). */
+  pickup: string; dropoff: string;
+  windowStart: string; windowEnd: string;
+  vehicleId: string;
+  /** held = prebooked, booked = confirmed, background = someone else's seeded ride. */
+  kind: 'held' | 'booked' | 'background';
+  bookingId?: string;
+  basketId?: string;
+  /** Rides sharing the van. */
+  poolId: string;
+}
+
+export const WINDOW_MIN = Number(process.env.ONDEMAND_WINDOW_MIN ?? 15);
+const POOL_PICKUP_MIN = 10;
+
+export function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const r = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLon = ((b.lon - a.lon) * Math.PI) / 180;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+  return 2 * r * Math.asin(Math.sqrt(s));
+}
+export function driveMinutes(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  return Math.max(3, Math.round((haversineKm(a, b) * 1.4 * 60) / 45) + 1);
+}
+
+export function inZone(p: { lat: number; lon: number }): boolean {
+  const ring = ZONE.polygon.coordinates[0]!;
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!;
+    const [xj, yj] = ring[j]!;
+    if ((yi > p.lat) !== (yj > p.lat) && p.lon < ((xj - xi) * (p.lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+const zurich = (d: Date) => {
+  const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? '';
+  return { wd: g('weekday'), min: Number(g('hour')) * 60 + Number(g('minute')) };
+};
+
+/** Service hours from the feed: 06:00 to 01:00, Fri/Sat nights to 02:00 (the night belongs to the day before). */
+export function inService(d: Date): boolean {
+  const { wd, min } = zurich(d);
+  if (min >= 6 * 60) return true;
+  const prev = ({ Mon: 'Sun', Tue: 'Mon', Wed: 'Tue', Thu: 'Wed', Fri: 'Thu', Sat: 'Fri', Sun: 'Sat' } as Record<string, string>)[wd]!;
+  const end = prev === 'Fri' || prev === 'Sat' ? 120 : 60;
+  return min < end;
+}
+
+export interface Option {
+  pickup: Date; dropoff: Date; windowStart: Date; windowEnd: Date;
+  vehicle: Vehicle; poolId: string; pooledWith: Ride[];
+  /** Minutes later than asked. */
+  shiftMin: number;
+}
+
+export class Dispatcher {
+  rides: Ride[] = [];
+  private seq = 0;
+
+  reset(seed = true): void {
+    this.rides = [];
+    if (seed) this.seed();
+  }
+
+  /** Some rides of other people over the next two days, so the vans are not empty. */
+  private seed(): void {
+    const base = new Date();
+    base.setUTCHours(base.getUTCHours() + 1, 0, 0, 0);
+    const plan: [number, number, number, number][] = [
+      // hours from now, from stop, to stop, seats
+      [1, 2, 0, 2], [2, 0, 4, 1], [3, 4, 0, 3], [5, 0, 3, 2], [7, 3, 0, 1], [20, 2, 0, 4], [22, 0, 4, 2], [24, 0, 5, 3], [26, 4, 2, 2], [28, 0, 3, 1],
+    ];
+    for (const [h, a, b, seats] of plan) {
+      const t = new Date(base.getTime() + h * 3600_000 + (h % 3) * 17 * 60_000);
+      if (!inService(t)) continue;
+      const o = this.options(stopPoint(STOPS[a]!), stopPoint(STOPS[b]!), t, seats, { allowSoon: true })[0];
+      if (o) this.place(o, stopPoint(STOPS[a]!), stopPoint(STOPS[b]!), seats, 'background');
+    }
+  }
+
+  private busy(v: Vehicle, ride: Pick<Ride, 'pickup' | 'dropoff' | 'from' | 'to'>): [number, number] {
+    const start = Date.parse(ride.pickup) - driveMinutes(v.depot, ride.from) * 60_000;
+    return [start, Date.parse(ride.dropoff) + 5 * 60_000];
+  }
+
+  /**
+   * Feasible pickups at or after `t`: the asked time first, then the next runs 12 minutes apart.
+   * full = the asked time counts as full (fault switch), so the next run is proposed.
+   */
+  options(from: Point, to: Point, t: Date, seats: number, o: { full?: boolean; max?: number; allowSoon?: boolean; ignoreRide?: string } = {}): Option[] {
+    const out: Option[] = [];
+    const now = Date.now();
+    const drive = driveMinutes(from, to);
+    for (let k = 0; k < 16 && out.length < (o.max ?? 3); k++) {
+      const pickup = new Date(t.getTime() + k * 12 * 60_000);
+      if (!o.allowSoon && pickup.getTime() < now + ZONE.minNoticeMinutes * 60_000) continue;
+      if (pickup.getTime() > now + ZONE.maxNoticeDays * 86400_000) break;
+      if (!inService(pickup)) continue;
+      if (o.full && k === 0) continue;
+      if (out.length && pickup.getTime() - out[out.length - 1]!.pickup.getTime() < 12 * 60_000) continue;
+      const dropoff = new Date(pickup.getTime() + drive * 60_000);
+      const ws = new Date(pickup.getTime() - WINDOW_MIN * 60_000);
+      const we = new Date(pickup.getTime() + WINDOW_MIN * 60_000);
+      const found = this.fit(from, to, pickup, dropoff, seats, o.ignoreRide);
+      if (found) out.push({ pickup, dropoff, windowStart: ws, windowEnd: we, vehicle: found.vehicle, poolId: found.poolId, pooledWith: found.pooledWith, shiftMin: Math.round((pickup.getTime() - t.getTime()) / 60_000) });
+    }
+    return out;
+  }
+
+  private fit(from: Point, to: Point, pickup: Date, dropoff: Date, seats: number, ignore?: string): { vehicle: Vehicle; poolId: string; pooledWith: Ride[] } | null {
+    const live = this.rides.filter((r) => r.id !== ignore);
+    // Pool with a ride going the same way at about the same time.
+    const pools = new Map<string, Ride[]>();
+    for (const r of live) pools.set(r.poolId, [...(pools.get(r.poolId) ?? []), r]);
+    for (const [poolId, group] of pools) {
+      const r0 = group[0]!;
+      const v = VEHICLES.find((x) => x.id === r0.vehicleId)!;
+      const used = group.reduce((s, r) => s + r.seats, 0);
+      if (used + seats > v.seats) continue;
+      if (Math.abs(Date.parse(r0.pickup) - pickup.getTime()) > POOL_PICKUP_MIN * 60_000) continue;
+      if (haversineKm(r0.from, from) > 1.5 || haversineKm(r0.to, to) > 2.5) continue;
+      return { vehicle: v, poolId, pooledWith: group };
+    }
+    // Else a van that is free for the whole ride.
+    for (const v of VEHICLES) {
+      const [s, e] = this.busy(v, { pickup: pickup.toISOString(), dropoff: dropoff.toISOString(), from, to });
+      const clash = live.some((r) => r.vehicleId === v.id && (() => { const [a, b] = this.busy(v, r); return a < e && s < b; })());
+      if (!clash) return { vehicle: v, poolId: `pool_${++this.seq}`, pooledWith: [] };
+    }
+    return null;
+  }
+
+  place(o: Option, from: Point, to: Point, seats: number, kind: Ride['kind'], extra: Partial<Ride> = {}): Ride {
+    const r: Ride = {
+      id: `ride_${++this.seq}`, from, to, seats, pickup: o.pickup.toISOString(), dropoff: o.dropoff.toISOString(),
+      windowStart: o.windowStart.toISOString(), windowEnd: o.windowEnd.toISOString(), vehicleId: o.vehicle.id, kind, poolId: o.poolId, ...extra,
+    };
+    this.rides.push(r);
+    return r;
+  }
+
+  remove(id: string): void { this.rides = this.rides.filter((r) => r.id !== id); }
+
+  /** Where each van is now: on a ride being played, else at its depot or its last drop-off. */
+  vehiclePositions(override: Map<string, { lat: number; lon: number }>): { vehicle: Vehicle; lat: number; lon: number; rides: number }[] {
+    const now = Date.now();
+    return VEHICLES.map((v) => {
+      const pos = override.get(v.id);
+      const last = this.rides.filter((r) => r.vehicleId === v.id && Date.parse(r.dropoff) <= now).sort((a, b) => Date.parse(b.dropoff) - Date.parse(a.dropoff))[0];
+      const p = pos ?? (last ? last.to : v.depot);
+      return { vehicle: v, lat: p.lat, lon: p.lon, rides: this.rides.filter((r) => r.vehicleId === v.id).length };
+    });
+  }
+}
+
+export function stopPoint(s: Stop): Point {
+  return { name: s.name, lat: s.lat, lon: s.lon, stopId: s.id, ...(s.uic ? { uic: s.uic } : {}) };
+}

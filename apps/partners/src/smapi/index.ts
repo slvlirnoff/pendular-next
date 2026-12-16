@@ -1,0 +1,280 @@
+import { Hono } from 'hono';
+import type {
+  AdmissionOfferPart, AnonymousPassengerSpecification, CardReference, Offer, OfferCollectionRequest, ReductionCardType, TimedLeg, Trip, TripLeg, TripSpecification,
+} from '@pareto/osdm/smapi';
+import { chf, stopNumberOf, stopRef, SWISS_CARDS } from '@pareto/osdm/smapi';
+import { newId } from '../shared/log.js';
+import { Faults, mountConsole, problem, recorder, type Env, type Mock, type MockInfo } from '../shared/mock.js';
+import { ageOf, fmt, hhmm, isoDuration, OsdmCore, type StoredBooking, type StoredOffer } from '../shared/osdm-core.js';
+import { fareFor, stopName, type FareQuote } from './fares.js';
+import { SMAPI_CONSOLE_JS } from './console.js';
+
+/**
+ * SBB Swiss Mobility API, Ticketing OSDM mock: exactly the nine operations of SBB's file 1.1.29, Azure AD
+ * style client-credentials token, prices from the national tariff (NOVA T601 tariff km, packages/engine).
+ * Prebooked offers hold 15 minutes. No on-hold calls in 1.1.29 (a fault switch turns OSDM 3.12's on).
+ */
+
+const HOLD_MINUTES = 15;
+
+export function createSmapi(info: MockInfo): Mock {
+  const faults = new Faults([
+    { name: 'confirm_timeout', label: 'Confirm times out', kind: 'bool', default: false },
+    { name: 'offers_unavailable', label: 'Offers fail (503)', kind: 'bool', default: false },
+    { name: 'accept_on_hold', label: 'Accept on-hold offers (OSDM 3.12, not in SMAPI 1.1.29)', kind: 'bool', default: false },
+  ]);
+  const clients = [{ id: process.env.SMAPI_CLIENT_ID ?? 'plaza-demo', secret: process.env.SMAPI_CLIENT_SECRET ?? 'plaza-demo-secret' }];
+  const core = new OsdmCore({
+    partner: 'smapi', info, issuer: { code: '1185', name: 'SBB CFF FFS' }, holdMinutes: HOLD_MINUTES, docColor: [0.92, 0, 0], faults,
+    confirmTimeout: () => faults.on('confirm_timeout'),
+  }, clients);
+  core.hooks = {
+    label: (b) => labelOf(b.offers[0]?.trip),
+    ticket: (b, p) => {
+      const trip = b.offers[0]!.trip;
+      const product = b.offers[0]!.offer.products?.[0];
+      return {
+        title: `${labelOf(trip)}`,
+        lines: [
+          `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : 'Traveller'}${p.dateOfBirth ? `, born ${p.dateOfBirth}` : ''}`,
+          `${dayLabel(trip.startTime)} · dep. ${hhmm(trip.startTime)} · arr. ${hhmm(trip.endTime)}`,
+          `${product?.summary ?? 'Single ticket'}${(p.cards ?? []).length ? ` · ${(p.cards ?? []).map((c) => c.code).join(', ')}` : ''}`,
+          'Valid on the day of travel along the route shown.',
+        ],
+      };
+    },
+    // Before the day of travel: free. On the day, before departure: CHF 10 fee. After departure: not refundable.
+    refundFee: (b, paid) => {
+      const dep = new Date(b.offers[0]!.trip.startTime).getTime();
+      if (Date.now() > dep) return null;
+      return zurichDate(new Date()) === zurichDate(new Date(dep)) ? Math.min(10, paid) : 0;
+    },
+    onHoldAllowed: () => faults.on('accept_on_hold'),
+  };
+
+  const app = new Hono<Env>();
+  const mock: Mock = { info, app, faults, reset: () => { core.reset(); faults.reset(); }, state: (basket) => ({ bookings: core.summary(basket), offers: offerSummary(basket) }) };
+  app.use('*', recorder('smapi', (p) => p.startsWith('/console') || p === '/favicon.ico'));
+  mountConsole(app, () => mock, SMAPI_CONSOLE_JS);
+  app.get('/', (c) => c.redirect('/console'));
+
+  // Azure AD v2 token endpoint, with or without the tenant segment.
+  const token = async (c: import('hono').Context<Env>) => {
+    const body = Object.fromEntries(Object.entries(await c.req.parseBody()).map(([k, v]) => [k, String(v)]));
+    return core.issueToken(c, body);
+  };
+  app.post('/oauth2/v2.0/token', token);
+  app.post('/:tenant/oauth2/v2.0/token', token);
+  core.mountDocuments(app);
+
+  const api = new Hono<Env>();
+  api.use('*', core.authMiddleware());
+
+  api.post('/offers', async (c) => {
+    if (faults.on('offers_unavailable')) { c.set('summary', 'Offers failed (fault switch)'); return problem(c, 503, 'SERVICE_UNAVAILABLE', 'Offer service temporarily unavailable'); }
+    const req = (await c.req.json().catch(() => null)) as OfferCollectionRequest | null;
+    if (!req?.anonymousPassengerSpecifications?.length) return problem(c, 400, 'BAD_REQUEST', 'anonymousPassengerSpecifications is required');
+    let trips: Trip[] = [];
+    if (req.tripIds?.length) {
+      for (const id of req.tripIds) {
+        const t = id && core.trips.get(id);
+        if (!t) return problem(c, 404, 'TRIP_NOT_FOUND', `Trip ${id} is unknown or too old`);
+        trips.push(t.trip);
+      }
+    } else if (req.tripSpecifications?.length) {
+      for (const spec of req.tripSpecifications) {
+        const t = tripFromSpec(spec);
+        if (typeof t === 'string') return problem(c, 400, 'BAD_TRIP_SPECIFICATION', t);
+        trips.push(t);
+      }
+    } else if (req.tripSearchCriteria) {
+      const t = searchTrips(req.tripSearchCriteria);
+      if (typeof t === 'string') return problem(c, 400, 'BAD_TRIP_SEARCH', t);
+      trips = t;
+    } else {
+      return problem(c, 400, 'BAD_REQUEST', 'Give tripSpecifications, tripIds or tripSearchCriteria (nonTripSearchCriteria is not supported by the mock)');
+    }
+    for (const t of trips) core.trips.set(t.id, { trip: t, createdAt: Date.now() });
+    const pax = req.anonymousPassengerSpecifications;
+    const offers: Offer[] = [];
+    let cheapest = Infinity;
+    for (const trip of trips) {
+      const quote = fareFor(trip);
+      for (const cls of [2, 1] as const) {
+        const o = buildOffer(trip, pax, cls, quote);
+        if (!o) continue;
+        offers.push(o);
+        core.offers.set(o.offerId, { offer: o, trip, passengers: pax, createdAt: Date.now(), basketId: c.get('basket') });
+        if (cls === 2) cheapest = Math.min(cheapest, o.offerSummary!.minimalPrice.amount / 100);
+      }
+    }
+    const reductions = pax.flatMap((p) => p.cards ?? []).map((x) => cardLabel(x)).filter(Boolean);
+    c.set('summary', `${offers.length} offers for ${trips.length === 1 ? labelOf(trips[0]) : `${trips.length} trips`}${Number.isFinite(cheapest) ? `, 2nd class from ${fmt(cheapest)}` : ''}${reductions.length ? ` with ${[...new Set(reductions)].join(', ')}` : ''}`);
+    return c.json({ offers, trips, anonymousPassengerSpecifications: pax });
+  });
+
+  core.mountBookings(api);
+
+  api.get('/reduction-cards', (c) => {
+    c.set('summary', 'Reduction cards listed: Half Fare, GA 2nd and 1st class, Junior');
+    return c.json({ reductionCardTypes: REDUCTION_CARDS });
+  });
+
+  app.route('/', api);
+
+  function offerSummary(basket?: string) {
+    return [...core.offers.values()].filter((o: StoredOffer) => !basket || o.basketId === basket).slice(-30).reverse().map((o) => ({
+      id: o.offer.offerId, summary: o.offer.summary, price: (o.offer.offerSummary?.minimalPrice.amount ?? 0) / 100, trip: labelOf(o.trip), dep: o.trip.startTime, usedBy: o.usedBy, until: o.offer.preBookableUntil,
+    }));
+  }
+
+  return mock;
+
+  // ── helpers using core ────────────────────────────────────────────────────────────
+}
+
+const REDUCTION_CARDS: ReductionCardType[] = [
+  { code: SWISS_CARDS.halfFare.code, issuer: '1185', name: { id: 'txt-halbtax', text: 'Half Fare travelcard', translations: [{ language: 'de', text: 'Halbtax' }, { language: 'fr', text: 'Demi-tarif' }, { language: 'it', text: 'Metà-prezzo' }] }, cardIdRequired: false, serviceClassTypes: ['FIRST', 'SECOND'], reductionsGranted: [{ description: { id: 'txt-halbtax-r', text: '50 % on single tickets' }, percentage: 50 }] },
+  { code: SWISS_CARDS.ga2.code, issuer: '1185', name: { id: 'txt-ga2', text: 'GA travelcard, 2nd class', translations: [{ language: 'de', text: 'GA 2. Klasse' }, { language: 'fr', text: 'AG 2e classe' }] }, cardIdRequired: false, serviceClassTypes: ['SECOND'] },
+  { code: SWISS_CARDS.ga1.code, issuer: '1185', name: { id: 'txt-ga1', text: 'GA travelcard, 1st class', translations: [{ language: 'de', text: 'GA 1. Klasse' }, { language: 'fr', text: 'AG 1re classe' }] }, cardIdRequired: false, serviceClassTypes: ['FIRST', 'SECOND'] },
+  { code: SWISS_CARDS.junior.code, issuer: '1185', name: { id: 'txt-junior', text: 'Junior travelcard', translations: [{ language: 'de', text: 'Junior-Karte' }, { language: 'fr', text: 'Carte Junior' }, { language: 'it', text: 'Carta Junior' }] }, cardIdRequired: false, serviceClassTypes: ['FIRST', 'SECOND'], reductionsGranted: [{ description: { id: 'txt-junior-r', text: 'Free for children 6-15 travelling with a parent who holds a ticket' }, percentage: 100 }] },
+];
+
+function cardLabel(c: CardReference): string {
+  if (c.code === SWISS_CARDS.halfFare.code) return 'half fare';
+  if (c.code === SWISS_CARDS.ga2.code) return 'GA 2nd class';
+  if (c.code === SWISS_CARDS.ga1.code) return 'GA 1st class';
+  if (c.code === SWISS_CARDS.junior.code) return 'Junior card';
+  return c.code ?? '';
+}
+
+/** Price of one passenger: GA covers its class (GA 1 both), Half Fare halves, children 6-15 half (free with a Junior card and an adult in the party), under 6 free. */
+export function passengerPrice(p: AnonymousPassengerSpecification, cls: 1 | 2, quote: FareQuote, on: Date, party: AnonymousPassengerSpecification[] = [p]): { amount: number; why: string } {
+  const age = ageOf(p, on);
+  const codes = (p.cards ?? []).map((c) => c.code);
+  if (age < 6) return { amount: 0, why: 'child under 6, free' };
+  // Junior card: free when the party has an adult (16+) to travel with; the mock does not check who the parent is.
+  if (age < 16 && codes.includes(SWISS_CARDS.junior.code) && party.some((q) => q !== p && ageOf(q, on) >= 16)) return { amount: 0, why: 'Junior card, free with a parent' };
+  if (codes.includes(SWISS_CARDS.ga1.code) || (cls === 2 && codes.includes(SWISS_CARDS.ga2.code))) return { amount: 0, why: 'covered by the GA' };
+  const half = codes.includes(SWISS_CARDS.halfFare.code) || age < 16;
+  if (cls === 1 && codes.includes(SWISS_CARDS.ga2.code)) {
+    // Class upgrade on a 2nd class GA: the difference, at half fare.
+    const up = Math.max(0, quote.price(1, true) - quote.price(2, true));
+    return { amount: up, why: 'class upgrade with GA 2nd class' };
+  }
+  return { amount: quote.price(cls, half), why: half ? (age < 16 ? 'child, half fare' : 'half fare') : 'full fare' };
+}
+
+function buildOffer(trip: Trip, pax: AnonymousPassengerSpecification[], cls: 1 | 2, quote: FareQuote): Offer | null {
+  const now = new Date();
+  const dep = new Date(trip.startTime);
+  if (dep.getTime() < now.getTime() - 5 * 60_000) return null;
+  const productId = cls === 2 ? 'SBB-EINZEL-2' : 'SBB-EINZEL-1';
+  const offerId = newId('of_', 16);
+  const parts: AdmissionOfferPart[] = pax.map((p) => {
+    const pr = passengerPrice(p, cls, quote, dep, pax);
+    return {
+      id: newId('aop_', 10), summary: `${cls === 2 ? '2nd' : '1st'} class, ${pr.why}`, createdOn: now.toISOString(),
+      validFrom: `${zurichDate(dep)}T00:00:00+01:00`, validUntil: new Date(dep.getTime() + 24 * 3600_000).toISOString(),
+      price: chf(pr.amount), tripCoverage: { coveredTripId: trip.id }, offerMode: 'INDIVIDUAL', passengerRefs: [p.externalRef],
+      refundable: 'WITH_CONDITION', exchangeable: 'NO', products: [{ productId, legIds: trip.legs.map((l) => l.id) }],
+      availableFulfillmentOptions: [{ type: 'ETICKET', media: 'PDF_A4' }, { type: 'ETICKET', media: 'MOBILE_DEVICE' }],
+      appliedReductionCardTypes: (p.cards ?? []).map((c) => REDUCTION_CARDS.find((r) => r.code === c.code)).filter((x): x is ReductionCardType => !!x),
+    } as AdmissionOfferPart;
+  });
+  const total = parts.reduce((s, p) => s + p.price.amount, 0) / 100;
+  return {
+    offerId, summary: `${labelOf(trip)}, ${cls === 2 ? '2nd' : '1st'} class single${pax.length > 1 ? `, ${pax.length} travellers` : ''}`,
+    createdOn: now.toISOString(), preBookableUntil: new Date(Math.min(dep.getTime(), now.getTime() + 30 * 60_000)).toISOString(),
+    passengerRefs: pax.map((p) => p.externalRef),
+    products: [{ id: productId, code: productId, owner: '1185', summary: `Single ticket ${cls === 2 ? '2nd' : '1st'} class`, flexibility: 'SEMI_FLEX', travelClass: cls === 2 ? 'SECOND' : 'FIRST', serviceClass: { type: 'STANDARD', name: cls === 2 ? '2nd class' : '1st class' }, isTrainBound: false, tariff: quote.tariff }],
+    tripCoverage: { coveredTripId: trip.id },
+    admissionOfferParts: parts,
+    offerSummary: { minimalPrice: chf(total), overallServiceClass: { type: 'STANDARD', name: cls === 2 ? '2nd class' : '1st class' }, overallTravelClass: cls === 2 ? 'SECOND' : 'FIRST', overallFlexibility: 'SEMI_FLEX' },
+  };
+}
+
+/** A Trip from an OSDM trip specification (the Paths deep link passes its train legs this way). */
+export function tripFromSpec(spec: TripSpecification): Trip | string {
+  const legs: TripLeg[] = [];
+  for (const [i, l] of spec.legs.entries()) {
+    const tl = l.timedLeg;
+    if (!tl) { if (l.transferLeg) legs.push({ id: `leg_${i + 1}`, transferLeg: l.transferLeg }); continue; }
+    const from = stopNumberOf((tl.start.stopPlaceRef as { stopPlaceRef?: string }).stopPlaceRef);
+    const to = stopNumberOf((tl.end.stopPlaceRef as { stopPlaceRef?: string }).stopPlaceRef);
+    if (!from || !to) return `Leg ${i + 1}: stopPlaceRef must be a stop number (urn:uic:stn:8503000)`;
+    if (!tl.start.serviceDeparture?.timetabledTime || !tl.end.serviceArrival?.timetabledTime) return `Leg ${i + 1}: serviceDeparture and serviceArrival times are required`;
+    const leg: TimedLeg = {
+      start: { stopPlaceRef: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef(from) } as never, stopPlaceName: stopName(from), serviceDeparture: tl.start.serviceDeparture },
+      end: { stopPlaceRef: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef(to) } as never, stopPlaceName: stopName(to), serviceArrival: tl.end.serviceArrival },
+      intermediates: (tl.intermediates ?? []) as TimedLeg['intermediates'],
+      service: tl.service,
+      duration: isoDuration((Date.parse(tl.end.serviceArrival.timetabledTime) - Date.parse(tl.start.serviceDeparture.timetabledTime)) / 60_000),
+    };
+    legs.push({ id: `leg_${i + 1}`, externalRef: l.externalRef, timedLeg: leg });
+  }
+  const timed = legs.filter((l) => l.timedLeg);
+  if (!timed.length) return 'The trip has no timed leg';
+  const start = timed[0]!.timedLeg!.start.serviceDeparture.timetabledTime;
+  const end = timed[timed.length - 1]!.timedLeg!.end.serviceArrival.timetabledTime;
+  return {
+    id: newId('trip_', 14), externalRef: spec.externalRef, direction: 'OUT_BOUND', startTime: start, endTime: end,
+    duration: isoDuration((Date.parse(end) - Date.parse(start)) / 60_000), transfers: timed.length - 1,
+    origin: timed[0]!.timedLeg!.start.stopPlaceRef, destination: timed[timed.length - 1]!.timedLeg!.end.stopPlaceRef, legs,
+    summary: `${timed[0]!.timedLeg!.start.stopPlaceName} → ${timed[timed.length - 1]!.timedLeg!.end.stopPlaceName}`,
+  };
+}
+
+/**
+ * Trip search without a timetable: the mock has no journey planner, so it returns three direct "IR" runs
+ * an hour apart from the requested time, with a travel time from the tariff distance. Plaza should send
+ * the Paths trip as tripSpecifications instead; this keeps the call working.
+ */
+function searchTrips(q: NonNullable<OfferCollectionRequest['tripSearchCriteria']>): Trip[] | string {
+  const from = stopNumberOf((q.origin as { stopPlaceRef?: string }).stopPlaceRef);
+  const to = stopNumberOf((q.destination as { stopPlaceRef?: string }).stopPlaceRef);
+  if (!from || !to) return 'origin and destination must be StopPlaceRefs with stop numbers';
+  const t0 = q.departureTime ?? q.arrivalTime;
+  if (!t0) return 'departureTime or arrivalTime is required';
+  const probe = tripFromSpec(specOf(from, to, new Date(t0), 60));
+  if (typeof probe === 'string') return probe;
+  const km = fareFor(probe).km || 50;
+  const minutes = Math.max(10, Math.round(km / 1.1));
+  const base = new Date(t0);
+  base.setUTCMinutes(Math.ceil(base.getUTCMinutes() / 30) * 30 + 9, 0, 0);
+  const out: Trip[] = [];
+  for (let i = 0; i < 3; i++) {
+    const dep = new Date(base.getTime() + i * 3600_000 - (q.arrivalTime ? minutes * 60_000 + 3600_000 : 0));
+    const t = tripFromSpec(specOf(from, to, dep, minutes));
+    if (typeof t !== 'string') { t.summary = `${t.summary} (mock timetable)`; out.push(t); }
+  }
+  return out;
+}
+
+function specOf(from: string, to: string, dep: Date, minutes: number): TripSpecification {
+  return {
+    legs: [{
+      timedLeg: {
+        start: { stopPlaceRef: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef(from) } as never, serviceDeparture: { timetabledTime: dep.toISOString() } },
+        end: { stopPlaceRef: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef(to) } as never, serviceArrival: { timetabledTime: new Date(dep.getTime() + minutes * 60_000).toISOString() } },
+        service: { carriers: [{ ref: 'urn:x_swiss:carrier:11', name: 'SBB' }], vehicleNumbers: [], publishedServiceName: 'IR', mode: { ptMode: 'RAIL' } },
+      },
+    }],
+  };
+}
+
+export function labelOf(trip: Trip | undefined): string {
+  if (!trip) return 'a trip';
+  const timed = trip.legs.filter((l) => l.timedLeg);
+  if (!timed.length) return trip.summary ?? 'a trip';
+  return `${timed[0]!.timedLeg!.start.stopPlaceName} → ${timed[timed.length - 1]!.timedLeg!.end.stopPlaceName}`;
+}
+
+function zurichDate(d: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+function dayLabel(iso: string): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(iso));
+}
+
+export type { StoredBooking };
