@@ -141,7 +141,7 @@ describe('health', () => {
         feeds: [],
         occupancy: { downloadedAt: '2026-12-08T03:00:00.000Z', days: ['2026-12-08', '2026-12-09'], operators: ['11'], errors: 0, asked: 40, known: 31 },
         formation: called({ calls: { calls: 4, ok: 2, empty: 1, errors: 1, lastOkAt: '2026-12-08T07:50:00.000Z', lastAnswerAt: '2026-12-08T07:55:00.000Z', lastMs: 310, recent: ['ok', 'error', 'ok', 'empty'] } }),
-        fares: called({ calls: { calls: 6, ok: 0, empty: 0, errors: 6, lastErrorAt: '2026-12-08T07:58:00.000Z', lastError: 'HTTP 401 Unauthorized', recent: ['error', 'error', 'error', 'error', 'error', 'error'] } }),
+        fares: called({ calls: { calls: 6, ok: 0, empty: 0, errors: 6, lastErrorAt: '2026-12-08T07:58:00.000Z', lastError: 'HTTP 401 Unauthorized', recent: ['error', 'error', 'error', 'error', 'error', 'error'] }, failures: { logged: 6, dropped: 0, writeErrors: 0, byKind: { error: 6, unpriced: 0, partial: 0 } } }),
       },
     });
     const r = await get('/sources');
@@ -150,7 +150,7 @@ describe('health', () => {
       failing: ['fares'],
       sources: {
         formation: { status: 'ok', calls: 4, ok: 2, empty: 1, errors: 1, lastOkAt: '2026-12-08T07:50:00.000Z', cached: 2 },
-        fares: { status: 'failing', errors: 6, lastError: 'HTTP 401 Unauthorized' },
+        fares: { status: 'failing', errors: 6, lastError: 'HTTP 401 Unauthorized', notPriced: { error: 6, unpriced: 0, partial: 0, notWritten: 0 } },
         occupancy: { status: 'ok', asked: 40, known: 31, lastDay: '2026-12-09' },
       },
     });

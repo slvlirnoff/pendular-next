@@ -1,5 +1,6 @@
 import { Budget } from './budget.js';
 import { Calls } from './calls.js';
+import type { FareLog } from './fareLog.js';
 
 /**
  * Prices of trips: opentransportdata.swiss "OJP Fare" (the NOVA prices of Alliance SwissPass).
@@ -179,6 +180,14 @@ export function parseFares(xml: string, legsOf: (id: string) => number): Map<str
   return out;
 }
 
+/** What the service says went wrong (OJP ErrorCondition), if it says. */
+export function ojpError(xml: string): string | undefined {
+  const cond = all(xml, 'ErrorCondition')[0];
+  if (cond === undefined) return undefined;
+  const text = tag(cond, 'ErrorText', 'Description') ?? cond.replace(/<[^>]*>/g, ' ');
+  return text.replace(/\s+/g, ' ').trim() || 'ErrorCondition';
+}
+
 /** The trips of one request, so that a price is asked once and kept. */
 const keyOf = (t: FareTrip, half: boolean) =>
   (half ? 'H|' : 'F|') + t.legs.map((l) => [l.from, l.to, l.departure, l.operator, l.number, l.category, (l.via ?? []).length].join(',')).join(';');
@@ -205,6 +214,8 @@ export class Fares {
       fetch?: typeof fetch;
       now?: () => number;
       log?: (line: string) => void;
+      /** Where the requests that gave no price (or only part of one) are kept (fareLog.ts). */
+      failures?: FareLog;
     },
   ) {
     this.budget = new Budget(opts.perMinute, opts.perDay, opts.now);
@@ -213,7 +224,7 @@ export class Fares {
   }
 
   status() {
-    return { ...this.state, cached: this.cache.size, budget: this.budget.state, calls: this.calls.state };
+    return { ...this.state, cached: this.cache.size, budget: this.budget.state, calls: this.calls.state, ...(this.opts.failures ? { failures: this.opts.failures.status() } : {}) };
   }
 
   private now() {
@@ -256,17 +267,25 @@ export class Fares {
   private async request(trip: FareTrip, halfFare: boolean): Promise<TripFare | null | undefined> {
     this.state.requests++;
     const t0 = Date.now();
+    const body = fareRequest(trip, halfFare, new Date(this.now()));
+    let status: number | undefined;
+    let xml: string | undefined;
+    const failed = (kind: 'error' | 'unpriced' | 'partial', reason: string) =>
+      this.opts.failures?.note({ kind, tripId: trip.id, halfFare, ms: Date.now() - t0, ...(status !== undefined ? { status } : {}), reason, trip, request: body, ...(xml !== undefined ? { response: xml } : {}) });
     try {
       const res = await (this.opts.fetch ?? fetch)(this.opts.url, {
         method: 'POST',
         headers: { Authorization: `Bearer ${this.opts.token}`, 'content-type': 'application/xml' },
-        body: fareRequest(trip, halfFare, new Date(this.now())),
+        body,
         signal: AbortSignal.timeout(20_000),
       });
-      const xml = await res.text();
+      status = res.status;
+      xml = await res.text();
       if (!res.ok) throw new Error(`HTTP ${res.status} ${xml.slice(0, 160)}`);
       const fare = parseFares(xml, () => trip.legs.length).get(trip.id) ?? null;
       this.calls.answered(Date.now() - t0, !fare);
+      if (!fare) failed('unpriced', ojpError(xml) ?? 'no price in the answer');
+      else if (fare.partial) failed('partial', ojpError(xml) ?? 'some rides not priced');
       if (process.env.FARES_LOG === '1') (this.opts.log ?? console.log)(`fares: ${trip.id} ${fare ? JSON.stringify(fare) : 'not priced'}, ${Date.now() - t0} ms`);
       return fare;
     } catch (e) {
@@ -274,6 +293,8 @@ export class Fares {
       this.state.lastError = (e as Error).message;
       this.calls.failed(this.state.lastError, Date.now() - t0);
       (this.opts.log ?? console.log)(`fares: ${this.state.lastError}`);
+      const said = xml !== undefined ? ojpError(xml) : undefined;
+      failed('error', said ? `HTTP ${status}: ${said}` : this.state.lastError);
       return undefined;
     }
   }

@@ -357,6 +357,10 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
     };
   };
 
+  // Requests that gave no price, or part of one, since the gateway started: counts only, the
+  // requests themselves stay in the gateway (GET /fares/failures, FARES_FAILURES_DIR).
+  const notPriced = (f: FareFailures) => ({ ...f.byKind, notWritten: f.dropped + f.writeErrors });
+
   app.get('/sources', async (c) => {
     const otd = await otdStatus();
     if (!otd?.up) return c.json({ ok: otd === null, checkedAt: iso(now()), gateway: otd === null ? 'off' : 'down', sources: {} });
@@ -366,7 +370,7 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
       // Train formation (opentransportdata.swiss, Formation Service): asked when a connection is opened.
       formation: called(otd.body.formation),
       // Prices of connections (OJP Fare): asked with the results of a search in Paths.
-      fares: called(otd.body.fares),
+      fares: { ...called(otd.body.fares), ...(otd.body.fares.failures ? { notPriced: notPriced(otd.body.fares.failures) } : {}) },
       // The occupancy forecast: one archive a day, downloaded by the gateway itself, no key.
       occupancy: {
         status: !o.downloadedAt ? 'missing' : o.days?.includes(today) ? 'ok' : 'stale',
@@ -391,11 +395,12 @@ export function healthRoutes(cfg: Config, deps: Pick<EngineDeps, 'parkRail' | 'b
 
 /** What the gateway says of itself (apps/otd-gateway/src/server.ts, GET /status). */
 type CallsState = { calls: number; ok: number; empty: number; errors: number; lastAnswerAt?: string; lastOkAt?: string; lastErrorAt?: string; lastError?: string; lastMs?: number; recent: string[] };
+type FareFailures = { logged: number; dropped: number; writeErrors: number; byKind: Record<'error' | 'unpriced' | 'partial', number> };
 type Called = { hasToken: boolean; overBudget: number; cached: number; budget: unknown; calls?: CallsState };
 interface OtdStatus {
   startedAt?: string;
   feeds: { name: string; hasToken: boolean; fetchedAt?: string; entities?: number; fetches: number; errors: number; lastError?: string; lastErrorAt?: string; askedAt?: Record<string, string> }[];
   occupancy: { downloadedAt?: string; days?: string[]; operators?: string[]; errors: number; lastError?: string; lastErrorAt?: string; asked?: number; known?: number; lastAskedAt?: string };
   formation: Called;
-  fares: Called;
+  fares: Called & { failures?: FareFailures };
 }

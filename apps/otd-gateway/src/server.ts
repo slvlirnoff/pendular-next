@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { FareLog, type FareFailureKind } from './fareLog.js';
 import { Fares, type FareTrip } from './fares.js';
 import { Feed, feedsFromEnv } from './feeds.js';
 import { Formations, legFormation } from './formation.js';
@@ -18,6 +19,10 @@ import { TripIds } from './tripIds.js';
  *   POST /occupancy  {asks}      how full trains are expected to be (src/occupancy.ts, no key)
  *   GET  /formation?operator&train&date&from&to   the train at the platform (src/formation.ts)
  *   POST /fares      {trips, halfFare}            prices (src/fares.ts)
+ * And, to look into the prices not given:
+ *   GET /fares/failures?limit=20&kind=error|unpriced|partial   the latest requests that gave no
+ *                                price (or part of one): what was sent and answered (src/fareLog.ts),
+ *                                also kept a line each in FARES_FAILURES_DIR/<day>.jsonl
  * And:
  *   GET /status                  what was fetched when and asked by whom, how the calls to each
  *                                service went (src/calls.ts), the budgets, as JSON
@@ -50,7 +55,15 @@ const formations = new Formations({
   perDay: Number(env.FORMATION_PER_DAY || 18_000),
   timezone: TIMEZONE,
 });
+// FARES_FAILURES_DIR=off keeps them in memory only.
+const failuresDir = env.FARES_FAILURES_DIR || build('fare-failures');
+const fareFailures = new FareLog({
+  ...(failuresDir !== 'off' ? { dir: failuresDir } : {}),
+  keepDays: Number(env.FARES_FAILURES_KEEP_DAYS || 14),
+  maxBytesPerDay: Number(env.FARES_FAILURES_MAX_MB_PER_DAY || 50) * 1_000_000,
+});
 const fares = new Fares({
+  failures: fareFailures,
   ...(env.OJP_FARE_TOKEN ? { token: env.OJP_FARE_TOKEN } : {}),
   url: env.OJP_FARE_URL || 'https://api.opentransportdata.swiss/ojpfare/',
   keepS: Number(env.FARES_KEEP_S || 6 * 3600),
@@ -142,6 +155,14 @@ createServer(async (req, res) => {
       res.writeHead(405).end();
       return;
     }
+    if (path === 'fares/failures') {
+      const kind = url.searchParams.get('kind') ?? undefined;
+      want(!kind || ['error', 'unpriced', 'partial'].includes(kind), 'kind: error, unpriced or partial');
+      const asked = Number(url.searchParams.get('limit') ?? 20);
+      const limit = Number.isFinite(asked) ? Math.min(100, Math.max(0, Math.floor(asked))) : 20;
+      json(res, 200, fareFailures.recent(limit, kind as FareFailureKind | undefined));
+      return;
+    }
     if (path === 'formation') {
       const p = Object.fromEntries(url.searchParams);
       want(!!p.date && DATE.test(p.date) && [p.operator, p.train, p.from].every((x) => !!x && ID.test(x)) && (!p.to || ID.test(p.to)), 'operator, train, date, from, to');
@@ -177,4 +198,4 @@ createServer(async (req, res) => {
       json(res, 500, { error: 'failed' });
     }
   }
-}).listen(port, host, () => console.log(`otd-gateway on http://${host}:${port} (${[...feeds.keys()].map((k) => '/' + k).join(' ')} /occupancy /formation /fares /status)`));
+}).listen(port, host, () => console.log(`otd-gateway on http://${host}:${port} (${[...feeds.keys()].map((k) => '/' + k).join(' ')} /occupancy /formation /fares /fares/failures /status)`));
