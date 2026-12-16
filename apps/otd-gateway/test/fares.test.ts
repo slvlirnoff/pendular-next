@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -134,5 +134,27 @@ describe('requests that give no price', () => {
     const line = JSON.parse((await readFile(join(dir, '2026-12-09.jsonl'), 'utf8')).trim());
     expect(line).toMatchObject({ at: '2026-12-09T10:00:00.000Z', kind: 'error', status: 503, response: 'xxxxxxxxxx…' });
     await rm(dir, { recursive: true });
+  });
+
+  it('counts what an earlier start wrote the same day against the day\'s cap', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'fares-'));
+    const t = Date.parse('2026-12-09T10:00:00Z');
+    const first = new FareLog({ dir, now: () => t, log: () => {} });
+    await fares(answer(503, 'busy'), first).price([trip], false);
+    await first.flush();
+    const size = (await stat(join(dir, '2026-12-09.jsonl'))).size;
+    const second = new FareLog({ dir, maxBytesPerDay: size + 10, now: () => t, log: () => {} });
+    await fares(answer(503, 'busy'), second).price([trip], false);
+    await second.flush();
+    expect(second.status().dropped).toBe(1);
+    expect((await stat(join(dir, '2026-12-09.jsonl'))).size).toBe(size);
+    await rm(dir, { recursive: true });
+  });
+
+  it('keeps the HTTP status in the reason when a refusal says why', async () => {
+    const log = new FareLog({ log: () => {} });
+    const err = '<OJP><ojp:ErrorCondition><siri:OtherError><siri:ErrorText>invalid stop</siri:ErrorText></siri:OtherError></ojp:ErrorCondition></OJP>';
+    await fares(answer(400, err), log).price([trip], false);
+    expect(log.recent().failures[0]).toMatchObject({ kind: 'error', status: 400, reason: 'HTTP 400: invalid stop' });
   });
 });

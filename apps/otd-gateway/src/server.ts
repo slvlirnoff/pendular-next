@@ -158,7 +158,8 @@ createServer(async (req, res) => {
     if (path === 'fares/failures') {
       const kind = url.searchParams.get('kind') ?? undefined;
       want(!kind || ['error', 'unpriced', 'partial'].includes(kind), 'kind: error, unpriced or partial');
-      const limit = Math.min(100, Number(url.searchParams.get('limit') ?? 20) || 0);
+      const asked = Number(url.searchParams.get('limit') ?? 20);
+      const limit = Number.isFinite(asked) ? Math.min(100, Math.max(0, Math.floor(asked))) : 20;
       json(res, 200, fareFailures.recent(limit, kind as FareFailureKind | undefined));
       return;
     }

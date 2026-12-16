@@ -293,7 +293,8 @@ export class Fares {
       this.state.lastError = (e as Error).message;
       this.calls.failed(this.state.lastError, Date.now() - t0);
       (this.opts.log ?? console.log)(`fares: ${this.state.lastError}`);
-      failed('error', (xml !== undefined && ojpError(xml)) || this.state.lastError);
+      const said = xml !== undefined ? ojpError(xml) : undefined;
+      failed('error', said ? `HTTP ${status}: ${said}` : this.state.lastError);
       return undefined;
     }
   }

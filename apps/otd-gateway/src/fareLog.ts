@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FareTrip } from './fares.js';
 
@@ -106,7 +106,14 @@ export class FareLog {
       const day = entry.at.slice(0, 10);
       if (day !== this.day) {
         this.day = day;
-        this.bytesToday = 0;
+        // What an earlier start of the gateway wrote today counts too.
+        this.bytesToday = await stat(join(dir, `${day}.jsonl`)).then(
+          (st) => st.size,
+          (e: NodeJS.ErrnoException) => {
+            if (e.code === 'ENOENT') return 0;
+            throw e;
+          },
+        );
         await this.prune(day);
       }
       const line = JSON.stringify(entry) + '\n';
@@ -119,6 +126,7 @@ export class FareLog {
       this.bytesToday += n;
     } catch (e) {
       this.ready = undefined;
+      this.day = '';
       this.state.writeErrors++;
       this.o.log(`fares: failure log not written (${(e as Error).message})`);
     }
