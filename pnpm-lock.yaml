@@ -335,6 +335,19 @@ importers:
         specifier: workspace:*
         version: link:../engine
 
+  packages/plaza-db:
+    dependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.6.3
+        version: 0.6.3
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
+
   packages/reach:
     dependencies:
       '@pareto/engine':
