@@ -59,6 +59,15 @@ describe('site keys', () => {
     expect((await ask(a, from('10.0.0.1'))).status).toBe(429);
     expect((await ask(a, from('10.0.0.2'))).status).toBe(200);
     expect(clientOf('1.1.1.1, 2.2.2.2')).toBe('2.2.2.2');
+  });
+
+  it('leaves the site its budget when one visitor goes over theirs', async () => {
+    const a = app(2, () => 0, 1);
+    const from = (ip: string) => ({ origin: 'https://www.hotel.example', 'x-paths-key': 'hotel-7Hq2', 'x-forwarded-for': ip });
+    expect((await ask(a, from('10.0.0.1'))).status).toBe(200);
+    expect((await ask(a, from('10.0.0.1'))).status).toBe(429);
+    expect((await ask(a, from('10.0.0.1'))).status).toBe(429);
+    expect((await ask(a, from('10.0.0.2'))).status).toBe(200);
     expect(clientOf(undefined)).toBe('direct');
   });
 

@@ -87,7 +87,8 @@ export function embedAccess(sites: EmbedSite[], budget: Budget, selfOrigins: (ho
     const key = c.req.header('x-paths-key') ?? '';
     const site = sites.find((s) => s.key === key && (s.origins.includes('*') || s.origins.includes(origin)));
     if (!site) return cors(c.json({ error: 'this site is not set up for Paths: unknown key, or not for this address' }, 403));
-    if (!budget.take(site.key) || (perClient && !perClient.take(`${site.key} ${clientOf(c.req.header('x-forwarded-for'))}`))) {
+    // The visitor's own budget first: a client over its limit must not use up the site's.
+    if ((perClient && !perClient.take(`${site.key} ${clientOf(c.req.header('x-forwarded-for'))}`)) || !budget.take(site.key)) {
       const res = c.json({ error: 'too many requests for this site, try again in a minute' }, 429);
       res.headers.set('retry-after', '30');
       return cors(res);
