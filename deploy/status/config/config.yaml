@@ -13,7 +13,7 @@ ui:
   header: "${STATUS_TITLE}"
   dashboard-heading: "${STATUS_TITLE}"
   dashboard-subheading: "Checked every few minutes from another machine."
-  description: "Whether Pareto, Paths, Prism and Pendular are running, and the data and services behind them."
+  description: "Whether Pareto, Paths, Prism, Pendular and the Plaza demo are running, and the data and services behind them."
   default-sort-by: group
   dark-mode: false
   buttons:
@@ -29,6 +29,8 @@ ui:
       link: "${PENDULAR_URL}"
     - name: Pendular demo
       link: "${PENDULAR_DEMO_URL}"
+    - name: Plaza demo
+      link: "${PLAZA_DEMO_URL}"
 
 # The history of every check: kept across restarts and updates.
 storage:
@@ -119,6 +121,16 @@ endpoints:
   - name: Pendular demo
     <<: *site
     url: "${PENDULAR_DEMO_URL}/desk/"
+  # The Plaza demo (deploy/plaza), one host in folders: the shop, its admin and its own Paths.
+  - name: Plaza demo shop
+    <<: *site
+    url: "${PLAZA_DEMO_URL}/"
+  - name: Plaza demo admin
+    <<: *site
+    url: "${PLAZA_DEMO_URL}/admin/"
+  - name: Plaza demo Paths
+    <<: *site
+    url: "${PLAZA_DEMO_URL}/paths/fr/"
 
   # --- 2. what they run on ---------------------------------------------------------------------
   - name: API
@@ -286,6 +298,62 @@ endpoints:
     url: "${PENDULAR_URL}/api/health/services"
     conditions:
       - "[BODY].services.register.status == any(up, starting)"
+    alerts:
+      - type: telegram
+
+  # --- The Plaza demo (deploy/plaza): its two APIs, the mock partners and its own Paths and MOTIS ---
+  - name: Plaza shop API
+    <<: *service
+    url: "${PLAZA_DEMO_URL}/api/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[RESPONSE_TIME] < 2000"
+    alerts:
+      - type: telegram
+  - name: Plaza admin API
+    <<: *service
+    url: "${PLAZA_DEMO_URL}/admin/api/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[RESPONSE_TIME] < 2000"
+    alerts:
+      - type: telegram
+  # The hub of the mocks (SwissPass, Stripe, SMAPI, myBuxi) serves the Behind the scenes panel.
+  - name: Plaza mock partners
+    <<: *service
+    url: "${PLAZA_DEMO_URL}/partners/hub/panel.js"
+    conditions:
+      - "[STATUS] == 200"
+      - "[RESPONSE_TIME] < 2000"
+    alerts:
+      - type: telegram
+  # Plaza's Paths has a MOTIS of its own, with the on-demand zones (GTFS-Flex).
+  - name: Plaza routing (MOTIS)
+    <<: *service
+    url: "${PLAZA_DEMO_URL}/paths/health/services"
+    conditions:
+      - "[BODY].services.motis.status == up"
+    alerts:
+      - type: telegram
+  # The zones Paths draws and plans shuttles in (data/build/flex.json of its release).
+  - name: Plaza on-demand zones
+    <<: *service
+    interval: 10m
+    url: "${PLAZA_DEMO_URL}/api/paths/zones?min=45.8,5.9&max=47.9,10.6"
+    conditions:
+      - "[STATUS] == 200"
+      - "len([BODY]) > 0"
+    alerts:
+      - type: telegram
+  - name: Plaza data release
+    group: 3. Data
+    interval: 1h
+    url: "${PLAZA_DEMO_URL}/paths/health/data"
+    conditions:
+      - "[BODY].ok == true"
+      - "[BODY].timetable.daysLeft > 21"
     alerts:
       - type: telegram
 

@@ -1,0 +1,158 @@
+# Plaza's own web server, behind the Pareto stack's Caddy (TLS there: deploy/Caddyfile, PLAZA_ADDRESS).
+# One host, in folders: a demo. A production Plaza would put the shop, the admin and Paths on hosts of
+# their own, and the mocks would be the real partners.
+#
+#   /                      the shop (apps/plaza)            /api/*        plaza-api:8791
+#   /admin/                the admin (apps/plaza-admin)     /admin/api/*  plaza-admin-api:8792
+#   /partners/<name>/      the mock partners (apps/partners, hub 8800, swisspass 8801, stripe 8802,
+#                          smapi 8803, ondemand 8804)
+#   /paths/, /api/paths/*, /embed/, /fonts/, /icons/, /map/   Paths with on-demand (plaza-paths:8787);
+#                          /paths/health/* its /api/health/* (the status page reads its MOTIS there)
+#   /_s/api/send           usage statistics, to Umami on Pareto's network
+#
+# Mailpit is not published (it holds every visitor's e-mails): the panel shows a basket's own.
+# flush_interval -1: the consoles, the panel and the shop follow live streams (server-sent events).
+{
+	admin off
+	auto_https off
+	# Pareto's Caddy in front: keep the visitor's address and https in X-Forwarded-*.
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	# Compressed: the pages, the scripts, the JSON, and Paths' NDJSON streams (gzip flushes with the
+	# proxy; zstd held the event streams back). Not the server-sent events: they go as they come.
+	encode gzip {
+		match {
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/plain*
+			header Content-Type text/javascript*
+			header Content-Type application/javascript*
+			header Content-Type application/json*
+			header Content-Type application/x-ndjson*
+			header Content-Type application/geo+json*
+			header Content-Type application/manifest+json*
+			header Content-Type image/svg+xml*
+			header Content-Type font/*
+		}
+	}
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+
+	# Usage statistics (apps/plaza/src/track.ts, and Paths' own): handed to Umami on Pareto's network.
+	# The visitor's address comes from Pareto's Caddy.
+	@stats {
+		method POST
+		path /_s/api/send
+	}
+	handle @stats {
+		request_body {
+			max_size 16KB
+		}
+		rewrite * /api/send
+		reverse_proxy umami:3000 {
+			header_up X-Stats-Client {http.request.header.X-Forwarded-For}
+		}
+	}
+
+	# The health of Paths and of its MOTIS (the Pareto app's /api/health/*), for the status page.
+	@pathsHealth path /paths/health/*
+	handle @pathsHealth {
+		uri replace /paths/health/ /api/health/ 1
+		reverse_proxy plaza-paths:8787
+	}
+
+	# Paths with the on-demand zones (its own app and MOTIS): the planner, its API, the widget, and the
+	# public files the planner reads at the root (it is built for /paths/ of a Pareto host).
+	@paths path /paths /paths/* /api/paths/* /embed /embed/* /fonts/* /icons/* /map/*
+	handle @paths {
+		# As on Pareto's hosts (deploy/Caddyfile): the base map comes from OpenFreeMap; "my position" is asked.
+		header Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tiles.openfreemap.org; font-src 'self' data:; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; child-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		reverse_proxy plaza-paths:8787 {
+			transport http {
+				response_header_timeout 100s
+			}
+		}
+	}
+
+	# The mock partners. Their pages say they are mocks.
+	redir /partners /partners/hub/
+	redir /partners/ /partners/hub/
+	handle_path /partners/hub/* {
+		reverse_proxy plaza-partners:8800 {
+			flush_interval -1
+		}
+	}
+	handle_path /partners/swisspass/* {
+		reverse_proxy plaza-partners:8801 {
+			flush_interval -1
+		}
+	}
+	handle_path /partners/stripe/* {
+		reverse_proxy plaza-partners:8802 {
+			flush_interval -1
+		}
+	}
+	handle_path /partners/smapi/* {
+		reverse_proxy plaza-partners:8803 {
+			flush_interval -1
+		}
+	}
+	handle_path /partners/ondemand/* {
+		reverse_proxy plaza-partners:8804 {
+			flush_interval -1
+		}
+	}
+
+	# The admin: its API, then the single-page app under /admin/.
+	handle /admin/api/* {
+		reverse_proxy plaza-admin-api:8792 {
+			transport http {
+				response_header_timeout 120s
+			}
+		}
+	}
+	redir /admin /admin/
+	handle_path /admin/* {
+		header X-Frame-Options "DENY"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		root * /srv/admin
+		try_files {path} /index.html
+		file_server
+	}
+
+	# The shop: its API (SSE at /api/demo/events), then the single-page app.
+	handle /api/* {
+		reverse_proxy plaza-api:8791 {
+			flush_interval -1
+			transport http {
+				response_header_timeout 120s
+			}
+		}
+	}
+	handle {
+		header X-Frame-Options "DENY"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		root * /srv/shop
+		try_files {path} /index.html
+		file_server
+	}
+
+	@assets path /assets/* /admin/assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	@html path / /index.html /admin/ /admin/index.html
+	header @html Cache-Control "no-cache"
+
+	log {
+		output stdout
+		format console
+	}
+}

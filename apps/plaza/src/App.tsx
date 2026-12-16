@@ -8,6 +8,7 @@ import { FromPaths } from './pages/FromPaths';
 import { AccountPage } from './pages/Account';
 import { OrderPage } from './pages/Order';
 import { RidePage } from './pages/Ride';
+import { trackPage } from './track';
 
 /** Paths, for "Plan a trip" and "Open in Paths". */
 export const PATHS_URL: string = import.meta.env.VITE_PATHS_URL ?? 'http://localhost:5175/';
@@ -92,6 +93,8 @@ export function App() {
   useEffect(() => {
     if (!['basket', 'order'].includes(parts[0] ?? '') || parts[1] === 'new') setPanelBasket(null);
   }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Usage statistics: the kind of page only (track.ts).
+  useEffect(() => trackPage(url.pathname, lang), [url.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const demo = config?.demo !== false;
   return (

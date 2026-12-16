@@ -1,0 +1,8 @@
+# A local test of the whole demo, without Pareto's Caddy in front (README.md, "Local test"):
+#   docker network create pareto_default    # once, if there is no Pareto stack here
+#   PLAZA_ADDRESS=plaza-demo.localhost PLAZA_PUBLIC_URL=http://plaza-demo.localhost:8095 PLAZA_SECURE_COOKIES=0 \
+#     docker compose -f compose.yml -f compose.local.yml up -d --build
+# then http://plaza-demo.localhost:8095/ . The APIs reach that address through the host (extra_hosts).
+services:
+  plaza-web:
+    ports: ["${PLAZA_LOCAL_PORT:-8095}:80"]

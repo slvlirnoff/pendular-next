@@ -57,7 +57,7 @@ each traveller on their own and keep the purchaser apart:
 
 ## Public demo and privacy
 
-`DEMO_PUBLIC=1` (set in `deploy/compose.plaza.yml`): visitors see only their own basket (`?basket=B-…` on
+`DEMO_PUBLIC=1` (set in `deploy/plaza/compose.yml`): visitors see only their own basket (`?basket=B-…` on
 `/state`, `/events`, `/mail/messages`, consoles); the view of every basket, global fault switches and a full
 reset need `X-Demo-Admin` = `DEMO_ADMIN_TOKEN` (no token = nobody). Fault switches with a basket apply to that
 basket's requests only; Reset with a basket puts its switches back. Mailpit is not published in that setup.
@@ -92,5 +92,4 @@ at 45 km/h (no road network). Airolo is outside the zone.
 `PARTNERS_HOST` (127.0.0.1), `PARTNERS_HUB_PORT`, `SWISSPASS_PORT`, `STRIPE_MOCK_PORT`, `SMAPI_PORT`, `ONDEMAND_PORT`,
 `PARTNERS_PUBLIC_BASE` (e.g. `https://paths-demo.pwt.ch/partners`, or one `*_PUBLIC_URL` per mock),
 `MAILPIT_API` (http://localhost:8025), `MAILPIT_PUBLIC_URL`, `DEMO_PUBLIC`, `DEMO_ADMIN_TOKEN`, `DEMO_RESET_EVERY_S`, plus the
-webhook and client variables above. Deploy: `deploy/compose.plaza.yml` (partners + Mailpit) and the
-`PLAZA_ADDRESS` block of `deploy/Caddyfile` (`/partners/<name>/`).
+webhook and client variables above. Deploy: `deploy/plaza` (the whole demo on one host; the mocks under `/partners/<name>/`).

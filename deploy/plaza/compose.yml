@@ -1,0 +1,274 @@
+# The Plaza demo (webshop of trains + on-demand shuttles) next to the Pareto stack (deploy/compose.yml)
+# on the same VM, as a compose project of its own: building or restarting it never touches Pareto,
+# Paths, Prism, Pendular or the statistics. One host (PLAZA_ADDRESS), in folders (Caddyfile here).
+#
+#   plaza-web        the shop and the admin, and the proxy to everything else; joins Pareto's network
+#                    so that its Caddy (TLS, deploy/Caddyfile) reaches it as plaza-web:80
+#   plaza-api        the shop's API (apps/plaza-api)
+#   plaza-admin-api  the admin's API (apps/plaza-admin-api)
+#   plaza-db         their Postgres (volume plaza_db; both share it)
+#   plaza-partners   the mock partners (apps/partners): SwissPass, Stripe, SBB SMAPI, myBuxi, the hub
+#   plaza-mailpit    the e-mails Plaza sends (internal only)
+#   plaza-paths      Paths with the on-demand zones: the Pareto app image built for Plaza
+#   plaza-motis      Paths' MOTIS, with the GTFS-Flex zones (its data: update-data.sh here)
+#
+# Run from this directory:  docker compose up -d --build     (see README.md)
+# Service names start with "plaza-": they are also names on Pareto's network.
+name: plaza
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+x-image-args: &image-args
+  NODE_IMAGE: ${PLAZA_NODE_IMAGE:-node:22-bookworm-slim}
+  CADDY_IMAGE: ${PLAZA_CADDY_IMAGE:-caddy:2.8-alpine}
+
+# The two APIs and the mocks run the same image (built once, by plaza-api).
+x-node: &node
+  image: plaza-node:local
+  pull_policy: never
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp", "/home/node"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging: *logging
+
+x-public: &public
+  # The visitor's browser goes to these: the host and the mocks' folders on it.
+  PLAZA_PUBLIC_URL: &url ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}
+
+services:
+  plaza-web:
+    build:
+      context: ../..
+      dockerfile: deploy/plaza/Dockerfile
+      target: web
+      args:
+        <<: *image-args
+        VITE_PATHS_URL: /paths/
+        VITE_PLAZA_STATS_WEBSITE: ${PLAZA_STATS_WEBSITE-8f3c2a61-5d4e-4b7a-9c1f-2e6d8a0b4c37}
+    image: plaza-web:local
+    restart: unless-stopped
+    expose: ["80"]
+    networks: [default, pareto]
+    mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  plaza-db:
+    image: ${PLAZA_POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: plaza
+      POSTGRES_DB: plaza
+      POSTGRES_PASSWORD: ${PLAZA_DB_PASSWORD:?set PLAZA_DB_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plaza -d plaza"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    mem_limit: 512m
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+
+  plaza-api:
+    <<: *node
+    build:
+      context: ../..
+      dockerfile: deploy/plaza/Dockerfile
+      target: node
+      args: *image-args
+    pull_policy: build
+    working_dir: /app/apps/plaza-api
+    depends_on:
+      plaza-db: { condition: service_healthy }
+    environment:
+      NODE_OPTIONS: --max-old-space-size=384
+      PLAZA_API_HOST: 0.0.0.0
+      PLAZA_API_PORT: "8791"
+      PLAZA_DATABASE_URL: postgres://plaza:${PLAZA_DB_PASSWORD}@plaza-db:5432/plaza
+      PLAZA_WEB_URL: *url
+      PLAZA_API_URL: *url
+      PLAZA_SECURE_COOKIES: ${PLAZA_SECURE_COOKIES:-1}
+      DEMO_PUBLIC: "1"
+      DEMO_ADMIN_TOKEN: ${PLAZA_DEMO_ADMIN_TOKEN:?set PLAZA_DEMO_ADMIN_TOKEN in .env}
+      # The browser is sent to the SwissPass mock to sign in; the API reads its discovery and keys
+      # there too (the public address: the ID token names it as issuer).
+      SWISSPASS_ISSUER: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners/swisspass
+      STRIPE_API_BASE: http://plaza-partners:8802
+      SMAPI_BASE: http://plaza-partners:8803
+      ONDEMAND_BASE: http://plaza-partners:8804
+      SMTP_URL: smtp://plaza-mailpit:1025
+      # The hub: reset from the API, and the Behind the scenes panel loaded by the browser.
+      PARTNERS_HUB: http://plaza-partners:8800
+      PARTNERS_HUB_PUBLIC: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners/hub
+      SWISSPASS_CONSOLE: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners/swisspass/console
+      STRIPE_CONSOLE: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners/stripe/console
+      SMAPI_CONSOLE: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners/smapi/console
+      ONDEMAND_CONSOLE: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners/ondemand/console
+      # Mailpit is not published: the panel shows a basket's own e-mails.
+      MAILPIT_UI: ""
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8791/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    extra_hosts: &hairpin
+      # The API fetches the ticket PDFs and SwissPass' keys at the public address: straight to the
+      # Caddy of this VM (published ports), not around the internet.
+      - "${PLAZA_ADDRESS:-plaza-demo.localhost}:${PLAZA_HOST_GATEWAY:-host-gateway}"
+    mem_limit: 512m
+
+  plaza-admin-api:
+    <<: *node
+    working_dir: /app/apps/plaza-admin-api
+    depends_on:
+      plaza-db: { condition: service_healthy }
+      # The shop's API creates the tables first; the admin then adds its demo data to an empty shop.
+      plaza-api: { condition: service_healthy }
+    environment:
+      NODE_OPTIONS: --max-old-space-size=384
+      PLAZA_ADMIN_HOST: 0.0.0.0
+      PLAZA_ADMIN_PORT: "8792"
+      PLAZA_DATABASE_URL: postgres://plaza:${PLAZA_DB_PASSWORD}@plaza-db:5432/plaza
+      PLAZA_ADMIN_SECURE: ${PLAZA_SECURE_COOKIES:-1}
+      PLAZA_ADMIN_SECRET: ${PLAZA_ADMIN_SECRET:?set PLAZA_ADMIN_SECRET in .env}
+      # 1: the login page offers the demo accounts (a public demo); 0: staff sign in with their own.
+      PLAZA_ADMIN_DEMO: ${PLAZA_ADMIN_DEMO:-1}
+      PLAZA_ADMIN_SEED: ${PLAZA_ADMIN_SEED:-1}
+      PLAZA_API_URL: http://plaza-api:8791
+      PARTNERS_HUB_URL: http://plaza-partners:8800
+      DEMO_ADMIN_TOKEN: ${PLAZA_DEMO_ADMIN_TOKEN}
+      SWISSPASS_MOCK_URL: http://plaza-partners:8801
+      STRIPE_MOCK_URL: http://plaza-partners:8802
+      SMAPI_MOCK_URL: http://plaza-partners:8803
+      ONDEMAND_MOCK_URL: http://plaza-partners:8804
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8792/admin/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    mem_limit: 512m
+
+  plaza-partners:
+    <<: *node
+    working_dir: /app/apps/partners
+    environment:
+      NODE_OPTIONS: --max-old-space-size=384
+      PARTNERS_HOST: 0.0.0.0
+      PARTNERS_PUBLIC_BASE: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners
+      MAILPIT_API: http://plaza-mailpit:8025/mail
+      # Public demo: a visitor sees and switches only their own basket (events, state, e-mails, faults);
+      # the view of every basket, global faults and a full reset need X-Demo-Admin = DEMO_ADMIN_TOKEN.
+      DEMO_PUBLIC: "1"
+      DEMO_ADMIN_TOKEN: ${PLAZA_DEMO_ADMIN_TOKEN}
+      DEMO_RESET_EVERY_S: ${PLAZA_DEMO_RESET_EVERY_S:-15}
+      STRIPE_WEBHOOK_URL: http://plaza-api:8791/api/webhooks/stripe
+      STRIPE_WEBHOOK_SECRET: whsec_mock_plaza
+      ONDEMAND_WEBHOOK_URL: http://plaza-api:8791/api/webhooks/osdm
+      # The shop's sign-in comes back to https://<host>/api/auth/callback.
+      SWISSPASS_CLIENTS: '[{"id":"plaza-demo","secret":"plaza-demo-secret","name":"Plaza","redirectPrefixes":["${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/"]}]'
+    expose: ["8800", "8801", "8802", "8803", "8804"]
+    healthcheck:
+      # /state is for the admin in a public demo; the panel script is public.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8800/panel.js').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    extra_hosts: *hairpin
+    mem_limit: 512m
+
+  # The e-mails Plaza sends (SMTP plaza-mailpit:1025). Not published: visitors read their basket's e-mails
+  # in the panel's Email tab; the whole inbox only through an SSH tunnel (README).
+  plaza-mailpit:
+    image: ${PLAZA_MAILPIT_IMAGE:-axllent/mailpit:v1.27}
+    restart: unless-stopped
+    expose: ["1025", "8025"]
+    environment:
+      MP_WEBROOT: mail
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+  # Paths' MOTIS: the Swiss timetable, the streets and the on-demand zones (GTFS-Flex), its own
+  # data in $PLAZA_DATA_DIR/current/motis (update-data.sh here). Real time from Pareto's otd service.
+  plaza-motis:
+    image: ${PLAZA_MOTIS_IMAGE:-ghcr.io/slvlirnoff/pendular-motis:fork-latest}
+    restart: unless-stopped
+    expose: ["8080"]
+    volumes:
+      - type: bind
+        source: ${PLAZA_DATA_DIR:-./data}/current/motis
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+    networks: [default, pareto]
+    # One timetable year and the streets: ~1.5 GB.
+    mem_limit: ${PLAZA_MOTIS_MEM:-3g}
+    memswap_limit: ${PLAZA_MOTIS_MEM:-3g}
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+  # Paths, built to send its "Buy" and "Book the ride" buttons to this shop, planning with the shuttles.
+  plaza-paths:
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile.app
+      args:
+        VITE_PATHS_PLAZA_URL: *url
+        # "Compare the yearly prices" goes to Pareto, on its own host.
+        VITE_PATHS_PARETO_URL: ${PLAZA_PARETO_URL:-https://pareto.pathworkstech.ch}
+    image: plaza-paths:local
+    restart: unless-stopped
+    depends_on:
+      plaza-motis: { condition: service_healthy }
+    environment:
+      MOTIS_URL: http://plaza-motis:8080
+      # Occupancy, train formation and prices: Pareto's otd service, on its network.
+      OTD_URL: ${PLAZA_OTD_URL-http://otd:8090}
+      FLEX_PATH: /data/flex.json
+      PARKING_PATH: /data/parking.json
+      VALHALLA_URL: "off"
+      PORT: "8787"
+    expose: ["8787"]
+    volumes:
+      - type: bind
+        source: ${PLAZA_DATA_DIR:-./data}/current
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+    networks: [default, pareto]
+    mem_limit: 768m
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging: *logging
+
+volumes:
+  db:
+
+networks:
+  default:
+  # Pareto's network (deploy/compose.yml, project "pareto"): its Caddy, Umami and otd are there.
+  pareto:
+    external: true
+    name: ${PARETO_NETWORK:-pareto_default}

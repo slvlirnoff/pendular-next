@@ -1,0 +1,93 @@
+# The Plaza demo on the Pareto VM
+
+Plaza, the webshop of the on-demand demonstration (trains and myBuxi shuttles in one booking), with its
+admin, its mock partners and a Paths that plans the shuttles, next to the Pareto stack (`deploy/compose.yml`,
+project `pareto`) on the same VM, as a compose project of its own (`plaza`). One host, in folders:
+
+| Path on `PLAZA_ADDRESS` (plaza-demo.pathworkstech.ch) | Service | What |
+| --- | --- | --- |
+| `/` and `/api/*` | `plaza-web`, `plaza-api` | the shop (apps/plaza) and its API (apps/plaza-api) |
+| `/admin/` and `/admin/api/*` | `plaza-web`, `plaza-admin-api` | the admin (apps/plaza-admin, apps/plaza-admin-api) |
+| `/partners/{hub,swisspass,stripe,smapi,ondemand}/` | `plaza-partners` | the mocks and their consoles (apps/partners) |
+| `/paths/`, `/api/paths/*`, `/embed/` (+ `/fonts/`, `/icons/`, `/map/`) | `plaza-paths`, `plaza-motis` | Paths with the on-demand zones, on a MOTIS of its own |
+| `/paths/health/*` | `plaza-paths` | its `/api/health/*` (MOTIS, data release), for the status page |
+| `/_s/api/send` | Pareto's `umami` | usage statistics (site "Plaza demo"; Paths' pages count for "Paths") |
+
+`plaza-db` (Postgres) is shared by the two APIs; `plaza-mailpit` holds the e-mails Plaza sends and is not
+published (the panel shows a basket's own). Pareto's Caddy terminates TLS for the host and hands it to
+`plaza-web:80` over Pareto's network (`pareto_default`), as for Pendular (`deploy/pendular`). `plaza-motis`
+and `plaza-paths` are on that network too: real time and prices come from Pareto's `otd` service. Paths'
+MOTIS is Plaza's own, so nothing here touches Paths in production.
+
+A production Plaza would rather put the shop, the admin and Paths on hosts of their own, with the real
+partners instead of the mocks.
+
+## First setup
+
+```sh
+git clone https://github.com/slvlirnoff/pendular-next.git ~/plaza && cd ~/plaza && git checkout plaza/main
+cd deploy/plaza
+for k in PLAZA_DB_PASSWORD PLAZA_DEMO_ADMIN_TOKEN PLAZA_ADMIN_SECRET; do echo "$k=$(openssl rand -hex 24)"; done > .env
+printf 'PLAZA_ADDRESS=plaza-demo.pathworkstech.ch\nPLAZA_DATA_DIR=/srv/plaza\n' >> .env && chmod 600 .env
+sudo mkdir -p /srv/plaza && sudo chown "$(id -u):$(id -g)" /srv/plaza
+./update-data.sh            # Paths' data: MOTIS with the on-demand zones (about 20 min, see below)
+docker compose up -d --build
+```
+
+### Pareto's Caddy
+
+`deploy/Caddyfile` has a block for `PLAZA_ADDRESS` and `deploy/compose.yml` passes it to Caddy; set it in
+`deploy/.env`. DNS must point the host at the VM before Caddy asks for the certificate. Load it into the
+running Caddy without a recreate (as in `deploy/pendular/README.md`; name every host the file uses that the
+container's environment does not have yet):
+
+```sh
+docker cp ~/plaza/deploy/Caddyfile pareto-caddy-1:/etc/caddy/Caddyfile.next
+docker exec -e PLAZA_ADDRESS=plaza-demo.pathworkstech.ch -e PENDULAR_ADDRESS=pendular.pathworkstech.ch \
+  -e PENDULAR_DEMO_ADDRESS=pendular-demo.pathworkstech.ch \
+  pareto-caddy-1 caddy reload --config /etc/caddy/Caddyfile.next --adapter caddyfile
+```
+
+### Usage statistics
+
+The site "Plaza demo" is in `deploy/stats-sites.mjs` (`PLAZA_DEMO_DOMAIN` from `PLAZA_ADDRESS` in
+`setup-stats.sh`). The shop counts its pages (`apps/plaza/src/track.ts`): the kind of page only (`/basket/:id`,
+`/order/:id`, no query), never a basket or order id, a name or an e-mail. The admin is not counted.
+`PLAZA_STATS_WEBSITE=` (empty) in `.env` builds a shop that counts nothing.
+
+## Update
+
+```sh
+cd ~/plaza && git pull --ff-only && cd deploy/plaza && docker compose up -d --build
+```
+
+## Paths' data
+
+`update-data.sh` here builds a release into `$PLAZA_DATA_DIR/releases/<stamp>` (GTFS 2027, OSM, the national
+GTFS-Flex feed, station parking; `motis-config.yml`: one timetable year and the `flex` dataset), checks it with
+a throw-away MOTIS, flips `current` and recreates `plaza-motis` and `plaza-paths` (rolled back if they are not
+healthy). Never run `deploy/update-data.sh` for Plaza: it is Pareto's and recreates Pareto's MOTIS and app.
+The import runs with `--memory ${PLAZA_IMPORT_MEM:-6g}` so that it cannot crowd the services. A release
+built elsewhere (e.g. a workstation, `REUSE_RAW=<data/raw>` to skip the downloads) can be copied to
+`/srv/plaza/releases/` and linked as `current`.
+
+## Memory
+
+`plaza-motis` ~1.5 GB (one timetable year, limit 3 GB), `plaza-paths` ~300 MB, the APIs and the mocks
+~100-200 MB each, Postgres and Mailpit a few tens. Some 2.5 GB in all.
+
+## Mailpit, and resetting the demo
+
+The whole inbox (every visitor's e-mails) only through a tunnel:
+`docker compose exec plaza-mailpit wget -qO- http://127.0.0.1:8025/mail/api/v1/messages | head`.
+A full reset of the shop, the mocks and Mailpit: `POST /api/demo/reset` with `X-Demo-Admin: $PLAZA_DEMO_ADMIN_TOKEN`.
+
+## Local test
+
+`compose.local.yml` publishes `plaza-web` on :8095 without Pareto's Caddy:
+
+```sh
+docker network create pareto_default   # once, without a Pareto stack on the machine
+printf 'PLAZA_ADDRESS=plaza-demo.localhost\nPLAZA_PUBLIC_URL=http://plaza-demo.localhost:8095\nPLAZA_SECURE_COOKIES=0\nPLAZA_OTD_URL=\n' >> .env
+docker compose -f compose.yml -f compose.local.yml up -d --build
+```
