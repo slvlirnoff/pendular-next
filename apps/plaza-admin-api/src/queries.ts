@@ -117,7 +117,7 @@ export async function basketStats(q: Queryable, s: Scope, r: Range) {
   };
 }
 
-export interface ListArgs { page?: number; pageSize?: number; q?: string; status?: string; source?: string; operator?: string; kind?: string; range?: Range }
+export interface ListArgs { page?: number; pageSize?: number; q?: string; status?: string; source?: string; operator?: string; kind?: string; range?: Range; customerId?: string }
 const page = (a: ListArgs) => {
   const size = Math.min(Math.max(a.pageSize ?? 50, 1), 10_000);
   return { size, offset: (Math.max(a.page ?? 1, 1) - 1) * size };
@@ -149,10 +149,20 @@ export async function basketDetail(q: Queryable, s: Scope, id: string) {
   if (!b) return null;
   const items = (await q.query(`select * from basket_item where basket_id = $1 order by id`, [id])).rows as { operator: string }[];
   if (s.operator && !items.some((i) => i.operator === s.operator)) return null;
-  const ev = (await q.query(`select * from event where basket_id = $1 order by ts, id`, [id])).rows;
+  const ev = (await q.query(`select * from event where basket_id = $1 order by ts, id`, [id])).rows as { source: string }[];
   const order = (await q.query(`select id, number from orders where basket_id = $1`, [id])).rows[0] ?? null;
-  return { basket: b, travellers: await party(q, id), items: s.operator ? items.filter((i) => i.operator === s.operator) : items, events: ev, order };
+  // An operator sees its own gateway's events and not the Paths trip (which shows the other operator's legs).
+  const hide = hiddenSource(s);
+  return {
+    basket: s.operator ? { ...b, paths_payload: null } : b,
+    events: hide ? ev.filter((e) => e.source !== hide) : ev,
+    order,
+    travellers: await party(q, id), items: s.operator ? items.filter((i) => i.operator === s.operator) : items,
+  };
 }
+
+/** The other operator's gateway, whose events an operator does not see. */
+export const hiddenSource = (s: Scope) => (s.operator === 'mybuxi' ? 'osdm_smapi' : s.operator === 'SBB' ? 'osdm_ondemand' : null);
 
 /** A basket's travel party, in the order the customer entered it. */
 export async function party(q: Queryable, basketId: string) {
@@ -168,6 +178,7 @@ export async function orders(q: Queryable, s: Scope, a: ListArgs) {
   if (op) w.push(`exists (select 1 from booking bk where bk.order_id = o.id and bk.operator = $${p.push(op)})`);
   if (a.kind) w.push(`exists (select 1 from basket_item i where i.basket_id = o.basket_id and i.kind = $${p.push(a.kind)})`);
   if (a.source) w.push(`b.source = $${p.push(a.source)}`);
+  if (a.customerId) w.push(`o.customer_id = $${p.push(a.customerId)}`);
   // Support also finds an order by any traveller's name (a parent booked; the child calls).
   if (a.q) w.push(`(o.number ilike $${p.push(`%${a.q}%`)} or o.id ilike $${p.length} or c.name ilike $${p.length} or c.email ilike $${p.length} or o.stripe_payment_intent_id ilike $${p.length}
     or exists (select 1 from traveller t where t.basket_id = o.basket_id and concat_ws(' ', t.first_name, t.last_name) ilike $${p.length}))`);
@@ -197,10 +208,13 @@ export async function orderDetail(q: Queryable, s: Scope, id: string) {
   const tickets = ids.length ? (await q.query(`select * from ticket where booking_id = any($1) order by booking_id, id`, [ids])).rows : [];
   const refunds = (await q.query(`select * from refund where order_id = $1 order by created_at`, [o.id])).rows as { booking_id: string | null }[];
   const ev = (await q.query(`select * from event where basket_id = $1 or order_id = $2 order by ts, id`, [o.basket_id, o.id])).rows as { source: string }[];
-  const hideSrc = s.operator === 'mybuxi' ? 'osdm_smapi' : s.operator === 'SBB' ? 'osdm_ondemand' : null;
+  const hideSrc = hiddenSource(s);
+  // An operator sees its own share of the order, no payment ids, and the customer's name only.
+  const own = Math.round(mine.reduce((t, b) => t + Number((b as unknown as { amount_chf: number }).amount_chf), 0) * 100) / 100;
+  const c = customer as { id: string; name: string | null } | null;
   return {
-    order: o,
-    customer,
+    order: s.operator ? { ...o, total_chf: own, stripe_payment_intent_id: null, stripe_checkout_session_id: null } : o,
+    customer: s.operator && c ? { id: c.id, name: c.name, email: null, phone: null, swisspass_uid: null, travel_cards: [], anonymised_at: null, created_at: null } : customer,
     travellers: await party(q, o.basket_id),
     items,
     bookings: mine,
@@ -213,7 +227,8 @@ export async function orderDetail(q: Queryable, s: Scope, id: string) {
 export async function customers(q: Queryable, s: Scope, a: ListArgs) {
   const p: unknown[] = [];
   const w: string[] = [];
-  if (a.q) w.push(`(c.name ilike $${p.push(`%${a.q}%`)} or c.email ilike $${p.length} or c.swisspass_uid ilike $${p.length} or c.id ilike $${p.length})`);
+  if (a.q) w.push(`(c.name ilike $${p.push(`%${a.q}%`)} or c.email ilike $${p.length} or c.swisspass_uid ilike $${p.length} or c.id ilike $${p.length}
+    or exists (select 1 from companion cp where cp.customer_id = c.id and concat_ws(' ', cp.first_name, cp.last_name) ilike $${p.length}))`);
   if (a.status === 'swisspass') w.push('c.swisspass_uid is not null');
   if (a.status === 'guest') w.push('c.swisspass_uid is null');
   if (s.operator) w.push(`exists (select 1 from orders o join booking bk on bk.order_id = o.id where o.customer_id = c.id and bk.operator = $${p.push(s.operator)})`);
@@ -233,9 +248,7 @@ export async function customers(q: Queryable, s: Scope, a: ListArgs) {
 export async function customerDetail(q: Queryable, s: Scope, id: string) {
   const c = (await q.query(`select * from customer where id = $1`, [id])).rows[0];
   if (!c) return null;
-  const list = await orders(q, s, { pageSize: 200 });
-  const mine = (await q.query<{ id: string }>(`select id from orders where customer_id = $1`, [id])).rows.map((r) => r.id);
-  const rows = list.rows.filter((r) => mine.includes((r as { id: string }).id));
+  const rows = (await orders(q, s, { customerId: id, pageSize: 10_000 })).rows;
   if (s.operator && !rows.length) return null;
   // Saved companions are the customer's own data: not shown to operators.
   const companions = s.operator ? [] : (await q.query(`select * from companion where customer_id = $1 order by created_at, id`, [id])).rows;
@@ -298,7 +311,7 @@ export async function report(q: Queryable, s: Scope, name: string, r: Range) {
        group by 1,2,3 order by 1,2,3`, p);
     const p2: unknown[] = [];
     const refunds = await q.query<{ day: string; amount: number }>(
-      `select ${day('rf.created_at')} as day, sum(rf.amount_chf) amount from refund rf join booking bk on bk.id = rf.booking_id where ${inRange('rf.created_at', r, p2)} ${s.operator ? `and bk.operator = $${p2.push(s.operator)}` : ''} group by 1`, p2);
+      `select ${day('rf.created_at')} as day, sum(rf.amount_chf) amount from refund rf left join booking bk on bk.id = rf.booking_id where ${inRange('rf.created_at', r, p2)} ${s.operator ? `and bk.operator = $${p2.push(s.operator)}` : ''} group by 1`, p2);
     const rf = new Map(refunds.rows.map((x) => [x.day, num(x.amount)]));
     return { rows: rows.rows, refundsByDay: [...rf.entries()].map(([d, amount]) => ({ day: d, amount })) };
   }

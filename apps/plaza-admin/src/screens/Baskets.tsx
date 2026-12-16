@@ -132,7 +132,7 @@ export const travellerName = (tv: Traveller, t: (k: string) => string) => (tv.an
 export const cardLabel = (c: string | null | undefined, t: (k: string) => string) => (c ? t(`card.${c}`) : '–');
 
 /** A basket's travel party: who travels, fare type, birth date and card (the booker and saved companions marked). */
-export function TravellersTable({ travellers, tickets }: { travellers: Traveller[]; tickets?: { traveller_id: string | null }[] }) {
+export function TravellersTable({ travellers, tickets, onRefund }: { travellers: Traveller[]; tickets?: { traveller_id: string | null; status?: string }[]; onRefund?: (tv: Traveller) => void }) {
   const { t } = useI18n();
   return (
     <DataTable
@@ -144,7 +144,12 @@ export function TravellersTable({ travellers, tickets }: { travellers: Traveller
         { key: 'ty', label: t('tv.type'), render: (tv) => t(`ttype.${tv.type}`) },
         { key: 'b', label: t('tv.birth'), render: (tv) => <span className="num">{tv.birth_date ? day(tv.birth_date.slice(0, 10)) : '–'}</span> },
         { key: 'c', label: t('tv.card'), render: (tv) => cardLabel(tv.travel_card, t) },
-        ...(tickets ? [{ key: 'tk', label: t('od.tickets'), align: 'r' as const, render: (tv: Traveller) => int(tickets.filter((k) => k.traveller_id === tv.id).length) }] : []),
+        ...(tickets ? [{ key: 'tk', label: t('od.tickets'), align: 'r' as const, render: (tv: Traveller) => {
+          const own = tickets.filter((k) => k.traveller_id === tv.id);
+          const off = own.filter((k) => k.status === 'cancelled').length;
+          return <>{int(own.length)}{off > 0 && <><br /><span className="subtle">{t('tv.cancelledN', { n: off })}</span></>}</>;
+        } }] : []),
+        ...(tickets && onRefund ? [{ key: 'x', label: '', render: (tv: Traveller) => (tickets.some((k) => k.traveller_id === tv.id && k.status === 'valid') ? <button className="btn s" onClick={() => onRefund(tv)}>{t('od.refundTraveller')}</button> : null) }] : []),
       ]}
     />
   );

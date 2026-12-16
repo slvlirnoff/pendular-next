@@ -56,7 +56,7 @@ export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'plain' | '';
 export const Badge = ({ tone = '', children }: { tone?: Tone; children: ReactNode }) => <span className={`badge ${tone}`}>{children}</span>;
 
 const TONES: Record<string, Tone> = {
-  paid: 'ok', confirmed: 'ok', fulfilled: 'ok', ok: 'ok',
+  paid: 'ok', confirmed: 'ok', fulfilled: 'ok', ok: 'ok', valid: 'ok',
   checkout: 'info', open: 'info', provisional: 'info', partially_refunded: 'warn',
   abandoned: 'warn', expired: '', refunded: '', cancelled: 'bad', failed: 'bad', no_offer: 'warn',
 };

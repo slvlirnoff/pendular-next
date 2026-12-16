@@ -74,12 +74,16 @@ interface Detail {
 export function OrderDetail({ id, me }: { id: string; me: Me }) {
   const { t } = useI18n();
   const { data, error, reload, setData } = useApi<Detail>(`/orders/${encodeURIComponent(id)}`);
-  const [panel, setPanel] = useState<null | { kind: 'refund' } | { kind: 'cancel'; booking: Booking }>(null);
+  const [panel, setPanel] = useState<null | { kind: 'refund'; traveller?: Traveller } | { kind: 'cancel'; booking: Booking }>(null);
   const [note, setNote] = useState('');
   if (error) return <ErrorBox error={error} retry={reload} />;
   if (!data) return <Loading />;
   const o = data.order;
   const canAct = me.role !== 'operator';
+  const refundFor = (ticketId: string) => {
+    const tv = data.travellers.find((x) => x.id === data.tickets.find((k) => k.id === ticketId)?.traveller_id);
+    return tv ? t('od.refundFor', { name: travellerName(tv, t) }) : ticketId;
+  };
   const resend = async (tk: Ticket) => {
     await post(`/tickets/${tk.id}/resend`);
     setNote(t('od.resent'));
@@ -111,7 +115,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
               ]}
             />
           </Card>
-          <Card title={t('tv.title')} count={data.travellers.length} flush><TravellersTable travellers={data.travellers} tickets={data.tickets} /></Card>
+          <Card title={t('tv.title')} count={data.travellers.length} flush><TravellersTable travellers={data.travellers} tickets={data.tickets} onRefund={canAct && o.status !== 'refunded' ? (tv) => setPanel({ kind: 'refund', traveller: tv }) : undefined} /></Card>
           <Card title={t('od.tickets')} count={data.tickets.length} flush>
             <DataTable
               rows={data.tickets}
@@ -120,8 +124,9 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
                 { key: 'id', label: t('col.id'), id: true, render: (tk) => tk.id },
                 { key: 'op', label: t('col.operator'), render: (tk) => data.bookings.find((b) => b.id === tk.booking_id)?.operator },
                 { key: 'tr', label: t('col.traveller'), render: (tk) => { const tv = data.travellers.find((x) => x.id === tk.traveller_id); return tv ? <>{travellerName(tv, t)}<br /><span className="subtle">{t(`ttype.${tv.type}`)}</span></> : tk.traveller; } },
+                { key: 'st', label: t('col.status'), render: (tk) => <Status group="tstatus" value={tk.status} /> },
                 { key: 'at', label: t('col.created'), render: (tk) => <span className="num">{dateTime(tk.issued_at)}{tk.resent_count > 0 && <><br /><span className="subtle">{t('od.resentCount', { n: tk.resent_count })}</span></>}</span> },
-                { key: 'x', label: '', render: (tk) => (canAct ? <button className="btn s" onClick={() => void resend(tk)}>{t('od.resend')}</button> : null) },
+                { key: 'x', label: '', render: (tk) => (canAct && tk.status === 'valid' ? <button className="btn s" onClick={() => void resend(tk)}>{t('od.resend')}</button> : null) },
               ]}
             />
           </Card>
@@ -138,30 +143,30 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
               </dl>
             ) : <span className="muted">{t('c.guest')}</span>}
           </Card>
-          <Card title={t('od.payment')}>
+          {canAct && <Card title={t('od.payment')}>
             <dl className="kv">
               <dt>{t('col.total')}</dt><dd className="num">{chf(o.total_chf)}</dd>
               <dt>{t('od.stripe')}</dt><dd className="num">{o.stripe_payment_intent_id}</dd>
               <dt>{t('od.checkoutSession')}</dt><dd className="num">{o.stripe_checkout_session_id}</dd>
               <dt>{t('od.basket')}</dt><dd><a href={href('baskets', o.basket_id)}>{o.basket_id}</a>{o.extended_count > 0 && <> · {t('od.extended', { n: o.extended_count })}</>}</dd>
             </dl>
-          </Card>
+          </Card>}
           <Card title={t('od.refunds')} count={data.refunds.length}>
             {data.refunds.length === 0 ? <span className="muted">–</span> : (
               <ul className="stack-8 list">
-                {data.refunds.map((r) => <li key={r.id}><b className="num">{chf(r.amount_chf)}</b> · {data.bookings.find((b) => b.id === r.booking_id)?.operator ?? ''} · {r.reason}<br /><span className="subtle">{t('od.refundCovers', { n: data.tickets.filter((k) => k.booking_id === r.booking_id).length })}</span><br /><span className="subtle">{dateTime(r.created_at)} · {r.created_by}</span></li>)}
+                {data.refunds.map((r) => <li key={r.id}><b className="num">{chf(r.amount_chf)}</b> · {data.bookings.find((b) => b.id === r.booking_id)?.operator ?? ''} · {r.reason}<br /><span className="subtle">{r.ticket_id ? refundFor(r.ticket_id) : t('od.refundCovers', { n: data.tickets.filter((k) => k.booking_id === r.booking_id).length })}</span><br /><span className="subtle">{dateTime(r.created_at)} · {r.created_by}</span></li>)}
               </ul>
             )}
           </Card>
         </div>
       </div>
-      {panel?.kind === 'refund' && <RefundPanel detail={data} me={me} onClose={() => setPanel(null)} onDone={(d) => { setData(d); setPanel(null); setNote(t('c.done')); }} />}
+      {panel?.kind === 'refund' && <RefundPanel detail={data} me={me} traveller={panel.traveller} onClose={() => setPanel(null)} onDone={(d) => { setData(d); setPanel(null); setNote(t('c.done')); }} />}
       {panel?.kind === 'cancel' && <CancelPanel booking={panel.booking} onClose={() => setPanel(null)} onDone={(d) => { setData(d); setPanel(null); setNote(t('c.done')); }} />}
     </>
   );
 }
 
-function RefundPanel({ detail, me, onClose, onDone }: { detail: Detail; me: Me; onClose: () => void; onDone: (d: Detail) => void }) {
+function RefundPanel({ detail, me, traveller, onClose, onDone }: { detail: Detail; me: Me; traveller?: Traveller; onClose: () => void; onDone: (d: Detail) => void }) {
   const { t } = useI18n();
   const [booking, setBooking] = useState('');
   const [all, setAll] = useState(true);
@@ -171,22 +176,23 @@ function RefundPanel({ detail, me, onClose, onDone }: { detail: Detail; me: Me; 
   const submit = async () => {
     setErr('');
     try {
-      onDone(await post<Detail>(`/orders/${detail.order.id}/refund`, { bookingId: booking || undefined, amount: all ? undefined : Number(amount), reason }));
+      onDone(await post<Detail>(`/orders/${detail.order.id}/refund`, { bookingId: traveller ? undefined : booking || undefined, travellerId: traveller?.id, amount: all ? undefined : Number(amount), reason }));
     } catch (e) {
       setErr((e as Error).message);
     }
   };
   return (
-    <Panel title={t('od.refund')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{t('c.cancel')}</button><button className="btn primary" onClick={() => void submit()} disabled={!reason.trim()}>{t('od.refund')}</button></>}>
+    <Panel title={traveller ? t('od.refundFor', { name: travellerName(traveller, t) }) : t('od.refund')} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{t('c.cancel')}</button><button className="btn primary" onClick={() => void submit()} disabled={!reason.trim()}>{t('od.refund')}</button></>}>
       {me.role === 'support' && <div className="notice">{t('od.supportLimit')}</div>}
-      <Field label={t('od.refundBooking')}>
+      {traveller && <div className="notice">{t('od.refundTravellerHelp', { amount: chf(share(detail, traveller.id)) })}</div>}
+      {!traveller && <Field label={t('od.refundBooking')}>
         <select className="in" value={booking} onChange={(e) => setBooking(e.target.value)}>
           <option value="">{t('od.allBookings')}</option>
           {detail.bookings.filter((b) => b.status !== 'cancelled').map((b) => <option key={b.id} value={b.id}>{b.operator} · {chf(b.amount_chf)}</option>)}
         </select>
-      </Field>
+      </Field>}
       <div className="seg" role="group">
-        <button aria-pressed={all} onClick={() => setAll(true)}>{t('od.refundAll')}</button>
+        <button aria-pressed={all} onClick={() => setAll(true)}>{traveller ? t('od.refundShare') : t('od.refundAll')}</button>
         <button aria-pressed={!all} onClick={() => setAll(false)}>{t('od.refundPart')}</button>
       </div>
       {!all && <Field label={`${t('od.refundPart')} (CHF)`}><input className="in" type="number" min="0.01" step="0.05" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>}
@@ -194,6 +200,18 @@ function RefundPanel({ detail, me, onClose, onDone }: { detail: Detail; me: Me; 
       {err && <div className="err" role="alert">{err}</div>}
     </Panel>
   );
+}
+
+/** A traveller's share of the order's valid tickets: per-passenger prices from the items, else an equal split of the booking. */
+function share(d: Detail, travellerId: string): number {
+  let sum = 0;
+  for (const k of d.tickets.filter((x) => x.traveller_id === travellerId && x.status === 'valid')) {
+    const b = d.bookings.find((x) => x.id === k.booking_id);
+    if (!b) continue;
+    const per = d.items.filter((i) => i.operator === b.operator).map((i) => i.travellers.find((x) => x.traveller_id === travellerId)?.price_chf);
+    sum += per.length && per.every((x) => typeof x === 'number') ? per.reduce((a, x) => a + (x as number), 0) : Number(b.amount_chf) / Math.max(1, d.tickets.filter((x) => x.booking_id === b.id).length);
+  }
+  return Math.round(sum * 100) / 100;
 }
 
 function CancelPanel({ booking, onClose, onDone }: { booking: Booking; onClose: () => void; onDone: (d: Detail) => void }) {
@@ -210,6 +228,7 @@ function CancelPanel({ booking, onClose, onDone }: { booking: Booking; onClose: 
   return (
     <Panel title={`${t('od.cancelBooking')} · ${booking.operator}`} onClose={onClose} footer={<><button className="btn" onClick={onClose}>{t('c.cancel')}</button><button className="btn primary" onClick={() => void submit()} disabled={!reason.trim()}>{t('od.cancelBooking')}</button></>}>
       <p>{t('od.cancelConfirm')}</p>
+      <div className="notice">{t('od.cancelNoMoney')}</div>
       <Field label={t('c.reason')}><textarea className="in" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       {err && <div className="err" role="alert">{err}</div>}
     </Panel>

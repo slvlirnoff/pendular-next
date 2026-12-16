@@ -56,7 +56,7 @@ export function createApp(o: AppOptions) {
   };
   const listArgs = (c: Context<Env>): Q.ListArgs => ({
     page: Number(c.req.query('page') ?? 1) || 1,
-    pageSize: Number(c.req.query('pageSize') ?? 50) || 50,
+    pageSize: Math.min(Number(c.req.query('pageSize') ?? 50) || 50, 200),
     q: c.req.query('q') || undefined,
     status: c.req.query('status') || undefined,
     source: c.req.query('source') || undefined,
@@ -153,41 +153,83 @@ export function createApp(o: AppOptions) {
     return d ? c.json(d) : c.json({ error: 'not_found', message: 'No such order.' }, 404);
   });
 
+  // Refund: a whole order, one booking, or one traveller ("my son can't come"). Everything is read and
+  // written in one transaction that locks the order row, so two refunds sent at once cannot over-refund.
   app.post('/orders/:id/refund', async (c) => {
     const denied = need(c, 'admin', 'support');
     if (denied) return denied;
-    const body = (await c.req.json().catch(() => ({}))) as { bookingId?: string; amount?: number; reason?: string };
-    const d = await Q.orderDetail(db, scope(c), c.req.param('id'));
-    if (!d) return c.json({ error: 'not_found', message: 'No such order.' }, 404);
-    const order = d.order as unknown as { id: string; basket_id: string; total_chf: number };
-    const bookings = d.bookings as unknown as { id: string; amount_chf: number; status: string; operator: string; gateway: string }[];
-    const targets = body.bookingId ? bookings.filter((b) => b.id === body.bookingId) : bookings;
-    if (!targets.length) return c.json({ error: 'not_found', message: 'No such booking on this order.' }, 404);
-    const refunded = (d.refunds as unknown as { booking_id: string | null; amount_chf: number }[]);
-    const left = (b: { id: string; amount_chf: number }) => Number(b.amount_chf) - refunded.filter((r) => r.booking_id === b.id).reduce((t, r) => t + Number(r.amount_chf), 0);
-    const maxAmount = targets.reduce((t, b) => t + left(b), 0);
-    const amount = body.amount == null ? maxAmount : Math.round(Number(body.amount) * 100) / 100;
-    if (!(amount > 0) || amount > maxAmount + 0.001) return c.json({ error: 'bad_amount', message: `The amount must be between CHF 0.01 and CHF ${maxAmount.toFixed(2)}.` }, 400);
-    if (c.get('session').role === 'support' && amount > SUPPORT_REFUND_LIMIT_CHF) return c.json({ error: 'over_limit', message: `Support can refund up to CHF ${SUPPORT_REFUND_LIMIT_CHF}. Ask an admin.` }, 403);
+    const body = (await c.req.json().catch(() => ({}))) as { bookingId?: string; travellerId?: string; amount?: number; reason?: string };
     const reason = (body.reason ?? '').trim();
     if (!reason) return c.json({ error: 'reason_required', message: 'Give a reason.' }, 400);
-    const staff = c.get('session').staff;
-    await db.tx(async (q) => {
-      let rest = amount;
-      for (const b of targets) {
-        const part = Math.min(rest, left(b));
-        if (part <= 0) continue;
-        rest = Math.round((rest - part) * 100) / 100;
-        const rid = `R-A${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-        await q.query('insert into refund (id, order_id, booking_id, amount_chf, reason, stripe_refund_id, created_by) values ($1,$2,$3,$4,$5,$6,$7)', [rid, order.id, b.id, part, reason, `re_admin_${rid}`, staff]);
-        if (part >= left(b) - 0.001) await q.query(`update booking set status = 'cancelled' where id = $1`, [b.id]);
-        await q.query(`insert into event (basket_id, order_id, source, direction, type, payload) values ($1,$2,'admin','internal','refund_issued',$3)`, [order.basket_id, order.id, JSON.stringify({ booking: b.id, operator: b.operator, amount_chf: part, reason, staff })]);
-      }
-      const tot = (await q.query<{ t: number }>('select coalesce(sum(amount_chf),0) t from refund where order_id = $1', [order.id])).rows[0]!.t;
-      await q.query('update orders set status = $1 where id = $2', [Number(tot) >= Number(order.total_chf) - 0.001 ? 'refunded' : 'partially_refunded', order.id]);
-    });
-    await audit(staff, 'refund', order.id, { amount, bookingId: body.bookingId ?? null, reason });
-    return c.json(await Q.orderDetail(db, scope(c), order.id));
+    const d = await Q.orderDetail(db, scope(c), c.req.param('id'));
+    if (!d) return c.json({ error: 'not_found', message: 'No such order.' }, 404);
+    const orderId = (d.order as unknown as { id: string }).id;
+    const session = c.get('session');
+    const staff = session.staff;
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    class Refuse extends Error { constructor(public code: string, msg: string, public status: 400 | 403 | 404 | 409) { super(msg); } }
+    try {
+      const amount = await db.tx(async (q) => {
+        const order = (await q.query<{ id: string; basket_id: string; total_chf: number }>('select id, basket_id, total_chf from orders where id = $1 for update', [orderId])).rows[0]!;
+        type Bk = { id: string; amount_chf: number; status: string; operator: string };
+        let bookings = (await q.query<Bk>('select id, amount_chf, status, operator from booking where order_id = $1 order by operator', [order.id])).rows;
+        if (session.operator) bookings = bookings.filter((b) => b.operator === session.operator);
+        const refunds = (await q.query<{ booking_id: string | null; ticket_id: string | null; amount_chf: number }>('select booking_id, ticket_id, amount_chf from refund where order_id = $1', [order.id])).rows;
+        const tickets = (await q.query<{ id: string; booking_id: string; traveller_id: string | null; status: string }>(
+          'select k.id, k.booking_id, k.traveller_id, k.status from ticket k join booking b on b.id = k.booking_id where b.order_id = $1 order by k.id', [order.id])).rows;
+        const items = (await q.query<{ operator: string; travellers: { traveller_id: string; price_chf?: number }[] }>('select operator, travellers from basket_item where basket_id = $1', [order.basket_id])).rows;
+        const left = (b: Bk) => r2(Number(b.amount_chf) - refunds.filter((r) => r.booking_id === b.id).reduce((t, r) => t + Number(r.amount_chf), 0));
+        // One traveller's share of a booking: the per-passenger prices of the operator's items, else an equal split.
+        const share = (b: Bk, travellerId: string) => {
+          const per = items.filter((i) => i.operator === b.operator).map((i) => i.travellers.find((t) => t.traveller_id === travellerId)?.price_chf);
+          if (per.length && per.every((x) => typeof x === 'number')) return r2(per.reduce((t, x) => t + (x as number), 0));
+          const n = tickets.filter((k) => k.booking_id === b.id).length;
+          return n ? r2(Number(b.amount_chf) / n) : 0;
+        };
+        // Parts to refund: [booking, max amount, ticket to cancel].
+        let parts: { b: Bk; max: number; ticket: string | null }[];
+        if (body.travellerId) {
+          const own = tickets.filter((k) => k.traveller_id === body.travellerId && k.status === 'valid' && bookings.some((b) => b.id === k.booking_id));
+          if (!own.length) throw new Refuse('not_found', 'This traveller has no valid ticket on this order.', 404);
+          parts = own.map((k) => { const b = bookings.find((x) => x.id === k.booking_id)!; return { b, max: Math.min(share(b, body.travellerId!), left(b)), ticket: k.id }; });
+        } else {
+          const targets = body.bookingId ? bookings.filter((b) => b.id === body.bookingId) : bookings;
+          if (!targets.length) throw new Refuse('not_found', 'No such booking on this order.', 404);
+          parts = targets.map((b) => ({ b, max: left(b), ticket: null }));
+        }
+        const max = r2(parts.reduce((t, x) => t + Math.max(0, x.max), 0));
+        const amount = body.amount == null ? max : r2(Number(body.amount));
+        if (!(amount > 0) || amount > max + 0.001) throw new Refuse('bad_amount', `The amount must be between CHF 0.01 and CHF ${max.toFixed(2)}.`, 400);
+        if (session.role === 'support' && amount > SUPPORT_REFUND_LIMIT_CHF) throw new Refuse('over_limit', `Support can refund up to CHF ${SUPPORT_REFUND_LIMIT_CHF}. Ask an admin.`, 403);
+        let rest = amount;
+        for (const x of parts) {
+          const part = r2(Math.min(rest, x.max));
+          if (part <= 0 && !x.ticket) continue;
+          rest = r2(rest - part);
+          const rid = `R-A${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+          if (part > 0) {
+            await q.query('insert into refund (id, order_id, booking_id, ticket_id, amount_chf, reason, stripe_refund_id, created_by) values ($1,$2,$3,$4,$5,$6,$7,$8)', [rid, order.id, x.b.id, x.ticket, part, reason, `re_admin_${rid}`, staff]);
+          }
+          const bookingDone = left(x.b) - part <= 0.001;
+          if (x.ticket) await q.query(`update ticket set status = 'cancelled' where id = $1`, [x.ticket]);
+          const stillValid = tickets.some((k) => k.booking_id === x.b.id && k.status === 'valid' && k.id !== x.ticket);
+          if (bookingDone || !stillValid) {
+            await q.query(`update booking set status = 'cancelled' where id = $1`, [x.b.id]);
+            await q.query(`update ticket set status = 'cancelled' where booking_id = $1`, [x.b.id]);
+          }
+          await q.query(`insert into event (basket_id, order_id, source, direction, type, payload) values ($1,$2,'admin','internal','refund_issued',$3)`,
+            [order.basket_id, order.id, JSON.stringify({ booking: x.b.id, operator: x.b.operator, ticket: x.ticket, traveller: body.travellerId ?? null, amount_chf: part, reason, staff })]);
+        }
+        const tot = (await q.query<{ t: number }>('select coalesce(sum(amount_chf),0) t from refund where order_id = $1', [order.id])).rows[0]!.t;
+        await q.query('update orders set status = $1 where id = $2', [Number(tot) >= Number(order.total_chf) - 0.001 ? 'refunded' : 'partially_refunded', order.id]);
+        return amount;
+      });
+      await audit(staff, 'refund', orderId, { amount, bookingId: body.bookingId ?? null, travellerId: body.travellerId ?? null, reason });
+    } catch (e) {
+      if (e instanceof Refuse) return c.json({ error: e.code, message: e.message }, e.status);
+      throw e;
+    }
+    return c.json(await Q.orderDetail(db, scope(c), orderId));
   });
 
   app.post('/bookings/:id/cancel', async (c) => {
@@ -199,8 +241,9 @@ export function createApp(o: AppOptions) {
     if (!b) return c.json({ error: 'not_found', message: 'No such booking.' }, 404);
     if (b.status === 'cancelled') return c.json({ error: 'already_cancelled', message: 'This booking is already cancelled.' }, 409);
     await db.query(`update booking set status = 'cancelled' where id = $1`, [b.id]);
-    await db.query(`insert into event (basket_id, order_id, source, direction, type, payload) values ($1,$2,'admin','internal','booking_cancelled',$3)`, [b.basket_id, b.order_id, JSON.stringify({ booking: b.id, operator: b.operator, reason, staff: c.get('session').staff })]);
-    await audit(c.get('session').staff, 'cancel_booking', b.id, { reason });
+    await db.query(`insert into event (basket_id, order_id, source, direction, type, payload) values ($1,$2,'admin','internal','booking_cancelled',$3)`, [b.basket_id, b.order_id, JSON.stringify({ booking: b.id, operator: b.operator, reason, staff: c.get('session').staff, money_returned: false })]);
+    await db.query(`update ticket set status = 'cancelled' where booking_id = $1`, [b.id]);
+    await audit(c.get('session').staff, 'cancel_booking', b.id, { reason, moneyReturned: false });
     return c.json(await Q.orderDetail(db, scope(c), b.order_id));
   });
 

@@ -121,6 +121,60 @@ describe('plaza admin api', () => {
     expect((await a('/me')).status).toBe(401);
   });
 
+  it('keeps other operators data out of basket and order detail', async () => {
+    const both = (await db.query<{ basket_id: string; order_id: string }>(
+      `select o.basket_id, o.id order_id from orders o where (select count(distinct operator) from booking b where b.order_id = o.id) = 2 order by o.id limit 1`)).rows[0]!;
+    const mb = await login('ops@mybuxi.demo', 'plaza-mybuxi');
+    const bd = (await (await mb(`/baskets/${both.basket_id}`)).json()) as { basket: { paths_payload: unknown }; events: { source: string }[] };
+    expect(bd.basket.paths_payload).toBeNull();
+    expect(bd.events.some((e) => e.source === 'osdm_smapi')).toBe(false);
+    const od = (await (await mb(`/orders/${both.order_id}`)).json()) as { order: { total_chf: number; stripe_payment_intent_id: string | null }; bookings: { amount_chf: number }[]; customer: { email: string | null } | null };
+    expect(od.order.total_chf).toBeCloseTo(od.bookings.reduce((t, b) => t + Number(b.amount_chf), 0), 2);
+    expect(od.order.stripe_payment_intent_id).toBeNull();
+    if (od.customer) expect(od.customer.email).toBeNull();
+  });
+
+  it('lists all of a customer\'s orders, old ones too', async () => {
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    const old = (await db.query<{ customer_id: string; n: number }>(
+      `select customer_id, count(*)::int n from orders where customer_id is not null and created_at < (select created_at from orders order by created_at desc offset 200 limit 1)
+       group by 1 order by 1 limit 1`)).rows[0]!;
+    const all = (await db.query<{ n: number }>('select count(*)::int n from orders where customer_id = $1', [old.customer_id])).rows[0]!.n;
+    const d = (await (await a(`/customers/${old.customer_id}`)).json()) as { orders: unknown[] };
+    expect(d.orders.length).toBe(all);
+  });
+
+  it('refunds one traveller of a family (2 adults, 2 children) and keeps the others valid', async () => {
+    const fam = (await db.query<{ id: string; basket_id: string }>(
+      `select o.id, o.basket_id from orders o where o.status = 'paid'
+         and (select count(*) from traveller t where t.basket_id = o.basket_id and t.type = 'adult') = 2
+         and (select count(*) from traveller t where t.basket_id = o.basket_id and t.type = 'child') = 2
+         and (select count(*) from traveller t where t.basket_id = o.basket_id) = 4 order by o.id limit 1`)).rows[0]!;
+    expect(fam).toBeTruthy();
+    const child = (await db.query<{ id: string }>(`select id from traveller where basket_id = $1 and type = 'child' order by position limit 1`, [fam.basket_id])).rows[0]!;
+    const share = (await db.query<{ s: number }>(`select sum((t->>'price_chf')::numeric) s from basket_item i, jsonb_array_elements(i.travellers) t where i.basket_id = $1 and t->>'traveller_id' = $2`, [fam.basket_id, child.id])).rows[0]!.s;
+    const s = await login('support@plaza.demo', 'plaza-support');
+    const r = await s(`/orders/${fam.id}/refund`, { method: 'POST', body: JSON.stringify({ travellerId: child.id, reason: 'My son cannot come' }) });
+    expect(r.status).toBe(200);
+    const d = (await r.json()) as { order: { status: string }; refunds: { amount_chf: number; ticket_id: string | null }[]; tickets: { traveller_id: string; status: string }[] };
+    expect(d.order.status).toBe('partially_refunded');
+    expect(d.refunds.reduce((t, x) => t + Number(x.amount_chf), 0)).toBeCloseTo(Number(share), 2);
+    expect(d.refunds.every((x) => x.ticket_id)).toBe(true);
+    for (const k of d.tickets) expect(k.status).toBe(k.traveller_id === child.id ? 'cancelled' : 'valid');
+    // Same traveller again: nothing left to refund.
+    expect((await s(`/orders/${fam.id}/refund`, { method: 'POST', body: JSON.stringify({ travellerId: child.id, reason: 'again' }) })).status).toBe(404);
+  });
+
+  it('never over-refunds when two refunds arrive at once', async () => {
+    const o = (await db.query<{ id: string; total_chf: number }>(`select id, total_chf from orders where status = 'paid' and total_chf < 150 order by id desc limit 1`)).rows[0]!;
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    const send = () => a(`/orders/${o.id}/refund`, { method: 'POST', body: JSON.stringify({ reason: 'Duplicate purchase' }) });
+    const [x, y] = await Promise.all([send(), send()]);
+    expect([x.status, y.status].sort()).toEqual([200, 400]);
+    const tot = (await db.query<{ t: number }>('select coalesce(sum(amount_chf),0) t from refund where order_id = $1', [o.id])).rows[0]!.t;
+    expect(Number(tot)).toBeCloseTo(Number(o.total_chf), 2);
+  });
+
   it('shows travel parties, finds orders by traveller name and anonymises the whole party', async () => {
     const a = await login('admin@plaza.demo', 'plaza-admin');
     const fam = (await db.query<{ id: string; customer_id: string; basket_id: string; first_name: string; last_name: string }>(
