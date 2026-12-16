@@ -107,6 +107,30 @@ export interface SegmentTicket {
   /** What the QR code holds: fulfillmentParts[].securityFeatures[].data. */
   barcode?: string;
   documents: TicketDocument[];
+  /** Refunded for this traveller alone ("my son can't come"), or cancelled by Plaza support. */
+  refunded?: { amount: Money; fee?: Money; at: string; by: 'customer' | 'support' };
+}
+
+/** One gateway's part of a traveller refund: an OSDM refund offer over that traveller's ticket. */
+export interface TravellerRefundPart {
+  segId: string;
+  fulfillmentId: string;
+  offerId: string;
+  amount: Money;
+  fee: Money;
+  until?: string;
+  /** Set once the gateway confirmed it. */
+  accepted?: Money;
+}
+
+/** A refund for one traveller of the order, across the operators: offered, then confirmed by the customer. */
+export interface TravellerRefund {
+  travellerId: string;
+  parts: TravellerRefundPart[];
+  amount: Money;
+  fee: Money;
+  status: 'offered' | 'confirmed';
+  stripeRefundId?: string;
 }
 
 export interface Segment {
@@ -131,7 +155,7 @@ export interface Segment {
   booking?: SegmentBooking;
   tickets?: SegmentTicket[];
   rideStatus?: { status: RideStatus; window?: TimeWindow; vehicle?: string; eta?: string; at: string };
-  refund?: { offerId: string; amount: Money; fee?: Money; status: 'offered' | 'confirmed'; stripeRefundId?: string };
+  refund?: { offerId: string; amount: Money; fee?: Money; status: 'offered' | 'confirmed'; stripeRefundId?: string; fulfillmentIds?: string[] };
   problem?: string;
 }
 
@@ -176,6 +200,8 @@ export interface Basket {
   party?: { kind: 'adult' | 'child' | 'infant'; age?: number; card: Card }[];
   /** Times the hold was extended. */
   extended?: number;
+  /** The refund being offered for one traveller (one at a time), then the ones done. */
+  travellerRefunds?: TravellerRefund[];
 }
 
 /** One line of the basket's timeline; the admin reads them too. */

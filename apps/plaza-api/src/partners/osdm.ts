@@ -137,11 +137,11 @@ function shared(client: OsdmClient, cfg: GatewayConfig) {
     async release(basketId: string, bookingId: string): Promise<void> {
       await client.with({ 'X-Plaza-Basket': basketId }).delete(`/bookings/${bookingId}`);
     },
-    async refundOffer(basketId: string, bookingId: string, fulfillmentIds: string[]): Promise<{ offerId: string; amount: Money; fee: Money }> {
+    async refundOffer(basketId: string, bookingId: string, fulfillmentIds: string[]): Promise<{ offerId: string; amount: Money; fee: Money; until?: string }> {
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.RefundOfferCollectionResponse>(`/bookings/${bookingId}/refund-offers`, { fulfillmentIds });
       const o = r.refundOffers?.[0];
       if (!o) throw new NoOffer('no refund', r.problems?.[0]?.detail ?? undefined);
-      return { offerId: o.id, amount: toMoney(o.refundableAmount), fee: toMoney(o.refundFee) };
+      return { offerId: o.id, amount: toMoney(o.refundableAmount), fee: toMoney(o.refundFee), ...(o.validUntil ? { until: o.validUntil } : {}) };
     },
     async acceptRefund(basketId: string, bookingId: string, refundOfferId: string): Promise<Money> {
       const r = await client.with({ 'X-Plaza-Basket': basketId }).patch<smapi.RefundOfferResponse>(`/bookings/${bookingId}/refund-offers/${refundOfferId}`, { status: 'CONFIRMED' });

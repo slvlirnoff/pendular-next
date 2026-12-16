@@ -154,7 +154,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
           <Card title={t('od.refunds')} count={data.refunds.length}>
             {data.refunds.length === 0 ? <span className="muted">–</span> : (
               <ul className="stack-8 list">
-                {data.refunds.map((r) => <li key={r.id}><b className="num">{chf(r.amount_chf)}</b> · {data.bookings.find((b) => b.id === r.booking_id)?.operator ?? ''} · {r.reason}<br /><span className="subtle">{r.ticket_id ? refundFor(r.ticket_id) : t('od.refundCovers', { n: data.tickets.filter((k) => k.booking_id === r.booking_id).length })}</span><br /><span className="subtle">{dateTime(r.created_at)} · {r.created_by}</span></li>)}
+                {data.refunds.map((r) => <li key={r.id}><b className="num">{chf(r.amount_chf)}</b> · {data.bookings.find((b) => b.id === r.booking_id)?.operator ?? ''} · {r.reason}{r.created_by === 'customer' && !r.stripe_refund_id && Number(r.amount_chf) > 0 ? <> · <Badge tone="warn">{t('od.payoutFailed')}</Badge></> : null}<br /><span className="subtle">{r.ticket_id ? refundFor(r.ticket_id) : t('od.refundCovers', { n: data.tickets.filter((k) => k.booking_id === r.booking_id).length })}</span><br /><span className="subtle">{dateTime(r.created_at)} · {r.created_by}</span></li>)}
               </ul>
             )}
           </Card>

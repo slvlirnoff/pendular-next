@@ -88,7 +88,7 @@ export function plazaApp(d: AppDeps) {
     return b;
   }
 
-  const send = (c: Context, b: Basket) => c.json(view(b, d.shop.total(b)));
+  const send = async (c: Context, b: Basket) => c.json(view(await d.shop.present(b), d.shop.total(b)));
 
   app.onError((e, c) => {
     if (e instanceof ShopError) return c.json({ error: e.code, message: e.message }, e.status as 400);
@@ -232,6 +232,10 @@ export function plazaApp(d: AppDeps) {
   app.post('/api/baskets/:id/cancel', async (c) => send(c, await d.shop.cancel((await owned(c)).id)));
   app.post('/api/baskets/:id/segments/:seg/refund-offer', async (c) => send(c, await d.shop.refundOffer((await owned(c)).id, c.req.param('seg'))));
   app.post('/api/baskets/:id/segments/:seg/refund', async (c) => send(c, await d.shop.acceptRefund((await owned(c)).id, c.req.param('seg'))));
+  // One traveller of the order is not travelling: a refund offer for their tickets, then the refund.
+  app.post('/api/baskets/:id/travellers/:tid/refund-offer', async (c) => send(c, await d.shop.travellerRefundOffer((await owned(c)).id, c.req.param('tid'))));
+  app.post('/api/baskets/:id/travellers/:tid/refund', async (c) => send(c, await d.shop.acceptTravellerRefund((await owned(c)).id, c.req.param('tid'))));
+  app.delete('/api/baskets/:id/refund-offer', async (c) => send(c, await d.shop.dropTravellerRefund((await owned(c)).id)));
   app.post('/api/baskets/:id/ride-status', async (c) => send(c, await d.shop.refreshRide((await owned(c)).id)));
   app.get('/api/baskets/:id/segments/:seg/tickets/:n/ticket.pdf', async (c) => {
     const b = await owned(c);
