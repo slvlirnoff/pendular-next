@@ -146,6 +146,17 @@ each train's formation for the day (asked again after 10 minutes) and each price
 answers "none" rather than exceed them. The price service prices one trip per request: a search
 showing 5 connections costs 5 requests the first time.
 
+Prices not given are kept to be looked into: each OJP Fare request that failed (`error`: HTTP
+error, timeout), was answered without a price (`unpriced`, with the service's ErrorCondition when
+it gives one) or priced only some rides (`partial`) is a JSON line in
+`/cache/fare-failures/<day>.jsonl` (the `otd_cache` volume, UTC days): the trip as Paths sent it,
+the request XML, the HTTP status and the answer (cut at 8 000 characters). 14 days are kept, at
+most 50 MB a day (`FARES_FAILURES_KEEP_DAYS`, `FARES_FAILURES_MAX_MB_PER_DAY`;
+`FARES_FAILURES_DIR=off` keeps them in memory only). The latest 100, with a count by reason:
+`docker compose exec otd node -e "fetch('http://127.0.0.1:8090/fares/failures?limit=5&kind=error').then(r=>r.text()).then(console.log)"`.
+The files: `docker compose exec otd sh -c 'tail -n 3 /cache/fare-failures/$(date -u +%F).jsonl'`.
+`/api/health/sources` gives the counts only (`fares.notPriced`).
+
 Check: `docker compose exec otd node -e "fetch('http://127.0.0.1:8090/status').then(r=>r.text()).then(console.log)"`
 (the gateway's own notes), or from outside `/api/health/realtime` and `/api/health/sources` ("Health" below).
 (what was fetched when, the budgets used), and in `docker compose logs motis` the lines

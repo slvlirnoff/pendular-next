@@ -1,4 +1,8 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { FareLog } from '../src/fareLog.js';
 import { Fares, fareRequest, parseFares, type FareTrip } from '../src/fares.js';
 
 const trip: FareTrip = {
@@ -77,5 +81,58 @@ describe('fare service', () => {
     const f = new Fares({ token: 'k', url: 'http://f.test', keepS: 3600, parallel: 1, perMinute: 0, perDay: 0, fetch, log: () => {} });
     expect((await f.price([trip], false)).size).toBe(0);
     expect(f.status().overBudget).toBe(1);
+  });
+});
+
+describe('requests that give no price', () => {
+  const answer = (status: number, body: string) => (async () => new Response(body, { status })) as unknown as typeof globalThis.fetch;
+  const fares = (fetch: typeof globalThis.fetch, failures: FareLog) => new Fares({ token: 'k', url: 'http://f.test', keepS: 3600, parallel: 1, perMinute: 40, perDay: 1000, fetch, log: () => {}, failures });
+
+  it('keeps what was sent and answered when the service fails', async () => {
+    const log = new FareLog({ log: () => {} });
+    await fares(answer(500, '<html>mapper failed</html>'), log).price([trip], true);
+    const f = log.recent().failures[0]!;
+    expect(f).toMatchObject({ kind: 'error', tripId: 't1', halfFare: true, status: 500, response: '<html>mapper failed</html>', trip });
+    expect(f.reason).toMatch(/^HTTP 500/);
+    expect(f.request).toContain('<EntitlementProductRef>HTA</EntitlementProductRef>');
+  });
+
+  it('notes the timeouts, without an answer', async () => {
+    const log = new FareLog({ log: () => {} });
+    const fetch = (async () => {
+      throw new Error('The operation was aborted due to timeout');
+    }) as unknown as typeof globalThis.fetch;
+    await fares(fetch, log).price([trip], false);
+    expect(log.recent().failures[0]).toMatchObject({ kind: 'error', reason: 'The operation was aborted due to timeout' });
+    expect(log.recent().failures[0]!.status).toBeUndefined();
+  });
+
+  it('notes an answer without a price with the reason the service gives, and one priced in part', async () => {
+    const log = new FareLog({ log: () => {} });
+    const err = '<OJP><OJPResponse><ojp:OJPFareDelivery><ojp:ErrorCondition><siri:OtherError><siri:ErrorText>FARE_NOT_FOUND stop 8500000</siri:ErrorText></siri:OtherError></ojp:ErrorCondition></ojp:OJPFareDelivery></OJPResponse></OJP>';
+    await fares(answer(200, err), log).price([trip], false);
+    const two: FareTrip = { id: 't2', legs: [trip.legs[0]!, { ...trip.legs[0]!, number: '0', category: 'B' }] };
+    await fares(answer(200, `<x:FareResult><x:ResultId>t2</x:ResultId>${product('x', 'second', '125', 'Streckenbillett', '23.80')}</x:FareResult>`), log).price([two], false);
+    expect(log.recent().failures.map((f) => [f.kind, f.reason])).toEqual([
+      ['partial', 'some rides not priced'],
+      ['unpriced', 'FARE_NOT_FOUND stop 8500000'],
+    ]);
+    expect(log.recent(20, 'unpriced').failures).toHaveLength(1);
+    expect(log.status().byKind).toEqual({ error: 0, unpriced: 1, partial: 1 });
+  });
+
+  it('writes a line a request in a file a day, keeps the last days, and cuts long answers', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'fares-'));
+    await writeFile(join(dir, '2026-11-01.jsonl'), '{}\n');
+    let t = Date.parse('2026-12-09T10:00:00Z');
+    const log = new FareLog({ dir, keepDays: 14, maxResponseChars: 10, now: () => t, log: () => {} });
+    await fares(answer(503, 'x'.repeat(50)), log).price([trip], false);
+    t += 86_400_000;
+    await fares(answer(503, 'busy'), log).price([trip], false);
+    await log.flush();
+    expect((await readdir(dir)).sort()).toEqual(['2026-12-09.jsonl', '2026-12-10.jsonl']);
+    const line = JSON.parse((await readFile(join(dir, '2026-12-09.jsonl'), 'utf8')).trim());
+    expect(line).toMatchObject({ at: '2026-12-09T10:00:00.000Z', kind: 'error', status: 503, response: 'xxxxxxxxxx…' });
+    await rm(dir, { recursive: true });
   });
 });
