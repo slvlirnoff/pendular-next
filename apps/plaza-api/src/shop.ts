@@ -20,6 +20,21 @@ import { zurichParts } from './time.js';
 
 const hm = (iso: string) => zurichParts(iso).time;
 
+/** Minutes a van may come before the planned pick-up of a ride to a train (as Paths shows it). */
+export const TO_TRANSIT_LEAD_MIN = 10;
+
+/**
+ * The window of a ride to a train or a bus: it ends at the planned pick-up (a later van misses the
+ * train Paths planned the margin for), and opens up to {@link TO_TRANSIT_LEAD_MIN} before it. The
+ * operator's window around the pick-up (±15 min in the mock) would show a missed train.
+ */
+export function toTransitWindow(w: { start: string; end: string }, pickup: string): { start: string; end: string } {
+  const p = Date.parse(pickup);
+  const lead = p - TO_TRANSIT_LEAD_MIN * 60_000;
+  const start = Date.parse(w.start) < p ? Math.max(Date.parse(w.start), lead) : lead;
+  return { start: new Date(start).toISOString(), end: new Date(Math.min(Date.parse(w.end), p)).toISOString() };
+}
+
 export class ShopError extends Error {
   constructor(readonly code: string, message: string, readonly status = 400) {
     super(message);
@@ -117,7 +132,7 @@ export function shop(d: ShopDeps) {
   }
   function applyRide(s: Segment, r: RideOption) {
     s.tripId = r.tripId;
-    s.window = r.window;
+    s.window = s.toTransit ? toTransitWindow(r.window, r.departure) : r.window;
     s.departure = r.departure;
     s.arrival = r.arrival;
     s.from = { ...s.from, ...r.from, name: s.from.name || r.from.name };
@@ -943,7 +958,7 @@ export function shop(d: ShopDeps) {
             ...(r.eta ? { eta: r.eta } : {}),
             at: r.updatedAt,
           };
-          if (r.window) s.window = r.window;
+          if (r.window) s.window = s.toTransit ? toTransitWindow(r.window, s.departure) : r.window;
           if (`${s.rideStatus.status}|${r.window?.start}|${r.window?.end}` !== before) {
             changed = true;
             step(b, 'ride_status', `ride: ${r.status.toLowerCase().replace(/_/g, ' ')}${r.window ? `, pick-up ${hm(r.window.start)}–${hm(r.window.end)}` : ''}`);

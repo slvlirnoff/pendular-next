@@ -83,7 +83,7 @@ export function segmentsOf(p: PathsPayload): Segment[] {
     });
     train = [];
   };
-  for (const l of p.legs) {
+  for (const [i, l] of p.legs.entries()) {
     if (l.mode !== 'ondemand') {
       train.push(l);
       continue;
@@ -103,6 +103,7 @@ export function segmentsOf(p: PathsPayload): Segment[] {
       ...(l.window ? { window: l.window } : {}),
       ...(l.zone ? { zone: l.zone } : {}),
       ...(l.service ? { service: l.service } : {}),
+      ...(p.legs.slice(i + 1).some((x) => x.mode !== 'ondemand') ? { toTransit: true } : {}),
       seats: 1,
     });
   }

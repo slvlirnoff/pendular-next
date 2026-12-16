@@ -105,6 +105,32 @@ describe('Plaza shop', () => {
     expect(b.status).toBe('open');
   });
 
+  it('keeps the window of a ride to a train ending at its planned pick-up', async () => {
+    // Andermatt 07:53 by myBuxi to Göschenen 07:59, IR 08:09: Paths planned 10 min of margin.
+    const first = Buffer.from(
+      JSON.stringify({
+        from: { name: 'Andermatt' },
+        to: { name: 'Zürich HB', stop: '8503000' },
+        departure: '2026-12-19T06:53:00Z',
+        arrival: '2026-12-19T08:55:00Z',
+        legs: [
+          { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Göschenen', fromCoord: [8.5947, 46.6366], toStop: '8505119', departure: '2026-12-19T06:53:00Z', arrival: '2026-12-19T06:59:00Z', window: { start: '2026-12-19T06:43:00Z', end: '2026-12-19T06:53:00Z' } },
+          { line: 'IR 26', operator: 'SBB', from: 'Göschenen', to: 'Zürich HB', fromStop: '8505119', toStop: '8503000', departure: '2026-12-19T07:09:00Z', arrival: '2026-12-19T08:55:00Z' },
+        ],
+      }),
+    ).toString('base64url');
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload: first, lang: 'en' })).json;
+    expect(b.segments.map((s: any) => s.kind)).toEqual(['ondemand', 'train']);
+    const ride = b.segments[0];
+    expect(ride.toTransit).toBe(true);
+    // The run at the planned pick-up, not one whose window opens nearer to 06:43.
+    expect(ride.departure).toBe('2026-12-19T06:53:00.000Z');
+    // The operator's window runs past the pick-up (06:53-07:03): the van would miss the train.
+    expect(ride.window).toEqual({ start: '2026-12-19T06:43:00.000Z', end: '2026-12-19T06:53:00.000Z' });
+    const opts = (await t.call('GET', `/api/baskets/${b.id}/segments/${ride.id}/rides`)).json.options;
+    for (const o of opts) expect(Date.parse(o.window.end)).toBeLessThanOrEqual(Date.parse(o.departure));
+  });
+
   it('prices the party the Paths widget announces until the names are filled in', async () => {
     const p = JSON.parse(Buffer.from(payload, 'base64url').toString());
     p.travellers = [{ kind: 'adult', card: 'half' }, { kind: 'adult' }, { kind: 'child', card: 'junior' }, { kind: 'infant' }];
