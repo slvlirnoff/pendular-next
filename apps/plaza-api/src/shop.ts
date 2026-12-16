@@ -6,13 +6,13 @@
  * A lapsed hold: bookings released, payment page closed, basket expired.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { Basket, Customer, Lang, Place, Segment, Traveller } from './domain/types.js';
+import type { Basket, Customer, Lang, Money, Place, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
 import type { EventBus } from './events.js';
 import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { decodePayload, segmentsOf } from './paths.js';
-import { ageOn, type Store } from './store.js';
+import { ageOn, RefundRefused, type RefundClaim, type Store } from './store.js';
 import { orderMail, failedMail } from './mails.js';
 import { zurichParts } from './time.js';
 
@@ -261,6 +261,64 @@ export function shop(d: ShopDeps) {
     } catch (e) {
       step(b, 'mail_failed', `tickets e-mail not sent: ${problemText(e)}`);
     }
+  }
+
+  /** One traveller's share of a segment: the offer's per-passenger prices, else an equal split of the price. */
+  function shareOf(s: Segment, travellerId: string): number {
+    const per = s.offer?.perTraveller?.[travellerId];
+    if (typeof per === 'number') return per;
+    return Math.floor((s.offer?.price.amount ?? 0) / Math.max(1, s.tickets?.length ?? 1));
+  }
+
+  async function claimOrRefuse(b: Basket, claims: RefundClaim[], offer?: TravellerRefund): Promise<void> {
+    try {
+      await d.store.claimRefunds(b.id, claims);
+    } catch (e) {
+      if (!(e instanceof RefundRefused)) throw e;
+      step(b, 'refund_refused', `refund refused: ${e.message}`, { claims: claims.map((c) => ({ segment: c.segId, amount: c.amount, max: c.max })) }, 'refused');
+      if (offer) b.travellerRefunds = (b.travellerRefunds ?? []).filter((r) => r !== offer);
+      await save(b);
+      throw new ShopError(e.code, e.message, 409);
+    }
+  }
+
+  /** Money back through Stripe (nothing for a free ticket); a failure is left to support. Returns Stripe's refund id. */
+  async function payBack(b: Basket, amount: number, key: string, what: string): Promise<string | undefined> {
+    const p = b.payment!;
+    if (amount <= 0) {
+      step(b, 'refunded', `${what} cancelled, nothing to pay back`);
+      return undefined;
+    }
+    try {
+      const r = await d.stripe.refund(b.id, p.paymentIntent!, amount, key);
+      p.refunded = (p.refunded ?? 0) + amount;
+      step(b, 'refunded', `refunded ${chf(amount)} for ${what} (${r.id})`);
+      return r.id;
+    } catch (e) {
+      p.status = 'refund-failed';
+      step(b, 'refund_failed', `refund of ${chf(amount)} for ${what} failed: ${problemText(e)}; support must refund by hand`, { amount, paymentIntent: p.paymentIntent }, 'error');
+      return undefined;
+    }
+  }
+
+  /** Payment and basket status after a refund. */
+  function settle(b: Basket) {
+    const all = b.segments.every((x) => x.booking?.status === 'refunded');
+    if (b.payment && b.payment.status !== 'refund-failed') b.payment.status = all ? 'refunded' : 'partly-refunded';
+    if (all) b.status = 'refunded';
+  }
+
+  async function refundMail(b: Basket, amount: number, what: string, problems: string[] = []) {
+    if (!b.customer?.email) return;
+    const rest = problems.length ? ` Not refunded: ${problems.join('; ')}.` : '';
+    await d.mail({
+      to: b.customer.email,
+      subject: `Plaza ${b.orderNo}: refund ${chf(amount)}`,
+      text: `We refunded ${chf(amount)} to your card for ${what}. The other tickets stay valid.${rest}`,
+      html: `<p>We refunded <b>${chf(amount)}</b> to your card for ${what}. The other tickets stay valid.${rest}</p>`,
+      basketId: b.id,
+    });
+    log({ source: 'mail', direction: 'outbound', type: 'mail_sent', summary: 'refund e-mail to the customer', basketId: b.id });
   }
 
   function newBasket(source: Basket['source'], lang: Lang, customer?: Customer): Basket {
@@ -636,9 +694,12 @@ export function shop(d: ShopDeps) {
         const b = await load(basketId);
         const s = b.segments.find((x) => x.id === segId);
         if (b.status !== 'confirmed' || !s?.booking || !s.tickets?.length || s.booking.status !== 'confirmed') throw new ShopError('not_refundable', 'nothing to refund', 409);
-        // The whole segment, every traveller's ticket (a refund per traveller: later).
-        const o = await gw(s).refundOffer(b.id, s.booking.id, s.tickets.map((x) => x.fulfillmentId));
-        s.refund = { offerId: o.offerId, amount: o.amount, fee: o.fee, status: 'offered' };
+        // Every ticket of the segment that is still valid (a traveller refunded alone, or by support, is left out).
+        const l = await d.store.ledger(b.id);
+        const left = s.tickets.filter((k) => !k.refunded && !l?.cancelled[k.fulfillmentId]);
+        if (!left.length) throw new ShopError('not_refundable', 'every ticket of this part is already refunded', 409);
+        const o = await gw(s).refundOffer(b.id, s.booking.id, left.map((x) => x.fulfillmentId));
+        s.refund = { offerId: o.offerId, amount: o.amount, fee: o.fee, status: 'offered', fulfillmentIds: left.map((x) => x.fulfillmentId) };
         step(b, 'refund_offered', `${s.gateway} offers a refund of ${chf(o.amount.amount)} (fee ${chf(o.fee.amount)})`);
         return save(b);
       }),
@@ -648,28 +709,141 @@ export function shop(d: ShopDeps) {
         const b = await load(basketId);
         const s = b.segments.find((x) => x.id === segId);
         if (!s?.refund || s.refund.status !== 'offered' || !s.booking || !b.payment?.paymentIntent) throw new ShopError('no_refund', 'ask for a refund first', 409);
-        const amount = await gw(s).acceptRefund(b.id, s.booking.id, s.refund.offerId);
-        const r = await d.stripe.refund(b.id, b.payment.paymentIntent, amount.amount, `${b.id}-${s.id}-refund`);
-        s.refund = { ...s.refund, amount, status: 'confirmed', stripeRefundId: r.id };
-        s.booking.status = 'refunded';
-        b.payment.refunded = (b.payment.refunded ?? 0) + amount.amount;
-        const all = b.segments.every((x) => x.booking?.status === 'refunded');
-        b.payment.status = all ? 'refunded' : 'partly-refunded';
-        if (all) b.status = 'refunded';
-        step(b, 'refunded', `refunded ${chf(amount.amount)} for the ${s.kind === 'train' ? 'train ticket' : 'ride'}`);
-        await save(b);
-        if (b.customer?.email) {
-          await d.mail({
-            to: b.customer.email,
-            subject: `Plaza ${b.orderNo}: refund ${chf(amount.amount)}`,
-            text: `We refunded ${chf(amount.amount)} to your card for ${s.from.name} → ${s.to.name}.`,
-            html: `<p>We refunded <b>${chf(amount.amount)}</b> to your card for ${s.from.name} → ${s.to.name}.</p>`,
-            basketId: b.id,
-          });
-          log({ source: 'mail', direction: 'outbound', type: 'mail_sent', summary: 'refund e-mail to the customer', basketId: b.id });
+        const ids = s.refund.fulfillmentIds ?? (s.tickets ?? []).map((k) => k.fulfillmentId);
+        const claim: RefundClaim = { id: `RF-${s.refund.offerId}`, segId: s.id, fulfillmentIds: ids, amount: s.refund.amount.amount, max: s.offer?.price.amount ?? 0, reason: 'customer' };
+        await claimOrRefuse(b, [claim]);
+        let amount: Money;
+        try {
+          amount = await gw(s).acceptRefund(b.id, s.booking.id, s.refund.offerId);
+        } catch (e) {
+          await d.store.dropClaims(b.id, [claim]);
+          delete s.refund;
+          await save(b);
+          throw new ShopError('refund_failed', `${s.gateway === 'smapi' ? 'SBB' : 'mybuxi'} did not confirm the refund: ${problemText(e)}`, 409);
         }
+        // Never more than was reserved, whatever the gateway answers.
+        if (amount.amount > claim.amount) amount = { ...amount, amount: claim.amount };
+        s.refund = { ...s.refund, amount, status: 'confirmed' };
+        s.booking.status = 'refunded';
+        const r = await payBack(b, amount.amount, `${b.id}-${s.id}-refund`, `the ${s.kind === 'train' ? 'train ticket' : 'ride'}`);
+        if (r) s.refund.stripeRefundId = r;
+        settle(b);
+        await save(b);
+        await refundMail(b, amount.amount, `${s.from.name} → ${s.to.name}`);
         return b;
       }),
+
+    /**
+     * "My son can't come": a refund offer at each operator for that traveller's own tickets; the others keep theirs.
+     * One offer at a time per basket; a new ask replaces it.
+     */
+    travellerRefundOffer: (basketId: string, travellerId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        if (b.status !== 'confirmed' || !b.payment?.paymentIntent) throw new ShopError('not_refundable', 'nothing to refund', 409);
+        const who = b.travellers.find((t) => t.id === travellerId);
+        if (!who) throw new ShopError('not_found', 'no such traveller', 404);
+        const l = await d.store.ledger(b.id);
+        const valid = (k: SegmentTicket) => !k.refunded && !l?.cancelled[k.fulfillmentId];
+        const segs = b.segments.filter((s) => s.booking?.status === 'confirmed' && s.tickets?.some((k) => k.passengerRef === travellerId && valid(k)));
+        if (!segs.length) throw new ShopError('not_refundable', `${who.firstName} has no ticket left to refund`, 409);
+        // Children do not travel alone (and a Junior travelcard needs someone 16 or older along).
+        for (const s of segs) {
+          const rest = (s.tickets ?? []).filter((k) => valid(k) && k.passengerRef && k.passengerRef !== travellerId).map((k) => b.travellers.find((t) => t.id === k.passengerRef)).filter((t): t is Traveller => !!t);
+          if (rest.length && !rest.some((t) => ageOn(t.birthDate, s.departure) >= 16)) {
+            throw new ShopError('child_alone', `Without ${who.firstName}, only children would be left on the ${s.kind === 'train' ? 'train' : 'ride'}. Refund the whole ${s.kind === 'train' ? 'train ticket' : 'ride'} instead.`, 409);
+          }
+        }
+        const parts: TravellerRefundPart[] = [];
+        for (const s of segs) {
+          const k = s.tickets!.find((x) => x.passengerRef === travellerId && valid(x))!;
+          const o = await gw(s).refundOffer(b.id, s.booking!.id, [k.fulfillmentId]);
+          // The gateway refunds what this ticket cost less its fee; Plaza never pays back more than the traveller's share.
+          const share = shareOf(s, travellerId);
+          const amount = o.amount.amount > share ? { ...o.amount, amount: share } : o.amount;
+          parts.push({ segId: s.id, fulfillmentId: k.fulfillmentId, offerId: o.offerId, amount, fee: o.fee, ...(o.until ? { until: o.until } : {}) });
+        }
+        const sum = (xs: Money[]) => ({ amount: xs.reduce((t, x) => t + x.amount, 0), currency: 'CHF' });
+        b.travellerRefunds = [...(b.travellerRefunds ?? []).filter((r) => r.status !== 'offered'), { travellerId, parts, amount: sum(parts.map((p) => p.amount)), fee: sum(parts.map((p) => p.fee)), status: 'offered' }];
+        step(b, 'refund_offered', `refund offered for ${who.firstName} ${who.lastName}: ${chf(sum(parts.map((p) => p.amount)).amount)} (fee ${chf(sum(parts.map((p) => p.fee)).amount)}), ${parts.length} ticket(s)`, { traveller: travellerId, parts: parts.map((p) => ({ segment: p.segId, offer: p.offerId, amount: p.amount.amount, fee: p.fee.amount })) });
+        return save(b);
+      }),
+
+    /** The customer keeps the tickets after all. */
+    dropTravellerRefund: (basketId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        if (!b.travellerRefunds?.some((r) => r.status === 'offered')) return b;
+        b.travellerRefunds = b.travellerRefunds.filter((r) => r.status !== 'offered');
+        return save(b);
+      }),
+
+    acceptTravellerRefund: (basketId: string, travellerId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        const q = b.travellerRefunds?.find((r) => r.status === 'offered' && r.travellerId === travellerId);
+        const who = b.travellers.find((t) => t.id === travellerId);
+        if (!q || !who || !b.payment?.paymentIntent || b.status !== 'confirmed') throw new ShopError('no_refund', 'ask for a refund first', 409);
+        if (q.parts.some((p) => p.until && Date.parse(p.until) < now().getTime())) {
+          b.travellerRefunds = b.travellerRefunds!.filter((r) => r !== q);
+          await save(b);
+          throw new ShopError('refund_expired', 'the refund offer ran out, ask again', 409);
+        }
+        const claims: RefundClaim[] = q.parts.map((p) => ({ id: `RF-${p.offerId}`, segId: p.segId, fulfillmentIds: [p.fulfillmentId], amount: p.amount.amount, max: shareOf(b.segments.find((s) => s.id === p.segId)!, travellerId), reason: `customer: ${who.firstName} not travelling` }));
+        await claimOrRefuse(b, claims, q);
+        const problems: string[] = [];
+        for (const [i, p] of q.parts.entries()) {
+          const s = b.segments.find((x) => x.id === p.segId)!;
+          try {
+            const got = await gw(s).acceptRefund(b.id, s.booking!.id, p.offerId);
+            p.accepted = got.amount > p.amount.amount ? p.amount : got;
+          } catch (e) {
+            problems.push(`${s.gateway === 'smapi' ? 'SBB' : 'mybuxi'}: ${problemText(e)}`);
+            await d.store.dropClaims(b.id, [claims[i]!]);
+            step(b, 'refund_failed', `${s.gateway} did not confirm the refund for ${who.firstName}: ${problemText(e)}`, undefined, 'error');
+          }
+        }
+        const done = q.parts.filter((p) => p.accepted);
+        if (!done.length) {
+          b.travellerRefunds = b.travellerRefunds!.filter((r) => r !== q);
+          await save(b);
+          throw new ShopError('refund_failed', `the refund was not confirmed (${problems.join('; ')}), the tickets stay valid`, 409);
+        }
+        q.parts = done;
+        const amount = done.reduce((t, p) => t + p.accepted!.amount, 0);
+        q.amount = { amount, currency: 'CHF' };
+        q.fee = { amount: done.reduce((t, p) => t + p.fee.amount, 0), currency: 'CHF' };
+        q.status = 'confirmed';
+        for (const p of done) {
+          const s = b.segments.find((x) => x.id === p.segId)!;
+          const k = s.tickets!.find((x) => x.fulfillmentId === p.fulfillmentId)!;
+          k.refunded = { amount: p.accepted!, fee: p.fee, at: iso(), by: 'customer' };
+          const l = (s.tickets ?? []).filter((x) => !x.refunded);
+          if (!l.length) s.booking!.status = 'refunded';
+          if (s.kind === 'ondemand' && s.seats) s.seats = Math.max(0, s.seats - 1);
+        }
+        const r = await payBack(b, amount, `${b.id}-${travellerId}-${done.map((p) => p.offerId).join('-')}`, `${who.firstName} ${who.lastName}'s tickets`);
+        if (r) q.stripeRefundId = r;
+        settle(b);
+        await save(b);
+        await refundMail(b, amount, `${who.firstName} ${who.lastName} (${done.length} ticket${done.length > 1 ? 's' : ''})`, problems);
+        if (problems.length) throw new ShopError('refund_partial', `refunded ${chf(amount)}; not refunded: ${problems.join('; ')}`, 409);
+        return b;
+      }),
+
+    /** The basket for the customer: tickets cancelled by Plaza support (in the tables only) show as refunded. */
+    async present(b: Basket): Promise<Basket> {
+      if (!b.orderNo || (b.status !== 'confirmed' && b.status !== 'refunded')) return b;
+      const l = await d.store.ledger(b.id);
+      if (!l || !Object.keys(l.cancelled).length) return b;
+      const copy = structuredClone(b);
+      for (const s of copy.segments)
+        for (const k of s.tickets ?? []) {
+          const c = l.cancelled[k.fulfillmentId];
+          if (c && !k.refunded) k.refunded = { amount: { amount: c.amount ?? 0, currency: 'CHF' }, at: b.updatedAt, by: c.by };
+        }
+      return copy;
+    },
 
     /** Ride status from the operator (vendor extension), on a webhook or when the ticket page polls. */
     refreshRide: (basketId: string, segId?: string) =>

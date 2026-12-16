@@ -29,7 +29,12 @@ instead of the partners' panel).
    A gateway that refuses after payment: Plaza cancels what was confirmed, releases the rest, refunds in full.
    A confirmation that times out is read again (`GET /bookings/{id}`) before giving up.
 5. **After**: QR per operator, ride status (`x-ride-status`, OSDM booking webhooks to `/api/webhooks/osdm`),
-   refund per ticket (OSDM refund offer, then a Stripe refund of the refundable amount).
+   refund per ticket (OSDM refund offer, then a Stripe refund of the refundable amount), or for one traveller
+   ("my son can't come": `POST /api/baskets/{id}/travellers/{T}/refund-offer`, then `/refund`): a refund offer
+   over that traveller's own ticket at each operator; the others keep theirs. Guards: never more than the
+   traveller's share (`perTraveller`) or what is left on the booking and order, counting Plaza Admin's refunds
+   (checked in one transaction that locks the order row, like the admin); no ticket refunded twice; children
+   are not left alone on a segment.
 
 Every step and partner call is an event (table `event`, read by the admin); internal steps stream as SSE at
 `/api/demo/events?basket=` in the mocks' console JSON (`partner: "plaza"`) for the Behind the scenes panel.

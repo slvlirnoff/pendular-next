@@ -191,4 +191,87 @@ describe('Plaza with the partner mocks', () => {
     expect(rf.json.payment.status).toBe('partly-refunded');
     expect(rf.json.segments[1].booking.status).toBe('refunded');
   }, 30_000);
+
+  it('refunds one traveller of a family ("my son can\'t come") with refund offers at both operators, guarded against over-refunds', async () => {
+    const id = (await call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
+    await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family, contact: booker });
+    await call('POST', `/api/baskets/${id}/hold`);
+    const c = await call('POST', `/api/baskets/${id}/checkout`, { email: booker.email, accept: true });
+    await fetch(c.json.payment.url, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
+    const b = await until(async () => {
+      const r = await call('GET', `/api/baskets/${id}`);
+      return r.json.status === 'confirmed' && r.json;
+    });
+    const pi = b.payment.paymentIntent as string;
+    const order = `O-${id}`;
+    const stripeRefunds = async () => ((await (await fetch(`${url(0)}/state?basket=${id}`)).json()).stripe.refunds as { amount: number; payment_intent: string }[]).filter((r) => r.payment_intent === pi).map((r) => r.amount);
+    const ticketStatus = async () =>
+      Object.fromEntries((await db.query<{ id: string; status: string; traveller_id: string; operator: string }>(
+        'select k.id, k.status, k.traveller_id, bk.operator from ticket k join booking bk on bk.id = k.booking_id where bk.basket_id = $1 order by k.id', [id])).rows.map((r) => [`${r.operator}:${r.traveller_id.slice(-2)}`, r.status]));
+    const fid = (seg: number, who: string) => b.segments[seg].tickets.find((k: any) => k.passengerRef === who).fulfillmentId as string;
+
+    // 1. Lea's refund is offered, then Plaza support refunds her in the admin before the customer confirms.
+    const lea = await call('POST', `/api/baskets/${id}/travellers/T3/refund-offer`);
+    expect(lea.status).toBe(200);
+    const leaOffer = lea.json.travellerRefunds.find((r: any) => r.status === 'offered');
+    expect(leaOffer.parts.map((p: any) => p.segId)).toEqual(['S1', 'S2']);
+    expect(leaOffer.amount.amount).toBe(400); // free on the train (Junior card), CHF 4 on the ride
+    await db.query(`insert into refund (id, order_id, booking_id, ticket_id, amount_chf, reason, created_by) values ('R-ADM1', $1, $2, $3, 4, 'phoned support', 'admin@plaza.demo')`, [order, `BK-${id}-S2`, `T-${fid(1, 'T3')}`]);
+    await db.query(`update ticket set status = 'cancelled' where id = $1`, [`T-${fid(1, 'T3')}`]);
+    const twice = await call('POST', `/api/baskets/${id}/travellers/T3/refund`);
+    expect(twice.status).toBe(409);
+    expect(twice.json.error).toBe('already_refunded');
+    expect(await stripeRefunds()).toEqual([]);
+    // The customer sees Lea's ride ticket as refunded by support.
+    const seen = (await call('GET', `/api/baskets/${id}`)).json;
+    expect(seen.segments[1].tickets.find((k: any) => k.passengerRef === 'T3').refunded).toMatchObject({ by: 'support', amount: { amount: 400 } });
+
+    // 2. Marco (GA) is not coming: CHF 0 on the train, CHF 8 on the ride. Support has meanwhile refunded CHF 12 of the ride by hand:
+    // only CHF 4 is left on that booking, so Plaza refuses rather than pay back too much.
+    const m1 = await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`);
+    expect(m1.json.travellerRefunds.find((r: any) => r.status === 'offered').amount.amount).toBe(800);
+    await db.query(`insert into refund (id, order_id, booking_id, amount_chf, reason, created_by) values ('R-ADM2', $1, $2, 12, 'goodwill', 'admin@plaza.demo')`, [order, `BK-${id}-S2`]);
+    const over = await call('POST', `/api/baskets/${id}/travellers/T2/refund`);
+    expect(over.status).toBe(409);
+    expect(over.json.error).toBe('over_refund');
+    expect(await stripeRefunds()).toEqual([]);
+    expect((await ticketStatus())['mybuxi:T2']).toBe('valid');
+    await db.query(`delete from refund where id = 'R-ADM2'`);
+
+    // 3. Asked again and confirmed twice at once (double click): it goes through once, at both gateways and Stripe;
+    // the others keep their tickets.
+    await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`);
+    const both = await Promise.all([call('POST', `/api/baskets/${id}/travellers/T2/refund`), call('POST', `/api/baskets/${id}/travellers/T2/refund`)]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    const m2 = both.find((r) => r.status === 200)!;
+    expect(m2.json.status).toBe('confirmed');
+    expect(m2.json.payment).toMatchObject({ status: 'partly-refunded', refunded: 800 });
+    expect(m2.json.segments.map((s: any) => s.booking.status)).toEqual(['confirmed', 'confirmed']);
+    expect(m2.json.segments[1].seats).toBe(3);
+    expect(m2.json.segments.map((s: any) => s.tickets.find((k: any) => k.passengerRef === 'T2').refunded?.by)).toEqual(['customer', 'customer']);
+    expect(await stripeRefunds()).toEqual([800]);
+    expect(await ticketStatus()).toMatchObject({ 'SBB:T1': 'valid', 'SBB:T2': 'cancelled', 'SBB:T3': 'valid', 'SBB:T4': 'valid', 'mybuxi:T1': 'valid', 'mybuxi:T2': 'cancelled', 'mybuxi:T3': 'cancelled', 'mybuxi:T4': 'valid' });
+    const rows = (await db.query<{ amount_chf: number; ticket_id: string; created_by: string; stripe_refund_id: string | null }>(`select amount_chf, ticket_id, created_by, stripe_refund_id from refund where order_id = $1 and created_by = 'customer' order by amount_chf`, [order])).rows;
+    expect(rows.map((r) => [Number(r.amount_chf), r.ticket_id])).toEqual([[0, `T-${fid(0, 'T2')}`], [8, `T-${fid(1, 'T2')}`]]);
+    expect(rows.every((r) => r.stripe_refund_id?.startsWith('re_'))).toBe(true);
+    const state = await (await fetch(`${url(0)}/state?basket=${id}`)).json();
+    expect(state.ondemand.bookings[0].status).toBe('FULFILLED');
+    expect(mail.box.at(-1)!.subject).toContain('refund CHF 8.00');
+
+    // 4. Marco again: nothing left. Anna: only the children would be left on the train.
+    expect((await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`)).json.error).toBe('not_refundable');
+    const anna = await call('POST', `/api/baskets/${id}/travellers/T1/refund-offer`);
+    expect(anna.status).toBe(409);
+    expect(anna.json.error).toBe('child_alone');
+
+    // 5. The whole train after all: only the tickets still valid go to SBB's refund offer.
+    const t = await call('POST', `/api/baskets/${id}/segments/S1/refund-offer`);
+    expect(t.status).toBe(200);
+    expect(t.json.segments[0].refund.fulfillmentIds).toEqual([fid(0, 'T1'), fid(0, 'T3'), fid(0, 'T4')]);
+    const tr = await call('POST', `/api/baskets/${id}/segments/S1/refund`);
+    expect(tr.status).toBe(200);
+    expect(tr.json.segments[0].booking.status).toBe('refunded');
+    const total = (await db.query<{ t: number; paid: number }>('select (select sum(amount_chf) from refund where order_id = $1) t, total_chf paid from orders where id = $1', [order])).rows[0]!;
+    expect(Number(total.t)).toBeLessThanOrEqual(Number(total.paid));
+  }, 30_000);
 });
