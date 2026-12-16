@@ -15,7 +15,7 @@ const L: Record<string, [string, string, string]> = {
   settlement_note: ['No commission is deducted. Amount due = gross revenue minus refunds.', 'Ohne Kommission. Geschuldet = Bruttoumsatz minus Rückerstattungen.', 'Sans commission. Montant dû = chiffre d’affaires brut moins remboursements.'],
   id: ['ID', 'ID', 'ID'], number: ['Order', 'Bestellung', 'Commande'], created_at: ['Created', 'Erstellt', 'Créé'], status: ['Status', 'Status', 'Statut'],
   source: ['Entry point', 'Einstieg', 'Point d’entrée'], partner_site: ['Partner site', 'Partnerseite', 'Site partenaire'], customer: ['Customer', 'Kunde/Kundin', 'Client·e'],
-  kinds: ['Products', 'Produkte', 'Produits'], items: ['Products', 'Produkte', 'Produits'], value: ['Value CHF', 'Wert CHF', 'Valeur CHF'], extended_count: ['Extensions', 'Verlängerungen', 'Prolongations'],
+  travellers: ['Travellers', 'Reisende', 'Voyageurs'], kinds: ['Products', 'Produkte', 'Produits'], items: ['Products', 'Produkte', 'Produits'], value: ['Value CHF', 'Wert CHF', 'Valeur CHF'], extended_count: ['Extensions', 'Verlängerungen', 'Prolongations'],
   last_step: ['Last step', 'Letzter Schritt', 'Dernière étape'], order_id: ['Order ID', 'Bestell-ID', 'ID commande'], email: ['E-mail', 'E-Mail', 'E-mail'],
   total_chf: ['Total CHF', 'Total CHF', 'Total CHF'], bookings: ['Bookings', 'Buchungen', 'Réservations'], name: ['Name', 'Name', 'Nom'],
   swisspass_uid: ['SwissPass ID', 'SwissPass-ID', 'ID SwissPass'], travel_cards: ['Travel cards', 'Abos', 'Abonnements'], spent: ['Spent CHF', 'Ausgegeben CHF', 'Dépensé CHF'],

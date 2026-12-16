@@ -151,7 +151,12 @@ export async function basketDetail(q: Queryable, s: Scope, id: string) {
   if (s.operator && !items.some((i) => i.operator === s.operator)) return null;
   const ev = (await q.query(`select * from event where basket_id = $1 order by ts, id`, [id])).rows;
   const order = (await q.query(`select id, number from orders where basket_id = $1`, [id])).rows[0] ?? null;
-  return { basket: b, items: s.operator ? items.filter((i) => i.operator === s.operator) : items, events: ev, order };
+  return { basket: b, travellers: await party(q, id), items: s.operator ? items.filter((i) => i.operator === s.operator) : items, events: ev, order };
+}
+
+/** A basket's travel party, in the order the customer entered it. */
+export async function party(q: Queryable, basketId: string) {
+  return (await q.query(`select * from traveller where basket_id = $1 order by position`, [basketId])).rows;
 }
 
 export async function orders(q: Queryable, s: Scope, a: ListArgs) {
@@ -163,7 +168,9 @@ export async function orders(q: Queryable, s: Scope, a: ListArgs) {
   if (op) w.push(`exists (select 1 from booking bk where bk.order_id = o.id and bk.operator = $${p.push(op)})`);
   if (a.kind) w.push(`exists (select 1 from basket_item i where i.basket_id = o.basket_id and i.kind = $${p.push(a.kind)})`);
   if (a.source) w.push(`b.source = $${p.push(a.source)}`);
-  if (a.q) w.push(`(o.number ilike $${p.push(`%${a.q}%`)} or o.id ilike $${p.length} or c.name ilike $${p.length} or c.email ilike $${p.length} or o.stripe_payment_intent_id ilike $${p.length})`);
+  // Support also finds an order by any traveller's name (a parent booked; the child calls).
+  if (a.q) w.push(`(o.number ilike $${p.push(`%${a.q}%`)} or o.id ilike $${p.length} or c.name ilike $${p.length} or c.email ilike $${p.length} or o.stripe_payment_intent_id ilike $${p.length}
+    or exists (select 1 from traveller t where t.basket_id = o.basket_id and concat_ws(' ', t.first_name, t.last_name) ilike $${p.length}))`);
   const { size, offset } = page(a);
   const sql = `from orders o join basket b on b.id = o.basket_id left join customer c on c.id = o.customer_id ${w.length ? `where ${w.join(' and ')}` : ''}`;
   const total = (await q.query<{ n: number }>(`select count(*)::int n ${sql}`, p)).rows[0]!.n;
@@ -171,6 +178,7 @@ export async function orders(q: Queryable, s: Scope, a: ListArgs) {
   const rows = await q.query(
     `select o.id, o.number, o.created_at, o.status, b.source, c.name customer, c.id customer_id, c.email,
        (select coalesce(sum(bk.amount_chf),0) from booking bk where bk.order_id = o.id ${opP}) total_chf,
+       (select count(*)::int from traveller t where t.basket_id = o.basket_id) travellers,
        (select string_agg(i.kind, ', ' order by i.id) from basket_item i where i.basket_id = o.basket_id ${s.operator ? `and i.operator = $${p.length}` : ''}) items,
        (select json_agg(json_build_object('operator', bk.operator, 'status', bk.status) order by bk.operator) from booking bk where bk.order_id = o.id ${s.operator ? `and bk.operator = $${p.length}` : ''}) bookings
      ${sql} order by o.created_at desc limit ${size} offset ${offset}`, p);
@@ -193,6 +201,7 @@ export async function orderDetail(q: Queryable, s: Scope, id: string) {
   return {
     order: o,
     customer,
+    travellers: await party(q, o.basket_id),
     items,
     bookings: mine,
     tickets,
@@ -228,7 +237,9 @@ export async function customerDetail(q: Queryable, s: Scope, id: string) {
   const mine = (await q.query<{ id: string }>(`select id from orders where customer_id = $1`, [id])).rows.map((r) => r.id);
   const rows = list.rows.filter((r) => mine.includes((r as { id: string }).id));
   if (s.operator && !rows.length) return null;
-  return { customer: c, orders: rows };
+  // Saved companions are the customer's own data: not shown to operators.
+  const companions = s.operator ? [] : (await q.query(`select * from companion where customer_id = $1 order by created_at, id`, [id])).rows;
+  return { customer: c, companions, orders: rows };
 }
 
 export async function rides(q: Queryable, s: Scope, r: Range) {

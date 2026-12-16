@@ -6,6 +6,7 @@ export const LANGS: Lang[] = ['en', 'de', 'fr'];
 type Dict = Record<string, string>;
 
 const en: Dict = {
+  'tv.title': 'Travellers', 'tv.none': 'No travellers', 'tv.booker': 'Booker', 'tv.saved': 'Saved', 'tv.type': 'Fare', 'tv.birth': 'Birth date', 'tv.card': 'Card', 'tv.companions': 'Saved travellers', 'tv.relation': 'Relation', 'tv.anonymised': 'Anonymised', 'ttype.adult': 'Adult', 'ttype.child': 'Child', 'ttype.infant': 'Child under 6', 'card.GA': 'GA', 'card.half_fare': 'Half Fare', 'card.junior': 'Junior card', 'relation.partner': 'Partner', 'relation.child': 'Child', 'od.refundCovers': '{n} tickets on this booking',
   'app.admin': 'Admin',
   'nav.overview': 'Overview', 'nav.baskets': 'Baskets', 'nav.orders': 'Orders', 'nav.customers': 'Customers', 'nav.rides': 'On-demand rides', 'nav.events': 'Event log', 'nav.reports': 'Reports', 'nav.settings': 'Settings',
   'top.signedInAs': 'Signed in as', 'top.signOut': 'Sign out', 'top.lang': 'Language', 'top.operatorScope': 'Showing {operator} only',
@@ -50,6 +51,7 @@ const en: Dict = {
 };
 
 const de: Dict = {
+  'tv.title': 'Reisende', 'tv.none': 'Keine Reisenden', 'tv.booker': 'Bucher·in', 'tv.saved': 'Gespeichert', 'tv.type': 'Tarif', 'tv.birth': 'Geburtsdatum', 'tv.card': 'Abo', 'tv.companions': 'Gespeicherte Reisende', 'tv.relation': 'Beziehung', 'tv.anonymised': 'Anonymisiert', 'ttype.adult': 'Erwachsen', 'ttype.child': 'Kind', 'ttype.infant': 'Kind unter 6', 'card.GA': 'GA', 'card.half_fare': 'Halbtax', 'card.junior': 'Junior-Karte', 'relation.partner': 'Partner·in', 'relation.child': 'Kind', 'od.refundCovers': '{n} Tickets in dieser Buchung',
   'app.admin': 'Admin',
   'nav.overview': 'Übersicht', 'nav.baskets': 'Warenkörbe', 'nav.orders': 'Bestellungen', 'nav.customers': 'Kundschaft', 'nav.rides': 'Rufbus-Fahrten', 'nav.events': 'Ereignisprotokoll', 'nav.reports': 'Berichte', 'nav.settings': 'Einstellungen',
   'top.signedInAs': 'Angemeldet als', 'top.signOut': 'Abmelden', 'top.lang': 'Sprache', 'top.operatorScope': 'Nur {operator}',
@@ -94,6 +96,7 @@ const de: Dict = {
 };
 
 const fr: Dict = {
+  'tv.title': 'Voyageurs', 'tv.none': 'Aucun voyageur', 'tv.booker': 'Réservant·e', 'tv.saved': 'Enregistré', 'tv.type': 'Tarif', 'tv.birth': 'Date de naissance', 'tv.card': 'Abonnement', 'tv.companions': 'Voyageurs enregistrés', 'tv.relation': 'Lien', 'tv.anonymised': 'Anonymisé', 'ttype.adult': 'Adulte', 'ttype.child': 'Enfant', 'ttype.infant': 'Enfant de moins de 6 ans', 'card.GA': 'AG', 'card.half_fare': 'Demi-tarif', 'card.junior': 'Carte Junior', 'relation.partner': 'Partenaire', 'relation.child': 'Enfant', 'od.refundCovers': '{n} billets dans cette réservation',
   'app.admin': 'Admin',
   'nav.overview': 'Vue d’ensemble', 'nav.baskets': 'Paniers', 'nav.orders': 'Commandes', 'nav.customers': 'Clientèle', 'nav.rides': 'Courses à la demande', 'nav.events': 'Journal', 'nav.reports': 'Rapports', 'nav.settings': 'Réglages',
   'top.signedInAs': 'Connecté·e comme', 'top.signOut': 'Se déconnecter', 'top.lang': 'Langue', 'top.operatorScope': '{operator} seulement',

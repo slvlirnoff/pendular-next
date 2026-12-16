@@ -2,8 +2,8 @@ import { useApi, qs } from '../api.js';
 import { useI18n } from '../i18n.js';
 import { chf, int, day, dateTime } from '../format.js';
 import { href } from '../router.js';
-import type { Ev, Item, List } from '../types.js';
-import { Card, Chips, DateRange, ErrorBox, ExportMenu, FilterBar, Kpi, Kpis, Loading, ScreenHead, SearchBox, Select, Status } from '../kit/Kit.js';
+import type { Ev, Item, List, Traveller } from '../types.js';
+import { Badge, Card, Chips, DateRange, ErrorBox, ExportMenu, FilterBar, Kpi, Kpis, Loading, ScreenHead, SearchBox, Select, Status } from '../kit/Kit.js';
 import { Funnel, HBars, SERIES } from '../kit/Charts.js';
 import { DataTable, Pager } from '../kit/Table.js';
 import { Timeline } from '../kit/Timeline.js';
@@ -94,7 +94,7 @@ export function Baskets({ query }: { query: Record<string, string> }) {
   );
 }
 
-interface Detail { basket: { id: string; status: string; source: string; partner_site: string | null; paths_payload: unknown; created_at: string; hold_expires_at: string | null; extended_count: number; customer: string | null; customer_id: string | null }; items: Item[]; events: Ev[]; order: { id: string; number: string } | null }
+interface Detail { basket: { id: string; status: string; source: string; partner_site: string | null; paths_payload: unknown; created_at: string; hold_expires_at: string | null; extended_count: number; customer: string | null; customer_id: string | null }; travellers: Traveller[]; items: Item[]; events: Ev[]; order: { id: string; number: string } | null }
 
 export function BasketDetail({ id }: { id: string }) {
   const { t } = useI18n();
@@ -110,6 +110,7 @@ export function BasketDetail({ id }: { id: string }) {
           <Card title={t('od.items')} flush>
             <ItemsTable items={data.items} />
           </Card>
+          <Card title={t('tv.title')} count={data.travellers.length} flush><TravellersTable travellers={data.travellers} /></Card>
           <Card title={t('od.timeline')}><Timeline events={data.events} /></Card>
         </div>
         <Card>
@@ -123,6 +124,29 @@ export function BasketDetail({ id }: { id: string }) {
         </Card>
       </div>
     </>
+  );
+}
+
+/** Full name, or the anonymised marker. */
+export const travellerName = (tv: Traveller, t: (k: string) => string) => (tv.anonymised_at ? t('tv.anonymised') : [tv.first_name, tv.last_name].filter(Boolean).join(' ') || '–');
+export const cardLabel = (c: string | null | undefined, t: (k: string) => string) => (c ? t(`card.${c}`) : '–');
+
+/** A basket's travel party: who travels, fare type, birth date and card (the booker and saved companions marked). */
+export function TravellersTable({ travellers, tickets }: { travellers: Traveller[]; tickets?: { traveller_id: string | null }[] }) {
+  const { t } = useI18n();
+  return (
+    <DataTable
+      rows={travellers}
+      rowKey={(tv) => tv.id}
+      empty={t('tv.none')}
+      cols={[
+        { key: 'n', label: t('col.name'), render: (tv) => <>{travellerName(tv, t)}{tv.is_booker && <> <Badge tone="info">{t('tv.booker')}</Badge></>}{tv.companion_id && <> <Badge>{t('tv.saved')}</Badge></>}</> },
+        { key: 'ty', label: t('tv.type'), render: (tv) => t(`ttype.${tv.type}`) },
+        { key: 'b', label: t('tv.birth'), render: (tv) => <span className="num">{tv.birth_date ? day(tv.birth_date.slice(0, 10)) : '–'}</span> },
+        { key: 'c', label: t('tv.card'), render: (tv) => cardLabel(tv.travel_card, t) },
+        ...(tickets ? [{ key: 'tk', label: t('od.tickets'), align: 'r' as const, render: (tv: Traveller) => int(tickets.filter((k) => k.traveller_id === tv.id).length) }] : []),
+      ]}
+    />
   );
 }
 

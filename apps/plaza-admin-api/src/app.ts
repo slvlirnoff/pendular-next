@@ -144,7 +144,7 @@ export function createApp(o: AppOptions) {
     const data = await Q.orders(db, scope(c), f ? { ...listArgs(c), page: 1, pageSize: 10_000 } : listArgs(c));
     if (f) {
       const rows = data.rows.map((r) => ({ ...r, bookings: ((r as { bookings: { operator: string; status: string }[] | null }).bookings ?? []).map((b) => `${b.operator}: ${b.status}`).join(', ') }));
-      return send(c, f, sheet(l, 'orders', [['number'], ['created_at', 'datetime'], ['customer'], ['email'], ['source'], ['items'], ['total_chf', 'chf'], ['status'], ['bookings']], rows), 'orders');
+      return send(c, f, sheet(l, 'orders', [['number'], ['created_at', 'datetime'], ['customer'], ['email'], ['source'], ['items'], ['travellers', 'int'], ['total_chf', 'chf'], ['status'], ['bookings']], rows), 'orders');
     }
     return c.json(data);
   });
@@ -229,8 +229,16 @@ export function createApp(o: AppOptions) {
     const denied = need(c, 'admin');
     if (denied) return denied;
     const id = c.req.param('id');
-    const r = await db.query<{ id: string }>(`update customer set name = 'Anonymised', email = null, phone = null, swisspass_uid = null, travel_cards = '[]', anonymised_at = now() where id = $1 and anonymised_at is null returning id`, [id]);
-    if (!r.rows.length) return c.json({ error: 'not_found', message: 'No such customer, or already anonymised.' }, 404);
+    // The customer, their saved companions and everyone in their baskets' travel parties (names on tickets too).
+    const found = await db.tx(async (q) => {
+      const r = await q.query<{ id: string }>(`update customer set name = 'Anonymised', email = null, phone = null, swisspass_uid = null, travel_cards = '[]', anonymised_at = now() where id = $1 and anonymised_at is null returning id`, [id]);
+      if (!r.rows.length) return false;
+      await q.query(`update companion set first_name = null, last_name = null, birth_date = null, anonymised_at = now() where customer_id = $1`, [id]);
+      await q.query(`update traveller set first_name = null, last_name = null, birth_date = null, companion_id = null, anonymised_at = now() where basket_id in (select id from basket where customer_id = $1)`, [id]);
+      await q.query(`update ticket set traveller = 'Anonymised' where booking_id in (select bk.id from booking bk join basket b on b.id = bk.basket_id where b.customer_id = $1)`, [id]);
+      return true;
+    });
+    if (!found) return c.json({ error: 'not_found', message: 'No such customer, or already anonymised.' }, 404);
     await audit(c.get('session').staff, 'anonymise_customer', id);
     return c.json(await Q.customerDetail(db, { operator: null }, id));
   });

@@ -120,4 +120,25 @@ describe('plaza admin api', () => {
     expect((await a('/logout', { method: 'POST' })).status).toBe(200);
     expect((await a('/me')).status).toBe(401);
   });
+
+  it('shows travel parties, finds orders by traveller name and anonymises the whole party', async () => {
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    const fam = (await db.query<{ id: string; customer_id: string; basket_id: string; first_name: string; last_name: string }>(
+      `select o.id, o.customer_id, o.basket_id, t.first_name, t.last_name from orders o join traveller t on t.basket_id = o.basket_id
+       where t.companion_id is not null and o.customer_id is not null order by o.id limit 1`)).rows[0]!;
+    const d = (await (await a(`/orders/${fam.id}`)).json()) as { travellers: { id: string }[]; tickets: { traveller_id: string }[] };
+    expect(d.travellers.length).toBeGreaterThan(1);
+    for (const tk of d.tickets) expect(d.travellers.map((t) => t.id)).toContain(tk.traveller_id);
+    const found = (await (await a(`/orders?from=2026-10-01&to=2026-12-16&q=${encodeURIComponent(`${fam.first_name} ${fam.last_name}`)}`)).json()) as { rows: { id: string; travellers: number }[] };
+    expect(found.rows.map((r) => r.id)).toContain(fam.id);
+    const cu = (await (await a(`/customers/${fam.customer_id}`)).json()) as { companions: unknown[] };
+    expect(cu.companions.length).toBeGreaterThan(0);
+    const sbb = await login('ops@sbb.demo', 'plaza-sbb');
+    const op = await sbb(`/customers/${fam.customer_id}`);
+    if (op.status === 200) expect(((await op.json()) as { companions: unknown[] }).companions).toEqual([]);
+    expect((await a(`/customers/${fam.customer_id}/anonymise`, { method: 'POST' })).status).toBe(200);
+    const left = await db.query(`select 1 from traveller t join basket b on b.id = t.basket_id where b.customer_id = $1 and t.first_name is not null
+      union all select 1 from companion where customer_id = $1 and first_name is not null`, [fam.customer_id]);
+    expect(left.rows.length).toBe(0);
+  });
 });

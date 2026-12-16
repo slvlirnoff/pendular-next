@@ -3,14 +3,14 @@ import { useApi, qs, post } from '../api.js';
 import { useI18n } from '../i18n.js';
 import { chf, int, day, dateTime } from '../format.js';
 import { href } from '../router.js';
-import type { Booking, Customer, Ev, Item, List, Me, Refund, Ticket } from '../types.js';
+import type { Booking, Customer, Ev, Item, List, Me, Refund, Ticket, Traveller } from '../types.js';
 import { Badge, Card, DateRange, ErrorBox, ExportMenu, Field, FilterBar, Loading, Notice, Panel, ScreenHead, SearchBox, Select, Status, Chips } from '../kit/Kit.js';
 import { DataTable, Pager } from '../kit/Table.js';
 import { Timeline } from '../kit/Timeline.js';
-import { ItemsTable } from './Baskets.js';
+import { ItemsTable, TravellersTable, travellerName, cardLabel } from './Baskets.js';
 import { useFilters } from './common.js';
 
-interface Row { id: string; number: string; created_at: string; status: string; source: string; customer: string | null; customer_id: string | null; email: string | null; total_chf: number; items: string | null; bookings: { operator: string; status: string }[] | null }
+interface Row { id: string; number: string; created_at: string; status: string; source: string; customer: string | null; customer_id: string | null; email: string | null; total_chf: number; items: string | null; travellers?: number; bookings: { operator: string; status: string }[] | null }
 
 export function OrderRows({ rows, busy }: { rows: Row[]; busy?: boolean }) {
   const { t } = useI18n();
@@ -25,6 +25,7 @@ export function OrderRows({ rows, busy }: { rows: Row[]; busy?: boolean }) {
         { key: 'cu', label: t('col.customer'), render: (r) => (r.customer_id ? <a href={href('customers', r.customer_id)}>{r.customer}</a> : <span className="subtle">{t('c.guest')}</span>) },
         { key: 'i', label: t('col.items'), render: (r) => (r.items ?? '').split(', ').filter(Boolean).map((k) => t(`kind.${k}`)).join(' + ') },
         { key: 's', label: t('col.source'), render: (r) => t(`source.${r.source}`) },
+        { key: 'tv', label: t('col.travellers'), align: 'r', render: (r) => int(r.travellers ?? 0) },
         { key: 'tot', label: t('col.total'), align: 'r', render: (r) => chf(r.total_chf) },
         { key: 'st', label: t('col.status'), render: (r) => <Status group="ostatus" value={r.status} /> },
         { key: 'b', label: t('col.bookings'), render: (r) => <div className="row">{(r.bookings ?? []).map((b) => <Badge key={b.operator} tone={b.status === 'cancelled' ? 'bad' : b.status === 'provisional' ? 'info' : 'ok'}>{b.operator}: {t(`kstatus.${b.status}`)}</Badge>)}</div> },
@@ -62,6 +63,7 @@ export function Orders({ query, me }: { query: Record<string, string>; me: Me })
 interface Detail {
   order: { id: string; number: string; basket_id: string; status: string; total_chf: number; created_at: string; source: string; partner_site: string | null; stripe_payment_intent_id: string | null; stripe_checkout_session_id: string | null; extended_count: number };
   customer: Customer | null;
+  travellers: Traveller[];
   items: Item[];
   bookings: Booking[];
   tickets: Ticket[];
@@ -109,6 +111,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
               ]}
             />
           </Card>
+          <Card title={t('tv.title')} count={data.travellers.length} flush><TravellersTable travellers={data.travellers} tickets={data.tickets} /></Card>
           <Card title={t('od.tickets')} count={data.tickets.length} flush>
             <DataTable
               rows={data.tickets}
@@ -116,7 +119,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
               cols={[
                 { key: 'id', label: t('col.id'), id: true, render: (tk) => tk.id },
                 { key: 'op', label: t('col.operator'), render: (tk) => data.bookings.find((b) => b.id === tk.booking_id)?.operator },
-                { key: 'tr', label: t('col.traveller'), render: (tk) => tk.traveller },
+                { key: 'tr', label: t('col.traveller'), render: (tk) => { const tv = data.travellers.find((x) => x.id === tk.traveller_id); return tv ? <>{travellerName(tv, t)}<br /><span className="subtle">{t(`ttype.${tv.type}`)}</span></> : tk.traveller; } },
                 { key: 'at', label: t('col.created'), render: (tk) => <span className="num">{dateTime(tk.issued_at)}{tk.resent_count > 0 && <><br /><span className="subtle">{t('od.resentCount', { n: tk.resent_count })}</span></>}</span> },
                 { key: 'x', label: '', render: (tk) => (canAct ? <button className="btn s" onClick={() => void resend(tk)}>{t('od.resend')}</button> : null) },
               ]}
@@ -131,7 +134,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
                 <dt>{t('col.name')}</dt><dd><a href={href('customers', data.customer.id)}>{data.customer.name}</a></dd>
                 <dt>{t('col.email')}</dt><dd>{data.customer.email}</dd>
                 <dt>{t('col.swisspass')}</dt><dd>{data.customer.swisspass_uid ?? t('c.guest')}</dd>
-                <dt>{t('col.travelCards')}</dt><dd>{data.customer.travel_cards.join(', ') || '–'}</dd>
+                <dt>{t('col.travelCards')}</dt><dd>{data.customer.travel_cards.map((c) => cardLabel(c, t)).join(', ') || '–'}</dd>
               </dl>
             ) : <span className="muted">{t('c.guest')}</span>}
           </Card>
@@ -146,7 +149,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
           <Card title={t('od.refunds')} count={data.refunds.length}>
             {data.refunds.length === 0 ? <span className="muted">–</span> : (
               <ul className="stack-8 list">
-                {data.refunds.map((r) => <li key={r.id}><b className="num">{chf(r.amount_chf)}</b> · {data.bookings.find((b) => b.id === r.booking_id)?.operator ?? ''} · {r.reason}<br /><span className="subtle">{dateTime(r.created_at)} · {r.created_by}</span></li>)}
+                {data.refunds.map((r) => <li key={r.id}><b className="num">{chf(r.amount_chf)}</b> · {data.bookings.find((b) => b.id === r.booking_id)?.operator ?? ''} · {r.reason}<br /><span className="subtle">{t('od.refundCovers', { n: data.tickets.filter((k) => k.booking_id === r.booking_id).length })}</span><br /><span className="subtle">{dateTime(r.created_at)} · {r.created_by}</span></li>)}
               </ul>
             )}
           </Card>
