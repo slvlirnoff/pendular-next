@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { bus, type DemoEvent, type Direction, type Partner } from './log.js';
@@ -29,20 +30,40 @@ export interface MockInfo {
 export type Vars = { summary?: string; basket?: string; reqBody?: unknown; skipLog?: boolean };
 export type Env = { Variables: Vars };
 
+/** The basket of the request being handled, so fault switches can apply to one visitor's basket only. */
+export const requestScope = new AsyncLocalStorage<{ basket?: string }>();
+
+/**
+ * Fault switches: global values (dev, admin), overridden per basket. In public mode a visitor only flips
+ * their own basket's switches, so one visitor cannot break the demo for everyone.
+ */
 export class Faults {
   private values = new Map<string, boolean | number>();
+  private byBasket = new Map<string, Map<string, boolean | number>>();
   constructor(readonly defs: FaultDef[]) { this.reset(); }
-  reset(): void { for (const d of this.defs) this.values.set(d.name, d.default); }
-  on(name: string): boolean { return !!this.values.get(name); }
-  num(name: string): number { return Number(this.values.get(name) ?? 0); }
-  set(name: string, v: unknown): boolean {
+  reset(): void { for (const d of this.defs) this.values.set(d.name, d.default); this.byBasket.clear(); }
+  clearBasket(basket: string): void { this.byBasket.delete(basket); }
+  private get(name: string, basket?: string): boolean | number | undefined {
+    const b = basket ?? requestScope.getStore()?.basket;
+    const own = b ? this.byBasket.get(b) : undefined;
+    return own?.has(name) ? own.get(name) : this.values.get(name);
+  }
+  /** basket: the one the event belongs to; default the basket of the current request. */
+  on(name: string, basket?: string): boolean { return !!this.get(name, basket); }
+  num(name: string, basket?: string): number { return Number(this.get(name, basket) ?? 0); }
+  set(name: string, v: unknown, basket?: string): boolean {
     const d = this.defs.find((x) => x.name === name);
     if (!d) return false;
-    this.values.set(name, d.kind === 'bool' ? v === true || v === 'true' || v === 1 : Math.max(0, Number(v) || 0));
+    const val = d.kind === 'bool' ? v === true || v === 'true' || v === 1 : Math.max(0, Number(v) || 0);
+    if (basket) {
+      const m = this.byBasket.get(basket) ?? new Map<string, boolean | number>();
+      m.set(name, val);
+      this.byBasket.set(basket, m);
+    } else this.values.set(name, val);
     return true;
   }
-  all(): (FaultDef & { value: boolean | number })[] {
-    return this.defs.map((d) => ({ ...d, value: this.values.get(d.name)! }));
+  all(basket?: string): (FaultDef & { value: boolean | number })[] {
+    return this.defs.map((d) => ({ ...d, value: this.get(d.name, basket ?? '') ?? d.default }));
   }
 }
 
@@ -55,11 +76,28 @@ export interface Mock {
   state(basket?: string): unknown;
 }
 
-/** Who may reset or flip faults: anyone when DEMO_ADMIN_TOKEN is unset (dev, public demo), else the token holder. */
+/**
+ * Public mode (DEMO_PUBLIC=1, the hosted demo): what is not scoped to one basket (all events, all state,
+ * global fault switches, a full reset) needs X-Demo-Admin, and is refused when no DEMO_ADMIN_TOKEN is set.
+ * Visitors see and change only their own basket. Outside public mode anyone may, unless a token is set.
+ */
+export function publicMode(): boolean {
+  return process.env.DEMO_PUBLIC === '1' || process.env.DEMO_PUBLIC === 'true';
+}
+
+/** Who may reset or flip global faults and read across baskets. */
 export function adminOk(c: Context): boolean {
   const t = process.env.DEMO_ADMIN_TOKEN;
-  return !t || c.req.header('x-demo-admin') === t;
+  if (t) return c.req.header('x-demo-admin') === t;
+  return !publicMode();
 }
+
+/** A view of one basket is open to anyone; a view of every basket needs adminOk. */
+export function viewOk(c: Context, basket: string | undefined): boolean {
+  return !!basket || adminOk(c);
+}
+
+export const VIEW_REFUSED = { error: 'Add ?basket=B-… to follow your own basket; the view of every basket needs X-Demo-Admin' };
 
 const HIDDEN_HEADERS = new Set(['cookie', 'connection', 'accept-encoding', 'content-length', 'host', 'user-agent', 'accept']);
 
@@ -67,7 +105,7 @@ export function pickHeaders(h: Headers): Record<string, string> {
   const out: Record<string, string> = {};
   h.forEach((v, k) => {
     if (HIDDEN_HEADERS.has(k)) return;
-    out[k] = k === 'authorization' ? `${v.slice(0, 18)}…` : v;
+    out[k] = k === 'authorization' ? `${v.split(' ')[0]} ••••` : v;
   });
   return out;
 }
@@ -101,7 +139,11 @@ export function recorder(partner: Partner, skip: (path: string) => boolean): Mid
     }
     const basketHeader = c.req.header(BASKET_HEADER) ?? c.req.query('demo_basket') ?? undefined;
     if (basketHeader) c.set('basket', basketHeader);
-    await next();
+    // Handlers that find the basket from a booking (c.set('basket', …)) move the fault scope with it.
+    const store: { basket?: string } = { basket: basketHeader };
+    const set = c.set.bind(c) as (k: string, v: unknown) => void;
+    (c as unknown as { set: (k: string, v: unknown) => void }).set = (k, v) => { if (k === 'basket') store.basket = v as string | undefined; set(k, v); };
+    await requestScope.run(store, () => next());
     if (c.get('skipLog')) return;
     const res = c.res;
     let resBody: unknown;
@@ -142,32 +184,43 @@ export function mountConsole(app: Hono<Env>, mock: () => Mock, extraClientJs: st
   });
   app.get('/console/state', (c) => {
     c.set('skipLog', true);
-    return c.json({ state: mock().state(c.req.query('basket') || undefined), faults: mock().faults.all() });
+    const basket = c.req.query('basket') || undefined;
+    if (!viewOk(c, basket)) return c.json(VIEW_REFUSED, 403);
+    return c.json({ state: mock().state(basket), faults: mock().faults.all(basket) });
   });
   app.get('/console/events', (c) => {
     c.set('skipLog', true);
     const m = mock();
-    return sseOf(c, [m.info.partner], c.req.query('basket') || undefined, c.req.query('since') || undefined);
+    const basket = c.req.query('basket') || undefined;
+    if (!viewOk(c, basket)) return c.json(VIEW_REFUSED, 403);
+    return sseOf(c, [m.info.partner], basket, c.req.query('since') || undefined);
   });
   app.post('/console/reset', (c) => {
     c.set('skipLog', true);
+    const basket = c.req.query('basket') || undefined;
+    if (basket && !adminOk(c)) {
+      // A visitor resets their own basket's switches; the partner's data stays for the others.
+      mock().faults.clearBasket(basket);
+      return c.json({ ok: true, scope: 'basket' });
+    }
     if (!adminOk(c)) return c.json({ error: 'X-Demo-Admin required' }, 403);
     mock().reset();
     return c.json({ ok: true });
   });
   app.get('/console/faults', (c) => {
     c.set('skipLog', true);
-    return c.json(mock().faults.all());
+    return c.json(mock().faults.all(c.req.query('basket') || undefined));
   });
   app.post('/console/faults', async (c) => {
     c.set('skipLog', true);
-    if (!adminOk(c)) return c.json({ error: 'X-Demo-Admin required' }, 403);
+    const basket = c.req.query('basket') || undefined;
+    if (!basket && !adminOk(c)) return c.json({ error: 'Add ?basket=B-… to switch faults for your basket; global switches need X-Demo-Admin' }, 403);
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const m = mock();
     const changed: string[] = [];
-    for (const [k, v] of Object.entries(body)) if (m.faults.set(k, v)) changed.push(k);
-    if (changed.length) note(m.info.partner, 'note', `Fault switches changed: ${changed.map((k) => `${k} = ${String(m.faults.all().find((f) => f.name === k)?.value)}`).join(', ')}`);
-    return c.json(m.faults.all());
+    for (const [k, v] of Object.entries(body)) if (m.faults.set(k, v, basket)) changed.push(k);
+    if (changed.length) note(m.info.partner, 'note', `Fault switches changed${basket ? '' : ' for every basket'}: ${changed.map((k) => `${k} = ${String(m.faults.all(basket).find((f) => f.name === k)?.value)}`).join(', ')}`, { basketId: basket });
+    return c.json(m.faults.all(basket));
   });
 }
 

@@ -2,7 +2,7 @@
 #
 #   docker compose -f compose.yml -f compose.plaza.yml up -d
 #
-# Caddy (Caddyfile, PLAZA_ADDRESS) sends /partners/<name>/ to the mocks and /mail/ to Mailpit.
+# Caddy (Caddyfile, PLAZA_ADDRESS) sends /partners/<name>/ to the mocks; Mailpit stays internal.
 # Nothing here is a real partner: every page they show says it is a mock. apps/partners/README.md.
 services:
   partners:
@@ -15,13 +15,15 @@ services:
     environment:
       PARTNERS_PUBLIC_BASE: https://${PLAZA_ADDRESS:-paths-demo.localhost}/partners
       MAILPIT_API: http://mailpit:8025/mail
-      MAILPIT_PUBLIC_URL: https://${PLAZA_ADDRESS:-paths-demo.localhost}/mail
+      # Public demo: a visitor sees and switches only their own basket (events, state, e-mails, faults);
+      # the view of every basket, global faults and a full reset need X-Demo-Admin = DEMO_ADMIN_TOKEN.
+      DEMO_PUBLIC: "1"
       # Where the mocks post their webhooks (the Plaza API).
       STRIPE_WEBHOOK_URL: ${STRIPE_WEBHOOK_URL:-http://plaza-api:8791/api/webhooks/stripe}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_mock_plaza}
       ONDEMAND_WEBHOOK_URL: ${ONDEMAND_WEBHOOK_URL:-http://plaza-api:8791/api/webhooks/osdm}
       SWISSPASS_CLIENTS: ${SWISSPASS_CLIENTS:-}
-      # Fault switches and Reset need this header when set (X-Demo-Admin); empty = open (a demo).
+      # Admin header X-Demo-Admin; empty = no admin at all in public mode.
       DEMO_ADMIN_TOKEN: ${DEMO_ADMIN_TOKEN:-}
       DEMO_RESET_EVERY_S: ${DEMO_RESET_EVERY_S:-15}
     mem_limit: 512m
@@ -33,7 +35,8 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
-  # The e-mails Plaza sends (SMTP mailpit:1025), shown at /mail/ and in the panel's Email tab.
+  # The e-mails Plaza sends (SMTP mailpit:1025). Not published: visitors read their basket's e-mails in the
+  # panel's Email tab; the whole inbox only through an SSH tunnel (it holds every visitor's e-mails).
   mailpit:
     image: axllent/mailpit:v1.27
     restart: unless-stopped

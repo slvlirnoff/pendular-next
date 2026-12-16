@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { bus, type DemoEvent } from '../shared/log.js';
 import { BASE_CSS } from '../shared/console.js';
-import { adminOk, cors, escapeHtml, sseOf, type Mock } from '../shared/mock.js';
+import { adminOk, cors, escapeHtml, publicMode, sseOf, viewOk, VIEW_REFUSED, type Mock } from '../shared/mock.js';
 
 /**
  * The partners hub: one address for the Behind the scenes panel. Merged live events of the four mocks,
@@ -61,11 +61,16 @@ export function createHub(o: HubOptions) {
   // ── Routes ────────────────────────────────────────────────────────────────────────
   app.get('/', (c) => c.html(indexPage()));
   app.get('/panel.js', (c) => c.body(panelJs, 200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }));
-  app.get('/events', (c) => sseOf(c, null, c.req.query('basket') || undefined, c.req.query('since') || undefined));
+  app.get('/events', (c) => {
+    const basket = c.req.query('basket') || undefined;
+    if (!viewOk(c, basket)) return c.json(VIEW_REFUSED, 403);
+    return sseOf(c, null, basket, c.req.query('since') || undefined);
+  });
   /** Plaza can post its own lines (partner "plaza") so the panel shows "Plaza asked, partner answered". */
   app.post('/events', async (c) => {
-    if (!adminOk(c)) return c.json({ error: 'X-Demo-Admin required' }, 403);
     const b = (await c.req.json().catch(() => null)) as Partial<DemoEvent> | null;
+    // A line for one basket shows only in that basket's panel; a line for everyone needs admin.
+    if (!b?.basketId && !adminOk(c)) return c.json({ error: 'basketId required; lines for every basket need X-Demo-Admin' }, 403);
     if (!b?.summary) return c.json({ error: 'summary is required' }, 400);
     const e = bus.add({ partner: 'plaza', direction: b.direction ?? 'note', summary: String(b.summary).slice(0, 400), basketId: b.basketId, method: b.method, path: b.path, status: b.status, ms: b.ms, request: b.request, response: b.response });
     return c.json(e, 201);
@@ -73,25 +78,37 @@ export function createHub(o: HubOptions) {
 
   app.get('/state', (c) => {
     const basket = c.req.query('basket') || undefined;
+    if (!viewOk(c, basket)) return c.json(VIEW_REFUSED, 403);
     const out: Record<string, unknown> = {};
     for (const m of o.mocks) out[m.info.partner] = m.state(basket);
     out.mail = mailOk === false ? null : [...mails.values()].filter((m) => !basket || m.basketId === basket).reverse();
-    out.faults = Object.fromEntries(o.mocks.map((m) => [m.info.partner, m.faults.all()]));
+    out.faults = Object.fromEntries(o.mocks.map((m) => [m.info.partner, m.faults.all(basket)]));
+    out.publicMode = publicMode();
     out.consoles = Object.fromEntries(o.mocks.map((m) => [m.info.partner, `${m.info.publicUrl}/console`]));
-    out.mailUrl = o.mailpitPublicUrl;
+    out.mailUrl = publicMode() ? null : o.mailpitPublicUrl;
     return c.json(out);
   });
 
+  // A fault switch for one basket (body.basket or ?basket=) is open to its visitor; a global one needs admin.
   app.post('/faults', async (c) => {
-    if (!adminOk(c)) return c.json({ error: 'X-Demo-Admin required' }, 403);
-    const b = (await c.req.json().catch(() => ({}))) as { partner?: string; name?: string; value?: unknown };
+    const b = (await c.req.json().catch(() => ({}))) as { partner?: string; name?: string; value?: unknown; basket?: string };
+    const basket = b.basket || c.req.query('basket') || undefined;
+    if (!basket && !adminOk(c)) return c.json({ error: 'Name your basket to switch faults for it; global switches need X-Demo-Admin' }, 403);
     const m = byPartner.get(b.partner as never);
     if (!m || !b.name) return c.json({ error: 'partner and name are required' }, 400);
-    const r = await m.app.request('/console/faults', { method: 'POST', headers: { 'content-type': 'application/json', ...(process.env.DEMO_ADMIN_TOKEN ? { 'x-demo-admin': process.env.DEMO_ADMIN_TOKEN } : {}) }, body: JSON.stringify({ [b.name]: b.value }) });
+    const admin = c.req.header('x-demo-admin');
+    const r = await m.app.request(`/console/faults${basket ? `?basket=${encodeURIComponent(basket)}` : ''}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(admin ? { 'x-demo-admin': admin } : {}) }, body: JSON.stringify({ [b.name]: b.value }) });
     return c.json(await r.json(), r.status as 200);
   });
 
   app.post('/reset', async (c) => {
+    const basket = c.req.query('basket') || undefined;
+    if (basket && !adminOk(c)) {
+      // Public demo: a visitor's Reset puts their basket's fault switches back; the others' data stays.
+      for (const m of o.mocks) m.faults.clearBasket(basket);
+      bus.add({ partner: 'plaza', direction: 'note', summary: 'Fault switches of this basket reset', basketId: basket });
+      return c.json({ ok: true, scope: 'basket', at: new Date().toISOString() });
+    }
     if (!adminOk(c)) return c.json({ error: 'X-Demo-Admin required' }, 403);
     const wait = lastReset + o.resetEverySeconds * 1000 - Date.now();
     if (wait > 0 && !(process.env.DEMO_ADMIN_TOKEN && c.req.header('x-demo-admin'))) return c.json({ error: `Reset again in ${Math.ceil(wait / 1000)} s` }, 429);
@@ -119,9 +136,13 @@ export function createHub(o: HubOptions) {
 
   app.get('/mail/messages', (c) => {
     const basket = c.req.query('basket') || undefined;
+    if (!viewOk(c, basket)) return c.json(VIEW_REFUSED, 403);
     return c.json({ reachable: mailOk !== false, messages: [...mails.values()].filter((m) => !basket || m.basketId === basket).reverse() });
   });
   app.get('/mail/messages/:id', async (c) => {
+    const basket = c.req.query('basket') || undefined;
+    const known = mails.get(c.req.param('id'));
+    if (!adminOk(c) && (!basket || known?.basketId !== basket)) return c.json(VIEW_REFUSED, 403);
     try {
       const r = await fetch(`${o.mailpitUrl}/api/v1/message/${encodeURIComponent(c.req.param('id'))}`, { signal: AbortSignal.timeout(3000) });
       return c.json(await r.json(), r.status as 200);

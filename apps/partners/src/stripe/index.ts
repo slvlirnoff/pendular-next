@@ -106,7 +106,7 @@ export function createStripe(info: MockInfo): Mock {
     const ev: StripeEvent = { id: newId('evt_', 24), object: 'event', api_version: API_VERSION, created: now(), type, livemode: false, pending_webhooks: 1, request: { id: null, idempotency_key: null }, data: { object } };
     events.push(ev);
     deliver(ev, basketId, summary);
-    if (faults.on('webhook_duplicate')) deliver(ev, basketId, `${summary} (again, fault switch)`);
+    if (faults.on('webhook_duplicate', basketId)) deliver(ev, basketId, `${summary} (again, fault switch)`);
     return ev;
   }
 
@@ -115,7 +115,7 @@ export function createStripe(info: MockInfo): Mock {
     sendWebhook({
       partner: 'stripe', url: webhookUrl(), type: ev.type, eventId: ev.id, body: payload,
       headers: { 'Stripe-Signature': signPayload(webhookSecret(), payload), 'User-Agent': 'Stripe/1.0 (+https://stripe.com/docs/webhooks) mock' },
-      basketId, summary, delayMs: faults.num('webhook_delay_s') * 1000, drop: faults.on('webhook_drop'),
+      basketId, summary, delayMs: faults.num('webhook_delay_s', basketId) * 1000, drop: faults.on('webhook_drop', basketId),
     }, deliveries);
   }
 

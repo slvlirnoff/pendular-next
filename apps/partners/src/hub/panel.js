@@ -283,16 +283,16 @@ svg.map{width:100%;height:auto;background:#f7f7f5;border:1px solid var(--b);bord
       $$('[data-close]').forEach((b) => (b.onclick = () => { this.drawer = false; this.render(); }));
       $$('[data-play]').forEach((b) => (b.onclick = () => this.api('/ondemand/rides/' + b.dataset.play + '/play', { method: 'POST' }).then(() => this.loadState())));
       $$('[data-step]').forEach((b) => (b.onclick = () => this.api('/ondemand/rides/' + b.dataset.step + '/advance', { method: 'POST' }).then(() => this.loadState())));
-      $$('[data-mail]').forEach((b) => (b.onclick = async () => { try { const m = await this.api('/mail/messages/' + b.dataset.mail); this.mailOpen = m.HTML || '<pre>' + esc(m.Text) + '</pre>'; } catch { this.mailOpen = '<p>Could not open the email.</p>'; } this.render(); }));
+      $$('[data-mail]').forEach((b) => (b.onclick = async () => { try { const m = await this.api('/mail/messages/' + b.dataset.mail + (this.basket ? '?basket=' + encodeURIComponent(this.basket) : '')); this.mailOpen = m.HTML || '<pre>' + esc(m.Text) + '</pre>'; } catch { this.mailOpen = '<p>Could not open the email.</p>'; } this.render(); }));
       $$('[data-fault]').forEach((i) => (i.onchange = async () => {
         const [partner, name] = i.dataset.fault.split('.');
         const d = FAULTS.find((x) => x.partner === partner && x.name === name);
-        await this.api('/faults', { method: 'POST', body: JSON.stringify({ partner, name, value: i.checked ? d.on : (typeof d.on === 'number' ? 0 : false) }) }).catch(() => {});
+        await this.api('/faults', { method: 'POST', body: JSON.stringify({ partner, name, basket: this.basket || undefined, value: i.checked ? d.on : (typeof d.on === 'number' ? 0 : false) }) }).catch(() => {});
         this.loadState();
       }));
       $$('[data-reset]').forEach((b) => (b.onclick = async () => {
         b.disabled = true;
-        try { await this.api('/reset', { method: 'POST' }); this.events.clear(); this.dispatchEvent(new CustomEvent('demo-reset', { bubbles: true, composed: true })); } catch (e) { b.textContent = e.message; }
+        try { await this.api('/reset' + (this.basket ? '?basket=' + encodeURIComponent(this.basket) : ''), { method: 'POST' }); this.events.clear(); this.dispatchEvent(new CustomEvent('demo-reset', { bubbles: true, composed: true })); } catch (e) { b.textContent = e.message; }
         this.connect(); this.render();
       }));
     }

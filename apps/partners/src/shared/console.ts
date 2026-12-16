@@ -120,7 +120,10 @@ function connect() {
 let stateTimer = null;
 function scheduleState() { clearTimeout(stateTimer); stateTimer = setTimeout(loadState, 250); }
 async function loadState() {
-  const j = await api('/console/state' + (basket ? '?basket=' + encodeURIComponent(basket) : ''));
+  let j;
+  try { j = await api('/console/state' + (basket ? '?basket=' + encodeURIComponent(basket) : '')); }
+  catch (e) { j = { error: e.message || 'Not available' }; }
+  if (j.error) { $('#state').innerHTML = '<p class="subtle">' + esc(j.error) + '</p>'; return; }
   renderFaults(j.faults || []);
   const box = $('#state');
   box.innerHTML = '';
@@ -142,12 +145,13 @@ function renderFaults(list) {
     el.append(l);
   }
 }
-async function setFault(name, value) { await api('/console/faults', { method: 'POST', body: JSON.stringify({ [name]: value }) }); loadState(); }
+const bq = () => (basket ? '?basket=' + encodeURIComponent(basket) : '');
+async function setFault(name, value) { await api('/console/faults' + bq(), { method: 'POST', body: JSON.stringify({ [name]: value }) }); loadState(); }
 async function post(path, body) { const j = await api(path, { method: 'POST', body: JSON.stringify(body || {}) }); loadState(); return j; }
 function boot() {
   $('#basket').value = basket;
   $('#basket').onchange = (e) => { basket = e.target.value.trim(); const u = new URL(location.href); basket ? u.searchParams.set('basket', basket) : u.searchParams.delete('basket'); history.replaceState(null, '', u); connect(); loadState(); };
-  $('#reset').onclick = async () => { await api('/console/reset', { method: 'POST' }); connect(); loadState(); };
+  $('#reset').onclick = async () => { await api('/console/reset' + bq(), { method: 'POST' }); connect(); loadState(); };
   connect(); loadState();
 }
 `;

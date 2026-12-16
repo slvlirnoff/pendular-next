@@ -46,7 +46,7 @@ export function createOndemand(info: MockInfo): Mock {
     onChange: (b, what) => {
       if (what === 'confirmed') {
         webhook(b, 'FULFILLMENT_AVAILABLE', 'Tickets available');
-        if (faults.on('auto_play')) play(b.booking.id, 8000);
+        if (faults.on('auto_play', b.basketId)) play(b.booking.id, 8000);
       }
     },
   }, clients);
@@ -62,8 +62,9 @@ export function createOndemand(info: MockInfo): Mock {
     onPrebook: (b) => {
       const m = tripMeta(b);
       if (!m) return 'The trip is unknown or too old; search again';
-      // Re-check: someone may have taken the seat since the search.
-      const riders = Math.max(m.seats, b.booking.passengers.length);
+      // Re-check: someone may have taken the seat since the search. One seat per traveller the booked
+      // offers cover (not everyone in passengerSpecifications: part of a family may not ride).
+      const riders = core.ridersOf(b).length;
       const again = dispatcher.options(m.from, m.to, m.option.pickup, riders, { max: 1, allowSoon: true })[0];
       if (!again || again.pickup.getTime() !== m.option.pickup.getTime()) return `That run has no room for ${riders} rider${riders > 1 ? 's' : ''} now; search again for the next one`;
       const ride = dispatcher.place(again, m.from, m.to, riders, 'held', { bookingId: b.booking.id, basketId: b.basketId });
@@ -97,18 +98,21 @@ export function createOndemand(info: MockInfo): Mock {
         ],
       };
     },
-    refundFee: (b) => {
+    refundFee: (b, paid) => {
       const m = tripMeta(b);
       if (!m) return 0;
       const st = metaOf(b)?.ride.status;
       if (st === 'PICKED_UP' || st === 'DROPPED_OFF') return null;
-      // Free until 30 minutes before the window opens, then the whole fare.
-      return Date.now() < m.option.windowStart.getTime() - 30 * 60_000 ? 0 : priceOf(b);
+      // Free until 30 minutes before the window opens, then the fare of the refunded tickets.
+      return Date.now() < m.option.windowStart.getTime() - 30 * 60_000 ? 0 : paid;
+    },
+    onPartialRefund: (b, passengerIds) => {
+      // A rider who cancels frees their seat; the rest of the party still rides.
+      const ride = dispatcher.rides.find((r) => r.id === metaOf(b)?.ride.rideId);
+      if (ride) ride.seats = Math.max(1, ride.seats - passengerIds.length);
     },
     onHoldAllowed: () => true,
   };
-
-  const priceOf = (b: StoredBooking) => (b.booking.provisionalPrice?.amount ?? 0) / 100;
 
   function reset() {
     for (const b of core.bookings.values()) clearInterval(metaOf(b)?.ride.timer);
@@ -250,7 +254,7 @@ export function createOndemand(info: MockInfo): Mock {
     };
     const headers: Record<string, string> = { 'User-Agent': 'myBuxi-OSDM-mock/1.0' };
     if (process.env.ONDEMAND_WEBHOOK_TOKEN) headers.Authorization = `Bearer ${process.env.ONDEMAND_WEBHOOK_TOKEN}`;
-    sendWebhook({ partner: 'ondemand', url: webhookUrl(), type, eventId: ev.id, body: JSON.stringify(ev), headers, basketId: b.basketId, summary: `${type}: ${summary}`, drop: faults.on('webhook_drop'), delayMs: faults.num('webhook_delay_s') * 1000 }, deliveries);
+    sendWebhook({ partner: 'ondemand', url: webhookUrl(), type, eventId: ev.id, body: JSON.stringify(ev), headers, basketId: b.basketId, summary: `${type}: ${summary}`, drop: faults.on('webhook_drop', b.basketId), delayMs: faults.num('webhook_delay_s', b.basketId) * 1000 }, deliveries);
   }
 
   function step(b: StoredBooking, s: RideStatusCode, why: string) {

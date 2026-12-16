@@ -47,8 +47,10 @@ export interface CoreHooks {
   /** Booking confirmed (fulfillment created). */
   onConfirm?(b: StoredBooking): void;
   ticket(b: StoredBooking, p: Passenger): { title: string; lines: string[] };
-  /** Fee kept on refund; null = not refundable any more. */
-  refundFee(b: StoredBooking): number | null;
+  /** Fee kept on a refund of tickets worth `paid` CHF; null = not refundable any more. */
+  refundFee(b: StoredBooking, paid: number): number | null;
+  /** Some tickets of the booking refunded (not all): passenger ids whose tickets went. */
+  onPartialRefund?(b: StoredBooking, passengerIds: string[]): void;
   /** On-hold offers allowed now (SMAPI: only with the fault switch). */
   onHoldAllowed(): boolean;
   /** Plain words for a booking in the timeline, e.g. "Zürich HB → Andermatt". */
@@ -98,11 +100,17 @@ export class OsdmCore {
       if (b.status === 'PREBOOKED' && b.holdUntil <= now) {
         this.setStatus(b, 'RELEASED', 'Hold expired without confirmation');
         this.hooks.onRelease?.(b, 'expired');
+        for (const so of b.offers) if (so.usedBy === b.booking.id) so.usedBy = undefined;
         note(this.o.partner, 'note', `Hold expired: ${this.hooks.label(b)} released`, { basketId: b.basketId });
         this.o.onChange?.(b, 'released');
       }
     }
     for (const [id, t] of this.trips) if (t.createdAt < now - 2 * 3600_000) this.trips.delete(id);
+  }
+
+  /** Passenger ids the booked offers cover: one seat and one ticket each. */
+  ridersOf(b: StoredBooking): string[] {
+    return [...new Set((b.booking.bookedOffers ?? []).flatMap((bo) => bo.admissions ?? []).flatMap((a) => a.passengerIds))];
   }
 
   setStatus(b: StoredBooking, s: BookingStatus, why: string): void {
@@ -257,8 +265,10 @@ export class OsdmCore {
       const lang = ((await c.req.json().catch(() => ({}))) as { issuingLanguage?: string }).issuingLanguage ?? 'en';
       const now = new Date().toISOString();
       const fulfillments: Fulfillment[] = [];
+      // One ticket per traveller the booked offers cover; others in passengerSpecifications get none.
       for (const p of b.booking.passengers) {
         const parts = (b.booking.bookedOffers ?? []).flatMap((bo) => bo.admissions ?? []).filter((a) => a.passengerIds.includes(p.id));
+        if (!parts.length) continue;
         const id = newId('ff_', 12);
         const control = newId('', 8).toUpperCase();
         const qr = ['DEMO', this.o.issuer.code, b.booking.bookingCode, id, `${p.detail?.firstName ?? ''} ${p.detail?.lastName ?? ''}`.trim() || p.externalRef, b.offers[0]?.trip.startTime?.slice(0, 16) ?? ''].join('|');
@@ -303,11 +313,15 @@ export class OsdmCore {
       if (b.basketId) c.set('basket', b.basketId);
       const body = (await c.req.json().catch(() => ({}))) as { fulfillmentIds?: string[] };
       if (b.status !== 'FULFILLED') return problem(c, 409, 'NOT_REFUNDABLE', `Only a confirmed booking can be refunded; this one is ${b.status}`);
-      const ffs = (b.booking.fulfillments ?? []).filter((f) => !body.fulfillmentIds?.length || body.fulfillmentIds.includes(f.id));
-      if (!ffs.length) return problem(c, 400, 'BAD_REQUEST', 'fulfillmentIds match no ticket of this booking');
-      const fee = this.hooks.refundFee(b);
-      if (fee === null) return problem(c, 409, 'NOT_REFUNDABLE', 'This ticket can no longer be refunded');
+      const asked = (b.booking.fulfillments ?? []).filter((f) => !body.fulfillmentIds?.length || body.fulfillmentIds.includes(f.id));
+      if (!asked.length) return problem(c, 400, 'BAD_REQUEST', 'fulfillmentIds match no ticket of this booking');
+      const done = asked.filter((f) => f.status === 'REFUNDED');
+      if (body.fulfillmentIds?.length && done.length) return problem(c, 409, 'ALREADY_REFUNDED', `Already refunded: ${done.map((f) => f.id).join(', ')}`);
+      const ffs = asked.filter((f) => f.status !== 'REFUNDED');
+      if (!ffs.length) return problem(c, 409, 'ALREADY_REFUNDED', 'Every ticket of this booking is already refunded');
       const paid = ffs.flatMap((f) => (f.bookingParts ?? []).map((bp) => (b.booking.bookedOffers ?? []).flatMap((bo) => bo.admissions ?? []).find((a) => a.id === bp.id))).reduce((s, a) => s + priceValue(a?.price), 0);
+      const fee = this.hooks.refundFee(b, paid);
+      if (fee === null) return problem(c, 409, 'NOT_REFUNDABLE', 'This ticket can no longer be refunded');
       const amount = Math.max(0, paid - fee);
       const ro: RefundOffer = {
         id: newId('ro_', 12), createdOn: new Date().toISOString(), validFrom: new Date().toISOString(), validUntil: new Date(Date.now() + 15 * 60_000).toISOString(),
@@ -329,16 +343,21 @@ export class OsdmCore {
       if (body.status !== 'CONFIRMED') return problem(c, 400, 'BAD_REQUEST', 'status must be CONFIRMED');
       if (r.offer.status === 'CONFIRMED') return c.json({ refundOffer: r.offer });
       if (new Date(r.offer.validUntil).getTime() < Date.now()) return problem(c, 409, 'REFUND_OFFER_EXPIRED', 'The refund offer expired; ask for a new one');
+      const ids = new Set(r.offer.fulfillments.map((f) => f.id));
+      const mine = (b.booking.fulfillments ?? []).filter((f) => ids.has(f.id));
+      // Two refund offers over the same ticket: only the first one confirmed pays out.
+      if (mine.some((f) => f.status === 'REFUNDED')) return problem(c, 409, 'ALREADY_REFUNDED', 'A ticket of this refund offer was refunded meanwhile; ask for a new offer');
       r.offer.status = 'CONFIRMED';
       r.offer.confirmedOn = new Date().toISOString();
-      const ids = new Set(r.offer.fulfillments.map((f) => f.id));
-      for (const f of b.booking.fulfillments ?? []) if (ids.has(f.id)) f.status = 'REFUNDED';
+      for (const f of mine) f.status = 'REFUNDED';
       const all = (b.booking.fulfillments ?? []).every((f) => f.status === 'REFUNDED');
       if (all) {
         this.setStatus(b, 'REFUNDED', 'Refunded');
         this.hooks.onRelease?.(b, 'refunded');
+      } else {
+        this.hooks.onPartialRefund?.(b, [...new Set(mine.flatMap((f) => (f.fulfillmentParts ?? []).map((p) => p.passengerRef)).filter((x): x is string => !!x))]);
       }
-      b.booking.provisionalRefundAmount = r.offer.refundableAmount;
+      b.booking.provisionalRefundAmount = chf(priceValue(b.booking.provisionalRefundAmount) + priceValue(r.offer.refundableAmount));
       this.o.onChange?.(b, 'refunded');
       c.set('summary', `Refund confirmed: ${fmt(priceValue(r.offer.refundableAmount))} back${all ? '' : ' (part of the booking)'}`);
       return c.json({ refundOffer: r.offer });

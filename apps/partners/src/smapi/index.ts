@@ -44,10 +44,10 @@ export function createSmapi(info: MockInfo): Mock {
       };
     },
     // Before the day of travel: free. On the day, before departure: CHF 10 fee. After departure: not refundable.
-    refundFee: (b) => {
+    refundFee: (b, paid) => {
       const dep = new Date(b.offers[0]!.trip.startTime).getTime();
       if (Date.now() > dep) return null;
-      return zurichDate(new Date()) === zurichDate(new Date(dep)) ? 10 : 0;
+      return zurichDate(new Date()) === zurichDate(new Date(dep)) ? Math.min(10, paid) : 0;
     },
     onHoldAllowed: () => faults.on('accept_on_hold'),
   };

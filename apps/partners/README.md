@@ -50,13 +50,33 @@ each traveller on their own and keep the purchaser apart:
 - Bookings refuse an offer for a passenger it was not priced for (400 `PASSENGER_NOT_IN_OFFER`) and duplicate
   `externalRef`s. Consoles and the panel show the purchaser and every traveller with year of birth, cards and price.
 
+- Refunds go by `fulfillmentIds`: a ticket already refunded is left out of "refund all" and refused when named
+  (409 `ALREADY_REFUNDED`), and the fee covers only the tickets refunded. A myBuxi rider's refund frees their seat.
+- Tickets go only to travellers the booked offers cover: `passengerSpecifications` may list the whole family
+  while only two of them take the shuttle.
+
+## Public demo and privacy
+
+`DEMO_PUBLIC=1` (set in `deploy/compose.plaza.yml`): visitors see only their own basket (`?basket=B-…` on
+`/state`, `/events`, `/mail/messages`, consoles); the view of every basket, global fault switches and a full
+reset need `X-Demo-Admin` = `DEMO_ADMIN_TOKEN` (no token = nobody). Fault switches with a basket apply to that
+basket's requests only; Reset with a basket puts its switches back. Mailpit is not published in that setup.
+Recorded bodies mask `client_secret`, `code_verifier` and the `Authorization` value.
+
 ## Fault switches
 
-Set in the panel footer or the consoles (`POST /console/faults`, `X-Demo-Admin` when `DEMO_ADMIN_TOKEN` is set):
+Set in the panel footer or the consoles (`POST /console/faults?basket=…`; without a basket = for everyone, admin):
 SwissPass `sign_in_cancelled`, `token_error`; Stripe `decline_all`, `webhook_delay_s`, `webhook_duplicate`,
 `webhook_drop`; SMAPI `confirm_timeout`, `offers_unavailable`, `accept_on_hold`; myBuxi `shuttle_full`,
 `auto_play`, `webhook_drop`, `webhook_delay_s`. Reset (hub `POST /reset`, at most every `DEMO_RESET_EVERY_S`)
 clears all mocks and Mailpit.
+
+## Errors Plaza should expect
+
+The mocks answer OSDM problems (`{ problems: [...] }`). Some statuses go beyond SMAPI 1.1.29's list, e.g. 409 on
+POST /bookings (`OFFER_ALREADY_BOOKED`, `NO_AVAILABILITY`), on fulfillments (`BOOKING_NOT_CONFIRMABLE`) and on
+refunds: handle any 4xx by its problem code. Holds last 15 min (SMAPI and myBuxi); a Stripe Checkout
+Session lasts at least 30 min, so Plaza must check the holds (or extend them) when payment completes.
 
 ## myBuxi model
 
@@ -71,6 +91,6 @@ at 45 km/h (no road network). Airolo is outside the zone.
 
 `PARTNERS_HOST` (127.0.0.1), `PARTNERS_HUB_PORT`, `SWISSPASS_PORT`, `STRIPE_MOCK_PORT`, `SMAPI_PORT`, `ONDEMAND_PORT`,
 `PARTNERS_PUBLIC_BASE` (e.g. `https://paths-demo.pwt.ch/partners`, or one `*_PUBLIC_URL` per mock),
-`MAILPIT_API` (http://localhost:8025), `MAILPIT_PUBLIC_URL`, `DEMO_ADMIN_TOKEN`, `DEMO_RESET_EVERY_S`, plus the
+`MAILPIT_API` (http://localhost:8025), `MAILPIT_PUBLIC_URL`, `DEMO_PUBLIC`, `DEMO_ADMIN_TOKEN`, `DEMO_RESET_EVERY_S`, plus the
 webhook and client variables above. Deploy: `deploy/compose.plaza.yml` (partners + Mailpit) and the
-`PLAZA_ADDRESS` block of `deploy/Caddyfile` (`/partners/<name>/`, `/mail/`).
+`PLAZA_ADDRESS` block of `deploy/Caddyfile` (`/partners/<name>/`).
