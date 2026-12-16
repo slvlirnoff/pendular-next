@@ -1,6 +1,6 @@
 import { useApi, qs } from '../api.js';
 import { useI18n } from '../i18n.js';
-import { chf, int, day, dateTime } from '../format.js';
+import { chf, int, day, dateTime, zoneName } from '../format.js';
 import { href } from '../router.js';
 import type { Ev, Item, List, Traveller } from '../types.js';
 import { Badge, Card, Chips, DateRange, ErrorBox, ExportMenu, FilterBar, Kpi, Kpis, Loading, ScreenHead, SearchBox, Select, Status } from '../kit/Kit.js';
@@ -84,7 +84,7 @@ export function Baskets({ query }: { query: Record<string, string> }) {
             { key: 'customer', label: t('col.customer'), render: (r) => (r.customer_id ? <a href={href('customers', r.customer_id)}>{r.customer}</a> : <span className="subtle">{t('c.guest')}</span>) },
             { key: 'items', label: t('bk.products'), render: (r) => (r.kinds ?? '').split(', ').filter(Boolean).map((k) => t(`kind.${k}`)).join(', ') },
             { key: 'value', label: t('bk.value'), align: 'r', render: (r) => chf(r.value) },
-            { key: 'last', label: t('bk.lastStep'), render: (r) => <span className="subtle">{r.last_step}</span> },
+            { key: 'last', label: t('bk.lastStep'), render: (r) => <span className="subtle">{r.last_step?.replace(/_/g, ' ')}</span> },
             { key: 'order', label: t('col.order'), id: true, render: (r) => (r.order_id ? <a href={href('orders', r.order_id)}>{r.order_id}</a> : null) },
           ]}
         />
@@ -163,7 +163,7 @@ export function ItemsTable({ items }: { items: Item[] }) {
       rowKey={(i) => i.id}
       cols={[
         { key: 'kind', label: t('or.filter.kind'), render: (i) => <><span className={`badge plain kind-${i.kind}`}>{t(`kind.${i.kind}`)}</span><br /><span className="subtle">{i.operator}</span></> },
-        { key: 'route', label: t('col.route'), render: (i) => <>{i.from_name}{i.to_name ? ` → ${i.to_name}` : ''}{i.zone && <><br /><span className="subtle">{i.zone}</span></>}</> },
+        { key: 'route', label: t('col.route'), render: (i) => <>{i.from_name}{i.to_name ? ` → ${i.to_name}` : ''}{i.zone && <><br /><span className="subtle">{zoneName(i.zone)}</span></>}</> },
         { key: 'dep', label: t('col.departure'), render: (i) => <span className="num">{dateTime(i.departure)}{i.proposed_time && i.requested_time && <><br /><span className="subtle">{t('od.proposedShift', { min: Math.round((Date.parse(i.proposed_time) - Date.parse(i.requested_time)) / 60000) })}</span></>}</span> },
         { key: 'trav', label: t('col.travellers'), align: 'r', render: (i) => <>{i.travellers.length}{i.travellers.filter((x) => x.pass).map((x) => <span key={x.traveller_id}><br /><span className="subtle">{t(`pass.${x.pass!.kind}`)} {x.pass!.number}</span></span>)}</> },
         { key: 'price', label: t('col.price'), align: 'r', render: (i) => chf(i.price_chf) },

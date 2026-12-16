@@ -157,7 +157,10 @@ describe('plaza admin api', () => {
       `select o.id, o.basket_id from orders o where o.status = 'paid'
          and (select count(*) from traveller t where t.basket_id = o.basket_id and t.type = 'adult') = 2
          and (select count(*) from traveller t where t.basket_id = o.basket_id and t.type = 'child') = 2
-         and (select count(*) from traveller t where t.basket_id = o.basket_id) = 4 order by o.id limit 1`)).rows[0]!;
+         and (select count(*) from traveller t where t.basket_id = o.basket_id) = 4
+         and exists (select 1 from basket_item i, jsonb_array_elements(i.travellers) x, traveller t
+                     where i.basket_id = o.basket_id and t.id = x->>'traveller_id' and t.type = 'child' and t.position = (select min(position) from traveller c where c.basket_id = o.basket_id and c.type = 'child') and (x->>'price_chf')::numeric > 0)
+         order by o.id limit 1`)).rows[0]!;
     expect(fam).toBeTruthy();
     const child = (await db.query<{ id: string }>(`select id from traveller where basket_id = $1 and type = 'child' order by position limit 1`, [fam.basket_id])).rows[0]!;
     const share = (await db.query<{ s: number }>(`select sum((t->>'price_chf')::numeric) s from basket_item i, jsonb_array_elements(i.travellers) t where i.basket_id = $1 and t->>'traveller_id' = $2`, [fam.basket_id, child.id])).rows[0]!.s;
@@ -176,6 +179,25 @@ describe('plaza admin api', () => {
     expect((await refunded()) - before).toBeCloseTo(Number(share), 2);
     // Same traveller again: nothing left to refund.
     expect((await s(`/orders/${fam.id}/refund`, { method: 'POST', body: JSON.stringify({ travellerId: child.id, reason: 'again' }) })).status).toBe(404);
+  });
+
+  it('cancels the ticket of a traveller who rode free, with no money back', async () => {
+    const row = (await db.query<{ order_id: string; basket_id: string; traveller_id: string }>(
+      `select o.id order_id, o.basket_id, x->>'traveller_id' traveller_id from orders o join basket_item i on i.basket_id = o.basket_id, jsonb_array_elements(i.travellers) x
+        where o.status = 'paid' and i.kind = 'ondemand' and (x->>'price_chf')::numeric = 0
+          and (select count(*) from basket_item j where j.basket_id = o.basket_id) = 1
+          and exists (select 1 from ticket k join booking b on b.id = k.booking_id where b.order_id = o.id and k.traveller_id = x->>'traveller_id' and k.status = 'valid')
+        order by o.id limit 1`)).rows[0]!;
+    expect(row).toBeTruthy();
+    const before = Number((await db.query<{ n: number }>('select count(*)::int n from refund where order_id = $1', [row.order_id])).rows[0]!.n);
+    const s = await login('support@plaza.demo', 'plaza-support');
+    const r = await s(`/orders/${row.order_id}/refund`, { method: 'POST', body: JSON.stringify({ travellerId: row.traveller_id, reason: 'Stays at the hotel' }) });
+    expect(r.status).toBe(200);
+    const d = (await r.json()) as { tickets: { traveller_id: string; status: string }[] };
+    expect(d.tickets.find((k) => k.traveller_id === row.traveller_id)!.status).toBe('cancelled');
+    expect(d.tickets.some((k) => k.traveller_id !== row.traveller_id && k.status === 'valid')).toBe(true);
+    const after = Number((await db.query<{ n: number }>('select count(*)::int n from refund where order_id = $1', [row.order_id])).rows[0]!.n);
+    expect(after).toBe(before);
   });
 
   it('never over-refunds when two refunds arrive at once', async () => {

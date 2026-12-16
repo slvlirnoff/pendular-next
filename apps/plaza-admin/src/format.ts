@@ -30,3 +30,17 @@ export const pct = (v: number) => `${(v * 100).toLocaleString('de-CH', { maximum
 export const todayZurich = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
 export const langOf = (l: string | null | undefined): Lang => (l === 'de' || l === 'fr' ? l : 'en');
+
+/** A zone's name for the screen: the shop stores the gateway's id (odv_31). */
+const ZONES: Record<string, string> = { odv_31: 'myBuxi Gotthard', 'myBuxi-Gotthard': 'myBuxi Gotthard' };
+export const zoneName = (z: string | null | undefined) => (z ? ZONES[z] ?? z : '');
+
+/**
+ * What an event says, for lists: a partner call shows the shop's own summary ("offers priced", "booking confirmed (409)")
+ * rather than the bare type "call"; other types read as words (booking_confirmed → booking confirmed).
+ */
+export function eventName(e: { type: string; payload?: Record<string, unknown> | null }): string {
+  const s = e.payload?.summary;
+  if (e.type === 'call' && typeof s === 'string' && s) return s;
+  return e.type.replace(/_/g, ' ');
+}

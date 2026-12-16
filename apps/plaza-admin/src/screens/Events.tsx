@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useApi, qs, post } from '../api.js';
 import { useI18n } from '../i18n.js';
-import { int, day, dateTime } from '../format.js';
+import { int, day, dateTime, eventName } from '../format.js';
 import { href } from '../router.js';
 import type { Ev, List, Me } from '../types.js';
 import { Badge, Card, Chips, DateRange, ErrorBox, ExportMenu, FilterBar, Notice, ScreenHead, SearchBox, Select } from '../kit/Kit.js';
@@ -42,7 +42,7 @@ export function Events({ query, me }: { query: Record<string, string>; me: Me })
             { key: 'ts', label: t('col.time'), render: (e) => <span className="num">{dateTime(e.ts)}</span> },
             { key: 'src', label: t('ev.source'), render: (e) => t(`esrc.${e.source}`) },
             { key: 'dir', label: t('col.direction'), render: (e) => <span className="subtle">{t(`edir.${e.direction}`)}</span> },
-            { key: 'type', label: t('col.type'), render: (e) => <>{e.type} {e.status !== 'ok' && <Badge tone={e.status === 'no_offer' ? 'warn' : 'bad'}>{e.status}</Badge>}</> },
+            { key: 'type', label: t('col.type'), render: (e) => <>{eventName(e)} {e.status !== 'ok' && <Badge tone={e.status === 'no_offer' ? 'warn' : 'bad'}>{e.status}</Badge>}</> },
             { key: 'ms', label: t('col.duration'), align: 'r', render: (e) => (e.duration_ms != null ? `${e.duration_ms} ms` : '') },
             { key: 'b', label: t('col.order'), id: true, render: (e) => (e.order_id ? <a href={href('orders', e.order_id)}>{e.order_number ?? e.order_id}</a> : e.basket_id ? <a href={href('baskets', e.basket_id)}>{e.basket_id}</a> : null) },
             { key: 'x', label: '', render: (e) => (e.direction === 'webhook' && me.role !== 'operator' ? <button className="btn s" onClick={() => void replay(e)}>{t('ev.replay')}</button> : null) },
