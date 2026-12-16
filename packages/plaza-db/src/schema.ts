@@ -143,7 +143,8 @@ create table if not exists setting (
   {
     // Travel party: one person books for others (a spouse, children). OSDM sells per passenger, so every
     // offer, booking and ticket names the travellers it covers. A customer's saved companions prefill the
-    // party next time. birth_date decides adult / child / infant fares at the gateway.
+    // party next time. birth_date decides adult / child / infant fares at the gateway. The booker may not
+    // travel (no is_booker row then). travel_card codes: GA, half_fare, junior, or null.
     id: '003_travel_party',
     sql: `
 create table if not exists companion (
