@@ -54,10 +54,14 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const [contact, setContact] = useState({ email: '', email2: '', phone: '', accept: false });
   const [busy, setBusy] = useState(false);
   const [rides, setRides] = useState<{ seg: string; options: RideOption[] } | null>(null);
+  const [saved, setSaved] = useState<Traveller[]>([]);
   const now = useNow();
 
   useEffect(() => setPanelBasket(id), [id, setPanelBasket]);
   useEffect(() => refreshMe(), [refreshMe]);
+  useEffect(() => {
+    if (customer) api.companions().then((r) => setSaved(r.companions)).catch(() => setSaved([]));
+  }, [customer]);
   useEffect(() => {
     if (!b) return;
     if (b.status === 'confirmed' || b.status === 'failed' || b.status === 'refunded') go(`/order/${b.id}`);
@@ -159,9 +163,9 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                     {rides?.seg === s.id && (
                       <div className="stack-8">
                         {rides.options.map((o) => (
-                          <button key={o.tripId} type="button" className="slot" aria-pressed={o.tripId === s.tripId} disabled={busy || (o.seats !== undefined && o.seats < (s.seats ?? 1))} onClick={() => void run(() => api.changeRide(id, s.id, o), () => setRides(null))}>
+                          <button key={o.tripId} type="button" className="slot" aria-pressed={o.tripId === s.tripId} disabled={busy || !o.fits} onClick={() => void run(() => api.changeRide(id, s.id, o), () => setRides(null))}>
                             <b className="tab">{hm(o.window.start)}–{hm(o.window.end)}</b>
-                            <span className={o.seats !== undefined && o.seats < (s.seats ?? 1) ? 'chip' : 'chip ok'}>{o.seats !== undefined && o.seats < (s.seats ?? 1) ? t('full') : t('available')}</span>
+                            <span className={o.fits ? 'chip ok' : 'chip'}>{o.fits ? t('available') : t('full')}</span>
                           </button>
                         ))}
                       </div>
@@ -182,6 +186,27 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                   )}
                 </div>
                 <span className="small muted">{t('travellersHint')}</span>
+                {saved.some((c) => !travellers.some((x) => x.companionId === c.id)) && (
+                  <div className="row">
+                    <span className="lbl">{t('savedPeople')}</span>
+                    {saved.filter((c) => !travellers.some((x) => x.companionId === c.id)).map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="cta2 cta-s"
+                        onClick={() =>
+                          setTravellers((ts) => {
+                            const add = { ...c, id: `T${ts.length + 1}`, companionId: c.id };
+                            const emptyAt = ts.findIndex((x) => !x.firstName && !x.lastName && !x.birthDate);
+                            return emptyAt >= 0 ? ts.map((x, j) => (j === emptyAt ? add : x)) : [...ts, add];
+                          })
+                        }
+                      >
+                        + {c.firstName} {c.lastName}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {travellers.map((x, i) => {
                   const age = x.birthDate && first ? ageOn(x.birthDate, first.departure) : null;
                   const group = age === null ? null : age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult';

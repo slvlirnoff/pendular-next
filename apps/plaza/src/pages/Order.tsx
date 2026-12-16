@@ -8,7 +8,9 @@ import { Steps, useBasket } from './Basket';
 
 type Segment = BasketView['segments'][number];
 
-const barcode = (s: Segment) => s.ticket?.documents.find((d) => d.format !== 'PDF' && d.content)?.content ?? s.ticket?.controlNumber ?? s.ticket?.fulfillmentId ?? '';
+type Ticket = NonNullable<Segment['tickets']>[number];
+const barcode = (k: Ticket) => k.documents.find((d) => d.format !== 'PDF' && d.content)?.content ?? k.controlNumber ?? k.fulfillmentId;
+const hasPdf = (k: Ticket) => k.documents.some((d) => d.format === 'PDF');
 
 /** Confirmation and tickets: one booking, a separate QR per operator, the ride's live status, refunds. */
 export function OrderPage({ id, sessionId, token }: { id: string; sessionId: string | null; token: string | null }) {
@@ -99,21 +101,30 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
               <span className="xs">{t('notValid')}</span>
             </div>
             <div className="card-pad" style={{ paddingBottom: 0 }}>
-              {people.map((p) => <span key={p} className="small">{p}</span>)}
+              <div className="stack-4">{people.map((p) => <span key={p} className="small">{p}</span>)}</div>
               <span className="small muted">{day(first.departure, lang)} · {ddmmyyyy(first.departure)}</span>
             </div>
             <div className="ticket-body">
-              {b.segments.map((s) => <TicketPart key={s.id} s={s} basketId={b.id} busy={busy} run={run} />)}
+              {b.segments.map((s) => <TicketPart key={s.id} s={s} b={b} busy={busy} run={run} />)}
             </div>
             <div className="card-pad"><div className="sumtotal"><span>{t('paid')}</span><span className="tab">{chf(b.payment?.amount.amount ?? b.total)}</span></div></div>
           </article>
         </section>
         <aside className="card card-pad">
-          {b.segments.some((s) => s.ticket?.documents.some((d) => d.format === 'PDF')) && (
+          {b.segments.some((s) => s.tickets?.some(hasPdf)) && (
             <div className="stack-8">
-              {b.segments.filter((s) => s.ticket?.documents.some((d) => d.format === 'PDF')).map((s) => (
-                <a key={s.id} className="cta2" href={api.pdfUrl(b.id, s.id)} target="_blank" rel="noreferrer">{t('downloadPdf')} · {s.kind === 'train' ? 'SBB' : 'mybuxi'}</a>
-              ))}
+              <span className="lbl">{t('downloadPdf')}</span>
+              <div className="row">
+                {b.segments.flatMap((s) =>
+                  (s.tickets ?? []).map((k, n) =>
+                    hasPdf(k) ? (
+                      <a key={`${s.id}-${n}`} className="cta2 cta-s" href={api.pdfUrl(b.id, s.id, n)} target="_blank" rel="noreferrer">
+                        {s.kind === 'train' ? 'SBB' : 'mybuxi'} · {nameOf(b, k) ?? t('travellers')}
+                      </a>
+                    ) : null,
+                  ),
+                )}
+              </div>
             </div>
           )}
           {b.pathsPayload && <a href={PATHS_URL} className="small">{t('openPaths')}</a>}
@@ -125,14 +136,19 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   );
 }
 
-function TicketPart({ s, basketId, busy, run }: { s: Segment; basketId: string; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
+const nameOf = (b: BasketView, k: Ticket) => {
+  const x = k.passengerRef ? b.travellers.find((y) => y.id === k.passengerRef) : undefined;
+  return x ? `${x.firstName} ${x.lastName}` : undefined;
+};
+
+/** One operator's part: the itinerary, then a QR per traveller (the gateways issue one ticket each). */
+function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
   const { t } = useApp();
+  const basketId = b.id;
   const train = s.kind === 'train';
-  const code = barcode(s);
   const refunded = s.booking?.status === 'refunded';
   return (
     <div className="ticket-part">
-      {code && !refunded ? <Qr value={code} label={train ? t('showConductor') : t('showDriver')} /> : null}
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
         <span className="lbl">{train ? t('showConductor') : t('showDriver')}</span>
         <div className="spread">
@@ -153,7 +169,16 @@ function TicketPart({ s, basketId, busy, run }: { s: Segment; basketId: string; 
         {!train && s.rideStatus && (
           <span className="chip od" style={{ alignSelf: 'flex-start' }}>{t(`status_${s.rideStatus.status}` as Key)}{s.rideStatus.vehicle ? ` · ${s.rideStatus.vehicle}` : ''}</span>
         )}
-        {s.ticket?.controlNumber && <span className="xs subtle">{s.ticket.controlNumber}</span>}
+        {!refunded && (
+          <div className="qrs">
+            {(s.tickets ?? []).map((k) => (
+              <figure key={k.fulfillmentId}>
+                <Qr value={barcode(k)} label={`${train ? t('showConductor') : t('showDriver')}: ${nameOf(b, k) ?? ''}`} />
+                <figcaption className="xs">{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}{k.controlNumber ? <span className="subtle"> · {k.controlNumber}</span> : null}</figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
         {refunded && s.refund && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
         {!refunded && !s.refund && (
           <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(basketId, s.id))}>{t('refundAsk')}</button>

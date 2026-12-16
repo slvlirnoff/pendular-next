@@ -28,7 +28,7 @@ export function orderMail(b: Basket, web: string) {
   });
   const paid = b.payment?.amount.amount ?? 0;
   const pdfs = b.segments.flatMap((s, i) =>
-    (s.ticket?.documents ?? []).filter((d) => d.format === 'PDF' && d.content).map((d) => ({ filename: `plaza-${b.orderNo}-${i + 1}.pdf`, content: Buffer.from(d.content!, 'base64'), contentType: 'application/pdf' })),
+    (s.tickets ?? []).flatMap((k, j) => k.documents.filter((d) => d.format === 'PDF' && d.content).map((d) => ({ filename: `plaza-${b.orderNo}-${i + 1}-${j + 1}.pdf`, content: Buffer.from(d.content!, 'base64'), contentType: 'application/pdf' }))),
   );
   return {
     subject: `${t.subject} ${b.orderNo}`,

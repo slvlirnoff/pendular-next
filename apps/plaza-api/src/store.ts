@@ -1,13 +1,14 @@
 /**
  * Plaza's store on the shared Plaza database (@pareto/plaza-db). The basket's full working copy is
- * kept in basket.state (migration 003); every save also writes the rows the admin reads: customer,
+ * kept in basket.state (migration 004); every save also writes the rows the admin reads: customer,
  * basket, basket_item, orders, booking, ticket, refund. Events go to the event table.
  */
+import { createHash } from 'node:crypto';
 import { migrate, type Queryable, type SqlClient } from '@pareto/plaza-db';
-import type { Basket, BasketStatus, Customer, PlazaEvent, Segment } from './domain/types.js';
+import type { Basket, BasketStatus, Customer, PlazaEvent, Segment, Traveller } from './domain/types.js';
 
 export const SHOP_MIGRATION = {
-  id: '003_shop_state',
+  id: '004_shop_state',
   sql: `alter table basket add column if not exists state jsonb`,
 };
 
@@ -20,6 +21,18 @@ export interface Store {
   addEvent(e: PlazaEvent): Promise<void>;
   events(basketId: string): Promise<PlazaEvent[]>;
   reset(): Promise<void>;
+  /** People a signed-in customer booked for before (partner, children), to pick again. */
+  companions(customer: Customer): Promise<Companion[]>;
+  /** After a paid order: keep the other travellers as companions of a signed-in customer. */
+  saveCompanions(b: Basket): Promise<void>;
+}
+
+export interface Companion {
+  id: string;
+  firstName: string;
+  lastName: string;
+  birthDate: string;
+  card: Traveller['card'];
 }
 
 const chf = (centimes: number) => Math.round(centimes) / 100;
@@ -87,10 +100,22 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
     ],
   );
   await q.query('delete from basket_item where basket_id = $1', [b.id]);
-  const travellers = b.travellers.map((t) => ({
-    type: ageOn(t.birthDate, b.segments[0]?.departure ?? b.createdAt) < 16 ? 'child' : 'adult',
-    reduction: t.card === 'none' ? null : t.card === 'ga' ? 'GA' : t.card === 'junior' ? 'junior' : 'half_fare',
-  }));
+  // The travel party: one row per traveller (the booker may not travel; then no row is the booker).
+  const on = b.segments[0]?.departure ?? b.createdAt;
+  const tid = (t: Traveller) => `${b.id}-${t.id}`;
+  for (const [i, t] of b.travellers.entries()) {
+    await q.query(
+      `insert into traveller (id, basket_id, position, is_booker, companion_id, first_name, last_name, birth_date, type, travel_card, osdm_passenger_ref)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+       on conflict (id) do update set position = excluded.position, is_booker = excluded.is_booker, companion_id = excluded.companion_id,
+         first_name = excluded.first_name, last_name = excluded.last_name, birth_date = excluded.birth_date, type = excluded.type, travel_card = excluded.travel_card`,
+      [tid(t), b.id, i + 1000, isBooker(b, t), t.companionId ?? null, t.firstName, t.lastName, t.birthDate, travellerType(t, on), cardCode(t.card), t.id],
+    );
+  }
+  // positions are unique per basket: park them high, then number from 0
+  for (const [i, t] of b.travellers.entries()) await q.query('update traveller set position = $1 where id = $2', [i, tid(t)]);
+  await q.query(`delete from traveller where basket_id = $1 and not (id = any($2)) and id not in (select traveller_id from ticket where traveller_id is not null)`, [b.id, b.travellers.map(tid)]);
+  const travellers = b.travellers.map((t) => ({ traveller_id: tid(t), type: travellerType(t, on), reduction: cardCode(t.card) }));
   for (const s of b.segments) {
     await q.query(
       `insert into basket_item (id, basket_id, kind, operator, gateway, offer_id, offer_expires_at, zone, from_name, to_name, departure, requested_time, proposed_time, travellers, price_chf)
@@ -125,21 +150,23 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
   for (const s of b.segments) {
     if (!s.booking) continue;
     const bookingId = `BK-${b.id}-${s.id}`;
-    const st = s.booking.status === 'held' ? 'provisional' : s.booking.status === 'confirmed' ? (s.ticket ? 'fulfilled' : 'confirmed') : 'cancelled';
+    const st = s.booking.status === 'held' ? 'provisional' : s.booking.status === 'confirmed' ? (s.tickets?.length ? 'fulfilled' : 'confirmed') : 'cancelled';
     await q.query(
       `insert into booking (id, order_id, basket_id, operator, gateway, gateway_booking_id, prebooking_expires_at, status, amount_chf, created_at)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
        on conflict (id) do update set gateway_booking_id = excluded.gateway_booking_id, prebooking_expires_at = excluded.prebooking_expires_at, status = excluded.status`,
       [bookingId, orderId, b.id, operatorOf(s), s.gateway, s.booking.id, s.booking.holdUntil ?? null, st, chf(s.offer?.price.amount ?? 0), b.updatedAt],
     );
-    if (s.ticket) {
-      const qr = s.ticket.documents.find((d) => d.medium !== 'PDF' && d.format !== 'PDF')?.content ?? s.ticket.controlNumber ?? s.ticket.fulfillmentId;
-      const pdf = s.ticket.documents.find((d) => d.format === 'PDF')?.downloadLink ?? null;
-      const names = b.travellers.map((t) => `${t.firstName} ${t.lastName}`).join(', ');
+    for (const [n, k] of (s.tickets ?? []).entries()) {
+      // One ticket per traveller; a ticket without passengerRef covers everyone.
+      const who = k.passengerRef ? b.travellers.find((t) => t.id === k.passengerRef) : undefined;
+      const qr = k.documents.find((d) => d.medium !== 'PDF' && d.format !== 'PDF')?.content ?? k.controlNumber ?? k.fulfillmentId;
+      const pdf = k.documents.find((d) => d.format === 'PDF') ? `/api/baskets/${b.id}/segments/${s.id}/tickets/${n}/ticket.pdf` : null;
+      const names = (who ? [who] : b.travellers).map((t) => `${t.firstName} ${t.lastName}`).join(', ');
       await q.query(
-        `insert into ticket (id, booking_id, traveller, qr_payload, pdf_url, issued_at) values ($1,$2,$3,$4,$5,$6)
+        `insert into ticket (id, booking_id, traveller_id, traveller, qr_payload, pdf_url, issued_at) values ($1,$2,$3,$4,$5,$6,$7)
          on conflict (id) do nothing`,
-        [`T-${s.ticket.fulfillmentId}`, bookingId, names, qr, pdf, b.updatedAt],
+        [`T-${k.fulfillmentId}`, bookingId, who ? tid(who) : null, names, qr, pdf, b.updatedAt],
       );
     }
     if (s.refund?.status === 'confirmed') {
@@ -150,6 +177,18 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
       );
     }
   }
+}
+
+/** The admin's card codes (plaza-db 8f7506ad): GA, half_fare, junior. */
+const cardCode = (c: Traveller['card']) => (c === 'none' ? null : c === 'ga' ? 'GA' : c === 'junior' ? 'junior' : 'half_fare');
+const travellerType = (t: Traveller, on: string) => {
+  const a = ageOn(t.birthDate, on);
+  return a < 6 ? 'infant' : a < 16 ? 'child' : 'adult';
+};
+const same = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+function isBooker(b: Basket, t: Traveller): boolean {
+  const c = b.customer;
+  return !!c && same(c.firstName, t.firstName) && same(c.lastName, t.lastName) && (!c.birthDate || c.birthDate === t.birthDate);
 }
 
 export function ageOn(birth: string, on: string): number {
@@ -221,8 +260,37 @@ export async function dbStore(db: SqlClient): Promise<Store> {
         };
       });
     },
+    async companions(c) {
+      if (!c.sub) return [];
+      const r = await db.query<{ id: string; first_name: string; last_name: string; birth_date: Date | string; travel_card: string | null }>(
+        'select id, first_name, last_name, birth_date, travel_card from companion where customer_id = $1 and anonymised_at is null order by created_at',
+        [customerId(c)],
+      );
+      return r.rows.map((x) => ({
+        id: x.id,
+        firstName: x.first_name,
+        lastName: x.last_name,
+        birthDate: typeof x.birth_date === 'string' ? x.birth_date.slice(0, 10) : new Date(x.birth_date).toISOString().slice(0, 10),
+        card: x.travel_card === 'GA' ? 'ga' : x.travel_card === 'junior' ? 'junior' : x.travel_card === 'half_fare' ? 'half-fare' : 'none',
+      }));
+    },
+    async saveCompanions(b) {
+      if (!b.customer?.sub) return;
+      const cust = customerId(b.customer);
+      for (const t of b.travellers) {
+        if (isBooker(b, t)) continue;
+        const id = t.companionId ?? `CP-${createHash('sha1').update(`${cust}|${t.firstName.toLowerCase()}|${t.lastName.toLowerCase()}|${t.birthDate}`).digest('hex').slice(0, 12)}`;
+        await db.query(
+          `insert into companion (id, customer_id, first_name, last_name, birth_date, travel_card) values ($1,$2,$3,$4,$5,$6)
+           on conflict (id) do update set travel_card = excluded.travel_card`,
+          [id, cust, t.firstName, t.lastName, t.birthDate, cardCode(t.card)],
+        );
+        await db.query('update traveller set companion_id = $1 where id = $2', [id, `${b.id}-${t.id}`]);
+        t.companionId = id;
+      }
+    },
     async reset() {
-      for (const t of ['ticket', 'refund', 'booking', 'orders', 'basket_item', 'event', 'basket', 'customer']) await db.query(`delete from ${t}`);
+      for (const t of ['ticket', 'refund', 'booking', 'orders', 'basket_item', 'traveller', 'event', 'basket', 'companion', 'customer']) await db.query(`delete from ${t}`);
     },
   };
 }

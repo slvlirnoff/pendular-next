@@ -36,7 +36,8 @@ async function setup() {
   let clock = new Date('2026-12-16T15:00:00Z');
   const now = () => clock;
   const f = fakeFetch(st, now);
-  const store = await dbStore(await pgliteClient());
+  const db = await pgliteClient();
+  const store = await dbStore(db);
   const bus = eventBus(store);
   const mail = memoryMailer();
   const smapi = smapiGateway({ base: 'http://smapi.test', tokenUrl: 'http://smapi.test/oauth2/v2.0/token', clientId: 'c', clientSecret: 's', fetch: f });
@@ -66,7 +67,7 @@ async function setup() {
     const sig = Stripe.webhooks.generateTestHeaderString({ payload: raw, secret: WHSEC });
     return call('POST', '/api/webhooks/stripe', raw, { 'stripe-signature': sig });
   };
-  return { st, s, store, bus, mail, call, webhook, tick: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
+  return { st, s, store, db, bus, mail, call, webhook, tick: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
 }
 
 type T = Awaited<ReturnType<typeof setup>>;
@@ -133,7 +134,7 @@ describe('Plaza shop', () => {
     const done = (await t.call('GET', `/api/baskets/${b.id}`)).json;
     expect(done.status).toBe('confirmed');
     expect(done.orderNo).toBe('P-2026-000001');
-    expect(done.segments.map((s: any) => s.ticket.controlNumber)).toEqual([`CN-${h.segments[0].booking.id}`, `CN-${h.segments[1].booking.id}`]);
+    expect(done.segments.map((s: any) => s.tickets.map((k: any) => k.controlNumber))).toEqual([[`CN-${h.segments[0].booking.id}-T1`], [`CN-${h.segments[1].booking.id}-T1`]]);
     expect(t.mail.box).toHaveLength(1);
     expect(t.mail.box[0]!.subject).toBe('Ihre Plaza-Buchung P-2026-000001');
     expect(t.mail.box[0]!.attachments).toHaveLength(2);
@@ -246,6 +247,18 @@ describe('Plaza shop', () => {
     ]);
     const c = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'marc@example.ch', accept: true })).json;
     expect(c.customer).toMatchObject({ firstName: 'Marc', email: 'marc@example.ch' });
+    const session = st.sessions.get(c.payment.sessionId)!;
+    session.payment_status = 'paid';
+    await t.webhook('checkout.session.completed', session);
+    const done = (await t.call('GET', `/api/baskets/${b.id}`)).json;
+    expect(done.segments.map((s: any) => s.tickets.map((k: any) => k.passengerRef))).toEqual([['T1', 'T2', 'T3', 'T4'], ['T1', 'T2', 'T3', 'T4']]);
+    // the admin's tables: the party and one ticket per traveller and operator
+    const rows = await t.db.query<{ first_name: string; type: string; travel_card: string | null; is_booker: boolean; position: number }>('select first_name, type, travel_card, is_booker, position from traveller where basket_id = $1 order by position', [b.id]);
+    expect(rows.rows.map((x) => [x.position, x.first_name, x.type, x.travel_card])).toEqual([[0, 'Marc', 'adult', 'half_fare'], [1, 'Julie', 'adult', null], [2, 'Léo', 'child', 'junior'], [3, 'Zoé', 'infant', null]]);
+    const items = await t.db.query<{ travellers: { traveller_id: string; type: string }[] }>('select travellers from basket_item where basket_id = $1', [b.id]);
+    expect(items.rows[0]!.travellers.map((x) => x.traveller_id)).toEqual(['T1', 'T2', 'T3', 'T4'].map((x) => `${b.id}-${x}`));
+    const tickets = await t.db.query<{ n: number }>('select count(distinct traveller_id)::int as n from ticket join booking on booking.id = ticket.booking_id where booking.basket_id = $1', [b.id]);
+    expect(tickets.rows[0]!.n).toBe(4);
   });
 
   it('books a ride from the catalogue', async () => {

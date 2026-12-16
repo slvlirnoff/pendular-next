@@ -10,7 +10,7 @@ export interface FakeState {
   failConfirm?: 'smapi' | 'ondemand';
   confirmTimeoutOnce?: boolean;
   rideFull?: boolean;
-  bookings: Map<string, { status: string; offerId: string; fulfilled?: boolean }>;
+  bookings: Map<string, { status: string; offerId: string; fulfilled?: boolean; pax: string[] }>;
   refunds: { payment_intent: string; amount: number }[];
   sessions: Map<string, Record<string, unknown>>;
   lastBooking?: { passengerSpecifications: unknown[]; purchaser?: unknown };
@@ -46,7 +46,7 @@ function osdm(name: 'smapi' | 'ondemand', st: FakeState, now: () => Date) {
         endTime: new Date(at + (m + 19) * 60_000).toISOString(),
         transfers: 0,
         legs: [{ id: 'L1', continuousLeg: { start: { id: 'urn:uic:stn:8505100' }, end: { id: 'geo:46.5985,8.5031' }, service: { continuousMode: 'DEMAND_RESPONSIVE', mode: 'BUS', publishedServiceName: 'myBuxi Gotthard', operatingDayRef: null, journeyRef: null, originText: '', destinationText: '' }, timeWindowStart: start, timeWindowEnd: end } }],
-        ...(i === 0 ? { 'x-seatsAvailable': 0 } : {}),
+        ...(i === 0 ? { 'x-seatsAvailable': -1 } : { 'x-seatsAvailable': 3 }),
       };
     });
     return c.json({ trips });
@@ -72,10 +72,12 @@ function osdm(name: 'smapi' | 'ondemand', st: FakeState, now: () => Date) {
     const q = await c.req.json<{ offers: { offerId: string }[]; passengerSpecifications: unknown[]; purchaser?: unknown }>();
     st.lastBooking = q;
     const id = `${name}-BK${++n}`;
-    st.bookings.set(id, { status: 'PREBOOKED', offerId: q.offers[0]!.offerId });
+    st.bookings.set(id, { status: 'PREBOOKED', offerId: q.offers[0]!.offerId, pax: (q.passengerSpecifications as { externalRef: string }[]).map((p) => p.externalRef) });
     return c.json({ booking: { id, bookingCode: id.toUpperCase(), createdOn: now().toISOString(), passengers: [], confirmationTimeLimit: new Date(now().getTime() + HOLD_MIN * 60_000).toISOString() } });
   });
-  const fulfillment = (id: string) => ({ id: `F-${id}`, status: 'FULFILLED', bookingRef: id, createdOn: now().toISOString(), controlNumber: `CN-${id}`, fulfillmentDocuments: [{ format: 'PDF', medium: 'PDF', type: 'TICKET', content: Buffer.from('%PDF-1.4 demo').toString('base64') }, { format: 'AZTEC', medium: 'BARCODE', type: 'TICKET', content: `QR-${id}` }] });
+  // One ticket per traveller, as the mocks issue them.
+  const fulfillments = (id: string) => st.bookings.get(id)!.pax.map((ref) => fulfillment(id, ref));
+  const fulfillment = (id: string, ref: string) => ({ id: `F-${id}-${ref}`, status: 'FULFILLED', bookingRef: id, createdOn: now().toISOString(), controlNumber: `CN-${id}-${ref}`, fulfillmentParts: [{ passengerRef: ref, isMandatory: null, securePaperOnly: null }], fulfillmentDocuments: [{ format: 'PDF', medium: 'PDF', type: 'TICKET', content: Buffer.from('%PDF-1.4 demo').toString('base64') }, { format: 'AZTEC', medium: 'BARCODE', type: 'TICKET', content: `QR-${id}-${ref}` }] });
   app.post('/bookings/:id/fulfillments', (c) => {
     const id = c.req.param('id');
     const b = st.bookings.get(id);
@@ -87,13 +89,13 @@ function osdm(name: 'smapi' | 'ondemand', st: FakeState, now: () => Date) {
       st.confirmTimeoutOnce = false;
       return c.json({ problems: [{ title: 'timeout' }] }, 504);
     }
-    return c.json({ fulfillments: [fulfillment(id)] });
+    return c.json({ fulfillments: fulfillments(id) });
   });
   app.get('/bookings/:id', (c) => {
     const id = c.req.param('id');
     const b = st.bookings.get(id);
     if (!b) return c.json({ problems: [{ title: 'unknown' }] }, 404);
-    return c.json({ booking: { id, createdOn: now().toISOString(), passengers: [], fulfillments: b.fulfilled ? [fulfillment(id)] : [] } });
+    return c.json({ booking: { id, createdOn: now().toISOString(), passengers: [], fulfillments: b.fulfilled ? fulfillments(id) : [] } });
   });
   app.delete('/bookings/:id', (c) => {
     const b = st.bookings.get(c.req.param('id'));

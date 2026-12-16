@@ -14,6 +14,8 @@ export type Card = 'none' | 'half-fare' | 'ga' | 'junior';
 
 export interface Traveller {
   id: string;
+  /** A saved companion of the signed-in customer this traveller came from. */
+  companionId?: string;
   firstName: string;
   lastName: string;
   /** yyyy-mm-dd */
@@ -92,8 +94,11 @@ export interface TicketDocument {
   downloadLink?: string;
 }
 
+/** One ticket: the gateways issue one per traveller (fulfillmentParts[].passengerRef). */
 export interface SegmentTicket {
   fulfillmentId: string;
+  /** Traveller id (T1…), absent when one ticket covers everyone. */
+  passengerRef?: string;
   controlNumber?: string;
   documents: TicketDocument[];
 }
@@ -118,7 +123,7 @@ export interface Segment {
   extras?: string[];
   offer?: SegmentOffer;
   booking?: SegmentBooking;
-  ticket?: SegmentTicket;
+  tickets?: SegmentTicket[];
   rideStatus?: { status: RideStatus; window?: TimeWindow; vehicle?: string; eta?: string; at: string };
   refund?: { offerId: string; amount: Money; fee?: Money; status: 'offered' | 'confirmed'; stripeRefundId?: string };
   problem?: string;

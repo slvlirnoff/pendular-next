@@ -88,8 +88,8 @@ export function shop(d: ShopDeps) {
   /** Finds the gateway's pick-up nearest to the asked time and puts it on the segment. */
   async function matchRide(b: Basket, s: Segment): Promise<void> {
     const at = s.requested ?? s.window?.start ?? s.departure;
-    const options = await d.ondemand.rides(b.id, s.from, s.to, at, s.seats ?? Math.max(1, b.travellers.length));
-    const best = options.sort((x, y) => Math.abs(Date.parse(x.window.start) - Date.parse(at)) - Math.abs(Date.parse(y.window.start) - Date.parse(at)))[0];
+    const options = await d.ondemand.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1);
+    const best = options.filter((o) => o.fits).sort((x, y) => Math.abs(Date.parse(x.window.start) - Date.parse(at)) - Math.abs(Date.parse(y.window.start) - Date.parse(at)))[0];
     if (!best) throw new NoOffer('no pick-up', 'no pick-up near that time');
     applyRide(s, best);
   }
@@ -147,19 +147,19 @@ export function shop(d: ShopDeps) {
 
   async function confirmOne(b: Basket, s: Segment): Promise<void> {
     if (!s.booking) throw new Error('not booked');
-    let ticket;
+    let tickets;
     try {
-      ticket = await gw(s).confirm(b.id, s.booking.id, b.lang);
+      tickets = await gw(s).confirm(b.id, s.booking.id, b.lang);
     } catch (e) {
       // A timeout may still have confirmed: read the booking before giving up.
       step(b, 'confirm_retry', `${s.gateway} confirmation did not answer (${problemText(e)}), reading the booking again`);
-      ticket = await gw(s).ticketOf(b.id, s.booking.id);
-      if (!ticket || !ticket.documents.length) throw e;
+      tickets = await gw(s).ticketsOf(b.id, s.booking.id);
+      if (!tickets.length) throw e;
     }
-    if (!ticket) throw new Error('no fulfillment');
-    s.ticket = ticket;
+    if (!tickets.length) throw new Error('no fulfillment');
+    s.tickets = tickets;
     s.booking.status = 'confirmed';
-    step(b, 'booking_confirmed', `${s.kind === 'train' ? 'train ticket' : 'ride'} confirmed${ticket.controlNumber ? `, control number ${ticket.controlNumber}` : ''}`);
+    step(b, 'booking_confirmed', `${s.kind === 'train' ? 'train' : 'ride'} confirmed, ${tickets.length} ticket(s), one per traveller`, { tickets: tickets.map((x) => ({ fulfillmentId: x.fulfillmentId, passengerRef: x.passengerRef, controlNumber: x.controlNumber })) });
   }
 
   async function paid(b: Basket, paymentIntent: string | undefined): Promise<void> {
@@ -183,14 +183,16 @@ export function shop(d: ShopDeps) {
       b.status = 'confirmed';
       delete b.holdUntil;
       await save(b);
+      await d.store.saveCompanions(b);
+      await save(b);
       await sendTickets(b);
       return;
     }
     // Undo: cancel what was confirmed, release the rest, refund everything.
     for (const s of b.segments) {
-      if (s.booking?.status === 'confirmed' && s.ticket) {
+      if (s.booking?.status === 'confirmed' && s.tickets?.length) {
         try {
-          const o = await gw(s).refundOffer(b.id, s.booking.id, s.ticket.fulfillmentId);
+          const o = await gw(s).refundOffer(b.id, s.booking.id, s.tickets.map((x) => x.fulfillmentId));
           await gw(s).acceptRefund(b.id, s.booking.id, o.offerId);
           s.booking.status = 'refunded';
         } catch (e) {
@@ -247,6 +249,7 @@ export function shop(d: ShopDeps) {
     load,
     total,
     events: (basketId: string) => d.store.events(basketId),
+    companions: (c: Customer) => d.store.companions(c),
 
     async fromPaths(payload: string, lang: Lang, customer?: Customer): Promise<Basket> {
       const p = decodePayload(payload);
@@ -263,7 +266,7 @@ export function shop(d: ShopDeps) {
     },
 
     /** Catalogue: pick-ups around a time, before any basket. */
-    rides(basketId: string | undefined, from: Place, to: Place, at: string, seats: number) {
+    rides(basketId: string | undefined, from: Place, to: Place, at: string, seats: number | Traveller[]) {
       return d.ondemand.rides(basketId ?? 'catalogue', from, to, at, seats);
     },
 
@@ -526,8 +529,9 @@ export function shop(d: ShopDeps) {
       locked(basketId, async () => {
         const b = await load(basketId);
         const s = b.segments.find((x) => x.id === segId);
-        if (b.status !== 'confirmed' || !s?.booking || !s.ticket || s.booking.status !== 'confirmed') throw new ShopError('not_refundable', 'nothing to refund', 409);
-        const o = await gw(s).refundOffer(b.id, s.booking.id, s.ticket.fulfillmentId);
+        if (b.status !== 'confirmed' || !s?.booking || !s.tickets?.length || s.booking.status !== 'confirmed') throw new ShopError('not_refundable', 'nothing to refund', 409);
+        // The whole segment, every traveller's ticket (a refund per traveller: later).
+        const o = await gw(s).refundOffer(b.id, s.booking.id, s.tickets.map((x) => x.fulfillmentId));
         s.refund = { offerId: o.offerId, amount: o.amount, fee: o.fee, status: 'offered' };
         step(b, 'refund_offered', `${s.gateway} offers a refund of ${chf(o.amount.amount)} (fee ${chf(o.fee.amount)})`);
         return save(b);

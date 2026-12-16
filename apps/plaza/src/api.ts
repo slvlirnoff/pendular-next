@@ -13,6 +13,7 @@ export interface RideOption {
   to: Place;
   service?: string;
   seats?: number;
+  fits: boolean;
 }
 
 export interface Zone {
@@ -59,6 +60,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   config: () => call<Config>('GET', '/api/config'),
   me: () => call<{ customer: Customer | null }>('GET', '/api/me'),
+  companions: () => call<{ companions: (Traveller & { id: string })[] }>('GET', '/api/companions'),
   logout: () => call<{ logoutUrl: string | null }>('POST', '/api/auth/logout'),
   loginUrl: (returnTo: string, basket?: string, lang?: string) =>
     `/api/auth/login?${new URLSearchParams({ returnTo, ...(basket ? { basket } : {}), ...(lang ? { lang } : {}) })}`,
@@ -80,8 +82,8 @@ export const api = {
   refund: (id: string, seg: string) => call<BasketView>('POST', `/api/baskets/${id}/segments/${seg}/refund`),
   rideStatus: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/ride-status`),
   reset: () => call<{ ok: boolean; partners: string }>('POST', '/api/demo/reset'),
-  pdfUrl: (id: string, seg: string) => {
+  pdfUrl: (id: string, seg: string, n: number) => {
     const t = token(id);
-    return `/api/baskets/${id}/segments/${seg}/ticket.pdf${t ? `?t=${encodeURIComponent(t)}` : ''}`;
+    return `/api/baskets/${id}/segments/${seg}/tickets/${n}/ticket.pdf${t ? `?t=${encodeURIComponent(t)}` : ''}`;
   },
 };

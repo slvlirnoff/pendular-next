@@ -111,10 +111,9 @@ table.list tr:last-child td { border-bottom: 0; }
 .ticket { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); overflow: hidden; }
 .ticket-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: var(--slate); color: #fff; }
 .ticket-head .word b { color: #fff; }
-.ticket-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.ticket-body { display: flex; flex-direction: column; }
 .ticket-part { padding: 20px; display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
-.ticket-part + .ticket-part { border-left: 1px dashed var(--border-strong); }
-@media (max-width: 620px) { .ticket-part + .ticket-part { border-left: 0; border-top: 1px dashed var(--border-strong); } }
+.ticket-part + .ticket-part { border-top: 1px dashed var(--border-strong); }
 .qr { width: 128px; height: 128px; flex-shrink: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: #fff; }
 .timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 18px; }
 .timeline .t { display: inline-block; width: 44px; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -126,3 +125,5 @@ table.list tr:last-child td { border-bottom: 0; }
 .strip-link, .strip-link:hover { color: #fff; text-decoration: underline; }
 .field .seg { align-self: flex-start; }
 table.list td:last-child { white-space: nowrap; }
+.qrs { display: flex; flex-wrap: wrap; gap: 12px; }
+.qrs figure { margin: 0; display: flex; flex-direction: column; gap: 4px; width: 128px; }

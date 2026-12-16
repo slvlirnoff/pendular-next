@@ -31,7 +31,7 @@ export function RidePage({ basketId }: { basketId: string | null }) {
       const r = await api.searchRides({ from: q.from, to: q.to, date: q.date, time: q.time, seats: q.seats, ...(basketId ? { basketId } : {}) });
       setOptions(r.options);
       const asked = Date.parse(r.at);
-      const free = r.options.map((o, i) => ({ i, d: Math.abs(Date.parse(o.window.start) - asked), ok: o.seats === undefined || o.seats >= q.seats })).filter((x) => x.ok).sort((a, b) => a.d - b.d);
+      const free = r.options.map((o, i) => ({ i, d: Math.abs(Date.parse(o.window.start) - asked), ok: o.fits })).filter((x) => x.ok).sort((a, b) => a.d - b.d);
       setPicked(free[0]?.i ?? -1);
     } catch (e) {
       setErr((e as Error).message);
@@ -88,7 +88,7 @@ export function RidePage({ basketId }: { basketId: string | null }) {
           {options && options.length > 0 && (
             <div className="stack-8">
               {options.map((o, i) => {
-                const full = o.seats !== undefined && o.seats < q.seats;
+                const full = !o.fits;
                 return (
                   <button key={o.tripId} type="button" className="slot" disabled={full} aria-pressed={picked === i} onClick={() => setPicked(i)}>
                     <span className="stack-4">

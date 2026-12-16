@@ -107,20 +107,20 @@ function shared(client: OsdmClient) {
       if (!b) throw new NoOffer('booking refused', r.problems?.[0]?.detail ?? undefined);
       return { id: b.id, ...(b.bookingCode ? { code: b.bookingCode } : {}), ...(b.confirmationTimeLimit ? { holdUntil: b.confirmationTimeLimit } : {}), status: 'held' };
     },
-    async confirm(basketId: string, bookingId: string, lang: string): Promise<SegmentTicket | null> {
+    async confirm(basketId: string, bookingId: string, lang: string): Promise<SegmentTicket[]> {
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.FulfillmentCollectionResponse>(`/bookings/${bookingId}/fulfillments`, { issuingLanguage: lang }, { idempotencyKey: `${bookingId}-confirm` });
-      return ticketOf(r.fulfillments ?? []);
+      return ticketsOf(r.fulfillments ?? []);
     },
     /** Reads the booking again (after a timeout: did the confirmation go through?). */
-    async ticketOf(basketId: string, bookingId: string): Promise<SegmentTicket | null> {
+    async ticketsOf(basketId: string, bookingId: string): Promise<SegmentTicket[]> {
       const r = await client.with({ 'X-Plaza-Basket': basketId }).get<smapi.BookingResponse>(`/bookings/${bookingId}`);
-      return ticketOf(r.booking?.fulfillments ?? []);
+      return ticketsOf(r.booking?.fulfillments ?? []);
     },
     async release(basketId: string, bookingId: string): Promise<void> {
       await client.with({ 'X-Plaza-Basket': basketId }).delete(`/bookings/${bookingId}`);
     },
-    async refundOffer(basketId: string, bookingId: string, fulfillmentId: string): Promise<{ offerId: string; amount: Money; fee: Money }> {
-      const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.RefundOfferCollectionResponse>(`/bookings/${bookingId}/refund-offers`, { fulfillmentIds: [fulfillmentId] });
+    async refundOffer(basketId: string, bookingId: string, fulfillmentIds: string[]): Promise<{ offerId: string; amount: Money; fee: Money }> {
+      const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.RefundOfferCollectionResponse>(`/bookings/${bookingId}/refund-offers`, { fulfillmentIds });
       const o = r.refundOffers?.[0];
       if (!o) throw new NoOffer('no refund', r.problems?.[0]?.detail ?? undefined);
       return { offerId: o.id, amount: toMoney(o.refundableAmount), fee: toMoney(o.refundFee) };
@@ -132,20 +132,25 @@ function shared(client: OsdmClient) {
   };
 }
 
-function ticketOf(fs: smapi.Fulfillment[]): SegmentTicket | null {
-  const f = fs.find((x) => x.status === 'FULFILLED' || x.status === 'CONFIRMED') ?? fs[0];
-  if (!f || f.status === 'AVAILABLE' && !f.fulfillmentDocuments?.length) return f ? { fulfillmentId: f.id, ...(f.controlNumber ? { controlNumber: f.controlNumber } : {}), documents: [] } : null;
-  return {
-    fulfillmentId: f.id,
-    ...(f.controlNumber ? { controlNumber: f.controlNumber } : {}),
-    documents: (f.fulfillmentDocuments ?? []).map((d) => ({
-      format: d.format,
-      medium: d.medium,
-      type: d.type,
-      ...(d.content ? { content: d.content } : {}),
-      ...(d.downloadLink ? { downloadLink: d.downloadLink } : {}),
-    })),
-  };
+/** Issued tickets, one per traveller (or one for all). */
+function ticketsOf(fs: smapi.Fulfillment[]): SegmentTicket[] {
+  return fs
+    .filter((f) => f.status === 'FULFILLED' || f.status === 'CONFIRMED' || (f.fulfillmentDocuments?.length ?? 0) > 0)
+    .map((f) => {
+      const ref = f.fulfillmentParts?.find((p) => p.passengerRef)?.passengerRef;
+      return {
+        fulfillmentId: f.id,
+        ...(ref ? { passengerRef: ref } : {}),
+        ...(f.controlNumber ? { controlNumber: f.controlNumber } : {}),
+        documents: (f.fulfillmentDocuments ?? []).map((d) => ({
+          format: d.format,
+          medium: d.medium,
+          type: d.type,
+          ...(d.content ? { content: d.content } : {}),
+          ...(d.downloadLink ? { downloadLink: d.downloadLink } : {}),
+        })),
+      };
+    });
 }
 
 const stopPlace = (n: string): smapi.StopPlaceRef => ({ objectType: 'StopPlaceRef', stopPlaceRef: stopRef(n) });
@@ -206,8 +211,10 @@ export interface RideOption {
   from: Place;
   to: Place;
   service?: string;
-  /** Seats left, when the gateway says. */
+  /** Seats left in the vehicle after this party (x-seatsAvailable), when the gateway says. */
   seats?: number;
+  /** The whole party fits (seats left ≥ 0). */
+  fits: boolean;
 }
 
 const placeOf = (p: smapi.Place | undefined, fallback: Place): Place => {
@@ -234,12 +241,18 @@ export function onDemandGateway(cfg: GatewayConfig) {
       return r.zones ?? [];
     },
     /** Pick-ups around a time (the operator answers a window of ±15 min by default). */
-    async rides(basketId: string, from: Place, to: Place, at: string, seats: number): Promise<RideOption[]> {
+    /**
+     * Pick-ups for the whole party. OSDM's trip search has no rider count: the party goes as
+     * anonymousPassengerSpecifications (extension agreed with the mocks), plus numberOfPassengers.
+     */
+    async rides(basketId: string, from: Place, to: Place, at: string, party: Traveller[] | number): Promise<RideOption[]> {
+      const people = typeof party === 'number' ? Array.from({ length: party }, (_, i): Traveller => ({ id: `P${i + 1}`, firstName: '', lastName: '', birthDate: '1990-01-01', card: 'none' })) : party;
       const req = {
         origin: placeRef(from),
         destination: placeRef(to),
         departureTime: zurichOffset(at),
-        parameters: { numberOfPassengers: seats },
+        parameters: { numberOfPassengers: people.length },
+        anonymousPassengerSpecifications: anonymousPassengers(people, at),
       } as unknown as ondemand.TripsCollectionRequest;
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<ondemand.TripCollectionResponse>('/trips-collection', req);
       return (r.trips ?? []).flatMap((t) => {
@@ -258,6 +271,7 @@ export function onDemandGateway(cfg: GatewayConfig) {
             to: placeOf(leg.end, to),
             service: leg.service.publishedServiceName,
             ...(typeof left === 'number' ? { seats: left } : {}),
+            fits: typeof left !== 'number' || left >= 0,
           },
         ];
       });

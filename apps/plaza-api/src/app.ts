@@ -97,6 +97,11 @@ export function plazaApp(d: AppDeps) {
 
   // --- Sign-in (SwissPass OIDC) ---
   app.get('/api/me', (c) => c.json({ customer: session(c, false)?.customer ?? null }));
+  /** People the signed-in customer booked for before (partner, children). */
+  app.get('/api/companions', async (c) => {
+    const cu = session(c, false)?.customer;
+    return c.json({ companions: cu ? await d.shop.companions(cu) : [] });
+  });
   app.get('/api/auth/login', async (c) => {
     const s = session(c)!;
     const returnTo = c.req.query('returnTo') ?? '/';
@@ -180,7 +185,7 @@ export function plazaApp(d: AppDeps) {
     const s = b.segments.find((x) => x.id === c.req.param('seg') && x.kind === 'ondemand');
     if (!s) throw new ShopError('not_found', 'no such ride', 404);
     const at = s.requested ?? s.window?.start ?? s.departure;
-    return c.json({ at, options: await d.shop.rides(b.id, s.from, s.to, at, s.seats ?? 1) });
+    return c.json({ at, options: await d.shop.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1) });
   });
   app.post('/api/baskets/:id/segments/:seg/ride', async (c) => {
     const b = await owned(c);
@@ -208,12 +213,12 @@ export function plazaApp(d: AppDeps) {
   app.post('/api/baskets/:id/segments/:seg/refund-offer', async (c) => send(c, await d.shop.refundOffer((await owned(c)).id, c.req.param('seg'))));
   app.post('/api/baskets/:id/segments/:seg/refund', async (c) => send(c, await d.shop.acceptRefund((await owned(c)).id, c.req.param('seg'))));
   app.post('/api/baskets/:id/ride-status', async (c) => send(c, await d.shop.refreshRide((await owned(c)).id)));
-  app.get('/api/baskets/:id/segments/:seg/ticket.pdf', async (c) => {
+  app.get('/api/baskets/:id/segments/:seg/tickets/:n/ticket.pdf', async (c) => {
     const b = await owned(c);
     const s = b.segments.find((x) => x.id === c.req.param('seg'));
-    const doc = s?.ticket?.documents.find((x) => x.format === 'PDF');
+    const doc = s?.tickets?.[Number(c.req.param('n'))]?.documents.find((x) => x.format === 'PDF');
     if (!doc) throw new ShopError('not_found', 'no PDF for this ticket', 404);
-    if (doc.content) return c.body(Buffer.from(doc.content, 'base64'), 200, { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="plaza-${b.orderNo ?? b.id}-${s!.id}.pdf"` });
+    if (doc.content) return c.body(Buffer.from(doc.content, 'base64'), 200, { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="plaza-${b.orderNo ?? b.id}-${s!.id}-${Number(c.req.param('n')) + 1}.pdf"` });
     if (doc.downloadLink) return c.redirect(doc.downloadLink);
     throw new ShopError('not_found', 'no PDF for this ticket', 404);
   });
