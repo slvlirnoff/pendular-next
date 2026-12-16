@@ -224,6 +224,8 @@ export interface Basket {
   pathsPayload?: string;
   /** The party Paths announced (kind and card per traveller), until the names are filled in. */
   party?: { kind: 'adult' | 'child' | 'infant'; age?: number; card: Card }[];
+  /** View only (present()): everything refunded on the order so far, shop and Plaza Admin, in centimes. Never stored. */
+  refundedTotal?: number;
   /** Times the hold was extended. */
   extended?: number;
   /** The refund being offered for one traveller (one at a time), then the ones done. */

@@ -160,8 +160,9 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
 const offerText = (r: { amount: { amount: number }; fee?: { amount: number } }, t: ReturnType<typeof useApp>['t']) =>
   (r.fee?.amount ?? 0) > 0 ? t('refundOffer', { amount: chf(r.amount.amount), fee: chf(r.fee!.amount) }) : t('refundOfferFree', { amount: chf(r.amount.amount) });
 
-/** Money given back so far: whole tickets (segment refunds) plus single travellers' tickets, by the shop or support. */
+/** Money given back so far: the order's ledger (shop and admin) when the API sends it, else the shop's segment and ticket refunds. */
 export const refundedTotal = (b: BasketView) =>
+  b.refundedTotal ??
   b.segments.reduce(
     (n, s) => n + (s.refund?.status === 'confirmed' ? s.refund.amount.amount : 0) + (s.tickets ?? []).reduce((m, k) => m + (k.refunded?.amount.amount ?? 0), 0),
     0,

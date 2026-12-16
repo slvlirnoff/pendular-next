@@ -403,5 +403,12 @@ describe('Plaza with the partner mocks', () => {
     expect(fc.json.payment.url).toBeUndefined();
     expect(fc.json.segments[0].tickets).toHaveLength(1);
     expect(fc.json.orderNo).toBeTruthy();
+    // ...and it can be cancelled: nothing to pay back, the seat goes back to myBuxi.
+    const fo = await call('POST', `/api/baskets/${free}/segments/S1/refund-offer`);
+    expect(fo.status).toBe(200);
+    const fr = await call('POST', `/api/baskets/${free}/segments/S1/refund`);
+    expect(fr.status).toBe(200);
+    expect(fr.json.segments[0].booking.status).toBe('refunded');
+    expect(fr.json.refundedTotal).toBe(0);
   }, 30_000);
 });
