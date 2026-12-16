@@ -1,7 +1,8 @@
 /**
  * Demo data for Plaza: about 500 baskets over the 60 days before `now`, with their orders,
  * operator bookings, tickets, refunds and partner events, so every admin screen has something to
- * show before anyone buys. Deterministic for a given seed and `now`. Prices are demo prices, not
+ * show before anyone buys. Event types follow the shop's (basket_created, offers_priced, hold_placed,
+ * hold_extended, checkout_started, payment_succeeded, booking_confirmed, tickets_sent, refunded, ...). Deterministic for a given seed and `now`. Prices are demo prices, not
  * tariffs: real prices come from the OSDM gateways.
  */
 import type { SqlClient, Queryable } from './client.js';
@@ -139,14 +140,16 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     const dep = created + r.int(1, 14) * DAY + r.int(-3, 3) * HOUR;
     const bItems: Row[] = [];
     if (mix === 'combined' || mix === 'train') {
-      const t = r.pick(TRAINS);
+      // A combined trip ends where the shuttle zone starts (Göschenen or Andermatt).
+      const t = r.pick(mix === 'combined' ? TRAINS.filter((x) => x.to === 'Göschenen' || x.to === 'Andermatt') : TRAINS);
       bItems.push({ kind: 'train', operator: 'SBB', gateway: 'smapi', zone: null, from_name: t.from, to_name: t.to, departure: iso(dep), requested_time: null, proposed_time: null, price_chf: round2(t.price * travellers * (tvl[0]!.reduction === 'HTA' ? 0.5 : tvl[0]!.reduction === 'GA' ? 0 : 1)) });
     }
     if (mix === 'combined' || mix === 'ondemand') {
-      const s = r.pick(SHUTTLES);
-      const req = dep + (mix === 'combined' ? 2 * HOUR : 0);
+      const trainTo = bItems[0]?.to_name;
+      const s = trainTo ? r.pick(SHUTTLES.filter((x) => x.from.startsWith(trainTo as string))) : r.pick(SHUTTLES);
+      const req = dep + (mix === 'combined' ? r.int(80, 150) * MIN : 0);
       const shift = r.chance(0.35) ? r.pick([10, 15, 20, 30, -10]) * MIN : 0;
-      bItems.push({ kind: 'ondemand', operator: 'mybuxi', gateway: 'ondemand', zone: ZONE, from_name: mix === 'combined' ? s.from.replace('Hospental Dorf', 'Andermatt Bahnhof') : s.from, to_name: s.to, departure: iso(req + shift), requested_time: iso(req), proposed_time: shift ? iso(req + shift) : null, price_chf: round2(s.price * travellers) });
+      bItems.push({ kind: 'ondemand', operator: 'mybuxi', gateway: 'ondemand', zone: ZONE, from_name: s.from, to_name: s.to, departure: iso(req + shift), requested_time: iso(req), proposed_time: shift ? iso(req + shift) : null, price_chf: round2(s.price * travellers) });
     }
     if (mix === 'pass') {
       const p = r.pick(PASSES);
@@ -159,9 +162,10 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     const status = age < 40 * MIN
       ? r.weighted([['open', 3], ['checkout', 2], ['paid', 4]] as const)
       : r.weighted([['paid', 46], ['abandoned', 30], ['expired', 10]] as const);
-    const holdExp = created + r.int(14, 25) * MIN;
     const extended = status !== 'open' && r.chance(0.08) ? 1 : 0;
-    const checkoutAt = status === 'open' ? null : status === 'abandoned' && r.chance(0.55) ? null : created + r.int(2, 9) * MIN;
+    // An extended hold: the customer stayed on the basket longer before checking out.
+    const checkoutAt = status === 'open' ? null : status === 'abandoned' && r.chance(0.55) ? null : created + r.int(2, 9) * MIN + extended * r.int(12, 18) * MIN;
+    const holdExp = created + r.int(14, 25) * MIN;
     const paidAt = status === 'paid' ? (checkoutAt ?? created + 5 * MIN) + r.int(1, 4) * MIN : null;
     const partner = source === 'embed' ? r.pick(PARTNER_SITES) : null;
     const firstItem = bItems[0]!;
@@ -181,27 +185,26 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     });
     ev({ basket_id: basketId, source: 'shop', direction: 'internal', type: 'basket_created', payload: { source, partner_site: partner }, ts: iso(created) });
     if (customer?.swisspass_uid) {
-      ev({ basket_id: basketId, source: 'swisspass', direction: 'outbound', type: 'authorize', duration_ms: r.int(80, 300), ts: iso(created + 30_000) });
-      ev({ basket_id: basketId, source: 'swisspass', direction: 'inbound', type: 'token', duration_ms: r.int(40, 160), payload: { sub: customer.swisspass_uid }, ts: iso(created + 60_000) });
+      ev({ basket_id: basketId, source: 'swisspass', direction: 'inbound', type: 'signed_in', duration_ms: r.int(120, 460), payload: { sub: customer.swisspass_uid }, ts: iso(created + 60_000) });
     }
     for (const it of bItems) {
       const itemId = id('I', ++nItem);
       const offerId = `${it.gateway === 'smapi' ? 'smapi' : 'odm'}-of-${(nItem * 104729).toString(36)}`;
       items.push({ id: itemId, basket_id: basketId, offer_id: offerId, offer_expires_at: iso(holdExp), travellers: tvl, ...it });
-      ev({ basket_id: basketId, source: it.gateway === 'smapi' ? 'osdm_smapi' : 'osdm_ondemand', direction: 'outbound', type: 'POST /offers', duration_ms: r.int(120, 900), payload: { offer_id: offerId, price_chf: it.price_chf }, ts: iso(created + 90_000) });
+      ev({ basket_id: basketId, source: it.gateway === 'smapi' ? 'osdm_smapi' : 'osdm_ondemand', direction: 'outbound', type: 'offers_priced', duration_ms: r.int(120, 900), payload: { offer_id: offerId, price_chf: it.price_chf }, ts: iso(created + 90_000) });
     }
-    if (extended) ev({ basket_id: basketId, source: 'shop', direction: 'internal', type: 'hold_extended', payload: { gateway: bItems[0]!.gateway, new_expiry: iso(holdExp + 20 * MIN) }, ts: iso(holdExp - 2 * MIN) });
-    if (checkoutAt) ev({ basket_id: basketId, source: 'stripe', direction: 'outbound', type: 'POST /v1/checkout/sessions', duration_ms: r.int(90, 400), payload: { id: `cs_test_${basketId}` }, ts: iso(checkoutAt) });
+    if (extended) ev({ basket_id: basketId, source: 'shop', direction: 'internal', type: 'hold_extended', payload: { gateway: bItems[0]!.gateway, new_expiry: iso(holdExp + 20 * MIN) }, ts: iso(Math.min(holdExp - 2 * MIN, (checkoutAt ?? holdExp) - MIN)) });
+    if (checkoutAt) ev({ basket_id: basketId, source: 'stripe', direction: 'outbound', type: 'checkout_started', duration_ms: r.int(90, 400), payload: { id: `cs_test_${basketId}` }, ts: iso(checkoutAt) });
     if (status === 'abandoned' || status === 'expired') {
-      ev({ basket_id: basketId, source: 'shop', direction: 'internal', type: status === 'expired' ? 'checkout_expired' : 'basket_abandoned', ts: iso(holdExp + extended * 20 * MIN) });
-      if (checkoutAt) ev({ basket_id: basketId, source: 'stripe', direction: 'webhook', type: 'checkout.session.expired', ts: iso(holdExp + extended * 20 * MIN + MIN) });
+      ev({ basket_id: basketId, source: 'shop', direction: 'internal', type: status === 'expired' ? 'hold_released' : 'basket_abandoned', ts: iso(holdExp + extended * 20 * MIN) });
+      if (checkoutAt) ev({ basket_id: basketId, source: 'stripe', direction: 'webhook', type: 'payment_failed', ts: iso(holdExp + extended * 20 * MIN + MIN) });
     }
     if (status !== 'paid' || !paidAt) continue;
 
     const total = round2(bItems.reduce((s, it) => s + (it.price_chf as number), 0));
     const orderId = id('O', ++nOrder);
     const pi = `pi_test_${(nOrder * 7919).toString(36)}`;
-    ev({ basket_id: basketId, order_id: orderId, source: 'stripe', direction: 'webhook', type: 'checkout.session.completed', payload: { payment_intent: pi, amount_chf: total }, ts: iso(paidAt) });
+    ev({ basket_id: basketId, order_id: orderId, source: 'stripe', direction: 'webhook', type: 'payment_succeeded', payload: { payment_intent: pi, amount_chf: total }, ts: iso(paidAt) });
     let orderStatus: 'paid' | 'partially_refunded' | 'refunded' = 'paid';
     const byOp = new Map<string, Row[]>();
     for (const it of bItems) byOp.set(it.operator as string, [...(byOp.get(it.operator as string) ?? []), it]);
@@ -214,12 +217,12 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
       const past = Date.parse(its[0]!.departure as string) < now;
       const bk: Row = { id: bkId, order_id: orderId, basket_id: basketId, operator: op, gateway: gw, gateway_booking_id: `${gw}-bk-${(nBooking * 15485863).toString(36)}`, prebooking_expires_at: iso(holdExp), status: past ? 'fulfilled' : 'confirmed', amount_chf: amount, created_at: iso(paidAt - 30_000) };
       orderBookings.push(bk);
-      ev({ basket_id: basketId, order_id: orderId, source: src, direction: 'outbound', type: 'POST /bookings', duration_ms: r.int(200, 1200), payload: { booking: bk.gateway_booking_id, status: 'provisional' }, ts: iso(paidAt - 30_000) });
-      ev({ basket_id: basketId, order_id: orderId, source: src, direction: 'outbound', type: 'POST /bookings/{id}/fulfillments', duration_ms: r.int(200, 1500), payload: { booking: bk.gateway_booking_id, status: 'confirmed' }, ts: iso(paidAt + 20_000) });
+      ev({ basket_id: basketId, order_id: orderId, source: src, direction: 'outbound', type: 'hold_placed', duration_ms: r.int(200, 1200), payload: { booking: bk.gateway_booking_id, status: 'provisional' }, ts: iso(paidAt - 30_000) });
+      ev({ basket_id: basketId, order_id: orderId, source: src, direction: 'outbound', type: 'booking_confirmed', duration_ms: r.int(200, 1500), payload: { booking: bk.gateway_booking_id, status: 'confirmed' }, ts: iso(paidAt + 20_000) });
       tvl.forEach((t, k) => {
         tickets.push({ id: id('T', ++nTicket), booking_id: bkId, traveller: `${customer?.name ?? 'Guest'}${k ? ` +${k}` : ''} (${t.type})`, qr_payload: `${op}:${bkId}:${k}`, pdf_url: `/tickets/${bkId}-${k}.pdf`, issued_at: iso(paidAt + 25_000), resent_count: 0 });
       });
-      if (op === 'mybuxi' && its[0]!.proposed_time) ev({ basket_id: basketId, order_id: orderId, source: 'osdm_ondemand', direction: 'webhook', type: 'BOOKING_TRIP_CONFIRMED', payload: { proposed_time: its[0]!.proposed_time }, ts: iso(paidAt + 40_000) });
+      if (op === 'mybuxi' && its[0]!.proposed_time) ev({ basket_id: basketId, order_id: orderId, source: 'osdm_ondemand', direction: 'webhook', type: 'ride_status', payload: { status: 'TIME_CONFIRMED', proposed_time: its[0]!.proposed_time }, ts: iso(paidAt + 40_000) });
     }
     ev({ basket_id: basketId, order_id: orderId, source: 'shop', direction: 'internal', type: 'tickets_sent', payload: { count: tickets.length }, ts: iso(paidAt + 30_000) });
     if (r.chance(0.06)) {
@@ -229,7 +232,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
       refunds.push({ id: id('R', ++nRefund), order_id: orderId, booking_id: bk.id, amount_chf: amount, reason: r.pick(['Customer request', 'Trip cancelled', 'Shuttle could not serve the trip', 'Duplicate purchase']), osdm_refund_offer_id: `rfo-${nRefund}`, stripe_refund_id: `re_test_${nRefund}`, created_by: 'customer', created_at: iso(paidAt + r.int(1, 48) * HOUR) });
       bk.status = 'cancelled';
       orderStatus = full ? 'refunded' : 'partially_refunded';
-      ev({ basket_id: basketId, order_id: orderId, source: 'stripe', direction: 'webhook', type: 'charge.refunded', payload: { amount_chf: amount }, ts: iso(paidAt + HOUR) });
+      ev({ basket_id: basketId, order_id: orderId, source: 'stripe', direction: 'webhook', type: 'refunded', payload: { amount_chf: amount }, ts: iso(paidAt + HOUR) });
     }
     orders.push({ id: orderId, number: `PLZ-${String(10000 + nOrder)}`, basket_id: basketId, customer_id: customer?.id ?? null, stripe_checkout_session_id: `cs_test_${basketId}`, stripe_payment_intent_id: pi, total_chf: total, status: orderStatus, created_at: iso(paidAt) });
     bookings.push(...orderBookings);
@@ -240,7 +243,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
   for (let i = 0; i < nNoOffer; i++) {
     const t = now - Math.floor(Math.pow(r.next(), 1.3) * days * DAY);
     const s = r.pick(SHUTTLES);
-    ev({ source: 'osdm_ondemand', direction: 'outbound', type: 'POST /trips-collection', status: 'no_offer', duration_ms: r.int(150, 700), payload: { zone: ZONE, from: s.from, to: s.to, requested_time: iso(t + r.int(1, 48) * HOUR), reason: r.weighted([['outside_service_hours', 4], ['no_seat', 3], ['min_notice', 2]] as const) }, ts: iso(t) });
+    ev({ source: 'osdm_ondemand', direction: 'outbound', type: 'offers_priced', status: 'no_offer', duration_ms: r.int(150, 700), payload: { zone: ZONE, from: s.from, to: s.to, requested_time: iso(t + r.int(1, 48) * HOUR), reason: r.weighted([['outside_service_hours', 4], ['no_seat', 3], ['min_notice', 2]] as const) }, ts: iso(t) });
   }
   events.sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
 
