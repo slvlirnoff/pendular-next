@@ -27,20 +27,22 @@ import type {
   RuleField,
 } from '@pareto/parking/types';
 import { DEMO_USER_HEADER, moveBy, canWrite, routeAccess, type DeskArea, type RouteKey, increaseFor, withIncrease, prepublishCheck, homeDoubtOf, roundEntrants, roundWithPromoted, type PrepublishCheck, type PublishBody, type QuotaStatus } from '@pareto/parking/contract';
-import { Db, type CollectionName, type Snapshot } from './state.js';
+import { Db, Miss, costKey, dailyDayKey, deskKey, type CollectionName, type Collections, type Need, type Snapshot } from './state.js';
 import { buildSeed } from './seed.js';
 import { readFileSync } from 'node:fs';
+import { codeVersion } from './codeVersion.js';
 import { gunzipSync } from 'node:zlib';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
 import type { Store } from './store/store.js';
+import type { KeptRow } from './state.js';
 import type { FileBlobs } from './files/blobs.js';
 import type { CommuteSource, Geocoder } from './sources.js';
 import type { EstimateInput, PlaceSuggestion } from '@pareto/parking/contract';
 import type { BusinessTripFile } from '@pareto/parking/fixtures';
 import { activeOn, engine, occasionalFree } from './domain/engine.js';
-import { poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
+import { isPeriodGrant, poolPurposeOf, holdsCars, roundCarParkIds, grantStateOn, carrySuspensions, startsOnLeave, freezeSeededMonths, grantsAsOf, lastDayHeld, settleRequest, slotsOverlap, weightOf, type PayrollInputs } from '@pareto/parking';
 import { closuresOf } from './domain/closureStore.js';
-import { L, addDays, at, clone, dayName, isWorkingDay, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
+import { L, addDays, at, clone, dayName, firstOfMonth, isWorkingDay, lastOfMonth, localDate, monthOf, ms, nextWorkingDay, previousWorkingDay, setTimeZone } from './util.js';
 import { settleConditions } from './routes/grants.js';
 import { ensureYearlyRounds } from './domain/yearlyRounds.js';
 
@@ -66,6 +68,17 @@ export const conflict = (code: string, message: string): never => {
 
 /** Perf F: what the ledger reads (with meta: configuration, clock). */
 export const LEDGER_DEPS: readonly CollectionName[] = ['grants', 'bookings', 'releases', 'offers', 'offerVersions', 'closures', 'expenseClaims', 'employees', 'pools', 'requests', 'carParks'];
+
+/** ST10c: what the ledger of one month reads, by month (MONTHS_OF) and whole. */
+export const LEDGER_MONTHLY: readonly CollectionName[] = ['grants', 'bookings', 'releases', 'requests', 'expenseClaims'];
+export const LEDGER_WHOLE: readonly CollectionName[] = ['offers', 'offerVersions', 'closures', 'employees', 'pools', 'carParks'];
+
+/** Cyprien 15 Dec: the key of a report kept for every desk user (Service.stale): route, path, sorted query without `refresh`. */
+export function staleKey(route: string, path: string, query: URLSearchParams): string {
+  // "all" sites or departments is no filter (the reports read it so): one answer for both forms.
+  const q = [...query].filter(([k, v]) => k !== 'refresh' && v !== '' && !((k === 'siteId' || k === 'department') && v === 'all')).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `${route}|${path}?${new URLSearchParams(q).toString()}`;
+}
 
 export type Who = { kind: 'desk'; user: DeskUser } | { kind: 'employee'; employee: Employee } | { kind: 'anonymous' };
 
@@ -115,10 +128,146 @@ export interface ServiceOptions {
   startState?: string;
 }
 
+/** ST10b: states in which a round was published (see roundsForLock). */
+const PUBLISHED_SEEN = new WeakSet<Db>();
+
+/** ST10b: rows past which loading a whole table is logged (PARKING_WARN_ROWS). */
+const WHOLE_TABLE_WARN = Number(process.env.PARKING_WARN_ROWS ?? 20_000);
+
 export class Service {
-  db: Db;
+  private _db!: Db;
+  /** The working state. ST10b: with a store that keeps collections out of memory, a new state is attached to it (whole until the next evict). */
+  get db(): Db {
+    return this._db;
+  }
+  set db(d: Db) {
+    this._db = d;
+    const st = this.opts.store;
+    if (st?.source && st.externals && !d.source) d.attach(st.source, st.externals, true);
+  }
+  /** ST10b: requests running now (evict only when none is). */
+  private inflight = 0;
+  /**
+   * ST10b: what stays loaded between requests, in bytes of JSON (PARKING_CACHE_MB, default 64; objects in
+   * memory take about twice that). Desk screens that still read whole tables find them here when they fit.
+   */
+  cacheBytes = Number(globalThis.process?.env?.PARKING_CACHE_MB ?? 64) * 1e6;
+  /** ST10b: loads per need kind since start (bench, health). */
+  readonly faults = { all: 0, ids: 0, slice: 0, ms: 0 };
+
+  /**
+   * ST10b: runs `fn` until it finds what it reads loaded: each Miss loads its need from the store's
+   * source and runs `fn` again (`undo` first, e.g. a write's rollback). Synchronous code stays as is.
+   */
+  async withData<T>(fn: () => T | Promise<T>, undo?: () => void): Promise<T> {
+    // Test store only: what a test wrote on the state directly (no request) is kept before a request can undo it.
+    if (!this.inflight && this.db.source?.sync && this.db.hasChanges()) this.db.commit();
+    this.inflight++;
+    const db = this.db;
+    db.inRequest++;
+    const seen = new Map<string, Set<string>>();
+    try {
+      for (let i = 0; ; i++) {
+        try {
+          return await fn();
+        } catch (err) {
+          if (!(err instanceof Miss) || i >= 100) throw err;
+          undo?.();
+          // A request that reads one collection key by key (a loop over people) gets it whole after a few.
+          // Counted per kind of read (ids, one slice): different reads of a collection do not add up.
+          const need = err.need;
+          const k = `${need.coll}|${'light' in need ? 'light' : 'pluck' in need ? 'pluck' : 'ids' in need ? 'ids' : 'slice' in need ? `slice:${need.slice}` : 'range' in need ? 'range' : 'agg' in need ? `agg:${need.agg}` : 'all'}`;
+          // ST10c: distinct reads only (a slice dropped by the budget and read again is not a loop).
+          const what = 'light' in need ? `${need.light.from}..${need.light.to}` : 'pluck' in need ? need.of.join(',') : 'ids' in need ? need.ids.join(',') : 'slice' in need ? need.keys.join(',') : 'range' in need ? `${need.range.from}..${need.range.to}` : '';
+          const set = seen.get(k) ?? seen.set(k, new Set()).get(k)!;
+          set.add(what);
+          const n = set.size;
+          // Only a loop of small reads escalates; a date range or a batch (getMany, sliceMany) never does.
+          const small = 'ids' in need ? need.ids.length <= 3 : 'slice' in need ? need.keys.length <= 3 : false;
+          await this.fault(n > 3 && small ? { coll: need.coll, all: true } : need);
+        }
+      }
+    } finally {
+      db.inRequest--;
+      this.inflight--;
+      if (!this.inflight && this.db.source && this.db.loadedBytes() > this.cacheBytes) this.db.evict(this.cacheBytes);
+    }
+  }
+
+  /** Loads one need from the store's source into the state. */
+  async fault(need: Need): Promise<void> {
+    const db = this.db;
+    const src = db.source;
+    if (!src) throw new Error(`no source for ${need.coll}`);
+    const t = Date.now();
+    const since = db.fetchStart(need);
+    let docs: unknown[];
+    try {
+      docs = 'light' in need ? await src.light(need.light.from, need.light.to) : 'pluck' in need ? await src.pluck(need.coll, need.pluck, need.of) : 'agg' in need ? await src.aggregate(need.coll, need.agg) : 'all' in need ? await src.all(need.coll) : 'ids' in need ? await src.ids(need.coll, need.ids) : 'range' in need ? await src.range(need.coll, need.range.from, need.range.to) : await src.slice(need.coll, need.slice, need.keys);
+      this.faults['all' in need || 'agg' in need ? 'all' : 'ids' in need ? 'ids' : 'slice']++;
+      this.faults.ms += Date.now() - t;
+      // A whole big table read for one request: said in the log, so the route can move to SQL paging.
+      if ('all' in need && docs.length >= WHOLE_TABLE_WARN) console.warn(`store: whole ${need.coll} loaded (${docs.length} rows, ${Date.now() - t} ms)${this.route ? ` for ${this.route}` : ''}`);
+      db.load(need, docs, since);
+    } finally {
+      db.fetchEnd();
+    }
+  }
+
+  /**
+   * What the settings lock reads of the rounds: whether one was ever published. ST10b: once one was, the
+   * state says so without reading the rounds again (a published round stays published).
+   */
+  roundsForLock(): { status: string }[] {
+    if (this.db.meta.company.settingsLock) return [];
+    if (PUBLISHED_SEEN.has(this.db)) return [{ status: 'published' }];
+    const published = this.db.by('rounds', 'status', (r) => r.status).get('published') ?? [];
+    if (published.length) PUBLISHED_SEEN.add(this.db);
+    return published;
+  }
+
+  /**
+   * ST10b: what the desk's to-do list reads of the requests: those with a reason, waiting on someone or
+   * in a round still to run, and those with messages. Memory: every request (the screen filters again).
+   */
+  requestsForDesk(): ParkingRequest[] {
+    if (!this.db.isExternal('requests')) return this.db.all('requests');
+    const out = new Map((this.db.by('requests', 'desk', deskKey).get('d') ?? []).map((r) => [r.id, r]));
+    for (const r of this.db.getMany('requests', [...new Set(this.db.all('messages').map((m) => m.requestId))])) out.set(r.id, r);
+    return [...out.values()];
+  }
+
+  /** Daily rounds still open, and the yearly rounds (dashboard; ST10b: two slices). */
+  roundsOpenAndYearly(): Round[] {
+    const by = this.db.by('rounds', 'kind', (r) => r.kind);
+    const open = (this.db.by('rounds', 'status', (r) => r.status).get('open') ?? []).filter((r) => r.kind === 'daily');
+    return [...open, ...(by.get('yearly') ?? [])];
+  }
+
+  /** Every request of a round (cancelled and expired included; roundRequests leaves those out). */
+  roundRequestsAll(roundId: string): ParkingRequest[] {
+    return this.db.by('requests', 'round', (r) => r.roundId).get(roundId) ?? [];
+  }
+
+  /** One person's news (ST10b: a slice of the store). */
+  notificationsOf(emp: string): Collections['notifications'][] {
+    return this.db.by('notifications', 'employeeId', (n) => n.employeeId).get(emp) ?? [];
+  }
+
+  /** Yearly and monthly rounds (ST10b: two slices, the daily rounds stay in the store). */
+  roundsNotDaily(): Round[] {
+    const by = this.db.by('rounds', 'kind', (r) => r.kind);
+    return [...(by.get('yearly') ?? []), ...(by.get('monthly') ?? [])];
+  }
+
+  /** ST10b: the whole state, external collections loaded for it (a reset's copy, the export worker). */
+  snapshotAll(): Promise<Snapshot> {
+    return this.withData(() => this.db.snapshot());
+  }
   /** Background jobs on employee data (set by app.ts). */
   dataJobs?: DataJobs;
+  /** The route being answered (log lines only; reads run side by side, so it is the latest one). */
+  route?: string;
   /** A1: the audit log (set by app.ts). */
   auditLog?: AuditLog;
 
@@ -333,9 +482,9 @@ export class Service {
   }
 
   /** The engine's context; `on` = the first day a round is for (people read at their home that day). */
-  ctx(forRequests?: ParkingRequest[], on?: IsoDate): ProcessContext {
-    const db = this.db;
+  ctx(forRequests?: ParkingRequest[], on?: IsoDate, window?: { from: IsoDate; to: IsoDate }): ProcessContext {
     const byId = new Map((forRequests ?? []).map((r) => [r.employeeId, r]));
+    const db = this.db;
     return {
       now: this.now,
       config: this.config,
@@ -344,17 +493,23 @@ export class Service {
       requestVersion: (id) => this.db.get('requests', id)?.offerVersion,
       carParks: this.db.all('carParks'),
       pools: this.db.all('pools'),
-      grants: this.db.all('grants'),
-      bookings: this.db.all('bookings'),
+      // ST10b: read when the engine asks (a window reads only its days from the store).
+      get grants() {
+        return window ? db.range('grants', window.from, window.to) : db.all('grants');
+      },
+      get bookings() {
+        return window ? db.range('bookings', window.from, window.to) : db.all('bookings');
+      },
       // B3 (QW2): a release paired with an undecided day at another site is not handed out yet.
-      releases: this.db.all('releases').filter((x) => !x.pairedWith || !this.pairUndecided(x)),
+      releases: this.db.all('releases').filter((x) => (!window || (x.date >= window.from && x.date <= window.to)) && (!x.pairedWith || !this.pairUndecided(x))),
       groups: this.db.all('exclusivityGroups'),
       crews: this.db.all('crews'),
       closures: this.db.all('closures'),
       claims: this.db.all('expenseClaims'),
       // JM task 2: read only by the ledger, so only when asked.
       get requestCosts() {
-        return db.all('requests').filter((r) => !!r.taxi || !!r.generic);
+        // ST10b: one slice (requests with a taxi or another cost), not every request.
+        return (db.by('requests', 'costs', costKey).get('c') ?? []).filter((r) => !!r.taxi || !!r.generic);
       },
       subject: (emp) => this.subject(emp, byId.get(emp), on),
       dailyTimes: (cp) => this.dailyTimes(cp),
@@ -373,26 +528,54 @@ export class Service {
    * every past year's bookings for each day asked.
    */
   ctxWindow(from: IsoDate, to: IsoDate): ProcessContext {
-    const ctx = this.ctx();
-    const a = addDays(from, -2);
-    const b = addDays(to, 2);
-    return {
-      ...ctx,
-      bookings: ctx.bookings.filter((x) => x.date >= a && x.date <= b),
-      releases: ctx.releases.filter((x) => x.date >= a && x.date <= b),
-      grants: ctx.grants.filter((g) => g.from <= b && (g.endedOn ?? g.to) >= a),
-    };
+    const ctx = this.ctx(undefined, undefined, { from: addDays(from, -2), to: addDays(to, 2) });
+    // Materialised once: callers read these several times. The other getters stay lazy (ST10c: a spread
+    // would read the requests with a cost for every window).
+    const ds = Object.getOwnPropertyDescriptors(ctx) as Record<string, PropertyDescriptor>;
+    delete ds.grants;
+    delete ds.bookings;
+    return Object.defineProperties({ bookings: ctx.bookings, grants: ctx.grants }, ds) as ProcessContext;
+  }
+
+  /**
+   * ST10b: what a round run reads: the period attributions (spaces, subsidies, any year) and the days of
+   * the months of its period (day attributions and bookings), not every day of every year. `lean` false = the whole
+   * state (memory store; test round-ctx.test.ts checks both give the same result for every round).
+   */
+  roundCtx(round: Round, requests: ParkingRequest[], on: IsoDate, lean = this.db.isExternal('grants')): ProcessContext {
+    const ctx = this.ctx(requests, on);
+    if (!lean) return ctx;
+    // The engine reads each entrant (home, attributions, requests): their records in one load each.
+    const people = [...new Set(requests.map((r) => r.employeeId))];
+    this.db.getMany('employees', people);
+    this.db.sliceMany('grants', 'employee', (g) => g.employeeId, people);
+    this.db.sliceMany('requests', 'employee', (r) => r.employeeId, people);
+    // Whole months: a day's run reads each person's days of the month (quota).
+    const from = addDays(firstOfMonth(monthOf(round.covers.from)), -2);
+    const to = addDays(lastOfMonth(monthOf(round.covers.to)), 2);
+    const period = this.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [];
+    const days = this.db.range('grants', from, to).filter((g) => !isPeriodGrant(g));
+    // The context's own lazy getters stay lazy; grants and bookings are replaced.
+    const ds = Object.getOwnPropertyDescriptors(ctx) as Record<string, PropertyDescriptor>;
+    delete ds.grants;
+    delete ds.bookings;
+    return Object.defineProperties({ grants: [...period, ...days], bookings: this.db.range('bookings', from, to) }, ds) as ProcessContext;
   }
 
   /** Ledger lines of a month, cached until the state changes. */
-  ledger(month: string): LedgerLine[] {
+  ledger(month: string, dropAfter = false): LedgerLine[] {
     // Perf F: kept until one of the collections the ledger reads changes (a desk note does not drop it).
-    return this.memo('ledger', LEDGER_DEPS, month, () => {
+    let computed = false;
+    // ST10c: kept per month: a write recomputes only the months it touched.
+    const out = this.monthMemo('ledger', month, LEDGER_MONTHLY, LEDGER_WHOLE, '', () => {
+      computed = true;
       // Perf: the context, staff and bookings and releases by month are built once per state, not
       // once per month (finance and payroll ask for 12 months; each used to copy and scan all history).
-      const base = this.memo('ledgerBase', LEDGER_DEPS, '', () => this.ledgerInputs());
+      // ST10b: with the big collections in the store, only the month's days are read.
+      const base = this.db.isExternal('bookings') ? this.ledgerMonthInputs(month) : this.memo('ledgerBase', LEDGER_DEPS, '', () => this.ledgerInputs());
       const releases = base.releasesByMonth.get(month) ?? [];
       const bookings = [...(base.bookingsByMonth.get(month) ?? [])];
+      this.db.getMany('bookings', releases.map((r) => r.rebookedBy).filter((x): x is string => !!x && !bookings.some((b) => b.id === x)));
       // A release's rebooking is looked up by id; the ledger only bills bookings of the month itself.
       const have = new Set(bookings.map((b) => b.id));
       for (const r of releases) {
@@ -403,7 +586,16 @@ export class Service {
         }
       }
       return engine.ledgerForMonth(month, { ...base.ctx, bookings, releases }, base.employees);
-    });
+    }, [], true);
+    // ST10b: a year of months read one after the other: the month's days are dropped once its lines
+    // are kept (a read only; a later read loads again and the request reruns on the kept lines).
+    if (dropAfter && computed) this.dropLoaded();
+    return out;
+  }
+
+  /** ST10b: in a read, drops what was loaded past the cache budget (a value kept from it stays kept). */
+  dropLoaded(only: readonly CollectionName[] = ['bookings', 'grants', 'requests']): void {
+    if (this.db.source && !this.db.hasChanges() && this.db.loadedBytes() > this.cacheBytes) this.db.evict(this.cacheBytes, only);
   }
 
   /**
@@ -424,9 +616,135 @@ export class Service {
 
   private memos = new Map<string, { key: string; db: Db; values: Map<string, unknown> }>();
 
+  /**
+   * ST10c (kept values, Cyprien 15 Dec): a value about one month, kept until a write touches that month
+   * of `monthly` (MONTHS_OF), changes one of `whole`, or changes the company's settings (configuration,
+   * sites, holidays; not the clock). A year of months asked again after a write computes only the
+   * months the write changed.
+   */
+  monthMemo<T>(name: string, month: string, monthly: readonly CollectionName[], whole: readonly CollectionName[], arg: string, fn: () => T, alsoMonths: readonly string[] = [], persist = false): T {
+    const gens = `${[month, ...alsoMonths].map((m) => this.db.monthKey(monthly, m)).join(';')}#${this.db.collVersions(whole)}`;
+    const key = `${gens}#${this.settingsKey()}#${arg}`;
+    if (this.monthDb !== this.db) (this.monthMemos.clear(), this.persisted.clear(), (this.monthDb = this.db));
+    const k = `${name}\u0000${month}\u0000${arg}`;
+    const kept = this.monthMemos.get(k);
+    if (kept && kept.key === key) {
+      // Least recently used last.
+      this.monthMemos.delete(k);
+      this.monthMemos.set(k, kept);
+      return kept.value as T;
+    }
+    // ST10c: a value the store kept (a restart): good while nothing it reads was written since this state opened.
+    const stored = persist ? this.persisted.get(k) : undefined;
+    if (stored && stored.stamp === this.keptStamp() && /^[0.|;#]*$/.test(gens)) {
+      this.monthMemos.set(k, { key, value: stored.value });
+      return stored.value as T;
+    }
+    const kept2 = this.opts.store.kept;
+    const gen = kept2?.gen();
+    const clean = !this.db.hasChanges();
+    const value = fn();
+    if (persist && kept2 && clean && !this.db.hasChanges() && gen !== undefined) {
+      const row: KeptRow = { name, month, arg, months: [month, ...alsoMonths], deps: [...monthly, ...whole], stamp: this.keptStamp(), value };
+      kept2.save(row, gen).catch((e: unknown) => console.warn(`kept ${name} ${month}: ${(e as Error).message}`));
+    }
+    this.monthMemos.delete(k);
+    this.monthMemos.set(k, { key, value });
+    if (this.monthMemos.size > 2000) this.monthMemos.delete(this.monthMemos.keys().next().value!);
+    return value;
+  }
+
+  private monthMemos = new Map<string, { key: string; value: unknown }>();
+  /** ST10c: the values the store kept (Store.kept), as the state opened; dropped with the state (a reset). */
+  private persisted = new Map<string, KeptRow>();
+
+  /** ST10c: reads the store's kept values once the state is open (openApp). */
+  async loadKept(): Promise<void> {
+    const rows = (await this.opts.store.kept?.load()) ?? [];
+    this.monthDb = this.db;
+    this.persisted = new Map(rows.map((r) => [`${r.name}\u0000${r.month}\u0000${r.arg}`, r]));
+  }
+  private monthDb: Db | null = null;
+  private settings: { v: number; db: Db; key: string } | null = null;
+
+  /** ST10c: what a value kept in the store was computed under: the settings and the code (a deploy drops them). */
+  keptStamp(): string {
+    return `${this.settingsKey()}@${codeVersion()}`;
+  }
+
+  /** ST10c: changes with the company's settings, sites and holidays (not with the clock or counters). */
+  settingsKey(): string {
+    const s = this.settings;
+    if (s && s.db === this.db && s.v === this.db.metaVersion) return s.key;
+    const m = this.db.meta;
+    const text = JSON.stringify([m.company, m.sites, m.holidays]);
+    // A short hash of the text: the key is compared on every read.
+    let h1 = 0x811c9dc5;
+    let h2 = 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 0x01000193);
+      h2 = (Math.imul(h2, 31) + c) | 0;
+    }
+    const key = `${(h1 >>> 0).toString(36)}${(h2 >>> 0).toString(36)}${text.length}`;
+    this.settings = { v: this.db.metaVersion, db: this.db, key };
+    return key;
+  }
+
+  /**
+   * Cyprien 15 Dec: the last answer of a report whose figures barely move, shown at once with its time
+   * (`computedAt`, the app's clock); once what it reads changed, computed again in the background (one at
+   * a time) for the next call. `refresh` waits for a new answer. `now` runs in the caller's read, `later`
+   * in a read of its own.
+   */
+  async stale(key: string, deps: readonly CollectionName[], refresh: boolean, now: () => unknown, later: () => Promise<unknown>): Promise<unknown> {
+    if (this.staleDb !== this.db) (this.staleCache.clear(), (this.staleDb = this.db));
+    const e = this.staleCache.get(key);
+    const at = (x: { value: unknown; at: string }) => (x.value && typeof x.value === 'object' && !Array.isArray(x.value) && !(x.value instanceof Uint8Array) ? { ...(x.value as object), computedAt: x.at } : x.value);
+    if (e && !refresh) {
+      if (e.v !== this.db.versionKey(deps) && !e.running) {
+        e.running = true;
+        const db = this.db;
+        setTimeout(() => {
+          const v = this.db.versionKey(deps);
+          const stamp = this.now;
+          void later()
+            .then((value) => {
+              if (this.db === db) this.staleCache.set(key, { v, at: stamp, value });
+            })
+            .catch((err: unknown) => console.warn(`background ${key}: ${(err as Error).message}`))
+            .finally(() => (e.running = false));
+        }, 0);
+      }
+      return at(e);
+    }
+    const v = this.db.versionKey(deps);
+    const stamp = this.now;
+    const value = await now();
+    const x = { v, at: stamp, value };
+    this.staleCache.set(key, x);
+    if (this.staleCache.size > 200) this.staleCache.delete(this.staleCache.keys().next().value!);
+    return at(x);
+  }
+
+  private staleCache = new Map<string, { v: string; at: string; value: unknown; running?: boolean }>();
+  private staleDb: Db | null = null;
+
   /** Drops what `memo` kept under a name (a failed computation is not kept). */
   forget(name: string): void {
     this.memos.delete(name);
+  }
+
+  /** ST10b: the ledger inputs of one month (bookings, releases and grants of its days only). */
+  private ledgerMonthInputs(month: string) {
+    const first = `${month}-01`;
+    const ctx = this.ctxWindow(first, lastOfMonth(month));
+    // The offer versions the ledger reads from requests, in one load (else one per line, then the whole table).
+    // ST10c: their version field only (a month's day requests whole would be tens of MB).
+    const versions = this.db.pluck('requests', 'offerVersion', [...new Set([...ctx.grants, ...ctx.bookings].flatMap((x) => (x.offerVersion === undefined && x.requestId ? [x.requestId] : [])))]);
+    ctx.requestVersion = (id) => (versions.has(id) ? (versions.get(id) as number | undefined) : this.db.get('requests', id)?.offerVersion);
+    const of = <T extends { date: IsoDate }>(xs: T[]) => new Map([[month, xs.filter((x) => x.date.slice(0, 7) === month)]]);
+    return { ctx, employees: this.db.all('employees'), bookingsByMonth: of(ctx.bookings), releasesByMonth: of(ctx.releases) };
   }
 
   private ledgerInputs() {
@@ -446,6 +764,21 @@ export class Service {
 
   /** P7: what the payroll functions read (engine/payroll.ts), on the current state. */
   payrollInputs(): PayrollInputs {
+    if (this.db.isExternal('grants')) {
+      // ST10b: payroll reads the period attributions (fees, subsidies) and the ledger lines; day
+      // attributions pay nothing themselves and bookings are only billed through the ledger.
+      return {
+        today: this.today(),
+        config: this.config,
+        employees: this.db.all('employees'),
+        ledger: (m) => this.ledger(m, true),
+        months: this.db.all('payrollMonths'),
+        grants: this.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [],
+        bookings: [],
+        releases: this.db.all('releases'),
+        offers: this.db.all('offers'),
+      };
+    }
     return {
       today: this.today(),
       config: this.config,
@@ -457,6 +790,41 @@ export class Service {
       releases: this.db.all('releases'),
       offers: this.db.all('offers'),
     };
+  }
+
+  /**
+   * ST10b: what a statement reads for one person: their grants, bookings and releases (the bookings
+   * that rebooked their released days too), their ledger lines only. Same lines as payrollInputs()
+   * filtered to them (test payroll-person.test.ts).
+   */
+  payrollInputsFor(emp: EmployeeId): PayrollInputs {
+    const e = this.employee(emp);
+    this.requestsOf(emp); // their requests in one load (the ledger reads their offer versions)
+    const grants = this.grantsOf(emp);
+    const own = this.bookingsOf(emp);
+    const releases = this.db.all('releases').filter((r) => r.employeeId === emp);
+    const ownIds = new Set(own.map((b) => b.id));
+    const rebooked = this.db.getMany('bookings', releases.map((r) => r.rebookedBy).filter((x): x is string => !!x && !ownIds.has(x)));
+    // The context without its lazy grants/bookings getters (spreading it would read every grant and booking).
+    const base = Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(this.ctx())).filter(([k]) => k !== 'grants' && k !== 'bookings' && k !== 'releases').map(([k, d]) => [k, d.value])) as Omit<ReturnType<Service['ctx']>, 'grants' | 'bookings' | 'releases'>;
+    const lines = new Map<string, LedgerLine[]>();
+    const ledger = (month: string) => {
+      let l = lines.get(month);
+      if (!l) {
+        const inMonth = <T extends { date: IsoDate }>(xs: T[]) => xs.filter((x) => x.date.slice(0, 7) === month);
+        const rel = inMonth(releases);
+        const bks = inMonth(own);
+        const have = new Set(bks.map((b) => b.id));
+        for (const r of rel) {
+          const b = r.rebookedBy && !have.has(r.rebookedBy) ? rebooked.find((x) => x.id === r.rebookedBy) : undefined;
+          if (b) (bks.push(b), have.add(b.id));
+        }
+        l = engine.ledgerForMonth(month, { ...base, grants, bookings: bks, releases: rel }, [e]).filter((x) => x.employeeId === emp);
+        lines.set(month, l);
+      }
+      return l;
+    };
+    return { today: this.today(), config: this.config, employees: [e], ledger, months: this.db.all('payrollMonths'), grants, bookings: [...own, ...rebooked], releases, offers: this.db.all('offers') };
   }
 
   /** P7: seeded closed months get their lines, each frozen from the ledger as it stood when it closed. */
@@ -773,7 +1141,9 @@ export class Service {
 
   /** Whether the daily round of a day has run (requests for it are then first come). */
   dailyRoundRan(date: IsoDate, carParkId: string): boolean {
-    const r = this.db.get('rounds', this.dailyRoundId(date, carParkId));
+    // ST10b: the day's daily rounds (one slice), not a load per car park.
+    const id = this.dailyRoundId(date, carParkId);
+    const r = (this.db.by('rounds', 'day', dailyDayKey).get(date) ?? []).find((x) => x.id === id);
     if (r) return r.status === 'published';
     return ms(this.now) >= ms(this.dailyRunAt(date, carParkId));
   }
@@ -796,7 +1166,7 @@ export class Service {
     const { onTime, late } = roundEntrants(round, this.roundRequests(round));
     // People as they will live on the round's first day: a move approved for that day or before counts.
     const on = round.covers.from;
-    const ctx = this.ctx([...onTime, ...late], on);
+    const ctx = this.roundCtx(round, [...onTime, ...late], on);
     const result = round.kind === 'daily' ? engine.runDailyRound(round.covers.from, round, onTime, ctx) : engine.runTieredRound(round, onTime, ctx);
     const offer = this.db.get('offers', round.offerId);
     const placed = new Set([...result.tiers.flatMap((t) => t.placements.map((p) => p.employeeId)), ...result.waitlist.map((p) => p.employeeId)]);
@@ -837,7 +1207,10 @@ export class Service {
 
   /** The pre-publish check of a round, for its stored result or the one about to be published. */
   prepublish(round: Round, result: RoundResult | undefined = round.result): PrepublishCheck {
-    return prepublishCheck(round, this.db.all('requests'), (id) => {
+    // ST10b: the round's requests and its offer's (requests outside the round), their people in one load.
+    const requests = [...new Map([...this.db.sliceMany('requests', 'round', (r) => r.roundId, [round.id]), ...this.db.sliceMany('requests', 'offer', (r) => r.offerId, [round.offerId])].map((r) => [r.id, r])).values()];
+    this.db.getMany('employees', [...new Set(requests.map((r) => r.employeeId))]);
+    return prepublishCheck(round, requests, (id) => {
       const e = this.db.get('employees', id);
       return e ? this.nameOf(e) : id;
     }, result, this.db.all('crews'), (id) => {
@@ -885,7 +1258,10 @@ export class Service {
     const reqs = [...onTime, ...lateIn];
     const toPublish: Round = { ...ran, result: { ...result, waitlist: [...result.waitlist, ...(result.late ?? [])] } };
     // Refusals re-check eligibility: same home as the result (the round's first day), so the reason matches.
-    for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs, ran.covers.from))) this.apply(res, 'system', { keepOtherRequests: true });
+    for (const res of engine.publishRound(toPublish, reqs, this.ctx(reqs, ran.covers.from))) {
+      this.apply(res, 'system', { keepOtherRequests: true });
+      if (ran.kind === 'daily') this.settleDayBookings(res.request, ran.id);
+    }
     for (const r of duplicates) {
       const sentence = DUPLICATE_LATE;
       this.db.put('requests', { ...r, roundId: ran.id, status: 'refused', inbox: [], decision: { at: this.now, by: 'system', outcome: 'refused', sentence }, history: [...r.history, { at: this.now, by: 'system', kind: 'decided', status: 'refused', text: sentence.en, sentence }] });
@@ -898,6 +1274,32 @@ export class Service {
     const published = this.db.put('rounds', { ...ran, ...signed, status: 'published', publishedAt: this.now });
     this.fillFreePermits(published);
     return published;
+  }
+
+  /**
+   * ST1 (Cyprien 15 Dec): waiting lists close before the day starts (slot start, or the company's
+   * `waitlistClosesAt` the day before). Waitlisted day requests whose days all closed expire; their
+   * bookings still waiting are cancelled. Returns what closed, for the notice (advanceClock).
+   */
+  closeWaitlists(): ReturnType<typeof engine.closeWaitlists>['closed'] {
+    const waiting = this.db.by('requests', 'status', (r) => r.status).get('waitlisted') ?? [];
+    const res = engine.closeWaitlists(waiting, (r) => this.bookingsOf(r.employeeId).filter((b) => b.requestId === r.id), this.now, this.config);
+    for (const b of res.bookings) this.db.put('bookings', b);
+    for (const r of res.requests) this.db.put('requests', r);
+    return res.closed;
+  }
+
+  /**
+   * Cyprien 15 Dec: a day the daily round did not grant leaves "waiting for the round": waitlisted, it
+   * waits as `waitlisted` (no quota used); refused, it is cancelled. Before, the booking stayed
+   * `requested` and counted against the monthly quota for ever.
+   */
+  private settleDayBookings(r: ParkingRequest, roundId: string): void {
+    if (r.status === 'granted') return;
+    const status: Booking['status'] = r.status === 'waitlisted' ? 'waitlisted' : 'cancelled';
+    for (const b of this.bookingsOf(r.employeeId)) {
+      if (b.requestId === r.id && b.roundId === roundId && b.status === 'requested') this.db.put('bookings', { ...b, status });
+    }
   }
 
   /**
@@ -1025,8 +1427,10 @@ export class Service {
     // Granted days and days waiting for a round; days already over the quota wait for the desk and do not count twice.
     // B3 (Y6): each day counts its slot's weight (Company configuration: a half day 0.5).
     // M1: a permit holder's day at another site counts like any day (Cyprien, 11 Dec).
-    // JM task 2 (O4): a work day is outside the monthly days.
-    const used = this.bookingsOf(emp).filter((b) => !b.visitor && !b.work && monthOf(b.date) === month && (b.status === 'granted' || (b.status === 'requested' && !!b.roundId)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
+    // A day waiting for a round counts only while that round has not been published (older states kept
+    // days the round did not grant as `requested`). JM task 2 (O4): a work day is outside the monthly days.
+    const waiting = (b: Booking) => b.status === 'requested' && !!b.roundId && this.db.get('rounds', b.roundId)?.status !== 'published';
+    const used = this.bookingsOf(emp).filter((b) => !b.visitor && !b.work && monthOf(b.date) === month && (b.status === 'granted' || waiting(b)) && inGroup(b)).reduce((a, b) => a + weightOf(this.config, b), 0);
     return { perMonth, used, overQuota: rule?.overQuota ?? 'deskApproval', ...(rule?.source === 'group' ? { groupId: rule.countKey } : {}), ...(increase && perMonth !== base ? { increase } : {}) };
   }
 }

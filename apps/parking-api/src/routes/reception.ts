@@ -3,14 +3,15 @@
  * every route in app.ts (`Service.roleAllows`, rules in contract/reception.ts); here reception
  * is also kept to the car parks it works for (`DeskUser.carParkIds`).
  */
+import { costKey } from '../state.js';
 import { carParksOf, letInNews, incidentOfReport, meIncidentProblems, nearestSpace, type MeIncidentBody, type MeIncidentResult, type TakeSpaceResult, cleanDeskUsers, arrivalProblem, withArrival, visitorArrivedNews, visitorsLateDue, visitorLateNews, type VisitorArrivalBody, dayAccessOf, dayAccessProblems, deskUsersProblems, forReception, incidentProblems, laterPlatesOf, replacedPlatesOf, plateKey, plateLookup, receptionList, releasesForLookup, type LetInBody, type LetInResult, type LookupExtras, type ReceptionGateRow, receptionTaxiStep, taxiRows, type TaxiStepBody } from '@pareto/parking/contract';
-import { fullSlot, slotWithin } from '@pareto/parking';
+import { fullSlot, isPeriodGrant, slotWithin } from '@pareto/parking';
 import { isPermitGrant } from '../service.js';
 import type { Booking, DeskUser, Incident } from '@pareto/parking/types';
 import { HttpError, badRequest, conflict, dateParam, notFound, type Service, type Who } from '../service.js';
 import { activeOn, dailyCapacity, engine } from '../domain/engine.js';
 import { notifyEmployee } from '../notify.js';
-import { localDate } from '../util.js';
+import { addDays, localDate } from '../util.js';
 import { gate } from './reports.js';
 import type { Handlers } from './router.js';
 
@@ -45,10 +46,12 @@ export function freeDayIn(svc: Service, carParkId: string, date: string): number
 /** B5 (Y4): what the lookup knows besides the gate rows: today's releases, later plates, free day spaces, sites. */
 function extrasFor(svc: Service, parks: string[], date: string): LookupExtras {
   const full = fullSlot(svc.config);
-  const grants = svc.db.all('grants');
+  // ST10b: grants that ran in the last year up to those starting later (later plates), not all of history.
+  // ST10c: plates live on period attributions (spaces); day attributions only of the day itself.
+  const grants = [...(svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? []).filter((g) => (g.endedOn ?? g.to) >= addDays(date, -366)), ...svc.db.range('grants', date, date).filter((g) => !isPeriodGrant(g))];
   const sites = new Set(parks.map((cp) => svc.db.get('carParks', cp)?.siteId).filter((x): x is string => !!x));
   return {
-    releases: releasesForLookup(svc.db.all('releases'), new Map(grants.map((g) => [g.id, g])), new Map(svc.db.all('employees').map((e) => [e.id, e])), date, parks, (r) => slotWithin(svc.config, { slotId: full.id }, r)),
+    releases: releasesForLookup(svc.db.all('releases'), new Map(grants.map((g) => [g.id, g])), new Map(svc.db.getMany('employees', [...new Set(svc.db.all('releases').filter((r) => r.date === date).map((r) => r.employeeId))]).map((e) => [e.id, e])), date, parks, (r) => slotWithin(svc.config, { slotId: full.id }, r)),
     laterPlates: laterPlatesOf(grants, date),
     replacedPlates: replacedPlatesOf(grants, date),
     freeDaySpaces: (cp) => freeDayIn(svc, cp, date),
@@ -123,7 +126,9 @@ export const receptionRoutes: Handlers = {
   // JM task 2 (O6, O8): taxis for visitors, booked by reception (or the mobility desk), the fare entered after the ride.
   'GET /api/reception/taxis': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return taxiRows(svc.db.all('requests'), svc.db.all('employees'), { state: query.get('state') === 'all' ? 'all' : 'open', now: svc.now });
+    // ST10b: the requests with a taxi (one slice) and their people, not every request.
+    const taxis = (svc.db.by('requests', 'costs', costKey).get('c') ?? []).filter((r) => !!r.taxi);
+    return taxiRows(taxis, svc.db.getMany('employees', [...new Set(taxis.map((r) => r.employeeId))]), { state: query.get('state') === 'all' ? 'all' : 'open', now: svc.now });
   },
   'POST /api/reception/taxis/:id': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, 'reception');

@@ -251,7 +251,7 @@ function wageSheet(month: string, lines: WageLine[], layout: PayrollLayout, chan
  */
 export function payrollWorkbook(
   rows: PayrollRow[],
-  meta: { month: string; generatedAt: string; company: string; finance?: FinanceSummary; mock?: boolean; wage?: { lines: WageLine[]; layout: PayrollLayout; changesOnly: boolean; status: 'open' | 'closed' } },
+  meta: { month: string; generatedAt: string; company: string; finance?: FinanceSummary; wage?: { lines: WageLine[]; layout: PayrollLayout; changesOnly: boolean; status: 'open' | 'closed' } },
 ): Uint8Array {
   const w = meta.wage;
   const sheets: Sheet[] = [
@@ -340,9 +340,8 @@ export function payrollWorkbook(
   sheets.push({
     kind: 'notes',
     name: 'Notes',
-    title: `Payroll export, ${meta.month}${meta.mock ? ' (mock data)' : ''}`,
+    title: `Payroll export, ${meta.month}`,
     lines: [
-      ...(meta.mock ? [['Mock data', 'Made in mock mode (?mock=1) with fixed prices (CHF 8 a day, 4 a half day) and a simplified PT subsidy: the figures differ from the parking API, which reads the ledger.'] as [string, string]] : []),
       ['Company', meta.company],
       ['Month', meta.month],
       ['Generated', meta.generatedAt],

@@ -1,4 +1,4 @@
-/** Perf G/H (10 Dec): smaller default lists and fewer calls per screen, API and mock alike. */
+/** Perf G/H (10 Dec): smaller default lists and fewer calls per screen. */
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';

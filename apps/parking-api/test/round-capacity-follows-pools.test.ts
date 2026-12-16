@@ -4,7 +4,6 @@
  * not run now follows the car park's yearly spaces; a figure the desk typed itself stays.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 
@@ -17,17 +16,8 @@ function realApi(): Call {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx);
-  return async (method, path, body) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': 'desk-mobility', 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 describe.each([
   ['API', realApi],
-  ['mock', mockApi],
 ])('%s: a yearly round not yet run follows the yearly pool', (_, make) => {
   it('shrinking the pool lowers the open round; a typed figure stays', async () => {
     const call = make();

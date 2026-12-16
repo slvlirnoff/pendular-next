@@ -6,6 +6,7 @@
 import { followingCampaign, idProblem, newId, nextYearlyPeriod, offerRoundDates, roundDatesProblem, roundWindow, sameRoundDates, withRoundDates, type RoundDates, yearlyRoundName, type CreateRoundBody, type NextRoundView } from '@pareto/parking/contract';
 import { holdsCars, policyIdOf, poolPurposeOf, pullIntoRound, roundSite, yearlyRoundSpaces } from '@pareto/parking';
 import type { Offer, Round } from '@pareto/parking/types';
+import { passMiss } from '../state.js';
 import { badRequest, conflict, type Service } from '../service.js';
 import { at } from '../util.js';
 
@@ -38,7 +39,7 @@ function untouchedDraft(svc: Service, r: Round): boolean {
 export function nextRoundFor(svc: Service, siteId: string, offerId?: string): NextRoundView {
   const site = svc.site(siteId);
   const offer = yearlyOfferAt(svc, site.id, offerId);
-  const n = nextYearlyPeriod({ offer, siteId: site.id, rounds: svc.db.all('rounds'), carParks: svc.db.all('carParks'), today: svc.today(), fiscalYearStartMonth: svc.db.meta.company.fiscalYearStartMonth });
+  const n = nextYearlyPeriod({ offer, siteId: site.id, rounds: svc.roundsNotDaily(), carParks: svc.db.all('carParks'), today: svc.today(), fiscalYearStartMonth: svc.db.meta.company.fiscalYearStartMonth });
   const own = policyIdOf(offer, site.id);
   const policyId = own && svc.db.get('roundPolicies', own) ? own : undefined;
   return {
@@ -80,7 +81,7 @@ export function createYearlyRound(svc: Service, b: CreateRoundBody, extra: Parti
   if (!parks.length) badRequest(`${site.name} has no car park with a yearly pool`);
   // Sites (10 Dec): one yearly round per site and period.
   const allParks = svc.db.all('carParks');
-  const twin = svc.db.all('rounds').find((r) => r.kind === 'yearly' && roundSite(r, allParks) === site.id && r.covers.from <= covers.to && r.covers.to >= covers.from);
+  const twin = svc.roundsNotDaily().find((r) => r.kind === 'yearly' && roundSite(r, allParks) === site.id && r.covers.from <= covers.to && r.covers.to >= covers.from);
   // 10 Dec: a round made on its own that nobody worked on yet (open, no request, never simulated) gives way.
   if (twin && untouchedDraft(svc, twin)) svc.db.remove('rounds', twin.id);
   else if (twin) conflict('roundExists', `${site.name} already has a yearly round for this period (${twin.id})`);
@@ -130,7 +131,7 @@ export function moveRoundDates(svc: Service, r: Round, body: RoundDates | undefi
   if (bad) badRequest(bad);
   const carParks = svc.db.all('carParks');
   const site = roundSite(r, carParks);
-  const twin = svc.db.all('rounds').find((x) => x.kind === 'yearly' && x.id !== r.id && roundSite(x, carParks) === site && x.covers.from <= d.covers.to && x.covers.to >= d.covers.from);
+  const twin = svc.roundsNotDaily().find((x) => x.kind === 'yearly' && x.id !== r.id && roundSite(x, carParks) === site && x.covers.from <= d.covers.to && x.covers.to >= d.covers.from);
   if (twin) conflict('roundExists', `${twin.id} already covers part of this period`);
   const moved = withRoundDates(r, d);
   const sameYear = moved.covers.from.slice(0, 4) === r.covers.from.slice(0, 4) && moved.covers.to.slice(0, 4) === r.covers.to.slice(0, 4);
@@ -173,7 +174,7 @@ export function draftFollowingRound(svc: Service, published: Round): Round | und
   const siteId = roundSite(published, carParks);
   const offer = svc.db.get('offers', published.offerId);
   if (!siteId || !offer?.active) return undefined;
-  const later = svc.db.all('rounds').some((r) => r.kind === 'yearly' && r.id !== published.id && roundSite(r, carParks) === siteId && r.covers.to > published.covers.to);
+  const later = svc.roundsNotDaily().some((r) => r.kind === 'yearly' && r.id !== published.id && roundSite(r, carParks) === siteId && r.covers.to > published.covers.to);
   if (later) return undefined;
   const own = policyIdOf(offer, siteId);
   const policyId = own && svc.db.get('roundPolicies', own) ? own : svc.db.get('roundPolicies', published.policy.id) ? published.policy.id : undefined;
@@ -217,12 +218,13 @@ export function ensureYearlyRounds(svc: Service): Round[] {
       try {
         const r = latest ? draftFollowingRound(svc, latest) : createYearlyRound(svc, { kind: 'yearly', siteId, offerId: offer.id, policyId } as CreateRoundBody);
         if (r) made.push(r);
-      } catch {
+      } catch (err) {
+        passMiss(err);
         // Not possible yet (no yearly pool, dates the offer cannot give): the setup checklist says what is missing.
       }
     }
   }
   // B1 (Y13): requests that waited for a round join the one now taking them.
-  if (svc.db.all('requests').some((q) => q.awaitsRound)) for (const r of svc.db.all('rounds')) if (r.kind === 'yearly' && r.status !== 'published') pullWaiting(svc, r);
+  if (svc.db.all('requests').some((q) => q.awaitsRound)) for (const r of svc.roundsNotDaily()) if (r.kind === 'yearly' && r.status !== 'published') pullWaiting(svc, r);
   return made;
 }

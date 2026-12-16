@@ -107,14 +107,17 @@ export function productionGate(g: GateCtx): Hono {
     return !!kit.adminToken && !!t && equalText(t, kit.adminToken);
   };
   /** A user id still valid now: a desk user, or an employee who has not left. */
-  const current = (id: string | undefined): LoginResult | null => {
-    if (!id) return null;
-    const d = svc.db.meta.deskUsers.find((u) => u.id === id);
-    if (d) return { user: d.id, kind: 'desk', name: d.name };
-    const e = svc.db.get('employees', id);
-    if (!e || (e.employment?.to && e.employment.to < svc.today())) return null;
-    return { user: e.id, kind: 'employee', name: svc.nameOf(e) };
-  };
+  // ST10b (review of PR 231): the staff may not be in memory (SQL store): withData loads what is read.
+  const current = (id: string | undefined): Promise<LoginResult | null> =>
+    svc.withData(() => {
+      if (!id) return null;
+      const d = svc.db.meta.deskUsers.find((u) => u.id === id);
+      if (d) return { user: d.id, kind: 'desk' as const, name: d.name };
+      const e = svc.db.get('employees', id);
+      if (!e || (e.employment?.to && e.employment.to < svc.today())) return null;
+      return { user: e.id, kind: 'employee' as const, name: svc.nameOf(e) };
+    });
+  const lookup = (email: string) => svc.withData(() => signInLookup(email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) }));
   const actorOf = (r: LoginResult | null): AuditActor =>
     !r ? { kind: 'anonymous', id: 'anonymous' } : r.kind === 'desk' ? { kind: 'desk', id: r.user, role: svc.db.meta.deskUsers.find((u) => u.id === r.user)!.role } : { kind: 'employee', id: r.user };
   const logAuth = (who: LoginResult | null, what: 'signIn' | 'signInFailed' | 'signOut') => g.log([{ ...auditSignIn({ at: g.auditNow(), company: g.company(), actor: actorOf(who), what, method: 'password' }), appAt: svc.now }]);
@@ -135,7 +138,7 @@ export function productionGate(g: GateCtx): Hono {
     if (typeof b.email !== 'string' || !b.email.trim() || typeof b.password !== 'string' || !b.password) return bad(c, 400, 'badRequest', 'email and password are required');
     const key = `${b.email.trim().toLowerCase()}|${clientIp(c)}`;
     if (kit.limiter.blocked(key) || kit.limiter.blocked(clientIp(c))) return bad(c, 429, 'tooManyAttempts', 'Too many attempts: wait 15 minutes');
-    const found = signInLookup(b.email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) });
+    const found = await lookup(b.email);
     const ok = await kit.checkPassword(b.password, found ? await g.credentials.hash(found.user) : null);
     if (!found || !ok) {
       kit.limiter.fail(key);
@@ -206,7 +209,7 @@ export function productionGate(g: GateCtx): Hono {
       kit.limiter.fail(clientIp(c));
       return toLogin(c, 'ssoFailed');
     }
-    const found = email ? signInLookup(email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) }) : null;
+    const found = email ? await lookup(email) : null;
     if (!found) {
       await g.log([{ ...auditSignIn({ at: g.auditNow(), company: g.company(), actor: { kind: 'anonymous', id: 'anonymous' }, what: 'signInFailed', method: 'sso' }), appAt: svc.now }]);
       return toLogin(c, 'unknownEmail');
@@ -221,7 +224,7 @@ export function productionGate(g: GateCtx): Hono {
 
   outer.post('/api/auth/logout', async (c) => {
     const s = sessionOf(c);
-    const who = current(s?.user);
+    const who = await current(s?.user);
     if (s) {
       prune(Date.now());
       revoked.set(s.sid, s.exp);
@@ -237,7 +240,7 @@ export function productionGate(g: GateCtx): Hono {
     if (b.password.length < MIN_PASSWORD) return bad(c, 400, 'passwordShort', `The password needs at least ${MIN_PASSWORD} characters`);
     if (kit.limiter.blocked(clientIp(c))) return bad(c, 429, 'tooManyAttempts', 'Too many attempts: wait 15 minutes');
     const userId = await g.credentials.takeToken(kit.tokenHash(b.token), new Date().toISOString());
-    const who = current(userId ?? undefined);
+    const who = await current(userId ?? undefined);
     if (!who) {
       kit.limiter.fail(clientIp(c));
       return bad(c, 400, 'linkExpired', 'This link has expired or was already used: ask for a new one');
@@ -264,7 +267,7 @@ export function productionGate(g: GateCtx): Hono {
     if (typeof b.companyId !== 'string' || !/^[a-z0-9][a-z0-9-]{1,40}$/.test(b.companyId) || typeof b.companyName !== 'string' || !b.companyName.trim()) return bad(c, 400, 'badRequest', 'companyId (a slug) and companyName are required');
     if (!du || typeof du.name !== 'string' || typeof du.email !== 'string' || !du.email.includes('@')) return bad(c, 400, 'badRequest', 'deskUser needs name and email');
     const m = svc.db.meta;
-    const fresh = !m.deskUsers.length && !svc.db.all('employees').length;
+    const fresh = !m.deskUsers.length && !(await svc.withData(() => svc.db.count('employees')));
     if (fresh) {
       const id = du.id ?? `desk-${b.companyId}-1`;
       await g.firstSetup({ companyId: b.companyId, companyName: b.companyName.trim(), ...(b.lang ? { lang: b.lang } : {}), deskUser: { id, name: du.name.trim(), role: du.role ?? 'mobilityManager', readOnly: false, email: du.email.trim().toLowerCase() } });
@@ -276,7 +279,7 @@ export function productionGate(g: GateCtx): Hono {
   outer.post('/api/admin/password-link', async (c) => {
     const b = await jsonBody<{ email: string }>(c);
     if (typeof b.email !== 'string') return bad(c, 400, 'badRequest', 'email is required');
-    const found = signInLookup(b.email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) });
+    const found = await lookup(b.email);
     if (!found) return bad(c, 404, 'unknownEmail', 'No account with this address');
     const token = await kit.newPasswordToken(g.credentials, found.user);
     // The sign-in page (in the desk app) holds the set-password form; an employee then goes on to their app.
@@ -292,10 +295,10 @@ export function productionGate(g: GateCtx): Hono {
     const method = c.req.method;
     if (method === 'GET' && (url.pathname === '/api/health' || url.pathname === '/api/health/services')) return g.inner.fetch(c.req.raw);
     if (demoOnly(method, url.pathname)) return bad(c, 404, 'noRoute', `${method} ${url.pathname} is not on this server`);
-    let user = current(sessionOf(c)?.user);
+    let user = await current(sessionOf(c)?.user);
     // The bootstrap script acts as a desk user through the normal routes (its lines name that user).
     if (!user && adminOk(c)) {
-      const as = current(c.req.header(DEMO_USER_HEADER));
+      const as = await current(c.req.header(DEMO_USER_HEADER));
       if (as?.kind === 'desk') user = as;
     }
     if (!user) return bad(c, 401, 'signedOut', 'Sign in again');
@@ -314,7 +317,7 @@ export function productionGate(g: GateCtx): Hono {
     } else if (user.kind === 'desk' && c.req.header(APP_HEADER) === 'me') {
       // Cyprien 14 Dec: a desk user who is staff too uses their own employee app with the same session.
       const own = svc.db.meta.deskUsers.find((u) => u.id === user!.user)?.employeeId;
-      const emp = current(own);
+      const emp = await current(own);
       if (!emp || emp.kind !== 'employee') return bad(c, 403, 'noEmployeeApp', 'This account has no employee record');
       headers.set(DEMO_USER_HEADER, emp.user);
     } else headers.set(DEMO_USER_HEADER, user.user);

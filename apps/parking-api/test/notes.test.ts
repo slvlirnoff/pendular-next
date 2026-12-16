@@ -1,6 +1,6 @@
-/** Desk note (Cyprien 10 Dec): an internal note on a person, a request or a grant, in the API and in mock mode (same answers). */
+/** Desk note (Cyprien 10 Dec): an internal note on a person, a request or a grant. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, ROUTES, type DeskNoteView } from '@pareto/parking/contract';
+import { ROUTES, type DeskNoteView } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { DeskNote } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -22,15 +22,7 @@ async function real(): Promise<Call> {
   };
 }
 
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`desk note (${name})`, () => {
     it('is null until written, then saved in place with the earlier text as a version', async () => {
       const call = await open();

@@ -1,6 +1,5 @@
-/** F6: trips for work and pool vehicle bookings, the same in the API and mock mode. */
+/** F6: trips for work and pool vehicle bookings. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { TRAVEL_DEFAULTS } from '@pareto/parking';
 import { createApp } from '../src/app.js';
@@ -17,19 +16,10 @@ const real = (): Call => {
     return { status: res.status, body: await res.json() };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'E-0001', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body };
-  };
-};
-
 const yverdon = { to: { placeId: 'PL-yverdon-atelier-nord' }, date: '2026-12-17', arriveBy: '10:00', returnAt: '15:30' };
 
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('F6 trips and bookings (%s)', (_, make) => {
   it('searches a trip: PT rows priced after the pass, options with verdicts, a video call with what it saves', async () => {
     const call = make();

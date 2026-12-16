@@ -1034,6 +1034,8 @@ export interface Finding {
 }
 
 export interface InsightsView {
+  /** When these figures were computed (app clock, with offset): the API shows the last ones at once and computes again after a change (`?refresh=1` waits for new ones). */
+  computedAt?: string;
   siteId: SiteId;
   /** Insights review (14 Dec): ranked findings of the year, the page's main list. */
   findings?: Finding[];
@@ -1085,6 +1087,8 @@ export interface SplitPart {
 }
 
 export interface ModalSplitView {
+  /** When these figures were computed (app clock, with offset): the API shows the last ones at once and computes again after a change (`?refresh=1` waits for new ones). */
+  computedAt?: string;
   siteId: SiteId | 'all';
   department: string | 'all';
   /** Every department of the company, whatever the filter: the screen's department choice (the viewer role may not read the staff list). */

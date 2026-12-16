@@ -1,5 +1,5 @@
 /** A3 allocation rounds: list, policy, simulate, overrides, compare, run, pre-publish check, publish (T2). */
-import { afterPublishOf, roundYears, stillWaiting, type RoundSummary } from '@pareto/parking/contract';
+import { roundYears, type RoundSummary } from '@pareto/parking/contract';
 import type { Round, RoundOverride } from '@pareto/parking/types';
 import { engine } from '../domain/engine.js';
 import { type Service, badRequest, conflict } from '../service.js';
@@ -25,33 +25,38 @@ export const roundRoutes: Handlers = {
     svc.deskRead(who);
     const siteId = query.get('siteId') || undefined;
     if (siteId) svc.site(siteId);
-    return roundYears({ rounds: svc.db.all('rounds'), requests: svc.db.all('requests'), today: svc.today(), siteId, siteOf: new Map(svc.db.all('employees').map((e) => [e.id, e.siteId])) });
+    // ST10b: the yearly rounds, their requests and the refusals of their offers only (not every day request).
+    const rounds = svc.roundsNotDaily().filter((r) => r.kind === 'yearly');
+    const ofRounds = svc.db.sliceMany('requests', 'round', (r) => r.roundId, rounds.map((r) => r.id));
+    const refused = svc.db.sliceMany('requests', 'offer', (r) => r.offerId, [...new Set(rounds.map((r) => r.offerId))]).filter((q) => !q.roundId && q.status === 'refused');
+    const people = svc.db.getMany('employees', [...new Set(refused.map((q) => q.employeeId))]);
+    return roundYears({ rounds, requests: [...ofRounds, ...refused], today: svc.today(), siteId, siteOf: new Map(people.map((e) => [e.id, e.siteId])) });
   },
   'GET /api/rounds': ({ svc, who, query }) => {
     svc.deskRead(who);
     const kind = query.get('kind');
     const carParks = svc.db.all('carParks');
+    // ST10b: one SQL query gives the lines (no ranking is loaded).
     return svc.db
-      .all('rounds')
+      .aggregate('roundSummaries')
       .filter((r) => !kind || r.kind === kind)
       .sort((a, b) => (a.kind === b.kind ? b.runsAt.localeCompare(a.runsAt) : a.kind === 'yearly' ? -1 : b.kind === 'yearly' ? 1 : a.kind.localeCompare(b.kind)))
       .map((r): RoundSummary => {
-        const asked = svc.roundRequests(r);
-        const after = afterPublishOf(r, asked).length;
+        const siteId = engine.roundSite({ ...(r.siteId ? { siteId: r.siteId } : {}), carParkIds: r.carParkId ? [r.carParkId] : [] }, carParks);
         return {
           id: r.id,
-          kind: r.kind,
-          name: r.name,
-          ...(engine.roundSite(r, carParks) ? { siteId: engine.roundSite(r, carParks)! } : {}),
-          status: r.status,
+          kind: r.kind as RoundSummary['kind'],
+          name: r.name as RoundSummary['name'],
+          ...(siteId ? { siteId } : {}),
+          status: r.status as RoundSummary['status'],
           runsAt: r.runsAt,
           covers: r.covers,
           capacity: r.capacity,
-          requests: asked.length,
-          ...(after ? { afterPublish: after } : {}),
-          granted: r.result ? r.result.tiers.reduce((a, t) => a + t.granted, 0) : null,
-          waitlisted: r.result ? stillWaiting(r.result.waitlist) : null,
-          policyId: r.policy.id,
+          requests: r.requests,
+          ...(r.afterPublish ? { afterPublish: r.afterPublish } : {}),
+          granted: r.granted,
+          waitlisted: r.waitlisted,
+          policyId: r.policyId,
         };
       });
   },

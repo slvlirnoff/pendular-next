@@ -3,9 +3,9 @@
  * small hook to load a route.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { isSimMode } from './sim.js';
 import { ApiCallError, DESK_VIEW_TRY, createClient, type Api, type CallArgs, type ParkingClient, type RouteKey } from '@pareto/parking/contract';
 import { setFormatToday, setNoUsablePtRatio } from '@pareto/parking/format';
-import { isMockMode, isSimMode, mockFetch } from './mock.js';
 import { isProduction } from './mode.js';
 import { APP_HEADER, DEMO_COMPANY_HEADER } from '@pareto/parking/contract';
 import { toPlainError } from './errors.js';
@@ -15,7 +15,6 @@ import { forgetSession, goToSignIn, ME_USER_KEY, rememberCompany, rememberCompan
 
 interface ApiValue {
   client: ParkingClient;
-  mock: boolean;
   user: string;
   setUser(id: string): void;
   /** Bumped after a change, so loaded views refresh. */
@@ -46,7 +45,6 @@ const Ctx = createContext<ApiValue | null>(null);
  * acts there as their own employee record). A call answered 401 opens the sign-in page.
  */
 export function ApiProvider({ defaultUser, storageKey, app, children }: { defaultUser: string; storageKey: string; app?: 'desk' | 'me'; children: ReactNode }) {
-  const mock = useMemo(isMockMode, []);
   const deskView = useMemo(isDeskView, []);
   const [user, setUserState] = useState(() => {
     if (isProduction()) return deskView ? (new URLSearchParams(location.search).get('as') ?? defaultUser) : defaultUser;
@@ -73,7 +71,7 @@ export function ApiProvider({ defaultUser, storageKey, app, children }: { defaul
     // Z1: the demo company this browser signed in to (the demo server holds several).
     const company = isProduction() ? null : (new URLSearchParams(location.search).get('company') ?? rememberedCompany());
     const headers: Record<string, string> = { ...(app === 'me' && !deskView ? { [APP_HEADER]: 'me' } : {}), ...(company ? { [DEMO_COMPANY_HEADER]: company } : {}) };
-    const raw = createClient({ user, ...(viewBy ? { viewBy } : {}), headers, ...(mock ? { fetch: mockFetch() } : {}) });
+    const raw = createClient({ user, ...(viewBy ? { viewBy } : {}), headers });
     const plain = (e: unknown): never => {
       // Production: the session ended (expired, signed out elsewhere): back to the sign-in page.
       if (isProduction() && e instanceof ApiCallError && e.status === 401) goToSignIn(app === 'me' ? 'me' : undefined);
@@ -124,7 +122,7 @@ export function ApiProvider({ defaultUser, storageKey, app, children }: { defaul
         }, plain),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mock, deskView]);
+  }, [deskView]);
   client.setUser(user);
   const setUser = useCallback(
     (id: string) => {
@@ -159,7 +157,7 @@ export function ApiProvider({ defaultUser, storageKey, app, children }: { defaul
       live = false;
     };
   }, [client, version]);
-  const value = useMemo(() => ({ client, mock, user, setUser, version, refresh: () => setVersion((v) => v + 1), demoNow, deskView }), [client, mock, user, setUser, version, demoNow, deskView]);
+  const value = useMemo(() => ({ client, user, setUser, version, refresh: () => setVersion((v) => v + 1), demoNow, deskView }), [client, user, setUser, version, demoNow, deskView]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

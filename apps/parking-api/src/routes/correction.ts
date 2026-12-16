@@ -2,6 +2,7 @@
  * AG0-AG5 routes: correct the address on record (employee, desk, HR, from an appeal), see what it
  * would change, confirm a home, ask people to confirm theirs.
  */
+import { addDays } from '../util.js';
 import type { AddressAsk, AddressChangeOrigin, AddressChangeRequest, CorrectionCheck, Employee, LatLon } from '@pareto/parking/types';
 import { policyIdOf, workCalendar, DESK_REVIEW_WORKING_DAYS } from '@pareto/parking';
 import { addressCorrectionsWorkbook } from '@pareto/parking/report';
@@ -177,11 +178,16 @@ export const correctionRoutes: Handlers = {
   'GET /api/desk/address-checks': ({ svc, who }) => {
     svc.deskRead(who);
     const today = svc.today();
+    // ST10b: the open requests only (the list reads no other), and their rounds in one load.
+    // ST10c: a waiting list closes before its day starts (Cyprien 15 Dec): a request waitlisted only for
+    // past days waits on nothing, so only those with a day from today on are read (not years of old ones).
+    const requests = [...svc.db.sliceMany('requests', 'status', (r) => r.status, ['submitted', 'needsCheck']), ...svc.db.range('requests', today, addDays(today, 3660)).filter((r) => r.status === 'waitlisted')];
+    const rounds = svc.db.getMany('rounds', [...new Set(requests.flatMap((r) => (r.roundId ? [r.roundId] : [])))]);
     return addressChecks({
       employees: svc.db.all('employees').filter((e) => !e.employment?.to || e.employment.to >= today),
-      requests: svc.db.all('requests'),
+      requests,
       offerOf: (r) => (svc.db.get('offers', r.offerId) ? svc.offerOf(r) : undefined),
-      rounds: svc.db.all('rounds'),
+      rounds,
       policyOf: (o, siteId) => {
         const id = policyIdOf(o, siteId);
         return id ? svc.db.get('roundPolicies', id) : undefined;

@@ -177,6 +177,8 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
       n('dayok', 3, R, 'ok', ft('o.dayGranted', 'Day attributed (charged)')),
       n('daywait', 3, R + 1, 'wait', ft('o.dayWaitlist', 'Day waitlist')),
       n('late', 1, R + 3, 'end', ft('o.tooLate', 'After {time}: refused', { time: left })),
+      // ST1 (Cyprien 15 Dec): the day's waiting list closes before the day starts.
+      n('dayclosed', 3, R + 2, 'end', waitlistCloseText(x.config.waitlistClosesAt)),
     );
     down('before');
     edges.push(
@@ -187,7 +189,8 @@ export function offerFlow(o: Offer, x: FlowInput): Flow {
       e('left', 'dayok', ft('o.free', 'space free'), 'hvh', { so: -8, eo: 8, mx: 14 }),
       e('left', 'daywait', undefined, 'hv', { so: 8 }),
       e('left', 'late', ft('o.tooLateShort', 'too late'), 'v'),
-      e('daywait', 'dayok', ft('o.freed', 'space freed that day'), 'R'),
+      e('daywait', 'dayok', ft('o.freedBefore', 'space freed before it closes'), 'R'),
+      e('daywait', 'dayclosed', ft('o.noneFreed', 'none freed'), 'v'),
     );
     waitId = 'daywait';
   } else if (route === 'round') {
@@ -321,6 +324,7 @@ export function policyFlow(p: RoundPolicy, x: FlowInput): Flow {
   ];
   const ex = quotaExemptText(p, l);
   if (daily && ex) settings.push(set(ft('s.quotaExempt', 'No quota'), ex, 'policy'));
+  if (daily) settings.push(set(ft('s.waitlistCloses', 'Waiting list closes'), x.config.waitlistClosesAt ? ft('s.closesDayBefore', 'at {time} the day before', { time: x.config.waitlistClosesAt }) : ft('s.closesSlotStart', 'when the slot starts'), 'company'));
   if (daily) settings.push(set(ft('s.dailyAt', 'Daily round'), ft('s.dailyTimes', 'at {at} the day before, leftovers until {until}', { at: p.runsAt ?? x.config.dailyRoundAt, until: p.leftoversUntil ?? x.config.leftoversUntil }), p.runsAt ? 'policy' : 'company'));
   return { id: `policy-${p.id}`, group: 'rounds', title: ft('s.raw', '{v}', { v: l(p.name) }), nodes, edges, settings };
 }
@@ -503,4 +507,9 @@ export function processFlows(x: FlowInput): Flow[] {
   if (mods.travelExpense) out.push(claimFlow(travel));
   if (mods.fleet) out.push(fleetFlow(travel));
   return out;
+}
+
+/** ST1: the end of a day's waiting list, as the flow reads it. */
+function waitlistCloseText(closesAt: string | null | undefined) {
+  return closesAt ? ft('o.closedDayBefore', 'Closed at {time} the day before: no space', { time: closesAt }) : ft('o.closedSlotStart', 'Closed when the slot starts: no space');
 }

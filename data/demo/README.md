@@ -68,12 +68,11 @@ model of straight-line distance and plausible speeds, not routing; the personas'
 hand to match the mockups. `seed.json`'s 2027 round is a naive tier pass so the screens have a
 result; the allocation engine (W2) computes the real one.
 
-## Mock mode and the API
+## The API
 
-- Both sites with `?mock=1` answer every contract route in the browser from these files
-  (`packages/parking/src/contract/fixtureApi.ts`), with no server. `?mock=0` turns it off.
-- `pnpm dev:parking` starts the parking API (:8789), which answers the same routes from the same
-  files until W3 brings the real store, plus the desk (:5177) and employee (:5178) sites.
+- The browser mock (`?mock=1`, `fixtureApi.ts`) went on 15 Dec 2026 (MK): both sites always ask the parking API.
+- `pnpm dev:parking` starts the parking API (:8789), seeded from these files (or the world state), plus the
+  desk (:5177) and employee (:5178) sites. Tests reach the API in process (`apps/parking-api/test/support/handler.ts`).
 
 ## What the seed keeps true
 

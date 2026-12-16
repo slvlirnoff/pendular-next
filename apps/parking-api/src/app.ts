@@ -9,9 +9,10 @@ import { Hono, type Context } from 'hono';
 import { binaryType, DEMO_USER_HEADER, forEmployee, forRole, forViewer, moduleRefusal, ROUTES, type Health, type RouteKey } from '@pareto/parking/contract';
 import { modulesOf } from '@pareto/parking';
 import type { Fixtures } from '@pareto/parking/fixtures';
-import { COLLECTIONS, Db, type CollectionName } from './state.js';
-import { HttpError, Service, type ServiceOptions, type Who } from './service.js';
+import { COLLECTIONS, Db, Miss, passMiss, type CollectionName } from './state.js';
+import { HttpError, Service, staleKey, type ServiceOptions, type Who } from './service.js';
 import { memoryStore, type Store } from './store/store.js';
+import { backedStore } from './store/backing.js';
 import { recordedCommutes, recordedGeocoder } from './sources.js';
 import type { Call, Handlers, Saver } from './routes/router.js';
 import { advanceClock, setupRoutes } from './routes/setup.js';
@@ -75,9 +76,20 @@ const KEPT_ROUTES = new Set<RouteKey>([
   'GET /api/reports/fleet',
   'GET /api/modal-split',
   'GET /api/insights/:siteId',
+  'GET /api/finance',
 ]);
+/** Kept routes whose handler reads no viewer: one answer for every desk user (role filters still apply after), warmed at start (warm.ts). */
+export const SHARED_ROUTES = new Set<RouteKey>(['GET /api/finance']);
+/**
+ * Cyprien 15 Dec: figures that one more answer or attribution barely moves. The last answer is shown at
+ * once with its time (`computedAt`); after a change it is computed again in the background for the next
+ * call; `?refresh=1` waits for a new one (the screens' Refresh link).
+ */
+export const STALE_ROUTES = new Set<RouteKey>(['GET /api/modal-split', 'GET /api/reports/climate', 'GET /api/insights/:siteId']);
 const CHATTER: CollectionName[] = ['contacts', 'notifications', 'outbox', 'deskThread', 'deskNotes', 'addressAsks', 'messages', 'files', 'savedTrips', 'savedPareto', 'campaigns', 'roundHistory'];
-const REPORT_DEPS = COLLECTIONS.filter((c) => !CHATTER.includes(c));
+/** The memo argument of a kept route (warm.ts fills the shared ones). */
+export const routeMemoArg = (viewer: string, path: string, query: URLSearchParams): string => `${viewer}${path}?${query.toString()}`;
+export const REPORT_DEPS = COLLECTIONS.filter((c) => !CHATTER.includes(c));
 
 /** POST routes that only fetch and save (T9): not run in the write queue. */
 const FETCH_ROUTES = new Set<RouteKey>(['POST /api/employees/:id/refresh', 'POST /api/employees/refresh']);
@@ -180,11 +192,19 @@ export function createApp(fixtures: Fixtures, opts: AppOptions = {}): Hono {
   return build(fixtures, opts, null).app;
 }
 
+/** ST10b: PARKING_TEST_EXTERNAL=1 runs the API the way a SQL store does (nothing preloaded), on a memory copy. */
+const testExternal = () => globalThis.process?.env?.PARKING_TEST_EXTERNAL === '1';
+const defaultStore = (): Store => (testExternal() ? backedStore() : memoryStore());
+
 /** The API on a store: loads what the store saved, or seeds it. */
 export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promise<ParkingApi> {
-  const store = opts.store ?? memoryStore();
+  const store = opts.store ?? defaultStore();
   const saved = await store.load();
   const api = build(fixtures, { ...opts, store }, saved ? new Db(saved) : null);
+  // ST10b: a saved state leaves the external collections in the store, read when a request needs them.
+  if (saved && store.source && store.externals) api.service.db.attach(store.source, store.externals, false);
+  // ST10c: the values kept per month in the store (a saved state only: a new one starts without).
+  if (saved) await api.service.loadKept();
   if (!saved && opts.blank) {
     const blank = blankSnapshot(api.service, opts.blank.name, opts.blank.id, '\u0000none');
     if (opts.realClock) blank.meta.now = realNow();
@@ -213,14 +233,23 @@ export async function openApp(fixtures: Fixtures, opts: AppOptions = {}): Promis
 }
 
 function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi {
-  const store = opts.store ?? memoryStore();
+  const store = opts.store ?? defaultStore();
   const svc = new Service(fixtures, { store, geocoder: opts.geocoder ?? recordedGeocoder(fixtures), commutes: opts.commutes ?? recordedCommutes(fixtures), files: opts.files ?? memoryBlobs(), ...(opts.businessTrips ? { businessTrips: opts.businessTrips } : {}), ...(opts.placeSuggest ? { placeSuggest: opts.placeSuggest } : {}), ...(opts.startState ? { startState: opts.startState } : {}) }, db ?? undefined);
   svc.db.commit();
+  // ST10b test mode: the store gets the seed now (createApp does not wait for replace), and each request drops what it loaded.
+  if (store.replaceNow && !db) store.replaceNow(svc.db.snapshot());
+  if (testExternal()) svc.cacheBytes = 0;
   const auditLog = new AuditLog(store.audit, {
     ...(opts.auditKey ? { sealKey: opts.auditKey } : {}),
     ...(opts.auditClock ? { clock: opts.auditClock } : {}),
     // A5: the alert rules read the settings, the desk users and the rounds as they are now.
-    alertCtx: () => ({ config: svc.config, deskUsers: svc.db.meta.deskUsers, roundRunning: (at) => roundRunningAt(svc.db.all('rounds'), at) }),
+    alertCtx: () =>
+      // Yearly and monthly rounds only (daily rounds never count), read once (ST10b: before the write is kept;
+      // withData loads them, also for a batch of reads kept in the background).
+      svc.withData(() => {
+        const rounds = svc.roundsNotDaily();
+        return { config: svc.config, deskUsers: svc.db.meta.deskUsers, roundRunning: (at) => roundRunningAt(rounds, at) };
+      }),
   });
   svc.auditLog = auditLog;
   const company = () => svc.db.meta.company.id;
@@ -229,13 +258,15 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     try {
       await auditLog.appendAlone(company(), drafts);
     } catch (err) {
+      passMiss(err);
       console.error('audit: could not keep', drafts.map((d) => d.action).join(', '), err);
     }
   };
   const whoOrAnon = (header: string | undefined): Who => {
     try {
       return svc.who(header);
-    } catch {
+    } catch (err) {
+      passMiss(err);
       return { kind: 'anonymous' };
     }
   };
@@ -301,6 +332,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       try {
         await auditLog.appendAlone(company(), [line]);
       } catch (err) {
+        passMiss(err);
         console.error('audit: sensitive read not kept, answer withheld', err);
         throw new HttpError(503, 'auditUnavailable', 'The audit log cannot keep this read now; try again');
       }
@@ -354,7 +386,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   app.post('/api/demo/snapshot', (c) =>
     serial(async () => {
       try {
-        return c.json(saveSnapshot(svc, (await simBody(c)).name));
+        const name = (await simBody(c)).name;
+        return c.json(await svc.withData(() => saveSnapshot(svc, name)));
       } catch (err) {
         return fail(c, err);
       }
@@ -364,8 +397,13 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     serial(async () => {
       try {
         const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
-        const out = restoreSnapshot(svc, (await simBody(c)).name);
-        await store.replace(svc.db.snapshot());
+        const name = (await simBody(c)).name;
+        // (One withData: the new state goes to the store before anything is dropped from memory.)
+        const out = await svc.withData(async () => {
+          const o = restoreSnapshot(svc, name);
+          await store.replace(svc.db.snapshot());
+          return o;
+        });
         await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who, action: 'demo.restore', reason: out.name })]);
         return c.json(out);
       } catch (err) {
@@ -377,8 +415,12 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     serial(async () => {
       try {
         const who = whoOrAnon(c.req.header(DEMO_USER_HEADER));
-        const out = applyScenario(svc, (await simBody(c)).name);
-        await store.replace(svc.db.snapshot());
+        const name = (await simBody(c)).name;
+        const out = await svc.withData(async () => {
+          const o = applyScenario(svc, name);
+          await store.replace(svc.db.snapshot());
+          return o;
+        }, () => svc.db.rollback());
         await logAlone([auditLog.demoEvent({ company: company(), appAt: svc.now, who, action: 'demo.scenario', reason: out.name })]);
         return c.json(out);
       } catch (err) {
@@ -400,7 +442,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
       }
       if (typeof body.email !== 'string' || !body.email.trim()) throw new HttpError(400, 'badRequest', 'email is required');
       const method = body.method === 'sso' ? 'sso' : 'demo';
-      const found = signInLookup(body.email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) });
+      const email = body.email;
+      const found = await svc.withData(() => signInLookup(email, { company: svc.db.meta.company, deskUsers: svc.db.meta.deskUsers, employees: svc.db.all('employees'), today: svc.today(), nameOf: (e) => svc.nameOf(e) }));
       const actor: AuditActor = !found ? { kind: 'anonymous', id: 'anonymous' } : found.kind === 'desk' ? { kind: 'desk', id: found.user, role: svc.db.meta.deskUsers.find((u) => u.id === found.user)!.role } : { kind: 'employee', id: found.user };
       await logAlone([{ ...auditSignIn({ at: auditLog.now(), company: company(), actor, what: found ? 'signIn' : 'signInFailed', method }), appAt: svc.now }]);
       if (!found) throw new HttpError(404, 'unknownEmail', 'No account with this address');
@@ -448,7 +491,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   // Saves from routes that do not hold the write queue (GETs, refresh): one short transaction each.
   // A1: a save made for a user's call (a refresh, a GET keeping a live answer) is theirs; else the data jobs'.
   const saveAs = (src?: { who: Who; route: RouteKey }): Saver => (writes) =>
-    serial(async () => {
+    serial(() => svc.withData(async () => {
       svc.db.begin();
       try {
         writes();
@@ -464,7 +507,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         svc.db.rollback();
         throw err;
       }
-    });
+    }));
   const serialSave: Saver = saveAs();
   const directSave: Saver = async (writes) => writes();
   // Cyprien 10 Dec: addresses, commutes and trips after an upload, in background jobs.
@@ -476,12 +519,13 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
   app.get('/api/files/:id', async (c) => {
     try {
       const userId = c.req.header(DEMO_USER_HEADER) ?? c.req.query('as');
-      const f = await serveFile(svc, userId, c.req.param('id'));
+      // ST10b (review of PR 231): outside the route runner, so withData loads the people and requests read here.
+      const f = await svc.withData(() => serveFile(svc, userId, c.req.param('id')));
       // A3: a proof opened by the desk (certificates are health data): kept before the bytes go out.
-      const opener = whoOrAnon(userId);
+      const opener = await svc.withData(() => whoOrAnon(userId));
       // A5 (Q11): a proof of a person the desk is not working on (no open request) needs a reason.
       const fileReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER)) ?? (c.req.query('reason')?.trim().slice(0, 2000) || undefined);
-      if (opener.kind === 'desk' && f.employeeId && !fileReason && fileReasonRequired(FILE_READ.sensitive ?? [], hasOpenRequest(svc.db.all('requests'), f.employeeId))) {
+      if (opener.kind === 'desk' && f.employeeId && !fileReason && fileReasonRequired(FILE_READ.sensitive ?? [], await svc.withData(() => hasOpenRequest(svc.requestsOf(f.employeeId!), f.employeeId!)))) {
         throw new HttpError(400, 'reasonRequired', 'Say why: this person has no open request');
       }
       if (opener.kind === 'desk') {
@@ -502,7 +546,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
         };
         try {
           await auditLog.appendAlone(company(), [line]);
-        } catch {
+        } catch (err) {
+          passMiss(err);
           throw new HttpError(503, 'auditUnavailable', 'The audit log cannot keep this read now; try again');
         }
       }
@@ -587,7 +632,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           const off = moduleRefusal(route.key, body, modulesOf(svc.config), (id) => svc.db.get('offers', id));
           if (off) throw new HttpError(off.status, off.code, off.message);
           // Q11: refusals, overrides, ending a grant, settings and roles say why (body or X-Audit-Reason).
-          const lock = settingsLockOf(svc.db.meta.company, svc.db.all('rounds'));
+          const lock = settingsLockOf(svc.db.meta.company, svc.roundsForLock());
           const settingsOpen = lock.state === 'open';
           // Open settings: each change carries the reason they were opened with.
           const headerReason = auditReasonOf(c.req.header(AUDIT_REASON_HEADER)) ?? (settingsOpen && SETUP_ROUTES.has(route.key) ? lock.reason : undefined);
@@ -600,12 +645,25 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             // Per viewer: roles see different things (the viewer reads no people), sites too.
             const viewer = who.kind === 'desk' ? who.user.id : who.kind === 'employee' ? who.employee.id : 'anonymous';
             const u = new URL(c.req.url);
-            const p = svc.memo(`route:${route.key}`, REPORT_DEPS, `${viewer}${u.pathname}?${u.searchParams.toString()}`, () => Promise.resolve(call()));
-            try {
-              out = await p;
-            } catch (err) {
-              svc.forget(`route:${route.key}`);
-              throw err;
+            const refresh = u.searchParams.has('refresh');
+            u.searchParams.delete('refresh');
+            // The same figures for every desk user who may read them (the handlers read no viewer): one answer, warmed at start (warm.ts).
+            if (STALE_ROUTES.has(route.key)) {
+              svc.deskRead(who);
+              out = await svc.stale(staleKey(route.key, u.pathname, u.searchParams), REPORT_DEPS, refresh, call, () => svc.withData(call));
+            }
+            else {
+              const shared = SHARED_ROUTES.has(route.key);
+              if (shared) svc.deskRead(who);
+              // Finance without a month is this month (the handler's default): the same answer as ?month=.
+              if (route.key === 'GET /api/finance' && !u.searchParams.has('month') && !u.searchParams.has('year')) u.searchParams.set('month', svc.today().slice(0, 7));
+              const p = svc.memo(`route:${route.key}`, REPORT_DEPS, routeMemoArg(shared ? 'desk' : viewer, u.pathname, u.searchParams), () => Promise.resolve(call()));
+              try {
+                out = await p;
+              } catch (err) {
+                svc.forget(`route:${route.key}`);
+                throw err;
+              }
             }
           } else out = await call();
           // If the store refuses, the catch below puts memory back to what the store holds.
@@ -639,6 +697,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
             // An upload queued addresses: the background jobs start once it is saved.
             svc.dataJobs?.kick();
           }
+          // ST10b: from here the write is kept: what is left (audit read, answer) loads and runs again on its own.
+          const finish = async () => {
           // A3: reads of people, sensitive data and exports (POSTs that only read included).
           if (AUDIT_READS[route.key] || tryOnly) {
             const isFile = route.path.endsWith('.csv') || !!binaryType(route.path);
@@ -668,9 +728,13 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           // Fleet manager and other roles: only what the role may see of people (search, person card, staff list).
           if (who.kind === 'desk') return c.json(forRole(who.user.role, route.key, out ?? null));
           return c.json(out ?? null);
+          };
+          return await svc.withData(finish);
         } catch (err) {
           // A failed request leaves no half change behind, in memory or in the store.
           if (write) svc.db.rollback();
+          // ST10b: something it read was not loaded: withData loads it and runs the request again.
+          if (err instanceof Miss) throw err;
           // A1: a refusal (who may not, or their own file) goes on the security chain.
           if (err instanceof HttpError && (err.status === 401 || err.status === 403)) {
             await logAlone([{ ...auditRefusal({ at: auditLog.now(), company: company(), actor: actorOf(caller), route: route.key, params: c.req.param() as Record<string, string>, status: err.status, code: err.code }), appAt: svc.now }]);
@@ -678,7 +742,8 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           return fail(c, err);
         }
       };
-      return write ? serial(exec) : exec();
+      const run = () => ((svc.route = route.key), svc.withData(exec));
+      return write ? serial(run) : run();
     });
   }
 
@@ -688,7 +753,7 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
     // Production: the clock is real time. A tick a minute runs what came due (rounds, moves, reminders),
     // saved as the clock job (the time itself is not a change the audit log keeps).
     const tick = () =>
-      serial(async () => {
+      serial(() => svc.withData(async () => {
         svc.db.begin();
         try {
           await advanceClock(svc, realNow());
@@ -701,9 +766,10 @@ function build(fixtures: Fixtures, opts: AppOptions, db: Db | null): ParkingApi 
           svc.db.commit();
         } catch (err) {
           svc.db.rollback();
+          if (err instanceof Miss) throw err;
           console.error('clock tick', err);
         }
-      });
+      }));
     if (opts.background !== false) {
       void tick();
       setInterval(() => void tick(), 60_000).unref();

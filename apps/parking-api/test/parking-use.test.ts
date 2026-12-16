@@ -1,10 +1,10 @@
 /**
  * Reports review U0-U4 (Cyprien 14 Dec): parking use over a period, the rounds over the years, the
- * Parking and costs PDF's figures and a car park's own yearly space cost; API and mock agree.
+ * Parking and costs PDF's figures and a car park's own yearly space cost.
  */
 import { describe, expect, it } from 'vitest';
 import { loadFixtures } from '@pareto/parking/node';
-import { createFixtureApi, type ParkingUseView, type RoundYearsView } from '@pareto/parking/contract';
+import { type ParkingUseView, type RoundYearsView } from '@pareto/parking/contract';
 import { PARKING_COSTS_SECTIONS } from '@pareto/parking/report/pdf';
 import { createApp, openApp } from '../src/app.js';
 import { reportData } from '../src/routes/reports.js';
@@ -119,7 +119,7 @@ describe('Parking and costs PDF figures (U1)', () => {
 });
 
 describe('revenue per car park (Cyprien 14 Dec: no space cost in the tool)', () => {
-  it('Finance lists fees, charges and credits per car park; they add up to the parking ledger lines; mock too', async () => {
+  it('Finance lists fees, charges and credits per car park; they add up to the parking ledger lines', async () => {
     const { body: f } = await get<any>('/api/finance?month=2026-11', 'desk-finance');
     expect(f.byCarPark.length).toBeGreaterThan(0);
     expect(f.lines.map((l: any) => l.kind)).not.toContain('rentedSpaces');
@@ -129,10 +129,6 @@ describe('revenue per car park (Cyprien 14 Dec: no space cost in the tool)', () 
     expect(sum('dayParkingChf')).toBeCloseTo(ytd('occasionalFee'), 0);
     expect(sum('releaseCreditsChf')).toBeCloseTo(ytd('releaseCredit'), 0);
     for (const r of f.byCarPark) if (r.spaces) expect(r.perSpaceChf).toBeCloseTo(r.netChf / r.spaces, 1);
-    const mock = createFixtureApi(fx);
-    const m = (await mock.handle({ method: 'GET', url: '/api/finance?month=2026-11', headers: as('desk-finance'), body: undefined })).body as any;
-    expect(m.byCarPark.map((r: any) => r.carParkId)).toEqual(f.byCarPark.map((r: any) => r.carParkId));
-    expect(m.lines.map((l: any) => l.kind)).not.toContain('rentedSpaces');
   });
 
   it('per cost centre, parking (fees less credits) and subsidies are apart and add up to the ledger', async () => {
@@ -151,25 +147,5 @@ describe('revenue per car park (Cyprien 14 Dec: no space cost in the tool)', () 
     const cp = company.carParks[0]!;
     expect('spaceYearlyChf' in cp).toBe(false);
     expect(svc.db.all('carParks').some((c) => 'spaceYearlyChf' in c)).toBe(false);
-  });
-});
-
-describe('mock mode answers the same routes (U0, U3)', () => {
-  it('parking use and rounds over the years', async () => {
-    const mock = createFixtureApi(fx);
-    const pu = await mock.handle({ method: 'GET', url: '/api/reports/parking-use?from=2026-11-01&to=2026-11-30', headers: as('desk-mobility'), body: undefined });
-    expect(pu.status).toBe(200);
-    expect((pu.body as ParkingUseView).carParks.length).toBeGreaterThan(0);
-    const ry = await mock.handle({ method: 'GET', url: '/api/rounds/years', headers: as('desk-mobility'), body: undefined });
-    expect(ry.status).toBe(200);
-    expect((ry.body as RoundYearsView).rounds.length).toBeGreaterThan(0);
-    // As the API: a bad period or site is refused.
-    expect((await mock.handle({ method: 'GET', url: '/api/reports/parking-use?from=2026-06-01&to=2026-05-01', headers: as('desk-mobility'), body: undefined })).status).toBe(400);
-    expect((await mock.handle({ method: 'GET', url: '/api/reports/parking-use?siteId=nowhere', headers: as('desk-mobility'), body: undefined })).status).toBe(404);
-    // Same car parks and spaces as the API (the mock state holds less booking history, so use differs).
-    const api = (await get<ParkingUseView>('/api/reports/parking-use?from=2026-11-01&to=2026-11-30')).body;
-    const m = pu.body as ParkingUseView;
-    expect(m.carParks.map((c) => [c.carParkId, c.spaces])).toEqual(api.carParks.map((c) => [c.carParkId, c.spaces]));
-    expect(m.to).toBe(api.to);
   });
 });

@@ -224,7 +224,8 @@ const live = (r: ParkingRequest) => r.status !== 'cancelled' && r.status !== 'ex
 
 /** People who asked something since the round opened, or are in the round. */
 export function askedSet(round: Round, requests: ParkingRequest[]): Set<EmployeeId> {
-  return new Set(requests.filter((r) => live(r) && (r.roundId === round.id || r.createdAt >= round.opensAt)).map((r) => r.employeeId));
+  // Cyprien 15 Dec: only a request for the round's offer counts (a day booking since it opened does not).
+  return new Set(requests.filter((r) => live(r) && (r.roundId === round.id || (r.offerId === round.offerId && r.createdAt >= round.opensAt))).map((r) => r.employeeId));
 }
 
 /** Holders of the round's offer whose grant ends before the new period, and last waitlist, with no request since the round opened. */

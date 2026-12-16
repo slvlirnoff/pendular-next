@@ -2,10 +2,9 @@
  * Company configuration review (Cyprien, 10 Dec): quotas by condition on the offer (PT subsidy
  * holders 4 days, carpool passengers 6 days) replace the company-wide "days for subsidy holders";
  * occasional days are only for people without a parking space of their own; no carpool tier in the
- * yearly policies; no mobility budget or monthly permit in the demo. API and mock mode.
+ * yearly policies; no mobility budget or monthly permit in the demo.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { CalendarView, MyOffer } from '@pareto/parking/contract';
 import { openApp } from '../src/app.js';
@@ -23,14 +22,6 @@ async function api(): Promise<Call> {
     return { status: res.status, body: text ? JSON.parse(text) : null };
   };
 }
-function mock(): Call {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: r.status, body: r.body as any };
-  };
-}
-
 const today = '2026-12-10';
 const live = (g: { from: string; to?: string | null; endedOn?: string }) => g.from <= today && (!g.to || g.to >= today) && !g.endedOn;
 const ptOffer = fx.company.offers.find((o) => o.type === 'ptSubsidy')!;
@@ -49,7 +40,7 @@ describe('demo data', () => {
   });
 });
 
-for (const [name, make] of [['API', api], ['mock', async () => mock()]] as const) {
+for (const [name, make] of [['API', api]] as const) {
   describe(`quota rules and occasional eligibility (${name})`, () => {
     it('gives a PT subsidy holder 4 days a month, others the offer’s 8', async () => {
       const call = await make();

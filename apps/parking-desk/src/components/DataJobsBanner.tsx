@@ -30,7 +30,7 @@ export function DataJobsBanner() {
         wasLeft.current = left;
         if (left) next = FAST_MS;
       } catch {
-        // Roles or mock mode without the route: try again later, show nothing.
+        // Roles without the route: try again later, show nothing.
       }
       if (live) timer = setTimeout(tick, next);
     };

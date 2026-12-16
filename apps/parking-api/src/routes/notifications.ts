@@ -9,7 +9,7 @@ import type { Handlers } from './router.js';
 const PREFS = ['each', 'digest', 'off'];
 
 export const notificationRoutes: Handlers = {
-  'GET /api/me/notifications': ({ svc, who }) => notificationList(svc.db.all('notifications'), svc.employeeOf(who).id),
+  'GET /api/me/notifications': ({ svc, who }) => notificationList(svc.notificationsOf(svc.employeeOf(who).id), svc.employeeOf(who).id),
 
   'POST /api/me/notifications/read': ({ svc, who, body }) => {
     const e = svc.employeeOf(who);
@@ -35,16 +35,16 @@ export const notificationRoutes: Handlers = {
 
   'GET /api/desk/outbox': ({ svc, who, query }) => {
     svc.deskRead(who);
-    // U5: today's digests not sent yet are listed too (scheduled, with their send time).
+    // U5: today's digests not sent yet are listed too (scheduled, with their send time). ST10c: from the news not mailed (one slice).
     const dueAt = at(svc.today(), svc.config.notifications?.digestAt ?? '17:00');
-    const scheduled = ms(svc.now) < ms(dueAt) && !query.get('roundId') ? scheduledDigests(svc.db.all('employees'), svc.db.all('notifications'), svc.config, svc.now).map((m) => ({ ...m, at: dueAt })) : [];
+    const scheduled = ms(svc.now) < ms(dueAt) && !query.get('roundId') ? scheduledDigests(svc.db.all('employees'), svc.db.by('notifications', 'unmailed', (n) => (n.emailedAt ? undefined : 'u')).get('u') ?? [], svc.config, svc.now).map((m) => ({ ...m, at: dueAt })) : [];
     return outboxList([...svc.db.all('outbox'), ...scheduled], { employeeId: query.get('employeeId'), roundId: query.get('roundId') });
   },
 
   'GET /api/rounds/:id/campaign': ({ svc, who, params }) => {
     svc.deskRead(who);
     const r = svc.round(params.id);
-    return campaignView(r, campaignData(svc), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
+    return campaignView(r, campaignData(svc, r), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
   },
 
   'PUT /api/rounds/:id/campaign': ({ svc, who, params, body }) => {
@@ -59,7 +59,7 @@ export const notificationRoutes: Handlers = {
     if (moved && 'problem' in moved) badRequest(moved.problem);
     const saved = svc.db.put('rounds', { ...r, ...(moved && 'closesAt' in moved ? { closesAt: moved.closesAt } : {}), campaign });
     // A step dated today or earlier goes out with this save (afterWrite sends due steps).
-    return campaignView(saved, campaignData(svc), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
+    return campaignView(saved, campaignData(svc, saved), svc.db.get('offers', r.offerId), (e) => svc.nameOf(e));
   },
 
   'POST /api/rounds/:id/campaign/remind': ({ svc, who, params, body }) => {
@@ -67,7 +67,7 @@ export const notificationRoutes: Handlers = {
     const r = svc.round(params.id);
     if (r.kind !== 'yearly') conflict('notYearly', 'Campaigns are for yearly rounds');
     if (r.status === 'published') conflict('published', 'The round is published: its results went out');
-    const notAsked = notAskedOf(r, campaignData(svc)).people.map((p) => p.employeeId);
+    const notAsked = notAskedOf(r, campaignData(svc, r)).people.map((p) => p.employeeId);
     const ids = body?.employeeIds;
     if (ids !== undefined && (!Array.isArray(ids) || ids.some((x) => typeof x !== 'string'))) badRequest('employeeIds is a list of employee ids');
     const people = ids ?? notAsked;

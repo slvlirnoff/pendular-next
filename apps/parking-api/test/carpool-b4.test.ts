@@ -1,6 +1,5 @@
 /**
- * B4 (run 4 fixes Y2 + QW7), on the parking API and the fixture API (`?mock=1`), which share the
- * carpool code and must answer the same:
+ * B4 (run 4 fixes Y2 + QW7):
  * - a passenger asks a driver with no crew yet (Q1); the driver's one tap asks for the carpool permit with them aboard;
  * - a passenger takes back an ask; match lists only offer actions that can work;
  * - a passenger leaves on a chosen date; a former passenger sees no stale invitation nor "carpool permit held";
@@ -8,7 +7,7 @@
  * - news the tool makes alone is signed by Pendular, not the mobility desk.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, senderOf, type CarpoolInvitation, type CarpoolMatch, type MyCrew, type MyOffer, type NotificationList } from '@pareto/parking/contract';
+import { senderOf, type CarpoolInvitation, type CarpoolMatch, type MyCrew, type MyOffer, type NotificationList } from '@pareto/parking/contract';
 import { crewDriverAway, fieldValue } from '@pareto/parking';
 import { subjectWith } from '../../../packages/parking/src/engine/common.js';
 import type { CarpoolCrew, CarpoolProfile, Grant, ParkingRequest } from '@pareto/parking/types';
@@ -35,14 +34,6 @@ function api(): Call {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-function mock(): Call {
-  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 const profile = (role: CarpoolProfile['role']) => ({ optedIn: true, role, days: ['mon', 'tue', 'wed', 'thu', 'fri'], arrive: { from: '07:30', to: '08:30' }, depart: { from: '16:30', to: '17:30' }, pickUp: { kind: 'home' } });
 
 /** The driver and every colleague who sees them as a driver on their way (and is in no crew). */
@@ -67,11 +58,10 @@ const news = async (call: Call, who: string) => (await call<NotificationList>('G
 /** What the app sends for the carpool permit (Carpool.tsx `permitBody`). */
 async function askPermit(call: Call) {
   const offer = (await call<MyOffer[]>('GET', '/api/me/offers', DRIVER)).body.find((m) => m.offer.type === 'carpool')!;
-  // (The mock's rough eligibility check may say notEligible for this colleague; the API says eligible.)
   return call<ParkingRequest>('POST', '/api/me/requests', DRIVER, { offerId: offer.offer.id, carParkId: offer.offer.carParkIds[0], declared: {}, acknowledgedGivesUp: true });
 }
 
-for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, make] of [['parking API', api]] as const) {
   describe(`B4 carpool on the ${label}`, () => {
     it('review: once a driver takes a passenger along, their asks to other drivers go (no ask the other driver cannot accept)', async () => {
       const call = make();

@@ -1,11 +1,11 @@
 /**
- * R4 (run 5, employee screens), on the parking API and the fixture API (`?mock=1`):
+ * R4 (run 5, employee screens):
  * - T-05: Today names the day asked at the other site (not a plain release), offers to cancel it,
  *   and the day uses one of the holder's monthly days (M1, Cyprien 11 Dec);
  * - E-07: the host's Today lists the visitor with the arrival time, and the request carries it.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CalendarView, type HomeView, type MyRequest } from '@pareto/parking/contract';
+import { type CalendarView, type HomeView, type MyRequest } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Booking } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -23,15 +23,7 @@ async function real(): Promise<Call> {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
-for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, open] of [['parking API', real]] as const) {
   describe(`R4 employee screens on the ${label}`, () => {
     it('T-05: the day asked at Renens shows on Tomorrow as that day, with its cancel, and uses one monthly day (M1)', async () => {
       const call = await open();

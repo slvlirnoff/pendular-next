@@ -8,7 +8,7 @@
  * fixture API does the same), sends campaign steps whose day came, marks a published round's
  * results as sent, and writes the digests that fell due.
  */
-import { modulesOf } from '@pareto/parking';
+import { isPeriodGrant, modulesOf } from '@pareto/parking';
 import { crewNews, welcomesDue, audienceOf, campaignNews, campaignOf, digestEmail, dueSteps, emailPreferenceOf, markSent, newsFromChanges, notify, resultsSent, roundForNews, type News } from '@pareto/parking/contract';
 import type { Notification, Round } from '@pareto/parking/types';
 import type { Service, Who } from './service.js';
@@ -35,7 +35,12 @@ export function sendCampaignStep(svc: Service, round: Round, step: 'announce' | 
   return ids;
 }
 
-export const campaignData = (svc: Service) => ({ employees: svc.db.all('employees'), requests: svc.db.all('requests'), grants: svc.db.all('grants'), carParks: svc.db.all('carParks') });
+/** What a round's campaign reads: the site's people, the requests of the round or its offer, the offer's attributions (ST10b: slices). */
+export const campaignData = (svc: Service, round: Round) => {
+  const byId = new Map([...svc.db.sliceMany('requests', 'round', (r) => r.roundId, [round.id]), ...svc.db.sliceMany('requests', 'offer', (r) => r.offerId, [round.offerId])].map((r) => [r.id, r]));
+  const grants = (svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? []).filter((g) => g.offerId === round.offerId);
+  return { employees: svc.db.all('employees'), requests: [...byId.values()], grants, carParks: svc.db.all('carParks') };
+};
 
 export function afterWrite(svc: Service, who: Who): void {
   // 1. Decisions and desk messages made by this write.
@@ -73,7 +78,7 @@ export function afterWrite(svc: Service, who: Who): void {
   // Perf (14 Dec): only yearly rounds run campaigns; the daily rounds (one per site and day) are skipped by index.
   for (const round of [...(svc.db.by('rounds', 'kind', (r) => r.kind).get('yearly') ?? [])]) {
     for (const d of dueSteps(round, today)) {
-      const people = audienceOf(round, d, campaignData(svc));
+      const people = audienceOf(round, d, campaignData(svc, round));
       sendCampaignStep(svc, round, d.step as 'announce' | 'reminder', people);
       const now = svc.db.get('rounds', round.id)!;
       svc.db.put('rounds', { ...now, campaign: markSent(now.campaign!, d.id, svc.now, people.length) });

@@ -1,10 +1,10 @@
 /**
- * R6 review (run 5 N-15), API and mock alike, through the routes the desk uses:
+ * R6 review (run 5 N-15), through the routes the desk uses:
  * - publishing keeps a request with a proof still to check (Marco, reduced mobility) out of the result;
  * - publishing leaves a late request the desk granted outside the round (Tobias) as the desk left it.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type PrepublishCheck } from '@pareto/parking/contract';
+import { type PrepublishCheck } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, ParkingRequest, Round } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -31,15 +31,6 @@ async function api(): Promise<{ call: Call; grants(id: string): Grant[] }> {
   return { call, grants: (id) => p.service.grantsOf(id) };
 }
 
-function mock(): { call: Call; grants(id: string): Grant[] } {
-  const m = createFixtureApi(fx);
-  const call: Call = async (method, url, body) => {
-    const res = await m.handle({ method, url, headers: { 'X-Demo-User': DESK, 'X-Audit-Reason': 'test' }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-  return { call, grants: () => [] };
-}
-
 const everyone = (r: Round) => [...r.result!.tiers.flatMap((t) => t.placements), ...r.result!.waitlist, ...(r.result!.late ?? [])];
 
 async function publish(call: Call): Promise<Round> {
@@ -50,7 +41,7 @@ async function publish(call: Call): Promise<Round> {
   return pub.body;
 }
 
-for (const [name, open] of [['API', api], ['mock', mock]] as const) {
+for (const [name, open] of [['API', api]] as const) {
   describe(`R6 review: publish leaves open and decided requests alone (${name})`, () => {
     it('keeps Marco’s request with a proof to check out of the published result', async () => {
       const { call } = await open();

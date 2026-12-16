@@ -1,10 +1,10 @@
 /**
  * Round results stay with the desk until publish (Cyprien, 11 Dec 2026): an employee sees no rank,
  * tier, waitlist place or score of a request in a round that is not published, in any /api/me
- * answer, the mock included.
+ * answer.
  */
 import { describe, expect, it } from 'vitest';
-import { asEmployeeSeesIt, createFixtureApi, type HomeView, type MyRequest, type Simulation } from '@pareto/parking/contract';
+import { asEmployeeSeesIt, type HomeView, type MyRequest, type Simulation } from '@pareto/parking/contract';
 import type { ParkingRequest } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
@@ -118,25 +118,4 @@ describe('no round results before publish', () => {
     expect(asEmployeeSeesIt(byDesk, { kind: 'yearly', status: 'simulated' })).toEqual(byDesk);
   });
 
-  it('the mock answers the same: a late request is sent, not waitlisted', async () => {
-    const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-    const call = async <T = any>(method: string, url: string, who: string, body?: unknown) => {
-      const res = await api.handle({ method, url, headers: { 'X-Demo-User': who }, ...(body !== undefined ? { body } : {}) });
-      return { status: res.status, body: res.body as T };
-    };
-    let asked: { who: string; r: ParkingRequest } | undefined;
-    for (const who of candidates) {
-      const res = await call<ParkingRequest>('POST', '/api/me/requests', who, { offerId: 'yearly-permit-lhq', carParkId: 'lhq-garage', declared: {} });
-      if (res.status === 200 && res.body.status !== 'refused') {
-        asked = { who, r: res.body };
-        break;
-      }
-    }
-    expect(asked).toBeDefined();
-    expect(asked!.r.late).toBe(true);
-    expect(asked!.r.status).not.toBe('waitlisted');
-    expect(asked!.r.roundId).toBe(ROUND);
-    expect(asked!.r.awaitsRound).toBeUndefined();
-    expectNoResult((await call<MyRequest[]>('GET', '/api/me/requests', asked!.who)).body.find((x) => x.request.id === asked!.r.id));
-  });
 });

@@ -561,7 +561,16 @@ export const deskRoutes: Handlers = {
     svc.deskRead(who);
     const site = query.get('siteId');
     const today = svc.today();
-    const all = svc.db.all('requests');
+    // ST10b: only the requests the list reads (reason, waiting, round to run, messages), not every request.
+    const all = svc.requestsForDesk();
+    const rounds = svc.roundsOpenAndYearly();
+    const grants = svc.db.range('grants', today, '9999-12-31');
+    // One load each for the rounds, the round requests and the people the screen names (else one per row).
+    svc.db.getMany('rounds', [...new Set(all.flatMap((r) => (r.roundId ? [r.roundId] : [])))]);
+    svc.db.sliceMany('requests', 'round', (r) => r.roundId, rounds.map((r) => r.id));
+    const until = addDays(today, 7);
+    const dueSoon = (g: Grant) => (g.reviewOn ?? '9') <= until || (g.condition && !g.condition.metAt && g.condition.by <= until) || g.to <= until || (g.suspensions ?? []).some((x) => x.to <= until);
+    svc.db.getMany('employees', [...new Set([...all.map((r) => r.employeeId), ...grants.filter(dueSoon).map((g) => g.employeeId), ...svc.db.all('contacts').map((c) => c.employeeId), ...svc.db.all('deskThread').map((m) => m.employeeId)])]);
     // T18: a request is also here while an employee's message waits for the desk.
     const msgs = messageCounts(svc, all, 'desk');
     const items: InboxItem[] = all
@@ -595,7 +604,6 @@ export const deskRoutes: Handlers = {
     const fleetPools = new Set(svc.db.all('pools').filter((p) => poolPurposeOf(p) === 'fleet').map((p) => p.id));
     const cellsToday = (cp: string) => engine.occupancy(cp, today, today, todayCtx).filter((c) => !fleetPools.has(c.poolId));
     const cells = carParks.flatMap(cellsToday).filter((c) => c.part === 'full');
-    const rounds = svc.db.all('rounds');
     const daily = rounds.filter((r) => r.kind === 'daily' && r.status === 'open' && carParks.some((cp) => r.carParkIds.includes(cp))).sort((a, b) => a.runsAt.localeCompare(b.runsAt))[0];
     // One yearly round per site: the latest of the site shown.
     const allParks = svc.db.all('carParks');
@@ -606,7 +614,7 @@ export const deskRoutes: Handlers = {
       const e = svc.db.get('employees', id);
       return e ? { id: e.id, name: svc.nameOf(e), department: e.department, siteId: e.siteId } : undefined;
     };
-    const extras = inboxExtras({ today, now: svc.now, requests: all, messages: svc.db.all('messages'), contacts: svc.db.all('contacts'), grants: svc.db.all('grants'), deskThread: svc.db.all('deskThread'), items, who: person, offerName: (r) => svc.offerOf(r).name, acceptWithinDays: svc.config.acceptWithinDays, siteId: site });
+    const extras = inboxExtras({ today, now: svc.now, requests: all, messages: svc.db.all('messages'), contacts: svc.db.all('contacts'), grants, deskThread: svc.db.all('deskThread'), items, who: person, offerName: (r) => svc.offerOf(r).name, acceptWithinDays: svc.config.acceptWithinDays, siteId: site });
     for (const i of items) {
       const c = extras.lastContact.get(i.employee.id);
       if (c) i.lastContact = c;

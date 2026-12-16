@@ -104,15 +104,16 @@ export class DataJobs {
     this.svc.db.touchMeta();
   }
 
-  private people(ids: string[]): Employee[] {
-    return ids.map((id) => this.svc.db.get('employees', id)).filter((e): e is Employee => !!e);
+  /** ST10b (review of PR 231): a job runs outside a request; withData loads the staff it reads. */
+  private people(ids: string[]): Promise<Employee[]> {
+    return this.svc.withData(() => this.svc.db.getMany('employees', ids));
   }
 
   private async step(stage: DataStage, ids: string[]): Promise<void> {
     const svc = this.svc;
     const c = this.counts[stage];
     if (stage === 'addresses') {
-      const people = this.people(ids);
+      const people = await this.people(ids);
       const found = await geocodeAll(svc, people.map((e) => e.home));
       await this.save(() => {
         const located: string[] = [];
@@ -135,7 +136,7 @@ export class DataJobs {
       return;
     }
     if (stage === 'commutes') {
-      const people = this.people(ids).filter((e) => e.home.location);
+      const people = (await this.people(ids)).filter((e) => e.home.location);
       const recs = await inBatches(people, PARALLEL.commutes, async (e) => {
         const site = svc.db.meta.sites.find((s) => s.id === e.siteId);
         return site ? svc.opts.commutes.forEmployee(e, site).catch(() => null) : null;
@@ -167,8 +168,8 @@ export class DataJobs {
     // trips: only a live API fetches them; on recorded data there is nothing to fetch.
     let ptAt: [string, RoutingFile['ptAt'][string]][] = [];
     if (svc.opts.commutes.kind === 'live') {
-      const people = this.people(ids).filter((e) => e.home.location);
-      const got = await inBatches(people, PARALLEL.trips, (e) => refresh(svc, e.id, { what: ['trips'] }, this.save).catch(() => null));
+      const people = (await this.people(ids)).filter((e) => e.home.location);
+      const got = await inBatches(people, PARALLEL.trips, (e) => svc.withData(() => refresh(svc, e.id, { what: ['trips'] }, this.save)).catch(() => null));
       c.failed += got.filter((r) => !r || r.unavailable.length > 0).length + (ids.length - people.length);
       // R7: PT at the person's start - 30, + 30 and 08:00, for the flexible-start and long-commute insights.
       const src = svc.opts.commutes;

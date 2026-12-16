@@ -2,7 +2,7 @@
  * P6 (M7): closures with dates on a car park card in Parking setup (A4). The desk says what
  * closes and when, sees the capacity those days and who is hit with a proposed fix (a move, or
  * the company's compensation), may change a fix, then saves a draft or applies it and tells the
- * people hit. The rules are the engine's (`closureImpact`), the same in mock mode.
+ * people hit. The rules are the engine's (`closureImpact`).
  */
 import { useState } from 'react';
 import type { CarPark, Closure, ClosureFix, SpaceFeature } from '@pareto/parking';

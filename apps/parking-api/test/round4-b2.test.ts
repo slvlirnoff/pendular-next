@@ -332,17 +332,6 @@ describe('U8 (Q1): a price rise for current holders, from a date (run 3, M-04)',
     expect(next.priceChanges?.[0]).toMatchObject({ from: '2027-01-01', offerVersion: 2 });
   });
 
-  it('mock mode follows the same rule', async () => {
-    const { createFixtureApi } = await import('@pareto/parking/contract');
-    const m = createFixtureApi(fx);
-    const h = (method: string, url: string, body?: unknown, user = DESK) => m.handle({ method, url, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user }, body });
-    const yearly = fx.company.offers.find((o) => o.id === 'yearly-permit-lhq')!;
-    const price = { ...yearly.price!, chf: 121, byCarPark: Object.fromEntries(Object.entries(yearly.price!.byCarPark ?? {}).map(([k, v]) => [k, Math.round(v * 1.1)])) };
-    expect((await h('POST', '/api/offers/yearly-permit-lhq/versions', { ...yearly, price })).status).toBe(400);
-    expect((await h('POST', '/api/offers/yearly-permit-lhq/versions', { ...yearly, price, validFrom: '2026-12-16', holders: { from: '2026-12-16' } })).status).toBe(200);
-    const news = (await h('GET', '/api/me/notifications', undefined, 'E-0001')).body as any;
-    expect(news.items.some((n: any) => n.kind === 'grantChange')).toBe(true);
-  });
 });
 
 describe('Q3: welcome mails for joiners', () => {

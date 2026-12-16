@@ -4,7 +4,7 @@
  * start. Two implementations: memory (the demo default, nothing kept across restarts, reset by
  * POST /api/demo/reset) and Postgres (./postgres.ts, Node only).
  */
-import type { ChangeSet, Snapshot } from '../state.js';
+import type { ChangeSet, CollectionName, DocSource, KeptRow, Snapshot } from '../state.js';
 import { memoryAuditStore, type AuditStore } from '../audit.js';
 
 export interface Store {
@@ -22,6 +22,20 @@ export interface Store {
   close(): Promise<void>;
   /** Health (GET /api/health/services): the database answers. Memory has nothing to ask. */
   ping?(): Promise<void>;
+  /**
+   * ST10b: collections this store keeps out of memory: `load()` leaves them empty and the API reads
+   * them through `source` when a request needs them (state.ts `Miss`).
+   */
+  externals?: readonly CollectionName[];
+  source?: DocSource;
+  /**
+   * ST10c: values kept per month (ledger lines, parking use), so a restart does not compute a year
+   * again. A write drops those of the months it touched in its own transaction (`ChangeSet.kept`);
+   * `save` keeps a value only if no write came since `gen()` was read before computing it.
+   */
+  kept?: { load(): Promise<KeptRow[]>; save(row: KeptRow, gen: number): Promise<void>; gen(): number };
+  /** ST10b test store only: `replace` without waiting. */
+  replaceNow?(snapshot: Snapshot): void;
 }
 
 /** Password hashes per user id and one-time set-password tokens (stored as their SHA-256). */

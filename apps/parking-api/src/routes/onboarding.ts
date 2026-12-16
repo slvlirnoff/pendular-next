@@ -55,7 +55,7 @@ export function blankSnapshot(svc: Service, name: string, id: string, keepUser?:
  */
 export function retimeDailyRounds(svc: Service): void {
   const cal = svc.holidays;
-  for (const r of svc.db.all('rounds')) {
+  for (const r of [...(svc.db.by('rounds', 'status', (x) => x.status).get('open') ?? [])]) {
     if (r.kind !== 'daily' || r.status !== 'open') continue;
     const runsAt = at(previousWorkingDay(r.covers.from, cal), svc.dailyTimes(r.carParkIds[0]).runsAt);
     if (runsAt !== r.runsAt) svc.db.put('rounds', { ...r, runsAt, closesAt: runsAt });
@@ -73,7 +73,7 @@ export const onboardingRoutes: Handlers = {
       offers: svc.db.all('offers'),
       exclusivityGroups: svc.db.all('exclusivityGroups'),
       roundPolicies: svc.db.all('roundPolicies'),
-      rounds: svc.db.all('rounds'),
+      rounds: svc.roundsNotDaily(), // yearly ones only are read
       deskUsers: svc.db.meta.deskUsers,
       today: svc.today(),
       employees: svc.db.all('employees').map((e) => ({ siteId: e.siteId, geocoded: (e.home.quality === 'exact' || e.home.quality === 'street') && !e.home.farFromTownKm })),
@@ -92,7 +92,7 @@ export const onboardingRoutes: Handlers = {
   // Q11 settings lock (Cyprien 10 Dec): open with a reason, change several settings, freeze.
   'GET /api/settings/lock': ({ svc, who }) => {
     svc.deskRead(who);
-    return settingsLockOf(svc.db.meta.company, svc.db.all('rounds'));
+    return settingsLockOf(svc.db.meta.company, svc.roundsForLock());
   },
   'POST /api/settings/open': ({ svc, who, body }) => {
     const by = svc.deskWrite(who, 'config');
@@ -171,7 +171,7 @@ export const onboardingRoutes: Handlers = {
     const ids = new Set(pools.map((p) => p.id));
     const grants = svc.db.all('grants').filter((g) => g.poolId && ids.has(g.poolId) && (g.endedOn ?? g.to) >= today).length;
     const bookings = svc.db.all('bookings').filter((b) => b.carParkId === cp.id && b.date >= today && b.status === 'granted').length;
-    const rounds = svc.db.all('rounds').filter((r) => r.kind !== 'daily' && r.carParkIds.includes(cp.id)).length;
+    const rounds = svc.roundsNotDaily().filter((r) => r.kind !== 'daily' && r.carParkIds.includes(cp.id)).length;
     if (grants || bookings || rounds) conflict('carParkInUse', `${cp.name} has ${grants} running spaces, ${bookings} booked days and ${rounds} rounds: it cannot be removed`);
     for (const p of pools) svc.db.remove('pools', p.id);
     for (const r of svc.db.all('rounds').filter((r) => r.kind === 'daily' && r.status === 'open' && r.carParkIds.includes(cp.id))) svc.db.remove('rounds', r.id);

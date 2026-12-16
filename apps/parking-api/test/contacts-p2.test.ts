@@ -1,6 +1,5 @@
 /** P2 (M3): calls and e-mails the desk logs, and the desk acting for a person. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import type { Booking, Contact, ParkingRequest, Release } from '@pareto/parking/types';
 import type { OnBehalfCheck } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
@@ -21,15 +20,6 @@ function client() {
     return { status: res.status, body: (await res.json()) as T };
   };
   return { app, call };
-}
-
-function mock() {
-  const api = createFixtureApi(fx);
-  const call = async <T = any>(method: string, url: string, user: string | null = DESK, body?: unknown): Promise<{ status: number; body: T }> => {
-    const r = await api.handle({ method, url, headers: user ? { 'X-Demo-User': user } : {}, body });
-    return { status: r.status, body: r.body as T };
-  };
-  return { call };
 }
 
 describe('P2: contacts and acting for a person', () => {
@@ -63,7 +53,7 @@ describe('P2: contacts and acting for a person', () => {
   });
 
   it('checks before promising: Anne keeps her PT subsidy alongside, accessible spaces free, quota skipped', async () => {
-    for (const { call } of [client(), mock()]) {
+    for (const { call } of [client()]) {
       const chk = (await call<OnBehalfCheck>('GET', `/api/desk/people/${ANNE}/check?offerId=temporary-medical&from=2026-12-14&to=2027-01-22&carParkId=lhq-garage&feature=accessible`)).body;
       expect(chk.eligible).toBe(true);
       const keys = chk.lines.map((l) => l.key);
@@ -75,7 +65,7 @@ describe('P2: contacts and acting for a person', () => {
   });
 
   it('turns Anne’s e-mail into a request: made by the desk, the note joins the proofs, the desk decides', async () => {
-    for (const { call } of [client(), mock()]) {
+    for (const { call } of [client()]) {
       const contact = (await call<Contact[]>('GET', `/api/desk/contacts?employeeId=${ANNE}`)).body[0]!;
       const r = (await call<ParkingRequest>('POST', `/api/desk/people/${ANNE}/requests`, DESK, { offerId: 'temporary-medical', period: { from: '2026-12-14', to: '2027-01-22' }, carParkId: 'lhq-garage', contactId: contact.id })).body;
       expect(r).toMatchObject({ employeeId: ANNE, offerId: 'temporary-medical', status: 'needsCheck', period: { from: '2026-12-14', to: '2027-01-22' }, madeBy: { deskUserId: DESK, contactId: contact.id } });

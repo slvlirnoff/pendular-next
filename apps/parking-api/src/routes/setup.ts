@@ -2,6 +2,7 @@
 import type { CarParkInput, EligibilityCount } from '@pareto/parking/contract';
 import type { CarPark, Condition, Offer, OfferType, PersonaId, PoolCategory, ProcessKind, RuleField, SpacePool } from '@pareto/parking/types';
 import { RULE_FIELDS } from '@pareto/parking/types';
+import { addDays } from '../util.js';
 import { engine } from '../domain/engine.js';
 import { HttpError, badRequest, conflict, notFound, type Service } from '../service.js';
 import { surveyTick } from './survey.js';
@@ -16,33 +17,32 @@ import { remindLateVisitors } from './reception.js';
 import { ensureYearlyRounds } from '../domain/yearlyRounds.js';
 import { yearlyRoundSpaces, slotListProblems, withDailyPolicy, offersWithConfig, editInPlace, isPeriodGrant, holderPriceChanges, holdersFromProblem, makeVersion, validFromProblem, versionId, versionStatus, versionsOf } from '@pareto/parking';
 import { notifyEmployee } from '../notify.js';
-import { demoCompanies, openDemoCompany, sessionInfo } from '@pareto/parking/contract';
+import { demoCompanies, openDemoCompany, sessionInfo, waitlistClosedNews } from '@pareto/parking/contract';
 import { accessOf, idProblem, payrollAfterRename, renamedOfferId, poolFeatureProblem, priceChangeNews, type OfferVersionInfo } from '@pareto/parking/contract';
 
 /** Every offer's versions with how many requests and running grants each has (T7). */
 function versionInfos(svc: Service): OfferVersionInfo[] {
   const records = svc.db.all('offerVersions');
   const today = svc.today();
-  const reqs = new Map<string, number>();
+  // ST10b: the request counts come from one SQL count; only grants still running and days still to come are read.
+  const reqs = new Map(Object.entries(svc.db.aggregate('requestVersions')));
+  const grantsNow = svc.db.range('grants', today, '9999-12-31').filter((g) => isPeriodGrant(g) && !(g.endedOn !== undefined && g.endedOn < g.from));
+  const daysAhead = svc.db.range('bookings', today, '9999-12-31').filter((b) => b.requestId && b.status === 'granted');
   const versionOfRequest = new Map<string, string>();
-  for (const r of svc.db.all('requests')) {
-    const k = versionId(r.offerId, r.offerVersion ?? 1);
-    reqs.set(k, (reqs.get(k) ?? 0) + 1);
-    versionOfRequest.set(r.id, k);
-  }
+  const asked = [...new Set([...grantsNow.filter((g) => !g.offerVersion).map((g) => g.requestId), ...daysAhead.map((b) => b.requestId!)])];
+  for (const r of svc.db.getMany('requests', asked)) versionOfRequest.set(r.id, versionId(r.offerId, r.offerVersion ?? 1));
   const grants = new Map<string, number>();
   const now = new Map<string, number>();
-  for (const g of svc.db.all('grants')) {
+  for (const g of grantsNow) {
     // Day grants count as their days (below), not as grants.
-    if (!isPeriodGrant(g) || (g.endedOn ?? g.to) < today || (g.endedOn !== undefined && g.endedOn < g.from)) continue;
     const k = g.offerVersion ? versionId(g.offerId, g.offerVersion) : (versionOfRequest.get(g.requestId) ?? versionId(g.offerId, 1));
     grants.set(k, (grants.get(k) ?? 0) + 1);
     if (g.from <= today) now.set(k, (now.get(k) ?? 0) + 1);
   }
   const days = new Map<string, number>();
-  for (const b of svc.db.all('bookings')) {
-    const k = b.requestId ? versionOfRequest.get(b.requestId) : undefined;
-    if (k && b.status === 'granted' && b.date >= today) days.set(k, (days.get(k) ?? 0) + 1);
+  for (const b of daysAhead) {
+    const k = versionOfRequest.get(b.requestId!);
+    if (k) days.set(k, (days.get(k) ?? 0) + 1);
   }
   return svc.db.all('offers').flatMap((o) =>
     versionsOf(o, records).map(({ offer, ...rec }) => ({ ...rec, status: versionStatus(rec, o), requests: reqs.get(rec.id) ?? 0, grants: grants.get(rec.id) ?? 0, holdersNow: now.get(rec.id) ?? 0, days: days.get(rec.id) ?? 0, offer })),
@@ -319,6 +319,10 @@ export const setupRoutes: Handlers = {
 /** Moves the clock and runs what is due (demo clock route; the real clock's ticker in production). */
 export async function advanceClock(svc: Service, now: string): Promise<{ now: string; ran: string[] }> {
   const ran = svc.setClock(now);
+  // ST1: waiting lists past their close time: the day requests expire; people whose day just closed hear it.
+  const closed = svc.closeWaitlists();
+  const recent = addDays(svc.today(), -1);
+  for (const c of closed) if (c.dates.some((d) => d >= recent)) notifyEmployee(svc, waitlistClosedNews(c, svc.db.get('carParks', svc.db.get('requests', c.requestId)?.carParkId ?? '')?.name));
   // T8: an approved address change takes effect on its move date.
   await applyDueMoves(svc);
   // AG3: the one reminder of an ask to confirm an address, once its answer date has passed.

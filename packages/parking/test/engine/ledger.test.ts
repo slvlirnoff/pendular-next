@@ -40,7 +40,7 @@ group('ledger', () => {
       ['S', 4],
       ['O', 4],
     ]);
-    expect(of('visitorCharge')).toEqual([{ month: '2026-12', kind: 'visitorCharge', chf: 8, costCentre: 'CC-1', ref: 'B4', basis: '2026-12-10 Full day' }]);
+    expect(of('visitorCharge')).toEqual([{ month: '2026-12', kind: 'visitorCharge', chf: 8, costCentre: 'CC-1', ref: 'B4', carParkId: 'g', basis: '2026-12-10 Full day' }]);
   });
 
   it('credits every released day, rebooked or not, half for a half day', () => {

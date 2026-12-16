@@ -59,11 +59,11 @@ export const payrollRoutes: Handlers = {
   },
   'GET /api/me/statement': ({ svc, who, query }) => {
     const e = svc.employeeOf(who);
-    return statementOf(e.id, yearOf(query.get('year'), svc), svc.payrollInputs());
+    return statementOf(e.id, yearOf(query.get('year'), svc), svc.payrollInputsFor(e.id));
   },
   'GET /api/desk/people/:id/statement': ({ svc, who, params, query }) => {
     svc.deskRead(who);
     const e = svc.employee(params.id);
-    return statementOf(e.id, yearOf(query.get('year'), svc), svc.payrollInputs());
+    return statementOf(e.id, yearOf(query.get('year'), svc), svc.payrollInputsFor(e.id));
   },
 };

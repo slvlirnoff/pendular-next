@@ -1,19 +1,20 @@
 /** A7 occupancy and gate list, A8 finance and exports, A9 insights, A10 modal split and Scope 3. */
 import { plateOn, suspendedOn } from '@pareto/parking';
 import { financeBasisText, bookingPlateOn, replacedPlatesOf, dayAccessRows, dayAsksOf, temporaryCarOn, financeByCostCentre, nudgeCorridor } from '@pareto/parking/contract';
-import { parkingUse, revenueByCarPark, type CarParkRevenueRow, type FinanceLine, type FinanceView, type GateRow, type InsightsView, type ParkingUseView, type WhatIfResult } from '@pareto/parking/contract';
+import { parkingUse, usePart, revenueByCarPark, type UsePart, type CarParkRevenueRow, type FinanceLine, type FinanceView, type GateRow, type InsightsView, type ParkingUseView, type WhatIfResult } from '@pareto/parking/contract';
 import { accessWorkbook, buildReportData, parkingUseWorkbook, payrollWorkbook, scope3Workbook, type AccessRow, type ParkingStats, type PayrollLayout, type ReportData, type ReportInput } from '@pareto/parking/report';
 import type { InsightsInput } from '@pareto/parking/insights';
-import type { DayPart, Employee, FinderId, Grant, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
+import type { Booking, DayPart, ParkingRequest, Employee, FinderId, Grant, LedgerKind, PoolCategory, Segment, Weekday } from '@pareto/parking/types';
 import { activeOn, engine } from '../domain/engine.js';
 import { permitFixesOn } from '@pareto/parking';
 import { DEFAULT_INSIGHTS_OPTIONS, optionsForConfig, FINDER_IDS, FINDER_NAMES, finderCondition, insightsView, modalSplit, runFinder, scope3, scope3Csv, startOf } from '@pareto/parking/insights';
 import { type Service, type Who, HttpError, badRequest, isPermitGrant, notFound, dateParam, yearParam } from '../service.js';
-import { addDays, lastOfMonth, pct, round2, toCsv } from '../util.js';
+import { addDays, addMonths, lastOfMonth, monthOf, pct, round2, toCsv } from '../util.js';
+import type { ProcessContext } from '@pareto/parking';
 import type { Handlers } from './router.js';
 import { notifyEmployee } from '../notify.js';
 import { fmtChf, fullSlot, payrollMonthOf, slotFor, slotWithin, wageLinesOf } from '@pareto/parking';
-import { modulesOf } from '@pareto/parking';
+import { isPeriodGrant, modulesOf } from '@pareto/parking';
 import { reportStore } from './fleet.js';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -32,7 +33,15 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   const full = fullSlot(svc.config);
   const releasedGrants = new Set(svc.db.all('releases').filter((r) => r.date === date && r.carParkId === carParkId && !r.undoneAt && slotWithin(svc.config, { slotId: full.id }, r)).map((r) => r.grantId));
   const pools = new Map(svc.db.all('pools').map((p) => [p.id, p]));
-  const replaced = replacedPlatesOf(svc.db.all('grants'), date);
+  // ST10b: the grants running that day and the day's bookings, read for the day only (a plate
+  // replaced on a grant counts when that grant ran in the last year).
+  const dayGrants = svc.db.range('grants', date, date);
+  const dayBookings = svc.db.range('bookings', date, date);
+  svc.db.getMany('requests', [...dayGrants, ...dayBookings].map((x) => x.requestId).filter((x): x is string => !!x));
+  svc.db.getMany('employees', [...dayGrants, ...dayBookings].map((x) => x.employeeId));
+  // ST10c: vehicle changes live on period attributions (spaces): those of the last year, not a year of day attributions.
+  const yearAgo = addDays(date, -366);
+  const replaced = replacedPlatesOf([...(svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? []).filter((g) => g.from <= date && (g.endedOn ?? g.to) >= yearAgo), ...dayGrants.filter((g) => !isPeriodGrant(g))], date);
   const plateOf = (emp: string, requestId?: string) => (requestId ? svc.db.get('requests', requestId)?.plate : undefined) ?? svc.employee(emp).declared.plates?.[0] ?? null;
   const cp = svc.db.get('carParks', carParkId);
   const site = cp ? svc.db.meta.sites.find((s) => s.id === cp.siteId) : undefined;
@@ -58,7 +67,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
   };
   // P6: permits sent elsewhere by a closure are off this list; those sent here are on it.
   const { away, movedTo } = permitFixesOn(svc.db.all('closures'), date);
-  for (const g of svc.db.all('grants')) {
+  for (const g of dayGrants) {
     // P3: a suspended permit is off the list; a vehicle change shows from its date.
     if (g.carParkId !== carParkId || !isPermitGrant(g) || !activeOn(g, date) || releasedGrants.has(g.id) || away.has(g.id) || suspendedOn(g, date)) continue;
     const e = svc.employee(g.employeeId);
@@ -73,7 +82,7 @@ export function gate(svc: Service, carParkId: string, date: string): GateRowTime
     push({ plate: temporaryCarOn(e.vehicles, date)?.plate ?? plateOf(e.id, g?.requestId), employeeId: e.id, name: svc.nameOf(e), why: 'permit', ...(f.to?.space ? { space: f.to.space } : {}), part: 'full', ...times(e, 'full') });
   }
   // Full-day bookings first, so a half day of the same person is not listed again.
-  const bookings = svc.db.all('bookings').filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
+  const bookings = dayBookings.filter((b) => b.carParkId === carParkId && b.date === date && b.status === 'granted').sort((a, b) => (a.part === 'full' ? 0 : 1) - (b.part === 'full' ? 0 : 1));
   for (const b of bookings) {
     const e = svc.employee(b.employeeId);
     push({ plate: b.visitor ? (b.plate ?? null) : bookingPlateOn(e, date, b.plate, replaced, plateOf(e.id, b.requestId)), employeeId: e.id, name: svc.nameOf(e), ...(b.visitor ? { visitor: b.visitor, bookingId: b.id, ...(b.arrivedAt ? { arrivedAt: b.arrivedAt } : {}) } : {}), why: b.visitor ? 'visitor' : 'booking', ...(b.space ? { space: b.space } : {}), part: b.part, ...(b.visitor ? { arrival: b.arrival ?? null, leaves: null } : times(e, b.part, b.slotId)) });
@@ -105,25 +114,62 @@ const KINDS: LedgerKind[] = ['permitFee', 'occasionalFee', 'visitorCharge', 'rel
  * its own year and stays the same size however many years are kept.
  */
 export function insightsInput(svc: Service, year?: number): InsightsInput {
-  const all = insightsInputAll(svc);
-  if (year === undefined) return all;
-  const y = String(year);
+  const all = insightsInputAll(svc, false);
+  const today = svc.today();
+  const y = String(year ?? Number(today.slice(0, 4)));
   const last = `${y}-12-31`;
-  return { ...all, bookings: all.bookings!.filter((b) => b.date.startsWith(y)), releases: all.releases!.filter((r) => r.date.startsWith(y)), today: all.today! < last ? all.today : last };
+  const on = today < last ? today : last;
+  // ST10c: what the figures read, not every table: the period attributions and those of the day (held
+  // today), and the year's bookings and requests in a light copy kept per month (yearParts). Without a
+  // year the figures read the current year (findings: usage, idle spaces), as before.
+  const periods = svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [];
+  const lean = yearParts(svc, y);
+  return {
+    ...all,
+    grants: [...periods, ...svc.db.range('grants', on, on).filter((g) => !isPeriodGrant(g))],
+    bookings: lean.bookings,
+    requests: lean.requests,
+    ...(year === undefined ? {} : { releases: all.releases!.filter((r) => r.date.startsWith(y)), today: on }),
+  };
 }
 
-function insightsInputAll(svc: Service): InsightsInput {
+/** ST10c: the fields of a booking the figures read. */
+const lightBooking = (b: Booking): Booking => ({ id: b.id, employeeId: b.employeeId, carParkId: b.carParkId, ...(b.poolId ? { poolId: b.poolId } : {}), date: b.date, part: b.part, ...(b.slotId ? { slotId: b.slotId } : {}), status: b.status, ...(b.visitor ? { visitor: b.visitor } : {}) }) as Booking;
+
+/** ST10c: the year's bookings and requests (light copies), kept per month; each month read alone. */
+export function yearParts(svc: Service, y: string): { bookings: Booking[]; requests: ParkingRequest[] } {
+  const bookings: Booking[] = [];
+  const requests = new Map<string, ParkingRequest>();
+  for (let i = 1; i <= 12; i++) {
+    const m = `${y}-${String(i).padStart(2, '0')}`;
+    let computed = false;
+    const part = svc.monthMemo('insights', m, ['bookings', 'requests'], [], '', () => {
+      computed = true;
+      return {
+        bookings: svc.db.range('bookings', `${m}-01`, lastOfMonth(m)).filter((b) => b.date.startsWith(m)).map(lightBooking),
+        requests: svc.db.lightRequests(`${m}-01`, lastOfMonth(m)) as unknown as ParkingRequest[],
+      };
+    });
+    if (computed) svc.dropLoaded();
+    bookings.push(...part.bookings);
+    for (const r of part.requests) requests.set(r.id, r);
+  }
+  return { bookings, requests: [...requests.values()] };
+}
+
+/** Everything (ST10c: the tests compare insightsInput with it). */
+export function insightsInputAll(svc: Service, big = true): InsightsInput {
   return {
     config: svc.config,
     employees: svc.db.all('employees'),
     commutes: svc.db.all('commutes'),
-    grants: svc.db.all('grants'),
+    grants: big ? svc.db.all('grants') : [],
     survey: svc.db.all('survey'),
     sites: svc.db.meta.sites,
     offers: svc.db.all('offers'),
-    bookings: svc.db.all('bookings'),
+    bookings: big ? svc.db.all('bookings') : [],
     releases: svc.db.all('releases'),
-    requests: svc.db.all('requests'),
+    requests: big ? svc.db.all('requests') : [],
     carParks: svc.db.all('carParks'),
     pools: svc.db.all('pools'),
     crews: svc.db.all('crews'),
@@ -140,7 +186,11 @@ function financeView(svc: Service, month: string): FinanceView {
   const year = Number(month.slice(0, 4));
   const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
   const upTo = months.filter((m) => m <= month);
-  const ledger = new Map(months.map((m) => [m, svc.ledger(m)]));
+  const ledger = new Map(months.map((m) => [m, svc.ledger(m, true)]));
+  // ST10b: fees, subsidies and holders come from the period attributions (one slice, not every day's).
+  const periodGrants = svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [];
+  const grantById = new Map(periodGrants.map((g) => [g.id, g]));
+  const grantOf = (id: string) => grantById.get(id) ?? svc.db.get('grants', id);
   const sum = (ms: string[], f: (l: { kind: LedgerKind; chf: number; costCentre: string }) => boolean) => round2(ms.flatMap((m) => ledger.get(m)!).filter(f).reduce((a, l) => a + l.chf, 0));
   const basis = (kind: LedgerKind) => {
     const ls = ledger.get(month)!.filter((l) => l.kind === kind);
@@ -150,7 +200,7 @@ function financeView(svc: Service, month: string): FinanceView {
         // All car parks of the company: say where they are, so 301 is not read against one pool of 240.
         const perCarPark = new Map<string, Set<string>>();
         for (const l of ls) {
-          const g = l.ref ? svc.db.get('grants', l.ref) : undefined;
+          const g = l.ref ? grantOf(l.ref) : undefined;
           const cp = g?.carParkId ? svc.db.get('carParks', g.carParkId)?.name ?? g.carParkId : '?';
           perCarPark.set(cp, (perCarPark.get(cp) ?? new Set()).add(l.employeeId ?? ''));
         }
@@ -176,7 +226,7 @@ function financeView(svc: Service, month: string): FinanceView {
     const ls = ledger.get(month)!.filter((l) => l.kind === kind);
     const perCarPark = new Map<string, Set<string>>();
     if (kind === 'permitFee') for (const l of ls) {
-      const g = l.ref ? svc.db.get('grants', l.ref) : undefined;
+      const g = l.ref ? grantOf(l.ref) : undefined;
       const cp = g?.carParkId ? svc.db.get('carParks', g.carParkId)?.name ?? g.carParkId : '?';
       perCarPark.set(cp, (perCarPark.get(cp) ?? new Set()).add(l.employeeId ?? ''));
     }
@@ -193,7 +243,7 @@ function financeView(svc: Service, month: string): FinanceView {
   };
   const lines: FinanceLine[] = KINDS.map((kind) => ({ kind, basis: basis(kind) ?? '', ...withText(basisText(kind)), month: sum([month], (l) => l.kind === kind), yearToDate: sum(upTo, (l) => l.kind === kind) })).filter((l) => (l.kind !== 'closureCredit' && l.kind !== 'travelRefund') || l.yearToDate !== 0);
   const holdersAt = (d: string) => {
-    const g = svc.db.all('grants').filter((x) => activeOn(x, d));
+    const g = periodGrants.filter((x) => activeOn(x, d));
     const offerType = (id: string) => svc.db.get('offers', id)?.type;
     return {
       'Yearly space (car)': g.filter((x) => x.kind === 'permit' && offerType(x.offerId) === 'yearlyPermit').length,
@@ -222,8 +272,12 @@ function financeView(svc: Service, month: string): FinanceView {
 
 /** Fees, charges and credits per car park, over the ledger lines given (Finance, Parking and costs PDF). */
 function carParkRevenue(svc: Service, lines: import('@pareto/parking/types').LedgerLine[], on: string, siteId?: string): CarParkRevenueRow[] {
-  const ctx = svc.ctx();
-  return revenueByCarPark({ lines, carParks: ctx.carParks.filter((c) => !siteId || c.siteId === siteId), pools: ctx.pools, grants: ctx.grants, bookings: ctx.bookings, releases: ctx.releases, closures: ctx.closures, on });
+  // ST10b: day lines name their car park; spaces and fees come from the period attributions only.
+  const ext = svc.db.isExternal('grants');
+  const grants = ext ? (svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? []) : svc.db.all('grants');
+  const bookings = ext ? [] : svc.db.all('bookings');
+  const ctx = svc.ctx(); // grants and bookings are read only when asked
+  return revenueByCarPark({ lines, carParks: ctx.carParks.filter((c) => !siteId || c.siteId === siteId), pools: ctx.pools, grants, bookings, releases: ctx.releases, closures: ctx.closures, on });
 }
 
 export const reportRoutes: Handlers = {
@@ -235,7 +289,7 @@ export const reportRoutes: Handlers = {
     const to = query.get('to') ?? addDays(from, 4);
     if (!DATE.test(from) || !DATE.test(to) || to < from) badRequest('from and to are dates, from before to');
     if (addDays(from, 400) < to) badRequest('At most 400 days at a time');
-    return { carParkId, from, to, cells: engine.occupancy(carParkId, from, to, svc.ctxWindow(from, to)), asks: dayAsksOf(svc.db.all('requests'), carParkId, from, to) };
+    return { carParkId, from, to, cells: engine.occupancy(carParkId, from, to, svc.ctxWindow(from, to)), asks: dayAsksOf(svc.db.sliceMany('requests', 'status', (r) => r.status, ['submitted', 'needsCheck']), carParkId, from, to) };
   },
   'GET /api/occupancy/gate': ({ svc, who, query }) => {
     svc.deskRead(who);
@@ -449,9 +503,18 @@ export function parkingUseFor(svc: Service, who: Who, query: URLSearchParams): P
   if (to < from) badRequest('to is on or after from');
   const siteId = query.get('siteId') || undefined;
   if (siteId) svc.site(siteId);
+  // ST10c: the day figures are kept per month (useParts).
+  const base = svc.ctx();
+  const ds = Object.getOwnPropertyDescriptors(base) as Record<string, PropertyDescriptor>;
+  delete ds.grants;
+  delete ds.bookings;
+  // Attributions are read for the last day only (permits held then), after the day figures.
+  const yesterday = addDays(svc.today(), -1);
+  const last = to < yesterday ? to : yesterday;
+  const ctx = Object.defineProperties({ bookings: [] }, { ...ds, grants: { get: () => svc.db.range('grants', last, last), enumerable: true } }) as unknown as ProcessContext;
   return parkingUse({
-    ctx: svc.ctx(),
-    requests: svc.db.all('requests'),
+    ctx,
+    part: (a, b) => useParts(svc, a, b),
     employees: svc.db.all('employees'),
     homeKm: new Map(svc.db.all('commutes').map((c) => [c.employeeId, c.homeKm])),
     from,
@@ -461,6 +524,34 @@ export function parkingUseFor(svc: Service, who: Who, query: URLSearchParams): P
     // A call without a desk user (curl, no sign-in) gets no grade either.
     withGrade: who.kind === 'desk' && who.user.role === 'hr',
   });
+}
+
+/** ST10c: what one month of parking use reads, by month and whole. */
+const USE_MONTHLY = ['grants', 'bookings', 'releases', 'requests'] as const;
+const USE_WHOLE = ['carParks', 'pools', 'closures', 'offers', 'crews', 'exclusivityGroups'] as const;
+
+/**
+ * ST10c: the day figures of every car park from..last, kept per month: a write recomputes the months it
+ * touched (and their neighbours: a window reads two days either side). Each month reads only its own
+ * days (attributions, bookings, day requests); with the store, they are dropped once its figures are kept.
+ */
+export function useParts(svc: Service, from: string, last: string): UsePart {
+  const out: UsePart = { days: {}, booked: {} };
+  if (from > last) return out;
+  for (let m = monthOf(from); m <= monthOf(last); m = addMonths(m, 1)) {
+    const a = `${m}-01` < from ? from : `${m}-01`;
+    const b = lastOfMonth(m) > last ? last : lastOfMonth(m);
+    let computed = false;
+    const part = svc.monthMemo('parkingUse', m, USE_MONTHLY, USE_WHOLE, `${a}..${b}`, () => {
+      computed = true;
+      // The requests in light copies (the fields the day figures read), one narrow load.
+      return usePart(svc.ctxWindow(a, b), svc.db.lightRequests(a, b) as unknown as ParkingRequest[], a, b);
+    }, [addMonths(m, -1), addMonths(m, 1)], true);
+    if (computed) svc.dropLoaded();
+    for (const [cp, days] of Object.entries(part.days)) (out.days[cp] ??= []).push(...days);
+    Object.assign(out.booked, part.booked);
+  }
+  return out;
 }
 
 /** The report's figures: insights plus, for the PDF, the parking year from the engine. */

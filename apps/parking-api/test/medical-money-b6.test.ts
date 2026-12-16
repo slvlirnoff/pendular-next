@@ -1,5 +1,5 @@
 /**
- * B6 (run 4 fixes Y3, Y8, QW5), on the parking API and the fixture API (`?mock=1`):
+ * B6 (run 4 fixes Y3, Y8, QW5):
  * - Y3: temporary medical parking asks From and Until, at most the offer's longest stay (90 days);
  *   the desk grants it to Until; five days before, the holder is reminded; an extension keeps the
  *   same grant and space and moves its end;
@@ -8,7 +8,7 @@
  * - QW5: a subsidy grant says its monthly amount and first payslip.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type LeaveResult, type MyGrant, type MyOffer } from '@pareto/parking/contract';
+import { type LeaveResult, type MyGrant, type MyOffer } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, Notification, ParkingRequest } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -28,15 +28,7 @@ async function real(): Promise<Call> {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
-for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, open] of [['parking API', real]] as const) {
   describe(`B6 medical, money and leavers on the ${label}`, () => {
     it('Y3: From and Until up to 90 days; attributed to Until; reminded five days before; extended on the same attribution', async () => {
       const call = await open();

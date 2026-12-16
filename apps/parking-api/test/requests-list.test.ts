@@ -1,6 +1,6 @@
-/** Requests list and person Days tab (Cyprien 10 Dec 2026, Q5-Q6): API and mock mode answer the same. */
+/** Requests list and person Days tab (Cyprien 10 Dec 2026, Q5-Q6). */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type PersonDays, type RequestList } from '@pareto/parking/contract';
+import { type PersonDays, type RequestList } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { openApp } from '../src/app.js';
 
@@ -15,15 +15,7 @@ async function api(): Promise<Call> {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, url, user, body) => {
-    const res = await m.handle({ method, url, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
-for (const [name, open] of [['API', api], ['mock', mock]] as const) {
+for (const [name, open] of [['API', api]] as const) {
   describe(`requests list (${name})`, () => {
     it('lists open requests by default, hides day bookings, counts each state', async () => {
       const call = await open();

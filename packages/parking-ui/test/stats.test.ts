@@ -66,10 +66,9 @@ describe('stats: what is sent, never who', () => {
     expect(actionEvent('POST /api/me/notifications/read', {})).toBeNull();
   });
 
-  it('off without a Umami site, in mock, simulation, desk view and with Do Not Track', async () => {
+  it('off without a Umami site, in simulation, desk view and with Do Not Track', async () => {
     for (const [health, opts, browser] of [
       [{ mode: 'demo' as const }, {}, {}],
-      [HEALTH, { mock: true }, {}],
       [HEALTH, { sim: true }, {}],
       [HEALTH, { deskView: true }, {}],
       [HEALTH, {}, { dnt: '1' }],

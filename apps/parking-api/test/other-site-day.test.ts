@@ -2,10 +2,10 @@
  * Other-site days for everyone (Cyprien, 11 Dec): people travel between sites, so anyone may ask
  * for a day at another site's car park, with or without a space of their own. Without a space it is
  * a plain day there: no release at home, and it counts in the monthly days like any day (M1), over
- * the quota it waits for the desk. Parking API and fixture API (`?mock=1`).
+ * the quota it waits for the desk.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CalendarView, type MyRequest } from '@pareto/parking/contract';
+import { type CalendarView, type MyRequest } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Booking } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -24,14 +24,6 @@ async function real(): Promise<Call> {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 /** Someone at the site with no space this month (as the API sees grants, history included). */
 async function noSpaceAt(call: Call, site: string): Promise<string> {
   for (const id of candidates(site)) {
@@ -47,7 +39,7 @@ const askable = (c: CalendarView) => WORKDAYS.filter((d) => {
   return x && x.mine.state === 'none' && (x.book.state === 'free' || x.book.state === 'waitlist');
 });
 
-for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, open] of [['parking API', real]] as const) {
   describe(`other-site days for people without a space on the ${label}`, () => {
     it('someone at Lausanne HQ with no space asks a day at Renens: a plain day there, one monthly day used', async () => {
       const call = await open();

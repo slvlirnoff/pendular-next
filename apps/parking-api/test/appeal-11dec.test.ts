@@ -4,7 +4,6 @@
  * the round runs puts the request back in that round (not a reserve space), on both APIs.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { AddressChangeRequest, ParkingRequest } from '@pareto/parking/types';
 import { createApp } from '../src/app.js';
@@ -26,14 +25,6 @@ function realApi(opts: Parameters<typeof createApp>[1] = {}): Call {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, body, as = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': as }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 const saved = { ...STATED_WAIT_MS };
 afterEach(() => Object.assign(STATED_WAIT_MS, saved));
 
@@ -55,7 +46,6 @@ describe('an appeal with a wrong address does not wait on live services', () => 
 
 describe.each([
   ['parking API', () => realApi()],
-  ['fixture API', mockApi],
 ])('an appeal upheld before the round runs (%s)', (_name, make) => {
   it('puts the request back in its round, with no decision and no attribution', async () => {
     const call = make();

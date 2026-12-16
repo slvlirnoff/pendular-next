@@ -1,6 +1,6 @@
-/** P3: grant terms (decide with terms and preview) and grant actions, in the API and in mock mode (same answers). */
+/** P3: grant terms (decide with terms and preview) and grant actions. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type DecideResult, type GateList, type GrantActionResult, type GrantDetail, type MessageThread } from '@pareto/parking/contract';
+import { type DecideResult, type GateList, type GrantActionResult, type GrantDetail, type MessageThread } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, ParkingRequest, RequestMessage } from '@pareto/parking/types';
 import { openApp } from '../src/app.js';
@@ -22,14 +22,6 @@ async function real(): Promise<Call> {
   };
 }
 
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 const TERMS = {
   carParkId: 'lhq-garage',
   from: '2027-01-04',
@@ -40,7 +32,7 @@ const TERMS = {
 
 const gate = async (call: Call, date: string, cp = 'lhq-garage') => (await call<GateList>('GET', `/api/occupancy/gate?carParkId=${cp}&date=${date}`, DESK)).body.rows;
 
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`P3 attribution terms and actions (${name})`, () => {
     it('previews an attribution with terms without saving, then attributes with them and asks for the document', async () => {
       const call = await open();

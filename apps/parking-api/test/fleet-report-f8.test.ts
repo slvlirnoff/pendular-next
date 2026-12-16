@@ -5,7 +5,6 @@
  * and what each cost centre was charged.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { readXlsx } from '../../../packages/parking/test/report/readXlsx.js';
 import { createApp } from '../src/app.js';
@@ -23,17 +22,8 @@ const real = (): Call => {
     return { status: res.status, body: await res.json() };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-mobility') => {
-    const r = await api.handle({ method: 'GET', url, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user }, body: undefined });
-    return r.body instanceof Uint8Array ? { status: r.status, body: null, bytes: r.body } : { status: r.status, body: r.body };
-  };
-};
-
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('F8 fleet report (%s)', (_, make) => {
   it('reports the last three full months by default', async () => {
     const call = make();

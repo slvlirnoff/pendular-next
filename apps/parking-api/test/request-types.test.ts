@@ -1,13 +1,11 @@
 /**
- * JM task 2 (Cyprien 15 Dec 2026): the business and operations request types, the same in the API and mock mode.
+ * JM task 2 (Cyprien 15 Dec 2026): the business and operations request types on the parking API.
  * A work day is a day of the car park's day offer, outside the monthly days and charged to a cost centre; a new place,
  * a taxi and another request go to the desk; a taxi is booked by reception, then its fare is entered.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
-import { seedFileOf } from '../src/seed.js';
 
 const fx = loadFixtures();
 type Res = { status: number; body: any };
@@ -21,21 +19,11 @@ const real = (): Call => {
     return { status: res.status, body: text.startsWith('{') || text.startsWith('[') ? JSON.parse(text) : text };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'E-0030', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user, 'X-Audit-Reason': 'test' }, body });
-    return { status: r.status, body: r.body };
-  };
-};
 
 const DESK = 'desk-mobility';
 const days = ['2026-12-10', '2026-12-11', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21', '2026-12-22', '2026-12-23'];
 
-describe.each([
-  ['API', real],
-  ['mock', mock],
-])('request types (%s)', (_name, make) => {
+describe.each([['API', real]])('request types (%s)', (_name, make) => {
   it('a work day is outside the monthly days and says so on its bookings', async () => {
     const call = make();
     expect((await call('/api/me/requests', 'E-0030', 'POST', { offerId: 'work-day', carParkId: 'renens-lot', dates: ['2026-12-14'], part: 'full', work: { costCentre: '' } })).status).toBe(400);

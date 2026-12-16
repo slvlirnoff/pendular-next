@@ -3,7 +3,7 @@ export * from './words.js';
 export * from './api.js';
 export * from './session.js';
 export * from './router.js';
-export { isMockMode, isSimMode, mockFetch } from './mock.js';
+export { isSimMode } from './sim.js';
 export * from './mode.js';
 export { startStats, trackDemo, trackEvent, statsOn } from './stats.js';
 export * from './components/Money.js';

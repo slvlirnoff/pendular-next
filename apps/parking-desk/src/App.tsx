@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTodo } from './lib/useTodo.js';
 import { menuCounts, ofSite } from './lib/todo.js';
 import { dashSite, useDashPrefs } from './lib/dashPrefs.js';
-import { DESK_USER_KEY, href, isProduction, isSimMode, trackDemo, meBase as meAppBase, LangSwitch, MockBanner, Notice, ScreenHead, Show, useApi, useCompanyGuard, useHashPath, useI18n, useRoute, useSignOut, Wordmark } from '@pareto/parking-ui';
+import { DESK_USER_KEY, href, isProduction, isSimMode, trackDemo, meBase as meAppBase, LangSwitch, Notice, ScreenHead, Show, useApi, useCompanyGuard, useHashPath, useI18n, useRoute, useSignOut, Wordmark } from '@pareto/parking-ui';
 import { useAction, useStaff } from './lib/data.js';
 import { ReadOnlyBanner } from './components/ReadOnlyBanner.js';
 import { DataJobsBanner } from './components/DataJobsBanner.js';
@@ -347,7 +347,6 @@ export function App() {
   useCompanyGuard(DESK_USER_KEY);
   const [hashFirst, ...rest] = useHashPath();
   const { t } = useI18n();
-  const { mock } = useApi();
   const me = useRoute('GET /api/me', {});
   const role = me.state === 'ok' && me.data.kind === 'desk' ? me.data.user.role : null;
   // P8: the menu and the screens follow the role (ROLE_ACCESS); a screen the role does not see says so.
@@ -368,7 +367,6 @@ export function App() {
   const meBase = meAppBase();
   const meUrl = (as?: string) => {
     const q = new URLSearchParams();
-    if (mock) q.set('mock', '1');
     if (as) q.set('as', as);
     const s = q.toString();
     return `${meBase}${s ? `?${s}` : ''}`;
@@ -407,7 +405,6 @@ export function App() {
               <LangSwitch />
             </span>
           </div>
-          <MockBanner />
           {/* L8: no read-only line above a screen the role cannot open (it says so itself). */}
           {blocked ? null : <ReadOnlyBanner />}
           <DataJobsBanner />

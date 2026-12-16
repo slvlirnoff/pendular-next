@@ -1,9 +1,8 @@
 /**
- * K3: declared vehicles and request wishes, on the parking API and the fixture API (`?mock=1`),
+ * K3: declared vehicles and request wishes,
  * which share contract/vehicles.ts and must answer the same.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import type { ParkingRequest, Vehicle } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -20,14 +19,6 @@ function api(): Call {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-function mock(): Call {
-  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 // E-0008 declares an EV (K5 profiles); Sofia (E-0005) drives her carpool in VD 771 204.
 const EV_OWNER = 'E-0008';
 /** An EV driver at Renens with no permit and no 2027 request. */
@@ -37,7 +28,7 @@ const INES = 'E-0001';
 /** A car declared and no car parking request being decided. */
 const NO_PENDING = fx.employees.employees.find((e) => (e.vehicles ?? []).some((v) => v.kind === 'car') && !e.carpool?.optedIn && !fx.seed.requests.some((r) => r.employeeId === e.id && ['submitted', 'needsCheck', 'waitlisted'].includes(r.status)))!.id;
 
-for (const [label, make] of [['parking API', api], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, make] of [['parking API', api]] as const) {
   describe(`vehicles and wishes on the ${label}`, () => {
     it('lists, saves and checks the vehicles; a changed kind loses the desk check', async () => {
       const call = make();

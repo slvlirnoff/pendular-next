@@ -1,4 +1,5 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
+import { isPeriodGrant } from '@pareto/parking';
 import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type ReturnCheckBody, type DamageCorrectBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
 import { scope3Cat6Workbook } from '@pareto/parking/report';
 import { licenceCheckPolicyOf, licenceNoShowNews, licenceNoShowsDue, noShowsDue } from '@pareto/parking/fleet';
@@ -171,7 +172,8 @@ export function reportStore(svc: Service): FleetReportStore {
     vehicles: () => svc.db.all('fleetVehicles'),
     claims: () => svc.db.all('expenseClaims'),
     places: () => svc.db.all('places'),
-    grants: () => svc.db.all('grants'),
+    // Only spaces (period attributions) are read: one slice, not every day's attribution.
+    grants: () => svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [],
     employeeSite: (id) => svc.db.get('employees', id)?.siteId,
     sites: () => svc.db.meta.sites,
     config: () => svc.config,

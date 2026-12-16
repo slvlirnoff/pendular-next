@@ -3,7 +3,7 @@
  * resume, end early, review, condition, terms). The rules are in `@pareto/parking`
  * (engine/grantActions.ts), shared with the fixture API.
  */
-import { applyGrantAction, revertEnd, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, extensionTerms, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
+import { applyGrantAction, isPeriodGrant, revertEnd, grantDateRanges, conditionMessage, grantNews, grantPreviewOf, conditionsDue, extensionTerms, requestWithTerms, grantActionProblem, grantActionsOf, grantText, grantedChange, termsProblem, termsSentence, withTerms, type ActionEnv, type TermsEnv } from '@pareto/parking';
 import { grantActionAllowed, grantList, grantListQuery, grantPage, type GrantActionBody, type GrantActionResult, type GrantPreview, type GrantSource, type GrantTerms } from '@pareto/parking/contract';
 import { personSource } from './people.js';
 import { engine } from '../domain/engine.js';
@@ -71,8 +71,8 @@ function grantOf(svc: Service, id: string): Grant {
 }
 
 /** The person page's source, with crews and the grants that carry a desk note. */
-function grantSource(svc: Service): GrantSource {
-  return { ...personSource(svc), crews: svc.db.all('crews'), notedGrants: new Set(svc.db.all('deskNotes').filter((n) => n.kind === 'grant' && n.text).map((n) => n.subjectId)) };
+function grantSource(svc: Service, lazy = false): GrantSource {
+  return { ...personSource(svc, lazy), crews: svc.db.all('crews'), notedGrants: new Set(svc.db.all('deskNotes').filter((n) => n.kind === 'grant' && n.text).map((n) => n.subjectId)) };
 }
 
 /** Runs one action on a grant: saves, gives a freed space to the waitlist, notes it on the request. */
@@ -154,11 +154,26 @@ export function remindEnds(svc: Service): string[] {
 export const grantRoutes: Handlers = {
   'GET /api/grants': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return grantList(grantSource(svc), grantListQuery(query));
+    const q = grantListQuery(query);
+    // ST10b: with the grants in the store, the list reads the period grants only (day grants are never
+    // listed but under "days") and their requests; years and offers come from the store in one query each.
+    if (svc.db.isExternal('grants') && q.kind !== 'days') {
+      const grants = svc.db.by('grants', 'period', (g) => (isPeriodGrant(g) ? 'p' : undefined)).get('p') ?? [];
+      const requests = svc.db.getMany('requests', grants.map((g) => g.requestId));
+      const years = svc.db.aggregate('grantYears');
+      const offerIds = svc.db.aggregate('grantOffers');
+      const out = grantList({ ...grantSource(svc, true), grants, requests }, q);
+      return { ...out, years, offers: offerIds.map((id) => ({ id, name: svc.db.get('offers', id) ? svc.offerOf({ offerId: id } as never).name : { fr: id, en: id } })) };
+    }
+    return grantList(grantSource(svc), q);
   },
   'GET /api/grants/:id': ({ svc, who, params }) => {
     svc.deskRead(who);
-    return grantPage(grantSource(svc), grantOf(svc, params.id));
+    const g = grantOf(svc, params.id);
+    if (!svc.db.isExternal('grants')) return grantPage(grantSource(svc), g);
+    // ST10b: the grant's own person, request and round.
+    const req = svc.db.getMany('requests', [g.requestId]);
+    return grantPage({ ...grantSource(svc, true), grants: svc.grantsOf(g.employeeId), requests: req, rounds: svc.db.getMany('rounds', req.map((r) => r.roundId).filter((x): x is string => !!x)) }, g);
   },
   'POST /api/grants/:id/actions': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who);

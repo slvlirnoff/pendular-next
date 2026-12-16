@@ -5,7 +5,7 @@
  *
  * T1 mounts it on the A2 task card; until then RequestDetail shows it in the declared section.
  * Files are fetched with the demo user's header (the API serves them to the desk and the owner
- * only), then shown from a blob: URL. In mock mode a file is already a data: URL.
+ * only), then shown from a blob: URL.
  */
 import { useEffect, useState } from 'react';
 import type { DocumentKind, Offer, ParkingRequest, Proof, ProofItem } from '@pareto/parking';

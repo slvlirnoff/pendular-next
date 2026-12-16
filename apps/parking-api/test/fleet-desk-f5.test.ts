@@ -1,10 +1,9 @@
 /**
- * F5: the fleet desk in the API and mock mode. The calendar and vehicle pages read the demo fleet;
+ * F5: the fleet desk. The calendar and vehicle pages read the demo fleet;
  * taking Ines's car off service on 17 Dec moves her booking to the free Zoe and tells her; the desk
  * books for someone, moves a booking within its category, and turns a damage report into a block.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -20,18 +19,10 @@ const real = (): Call => {
     return { status: res.status, body: await res.json() };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body };
-  };
-};
 const T = (d: string, h: string) => `2026-12-${d}T${h}:00+01:00`;
 
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('F5 fleet desk (%s)', (_, make) => {
   it('shows the week: every vehicle, bars, tiles, where fleet cars park', async () => {
     const call = make();

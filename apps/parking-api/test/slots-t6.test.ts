@@ -1,10 +1,9 @@
 /**
- * T6: company slots in the API and mock mode. The Book screen lists the person's own shift slot
+ * T6: company slots. The Book screen lists the person's own shift slot
  * first and spaces left per slot (the same in both), a slot not sold at a car park is refused,
  * a booking and a release carry their slot, and a night and an afternoon booking share a space.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { companyConfigOf, visibleTo, withPlaceSlots } from '@pareto/parking';
 import { createApp } from '../src/app.js';
@@ -21,18 +20,6 @@ function realApi(): Call {
     return { status: res.status, body: await res.json() };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (path, user = 'desk-mobility', method = 'GET', body) => {
-    try {
-      const r = await api.handle({ method, url: path, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-      return { status: r.status, body: r.body };
-    } catch (e) {
-      return { status: (e as { status?: number }).status ?? 500, body: { error: String(e) } };
-    }
-  };
-}
-
 // Renens: a night-shift worker and an office worker (from the demo staff).
 const night = fx.employees.employees.find((e) => e.siteId === 'renens' && e.workPattern.shiftId === 'night')!;
 const office = fx.employees.employees.find((e) => e.siteId === 'renens' && !e.workPattern.shiftId)!;
@@ -63,17 +50,14 @@ describe('company slots (T6)', () => {
     expect(visibleTo(prail, cfg, office)).toBe(false);
   });
 
-  it('Book shows the night-shift worker their slot first; an office worker sees no shift slots; mock mode agrees', async () => {
+  it('Book shows the night-shift worker their slot first; an office worker sees no shift slots', async () => {
     const api = realApi();
-    const mock = mockApi();
     for (const e of [night, office]) {
       const path = `/api/me/calendar?month=2026-12&carParkId=renens-lot`;
-      const [a, m] = await Promise.all([api(path, e.id), mock(path, e.id)]);
+      const a = await api(path, e.id);
       expect(a.status).toBe(200);
-      expect(m.body.slots).toEqual(a.body.slots);
-      expect(m.body.release).toEqual(a.body.release);
       const open = (c: any) => c.days.filter((d: any) => d.book.state === 'free' || d.book.state === 'waitlist').map((d: any) => [d.date, d.book.leftBySlot]);
-      expect(open(m.body).slice(0, 5)).toEqual(open(a.body).slice(0, 5));
+      expect(open(a.body).length).toBeGreaterThan(0);
     }
     const ids = async (e: typeof night) => (await api(`/api/me/calendar?month=2026-12&carParkId=renens-lot`, e.id)).body.slots.map((s: any) => s.id);
     expect(await ids(night)).toEqual(['night', 'full', 'am', 'pm']);
@@ -110,8 +94,8 @@ describe('company slots (T6)', () => {
     expect(fx.seed.bookings.every((b) => b.slotId) && fx.seed.releases.every((r) => r.slotId)).toBe(true);
   });
 
-  it('a car park slot list without a full slot or outside its hours is refused; a good one is kept (API and mock)', async () => {
-    for (const call of [realApi(), mockApi()]) {
+  it('a car park slot list without a full slot or outside its hours is refused; a good one is kept', async () => {
+    for (const call of [realApi()]) {
       const co = (await call('/api/company')).body;
       const cp = co.carParks.find((x: { id: string }) => x.id === 'lhq-garage');
       const pools = co.pools.filter((p: { carParkId: string }) => p.carParkId === cp.id).map(({ id: _i, carParkId: _c, ...p }: Record<string, unknown>) => p);

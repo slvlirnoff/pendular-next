@@ -42,6 +42,7 @@ import { invoiceOf, itemCapOf, oneOffPeriod, routeOf } from './routing.js';
 import { promotedFromSentence } from './employment.js';
 import { fullSlot, gridFor, releaseRulesOf, segsOf, slotFields, slotFor, slotIdOf, slotsOverlap, slotWithin } from './slots.js';
 import { yearlyAmountFor } from './subsidyPay.js';
+import { waitlistClosed } from './waitlistClose.js';
 
 const NOT_ELIGIBLE = L('Pas accessible', 'Not eligible', 'Nicht berechtigt', 'Non ammesso');
 const TO_CHECK = L(
@@ -691,6 +692,8 @@ export function promoteWaitlist(
       if (!(r.dates ?? []).includes(freed.date)) continue;
       // The waiting request's slot must lie in what was freed (T6).
       if (!slotWithin(ctx.config, r, freed)) continue;
+      // ST1: the day's waiting list has closed (slot start, or the company's time the day before): nothing more from it.
+      if (waitlistClosed(freed.date, r, ctx.now, ctx.config)) continue;
       if (!withinQuota(offer, ctx, r.employeeId, freed.date, r)) continue;
       const id = `B-${r.id}-${freed.date}`;
       // A released day: link the booking to the release (occupancy, and the credit when the company pays only rebooked days).

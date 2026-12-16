@@ -1,10 +1,10 @@
 /**
  * Grant model (Cyprien 10 Dec 2026): every granted request has a grant and lists it; day bookings
  * are the days of a 'days' grant; a granted quota increase is a 'quota' grant; an early end says why.
- * API and mock mode alike.
+ *.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CalendarView, type DecideResult, type MyRequest } from '@pareto/parking/contract';
+import { type CalendarView, type DecideResult, type MyRequest } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { grantStateOn, settleRequest } from '@pareto/parking';
 import type { Booking, Grant, Offer, ParkingRequest } from '@pareto/parking/types';
@@ -22,14 +22,6 @@ async function api(): Promise<Call> {
   return async (method, path, user, body) => {
     const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as any };
-  };
-}
-
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, url, user, body) => {
-    const res = await m.handle({ method, url, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
   };
 }
 
@@ -106,7 +98,7 @@ describe('attribution model: settleRequest', () => {
   });
 });
 
-for (const [name, open] of [['API', api], ['mock', mock]] as const) {
+for (const [name, open] of [['API', api]] as const) {
   describe(`attribution model (${name})`, () => {
     it('an attributed quota increase is a quota attribution for its period', async () => {
       const call = await open();
@@ -121,8 +113,7 @@ for (const [name, open] of [['API', api], ['mock', mock]] as const) {
       expect(mine.request.grantIds).toEqual([quota!.id]);
     });
 
-    // Mock mode books app days without a request (older shortcut), so only the API makes their grant.
-    it.skipIf(name === 'mock')('a day booked in the app becomes a days attribution once the daily round attributes it', async () => {
+    it('a day booked in the app becomes a days attribution once the daily round attributes it', async () => {
       const call = await open();
       const booked = await call<Booking[]>('POST', '/api/me/bookings', 'E-0005', { carParkId: 'lhq-garage', dates: ['2026-12-10'], part: 'full' });
       expect(booked.status).toBe(200);

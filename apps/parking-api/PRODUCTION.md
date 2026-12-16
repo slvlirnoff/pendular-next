@@ -11,7 +11,7 @@ Split of 14 Dec 2026: the same code runs the demo (default) or one real company.
 | Clock | demo clock, moved by the desk | real time, a tick a minute runs what is due |
 | Start | Demo SA (world year run) | blank company, no user: run the bootstrap |
 | Recorded data | Demo SA recordings as fallback | none (live sources only: `PARKING_LIVE_API_URL`) |
-| Apps | role switcher, clock, demo box, `?sim=1`, `?mock=1` | none of them |
+| Apps | role switcher, clock, demo box, `?sim=1` | none of them |
 
 ## Security notes
 
@@ -49,7 +49,7 @@ The e-mail must match a desk user's or an employee's e-mail in the tool.
 
 ## Builds (apps)
 
-`VITE_PARKING_MOCK=0` (mock mode and the demo seed left out of the bundle), `VITE_ME_URL=/`,
+`VITE_ME_URL=/`,
 `VITE_DESK_URL=/desk/`, and the Vite `base` of each app (`PARKING_ME_BASE=/`, `PARKING_DESK_BASE=/desk/`).
 
 ## Bootstrap

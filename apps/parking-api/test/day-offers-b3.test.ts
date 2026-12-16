@@ -1,5 +1,5 @@
 /**
- * B3 (run 4 fixes Y1, Y6, QW2, QW3, QW11), on the parking API and the fixture API (`?mock=1`):
+ * B3 (run 4 fixes Y1, Y6, QW2, QW3, QW11):
  * - Y1: day offers are never "held": a rider with motorbike days and a host with a visitor can ask again, days listed;
  * - Y6: a half day shows as one in the calendar and counts its weight (0.5) in the quota;
  * - QW2: a permit holder asks a day at the other site; granted, it releases their own space that day; cancelled, it gives it back;
@@ -8,7 +8,7 @@
  * - QW11: a charger wish gets an EV space when one is free, and the answer says so.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CalendarView, type GateList, type MyOffer } from '@pareto/parking/contract';
+import { type CalendarView, type GateList, type MyOffer } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Fixtures } from '@pareto/parking/fixtures';
 import type { Booking, ParkingRequest, Release, Vehicle } from '@pareto/parking/types';
@@ -36,17 +36,10 @@ async function real(f: Fixtures = fx): Promise<Call> {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-async function mock(f: Fixtures = fx): Promise<Call> {
-  const m = createFixtureApi(f);
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
 const cal = (call: Call, who: string, q: string) => call<CalendarView>('GET', `/api/me/calendar?month=2026-12&${q}`, who);
 const day = (c: CalendarView, d = DAY) => c.days.find((x) => x.date === d)!;
 
-for (const [label, open] of [['parking API', real], ['fixture API (mock mode)', mock]] as const) {
+for (const [label, open] of [['parking API', real]] as const) {
   describe(`B3 day offers on the ${label}`, () => {
     it('Y1: a rider with motorbike days still sees the ticket to ask, with the days listed; the motorbike calendar shows them', async () => {
       const call = await open();

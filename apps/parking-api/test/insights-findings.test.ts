@@ -1,10 +1,9 @@
 /**
  * Insights review (Cyprien 14 Dec): findings of the year on the world start state (a year of use
- * through the API) and the classic seed, in the API and in mock mode alike.
+ * through the API) and the classic seed.
  */
 import { describe, expect, it } from 'vitest';
 import type { Finding, InsightsView } from '@pareto/parking/contract';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 
@@ -61,12 +60,10 @@ describe('insights findings', () => {
     expect(alone.action?.route).toBe('crews');
   }, 60_000);
 
-  it('the classic seed has findings in the API and in mock mode (the mock keeps a shorter booking history)', async () => {
+  it('the classic seed has findings', async () => {
     const app = createApp(fx);
     const a = (await (await app.request('/api/insights/lausanne-hq', { headers: DESK })).json()) as InsightsView;
-    const m = (await createFixtureApi(fx).handle({ method: 'GET', url: '/api/insights/lausanne-hq', headers: DESK })).body as InsightsView;
     expect(a.findings!.length).toBeGreaterThan(0);
-    expect(m.findings!.length).toBeGreaterThan(0);
-    for (const v of [a, m]) for (const f of v.findings!) expect(f.rows.length === f.people || f.id === 'idleSpaces').toBe(true);
+    for (const f of a.findings!) expect(f.rows.length === f.people || f.id === 'idleSpaces').toBe(true);
   }, 60_000);
 });

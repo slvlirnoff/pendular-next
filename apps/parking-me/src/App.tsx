@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { DeskViewBanner, href, ME_USER_KEY, MockBanner, UnreadBadge, useCompanyGuard, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
+import { DeskViewBanner, href, ME_USER_KEY, UnreadBadge, useCompanyGuard, useHashPath, useI18n, useRoute, Wordmark } from '@pareto/parking-ui';
 import { TodayScreen } from './screens/Home.js';
 import { CommuteScreen } from './screens/Commute.js';
 import { BenefitsScreen } from './screens/Benefits.js';
@@ -126,7 +126,6 @@ export function App() {
       <div className="me me-wide">
         <Sidebar path={path} w={w} />
         <div className="me-wide-col">
-          <MockBanner />
           <DeskBanner />
           <main className="me-main">{screen}</main>
         </div>
@@ -134,7 +133,6 @@ export function App() {
     );
   return (
     <div className="me">
-      <MockBanner />
       <DeskBanner />
       <div className="me-top">
         <Wordmark size={17} />

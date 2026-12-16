@@ -420,7 +420,7 @@ export function createRequest(svc: Service, e: Employee, b: CreateRequestBody, a
     const period = b.period ?? requestPeriod(offer, svc.today(), yearRound);
     const carParkId = b.carParkId ?? engine.offerCarParksAt(offer, e.siteId, carParks)[0]!;
     // The yearly round of the person's site (one per site and year).
-    const round = engine.yearlyRoundAt(svc.db.all('rounds'), offer.id, e.siteId, period.from, carParks, period.to);
+    const round = engine.yearlyRoundAt(svc.roundsNotDaily(), offer.id, e.siteId, period.from, carParks, period.to);
     const base: ParkingRequest = { ...r, period, carParkId };
     const subject = svc.subject(e.id, base);
     const rules = engine.evaluate(offer.eligibility, subject);
@@ -514,7 +514,9 @@ export function myGrants(svc: Service, grants: Grant[]): MyGrant[] {
 
 /** Requests as their employee sees them: no round result before the round is published. */
 function seen(svc: Service, rs: ParkingRequest[]): ParkingRequest[] {
-  return rs.map((r) => asEmployeeSeesIt(r, r.roundId ? svc.db.get('rounds', r.roundId) : undefined));
+  // ST10b: their rounds in one load.
+  const rounds = new Map(svc.db.getMany('rounds', [...new Set(rs.flatMap((r) => (r.roundId ? [r.roundId] : [])))]).map((x) => [x.id, x]));
+  return rs.map((r) => asEmployeeSeesIt(r, r.roundId ? rounds.get(r.roundId) : undefined));
 }
 
 /** B1 (QW4): a yearly request's round: when it runs and when its results come. */
@@ -577,7 +579,7 @@ function priceLine(o: Offer): ReturnType<typeof L> | undefined {
 /** 10 Dec: the yearly round a yearly offer's window and default period read at the person's site. */
 function siteRound(svc: Service, o: Offer, siteId: string): Round | undefined {
   if (o.process !== 'tieredRound' || o.calendar.period === 'day' || o.calendar.period === 'month') return undefined;
-  return yearlyRoundNow(svc.db.all('rounds'), o.id, siteId, svc.db.all('carParks'), svc.now);
+  return yearlyRoundNow(svc.roundsNotDaily(), o.id, siteId, svc.db.all('carParks'), svc.now);
 }
 
 function requestPeriod(o: Offer, today: IsoDate, round?: Pick<Round, 'covers'>): { from: IsoDate; to: IsoDate } {
@@ -771,12 +773,12 @@ export const meRoutes: Handlers = {
     // R6 (N-15): last year's permit carried over while the round is a draft (its car park on the card).
     const carriedGrant = svc.activeGrants(e.id).find((g) => g.carriedOver);
     const carried = carriedGrant ? { carParkName: carriedGrant.carParkId ? (svc.db.get('carParks', carriedGrant.carParkId)?.name ?? carriedGrant.carParkId) : '' } : null;
-    const yearlyAsk = yearlyAskOf(seen(svc, svc.requestsOf(e.id)), svc.db.all('offers'), svc.db.all('rounds'), svc.today(), carried);
+    const yearlyAsk = yearlyAskOf(seen(svc, svc.requestsOf(e.id)), svc.db.all('offers'), svc.roundsNotDaily(), svc.today(), carried);
     const start = e.employment?.from && e.employment.from > svc.today() ? e.employment.from : svc.today();
     const allParks = svc.db.all('carParks');
     const dayOffer = svc.db.all('offers').find((o) => o.type === 'occasional' && o.active && engine.offerAtSite(o, e.siteId, allParks));
     const firstDays = firstDaysOf({ employment: e.employment, today: svc.today(), hasSpace: svc.activeGrants(e.id, start).some(isPermitGrant), ...(dayOffer ? { dayOffer } : {}), ...(yearlyAsk ? { yearlyRequestId: yearlyAsk.requestId } : {}) });
-    return { ...(yearlyAsk ? { yearlyAsk } : {}), ...(firstDays ? { firstDays } : {}), ...(fleetToday.length ? { fleetToday } : {}), news: homeNews(svc.db.all('notifications'), e.id), unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out, tripsToClaim: claimOps(claimStore(svc)).toClaimCount(e.id) };
+    return { ...(yearlyAsk ? { yearlyAsk } : {}), ...(firstDays ? { firstDays } : {}), ...(fleetToday.length ? { fleetToday } : {}), news: homeNews(svc.notificationsOf(e.id), e.id), unreadMessages: msgs.reduce((a, [, m]) => a + m.unread, 0), waitingOnMe: msgs.filter(([, m]) => m.waitingOn === 'employee').map(([id]) => id), employee: { id: e.id, firstName: e.firstName, siteId: e.siteId, ...(e.employment ? { employment: e.employment } : {}) }, arriveBy: e.workPattern.shiftId ? e.workPattern.start : (r?.arrivalWindow.to ?? site.arrivalWindow.to), days: out, tripsToClaim: claimOps(claimStore(svc)).toClaimCount(e.id) };
   },
 
   'GET /api/me/commute': async ({ svc, who, save }) => {
@@ -935,7 +937,9 @@ export const meRoutes: Handlers = {
     const ctx = svc.ctxWindow(firstOfMonth(month), lastOfMonth(month));
     const releases = svc.db.all('releases').filter((r) => r.employeeId === e.id && !r.undoneAt);
     const motoIds = new Set(svc.db.all('offers').filter((o) => o.type === 'motorbike').map((o) => o.id));
-    const isMoto = (b: Booking) => !!b.requestId && motoIds.has(svc.db.get('requests', b.requestId)?.offerId ?? '');
+    // ST10b: the person's requests in one load (a booking names its request).
+    const ownRequests = new Map(svc.requestsOf(e.id).map((r) => [r.id, r]));
+    const isMoto = (b: Booking) => !!b.requestId && motoIds.has((ownRequests.get(b.requestId) ?? svc.db.get('requests', b.requestId))?.offerId ?? '');
     const mine = svc.bookingsOf(e.id).filter((b) => !b.visitor && b.status === 'granted' && isMoto(b) === (vehicle === 'motorbike'));
     // T6: the slots this person can book here, with the occasional offer's price for each.
     const occasional = moto ?? svc.db.all('offers').find((o) => o.type === 'occasional' && o.active);

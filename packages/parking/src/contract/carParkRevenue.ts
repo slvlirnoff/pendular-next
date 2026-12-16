@@ -54,7 +54,7 @@ export function revenueByCarPark(input: CarParkRevenueInput): CarParkRevenueRow[
     switch (l.kind) {
       case 'permitFee': return grants.get(l.ref)?.carParkId;
       case 'occasionalFee':
-      case 'visitorCharge': return bookings.get(l.ref)?.carParkId;
+      case 'visitorCharge': return l.carParkId ?? bookings.get(l.ref)?.carParkId;
       case 'releaseCredit': return releases.get(l.ref)?.carParkId;
       case 'closureCredit': return closures.get(l.ref)?.carParkId;
       default: return undefined;

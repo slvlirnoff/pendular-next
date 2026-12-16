@@ -15,7 +15,7 @@ the existing PathWorks products it reuses (code says "Pareto"; DB user `pendular
 | Path | What |
 |---|---|
 | `packages/parking` | Domain types, contract, engine (W2), insights (W7), fixtures. See its CLAUDE.md |
-| `packages/parking-ui` | Shared React: `ApiProvider`/`useRoute`, i18n, Shell, map, mock mode |
+| `packages/parking-ui` | Shared React: `ApiProvider`/`useRoute`, i18n, Shell, map |
 | `apps/parking-api` | Hono API on :8789 (memory store, or Postgres). See its CLAUDE.md |
 | `apps/parking-desk` | Mobility desk (admin) on :5177, screens A1–A10 |
 | `apps/parking-me` | Employee app on :5178, screens E1–E6 |
@@ -38,8 +38,8 @@ tsc -p packages/parking && tsc -p packages/parking-ui && tsc -p apps/parking-api
 pnpm test / pnpm typecheck       # whole repo
 ```
 
-URL flags (both sites): `?mock=1` answers every route in the browser from the fixtures, no API
-(`?mock=0` off; sticks for the session). `?as=desk-mobility` (also `desk-hr`, `desk-finance`, `desk-fleet`,
+URL flags (both sites): every screen talks to the parking API (the browser mock `?mock=1` was dropped on 15 Dec 2026, MK).
+`?as=desk-mobility` (also `desk-hr`, `desk-finance`, `desk-fleet`,
 read only) or `?as=E-0001` picks the demo user (sent as `X-Demo-User`; no sign-in).
 Sign-in page (S1, 14 Dec): the desk's `#login` (also shown when nobody is signed in; the employee app sends
 there): work e-mail (demo: no password), simulated company sign-in (SSO) and the demo company cards
@@ -48,8 +48,8 @@ bar, employee Me) goes back to it. The browser keeps `pendular.company`; another
 **Production mode** (split of 14 Dec 2026, `apps/parking-api/PRODUCTION.md`): `PARKING_MODE=production` runs one real
 company: session cookie (company sign-in by OpenID Connect, Infomaniak, and/or password), no demo route, real clock, blank
 start + `apps/parking-api/scripts/bootstrap.mjs`, no recorded data. The apps read `GET /api/health` (`mode`) first and drop
-`?as=`, `?sim=`, `?mock=`, the role switcher, demo box and clock. A desk user may have an `employeeId` (their own app;
-the employee app sends `X-Pendular-App: me`). Builds with `VITE_PARKING_MOCK=0` leave mock mode out. Company module
+`?as=`, `?sim=`, the role switcher, demo box and clock. A desk user may have an `employeeId` (their own app;
+the employee app sends `X-Pendular-App: me`). Company module
 `parking` (off = travel-only company) joins fleet, travelExpense, carpool.
 **Usage statistics** (14 Dec, `apps/parking-api/STATS.md`): the apps count screens and actions in Umami when the API names a
 site (`PARKING_STATS_WEBSITE`); a new write route that matters gets a name in `ACTION_EVENTS` (`packages/parking-ui/src/stats.ts`).
@@ -63,7 +63,7 @@ Env (API): `PARKING_API_PORT`, `PARKING_API_HOST`, `PARKING_DEMO_DIR`, `PARKING_
 live and saved, Refresh works; without it the API runs on recorded data and says "not available offline").
 
 **Only Cyprien's WSL machine runs MOTIS/Valhalla/keys** (`/home/cyprien/code/pendular-next`).
-Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `data/demo` and `?mock=1`.
+Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `data/demo` and the API on the classic seed or the world state.
 
 ## Branches
 
@@ -75,7 +75,7 @@ Cloud containers cannot reach `*.pathworkstech.ch` or record data: work from `da
 
 - **Start state (W4, Cyprien 13 Dec)**: `pnpm dev:parking` starts from the world's year run, `data/demo/world/state.json.gz`
   (blank company on 5 Jan 2026, a year of use through the API, opens Wed 9 Dec 07:30; `apps/parking-world`, year mode).
-  `PARKING_DEMO_STATE=classic` gives the demo as it was before (seed built from `data/demo`); tests and `?mock=1`
+  `PARKING_DEMO_STATE=classic` gives the demo as it was before (seed built from `data/demo`); tests
   always use the classic seed. Reset goes back to whichever start state the API started from.
   The run's audit trail sits beside it (`audit.json.gz`, demo-clock times, rehashed) and is loaded when the audit store is empty.
 
@@ -202,7 +202,7 @@ Review page: https://claude.ai/artifact/1WnwtHEvMi4X3q99mCrMdn. Pieces live in `
 ## Commute survey (SV0-SV9, Cyprien 14 Dec 2026)
 
 Review page https://claude.ai/artifact/D5odFc4u3jXHnncVpExbVW (Q1-Q12 decided). Module `survey` (`CompanyConfig.modules.survey`,
-absent = on). Logic in `packages/parking/src/survey/` (campaign, pre-fill, answers, results, bank, news, views; API and mock
+absent = on). Logic in `packages/parking/src/survey/` (campaign, pre-fill, answers, results, bank, news, views; API
 both build from it). Campaigns live in API meta `surveys` (seed `surveys`); the daily job (`surveyTick`, on each clock move)
 sends the opening and reminders to people who have not answered. Employee: `#me/survey` (3 steps from the pre-fill, only the
 week needed), `#me/week` (week check: the only part an offer can require, `Offer.requiresSurvey`; asked after joiner +4 weeks,

@@ -751,7 +751,7 @@ function HomeActions({ v }: { v: PersonView }) {
 /** "⋯": change address, last working day, their app. */
 function MoreMenu({ v }: { v: PersonView }) {
   const { t } = useI18n();
-  const { mock, user } = useApi();
+  const { user } = useApi();
   const readOnly = useReadOnly();
   // B5 (Q2): HR writes staff records: last day, contract % and first day.
   const staffWrite = useCanWrite('employees');
@@ -794,7 +794,7 @@ function MoreMenu({ v }: { v: PersonView }) {
             </>
           ) : null}
           {canApp ? (
-            <a role="menuitem" href={theirAppUrl(e.id, mock, user)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
+            <a role="menuitem" href={theirAppUrl(e.id, user)} target="_blank" rel="noreferrer" data-testid="person-open-app" onClick={() => setOpen(false)}>
               {t('d.person.seeApp')}
             </a>
           ) : null}
@@ -961,12 +961,11 @@ function HistoryLine({ h, who }: { h: PersonHistoryItem & { detail?: PersonHisto
  * read only (`deskView=1`: a banner says so and every write is refused in the browser). Opens in a
  * new tab so the person page stays open beside it, as when the desk is on the phone with them.
  */
-export function theirAppUrl(id: string, mock: boolean, by?: string): string {
+export function theirAppUrl(id: string, by?: string): string {
   const base = meBase();
   const q = new URLSearchParams({ as: id, deskView: '1' });
   // A3: who is looking, so the audit log records the desk user's reads (and the API refuses writes).
   if (by) q.set('by', by);
-  if (mock) q.set('mock', '1');
   return `${base}?${q.toString()}`;
 }
 

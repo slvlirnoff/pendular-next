@@ -1,11 +1,11 @@
 /**
  * B5 (run 4 Y4, Y5, QW1): reception finds a holder who released today and lets them in (Q3), finds
  * names and later plates; HR writes staff records (Q2); employees report a taken space or a full area.
- * Each case runs on the API and on the mock (fixture API).
+ *
  */
 import { describe, expect, it } from 'vitest';
 import { carrySuspensions } from '@pareto/parking';
-import { createFixtureApi, routeAccess, type Inbox, type LetInResult, type MeIncidentResult, type PlateLookup, type StaffRecord, type TakeSpaceResult } from '@pareto/parking/contract';
+import { routeAccess, type Inbox, type LetInResult, type MeIncidentResult, type PlateLookup, type StaffRecord, type TakeSpaceResult } from '@pareto/parking/contract';
 import type { Grant } from '@pareto/parking/types';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
@@ -28,14 +28,6 @@ function api(): Call {
     return { status: res.status, body: (text ? JSON.parse(text) : null) as never };
   };
 }
-function mock(): Call {
-  const m = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (method, path, user = DESK, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body as never };
-  };
-}
-
 describe('B5 role rules (Q2)', () => {
   it('HR writes staff records and long leaves, not attributions, rounds or decisions', () => {
     for (const k of ['POST /api/employees/upload', 'POST /api/employees/:id/leave', 'PUT /api/employees/:id/record', 'POST /api/desk/people/:id/requests', 'POST /api/grants/:id/actions'] as const) expect(routeAccess('hr', k).ok, k).toBe(true);
@@ -51,7 +43,7 @@ describe('B5 role rules (Q2)', () => {
   });
 });
 
-for (const [name, make] of [['API', api], ['mock', mock]] as const) {
+for (const [name, make] of [['API', api]] as const) {
   describe(`B5 on the ${name}`, () => {
     it('a holder who released today reads "released today"; Let in takes the day back or gives a day space', async () => {
       const call = make();

@@ -30,7 +30,7 @@ export interface SlotRef {
   part?: DayPart;
 }
 
-type SlotConfig = Pick<CompanyConfig, 'slotTypes'> & Partial<Pick<CompanyConfig, 'release' | 'shiftSlotsOpenToAll'>>;
+export type SlotConfig = Pick<CompanyConfig, 'slotTypes'> & Partial<Pick<CompanyConfig, 'release' | 'shiftSlotsOpenToAll'>>;
 
 /** The company's slot list; the tool default (full, morning, afternoon) when it names none. */
 export function companySlots(config?: Partial<SlotConfig> | null): SlotType[] {

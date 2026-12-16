@@ -1,10 +1,10 @@
 /**
  * I9 (Cyprien 14 Dec): a daily policy may name a quota-exempt tier. People who pass it, or a tier
  * above it, have no monthly quota on day requests: their days go to the daily round and wait on
- * its waitlist instead of being refused or sent to the desk for the quota. API and mock mode.
+ * its waitlist instead of being refused or sent to the desk for the quota.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type CalendarView } from '@pareto/parking/contract';
+import { type CalendarView } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { quotaExemptOf } from '@pareto/parking';
 import type { Booking, RoundPolicy } from '@pareto/parking/types';
@@ -29,14 +29,6 @@ async function api(tierId?: string): Promise<Call> {
     return { status: res.status, body: text ? JSON.parse(text) : null };
   };
 }
-async function mock(tierId?: string): Promise<Call> {
-  const m = createFixtureApi(withExempt(tierId));
-  return async (method, path, user, body) => {
-    const r = await m.handle({ method, url: path, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: r.status, body: r.body as any };
-  };
-}
-
 describe('quotaExemptOf', () => {
   const p = { tiers: [{ id: 'a', who: { field: 'reducedMobility', op: 'isTrue' } }, { id: 'b', who: { field: 'shiftGapMin', op: 'gt', value: 0 } }, { id: 'c', who: { all: [] } }] } as unknown as RoundPolicy;
   it('covers the named tier and the tiers above it, not the ones below', () => {
@@ -48,7 +40,7 @@ describe('quotaExemptOf', () => {
   });
 });
 
-for (const [name, make] of [['API', api], ['mock', mock]] as const) {
+for (const [name, make] of [['API', api]] as const) {
   describe(`I9 quota-exempt tier (${name})`, () => {
     it('without the setting, a shift worker has the monthly quota and the extra days go to the desk', async () => {
       const call = await make();

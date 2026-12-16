@@ -4,7 +4,7 @@
  * a withdrawal ends the grant on the day decided, never the day before.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type DecideResult, type RequestDetail } from '@pareto/parking/contract';
+import { type DecideResult, type RequestDetail } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Grant, ParkingRequest } from '@pareto/parking/types';
 import { createApp } from '../src/app.js';
@@ -23,20 +23,11 @@ function realApi(): Call {
     return { status: res.status, body: (await res.json()) as any };
   };
 }
-function mockApi(): Call {
-  const api = createFixtureApi(fx);
-  return async (method, path, body, user = DESK) => {
-    const res = await api.handle({ method, url: path, headers: { 'X-Demo-User': user }, ...(body !== undefined ? { body } : {}) });
-    return { status: res.status, body: res.body as any };
-  };
-}
-
 const decide = (call: Call, body: unknown) => call<DecideResult>('POST', '/api/desk/decide', body).then((r) => r.body);
 const invoice = { kind: 'bikeInvoice', fileName: 'facture_velo_2026.pdf', amountChf: 1290, documentDate: '2026-11-30', item: 'bike' };
 
 describe.each([
   ['parking API', realApi],
-  ['fixture API (mock mode)', mockApi],
 ])('routing on the %s', (_name, make) => {
   it('a bike invoice goes to the desk before the attribution; the attribution runs 3 years from the decision day (Cyprien 13 Dec)', async () => {
     const call = make();

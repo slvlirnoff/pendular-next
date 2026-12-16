@@ -1,6 +1,6 @@
 /** Small pieces the four report screens share: toggle, hover tip, stacked bar, legend, CSV button. */
 import { useCallback, useState, type ReactNode } from 'react';
-import { href, Segmented, Tabs, useApi } from '@pareto/parking-ui';
+import { fmtLocalStamp, href, Segmented, Tabs, useApi } from '@pareto/parking-ui';
 import { exportNeedsReason, type CallArgs, type RouteKey } from '@pareto/parking/contract';
 import { downloadBytes, downloadText, MODE_COLOR, type FoldedPart } from './model.js';
 import { useRt } from './i18n.js';
@@ -209,5 +209,24 @@ export function FinanceTabs({ value }: { value: 'finance' | 'payroll' }) {
         { id: 'payroll', label: t('d.nav.payroll'), href: href('payroll') },
       ]}
     />
+  );
+}
+
+/**
+ * Cyprien 15 Dec: when the figures shown were computed (the API shows the last ones at once and computes
+ * again after a change), and a link that waits for new ones.
+ */
+export function FiguresAt({ at, onRefresh, busy }: { at?: string | undefined; onRefresh: () => void; busy?: boolean }) {
+  const { t, lang } = useRt();
+  if (!at) return null;
+  return (
+    <>
+      {' · '}
+      {t('r.figuresAt', { when: fmtLocalStamp(at, lang) })}
+      {' · '}
+      <button type="button" className="pd-linkbtn" disabled={busy} onClick={onRefresh}>
+        {t('r.refresh')}
+      </button>
+    </>
   );
 }

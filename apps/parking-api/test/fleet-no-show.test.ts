@@ -1,10 +1,9 @@
 /**
  * Ticket T-012 (usage simulation run 5): a pool-car booking nobody took out kept reading "Booked"
  * in the person's app after its end. When the clock moves past a booking's end and it was never
- * taken out, it closes as a no-show ("Not picked up"), as the API and in mock mode.
+ * taken out, it closes as a no-show ("Not picked up").
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { createApp } from '../src/app.js';
 import { seedFileOf } from '../src/seed.js';
@@ -20,17 +19,8 @@ const real = (): Call => {
     return { status: res.status, body: await res.json() };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-fleet', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body };
-  };
-};
-
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('A booking nobody took out closes as a no-show (%s)', (_, make) => {
   it('reads "Not picked up" once its end has passed, not before', async () => {
     const call = make();

@@ -48,6 +48,7 @@ export const engine = {
   dailySourcesOf: W2.dailySourcesOf,
   seedForRound: W2.seedForRound,
   promoteWaitlist: W2.promoteWaitlist,
+  closeWaitlists: W2.closeWaitlists,
   leaverEffects: W2.leaverEffects,
   clampToEmployment: W2.clampToEmployment,
   employedOn: W2.employedOn,

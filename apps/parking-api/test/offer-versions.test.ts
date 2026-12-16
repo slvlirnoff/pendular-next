@@ -1,6 +1,6 @@
 /** T7: saving an offer that has requests makes a new version; requests, grants and bookings keep theirs. */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type OfferVersionInfo, type OffersView } from '@pareto/parking/contract';
+import { type OfferVersionInfo, type OffersView } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { Booking, Offer } from '@pareto/parking/types';
 import { offerChanges } from '@pareto/parking';
@@ -135,16 +135,4 @@ describe('T7: offer versions', () => {
     expect((await call('POST', '/api/offers/occasional/versions', 'desk-finance', { ...occ, price: { ...occ.price!, chf: 9 } })).status).toBe(403);
   });
 
-  it('mock mode follows the same rules', async () => {
-    const m = createFixtureApi(fx);
-    const h = (method: string, url: string, body?: unknown) => m.handle({ method, url, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': DESK }, body });
-    const occ = fx.company.offers.find((o) => o.id === 'occasional')!;
-    expect((await h('PUT', '/api/offers/occasional', { ...occ, price: { ...occ.price!, chf: 10 } })).status).toBe(409);
-    const made = await h('POST', '/api/offers/occasional/versions', { ...occ, price: { ...occ.price!, chf: 10 }, validFrom: '2026-12-09' });
-    expect(made.status).toBe(200);
-    expect(made.body).toMatchObject({ id: 'occasional', version: 2 });
-    const view = (await h('GET', '/api/offers')).body as OffersView;
-    expect(versionsOf(view, 'occasional').map((x) => x.status)).toEqual(['past', 'current']);
-    expect(view.offers.filter((o) => o.id === 'occasional')).toHaveLength(1);
-  });
 });

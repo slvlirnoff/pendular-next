@@ -1,10 +1,10 @@
 /**
  * Sites across offers, rounds and requests (Cyprien, 10 Dec): one yearly permit offer and one
  * yearly round per site, and nobody asks for, books or is placed in a car park of another site.
- * In the API and in mock mode (same answers), plus what the seed keeps true.
+ * Through the API, plus what the seed keeps true.
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi, type MyOffer, type RoundSummary } from '@pareto/parking/contract';
+import { type MyOffer, type RoundSummary } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { contextFromFixtures, evaluate, ledgerForMonth, offerAtSite, offerForSite, offerSiteProblems, roundSite, subjectFor, yearlyRoundAt } from '@pareto/parking';
 import type { Offer, ParkingRequest } from '@pareto/parking/types';
@@ -24,14 +24,6 @@ async function real(): Promise<Call> {
   return async (method, path, user, body) => {
     const res = await p.app.request(path, { method, headers: { 'content-type': 'application/json', 'X-Audit-Reason': 'test', 'X-Demo-User': user }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     return { status: res.status, body: (await res.json()) as any };
-  };
-}
-
-async function mock(): Promise<Call> {
-  const m = createFixtureApi(fx);
-  return async (method, path, user, body) => {
-    const res = await m.handle({ method, url: path, headers: { 'X-Audit-Reason': 'test', 'X-Demo-User': user }, body });
-    return { status: res.status, body: res.body as any };
   };
 }
 
@@ -93,7 +85,7 @@ describe('sites: what the seed keeps true', () => {
   });
 });
 
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`sites (${name})`, () => {
     it('lists the yearly offer of the person’s site only, with that site’s car parks', async () => {
       const call = await open();
@@ -177,7 +169,7 @@ describe('motorbike day ticket: what the seed keeps true', () => {
   });
 });
 
-for (const [name, open] of [['API', real], ['mock', mock]] as const) {
+for (const [name, open] of [['API', real]] as const) {
   describe(`motorbike day ticket (${name})`, () => {
     it('books a day in the motorbike pool for a rider; others enter their motorbike plate in the form', async () => {
       const call = await open();

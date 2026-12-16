@@ -1,10 +1,9 @@
 /**
  * Fleet screens (11 Dec): the Fleet screen's header (tiles and Needs you), each vehicle's row label
  * (shape, EV tag, state now with the driver to call, next booking, use against its type's target),
- * and damage that blocks a car stopping new bookings (Q9), in the API and mock mode.
+ * and damage that blocks a car stopping new bookings (Q9).
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import { travelPolicyOf, travelPolicyProblems } from '@pareto/parking';
 import { createApp } from '../src/app.js';
@@ -21,18 +20,10 @@ const real = (): Call => {
     return { status: res.status, body: await res.json() };
   };
 };
-const mock = (): Call => {
-  const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-  return async (url, user = 'desk-mobility', method = 'GET', body) => {
-    const r = await api.handle({ method, url, headers: { 'X-Demo-User': user }, body });
-    return { status: r.status, body: r.body };
-  };
-};
 const T = (d: string, h: string) => `2026-12-${d}T${h}:00+01:00`;
 
 describe.each([
   ['api', real],
-  ['mock', mock],
 ])('Fleet screens (%s)', (_, make) => {
   it('gives the header: out, free, off service, counts by type, and what needs the desk', async () => {
     const o = (await make()('/api/fleet/overview')).body;

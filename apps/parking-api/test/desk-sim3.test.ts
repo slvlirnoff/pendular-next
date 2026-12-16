@@ -5,7 +5,6 @@
  * does not wait on a slow geocoder; an employee's reply moves a request off "waiting on the employee".
  */
 import { describe, expect, it } from 'vitest';
-import { createFixtureApi } from '@pareto/parking/contract';
 import { loadFixtures } from '@pareto/parking/node';
 import type { ParkingRequest } from '@pareto/parking/types';
 import { createApp } from '../src/app.js';
@@ -65,13 +64,6 @@ describe('sim run 3: the desk decides and corrects', () => {
     expect(JSON.stringify(log.body)).toContain('request.reason.correct');
   }, 60000);
 
-  it('the fixture API corrects a reason as the API does', async () => {
-    const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-    const r = fx.seed.requests.find((x) => x.decision && x.decision.outcome !== 'needsCheck')!;
-    const res = await api.handle({ method: 'PUT', url: `/api/requests/${r.id}/decision/reason`, headers: { 'X-Demo-User': DESK }, body: { reason: 'Corrected wording.' } });
-    expect(res.status).toBe(200);
-    expect((res.body as ParkingRequest).decision).toMatchObject({ outcome: r.decision!.outcome, reason: 'Corrected wording.' });
-  });
 });
 
 describe('sim run 3: addresses', () => {
@@ -138,12 +130,4 @@ describe('sim run 5 (T-007): the desk saves the address a request waited on', ()
     check((await call('GET', `/api/requests/${MARTA}`)).body, (await call('GET', `/api/requests/${MARTA}/messages`)).body);
   }, 60000);
 
-  it('the fixture API does the same', async () => {
-    const api = createFixtureApi(fx, { seed: seedFileOf(fx) });
-    const call = async (method: string, url: string, b?: unknown) => (await api.handle({ method, url, headers: { 'X-Demo-User': DESK }, ...(b !== undefined ? { body: b } : {}) })).body as any;
-    await call('POST', '/api/demo/scenario', { name: 'open-round-2027' });
-    await call('POST', `/api/requests/${MARTA}/messages`, { kind: 'clarify', body: 'Quel est votre numéro ?' });
-    await call('POST', `/api/desk/people/${MARTA_ID}/address/correct`, body);
-    check(await call('GET', `/api/requests/${MARTA}`), await call('GET', `/api/requests/${MARTA}/messages`));
-  });
 });
