@@ -276,6 +276,11 @@ describe('Plaza with the partner mocks', () => {
     expect(tr.json.segments[0].booking.status).toBe('refunded');
     const total = (await db.query<{ t: number; paid: number }>('select (select sum(amount_chf) from refund where order_id = $1) t, total_chf paid from orders where id = $1', [order])).rows[0]!;
     expect(Number(total.t)).toBeLessThanOrEqual(Number(total.paid));
+
+    // 6. The demo's full reset empties the shop, refunds that name a ticket included.
+    const all = await call('POST', '/api/demo/reset');
+    expect(all.json).toMatchObject({ ok: true, scope: 'all' });
+    for (const t of ['refund', 'ticket', 'booking', 'orders', 'basket']) expect((await db.query<{ n: number }>(`select count(*)::int n from ${t}`)).rows[0]!.n).toBe(0);
   }, 30_000);
 
   it('says when the card refund fails, lets the customer try again, cancels free tickets without a refund and caps at what is left', async () => {

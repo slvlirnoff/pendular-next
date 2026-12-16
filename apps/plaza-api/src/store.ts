@@ -422,7 +422,11 @@ export async function dbStore(db: SqlClient): Promise<Store> {
       });
     },
     async reset() {
-      for (const t of ['ticket', 'refund', 'booking', 'orders', 'basket_item', 'traveller', 'event', 'basket', 'companion', 'customer']) await db.query(`delete from ${t}`);
+      // Children before parents: a refund can name a ticket (005_ticket_refunds), a ticket its traveller.
+      // One transaction, so a failure leaves the shop as it was rather than half emptied.
+      await db.tx(async (q) => {
+        for (const t of ['refund', 'ticket', 'booking', 'orders', 'basket_item', 'traveller', 'event', 'basket', 'companion', 'customer']) await q.query(`delete from ${t}`);
+      });
     },
   };
 }

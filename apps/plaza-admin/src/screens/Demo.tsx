@@ -1,6 +1,6 @@
 /**
  * The admin's demo tools (#/demo), outside the admin's own screens: the demo staff accounts (one click
- * signs in) and the partner fault switches (admin role). The shop's demo dashboard (/demo) links here;
+ * signs in), the partner fault switches and the full reset (admin role). The shop's demo dashboard (/demo) links here;
  * the admin's login and screens show none of it.
  */
 import { useEffect, useState } from 'react';
@@ -61,6 +61,10 @@ export function DemoTools({ me, onSignedIn, onSignOut }: { me: Me | null; onSign
         <span className="muted">{t('st.faultsNote')}</span>
         {me?.role === 'admin' ? <FaultSwitches /> : <Notice>{t('demo.faultsAdmin')}</Notice>}
       </Card>
+      <Card title={t('demo.reset')}>
+        <span className="muted">{t('demo.resetNote')}</span>
+        {me?.role === 'admin' ? <FullReset /> : <Notice>{t('demo.resetAdmin')}</Notice>}
+      </Card>
     </div>
   );
 }
@@ -86,6 +90,34 @@ function FaultSwitches() {
           {t(`st.fault.${fl.name}`)}
         </label>
       ))}
+    </>
+  );
+}
+
+/** The whole demo afresh: every basket and order, the mocks, the test inbox; the admin's demo history seeded again. */
+function FullReset() {
+  const { t } = useI18n();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const run = async () => {
+    if (!window.confirm(t('demo.resetConfirm'))) return;
+    setBusy(true);
+    setNote(null);
+    try {
+      const r = await post<{ partners: string; seeded: { baskets: number; orders: number } | null }>('/demo/reset');
+      const failed = r.partners.startsWith('failed') ? r.partners.replace(/^failed:\s*/, '') : '';
+      const done = r.seeded ? t('demo.resetDoneSeeded', { orders: r.seeded.orders }) : t('demo.resetDone');
+      setNote(failed ? { ok: false, text: `${done} ${t('demo.resetPartners', { msg: failed })}` } : { ok: true, text: done });
+    } catch (e) {
+      setNote({ ok: false, text: t('demo.resetFailed', { msg: (e as Error).message }) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      {note && (note.ok ? <Notice>{note.text}</Notice> : <div className="err" role="alert">{note.text}</div>)}
+      <div><button className="btn s" type="button" disabled={busy} onClick={() => void run()}>{t('demo.resetButton')}</button></div>
     </>
   );
 }

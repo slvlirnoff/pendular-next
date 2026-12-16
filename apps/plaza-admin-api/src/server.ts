@@ -1,7 +1,8 @@
 /**
  * Plaza Admin API on :8792 (PLAZA_ADMIN_PORT). Database: PLAZA_DATABASE_URL, else PGlite
  * (PLAZA_PGLITE_DIR, absent = in memory). An empty shop is filled with demo data unless
- * PLAZA_ADMIN_SEED=0. PLAZA_ADMIN_DEMO=0 hides the demo accounts on the login page.
+ * PLAZA_ADMIN_SEED=0 (also after the #/demo full reset). PLAZA_ADMIN_DEMO=0 hides the demo accounts on the
+ * login page and turns the full reset off; it needs PLAZA_API_URL and DEMO_ADMIN_TOKEN.
  */
 import { serve } from '@hono/node-server';
 import { randomBytes } from 'node:crypto';
@@ -19,6 +20,8 @@ const app = createApp({
   secret: env.PLAZA_ADMIN_SECRET ?? randomBytes(32).toString('hex'),
   demo: env.PLAZA_ADMIN_DEMO !== '0',
   plazaApi: env.PLAZA_API_URL,
+  demoToken: env.DEMO_ADMIN_TOKEN,
+  reseed: env.PLAZA_ADMIN_SEED !== '0',
   secure: env.PLAZA_ADMIN_SECURE === '1',
   partners: hub && env.DEMO_ADMIN_TOKEN ? {
     hub,

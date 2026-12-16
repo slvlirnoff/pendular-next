@@ -209,3 +209,47 @@ describe('plaza admin api', () => {
     expect(left.rows.length).toBe(0);
   });
 });
+
+describe('demo tools: full reset', () => {
+  it('asks the shop API with the token held here, then seeds the demo orders again; admin only', async () => {
+    const own = await pgliteClient();
+    await migrate(own);
+    await seedShop(own, { now: NOW });
+    await seedStaff(own);
+    const seen: { url: string; token: string | null }[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      seen.push({ url: String(url), token: new Headers(init?.headers).get('x-demo-admin') });
+      // What the shop API's full reset does to the tables.
+      for (const t of ['refund', 'ticket', 'booking', 'orders', 'basket_item', 'traveller', 'event', 'basket', 'companion', 'customer']) await own.query(`delete from ${t}`);
+      return new Response(JSON.stringify({ ok: true, scope: 'all', partners: 'reset' }), { headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      const resetApp = createApp({ db: own, secret: 'x'.repeat(40), demo: true, plazaApi: 'http://shop.test', demoToken: 'tok', reseed: true, now: () => NOW });
+      const as = async (email: string, password: string) => {
+        const r = await resetApp.request('/admin/api/login', { method: 'POST', body: JSON.stringify({ email, password }), headers: { 'Content-Type': 'application/json' } });
+        const cookie = r.headers.get('set-cookie')!.split(';')[0]!;
+        return (path: string) => resetApp.request(`/admin/api${path}`, { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json' } });
+      };
+      expect((await (await as('support@plaza.demo', 'plaza-support'))('/demo/reset')).status).toBe(403);
+      expect(seen).toEqual([]);
+      const before = (await own.query<{ n: number }>('select count(*)::int n from orders')).rows[0]!.n;
+      const r = await (await as('admin@plaza.demo', 'plaza-admin'))('/demo/reset');
+      expect(r.status).toBe(200);
+      const j = (await r.json()) as { partners: string; seeded: { orders: number } };
+      expect(j.partners).toBe('reset');
+      expect(seen).toEqual([{ url: 'http://shop.test/api/demo/reset', token: 'tok' }]);
+      expect(before).toBeGreaterThan(100);
+      expect(j.seeded.orders).toBeGreaterThan(100);
+      expect((await own.query<{ n: number }>('select count(*)::int n from orders')).rows[0]!.n).toBe(j.seeded.orders);
+      expect((await own.query<{ n: number }>("select count(*)::int n from audit_log where action = 'demo_reset'")).rows[0]!.n).toBe(1);
+    } finally {
+      globalThis.fetch = real;
+    }
+  }, 60_000);
+
+  it('is off without the shop API or the token', async () => {
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    expect((await a('/demo/reset', { method: 'POST' })).status).toBe(409);
+  });
+});
