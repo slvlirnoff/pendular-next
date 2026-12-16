@@ -104,6 +104,16 @@ describe('Plaza shop', () => {
     expect(b.status).toBe('open');
   });
 
+  it('prices the party the Paths widget announces until the names are filled in', async () => {
+    const p = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    p.travellers = [{ kind: 'adult', card: 'half' }, { kind: 'adult' }, { kind: 'child', card: 'junior' }, { kind: 'infant' }];
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload: Buffer.from(JSON.stringify(p)).toString('base64url') })).json;
+    expect(b.party).toHaveLength(4);
+    expect(b.segments[0].offer.price.amount).toBe(9960);
+    expect(b.segments[1].seats).toBe(4);
+    expect(b.travellers).toEqual([]);
+  });
+
   it('refuses a broken payload', async () => {
     const r = await t.call('POST', '/api/baskets/from-paths', { payload: 'nope' });
     expect(r.status).toBe(400);

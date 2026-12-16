@@ -65,7 +65,15 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   useEffect(() => {
     if (!b) return;
     if (b.status === 'confirmed' || b.status === 'failed' || b.status === 'refunded') go(`/order/${b.id}`);
-    setTravellers((cur) => (cur.length ? cur : b.travellers.length ? b.travellers : [blank(1)]));
+    setTravellers((cur) =>
+      cur.length
+        ? cur
+        : b.travellers.length
+          ? b.travellers
+          : b.party?.length
+            ? b.party.map((p, i) => ({ ...blank(i + 1), card: p.card, ...(i === 0 && customer?.birthDate ? { firstName: customer.firstName, lastName: customer.lastName, birthDate: customer.birthDate } : {}) }))
+            : [blank(1)],
+    );
     setContact((c) => (c.email ? c : { ...c, email: b.customer?.email ?? customer?.email ?? '', email2: b.customer?.email ?? customer?.email ?? '', phone: b.customer?.phone ?? customer?.phone ?? '' }));
   }, [b, customer, go]);
 
@@ -136,7 +144,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
     }
   }
 
-  const n = Math.max(1, b.travellers.length);
+  const n = Math.max(1, b.travellers.length || b.party?.length || 0);
   return (
     <>
       <Steps at={pay ? 2 : 1} />
@@ -277,7 +285,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
             ))}
           </div>
           <div className="sumtotal"><span>{t('total')}</span><span className="tab">{chf(b.total)}</span></div>
-          {!b.travellers.length && <span className="xs subtle">{t('previewPrice')}</span>}
+          {!b.travellers.length && !b.party?.length && <span className="xs subtle">{t('previewPrice')}</span>}
           {held && left > 0 && (
             <div className="spread">
               <span className="chip od">{t('heldFor', { time: countdown(b.holdUntil!, now) })}</span>

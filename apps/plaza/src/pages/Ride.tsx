@@ -24,7 +24,9 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
         const ps = c.places.filter((p) => p.zone === 'gotthard');
         setPlaces(ps);
         if (from || fromName) {
-          const [lon, lat] = (from ?? '').split(',').map(Number);
+          // Paths sends "lat,lon"; accept "lon,lat" too (Swiss latitudes are above 45, longitudes below 11)
+          const [a1, a2] = (from ?? '').split(',').map(Number);
+          const [lon, lat] = a1 && a2 && a1 > a2 ? [a2, a1] : [a1, a2];
           const near = lon && lat ? [...ps].filter((p) => p.coord).sort((a, b) => Math.hypot(a.coord![0] - lon, a.coord![1] - lat!) - Math.hypot(b.coord![0] - lon, b.coord![1] - lat!))[0] : undefined;
           const hit = ps.find((p) => p.id === from || (p.stop && p.stop === from)) ?? near ?? ps.find((p) => fromName && p.name.toLowerCase().startsWith(fromName.toLowerCase()));
           if (hit) setQ((x) => ({ ...x, from: hit.id, to: x.to === hit.id ? ps.find((p) => p.id !== hit.id)!.id : x.to }));

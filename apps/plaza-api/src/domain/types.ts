@@ -166,6 +166,8 @@ export interface Basket {
   payment?: Payment;
   /** Paths payload the basket came from, to show "Open in Paths". */
   pathsPayload?: string;
+  /** The party Paths announced (kind and card per traveller), until the names are filled in. */
+  party?: { kind: 'adult' | 'child' | 'infant'; age?: number; card: Card }[];
   /** Times the hold was extended. */
   extended?: number;
 }

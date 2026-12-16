@@ -104,9 +104,15 @@ export function shop(d: ShopDeps) {
     s.rides = [{ line: r.service ?? s.rides[0]?.line ?? 'on demand', operator: 'mybuxi', from: s.from.name, to: s.to.name, departure: r.departure, arrival: r.arrival }];
   }
 
-  /** Offers for every segment with the basket's travellers (or one adult for a preview). */
+  /** The party Paths announced, as placeholder travellers for a price preview (age stands for the kind). */
+  const previewParty = (b: Basket): Traveller[] =>
+    b.party?.length
+      ? b.party.map((p, i) => ({ ...PREVIEW, id: `P${i + 1}`, card: p.card, birthDate: `${new Date(b.segments[0]?.departure ?? iso()).getUTCFullYear() - 1 - (p.age ?? (p.kind === 'adult' ? 35 : p.kind === 'child' ? 10 : 3))}-01-01` }))
+      : [PREVIEW];
+
+  /** Offers for every segment with the basket's travellers (or the announced party, or one adult, for a preview). */
   async function price(b: Basket): Promise<void> {
-    const ts = b.travellers.length ? b.travellers : [PREVIEW];
+    const ts = b.travellers.length ? b.travellers : previewParty(b);
     for (const s of b.segments) {
       delete s.problem;
       try {
@@ -118,7 +124,7 @@ export function shop(d: ShopDeps) {
       }
     }
     const missing = b.segments.filter((s) => !s.offer);
-    if (!missing.length) step(b, 'offers_priced', `priced ${chf(total(b))} for ${ts === b.travellers ? `${ts.length} traveller(s)` : 'one adult (preview)'}`, { total: total(b), travellers: ts.length });
+    if (!missing.length) step(b, 'offers_priced', `priced ${chf(total(b))} for ${ts === b.travellers ? `${ts.length} traveller(s)` : `${ts.length} traveller(s) (preview)`}`, { total: total(b), travellers: ts.length });
     else step(b, 'offers_priced', `no offer for ${missing.map((s) => `the ${s.kind === 'train' ? 'train' : 'ride'} (${s.problem})`).join(', ')}`, { reason: reasonOf(missing[0]!.problem ?? ''), gateway: missing[0]!.gateway, detail: missing[0]!.problem }, 'no_offer');
   }
 
@@ -256,7 +262,12 @@ export function shop(d: ShopDeps) {
       const b = newBasket('paths', lang, customer);
       b.pathsPayload = payload;
       b.segments = segmentsOf(p);
-      if (customer) b.travellers = travellerFromCustomer(customer);
+      const cardOf = (c?: string) => (c === 'half' ? 'half-fare' : c === 'ga' ? 'ga' : c === 'junior' ? 'junior' : 'none') as Traveller['card'];
+      const party = (p.travellers ?? []).filter((x) => ['adult', 'child', 'infant'].includes(x.kind)).slice(0, 9);
+      // Paths sends {kind:'child', age}; the Paths widget sends kind adult|child|infant and a card.
+      if (party.length) b.party = party.map((x) => ({ kind: x.kind === 'child' && typeof x.age === 'number' && x.age < 6 ? 'infant' : x.kind, ...(typeof x.age === 'number' ? { age: Math.max(0, Math.min(17, Math.floor(x.age))) } : {}), card: cardOf(x.card) }));
+      for (const s of b.segments) if (s.kind === 'ondemand') s.seats = Math.max(1, party.length);
+      if (customer && !party.length) b.travellers = travellerFromCustomer(customer);
       step(b, 'basket_created', `basket from a Paths link: ${p.from.name} → ${p.to.name}, ${b.segments.map((s) => (s.kind === 'train' ? 'train' : 'ride')).join(' + ')}`);
       await save(b);
       return locked(b.id, async () => {

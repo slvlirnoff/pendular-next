@@ -31,6 +31,8 @@ export interface PathsPayload {
   arrival: string;
   via: string[];
   legs: PayloadLeg[];
+  /** Who travels, from the Paths widget (no names or birth dates: Plaza asks for those). */
+  travellers?: { kind: 'adult' | 'child' | 'infant'; age?: number; card?: 'none' | 'half' | 'ga' | 'junior' }[];
 }
 
 export class BadPayload extends Error {}
