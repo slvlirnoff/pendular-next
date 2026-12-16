@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { PayrollChange, PayrollMonthView, PayrollTravelRow, PayrollYearRow, Statement } from '@pareto/parking/contract';
 import { ROLE_ACCESS } from '@pareto/parking/contract';
 import type { Lang, TextRef } from '@pareto/parking/types';
-import { formatChf, href, ScreenHead, Show, Stat, Tabs, useI18n, useRoute, type T } from '@pareto/parking-ui';
+import { DataTable, formatChf, href, ScreenHead, SearchBox, Show, Stat, Tabs, useI18n, useListView, useRoute, type Column, type T } from '@pareto/parking-ui';
 import { useAction } from '../lib/data.js';
 import { fmtDate } from '../lib/format.js';
 import { LOCALE } from './i18n.js';
@@ -16,7 +16,6 @@ type View = 'fixed' | 'days' | 'corrections' | 'travel' | 'year';
 type Layout = 'generic' | 'abacus' | 'sap' | 'swissSalary';
 const LAYOUTS: Layout[] = ['generic', 'abacus', 'sap', 'swissSalary'];
 const DAY_KINDS = new Set(['occasionalFee', 'releaseCredit']);
-const SHOWN = 60;
 
 /** Payroll amounts to the rappen (CHF 30.40), red when deducted. */
 function Chf({ v, lang, sign = true }: { v: number; lang: Lang; sign?: boolean }) {
@@ -196,40 +195,35 @@ function MonthBody({ v, today, view, onView }: { v: PayrollMonthView; today: str
   );
 }
 
+/** Tables review (TB6): every row of a payroll table is in reach: it scrolls in its card, only the rows in view drawn. */
+const ROW_H = 47;
+
 /** J3: the month's business travel refunds per person; each person opens their trips' refunds from the person page. */
 function TravelTable({ rows }: { rows: PayrollTravelRow[] }) {
   const { t, lang } = useI18n();
-  if (!rows.length) return <p className="pd-k" style={{ padding: '0 16px 14px' }}>{t('d.pay.none')}</p>;
+  const view = useListView(rows, { text: (r) => [r.name, r.employeeId, r.wageCode], sortValue: (r, k) => (k === 'person' ? r.name : k === 'claims' ? r.claims : k === 'chf' ? r.chf : null) });
+  if (!rows.length) return <p className="pd-k rp-pad">{t('d.pay.none')}</p>;
+  const columns: Column<PayrollTravelRow>[] = [
+    { key: 'person', sort: 'person', head: t('d.pay.col.person'), cell: (r) => <PersonLink id={r.employeeId} name={r.name} /> },
+    { key: 'wage', head: t('d.pay.col.wage'), cell: (r) => (<>{r.wageCode ? <span className="pd-k">{r.wageCode} </span> : null}{t('d.pay.kind.travelRefund')}</>) },
+    { key: 'claims', sort: 'claims', num: true, head: t('d.pay.col.claims'), cell: (r) => r.claims },
+    { key: 'chf', sort: 'chf', num: true, head: t('d.pay.col.refund'), cell: (r) => <Chf v={r.chf} lang={lang} /> },
+  ];
   return (
-    <div className="rp-scroll">
-      <table className="pd-table" data-testid="payroll-travel">
-        <thead>
-          <tr>
-            <th>{t('d.pay.col.person')}</th>
-            <th>{t('d.pay.col.wage')}</th>
-            <th className="num">{t('d.pay.col.claims')}</th>
-            <th className="num">{t('d.pay.col.refund')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.slice(0, SHOWN).map((r) => (
-            <tr key={r.employeeId}>
-              <td>
-                <PersonLink id={r.employeeId} name={r.name} />
-              </td>
-              <td>
-                {r.wageCode ? <span className="pd-k">{r.wageCode} </span> : null}
-                {t('d.pay.kind.travelRefund')}
-              </td>
-              <td className="num">{r.claims}</td>
-              <td className="num">
-                <Chf v={r.chf} lang={lang} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {rows.length > SHOWN ? <p className="pd-k" style={{ padding: '6px 16px' }}>{t('d.pay.more', { n: rows.length - SHOWN })}</p> : null}
+    <div data-testid="payroll-travel">
+      <PayFilter value={view.q} onChange={view.setQ} n={view.kept.length} />
+      <DataTable rows={view.kept} columns={columns} rowKey={(r) => r.employeeId} sort={view.sort} onSort={view.setSort} virtual={ROW_H} empty={t('d.tb.noMatch')} />
+    </div>
+  );
+}
+
+/** The search over a payroll table (name or person id) and how many rows it keeps. */
+function PayFilter({ value, onChange, n, testId }: { value: string; onChange(v: string): void; n: number; testId?: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="rp-pad pd-row">
+      <SearchBox value={value} onChange={onChange} placeholder={t('d.pay.filter')} {...(testId ? { testId } : {})} />
+      <span className="pd-k">{t('d.tb.rows', { n })}</span>
     </div>
   );
 }
@@ -244,51 +238,25 @@ function PersonLink({ id, name }: { id: string; name: string }) {
 
 function ChangeTable({ rows, month, corrections }: { rows: PayrollChange[]; month: string; corrections: boolean }) {
   const { t, lang } = useI18n();
-  const [q, setQ] = useState('');
-  const shown = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return s ? rows.filter((r) => r.name.toLowerCase().includes(s) || r.employeeId.toLowerCase().includes(s)) : rows;
-  }, [rows, q]);
-  if (!rows.length) return <p className="pd-k" style={{ padding: '0 16px 14px' }}>{t('d.pay.none')}</p>;
+  const view = useListView(rows, {
+    text: (r) => [r.name, r.employeeId, r.wageCode, t(`d.pay.kind.${r.kind}`)],
+    sortValue: (r, k) => (k === 'person' ? r.name : k === 'wage' ? t(`d.pay.kind.${r.kind}`) : k === 'for' ? r.correctionOf : k === 'prev' ? r.previousChf : k === 'chf' ? r.chf : null),
+  });
+  if (!rows.length) return <p className="pd-k rp-pad">{t('d.pay.none')}</p>;
   const prev = monthName(prevOf(month), lang, { month: 'short' });
   const cur = monthName(month, lang, { month: 'short' });
+  const columns: Column<PayrollChange>[] = [
+    { key: 'person', sort: 'person', head: t('d.pay.col.person'), cell: (r) => <PersonLink id={r.employeeId} name={r.name} /> },
+    { key: 'wage', sort: 'wage', head: t('d.pay.col.wage'), cell: (r) => (<>{r.wageCode ? <span className="pd-k">{r.wageCode} </span> : null}{t(`d.pay.kind.${r.kind}`)}</>) },
+    ...(corrections ? [{ key: 'for', sort: 'for', head: t('d.pay.col.for'), nowrap: true, cell: (r: PayrollChange) => monthName(r.correctionOf ?? '', lang, { month: 'short', year: 'numeric' }) }] : []),
+    { key: 'prev', sort: 'prev', num: true, head: corrections ? t('d.pay.col.paidThen') : prev, cell: (r) => (r.previousChf ? <Chf v={r.previousChf} lang={lang} /> : '–') },
+    { key: 'chf', sort: 'chf', num: true, head: corrections ? t('d.pay.col.correction') : cur, cell: (r) => (r.chf ? <Chf v={r.chf} lang={lang} /> : '–') },
+    { key: 'why', head: t('d.pay.col.why'), cell: (r) => whyText(r.why, t, lang) },
+  ];
   return (
-    <div className="rp-scroll">
-      {rows.length > SHOWN ? (
-        <div style={{ padding: '0 16px 8px' }}>
-          <input className="dk-input" placeholder={t('d.pay.filter')} value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-      ) : null}
-      <table className="pd-table" data-testid="payroll-changes">
-        <thead>
-          <tr>
-            <th>{t('d.pay.col.person')}</th>
-            <th>{t('d.pay.col.wage')}</th>
-            {corrections ? <th>{t('d.pay.col.for')}</th> : null}
-            <th className="num">{corrections ? t('d.pay.col.paidThen') : prev}</th>
-            <th className="num">{corrections ? t('d.pay.col.correction') : cur}</th>
-            <th>{t('d.pay.col.why')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.slice(0, SHOWN).map((r) => (
-            <tr key={`${r.employeeId}|${r.kind}|${r.correctionOf ?? ''}`}>
-              <td>
-                <PersonLink id={r.employeeId} name={r.name} />
-              </td>
-              <td>
-                {r.wageCode ? <span className="pd-k">{r.wageCode} </span> : null}
-                {t(`d.pay.kind.${r.kind}`)}
-              </td>
-              {corrections ? <td>{monthName(r.correctionOf ?? '', lang, { month: 'short', year: 'numeric' })}</td> : null}
-              <td className="num">{r.previousChf ? <Chf v={r.previousChf} lang={lang} /> : '–'}</td>
-              <td className="num">{r.chf ? <Chf v={r.chf} lang={lang} /> : '–'}</td>
-              <td>{whyText(r.why, t, lang)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {shown.length > SHOWN ? <p className="pd-k" style={{ padding: '6px 16px' }}>{t('d.pay.more', { n: shown.length - SHOWN })}</p> : null}
+    <div data-testid="payroll-changes">
+      <PayFilter value={view.q} onChange={view.setQ} n={view.kept.length} />
+      <DataTable rows={view.kept} columns={columns} rowKey={(r) => `${r.employeeId}|${r.kind}|${r.correctionOf ?? ''}`} sort={view.sort} onSort={view.setSort} virtual={ROW_H} empty={t('d.tb.noMatch')} />
     </div>
   );
 }
@@ -308,69 +276,43 @@ function yearColsFor(mods: CompanyModules, rows: PayrollYearRow[]): typeof YEAR_
 }
 
 function YearTable({ year }: { year: number }) {
+  const res = useRoute('GET /api/payroll/year/:year', { params: { year: String(year) } });
+  return <Show res={res}>{(rows) => <YearRows rows={rows} year={year} />}</Show>;
+}
+
+const sumOf = (r: PayrollYearRow, kinds: readonly string[]) => kinds.reduce((a, k) => a + (r.byKind[k as keyof PayrollYearRow['byKind']] ?? 0), 0);
+
+function YearRows({ rows, year }: { rows: PayrollYearRow[]; year: number }) {
   const { t, lang } = useI18n();
   const mods = useModules();
-  const res = useRoute('GET /api/payroll/year/:year', { params: { year: String(year) } });
-  const [q, setQ] = useState('');
   const [open, setOpen] = useState<PayrollYearRow | null>(null);
+  const cols = yearColsFor(mods, rows);
+  const view = useListView(rows, {
+    text: (r) => [r.name, r.employeeId, r.costCentre],
+    sortValue: (r, k) => (k === 'person' ? r.name : k === 'cc' ? r.costCentre : k === 'net' ? r.subsidiesChf - r.feesChf : sumOf(r, YEAR_COLS.find((c) => c.id === k)?.kinds ?? [])),
+  });
+  const columns: Column<PayrollYearRow>[] = [
+    { key: 'person', sort: 'person', head: t('d.pay.col.person'), cell: (r) => <PersonLink id={r.employeeId} name={r.name} /> },
+    { key: 'cc', sort: 'cc', head: t('d.b3.pay.cc'), cell: (r) => <span className="pd-k">{r.costCentre}</span> },
+    ...cols.map((c): Column<PayrollYearRow> => ({ key: c.id, sort: c.id, num: true, head: t(`d.b3.pay.col.${c.id}`), cell: (r) => { const v = sumOf(r, c.kinds); return Math.abs(v) < 0.005 ? '–' : <Chf v={v} lang={lang} />; } })),
+    { key: 'net', sort: 'net', num: true, head: t('d.pay.col.net'), cell: (r) => <Chf v={r.subsidiesChf - r.feesChf} lang={lang} /> },
+    {
+      key: 'act',
+      head: '',
+      nowrap: true,
+      cell: (r) => (
+        <button type="button" className="pd-btn pd-btn-s" onClick={() => setOpen(r)}>
+          {t('d.pay.statement')}
+        </button>
+      ),
+    },
+  ];
   return (
-    <Show res={res}>
-      {(rows) => {
-        const s = q.trim().toLowerCase();
-        const cols = yearColsFor(mods, rows);
-        const shown = s ? rows.filter((r) => r.name.toLowerCase().includes(s) || r.employeeId.toLowerCase().includes(s)) : rows;
-        return (
-          <div className="rp-scroll">
-            <div style={{ padding: '0 16px 8px' }}>
-              <input className="dk-input" placeholder={t('d.pay.filter')} value={q} onChange={(e) => setQ(e.target.value)} data-testid="payroll-year-filter" />
-            </div>
-            {open ? <StatementCard id={open.employeeId} name={open.name} year={year} onClose={() => setOpen(null)} /> : null}
-            <table className="pd-table" data-testid="payroll-year">
-              <thead>
-                <tr>
-                  <th>{t('d.pay.col.person')}</th>
-                  <th>{t('d.b3.pay.cc')}</th>
-                  {cols.map((c) => (
-                    <th key={c.id} className="num">
-                      {t(`d.b3.pay.col.${c.id}`)}
-                    </th>
-                  ))}
-                  <th className="num">{t('d.pay.col.net')}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {shown.slice(0, SHOWN).map((r) => (
-                  <tr key={r.employeeId}>
-                    <td>
-                      <PersonLink id={r.employeeId} name={r.name} />
-                    </td>
-                    <td className="pd-k">{r.costCentre}</td>
-                    {cols.map((c) => {
-                      const v = c.kinds.reduce((a, k) => a + (r.byKind[k] ?? 0), 0);
-                      return (
-                        <td key={c.id} className="num">
-                          {Math.abs(v) < 0.005 ? '–' : <Chf v={v} lang={lang} />}
-                        </td>
-                      );
-                    })}
-                    <td className="num">
-                      <Chf v={r.subsidiesChf - r.feesChf} lang={lang} />
-                    </td>
-                    <td>
-                      <button type="button" className="pd-btn pd-btn-s" onClick={() => setOpen(r)}>
-                        {t('d.pay.statement')}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {shown.length > SHOWN ? <p className="pd-k" style={{ padding: '6px 16px' }}>{t('d.pay.more', { n: shown.length - SHOWN })}</p> : null}
-          </div>
-        );
-      }}
-    </Show>
+    <div data-testid="payroll-year">
+      <PayFilter value={view.q} onChange={view.setQ} n={view.kept.length} testId="payroll-year-filter" />
+      {open ? <StatementCard id={open.employeeId} name={open.name} year={year} onClose={() => setOpen(null)} /> : null}
+      <DataTable rows={view.kept} columns={columns} rowKey={(r) => r.employeeId} sort={view.sort} onSort={view.setSort} virtual={ROW_H} empty={t('d.tb.noMatch')} />
+    </div>
   );
 }
 

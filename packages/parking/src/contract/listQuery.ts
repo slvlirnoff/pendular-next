@@ -73,11 +73,65 @@ export function ratioBand(r: number | null | undefined): RatioBand | null {
   return r < 1.5 ? 'lt15' : r <= 2.5 ? '15to25' : 'gt25';
 }
 
+/** Text folded for search: no accents, lower case, ß = ss. */
+export const foldText = (s: string): string => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ß/g, 'ss');
+
+/**
+ * The search box's rule on every list: each word typed must appear in one of the row's fields
+ * (name, ids, plate, town…), accents and case ignored; spaces in a plate or an id do not matter.
+ */
+export function textMatches(q: string | null | undefined, fields: readonly (string | number | null | undefined)[]): boolean {
+  const words = foldText(q ?? '').split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const hay = fields.filter((f) => f !== null && f !== undefined && f !== '').map((f) => foldText(String(f)));
+  const tight = hay.map((h) => h.replace(/[\s.-]/g, ''));
+  return words.every((w) => hay.some((h) => h.includes(w)) || tight.some((h) => h.includes(w.replace(/[.-]/g, ''))));
+}
+
 /* ---------- Export of a whole list ---------- */
 
+/** The lists with their own export columns (paged on the server). */
+export const SERVER_EXPORT_LISTS = ['employees', 'grants', 'requests'] as const;
+
+/**
+ * Lists whose export reads the rows of their own GET route (the rows the desk user may see there):
+ * `cols` keys are paths in a row ("licence.expiresOn"), `ids` (comma separated, values of `id`) keeps
+ * the rows the screen's search and filters kept. `rows` = where the array sits in the answer.
+ */
+export const ROUTE_EXPORT_LISTS = {
+  licences: { route: 'GET /api/fleet/licences', rows: 'rows', id: ['employeeId'] },
+  gate: { route: 'GET /api/reception/today', rows: 'rows', id: ['bookingId', 'accessId', 'plate', 'name'] },
+  trips: { route: 'GET /api/travel/trips', rows: 'rows', id: ['id'] },
+  places: { route: 'GET /api/desk/places', id: ['place.id'] },
+  crews: { route: 'GET /api/desk/carpool/crews', id: ['crew.id'] },
+  deskUsers: { route: 'GET /api/desk-users', id: ['id'] },
+  vehicles: { route: 'GET /api/fleet/vehicles', id: ['vehicle.id'] },
+} as const satisfies Record<string, { route: string; rows?: string; id: readonly string[] }>;
+
+/** The id a route-backed list's export uses for a row (its first id path with a value). */
+export function exportRowId(list: RouteExportList, row: unknown): string {
+  for (const p of ROUTE_EXPORT_LISTS[list].id) {
+    const v = pathValue(row, p);
+    if (v !== null && v !== undefined && v !== '') return String(v);
+  }
+  return '';
+}
+export type RouteExportList = keyof typeof ROUTE_EXPORT_LISTS;
+
 /** The lists GET /api/exports/list.xlsx can export. */
-export const EXPORT_LISTS = ['employees', 'grants', 'requests'] as const;
-export type ExportList = (typeof EXPORT_LISTS)[number];
+export const EXPORT_LISTS = [...SERVER_EXPORT_LISTS, ...(Object.keys(ROUTE_EXPORT_LISTS) as RouteExportList[])] as const;
+export type ExportList = (typeof SERVER_EXPORT_LISTS)[number] | RouteExportList;
+
+/** A field of a row by its path ("employee.name"); a column key is letters, digits, '.' and '_'. */
+export function pathValue(row: unknown, path: string): unknown {
+  let v: unknown = row;
+  for (const part of path.split('.')) {
+    if (v === null || v === undefined || typeof v !== 'object' || part === '__proto__' || part === 'constructor' || part === 'prototype') return undefined;
+    v = (v as Record<string, unknown>)[part];
+  }
+  return v;
+}
+export const isPathKey = (k: string): boolean => /^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z0-9]+){0,4}$/.test(k);
 
 /** A column asked for: its key in the list and the header the desk shows (in the desk's language). */
 export interface ExportColumn {
@@ -86,14 +140,15 @@ export interface ExportColumn {
 }
 
 /** The `cols` parameter: "key:Label|key:Label" (labels may hold ':' but not '|'). */
-export function parseExportColumns(v: string | null | undefined, keys: readonly string[]): ExportColumn[] {
+export function parseExportColumns(v: string | null | undefined, keys: readonly string[] | ((k: string) => boolean)): ExportColumn[] {
+  const ok = typeof keys === 'function' ? keys : (k: string) => keys.includes(k);
   return (v ?? '')
     .split('|')
     .map((s) => {
       const i = s.indexOf(':');
       return i < 0 ? { key: s.trim(), label: s.trim() } : { key: s.slice(0, i).trim(), label: s.slice(i + 1).trim() || s.slice(0, i).trim() };
     })
-    .filter((c) => keys.includes(c.key))
+    .filter((c) => ok(c.key))
     .slice(0, 40);
 }
 

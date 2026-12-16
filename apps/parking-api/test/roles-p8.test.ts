@@ -26,7 +26,7 @@ function api(): Call {
 describe('role rules', () => {
   it('reception reaches only the reception routes and the shell', () => {
     const open = ROUTES.filter((r) => r.screens.some((s) => /^A\d/.test(s)) && routeAccess('reception', r.key).ok).map((r) => r.key);
-    for (const k of open) expect(k.startsWith('GET /api/company') || k === 'GET /api/desk-users' || k.includes('/api/reception/') || k === 'POST /api/desk/incidents/:id/close' || ROUTES.find((r) => r.key === k)!.screens.some((s) => s.startsWith('E')), k).toBe(true);
+    for (const k of open) expect(k.startsWith('GET /api/company') || k === 'GET /api/desk-users' || k.startsWith('GET /api/exports/list.') /* checked on the list's own route */ || k.includes('/api/reception/') || k === 'POST /api/desk/incidents/:id/close' || ROUTES.find((r) => r.key === k)!.screens.some((s) => s.startsWith('E')), k).toBe(true);
     expect(routeAccess('reception', 'GET /api/employees').ok).toBe(false);
     expect(routeAccess('reception', 'GET /api/desk/search').ok).toBe(false);
     expect(routeAccess('reception', 'GET /api/desk/people/:id').ok).toBe(false);

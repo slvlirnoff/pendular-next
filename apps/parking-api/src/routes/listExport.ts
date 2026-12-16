@@ -4,7 +4,7 @@
  * query (filters, search, sort): every matching row, not the page, in the columns and order the desk
  * shows, headers in the desk's language. Logged as an export with its filters and a reason (names).
  */
-import { EXPORT_LISTS, parseExportColumns, routeAccess, employeeListFor, toCsv, type EmployeeList, type EmployeeRow, type ExportList, type GrantList, type GrantRow, type RequestList, type RequestRow, type RouteKey } from '@pareto/parking/contract';
+import { EXPORT_LISTS, ROUTE_EXPORT_LISTS, SERVER_EXPORT_LISTS, exportRowId, isPathKey, pathValue, parseExportColumns, routeAccess, employeeListFor, toCsv, type EmployeeList, type EmployeeRow, type ExportList, type GrantList, type GrantRow, type RequestList, type RequestRow, type RouteExportList, type RouteKey } from '@pareto/parking/contract';
 import { writeXlsx, type CellValue, type ColType } from '@pareto/parking/report';
 import type { Lang, Localized } from '@pareto/parking/types';
 import { HttpError, badRequest, type Service, type Who } from '../service.js';
@@ -12,8 +12,32 @@ import { employeeList } from './employees.js';
 import { grantRoutes } from './grants.js';
 import { peopleRoutes } from './people.js';
 import type { Call, Handlers } from './router.js';
+import { claimRoutes } from './claims.js';
+import { deskRoutes } from './desk.js';
+import { employeeRoutes } from './employees.js';
+import { fleetRoutes } from './fleet.js';
+import { receptionRoutes } from './reception.js';
+import { tripRoutes } from './trips.js';
 
-const LIST_ROUTE: Record<ExportList, RouteKey> = { employees: 'GET /api/employees', grants: 'GET /api/grants', requests: 'GET /api/desk/requests' };
+/** The handlers of the route-backed lists (ROUTE_EXPORT_LISTS). */
+const routeHandlers = (): Handlers => ({ ...claimRoutes, ...deskRoutes, ...employeeRoutes, ...fleetRoutes, ...receptionRoutes, ...tripRoutes });
+
+type ServerList = (typeof SERVER_EXPORT_LISTS)[number];
+const LIST_ROUTE: Record<ServerList, RouteKey> = { employees: 'GET /api/employees', grants: 'GET /api/grants', requests: 'GET /api/desk/requests' };
+const routeOf = (list: ExportList): RouteKey => (isRouteList(list) ? (ROUTE_EXPORT_LISTS[list].route as RouteKey) : LIST_ROUTE[list]);
+const isRouteList = (list: string): list is RouteExportList => list in ROUTE_EXPORT_LISTS;
+
+/** Any value of a row as a cell: words for enumerated values, a name in the desk's language, lists joined. */
+function pathCell(raw: unknown, key: string, v: (field: string, value: string | null | undefined) => string, lang: Lang): CellValue {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === 'number' || typeof raw === 'boolean') return typeof raw === 'boolean' ? v(key, String(raw)) : raw;
+  if (typeof raw === 'string') return v(key, raw);
+  if (Array.isArray(raw)) return raw.map((x) => (typeof x === 'object' && x !== null ? String((x as { name?: unknown }).name ?? '') : v(key, String(x)))).filter(Boolean).join(', ');
+  const o = raw as Record<string, unknown>;
+  if (typeof o.fr === 'string') return String(o[lang] ?? o.fr);
+  if (typeof o.name === 'string') return o.name;
+  return null;
+}
 
 type Spec<T> = { keys: readonly string[]; type: Partial<Record<string, ColType>>; cell(r: T, key: string, v: (field: string, value: string | null | undefined) => string, name: (n: Localized | undefined) => string): CellValue };
 
@@ -91,13 +115,22 @@ const REQUESTS: Spec<RequestRow> = {
   },
 };
 
-const SPECS = { employees: EMPLOYEES, grants: GRANTS, requests: REQUESTS } as Record<ExportList, Spec<unknown>>;
+const SPECS = { employees: EMPLOYEES, grants: GRANTS, requests: REQUESTS } as Record<ServerList, Spec<unknown>>;
 
 /** The rows of a whole list, as the list route answers them (role rules applied). */
 async function allRows(svc: Service, who: Who, list: ExportList, q: URLSearchParams): Promise<unknown[]> {
   const query = new URLSearchParams(q);
   query.set('all', '1');
-  for (const k of ['list', 'cols', 'values', 'lang', 'page', 'pageSize', 'limit', 'offset']) query.delete(k);
+  for (const k of ['list', 'cols', 'values', 'lang', 'page', 'pageSize', 'limit', 'offset', 'ids']) query.delete(k);
+  if (isRouteList(list)) {
+    // The list's own route, as this desk user reads it; the screen's search and filters as row ids.
+    const spec = ROUTE_EXPORT_LISTS[list];
+    const fn = (routeHandlers() as Record<string, (c: Call<'GET /api/grants'>) => unknown>)[spec.route]!;
+    const out = await fn({ svc, who, params: {}, query, body: undefined });
+    const rows = ('rows' in spec ? pathValue(out, spec.rows) : out) as unknown[];
+    const ids = q.get('ids') ? new Set(q.get('ids')!.split(',')) : null;
+    return ids ? rows.filter((r) => ids.has(exportRowId(list, r))) : rows;
+  }
   if (list === 'employees') {
     const out = employeeList(svc, query, { all: true });
     return (who.kind === 'desk' ? employeeListFor(who.user.role, out) : out).rows;
@@ -112,12 +145,12 @@ async function exportTable(svc: Service, who: Who, q: URLSearchParams): Promise<
   const list = q.get('list') as ExportList;
   if (!(EXPORT_LISTS as readonly string[]).includes(list)) badRequest(`list is one of ${EXPORT_LISTS.join(', ')}`);
   if (who.kind === 'desk') {
-    const a = routeAccess(who.user.role, LIST_ROUTE[list]);
+    const a = routeAccess(who.user.role, routeOf(list));
     if (!a.ok) throw new HttpError(403, a.code, a.message);
   }
-  const spec = SPECS[list];
-  const cols = parseExportColumns(q.get('cols'), spec.keys);
-  if (!cols.length) badRequest(`cols names at least one of ${spec.keys.join(', ')}`);
+  const spec = isRouteList(list) ? null : SPECS[list];
+  const cols = parseExportColumns(q.get('cols'), spec ? spec.keys : isPathKey);
+  if (!cols.length) badRequest(spec ? `cols names at least one of ${spec.keys.join(', ')}` : 'cols names at least one field');
   const labels = new Map<string, string>();
   for (const part of (q.get('values') ?? '').split('|')) {
     const i = part.indexOf(':');
@@ -127,8 +160,17 @@ async function exportTable(svc: Service, who: Who, q: URLSearchParams): Promise<
   const v = (field: string, value: string | null | undefined): string => (value === null || value === undefined ? '' : (labels.get(`${field}.${value}`) ?? (field === 'site' ? (sites.get(value) ?? value) : value)));
   const lang = (['fr', 'en', 'de', 'it'] as Lang[]).find((l) => l === q.get('lang')) ?? 'fr';
   const name = (n: Localized | undefined) => (n ? (n[lang] ?? n.fr) : '');
-  const rows = (await allRows(svc, who, list, q)).map((r) => cols.map((c) => spec.cell(r, c.key, v, name)));
-  return { list, header: cols.map((c) => c.label), types: cols.map((c) => spec.type[c.key] ?? 'text'), rows };
+  const raw = await allRows(svc, who, list, q);
+  const rows = spec ? raw.map((r) => cols.map((c) => spec.cell(r, c.key, v, name))) : raw.map((r) => cols.map((c) => pathCell(pathValue(r, c.key), c.key, v, lang)));
+  const types = cols.map((c): ColType => {
+    if (spec) return spec.type[c.key] ?? 'text';
+    // Route lists: dates and numbers keep their type when every value has it.
+    const vals = rows.map((r) => r[cols.indexOf(c)]).filter((x) => x !== null && x !== undefined && x !== '');
+    if (vals.length && vals.every((x) => typeof x === 'number')) return vals.every((x) => Number.isInteger(x)) ? 'int' : 'num2';
+    if (vals.length && vals.every((x) => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x))) return 'date';
+    return 'text';
+  });
+  return { list, header: cols.map((c) => c.label), types, rows };
 }
 
 export const listExportRoutes: Handlers = {

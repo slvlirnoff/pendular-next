@@ -7,6 +7,7 @@
 import { addDays } from '../engine/dates.js';
 import type { DrivingLicence, FleetBooking, FleetVehicle } from '../fleet/types.js';
 import type { DeskUserId, Employee, EmployeeId, IsoDate, IsoDateTime, SiteId } from '../types.js';
+import { pageOf, parseSort, sortRows, textMatches } from './listQuery.js';
 import { addMonths, KEY_WINDOW_AFTER_MIN, licenceCheckDue, licenceCheckPolicyOf, type LicenceCheckReason, type LicenceConfig } from '../fleet/licence.js';
 
 /** A licence ending within this many days counts as "expires soon". */
@@ -41,6 +42,13 @@ export interface LicenceDueRow {
 /** GET /api/fleet/licences: every licence on file, expired first, then the soonest end. */
 export interface LicenceList {
   rows: LicenceRow[];
+  /** Rows the search and filters keep (list contract; `rows` is then one page of them). */
+  total?: number;
+  page?: number;
+  pageSize?: number;
+  /** Rows per site and per category under the search and the other filters (filter menu counts). */
+  bySite?: Record<string, number>;
+  byCategory?: Record<string, number>;
   counts: { onFile: number; expired: number; expiresSoon: number; recheck: number };
   soonDays: number;
   /** Licence check at pick-up: bookings of the next 14 days waiting for the desk to see the licence, soonest first. */
@@ -125,4 +133,45 @@ export function licenceFrom(body: LicenceBody, by: DeskUserId, now: IsoDateTime)
 export function licenceRowOf(e: Employee, today: IsoDate, recheckMonths?: number): LicenceRow | null {
   if (!e.licence) return null;
   return { employeeId: e.id, name: `${e.firstName} ${e.lastName}`, department: e.department, siteId: e.siteId, licence: e.licence, state: licenceState(e.licence, today, recheckMonths) };
+}
+
+export const LICENCE_SORT_KEYS = ['id', 'person', 'cats', 'seen', 'until', 'state'] as const;
+const STATE_RANK: Record<LicenceState, number> = { expired: 0, recheck: 1, expiresSoon: 2, valid: 3 };
+
+/**
+ * The list contract on the licences (tables review, TB3): `q` (name, id, department, category),
+ * `state`, `siteId`, `cat`, `sort`, and `page`/`pageSize` (no page asked = every row, as before).
+ * Counts (`counts`) stay over every licence on file: they are the screen's tiles.
+ */
+export function licenceListQuery(list: LicenceList, q: URLSearchParams): LicenceList {
+  const text = q.get('q');
+  const state = q.get('state');
+  const site = q.get('siteId');
+  const cat = q.get('cat');
+  const hit = list.rows.filter((r) => textMatches(text, [r.name, r.employeeId, r.department, r.licence.categories.join(' ')]));
+  const stateOk = (r: LicenceRow) => !state || state === 'all' || r.state === state;
+  const siteOk = (r: LicenceRow) => !site || r.siteId === site;
+  const catOk = (r: LicenceRow) => !cat || r.licence.categories.includes(cat);
+  const bySite: Record<string, number> = {};
+  const byCategory: Record<string, number> = {};
+  for (const r of hit) {
+    if (stateOk(r) && catOk(r)) bySite[r.siteId] = (bySite[r.siteId] ?? 0) + 1;
+    if (stateOk(r) && siteOk(r)) for (const c of r.licence.categories) byCategory[c] = (byCategory[c] ?? 0) + 1;
+  }
+  const sort = parseSort(q.get('sort'), LICENCE_SORT_KEYS);
+  const rows = sortRows(hit.filter((r) => stateOk(r) && siteOk(r) && catOk(r)), sort, (r, k) => {
+    switch (k) {
+      case 'id': return r.employeeId;
+      case 'person': return r.name;
+      case 'cats': return r.licence.categories.join(', ');
+      case 'seen': return r.licence.seenAt;
+      case 'until': return r.licence.expiresOn ?? '9999-12-31';
+      case 'state': return STATE_RANK[r.state];
+      default: return null;
+    }
+  });
+  const paged = q.has('page') || q.has('pageSize');
+  if (!paged || q.get('all') === '1') return { ...list, rows, total: rows.length, bySite, byCategory };
+  const p = pageOf(q);
+  return { ...list, rows: rows.slice(p.offset, p.offset + p.pageSize), total: rows.length, page: p.page, pageSize: p.pageSize, bySite, byCategory };
 }

@@ -347,3 +347,5 @@ a.dk-what:hover, button.dk-what:hover { color: var(--accent); text-decoration: u
 .dk-seg-goodPt { color: var(--seg-goodPt); }
 .dk-seg-cycling { color: var(--seg-cycling); }
 .dk-seg-noAlternative { color: var(--seg-noAlternative); }
+.dk-strong { font-weight: 600; }
+.dk-list-tools { display: flex; justify-content: flex-end; }

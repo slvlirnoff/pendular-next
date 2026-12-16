@@ -299,3 +299,6 @@ th.num .pd-sorthead { flex-direction: row-reverse; }
 .pd-sortmark path.on { fill: var(--accent); }
 .pd-table td.pd-sorted { background: #f5f8fe; }
 .pd-cardhead-sort { font-size: 12px; color: var(--text-subtle); font-weight: 400; }
+/* Tables review (TB6): a long table scrolls in its card with its head in view. */
+.pd-virtual thead th { position: sticky; top: 0; z-index: 1; background: var(--bg, #fff); }
+.pd-vpad td { padding: 0; border: 0; }

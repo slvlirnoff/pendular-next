@@ -1,6 +1,6 @@
 /** Fleet desk (F5, A15 calendar, A16 vehicles): blocks, desk bookings, damage. Rules in `@pareto/parking/contract` (fleetDesk.ts), shared with mock mode. */
 import { isPeriodGrant } from '@pareto/parking';
-import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type ReturnCheckBody, type DamageCorrectBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
+import { fleetDeskOps, FleetDeskError, licenceBodyProblem, licenceFrom, licenceList, licenceListQuery, licenceRowOf, type LicenceBody, type BlockBody, type DamageBody, type ReturnCheckBody, type DamageCorrectBody, type DamageDecideBody, type DeskFleetBookingBody, type DeskFleetBookingChange, type FleetDeskStore, type FleetVehicleBody, fleetReportOf, scope3Cat6Of, withoutPeople, type FleetReportStore } from '@pareto/parking/contract';
 import { scope3Cat6Workbook } from '@pareto/parking/report';
 import { licenceCheckPolicyOf, licenceNoShowNews, licenceNoShowsDue, noShowsDue } from '@pareto/parking/fleet';
 import { HttpError, type Service } from '../service.js';
@@ -136,9 +136,9 @@ export const fleetRoutes: Handlers = {
     return run(() => ops(svc).cancel(params.id, by));
   },
   // Y10: driving licences the desk has seen, with their end date.
-  'GET /api/fleet/licences': ({ svc, who }) => {
+  'GET /api/fleet/licences': ({ svc, who, query }) => {
     svc.deskRead(who);
-    return licenceList(svc.db.all('employees'), svc.today(), { config: svc.config, now: svc.now, bookings: svc.db.all('fleetBookings'), vehicles: svc.db.all('fleetVehicles') });
+    return licenceListQuery(licenceList(svc.db.all('employees'), svc.today(), { config: svc.config, now: svc.now, bookings: svc.db.all('fleetBookings'), vehicles: svc.db.all('fleetVehicles') }), query);
   },
   'PUT /api/fleet/licences/:employeeId': ({ svc, who, params, body }) => {
     const by = svc.deskWrite(who, 'fleet');

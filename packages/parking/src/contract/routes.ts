@@ -605,7 +605,7 @@ export interface Api {
   'POST /api/fleet/damage/:id/decide': R<P<'id'>, never, DamageDecideBody, DamageReport>;
   'PUT /api/fleet/damage/:id': R<P<'id'>, never, DamageCorrectBody, DamageReport>;
   // Y10: driving licences the desk has seen, with their end date (A16 Driving licences tab)
-  'GET /api/fleet/licences': R<never, never, never, LicenceList>;
+  'GET /api/fleet/licences': R<never, { q?: string; state?: string; siteId?: string; cat?: string; sort?: string; page?: number; pageSize?: number } & Q, never, LicenceList>;
   'PUT /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, LicenceBody, LicenceRow>;
   'DELETE /api/fleet/licences/:employeeId': R<P<'employeeId'>, never, never, { employeeId: string; removed: boolean }>;
 
@@ -704,8 +704,8 @@ export const ROUTES: RouteInfo[] = [
   route('POST /api/desk/people/:id/address/ask-hr', ['A6', 'A13'], 'Ask HR which address they hold for a person'),
   route('POST /api/desk/address-asks/:id/answer', ['A6', 'A13'], 'HR answers a question about an address'),
   route('GET /api/exports/address-corrections.xlsx', ['A6'], 'Addresses corrected in the tool since a date (default 1 Jan), XLSX for HR'),
-  route('GET /api/exports/list.xlsx', ['A6', 'A13', 'A2'], 'A whole list (employees, attributions, requests) as on screen: filters, search, sort, the columns asked; XLSX'),
-  route('GET /api/exports/list.csv', ['A6', 'A13', 'A2'], 'The same list as CSV (semicolons)'),
+  route('GET /api/exports/list.xlsx', ['A6', 'A13', 'A2', 'A16', 'A14', 'A17', 'A12', 'A15'], 'A whole list as on screen (staff, attributions, requests, licences, gate list, trips, places, crews, desk users, fleet vehicles): filters, search, sort, the columns asked; XLSX'),
+  route('GET /api/exports/list.csv', ['A6', 'A13', 'A2', 'A16', 'A14', 'A17', 'A12', 'A15'], 'The same list as CSV (semicolons)'),
   route('PUT /api/employees/:id/location', ['A6'], 'Move the pin; recomputes the commute'),
   route('POST /api/employees/:id/leave', ['A6'], 'Set a last working day (T13): grants end, requests close, freed spaces go down the waitlist'),
   route('POST /api/employees/:id/refresh', ['A2', 'A6', 'E1', 'E2'], 'Fetch commute, Pareto and Paths data again (or when missing)'),

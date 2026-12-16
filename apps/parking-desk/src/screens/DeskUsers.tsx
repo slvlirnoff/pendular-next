@@ -8,7 +8,8 @@ import { useConfirm } from '../components/ReasonPrompt.js';
 import { areaOn, DESK_ROLES, deskUsersProblems, ROLE_ACCESS, ROLE_MODULE } from '@pareto/parking/contract';
 import type { CompanyModules } from '@pareto/parking';
 import type { DeskRole, DeskUser } from '@pareto/parking/types';
-import { DataTable, FormActions, ListCard, Panel, ScreenHead, Show, useI18n, useRoute } from '@pareto/parking-ui';
+import { DataTable, FilterBar, FilterMenu, FormActions, ListCard, Panel, ScreenHead, SearchBox, Show, SortedBy, useI18n, useListView, useRoute, type Column } from '@pareto/parking-ui';
+import { ListExport } from '../components/ListExport.js';
 import { useAction, useCompany } from '../lib/data.js';
 import { useCanWrite } from '../lib/roles.js';
 import { useModules } from '../lib/modules.js';
@@ -40,6 +41,44 @@ function UserList({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefin
   const [editing, setEditing] = useState<DeskUser | 'new' | null>(null);
   const parks = company?.carParks ?? [];
   const parkNames = (u: DeskUser) => (u.carParkIds?.length ? u.carParkIds.map((id) => parks.find((c) => c.id === id)?.name ?? id).join(', ') : t('d.p8.users.allParks'));
+  const [role, setRole] = useState('');
+  // Tables review (TB5): search, role filter, sort, 50 a page, export.
+  const view = useListView(saved, {
+    text: (u) => [u.name, u.id, u.email, t(`d.role.${u.role}`)],
+    filter: (u) => !role || u.role === role,
+    resetKey: role,
+    sortValue: (u, k) => (k === 'name' ? u.name || u.id : k === 'email' ? u.email : k === 'role' ? t(`d.role.${u.role}`) : null),
+  });
+  const roles = [...new Set(saved.map((u) => u.role))];
+  const columns: Column<DeskUser>[] = [
+    { key: 'name', sort: 'name', head: t('d.p8.users.name'), cell: (u) => u.name || u.id, minWidth: 140 },
+    { key: 'email', sort: 'email', head: t('d.p8.users.email'), cell: (u) => u.email ?? '–', minWidth: 160 },
+    {
+      key: 'role',
+      sort: 'role',
+      head: t('d.p8.users.role'),
+      minWidth: 260,
+      cell: (u) => (
+        <div className="pd-stack pd-stack-1">
+          <span>
+            <span className="pd-pill">{t(`d.role.${u.role}`)}</span>
+          </span>
+          <span className="pd-k">{accessWords(u.role, t, mods)}</span>
+        </div>
+      ),
+    },
+    // Car parks scope the reception's gate list: no parking, no column.
+    ...(mods.parking ? [{ key: 'parks', head: t('d.p8.users.carParks'), cell: (u: DeskUser) => <span className={u.carParkIds?.length ? undefined : 'pd-k'}>{parkNames(u)}</span>, minWidth: 160 }] : []),
+  ];
+  const cols = [
+    { key: 'id', label: t('d.lay.id') },
+    { key: 'name', label: t('d.p8.users.name') },
+    { key: 'email', label: t('d.p8.users.email') },
+    { key: 'role', label: t('d.p8.users.role') },
+    { key: 'readOnly', label: t('d.tb.readOnly') },
+    { key: 'employeeId', label: t('d.tb.personId') },
+  ];
+  const values = { ...Object.fromEntries(roles.map((r) => [`role.${r}`, t(`d.role.${r}`)])), 'readOnly.true': t('d.tb.yes'), 'readOnly.false': t('d.tb.no') };
   const remove = async (u: DeskUser) => {
     if (!(await confirm({ title: t('d.us.removeQ', { name: u.name || u.id }), go: t('d.p8.users.remove') }))) return;
     await run('PUT /api/desk-users', { body: saved.filter((x) => x.id !== u.id) });
@@ -50,7 +89,15 @@ function UserList({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefin
       {bare ? null : <SettingsLock />}
       <ListCard
         title={t('d.p8.users.title')}
-        count={saved.length}
+        count={view.kept.length}
+        footer={view.pager}
+        note={<SortedBy sort={view.sort} columns={columns} />}
+        filters={
+          <FilterBar end={<ListExport list="deskUsers" file="desk-users" query={{}} total={view.kept.length} view={cols} values={values} {...(view.kept.length < saved.length ? { ids: view.kept.map((u) => u.id) } : {})} />}>
+            <SearchBox value={view.q} onChange={view.setQ} placeholder={t('d.tb.search.users')} testId="desk-user-search" />
+            <FilterMenu label={t('d.p8.users.role')} value={role} onChange={(x) => setRole(x as string)} options={roles.map((r) => ({ id: r, label: t(`d.role.${r}`), count: saved.filter((u) => u.role === r).length }))} testId="desk-user-role" />
+          </FilterBar>
+        }
         actions={
           canWrite ? (
             <button type="button" className="pd-btn pd-btn-s" onClick={() => setEditing('new')}>
@@ -61,27 +108,11 @@ function UserList({ saved, bare }: { saved: DeskUser[]; bare?: boolean | undefin
       >
         {error ? <p className="pd-error pd-pad">{error}</p> : null}
         <DataTable
-          rows={saved}
+          rows={view.rows}
           rowKey={(u) => u.id}
-          columns={[
-            { key: 'name', head: t('d.p8.users.name'), cell: (u) => u.name || u.id, minWidth: 140 },
-            { key: 'email', head: t('d.p8.users.email'), cell: (u) => u.email ?? '–', minWidth: 160 },
-            {
-              key: 'role',
-              head: t('d.p8.users.role'),
-              minWidth: 260,
-              cell: (u) => (
-                <div className="pd-stack pd-stack-1">
-                  <span>
-                    <span className="pd-pill">{t(`d.role.${u.role}`)}</span>
-                  </span>
-                  <span className="pd-k">{accessWords(u.role, t, mods)}</span>
-                </div>
-              ),
-            },
-            // Car parks scope the reception's gate list: no parking, no column.
-            ...(mods.parking ? [{ key: 'parks', head: t('d.p8.users.carParks'), cell: (u: DeskUser) => <span className={u.carParkIds?.length ? undefined : 'pd-k'}>{parkNames(u)}</span>, minWidth: 160 }] : []),
-          ]}
+          columns={columns}
+          sort={view.sort}
+          onSort={view.setSort}
           {...(canWrite
             ? {
                 actions: (u: DeskUser) => [

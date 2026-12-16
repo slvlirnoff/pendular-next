@@ -4,9 +4,9 @@
  * pages on demand, a line's detail on click, and an export with a required reason (itself logged).
  * A5: open alerts on top (rules in contract/auditAlerts.ts); the auditor closes each with a note.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AUDIT_CATEGORY_LIST, AUDIT_EXPORT_FORMATS, type AuditExportFormat, type AuditAlert, type AuditChainStatus, type AuditEventView, type AuditStream } from '@pareto/parking/contract';
-import { DateField, FilterBar, FormActions, ListCard, Notice, Panel, ScreenHead, StatTile, StatTiles, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
+import { ClearFilters, DateField, FilterBar, FilterMenu, FormActions, ListCard, Notice, Panel, ScreenHead, SearchBox, StatTile, StatTiles, Tabs, useApi, useI18n, useRoute } from '@pareto/parking-ui';
 import { useCompany, useStaff } from '../lib/data.js';
 import { auditFile } from '../lib/auditFile.js';
 import { fmtDate, fmtDateTime } from '../lib/format.js';
@@ -41,20 +41,32 @@ const queryOf = (f: Filters, before?: string): Record<string, string> => {
   return q;
 };
 
+/**
+ * The audit search box (TB7): an employee id (E-0010) or a name of the staff list is a person; any
+ * other id-like word (R-01029, G-00564, VD 123 456) is an item. A name that fits several people
+ * filters nothing until it fits one.
+ */
+export function auditSearch(text: string, names: Record<string, string>): { person: string; item: string } {
+  const s = text.trim();
+  if (!s) return { person: '', item: '' };
+  const m = /\bE-\d+\b/i.exec(s);
+  if (m) return { person: m[0].toUpperCase(), item: '' };
+  const low = s.toLowerCase();
+  const exact = Object.entries(names).filter(([, n]) => n.toLowerCase() === low);
+  const part = exact.length ? exact : Object.entries(names).filter(([, n]) => n.toLowerCase().includes(low));
+  if (part.length === 1) return { person: part[0]![0], item: '' };
+  if (/\d/.test(s)) return { person: '', item: s.toUpperCase() };
+  return { person: '', item: '' };
+}
+
 export function AuditScreen() {
   const { t, lang } = useI18n();
   const { client, version } = useApi();
   const staff = useStaff();
   const users = useRoute('GET /api/demo/users', {});
   const [f, setF] = useState<Filters>({ stream: 'all', from: '', to: '', actor: '', person: '', item: '', category: '', sensitive: false });
-  const [personText, setPersonText] = useState('');
-  const [itemText, setItemText] = useState('');
-  // The item filter follows the typing after a pause (each change is a search).
-  useEffect(() => {
-    const id = itemText.trim().toUpperCase();
-    const h = setTimeout(() => setF((x) => (x.item === id ? x : { ...x, item: id })), 350);
-    return () => clearTimeout(h);
-  }, [itemText]);
+  // Tables review (TB7): one search box for a person (name or E- id) or an item id (R-, G-, a plate…).
+  const [text, setText] = useState('');
   const [lines, setLines] = useState<AuditEventView[] | null>(null);
   const [next, setNext] = useState<string | undefined>();
   const [chain, setChain] = useState<AuditChainStatus | null>(null);
@@ -62,13 +74,10 @@ export function AuditScreen() {
   const [exporting, setExporting] = useState(false);
   const set = (p: Partial<Filters>) => setF((x) => ({ ...x, ...p }));
 
-  // "Anne Sauthier · E-0010", a typed id, or a full name.
   useEffect(() => {
-    const s = personText.trim();
-    const m = /E-\d+/i.exec(s);
-    const id = m ? m[0].toUpperCase() : (Object.entries(staff.names).find(([, n]) => n.toLowerCase() === s.toLowerCase())?.[0] ?? '');
-    if (id !== f.person && (id || !s)) set({ person: id });
-  }, [personText, staff.names]); // eslint-disable-line react-hooks/exhaustive-deps
+    const p = auditSearch(text, staff.names);
+    setF((x) => (x.person === p.person && x.item === p.item ? x : { ...x, person: p.person, item: p.item }));
+  }, [text, staff.names]);
 
   useEffect(() => {
     let live = true;
@@ -105,7 +114,6 @@ export function AuditScreen() {
     const demo = ls.filter((l) => l.ctx?.session === 'demo-history').map((l) => l.appAt ?? l.at).sort().at(-1);
     return demo ? t('d.audit.sub2', { n: ls.length, when: fmtDateTime(demo, lang) }) : t('d.audit.sub', { n: ls.length });
   };
-  const people = useMemo(() => Object.entries(staff.names).sort((a, b) => a[1].localeCompare(b[1])), [staff.names]);
   const desk = users.state === 'ok' ? users.data.desk : [];
 
   return (
@@ -151,45 +159,14 @@ export function AuditScreen() {
           <span className="pd-k">{t('d.audit.to')}</span>
           <DateField value={f.to} onChange={(e) => set({ to: e.target.value })} {...(f.from ? { min: f.from } : {})} />
         </label>
-        <label className="dk-field">
-          <span className="pd-k">{t('d.audit.actor')}</span>
-          <select className="pd-select" value={f.actor} onChange={(e) => set({ actor: e.target.value })}>
-            <option value="">{t('d.audit.anyone')}</option>
-            {desk.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name} · {t(`d.role.${u.role}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="dk-field">
-          <span className="pd-k">{t('d.audit.person')}</span>
-          <input className="dk-input" type="search" list="a4-people" value={personText} placeholder={t('d.audit.personPh')} onChange={(e) => setPersonText(e.target.value)} data-testid="audit-person" />
-          <datalist id="a4-people">
-            {people.map(([id, n]) => (
-              <option key={id} value={`${n} · ${id}`} />
-            ))}
-          </datalist>
-        </label>
-        <label className="dk-field">
-          <span className="pd-k">{t('d.audit.item')}</span>
-          <input className="dk-input" type="search" value={itemText} placeholder={t('d.audit.itemPh')} onChange={(e) => setItemText(e.target.value)} data-testid="audit-item" />
-        </label>
-        <label className="dk-field">
-          <span className="pd-k">{t('d.audit.category')}</span>
-          <select className="pd-select" value={f.category} onChange={(e) => set({ category: e.target.value })}>
-            <option value="">{t('d.audit.anyCategory')}</option>
-            {AUDIT_CATEGORY_LIST.map((c) => (
-              <option key={c} value={c}>
-                {t(`d.audit.cat.${c}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SearchBox value={text} onChange={setText} placeholder={t('d.tb.search.audit')} testId="audit-search" />
+        <FilterMenu label={t('d.audit.actor')} value={f.actor} onChange={(x) => set({ actor: x as string })} options={desk.map((u) => ({ id: u.id, label: `${u.name} · ${t(`d.role.${u.role}`)}` }))} testId="audit-actor" />
+        <FilterMenu label={t('d.audit.category')} value={f.category} onChange={(x) => set({ category: x as string })} options={AUDIT_CATEGORY_LIST.map((c) => ({ id: c, label: t(`d.audit.cat.${c}`) }))} testId="audit-category" />
         <label className="pd-check">
           <input type="checkbox" checked={f.sensitive} onChange={(e) => set({ sensitive: e.target.checked })} />
           {t('d.audit.sensitiveOnly')}
         </label>
+        <ClearFilters show={!!(text || f.actor || f.category || f.from || f.to || f.sensitive)} onClear={() => (setText(''), set({ actor: '', category: '', from: '', to: '', sensitive: false }))} />
               </div>
             </FilterBar>
           }

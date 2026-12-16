@@ -84,3 +84,4 @@
 .rp-finding .rp-finder-top { align-items: baseline; }
 .rp-fd-note { margin: 0 16px 8px; }
 .rp-pays { color: var(--success); font-weight: 600; font-size: 12px; }
+.rp-pad { padding: 0 16px 10px; }

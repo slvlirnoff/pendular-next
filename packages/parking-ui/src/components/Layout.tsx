@@ -94,7 +94,7 @@ export function FilterBar({ children, end }: { children: ReactNode; end?: ReactN
  * A card that holds a list: head with title, count and buttons, an optional filter bar, then the
  * table flush with the card's edges.
  */
-export function ListCard({ title, count, actions, filters, children, id, footer, busy }: { title?: ReactNode; count?: ReactNode; actions?: ReactNode; filters?: ReactNode; children: ReactNode; id?: string; footer?: ReactNode; busy?: boolean }) {
+export function ListCard({ title, count, actions, filters, children, id, footer, busy, note }: { title?: ReactNode; count?: ReactNode; actions?: ReactNode; filters?: ReactNode; children: ReactNode; id?: string; footer?: ReactNode; busy?: boolean; note?: ReactNode }) {
   return (
     <section className="pd-card pd-listcard" id={id} aria-busy={busy || undefined}>
       {title || actions ? (
@@ -103,6 +103,7 @@ export function ListCard({ title, count, actions, filters, children, id, footer,
             {title}
             {count !== undefined && count !== null ? <span className="pd-cardhead-n">{count}</span> : null}
           </h2>
+          {note}
           {actions ? <div className="pd-cardhead-actions">{actions}</div> : null}
         </div>
       ) : null}

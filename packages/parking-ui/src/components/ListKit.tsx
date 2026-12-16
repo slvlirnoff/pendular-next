@@ -4,7 +4,9 @@
  * link, and the sort of a column head (DataTable `sort` / `onSort`). Mockups:
  * https://claude.ai/artifact/DocFcv5v4Educv8UngRN2Z
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { sortRows, textMatches, type ListSort, type SortValue } from '@pareto/parking/contract';
+import { usePaged } from './Layout.js';
 import { useI18n } from '../i18n.js';
 
 /** How long typing pauses before the search runs. */
@@ -143,4 +145,43 @@ export function ClearFilters({ show, onClear }: { show: boolean; onClear(): void
       {t('c.l.clear')}
     </button>
   );
+}
+
+export interface ListView<T> {
+  q: string;
+  setQ(v: string): void;
+  sort: ListSort | undefined;
+  setSort(s: ListSort | undefined): void;
+  /** Every row the search and filter keep, in the sort shown (what an export holds). */
+  kept: T[];
+  /** The page shown, and its pager. */
+  rows: T[];
+  pager: ReactNode;
+}
+
+/**
+ * The list contract for a list the browser holds whole (small lists, TB5): one search box over the
+ * row's fields, the column sort, filters (`filter`), 50 rows a page. Same rules as the server lists
+ * (`textMatches`, `sortRows`).
+ */
+export function useListView<T>(all: readonly T[], opts: { text(r: T): readonly (string | number | null | undefined)[]; sortValue?(r: T, key: string): SortValue; filter?(r: T): boolean; resetKey?: string; initialSort?: ListSort }): ListView<T> {
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<ListSort | undefined>(opts.initialSort);
+  const { text, sortValue, filter } = opts;
+  const kept = useMemo(() => {
+    const hit = all.filter((r) => (!filter || filter(r)) && textMatches(q, text(r)));
+    return sortValue ? sortRows(hit, sort, sortValue) : hit;
+    // The callbacks are rebuilt each render; the list follows its rows, the search, the sort and the filter key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, q, sort, opts.resetKey]);
+  const page = usePaged(kept, `${q}|${sort?.key ?? ''}|${sort?.dir ?? ''}|${opts.resetKey ?? ''}`);
+  return { q, setQ, sort, setSort, kept, rows: page.rows, pager: page.pager };
+}
+
+/** The card head's "Sorted by Town, A to Z" once a column sort is set. */
+export function SortedBy({ sort, columns }: { sort: ListSort | undefined; columns: readonly { sort?: string; key: string; head: ReactNode }[] }) {
+  const { t } = useI18n();
+  if (!sort) return null;
+  const col = columns.find((c) => (c.sort ?? c.key) === sort.key);
+  return <span className="pd-cardhead-sort">{t('c.l.sortedBy', { col: typeof col?.head === 'string' ? col.head : sort.key, dir: t(sort.dir === 'asc' ? 'c.l.asc' : 'c.l.desc') })}</span>;
 }

@@ -21,9 +21,11 @@ export interface ListExportProps {
   /** Words for enumerated values: "segment.goodPt" → "Bonne desserte TP". */
   values?: Record<string, string>;
   file: string;
+  /** Lists the browser holds whole: the ids of the rows the search and filters keep (left out = every row). */
+  ids?: string[] | undefined;
 }
 
-export function ListExport({ list, query, total, view, all, values, file }: ListExportProps) {
+export function ListExport({ list, query, total, view, all, values, file, ids }: ListExportProps) {
   const { client } = useApi();
   const { t, lang } = useI18n();
   const askReason = useAskReason();
@@ -55,7 +57,7 @@ export function ListExport({ list, query, total, view, all, values, file }: List
       if (!reason) return;
     }
     const clean = Object.fromEntries(Object.entries(query).filter(([, v]) => v !== undefined && v !== '' && v !== false)) as Record<string, string | number | boolean>;
-    const q = { ...clean, list, cols: exportColumnsParam(cols), lang, ...(values ? { values: Object.entries(values).map(([k, v]) => `${k}:${v.replace(/\|/g, '/')}`).join('|') } : {}) };
+    const q = { ...clean, list, cols: exportColumnsParam(cols), lang, ...(ids ? { ids: ids.join(',') } : {}), ...(values ? { values: Object.entries(values).map(([k, v]) => `${k}:${v.replace(/\|/g, '/')}`).join('|') } : {}) };
     setBusy(true);
     try {
       if (csv) {
