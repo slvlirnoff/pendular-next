@@ -5,7 +5,7 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc -b packages/engine apps/api && tsc -p packages/reach && tsc -p apps/otd-gateway && pnpm --filter @pareto/web typecheck && pnpm --filter @pareto/web-next typecheck && pnpm --filter @pareto/paths-web typecheck && pnpm --filter @pareto/prisme-web typecheck && tsc -p packages/parking && tsc -p packages/parking-ui && tsc -p apps/parking-api && pnpm --filter @pareto/parking-desk typecheck && pnpm --filter @pareto/parking-me typecheck && tsc -p packages/plaza-db",
+    "typecheck": "tsc -b packages/engine apps/api && tsc -p packages/reach && tsc -p apps/otd-gateway && pnpm --filter @pareto/web typecheck && pnpm --filter @pareto/web-next typecheck && pnpm --filter @pareto/paths-web typecheck && pnpm --filter @pareto/prisme-web typecheck && tsc -p packages/parking && tsc -p packages/parking-ui && tsc -p apps/parking-api && pnpm --filter @pareto/parking-desk typecheck && pnpm --filter @pareto/parking-me typecheck && tsc -p packages/plaza-db && tsc -p apps/plaza-admin-api && pnpm --filter @pareto/plaza-admin typecheck",
     "dev:api": "pnpm --filter @pareto/api dev",
     "dev:web": "pnpm --filter @pareto/web dev",
     "dev:web-next": "pnpm --filter @pareto/web-next dev",
@@ -20,7 +20,9 @@
     "demo:synth": "tsx data/demo/synth.ts",
     "demo:onboard": "tsx data/demo/onboard.ts",
     "register:update": "scripts/register-update.sh",
-    "world:run": "pnpm --filter @pareto/parking-world run run"
+    "world:run": "pnpm --filter @pareto/parking-world run run",
+    "dev:plaza-admin-api": "pnpm --filter @pareto/plaza-admin-api dev",
+    "dev:plaza-admin": "pnpm --filter @pareto/plaza-admin dev"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

@@ -242,7 +242,7 @@ export async function rides(q: Queryable, s: Scope, r: Range) {
     `select avg(abs(extract(epoch from (i.proposed_time - i.requested_time)) / 60)) filter (where i.proposed_time is not null) avg, count(*) filter (where i.proposed_time is not null)::int n, count(*)::int total ${base}`, p);
   const list = await q.query(
     `select i.id, i.basket_id, i.from_name, i.to_name, i.requested_time, i.proposed_time, i.departure, i.price_chf, jsonb_array_length(i.travellers) travellers, o.id order_id, o.number
-     ${base.replace('where', 'left join orders o on o.basket_id = b.id where')} order by i.departure desc limit 200`, p);
+     ${base.replace('where', 'left join orders o on o.basket_id = b.id where')} order by i.departure desc limit 50`, p);
   const p2: unknown[] = [];
   const noOffer = await q.query<{ reason: string; n: number }>(
     `select coalesce(payload->>'reason','unknown') reason, count(*)::int n from event where source = 'osdm_ondemand' and status = 'no_offer' and ${inRange('ts', r, p2)} group by 1 order by 2 desc`, p2);
