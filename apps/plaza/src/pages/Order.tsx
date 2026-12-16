@@ -52,6 +52,8 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
       setB(await fn());
     } catch (e) {
       setMsg((e as Error).message);
+      // A refund may have gone half way (tickets cancelled, card refund pending): show what the server kept.
+      await api.basket(id).then(setB).catch(() => undefined);
     } finally {
       setBusy(false);
     }
@@ -139,6 +141,9 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   );
 }
 
+/** A confirmed refund whose money has not reached the card yet (Stripe failed). */
+const owes = (r: { status: string; amount: { amount: number }; stripeRefundId?: string }) => r.status === 'confirmed' && r.amount.amount > 0 && !r.stripeRefundId;
+
 /** A traveller still holds a valid ticket of a booking that is not refunded. */
 const travelling = (b: BasketView, id: string) =>
   b.segments.some((s) => s.booking?.status === 'confirmed' && s.tickets?.some((k) => k.passengerRef === id && !k.refunded)) ||
@@ -154,7 +159,16 @@ function TravellerRefunds({ b, busy, run }: { b: BasketView; busy: boolean; run:
   return (
     <div className="stack-8">
       <p className="small" style={{ margin: 0 }}>{t('travellerIntro')}</p>
-      {done.map((r) => <span key={r.parts[0]?.offerId ?? r.travellerId} className="chip" style={{ alignSelf: 'flex-start' }}>{t('travellerRefunded', { name: name(r.travellerId), amount: chf(r.amount.amount) })}</span>)}
+      {done.map((r) =>
+        owes(r) ? (
+          <div key={r.parts[0]?.offerId ?? r.travellerId} className="notice warn stack-8">
+            <span className="small">{name(r.travellerId)}: {t('refundPending', { amount: chf(r.amount.amount) })}</span>
+            <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.travellerRefund(b.id, r.travellerId))}>{t('tryAgain')}</button>
+          </div>
+        ) : (
+          <span key={r.parts[0]?.offerId ?? r.travellerId} className="chip" style={{ alignSelf: 'flex-start' }}>{t('travellerRefunded', { name: name(r.travellerId), amount: chf(r.amount.amount) })}</span>
+        ),
+      )}
       {offered ? (
         <div className="notice stack-8">
           <span className="small">{t('travellerOffer', { name: name(offered.travellerId), amount: chf(offered.amount.amount), fee: chf(offered.fee.amount) })}</span>
@@ -230,7 +244,13 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
             )}
           </div>
         )}
-        {refunded && s.refund && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
+        {refunded && s.refund && !owes(s.refund) && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
+        {refunded && s.refund && owes(s.refund) && (
+          <div className="notice warn stack-8">
+            <span className="small">{t('refundPending', { amount: chf(s.refund.amount.amount) })}</span>
+            <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(basketId, s.id))}>{t('tryAgain')}</button>
+          </div>
+        )}
         {!refunded && !s.refund && (
           <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(basketId, s.id))}>{t('refundAsk')}</button>
         )}

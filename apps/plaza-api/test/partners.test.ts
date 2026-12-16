@@ -68,6 +68,7 @@ let close: () => Promise<void>;
 let call: (method: string, path: string, body?: unknown) => Promise<{ status: number; json: any; res: Response }>;
 let mail: ReturnType<typeof memoryMailer>;
 let db: Awaited<ReturnType<typeof pgliteClient>>;
+let stripeDown = false;
 
 beforeAll(async () => {
   process.env.STRIPE_WEBHOOK_URL = `http://127.0.0.1:${PLAZA}/api/webhooks/stripe`;
@@ -88,7 +89,9 @@ beforeAll(async () => {
   const smapi = smapiGateway({ base: url(3), tokenUrl: `${url(3)}/oauth2/v2.0/token`, ...creds });
   const ondemand = onDemandGateway({ base: url(4), tokenUrl: `${url(4)}/oauth/token`, ...creds });
   const stripe = stripeGateway({ secretKey: 'sk_test_mock_plaza', webhookSecret: 'whsec_mock_plaza', apiBase: url(2) }, bus.log);
-  const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: 'http://plaza.test' });
+  // Stripe refunds can be made to fail (review of PR 246: a failed card refund must not read as a success).
+  const flaky: typeof stripe = { ...stripe, refund: (...a) => (stripeDown ? Promise.reject(new Error('Stripe is not answering')) : stripe.refund(...a)) };
+  const s = shop({ store, bus, smapi, ondemand, stripe: flaky, mail, webUrl: 'http://plaza.test' });
   const findBasket = async (bookingId: string) => (await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId])).rows[0]?.basket_id ?? null;
   const app = plazaApp({ shop: s, bus, swisspass: {} as SwissPass, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {} });
   const plaza = serve({ fetch: app.fetch, port: PLAZA, hostname: '127.0.0.1' });
@@ -273,5 +276,70 @@ describe('Plaza with the partner mocks', () => {
     expect(tr.json.segments[0].booking.status).toBe('refunded');
     const total = (await db.query<{ t: number; paid: number }>('select (select sum(amount_chf) from refund where order_id = $1) t, total_chf paid from orders where id = $1', [order])).rows[0]!;
     expect(Number(total.t)).toBeLessThanOrEqual(Number(total.paid));
+  }, 30_000);
+
+  it('says when the card refund fails, lets the customer try again, cancels free tickets without a refund and caps at what is left', async () => {
+    const id = (await call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
+    await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family, contact: booker });
+    await call('POST', `/api/baskets/${id}/hold`);
+    const c = await call('POST', `/api/baskets/${id}/checkout`, { email: booker.email, accept: true });
+    await fetch(c.json.payment.url, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
+    const b = await until(async () => {
+      const r = await call('GET', `/api/baskets/${id}`);
+      return r.json.status === 'confirmed' && r.json;
+    });
+    const pi = b.payment.paymentIntent as string;
+    const order = `O-${id}`;
+    const stripeRefunds = async () => ((await (await fetch(`${url(0)}/state?basket=${id}`)).json()).stripe.refunds as { amount: number; payment_intent: string }[]).filter((r) => r.payment_intent === pi).map((r) => r.amount);
+    const mails = () => mail.box.filter((m) => m.subject.includes(b.orderNo));
+
+    // Nino (4) travels free: his tickets are cancelled, no Stripe call, and the e-mail says nothing is paid back.
+    await call('POST', `/api/baskets/${id}/travellers/T4/refund-offer`);
+    const n = await call('POST', `/api/baskets/${id}/travellers/T4/refund`);
+    expect(n.status).toBe(200);
+    expect(await stripeRefunds()).toEqual([]);
+    expect(mails().at(-1)!.subject).toContain('tickets cancelled');
+    expect(mails().at(-1)!.text).toContain('nothing to pay back');
+    expect(mails().at(-1)!.text).toContain('The other tickets stay valid');
+    // A refunded ticket no longer carries its QR content or documents.
+    const nino = n.json.segments.map((s: any) => s.tickets.find((k: any) => k.passengerRef === 'T4'));
+    for (const k of nino) expect([k.barcode, k.controlNumber, k.documents.length]).toEqual([undefined, undefined, 0]);
+    const pdfIndex = b.segments[0].tickets.findIndex((k: any) => k.passengerRef === 'T4');
+    expect((await call('GET', `/api/baskets/${id}/segments/S1/tickets/${pdfIndex}/ticket.pdf`)).status).toBe(404);
+
+    // Marco: the gateways confirm, Stripe fails. An error, no "we refunded" e-mail, and the payment shows refund-failed.
+    stripeDown = true;
+    const before = mails().length;
+    await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`);
+    const fail = await call('POST', `/api/baskets/${id}/travellers/T2/refund`);
+    stripeDown = false;
+    expect(fail.status).toBe(502);
+    expect(fail.json.error).toBe('refund_pending');
+    expect(mails().length).toBe(before);
+    const after = (await call('GET', `/api/baskets/${id}`)).json;
+    expect(after.payment.status).toBe('refund-failed');
+    expect(after.travellerRefunds.find((r: any) => r.travellerId === 'T2')).toMatchObject({ status: 'confirmed', amount: { amount: 800 } });
+    expect(after.travellerRefunds.find((r: any) => r.travellerId === 'T2').stripeRefundId).toBeUndefined();
+    const row = (await db.query<{ stripe_refund_id: string | null }>(`select stripe_refund_id from refund where order_id = $1 and amount_chf > 0 and created_by = 'customer'`, [order])).rows;
+    expect(row).toEqual([{ stripe_refund_id: null }]);
+
+    // Try again: paid once, the payment settles, the e-mail goes.
+    const retry = await call('POST', `/api/baskets/${id}/travellers/T2/refund`);
+    expect(retry.status).toBe(200);
+    expect(retry.json.payment).toMatchObject({ status: 'partly-refunded', refunded: 800 });
+    expect(await stripeRefunds()).toEqual([800]);
+    expect(mails().at(-1)!.subject).toContain('refund CHF 8.00');
+    expect((await db.query<{ stripe_refund_id: string | null }>(`select stripe_refund_id from refund where order_id = $1 and amount_chf > 0`, [order])).rows[0]!.stripe_refund_id).toMatch(/^re_/);
+    expect((await call('POST', `/api/baskets/${id}/travellers/T2/refund`)).status).toBe(409);
+
+    // Support gave CHF 5 back on the ride by hand: the whole ride (Anna 8 + Lea 4 at the gateway) pays back what is left, CHF 7.
+    await db.query(`insert into refund (id, order_id, booking_id, amount_chf, reason, created_by) values ('R-ADM3', $1, $2, 5, 'goodwill', 'admin@plaza.demo')`, [order, `BK-${id}-S2`]);
+    const ro = await call('POST', `/api/baskets/${id}/segments/S2/refund-offer`);
+    expect(ro.json.segments[1].refund.amount.amount).toBe(700);
+    const rf = await call('POST', `/api/baskets/${id}/segments/S2/refund`);
+    expect(rf.status).toBe(200);
+    expect((await stripeRefunds()).sort()).toEqual([700, 800]);
+    const total = (await db.query<{ t: number; paid: number }>('select (select sum(amount_chf) from refund where order_id = $1 and booking_id = $2) t, (select amount_chf from booking where id = $2) paid', [order, `BK-${id}-S2`])).rows[0]!;
+    expect(Number(total.t)).toBe(Number(total.paid));
   }, 30_000);
 });
