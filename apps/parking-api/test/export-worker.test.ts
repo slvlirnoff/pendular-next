@@ -9,6 +9,20 @@ const worker = exportWorker();
 afterAll(() => worker.close());
 
 describe('export worker', () => {
+  it('keeps what a SQL store offers (collections kept out of memory, kept values, credentials)', () => {
+    const base = memoryStore();
+    const source = {} as never;
+    const kept = { load: async () => [], save: async () => {}, gen: () => 0 };
+    const store = { ...base, externals: ['employees'] as const, source, kept, replaceNow: () => {} };
+    const t = worker.tee(store, () => undefined);
+    expect(t.externals).toEqual(['employees']);
+    expect(t.source).toBe(source);
+    expect(t.kept).toBe(kept);
+    expect(t.credentials).toBe(base.credentials);
+    expect(t.audit).toBe(base.audit);
+    expect(t.replaceNow).toBeUndefined();
+  });
+
   it('answers modal split from its copy, after a survey answer and a reset', async () => {
     let meta: () => never = () => undefined as never;
     const { app, service } = await openApp(loadFixtures(), { store: worker.tee(memoryStore(), () => meta()), offload: worker });

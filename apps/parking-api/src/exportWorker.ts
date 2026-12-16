@@ -69,13 +69,12 @@ export function exportWorker(opts: { demoDir?: string } = {}): Offload {
       return new Response(r.body, { status: r.status, headers: r.headers });
     },
     tee(store, meta) {
+      // Everything of the store but replaceNow (a memory store's sync seed: the worker hears replace): the audit log,
+      // credentials, and with Postgres the collections kept out of memory (externals, source) and the kept values.
+      // Without them the API read a SQL store as if those tables were empty (live update of PR 231, 16 Dec).
+      const { replaceNow: _sync, ...own } = store;
       return {
-        kind: store.kind,
-        load: () => store.load(),
-        // A2: the audit log stays with the API's store; the worker only reads reports.
-        audit: store.audit,
-        credentials: store.credentials,
-        ...(store.ping ? { ping: () => store.ping!() } : {}),
+        ...own,
         async replace(snapshot: Snapshot) {
           await store.replace(snapshot);
           worker.postMessage({ t: 'replace', snapshot });
@@ -89,7 +88,6 @@ export function exportWorker(opts: { demoDir?: string } = {}): Offload {
           if (!m) return;
           worker.postMessage({ t: 'apply', changes: { ...rest, meta: m } });
         },
-        close: () => store.close(),
       };
     },
     close: () => worker.terminate().then(() => undefined),
