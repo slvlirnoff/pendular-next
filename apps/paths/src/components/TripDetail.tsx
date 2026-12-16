@@ -8,7 +8,7 @@ import { hasOnDemand, ticketUrl } from '@pareto/paths/ticket';
 import type { Trip, TripLeg, TripStop } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
 import { CONFIG } from '../config.js';
-import { shuttleFare, shuttleWait, type Group } from '../lib/flex.js';
+import { shuttleFare, shuttleMargin, shuttleWait, type Group } from '../lib/flex.js';
 import { trainPayers, travellersOf } from '@pareto/paths/options';
 import { ShuttleRide } from './Shuttle.js';
 import { isRide, legCoords, type Coord } from '../lib/mapdata.js';
@@ -169,12 +169,13 @@ function Timeline({ trip, fromName, toName, onShow, onStop, group }: Props) {
   const { t } = useI18n();
   const legs = trip.legs;
   const wait = shuttleWait(trip);
+  const margin = shuttleMargin(trip);
   const firstShuttle = legs.findIndex((x) => x.mode === 'onDemand');
   const last = legs.length - 1;
   return (
     <ol className="timeline">
       {legs.map((l, i) => {
-        if (l.mode === 'onDemand') return <ShuttleRide key={i} leg={l} fromName={l.from.name || (i <= 1 ? fromName : '')} toName={l.to.name || (i >= last - 1 ? toName : '')} final={i === last} onShow={onShow} group={group} {...(wait && i === firstShuttle ? { wait: wait.min } : {})} />;
+        if (l.mode === 'onDemand') return <ShuttleRide key={i} leg={l} fromName={l.from.name || (i <= 1 ? fromName : '')} toName={l.to.name || (i >= last - 1 ? toName : '')} final={i === last} onShow={onShow} group={group} {...(wait && i === firstShuttle ? { wait: wait.min } : {})} {...(margin && i === firstShuttle ? { margin } : {})} />;
         if (isRide(l)) return <Ride key={i} leg={l} final={i === last} onShow={onShow} onStop={onStop} />;
         const prev = legs[i - 1];
         const next = legs[i + 1];
