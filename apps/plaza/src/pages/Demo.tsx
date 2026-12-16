@@ -26,7 +26,26 @@ export function DemoDashboard() {
   const { t, config } = useApp();
   const [basket, setBasket] = useState<string | null>(() => localStorage.getItem(FOLLOW_KEY));
   const [other, setOther] = useState('');
-  const [reset, setReset] = useState('');
+  const [reset, setReset] = useState<{ ok: boolean; text: string } | null>(null);
+  const [resetting, setResetting] = useState(false);
+  const doReset = async () => {
+    setResetting(true);
+    setReset(null);
+    try {
+      const r = await api.reset();
+      // The server forgot this browser's baskets: stop following the one on screen.
+      sessionStorage.clear();
+      localStorage.removeItem(FOLLOW_KEY);
+      setBasket(null);
+      const done = r.scope === 'all' ? t('demoResetAllDone') : r.baskets ? t('demoResetMineDone', { n: r.baskets }) : t('demoResetMineNone');
+      const failed = r.partners.startsWith('failed') ? r.partners.replace(/^failed:\s*/, '') : '';
+      setReset(failed ? { ok: false, text: `${done} ${t('demoResetPartners', { msg: failed })}` } : { ok: true, text: done });
+    } catch (e) {
+      setReset({ ok: false, text: t('demoResetFailed', { msg: (e as Error).message }) });
+    } finally {
+      setResetting(false);
+    }
+  };
   useEffect(() => {
     const on = (e: StorageEvent) => {
       if (e.key === FOLLOW_KEY) setBasket(e.newValue);
@@ -87,22 +106,15 @@ export function DemoDashboard() {
             <h2>{t('demoReset')}</h2>
             <span className="small muted">{config?.publicDemo ? t('demoResetMine') : t('demoResetAll')}</span>
             <div className="row">
-              <button
-                type="button"
-                className="cta2"
-                onClick={() =>
-                  void api.reset().then(() => {
-                    sessionStorage.clear();
-                    localStorage.removeItem(FOLLOW_KEY);
-                    setBasket(null);
-                    setReset(t('demoResetDone'));
-                  })
-                }
-              >
+              <button type="button" className="cta2" disabled={resetting} onClick={() => void doReset()}>
                 {t('demoReset')}
               </button>
-              {reset && <span className="chip ok">{reset}</span>}
             </div>
+            {reset && (
+              <p role="status" className={`notice ${reset.ok ? 'ok' : 'warn'}`} style={{ margin: 0 }}>
+                {reset.text}
+              </p>
+            )}
           </section>
         </main>
 

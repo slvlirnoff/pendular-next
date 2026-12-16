@@ -167,7 +167,7 @@ svg.map{width:100%;height:auto;background:#f7f7f5;border:1px solid var(--b);bord
         <div class="tabs" role="tablist">${TABS.map((t) => `<button role="tab" type="button" data-tab="${t}" aria-selected="${this.tab === t}">${t === 'all' ? 'All' : esc(WHO[t].name)}<span class="n">${t === 'all' ? this.list().filter((e) => e.direction !== 'note').length : this.count(t)}</span></button>`).join('')}</div>
         <div class="body">${this.bodyHtml()}</div>
         <div class="foot"><div class="lbl">Make it fail</div><div class="sws">${this.faultsHtml()}</div>
-          <div class="row"><button class="btn sm" type="button" data-reset>Reset the demo</button><span class="sub">${this.consolesHtml()}</span></div></div></div>`;
+          <div class="row"><button class="btn sm" type="button" data-reset>${this.basket ? 'Switches back off' : 'Reset the demo'}</button>${this.resetErr ? `<span class="sub">${esc(this.resetErr)}</span>` : ''}<span class="sub">${this.consolesHtml()}</span></div></div></div>`;
       const body = this.root.querySelector('.body');
       if (keepScroll) body.scrollTop = keepScroll;
       this.wire();
@@ -292,7 +292,9 @@ svg.map{width:100%;height:auto;background:#f7f7f5;border:1px solid var(--b);bord
       }));
       $$('[data-reset]').forEach((b) => (b.onclick = async () => {
         b.disabled = true;
-        try { await this.api('/reset' + (this.basket ? '?basket=' + encodeURIComponent(this.basket) : ''), { method: 'POST' }); this.events.clear(); this.dispatchEvent(new CustomEvent('demo-reset', { bubbles: true, composed: true })); } catch (e) { b.textContent = e.message; }
+        // With a basket: only its fault switches (open to its visitor); without: everything (X-Demo-Admin).
+        this.resetErr = '';
+        try { await this.api('/reset' + (this.basket ? '?basket=' + encodeURIComponent(this.basket) : ''), { method: 'POST' }); this.events.clear(); this.dispatchEvent(new CustomEvent('demo-reset', { bubbles: true, composed: true })); } catch (e) { this.resetErr = e.message; }
         this.connect(); this.render();
       }));
     }

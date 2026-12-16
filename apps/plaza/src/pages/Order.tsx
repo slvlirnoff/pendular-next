@@ -23,7 +23,8 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   const [msg, setMsg] = useState('');
   const asked = useRef(false);
 
-  useEffect(() => setPanelBasket(id), [id, setPanelBasket]);
+  // The demo dashboard follows only a basket this browser can open (not one a Reset forgot).
+  useEffect(() => setPanelBasket(b ? id : null), [b ? id : null, setPanelBasket]); // eslint-disable-line react-hooks/exhaustive-deps
   // Back from Stripe: read the payment (the webhook may come later), then poll until confirmed.
   useEffect(() => {
     if (!b || b.status !== 'paying') return;

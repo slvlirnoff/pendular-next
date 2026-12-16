@@ -3,10 +3,11 @@
  * cookie carries role and operator. Operators see only their own bookings and revenue; support
  * refunds up to CHF 200; admin does everything. Every write and export goes to audit_log.
  */
+import { timingSafeEqual } from 'node:crypto';
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import type { SqlClient, StaffRole } from '@pareto/plaza-db';
-import { MOCKS } from '@pareto/plaza-db';
+import { MOCKS, seedShop } from '@pareto/plaza-db';
 import { checkPassword, hashPassword, signer, SESSION_COOKIE, SESSION_HOURS, SUPPORT_REFUND_LIMIT_CHF, DEMO_STAFF, type Session } from './auth.js';
 import * as Q from './queries.js';
 import { exportBody, FORMATS, toPdf, toXlsx, toCsv, type Format, type Sheet } from './export.js';
@@ -21,6 +22,10 @@ export interface AppOptions {
   partners?: { hub: string; token: string; mocks?: Record<string, string> };
   /** The shop API, to replay a webhook (e.g. http://localhost:8791). */
   plazaApi?: string;
+  /** The demo's admin token (DEMO_ADMIN_TOKEN), kept here: the #/demo full reset sends it to the shop API. */
+  demoToken?: string;
+  /** After a full reset, fill the empty shop with the demo history again (seedShop). */
+  reseed?: boolean;
   now?: () => Date;
   secure?: boolean;
 }
@@ -428,6 +433,41 @@ export function createApp(o: AppOptions) {
     await audit(c.get('session').staff, 'set_faults', null, { faults: v, pushed });
     return c.json({ ok: true, pushed, faults: v });
   });
+  // Demo tools (#/demo): the whole demo afresh. The shop API wipes its baskets and orders, the mocks and the
+  // test inbox (X-Demo-Admin, held here, never sent to the browser); then the admin's demo history is seeded again.
+  // The demo admin's password is public (demo accounts on the login page), so the full reset also asks for
+  // the demo admin token (DEMO_ADMIN_TOKEN, known to the people running the demo). One reset at a time.
+  let resetting = false;
+  app.post('/demo/reset', async (c) => {
+    const denied = need(c, 'admin');
+    if (denied) return denied;
+    if (!o.demo || !o.plazaApi || !o.demoToken) return c.json({ error: 'not_configured', message: 'The full reset is not set up on this server.' }, 409);
+    const given = String(((await c.req.json().catch(() => ({}))) as { token?: unknown }).token ?? '');
+    const a = Buffer.from(given);
+    const b = Buffer.from(o.demoToken);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) return c.json({ error: 'token_required', message: 'Enter the demo admin token to reset the whole demo.' }, 403);
+    if (resetting) return c.json({ error: 'in_progress', message: 'A reset is already running.' }, 409);
+    resetting = true;
+    try {
+      return await fullReset(c);
+    } finally {
+      resetting = false;
+    }
+  });
+  async function fullReset(c: Context) {
+    let r: Response;
+    try {
+      r = await fetch(`${o.plazaApi}/api/demo/reset`, { method: 'POST', headers: { 'X-Demo-Admin': o.demoToken! }, signal: AbortSignal.timeout(20_000) });
+    } catch {
+      return c.json({ error: 'shop_unreachable', message: 'The shop API did not answer.' }, 502);
+    }
+    const body = (await r.json().catch(() => ({}))) as { ok?: boolean; scope?: string; partners?: string; message?: string };
+    if (!r.ok || !body.ok || body.scope !== 'all') return c.json({ error: 'shop_reset_failed', message: `The shop could not reset: ${body.message ?? `HTTP ${r.status}`}` }, 502);
+    await db.query('delete from setting where key = $1', [faultsKey]);
+    const seeded = o.reseed ? await seedShop(db) : null;
+    await audit(c.get('session').staff, 'demo_reset', null, { partners: body.partners, seeded });
+    return c.json({ ok: true, partners: body.partners ?? 'not configured', seeded });
+  }
   app.get('/settings/audit', async (c) => {
     const denied = need(c, 'admin');
     if (denied) return denied;

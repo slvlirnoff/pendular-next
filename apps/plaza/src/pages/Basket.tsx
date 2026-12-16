@@ -63,7 +63,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const [owned, setOwned] = useState<OwnedPass[]>([]);
   const now = useNow();
 
-  useEffect(() => setPanelBasket(id), [id, setPanelBasket]);
+  // The demo dashboard follows only a basket this browser can open (not one a Reset forgot).
+  useEffect(() => setPanelBasket(b ? id : null), [b ? id : null, setPanelBasket]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => refreshMe(), [refreshMe]);
   useEffect(() => {
     if (customer) api.companions().then((r) => setSaved(r.companions)).catch(() => setSaved([]));
