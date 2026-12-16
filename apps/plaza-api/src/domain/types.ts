@@ -180,6 +180,8 @@ export interface Segment {
    * margin). Its pick-up window then ends at the planned pick-up: a later van misses the train.
    */
   toTransit?: boolean;
+  /** Minutes of the pick-up window Paths showed (planned rides): the shop's window is no longer than that. */
+  plannedWindowMin?: number;
   seats?: number;
   extras?: string[];
   offer?: SegmentOffer;

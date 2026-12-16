@@ -192,6 +192,7 @@ export const it: PathsDict = {
   'p.od.anytime': 'Prenotazione fino all’ultimo momento',
   'p.od.days': '1 giorno|{n} giorni',
   'p.od.online': 'Prenotare online',
+  'p.od.operatorNote': 'Nota dell’operatore',
   'p.od.phone': 'Tel. {phone}',
   'p.od.price': 'Bus a chiamata {price}',
   'p.od.priceNote': 'Tariffa di {operator}, un adulto, prezzo intero.',

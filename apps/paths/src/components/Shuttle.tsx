@@ -65,9 +65,10 @@ export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = O
                   {d.booking.phone && <a href={`tel:${d.booking.phone.replace(/\s+/g, '')}`}>{t('p.od.phone', { phone: d.booking.phone })}</a>}
                 </li>
               )}
+              {/* The operator's own words from the GTFS-Flex feed, in its language: quoted as such, not as Paths' text. */}
               {[d.booking.message, ...(d.booking.notes ?? [])].filter(Boolean).map((m) => (
                 <li key={m} className="shuttle-message">
-                  {m}
+                  {t('p.od.operatorNote')}: «{m}»
                 </li>
               ))}
               <li>

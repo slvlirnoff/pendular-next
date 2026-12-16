@@ -357,6 +357,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
           </div>
           <div className="sumtotal"><span>{t('total')}</span><span className="tab">{chf(b.total)}</span></div>
           {!b.travellers.length && !b.party?.length && !b.segments.some((s) => s.kind === 'pass') && <span className="xs subtle">{t('previewPrice')}</span>}
+          {!b.travellers.length && b.source === 'paths' && b.party?.length === 1 && b.party[0]!.card === 'half-fare' && <span className="xs subtle">{t('pathsHalfFare')}</span>}
           {held && left > 0 && (
             <div className="spread">
               <span className="chip od">{t('heldFor', { time: countdown(b.holdUntil!, now) })}</span>
