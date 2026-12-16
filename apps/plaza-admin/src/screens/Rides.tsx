@@ -17,7 +17,8 @@ interface Data {
 
 export function Rides({ query }: { query: Record<string, string> }) {
   const { t } = useI18n();
-  const f = useFilters(query, { days: 30 });
+  // Operators care most about the rides still to come: the default range runs two weeks ahead.
+  const f = useFilters(query, { days: 30, ahead: 14 });
   const { data, error, reload } = useApi<Data>(`/rides${qs({ from: f.from, to: f.to })}`);
   return (
     <>

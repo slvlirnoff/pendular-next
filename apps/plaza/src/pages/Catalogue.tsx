@@ -47,7 +47,7 @@ export function Catalogue() {
               {zones.map((z) => (
                 <tr key={z.id}>
                   <td><b>{z.name}</b></td>
-                  <td>{z.operator}</td>
+                  <td>{z.operator === 'mybuxi' ? 'myBuxi' : z.operator}</td>
                   <td className="muted">{z.runs}</td>
                   <td>{t(howKey[z.booking])}{z.bookingNote ? <span className="subtle"> · {z.bookingNote}</span> : null}</td>
                   <td>{z.booking === 'plaza' ? <Link to="/ride/gotthard" className="cta2 cta-s">{t('book')}</Link> : <span className="xs subtle">{t('shownInPaths')}</span>}</td>
@@ -74,7 +74,7 @@ function Passes({ cat }: { cat: CatalogueData }) {
       <div className="passes">
         {cat.passes.map((p) => (
           <div key={p.product} className="passcard">
-            <span className="lbl">mybuxi · Gotthard</span>
+            <span className="lbl">myBuxi · Gotthard</span>
             <b>{t(`pass_${p.product}` as Key)}</b>
             <span className="small muted">{t(`passText_${p.product}` as Key)}</span>
             <div className="spread">

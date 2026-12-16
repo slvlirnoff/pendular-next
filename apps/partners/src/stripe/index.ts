@@ -92,7 +92,8 @@ export function createStripe(info: MockInfo): Mock {
   const mock: Mock = { info, app, faults, reset, state: (basket) => state(basket) };
   app.use('*', recorder('stripe', (p) => p.startsWith('/console') || p === '/favicon.ico'));
   mountConsole(app, () => mock, STRIPE_CONSOLE_JS);
-  app.get('/', (c) => c.redirect('/console'));
+  // Relative: behind Caddy the mock lives under /partners/<name>/, so /console would leave it.
+  app.get('/', (c) => c.redirect('console'));
 
   const now = () => Math.floor(Date.now() / 1000);
   const basketOf = (m: Record<string, string> | undefined, ref?: string | null) => m?.basket_id ?? ref ?? undefined;

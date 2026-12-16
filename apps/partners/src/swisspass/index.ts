@@ -88,7 +88,8 @@ export function createSwissPass(info: MockInfo): Mock {
   mountConsole(app, () => mock, SWISSPASS_CONSOLE_JS);
 
   const iss = info.publicUrl;
-  app.get('/', (c) => c.redirect('/console'));
+  // Relative: behind Caddy the mock lives under /partners/<name>/, so /console would leave it.
+  app.get('/', (c) => c.redirect('console'));
   app.get('/.well-known/openid-configuration', (c) => c.json({
     issuer: iss,
     authorization_endpoint: `${iss}/authorize`,

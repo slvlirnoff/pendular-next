@@ -108,7 +108,7 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
                   <button key={o.tripId} type="button" className="slot" disabled={full} aria-pressed={picked === i} onClick={() => setPicked(i)}>
                     <span className="stack-4">
                       <b className="tab">{hm(o.window.start)}–{hm(o.window.end)}</b>
-                      <span className="xs subtle">{t('minutes', { n: minutesBetween(o.departure, o.arrival) })}{o.seats !== undefined && !full ? ` · ${t('seatsLeft', { n: o.seats })}` : ''}</span>
+                      <span className="xs subtle">{t('slotPickup')} · {t('slotRide', { n: minutesBetween(o.departure, o.arrival) })}{o.seats !== undefined && !full ? ` · ${t('seatsLeft', { n: o.seats })}` : ''}</span>
                     </span>
                     <span className={full ? 'chip' : 'chip ok'}>{full ? t('full') : t('available')}</span>
                   </button>

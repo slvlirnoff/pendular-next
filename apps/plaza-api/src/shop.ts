@@ -322,6 +322,9 @@ export function shop(d: ShopDeps) {
   const travellerKey = (b: Basket, r: TravellerRefund) => `${b.id}-${r.travellerId}-${r.parts.map((p) => p.offerId).join('-')}`;
 
   /** Money back through Stripe, with a key that a retry reuses. Returns false when Stripe failed. */
+  /** Money can go back to the card (a Stripe payment), or nothing is owed (a basket booked for CHF 0 with passes). */
+  const canPayBack = (b: Basket, amount: number) => !!b.payment && (amount <= 0 || !!b.payment.paymentIntent);
+
   async function payBack(b: Basket, r: Payout, key: string, what: string): Promise<boolean> {
     const p = b.payment!;
     if (r.amount.amount <= 0) {
@@ -458,6 +461,8 @@ export function shop(d: ShopDeps) {
         };
         applyRide(s, input.option);
         b.segments.push(s);
+        // Seats picked before anyone is named: price (and show) one adult per seat until the travellers are set.
+        if (!b.travellers.length && !b.party?.length && input.seats > 1) b.party = Array.from({ length: Math.min(9, input.seats) }, () => ({ kind: 'adult' as const, card: 'none' as const }));
         if (b.status === 'held') await releaseAll(b, 'basket changed');
         b.status = 'open';
         await price(b);
@@ -655,6 +660,14 @@ export function shop(d: ShopDeps) {
         // The bookings already carry the purchaser; the e-mail here is where the tickets go (Stripe's receipt too).
         b.customer = { ...(b.customer ?? { firstName: first.firstName, lastName: first.lastName }), email: contact.email, ...(contact.phone ? { phone: contact.phone } : b.customer?.phone ? { phone: b.customer.phone } : {}) };
         if (b.payment?.status === 'open' && b.payment.url) return b;
+        // Nothing to pay (every ride covered by a pass): no payment page, confirm the bookings straight away.
+        if (total(b) === 0) {
+          b.payment = { sessionId: `free_${b.id}`, status: 'open', amount: { amount: 0, currency: 'CHF' } };
+          b.status = 'paying';
+          step(b, 'checkout_started', 'nothing to pay, booking without a payment page');
+          await paid(b, undefined);
+          return save(b);
+        }
         const n = b.travellers.length;
         const lines = b.segments.map((s) => ({
           name: s.kind === 'train' ? `Train ${s.from.name} → ${s.to.name}, ${n} traveller(s)` : s.kind === 'pass' ? `${s.from.name}, ${first.firstName} ${first.lastName}` : `mybuxi ride ${s.from.name} → ${s.to.name}, ${s.seats ?? n} seat(s)`,
@@ -784,7 +797,7 @@ export function shop(d: ShopDeps) {
         const what = `the ${s?.kind === 'train' ? 'train ticket' : 'ride'}`;
         // Confirmed, but Stripe failed: try the payment again with the same key.
         if (s?.refund && owes(s.refund) && b.payment?.paymentIntent) return retryPayBack(b, s.refund, payKey(b, s), what, `${s.from.name} → ${s.to.name}`);
-        if (!s?.refund || s.refund.status !== 'offered' || !s.booking || !b.payment?.paymentIntent) throw new ShopError('no_refund', 'ask for a refund first', 409);
+        if (!s?.refund || s.refund.status !== 'offered' || !s.booking || !canPayBack(b, s.refund.amount.amount)) throw new ShopError('no_refund', 'ask for a refund first', 409);
         const ids = s.refund.fulfillmentIds ?? (s.tickets ?? []).map((k) => k.fulfillmentId);
         const claim: RefundClaim = { id: `RF-${s.refund.offerId}`, segId: s.id, fulfillmentIds: ids, amount: s.refund.amount.amount, max: s.offer?.price.amount ?? 0, reason: 'customer' };
         await claimOrRefuse(b, [claim]);
@@ -811,7 +824,7 @@ export function shop(d: ShopDeps) {
     travellerRefundOffer: (basketId: string, travellerId: string) =>
       locked(basketId, async () => {
         const b = await load(basketId);
-        if (b.status !== 'confirmed' || !b.payment?.paymentIntent) throw new ShopError('not_refundable', 'nothing to refund', 409);
+        if (b.status !== 'confirmed' || !b.payment || (!b.payment.paymentIntent && b.payment.amount.amount > 0)) throw new ShopError('not_refundable', 'nothing to refund', 409);
         const who = b.travellers.find((t) => t.id === travellerId);
         if (!who) throw new ShopError('not_found', 'no such traveller', 404);
         const l = await d.store.ledger(b.id);
@@ -856,7 +869,7 @@ export function shop(d: ShopDeps) {
         const pending = b.travellerRefunds?.find((r) => r.travellerId === travellerId && owes(r));
         if (pending && who && b.payment?.paymentIntent) return retryPayBack(b, pending, travellerKey(b, pending), `${who.firstName} ${who.lastName}'s tickets`, `${who.firstName} ${who.lastName}`);
         const q = b.travellerRefunds?.find((r) => r.status === 'offered' && r.travellerId === travellerId);
-        if (!q || !who || !b.payment?.paymentIntent || b.status !== 'confirmed') throw new ShopError('no_refund', 'ask for a refund first', 409);
+        if (!q || !who || !canPayBack(b, q.amount.amount) || b.status !== 'confirmed') throw new ShopError('no_refund', 'ask for a refund first', 409);
         if (q.parts.some((p) => p.until && Date.parse(p.until) < now().getTime())) {
           b.travellerRefunds = b.travellerRefunds!.filter((r) => r !== q);
           await save(b);
@@ -912,6 +925,8 @@ export function shop(d: ShopDeps) {
       const gone = (s: Segment, k: SegmentTicket) => !!k.refunded || s.booking?.status === 'refunded' || !!l?.cancelled[k.fulfillmentId];
       if (!b.segments.some((s) => s.tickets?.some((k) => gone(s, k)))) return b;
       const copy = structuredClone(b);
+      // Everything given back on the order, by the shop and by Plaza Admin (a whole booking refunded there has no ticket amounts).
+      if (l) copy.refundedTotal = l.refunded;
       for (const s of copy.segments)
         for (const k of s.tickets ?? []) {
           if (!gone(s, k)) continue;

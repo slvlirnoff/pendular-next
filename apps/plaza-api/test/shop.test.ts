@@ -423,5 +423,7 @@ describe('Plaza shop', () => {
     const b = (await t.call('POST', '/api/baskets/rides', { option: q.options[1], seats: 2 })).json;
     expect(b.source).toBe('catalogue');
     expect(b.segments[0]).toMatchObject({ kind: 'ondemand', seats: 2, tripId: 'TRIP-1' });
+    // Two seats before anyone is named: two adults for the preview price and the traveller lines.
+    expect(b.party).toEqual([{ kind: 'adult', card: 'none' }, { kind: 'adult', card: 'none' }]);
   });
 });

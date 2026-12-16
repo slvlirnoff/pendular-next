@@ -97,7 +97,8 @@ export function viewOk(c: Context, basket: string | undefined): boolean {
   return !!basket || adminOk(c);
 }
 
-export const VIEW_REFUSED = { error: 'Add ?basket=B-… to follow your own basket; the view of every basket needs X-Demo-Admin' };
+// Shown in the console when opened without a basket: people get there from the hub, so point them to the dashboard.
+export const VIEW_REFUSED = { error: 'Open this console from the Plaza demo dashboard (/demo) to follow your own basket. Only demo admins see every basket.' };
 
 const HIDDEN_HEADERS = new Set(['cookie', 'connection', 'accept-encoding', 'content-length', 'host', 'user-agent', 'accept']);
 
