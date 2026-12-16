@@ -1,0 +1,46 @@
+# Plaza API (and web)
+
+Plaza is the webshop of the on-demand demo: trains (SBB SMAPI) and myBuxi rides (OSDM on-demand gateway) in
+one booking, paid with Stripe, signed in with SwissPass. Plaza itself is real; the four partners are mocks
+(apps/partners) behind the same interfaces as the real ones. Contract: project file `plaza/partner-contract.md`.
+
+| | Dev | |
+|---|---|---|
+| Plaza web (`apps/plaza`) | :5180 | `/api` proxied to the API |
+| Plaza API (`apps/plaza-api`) | :8791 | Hono, database `@pareto/plaza-db` (PLAZA_DATABASE_URL, else PGlite) |
+| Partners hub, SwissPass, Stripe, SMAPI, myBuxi mocks | :8800-8804 | `pnpm dev:partners` |
+| Mailpit | SMTP :1025, UI :8025 | the e-mails Plaza sends |
+
+`pnpm dev:plaza` runs the API and the web. Environment: see the header of `src/server.ts`
+(defaults point at the mocks; `SMTP_URL=` keeps mails in memory, `PARTNERS_HUB=` shows Plaza's own timeline
+instead of the partners' panel).
+
+## Flow
+
+1. **Basket**: from a Paths link (`/basket/new?payload=<base64url TicketPayload>`; train rides in a row are one
+   train segment, each `mode: 'ondemand'` leg a ride segment matched to the gateway's nearest pick-up), or from
+   the catalogue (`/ride/gotthard`: `/trips-collection` proposes pick-ups ±15 min, `/offers` by trip id).
+2. **Travellers**: name, birth date, Half Fare / GA picked by the customer (SwissPass shares no cards). Offers
+   are asked again with the passengers (OSDM `anonymousPassengerSpecifications`, cards HALBTAX / GA_2).
+3. **Hold**: provisional bookings at both gateways; the hold ends at the earliest `confirmationTimeLimit`.
+   More time: SMAPI 1.1.29 has no on-hold offer, so release + book again; myBuxi sells an OSDM on-hold offer.
+4. **Pay**: Stripe Checkout (`client_reference_id` = basket). The webhook (signature checked) or the return
+   page confirms: `POST /bookings/{id}/fulfillments` at each gateway, then the tickets e-mail with the PDFs.
+   A gateway that refuses after payment: Plaza cancels what was confirmed, releases the rest, refunds in full.
+   A confirmation that times out is read again (`GET /bookings/{id}`) before giving up.
+5. **After**: QR per operator, ride status (`x-ride-status`, OSDM booking webhooks to `/api/webhooks/osdm`),
+   refund per ticket (OSDM refund offer, then a Stripe refund of the refundable amount).
+
+Every step and partner call is an event (table `event`, read by the admin); internal steps stream as SSE at
+`/api/demo/events?basket=` in the mocks' console JSON (`partner: "plaza"`) for the Behind the scenes panel.
+`POST /api/demo/reset` empties Plaza's tables and resets the mocks through the hub.
+
+Tests: `pnpm vitest run apps/plaza-api apps/plaza`. `test/partners.test.ts` runs Plaza against the real mocks of
+`apps/partners` in-process (a family booked by someone who stays home, More time, Stripe 4242, tickets, refund);
+`test/fakes.ts` are quicker stand-ins that follow the mocks' formats (pax_N passenger ids, application/pdf + downloadLink,
+QR in securityFeatures, an offer books once, Stripe sessions ≥ 30 min).
+
+The person booking (OSDM purchaser, may not travel) is asked with the travellers, before the hold. A signed-in customer's
+orders: `GET /api/me/orders`, page `/account`. Basket ids are random (80 bits): in the public demo they are the only key
+to a basket's view at the mocks. `DEMO_PUBLIC=1`: Reset (`POST /api/demo/reset`) puts back the fault switches of the
+visitor's own baskets (hub `POST /reset?basket=`); with `X-Demo-Admin` it wipes Plaza, the mocks and Mailpit.

@@ -1,0 +1,92 @@
+/**
+ * Plaza API on :8791 (PLAZA_API_PORT). Database: PLAZA_DATABASE_URL, else PGlite (PLAZA_PGLITE_DIR, absent = memory).
+ * Partners (defaults = the mocks of apps/partners, see /mnt/project-files/plaza/partner-contract.md):
+ *   SWISSPASS_ISSUER (http://localhost:8801), SWISSPASS_CLIENT_ID / _SECRET (plaza-demo / plaza-demo-secret)
+ *   STRIPE_API_BASE (http://localhost:8802; empty = api.stripe.com), STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+ *   SMAPI_BASE (http://localhost:8803), SMAPI_TOKEN_URL, SMAPI_SCOPE
+ *   ONDEMAND_BASE (http://localhost:8804), ONDEMAND_TOKEN_URL
+ *   OSDM_CLIENT_ID / OSDM_CLIENT_SECRET (plaza-demo / plaza-demo-secret)
+ *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800), DEMO_ADMIN_TOKEN,
+ *   DEMO_PUBLIC=1 (hosted demo: Reset touches only the visitor's baskets; X-Demo-Admin for all)
+ *   PLAZA_WEB_URL (http://localhost:5180), PLAZA_API_URL (http://localhost:8791), PLAZA_SECURE_COOKIES=1 behind TLS
+ */
+import { serve } from '@hono/node-server';
+import { openDb } from '@pareto/plaza-db';
+import { plazaApp } from './app.js';
+import { eventBus } from './events.js';
+import { memoryMailer, smtpMailer } from './mail.js';
+import { recordingFetch } from './partners/http.js';
+import { onDemandGateway, smapiGateway } from './partners/osdm.js';
+import { stripeGateway } from './partners/stripe.js';
+import { swissPass } from './partners/swisspass.js';
+import { shop } from './shop.js';
+import { dbStore } from './store.js';
+
+const env = process.env;
+const v = (k: string, dflt: string) => (env[k] === undefined ? dflt : env[k]!);
+const port = Number(v('PLAZA_API_PORT', '8791'));
+const web = v('PLAZA_WEB_URL', 'http://localhost:5180');
+const api = v('PLAZA_API_URL', `http://localhost:${port}`);
+const hub = v('PARTNERS_HUB', 'http://localhost:8800');
+const adminToken = v('DEMO_ADMIN_TOKEN', 'plaza-demo-admin');
+const clientId = v('OSDM_CLIENT_ID', 'plaza-demo');
+const clientSecret = v('OSDM_CLIENT_SECRET', 'plaza-demo-secret');
+
+const db = await openDb(env);
+const store = await dbStore(db);
+const bus = eventBus(store);
+const log = bus.log;
+
+const smapiBase = v('SMAPI_BASE', 'http://localhost:8803');
+const ondemandBase = v('ONDEMAND_BASE', 'http://localhost:8804');
+const smapi = smapiGateway({ base: smapiBase, tokenUrl: v('SMAPI_TOKEN_URL', `${smapiBase}/oauth2/v2.0/token`), clientId, clientSecret, ...(env.SMAPI_SCOPE ? { scope: env.SMAPI_SCOPE } : {}), fetch: recordingFetch('smapi', log) });
+const ondemand = onDemandGateway({ base: ondemandBase, tokenUrl: v('ONDEMAND_TOKEN_URL', `${ondemandBase}/oauth/token`), clientId, clientSecret, fetch: recordingFetch('ondemand', log) });
+const stripeBase = v('STRIPE_API_BASE', 'http://localhost:8802');
+const stripe = stripeGateway({ secretKey: v('STRIPE_SECRET_KEY', 'sk_test_mock_plaza'), webhookSecret: v('STRIPE_WEBHOOK_SECRET', 'whsec_mock_plaza'), ...(stripeBase ? { apiBase: stripeBase } : {}) }, log);
+const swisspass = swissPass({ issuer: v('SWISSPASS_ISSUER', 'http://localhost:8801'), clientId: v('SWISSPASS_CLIENT_ID', 'plaza-demo'), clientSecret: v('SWISSPASS_CLIENT_SECRET', 'plaza-demo-secret'), redirectUri: `${api}/api/auth/callback` }, log);
+const smtp = v('SMTP_URL', 'smtp://localhost:1025');
+const mail = smtp ? smtpMailer(smtp) : memoryMailer();
+
+const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web });
+
+const findBasket = async (bookingId: string) => {
+  const r = await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId]);
+  if (r.rows[0]) return r.rows[0].basket_id;
+  const j = await db.query<{ id: string }>(`select id from basket where state::text like $1 order by updated_at desc limit 1`, [`%"id":"${bookingId.replace(/[%_"\\]/g, '')}"%`]);
+  return j.rows[0]?.id ?? null;
+};
+
+const app = plazaApp({
+  shop: s,
+  bus,
+  swisspass,
+  stripe,
+  ondemand,
+  findBasket,
+  resetStore: () => store.reset(),
+  webUrl: web,
+  partners: {
+    hub,
+    swisspass: v('SWISSPASS_CONSOLE', 'http://localhost:8801/console'),
+    stripe: v('STRIPE_CONSOLE', 'http://localhost:8802/console'),
+    smapi: v('SMAPI_CONSOLE', 'http://localhost:8803/console'),
+    ondemand: v('ONDEMAND_CONSOLE', 'http://localhost:8804/console'),
+    mail: v('MAILPIT_UI', 'http://localhost:8025'),
+  },
+  resetPartners: async () => {
+    const r = await fetch(`${hub}/reset`, { method: 'POST', headers: { 'X-Demo-Admin': adminToken } });
+    if (!r.ok) throw new Error(`hub reset ${r.status}`);
+  },
+  resetBasket: async (basketId: string) => {
+    const r = await fetch(`${hub}/reset?basket=${encodeURIComponent(basketId)}`, { method: 'POST' });
+    if (!r.ok) throw new Error(`hub reset ${r.status}`);
+  },
+  publicDemo: env.DEMO_PUBLIC === '1',
+  adminToken,
+  secureCookies: env.PLAZA_SECURE_COOKIES === '1',
+});
+
+// Lapsed holds, every 20 s.
+setInterval(() => void s.expireHolds().catch((e) => console.error('hold expiry', e)), 20_000).unref();
+
+serve({ fetch: app.fetch, port, hostname: v('PLAZA_API_HOST', '127.0.0.1') }, () => console.log(`plaza-api on http://localhost:${port} (web ${web})`));
