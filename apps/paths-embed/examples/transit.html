@@ -55,7 +55,7 @@
 <script type="module">
   // On a Paths server, the real timetable; elsewhere (a copy of this page), the sample one.
   fetch('/api/paths/places', { method: 'POST', body: new URLSearchParams({ q: 'Bern' }) })
-    .then((r) => { if (r.ok) for (const el of document.querySelectorAll('paths-planner')) el.removeAttribute('demo'); })
+    .then((r) => { if (r.ok && /json/.test(r.headers.get('content-type') ?? '')) for (const el of document.querySelectorAll('paths-planner')) el.removeAttribute('demo'); })
     .catch(() => {});
 </script>
 <script type="module" src="../src/index.ts"></script>

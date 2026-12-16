@@ -420,7 +420,7 @@ update();
 renderSource();
 fetch('/api/paths/places', { method: 'POST', body: new URLSearchParams({ q: 'Bern' }) })
   .then((r) => {
-    if (!r.ok) return;
+    if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) return;
     live = true;
     sample = useSample;
     state = { ...state, demo: sample };
