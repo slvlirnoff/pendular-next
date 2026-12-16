@@ -202,7 +202,8 @@ services:
     logging: *logging
 
   # Paths' MOTIS: the Swiss timetable, the streets and the on-demand zones (GTFS-Flex), its own
-  # data in $PLAZA_DATA_DIR/current/motis (update-data.sh here). Real time from Pareto's otd service.
+  # data in $PLAZA_DATA_DIR/current/motis (update-data.sh here). Real time from Pareto's otd service: the
+  # only reason it is on pareto_default.
   plaza-motis:
     image: ${PLAZA_MOTIS_IMAGE:-ghcr.io/slvlirnoff/pendular-motis:fork-latest}
     restart: unless-stopped

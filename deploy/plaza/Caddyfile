@@ -125,8 +125,17 @@
 		header X-Frame-Options "DENY"
 		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		root * /srv/admin
-		try_files {path} /index.html
-		file_server
+		route {
+			# A hashed file that is not there (an old page after a redeploy): a 404, never the app, never kept.
+			@missing {
+				path /assets/*
+				not file
+			}
+			header @missing Cache-Control "no-store"
+			respond @missing 404
+			try_files {path} /index.html
+			file_server
+		}
 	}
 
 	# The shop: its API (SSE at /api/demo/events), then the single-page app.
@@ -142,14 +151,25 @@
 		header X-Frame-Options "DENY"
 		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		root * /srv/shop
-		try_files {path} /index.html
-		file_server
+		route {
+			# A hashed file that is not there (an old page after a redeploy): a 404, never the app, never kept.
+			@missing {
+				path /assets/*
+				not file
+			}
+			header @missing Cache-Control "no-store"
+			respond @missing 404
+			try_files {path} /index.html
+			file_server
+		}
 	}
 
 	@assets path /assets/* /admin/assets/*
 	header @assets Cache-Control "public, max-age=31536000, immutable"
-	@html path / /index.html /admin/ /admin/index.html
-	header @html Cache-Control "no-cache"
+	# Everything else (index.html under every deep link such as /order/<id> or /admin/..., and the APIs
+	# unless they say otherwise) is asked again each time, so a redeploy is seen at once.
+	@other not path /assets/* /admin/assets/*
+	header @other ?Cache-Control "no-cache"
 
 	log {
 		output stdout

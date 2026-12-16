@@ -30,16 +30,28 @@ cd deploy/plaza
 for k in PLAZA_DB_PASSWORD PLAZA_DEMO_ADMIN_TOKEN PLAZA_ADMIN_SECRET; do echo "$k=$(openssl rand -hex 24)"; done > .env
 printf 'PLAZA_ADDRESS=plaza-demo.pathworkstech.ch\nPLAZA_DATA_DIR=/srv/plaza\n' >> .env && chmod 600 .env
 sudo mkdir -p /srv/plaza && sudo chown "$(id -u):$(id -g)" /srv/plaza
-./update-data.sh            # Paths' data: MOTIS with the on-demand zones (about 20 min, see below)
+./update-data.sh            # Paths' data: MOTIS with the on-demand zones (about 20 min, see below).
+                            # This one, in deploy/plaza. NEVER ../update-data.sh: that is Pareto's and
+                            # recreates Pareto's MOTIS and app (Paths in production).
 docker compose up -d --build
 ```
 
 ### Pareto's Caddy
 
-`deploy/Caddyfile` has a block for `PLAZA_ADDRESS` and `deploy/compose.yml` passes it to Caddy; set it in
-`deploy/.env`. DNS must point the host at the VM before Caddy asks for the certificate. Load it into the
-running Caddy without a recreate (as in `deploy/pendular/README.md`; name every host the file uses that the
-container's environment does not have yet):
+This branch's `deploy/Caddyfile` has a block for `PLAZA_ADDRESS`, and its `deploy/compose.yml` passes it to Caddy.
+DNS must point the host at the VM before Caddy asks for the certificate.
+
+> **Warning (16.12.2026):** the checkout Pareto's stack runs from (`~/pareto`) is on another branch: its
+> `Caddyfile` has neither the Plaza block nor the Pendular one, and its `compose.yml` passes neither
+> `PLAZA_ADDRESS` nor the Pendular hosts to Caddy (`PLAZA_ADDRESS` is in `~/pareto/deploy/.env` already, unused
+> until then). Both hosts live only in the running Caddy, loaded as below. **A recreate of Pareto's Caddy from
+> `~/pareto` (`docker compose up -d caddy`, a `--build` of the stack, a change of its compose file) drops
+> plaza-demo and both Pendular hosts.** After one, compare and load again:
+> `diff ~/pareto/deploy/Caddyfile ~/plaza/deploy/Caddyfile`, then the two commands below. The durable fix,
+> still open: bring the Plaza and Pendular blocks and their variables into the branch `~/pareto` runs.
+
+Load it into the running Caddy without a recreate (as in `deploy/pendular/README.md`; name every host the
+file uses that the container's environment does not have yet):
 
 ```sh
 docker cp ~/plaza/deploy/Caddyfile pareto-caddy-1:/etc/caddy/Caddyfile.next
@@ -70,6 +82,10 @@ healthy). Never run `deploy/update-data.sh` for Plaza: it is Pareto's and recrea
 The import runs with `--memory ${PLAZA_IMPORT_MEM:-6g}` so that it cannot crowd the services. A release
 built elsewhere (e.g. a workstation, `REUSE_RAW=<data/raw>` to skip the downloads) can be copied to
 `/srv/plaza/releases/` and linked as `current`.
+
+Timetable year: `motis-config.yml` (`first_day`, one year) and `data/scripts/fetch.sh` (the GTFS permalink of
+the year) name 2027. For 2028, change both when the new timetable is published (December), then run
+`update-data.sh`; the status line "Plaza data release" warns 21 days before the year ends.
 
 ## Memory
 

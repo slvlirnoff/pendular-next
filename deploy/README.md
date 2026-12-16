@@ -22,7 +22,7 @@ Data (timetable index, parking) is built by a one-off container and mounted read
 | `compose.prisme.yml`, `Dockerfile.valhalla` | optional: Prism (`/prisme/`) and the Valhalla service it needs for the car times, see below |
 | `Dockerfile.otd` | the opentransportdata.swiss gateway (`apps/otd-gateway`): holds the keys, see "Real time, occupancy, formation, prices" |
 | `update-data.sh` | builds new data aside, checks it, swaps it in (also the first data build) |
-| `pendular/`, `plaza/` | Pendular and the Plaza demo (shop, admin, mock partners, Paths with on-demand and its own MOTIS): compose projects of their own on the same VM, behind this Caddy; see their README.md |
+| `pendular/`, `plaza/` | Pendular and the Plaza demo (shop, admin, mock partners, Paths with on-demand and its own MOTIS): compose projects of their own on the same VM, behind this Caddy; see their README.md. Plaza's data: `plaza/update-data.sh`, **never `update-data.sh` here** (it recreates Pareto's MOTIS and app) |
 
 Why the MOTIS binary is downloaded at build time (pinned `MOTIS_VERSION`) instead of copied from
 `data/motis/bin`: the image builds identically on any machine with no prior setup, and the data image

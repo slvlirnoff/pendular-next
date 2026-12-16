@@ -49,7 +49,10 @@ cleanup() {
   rc=$?
   set +e
   docker rm -f "$CHECK_NAME" >/dev/null 2>&1
-  [ "$rc" -eq 0 ] || log "FAILED (exit $rc): the running data was not touched."
+  if [ "$rc" -ne 0 ]; then
+    if [ -n "${ROLLED_BACK:-}" ]; then log "FAILED (exit $rc): the new data was served and taken back; running on $ROLLED_BACK again."
+    else log "FAILED (exit $rc): the running data was not touched."; fi
+  fi
   if [ -d "$NEW" ]; then
     rm -rf "$NEW" 2>/dev/null || docker run --rm -v "$DATA_DIR/releases:/r" --entrypoint rm "$DATA_IMAGE" -rf "/r/$STAMP.partial"
   fi
@@ -151,6 +154,9 @@ if [ -n "$(compose ps -q plaza-motis 2>/dev/null)" ]; then
       log "rolling back to $PREVIOUS"
       ln -sfn "$PREVIOUS" "$DATA_DIR/current.tmp"; mv -T "$DATA_DIR/current.tmp" "$DATA_DIR/current"
       recreate
+      ROLLED_BACK="$PREVIOUS"
+      # The release that failed is not kept (it would count as one of KEEP_RELEASES).
+      rm -rf "$FINAL" 2>/dev/null || docker run --rm -v "$DATA_DIR/releases:/r" --entrypoint rm "$DATA_IMAGE" -rf "/r/$STAMP"
     fi
     die "plaza-motis / plaza-paths not healthy with the new data: rolled back"
   fi

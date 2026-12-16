@@ -344,7 +344,8 @@ endpoints:
     url: "${PLAZA_DEMO_URL}/api/paths/zones?min=45.8,5.9&max=47.9,10.6"
     conditions:
       - "[STATUS] == 200"
-      - "len([BODY]) > 0"
+      # 12 zones in the feed today: a near-empty flex.json alerts too.
+      - "len([BODY]) > 5"
     alerts:
       - type: telegram
   - name: Plaza data release
