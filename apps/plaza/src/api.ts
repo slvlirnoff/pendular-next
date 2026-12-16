@@ -1,0 +1,107 @@
+/** Calls to the Plaza API (same origin; /api is proxied in dev). Errors arrive as plain sentences. */
+import type { Basket, Customer, Place, TimeWindow, Traveller } from '../../plaza-api/src/domain/types';
+
+export type { Basket, Customer, Place, Traveller };
+export type BasketView = Basket & { total: number };
+
+export interface RideOption {
+  tripId: string;
+  window: TimeWindow;
+  departure: string;
+  arrival: string;
+  from: Place;
+  to: Place;
+  service?: string;
+  seats?: number;
+  fits: boolean;
+}
+
+export interface Zone {
+  id: string;
+  name: string;
+  operator: string;
+  runs: string;
+  booking: 'plaza' | 'phone' | 'app' | 'web';
+  bookingNote?: string;
+  live: boolean;
+}
+export type CataloguePlace = Place & { id: string; zone: string };
+
+export interface OrderLine {
+  id: string;
+  orderNo?: string;
+  status: Basket['status'];
+  total: number;
+  paid: number;
+  refunded: number;
+  travellers: number;
+  departure?: string;
+  from?: string;
+  to?: string;
+  segments: ('train' | 'ondemand')[];
+}
+
+export interface Config {
+  demo: boolean;
+  /** Hosted demo: Reset puts back only this visitor's baskets. */
+  publicDemo?: boolean;
+  partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string };
+  plazaEvents: string;
+}
+
+export class ApiError extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+/** The basket's token from the e-mail link, kept for this tab. */
+const token = (id: string) => sessionStorage.getItem(`plaza.t.${id}`);
+export const keepToken = (id: string, t: string) => sessionStorage.setItem(`plaza.t.${id}`, t);
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const m = /^\/api\/baskets\/(B-[A-Z0-9]+)/.exec(path);
+  const t = m ? token(m[1]!) : null;
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(t ? { 'x-plaza-token': t } : {}) },
+    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+  });
+  const j = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+  if (!res.ok) throw new ApiError(res.status, j.error ?? 'error', j.message ?? `HTTP ${res.status}`);
+  return j as T;
+}
+
+export const api = {
+  config: () => call<Config>('GET', '/api/config'),
+  me: () => call<{ customer: Customer | null }>('GET', '/api/me'),
+  companions: () => call<{ companions: (Traveller & { id: string })[] }>('GET', '/api/companions'),
+  logout: () => call<{ logoutUrl: string | null }>('POST', '/api/auth/logout'),
+  loginUrl: (returnTo: string, basket?: string, lang?: string) =>
+    `/api/auth/login?${new URLSearchParams({ returnTo, ...(basket ? { basket } : {}), ...(lang ? { lang } : {}) })}`,
+  catalogue: () => call<{ zones: Zone[]; places: CataloguePlace[] }>('GET', '/api/catalogue'),
+  searchRides: (q: { from: string; to: string; date: string; time: string; seats: number; basketId?: string }) => call<{ at: string; options: RideOption[] }>('POST', '/api/rides/search', q),
+  fromPaths: (payload: string, lang: string) => call<BasketView>('POST', '/api/baskets/from-paths', { payload, lang }),
+  addRide: (q: { basketId?: string; option: RideOption; seats: number; extras?: string[]; lang: string }) => call<BasketView>('POST', '/api/baskets/rides', q),
+  basket: (id: string) => call<BasketView>('GET', `/api/baskets/${id}`),
+  rides: (id: string, seg: string) => call<{ at: string; options: RideOption[] }>('GET', `/api/baskets/${id}/segments/${seg}/rides`),
+  changeRide: (id: string, seg: string, option: RideOption) => call<BasketView>('POST', `/api/baskets/${id}/segments/${seg}/ride`, { option }),
+  removeSegment: (id: string, seg: string) => call<BasketView>('DELETE', `/api/baskets/${id}/segments/${seg}`),
+  travellers: (id: string, travellers: Traveller[], contact?: { firstName: string; lastName: string; email: string; phone?: string }) =>
+    call<BasketView>('PUT', `/api/baskets/${id}/travellers`, { travellers, ...(contact ? { contact } : {}) }),
+  hold: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/hold`),
+  extend: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/extend`),
+  checkout: (id: string, q: { email: string; phone?: string; accept: boolean }) => call<BasketView>('POST', `/api/baskets/${id}/checkout`, q),
+  returned: (id: string, sessionId: string) => call<BasketView>('POST', `/api/baskets/${id}/return`, { sessionId }),
+  cancel: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/cancel`),
+  refundOffer: (id: string, seg: string) => call<BasketView>('POST', `/api/baskets/${id}/segments/${seg}/refund-offer`),
+  refund: (id: string, seg: string) => call<BasketView>('POST', `/api/baskets/${id}/segments/${seg}/refund`),
+  rideStatus: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/ride-status`),
+  reset: () => call<{ ok: boolean; scope: 'mine' | 'all'; partners: string }>('POST', '/api/demo/reset'),
+  orders: () => call<{ orders: OrderLine[] }>('GET', '/api/me/orders'),
+  pdfUrl: (id: string, seg: string, n: number) => {
+    const t = token(id);
+    return `/api/baskets/${id}/segments/${seg}/tickets/${n}/ticket.pdf${t ? `?t=${encodeURIComponent(t)}` : ''}`;
+  },
+};

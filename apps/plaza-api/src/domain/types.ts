@@ -1,0 +1,198 @@
+/**
+ * Plaza's own records. A basket holds segments (a train ticket from SMAPI, an on-demand ride from
+ * the on-demand gateway), the travellers, and once paid becomes an order with tickets.
+ * Amounts are in centimes (CHF × 100).
+ */
+
+export type Lang = 'en' | 'de' | 'fr' | 'it';
+
+/**
+ * The customer's choice per traveller: SwissPass shares no travel cards (decided 16.12.2026).
+ * junior = Junior travelcard (a child 6-15 travelling with a parent who holds a ticket).
+ */
+export type Card = 'none' | 'half-fare' | 'ga' | 'junior';
+
+export interface Traveller {
+  id: string;
+  /** A saved companion of the signed-in customer this traveller came from. */
+  companionId?: string;
+  firstName: string;
+  lastName: string;
+  /** yyyy-mm-dd */
+  birthDate: string;
+  card: Card;
+}
+
+export interface Customer {
+  /** SwissPass subject, absent for a guest. */
+  sub?: string;
+  firstName: string;
+  lastName: string;
+  birthDate?: string;
+  email: string;
+  phone?: string;
+}
+
+export interface Money {
+  amount: number;
+  currency: string;
+}
+
+export type SegmentKind = 'train' | 'ondemand';
+export type Gateway = 'smapi' | 'ondemand';
+
+/** One vehicle of a segment, for display (from the Paths payload or the gateway's trip). */
+export interface Ride {
+  line: string;
+  operator?: string;
+  from: string;
+  to: string;
+  departure: string;
+  arrival: string;
+  fromStop?: string;
+  toStop?: string;
+  tripId?: string;
+}
+
+export interface Place {
+  name: string;
+  /** National stop number (DiDok), when the place is a stop. */
+  stop?: string;
+  /** [lon, lat] */
+  coord?: [number, number];
+}
+
+export interface TimeWindow {
+  start: string;
+  end: string;
+}
+
+export type RideStatus = 'BOOKED' | 'WINDOW_NARROWED' | 'TIME_CONFIRMED' | 'VEHICLE_ON_ITS_WAY' | 'PICKED_UP' | 'DROPPED_OFF' | 'CANCELLED';
+
+export interface SegmentOffer {
+  offerId: string;
+  price: Money;
+  summary: string;
+  /** Last moment the offer can be booked (ISO). */
+  until?: string;
+  /** Each traveller's share in centimes (traveller id → amount), from the admission offer parts' passengerRefs. */
+  perTraveller?: Record<string, number>;
+}
+
+export interface SegmentBooking {
+  id: string;
+  code?: string;
+  /** Hold expiry at the gateway (ISO). */
+  holdUntil?: string;
+  /** The gateway's passenger ids (pax_1…) to Plaza's traveller ids (T1…), from the booking's passengers[].externalRef. */
+  passengers?: Record<string, string>;
+  status: 'held' | 'confirmed' | 'released' | 'refunded';
+}
+
+export interface TicketDocument {
+  format: string;
+  medium?: string;
+  type?: string;
+  /** base64 content (PDF) or text (barcode) */
+  content?: string;
+  downloadLink?: string;
+}
+
+/** One ticket: the gateways issue one per traveller (fulfillmentParts[].passengerRef). */
+export interface SegmentTicket {
+  fulfillmentId: string;
+  /** Traveller id (T1…), absent when one ticket covers everyone. */
+  passengerRef?: string;
+  controlNumber?: string;
+  /** What the QR code holds: fulfillmentParts[].securityFeatures[].data. */
+  barcode?: string;
+  documents: TicketDocument[];
+}
+
+export interface Segment {
+  id: string;
+  kind: SegmentKind;
+  gateway: Gateway;
+  from: Place;
+  to: Place;
+  departure: string;
+  arrival: string;
+  rides: Ride[];
+  /** On-demand: pick-up window, the zone and the gateway's trip. */
+  window?: TimeWindow;
+  zone?: string;
+  service?: string;
+  tripId?: string;
+  /** On-demand: the time the customer asked for. */
+  requested?: string;
+  seats?: number;
+  extras?: string[];
+  offer?: SegmentOffer;
+  booking?: SegmentBooking;
+  tickets?: SegmentTicket[];
+  rideStatus?: { status: RideStatus; window?: TimeWindow; vehicle?: string; eta?: string; at: string };
+  refund?: { offerId: string; amount: Money; fee?: Money; status: 'offered' | 'confirmed'; stripeRefundId?: string };
+  problem?: string;
+}
+
+export type BasketStatus =
+  | 'open' // segments being priced and travellers filled in
+  | 'held' // provisional bookings at the gateways
+  | 'paying' // sent to payment
+  | 'confirmed' // paid and tickets issued
+  | 'failed' // paid but a gateway refused: refunded
+  | 'expired'
+  | 'cancelled'
+  | 'refunded';
+
+export interface Payment {
+  sessionId: string;
+  url?: string;
+  paymentIntent?: string;
+  status: 'open' | 'paid' | 'failed' | 'expired' | 'refunded' | 'partly-refunded' | 'refund-failed';
+  amount: Money;
+  refunded?: number;
+}
+
+export interface Basket {
+  id: string;
+  /** Order number once paid, e.g. P-2026-000123. */
+  orderNo?: string;
+  /** Secret of the link in the e-mail (manage without signing in). */
+  token: string;
+  status: BasketStatus;
+  source: 'paths' | 'catalogue';
+  lang: Lang;
+  createdAt: string;
+  updatedAt: string;
+  segments: Segment[];
+  travellers: Traveller[];
+  customer?: Customer;
+  holdUntil?: string;
+  payment?: Payment;
+  /** Paths payload the basket came from, to show "Open in Paths". */
+  pathsPayload?: string;
+  /** The party Paths announced (kind and card per traveller), until the names are filled in. */
+  party?: { kind: 'adult' | 'child' | 'infant'; age?: number; card: Card }[];
+  /** Times the hold was extended. */
+  extended?: number;
+}
+
+/** One line of the basket's timeline; the admin reads them too. */
+export interface PlazaEvent {
+  id: string;
+  ts: string;
+  basketId?: string;
+  /** plaza (own steps) or the partner Plaza called / that called Plaza. */
+  source: 'plaza' | 'swisspass' | 'stripe' | 'smapi' | 'ondemand' | 'mail';
+  type: string;
+  direction: 'internal' | 'outbound' | 'webhook';
+  summary: string;
+  method?: string;
+  path?: string;
+  status?: number;
+  ms?: number;
+  /** Outcome of an internal step for the admin (event.status), e.g. no_offer. Default: ok, or error for a failed call. */
+  outcome?: string;
+  payload?: unknown;
+}
