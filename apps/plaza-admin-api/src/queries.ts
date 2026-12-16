@@ -319,14 +319,25 @@ export async function report(q: Queryable, s: Scope, name: string, r: Range) {
     return { rows: rows.rows, refundsByDay: [...rf.entries()].map(([d, amount]) => ({ day: d, amount })) };
   }
   if (name === 'settlement') {
+    // Bookings count in the month the order was placed, refunds in the month they were made (a
+    // per-traveller refund carries its booking too). Both are summed apart and joined: a month with only
+    // refunds still shows, and no subquery reads an ungrouped outer column, which Postgres refuses
+    // ("subquery uses ungrouped column o.created_at"; PGlite let it through, so the tests missed it).
     const p: unknown[] = [];
-    const rows = await q.query(
-      `select to_char(o.created_at at time zone ${TZ}, 'YYYY-MM') as month, bk.operator, count(*)::int bookings, sum(bk.amount_chf) gross,
-         coalesce((select sum(rf.amount_chf) from refund rf join booking b2 on b2.id = rf.booking_id where b2.operator = bk.operator
-           and to_char(rf.created_at at time zone ${TZ}, 'YYYY-MM') = to_char(o.created_at at time zone ${TZ}, 'YYYY-MM')),0) refunds
-       from booking bk join orders o on o.id = bk.order_id where ${inRange('o.created_at', r, p)} ${s.operator ? `and bk.operator = $${p.push(s.operator)}` : ''}
-       group by 1,2 order by 1,2`, p);
-    return { rows: rows.rows.map((x) => ({ ...x, due: num((x as { gross: number }).gross) - num((x as { refunds: number }).refunds) })) };
+    const op = (col: string) => (s.operator ? `and ${col} = $${p.push(s.operator)}` : '');
+    const month = (col: string) => `to_char(${col} at time zone ${TZ}, 'YYYY-MM')`;
+    const rows = await q.query<{ month: string; operator: string; bookings: number; gross: unknown; refunds: unknown }>(
+      `with g as (
+         select ${month('o.created_at')} as month, bk.operator, count(*)::int bookings, sum(bk.amount_chf) gross
+         from booking bk join orders o on o.id = bk.order_id where ${inRange('o.created_at', r, p)} ${op('bk.operator')} group by 1,2),
+       rf as (
+         select ${month('rf.created_at')} as month, bk.operator, sum(rf.amount_chf) refunds
+         from refund rf join booking bk on bk.id = rf.booking_id where ${inRange('rf.created_at', r, p)} ${op('bk.operator')} group by 1,2)
+       select coalesce(g.month, rf.month) as month, coalesce(g.operator, rf.operator) as operator,
+         coalesce(g.bookings, 0)::int bookings, coalesce(g.gross, 0) gross, coalesce(rf.refunds, 0) refunds
+       from g full join rf on rf.month = g.month and rf.operator = g.operator
+       order by 1,2`, p);
+    return { rows: rows.rows.map((x) => ({ ...x, gross: num(x.gross), refunds: num(x.refunds), due: num(x.gross) - num(x.refunds) })) };
   }
   if (name === 'funnel') {
     const p: unknown[] = [];
