@@ -15,9 +15,9 @@ describe('osdm client', () => {
     await c.get('/reduction-cards');
     expect(calls.filter((x) => x.url.endsWith('/token'))).toHaveLength(1);
     expect(calls[1]!.headers).toMatchObject({ Requestor: 'plaza-demo', authorization: 'Bearer t1', 'X-Plaza-Basket': 'B-1' });
-    const err = await c.get('/bad').catch((e) => e);
+    const err = (await c.get('/bad').catch((e: unknown) => e)) as OsdmError;
     expect(err).toBeInstanceOf(OsdmError);
-    expect(err.problems[0].title).toBe('Nope');
+    expect(err.problems[0]?.title).toBe('Nope');
   });
   it('helpers', () => {
     expect(stopNumberOf('urn:uic:stn:8503000')).toBe('8503000');

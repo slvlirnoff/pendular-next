@@ -13,7 +13,7 @@
     "./webhook": "./src/webhook.ts"
   },
   "scripts": {
-    "gen": "openapi-typescript spec/smapi-ticketing-osdm-1.1.29.yaml -o src/smapi.gen.ts"
+    "gen": "openapi-typescript spec/smapi-ticketing-osdm-1.1.29.yaml --default-non-nullable false -o src/smapi.gen.ts"
   },
   "devDependencies": {
     "openapi-typescript": "^7.13.0"

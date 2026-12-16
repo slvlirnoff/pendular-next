@@ -272,7 +272,7 @@ export interface components {
              * @description Indicates whether the offerId can be used in more than one booking.
              * @default false
              */
-            isReusable: boolean | null;
+            isReusable?: boolean | null;
             passengerRefs: string[];
             /** Format: int32 */
             numericAvailability?: number | null;
@@ -307,7 +307,7 @@ export interface components {
              * @deprecated
              * @default false
              */
-            isReservationRequired: boolean | null;
+            isReservationRequired?: boolean | null;
             reservations?: components["schemas"]["ReservationRelation"][];
             ancillaries?: components["schemas"]["AncillaryRelation"][];
             feeRefs?: components["schemas"]["OfferPartReference"][];
@@ -336,12 +336,12 @@ export interface components {
              * @description Indicates that the after sales of this fare can be treated independently per person.
              * @default false
              */
-            isSupportingIndividualContracts: boolean | null;
+            isSupportingIndividualContracts?: boolean | null;
             /**
              * @description The after sales fees are attributed to the provider. In some business models used with fares the fees are attributed to the distributor.
              * @default false
              */
-            isProviderFee: boolean;
+            isProviderFee?: boolean;
         };
         /**
          * @description If initial after sales conditions have been overwritten this object provides details on the original conditions and an explanation text for the customer
@@ -419,7 +419,7 @@ export interface components {
              * @description Indicates whether the offerId can be used in more than one booking.
              * @default false
              */
-            isReusable: boolean | null;
+            isReusable?: boolean | null;
             passengerRefs: string[];
             /** Format: int32 */
             numericAvailability?: number | null;
@@ -610,7 +610,7 @@ export interface components {
              * @description If false it means that this product can be sold also when not in conjunction with a product with the same tag. This is needed to propose specific products from one provider that depend on public ones of another.
              * @default false
              */
-            needsToBeCombined: boolean | null;
+            needsToBeCombined?: boolean | null;
         };
         /**
          * @description Describes sales, usage and after sales conditions applicable to the product.  See after sales conditions for individual after sales amounts. The language of the text is controlled by the accept-language header, i.e. supporting English is a must.
@@ -949,7 +949,7 @@ export interface components {
              * @description This combination model applies only in case the fare is combined with another carrier
              * @default false
              */
-            isValidOnlyWhenCombined: boolean | null;
+            isValidOnlyWhenCombined?: boolean | null;
             /** @description In case of CLUSTERING model: the cluster to which the fare belongs */
             referenceCluster?: string | null;
             /** @description In case of CLUSTERING model: the other clusters that allow a combination */
@@ -1009,7 +1009,7 @@ export interface components {
              * @description The after sales fees are attributed to the provider. In some business models used with fares the fees are attributed to the distributor.
              * @default false
              */
-            isProviderFee: boolean;
+            isProviderFee?: boolean;
             /** @enum {string} */
             status?: "PREBOOKED" | "CONFIRMED" | "REFUNDED";
             /** @description reference to the booking in the downstream distributor system */
@@ -1039,7 +1039,7 @@ export interface components {
              * @description a separate fulfillment per passenger is forbidden
              * @default false
              */
-            isIndividualTicketingForbidden: boolean | null;
+            isIndividualTicketingForbidden?: boolean | null;
         };
         /**
          * @description CIT paper implies printing on value paper which is stock controlled.
@@ -1420,7 +1420,7 @@ export interface components {
         OfferTag: {
             id?: string | null;
             /** @default false */
-            isMandatory: boolean | null;
+            isMandatory?: boolean | null;
         };
         /**
          * @description Day of public transport operation of which the characteristics are defined in a specific service calendar and which may last more than 24 hours. Provided by OJP.
@@ -1674,9 +1674,9 @@ export interface components {
             travelClass?: string;
             fulfillmentOptions?: components["schemas"]["FulfillmentOption"][];
             /** @default false */
-            isTrainBound: boolean | null;
+            isTrainBound?: boolean | null;
             /** @default false */
-            isReturnProduct: boolean | null;
+            isReturnProduct?: boolean | null;
             serviceConstraintText?: string | null;
             carrierConstraintText?: string | null;
             descriptiveTexts?: components["schemas"]["TextElement"][];
@@ -1756,7 +1756,7 @@ export interface components {
              * @description the card id must be delivered in online sales
              * @default false
              */
-            cardIdRequired: boolean | null;
+            cardIdRequired?: boolean | null;
             /** @description This card includes the listed cards */
             includedCardTypes?: components["schemas"]["CardTypeReference"][];
             /** @description list of service classes where this card applies */
@@ -1869,7 +1869,7 @@ export interface components {
              * @description Indicates whether the offerId can be used in more than one booking.
              * @default false
              */
-            isReusable: boolean | null;
+            isReusable?: boolean | null;
             passengerRefs: string[];
             /** Format: int32 */
             numericAvailability?: number | null;
@@ -2050,17 +2050,17 @@ export interface components {
              * @description Whether this trip is an additional one that has not been planned.
              * @default false
              */
-            unplanned: boolean | null;
+            unplanned?: boolean | null;
             /**
              * @description Whether this trip is cancelled and will not be run.
              * @default false
              */
-            cancelled: boolean | null;
+            cancelled?: boolean | null;
             /**
              * @description Whether this trip deviates from the planned service pattern.
              * @default false
              */
-            deviation: boolean | null;
+            deviation?: boolean | null;
             /** @description Passenger load status on vehicle. If omitted, not known. Equivalent to siri:OccupancyEnumeration which describes three values: 'full', 'seatingAvailable' and 'standingAvailable'. */
             occupancy?: string | null;
         };
@@ -2094,32 +2094,32 @@ export interface components {
              * @description The vehicle journey calls at this stop only on demand.
              * @default false
              */
-            requestStop: boolean | null;
+            requestStop?: boolean | null;
             /**
              * @description This stop has not been planned by the planning department.
              * @default false
              */
-            unplannedStop: boolean | null;
+            unplannedStop?: boolean | null;
             /**
              * @description The vehicle will not call at this stop despite earlier planning.
              * @default false
              */
-            notServicedStop: boolean | null;
+            notServicedStop?: boolean | null;
             /**
              * @description Boarding will not be allowed at this stop of this journey.
              * @default false
              */
-            noBoardingAtStop: boolean | null;
+            noBoardingAtStop?: boolean | null;
             /**
              * @description Alighting will not be allowed at this stop of this journey.
              * @default false
              */
-            noAlightingAtStop: boolean | null;
+            noAlightingAtStop?: boolean | null;
             /**
              * @description Indicates whether the stop is recognized by the system as a border point between two or more countries.
              * @default false
              */
-            isBorderPoint: boolean | null;
+            isBorderPoint?: boolean | null;
         };
         /** @description A place extended by accessibility limitation properties and some attributes of the associated equipment, comprising one or more places where vehicles may stop and where passengers may board or leave vehicles or prepare their trip, and which will usually have one or more wellknown names. Provided by OJP. */
         StopPlace: {
@@ -2398,27 +2398,27 @@ export interface components {
              * @description Whether this trip is an additional one that has not been planned.
              * @default false
              */
-            unplanned: boolean | null;
+            unplanned?: boolean | null;
             /**
              * @description Whether this trip is cancelled and will not be run.
              * @default false
              */
-            cancelled: boolean | null;
+            cancelled?: boolean | null;
             /**
              * @description Whether this trip deviates from the planned service pattern.
              * @default false
              */
-            deviation: boolean | null;
+            deviation?: boolean | null;
             /**
              * @description Whether this trip is delayed.
              * @default false
              */
-            delayed: boolean | null;
+            delayed?: boolean | null;
             /**
              * @description Whether this trip cannot be used, due to operational delays and impossible transfers.
              * @default false
              */
-            infeasible: boolean | null;
+            infeasible?: boolean | null;
         };
         TripTravelAccountUnit: {
             objectType: "TripTravelAccountUnit";
@@ -2586,7 +2586,7 @@ export interface components {
              * @deprecated
              * @default false
              */
-            isReservationRequired: boolean | null;
+            isReservationRequired?: boolean | null;
             feeRefs?: components["schemas"]["BookingPartReference"][];
             reservationRefs?: components["schemas"]["BookingPartReference"][];
             ancillaryRefs?: components["schemas"]["BookingPartReference"][];
@@ -3032,7 +3032,7 @@ export interface components {
              * @description Indicates whether the fulfillment has all documents or parts generated (if any needed) or they are still pending generation.
              * @default false
              */
-            contentComplete: boolean | null;
+            contentComplete?: boolean | null;
             tripCoverage?: components["schemas"]["TripCoverage"];
             continuousServiceUsage?: components["schemas"]["ContinuousServiceUsage"];
             /** @description Java Property Name: 'links' */
@@ -3103,12 +3103,12 @@ export interface components {
              * @description The use of the provided features is mandatory.
              * @default false
              */
-            isMandatory: boolean | null;
+            isMandatory?: boolean | null;
             /**
              * @description The security feature must be used on secure paper.
              * @default false
              */
-            securePaperOnly: boolean | null;
+            securePaperOnly?: boolean | null;
         };
         /**
          * @description In case of multi-journey products describe parameters to be used to change the a fulfillment in status AVAILABLE to FULFILLED so it can be used by the passenger.
@@ -3116,7 +3116,7 @@ export interface components {
          */
         FulfillmentUsage: {
             /** @default false */
-            fromPlaceRequired: boolean | null;
+            fromPlaceRequired?: boolean | null;
             /** @description Travel dates that can be selected. Note: date only is used to cover properly the case of passes including multiple time zones. */
             travelDates?: (string | null)[] | null;
             travelValidityRanges?: components["schemas"]["TravelValidityRange"][];
@@ -3169,7 +3169,7 @@ export interface components {
         /** @default null */
         MotorCycle: {
             /** @default false */
-            isSideCarIncluded: boolean | null;
+            isSideCarIncluded?: boolean | null;
             /** @description The license plate is a personal data item and must not be provided in an offer request. It must be patched into the offer after the customer accepted the offer for booking */
             licensePlate?: string | null;
         };
@@ -3488,7 +3488,7 @@ export interface components {
              * @description more detailed information on options for place selection and possible fees are part of availablePlacePreferences
              * @default false
              */
-            graphicalReservationSupported: boolean | null;
+            graphicalReservationSupported?: boolean | null;
             /** @description Supported place selection flows might depend on available places. */
             supportedPlaceSelectionFlows?: string[];
         };
@@ -3619,12 +3619,12 @@ export interface components {
              * @description The user is not able to climb one step, i.e. wheel chair.
              * @default false
              */
-            noSingleStep: boolean | null;
+            noSingleStep?: boolean | null;
             /**
              * @description The user is not able to see.
              * @default false
              */
-            noSight: boolean | null;
+            noSight?: boolean | null;
         };
         /**
          * @description Minimal board specification.
@@ -3643,7 +3643,7 @@ export interface components {
              * @description Whether carrier in list are to include or exclude from search.
              * @default false
              */
-            exclude: boolean | null;
+            exclude?: boolean | null;
             /** @description Reference to carrier */
             carriers?: string[];
         };
@@ -3665,7 +3665,7 @@ export interface components {
              * @description Whether modes in list are to include or exclude from search.
              * @default false
              */
-            exclude: boolean | null;
+            exclude?: boolean | null;
             /** @description List of Transport modes to include/exclude. */
             transportModes?: components["schemas"]["Mode"][];
         };
@@ -3748,7 +3748,7 @@ export interface components {
              * @description Whether service brand in list are to include or exclude from search.
              * @default false
              */
-            exclude: boolean | null;
+            exclude?: boolean | null;
             /** @description Reference to service brand codes */
             serviceBrands?: string[];
         };
@@ -3791,7 +3791,7 @@ export interface components {
              * @description The user wants to carry a bike on public transport.
              * @default false
              */
-            bikeTransport: boolean | null;
+            bikeTransport?: boolean | null;
             /**
              * Format: int32
              * @description Deviation from average walk speed in percent. 100% percent is average speed.
@@ -3819,7 +3819,7 @@ export interface components {
             /** Format: int32 */
             numberOfResultsAfter?: number | null;
             /** @default false */
-            ignoreRealtimeData: boolean | null;
+            ignoreRealtimeData?: boolean | null;
             /**
              * Format: int32
              * @description The maximum number of interchanges the user will accept per trip.
@@ -3862,7 +3862,7 @@ export interface components {
             externalRef?: string | null;
             legs: components["schemas"]["TripLegSpecification"][];
             /** @default false */
-            isPartOfInternationalTrip: boolean | null;
+            isPartOfInternationalTrip?: boolean | null;
             returnSearchParameters?: components["schemas"]["ReturnSearchParameters"];
         };
         /**
@@ -3887,7 +3887,7 @@ export interface components {
              * @description Whether vehicle in list is to include or exclude from search.
              * @default false
              */
-            exclude: boolean | null;
+            exclude?: boolean | null;
             vehicleNumbers?: string[];
             lineNumbers?: string[];
         };
@@ -3931,7 +3931,7 @@ export interface components {
              * @description in case the distributor has proposed this offer in conjunction with an offer of another provider constrained by a combinationTag, this flag must be set to true to indicate to the provider that after-sale must be done on the totality of the distributor's booking. Only after-sale requests triggered by the distributor can be safely processed on this offer. When the flag is not set, standard provider logic applies.
              * @default false
              */
-            afterSaleByRetailerOnly: boolean | null;
+            afterSaleByRetailerOnly?: boolean | null;
             /** @enum {string} */
             appliedRegulatoryCondition?: "CIV" | "MD" | "EU_PRR";
             passengerRefs: string[];

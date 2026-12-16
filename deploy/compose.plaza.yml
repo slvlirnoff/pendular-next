@@ -1,0 +1,54 @@
+# Optional overlay: the Plaza demo's mock partners and Mailpit (PLAZA_ADDRESS, e.g. paths-demo.pwt.ch).
+#
+#   docker compose -f compose.yml -f compose.plaza.yml up -d
+#
+# Caddy (Caddyfile, PLAZA_ADDRESS) sends /partners/<name>/ to the mocks and /mail/ to Mailpit.
+# Nothing here is a real partner: every page they show says it is a mock. apps/partners/README.md.
+services:
+  partners:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.partners
+    image: pareto-partners:local
+    restart: unless-stopped
+    expose: ["8800", "8801", "8802", "8803", "8804"]
+    environment:
+      PARTNERS_PUBLIC_BASE: https://${PLAZA_ADDRESS:-paths-demo.localhost}/partners
+      MAILPIT_API: http://mailpit:8025/mail
+      MAILPIT_PUBLIC_URL: https://${PLAZA_ADDRESS:-paths-demo.localhost}/mail
+      # Where the mocks post their webhooks (the Plaza API).
+      STRIPE_WEBHOOK_URL: ${STRIPE_WEBHOOK_URL:-http://plaza-api:8791/api/webhooks/stripe}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-whsec_mock_plaza}
+      ONDEMAND_WEBHOOK_URL: ${ONDEMAND_WEBHOOK_URL:-http://plaza-api:8791/api/webhooks/osdm}
+      SWISSPASS_CLIENTS: ${SWISSPASS_CLIENTS:-}
+      # Fault switches and Reset need this header when set (X-Demo-Admin); empty = open (a demo).
+      DEMO_ADMIN_TOKEN: ${DEMO_ADMIN_TOKEN:-}
+      DEMO_RESET_EVERY_S: ${DEMO_RESET_EVERY_S:-15}
+    mem_limit: 512m
+    read_only: true
+    tmpfs: ["/tmp", "/home/node"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # The e-mails Plaza sends (SMTP mailpit:1025), shown at /mail/ and in the panel's Email tab.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    expose: ["1025", "8025"]
+    environment:
+      MP_WEBROOT: mail
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    mem_limit: 128m
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    environment:
+      PLAZA_ADDRESS: ${PLAZA_ADDRESS:-paths-demo.localhost}
