@@ -30,6 +30,9 @@ FROM deps AS build
 ARG VITE_PATHS_BOUNDS=""
 ARG VITE_PATHS_TICKET_URL=""
 ARG VITE_PATHS_PLANNER_URL=""
+# Plaza, the shop of the on-demand demonstration: its basket and its rides (https://plaza.example.ch).
+ARG VITE_PATHS_PLAZA_URL=""
+ARG VITE_PATHS_RIDE_URL=""
 # Paths on a host of its own (PATHS_HOST) links to Pareto there: https://pareto.example.ch
 ARG VITE_PARETO_URL=""
 COPY tsconfig.base.json ./
@@ -43,9 +46,9 @@ COPY apps/paths-embed apps/paths-embed
 COPY apps/prisme apps/prisme
 RUN pnpm --filter @pareto/web build && pnpm --filter @pareto/web-next build && pnpm --filter @pareto/prisme-web build \
     && PRISME_BASE=/ PRISME_OUT_DIR=dist-root pnpm --filter @pareto/prisme-web build \
-    && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
+    && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" VITE_PATHS_PLAZA_URL="$VITE_PATHS_PLAZA_URL" VITE_PATHS_RIDE_URL="$VITE_PATHS_RIDE_URL" \
        pnpm --filter @pareto/paths-web build \
-    && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" \
+    && VITE_PATHS_BOUNDS="$VITE_PATHS_BOUNDS" VITE_PATHS_TICKET_URL="$VITE_PATHS_TICKET_URL" VITE_PATHS_PLANNER_URL="$VITE_PATHS_PLANNER_URL" VITE_PATHS_PLAZA_URL="$VITE_PATHS_PLAZA_URL" VITE_PATHS_RIDE_URL="$VITE_PATHS_RIDE_URL" \
        VITE_PARETO_URL="$VITE_PARETO_URL" PATHS_BASE=/ PATHS_OUT_DIR=dist-root pnpm --filter @pareto/paths-web build \
     && pnpm --filter @pareto/paths-embed build
 

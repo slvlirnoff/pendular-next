@@ -96,6 +96,8 @@ services:
       # Prism likewise (only with compose.prisme.yml, which turns Prism on).
       PRISME_HOST: ${PRISME_ADDRESS:-}
       PARKING_PATH: /data/parking.json
+      # On-demand zones (GTFS-Flex) for Paths, built by update-data.sh; a release without it plans without shuttles.
+      FLEX_PATH: /data/flex.json
       # Prism (/prisme/) needs a Valhalla service with the rush-hour speeds and the prepared
       # drives to the car parks: compose.prisme.yml adds them and turns this on.
       VALHALLA_URL: "off"

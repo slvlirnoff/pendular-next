@@ -114,6 +114,7 @@ const MODE_MAP: Record<string, LegMode> = {
   CABLE_CAR: 'funicular',
   AERIAL_LIFT: 'cableway',
   AREAL_LIFT: 'cableway',
+  FLEX: 'onDemand',
 };
 
 export function mapMode(mode: string): LegMode {

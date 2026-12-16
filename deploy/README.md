@@ -215,7 +215,7 @@ then `docker compose up -d --build app caddy`. The image holds a second build of
 
 Its
 build-time settings are build arguments of `Dockerfile.app` (`VITE_PATHS_BOUNDS`,
-`VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLANNER_URL`); `PATHS_CLOCK` and `PATHS_BIKE_CARRIAGE` are
+`VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLAZA_URL`, `VITE_PATHS_RIDE_URL`, `VITE_PATHS_PLANNER_URL`); `PATHS_CLOCK`, `PATHS_BIKE_CARRIAGE` and `FLEX_PATH` are
 environment variables of the `app` service.
 
 Two things in `Caddyfile` are **not** changed and stay closed until you decide otherwise:

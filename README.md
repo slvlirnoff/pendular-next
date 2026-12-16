@@ -146,8 +146,22 @@ platforms, time to change, stops passed, the vehicle's whole run.
 - **Tickets.** With `VITE_PATHS_TICKET_URL` set, a connection has a "Buy a ticket" button. The
   pattern takes `{from} {to}` (DiDok/UIC stop numbers, as NOVA has them), `{fromName} {toName}`,
   `{date} {time}` (local departure), `{via}`, `{lang}` and `{payload}` (the whole connection, JSON
-  in base64url: `TicketPayload` in `packages/paths/src/ticket.ts`). The payload is ours: what a
-  given shop expects has to be agreed with it.
+  in base64url: `TicketPayload` in `packages/paths/src/ticket.ts`), `{adults}` and `{children}`
+  (the ages, comma separated). The payload is ours: what a given shop expects has to be agreed
+  with it. With `VITE_PATHS_PLAZA_URL` (the Plaza shop) and no ticket pattern, the button sends
+  the basket to `{plaza}/basket/new?payload=…` ("Book train + shuttle" when there is a shuttle).
+- **On-demand shuttles.** With the dataset `flex` in `data/motis/config.yml` (GTFS-Flex, fetched
+  and repaired by `data/scripts/fetch.sh flex`) and `data/build/flex.json` (API: `FLEX_PATH`,
+  `off` to turn it off), trips can start or end with a shuttle (myBuxi, Publicar, …). MOTIS does
+  not check the zone's days, hours or minimum notice for the whole ride: `packages/paths/src/flex.ts`
+  does, merges a bus hop inside the zone into the shuttle and moves a shuttle for the whole way
+  into the zone's hours. The map shows the zones in view, a zone card (hours, booking, price,
+  pick-up points) and links to book a ride in Plaza (`VITE_PATHS_RIDE_URL`, marks `{zone}
+  {from} {fromName} {lang}`; `{plaza}/ride?…` by default). Shuttle fares are in `FLEX_FARES`
+  (myBuxi Gotthard: CHF 8, children under 12 free with an adult, to 16 half price); others say
+  "price when booked".
+- **Travellers.** The options take adults and the ages of children (`p2.k4-9` in the address).
+  Train prices count adults and children from 6; the travellers go to the shop.
 - **Counting use.** Each step is announced on the page as a `paths:track` event, and pushed to
   `window.dataLayer` when the hosting page has one (`apps/paths/src/lib/track.ts`):
   `place_select`, `plan_start`, `plan_search`, `trip_open`, `run_open`, `ticket_click`, `share`,
@@ -161,7 +175,7 @@ platforms, time to change, stops passed, the vehicle's whole run.
   body of a POST. The places chosen lately (five, never points of the map or one's own position)
   are kept in the browser only, with a link under them to clear them.
 - **Settings.** At build time: `VITE_PATHS_BOUNDS` (`west,south,east,north`, the map shown first;
-  Switzerland by default), `VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLANNER_URL` (where the widget
+  Switzerland by default), `VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLAZA_URL`, `VITE_PATHS_RIDE_URL`, `VITE_PATHS_PLANNER_URL` (where the widget
   opens the planner; this site by default). For the API: `PATHS_CLOCK=2026-12-15T08:00` starts
   the clock of Paths at that local time, to try a timetable before its first day or to
   demonstrate; `PATHS_BIKE_CARRIAGE=1` when the timetable says which vehicles carry bikes (the
