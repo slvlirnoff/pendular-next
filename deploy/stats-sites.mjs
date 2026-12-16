@@ -8,6 +8,8 @@ const SITES = [
   // Pendular (deploy/pendular): the real company and the demo, counted apart.
   { id: '419ad429-a5aa-4d68-a034-1474656094ae', name: 'Pendular', domain: process.env.PENDULAR_DOMAIN },
   { id: '2264af62-fb25-4864-950e-06c22e2482d0', name: 'Pendular demo', domain: process.env.PENDULAR_DEMO_DOMAIN },
+  // The Plaza demo's shop (deploy/plaza, apps/plaza/src/track.ts; its Paths counts for "Paths").
+  { id: '8f3c2a61-5d4e-4b7a-9c1f-2e6d8a0b4c37', name: 'Plaza demo', domain: process.env.PLAZA_DEMO_DOMAIN },
 ];
 const BASE = 'http://127.0.0.1:3000/api';
 const wanted = process.env.ADMIN_PASSWORD;

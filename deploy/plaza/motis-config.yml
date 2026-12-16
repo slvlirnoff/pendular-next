@@ -1,0 +1,55 @@
+# MOTIS configuration of the Plaza demo's Paths (deploy/plaza/update-data.sh): data/motis/config.yml
+# with the on-demand zones (GTFS-Flex) and one timetable year only (2027; 2026 ended on 12.12.2026),
+# + OpenStreetMap (Switzerland, padded). Keep the rest in step with data/motis/config.yml.
+osm: input/switzerland.osm.pbf
+timetable:
+  # Timetable year 2027 (13.12.2026 – 11.12.2027).
+  first_day: 2026-12-13
+  num_days: 364
+  railviz: false
+  # The GTFS has no shapes: MOTIS routes rail, tram, metro and bus lines over OpenStreetMap, so
+  # that legs follow the tracks and their length is the distance travelled (distance fares, CO2).
+  with_shapes: true
+  route_shapes:
+    mode: all
+    clasz:
+      COACH: false
+      AIR: false
+      SHIP: false
+      OTHER: false
+  adjust_footpaths: true
+  link_stop_distance: 100
+  max_footpath_length: 15
+  default_transfer_time: 2
+  datasets:
+    # 2027: the timetable Pareto's rules are written for. Its tag stays "ch".
+    ch:
+      path: input/gtfs.zip
+      default_bikes_allowed: false
+      # Real time (delays, cancellations, service alerts) through apps/otd-gateway, which holds the
+      # keys and repairs the feeds; each dataset gets the part for its timetable year. Without
+      # apps/otd-gateway running, MOTIS logs a fetch error each minute and plans on the timetable.
+      rt:
+        - url: http://127.0.0.1:8090/gtfs-rt/j27
+        - url: http://127.0.0.1:8090/gtfs-sa/j27
+    # On-demand shuttles (GTFS-Flex, the national feed: myBuxi, Publicar, …), planned as FLEX legs.
+    # MOTIS does not check their days, hours or minimum notice for the whole way: Paths does
+    # (packages/paths/src/flex.ts, from data/build/flex.json). Remove to plan without shuttles.
+    flex:
+      path: input/gtfs-flex.zip
+street_routing: true
+osr_footpath: false
+geocoding: true
+reverse_geocoding: true
+# Vector tiles are built separately (slow); enable for the map:
+# tiles:
+#   profile: bin/tiles-profiles/full.lua
+limits:
+  # Pareto asks for the public transport time from every stop to the workplace (one-to-all)
+  # to choose park-and-ride and bike-and-ride stations; the default limit is 90 minutes.
+  onetoall_max_travel_minutes: 180
+  # Prism asks for every stop within two hours of a site: from Zürich HB that is 80,000 stops of the two
+  # timetable years, over the default limit of 65,535 results. Higher than all the stops there are.
+  onetoall_max_results: 500000
+  # Many places in one street search (one-to-many); the default limit is 128 places.
+  onetomany_max_many: 20000

@@ -6,7 +6,8 @@
  *   SMAPI_BASE (http://localhost:8803), SMAPI_TOKEN_URL, SMAPI_SCOPE
  *   ONDEMAND_BASE (http://localhost:8804), ONDEMAND_TOKEN_URL
  *   OSDM_CLIENT_ID / OSDM_CLIENT_SECRET (plaza-demo / plaza-demo-secret)
- *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800), DEMO_ADMIN_TOKEN,
+ *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800: the API resets the mocks there),
+ *   PARTNERS_HUB_PUBLIC (= PARTNERS_HUB: where the browser loads the panel from, behind a proxy), DEMO_ADMIN_TOKEN,
  *   DEMO_PUBLIC=1 (hosted demo: Reset touches only the visitor's baskets; X-Demo-Admin for all)
  *   PLAZA_WEB_URL (http://localhost:5180), PLAZA_API_URL (http://localhost:8791), PLAZA_SECURE_COOKIES=1 behind TLS
  */
@@ -28,6 +29,7 @@ const port = Number(v('PLAZA_API_PORT', '8791'));
 const web = v('PLAZA_WEB_URL', 'http://localhost:5180');
 const api = v('PLAZA_API_URL', `http://localhost:${port}`);
 const hub = v('PARTNERS_HUB', 'http://localhost:8800');
+const hubPublic = v('PARTNERS_HUB_PUBLIC', hub);
 const adminToken = v('DEMO_ADMIN_TOKEN', 'plaza-demo-admin');
 const clientId = v('OSDM_CLIENT_ID', 'plaza-demo');
 const clientSecret = v('OSDM_CLIENT_SECRET', 'plaza-demo-secret');
@@ -66,7 +68,7 @@ const app = plazaApp({
   resetStore: () => store.reset(),
   webUrl: web,
   partners: {
-    hub,
+    hub: hubPublic,
     swisspass: v('SWISSPASS_CONSOLE', 'http://localhost:8801/console'),
     stripe: v('STRIPE_CONSOLE', 'http://localhost:8802/console'),
     smapi: v('SMAPI_CONSOLE', 'http://localhost:8803/console'),

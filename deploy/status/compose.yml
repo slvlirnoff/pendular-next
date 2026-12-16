@@ -9,7 +9,7 @@ services:
     expose: ["8080"]
     environment:
       # Read by config.yaml (${…}).
-      STATUS_TITLE: ${STATUS_TITLE:-Pareto, Paths, Prism and Pendular}
+      STATUS_TITLE: ${STATUS_TITLE:-Pareto, Paths, Prism, Pendular and Plaza}
       PARETO_URL: ${PARETO_URL:?set PARETO_URL in .env (https://pareto.example.ch)}
       PATHS_URL: ${PATHS_URL:?set PATHS_URL in .env}
       PRISME_URL: ${PRISME_URL:?set PRISME_URL in .env}
@@ -17,6 +17,8 @@ services:
       # Pendular (deploy/pendular); the lines read them, so both are needed.
       PENDULAR_URL: ${PENDULAR_URL:-https://pendular.pathworkstech.ch}
       PENDULAR_DEMO_URL: ${PENDULAR_DEMO_URL:-https://pendular-demo.pathworkstech.ch}
+      # The Plaza demo (deploy/plaza): shop, admin, mock partners and its own Paths, on one host.
+      PLAZA_DEMO_URL: ${PLAZA_DEMO_URL:-https://plaza-demo.pathworkstech.ch}
       STATUS_PUSH_TOKEN: ${STATUS_PUSH_TOKEN:?set STATUS_PUSH_TOKEN in .env (openssl rand -hex 24)}
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:?set TELEGRAM_TOKEN in .env (the token of the bot)}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?set TELEGRAM_CHAT_ID in .env (the chat the bot writes to)}

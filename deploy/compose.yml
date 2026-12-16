@@ -137,6 +137,8 @@ services:
       # Pendular (deploy/pendular): the real instance and the demo.
       PENDULAR_ADDRESS: ${PENDULAR_ADDRESS:-pendular.localhost}
       PENDULAR_DEMO_ADDRESS: ${PENDULAR_DEMO_ADDRESS:-pendular-demo.localhost}
+      # The Plaza demo (deploy/plaza): shop, admin, mock partners and Paths with on-demand.
+      PLAZA_ADDRESS: ${PLAZA_ADDRESS:-plaza-demo.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # The runs of update-data.sh, for the page at /pipeline/ (deploy/pipeline).
