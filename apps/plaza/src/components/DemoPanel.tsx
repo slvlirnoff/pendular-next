@@ -1,9 +1,8 @@
 /**
- * Behind the scenes: the partners' panel (custom element <plaza-demo-panel> served by the partners' hub,
- * apps/partners) beside the shop. Without the hub, Plaza shows its own timeline and the reset button.
+ * Behind the scenes, on the demo dashboard (pages/Demo.tsx): the partners' panel (custom element
+ * <plaza-demo-panel> served by the partners' hub, apps/partners). Without the hub, Plaza shows its own timeline.
  */
 import { createElement, useEffect, useState } from 'react';
-import { api } from '../api';
 import { useApp } from '../App';
 import { hm } from '../format';
 
@@ -34,9 +33,8 @@ function loadPanel(hub: string): Promise<boolean> {
 interface Line { id: string; ts: string; partner: string; summary: string; method?: string; path?: string; status?: number }
 
 function Fallback({ basket }: { basket: string | null }) {
-  const { t, config } = useApp();
+  const { t } = useApp();
   const [lines, setLines] = useState<Line[]>([]);
-  const [done, setDone] = useState(false);
   useEffect(() => {
     setLines([]);
     if (!basket) return;
@@ -51,8 +49,6 @@ function Fallback({ basket }: { basket: string | null }) {
     };
     return () => es.close();
   }, [basket]);
-  const p = config?.partners ?? {};
-  const consoles: [string, string | undefined][] = [['SwissPass', p.swisspass], ['Stripe', p.stripe], ['SBB SMAPI', p.smapi], ['myBuxi', p.ondemand]];
   return (
     <div className="panel-fallback">
       <div className="spread">
@@ -72,28 +68,6 @@ function Fallback({ basket }: { basket: string | null }) {
       ) : (
         <p className="muted">{t('demoStart')}</p>
       )}
-      <div className="stack-8">
-        <span className="lbl">{t('demoConsoles')}</span>
-        <div className="row">
-          {consoles.filter(([, u]) => u).map(([n, u]) => (
-            <a key={n} href={u} target="_blank" rel="noreferrer">{n}</a>
-          ))}
-          {p.mail && <a href={p.mail} target="_blank" rel="noreferrer">{t('demoInbox')}</a>}
-        </div>
-      </div>
-      <button
-        type="button"
-        className="cta2 cta-s"
-        onClick={() =>
-          void api.reset().then(() => {
-            setDone(true);
-            sessionStorage.clear();
-            location.href = '/';
-          })
-        }
-      >
-        {done ? t('demoResetDone') : t('demoReset')}
-      </button>
     </div>
   );
 }

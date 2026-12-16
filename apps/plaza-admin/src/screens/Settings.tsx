@@ -1,32 +1,22 @@
 import { useState } from 'react';
-import { useApi, post, put, del } from '../api.js';
+import { useApi, post, del } from '../api.js';
 import { useI18n } from '../i18n.js';
 import { dateTime } from '../format.js';
 import type { Me } from '../types.js';
-import { Card, ErrorBox, Field, Loading, Notice, Panel, ScreenHead, Badge } from '../kit/Kit.js';
+import { Card, ErrorBox, Field, Loading, Panel, ScreenHead, Badge } from '../kit/Kit.js';
 import { DataTable } from '../kit/Table.js';
 
 interface Staff { id: string; email: string; name: string; role: string; operator: string | null; created_at: string }
-interface Faults { connected: boolean; faults: { name: string; kind: 'boolean' | 'number'; value: boolean | number }[] }
 interface Audit { id: number; staff_name: string | null; action: string; target: string | null; detail: Record<string, unknown>; ts: string }
 
 export function Settings({ me }: { me: Me }) {
   const { t } = useI18n();
   const staff = useApi<Staff[]>('/settings/staff');
-  const faults = useApi<Faults>('/settings/faults');
   const audit = useApi<Audit[]>('/settings/audit');
   const [adding, setAdding] = useState(false);
-  const [note, setNote] = useState('');
-  const setFault = async (name: string, value: boolean | number) => {
-    const r = await put<{ pushed: string }>('/settings/faults', { [name]: value });
-    setNote(t('st.pushed', { pushed: r.pushed }));
-    faults.reload();
-    audit.reload();
-  };
   return (
     <>
       <ScreenHead title={t('nav.settings')} />
-      {note && <Notice>{note}</Notice>}
       <Card title={t('st.staff')} count={staff.data?.length} flush actions={<button className="btn s" onClick={() => setAdding(true)}>{t('st.addStaff')}</button>}>
         {staff.error && <ErrorBox error={staff.error} />}
         <DataTable
@@ -39,18 +29,6 @@ export function Settings({ me }: { me: Me }) {
             { key: 'x', label: '', render: (s) => (s.id !== me.id ? <button className="btn s" onClick={async () => { if (confirm(t('st.removeConfirm', { name: s.name }))) { await del(`/settings/staff/${s.id}`); staff.reload(); } }}>{t('st.remove')}</button> : null) },
           ]}
         />
-      </Card>
-      <Card title={t('st.faults')}>
-        <span className="muted">{t('st.faultsNote')}</span>
-        {faults.data && !faults.data.connected && <Notice>{t('st.notConnected')}</Notice>}
-        {!faults.data ? <Loading /> : faults.data.faults.map((fl) => (
-          <label key={fl.name} className="row">
-            {fl.kind === 'boolean'
-              ? <input type="checkbox" checked={!!fl.value} onChange={(e) => void setFault(fl.name, e.target.checked)} />
-              : <input className="in" type="number" min={0} max={120} defaultValue={Number(fl.value)} onBlur={(e) => void setFault(fl.name, Number(e.target.value))} />}
-            {t(`st.fault.${fl.name}`)}
-          </label>
-        ))}
       </Card>
       <Card title={t('st.audit')} flush>
         {!audit.data ? <Loading /> : (

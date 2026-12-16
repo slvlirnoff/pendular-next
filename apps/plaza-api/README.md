@@ -38,6 +38,11 @@ instead of the partners' panel).
 
 Every step and partner call is an event (table `event`, read by the admin); internal steps stream as SSE at
 `/api/demo/events?basket=` in the mocks' console JSON (`partner: "plaza"`) for the Behind the scenes panel.
+
+The shop shows no demo element. The demo lives on its own page, `/demo` (`src/pages/Demo.tsx`): what is mocked,
+ways in, the consoles, a link to the admin's demo tools (`VITE_PLAZA_ADMIN_URL`, default `http://localhost:5179/`,
+deploy `/admin/`), Reset, and the Behind the scenes panel following the last basket the shop opened in this browser
+(localStorage `plaza.demo.basket`), so it can sit in a second window beside the shop.
 `POST /api/demo/reset` empties Plaza's tables and resets the mocks through the hub.
 
 Tests: `pnpm vitest run apps/plaza-api apps/plaza`. `test/partners.test.ts` runs Plaza against the real mocks of

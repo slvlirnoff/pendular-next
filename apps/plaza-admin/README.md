@@ -17,7 +17,10 @@ ops@mybuxi.demo / plaza-mybuxi, ops@sbb.demo / plaza-sbb.
   (`PLAZA_PGLITE_DIR` keeps it on disk). An empty shop is seeded unless `PLAZA_ADMIN_SEED=0`.
 - **Exports**: every list exports what is filtered (CSV UTF-8 with semicolons, Excel, JSON); reports also as PDF.
   Column titles follow the screen language. Every export and action goes to the audit log.
-- **Partner faults** (Settings): with `PARTNERS_HUB_URL` and `DEMO_ADMIN_TOKEN` set, switches are sent to each mock's
+- **Demo tools** (`#/demo`, linked from the shop's demo dashboard `/demo`, not from the admin's screens): the demo
+  staff accounts (one click signs in) and the partner fault switches (admin role). `VITE_PLAZA_SHOP_URL` (default
+  `http://localhost:5180/`, deploy `/`) for the link back. The login page and Settings show neither.
+- **Partner faults** (demo tools): with `PARTNERS_HUB_URL` and `DEMO_ADMIN_TOKEN` set, switches are sent to each mock's
   `POST /console/faults` (`*_MOCK_URL`, default ports 8801-8804); without them they are only saved.
 - **Webhook replay** (Event log): with `PLAZA_API_URL` set, a webhook event is posted again to the shop API.
 - Other env: `PLAZA_ADMIN_SECRET` (32+ characters; random per start otherwise), `PLAZA_ADMIN_DEMO=0` hides the demo
