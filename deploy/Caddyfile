@@ -141,3 +141,49 @@
 		format console
 	}
 }
+
+# The Plaza demo (PLAZA_ADDRESS, e.g. paths-demo.pwt.ch; compose.plaza.yml): the mock partners under
+# /partners/<name>/, the rest to Plaza (Mailpit is not published). Without the overlay: 502.
+# flush_interval -1: the consoles and the panel follow a live stream (server-sent events).
+{$PLAZA_ADDRESS:paths-demo.localhost} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		-Server
+	}
+	redir /partners /partners/hub/
+	handle_path /partners/hub/* {
+		reverse_proxy partners:8800 {
+			flush_interval -1
+		}
+	}
+	handle_path /partners/swisspass/* {
+		reverse_proxy partners:8801 {
+			flush_interval -1
+		}
+	}
+	handle_path /partners/stripe/* {
+		reverse_proxy partners:8802 {
+			flush_interval -1
+		}
+	}
+	handle_path /partners/smapi/* {
+		reverse_proxy partners:8803 {
+			flush_interval -1
+		}
+	}
+	handle_path /partners/ondemand/* {
+		reverse_proxy partners:8804 {
+			flush_interval -1
+		}
+	}
+	# Plaza (webshop and its API): its own thread wires this up.
+	handle {
+		reverse_proxy plaza-api:8791
+	}
+	log {
+		output stdout
+		format console
+	}
+}

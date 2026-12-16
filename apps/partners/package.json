@@ -1,0 +1,21 @@
+{
+  "name": "@pareto/partners",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.0",
+    "@pareto/engine": "workspace:*",
+    "@pareto/osdm": "workspace:*",
+    "hono": "^4.13.0",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/qrcode": "^1.5.5",
+    "stripe": "^23.3.0"
+  }
+}

@@ -373,3 +373,45 @@ body:has(.widget) { background: var(--surface); }
 .coach-features { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 1px 3px; color: var(--text); }
 .feature { display: inline-flex; }
 .feature-nf { font-size: 10px; font-style: italic; font-weight: 800; }
+
+/* On-demand shuttles (GTFS-Flex): one teal, for the zones on the map, the shuttle in a trip and its badge. */
+:root { --ondemand: #0f766e; --ondemand-tint: #e6f4f2; }
+.line-badge.is-ondemand { background: var(--ondemand); }
+.tl-shuttle .tl-line::before { left: 5px; border-left: 4px dotted var(--ondemand); }
+.tl-stop.is-shuttle .tl-name { color: var(--ondemand); }
+.shuttle-facts { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; font-size: 13px; color: var(--text-muted); }
+.shuttle-facts b { color: var(--text); }
+.shuttle-book { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.shuttle-message { font-style: italic; }
+.shuttle-note { font-size: 12px; color: var(--text-subtle); }
+.price-parts { font-size: 13px; }
+.zone-strip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ondemand); border-radius: var(--radius-md); background: var(--ondemand-tint); color: var(--ondemand); font-weight: 600; text-align: left; }
+.zone-strip span:nth-child(2) { flex: 1; }
+.zone-strip-go { font-size: 20px; line-height: 1; }
+.card-icon.is-shuttle { padding: 2px; border-radius: var(--radius-sm); background: var(--ondemand-tint); }
+.zone-status { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-muted); }
+.zone-status.is-open { color: var(--ondemand); }
+.zone-facts { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px 12px; margin: 0 0 12px; padding: 12px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: 14px; }
+.zone-facts dt { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-subtle); padding-top: 2px; }
+.zone-facts dd { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.zone-pickups li { display: flex; align-items: center; border-top: 1px solid var(--border); }
+.zone-pickups .nearby-row { flex: 1 1 0; min-width: 0; border-top: 0; }
+.nearby-row .pickup-dot { flex: none; width: 10px; height: 10px; margin: 0 5px; border-radius: 50%; background: var(--ondemand); box-shadow: 0 0 0 2px #fff, 0 0 0 3px var(--ondemand); }
+.pickup-book { flex: none; padding: 0 16px 0 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.zone-list { position: absolute; z-index: 5; top: 16px; right: 16px; width: 232px; max-height: calc(100% - 160px); overflow: auto; padding: 10px 12px; background: rgba(255, 255, 255, 0.96); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--float); }
+.zone-list-title { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-subtle); }
+.zone-list .check.is-small { font-size: 13px; margin-bottom: 4px; }
+.zone-list ul { display: flex; flex-direction: column; }
+.zone-link { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 4px 6px; border: 0; border-radius: var(--radius-sm); background: none; font-size: 13px; text-align: left; color: var(--text); }
+.zone-link:hover, .zone-link.is-open { background: var(--ondemand-tint); color: var(--ondemand); }
+.zone-link.is-open { font-weight: 600; }
+.zone-swatch { flex: none; width: 14px; height: 10px; border: 2px dashed var(--ondemand); border-radius: 2px; background: var(--ondemand-tint); }
+@media (max-width: 720px) {
+  .zone-list { top: auto; bottom: 16px; right: 8px; width: 200px; max-height: 40vh; }
+  .app.is-place .zone-list, .app.is-zone .zone-list { display: none; }
+}
+.travellers { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--border); }
+.child-row { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 8px; }
+.tag.is-ondemand { background: var(--ondemand-tint); color: var(--ondemand); font-weight: 500; }
+.trip-foot .tag.is-ondemand { margin-left: 8px; }
+.tl-wait .tl-body { padding: 4px 0; }

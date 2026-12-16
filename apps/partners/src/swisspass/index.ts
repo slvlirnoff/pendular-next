@@ -1,0 +1,320 @@
+import { createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
+import { Hono } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { mockPage } from '../shared/console.js';
+import { Faults, mountConsole, note, recorder, escapeHtml, type Env, type Mock, type MockInfo } from '../shared/mock.js';
+import { newId } from '../shared/log.js';
+import { SWISSPASS_CONSOLE_JS } from './console.js';
+
+/**
+ * SwissPass login mock: an OpenID Connect provider (code flow with PKCE, RS256 ID tokens). Plaza receives
+ * first name, last name, birth date, email and phone, nothing more (decided 16.12.2026). Sign-in is "pick a
+ * demo person", no password. Real claim names come with SwissPass partner onboarding; adjust PROFILE_CLAIMS then.
+ */
+
+export interface Persona {
+  sub: string;
+  given_name: string;
+  family_name: string;
+  birthdate: string;
+  email: string;
+  phone_number: string;
+  note?: string;
+  created?: boolean;
+}
+
+const SEED_PERSONAS: Persona[] = [
+  { sub: 'sp-7d1c0a5e-anna', given_name: 'Anna', family_name: 'Muster', birthdate: '1988-04-12', email: 'anna.muster@example.ch', phone_number: '+41 79 555 01 12' },
+  { sub: 'sp-3f92b6c1-luca', given_name: 'Luca', family_name: 'Bianchi', birthdate: '1995-09-03', email: 'luca.bianchi@example.ch', phone_number: '+41 78 555 02 34' },
+  { sub: 'sp-a40e77d2-mia', given_name: 'Mia', family_name: 'Keller', birthdate: '2009-06-21', email: 'mia.keller@example.ch', phone_number: '+41 76 555 03 56', note: 'a teenager, for youth fares' },
+];
+
+export interface OidcClient { id: string; secret: string; name: string; redirectPrefixes: string[] }
+
+function defaultClients(): OidcClient[] {
+  const fromEnv = process.env.SWISSPASS_CLIENTS;
+  if (fromEnv) return JSON.parse(fromEnv) as OidcClient[];
+  return [{
+    id: process.env.SWISSPASS_CLIENT_ID ?? 'plaza-demo',
+    secret: process.env.SWISSPASS_CLIENT_SECRET ?? 'plaza-demo-secret',
+    name: 'Plaza',
+    redirectPrefixes: ['http://localhost:', 'http://127.0.0.1:', 'https://paths-demo.pwt.ch/'],
+  }];
+}
+
+const SCOPE_CLAIMS: Record<string, (keyof Persona)[]> = {
+  profile: ['given_name', 'family_name', 'birthdate'],
+  email: ['email'],
+  phone: ['phone_number'],
+};
+
+interface CodeGrant {
+  code: string; clientId: string; redirectUri: string; challenge?: string; method?: string; nonce?: string;
+  scope: string[]; sub: string; basket?: string; expires: number; authTime: number; used?: boolean;
+}
+interface AccessToken { token: string; sub: string; scope: string[]; clientId: string; expires: number; basket?: string }
+
+export interface SignIn {
+  at: string; sub: string; name: string; clientId: string; scope: string[]; basket?: string;
+  outcome: 'code issued' | 'tokens issued' | 'cancelled';
+  idTokenHeader?: unknown; idTokenPayload?: unknown; claimsSent?: Record<string, unknown>;
+}
+
+export function createSwissPass(info: MockInfo): Mock {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const kid = `sp-mock-${createHash('sha256').update(createPublicKey(privateKey).export({ format: 'der', type: 'spki' })).digest('hex').slice(0, 12)}`;
+  let personas: Persona[] = [];
+  let codes = new Map<string, CodeGrant>();
+  let tokens = new Map<string, AccessToken>();
+  let signIns: SignIn[] = [];
+  const clients = defaultClients();
+  const faults = new Faults([
+    { name: 'sign_in_cancelled', label: 'Sign-in cancelled', kind: 'bool', default: false },
+    { name: 'token_error', label: 'Token endpoint fails', kind: 'bool', default: false },
+  ]);
+
+  function reset() {
+    personas = SEED_PERSONAS.map((p) => ({ ...p }));
+    codes = new Map();
+    tokens = new Map();
+    signIns = [];
+    faults.reset();
+  }
+  reset();
+
+  const app = new Hono<Env>();
+  const mock: Mock = { info, app, faults, reset, state: (basket) => state(basket) };
+  app.use('*', recorder('swisspass', (p) => p.startsWith('/console') || p === '/favicon.ico' || p === '/.well-known/openid-configuration' || p === '/jwks'));
+  mountConsole(app, () => mock, SWISSPASS_CONSOLE_JS);
+
+  const iss = info.publicUrl;
+  app.get('/', (c) => c.redirect('/console'));
+  app.get('/.well-known/openid-configuration', (c) => c.json({
+    issuer: iss,
+    authorization_endpoint: `${iss}/authorize`,
+    token_endpoint: `${iss}/token`,
+    userinfo_endpoint: `${iss}/userinfo`,
+    jwks_uri: `${iss}/jwks`,
+    end_session_endpoint: `${iss}/logout`,
+    response_types_supported: ['code'],
+    response_modes_supported: ['query'],
+    grant_types_supported: ['authorization_code'],
+    subject_types_supported: ['public'],
+    id_token_signing_alg_values_supported: ['RS256'],
+    scopes_supported: ['openid', 'profile', 'email', 'phone'],
+    claims_supported: ['sub', 'iss', 'aud', 'exp', 'iat', 'auth_time', 'nonce', 'given_name', 'family_name', 'birthdate', 'email', 'phone_number'],
+    code_challenge_methods_supported: ['S256'],
+    token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
+  }));
+  app.get('/jwks', (c) => c.json({ keys: [{ ...(publicKey.export({ format: 'jwk' }) as object), kid, use: 'sig', alg: 'RS256' }] }));
+
+  function oauthError(redirectUri: string, error: string, state?: string, description?: string) {
+    const u = new URL(redirectUri);
+    u.searchParams.set('error', error);
+    if (description) u.searchParams.set('error_description', description);
+    if (state) u.searchParams.set('state', state);
+    return u.toString();
+  }
+
+  function checkAuthorize(q: Record<string, string | undefined>): { client?: OidcClient; error?: string } {
+    const client = clients.find((x) => x.id === q.client_id);
+    if (!client) return { error: 'Unknown client_id.' };
+    if (!q.redirect_uri || !client.redirectPrefixes.some((p) => q.redirect_uri!.startsWith(p))) return { error: 'redirect_uri is not registered for this client.' };
+    return { client };
+  }
+
+  app.get('/authorize', (c) => {
+    const q = c.req.query();
+    const basket = q.demo_basket;
+    const { client, error } = checkAuthorize(q);
+    if (!client) {
+      c.set('summary', `Sign-in refused: ${error}`);
+      return c.html(page(`<h1>Sign-in not possible</h1><p class="err">${escapeHtml(error)}</p>`, basket), 400);
+    }
+    if (q.response_type !== 'code') return c.redirect(oauthError(q.redirect_uri!, 'unsupported_response_type', q.state));
+    const scope = (q.scope ?? '').split(/\s+/).filter(Boolean);
+    if (!scope.includes('openid')) return c.redirect(oauthError(q.redirect_uri!, 'invalid_scope', q.state, 'openid is required'));
+    if (!q.code_challenge || (q.code_challenge_method ?? 'plain') !== 'S256') return c.redirect(oauthError(q.redirect_uri!, 'invalid_request', q.state, 'PKCE with S256 is required'));
+    if (faults.on('sign_in_cancelled')) {
+      signIns.push({ at: new Date().toISOString(), sub: '', name: '(nobody)', clientId: client.id, scope, basket, outcome: 'cancelled' });
+      c.set('summary', 'Sign-in cancelled (fault switch): sent back to Plaza with access_denied');
+      return c.redirect(oauthError(q.redirect_uri!, 'access_denied', q.state, 'The user cancelled the sign-in'));
+    }
+    const remembered = getCookie(c, 'sp_mock_session');
+    c.set('summary', `Sign-in page shown for ${client.name}`);
+    return c.html(signInPage(client, q, scope, remembered, basket));
+  });
+
+  app.post('/authorize', async (c) => {
+    const f = Object.fromEntries(Object.entries(await c.req.parseBody()).map(([k, v]) => [k, String(v)]));
+    const basket = f.demo_basket || undefined;
+    if (basket) c.set('basket', basket);
+    const { client, error } = checkAuthorize(f);
+    if (!client) return c.html(page(`<h1>Sign-in not possible</h1><p class="err">${escapeHtml(error)}</p>`, basket), 400);
+    if (f.action === 'cancel') {
+      signIns.push({ at: new Date().toISOString(), sub: '', name: '(nobody)', clientId: client.id, scope: [], basket, outcome: 'cancelled' });
+      c.set('summary', 'The customer cancelled the sign-in');
+      return c.redirect(oauthError(f.redirect_uri!, 'access_denied', f.state, 'The user cancelled the sign-in'));
+    }
+    let persona: Persona | undefined;
+    if (f.action === 'create') {
+      const missing = ['given_name', 'family_name', 'birthdate', 'email'].filter((k) => !f[k]?.trim());
+      if (missing.length || !/^\d{4}-\d{2}-\d{2}$/.test(f.birthdate ?? '')) {
+        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Fill in first name, last name, birth date (yyyy-mm-dd) and email.'), 400);
+      }
+      persona = {
+        sub: newId('sp-new-', 10), given_name: f.given_name!.trim(), family_name: f.family_name!.trim(), birthdate: f.birthdate!,
+        email: f.email!.trim(), phone_number: (f.phone_number ?? '').trim(), created: true,
+      };
+      personas.push(persona);
+    } else {
+      persona = personas.find((p) => p.sub === f.persona);
+    }
+    if (!persona) return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Pick a demo person.'), 400);
+    const code = newId('spc_', 24);
+    const scope = (f.scope ?? 'openid').split(/\s+/).filter(Boolean);
+    codes.set(code, {
+      code, clientId: client.id, redirectUri: f.redirect_uri!, challenge: f.code_challenge, method: f.code_challenge_method, nonce: f.nonce || undefined,
+      scope, sub: persona.sub, basket, expires: Date.now() + 120_000, authTime: Math.floor(Date.now() / 1000),
+    });
+    signIns.push({ at: new Date().toISOString(), sub: persona.sub, name: `${persona.given_name} ${persona.family_name}`, clientId: client.id, scope, basket, outcome: 'code issued' });
+    setCookie(c, 'sp_mock_session', persona.sub, { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: 8 * 3600 });
+    const u = new URL(f.redirect_uri!);
+    u.searchParams.set('code', code);
+    if (f.state) u.searchParams.set('state', f.state);
+    c.set('summary', `${persona.given_name} ${persona.family_name} signed in${persona.created ? ' (new demo person)' : ''}; code sent back to ${client.name}`);
+    return c.redirect(u.toString(), 302);
+  });
+
+  function clientAuth(authHeader: string | undefined, body: Record<string, string>): OidcClient | undefined {
+    let id = body.client_id;
+    let secret = body.client_secret;
+    if (authHeader?.startsWith('Basic ')) {
+      const [a, b] = Buffer.from(authHeader.slice(6), 'base64').toString().split(':');
+      id = decodeURIComponent(a ?? '');
+      secret = decodeURIComponent(b ?? '');
+    }
+    return clients.find((x) => x.id === id && x.secret === secret);
+  }
+
+  app.post('/token', async (c) => {
+    const body = Object.fromEntries(Object.entries(await c.req.parseBody()).map(([k, v]) => [k, String(v)]));
+    const client = clientAuth(c.req.header('authorization'), body);
+    const fail = (error: string, description: string, status = 400) => {
+      c.set('summary', `Token refused: ${description}`);
+      return c.json({ error, error_description: description }, status as 400);
+    };
+    if (!client) return fail('invalid_client', 'Client id or secret is wrong', 401);
+    if (faults.on('token_error')) return fail('server_error', 'Token endpoint fails (fault switch)', 500);
+    if (body.grant_type !== 'authorization_code') return fail('unsupported_grant_type', 'Only authorization_code');
+    const g = codes.get(body.code ?? '');
+    if (!g || g.used || g.expires < Date.now() || g.clientId !== client.id) return fail('invalid_grant', 'Code unknown, used or expired');
+    if (g.basket) c.set('basket', g.basket);
+    if (body.redirect_uri !== g.redirectUri) return fail('invalid_grant', 'redirect_uri differs from the one in the sign-in');
+    const verifier = body.code_verifier ?? '';
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    if (!g.challenge || challenge !== g.challenge) return fail('invalid_grant', 'PKCE code_verifier does not match');
+    g.used = true;
+    const persona = personas.find((p) => p.sub === g.sub)!;
+    const claims = claimsFor(persona, g.scope);
+    const now = Math.floor(Date.now() / 1000);
+    const header = { alg: 'RS256', typ: 'JWT', kid };
+    const payload = { iss, sub: persona.sub, aud: client.id, iat: now, exp: now + 3600, auth_time: g.authTime, ...(g.nonce ? { nonce: g.nonce } : {}), ...claims };
+    const idToken = jwt(header, payload, privateKey);
+    const access = newId('spat_', 32);
+    tokens.set(access, { token: access, sub: persona.sub, scope: g.scope, clientId: client.id, expires: Date.now() + 3600_000, basket: g.basket });
+    const s = [...signIns].reverse().find((x: SignIn) => x.sub === persona.sub && x.outcome === 'code issued');
+    if (s) Object.assign(s, { outcome: 'tokens issued', idTokenHeader: header, idTokenPayload: payload, claimsSent: claims });
+    c.set('summary', `Tokens issued to ${client.name}: ${persona.given_name} ${persona.family_name}, sharing ${Object.keys(claims).map(claimLabel).join(', ')}`);
+    return c.json({ access_token: access, token_type: 'Bearer', expires_in: 3600, id_token: idToken, scope: g.scope.join(' ') });
+  });
+
+  const userinfo = (c: import('hono').Context<Env>) => {
+    const h = c.req.header('authorization') ?? '';
+    const t = tokens.get(h.replace(/^Bearer\s+/i, ''));
+    if (!t || t.expires < Date.now()) {
+      c.set('summary', 'Userinfo refused: access token unknown or expired');
+      c.header('WWW-Authenticate', 'Bearer error="invalid_token"');
+      return c.json({ error: 'invalid_token' }, 401);
+    }
+    if (t.basket) c.set('basket', t.basket);
+    const persona = personas.find((p) => p.sub === t.sub)!;
+    const claims = { sub: persona.sub, ...claimsFor(persona, t.scope) };
+    c.set('summary', `Profile sent: ${persona.given_name} ${persona.family_name}`);
+    return c.json(claims);
+  };
+  app.get('/userinfo', userinfo);
+  app.post('/userinfo', userinfo);
+
+  app.get('/logout', (c) => {
+    deleteCookie(c, 'sp_mock_session', { path: '/' });
+    const back = c.req.query('post_logout_redirect_uri');
+    c.set('summary', 'Signed out of SwissPass');
+    if (back && clients.some((cl) => cl.redirectPrefixes.some((p) => back.startsWith(p)))) {
+      const u = new URL(back);
+      const st = c.req.query('state');
+      if (st) u.searchParams.set('state', st);
+      return c.redirect(u.toString());
+    }
+    return c.html(page('<h1>Signed out</h1><p>You are signed out of the SwissPass mock.</p>'));
+  });
+
+  function state(basket?: string) {
+    return {
+      personas,
+      signIns: signIns.filter((s) => !basket || s.basket === basket).slice(-50).reverse(),
+      clients: clients.map((x) => ({ id: x.id, name: x.name, redirectPrefixes: x.redirectPrefixes })),
+      issuer: iss,
+    };
+  }
+
+  function page(body: string, basket?: string) {
+    return mockPage({ title: 'SwissPass login', imitates: 'the SwissPass login · no password asked', body, basket, hubUrl: info.hubUrl });
+  }
+
+  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: string) {
+    const shares = [...new Set(scope.flatMap((s) => SCOPE_CLAIMS[s] ?? []))].map(claimLabel);
+    const hidden = ['client_id', 'redirect_uri', 'state', 'nonce', 'code_challenge', 'code_challenge_method', 'demo_basket']
+      .map((k) => (q[k] ? `<input type="hidden" name="${k}" value="${escapeHtml(q[k])}">` : '')).join('') + `<input type="hidden" name="scope" value="${escapeHtml(scope.join(' '))}">`;
+    const first = personas.find((p) => p.sub === remembered) ?? personas[0]!;
+    const picks = personas.map((p) => `<label class="pick"><input type="radio" name="persona" value="${escapeHtml(p.sub)}"${p.sub === first.sub ? ' checked' : ''}>
+      <b>${escapeHtml(p.given_name)} ${escapeHtml(p.family_name)}</b><span class="tab">${p.birthdate.slice(0, 4)}</span>
+      <span>${escapeHtml(p.email)}${p.note ? ` · ${escapeHtml(p.note)}` : ''}${p.sub === remembered ? ' · signed in before' : ''}</span></label>`).join('');
+    return page(`
+      <div><div class="lbl">SwissPass</div><h1>Sign in to continue to ${escapeHtml(client.name)}</h1></div>
+      <p class="muted">Pick a demo person. ${escapeHtml(client.name)} will receive their ${shares.join(', ')}.</p>
+      ${err ? `<p class="err">${escapeHtml(err)}</p>` : ''}
+      <form method="post" action="${iss}/authorize" style="display:grid;gap:8px">${hidden}${picks}
+        <button class="cta" name="action" value="pick" type="submit">Continue</button>
+      </form>
+      <details><summary class="btn" style="width:100%">Create a demo person</summary>
+        <form method="post" action="${iss}/authorize" style="display:grid;gap:10px;margin-top:12px">${hidden}
+          <label class="field">First name<input name="given_name" autocomplete="off" required></label>
+          <label class="field">Last name<input name="family_name" autocomplete="off" required></label>
+          <label class="field">Birth date<input name="birthdate" type="date" required></label>
+          <label class="field">Email<input name="email" type="email" required></label>
+          <label class="field">Phone<input name="phone_number" type="tel"></label>
+          <button class="cta" name="action" value="create" type="submit">Create and continue</button>
+        </form></details>
+      <form method="post" action="${iss}/authorize">${hidden}<button class="cta ghost" name="action" value="cancel" type="submit">Cancel and go back to ${escapeHtml(client.name)}</button></form>`, basket);
+  }
+
+  return mock;
+}
+
+function claimsFor(p: Persona, scope: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const s of scope) for (const k of SCOPE_CLAIMS[s] ?? []) if (p[k]) out[k] = String(p[k]);
+  return out;
+}
+
+function claimLabel(k: string): string {
+  return ({ given_name: 'first name', family_name: 'last name', birthdate: 'birth date', email: 'email', phone_number: 'phone' } as Record<string, string>)[k] ?? k;
+}
+
+function jwt(header: object, payload: object, key: KeyObject): string {
+  const enc = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const input = `${enc(header)}.${enc(payload)}`;
+  return `${input}.${sign('RSA-SHA256', Buffer.from(input), key).toString('base64url')}`;
+}
+

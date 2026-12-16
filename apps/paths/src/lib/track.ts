@@ -24,7 +24,11 @@ export type TrackEvent =
   /** The link to Pareto's comparison for the same two places. */
   | { event: 'pareto_open' }
   /** The search box embedded in another site opens the planner. */
-  | { event: 'widget_search'; from: boolean; to: boolean };
+  | { event: 'widget_search'; from: boolean; to: boolean }
+  /** An on-demand zone opened (from the map's list of zones, or from a place in it). */
+  | { event: 'zone_open'; source: 'list' | 'place' | 'link' }
+  /** "Book a ride in this zone" (`from`: from one of its pick-up points). */
+  | { event: 'zone_book'; from?: 1 };
 
 type Layer = { push: (e: unknown) => void };
 

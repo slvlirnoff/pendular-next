@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Departure, MapStop, PathsPlace } from '@pareto/paths/types';
+import type { Departure, FlexZoneSummary, MapStop, PathsPlace } from '@pareto/paths/types';
 import { stopsIn } from '../lib/api.js';
 import { crowM } from '../lib/mapdata.js';
 import { placeDetail, placeIcon, placeName } from '../lib/places.js';
@@ -52,6 +52,9 @@ interface Props {
   onClose: () => void;
   onRun: (d: Departure) => void;
   onStop: (s: PathsPlace) => void;
+  /** The on-demand zones the place is in. */
+  zones?: FlexZoneSummary[];
+  onZone?: (z: FlexZoneSummary) => void;
 }
 
 /** A place: what it is, the two ways on from it, and for a stop what leaves from there. */
@@ -84,6 +87,13 @@ export function PlaceCard(props: Props) {
         </button>
       </div>
       {props.isMe && <p className="footnote">{t('p.place.privacy')}</p>}
+      {props.zones?.map((z) => (
+        <button key={z.id} type="button" className="zone-strip" onClick={() => props.onZone?.(z)}>
+          <img src="/icons/sbb/taxi-profile-small.svg" alt="" width={20} height={20} />
+          <span>{t('p.zone.here', { name: z.name })}</span>
+          <span className="zone-strip-go" aria-hidden="true">›</span>
+        </button>
+      ))}
       {place.kind === 'stop' ? (
         <Departures state={props.board} onMore={props.onMore} onRetry={props.onRetry} onRun={props.onRun} />
       ) : (

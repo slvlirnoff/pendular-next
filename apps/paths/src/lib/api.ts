@@ -1,7 +1,7 @@
 import type { LatLon } from '@pareto/engine/types';
 import { encodeOptions } from '@pareto/paths/options';
 import type { FareTrip } from '@pareto/paths/fares';
-import type { Formation, Journey, MapStop, PathsPlace, Run, StopBoard, TripFare, TripOptions, TripsAnswer } from '@pareto/paths/types';
+import type { FlexZone, FlexZoneSummary, Formation, Journey, MapStop, PathsPlace, Run, StopBoard, TripFare, TripOptions, TripsAnswer } from '@pareto/paths/types';
 import type { TimeChoice } from './url.js';
 
 type Params = Record<string, string | undefined>;
@@ -70,3 +70,9 @@ export const formation = (j: Journey, from: string, to: string | undefined, sign
 /** Prices of trips (fareTrip of @pareto/paths/fares), in the body: they say where someone goes. */
 export const fares = async (trips: FareTrip[], halfFare: boolean, signal?: AbortSignal) =>
   answer<Record<string, TripFare | null>>('fares', await fetch('/api/paths/fares', { method: 'POST', body: JSON.stringify({ trips, halfFare }), headers: { 'content-type': 'application/json' }, signal }));
+
+/** The on-demand zones overlapping a section of the map (outlines and stops; any size). */
+export const zonesIn = (min: LatLon, max: LatLon, signal?: AbortSignal) => get<FlexZoneSummary[]>('zones', { min: ll(min), max: ll(max) }, signal);
+
+/** One zone in full: hours, booking, price, whether it runs now, its pick-up points. */
+export const zone = (id: string, lang: string, signal?: AbortSignal) => get<FlexZone>('zone', { id, lang }, signal);

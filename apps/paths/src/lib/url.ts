@@ -11,6 +11,7 @@ export type TimeChoice = { mode: 'now' } | { mode: 'depart' | 'arrive'; at: stri
  *   from, to                               the ends of a trip (either may be missing while it is chosen)
  *   t, arr the time, leaving or arriving   o     the options (see @pareto/paths/options)
  *   c      the connection open in full
+ *   z      an on-demand zone open in full
  */
 export interface View {
   place: PathsPlace | null;
@@ -22,9 +23,11 @@ export interface View {
   time: TimeChoice;
   options: TripOptions;
   trip: string | null;
+  /** An on-demand zone (GTFS-Flex id) open in full, while no place is looked at. */
+  zone: string | null;
 }
 
-export const EMPTY_VIEW: View = { place: null, run: null, plan: false, from: null, to: null, time: { mode: 'now' }, options: DEFAULT_OPTIONS, trip: null };
+export const EMPTY_VIEW: View = { place: null, run: null, plan: false, from: null, to: null, time: { mode: 'now' }, options: DEFAULT_OPTIONS, trip: null, zone: null };
 
 const TAG: Record<Exclude<PlaceKind, 'stop'>, string> = { address: 'a', place: 'p', point: 'x' };
 const KIND: Record<string, PlaceKind> = { a: 'address', p: 'place', x: 'point' };
@@ -60,6 +63,8 @@ export function toQuery(v: View): string {
   } else if (v.place) {
     q.set('p', encodePlace(v.place));
     if (v.run) q.set('r', v.run);
+  } else if (v.zone) {
+    q.set('z', v.zone);
   }
   // Commas and tildes are safe in a query and keep an address readable.
   return q.toString().replace(/%2C/g, ',').replace(/%7E/g, '~').replace(/%3A/g, ':');
@@ -72,9 +77,10 @@ export function fromQuery(search: string): View {
   const plan = !!from || !!to || q.get('plan') === '1';
   const t = q.get('t');
   const time: TimeChoice = t && LOCAL_TIME.test(t) ? { mode: q.get('arr') === '1' ? 'arrive' : 'depart', at: t } : { mode: 'now' };
-  if (plan) return { place: null, run: null, plan, from, to, time, options: decodeOptions(q.get('o')), trip: from && to ? q.get('c') : null };
+  if (plan) return { place: null, run: null, plan, from, to, time, options: decodeOptions(q.get('o')), trip: from && to ? q.get('c') : null, zone: null };
   const place = decodePlace(q.get('p'));
-  return { ...EMPTY_VIEW, place, run: place ? q.get('r') : null, time, options: decodeOptions(q.get('o')) };
+  const zone = q.get('z');
+  return { ...EMPTY_VIEW, place, run: place ? q.get('r') : null, time, options: decodeOptions(q.get('o')), zone: !place && zone && /^[\w:.-]{1,80}$/.test(zone) ? zone : null };
 }
 
 /** Two places are the same when they are the same stop, or the same point under the same name. */

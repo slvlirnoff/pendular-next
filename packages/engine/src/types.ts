@@ -224,7 +224,9 @@ export type LegMode =
   | 'metro'
   | 'boat'
   | 'funicular'
-  | 'cableway';
+  | 'cableway'
+  /** A demand-responsive shuttle (GTFS-Flex): booked first, picks up within a zone. */
+  | 'onDemand';
 
 export const TRANSIT_MODES: readonly LegMode[] = [
   'rail',

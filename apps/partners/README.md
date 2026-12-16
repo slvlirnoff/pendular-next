@@ -1,0 +1,96 @@
+# Plaza demo partners (`@pareto/partners`)
+
+Mocks of the four outside services Plaza talks to, each with a console, plus a hub that serves the
+"Behind the scenes" panel. Everything else in Plaza is real; swapping a base URL (and credentials) moves
+Plaza to the real partner. Every page a mock shows says it is a mock, and none uses a partner's logo.
+
+```sh
+pnpm dev:partners          # hub + 4 mocks, and Mailpit if a binary or Docker is there
+pnpm vitest run apps/partners packages/osdm
+```
+
+| Port | Mock | Imitates | Console |
+|---|---|---|---|
+| 8800 | hub | Behind the scenes panel (`/panel.js`), `/events`, `/state`, `/reset`, `/faults` | `/` |
+| 8801 | SwissPass | SwissPass login, OpenID Connect (code + PKCE S256, RS256 ID token) | `/console` |
+| 8802 | Stripe | Checkout Sessions, Payment Intents, Refunds, signed webhooks (works with `stripe` SDK) | `/console` |
+| 8803 | SBB SMAPI | Swiss Mobility API, Ticketing OSDM 1.1.29 (`packages/osdm/spec`), Azure AD client credentials | `/console` |
+| 8804 | myBuxi | myBuxi Gotthard through OSDM 3.12: on-demand rides sold as trips | `/console` |
+| 1025 / 8025 | Mailpit | the e-mails Plaza sends (SMTP / inbox) | `/` |
+
+Interfaces Plaza relies on are in the project file `plaza/partner-contract.md`. Shared OSDM types and a client
+are in `packages/osdm`.
+
+## Credentials (demo)
+
+- SwissPass: client `plaza-demo` / `plaza-demo-secret`, redirect URIs on `localhost:`, `127.0.0.1:` or
+  `https://paths-demo.pwt.ch/` (`SWISSPASS_CLIENTS` = JSON list to change). Personas: Anna Muster (adult),
+  Luca Bianchi (adult), Mia Keller (teenager), or a new one. Profile only: name, birth date, e-mail, phone.
+  No travel cards are read: the customer picks Half Fare, GA or Junior in Plaza.
+- Stripe: any `sk_test_…` key; webhooks to `STRIPE_WEBHOOK_URL` (default `http://localhost:8791/api/webhooks/stripe`)
+  signed with `STRIPE_WEBHOOK_SECRET` (default `whsec_mock_plaza`). Test cards on the pay page: 4242 succeeds,
+  9995 is declined, 3155 asks for 3-D Secure.
+- SMAPI: token at `{SMAPI}/oauth2/v2.0/token` (or `/{tenant}/oauth2/v2.0/token`), client `plaza-demo` / `plaza-demo-secret`.
+- myBuxi: token at `{ONDEMAND}/oauth/token`, same client; webhooks (OSDM BookingEvent) to `ONDEMAND_WEBHOOK_URL`
+  (default `http://localhost:8791/api/webhooks/osdm`), bearer `ONDEMAND_WEBHOOK_TOKEN` if set.
+
+Send `X-Plaza-Basket: B-…` on every call: the panel and consoles group what happens by basket.
+
+## Several travellers in one booking
+
+One person books for others (e.g. a parent for their partner and children). The OSDM mocks price and ticket
+each traveller on their own and keep the purchaser apart:
+
+- SMAPI: one admission part per passenger, priced by age and cards: under 6 free, 6-15 half fare (free with a
+  Junior card when someone 16+ travels too), Half Fare halves, GA covers its class (GA 2nd: 1st class = the
+  difference). One ticket (fulfillment, PDF + QR) per passenger.
+- myBuxi: one seat per traveller, small children included; CHF 8 adult, 4 for 6-15, 0 under 6. A van seats 7:
+  more gives 422 `PARTY_TOO_LARGE`. The seat count comes from `parameters.numberOfPassengers`, else
+  `anonymousPassengerSpecifications`, else `passengers`. Each trip has `x-seatsAvailable` (seats left after the party).
+- Bookings refuse an offer for a passenger it was not priced for (400 `PASSENGER_NOT_IN_OFFER`) and duplicate
+  `externalRef`s. Consoles and the panel show the purchaser and every traveller with year of birth, cards and price.
+
+- Refunds go by `fulfillmentIds`: a ticket already refunded is left out of "refund all" and refused when named
+  (409 `ALREADY_REFUNDED`), and the fee covers only the tickets refunded. A myBuxi rider's refund frees their seat.
+- Tickets go only to travellers the booked offers cover: `passengerSpecifications` may list the whole family
+  while only two of them take the shuttle.
+
+## Public demo and privacy
+
+`DEMO_PUBLIC=1` (set in `deploy/compose.plaza.yml`): visitors see only their own basket (`?basket=B-…` on
+`/state`, `/events`, `/mail/messages`, consoles); the view of every basket, global fault switches and a full
+reset need `X-Demo-Admin` = `DEMO_ADMIN_TOKEN` (no token = nobody). Fault switches with a basket apply to that
+basket's requests only; Reset with a basket puts its switches back. Mailpit is not published in that setup.
+Recorded bodies mask `client_secret`, `code_verifier` and the `Authorization` value.
+
+## Fault switches
+
+Set in the panel footer or the consoles (`POST /console/faults?basket=…`; without a basket = for everyone, admin):
+SwissPass `sign_in_cancelled`, `token_error`; Stripe `decline_all`, `webhook_delay_s`, `webhook_duplicate`,
+`webhook_drop`; SMAPI `confirm_timeout`, `offers_unavailable`, `accept_on_hold`; myBuxi `shuttle_full`,
+`auto_play`, `webhook_drop`, `webhook_delay_s`. Reset (hub `POST /reset`, at most every `DEMO_RESET_EVERY_S`)
+clears all mocks and Mailpit.
+
+## Errors Plaza should expect
+
+The mocks answer OSDM problems (`{ problems: [...] }`). Some statuses go beyond SMAPI 1.1.29's list, e.g. 409 on
+POST /bookings (`OFFER_ALREADY_BOOKED`, `NO_AVAILABILITY`), on fulfillments (`BOOKING_NOT_CONFIRMABLE`) and on
+refunds: handle any 4xx by its problem code. Holds last 15 min (SMAPI and myBuxi); a Stripe Checkout
+Session lasts at least 30 min, so Plaza must check the holds (or extend them) when payment completes.
+
+## myBuxi model
+
+Zone `odv_31` of the national GTFS-Flex feed (j27, `data/mybuxi-gotthard.json`): hours Sun-Thu 06:00-01:00,
+Fri/Sat to 02:00, book 30 min to 14 days ahead. Four vans, pooling within 10 min and 1.5 km / 2.5 km, a
+pickup window of ±`ONDEMAND_WINDOW_MIN` (15) narrowed when the ride is confirmed. Ride status in
+`GET /bookings/{id}/x-ride-status` and webhooks (`BOOKING_TRIP_CHANGED`, `BOOKING_CONFIRMED`,
+`FULFILLMENT_AVAILABLE`); Play / Next in the console move a ride along. Drive times are straight-line × 1.4
+at 45 km/h (no road network). Airolo is outside the zone.
+
+## Env
+
+`PARTNERS_HOST` (127.0.0.1), `PARTNERS_HUB_PORT`, `SWISSPASS_PORT`, `STRIPE_MOCK_PORT`, `SMAPI_PORT`, `ONDEMAND_PORT`,
+`PARTNERS_PUBLIC_BASE` (e.g. `https://paths-demo.pwt.ch/partners`, or one `*_PUBLIC_URL` per mock),
+`MAILPIT_API` (http://localhost:8025), `MAILPIT_PUBLIC_URL`, `DEMO_PUBLIC`, `DEMO_ADMIN_TOKEN`, `DEMO_RESET_EVERY_S`, plus the
+webhook and client variables above. Deploy: `deploy/compose.plaza.yml` (partners + Mailpit) and the
+`PLAZA_ADDRESS` block of `deploy/Caddyfile` (`/partners/<name>/`).

@@ -1,0 +1,1874 @@
+{
+"requestParameters": {},
+"from": {
+"name": "START",
+"lat": 46.634,
+"lon": 8.595,
+"vertexType": "NORMAL"
+},
+"to": {
+"name": "END",
+"lat": 46.5986,
+"lon": 8.5034,
+"vertexType": "NORMAL"
+},
+"direct": [
+{
+"duration": 529,
+"startTime": "2026-12-19T02:30:00Z",
+"endTime": "2026-12-19T02:38:00Z",
+"transfers": 0,
+"id": "",
+"legs": [
+{
+"mode": "WALK",
+"from": {
+"name": "START",
+"lat": 46.634,
+"lon": 8.595,
+"departure": "2026-12-19T02:30:00Z",
+"scheduledDeparture": "2026-12-19T02:30:00Z",
+"vertexType": "NORMAL"
+},
+"to": {
+"name": "",
+"lat": 46.6339584,
+"lon": 8.5950409,
+"arrival": "2026-12-19T02:30:00Z",
+"scheduledArrival": "2026-12-19T02:30:00Z",
+"vertexType": "NORMAL"
+},
+"duration": 4,
+"startTime": "2026-12-19T02:30:00Z",
+"endTime": "2026-12-19T02:30:00Z",
+"scheduledStartTime": "2026-12-19T02:30:00Z",
+"scheduledEndTime": "2026-12-19T02:30:00Z",
+"realTime": false,
+"scheduled": false,
+"distance": 0.0,
+"steps": [
+{
+"relativeDirection": "CONTINUE",
+"distance": 0.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"toOsmNode": 7387096822,
+"polyline": {
+"points": "k}h}wAaerkO??",
+"precision": 6,
+"length": 2
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+}
+]
+},
+{
+"mode": "FLEX",
+"from": {
+"name": "",
+"lat": 46.6339584,
+"lon": 8.5950409,
+"arrival": "2026-12-19T02:30:00Z",
+"departure": "2026-12-19T02:30:00Z",
+"scheduledArrival": "2026-12-19T02:30:00Z",
+"scheduledDeparture": "2026-12-19T02:30:00Z",
+"vertexType": "NORMAL",
+"flex": "myBuxi Gotthardregion",
+"flexId": "odv_31",
+"flexStartPickupDropOffWindow": "2026-12-19T05:00:00Z",
+"flexEndPickupDropOffWindow": "2026-12-20T00:00:00Z"
+},
+"to": {
+"name": "",
+"lat": 46.5986156,
+"lon": 8.5031606,
+"arrival": "2026-12-19T02:37:00Z",
+"scheduledArrival": "2026-12-19T02:37:00Z",
+"vertexType": "NORMAL",
+"flex": "myBuxi Gotthardregion",
+"flexId": "odv_31",
+"flexStartPickupDropOffWindow": "2026-12-19T05:00:00Z",
+"flexEndPickupDropOffWindow": "2026-12-20T00:00:00Z"
+},
+"duration": 475,
+"startTime": "2026-12-19T02:30:00Z",
+"endTime": "2026-12-19T02:37:00Z",
+"scheduledStartTime": "2026-12-19T02:30:00Z",
+"scheduledEndTime": "2026-12-19T02:37:00Z",
+"realTime": false,
+"scheduled": false,
+"distance": 8492.0,
+"steps": [
+{
+"relativeDirection": "CONTINUE",
+"distance": 0.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"fromOsmNode": 7387096822,
+"toOsmNode": 7387096822,
+"polyline": {
+"points": "k}h}wAaerkO??",
+"precision": 6,
+"length": 2
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 17.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 846324910,
+"fromOsmNode": 7387096822,
+"toOsmNode": 267177081,
+"polyline": {
+"points": "k}h}wAaerkOTqHGqC",
+"precision": 6,
+"length": 3
+},
+"streetName": "Blumenweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 24.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 24574509,
+"fromOsmNode": 267177081,
+"toOsmNode": 267177082,
+"polyline": {
+"points": "}|h}wAesrkOjJyAv@i@",
+"precision": 6,
+"length": 3
+},
+"streetName": "Blumenweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 43.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 24574514,
+"fromOsmNode": 267177082,
+"toOsmNode": 267177090,
+"polyline": {
+"points": "yoh}wAiwrkOJnHh@`Sp@lD",
+"precision": 6,
+"length": 4
+},
+"streetName": "Kirchgasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 23.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 24574514,
+"fromOsmNode": 267177090,
+"toOsmNode": 267177091,
+"polyline": {
+"points": "qlh}wAitqkO`CjMb@lA",
+"precision": 6,
+"length": 3
+},
+"streetName": "Kirchgasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 4.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 48038774,
+"fromOsmNode": 267177091,
+"toOsmNode": 7209433790,
+"polyline": {
+"points": "kgh}wAocqkOAdB",
+"precision": 6,
+"length": 2
+},
+"streetName": "Missionsweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 14.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 48038774,
+"fromOsmNode": 7209433790,
+"toOsmNode": 258575686,
+"polyline": {
+"points": "mgh}wAi`qkOl@jJ",
+"precision": 6,
+"length": 2
+},
+"streetName": "Missionsweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 22.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1460005630,
+"fromOsmNode": 258575686,
+"toOsmNode": 258575692,
+"polyline": {
+"points": "_fh}wA}tpkO`FjM",
+"precision": 6,
+"length": 2
+},
+"streetName": "Missionsweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 42.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1460005630,
+"fromOsmNode": 258575692,
+"toOsmNode": 12458762537,
+"polyline": {
+"points": "}~g}wAqfpkObEfKzGrM",
+"precision": 6,
+"length": 3
+},
+"streetName": "Missionsweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 4.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1460005630,
+"fromOsmNode": 12458762537,
+"toOsmNode": 473051519,
+"polyline": {
+"points": "}og}wAukokOt@vA",
+"precision": 6,
+"length": 2
+},
+"streetName": "Missionsweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 44.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 23858331,
+"fromOsmNode": 473051519,
+"toOsmNode": 12458762535,
+"polyline": {
+"points": "gng}wA}hokOjEA~@B~CB|CiAvDaC",
+"precision": 6,
+"length": 6
+},
+"streetName": "Missionsweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 22.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 23858331,
+"fromOsmNode": 12458762535,
+"toOsmNode": 294260586,
+"polyline": {
+"points": "evf}wAcookO`J}F",
+"precision": 6,
+"length": 2
+},
+"streetName": "Missionsweg",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 23.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1228848710,
+"fromOsmNode": 294260586,
+"toOsmNode": 11882282392,
+"polyline": {
+"points": "ckf}wAawokOrDvO",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 10.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1280026022,
+"fromOsmNode": 11882282392,
+"toOsmNode": 674973610,
+"polyline": {
+"points": "oef}wAifokO^xAp@vC",
+"precision": 6,
+"length": 3
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 35.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 480605668,
+"fromOsmNode": 674973610,
+"toOsmNode": 12458762541,
+"polyline": {
+"points": "}bf}wAw~nkOpGrX",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 23.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 480605668,
+"fromOsmNode": 12458762541,
+"toOsmNode": 12458762545,
+"polyline": {
+"points": "kze}wAcenkOvDfP",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 27.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 480605668,
+"fromOsmNode": 12458762545,
+"toOsmNode": 294260742,
+"polyline": {
+"points": "ste}wA{smkOtE|R",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 3.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1221624207,
+"fromOsmNode": 294260742,
+"toOsmNode": 13653115630,
+"polyline": {
+"points": "}me}wA}_mkOVnA",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 4.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1221624207,
+"fromOsmNode": 13653115630,
+"toOsmNode": 9829978978,
+"polyline": {
+"points": "eme}wAm}lkOXrA",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 6.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1460005633,
+"fromOsmNode": 9829978978,
+"toOsmNode": 309276626,
+"polyline": {
+"points": "kle}wAyzlkOr@rC",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 17.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1280026019,
+"fromOsmNode": 309276626,
+"toOsmNode": 11882282389,
+"polyline": {
+"points": "wje}wAevlkO~BdK",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 28.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 184904619,
+"fromOsmNode": 11882282389,
+"toOsmNode": 355147311,
+"polyline": {
+"points": "wfe}wA_jlkOzEzS",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 3.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 48038773,
+"fromOsmNode": 355147311,
+"toOsmNode": 11882282388,
+"polyline": {
+"points": "{_e}wAcukkOTdA",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 1.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 48038773,
+"fromOsmNode": 11882282388,
+"toOsmNode": 3715496296,
+"polyline": {
+"points": "e_e}wA}rkkOH^",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 78.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 48038773,
+"fromOsmNode": 3715496296,
+"toOsmNode": 24870615,
+"polyline": {
+"points": "{~d}wA}qkkOdRrx@",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 265.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1301822376,
+"fromOsmNode": 24870615,
+"toOsmNode": 24870624,
+"polyline": {
+"points": "ukd}wAixikO~_AlbE",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse (Andermatt)",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 63.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 22720643,
+"fromOsmNode": 24870624,
+"toOsmNode": 243701601,
+"polyline": {
+"points": "ujb}wA{tckObGhVTrBHnBIzB[tBeAdDs@|B",
+"precision": 6,
+"length": 8
+},
+"streetName": "Gotthardstrasse (Andermatt)",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 188.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 22724226,
+"fromOsmNode": 243701601,
+"toOsmNode": 24870382,
+"polyline": {
+"points": "qfb}wAwebkOjBtAbB~ArBlCnBfChN`VpL~R``@|p@",
+"precision": 6,
+"length": 8
+},
+"streetName": "2;19",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 452.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 22724226,
+"fromOsmNode": 24870382,
+"toOsmNode": 243743998,
+"polyline": {
+"points": "_{_}wAkz~jOhd@fw@`~AjnClF|IbFdIbJzLnGfHzEtE~FtE",
+"precision": 6,
+"length": 9
+},
+"streetName": "2;19",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 175.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 70573579,
+"fromOsmNode": 243743998,
+"toOsmNode": 243743990,
+"polyline": {
+"points": "qez|wAcyvjObC`BnChBbDnB~C~AnGxCrL|EbNpFpDbBrDjBhCxAjCfBfD|BlCzBfC|B",
+"precision": 6,
+"length": 15
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 13.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1111183226,
+"fromOsmNode": 243743990,
+"toOsmNode": 9433902695,
+"polyline": {
+"points": "wkw|wAs`ujO|DfE",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 96.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1111183225,
+"fromOsmNode": 9433902695,
+"toOsmNode": 842190607,
+"polyline": {
+"points": "yew|wAkztjO`CtClDzEhC~D`C`ErAfCjBbE`BvDjB`FfDtJ",
+"precision": 6,
+"length": 10
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 486.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 70573563,
+"fromOsmNode": 842190607,
+"toOsmNode": 243743964,
+"polyline": {
+"points": "gbv|wA{_sjOhAjEjAvExA~G~@nFx@xFl@tEh@dFd@tG`BbV\\lFj@pFh@zEbAbHjAtHpPv`A~AbJnCnMvBfJlC`JzDjKz`@b`AxDzIlEbJtGzL",
+"precision": 6,
+"length": 25
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 37.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1195038724,
+"fromOsmNode": 243743964,
+"toOsmNode": 9433902701,
+"polyline": {
+"points": "{ir|wA_ahjO`GxInFdH",
+"precision": 6,
+"length": 3
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 138.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1022910646,
+"fromOsmNode": 9433902701,
+"toOsmNode": 243743958,
+"polyline": {
+"points": "izq|wA_mgjOvK~L`HxGdYxUbPdN",
+"precision": 6,
+"length": 5
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 37.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1022910645,
+"fromOsmNode": 243743958,
+"toOsmNode": 4168366789,
+"polyline": {
+"points": "eyo|wAepejOrPnO",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 138.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 129209772,
+"fromOsmNode": 4168366789,
+"toOsmNode": 243743952,
+"polyline": {
+"points": "qgo|wAu_ejOhMxM`UrV|W|\\",
+"precision": 6,
+"length": 4
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 131.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292398,
+"fromOsmNode": 243743952,
+"toOsmNode": 610438882,
+"polyline": {
+"points": "gjm|wAi{bjO~MnQbTr]zOrX",
+"precision": 6,
+"length": 4
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 67.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 47999368,
+"fromOsmNode": 610438882,
+"toOsmNode": 610438815,
+"polyline": {
+"points": "guk|wAqp`jOxKnTrJrS",
+"precision": 6,
+"length": 3
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 91.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292391,
+"fromOsmNode": 610438815,
+"toOsmNode": 243743943,
+"polyline": {
+"points": "y|j|wAmf_jOvErKbF`MhCdHvC`JxD|M",
+"precision": 6,
+"length": 6
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 24.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 47999383,
+"fromOsmNode": 243743943,
+"toOsmNode": 298987909,
+"polyline": {
+"points": "a`j|wAqh}iOdE~O",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 33.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292387,
+"fromOsmNode": 298987909,
+"toOsmNode": 12458767678,
+"polyline": {
+"points": "{yi|wAqw|iO`HnV",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 5.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1346863822,
+"fromOsmNode": 12458767678,
+"toOsmNode": 24870742,
+"polyline": {
+"points": "ypi|wAa`|iOf@dB",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 27.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 356366086,
+"fromOsmNode": 24870742,
+"toOsmNode": 12458767676,
+"polyline": {
+"points": "qoi|wA{|{iOtFdR",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 14.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1346863821,
+"fromOsmNode": 12458767676,
+"toOsmNode": 11558722595,
+"polyline": {
+"points": "{gi|wAui{iO|BrH",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 6.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1243611190,
+"fromOsmNode": 11558722595,
+"toOsmNode": 339040958,
+"polyline": {
+"points": "}ci|wAa`{iOz@nC",
+"precision": 6,
+"length": 2
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 10.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1243611190,
+"fromOsmNode": 339040958,
+"toOsmNode": 7140128499,
+"polyline": {
+"points": "abi|wAq{ziOt@`Ch@`B",
+"precision": 6,
+"length": 3
+},
+"streetName": "Gotthardstrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 12.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 30657188,
+"fromOsmNode": 7140128499,
+"toOsmNode": 7140128496,
+"polyline": {
+"points": "a_i|wAmtziOYt@M|@A~@H~@Vv@",
+"precision": 6,
+"length": 6
+},
+"streetName": "Hospental-Kreisel",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 17.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1243611191,
+"fromOsmNode": 7140128496,
+"toOsmNode": 11558722594,
+"polyline": {
+"points": "i_i|wAakziOo@|Au@lBcAjD",
+"precision": 6,
+"length": 4
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 9.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1460005642,
+"fromOsmNode": 11558722594,
+"toOsmNode": 339040959,
+"polyline": {
+"points": "sdi|wAi_ziOkArE",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 22.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1460005641,
+"fromOsmNode": 339040959,
+"toOsmNode": 12458767698,
+"polyline": {
+"points": "_gi|wAuxyiOgDvO",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 28.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 22722563,
+"fromOsmNode": 12458767698,
+"toOsmNode": 9553195168,
+"polyline": {
+"points": "gli|wA}gyiOqBlJoAvH",
+"precision": 6,
+"length": 3
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 13.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 22722563,
+"fromOsmNode": 9553195168,
+"toOsmNode": 8202195,
+"polyline": {
+"points": "iri|wAwrxiOgA~H",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 29.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 184913665,
+"fromOsmNode": 8202195,
+"toOsmNode": 14132718447,
+"polyline": {
+"points": "qti|wAwhxiOqAhQIjD",
+"precision": 6,
+"length": 3
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 7.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 184913665,
+"fromOsmNode": 14132718447,
+"toOsmNode": 12458767680,
+"polyline": {
+"points": "mwi|wAaqwiOIfD",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 42.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 184913665,
+"fromOsmNode": 12458767680,
+"toOsmNode": 8202196,
+"polyline": {
+"points": "wwi|wAykwiOAt@?rITlIl@lJ",
+"precision": 6,
+"length": 5
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 771.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292389,
+"fromOsmNode": 8202196,
+"toOsmNode": 1217500395,
+"polyline": {
+"points": "uui|wAsiviOZxDn@hFn@rD~@vEt@|ClBpGdCzHfD~IrDxIjEpJ`H~O~Qfa@ta@f_ArK~VxC~JbCzJ|CbSrA~Qf@lNExNG~n@x@|WhBpQvBfMzD`PrHvV~Mrd@zEzPdDdPlCtS",
+"precision": 6,
+"length": 31
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 164.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292389,
+"fromOsmNode": 1217500395,
+"toOsmNode": 11764058796,
+"polyline": {
+"points": "u`d|wAu}diOz@jJbB~`@dAvWzBzWdCbQvCdP",
+"precision": 6,
+"length": 7
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 110.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292389,
+"fromOsmNode": 11764058796,
+"toOsmNode": 11764042760,
+"polyline": {
+"points": "ulc|wAk{`iO^pBrUpnA",
+"precision": 6,
+"length": 3
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 1103.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292389,
+"fromOsmNode": 11764042760,
+"toOsmNode": 10290442293,
+"polyline": {
+"points": "aub|wAgh~hObDbQbVhoAxEpSlFlRrJ`Z`Kf[~Hn[|ElWvJhw@fJjo@tDvS~EtTzJ|c@tL`g@|YroAjn@xlClDxPvCtQxA~Rd@`POnPq@lLeAjMaBvM",
+"precision": 6,
+"length": 25
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 106.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292390,
+"fromOsmNode": 10290442293,
+"toOsmNode": 10290442296,
+"polyline": {
+"points": "os{{wAkmdhOaGld@mArO]hHOtH@~I",
+"precision": 6,
+"length": 6
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 40.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292390,
+"fromOsmNode": 10290442296,
+"toOsmNode": 302949796,
+"polyline": {
+"points": "k_|{wAiyahOPlIj@zI|@lI",
+"precision": 6,
+"length": 4
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 53.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292390,
+"fromOsmNode": 302949796,
+"toOsmNode": 13608345026,
+"polyline": {
+"points": "o{{{wAqy`hOlA|HxA`IlBnIlBdH",
+"precision": 6,
+"length": 5
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 28.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292390,
+"fromOsmNode": 13608345026,
+"toOsmNode": 10167570525,
+"polyline": {
+"points": "ko{{wA{q_hOdBnGlCxJ",
+"precision": 6,
+"length": 3
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 1.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292390,
+"fromOsmNode": 10167570525,
+"toOsmNode": 259077112,
+"polyline": {
+"points": "wg{{wAq}~gOJ\\",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 9.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292390,
+"fromOsmNode": 259077112,
+"toOsmNode": 8202218,
+"polyline": {
+"points": "kg{{wAs|~gOjAhE",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 108.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1125292390,
+"fromOsmNode": 8202218,
+"toOsmNode": 9433322616,
+"polyline": {
+"points": "_e{{wAiv~gOb\\jlA",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 1555.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 184913667,
+"fromOsmNode": 9433322616,
+"toOsmNode": 11091917840,
+"polyline": {
+"points": "{gz{wA}h|gOlP`m@hd@raBdh@|kBtg@rjBp~@fgDn}@hdDnv@rqCpw@|tCvXbcA|Sdv@",
+"precision": 6,
+"length": 11
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 17.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1195038726,
+"fromOsmNode": 11091917840,
+"toOsmNode": 473072765,
+"polyline": {
+"points": "mbm{wAgnyfOrCfK",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 220.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1195038726,
+"fromOsmNode": 473072765,
+"toOsmNode": 7911658401,
+"polyline": {
+"points": "y}l{wA_byfObP`l@tP|m@pEvShEnUnE~X",
+"precision": 6,
+"length": 6
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 2.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1195038726,
+"fromOsmNode": 7911658401,
+"toOsmNode": 11091917841,
+"polyline": {
+"points": "sgk{wAw`tfOL|@",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 201.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1195038725,
+"fromOsmNode": 11091917841,
+"toOsmNode": 9469272178,
+"polyline": {
+"points": "egk{wAy~sfOnPniAfQxlAT`B",
+"precision": 6,
+"length": 4
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 106.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1195038725,
+"fromOsmNode": 9469272178,
+"toOsmNode": 3036767735,
+"polyline": {
+"points": "wbj{wAmcofOjRdqA",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 6.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1195038725,
+"fromOsmNode": 3036767735,
+"toOsmNode": 10309574770,
+"polyline": {
+"points": "koi{wAgqlfO`@zC",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 16.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1127603434,
+"fromOsmNode": 10309574770,
+"toOsmNode": 10309574769,
+"polyline": {
+"points": "ini{wAkllfO|AlK",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 163.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1127603433,
+"fromOsmNode": 10309574769,
+"toOsmNode": 8202221,
+"polyline": {
+"points": "kki{wA}_lfOzJvr@vDj\\vBrYr@~S",
+"precision": 6,
+"length": 5
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 45.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 53376711,
+"fromOsmNode": 8202221,
+"toOsmNode": 8202222,
+"polyline": {
+"points": "kth{wAe_hfOf@bd@",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 16.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1090736387,
+"fromOsmNode": 8202222,
+"toOsmNode": 674997394,
+"polyline": {
+"points": "csh{wAazffODlL",
+"precision": 6,
+"length": 2
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 45.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 53376710,
+"fromOsmNode": 674997394,
+"toOsmNode": 5155567231,
+"polyline": {
+"points": "}rh{wAslffOTnQZfQ",
+"precision": 6,
+"length": 3
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 138.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 53376710,
+"fromOsmNode": 5155567231,
+"toOsmNode": 8202224,
+"polyline": {
+"points": "kqh{wA{gefOf@hMbA~NrArM`BfLlB`KjCvKxCzJpCzH",
+"precision": 6,
+"length": 9
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 32.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 571212624,
+"fromOsmNode": 8202224,
+"toOsmNode": 5155567238,
+"polyline": {
+"points": "cwg{wAc_bfOnFfMtBlE",
+"precision": 6,
+"length": 3
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 57.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 571212624,
+"fromOsmNode": 5155567238,
+"toOsmNode": 8202225,
+"polyline": {
+"points": "}kg{wAmjafO|HhOrJfQ",
+"precision": 6,
+"length": 3
+},
+"streetName": "Furkastrasse",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 44.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 33147733,
+"fromOsmNode": 8202225,
+"toOsmNode": 8202229,
+"polyline": {
+"points": "kvf{wA{g`fOjDoF|@y@|@a@~@O|Im@",
+"precision": 6,
+"length": 6
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 28.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 273952121,
+"fromOsmNode": 8202229,
+"toOsmNode": 1184995041,
+"polyline": {
+"points": "e`f{wAet`fOrBFzBd@tBbA~B|A",
+"precision": 6,
+"length": 5
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 87.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 273952120,
+"fromOsmNode": 1184995041,
+"toOsmNode": 3345269876,
+"polyline": {
+"points": "_qe{wAum`fObRpPxTxT",
+"precision": 6,
+"length": 3
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 9.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 47997747,
+"fromOsmNode": 3345269876,
+"toOsmNode": 8202230,
+"polyline": {
+"points": "ahd{wAif_fO`BtD",
+"precision": 6,
+"length": 2
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 20.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1195038727,
+"fromOsmNode": 8202230,
+"toOsmNode": 7575654486,
+"polyline": {
+"points": "_ed{wAs`_fO|@vAfC~ChAhA",
+"precision": 6,
+"length": 4
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+}
+]
+},
+{
+"mode": "WALK",
+"from": {
+"name": "",
+"lat": 46.5986156,
+"lon": 8.5031606,
+"arrival": "2026-12-19T02:37:00Z",
+"departure": "2026-12-19T02:37:00Z",
+"scheduledArrival": "2026-12-19T02:37:00Z",
+"scheduledDeparture": "2026-12-19T02:37:00Z",
+"vertexType": "NORMAL",
+"flex": "myBuxi Gotthardregion",
+"flexId": "odv_31",
+"flexStartPickupDropOffWindow": "2026-12-19T05:00:00Z",
+"flexEndPickupDropOffWindow": "2026-12-20T00:00:00Z"
+},
+"to": {
+"name": "END",
+"lat": 46.5986,
+"lon": 8.5034,
+"arrival": "2026-12-19T02:38:00Z",
+"scheduledArrival": "2026-12-19T02:38:00Z",
+"vertexType": "NORMAL"
+},
+"duration": 50,
+"startTime": "2026-12-19T02:37:00Z",
+"endTime": "2026-12-19T02:38:00Z",
+"scheduledStartTime": "2026-12-19T02:37:00Z",
+"scheduledEndTime": "2026-12-19T02:38:00Z",
+"realTime": false,
+"scheduled": false,
+"distance": 16.0,
+"steps": [
+{
+"relativeDirection": "CONTINUE",
+"distance": 0.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"fromOsmNode": 7575654486,
+"toOsmNode": 7575654486,
+"polyline": {
+"points": "o|c{wAqv~eO??",
+"precision": 6,
+"length": 2
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 6.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 273952116,
+"fromOsmNode": 7575654486,
+"toOsmNode": 3345269872,
+"polyline": {
+"points": "o|c{wAqv~eOz@aC",
+"precision": 6,
+"length": 2
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 2.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"osmWay": 1460005645,
+"fromOsmNode": 3345269872,
+"toOsmNode": 482750767,
+"polyline": {
+"points": "szc{wAsz~eOTm@",
+"precision": 6,
+"length": 2
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+},
+{
+"relativeDirection": "CONTINUE",
+"distance": 8.0,
+"fromLevel": 0.0,
+"toLevel": 0.0,
+"fromOsmNode": 482750767,
+"polyline": {
+"points": "}yc{wAa|~eOnAuD",
+"precision": 6,
+"length": 2
+},
+"streetName": "",
+"exit": "",
+"stayOn": false,
+"area": false,
+"toll": false
+}
+]
+}
+]
+}
+],
+"itineraries": [],
+"previousPageCursor": "EARLIER|1797647400",
+"nextPageCursor": "LATER|1797658680"
+}

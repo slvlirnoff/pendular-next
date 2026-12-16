@@ -215,7 +215,7 @@ then `docker compose up -d --build app caddy`. The image holds a second build of
 
 Its
 build-time settings are build arguments of `Dockerfile.app` (`VITE_PATHS_BOUNDS`,
-`VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLANNER_URL`); `PATHS_CLOCK` and `PATHS_BIKE_CARRIAGE` are
+`VITE_PATHS_TICKET_URL`, `VITE_PATHS_PLAZA_URL`, `VITE_PATHS_RIDE_URL`, `VITE_PATHS_PLANNER_URL`); `PATHS_CLOCK`, `PATHS_BIKE_CARRIAGE` and `FLEX_PATH` are
 environment variables of the `app` service.
 
 Two things in `Caddyfile` are **not** changed and stay closed until you decide otherwise:
@@ -252,6 +252,31 @@ route {
 Nothing else differs from Pareto: Paths uses the same base map (OpenFreeMap) and the same MOTIS.
 Its API (`/api/paths/…`) keeps nothing; the site sends positions and trip ends in request bodies
 and keeps the view after the `#` of the address, so the access log holds neither.
+
+## Optional: Paths on other sites (`<paths-planner>`)
+
+The app image also serves the embeddable planner (`apps/paths-embed`): the script at
+`https://<host>/embed/paths-embed.js`, the configurator at `/embed/` and three example sites at
+`/embed/examples/`. Any page can load the script (`Access-Control-Allow-Origin: *`), but the
+planner's API answers another site only for a key listed in `.env`, from that key's addresses:
+
+```
+PATHS_EMBED_SITES=gletschblick=https://www.hotel-gletschblick.example; nordtal=https://nordtal.example,https://www.nordtal.example
+PATHS_EMBED_PER_MINUTE=600           # requests a minute per key, all its visitors together
+PATHS_EMBED_PER_CLIENT=40            # requests a minute per visitor of a key (by address)
+```
+
+A visitor uses about 10 requests a minute while searching (a search, its prices, a suggestion
+per pause in typing), so 600 serves some 60 people searching at once. The key is public (it is in
+the page): the budget per visitor, by the address Caddy saw (last entry of `X-Forwarded-For`),
+keeps one client from using up a site's budget. `key=*` lets a key work from any address (for
+trying it out). Pages of Pareto's and Paths' own
+hosts need no key. Every preflight is answered, so an unknown key or address gets a `403` the page can read, a key over its budget `429` with
+`Retry-After`; the widget then shows "Trips cannot be shown on this site yet" and says why in the
+browser console. Apply with `docker compose up -d app`.
+
+Caddy's own Content-Security-Policy covers only the configurator and the examples on our host
+and is not changed. What the partner's page must allow is in `apps/paths-embed/README.md`.
 
 ## Optional: usage statistics (Umami)
 
