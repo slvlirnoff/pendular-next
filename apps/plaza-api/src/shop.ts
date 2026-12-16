@@ -1,0 +1,591 @@
+/**
+ * Plaza's basket-to-ticket flow:
+ *   basket (Paths link or catalogue) → travellers → offers → hold (provisional bookings at both gateways)
+ *   → Stripe Checkout → webhook → confirm (fulfillments) → tickets + e-mail.
+ * A gateway that refuses after payment: Plaza releases the other bookings and refunds in full.
+ * A lapsed hold: bookings released, payment page closed, basket expired.
+ */
+import { randomBytes, randomUUID } from 'node:crypto';
+import type { Basket, Customer, Lang, Place, Segment, Traveller } from './domain/types.js';
+import type { EventBus } from './events.js';
+import type { Mailer } from './mail.js';
+import { NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
+import type { StripeGateway } from './partners/stripe.js';
+import { decodePayload, segmentsOf } from './paths.js';
+import type { Store } from './store.js';
+import { orderMail, failedMail } from './mails.js';
+
+export class ShopError extends Error {
+  constructor(readonly code: string, message: string, readonly status = 400) {
+    super(message);
+  }
+}
+
+export interface ShopDeps {
+  store: Store;
+  bus: EventBus;
+  smapi: SmapiGateway;
+  ondemand: OnDemandGateway;
+  stripe: StripeGateway;
+  mail: Mailer;
+  /** Plaza web, for links in e-mails and Stripe return addresses. */
+  webUrl: string;
+  now?: () => Date;
+  /** Hold when a gateway gives no time limit (ms). */
+  defaultHoldMs?: number;
+}
+
+const id = (prefix: string) => `${prefix}-${randomBytes(5).toString('hex').toUpperCase()}`;
+const chf = (c: number) => `CHF ${(c / 100).toFixed(2)}`;
+export const total = (b: Basket) => b.segments.reduce((n, s) => n + (s.offer?.price.amount ?? 0), 0);
+
+/** One adult without a card: the price shown before the travellers are known. */
+const PREVIEW: Traveller = { id: 'P1', firstName: '', lastName: '', birthDate: '1990-01-01', card: 'none' };
+
+export function shop(d: ShopDeps) {
+  const now = () => (d.now ? d.now() : new Date());
+  const iso = () => now().toISOString();
+  const log = d.bus.log;
+  const gw = (s: Segment) => (s.gateway === 'smapi' ? d.smapi : d.ondemand);
+
+  // One change at a time per basket (customer clicks, Stripe webhooks, the hold timer).
+  const locks = new Map<string, Promise<unknown>>();
+  function locked<T>(basketId: string, fn: () => Promise<T>): Promise<T> {
+    const prev = locks.get(basketId) ?? Promise.resolve();
+    const run = prev.then(fn, fn);
+    const tail = run.catch(() => undefined);
+    locks.set(basketId, tail);
+    void tail.then(() => {
+      if (locks.get(basketId) === tail) locks.delete(basketId);
+    });
+    return run;
+  }
+
+  async function load(basketId: string): Promise<Basket> {
+    const b = await d.store.getBasket(basketId);
+    if (!b) throw new ShopError('not_found', 'basket not found', 404);
+    return b;
+  }
+  async function save(b: Basket): Promise<Basket> {
+    b.updatedAt = iso();
+    await d.store.saveBasket(b);
+    return b;
+  }
+  const step = (b: Basket, type: string, summary: string, payload?: unknown) =>
+    log({ source: 'plaza', direction: 'internal', type, summary, basketId: b.id, ...(payload !== undefined ? { payload } : {}) });
+
+  const editable = (b: Basket) => {
+    if (b.status !== 'open' && b.status !== 'held') throw new ShopError('locked', 'basket can no longer be changed', 409);
+  };
+
+  /** Finds the gateway's pick-up nearest to the asked time and puts it on the segment. */
+  async function matchRide(b: Basket, s: Segment): Promise<void> {
+    const at = s.requested ?? s.window?.start ?? s.departure;
+    const options = await d.ondemand.rides(b.id, s.from, s.to, at, s.seats ?? Math.max(1, b.travellers.length));
+    const best = options.sort((x, y) => Math.abs(Date.parse(x.window.start) - Date.parse(at)) - Math.abs(Date.parse(y.window.start) - Date.parse(at)))[0];
+    if (!best) throw new NoOffer('no pick-up', 'no pick-up near that time');
+    applyRide(s, best);
+  }
+  function applyRide(s: Segment, r: RideOption) {
+    s.tripId = r.tripId;
+    s.window = r.window;
+    s.departure = r.departure;
+    s.arrival = r.arrival;
+    s.from = { ...s.from, ...r.from, name: s.from.name || r.from.name };
+    s.to = { ...s.to, ...r.to, name: s.to.name || r.to.name };
+    if (r.service) s.service = r.service;
+    s.rides = [{ line: r.service ?? s.rides[0]?.line ?? 'on demand', operator: 'mybuxi', from: s.from.name, to: s.to.name, departure: r.departure, arrival: r.arrival }];
+  }
+
+  /** Offers for every segment with the basket's travellers (or one adult for a preview). */
+  async function price(b: Basket): Promise<void> {
+    const ts = b.travellers.length ? b.travellers : [PREVIEW];
+    for (const s of b.segments) {
+      delete s.problem;
+      try {
+        if (s.kind === 'ondemand' && !s.tripId) await matchRide(b, s);
+        s.offer = await gw(s).offer(b.id, s, ts);
+      } catch (e) {
+        delete s.offer;
+        s.problem = e instanceof NoOffer ? e.reason : problemText(e);
+      }
+    }
+    const priced = b.segments.filter((s) => s.offer);
+    step(b, 'offers_priced', priced.length === b.segments.length ? `priced ${chf(total(b))} for ${ts === b.travellers ? `${ts.length} traveller(s)` : 'one adult (preview)'}` : `${b.segments.length - priced.length} segment(s) without an offer`);
+  }
+
+  async function releaseAll(b: Basket, why: string): Promise<void> {
+    for (const s of b.segments) {
+      if (s.booking?.status !== 'held') continue;
+      try {
+        await gw(s).release(b.id, s.booking.id);
+      } catch (e) {
+        log({ source: 'plaza', direction: 'internal', type: 'release_failed', summary: `could not release ${s.gateway} booking: ${problemText(e)}`, basketId: b.id });
+      }
+      s.booking.status = 'released';
+    }
+    delete b.holdUntil;
+    step(b, 'hold_released', `hold released (${why})`);
+  }
+
+  function holdEnd(b: Basket): string {
+    const limits = b.segments.map((s) => s.booking?.holdUntil).filter((x): x is string => !!x).sort();
+    return limits[0] ?? new Date(now().getTime() + (d.defaultHoldMs ?? 15 * 60_000)).toISOString();
+  }
+
+  async function book(b: Basket, s: Segment): Promise<void> {
+    s.booking = await gw(s).book(b.id, s, b.travellers, { ...(b.customer?.email ? { email: b.customer.email } : {}), ...(b.customer?.phone ? { phone: b.customer.phone } : {}) });
+  }
+
+  async function confirmOne(b: Basket, s: Segment): Promise<void> {
+    if (!s.booking) throw new Error('not booked');
+    let ticket;
+    try {
+      ticket = await gw(s).confirm(b.id, s.booking.id, b.lang);
+    } catch (e) {
+      // A timeout may still have confirmed: read the booking before giving up.
+      step(b, 'confirm_retry', `${s.gateway} confirmation did not answer (${problemText(e)}), reading the booking again`);
+      ticket = await gw(s).ticketOf(b.id, s.booking.id);
+      if (!ticket || !ticket.documents.length) throw e;
+    }
+    if (!ticket) throw new Error('no fulfillment');
+    s.ticket = ticket;
+    s.booking.status = 'confirmed';
+    step(b, 'booking_confirmed', `${s.kind === 'train' ? 'train ticket' : 'ride'} confirmed${ticket.controlNumber ? `, control number ${ticket.controlNumber}` : ''}`);
+  }
+
+  async function paid(b: Basket, paymentIntent: string | undefined): Promise<void> {
+    if (b.status === 'confirmed' || b.status === 'failed' || b.status === 'refunded') return;
+    if (!b.payment) throw new ShopError('no_payment', 'no payment');
+    b.payment.status = 'paid';
+    if (paymentIntent) b.payment.paymentIntent = paymentIntent;
+    b.orderNo ??= await d.store.nextOrderNo(now().getUTCFullYear());
+    step(b, 'payment_succeeded', `payment received ${chf(b.payment.amount.amount)}, order ${b.orderNo}`);
+    const failed: string[] = [];
+    for (const s of b.segments) {
+      try {
+        await confirmOne(b, s);
+      } catch (e) {
+        failed.push(`${s.gateway}: ${problemText(e)}`);
+        step(b, 'confirm_failed', `${s.kind === 'train' ? 'train ticket' : 'ride'} not confirmed: ${problemText(e)}`);
+        break;
+      }
+    }
+    if (!failed.length) {
+      b.status = 'confirmed';
+      delete b.holdUntil;
+      await save(b);
+      await sendTickets(b);
+      return;
+    }
+    // Undo: cancel what was confirmed, release the rest, refund everything.
+    for (const s of b.segments) {
+      if (s.booking?.status === 'confirmed' && s.ticket) {
+        try {
+          const o = await gw(s).refundOffer(b.id, s.booking.id, s.ticket.fulfillmentId);
+          await gw(s).acceptRefund(b.id, s.booking.id, o.offerId);
+          s.booking.status = 'refunded';
+        } catch (e) {
+          step(b, 'undo_failed', `could not cancel the ${s.gateway} ticket: ${problemText(e)}`);
+        }
+      }
+    }
+    await releaseAll(b, 'booking failed after payment');
+    if (b.payment.paymentIntent) {
+      const r = await d.stripe.refund(b.id, b.payment.paymentIntent, b.payment.amount.amount, `${b.id}-undo`);
+      b.payment.refunded = b.payment.amount.amount;
+      b.payment.status = 'refunded';
+      step(b, 'refunded', `refunded ${chf(b.payment.amount.amount)} in full (${r.id})`);
+    }
+    b.status = 'failed';
+    await save(b);
+    if (b.customer?.email) {
+      await d.mail({ ...failedMail(b, d.webUrl), to: b.customer.email, basketId: b.id });
+      log({ source: 'mail', direction: 'outbound', type: 'mail_sent', summary: `e-mail "booking failed, refunded" to the customer`, basketId: b.id });
+    }
+  }
+
+  async function sendTickets(b: Basket): Promise<void> {
+    if (!b.customer?.email) return;
+    try {
+      await d.mail({ ...orderMail(b, d.webUrl), to: b.customer.email, basketId: b.id });
+      step(b, 'tickets_sent', `tickets e-mailed to the customer`);
+    } catch (e) {
+      step(b, 'mail_failed', `tickets e-mail not sent: ${problemText(e)}`);
+    }
+  }
+
+  function newBasket(source: Basket['source'], lang: Lang, customer?: Customer): Basket {
+    const t = iso();
+    return {
+      id: id('B'),
+      token: randomBytes(18).toString('base64url'),
+      status: 'open',
+      source,
+      lang,
+      createdAt: t,
+      updatedAt: t,
+      segments: [],
+      travellers: [],
+      ...(customer ? { customer } : {}),
+    };
+  }
+
+  function travellerFromCustomer(c: Customer): Traveller[] {
+    return c.birthDate ? [{ id: 'T1', firstName: c.firstName, lastName: c.lastName, birthDate: c.birthDate, card: 'none' }] : [];
+  }
+
+  return {
+    load,
+    total,
+    events: (basketId: string) => d.store.events(basketId),
+
+    async fromPaths(payload: string, lang: Lang, customer?: Customer): Promise<Basket> {
+      const p = decodePayload(payload);
+      const b = newBasket('paths', lang, customer);
+      b.pathsPayload = payload;
+      b.segments = segmentsOf(p);
+      if (customer) b.travellers = travellerFromCustomer(customer);
+      step(b, 'basket_created', `basket from a Paths link: ${p.from.name} → ${p.to.name}, ${b.segments.map((s) => s.kind).join(' + ')}`);
+      await save(b);
+      return locked(b.id, async () => {
+        await price(b);
+        return save(b);
+      });
+    },
+
+    /** Catalogue: pick-ups around a time, before any basket. */
+    rides(basketId: string | undefined, from: Place, to: Place, at: string, seats: number) {
+      return d.ondemand.rides(basketId ?? 'catalogue', from, to, at, seats);
+    },
+
+    /** Catalogue: a basket with one ride (or the ride added to an open basket). */
+    async addRide(input: { basketId?: string; option: RideOption; seats: number; extras?: string[]; zone?: string; lang: Lang; customer?: Customer }): Promise<Basket> {
+      let b: Basket;
+      if (input.basketId) {
+        b = await load(input.basketId);
+        editable(b);
+      } else {
+        b = newBasket('catalogue', input.lang, input.customer);
+        if (input.customer) b.travellers = travellerFromCustomer(input.customer);
+        step(b, 'basket_created', 'basket from the catalogue');
+      }
+      return locked(b.id, async () => {
+        const s: Segment = {
+          id: `S${b.segments.length + 1}`,
+          kind: 'ondemand',
+          gateway: 'ondemand',
+          from: input.option.from,
+          to: input.option.to,
+          departure: input.option.departure,
+          arrival: input.option.arrival,
+          requested: input.option.window.start,
+          rides: [],
+          seats: input.seats,
+          ...(input.zone ? { zone: input.zone } : {}),
+          ...(input.extras?.length ? { extras: input.extras } : {}),
+        };
+        applyRide(s, input.option);
+        b.segments.push(s);
+        if (b.status === 'held') await releaseAll(b, 'basket changed');
+        b.status = 'open';
+        await price(b);
+        return save(b);
+      });
+    },
+
+    removeSegment: (basketId: string, segId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        editable(b);
+        if (b.status === 'held') await releaseAll(b, 'basket changed');
+        b.status = 'open';
+        b.segments = b.segments.filter((s) => s.id !== segId);
+        step(b, 'segment_removed', `segment ${segId} removed`);
+        return save(b);
+      }),
+
+    /** A new pick-up for a ride segment (the gateway's proposals, ±15 min). */
+    changeRide: (basketId: string, segId: string, option: RideOption) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        editable(b);
+        const s = b.segments.find((x) => x.id === segId && x.kind === 'ondemand');
+        if (!s) throw new ShopError('not_found', 'no such ride', 404);
+        if (b.status === 'held') await releaseAll(b, 'pick-up changed');
+        b.status = 'open';
+        applyRide(s, option);
+        step(b, 'ride_changed', `pick-up changed to ${option.window.start}`);
+        await price(b);
+        return save(b);
+      }),
+
+    setTravellers: (basketId: string, travellers: Traveller[], contact?: Partial<Customer>) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        editable(b);
+        if (!travellers.length) throw new ShopError('no_travellers', 'add at least one traveller');
+        for (const t of travellers) {
+          if (!t.firstName.trim() || !t.lastName.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(t.birthDate)) throw new ShopError('traveller', 'every traveller needs a name and a date of birth');
+        }
+        if (b.status === 'held') await releaseAll(b, 'travellers changed');
+        b.status = 'open';
+        b.travellers = travellers.map((t, i) => ({ ...t, id: `T${i + 1}`, firstName: t.firstName.trim(), lastName: t.lastName.trim() }));
+        for (const s of b.segments) if (s.kind === 'ondemand') s.seats = b.travellers.length;
+        if (contact?.email) b.customer = { ...(b.customer ?? { firstName: travellers[0]!.firstName, lastName: travellers[0]!.lastName }), ...contact, email: contact.email } as Customer;
+        await price(b);
+        return save(b);
+      }),
+
+    signedIn: (basketId: string, c: Customer) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        b.customer = c;
+        if (!b.travellers.length && c.birthDate && b.status === 'open') {
+          b.travellers = travellerFromCustomer(c);
+          await price(b);
+        }
+        step(b, 'signed_in', 'customer signed in with SwissPass');
+        return save(b);
+      }),
+
+    /** Provisional bookings at both gateways; the hold is the earliest time limit. */
+    hold: (basketId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        if (b.status === 'held' && b.holdUntil && Date.parse(b.holdUntil) > now().getTime()) return b;
+        editable(b);
+        if (!b.travellers.length) throw new ShopError('no_travellers', 'add the travellers first');
+        if (!b.segments.length) throw new ShopError('empty', 'the basket is empty');
+        await price(b);
+        const missing = b.segments.find((s) => !s.offer);
+        if (missing) {
+          await save(b);
+          throw new ShopError('no_offer', missing.problem ?? 'no offer', 409);
+        }
+        for (const s of b.segments) {
+          try {
+            await book(b, s);
+          } catch (e) {
+            s.problem = problemText(e);
+            await releaseAll(b, 'a gateway refused');
+            b.status = 'open';
+            await save(b);
+            throw new ShopError('hold_failed', s.problem, 409);
+          }
+        }
+        b.status = 'held';
+        b.holdUntil = holdEnd(b);
+        step(b, 'hold_placed', `seats held until ${b.holdUntil}`, { holdUntil: b.holdUntil });
+        return save(b);
+      }),
+
+    /**
+     * More time to pay. SMAPI 1.1.29 has no on-hold offer: release and book again (new offer if needed).
+     * The on-demand gateway sells an OSDM on-hold offer.
+     */
+    extendHold: (basketId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        if (b.status !== 'held' && b.status !== 'paying') throw new ShopError('not_held', 'nothing is held', 409);
+        for (const s of b.segments) {
+          if (!s.booking || s.booking.status !== 'held') continue;
+          if (s.gateway === 'ondemand') {
+            s.booking.holdUntil = await d.ondemand.extendHold(b.id, s.booking.id);
+          } else {
+            await d.smapi.release(b.id, s.booking.id);
+            if (!s.offer?.until || Date.parse(s.offer.until) < now().getTime() + 60_000) s.offer = await d.smapi.offer(b.id, s, b.travellers);
+            await book(b, s);
+          }
+        }
+        b.extended = (b.extended ?? 0) + 1;
+        b.holdUntil = holdEnd(b);
+        if (b.payment?.status === 'open') {
+          // The old payment page carries the old expiry: close it; the customer opens a new one.
+          try {
+            await d.stripe.expire(b.id, b.payment.sessionId);
+          } catch {
+            /* already closed */
+          }
+          delete b.payment;
+          b.status = 'held';
+        }
+        step(b, 'hold_extended', `hold extended until ${b.holdUntil}`, { holdUntil: b.holdUntil, count: b.extended });
+        return save(b);
+      }),
+
+    /** Stripe Checkout for the held basket. */
+    checkout: (basketId: string, contact: { email: string; phone?: string; accept: boolean }) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        if (b.status !== 'held' && b.status !== 'paying') throw new ShopError('not_held', 'hold the seats first', 409);
+        if (!contact.accept) throw new ShopError('terms', 'accept the terms to pay');
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email)) throw new ShopError('email', 'enter a valid e-mail');
+        const first = b.travellers[0]!;
+        b.customer = { ...(b.customer ?? { firstName: first.firstName, lastName: first.lastName }), email: contact.email, ...(contact.phone ? { phone: contact.phone } : {}) };
+        if (b.payment?.status === 'open' && b.payment.url) return b;
+        const n = b.travellers.length;
+        const lines = b.segments.map((s) => ({
+          name: s.kind === 'train' ? `Train ${s.from.name} → ${s.to.name}, ${n} traveller(s)` : `mybuxi ride ${s.from.name} → ${s.to.name}, ${s.seats ?? n} seat(s)`,
+          amount: s.offer!.price.amount,
+        }));
+        const session = await d.stripe.checkout(b, lines, { success: `${d.webUrl}/order/${b.id}?paid={CHECKOUT_SESSION_ID}`, cancel: `${d.webUrl}/basket/${b.id}?step=pay` }, contact.email);
+        b.payment = { sessionId: session.id, ...(session.url ? { url: session.url } : {}), status: 'open', amount: { amount: total(b), currency: 'CHF' } };
+        b.status = 'paying';
+        step(b, 'checkout_started', `sent to payment, ${chf(total(b))}`);
+        return save(b);
+      }),
+
+    /** Stripe webhook (signature already checked). */
+    async stripeEvent(ev: { type: string; data: { object: Record<string, unknown> } }): Promise<void> {
+      const o = ev.data.object;
+      const basketId = (o.client_reference_id as string | undefined) ?? ((o.metadata as Record<string, string> | undefined)?.basket_id ?? undefined);
+      if (!basketId) return;
+      await locked(basketId, async () => {
+        const b = await d.store.getBasket(basketId);
+        if (!b) return;
+        log({ source: 'stripe', direction: 'webhook', type: ev.type, summary: `Stripe: ${ev.type}`, basketId });
+        if (ev.type === 'checkout.session.completed' && o.payment_status === 'paid') {
+          if (b.payment && b.payment.sessionId !== o.id) return;
+          await paid(b, (o.payment_intent as string | undefined) ?? undefined);
+        } else if (ev.type === 'checkout.session.expired') {
+          if (b.payment?.sessionId === o.id && b.status === 'paying') {
+            b.status = 'held';
+            delete b.payment;
+            await save(b);
+          }
+        } else if (ev.type === 'payment_intent.payment_failed') {
+          step(b, 'payment_failed', 'card refused; the customer can try again');
+          await save(b);
+        }
+      });
+    },
+
+    /** Return from Stripe before the webhook: read the session (the webhook may be delayed). */
+    returned: (basketId: string, sessionId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        if (b.status !== 'paying' || b.payment?.sessionId !== sessionId) return b;
+        const s = await d.stripe.session(b.id, sessionId);
+        if (s.payment_status === 'paid') await paid(b, typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id);
+        return load(basketId);
+      }),
+
+    cancel: (basketId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        if (!['open', 'held', 'paying'].includes(b.status)) throw new ShopError('locked', 'already paid', 409);
+        if (b.payment?.status === 'open') {
+          try {
+            await d.stripe.expire(b.id, b.payment.sessionId);
+          } catch {
+            /* closed */
+          }
+        }
+        await releaseAll(b, 'customer cancelled');
+        b.status = 'cancelled';
+        return save(b);
+      }),
+
+    /** Lapsed holds: release and close the payment page. */
+    async expireHolds(): Promise<number> {
+      const due = await d.store.heldUntilBefore(iso());
+      for (const x of due) {
+        await locked(x.id, async () => {
+          const b = await load(x.id);
+          if ((b.status !== 'held' && b.status !== 'paying') || !b.holdUntil || Date.parse(b.holdUntil) > now().getTime()) return;
+          if (b.payment?.status === 'open') {
+            try {
+              await d.stripe.expire(b.id, b.payment.sessionId);
+            } catch {
+              /* closed */
+            }
+            b.payment.status = 'expired';
+          }
+          await releaseAll(b, 'hold ran out');
+          b.status = 'expired';
+          step(b, 'hold_expired', 'hold ran out before payment');
+          await save(b);
+        });
+      }
+      return due.length;
+    },
+
+    refundOffer: (basketId: string, segId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        const s = b.segments.find((x) => x.id === segId);
+        if (b.status !== 'confirmed' || !s?.booking || !s.ticket || s.booking.status !== 'confirmed') throw new ShopError('not_refundable', 'nothing to refund', 409);
+        const o = await gw(s).refundOffer(b.id, s.booking.id, s.ticket.fulfillmentId);
+        s.refund = { offerId: o.offerId, amount: o.amount, fee: o.fee, status: 'offered' };
+        step(b, 'refund_offered', `${s.gateway} offers a refund of ${chf(o.amount.amount)} (fee ${chf(o.fee.amount)})`);
+        return save(b);
+      }),
+
+    acceptRefund: (basketId: string, segId: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        const s = b.segments.find((x) => x.id === segId);
+        if (!s?.refund || s.refund.status !== 'offered' || !s.booking || !b.payment?.paymentIntent) throw new ShopError('no_refund', 'ask for a refund first', 409);
+        const amount = await gw(s).acceptRefund(b.id, s.booking.id, s.refund.offerId);
+        const r = await d.stripe.refund(b.id, b.payment.paymentIntent, amount.amount, `${b.id}-${s.id}-refund`);
+        s.refund = { ...s.refund, amount, status: 'confirmed', stripeRefundId: r.id };
+        s.booking.status = 'refunded';
+        b.payment.refunded = (b.payment.refunded ?? 0) + amount.amount;
+        const all = b.segments.every((x) => x.booking?.status === 'refunded');
+        b.payment.status = all ? 'refunded' : 'partly-refunded';
+        if (all) b.status = 'refunded';
+        step(b, 'refunded', `refunded ${chf(amount.amount)} for the ${s.kind === 'train' ? 'train ticket' : 'ride'}`);
+        await save(b);
+        if (b.customer?.email) {
+          await d.mail({
+            to: b.customer.email,
+            subject: `Plaza ${b.orderNo}: refund ${chf(amount.amount)}`,
+            text: `We refunded ${chf(amount.amount)} to your card for ${s.from.name} → ${s.to.name}.`,
+            html: `<p>We refunded <b>${chf(amount.amount)}</b> to your card for ${s.from.name} → ${s.to.name}.</p>`,
+            basketId: b.id,
+          });
+          log({ source: 'mail', direction: 'outbound', type: 'mail_sent', summary: 'refund e-mail to the customer', basketId: b.id });
+        }
+        return b;
+      }),
+
+    /** Ride status from the operator (vendor extension), on a webhook or when the ticket page polls. */
+    refreshRide: (basketId: string, segId?: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        let changed = false;
+        for (const s of b.segments) {
+          if (s.kind !== 'ondemand' || !s.booking || (segId && s.id !== segId)) continue;
+          const r = await d.ondemand.rideStatus(b.id, s.booking.id);
+          if (!r) continue;
+          const before = `${s.rideStatus?.status}|${s.rideStatus?.window?.start}|${s.rideStatus?.window?.end}`;
+          s.rideStatus = {
+            status: r.status === 'CANCELLED' ? 'BOOKED' : r.status,
+            window: r.window,
+            ...(r.vehicle ? { vehicle: `${r.vehicle.name} · ${r.vehicle.plate}` } : {}),
+            ...(r.eta ? { eta: r.eta } : {}),
+            at: r.updatedAt,
+          };
+          if (r.window) s.window = r.window;
+          if (`${s.rideStatus.status}|${r.window?.start}|${r.window?.end}` !== before) {
+            changed = true;
+            step(b, 'ride_status', `ride: ${r.status.toLowerCase().replace(/_/g, ' ')}${r.window ? `, pick-up ${r.window.start}–${r.window.end}` : ''}`);
+          }
+        }
+        return changed ? save(b) : b;
+      }),
+
+    /** OSDM webhook: find the basket by the gateway's booking id and read the ride again. */
+    async osdmEvent(ev: { eventType: string; bookingId: string }, findBasket: (bookingId: string) => Promise<string | null>): Promise<void> {
+      const basketId = await findBasket(ev.bookingId);
+      if (!basketId) return;
+      log({ source: 'ondemand', direction: 'webhook', type: ev.eventType, summary: `myBuxi: ${ev.eventType.toLowerCase().replace(/_/g, ' ')}`, basketId });
+      if (ev.eventType === 'FULFILLMENT_AVAILABLE') return;
+      await this.refreshRide(basketId);
+    },
+
+    newId: () => randomUUID(),
+  };
+}
+export type Shop = ReturnType<typeof shop>;

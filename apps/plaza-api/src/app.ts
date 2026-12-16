@@ -1,0 +1,292 @@
+/**
+ * Plaza API routes (Hono), all under /api. The web app (apps/plaza) is served beside it.
+ * A browser owns the baskets it created (session cookie); the e-mail link carries the basket's token.
+ */
+import { Hono, type Context } from 'hono';
+import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+import { streamSSE } from 'hono/streaming';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { PLACES, ZONES } from './catalogue.js';
+import type { Basket, Customer, Lang, Traveller } from './domain/types.js';
+import { consoleEvent, type EventBus } from './events.js';
+import type { PendingSignIn, SwissPass } from './partners/swisspass.js';
+import type { OnDemandGateway, RideOption } from './partners/osdm.js';
+import { problemText } from './partners/osdm.js';
+import type { StripeGateway } from './partners/stripe.js';
+import { BadPayload } from './paths.js';
+import { ShopError, type Shop } from './shop.js';
+import { fromZurich } from './time.js';
+
+export interface AppDeps {
+  shop: Shop;
+  bus: EventBus;
+  swisspass: SwissPass;
+  stripe: StripeGateway;
+  ondemand: OnDemandGateway;
+  /** Basket id for a gateway booking id (OSDM webhooks). */
+  findBasket: (gatewayBookingId: string) => Promise<string | null>;
+  resetStore: () => Promise<void>;
+  webUrl: string;
+  /** Shown to the web app: where the partners' hub and consoles are. */
+  partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string };
+  /** Resets the mocks and Mailpit too (hub POST /reset). */
+  resetPartners?: () => Promise<void>;
+  secureCookies?: boolean;
+}
+
+interface Session {
+  customer?: Customer;
+  baskets: Set<string>;
+  pending: Map<string, PendingSignIn>;
+  at: number;
+}
+
+const LANGS: Lang[] = ['en', 'de', 'fr', 'it'];
+const lang = (v: unknown): Lang => (LANGS.includes(v as Lang) ? (v as Lang) : 'en');
+
+const same = (a: string, b: string) => {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+};
+
+/** What the web app gets: the basket without its token unless the caller owns it. */
+function view(b: Basket, total: number) {
+  return { ...b, total };
+}
+
+export function plazaApp(d: AppDeps) {
+  const app = new Hono();
+  const sessions = new Map<string, Session>();
+
+  function session(c: Context, create = true): Session | null {
+    let sid = getCookie(c, 'plaza_sid');
+    let s = sid ? sessions.get(sid) : undefined;
+    if (!s && create) {
+      sid = randomBytes(24).toString('base64url');
+      s = { baskets: new Set(), pending: new Map(), at: Date.now() };
+      sessions.set(sid, s);
+      setCookie(c, 'plaza_sid', sid, { httpOnly: true, sameSite: 'Lax', path: '/', secure: !!d.secureCookies, maxAge: 60 * 60 * 24 * 7 });
+    }
+    if (s) s.at = Date.now();
+    return s ?? null;
+  }
+
+  async function owned(c: Context): Promise<Basket> {
+    const id = c.req.param('id')!;
+    const b = await d.shop.load(id);
+    const s = session(c, false);
+    const token = c.req.header('x-plaza-token') ?? c.req.query('t');
+    const ok = s?.baskets.has(id) || (token && same(token, b.token)) || (b.customer?.sub && s?.customer?.sub === b.customer.sub);
+    if (!ok) throw new ShopError('not_found', 'basket not found', 404);
+    session(c)!.baskets.add(id);
+    return b;
+  }
+
+  const send = (c: Context, b: Basket) => c.json(view(b, d.shop.total(b)));
+
+  app.onError((e, c) => {
+    if (e instanceof ShopError) return c.json({ error: e.code, message: e.message }, e.status as 400);
+    if (e instanceof BadPayload) return c.json({ error: 'bad_payload', message: e.message }, 400);
+    console.error(e);
+    return c.json({ error: 'partner', message: problemText(e) }, 502);
+  });
+
+  app.get('/api/health', (c) => c.json({ ok: true, service: 'plaza-api' }));
+  app.get('/api/config', (c) => c.json({ demo: true, partners: d.partners, plazaEvents: '/api/demo/events' }));
+
+  // --- Sign-in (SwissPass OIDC) ---
+  app.get('/api/me', (c) => c.json({ customer: session(c, false)?.customer ?? null }));
+  app.get('/api/auth/login', async (c) => {
+    const s = session(c)!;
+    const returnTo = c.req.query('returnTo') ?? '/';
+    const basket = c.req.query('basket');
+    const safe = returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/';
+    const { url, pending } = await d.swisspass.start(safe, basket && s.baskets.has(basket) ? basket : undefined, lang(c.req.query('lang')));
+    s.pending.set(pending.state, pending);
+    return c.redirect(url);
+  });
+  app.get('/api/auth/callback', async (c) => {
+    const s = session(c, false);
+    const state = c.req.query('state') ?? '';
+    const pending = s?.pending.get(state);
+    if (!s || !pending) return c.redirect(`${d.webUrl}/?signin=failed`);
+    s.pending.delete(state);
+    const code = c.req.query('code');
+    if (!code) return c.redirect(`${d.webUrl}${pending.returnTo}`);
+    const customer = await d.swisspass.finish(code, pending);
+    s.customer = customer;
+    if (pending.basketId) await d.shop.signedIn(pending.basketId, customer);
+    return c.redirect(`${d.webUrl}${pending.returnTo}`);
+  });
+  app.post('/api/auth/logout', async (c) => {
+    const s = session(c, false);
+    if (s) delete s.customer;
+    const url = await d.swisspass.logoutUrl(d.webUrl).catch(() => null);
+    return c.json({ logoutUrl: url });
+  });
+
+  // --- Catalogue ---
+  app.get('/api/catalogue', async (c) => {
+    let gatewayZones: string[] = [];
+    try {
+      gatewayZones = (await d.ondemand.zones()).map((z) => z.id);
+    } catch {
+      /* gateway down: show the zones, booking is refused later */
+    }
+    return c.json({
+      zones: ZONES.map((z) => ({ ...z, live: z.gatewayZone ? gatewayZones.includes(z.gatewayZone) : false })),
+      places: PLACES,
+    });
+  });
+
+  app.post('/api/rides/search', async (c) => {
+    const q = await c.req.json<{ from: string; to: string; date: string; time: string; seats?: number; basketId?: string }>();
+    const from = PLACES.find((p) => p.id === q.from);
+    const to = PLACES.find((p) => p.id === q.to);
+    if (!from || !to) throw new ShopError('place', 'pick a place from the list');
+    if (from.id === to.id) throw new ShopError('place', 'from and to are the same');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date) || !/^\d{2}:\d{2}$/.test(q.time)) throw new ShopError('time', 'pick a date and a time');
+    const at = fromZurich(q.date, q.time);
+    const options = await d.shop.rides(q.basketId, from, to, at, Math.max(1, Math.min(8, q.seats ?? 1)));
+    return c.json({ at, options });
+  });
+
+  // --- Baskets ---
+  app.post('/api/baskets/from-paths', async (c) => {
+    const q = await c.req.json<{ payload: string; lang?: string }>();
+    const s = session(c)!;
+    const b = await d.shop.fromPaths(q.payload, lang(q.lang), s.customer);
+    s.baskets.add(b.id);
+    return send(c, b);
+  });
+  app.post('/api/baskets/rides', async (c) => {
+    const q = await c.req.json<{ basketId?: string; option: RideOption; seats?: number; extras?: string[]; zone?: string; lang?: string }>();
+    const s = session(c)!;
+    if (q.basketId && !s.baskets.has(q.basketId)) throw new ShopError('not_found', 'basket not found', 404);
+    const b = await d.shop.addRide({ ...(q.basketId ? { basketId: q.basketId } : {}), option: q.option, seats: Math.max(1, Math.min(8, q.seats ?? 1)), ...(q.extras ? { extras: q.extras } : {}), zone: q.zone ?? 'odv_31', lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
+    s.baskets.add(b.id);
+    return send(c, b);
+  });
+  app.get('/api/baskets/:id', async (c) => send(c, await owned(c)));
+  app.get('/api/baskets/:id/events', async (c) => {
+    const b = await owned(c);
+    await d.bus.flush();
+    return c.json({ events: (await d.shop.events(b.id)).map(consoleEvent) });
+  });
+  app.delete('/api/baskets/:id/segments/:seg', async (c) => send(c, await d.shop.removeSegment((await owned(c)).id, c.req.param('seg'))));
+  app.get('/api/baskets/:id/segments/:seg/rides', async (c) => {
+    const b = await owned(c);
+    const s = b.segments.find((x) => x.id === c.req.param('seg') && x.kind === 'ondemand');
+    if (!s) throw new ShopError('not_found', 'no such ride', 404);
+    const at = s.requested ?? s.window?.start ?? s.departure;
+    return c.json({ at, options: await d.shop.rides(b.id, s.from, s.to, at, s.seats ?? 1) });
+  });
+  app.post('/api/baskets/:id/segments/:seg/ride', async (c) => {
+    const b = await owned(c);
+    const q = await c.req.json<{ option: RideOption }>();
+    return send(c, await d.shop.changeRide(b.id, c.req.param('seg'), q.option));
+  });
+  app.put('/api/baskets/:id/travellers', async (c) => {
+    const b = await owned(c);
+    const q = await c.req.json<{ travellers: Traveller[] }>();
+    return send(c, await d.shop.setTravellers(b.id, q.travellers ?? []));
+  });
+  app.post('/api/baskets/:id/hold', async (c) => send(c, await d.shop.hold((await owned(c)).id)));
+  app.post('/api/baskets/:id/extend', async (c) => send(c, await d.shop.extendHold((await owned(c)).id)));
+  app.post('/api/baskets/:id/checkout', async (c) => {
+    const b = await owned(c);
+    const q = await c.req.json<{ email: string; phone?: string; accept: boolean }>();
+    return send(c, await d.shop.checkout(b.id, { email: String(q.email ?? '').trim(), ...(q.phone ? { phone: String(q.phone) } : {}), accept: !!q.accept }));
+  });
+  app.post('/api/baskets/:id/return', async (c) => {
+    const b = await owned(c);
+    const q = await c.req.json<{ sessionId: string }>();
+    return send(c, await d.shop.returned(b.id, q.sessionId));
+  });
+  app.post('/api/baskets/:id/cancel', async (c) => send(c, await d.shop.cancel((await owned(c)).id)));
+  app.post('/api/baskets/:id/segments/:seg/refund-offer', async (c) => send(c, await d.shop.refundOffer((await owned(c)).id, c.req.param('seg'))));
+  app.post('/api/baskets/:id/segments/:seg/refund', async (c) => send(c, await d.shop.acceptRefund((await owned(c)).id, c.req.param('seg'))));
+  app.post('/api/baskets/:id/ride-status', async (c) => send(c, await d.shop.refreshRide((await owned(c)).id)));
+  app.get('/api/baskets/:id/segments/:seg/ticket.pdf', async (c) => {
+    const b = await owned(c);
+    const s = b.segments.find((x) => x.id === c.req.param('seg'));
+    const doc = s?.ticket?.documents.find((x) => x.format === 'PDF');
+    if (!doc) throw new ShopError('not_found', 'no PDF for this ticket', 404);
+    if (doc.content) return c.body(Buffer.from(doc.content, 'base64'), 200, { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="plaza-${b.orderNo ?? b.id}-${s!.id}.pdf"` });
+    if (doc.downloadLink) return c.redirect(doc.downloadLink);
+    throw new ShopError('not_found', 'no PDF for this ticket', 404);
+  });
+
+  // --- Webhooks ---
+  app.post('/api/webhooks/stripe', async (c) => {
+    const raw = await c.req.text();
+    let ev;
+    try {
+      ev = d.stripe.event(raw, c.req.header('stripe-signature') ?? '');
+    } catch {
+      return c.json({ error: 'signature' }, 400);
+    }
+    await d.shop.stripeEvent(ev as never);
+    return c.json({ received: true });
+  });
+  app.post('/api/webhooks/osdm', async (c) => {
+    const ev = await c.req.json<{ eventType: string; bookingId: string }>();
+    if (!ev?.eventType || !ev.bookingId) return c.json({ error: 'event' }, 400);
+    await d.shop.osdmEvent(ev, d.findBasket);
+    return c.body(null, 204);
+  });
+
+  // --- Demo ---
+  app.get('/api/demo/events', (c) => {
+    const basket = c.req.query('basket');
+    return streamSSE(c, async (stream) => {
+      const queue: string[] = [];
+      let wake: (() => void) | null = null;
+      const off = d.bus.on((e) => {
+        if (basket && e.basketId !== basket) return;
+        if (e.direction !== 'internal' && e.source !== 'mail') return; // the mocks show their side of each call
+        queue.push(JSON.stringify(consoleEvent(e)));
+        wake?.();
+      });
+      stream.onAbort(() => {
+        off();
+        wake?.();
+      });
+      if (basket) {
+        await d.bus.flush();
+        for (const e of await d.shop.events(basket)) if (e.direction === 'internal') await stream.writeSSE({ data: JSON.stringify(consoleEvent(e)), id: e.id });
+      }
+      while (!stream.aborted) {
+        if (!queue.length) await Promise.race([new Promise<void>((r) => (wake = r)), stream.sleep(15000)]);
+        wake = null;
+        if (!queue.length) {
+          await stream.writeSSE({ event: 'ping', data: '' });
+          continue;
+        }
+        while (queue.length) await stream.writeSSE({ data: queue.shift()! });
+      }
+      off();
+    });
+  });
+  app.post('/api/demo/reset', async (c) => {
+    // The home page's Reset button (anyone using the demo may reset it); Plaza resets the partners
+    // with the admin token it holds, which never reaches the browser.
+    await d.bus.flush();
+    await d.resetStore();
+    sessions.clear();
+    deleteCookie(c, 'plaza_sid', { path: '/' });
+    let partners = 'not configured';
+    if (d.resetPartners) {
+      try {
+        await d.resetPartners();
+        partners = 'reset';
+      } catch (e) {
+        partners = `failed: ${problemText(e)}`;
+      }
+    }
+    return c.json({ ok: true, partners });
+  });
+
+  return app;
+}

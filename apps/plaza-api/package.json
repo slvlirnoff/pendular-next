@@ -1,0 +1,23 @@
+{
+  "name": "@pareto/plaza-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.0",
+    "@pareto/osdm": "workspace:*",
+    "@pareto/plaza-db": "workspace:*",
+    "hono": "^4.13.0",
+    "jose": "^6.1.0",
+    "nodemailer": "^7.0.0",
+    "stripe": "^20.0.0"
+  },
+  "devDependencies": {
+    "@types/nodemailer": "^7.0.0"
+  }
+}

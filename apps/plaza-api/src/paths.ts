@@ -1,0 +1,108 @@
+/**
+ * The Paths deep link: {plaza}/basket/new?payload=<base64url JSON TicketPayload>. Public transport
+ * rides in a row become one train segment (one SMAPI offer for the whole trip); each on-demand leg
+ * becomes a ride segment. On-demand legs carry mode 'ondemand', zone, coordinates and the pick-up window
+ * (additive fields agreed with the Paths on-demand work, 16.12.2026).
+ */
+import type { Ride, Segment } from './domain/types.js';
+
+export interface PayloadLeg {
+  line: string;
+  operator?: string;
+  from: string;
+  to: string;
+  fromStop?: string;
+  toStop?: string;
+  departure: string;
+  arrival: string;
+  tripId?: string;
+  mode?: 'pt' | 'ondemand';
+  zone?: string;
+  service?: string;
+  fromCoord?: [number, number];
+  toCoord?: [number, number];
+  window?: { start: string; end: string };
+}
+
+export interface PathsPayload {
+  from: { name: string; stop?: string };
+  to: { name: string; stop?: string };
+  departure: string;
+  arrival: string;
+  via: string[];
+  legs: PayloadLeg[];
+}
+
+export class BadPayload extends Error {}
+
+export function decodePayload(b64: string): PathsPayload {
+  let p: unknown;
+  try {
+    p = JSON.parse(Buffer.from(b64, 'base64url').toString('utf8'));
+  } catch {
+    throw new BadPayload('payload is not base64url JSON');
+  }
+  const x = p as PathsPayload;
+  if (!x || !Array.isArray(x.legs) || x.legs.length === 0) throw new BadPayload('payload has no legs');
+  for (const l of x.legs) {
+    if (typeof l.departure !== 'string' || typeof l.arrival !== 'string' || Number.isNaN(Date.parse(l.departure)) || Number.isNaN(Date.parse(l.arrival))) throw new BadPayload('leg without times');
+    if (l.mode === 'ondemand' && !(l.fromCoord || l.fromStop)) throw new BadPayload('on-demand leg without a place');
+  }
+  return x;
+}
+
+export function segmentsOf(p: PathsPayload): Segment[] {
+  const out: Segment[] = [];
+  let train: PayloadLeg[] = [];
+  const flush = () => {
+    if (!train.length) return;
+    const first = train[0]!;
+    const last = train[train.length - 1]!;
+    const rides: Ride[] = train.map((l) => ({
+      line: l.line,
+      ...(l.operator ? { operator: l.operator } : {}),
+      from: l.from,
+      to: l.to,
+      departure: l.departure,
+      arrival: l.arrival,
+      ...(l.fromStop ? { fromStop: l.fromStop } : {}),
+      ...(l.toStop ? { toStop: l.toStop } : {}),
+      ...(l.tripId ? { tripId: l.tripId } : {}),
+    }));
+    out.push({
+      id: `S${out.length + 1}`,
+      kind: 'train',
+      gateway: 'smapi',
+      from: { name: first.from, ...(first.fromStop ? { stop: first.fromStop } : {}) },
+      to: { name: last.to, ...(last.toStop ? { stop: last.toStop } : {}) },
+      departure: first.departure,
+      arrival: last.arrival,
+      rides,
+    });
+    train = [];
+  };
+  for (const l of p.legs) {
+    if (l.mode !== 'ondemand') {
+      train.push(l);
+      continue;
+    }
+    flush();
+    out.push({
+      id: `S${out.length + 1}`,
+      kind: 'ondemand',
+      gateway: 'ondemand',
+      from: { name: l.from, ...(l.fromStop ? { stop: l.fromStop } : {}), ...(l.fromCoord ? { coord: l.fromCoord } : {}) },
+      to: { name: l.to, ...(l.toStop ? { stop: l.toStop } : {}), ...(l.toCoord ? { coord: l.toCoord } : {}) },
+      departure: l.departure,
+      arrival: l.arrival,
+      requested: l.window?.start ?? l.departure,
+      rides: [{ line: l.line, ...(l.operator ? { operator: l.operator } : {}), from: l.from, to: l.to, departure: l.departure, arrival: l.arrival }],
+      ...(l.window ? { window: l.window } : {}),
+      ...(l.zone ? { zone: l.zone } : {}),
+      ...(l.service ? { service: l.service } : {}),
+      seats: 1,
+    });
+  }
+  flush();
+  return out;
+}
