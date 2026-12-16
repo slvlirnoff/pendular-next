@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nordtal Bus · Fahrplan</title>
+<meta name="claude:search" content="Example regional bus operator website (fictional), in German, with the Paths trip planner embedded as one search bar in a dark hero; the search opens the full Paths planner. Shows the bar layout, dark theme and a yellow brand colour.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  :root { --night: #111418; --yellow: #ffd400; --ink: #111418; --grey: #5b616b; --line: #e3e5e8; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; color: var(--ink); font: 16px/1.55 Inter, system-ui, sans-serif; background: #f5f6f7; }
+  .hero { background: var(--night); color: #fff; padding: 0 clamp(16px, 4vw, 48px) 40px; position: relative; overflow: hidden; }
+  .hero::after { content: ''; position: absolute; right: -120px; top: -60px; width: 520px; height: 520px; border-radius: 50%; border: 70px solid var(--yellow); opacity: .9; }
+  nav { display: flex; gap: 24px; align-items: center; padding: 18px 0; position: relative; z-index: 1; flex-wrap: wrap; }
+  .logo { display: inline-flex; gap: 10px; align-items: center; font: 700 26px/1 'Barlow Condensed', sans-serif; letter-spacing: .02em; margin-right: auto; }
+  .logo b { background: var(--yellow); color: var(--night); padding: 4px 8px; }
+  nav a { color: #fff; text-decoration: none; font-size: 14px; opacity: .85; }
+  .hero h1 { position: relative; z-index: 1; margin: 34px 0 20px; font: 700 clamp(40px, 6vw, 72px)/1 'Barlow Condensed', sans-serif; letter-spacing: .01em; max-width: 14ch; }
+  .search { position: relative; z-index: 1; max-width: 1080px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 36px clamp(16px, 4vw, 48px) 56px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .card { background: #fff; border: 1px solid var(--line); padding: 18px; }
+  .card h2 { margin: 0 0 4px; font: 700 24px/1.1 'Barlow Condensed', sans-serif; }
+  .card p { margin: 0; color: var(--grey); font-size: 15px; }
+  .line { display: inline-block; background: var(--yellow); font-weight: 700; padding: 0 8px; margin-bottom: 8px; }
+  footer { padding: 20px clamp(16px, 4vw, 48px); font-size: 14px; color: var(--grey); border-top: 1px solid var(--line); background: #fff; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } .hero::after { opacity: .25; } }
+</style>
+</head>
+<body>
+<section class="hero">
+  <nav><span class="logo"><b>NT</b> Nordtal Bus</span><a href="#">Fahrplan</a><a href="#">Tickets</a><a href="#">Störungen</a><a href="#">Kontakt</a></nav>
+  <h1>Wohin heute?</h1>
+  <div class="search">
+    <paths-planner
+      demo
+      layout="bar"
+      theme="dark"
+      palette="graphite"
+      accent="#ffd400"
+      radius="sharp"
+      results="planner"
+      branding="false"
+      lang="de"
+    ></paths-planner>
+  </div>
+</section>
+<main>
+  <article class="card"><span class="line">Linie 3</span><h2>Ab 14. Dezember im Halbstundentakt</h2><p>Zwischen Bahnhof und Spital fährt die 3 neu alle 30 Minuten, auch am Samstag.</p></article>
+  <article class="card"><span class="line">Rufbus</span><h2>Abends auf Bestellung</h2><p>Nach 20 Uhr fährt der Rufbus im ganzen Tal von Tür zu Tür. Buchen bis 30 Minuten vor der Fahrt.</p></article>
+  <article class="card"><span class="line">Baustelle</span><h2>Dorfstrasse gesperrt</h2><p>Bis 23. Dezember hält die 5 an der Ersatzhaltestelle Schulhaus.</p></article>
+</main>
+<footer>Nordtal Bus ist ein erfundenes Unternehmen. Die Suche öffnet den Planer Paths (hier mit dem Beispielfahrplan).</footer>
+<script type="module" src="../src/index.ts"></script>
+</body>
+</html>

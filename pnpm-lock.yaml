@@ -91,6 +91,16 @@ importers:
         specifier: ^5.4.11
         version: 5.4.21(@types/node@22.20.5)
 
+  apps/paths-embed:
+    dependencies:
+      '@pareto/paths':
+        specifier: workspace:*
+        version: link:../../packages/paths
+    devDependencies:
+      vite:
+        specifier: ^5.4.11
+        version: 5.4.21(@types/node@22.20.5)
+
   apps/prisme:
     dependencies:
       '@pareto/reach':

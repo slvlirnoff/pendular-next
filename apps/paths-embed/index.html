@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paths widget configurator</title>
+<meta name="claude:search" content="A configurator for the embeddable Paths trip planner widget. Change style, brand colour, layout, map, default places and search options on the left and see the live widget update on the right, then copy the HTML snippet. Like a theme builder or embed code generator for a public transport journey planner.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="./configurator/configurator.css">
+</head>
+<body>
+<header class="top">
+  <a class="mark" href="./"><span>P</span>aths <em>widget configurator</em></a>
+  <nav class="examples" aria-label="Example sites">
+    <span>See it on a site:</span>
+    <a href="./examples/hotel.html">Hotel</a>
+    <a href="./examples/tourism.html">Tourism office</a>
+    <a href="./examples/transit.html">Bus operator</a>
+  </nav>
+</header>
+<main class="app">
+  <aside class="controls" aria-label="Settings">
+    <section class="presets">
+      <h2>Start from</h2>
+      <div class="preset-row" id="presets"></div>
+    </section>
+    <div id="groups"></div>
+    <button type="button" class="reset" id="reset">Reset all settings</button>
+  </aside>
+  <section class="stage" aria-label="Preview">
+    <div class="stage-bar">
+      <div class="seg" role="group" aria-label="Screen width" id="widths"></div>
+      <div class="seg" role="group" aria-label="Host page" id="grounds"></div>
+      <span class="size" id="size"></span>
+    </div>
+    <div class="canvas" id="canvas">
+      <div class="frame" id="frame">
+        <div class="host-page" id="host">
+          <div class="host-nav"><b>Your site</b><span>Rooms</span><span>Offers</span><span class="on">Getting here</span><span>Contact</span></div>
+          <div class="host-copy">
+            <h1>Getting here</h1>
+            <p>Your page's own text sits around the widget. The widget keeps its own styles, so nothing on this page changes it, and it changes nothing on the page.</p>
+          </div>
+          <div class="slot" id="slot"></div>
+          <p class="host-foot">More of your page below the widget.</p>
+        </div>
+      </div>
+    </div>
+    <div class="out">
+      <div class="code">
+        <div class="code-head"><h2>Embed code</h2><span class="weight" id="weight"></span><button type="button" id="copy" class="btn">Copy</button></div>
+        <pre><code id="snippet"></code></pre>
+      </div>
+      <div class="events">
+        <div class="code-head"><h2>Events the page receives</h2><button type="button" id="clear" class="btn ghost">Clear</button></div>
+        <ol id="log"><li class="empty">Search, open a trip or press Book in the preview.</li></ol>
+      </div>
+    </div>
+  </section>
+</main>
+<script type="module" src="./configurator/main.ts"></script>
+</body>
+</html>

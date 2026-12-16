@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotel Gletschblick, Andermatt · Getting here</title>
+<meta name="claude:search" content="Example hotel website (fictional) with the Paths trip planner embedded on its Getting here page: the hotel is the fixed destination, arrival is set for check-in, and the last mile is an on-demand shuttle that can be booked with the train.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+  :root { --pine: #1f3b2f; --snow: #fbfaf7; --stone: #e9e4da; --ink: #1b1d1a; --muted: #5d625a; --brass: #b0802f; }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; background: var(--snow); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; }
+  a { color: inherit; }
+  nav { display: flex; align-items: center; gap: 28px; padding: 18px clamp(16px, 4vw, 48px); background: var(--pine); color: #fff; flex-wrap: wrap; }
+  nav .brand { font: 600 22px/1 Fraunces, Georgia, serif; margin-right: auto; text-decoration: none; letter-spacing: .01em; }
+  nav a:not(.brand) { text-decoration: none; font-size: 14px; opacity: .85; }
+  nav a[aria-current] { opacity: 1; border-bottom: 2px solid var(--brass); padding-bottom: 4px; }
+  .hero { position: relative; background: var(--pine); color: #fff; overflow: hidden; }
+  .hero svg { display: block; width: 100%; height: clamp(180px, 26vw, 320px); }
+  .hero h1 { position: absolute; left: clamp(16px, 4vw, 48px); bottom: clamp(20px, 4vw, 48px); margin: 0; font: 500 clamp(34px, 5vw, 56px)/1.05 Fraunces, Georgia, serif; max-width: 14ch; }
+  main { max-width: 1180px; margin: 0 auto; padding: clamp(24px, 4vw, 56px) clamp(16px, 4vw, 48px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: clamp(24px, 4vw, 56px); }
+  h2 { font: 600 28px/1.15 Fraunces, Georgia, serif; margin: 0 0 12px; color: var(--pine); }
+  p { margin: 0 0 14px; color: var(--muted); max-width: 60ch; }
+  .facts { list-style: none; padding: 0; margin: 20px 0 0; display: grid; gap: 0; border-top: 1px solid var(--stone); }
+  .facts li { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--stone); font-size: 15px; }
+  .facts b { color: var(--pine); font-weight: 600; }
+  .note { margin-top: 18px; font-size: 13px; color: var(--muted); }
+  paths-planner { --paths-font: Inter, system-ui, sans-serif; }
+  footer { background: var(--stone); padding: 28px clamp(16px, 4vw, 48px); font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } .facts li { grid-template-columns: minmax(0, 1fr); gap: 2px; } }
+</style>
+</head>
+<body>
+<nav>
+  <a class="brand" href="#">Hotel Gletschblick</a>
+  <a href="#">Rooms</a><a href="#">Restaurant</a><a href="#">Winter</a><a href="#" aria-current="page">Getting here</a><a href="#">Book a room</a>
+</nav>
+<header class="hero">
+  <svg viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+    <rect width="1200" height="320" fill="#2b4d3e"/>
+    <path d="M0 230 L160 120 L250 170 L380 60 L520 190 L640 110 L760 180 L900 70 L1040 170 L1200 100 V320 H0Z" fill="#3c6453"/>
+    <path d="M380 60 L420 100 L400 98 L380 120 L362 96 L345 100Z M900 70 L945 112 L922 108 L900 128 L880 104 L860 110Z" fill="#fbfaf7"/>
+    <path d="M0 270 L200 210 L420 250 L640 200 L880 245 L1200 205 V320 H0Z" fill="#1f3b2f"/>
+    <g fill="#f3d9a2"><rect x="940" y="236" width="70" height="34"/><rect x="930" y="226" width="90" height="12"/></g>
+    <g fill="#1f3b2f"><rect x="952" y="246" width="10" height="12"/><rect x="970" y="246" width="10" height="12"/><rect x="988" y="246" width="10" height="12"/></g>
+  </svg>
+  <h1>Arrive by train. We’ll take it from the station.</h1>
+</header>
+<main>
+  <section>
+    <h2>Getting here without a car</h2>
+    <p>Andermatt is two hours from Zürich and Basel by train, with one change at Göschenen. From the station, the hotel is a six-minute walk, or a myBuxi shuttle to the door if you have luggage or skis.</p>
+    <p>Type where you start from: the planner on the right already knows you’re coming to us, and when to be here for check-in.</p>
+    <ul class="facts">
+      <li><b>Check-in</b><span>from 15:00, reception open until 22:00</span></li>
+      <li><b>From the station</b><span>6 min on foot, or the myBuxi shuttle, booked 30 min ahead</span></li>
+      <li><b>Luggage</b><span>we collect it at Andermatt station on request</span></li>
+    </ul>
+    <p class="note">Fictional hotel. The planner below runs on Paths’ sample timetable around Andermatt.</p>
+  </section>
+  <section>
+    <paths-planner
+      demo
+      layout="panel"
+      palette="forest"
+      accent="#1f3b2f"
+      radius="round"
+      heading="Your trip to Hotel Gletschblick"
+      to="46.63570,8.59210~Hotel Gletschblick, Gotthardstrasse, Andermatt~a"
+      to-locked
+      from="47.37819,8.54019~Zürich HB~s8503000"
+      time="arrive"
+      at="15:00"
+      auto-search
+      book-url="https://plaza.example.ch/basket?trip={payload}&amp;lang={lang}"
+    ></paths-planner>
+  </section>
+</main>
+<footer><span>Hotel Gletschblick · Gotthardstrasse · Andermatt (fictional)</span><span>Trip planner by Paths</span></footer>
+<script type="module" src="../src/index.ts"></script>
+</body>
+</html>
