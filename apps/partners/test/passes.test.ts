@@ -6,7 +6,7 @@ import type { TripCollectionResponse } from '@pareto/osdm/ondemand';
 import { startPartners } from './helpers.js';
 
 let p: Awaited<ReturnType<typeof startPartners>>;
-beforeAll(async () => { p = await startPartners(18500); });
+beforeAll(async () => { p = await startPartners(18600); });
 afterAll(async () => { await p.close(); });
 
 const od = () => createOsdmClient({ base: p.url(4), tokenUrl: `${p.url(4)}/oauth/token`, clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret', headers: { 'X-Plaza-Basket': 'B-PASS' } });
@@ -14,9 +14,9 @@ const at = (h: number) => { const d = new Date(Date.now() + 2 * 86400_000); d.se
 const anna = { externalRef: 'anna', type: 'PERSON', dateOfBirth: '1988-04-12' };
 const annaSpec = { ...anna, detail: { firstName: 'Anna', lastName: 'Muster' } };
 
-async function buy(product: string, who = annaSpec) {
+async function buy(product: string, who = annaSpec, validFrom = new Date().toISOString()) {
   const c = od();
-  const o = await c.post<OfferCollectionResponse>('/offers', { nonTripSearchCriteria: { validFrom: new Date().toISOString() }, offerSearchCriteria: { productTags: [product] }, anonymousPassengerSpecifications: [{ externalRef: who.externalRef, type: who.type, dateOfBirth: who.dateOfBirth }] });
+  const o = await c.post<OfferCollectionResponse>('/offers', { nonTripSearchCriteria: { validFrom }, offerSearchCriteria: { productTags: [product] }, anonymousPassengerSpecifications: [{ externalRef: who.externalRef, type: who.type, dateOfBirth: who.dateOfBirth }] });
   const offer = o.offers![0]!;
   const b = await c.post<BookingResponse>('/bookings', { offers: [{ offerId: offer.offerId, passengerRefs: [who.externalRef] }], passengerSpecifications: [who] });
   const ff = await c.post<FulfillmentCollectionResponse>(`/bookings/${b.booking!.id}/fulfillments`, {});
@@ -70,10 +70,54 @@ describe('myBuxi passes', () => {
     expect((await c.get<{ left: number }>(`/x-passes/${number}`)).left).toBe(9);
   });
 
-  it('refuses a booking where the name is not the pass holder', async () => {
+  it('refuses a booking where the name is not the pass holder, without naming the holder', async () => {
     const { number } = await buy('MYBUXI_MONTH');
     const pax = [{ ...anna, cards: [{ type: 'TRAVEL_PASS', code: 'MYBUXI_MONTH', issuer: '9039', number }] }];
     const o = await rideOffer(pax, 15);
-    await expect(od().post('/bookings', { offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: ['anna'] }], passengerSpecifications: [{ ...pax[0], detail: { firstName: 'Eva', lastName: 'Other' } }] })).rejects.toMatchObject({ status: 409 });
+    const e = await od().post('/bookings', { offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: ['anna'] }], passengerSpecifications: [{ ...pax[0], detail: { firstName: 'Eva', lastName: 'Other' } }] }).catch((x: { status: number; message: string; problems?: { detail?: string; title?: string }[] }) => x);
+    expect(e).toMatchObject({ status: 409 });
+    expect(JSON.stringify(e)).not.toMatch(/Anna|Muster/);
+  });
+
+  it('a pass the offer refused does not block the booking at full fare', async () => {
+    const { number } = await buy('MYBUXI_WEEK');
+    // Someone else's pass: refused on the offer (full fare), then booked under their own name.
+    const pax = [{ externalRef: 'eva', type: 'PERSON', dateOfBirth: '1991-01-01', cards: [{ type: 'TRAVEL_PASS', code: 'MYBUXI_WEEK', issuer: '9039', number }] }];
+    const o = await rideOffer(pax, 16);
+    expect(o.offers![0]!.offerSummary!.minimalPrice.amount).toBe(800);
+    expect((o.offers![0]!.admissionOfferParts![0] as { 'x-cardRefused'?: string })['x-cardRefused']).not.toMatch(/Anna|Muster|birth/);
+    const b = await od().post<BookingResponse>('/bookings', { offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: ['eva'] }], passengerSpecifications: [{ ...pax[0], detail: { firstName: 'Eva', lastName: 'Other' } }] });
+    expect(b.booking!.id).toBeDefined();
+  });
+
+  it('a personal pass covers one rider of a ride', async () => {
+    const { number } = await buy('MYBUXI_WEEK');
+    const card = [{ type: 'TRAVEL_PASS', code: 'MYBUXI_WEEK', issuer: '9039', number }];
+    const o = await rideOffer([{ ...anna, cards: card }, { ...anna, externalRef: 'twin', cards: card }], 17);
+    const parts = o.offers![0]!.admissionOfferParts! as { price: { amount: number }; 'x-cardRefused'?: string }[];
+    expect(parts.map((x) => x.price.amount)).toEqual([0, 800]);
+    expect(parts[1]!['x-cardRefused']).toMatch(/another rider/);
+  });
+
+  it('a weekly pass is not refunded while a ride uses it; it is once the ride is refunded', async () => {
+    const start = new Date(Date.now() + 2 * 86400_000);
+    const { number, booking: passBooking } = await buy('MYBUXI_WEEK', annaSpec, start.toISOString());
+    const pax = [{ ...anna, cards: [{ type: 'TRAVEL_PASS', code: 'MYBUXI_WEEK', issuer: '9039', number }] }];
+    const o = await rideOffer(pax, 12);
+    expect(o.offers![0]!.offerSummary!.minimalPrice.amount).toBe(0);
+    const c = od();
+    const ride = await c.post<BookingResponse>('/bookings', { offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: ['anna'] }], passengerSpecifications: [{ ...pax[0], detail: annaSpec.detail }] });
+    await c.post(`/bookings/${ride.booking!.id}/fulfillments`, {});
+    await expect(c.post(`/bookings/${passBooking.id}/refund-offers`, {})).rejects.toMatchObject({ status: 409 });
+    const ro = await c.post<RefundOfferCollectionResponse>(`/bookings/${ride.booking!.id}/refund-offers`, {});
+    await c.patch(`/bookings/${ride.booking!.id}/refund-offers/${ro.refundOffers![0]!.id}`, { status: 'CONFIRMED' });
+    const back = await c.post<RefundOfferCollectionResponse>(`/bookings/${passBooking.id}/refund-offers`, {});
+    expect(back.refundOffers![0]!.refundableAmount!.amount).toBe(6000);
+  });
+
+  it('starts a pass on the Zurich day, also just after midnight there', async () => {
+    // 23:30 UTC on 31 Dec is 00:30 on 1 Jan in Zurich.
+    const { validity } = await import('../src/ondemand/tariff.js');
+    expect(validity('MYBUXI_WEEK', '2026-12-31T23:30:00Z')).toEqual({ validFrom: '2026-12-31T23:00:00.000Z', validUntil: '2027-01-07T23:00:00.000Z' });
   });
 });

@@ -8,9 +8,12 @@ import { newId } from '../shared/log.js';
  *   children under 12 ride free with an adult, young people up to 16 pay half;
  *   Gotthard Member Club (ski pass Andermatt-Sedrun-Disentis) 10 % off single rides;
  *   Andermatt guest card 10 % off single rides (andermatt-sedrun-disentis.ch), not with other discounts.
- * Half Fare and GA are not accepted. The demo zone (GTFS-Flex odv_31) counts as one fare zone, so passes
- * here are one-zone passes; the real Gotthard tariff has several zones (Andermatt-Hospental, Realp-Zumdorf,
- * Göschenen, Wassen).
+ * The demo zone (GTFS-Flex odv_31) counts as one fare zone, so passes here are one-zone passes; the real
+ * Gotthard tariff has several zones (Andermatt-Hospental, Realp-Zumdorf, Göschenen, Wassen).
+ *
+ * Demo assumptions, not on mybuxi.ch: the monthly pass runs 30 days; the 10-ride card is valid 2 years;
+ * Half Fare and GA give nothing (the page does not mention them); passes cost the same for 12-15 year olds;
+ * a pass is refunded in full before its first day and while no ride uses it, a 10-ride card while unused.
  */
 
 export const ISSUER = '9039';
@@ -44,7 +47,7 @@ export interface IssuedPass {
   status: 'pending' | 'valid' | 'refunded';
   bookingId: string;
   basketId?: string;
-  /** Fields taken per ride booking (10-ride card), given back on a refund. */
+  /** Ride bookings that use the pass (fields: 10-ride card fields taken, 0 for a personal pass), given back on a release or refund. */
   uses: { bookingId: string; passengerRef: string; fields: number; at: string; back?: boolean }[];
 }
 
@@ -54,7 +57,8 @@ export const passNumber = (p: PassProduct) => `${PREFIX[p]}-${newId('', 6).toUpp
 /** Start of the day in Zürich (the pass validity starts at 00:00 local time). */
 export function validity(product: PassProduct, from: string): { validFrom: string; validUntil: string } {
   const p = PASS_PRODUCTS[product];
-  const day = from.slice(0, 10);
+  // The day in Zurich (00:30 Zurich is still the previous day in UTC).
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date(from));
   const start = zurichMidnight(day);
   const end = p.days ? zurichMidnight(addDays(day, p.days)) : zurichMidnight(addDays(day, 365 * 2));
   return { validFrom: start.toISOString(), validUntil: end.toISOString() };
@@ -83,8 +87,8 @@ export interface RiderFare {
   applied: CardReference[];
   /** A card the rider showed that does not count, and why. */
   refused?: string;
-  /** 10-ride card fields this ride takes. */
-  fields?: { number: string; n: number };
+  /** The pass this ride uses, and the 10-ride card fields it takes (0 for a personal pass). */
+  use?: { number: string; fields: number };
 }
 
 export class Passes {
@@ -122,11 +126,11 @@ export class Passes {
       const why = this.invalid(pass, card, p, rideAt, taken, self);
       if (why || !pass) return { centimes: base, summary: `myBuxi ride, ${who}`, applied: [], refused: why ?? 'pass not found' };
       const def = PASS_PRODUCTS[pass.product];
+      taken.set(pass.number, (taken.get(pass.number) ?? 0) + 1);
       if (pass.product === 'MYBUXI_10') {
-        taken.set(pass.number, (taken.get(pass.number) ?? 0) + 1);
-        return { centimes: 0, summary: `myBuxi ride, ${who}, one field of the 10-ride card ${pass.number}`, applied: [{ ...card, type: 'MULTI_RIDE', issuer: ISSUER, code: pass.product, number: pass.number }], fields: { number: pass.number, n: 1 } };
+        return { centimes: 0, summary: `myBuxi ride, ${who}, one field of the 10-ride card ${pass.number}`, applied: [{ ...card, type: 'MULTI_RIDE', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields: 1 } };
       }
-      return { centimes: 0, summary: `myBuxi ride, ${who}, covered by the ${def.name} ${pass.number}`, applied: [{ ...card, type: 'TRAVEL_PASS', issuer: ISSUER, code: pass.product, number: pass.number }] };
+      return { centimes: 0, summary: `myBuxi ride, ${who}, covered by the ${def.name} ${pass.number}`, applied: [{ ...card, type: 'TRAVEL_PASS', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields: 0 } };
     });
   }
 
@@ -138,7 +142,10 @@ export class Passes {
     const t = at.getTime();
     if (t < Date.parse(pass.validFrom)) return `pass ${pass.number} starts on ${pass.validFrom.slice(0, 10)}`;
     if (t >= Date.parse(pass.validUntil)) return `pass ${pass.number} ended on ${pass.validUntil.slice(0, 10)}`;
-    if (pass.holder && p.dateOfBirth && p.dateOfBirth !== pass.holder.dateOfBirth) return `pass ${pass.number} belongs to someone else (date of birth)`;
+    // No hint of whose pass it is: anyone can type a number.
+    if (pass.holder && p.dateOfBirth !== pass.holder.dateOfBirth) return `pass ${pass.number} is personal and belongs to someone else`;
+    // A personal pass covers one rider of a ride.
+    if (pass.holder && (taken.get(pass.number) ?? 0) > 0) return `pass ${pass.number} already covers another rider of this ride`;
     if (pass.product === 'MYBUXI_10') {
       const left = (pass.left ?? 0) + (self?.bookingId ? pass.uses.filter((u) => u.bookingId === self.bookingId && !u.back).reduce((s, u) => s + u.fields, 0) : 0);
       if (left - (taken.get(pass.number) ?? 0) < 1) return `10-ride card ${pass.number} has no field left`;
@@ -146,13 +153,17 @@ export class Passes {
     return null;
   }
 
-  /** Personal passes: the name on the booking must be the holder's. */
-  holderMismatch(specs: PassengerSpecification[]): string | null {
+  /**
+   * Personal passes: the name on the booking must be the holder's, for the riders the offer let ride on it
+   * (`used`: externalRef → pass number). A pass the offer refused costs the full fare and is not checked again.
+   * The answer names no holder.
+   */
+  holderMismatch(specs: PassengerSpecification[], used: Map<string, string>): string | null {
     for (const s of specs) {
-      const c = Passes.operatorCard(s);
-      const pass = c?.number ? this.issued.get(c.number.trim().toUpperCase()) : undefined;
-      if (!pass?.holder || !s.detail) continue;
-      if (norm(s.detail.firstName) !== norm(pass.holder.firstName) || norm(s.detail.lastName) !== norm(pass.holder.lastName)) return `Pass ${pass.number} belongs to ${pass.holder.firstName} ${pass.holder.lastName}, not to ${s.detail.firstName} ${s.detail.lastName}`;
+      const num = used.get(s.externalRef);
+      const pass = num ? this.issued.get(num) : undefined;
+      if (!pass?.holder) continue;
+      if (!s.detail || norm(s.detail.firstName) !== norm(pass.holder.firstName) || norm(s.detail.lastName) !== norm(pass.holder.lastName)) return `Pass ${pass.number} is personal and the name of ${s.detail?.firstName ?? 'this traveller'} does not match its holder`;
     }
     return null;
   }

@@ -68,19 +68,20 @@ export function createOndemand(info: MockInfo): Mock {
   const passOffer = (b: StoredBooking) => (b.offers[0]?.meta as PassOfferMeta | undefined)?.pass;
   const passOf = (b: StoredBooking) => (b.meta as BookingMeta | undefined)?.pass;
 
-  /** 10-ride card fields the riders of a ride booking take (from the offer parts' x-fields). */
-  function fieldsOf(b: StoredBooking): { number: string; passengerRef: string; n: number }[] {
+  /** The passes the riders of a ride booking use (from the offer parts' x-use): 10-ride fields, or 0 for a personal pass. */
+  function usesOf(b: StoredBooking): { number: string; externalRef: string; passengerRef: string; n: number }[] {
     const byRef = new Map(b.booking.passengers.map((p) => [p.externalRef, p.id]));
     return b.offers.flatMap((so) => (so.offer.admissionOfferParts ?? []).flatMap((part) => {
-      const f = (part as { 'x-fields'?: { number: string; n: number } })['x-fields'];
+      const u = (part as { 'x-use'?: { number: string; fields: number } })['x-use'];
       const ref = part.passengerRefs[0];
-      return f && ref ? [{ number: f.number, passengerRef: byRef.get(ref) ?? ref, n: f.n }] : [];
+      return u && ref && byRef.has(ref) ? [{ number: u.number, externalRef: ref, passengerRef: byRef.get(ref)!, n: u.fields }] : [];
     }));
   }
   function giveBack(b: StoredBooking, passengerIds?: string[]) {
     for (const p of passes.issued.values()) for (const u of p.uses) {
       if (u.bookingId !== b.booking.id || u.back || (passengerIds && !passengerIds.includes(u.passengerRef))) continue;
       u.back = true;
+      if (!u.fields) continue;
       p.left = (p.left ?? 0) + u.fields;
       note('ondemand', 'note', `${u.fields} field${u.fields > 1 ? 's' : ''} back on the 10-ride card ${p.number} (${p.left} left)`, { basketId: b.basketId });
     }
@@ -109,13 +110,15 @@ export function createOndemand(info: MockInfo): Mock {
       }
       const m = tripMeta(b);
       if (!m) return 'The trip is unknown or too old; search again';
-      // A personal pass travels with its holder only; 10-ride card fields are taken now, given back on release.
-      const wrong = passes.holderMismatch(b.booking.passengers);
+      // A personal pass travels with its holder only (riders the offer let ride on it); 10-ride card fields are
+      // taken now, given back on release. Every use is recorded: a pass a live ride uses is not refunded.
+      const need = usesOf(b);
+      const wrong = passes.holderMismatch(b.booking.passengers, new Map(need.map((u) => [u.externalRef, u.number])));
       if (wrong) return wrong;
-      const need = fieldsOf(b);
       for (const [num, n] of Object.entries(need.reduce<Record<string, number>>((acc, f) => ({ ...acc, [f.number]: (acc[f.number] ?? 0) + f.n }), {}))) {
         const card = passes.issued.get(num);
-        if (!card || card.status !== 'valid' || (card.left ?? 0) < n) return `The 10-ride card ${num} has ${card?.left ?? 0} field${card?.left === 1 ? '' : 's'} left, ${n} needed`;
+        if (!card || card.status !== 'valid') return `The pass ${num} is no longer valid`;
+        if (n > 0 && (card.left ?? 0) < n) return `The 10-ride card ${num} has ${card.left ?? 0} field${card.left === 1 ? '' : 's'} left, ${n} needed`;
       }
       // Re-check: someone may have taken the seat since the search. One seat per traveller the booked
       // offers cover (not everyone in passengerSpecifications: part of a family may not ride).
@@ -125,7 +128,7 @@ export function createOndemand(info: MockInfo): Mock {
       const ride = dispatcher.place(again, m.from, m.to, riders, 'held', { bookingId: b.booking.id, basketId: b.basketId });
       for (const f of need) {
         const card = passes.issued.get(f.number)!;
-        card.left = (card.left ?? 0) - f.n;
+        if (f.n > 0) card.left = (card.left ?? 0) - f.n;
         card.uses.push({ bookingId: b.booking.id, passengerRef: f.passengerRef, fields: f.n, at: new Date().toISOString() });
       }
       b.meta = { ride: { status: 'BOOKED', rideId: ride.id, vehicleId: ride.vehicleId, steps: [] } } satisfies BookingMeta;
@@ -190,8 +193,9 @@ export function createOndemand(info: MockInfo): Mock {
     refundFee: (b, paid) => {
       const pass = passOf(b);
       if (pass) {
-        // A pass is refunded in full before it starts; a 10-ride card only while no field is used.
-        if (pass.product === 'MYBUXI_10') return pass.left === PASS_PRODUCTS.MYBUXI_10.rides && !pass.uses.some((u) => !u.back) ? 0 : null;
+        // Demo rule: refunded in full while no ride booking uses it, a weekly or monthly pass also only before its first day.
+        if (pass.uses.some((u) => !u.back)) return null;
+        if (pass.product === 'MYBUXI_10') return pass.left === PASS_PRODUCTS.MYBUXI_10.rides ? 0 : null;
         return Date.now() < Date.parse(pass.validFrom) ? 0 : null;
       }
       const m = tripMeta(b);
@@ -581,7 +585,7 @@ function offerOf(trip: Trip, pax: AnonymousPassengerSpecification[], passes: Pas
       ...(f.applied.length ? { appliedReductions: f.applied } : {}),
       // Extensions: why a card the rider showed does not count; the 10-ride card fields this ride takes.
       ...(f.refused ? { 'x-cardRefused': f.refused } : {}),
-      ...(f.fields ? { 'x-fields': f.fields } : {}),
+      ...(f.use ? { 'x-use': f.use } : {}),
     } as AdmissionOfferPart;
   });
   const total = parts.reduce((s, p) => s + p.price.amount, 0) / 100;
