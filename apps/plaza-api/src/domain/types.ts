@@ -12,6 +12,22 @@ export type Lang = 'en' | 'de' | 'fr' | 'it';
  */
 export type Card = 'none' | 'half-fare' | 'ga' | 'junior';
 
+/**
+ * A pass or card of the on-demand operator the traveller shows when booking a ride (myBuxi Gotthard tariff):
+ * weekly or monthly pass (rides free, personal), 10-ride card (one field a ride, transferable),
+ * Gotthard Member Club or Andermatt guest card (10 % off single rides). Sent to the operator only.
+ */
+export type PassKind = 'mybuxi-week' | 'mybuxi-month' | 'mybuxi-10' | 'gotthard-member' | 'andermatt-guest';
+export const PASS_KINDS: PassKind[] = ['mybuxi-week', 'mybuxi-month', 'mybuxi-10', 'gotthard-member', 'andermatt-guest'];
+export interface TravellerPass {
+  kind: PassKind;
+  /** The pass number (MBX-W-…) or the card number. */
+  number: string;
+}
+
+/** A pass Plaza sells (OSDM non-trip offer of the on-demand operator). */
+export type PassProduct = 'MYBUXI_WEEK' | 'MYBUXI_MONTH' | 'MYBUXI_10';
+
 export interface Traveller {
   id: string;
   /** A saved companion of the signed-in customer this traveller came from. */
@@ -21,6 +37,8 @@ export interface Traveller {
   /** yyyy-mm-dd */
   birthDate: string;
   card: Card;
+  /** A pass or card of the on-demand operator, for rides. */
+  pass?: TravellerPass;
 }
 
 export interface Customer {
@@ -38,7 +56,7 @@ export interface Money {
   currency: string;
 }
 
-export type SegmentKind = 'train' | 'ondemand';
+export type SegmentKind = 'train' | 'ondemand' | 'pass';
 export type Gateway = 'smapi' | 'ondemand';
 
 /** One vehicle of a segment, for display (from the Paths payload or the gateway's trip). */
@@ -77,6 +95,12 @@ export interface SegmentOffer {
   until?: string;
   /** Each traveller's share in centimes (traveller id → amount), from the admission offer parts' passengerRefs. */
   perTraveller?: Record<string, number>;
+  /** What the operator applied per traveller (e.g. "covered by the weekly pass MBX-W-…"). */
+  applied?: Record<string, string>;
+  /** A pass or card a traveller showed that does not count, and why (the full fare is charged). */
+  refused?: Record<string, string>;
+  /** Pass offers: when the pass is valid. */
+  valid?: { from: string; until: string };
 }
 
 export interface SegmentBooking {
@@ -142,6 +166,8 @@ export interface Segment {
   departure: string;
   arrival: string;
   rides: Ride[];
+  /** A pass: the product, its validity and, once issued, its number. */
+  pass?: { product: PassProduct; validFrom: string; validUntil?: string; number?: string };
   /** On-demand: pick-up window, the zone and the gateway's trip. */
   window?: TimeWindow;
   zone?: string;

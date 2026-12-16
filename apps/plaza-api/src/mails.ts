@@ -3,12 +3,12 @@ import { isPdf } from './partners/pdf.js';
 import type { Basket, Lang } from './domain/types.js';
 import { zurichParts } from './time.js';
 
-type Strings = Record<'subject' | 'booked' | 'order' | 'train' | 'ride' | 'pickup' | 'total' | 'open' | 'demo' | 'failSubject' | 'fail', string>;
+type Strings = Record<'subject' | 'booked' | 'order' | 'train' | 'ride' | 'pass' | 'passNo' | 'validTo' | 'pickup' | 'total' | 'open' | 'demo' | 'failSubject' | 'fail', string>;
 const T: Record<Lang, Strings> = {
-  en: { subject: 'Your Plaza booking', booked: 'Your trip is booked', order: 'Order', train: 'Train ticket', ride: 'mybuxi ride', pickup: 'Pick-up', total: 'Paid', open: 'Show tickets and manage the booking', demo: 'Demo: these tickets are not valid for travel.', failSubject: 'Booking failed, refunded', fail: 'An operator could not confirm your booking. We refunded the full amount to your card.' },
-  de: { subject: 'Ihre Plaza-Buchung', booked: 'Ihre Reise ist gebucht', order: 'Bestellung', train: 'Zugbillett', ride: 'mybuxi-Fahrt', pickup: 'Abholung', total: 'Bezahlt', open: 'Billette anzeigen und Buchung verwalten', demo: 'Demo: Diese Billette gelten nicht für die Reise.', failSubject: 'Buchung fehlgeschlagen, erstattet', fail: 'Ein Anbieter konnte Ihre Buchung nicht bestätigen. Wir haben den ganzen Betrag auf Ihre Karte erstattet.' },
-  fr: { subject: 'Votre réservation Plaza', booked: 'Votre voyage est réservé', order: 'Commande', train: 'Billet de train', ride: 'Course mybuxi', pickup: 'Prise en charge', total: 'Payé', open: 'Voir les billets et gérer la réservation', demo: 'Démo : ces billets ne sont pas valables pour voyager.', failSubject: 'Réservation échouée, remboursée', fail: "Un opérateur n'a pas pu confirmer votre réservation. Nous avons remboursé le montant total sur votre carte." },
-  it: { subject: 'La sua prenotazione Plaza', booked: 'Il suo viaggio è prenotato', order: 'Ordine', train: 'Biglietto del treno', ride: 'Corsa mybuxi', pickup: 'Partenza', total: 'Pagato', open: 'Mostra i biglietti e gestisci la prenotazione', demo: 'Demo: questi biglietti non sono validi per viaggiare.', failSubject: 'Prenotazione non riuscita, rimborsata', fail: "Un operatore non ha potuto confermare la prenotazione. Abbiamo rimborsato l'importo intero sulla sua carta." },
+  en: { subject: 'Your Plaza booking', booked: 'Your trip is booked', order: 'Order', train: 'Train ticket', ride: 'mybuxi ride', pass: 'Pass', passNo: 'pass number', validTo: 'to', pickup: 'Pick-up', total: 'Paid', open: 'Show tickets and manage the booking', demo: 'Demo: these tickets are not valid for travel.', failSubject: 'Booking failed, refunded', fail: 'An operator could not confirm your booking. We refunded the full amount to your card.' },
+  de: { subject: 'Ihre Plaza-Buchung', booked: 'Ihre Reise ist gebucht', order: 'Bestellung', train: 'Zugbillett', ride: 'mybuxi-Fahrt', pass: 'Abo', passNo: 'Abonummer', validTo: 'bis', pickup: 'Abholung', total: 'Bezahlt', open: 'Billette anzeigen und Buchung verwalten', demo: 'Demo: Diese Billette gelten nicht für die Reise.', failSubject: 'Buchung fehlgeschlagen, erstattet', fail: 'Ein Anbieter konnte Ihre Buchung nicht bestätigen. Wir haben den ganzen Betrag auf Ihre Karte erstattet.' },
+  fr: { subject: 'Votre réservation Plaza', booked: 'Votre voyage est réservé', order: 'Commande', train: 'Billet de train', ride: 'Course mybuxi', pass: 'Abonnement', passNo: 'numéro', validTo: 'au', pickup: 'Prise en charge', total: 'Payé', open: 'Voir les billets et gérer la réservation', demo: 'Démo : ces billets ne sont pas valables pour voyager.', failSubject: 'Réservation échouée, remboursée', fail: "Un opérateur n'a pas pu confirmer votre réservation. Nous avons remboursé le montant total sur votre carte." },
+  it: { subject: 'La sua prenotazione Plaza', booked: 'Il suo viaggio è prenotato', order: 'Ordine', train: 'Biglietto del treno', ride: 'Corsa mybuxi', pass: 'Abbonamento', passNo: 'numero', validTo: 'al', pickup: 'Partenza', total: 'Pagato', open: 'Mostra i biglietti e gestisci la prenotazione', demo: 'Demo: questi biglietti non sono validi per viaggiare.', failSubject: 'Prenotazione non riuscita, rimborsata', fail: "Un operatore non ha potuto confermare la prenotazione. Abbiamo rimborsato l'importo intero sulla sua carta." },
 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -17,12 +17,18 @@ const day = (iso: string) => {
   return `${p.date.slice(8, 10)}.${p.date.slice(5, 7)}.${p.date.slice(0, 4)} ${p.time}`;
 };
 const hm = (iso: string) => zurichParts(iso).time;
+const date = (iso: string) => day(iso).slice(0, 10);
 const chf = (c: number) => `CHF ${(c / 100).toFixed(2)}`;
 
 export function orderMail(b: Basket, web: string) {
   const t = T[b.lang] ?? T.en;
   const link = `${web}/order/${b.id}?t=${b.token}`;
   const rows = b.segments.map((s) => {
+    if (s.kind === 'pass') {
+      const valid = `${date(s.pass?.validFrom ?? s.departure)}${s.pass?.validUntil ? ` ${t.validTo} ${date(new Date(Date.parse(s.pass.validUntil) - 1).toISOString())}` : ''}`;
+      const no = s.pass?.number ? `, ${t.passNo} ${s.pass.number}` : '';
+      return { text: `${t.pass}: ${s.from.name}, ${valid}${no}, ${chf(s.offer?.price.amount ?? 0)}`, html: `<tr><td style="padding:6px 0">${esc(t.pass)}: ${esc(s.from.name)}<br><span style="color:#4b5563">${esc(valid)}${esc(no)}</span></td><td style="text-align:right">${chf(s.offer?.price.amount ?? 0)}</td></tr>` };
+    }
     const what = s.kind === 'train' ? t.train : t.ride;
     const when = s.kind === 'ondemand' && s.window ? `${t.pickup} ${hm(s.window.start)}–${hm(s.window.end)}` : day(s.departure);
     return { text: `${what}: ${s.from.name} → ${s.to.name}, ${when}, ${chf(s.offer?.price.amount ?? 0)}`, html: `<tr><td style="padding:6px 0">${esc(what)}<br><span style="color:#4b5563">${esc(s.from.name)} → ${esc(s.to.name)} · ${esc(when)}</span></td><td style="text-align:right">${chf(s.offer?.price.amount ?? 0)}</td></tr>` };

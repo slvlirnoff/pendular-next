@@ -5,7 +5,7 @@
  * Same code against the mocks and the real gateways: only base URLs and credentials change.
  */
 import { createOsdmClient, OsdmError, priceValue, stopNumberOf, stopRef, SWISS_CARDS, type OsdmClient, type smapi, type ondemand } from '@pareto/osdm';
-import type { Card, Money, Place, Ride, Segment, SegmentBooking, SegmentOffer, SegmentTicket, TimeWindow, Traveller } from '../domain/types.js';
+import type { Card, Money, PassKind, Place, Ride, Segment, SegmentBooking, SegmentOffer, SegmentTicket, TimeWindow, Traveller } from '../domain/types.js';
 import { ageOn } from '../store.js';
 import { zurichOffset } from '../time.js';
 
@@ -29,6 +29,22 @@ function cards(card: Card): smapi.CardReference[] {
   return [];
 }
 
+/** myBuxi's cards (issuer 9039, the operator's code): passes as TRAVEL_PASS / MULTI_RIDE, discount cards as LOYALTY_CARD. */
+const OPERATOR_CARDS: Record<PassKind, Pick<smapi.CardReference, 'type' | 'code'>> = {
+  'mybuxi-week': { type: 'TRAVEL_PASS', code: 'MYBUXI_WEEK' },
+  'mybuxi-month': { type: 'TRAVEL_PASS', code: 'MYBUXI_MONTH' },
+  'mybuxi-10': { type: 'MULTI_RIDE', code: 'MYBUXI_10' },
+  'gotthard-member': { type: 'LOYALTY_CARD', code: 'GOTTHARD_MEMBER' },
+  'andermatt-guest': { type: 'LOYALTY_CARD', code: 'ANDERMATT_GUEST' },
+};
+export const MYBUXI_ISSUER = '9039';
+
+/** The cards a gateway gets: SBB's for trains; for the on-demand operator, its own pass or card only (it takes no Half Fare or GA). */
+function cardsFor(t: Traveller, operator: boolean): smapi.CardReference[] {
+  if (!operator) return cards(t.card);
+  return t.pass ? [{ ...OPERATOR_CARDS[t.pass.kind], issuer: MYBUXI_ISSUER, number: t.pass.number }] : [];
+}
+
 /** OSDM passenger type from the age on the travel day (Swiss rule: children 6-15 pay, under 6 travel free). */
 export function passengerType(t: Traveller, on: string): string {
   const age = ageOn(t.birthDate, on);
@@ -37,16 +53,16 @@ export function passengerType(t: Traveller, on: string): string {
   return 'PERSON';
 }
 
-export const anonymousPassengers = (ts: Traveller[], on: string): smapi.AnonymousPassengerSpecification[] =>
-  ts.map((t) => ({ externalRef: t.id, type: passengerType(t, on), dateOfBirth: t.birthDate, cards: cards(t.card) }));
+export const anonymousPassengers = (ts: Traveller[], on: string, operator = false): smapi.AnonymousPassengerSpecification[] =>
+  ts.map((t) => ({ externalRef: t.id, type: passengerType(t, on), dateOfBirth: t.birthDate, cards: cardsFor(t, operator) }));
 
 /** Every traveller by name (a family: the booker enters partner and children); contact details go on the purchaser. */
-export const passengerSpecs = (ts: Traveller[], on: string): smapi.PassengerSpecification[] =>
+export const passengerSpecs = (ts: Traveller[], on: string, operator = false): smapi.PassengerSpecification[] =>
   ts.map((t) => ({
     externalRef: t.id,
     type: passengerType(t, on),
     dateOfBirth: t.birthDate,
-    cards: cards(t.card),
+    cards: cardsFor(t, operator),
     detail: { firstName: t.firstName, lastName: t.lastName },
   }));
 
@@ -71,7 +87,13 @@ function segmentOffer(o: smapi.Offer): SegmentOffer {
   const currency = parts[0]?.price.currency ?? o.offerSummary?.minimalPrice.currency ?? 'CHF';
   // A part priced for several passengers is split evenly between them.
   const perTraveller: Record<string, number> = {};
+  const applied: Record<string, string> = {};
+  const refused: Record<string, string> = {};
   for (const p of parts) {
+    const ref = p.passengerRefs?.[0];
+    const no = (p as { 'x-cardRefused'?: string })['x-cardRefused'];
+    if (ref && no) refused[ref] = no;
+    if (ref && (p as { appliedReductions?: unknown[] }).appliedReductions?.length && p.summary) applied[ref] = p.summary;
     const refs = p.passengerRefs ?? [];
     const c = Math.round(priceValue(p.price) * 100);
     refs.forEach((r, i) => (perTraveller[r] = (perTraveller[r] ?? 0) + Math.floor(c / refs.length) + (i < c % refs.length ? 1 : 0)));
@@ -80,6 +102,9 @@ function segmentOffer(o: smapi.Offer): SegmentOffer {
     offerId: o.offerId,
     price: { amount, currency },
     ...(Object.keys(perTraveller).length ? { perTraveller } : {}),
+    ...(Object.keys(applied).length ? { applied } : {}),
+    ...(Object.keys(refused).length ? { refused } : {}),
+    ...(parts.length === 1 && !parts[0]!.tripCoverage && parts[0]!.validFrom && parts[0]!.validUntil ? { valid: { from: parts[0]!.validFrom, until: parts[0]!.validUntil } } : {}),
     summary: o.summary ?? parts[0]?.summary ?? '',
     until: o.preBookableUntil,
   };
@@ -97,14 +122,14 @@ function problemText(e: unknown): string {
 }
 export { problemText };
 
-function shared(client: OsdmClient, cfg: GatewayConfig) {
+function shared(client: OsdmClient, cfg: GatewayConfig, operator = false) {
   return {
     /** attempt: a new booking for the same segment (after "More time") needs its own idempotency key. */
     async book(basketId: string, s: Segment, ts: Traveller[], purchaser: { firstName?: string; lastName?: string; email?: string; phone?: string }, attempt = 0): Promise<SegmentBooking> {
       if (!s.offer) throw new Error('no offer');
       const req: smapi.BookingRequest = {
         offers: [{ offerId: s.offer.offerId, passengerRefs: ts.map((t) => t.id), afterSaleByRetailerOnly: null }],
-        passengerSpecifications: passengerSpecs(ts, s.departure),
+        passengerSpecifications: passengerSpecs(ts, s.departure, operator),
         ...(purchaserSpec(purchaser) ? { purchaser: purchaserSpec(purchaser)! } : {}),
         externalRef: `${basketId}-${s.id}`,
       };
@@ -262,7 +287,7 @@ const placeRef = (p: Place): smapi.PlaceRef =>
 /** The on-demand operator (OSDM 3.12). */
 export function onDemandGateway(cfg: GatewayConfig) {
   const client = createOsdmClient({ ...cfg, requestor: cfg.requestor ?? 'plaza-demo' });
-  const base = shared(client, cfg);
+  const base = shared(client, cfg, true);
   return {
     ...base,
     async zones(): Promise<ondemand.ZoneDefinition[]> {
@@ -281,7 +306,7 @@ export function onDemandGateway(cfg: GatewayConfig) {
         destination: placeRef(to),
         departureTime: zurichOffset(at),
         parameters: { numberOfPassengers: people.length },
-        anonymousPassengerSpecifications: anonymousPassengers(people, at),
+        anonymousPassengerSpecifications: anonymousPassengers(people, at, true),
       } as unknown as ondemand.TripsCollectionRequest;
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<ondemand.TripCollectionResponse>('/trips-collection', req);
       return (r.trips ?? []).flatMap((t) => {
@@ -306,12 +331,36 @@ export function onDemandGateway(cfg: GatewayConfig) {
       });
     },
     async offer(basketId: string, s: Segment, ts: Traveller[]): Promise<SegmentOffer> {
+      if (s.kind === 'pass') return this.passOffer(basketId, s, ts);
       if (!s.tripId) throw new NoOffer('no ride picked');
-      const req: ondemand.OnDemandOfferRequest = { tripIds: [s.tripId], anonymousPassengerSpecifications: anonymousPassengers(ts, s.departure) };
+      const req: ondemand.OnDemandOfferRequest = { tripIds: [s.tripId], anonymousPassengerSpecifications: anonymousPassengers(ts, s.departure, true) };
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.OfferCollectionResponse>('/offers', req);
       const o = pickOffer(r);
       if (!o) throw new NoOffer('ride full', r.problems?.[0]?.detail ?? undefined);
       return segmentOffer(o);
+    },
+    /** A pass for its holder (the one traveller): OSDM non-trip offer, from the day it starts, for the product asked. */
+    async passOffer(basketId: string, s: Segment, ts: Traveller[]): Promise<SegmentOffer> {
+      if (!s.pass) throw new NoOffer('no pass picked');
+      if (ts.length !== 1) throw new NoOffer('a pass is for one person');
+      const req: smapi.OfferCollectionRequest = {
+        nonTripSearchCriteria: { validFrom: zurichOffset(s.pass.validFrom) },
+        offerSearchCriteria: { productTags: [s.pass.product] },
+        anonymousPassengerSpecifications: anonymousPassengers(ts, s.pass.validFrom, true).map((p) => ({ ...p, cards: [] })),
+      };
+      const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.OfferCollectionResponse>('/offers', req);
+      const o = (r.offers ?? []).find((x) => x.products?.some((p) => p.code === s.pass!.product || p.id === s.pass!.product));
+      if (!o) throw new NoOffer('no pass offer', r.problems?.[0]?.detail ?? undefined);
+      return segmentOffer(o);
+    },
+    /** What the operator knows of a pass (vendor extension): validity, fields left on a 10-ride card. */
+    async passInfo(basketId: string, number: string): Promise<{ number: string; product: string; status: string; validFrom: string; validUntil: string; left?: number } | null> {
+      try {
+        return await client.with({ 'X-Plaza-Basket': basketId }).get(`/x-passes/${encodeURIComponent(number)}`);
+      } catch (e) {
+        if (e instanceof OsdmError && e.status === 404) return null;
+        throw e;
+      }
     },
     /**
      * Longer hold: OSDM on-hold offer, then confirm it. Returns the booking's new time limit

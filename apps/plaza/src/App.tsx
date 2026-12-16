@@ -8,6 +8,7 @@ import { FromPaths } from './pages/FromPaths';
 import { AccountPage } from './pages/Account';
 import { OrderPage } from './pages/Order';
 import { RidePage } from './pages/Ride';
+import { PassPage } from './pages/Pass';
 import { trackPage } from './track';
 
 /** Paths, for "Plan a trip" and "Open in Paths". */
@@ -87,6 +88,7 @@ export function App() {
   else if (parts[0] === 'basket' && parts[1]) page = <BasketPage id={parts[1]} step={url.searchParams.get('step') === 'pay' ? 'pay' : 'basket'} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'order' && parts[1]) page = <OrderPage id={parts[1]} sessionId={url.searchParams.get('paid')} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'account') page = <AccountPage />;
+  else if (parts[0] === 'pass' && parts[1]) page = <PassPage product={parts[1]} />;
   else if (parts[0] === 'ride') page = <RidePage basketId={url.searchParams.get('basket')} from={url.searchParams.get('from')} fromName={url.searchParams.get('fromName')} />;
   else page = <Catalogue />;
 

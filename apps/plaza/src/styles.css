@@ -128,3 +128,12 @@ table.list td:last-child { white-space: nowrap; }
 .qrs { display: flex; flex-wrap: wrap; gap: 12px; }
 .qrs figure { margin: 0; display: flex; flex-direction: column; gap: 4px; width: 128px; }
 .qr-void { width: 128px; height: 128px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--border); border-radius: var(--radius-sm); color: var(--muted, #6b7280); }
+
+/* myBuxi passes: catalogue cards, the pass field per traveller, the pass ticket. */
+.passes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 760px) { .passes { grid-template-columns: minmax(0, 1fr); } }
+.passcard { display: flex; flex-direction: column; gap: 4px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--od-tint); }
+.passcard .spread { margin-top: 8px; }
+.icon.pass { background: var(--od-tint); color: var(--od); border: 1px dashed var(--od); }
+.passno { font: 600 20px/28px var(--font-mono, ui-monospace, monospace); letter-spacing: 0.04em; }
+.passline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

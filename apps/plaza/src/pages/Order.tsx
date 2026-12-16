@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type BasketView } from '../api';
 import { Link, PATHS_URL, useApp } from '../App';
 import { Qr } from '../components/Qr';
+import { passValidity } from '../components/SegmentRow';
 import { chf, day, ddmmyyyy, hm, isoDate } from '../format';
 import type { Key } from '../i18n';
 import { Steps, useBasket } from './Basket';
@@ -95,7 +96,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
         <section className="stack">
           <div className="stack-8">
             <span className="chip ok" style={{ alignSelf: 'flex-start' }}>{t('paidBooked')}</span>
-            <h1>{t('bookedTo', { to: last.to.name })}</h1>
+            <h1>{b.segments.every((s) => s.kind === 'pass') ? t('passReady') : t('bookedTo', { to: last.to.name })}</h1>
             {b.customer?.email && <p className="muted" style={{ margin: 0 }}>{t('sentTo', { email: b.customer.email })}</p>}
           </div>
           {msg && <div className="notice warn">{msg}</div>}
@@ -205,6 +206,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
   const basketId = b.id;
   const train = s.kind === 'train';
   const refunded = s.booking?.status === 'refunded';
+  if (s.kind === 'pass') return <PassPart s={s} b={b} busy={busy} run={run} />;
   return (
     <div className="ticket-part">
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
@@ -259,6 +261,47 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
             {t('refundConfirm')}: {t('refundOffer', { amount: chf(s.refund.amount.amount), fee: chf(s.refund.fee?.amount ?? 0) })}
           </button>
         )}
+      </div>
+    </div>
+  );
+}
+
+/** A myBuxi pass: its number (what the holder gives when booking a ride), validity, QR, refund before it starts. */
+function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
+  const { t } = useApp();
+  const refunded = s.booking?.status === 'refunded';
+  const k = s.tickets?.[0];
+  const holder = b.travellers[0];
+  return (
+    <div className="ticket-part">
+      <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
+        <span className="lbl">{t('passNo')}</span>
+        <div className="spread">
+          <b>{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · mybuxi Gotthard</b>
+          <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
+        </div>
+        {s.pass?.number && <span className="passno">{s.pass.number}</span>}
+        <span className="small">{passValidity(s, t)}{holder && s.pass?.product !== 'MYBUXI_10' ? ` · ${holder.firstName} ${holder.lastName}` : ''}</span>
+        {!refunded && <span className="small muted">{t('passShow')}</span>}
+        {!refunded && k && (
+          <div className="qrs">
+            <figure>
+              <Qr value={barcode(k)} label={`${t('passNo')} ${s.pass?.number ?? ''}`} />
+              <figcaption className="xs">{s.pass?.number ?? k.controlNumber}</figcaption>
+            </figure>
+          </div>
+        )}
+        {!refunded && <div><Link to="/ride/gotthard" className="cta2 cta-s">{t('passBookRide')}</Link></div>}
+        {refunded && s.refund && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
+        {!refunded && !s.refund && (
+          <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(b.id, s.id))}>{t('refundAsk')}</button>
+        )}
+        {!refunded && s.refund?.status === 'offered' && (
+          <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(b.id, s.id))}>
+            {t('refundConfirm')}: {t('refundOffer', { amount: chf(s.refund.amount.amount), fee: chf(s.refund.fee?.amount ?? 0) })}
+          </button>
+        )}
+        <span className="xs subtle">{t('passRefundRule')}</span>
       </div>
     </div>
   );
