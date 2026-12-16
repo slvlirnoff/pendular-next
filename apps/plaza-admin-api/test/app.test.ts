@@ -162,6 +162,9 @@ describe('plaza admin api', () => {
     const child = (await db.query<{ id: string }>(`select id from traveller where basket_id = $1 and type = 'child' order by position limit 1`, [fam.basket_id])).rows[0]!;
     const share = (await db.query<{ s: number }>(`select sum((t->>'price_chf')::numeric) s from basket_item i, jsonb_array_elements(i.travellers) t where i.basket_id = $1 and t->>'traveller_id' = $2`, [fam.basket_id, child.id])).rows[0]!.s;
     const s = await login('support@plaza.demo', 'plaza-support');
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    const refunded = async () => ((await (await a('/reports/settlement?from=2026-01-01&to=2027-12-31')).json()) as { rows: { refunds: number }[] }).rows.reduce((t, x) => t + x.refunds, 0);
+    const before = await refunded();
     const r = await s(`/orders/${fam.id}/refund`, { method: 'POST', body: JSON.stringify({ travellerId: child.id, reason: 'My son cannot come' }) });
     expect(r.status).toBe(200);
     const d = (await r.json()) as { order: { status: string }; refunds: { amount_chf: number; ticket_id: string | null }[]; tickets: { traveller_id: string; status: string }[] };
@@ -169,6 +172,8 @@ describe('plaza admin api', () => {
     expect(d.refunds.reduce((t, x) => t + Number(x.amount_chf), 0)).toBeCloseTo(Number(share), 2);
     expect(d.refunds.every((x) => x.ticket_id)).toBe(true);
     for (const k of d.tickets) expect(k.status).toBe(k.traveller_id === child.id ? 'cancelled' : 'valid');
+    // The settlement report counts the one traveller's refund against the operator.
+    expect((await refunded()) - before).toBeCloseTo(Number(share), 2);
     // Same traveller again: nothing left to refund.
     expect((await s(`/orders/${fam.id}/refund`, { method: 'POST', body: JSON.stringify({ travellerId: child.id, reason: 'again' }) })).status).toBe(404);
   });
