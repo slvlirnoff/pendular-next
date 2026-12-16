@@ -1,0 +1,20 @@
+{
+  "name": "@pareto/plaza-admin-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.0",
+    "@pareto/plaza-db": "workspace:*",
+    "exceljs": "^4.4.0",
+    "hono": "^4.13.0",
+    "pdfkit": "^0.17.2"
+  },
+  "devDependencies": {
+    "@types/pdfkit": "^0.13.9"
+  }
+}
