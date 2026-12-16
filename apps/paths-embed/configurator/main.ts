@@ -20,7 +20,7 @@ let live = false;
 let sample = true;
 const scriptUrl = () => (live ? `${location.origin}/embed/paths-embed.js` : 'https://paths.example.ch/embed/paths-embed.js');
 const provider = (): Provider => (state.demo ? demoProvider : liveProvider(location.origin, ''));
-const PLAZA = 'https://plaza.example.ch/basket?trip={payload}&lang={lang}';
+const PLAZA = 'https://plaza.example.ch/basket/new?payload={payload}&lang={lang}';
 /** Places of the presets by position only: a stop id of the sample means nothing to a real timetable. */
 const enc = (p: Place) => encodePlace({ name: p.name, ...(p.detail ? { detail: p.detail } : {}), lat: p.lat, lon: p.lon, kind: p.kind === 'stop' ? 'place' : p.kind });
 const place = (name: string) => [...Object.values(DEMO_STOPS), ...DEMO_PLACES].find((p) => p.name === name)!;

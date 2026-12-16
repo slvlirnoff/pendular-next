@@ -102,11 +102,11 @@ describe('the sample timetable', () => {
 
   it('sends the whole trip to the shop', async () => {
     const { trips } = await demoProvider.trips({ ...base, from: zurich, to: andermatt, at: '2026-12-17T08:00' });
-    const url = bookingUrl('https://plaza.example.ch/basket?trip={payload}&from={from}&d={date}', trips[0]!, 'de')!;
+    const url = bookingUrl('https://plaza.example.ch/basket/new?payload={payload}&from={from}&d={date}', trips[0]!, 'de')!;
     const u = new URL(url);
     expect(u.searchParams.get('from')).toBe('8503000');
     expect(u.searchParams.get('d')).toBe('2026-12-17');
-    const payload = JSON.parse(Buffer.from(u.searchParams.get('trip')!, 'base64url').toString('utf8'));
+    const payload = JSON.parse(Buffer.from(u.searchParams.get('payload')!, 'base64url').toString('utf8'));
     expect(payload.legs.map((l: { line: string }) => l.line)).toEqual(['IR 46', 'R']);
   });
 });
