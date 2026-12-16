@@ -20,18 +20,30 @@ export function encodePlace(p: Place): string {
 }
 
 /** "15:00" is the next 15:00 (today, or tomorrow once past); a full local time is kept. */
+const WALL = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/Zurich', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+
+/** "YYYY-MM-DDTHH:MM" on the Swiss clock, whatever the visitor's own time zone. */
+export function zurich(when: string | Date): string {
+  const parts = Object.fromEntries(WALL.formatToParts(typeof when === 'string' ? new Date(when) : when).map((p) => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+/** "15:00" → the next 15:00 on the Swiss clock; a full "YYYY-MM-DDTHH:MM" is kept. */
 export function resolveAt(at: string, now = new Date()): string | null {
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at)) return at;
   const m = /^(\d{1,2}):(\d{2})$/.exec(at);
   if (!m) return null;
-  const d = new Date(now);
-  d.setHours(Number(m[1]), Number(m[2]), 0, 0);
-  if (d.getTime() < now.getTime()) d.setDate(d.getDate() + 1);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  const hhmm = `${m[1]!.padStart(2, '0')}:${m[2]}`;
+  const today = zurich(now);
+  if (hhmm > today.slice(11)) return `${today.slice(0, 10)}T${hhmm}`;
+  const tomorrow = zurich(new Date(now.getTime() + 86_400_000));
+  return `${tomorrow.slice(0, 10)}T${hhmm}`;
 }
 
-export const hm = (iso: string) => iso.slice(11, 16);
+/** Hours and minutes of a time, on the Swiss clock. */
+export const hm = (iso: string) => zurich(iso).slice(11, 16);
 
 function base64Url(text: string): string {
   let bin = '';
@@ -68,7 +80,7 @@ export function bookingUrl(pattern: string, trip: Trip, lang: string): string | 
     to: last.to.stopId ?? '',
     fromName: first.from.name,
     toName: last.to.name,
-    date: first.departure.slice(0, 10),
+    date: zurich(first.departure).slice(0, 10),
     time: hm(first.departure),
     lang,
     payload: base64Url(JSON.stringify(payload)),

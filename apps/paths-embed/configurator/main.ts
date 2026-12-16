@@ -9,7 +9,7 @@ import { changedAttributes, DEFAULTS, FIELDS, kebab, PALETTES, type Field, type 
 import { DEMO_PLACES, DEMO_STOPS } from '../src/demo.js';
 import { liveProvider } from '../src/api.js';
 import { demoProvider } from '../src/demo.js';
-import { decodePlace, encodePlace } from '../src/places.js';
+import { decodePlace, encodePlace, hm } from '../src/places.js';
 import type { Place, Provider } from '../src/types.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -382,7 +382,7 @@ el.addEventListener('paths-search', (e) => {
 el.addEventListener('paths-results', (e) => say('paths-results', `${(e as CustomEvent<Detail>).detail.count} trips`));
 el.addEventListener('paths-select', (e) => {
   const t = (e as CustomEvent<Detail>).detail.trip!;
-  say('paths-select', `${t.departure.slice(11, 16)}–${t.arrival.slice(11, 16)} by ${legsOf(t)}`);
+  say('paths-select', `${hm(t.departure)}–${hm(t.arrival)} by ${legsOf(t)}`);
 });
 el.addEventListener('paths-book', (e) => {
   e.preventDefault();

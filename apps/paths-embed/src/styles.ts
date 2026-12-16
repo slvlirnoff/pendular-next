@@ -150,7 +150,11 @@ form { display: grid; gap: var(--gap); }
 .map .far .slabel { display: none; }
 .map .pin { width: 16px; height: 16px; border-radius: 50%; border: 3px solid var(--surface); background: var(--a); box-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .map .pin.o { background: var(--surface); border-color: var(--a); }
-.map .maplibregl-ctrl-attrib { font-size: 10px; }
+.map .maplibregl-ctrl.maplibregl-ctrl-attrib, .map .maplibregl-ctrl-attrib.maplibregl-compact { font-size: 10px; background: color-mix(in srgb, var(--surface) 80%, transparent); color: var(--muted); }
+.map .maplibregl-ctrl-attrib a { color: var(--muted); }
+.map .maplibregl-ctrl-group { background: var(--surface); }
+.map .maplibregl-ctrl-group button + button { border-top-color: var(--line); }
+.map .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: var(--p-icon-filter, none); }
 
 .l-top { grid-template-rows: var(--maph, 240px) minmax(0, 1fr); }
 .l-side { grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); }

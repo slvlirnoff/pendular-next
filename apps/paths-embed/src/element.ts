@@ -24,6 +24,31 @@ import type { Leg, Place, Price, Provider, Trip } from './types.js';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const RIDE_COLOR: Record<string, string> = { rail: '#eb0000', bus: '#d4a800', tram: '#1d4ed8', metro: '#1d4ed8', boat: '#0e6ba8', cableway: '#6b4bb8', funicular: '#6b4bb8' };
+/**
+ * Styles without inline CSS, so that a host page's Content-Security-Policy need not allow
+ * 'unsafe-inline': one constructed sheet shared by every widget of the page (a <style> only in
+ * browsers without it), and style values set through the CSSOM after the markup.
+ */
+let SHEET: CSSStyleSheet | null | undefined;
+function adopted(root: ShadowRoot): boolean {
+  if (SHEET === undefined) {
+    try {
+      SHEET = new CSSStyleSheet();
+      SHEET.replaceSync(STYLES);
+    } catch {
+      SHEET = null;
+    }
+  }
+  if (!SHEET || !('adoptedStyleSheets' in root)) return false;
+  if (!root.adoptedStyleSheets.includes(SHEET)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, SHEET];
+  return true;
+}
+function applyStyles(scope: ParentNode) {
+  for (const el of scope.querySelectorAll<HTMLElement>('[data-style]')) {
+    el.style.cssText = el.dataset.style!;
+    el.removeAttribute('data-style');
+  }
+}
 const STREET = new Set(['walk', 'bike', 'ebike', 'sharedBike', 'car']);
 const minutes = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 60000);
 
@@ -167,8 +192,8 @@ export class PathsPlanner extends HTMLElement {
     const showHeading = s.layout !== 'bar' && heading !== '-';
     const chips = !fixedTo && s.suggest ? s.suggest.split(';').map((x) => decodePlace(x.trim())).filter((p): p is Place => !!p) : [];
     const style = [height ? `--h:${esc(height)}` : '', tall ? `height:${esc(height)}` : ''].filter(Boolean).join(';');
-    this.#root.innerHTML = `<style>${STYLES}</style>
-<div class="root ${s.layout} ${layoutCls}" style="${style}">
+    this.#root.innerHTML = `${adopted(this.#root) ? '' : `<style>${STYLES}</style>`}
+<div class="root ${s.layout} ${layoutCls}" data-style="${style}">
   ${mode !== 'off' ? '<div class="map" part="map"><div class="ml"></div></div>' : ''}
   <div class="content">
     <div class="box" part="form">
@@ -193,6 +218,7 @@ export class PathsPlanner extends HTMLElement {
     <div class="out" aria-live="polite"></div>
   </div>
 </div>`;
+    applyStyles(this.#root);
     this.#chips = chips;
     this.#wire();
     this.#renderResults();
@@ -416,6 +442,7 @@ export class PathsPlanner extends HTMLElement {
     else
       out.innerHTML = `<ul class="trips" part="results">${st.trips.map((t) => this.#tripHtml(t, st.now)).join('')}</ul>
         <div class="after">${this.#s.prices !== 'off' && Object.keys(this.#prices).length ? `<span class="fare-note">${esc(this.#s.prices === 'half' ? w.priceNoteHalf : w.priceNoteFull)}</span>` : '<span></span>'}<a class="more" href="${esc(this.#plannerUrl())}" target="${this.#s.target}" rel="noopener" data-more>${esc(w.more)} →</a></div>`;
+    applyStyles(out);
     out.querySelector('[data-retry]')?.addEventListener('click', () => void this.#search());
     out.querySelector('[data-more]')?.addEventListener('click', (e) => {
       if (!this.#event('paths-open', { url: (e.currentTarget as HTMLAnchorElement).href }, true)) e.preventDefault();
@@ -484,7 +511,7 @@ export class PathsPlanner extends HTMLElement {
           : `${esc(l.line?.name ?? '')}${l.headsign || l.line?.headsign ? ` → ${esc(l.headsign ?? l.line?.headsign ?? '')}` : ''}${l.line?.operator ? ` · ${esc(l.line.operator)}` : ''}`;
         const platform = !street && l.from.platform ? ` · <span class="${l.from.platformChanged ? 'changed' : ''}">${esc(fill(w.platform, { p: l.from.platform }))}</span>` : '';
         const legNotes = (l.notices ?? []).map((n) => `<p class="notice">${ICON.warn}${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)}</p>`).join('');
-        const rail = `<span class="rail-l ${street ? 'walk' : ''}" style="${color ? `--c:${color}` : ''}"></span>`;
+        const rail = `<span class="rail-l ${street ? 'walk' : ''}" data-style="${color ? `--c:${color}` : ''}"></span>`;
         return `<li class="leg${l.cancelled ? ' gone' : ''}"><time>${this.#time2(l.departure, l.scheduledDeparture)}</time>${rail}<div><b>${esc(l.from.name)}</b>${platform}<p>${what}${l.cancelled ? ` · <strong class="warn">${esc(w.cancelled)}</strong>` : ''}</p>${legNotes}</div></li>${
           i === t.legs.length - 1 ? `<li class="leg end"><time>${this.#time2(l.arrival, l.scheduledArrival)}</time>${rail}<div><b>${esc(l.to.name)}</b>${!street && l.to.platform ? ` · ${esc(fill(w.platform, { p: l.to.platform }))}` : ''}</div></li>` : ''
         }`;

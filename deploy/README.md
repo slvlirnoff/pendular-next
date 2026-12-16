@@ -253,6 +253,26 @@ Nothing else differs from Pareto: Paths uses the same base map (OpenFreeMap) and
 Its API (`/api/paths/…`) keeps nothing; the site sends positions and trip ends in request bodies
 and keeps the view after the `#` of the address, so the access log holds neither.
 
+## Optional: Paths on other sites (`<paths-planner>`)
+
+The app image also serves the embeddable planner (`apps/paths-embed`): the script at
+`https://<host>/embed/paths-embed.js`, the configurator at `/embed/` and three example sites at
+`/embed/examples/`. Any page can load the script (`Access-Control-Allow-Origin: *`), but the
+planner's API answers another site only for a key listed in `.env`, from that key's addresses:
+
+```
+PATHS_EMBED_SITES=gletschblick=https://www.hotel-gletschblick.example; nordtal=https://nordtal.example,https://www.nordtal.example
+PATHS_EMBED_PER_MINUTE=60            # requests a minute per key (places, trips and fares together)
+```
+
+`key=*` lets a key work from any address (for trying it out). Pages of Pareto's and Paths' own
+hosts need no key. An unknown key or address gets `403`, a key over its budget `429` with
+`Retry-After`; the widget then shows "Trips cannot be shown on this site yet" and says why in the
+browser console. Apply with `docker compose up -d app`.
+
+Caddy's own Content-Security-Policy covers only the configurator and the examples on our host
+and is not changed. What the partner's page must allow is in `apps/paths-embed/README.md`.
+
 ## Optional: usage statistics (Umami)
 
 Counts the pages opened and what is done on the three sites, to see that the tools are used and

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changedAttributes, DEFAULTS, FIELDS, inkOn, kebab, parseSetting, themeVars } from '../src/config.js';
 import { demoProvider } from '../src/demo.js';
-import { bookingUrl, decodePlace, encodePlace, resolveAt } from '../src/places.js';
+import { bookingUrl, decodePlace, encodePlace, hm, resolveAt } from '../src/places.js';
 
 describe('settings', () => {
   it('reads attributes, and falls back on the default for what it does not know', () => {
@@ -50,12 +50,18 @@ describe('places and times', () => {
   });
 
   it('takes "15:00" as the next 15:00', () => {
-    const morning = new Date(2026, 11, 16, 9, 0);
-    const evening = new Date(2026, 11, 16, 18, 0);
+    const morning = new Date('2026-12-16T08:00:00Z'); // 09:00 in Zürich
+    const evening = new Date('2026-12-16T17:00:00Z'); // 18:00 in Zürich
     expect(resolveAt('15:00', morning)).toBe('2026-12-16T15:00');
     expect(resolveAt('15:00', evening)).toBe('2026-12-17T15:00');
     expect(resolveAt('2026-12-24T18:00')).toBe('2026-12-24T18:00');
     expect(resolveAt('soon')).toBeNull();
+  });
+
+  it('shows times on the Swiss clock', () => {
+    expect(hm('2026-12-17T14:58:00Z')).toBe('15:58');
+    expect(hm('2026-07-01T14:58:00Z')).toBe('16:58');
+    expect(hm('2026-12-17T15:58:00+01:00')).toBe('15:58');
   });
 });
 

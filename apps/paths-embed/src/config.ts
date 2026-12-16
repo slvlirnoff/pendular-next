@@ -252,6 +252,7 @@ export function themeVars(s: Settings, dark: boolean): Record<string, string> {
     '--p-text': side.text!,
     '--p-muted': side.muted!,
     '--p-warn': dark ? '#e3906f' : '#a84c2b',
+    '--p-icon-filter': dark ? 'invert(1)' : 'none',
     '--p-radius': radius,
     '--p-font': font,
     '--p-gap': s.density === 'compact' ? '8px' : '12px',
