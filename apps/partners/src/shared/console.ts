@@ -1,6 +1,9 @@
 import type { MockInfo } from './mock.js';
 
 /** PathWorks Tech tokens (apps/web/src/styles/tokens.css) plus the on-demand teal, as on the Plaza design canvas. */
+/** The partner mocks' favicon (docs/brand/favicons/partners.svg), shared by every mock page. */
+export const FAVICON_LINK = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%23636b78'/%3E%3Cg transform='translate(24 24) scale(.8) translate(-24 -24)' fill='none' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='scale(2)' stroke-width='1.7'%3E%3Ccircle cx='5' cy='6' r='2.2' stroke='%23ffffff'/%3E%3Ccircle cx='5' cy='18' r='2.2' stroke='%23ffffff'/%3E%3Ccircle cx='19' cy='12' r='2.2' fill='%23ffffff' stroke='%23ffffff'/%3E%3Cpath d='M7.2 6h2.3c2.5 0 3 6 5.5 6h1.8M7.2 18h2.3c2.5 0 3-6 5.5-6' stroke='%23ffffff'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">`;
+
 export const BASE_CSS = `
 :root{--bg:#fafafa;--bg-alt:#f3f5f8;--surface:#fff;--border:#e4e7ec;--border-strong:#cbd5e1;--border-control:#878f9d;
 --text:#14171a;--text-muted:#4b5563;--text-subtle:#636b78;--accent:#1d4ed8;--accent-dark:#1740b0;--accent-tint:#eaf0fd;
@@ -35,7 +38,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/17px var(--fon
 /** The live console of one mock: request log, fault switches, reset, and the partner's own view. */
 export function consolePage(info: MockInfo, partnerJs: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${info.title} console (mock)</title>
+<title>${info.title} console (mock)</title>${FAVICON_LINK}
 <style>${BASE_CSS}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 24px;background:#fff;border-bottom:1px solid var(--border)}
 header h1{margin:0;font:700 20px var(--font-sans)}
@@ -162,7 +165,7 @@ export function mockPage(o: { title: string; imitates: string; body: string; bas
     ? `<script src="${o.hubUrl}/panel.js" defer></script><plaza-demo-panel mode="rail" basket="${attr(o.basket)}" hub="${attr(o.hubUrl)}"></plaza-demo-panel>`
     : '';
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${o.title} (mock)</title><style>${BASE_CSS}
+<title>${o.title} (mock)</title>${FAVICON_LINK}<style>${BASE_CSS}
 .shell{display:flex;min-height:100vh}
 .page{flex:1;min-width:0;display:flex;flex-direction:column}
 .content{max-width:520px;width:100%;margin:32px auto;padding:0 16px;display:flex;flex-direction:column;gap:16px}

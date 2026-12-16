@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Hono } from 'hono';
 import { bus, type DemoEvent } from '../shared/log.js';
-import { BASE_CSS } from '../shared/console.js';
+import { BASE_CSS, FAVICON_LINK } from '../shared/console.js';
 import { adminOk, cors, escapeHtml, publicMode, sseOf, viewOk, VIEW_REFUSED, type Mock } from '../shared/mock.js';
 
 /**
@@ -153,7 +153,7 @@ export function createHub(o: HubOptions) {
 
   function indexPage() {
     const rows = o.mocks.map((m) => `<tr><td><b>${escapeHtml(m.info.title)}</b><div class="subtle">${escapeHtml(m.info.imitates)}</div></td><td><a href="${m.info.publicUrl}/console">Console</a></td><td class="mono">${escapeHtml(m.info.publicUrl)}</td></tr>`).join('');
-    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plaza demo partners</title><style>${BASE_CSS}
+    return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plaza demo partners</title>${FAVICON_LINK}<style>${BASE_CSS}
       body{display:flex;min-height:100vh}main{flex:1;max-width:900px;margin:0 auto;padding:24px;display:grid;gap:16px;align-content:start}aside{width:420px;height:100vh;position:sticky;top:0}</style></head><body>
       <main><div class="mockbar" style="border-radius:6px">Demo · these are stand-ins for Plaza's partners, speaking their real interfaces</div>
       <h1 style="margin:0;font:700 24px var(--font-sans)">Plaza demo partners</h1>
