@@ -297,11 +297,11 @@ export const demoProvider: Provider = {
     }
     return { now: iso(now.day, now.min), trips: q.arrive ? out.slice(-q.n) : out };
   },
-  async prices(trips) {
-    // Invented: a rate per minute on board by line, half fare, rounded as tickets are.
+  async prices(trips, halfFare) {
+    // Invented: a rate per minute on board by line (the half fare), doubled for the full fare, rounded as tickets are.
     const out: Record<string, Price> = {};
     for (const t of trips) {
-      const chf = t.legs.reduce((sum, l) => sum + (l.line ? l.durationMin * (LINES.find((x) => x.name === l.line!.name)?.rate ?? 0.3) : 0), 0);
+      const chf = (halfFare ? 1 : 2) * t.legs.reduce((sum, l) => sum + (l.line ? l.durationMin * (LINES.find((x) => x.name === l.line!.name)?.rate ?? 0.3) : 0), 0);
       if (chf > 0) out[t.id] = { chf: Math.max(2.3, Math.round(chf * 5) / 5) };
     }
     return out;

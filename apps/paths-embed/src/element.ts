@@ -9,8 +9,9 @@
  *   paths-search  { from, to, at, arrive }       a search starts
  *   paths-results { count }                      trips are on screen
  *   paths-select  { trip }                       a trip is opened
- *   paths-book    { trip, url }                  "Book" pressed: cancel it (preventDefault) to run
+ *   paths-book    { trip, url, price, travellers } "Book" pressed: cancel it (preventDefault) to run
  *                                                the booking yourself, e.g. in your own basket
+ *   paths-travellers { travellers, text }        the visitor changed who travels
  *   paths-open    { url }                        "All connections in Paths", or a search in planner mode
  *   paths-error   { status }                     the server refused or failed (403: the site key)
  */
@@ -19,6 +20,7 @@ import { ATTRIBUTES, camel, readSettings, themeVars, type Settings } from './con
 import { fill, pickLang, WORDS, type Lang, type Words } from './i18n.js';
 import { bookingUrl, decodePlace, encodePlace, hm, resolveAt } from './places.js';
 import { STYLES } from './styles.js';
+import { CARDS, counts, encodeTravellers, groupPrice, KINDS, MAX_TRAVELLERS, needs, parseTravellers, type Card, type Traveller, type TravellerKind } from './travellers.js';
 import type { MapHandle } from './map.js';
 import type { Leg, Place, Price, Provider, Trip } from './types.js';
 
@@ -49,10 +51,13 @@ function applyStyles(scope: ParentNode) {
     el.removeAttribute('data-style');
   }
 }
+/** Links from the timetable's notices: only web addresses become links. */
+const safeUrl = (u: string | undefined) => !!u && /^https?:\/\//i.test(u);
 const STREET = new Set(['walk', 'bike', 'ebike', 'sharedBike', 'car']);
 const minutes = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 60000);
 
 const ICON = {
+  people: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/></svg>',
   swap: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>',
   lock: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
   stop: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 21l2-3M16 21l-2-3"/></svg>',
@@ -84,6 +89,10 @@ export class PathsPlanner extends HTMLElement {
   #time: { mode: 'now' | 'depart' | 'arrive'; at: string } = { mode: 'now', at: '' };
   #status: Status = { kind: 'idle' };
   #prices: Record<string, Price> = {};
+  /** The fare service's prices by trip, full and half fare; the group's prices are made from them. */
+  #fares: { full: Record<string, Price>; half: Record<string, Price> } = { full: {}, half: {} };
+  #group: Traveller[] = [];
+  #groupOpen = false;
   #open: string | null = null;
   #chips: Place[] = [];
   #map: MapHandle | null = null;
@@ -161,15 +170,17 @@ export class PathsPlanner extends HTMLElement {
     // The ends and the time follow their attributes when those change (or at the start).
     if (first || prev.from !== s.from) this.#from = decodePlace(s.from);
     if (first || prev.to !== s.to) this.#to = decodePlace(s.to);
+    if (first || prev.travellers !== s.travellers) this.#group = parseTravellers(s.travellers);
     if (first || prev.time !== s.time || prev.at !== s.at) this.#time = { mode: s.time, at: (s.at && resolveAt(s.at)) || this.#time.at || resolveAt('08:00')! };
     const searchKeys: (keyof Settings)[] = ['demo', 'api', 'key', 'modes', 'maxChanges', 'stepFree', 'maxResults', 'from', 'to', 'time', 'at', 'lang'];
     if (!first && searchKeys.some((k) => prev[k] !== s[k])) this.#status = { kind: 'idle' };
-    if (!first && prev.prices !== s.prices) this.#prices = {};
+    if (!first && prev.prices !== s.prices) this.#fares = { full: {}, half: {} };
+    this.#groupPrices();
     if (!first && (prev.demo !== s.demo || prev.api !== s.api)) this.#dropMap();
     this.#paint();
     this.#render();
     if (s.autoSearch && s.results === 'inline' && this.#from && this.#to && this.#status.kind === 'idle') void this.#search();
-    else if (this.#status.kind === 'done' && s.prices !== 'off' && !Object.keys(this.#prices).length) void this.#loadPrices(this.#status.trips);
+    else if (this.#status.kind === 'done' && s.prices !== 'off') void this.#loadPrices(this.#status.trips);
   }
 
   // --- Rendering ------------------------------------------------------------------------------------
@@ -210,7 +221,9 @@ export class PathsPlanner extends HTMLElement {
             ${(['now', 'depart', 'arrive'] as const).map((m) => `<button type="button" data-mode="${m}" aria-pressed="${this.#time.mode === m}">${esc(w[m])}</button>`).join('')}
           </div>
           ${this.#time.mode === 'now' ? '' : `<input type="datetime-local" aria-label="${esc(w[this.#time.mode])}" value="${esc(this.#time.at)}">`}
+          ${s.editTravellers ? `<button type="button" class="who" aria-expanded="${this.#groupOpen}" aria-controls="who-panel" title="${esc(w.travellers)}">${ICON.people}<span>${esc(this.#who())}</span></button>` : ''}
         </div>
+        ${s.editTravellers && this.#groupOpen ? this.#groupHtml() : ''}
         <button type="submit" class="go" part="button">${esc(w.search)}</button>
       </form>
       ${s.branding || s.demo ? `<div class="credit" part="credit">${s.demo ? `<span class="sample">${esc(w.sample)}</span>` : '<span></span>'}${s.branding ? `<span>${esc(w.with)} <a href="${esc(this.#plannerUrl())}" target="_blank" rel="noopener">Paths</a></span>` : ''}</div>` : ''}
@@ -256,6 +269,44 @@ export class PathsPlanner extends HTMLElement {
     r.querySelector<HTMLInputElement>('.when input')?.addEventListener('change', (e) => {
       const v = (e.target as HTMLInputElement).value.slice(0, 16);
       if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) this.#time = { ...this.#time, at: v };
+    });
+    r.querySelector('.who')?.addEventListener('click', () => {
+      this.#groupOpen = !this.#groupOpen;
+      this.#render();
+      r.querySelector<HTMLElement>(this.#groupOpen ? '.group select' : '.who')?.focus();
+    });
+    const at = (el: Element, k: string) => Number((el as HTMLElement).dataset[k]);
+    for (const sel of r.querySelectorAll<HTMLSelectElement>('[data-kind]'))
+      sel.addEventListener('change', () => {
+        const kind = sel.value as TravellerKind;
+        const t = this.#group[at(sel, 'kind')]!;
+        this.#group[at(sel, 'kind')] = { kind, card: CARDS[kind].includes(t.card) ? t.card : 'none' };
+        this.#groupChanged();
+        r.querySelector<HTMLElement>(`[data-kind="${sel.dataset.kind}"]`)?.focus();
+      });
+    for (const sel of r.querySelectorAll<HTMLSelectElement>('[data-card]'))
+      sel.addEventListener('change', () => {
+        const i = at(sel, 'card');
+        this.#group[i] = { ...this.#group[i]!, card: sel.value as Card };
+        this.#groupChanged();
+        r.querySelector<HTMLElement>(`[data-card="${i}"]`)?.focus();
+      });
+    for (const b of r.querySelectorAll<HTMLButtonElement>('[data-remove]'))
+      b.addEventListener('click', () => {
+        this.#group.splice(at(b, 'remove'), 1);
+        this.#groupChanged();
+        r.querySelector<HTMLElement>('[data-add], .group select')?.focus();
+      });
+    r.querySelector('[data-add]')?.addEventListener('click', () => {
+      const last = this.#group[this.#group.length - 1];
+      this.#group.push({ kind: last?.kind === 'child' ? 'child' : 'adult', card: last?.kind !== 'infant' && last ? last.card : 'none' });
+      this.#groupChanged();
+      r.querySelector<HTMLElement>(`[data-kind="${this.#group.length - 1}"]`)?.focus();
+    });
+    r.querySelector('[data-done]')?.addEventListener('click', () => {
+      this.#groupOpen = false;
+      this.#render();
+      r.querySelector<HTMLElement>('.who')?.focus();
     });
     for (const b of r.querySelectorAll<HTMLButtonElement>('[data-chip]'))
       b.addEventListener('click', () => {
@@ -399,6 +450,7 @@ export class PathsPlanner extends HTMLElement {
     this.#status = { kind: 'busy' };
     this.#open = null;
     this.#prices = {};
+    this.#fares = { full: {}, half: {} };
     this.#renderResults();
     try {
       const a = await (await this.#provider()).trips({ from: this.#from, to: this.#to, at, arrive: this.#time.mode === 'arrive', options: this.#options(), lang: this.#lang, n: s.maxResults });
@@ -415,18 +467,82 @@ export class PathsPlanner extends HTMLElement {
     }
   }
 
-  /** Prices come a second or two after the trips (the fare service is slow): the trips do not wait. */
+  /**
+   * Prices come a second or two after the trips (the fare service is slow): the trips do not wait.
+   * The fare service is asked only for the fares the group needs (full, half or both), once per
+   * search; a change of travellers reprices from what is already known.
+   */
   async #loadPrices(trips: Trip[]) {
     if (this.#s.prices === 'off' || !trips.length) return;
     const mine = this.#seq;
-    try {
-      const p = await (await this.#provider()).prices(trips, this.#s.prices === 'half');
-      if (mine !== this.#seq) return;
-      this.#prices = p;
-      this.#renderResults();
-    } catch {
-      /* no prices: the trips stand without */
-    }
+    const need = needs(this.#group);
+    const missing = (fares: Record<string, Price>) => trips.some((t) => !(t.id in fares));
+    const ask = async (half: boolean) => {
+      const which = half ? 'half' : 'full';
+      if (!missing(this.#fares[which]) || this.#asked.has(`${mine}:${which}`)) return;
+      this.#asked.add(`${mine}:${which}`);
+      try {
+        const p = await (await this.#provider()).prices(trips, half);
+        if (mine !== this.#seq) return;
+        this.#fares[which] = { ...this.#fares[which], ...p };
+      } catch {
+        /* no prices: the trips stand without */
+      }
+    };
+    await Promise.all([need.full ? ask(false) : null, need.half ? ask(true) : null]);
+    if (mine !== this.#seq) return;
+    this.#groupPrices();
+    this.#renderResults();
+  }
+  #asked = new Set<string>();
+
+  /** The group's price of each trip, from the full and half fares known so far. */
+  #groupPrices() {
+    const out: Record<string, Price> = {};
+    if (this.#s.prices !== 'off' && this.#status.kind === 'done')
+      for (const t of this.#status.trips) {
+        const p = groupPrice(this.#group, this.#fares.full[t.id], this.#fares.half[t.id]);
+        if (p && (this.#fares.full[t.id] || this.#fares.half[t.id] || p.chf === 0)) out[t.id] = p;
+      }
+    this.#prices = out;
+  }
+
+  /** "2 adults, 1 child, 1 under 6". */
+  #who() {
+    const w = this.#w;
+    const c = counts(this.#group);
+    const part = (n: number, one: string, many: string) => (n ? [n === 1 ? one : fill(many, { n })] : []);
+    return [...part(c.adult, w.adult1, w.adultN), ...part(c.child, w.child1, w.childN), ...part(c.infant, w.infant1, w.infantN)].join(', ');
+  }
+
+  #groupHtml() {
+    const w = this.#w;
+    const kindWord = (k: TravellerKind) => w[`kind_${k}` as const];
+    const cardWord = (c: Card) => w[`card_${c}` as const];
+    const rows = this.#group
+      .map(
+        (t, i) => `<li>
+        <select data-kind="${i}" aria-label="${esc(w.travellers)} ${i + 1}">${KINDS.map((k) => `<option value="${k}" ${k === t.kind ? 'selected' : ''}>${esc(kindWord(k))}</option>`).join('')}</select>
+        ${CARDS[t.kind].length > 1 ? `<select data-card="${i}" aria-label="${esc(kindWord(t.kind))} ${i + 1}">${CARDS[t.kind].map((c) => `<option value="${c}" ${c === t.card ? 'selected' : ''}>${esc(cardWord(c))}</option>`).join('')}</select>` : '<span></span>'}
+        ${this.#group.length > 1 ? `<button type="button" class="ghost x" data-remove="${i}" aria-label="${esc(w.removeTraveller)} ${i + 1}" title="${esc(w.removeTraveller)}">×</button>` : '<span></span>'}
+      </li>`,
+      )
+      .join('');
+    return `<div class="group" id="who-panel" role="group" aria-label="${esc(w.travellers)}">
+      <ol>${rows}</ol>
+      <div class="group-foot">
+        ${this.#group.length < MAX_TRAVELLERS ? `<button type="button" class="ghost" data-add>+ ${esc(w.addTraveller)}</button>` : '<span></span>'}
+        <button type="button" class="ghost" data-done>${esc(w.done)}</button>
+      </div>
+    </div>`;
+  }
+
+  /** After a change of travellers: the attribute is left alone, prices follow, and the host hears of it. */
+  #groupChanged() {
+    this.#groupPrices();
+    this.#render();
+    this.#event('paths-travellers', { travellers: this.#group.map((t) => ({ ...t })), text: encodeTravellers(this.#group) });
+    if (this.#status.kind === 'done') void this.#loadPrices(this.#status.trips);
   }
 
   #renderResults() {
@@ -441,7 +557,7 @@ export class PathsPlanner extends HTMLElement {
     else if (!st.trips.length) out.innerHTML = `<div class="status" role="status">${esc(w.none)} <a class="more" href="${esc(this.#plannerUrl())}" target="${this.#s.target}" rel="noopener" data-more>${esc(w.more)} →</a></div>`;
     else
       out.innerHTML = `<ul class="trips" part="results">${st.trips.map((t) => this.#tripHtml(t, st.now)).join('')}</ul>
-        <div class="after">${this.#s.prices !== 'off' && Object.keys(this.#prices).length ? `<span class="fare-note">${esc(this.#s.prices === 'half' ? w.priceNoteHalf : w.priceNoteFull)}</span>` : '<span></span>'}<a class="more" href="${esc(this.#plannerUrl())}" target="${this.#s.target}" rel="noopener" data-more>${esc(w.more)} →</a></div>`;
+        <div class="after">${this.#s.prices !== 'off' && Object.keys(this.#prices).length ? `<span class="fare-note">${esc(fill(w.priceNote, { who: this.#who() }))}</span>` : '<span></span>'}<a class="more" href="${esc(this.#plannerUrl())}" target="${this.#s.target}" rel="noopener" data-more>${esc(w.more)} →</a></div>`;
     applyStyles(out);
     out.querySelector('[data-retry]')?.addEventListener('click', () => void this.#search());
     out.querySelector('[data-more]')?.addEventListener('click', (e) => {
@@ -459,8 +575,8 @@ export class PathsPlanner extends HTMLElement {
       b.addEventListener('click', () => {
         const trip = st.kind === 'done' ? st.trips.find((t) => t.id === b.dataset.book) : undefined;
         if (!trip) return;
-        const url = bookingUrl(this.#s.bookUrl, trip, this.#lang) ?? '';
-        if (this.#event('paths-book', { trip, url, price: this.#prices[trip.id] ?? null }, true) && url) window.open(url, this.#s.target, 'noopener');
+        const url = bookingUrl(this.#s.bookUrl, trip, this.#lang, this.#group) ?? '';
+        if (this.#event('paths-book', { trip, url, price: this.#prices[trip.id] ?? null, travellers: this.#group.map((t) => ({ ...t })) }, true) && url) window.open(url, this.#s.target, 'noopener');
       });
     if (focused) out.querySelector<HTMLElement>(`[data-trip="${CSS_ESCAPE(focused)}"]`)?.focus();
     const trips = st.kind === 'done' ? st.trips : [];
@@ -510,7 +626,7 @@ export class PathsPlanner extends HTMLElement {
             : `${l.durationMin} ${w.min}${l.parking ? ` · P+Rail ${esc(l.parking.name)}` : ''}`
           : `${esc(l.line?.name ?? '')}${l.headsign || l.line?.headsign ? ` → ${esc(l.headsign ?? l.line?.headsign ?? '')}` : ''}${l.line?.operator ? ` · ${esc(l.line.operator)}` : ''}`;
         const platform = !street && l.from.platform ? ` · <span class="${l.from.platformChanged ? 'changed' : ''}">${esc(fill(w.platform, { p: l.from.platform }))}</span>` : '';
-        const legNotes = (l.notices ?? []).map((n) => `<p class="notice">${ICON.warn}${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)}</p>`).join('');
+        const legNotes = (l.notices ?? []).map((n) => `<p class="notice">${ICON.warn}${safeUrl(n.url) ? `<a href="${esc(n.url!)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)}</p>`).join('');
         const rail = `<span class="rail-l ${street ? 'walk' : ''}" data-style="${color ? `--c:${color}` : ''}"></span>`;
         return `<li class="leg${l.cancelled ? ' gone' : ''}"><time>${this.#time2(l.departure, l.scheduledDeparture)}</time>${rail}<div><b>${esc(l.from.name)}</b>${platform}<p>${what}${l.cancelled ? ` · <strong class="warn">${esc(w.cancelled)}</strong>` : ''}</p>${legNotes}</div></li>${
           i === t.legs.length - 1 ? `<li class="leg end"><time>${this.#time2(l.arrival, l.scheduledArrival)}</time>${rail}<div><b>${esc(l.to.name)}</b>${!street && l.to.platform ? ` · ${esc(fill(w.platform, { p: l.to.platform }))}` : ''}</div></li>` : ''
@@ -528,7 +644,7 @@ export class PathsPlanner extends HTMLElement {
         ${price ? `<span class="price">${esc(fill(w.priceFrom, { p: `CHF ${price.chf.toFixed(2)}` }))}</span>` : ''}
       </button>
       ${open ? `<ol class="legs">${legs}</ol>` : ''}
-      ${open && canBook ? `<div class="actions"><button type="button" class="go" data-book="${esc(t.id)}">${esc(w.book)}${price ? ` · CHF ${price.chf.toFixed(2)}` : ''}</button></div>` : ''}
+      ${open && canBook ? `<div class="actions"><button type="button" class="go" data-book="${esc(t.id)}">${esc(w.book)}${price ? ` · CHF ${price.chf.toFixed(2)}${this.#group.length > 1 ? ` ${esc(fill(w.forGroup, { n: this.#group.length }))}` : ''}` : ''}</button></div>` : ''}
     </li>`;
   }
 

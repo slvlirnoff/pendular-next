@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { changedAttributes, DEFAULTS, FIELDS, inkOn, kebab, parseSetting, themeVars } from '../src/config.js';
 import { demoProvider } from '../src/demo.js';
 import { bookingUrl, decodePlace, encodePlace, hm, resolveAt } from '../src/places.js';
+import { encodeTravellers, groupPrice, needs, parseTravellers } from '../src/travellers.js';
 
 describe('settings', () => {
   it('reads attributes, and falls back on the default for what it does not know', () => {
@@ -121,5 +122,41 @@ describe('the map at night', () => {
     expect(lum(nightColor('#38434d'))).toBeGreaterThan(0.5);
     expect(nightColor('hsla(0, 0%, 100%, 0.5)')).toMatch(/0\.5\)$/);
     expect(nightColor('not a colour')).toBe('not a colour');
+  });
+});
+
+describe('travellers', () => {
+  it('reads one entry per person, with a card each', () => {
+    expect(parseTravellers('adult:half, adult:ga,child:junior,child,infant:half,dog')).toEqual([
+      { kind: 'adult', card: 'half' },
+      { kind: 'adult', card: 'ga' },
+      { kind: 'child', card: 'junior' },
+      { kind: 'child', card: 'none' },
+      { kind: 'infant', card: 'none' },
+    ]);
+    expect(parseTravellers('')).toEqual([{ kind: 'adult', card: 'none' }]);
+    expect(parseTravellers(Array(12).fill('adult').join(','))).toHaveLength(9);
+    expect(encodeTravellers(parseTravellers('adult:half,child,infant'))).toBe('adult:half,child,infant');
+  });
+
+  it('prices a family from the full and half fares', () => {
+    const family = parseTravellers('adult:half,adult,child,child:junior,infant');
+    expect(needs(family)).toEqual({ full: true, half: true });
+    // 20 (half) + 40 (full) + 20 (child pays half) + 0 (Junior card) + 0 (under 6)
+    expect(groupPrice(family, { chf: 40 }, { chf: 20 })).toEqual({ chf: 80 });
+    expect(groupPrice(family, undefined, { chf: 20 })).toBeNull();
+    expect(groupPrice(parseTravellers('adult:ga,infant'), undefined, undefined)).toEqual({ chf: 0 });
+    expect(needs(parseTravellers('adult:ga,child:junior'))).toEqual({ full: false, half: false });
+  });
+
+  it('hands the travellers to the shop, without names', async () => {
+    const zurich = decodePlace('47.37819,8.54019~Zürich HB~p')!;
+    const andermatt = decodePlace('46.63463,8.59448~Andermatt~p')!;
+    const { trips } = await demoProvider.trips({ from: zurich, to: andermatt, at: '2026-12-17T08:00', arrive: false, options: '', lang: 'en', n: 1 });
+    const url = bookingUrl('https://shop.example/b?who={travellers}&t={payload}', trips[0]!, 'en', parseTravellers('adult:half,child'))!;
+    const u = new URL(url);
+    expect(u.searchParams.get('who')).toBe('adult:half,child');
+    const payload = JSON.parse(atob(u.searchParams.get('t')!.replace(/-/g, '+').replace(/_/g, '/')));
+    expect(payload.travellers).toEqual([{ kind: 'adult', card: 'half' }, { kind: 'child', card: 'none' }]);
   });
 });

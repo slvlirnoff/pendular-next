@@ -40,7 +40,9 @@ export interface Settings {
   // Results and booking
   results: Results;
   maxResults: number;
-  prices: 'off' | 'half' | 'full';
+  prices: 'on' | 'off';
+  travellers: string;
+  editTravellers: boolean;
   autoSearch: boolean;
   bookUrl: string;
   target: '_blank' | '_top';
@@ -90,7 +92,9 @@ export const DEFAULTS: Settings = {
   stepFree: false,
   results: 'inline',
   maxResults: 3,
-  prices: 'half',
+  prices: 'on',
+  travellers: 'adult:half',
+  editTravellers: true,
   autoSearch: false,
   bookUrl: '',
   target: '_blank',
@@ -125,13 +129,15 @@ export const FIELDS: readonly Field[] = [
   { key: 'at', group: 'Search', kind: 'text', label: 'Time', help: 'HH:MM (next one) or YYYY-MM-DDTHH:MM, e.g. 15:00 for a check-in', when: { key: 'time', not: ['now'] } },
   { key: 'modes', group: 'Search', kind: 'text', label: 'Transport used', help: 'rail, bus, tram, boat, cable' },
   { key: 'maxChanges', group: 'Search', kind: 'enum', label: 'Fewest changes', choices: ['', '0', '1', '2'] },
+  { key: 'travellers', group: 'Search', kind: 'text', label: 'Travellers', help: 'Who travels, one per person: adult, child (6–15), infant (under 6), with a card: adult:half, adult:ga, child:junior. E.g. adult:half,adult,child:junior,infant' },
+  { key: 'editTravellers', group: 'Search', kind: 'bool', label: 'Visitor can change travellers', help: 'A family or a group sets who comes; prices and the booking follow.' },
   { key: 'stepFree', group: 'Search', kind: 'bool', label: 'Without steps' },
 
   { key: 'results', group: 'Results', kind: 'enum', label: 'Results', choices: ['inline', 'planner'], help: 'inline: trips in the widget. planner: “Search” opens Paths.' },
   { key: 'maxResults', group: 'Results', kind: 'number', label: 'Trips shown', min: 1, max: 6, when: { key: 'results', is: ['inline'] } },
-  { key: 'prices', group: 'Results', kind: 'enum', label: 'Prices', choices: ['half', 'full', 'off'], help: 'Second class, with the half-fare travelcard or without, from the fare service (NOVA).', when: { key: 'results', is: ['inline'] } },
+  { key: 'prices', group: 'Results', kind: 'enum', label: 'Prices', choices: ['on', 'off'], help: 'Second class for the whole group, from the fare service (NOVA).', when: { key: 'results', is: ['inline'] } },
   { key: 'autoSearch', group: 'Results', kind: 'bool', label: 'Search at once', help: 'When both ends are set, show trips without a click', when: { key: 'results', is: ['inline'] } },
-  { key: 'bookUrl', group: 'Results', kind: 'text', label: 'Booking address', help: 'Pattern of the shop, with {payload} {from} {to} {date} {time} {lang}. Empty: no Book button.' },
+  { key: 'bookUrl', group: 'Results', kind: 'text', label: 'Booking address', help: 'Pattern of the shop, with {payload} {from} {to} {date} {time} {lang} {travellers}. Empty: no Book button.' },
   { key: 'target', group: 'Results', kind: 'enum', label: 'Open links', choices: ['_blank', '_top'] },
 
   { key: 'lang', group: 'Installation', kind: 'enum', label: 'Language', choices: ['auto', 'de', 'fr', 'it', 'en'], help: 'auto: the host page’s <html lang>, else the browser’s' },

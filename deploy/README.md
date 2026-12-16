@@ -262,11 +262,16 @@ planner's API answers another site only for a key listed in `.env`, from that ke
 
 ```
 PATHS_EMBED_SITES=gletschblick=https://www.hotel-gletschblick.example; nordtal=https://nordtal.example,https://www.nordtal.example
-PATHS_EMBED_PER_MINUTE=60            # requests a minute per key (places, trips and fares together)
+PATHS_EMBED_PER_MINUTE=600           # requests a minute per key, all its visitors together
+PATHS_EMBED_PER_CLIENT=40            # requests a minute per visitor of a key (by address)
 ```
 
-`key=*` lets a key work from any address (for trying it out). Pages of Pareto's and Paths' own
-hosts need no key. An unknown key or address gets `403`, a key over its budget `429` with
+A visitor uses about 10 requests a minute while searching (a search, its prices, a suggestion
+per pause in typing), so 600 serves some 60 people searching at once. The key is public (it is in
+the page): the budget per visitor, by the address Caddy saw (last entry of `X-Forwarded-For`),
+keeps one client from using up a site's budget. `key=*` lets a key work from any address (for
+trying it out). Pages of Pareto's and Paths' own
+hosts need no key. Every preflight is answered, so an unknown key or address gets a `403` the page can read, a key over its budget `429` with
 `Retry-After`; the widget then shows "Trips cannot be shown on this site yet" and says why in the
 browser console. Apply with `docker compose up -d app`.
 

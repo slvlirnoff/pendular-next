@@ -11,8 +11,11 @@ import type { MiddlewareHandler } from 'hono';
  * is not a secret (it is in the page): what it does is tie a budget and an address to a site,
  * and let one be withdrawn.
  *
- * PATHS_EMBED_PER_MINUTE (default 60) is each key's budget of requests a minute: a search is one
- * request, its prices one more, place suggestions one per pause in typing.
+ * Two budgets, both in requests a minute (a search is one request, its prices one or two more,
+ * place suggestions one per pause in typing, so a visitor uses about 10 a minute):
+ *   PATHS_EMBED_PER_MINUTE (default 600): each key, all its visitors together;
+ *   PATHS_EMBED_PER_CLIENT (default 40): each visitor of a key (by address), so that one client
+ *   cannot use up a site's budget: the key is public, anyone can send it.
  *
  * The planner's own pages (no Origin header, or this server's own) are not concerned.
  */
@@ -43,6 +46,8 @@ export class Budget {
   ) {}
   take(key: string): boolean {
     const t = this.now();
+    // Forget buckets that are full again, so that many clients do not fill the memory.
+    if (this.#buckets.size > 5000) for (const [k, v] of this.#buckets) if (t - v.at > 60000) this.#buckets.delete(k);
     const b = this.#buckets.get(key) ?? { tokens: this.perMinute, at: t };
     b.tokens = Math.min(this.perMinute, b.tokens + ((t - b.at) / 60000) * this.perMinute);
     b.at = t;
@@ -60,8 +65,7 @@ const ALLOW_HEADERS = 'content-type, x-paths-key';
  * it is answered only with a key listed for that origin, and within the key's budget. The answer
  * says which origin may read it (never "*"), and never with cookies.
  */
-export function embedAccess(sites: EmbedSite[], budget: Budget, selfOrigins: (host: string | undefined) => string[]): MiddlewareHandler {
-  const anyOrigin = (o: string) => sites.some((s) => s.origins.includes('*') || s.origins.includes(o));
+export function embedAccess(sites: EmbedSite[], budget: Budget, selfOrigins: (host: string | undefined) => string[], perClient?: Budget): MiddlewareHandler {
   return async (c, next) => {
     const origin = c.req.header('origin')?.toLowerCase();
     if (!origin || selfOrigins(c.req.header('host')).includes(origin)) return next();
@@ -70,9 +74,10 @@ export function embedAccess(sites: EmbedSite[], budget: Budget, selfOrigins: (ho
       res.headers.append('vary', 'Origin');
       return res;
     };
-    // The browser asks first, without the key: answer for any origin some key admits.
+    // The browser asks first, without the key. The preflight is allowed for any origin, so that
+    // the request itself is sent and its 403 can be read: the widget then says the site is not
+    // set up, rather than failing as if the network were down.
     if (c.req.method === 'OPTIONS') {
-      if (!anyOrigin(origin)) return c.body(null, 403);
       const res = new Response(null, { status: 204 });
       res.headers.set('access-control-allow-methods', 'GET, POST');
       res.headers.set('access-control-allow-headers', ALLOW_HEADERS);
@@ -82,7 +87,7 @@ export function embedAccess(sites: EmbedSite[], budget: Budget, selfOrigins: (ho
     const key = c.req.header('x-paths-key') ?? '';
     const site = sites.find((s) => s.key === key && (s.origins.includes('*') || s.origins.includes(origin)));
     if (!site) return cors(c.json({ error: 'this site is not set up for Paths: unknown key, or not for this address' }, 403));
-    if (!budget.take(site.key)) {
+    if (!budget.take(site.key) || (perClient && !perClient.take(`${site.key} ${clientOf(c.req.header('x-forwarded-for'))}`))) {
       const res = c.json({ error: 'too many requests for this site, try again in a minute' }, 429);
       res.headers.set('retry-after', '30');
       return cors(res);
@@ -97,4 +102,26 @@ export function ownOrigins(host: string | undefined): string[] {
   if (!host) return [];
   const h = host.toLowerCase();
   return [`https://${h}`, `http://${h}`];
+}
+
+/**
+ * The visitor's address: the last entry of X-Forwarded-For, the one Caddy added (the ones before
+ * it are the client's own word). Without the header (no proxy in front), all are one client.
+ */
+export function clientOf(forwarded: string | undefined): string {
+  const list = (forwarded ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  return list[list.length - 1] ?? 'direct';
+}
+
+/**
+ * On a host of Paths' own (PATHS_HOST), the planner is at the root; links made for the shared host
+ * (/paths/fr/#…, as the widget writes them) are sent there. The part after # stays in the browser.
+ */
+export function dropPrefix(prefix: string): MiddlewareHandler {
+  return async (c, next) => {
+    const p = c.req.path;
+    if (p !== prefix && !p.startsWith(`${prefix}/`)) return next();
+    const url = new URL(c.req.url);
+    return c.redirect(`${p.slice(prefix.length) || '/'}${url.search}`, 301);
+  };
 }

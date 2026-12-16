@@ -42,7 +42,7 @@ const PRESETS: Preset[] = [
     name: 'Hotel',
     note: 'Fixed destination, arrive for check-in',
     ground: 'warm',
-    values: { palette: 'lakeside', accent: '#7c4a2d', radius: 'round', layout: 'panel', heading: 'Getting to Hotel Gletschblick', to: HOTEL, toLocked: true, time: 'arrive', at: '15:00', bookUrl: PLAZA, from: enc(place('Zürich HB')), autoSearch: true },
+    values: { palette: 'lakeside', accent: '#7c4a2d', radius: 'round', layout: 'panel', heading: 'Getting to Hotel Gletschblick', to: HOTEL, toLocked: true, time: 'arrive', at: '15:00', travellers: 'adult:half,adult:half', bookUrl: PLAZA, from: enc(place('Zürich HB')), autoSearch: true },
   },
   {
     id: 'tourism',
@@ -73,7 +73,7 @@ const PRESETS: Preset[] = [
     name: 'Ski day',
     note: 'Map on top, leave early',
     ground: 'plain',
-    values: { palette: 'forest', layout: 'panel', map: 'top', zoom: 11, to: enc(place('Oberalp ski area')), from: enc(place('Luzern')), time: 'depart', at: '07:00', heading: 'Ski day at Oberalp', maxResults: 2, bookUrl: PLAZA },
+    values: { palette: 'forest', layout: 'panel', map: 'top', zoom: 11, to: enc(place('Oberalp ski area')), from: enc(place('Luzern')), time: 'depart', at: '07:00', heading: 'Ski day at Oberalp', maxResults: 2, travellers: 'adult:half,adult,child:junior,child', bookUrl: PLAZA },
   },
 ];
 
@@ -342,7 +342,7 @@ function update(controls = true) {
   $('host').dataset.ground = ground;
   $('size').textContent = `${w.w} px wide`;
   $('snippet').innerHTML = highlight(snippet());
-  $('weight').textContent = state.map !== 'off' || state.layout === 'split' ? 'about 16 KB gzipped, and the map library (about 210 KB) when the map shows' : 'about 16 KB gzipped, no other file';
+  $('weight').textContent = state.map !== 'off' || state.layout === 'split' ? 'about 21 KB gzipped, and the map library (about 210 KB) when the map shows' : 'about 21 KB gzipped, no other file';
   save();
 }
 
@@ -389,6 +389,7 @@ el.addEventListener('paths-book', (e) => {
   const d = (e as CustomEvent<Detail>).detail;
   say('paths-book', `${legsOf(d.trip!)} → ${d.url ? `${d.url.slice(0, 60)}…` : 'no shop set'} (held by the configurator; a real page opens the shop)`);
 });
+el.addEventListener('paths-travellers', (e) => say('paths-travellers', (e as CustomEvent<{ text: string }>).detail.text));
 el.addEventListener('paths-open', (e) => {
   e.preventDefault();
   say('paths-open', `${(e as CustomEvent<Detail>).detail.url?.slice(0, 80)}… (held by the configurator)`);

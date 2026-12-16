@@ -3,7 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { compare, connections, type CommuteRequest, type ConnectionsRequest } from '@pareto/engine';
 import { caching } from './caching.js';
-import { Budget, embedAccess, ownOrigins, parseSites } from './embed.js';
+import { Budget, dropPrefix, embedAccess, ownOrigins, parseSites } from './embed.js';
 import { buildDeps, readConfig } from './deps.js';
 import { healthRoutes } from './health.js';
 import { httpGet } from './httpGet.js';
@@ -83,7 +83,10 @@ app.post('/api/connections', async (c) => {
 // Paths, the trip planner on a map (apps/paths): its API, and the built site under /paths/.
 // Other sites' pages may ask it too, with a site key (<paths-planner>, embed.ts).
 const embedSites = parseSites(process.env.PATHS_EMBED_SITES);
-app.use('/api/paths/*', embedAccess(embedSites, new Budget(Number(process.env.PATHS_EMBED_PER_MINUTE) || 60), ownOrigins));
+app.use(
+  '/api/paths/*',
+  embedAccess(embedSites, new Budget(Number(process.env.PATHS_EMBED_PER_MINUTE) || 600), ownOrigins, new Budget(Number(process.env.PATHS_EMBED_PER_CLIENT) || 40)),
+);
 app.route('/api/paths', pathsRoutes(cfg, deps));
 // The widget itself (apps/paths-embed): the script any site loads, with CORS (a module script
 // from another site needs it), its chunks, the configurator at /embed/ and the example sites.
@@ -109,10 +112,11 @@ app.get('/embed', (c) => c.redirect('/embed/'));
 // …and at the root of a host of its own (PATHS_HOST, e.g. paths.example.ch): the build made for
 // it (dist-root). Its API stays /api/paths on that host too.
 /** Serves a site's root build (dist-root) to every request for `host` outside /api/. */
-function ownHost(host: string | undefined, dir: string): void {
+function ownHost(host: string | undefined, dir: string, prefix?: string): void {
   if (!host) return;
   const own = new Hono();
   const root = { root: dir };
+  if (prefix) own.use('*', dropPrefix(prefix));
   own.use('/*', serveStatic(root));
   own.get('/:lang{fr|de|it|en}/*', serveStatic({ ...root, path: 'index.html' }));
   own.get('/:lang{fr|de|it|en}', serveStatic({ ...root, path: 'index.html' }));
@@ -123,7 +127,7 @@ function ownHost(host: string | undefined, dir: string): void {
     return own.fetch(c.req.raw);
   });
 }
-ownHost(process.env.PATHS_HOST?.toLowerCase(), '../paths/dist-root');
+ownHost(process.env.PATHS_HOST?.toLowerCase(), '../paths/dist-root', '/paths');
 const pathsSite = { root: '../paths/dist' };
 app.use('/paths/*', serveStatic({ ...pathsSite, rewriteRequestPath: (path) => path.replace(/^\/paths/, '') }));
 app.get('/paths/:lang{fr|de|it|en}/*', serveStatic({ ...pathsSite, path: 'index.html' }));

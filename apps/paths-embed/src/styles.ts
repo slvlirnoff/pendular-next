@@ -67,6 +67,14 @@ form { display: grid; gap: var(--gap); }
 .seg button { min-height: 38px; padding: 0 12px; border: 0; background: var(--surface); font-size: 13px; font-weight: 500; }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button[aria-pressed='true'] { background: var(--a-tint); color: var(--ink); font-weight: 650; box-shadow: inset 0 -2px 0 var(--a); }
+.who { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); font-size: 13px; font-weight: 500; color: var(--ink); }
+.who[aria-expanded='true'] { border-color: var(--a); box-shadow: 0 0 0 1px var(--a); }
+.group { border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); padding: 8px; }
+.group ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.group li { display: grid; grid-template-columns: 1fr 1fr 32px; gap: 6px; align-items: center; }
+.group select { min-height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; min-width: 0; }
+.group .x { width: 32px; height: 32px; padding: 0; font-size: 18px; line-height: 1; }
+.group-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; }
 .when input { min-height: 38px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); font-size: 14px; color-scheme: inherit; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip { min-height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); font-size: 13px; font-weight: 500; }
@@ -84,7 +92,7 @@ form { display: grid; gap: var(--gap); }
 .bar .ends .field + .field { border-top: 0; border-left: 1px solid var(--line); }
 .bar .ends .field + .field label { padding-left: 22px; }
 .bar .swap { left: 50%; right: auto; transform: translate(-50%, -50%); }
-.bar .chips, .bar h2 { display: none; }
+.bar .chips, .bar h2, .bar .who, .bar .group { display: none; }
 @container (max-width: 760px) {
   .bar form { grid-template-columns: minmax(0, 1fr) auto; }
   .bar .ends { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); }

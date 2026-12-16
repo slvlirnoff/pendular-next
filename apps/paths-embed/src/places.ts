@@ -1,4 +1,5 @@
 /** Places, times and the booking address: what the element computes, without the DOM. */
+import { encodeTravellers, type Traveller } from './travellers.js';
 import type { Place, Trip } from './types.js';
 
 // --- Places as the planner writes them: "46.52080,6.63030~Lausanne, Flon~s8501181" ---------------
@@ -52,7 +53,8 @@ function base64Url(text: string): string {
 }
 
 /** The booking address of a trip, from the pattern's marks. Null when the trip has nothing to sell. */
-export function bookingUrl(pattern: string, trip: Trip, lang: string): string | null {
+/** The shop gets who travels (kind and card per person, no names): it asks for names itself. */
+export function bookingUrl(pattern: string, trip: Trip, lang: string, travellers: Traveller[] = [{ kind: 'adult', card: 'none' }]): string | null {
   const rides = trip.legs.filter((l) => !!l.line);
   const first = rides[0];
   const last = rides[rides.length - 1];
@@ -74,6 +76,7 @@ export function bookingUrl(pattern: string, trip: Trip, lang: string): string | 
       arrival: l.arrival,
       tripId: l.tripId,
     })),
+    travellers: travellers.map((t) => ({ kind: t.kind, card: t.card })),
   };
   const marks: Record<string, string> = {
     from: first.from.stopId ?? '',
@@ -83,6 +86,7 @@ export function bookingUrl(pattern: string, trip: Trip, lang: string): string | 
     date: zurich(first.departure).slice(0, 10),
     time: hm(first.departure),
     lang,
+    travellers: encodeTravellers(travellers),
     payload: base64Url(JSON.stringify(payload)),
   };
   return pattern.replace(/\{(\w+)\}/g, (w, k: string) => (k in marks ? encodeURIComponent(marks[k]!) : w));

@@ -16,7 +16,7 @@ One custom element that puts Paths on a hotel's, a tourism office's or an operat
 
 | | |
 | --- | --- |
-| Weight | about 16 KB gzipped, no framework. MapLibre (about 210 KB) is fetched only when the map is on. |
+| Weight | about 21 KB gzipped, no framework. MapLibre (about 210 KB) is fetched only when the map is on. |
 | Isolation | Shadow DOM: the host page's CSS does not reach in, the widget's does not leak out. |
 | Settings | HTML attributes, also element properties (`el.layout = 'split'`). The whole list, with defaults, is `FIELDS` in `src/config.ts`. |
 | Restyling | attributes (`theme`, `palette`, `accent`, `radius`, `font`, `density`), custom properties on the element (`--paths-accent`, `--paths-radius`, `--paths-font`, `--paths-surface`, `--paths-text`…), and `::part(form | field | button | results | trip | map | credit)`. |
@@ -51,7 +51,21 @@ The API image builds this package and serves it (see `deploy/README.md`, "Paths 
 | `/api/paths/places`, `/trips`, `/fares` | the planner's own API. From another site it answers only a known key from its listed addresses (`key` attribute, sent as `x-paths-key`), within a budget a minute per key. |
 | `/map/pwt-light.json` | the Paths map style (OpenFreeMap tiles); the widget darkens it itself for `theme="dark"`. |
 
-Prices are those of the fare service (second class, half-fare or full, from `apps/otd-gateway`
+## Several travellers
+
+`travellers` lists who travels, one entry per person: `adult`, `child` (6 to 15), `infant`
+(under 6), each with a card: `half` (half-fare travelcard), `ga`, `junior` (Junior or
+Grandchild card, children only). A family: `travellers="adult:half,adult,child:junior,child,infant"`.
+With `edit-travellers` (the default) the visitor changes the list in the widget. The price shown is
+the whole group's: adults pay the full or half fare by their card, children the half fare,
+nothing with a Junior card, a GA or under 6. The widget asks the fare service only for the fares the
+group needs, and a change of travellers reprices without a new search.
+
+The booking link gets the list as `{travellers}` (same form as the attribute) and in `{payload}`
+(`travellers: [{ kind, card }]`), and so does the `paths-book` event; the shop asks for names and
+birth dates itself. `paths-travellers` tells the page when the visitor changes the list.
+
+Prices are those of the fare service (second class, full and half fare, from `apps/otd-gateway`
 with an `OJP_FARE_TOKEN`). Without it, or for a trip it cannot price, the widget shows none and
 says nothing. A refused key shows "Trips cannot be shown on this site yet" and a console warning
 naming the cause.
