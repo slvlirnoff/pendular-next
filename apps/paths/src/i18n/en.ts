@@ -202,6 +202,7 @@ export const en: PathsDict = {
   'p.od.largeGroup': 'Group of {n}: check with the operator that there is room.',
   'p.od.note': 'The operator confirms the time when the ride is booked.',
   'p.od.margin': 'Arrives {n} min before {line}: the pick-up time is only confirmed when booking, and a shared ride can take longer.',
+  'p.od.marginNext': 'Arrives {n} min before the connection: the pick-up time is only confirmed when booking, and a shared ride can take longer.',
   'p.res.shuttle': 'shuttle',
   'p.fare.train': 'Train {price}',
   'p.fare.total': '{price} in all',

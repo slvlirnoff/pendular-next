@@ -23,7 +23,7 @@ import type {
   TripsQuery,
 } from './types.js';
 import type { PathsExtras } from './extras.js';
-import { checkTrip, mergeHops, padConnection, pickupsInside, retimeDirect, type FlexCatalogue } from './flex.js';
+import { checkTrip, mergeHops, padConnection, pickupsInside, retimeDirect, type FlexCatalogue, type RoadClosure } from './flex.js';
 import { BadRequest } from './http.js';
 import { parkRailTrips, type ParkRailDeps } from './parkRail.js';
 import { tripId } from './tripId.js';
@@ -157,6 +157,8 @@ export interface MotisPathsOptions {
    * whole way, and what MOTIS does not check of them is checked here (flex.ts).
    */
   flex?: FlexCatalogue;
+  /** Roads closed for a season, that no shuttle takes (default: the winter passes, flex.ts). */
+  closures?: RoadClosure[];
 }
 
 const at = (iso: string) => new Date(iso).getTime();
@@ -682,7 +684,7 @@ export class MotisPaths implements PathsProvider {
       const m = padConnection(mergeHops(t, flex), flex);
       return m === t ? t : { ...m, id: tripId(m.legs, m.departure, m.arrival) };
     };
-    const usable = (t: Trip) => !flex || checkTrip(t, flex, now) === null;
+    const usable = (t: Trip) => !flex || checkTrip(t, flex, now, this.o.closures) === null;
     const hasShuttle = (it: MItinerary) => it.legs.some((l) => l.mode === 'FLEX');
     // A shuttle for the whole way is a connection like the others, at the first time it can run.
     const shuttleOnly = flex

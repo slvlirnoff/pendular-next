@@ -147,7 +147,8 @@ export class Dispatcher {
       if (o.full && k === 0) continue;
       if (out.length && pickup.getTime() - out[out.length - 1]!.pickup.getTime() < 12 * 60_000) continue;
       const dropoff = new Date(pickup.getTime() + drive * 60_000);
-      const ws = new Date(pickup.getTime() - WINDOW_MIN * 60_000);
+      // Never before the time asked: after a train, the van cannot come before the traveller is there.
+      const ws = new Date(Math.max(t.getTime(), pickup.getTime() - WINDOW_MIN * 60_000));
       const we = new Date(pickup.getTime() + WINDOW_MIN * 60_000);
       const found = this.fit(from, to, pickup, dropoff, seats, o.ignoreRide);
       if (found) out.push({ pickup, dropoff, windowStart: ws, windowEnd: we, vehicle: found.vehicle, poolId: found.poolId, pooledWith: found.pooledWith, shiftMin: Math.round((pickup.getTime() - t.getTime()) / 60_000) });

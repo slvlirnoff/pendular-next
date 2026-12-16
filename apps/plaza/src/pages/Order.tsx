@@ -202,6 +202,9 @@ const nameOf = (b: BasketView, k: Ticket) => {
 };
 
 /** One operator's part: the itinerary, then a QR per traveller (the gateways issue one ticket each). */
+/** The arrival of a ride picked up at `pickup`: the ride takes as long as planned. */
+const arrivalAt = (s: Segment, pickup: string) => new Date(Date.parse(pickup) + Date.parse(s.arrival) - Date.parse(s.departure)).toISOString();
+
 function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
   const { t } = useApp();
   const basketId = b.id;
@@ -224,7 +227,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
               ])
             : [
                 <li key="p"><span className="t">{hm(s.window?.start ?? s.departure)}</span>{s.from.name} · {t('pickupUntil', { time: hm(s.window?.end ?? s.departure) })}</li>,
-                <li key="d"><span className="t">{hm(s.arrival)}</span>{s.to.name}</li>,
+                <li key="d"><span className="t">{hm(s.window ? arrivalAt(s, s.window.start) : s.arrival)}</span>{s.to.name}{s.window ? ` · ${t('arrivalUntil', { time: hm(arrivalAt(s, s.window.end)) })}` : ''}</li>,
               ]}
         </ul>
         {!train && s.rideStatus && s.booking?.status !== 'refunded' && (

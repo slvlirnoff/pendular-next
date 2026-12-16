@@ -222,7 +222,7 @@ export function plazaApp(d: AppDeps) {
     const b = await owned(c);
     const s = b.segments.find((x) => x.id === c.req.param('seg') && x.kind === 'ondemand');
     if (!s) throw new ShopError('not_found', 'no such ride', 404);
-    const at = s.requested ?? s.window?.start ?? s.departure;
+    const at = s.requested ?? s.departure;
     return c.json({ at, options: await d.shop.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1) });
   });
   app.post('/api/baskets/:id/segments/:seg/ride', async (c) => {

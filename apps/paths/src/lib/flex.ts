@@ -27,13 +27,13 @@ export function shuttleWait(trip: Pick<Trip, 'legs'>): { min: number; place: str
  * The margin of a shuttle to a train or a bus: from its planned arrival to the departure of the
  * ride after it (the walk included), and that ride's line. Null when no ride follows.
  */
-export function shuttleMargin(trip: Pick<Trip, 'legs'>): { min: number; line: string } | null {
+export function shuttleMargin(trip: Pick<Trip, 'legs'>): { min: number; line?: string } | null {
   const k = trip.legs.findIndex((l) => l.mode === 'onDemand');
   if (k < 0 || trip.legs.slice(0, k).some((l) => l.mode !== 'walk')) return null;
   const next = trip.legs.slice(k + 1).find((l) => l.mode !== 'walk');
   if (!next) return null;
   const min = Math.round((new Date(next.departure).getTime() - new Date(trip.legs[k]!.arrival).getTime()) / 60_000);
-  return { min, line: next.line?.name ?? next.to.name };
+  return { min, ...(next.line?.name ? { line: next.line.name } : {}) };
 }
 
 /** More people than a shuttle van is sure to seat. */

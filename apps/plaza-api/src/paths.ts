@@ -97,7 +97,8 @@ export function segmentsOf(p: PathsPayload): Segment[] {
       to: { name: l.to, ...(l.toStop ? { stop: l.toStop } : {}), ...(l.toCoord ? { coord: l.toCoord } : {}) },
       departure: l.departure,
       arrival: l.arrival,
-      requested: l.window?.start ?? l.departure,
+      // The planned pick-up: Paths' window is around it (before a train: up to it; after one: from it).
+      requested: l.departure,
       rides: [{ line: l.line, ...(l.operator ? { operator: l.operator } : {}), from: l.from, to: l.to, departure: l.departure, arrival: l.arrival }],
       ...(l.window ? { window: l.window } : {}),
       ...(l.zone ? { zone: l.zone } : {}),

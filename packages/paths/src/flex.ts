@@ -80,7 +80,9 @@ export const BOOKING_SLACK_MIN = 5;
  * Oberalp or the Furka in December. A shuttle whose way crosses one of these boxes in its closed
  * season is not offered. The dates are those of a usual year (the roads close with the first heavy
  * snow and open when cleared): 2026 closures were Furka 28.10, Gotthard 5.11, Oberalp 17.11
- * (alpen-paesse.ch, astra.admin.ch). The Oberalp box starts past Nätschen, which the train serves.
+ * (alpen-paesse.ch, astra.admin.ch). The Oberalp is closed from the Andermatt end of its road
+ * (Andermatt–Tschamut): Nätschen is reached by train in winter. Andermatt itself, the Schöllenen
+ * and the Unteralp road stay outside the box.
  */
 export interface RoadClosure {
   name: string;
@@ -93,7 +95,7 @@ export interface RoadClosure {
 export const WINTER_CLOSURES: RoadClosure[] = [
   { name: 'Gotthardpass (Hospental–Airolo)', box: [8.545, 46.54, 8.6, 46.605], from: '10-15', to: '06-15' },
   { name: 'Furkapass (Realp–Oberwald)', box: [8.38, 46.55, 8.492, 46.61], from: '10-15', to: '06-15' },
-  { name: 'Oberalppass (Nätschen–Tschamut)', box: [8.625, 46.62, 8.72, 46.68], from: '11-01', to: '05-31' },
+  { name: 'Oberalppass (Andermatt–Tschamut)', box: [8.603, 46.627, 8.72, 46.68], from: '11-01', to: '05-31' },
 ];
 
 /** A stop zone picks up this close to one of its stops. Metres. */
@@ -272,6 +274,11 @@ export class FlexCatalogue {
     return z ? this.fares[z.service] : undefined;
   }
 
+  /** The GTFS route of a zone: zones of one route are one service. */
+  routeOf(id: string): string | undefined {
+    return this.byId.get(id)?.routeId;
+  }
+
   booking(id: string): FlexBooking | undefined {
     return this.byId.get(id)?.booking;
   }
@@ -348,7 +355,7 @@ export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 't
  *  - no public transport inside the zone the shuttle already serves, when the trip starts and
  *    ends in it (shuttle, bus, shuttle), nor back into it after the shuttle left it.
  */
-export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusal | null {
+export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date, closures: RoadClosure[] = WINTER_CLOSURES): FlexRefusal | null {
   const rides = trip.legs.filter((l) => !isStreet(l));
   const flex = rides.filter((l) => l.mode === 'onDemand');
   if (!flex.length) return null;
@@ -356,7 +363,7 @@ export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusa
   if (zones.some((z) => !cat.has(z))) return 'unknownZone';
   if (new Set(zones).size < zones.length) return 'twice';
   // Two zones of one service (MobiCité: a ride to a stop of one group, another ride from it).
-  const services = flex.map((l) => l.onDemand?.service ?? '');
+  const services = flex.map((l) => cat.routeOf(l.onDemand!.zone) ?? l.onDemand!.service);
   if (new Set(services).size < services.length) return 'twice';
   for (const l of flex) {
     const i = rides.indexOf(l);
@@ -371,7 +378,7 @@ export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusa
     if (ms(z.bookBy) < now.getTime() + BOOKING_SLACK_MIN * 60_000) return 'tooSoon';
     if (z.bookFrom && new Date(z.bookFrom) > now) return 'tooEarly';
   }
-  if (flex.some((l) => closedRoad(l))) return 'roadClosed';
+  if (flex.some((l) => closedRoad(l, closures))) return 'roadClosed';
   const lead = rides[0]?.mode === 'onDemand' ? rides[0] : undefined;
   if (lead && rides[1] && ms(rides[1].departure) - ms(lead.arrival) > SHUTTLE_WAIT_MAX_MIN * 60_000) return 'wait';
   const first = trip.legs[0];

@@ -161,7 +161,8 @@ describe('trips with a shuttle', () => {
       const flex = url.searchParams.get('preTransitModes')?.includes('FLEX');
       return new Response(JSON.stringify(fixture(flex ? 'plan-natschen-flex' : 'plan-natschen')), { status: 200 });
     }) as typeof globalThis.fetch;
-    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat });
+    // The fixture is of 19.12, when the Oberalp road to Nätschen is closed: the way is checked as in summer.
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat, closures: [] });
     // A slope above Nätschen: 17 minutes on foot to the road, 11 by shuttle to Göschenen. Within a
     // quarter of an hour of the way to the stop, MOTIS found nothing at all.
     const a = await paths.trips({ from: { lat: 46.646, lon: 8.608 }, to: toRealp.from, arriveBy: false, time: '2026-12-19T08:00', lang: 'en', options: DEFAULT_OPTIONS });
@@ -294,15 +295,19 @@ describe('what a shuttle can promise (routing test of 16.12.2026)', () => {
     expect(closedRoad({ ...over, departure: '2027-07-10T08:55:00Z' })).toBeUndefined();
     expect(closedRoad(shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:10:00Z', false, ANDERMATT, REALP))).toBeUndefined();
     expect(closedRoad(shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:06:00Z', true))).toBeUndefined();
+    // Andermatt up to Nätschen is the Oberalp road: closed in December.
+    expect(closedRoad(shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:06:00Z', false, ANDERMATT, { lat: 46.637, lon: 8.611 }))?.name).toMatch(/Oberalp/);
   });
 
   it('offers no shuttle to a bus hours later, nor two rides of one service', () => {
     const late = trip([shuttle('2026-12-17T23:42:00Z', '2026-12-17T23:48:00Z', true), leg('bus', '2026-12-18T03:43:00Z', '2026-12-18T04:21:00Z', GOESCHENEN, ZURICH)]);
     expect(checkTrip(late, cat, new Date('2026-12-17T20:00:00Z'))).toBe('wait');
+    // Two location groups of one route (MobiCité): one service, so one ride.
+    const g = feed.zones.find((z) => z.id === GOTTHARD)!;
+    const two = new FlexCatalogue({ ...feed, zones: [...feed.zones, { ...g, id: 'odv_31b', service: 'other name' }] });
     const a = shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:06:00Z', true);
-    const b = { ...a, onDemand: { ...a.onDemand!, zone: VAUD } };
-    const twoZonesOneService = trip([b, { ...a, departure: '2026-12-18T08:07:00Z', arrival: '2026-12-18T08:12:00Z' }]);
-    expect(checkTrip(twoZonesOneService, cat, NOW)).toBe('twice');
+    const b = { ...a, departure: '2026-12-18T08:07:00Z', arrival: '2026-12-18T08:12:00Z', onDemand: { ...a.onDemand!, zone: 'odv_31b', service: 'other name' } };
+    expect(checkTrip(trip([a, b]), two, NOW)).toBe('twice');
   });
 
   it('leaves time to book: not a ride whose deadline is in less than 5 minutes', () => {

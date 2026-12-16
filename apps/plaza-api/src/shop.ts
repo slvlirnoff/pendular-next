@@ -107,9 +107,11 @@ export function shop(d: ShopDeps) {
 
   /** Finds the gateway's pick-up nearest to the asked time and puts it on the segment. */
   async function matchRide(b: Basket, s: Segment): Promise<void> {
-    const at = s.requested ?? s.window?.start ?? s.departure;
+    const at = s.requested ?? s.departure;
     const options = await d.ondemand.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1);
-    const best = options.filter((o) => o.fits).sort((x, y) => Math.abs(Date.parse(x.window.start) - Date.parse(at)) - Math.abs(Date.parse(y.window.start) - Date.parse(at)))[0];
+    // The pick-up nearest to the one planned, not the window that starts nearest: a window opens
+    // before its pick-up, so that would pick a later ride (Göschenen 09:52 → the 10:04 run).
+    const best = options.filter((o) => o.fits).sort((x, y) => Math.abs(Date.parse(x.departure) - Date.parse(at)) - Math.abs(Date.parse(y.departure) - Date.parse(at)))[0];
     if (!best) throw new NoOffer('no pick-up', 'no pick-up near that time');
     applyRide(s, best);
   }

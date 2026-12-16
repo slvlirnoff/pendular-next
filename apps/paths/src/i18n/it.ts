@@ -202,6 +202,7 @@ export const it: PathsDict = {
   'p.od.largeGroup': 'Gruppo di {n} persone: verificare i posti con l’operatore.',
   'p.od.note': 'L’orario esatto è confermato alla prenotazione.',
   'p.od.margin': 'Arrivo {n} min prima del {line}: l’orario di partenza è confermato solo alla prenotazione e una corsa condivisa può durare di più.',
+  'p.od.marginNext': 'Arrivo {n} min prima della coincidenza: l’orario di partenza è confermato solo alla prenotazione e una corsa condivisa può durare di più.',
   'p.res.shuttle': 'bus a chiamata',
   'p.fare.train': 'Treno {price}',
   'p.fare.total': '{price} in tutto',
