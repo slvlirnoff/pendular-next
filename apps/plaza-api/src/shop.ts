@@ -9,10 +9,10 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Basket, Customer, Lang, Place, Segment, Traveller } from './domain/types.js';
 import type { EventBus } from './events.js';
 import type { Mailer } from './mail.js';
-import { NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
+import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { decodePayload, segmentsOf } from './paths.js';
-import type { Store } from './store.js';
+import { ageOn, type Store } from './store.js';
 import { orderMail, failedMail } from './mails.js';
 import { zurichParts } from './time.js';
 
@@ -38,7 +38,8 @@ export interface ShopDeps {
   defaultHoldMs?: number;
 }
 
-const id = (prefix: string) => `${prefix}-${randomBytes(5).toString('hex').toUpperCase()}`;
+/** Random ids: in the public demo the basket id is the only key to its events, e-mails and fault switches at the mocks. */
+const id = (prefix: string) => `${prefix}-${randomBytes(10).toString('hex').toUpperCase()}`;
 const chf = (c: number) => `CHF ${(c / 100).toFixed(2)}`;
 export const total = (b: Basket) => b.segments.reduce((n, s) => n + (s.offer?.price.amount ?? 0), 0);
 
@@ -148,18 +149,18 @@ export function shop(d: ShopDeps) {
   }
 
   async function book(b: Basket, s: Segment): Promise<void> {
-    s.booking = await gw(s).book(b.id, s, b.travellers, b.customer ?? {});
+    s.booking = await gw(s).book(b.id, s, b.travellers, b.customer ?? {}, b.extended ?? 0);
   }
 
   async function confirmOne(b: Basket, s: Segment): Promise<void> {
     if (!s.booking) throw new Error('not booked');
     let tickets;
     try {
-      tickets = await gw(s).confirm(b.id, s.booking.id, b.lang);
+      tickets = await gw(s).confirm(b.id, s.booking, b.lang);
     } catch (e) {
       // A timeout may still have confirmed: read the booking before giving up.
       step(b, 'confirm_retry', `${s.gateway} confirmation did not answer (${problemText(e)}), reading the booking again`);
-      tickets = await gw(s).ticketsOf(b.id, s.booking.id);
+      tickets = await gw(s).ticketsOf(b.id, s.booking);
       if (!tickets.length) throw e;
     }
     if (!tickets.length) throw new Error('no fulfillment');
@@ -171,12 +172,22 @@ export function shop(d: ShopDeps) {
   async function paid(b: Basket, paymentIntent: string | undefined): Promise<void> {
     if (b.status === 'confirmed' || b.status === 'failed' || b.status === 'refunded') return;
     if (!b.payment) throw new ShopError('no_payment', 'no payment');
+    // A payment that completes after its page was closed (hold lapsed or extended): the bookings may be gone.
+    // Try to confirm anyway; whatever fails is undone and refunded below.
+    const late = b.payment.status === 'expired' || (b.status !== 'paying' && b.status !== 'held');
+    if (late) step(b, 'payment_late', `payment arrived after the payment page was closed (basket ${b.status})`);
     b.payment.status = 'paid';
     if (paymentIntent) b.payment.paymentIntent = paymentIntent;
     b.orderNo ??= await d.store.nextOrderNo(now().getUTCFullYear());
     step(b, 'payment_succeeded', `payment received ${chf(b.payment.amount.amount)}, order ${b.orderNo}`);
     const failed: string[] = [];
     for (const s of b.segments) {
+      if (s.booking?.status !== 'held' && s.booking?.status !== 'confirmed') {
+        failed.push(`${s.gateway}: hold no longer there`);
+        step(b, 'confirm_failed', `${s.kind === 'train' ? 'train ticket' : 'ride'} not confirmed: the hold was released`);
+        break;
+      }
+      if (s.booking.status === 'confirmed' && s.tickets?.length) continue;
       try {
         await confirmOne(b, s);
       } catch (e) {
@@ -207,13 +218,20 @@ export function shop(d: ShopDeps) {
       }
     }
     await releaseAll(b, 'booking failed after payment');
-    if (b.payment.paymentIntent) {
-      const r = await d.stripe.refund(b.id, b.payment.paymentIntent, b.payment.amount.amount, `${b.id}-undo`);
-      b.payment.refunded = b.payment.amount.amount;
-      b.payment.status = 'refunded';
-      step(b, 'refunded', `refunded ${chf(b.payment.amount.amount)} in full (${r.id})`);
-    }
+    // Saved before the refund: a failing refund must not leave the basket "paying" (a webhook retry would confirm again).
     b.status = 'failed';
+    await save(b);
+    if (b.payment.paymentIntent) {
+      try {
+        const r = await d.stripe.refund(b.id, b.payment.paymentIntent, b.payment.amount.amount, `${b.id}-${b.payment.sessionId}-undo`);
+        b.payment.refunded = b.payment.amount.amount;
+        b.payment.status = 'refunded';
+        step(b, 'refunded', `refunded ${chf(b.payment.amount.amount)} in full (${r.id})`);
+      } catch (e) {
+        b.payment.status = 'refund-failed';
+        step(b, 'refund_failed', `refund of ${chf(b.payment.amount.amount)} failed: ${problemText(e)}; support must refund by hand`, { amount: b.payment.amount.amount, paymentIntent: b.payment.paymentIntent }, 'error');
+      }
+    }
     await save(b);
     if (b.customer?.email) {
       await d.mail({ ...failedMail(b, d.webUrl), to: b.customer.email, basketId: b.id });
@@ -223,8 +241,22 @@ export function shop(d: ShopDeps) {
 
   async function sendTickets(b: Basket): Promise<void> {
     if (!b.customer?.email) return;
+    // Tickets given as a download link (the mocks, most gateways): fetched now and attached, one PDF per traveller.
+    const attachments: { filename: string; content: Buffer; contentType: string }[] = [];
+    for (const [i, s] of b.segments.entries()) {
+      for (const [j, k] of (s.tickets ?? []).entries()) {
+        const doc = k.documents.find((x) => isPdf(x.format));
+        if (!doc) continue;
+        try {
+          const content = doc.content ? Buffer.from(doc.content, 'base64') : doc.downloadLink ? Buffer.from((await gw(s).document(b.id, doc.downloadLink)).body) : null;
+          if (content) attachments.push({ filename: `plaza-${b.orderNo}-${i + 1}-${j + 1}.pdf`, content, contentType: 'application/pdf' });
+        } catch (e) {
+          step(b, 'ticket_fetch_failed', `ticket PDF not attached: ${problemText(e)}`);
+        }
+      }
+    }
     try {
-      await d.mail({ ...orderMail(b, d.webUrl), to: b.customer.email, basketId: b.id });
+      await d.mail({ ...orderMail(b, d.webUrl), ...(attachments.length ? { attachments } : {}), to: b.customer.email, basketId: b.id });
       step(b, 'tickets_sent', `tickets e-mailed to the customer`);
     } catch (e) {
       step(b, 'mail_failed', `tickets e-mail not sent: ${problemText(e)}`);
@@ -347,15 +379,40 @@ export function shop(d: ShopDeps) {
         const b = await load(basketId);
         editable(b);
         if (!travellers.length) throw new ShopError('no_travellers', 'add at least one traveller');
+        const day = b.segments[0]?.departure ?? iso();
         for (const t of travellers) {
           if (!t.firstName.trim() || !t.lastName.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(t.birthDate)) throw new ShopError('traveller', 'every traveller needs a name and a date of birth');
+          if (!['none', 'half-fare', 'ga', 'junior'].includes(t.card)) throw new ShopError('card', 'unknown travel card');
+          // Junior travelcard: children 6-15, travelling with a parent (someone 16 or older with a ticket).
+          if (t.card === 'junior' && ageOn(t.birthDate, day) >= 16) throw new ShopError('junior_age', 'the Junior travelcard is for children aged 6 to 15');
         }
-        if (b.status === 'held') await releaseAll(b, 'travellers changed');
-        b.status = 'open';
-        b.travellers = travellers.map((t, i) => ({ ...t, id: `T${i + 1}`, firstName: t.firstName.trim(), lastName: t.lastName.trim() }));
+        if (travellers.some((t) => t.card === 'junior') && !travellers.some((t) => ageOn(t.birthDate, day) >= 16)) throw new ShopError('junior_alone', 'a child with a Junior travelcard travels with someone aged 16 or older');
+        if (contact && contact.email !== undefined) {
+          const email = contact.email.trim();
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ShopError('email', 'enter a valid e-mail');
+          if (!contact.firstName?.trim() || !contact.lastName?.trim()) throw new ShopError('contact', 'enter the name of the person booking');
+        }
+        const next = travellers.map((t, i): Traveller => ({ ...t, id: `T${i + 1}`, firstName: t.firstName.trim(), lastName: t.lastName.trim() }));
+        const key = (ts: Traveller[]) => JSON.stringify(ts.map((t) => [t.firstName, t.lastName, t.birthDate, t.card]));
+        // Same party, offers in hand (only the contact came with it): no new prices, the hold stays.
+        const same = key(next) === key(b.travellers) && b.segments.every((s) => s.offer);
+        if (same && !contact?.email) return b;
+        if (b.status === 'held' && !same) await releaseAll(b, 'travellers changed');
+        if (!same) b.status = 'open';
+        b.travellers = next;
         for (const s of b.segments) if (s.kind === 'ondemand') s.seats = b.travellers.length;
-        if (contact?.email) b.customer = { ...(b.customer ?? { firstName: travellers[0]!.firstName, lastName: travellers[0]!.lastName }), ...contact, email: contact.email } as Customer;
-        await price(b);
+        // The booker (OSDM purchaser, who may not travel): SwissPass profile, or the guest's contact from this step.
+        if (contact?.email) {
+          const keep = b.customer?.sub ? b.customer : undefined;
+          b.customer = {
+            ...(keep ?? {}),
+            firstName: keep?.firstName ?? contact.firstName!.trim(),
+            lastName: keep?.lastName ?? contact.lastName!.trim(),
+            email: contact.email.trim(),
+            ...(contact.phone?.trim() ? { phone: contact.phone.trim() } : keep?.phone ? { phone: keep.phone } : {}),
+          } as Customer;
+        }
+        if (!same) await price(b);
         return save(b);
       }),
 
@@ -379,6 +436,8 @@ export function shop(d: ShopDeps) {
         editable(b);
         if (!b.travellers.length) throw new ShopError('no_travellers', 'add the travellers first');
         if (!b.segments.length) throw new ShopError('empty', 'the basket is empty');
+        // The gateways record the purchaser on the booking: the contact comes before the hold.
+        if (!b.customer?.email || !b.customer.firstName || !b.customer.lastName) throw new ShopError('contact', 'enter the contact of the person booking', 409);
         // Offers from the travellers step stay valid for a while; ask again only when one is missing or about to lapse.
         const soon = now().getTime() + 2 * 60_000;
         if (b.segments.some((s) => !s.offer || (s.offer.until && Date.parse(s.offer.until) < soon))) await price(b);
@@ -412,26 +471,45 @@ export function shop(d: ShopDeps) {
       locked(basketId, async () => {
         const b = await load(basketId);
         if (b.status !== 'held' && b.status !== 'paying') throw new ShopError('not_held', 'nothing is held', 409);
+        const before = b.holdUntil;
+        const n = (b.extended ?? 0) + 1;
         for (const s of b.segments) {
           if (!s.booking || s.booking.status !== 'held') continue;
           if (s.gateway === 'ondemand') {
-            s.booking.holdUntil = await d.ondemand.extendHold(b.id, s.booking.id);
+            const until = await d.ondemand.extendHold(b.id, s.booking.id);
+            // Never earlier than it was.
+            if (until && (!s.booking.holdUntil || Date.parse(until) > Date.parse(s.booking.holdUntil))) s.booking.holdUntil = until;
           } else {
-            await d.smapi.release(b.id, s.booking.id);
-            if (!s.offer?.until || Date.parse(s.offer.until) < now().getTime() + 60_000) s.offer = await d.smapi.offer(b.id, s, b.travellers);
-            await book(b, s);
+            // SMAPI 1.1.29 has no on-hold offer: a fresh offer (an offer books once), the new booking, then the old one goes.
+            const old = s.booking;
+            const offer = await d.smapi.offer(b.id, s, b.travellers);
+            const prev = s.offer;
+            s.offer = offer;
+            try {
+              s.booking = await d.smapi.book(b.id, s, b.travellers, b.customer ?? {}, n);
+            } catch (e) {
+              if (prev) s.offer = prev;
+              s.booking = old;
+              throw new ShopError('extend_failed', `could not hold the train longer: ${problemText(e)}`, 409);
+            }
+            try {
+              await d.smapi.release(b.id, old.id);
+            } catch (e) {
+              step(b, 'release_failed', `could not release the old train booking: ${problemText(e)}`);
+            }
           }
         }
-        b.extended = (b.extended ?? 0) + 1;
-        b.holdUntil = holdEnd(b);
+        b.extended = n;
+        const end = holdEnd(b);
+        b.holdUntil = before && Date.parse(before) > Date.parse(end) ? before : end;
         if (b.payment?.status === 'open') {
-          // The old payment page carries the old expiry: close it; the customer opens a new one.
+          // The old payment page may outlive the hold: close it; the customer opens a new one.
           try {
             await d.stripe.expire(b.id, b.payment.sessionId);
           } catch {
             /* already closed */
           }
-          delete b.payment;
+          b.payment.status = 'expired';
           b.status = 'held';
         }
         step(b, 'hold_extended', `hold extended until ${hm(b.holdUntil)}`, { holdUntil: b.holdUntil, count: b.extended });
@@ -446,7 +524,8 @@ export function shop(d: ShopDeps) {
         if (!contact.accept) throw new ShopError('terms', 'accept the terms to pay');
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email)) throw new ShopError('email', 'enter a valid e-mail');
         const first = b.travellers[0]!;
-        b.customer = { ...(b.customer ?? { firstName: first.firstName, lastName: first.lastName }), email: contact.email, ...(contact.phone ? { phone: contact.phone } : {}) };
+        // The bookings already carry the purchaser; the e-mail here is where the tickets go (Stripe's receipt too).
+        b.customer = { ...(b.customer ?? { firstName: first.firstName, lastName: first.lastName }), email: contact.email, ...(contact.phone ? { phone: contact.phone } : b.customer?.phone ? { phone: b.customer.phone } : {}) };
         if (b.payment?.status === 'open' && b.payment.url) return b;
         const n = b.travellers.length;
         const lines = b.segments.map((s) => ({
@@ -470,12 +549,28 @@ export function shop(d: ShopDeps) {
         if (!b) return;
         log({ source: 'stripe', direction: 'webhook', type: ev.type, summary: `Stripe: ${ev.type}`, basketId });
         if (ev.type === 'checkout.session.completed' && o.payment_status === 'paid') {
-          if (b.payment && b.payment.sessionId !== o.id) return;
-          await paid(b, (o.payment_intent as string | undefined) ?? undefined);
+          const pi = (o.payment_intent as string | undefined) ?? undefined;
+          if (!b.payment || b.payment.sessionId !== o.id) {
+            // An older payment page of this basket (closed by "More time") was paid after all: give it back.
+            const amount = typeof o.amount_total === 'number' ? o.amount_total : 0;
+            step(b, 'payment_stray', `payment on a closed payment page (${String(o.id)}), refunding it`, undefined, 'error');
+            if (pi && amount > 0) {
+              try {
+                const r = await d.stripe.refund(b.id, pi, amount, `${b.id}-${String(o.id)}-stray`);
+                step(b, 'refunded', `refunded ${chf(amount)} paid on a closed payment page (${r.id})`);
+              } catch (e) {
+                step(b, 'refund_failed', `refund of ${chf(amount)} failed: ${problemText(e)}; support must refund by hand`, { amount, paymentIntent: pi }, 'error');
+              }
+            }
+            await save(b);
+            return;
+          }
+          await paid(b, pi);
         } else if (ev.type === 'checkout.session.expired') {
-          if (b.payment?.sessionId === o.id && b.status === 'paying') {
-            b.status = 'held';
-            delete b.payment;
+          const pay = b.payment;
+          if (pay && pay.sessionId === o.id && pay.status === 'open') {
+            pay.status = 'expired';
+            if (b.status === 'paying') b.status = 'held';
             await save(b);
           }
         } else if (ev.type === 'payment_intent.payment_failed') {
@@ -489,7 +584,7 @@ export function shop(d: ShopDeps) {
     returned: (basketId: string, sessionId: string) =>
       locked(basketId, async () => {
         const b = await load(basketId);
-        if (b.status !== 'paying' || b.payment?.sessionId !== sessionId) return b;
+        if (b.payment?.sessionId !== sessionId || !['paying', 'held', 'expired'].includes(b.status) || b.payment.status === 'paid') return b;
         const s = await d.stripe.session(b.id, sessionId);
         if (s.payment_status === 'paid') await paid(b, typeof s.payment_intent === 'string' ? s.payment_intent : s.payment_intent?.id);
         return load(basketId);
@@ -582,12 +677,12 @@ export function shop(d: ShopDeps) {
         const b = await load(basketId);
         let changed = false;
         for (const s of b.segments) {
-          if (s.kind !== 'ondemand' || !s.booking || (segId && s.id !== segId)) continue;
+          if (s.kind !== 'ondemand' || !s.booking || s.booking.status !== 'confirmed' || (segId && s.id !== segId)) continue;
           const r = await d.ondemand.rideStatus(b.id, s.booking.id);
           if (!r) continue;
           const before = `${s.rideStatus?.status}|${s.rideStatus?.window?.start}|${s.rideStatus?.window?.end}`;
           s.rideStatus = {
-            status: r.status === 'CANCELLED' ? 'BOOKED' : r.status,
+            status: r.status,
             window: r.window,
             ...(r.vehicle ? { vehicle: `${r.vehicle.name} · ${r.vehicle.plate}` } : {}),
             ...(r.eta ? { eta: r.eta } : {}),
@@ -610,6 +705,18 @@ export function shop(d: ShopDeps) {
       if (ev.eventType === 'FULFILLMENT_AVAILABLE') return;
       await this.refreshRide(basketId);
     },
+
+    /** One traveller's ticket PDF: inline content, or fetched from the gateway's download link. */
+    async ticketPdf(b: Basket, segId: string, n: number): Promise<Buffer | null> {
+      const s = b.segments.find((x) => x.id === segId);
+      const doc = s?.tickets?.[n]?.documents.find((x) => isPdf(x.format));
+      if (!s || !doc) return null;
+      if (doc.content) return Buffer.from(doc.content, 'base64');
+      if (doc.downloadLink) return Buffer.from((await gw(s).document(b.id, doc.downloadLink)).body);
+      return null;
+    },
+
+    ordersOf: (c: Customer) => d.store.ordersOf(c),
 
     newId: () => randomUUID(),
   };

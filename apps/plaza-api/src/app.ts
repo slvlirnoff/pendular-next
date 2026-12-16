@@ -31,6 +31,11 @@ export interface AppDeps {
   partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string };
   /** Resets the mocks and Mailpit too (hub POST /reset). */
   resetPartners?: () => Promise<void>;
+  /** Hub POST /reset?basket=: that basket's fault switches back to normal. */
+  resetBasket?: (basketId: string) => Promise<void>;
+  /** DEMO_PUBLIC=1: Reset only touches the visitor's own baskets unless X-Demo-Admin is sent. */
+  publicDemo?: boolean;
+  adminToken?: string;
   secureCookies?: boolean;
 }
 
@@ -93,10 +98,23 @@ export function plazaApp(d: AppDeps) {
   });
 
   app.get('/api/health', (c) => c.json({ ok: true, service: 'plaza-api' }));
-  app.get('/api/config', (c) => c.json({ demo: true, partners: d.partners, plazaEvents: '/api/demo/events' }));
+  app.get('/api/config', (c) => c.json({ demo: true, publicDemo: !!d.publicDemo, partners: d.partners, plazaEvents: '/api/demo/events' }));
 
   // --- Sign-in (SwissPass OIDC) ---
   app.get('/api/me', (c) => c.json({ customer: session(c, false)?.customer ?? null }));
+  /** The signed-in customer's orders (account page). */
+  app.get('/api/me/orders', async (c) => {
+    const cu = session(c, false)?.customer;
+    if (!cu) return c.json({ orders: [] });
+    const orders = await d.shop.ordersOf(cu);
+    return c.json({
+      orders: orders.map((b) => ({
+        id: b.id, orderNo: b.orderNo, status: b.status, total: d.shop.total(b), paid: b.payment?.amount.amount ?? 0, refunded: b.payment?.refunded ?? 0,
+        travellers: b.travellers.length, departure: b.segments[0]?.departure, from: b.segments[0]?.from.name, to: b.segments.at(-1)?.to.name,
+        segments: b.segments.map((s) => s.kind),
+      })),
+    });
+  });
   /** People the signed-in customer booked for before (partner, children). */
   app.get('/api/companions', async (c) => {
     const cu = session(c, false)?.customer;
@@ -194,8 +212,10 @@ export function plazaApp(d: AppDeps) {
   });
   app.put('/api/baskets/:id/travellers', async (c) => {
     const b = await owned(c);
-    const q = await c.req.json<{ travellers: Traveller[] }>();
-    return send(c, await d.shop.setTravellers(b.id, q.travellers ?? []));
+    const q = await c.req.json<{ travellers: Traveller[]; contact?: { firstName?: string; lastName?: string; email?: string; phone?: string } }>();
+    const k = q.contact;
+    const contact = k && k.email !== undefined ? { email: String(k.email), ...(k.firstName ? { firstName: String(k.firstName) } : {}), ...(k.lastName ? { lastName: String(k.lastName) } : {}), ...(k.phone ? { phone: String(k.phone) } : {}) } : undefined;
+    return send(c, await d.shop.setTravellers(b.id, q.travellers ?? [], contact));
   });
   app.post('/api/baskets/:id/hold', async (c) => send(c, await d.shop.hold((await owned(c)).id)));
   app.post('/api/baskets/:id/extend', async (c) => send(c, await d.shop.extendHold((await owned(c)).id)));
@@ -215,12 +235,11 @@ export function plazaApp(d: AppDeps) {
   app.post('/api/baskets/:id/ride-status', async (c) => send(c, await d.shop.refreshRide((await owned(c)).id)));
   app.get('/api/baskets/:id/segments/:seg/tickets/:n/ticket.pdf', async (c) => {
     const b = await owned(c);
-    const s = b.segments.find((x) => x.id === c.req.param('seg'));
-    const doc = s?.tickets?.[Number(c.req.param('n'))]?.documents.find((x) => x.format === 'PDF');
-    if (!doc) throw new ShopError('not_found', 'no PDF for this ticket', 404);
-    if (doc.content) return c.body(Buffer.from(doc.content, 'base64'), 200, { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="plaza-${b.orderNo ?? b.id}-${s!.id}-${Number(c.req.param('n')) + 1}.pdf"` });
-    if (doc.downloadLink) return c.redirect(doc.downloadLink);
-    throw new ShopError('not_found', 'no PDF for this ticket', 404);
+    const seg = c.req.param('seg');
+    const n = Number(c.req.param('n'));
+    const pdf = await d.shop.ticketPdf(b, seg, n);
+    if (!pdf) throw new ShopError('not_found', 'no PDF for this ticket', 404);
+    return c.body(new Uint8Array(pdf), 200, { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="plaza-${b.orderNo ?? b.id}-${seg}-${n + 1}.pdf"`, 'cache-control': 'private, max-age=600' });
   });
 
   // --- Webhooks ---
@@ -275,8 +294,24 @@ export function plazaApp(d: AppDeps) {
     });
   });
   app.post('/api/demo/reset', async (c) => {
-    // The home page's Reset button (anyone using the demo may reset it); Plaza resets the partners
-    // with the admin token it holds, which never reaches the browser.
+    // Public demo: a visitor's Reset puts back the fault switches of their own baskets and starts them afresh;
+    // wiping everything (Plaza's data, the mocks, Mailpit) needs X-Demo-Admin.
+    const admin = !!d.adminToken && same(c.req.header('x-demo-admin') ?? '', d.adminToken);
+    if (d.publicDemo && !admin) {
+      const s = session(c, false);
+      const baskets = [...(s?.baskets ?? [])];
+      let partners = 'not configured';
+      if (d.resetBasket) {
+        try {
+          for (const id of baskets) await d.resetBasket(id);
+          partners = 'reset';
+        } catch (e) {
+          partners = `failed: ${problemText(e)}`;
+        }
+      }
+      s?.baskets.clear();
+      return c.json({ ok: true, scope: 'mine', baskets: baskets.length, partners });
+    }
     await d.bus.flush();
     await d.resetStore();
     sessions.clear();
@@ -290,7 +325,7 @@ export function plazaApp(d: AppDeps) {
         partners = `failed: ${problemText(e)}`;
       }
     }
-    return c.json({ ok: true, partners });
+    return c.json({ ok: true, scope: 'all', partners });
   });
 
   return app;

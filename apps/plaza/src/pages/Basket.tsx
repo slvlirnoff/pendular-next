@@ -51,7 +51,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const { t, lang, go, customer, setPanelBasket, refreshMe } = useApp();
   const { b, setB, err, setErr } = useBasket(id, token);
   const [travellers, setTravellers] = useState<Traveller[]>([]);
-  const [contact, setContact] = useState({ email: '', email2: '', phone: '', accept: false });
+  const [contact, setContact] = useState({ firstName: '', lastName: '', email: '', email2: '', phone: '', accept: false });
   const [busy, setBusy] = useState(false);
   const [rides, setRides] = useState<{ seg: string; options: RideOption[] } | null>(null);
   const [saved, setSaved] = useState<Traveller[]>([]);
@@ -74,7 +74,12 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
             ? b.party.map((p, i) => ({ ...blank(i + 1), card: p.card, ...(i === 0 && customer?.birthDate ? { firstName: customer.firstName, lastName: customer.lastName, birthDate: customer.birthDate } : {}) }))
             : [blank(1)],
     );
-    setContact((c) => (c.email ? c : { ...c, email: b.customer?.email ?? customer?.email ?? '', email2: b.customer?.email ?? customer?.email ?? '', phone: b.customer?.phone ?? customer?.phone ?? '' }));
+    setContact((c) => {
+      const who = b.customer ?? customer;
+      return c.email || c.firstName
+        ? c
+        : { ...c, firstName: who?.firstName ?? '', lastName: who?.lastName ?? '', email: who?.email ?? '', email2: who?.email ?? '', phone: who?.phone ?? '' };
+    });
   }, [b, customer, go]);
 
   if (err) return <div className="notice warn">{err === 'notFound' ? t('notFound') : t('error', { msg: err })}</div>;
@@ -111,6 +116,9 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const pay = step === 'pay' && held && left > 0;
   const dirty = JSON.stringify(travellers.map(({ id: _i, ...x }) => x)) !== JSON.stringify(b.travellers.map(({ id: _i, ...x }) => x));
   const travellersOk = travellers.length > 0 && travellers.every((x) => x.firstName.trim() && x.lastName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(x.birthDate));
+  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email.trim()) && contact.email.trim() === contact.email2.trim();
+  const contactOk = !!contact.firstName.trim() && !!contact.lastName.trim() && emailOk;
+  const contactBody = { firstName: contact.firstName.trim(), lastName: contact.lastName.trim(), email: contact.email.trim(), ...(contact.phone.trim() ? { phone: contact.phone.trim() } : {}) };
   const first = b.segments[0];
   const last = b.segments[b.segments.length - 1];
   const setT = (i: number, k: keyof Traveller, v: string) => setTravellers((ts) => ts.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
@@ -118,7 +126,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   async function toPayment() {
     await run(
       async () => {
-        if (dirty || !b!.travellers.length) await api.travellers(id, travellers);
+        // The contact goes with the travellers: the gateways record the person booking on the hold (OSDM purchaser).
+        await api.travellers(id, travellers, contactBody);
         return api.hold(id);
       },
       () => go(`/basket/${id}?step=pay`),
@@ -126,7 +135,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   }
   async function toStripe() {
     await run(
-      () => api.checkout(id, { email: contact.email.trim(), ...(contact.phone ? { phone: contact.phone } : {}), accept: contact.accept }),
+      () => api.checkout(id, { email: b!.customer?.email ?? contact.email.trim(), ...(b!.customer?.phone ? { phone: b!.customer.phone } : contact.phone ? { phone: contact.phone } : {}), accept: contact.accept }),
       (x) => {
         if (x.payment?.url) location.href = x.payment.url;
       },
@@ -244,24 +253,31 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                   {dirty && travellersOk && <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.travellers(id, travellers))}>{t('updatePrices')}</button>}
                 </div>
               </section>
+              <section className="card card-pad">
+                <h2>{t('booker')}</h2>
+                <span className="small muted">{t('bookerHint')}</span>
+                <div className="grid2">
+                  <label className="field">{t('firstName')}<input value={contact.firstName} autoComplete="given-name" readOnly={!!customer} onChange={(e) => setContact({ ...contact, firstName: e.target.value })} /></label>
+                  <label className="field">{t('lastName')}<input value={contact.lastName} autoComplete="family-name" readOnly={!!customer} onChange={(e) => setContact({ ...contact, lastName: e.target.value })} /></label>
+                  <label className="field">{t('email')}<input type="email" autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></label>
+                  <label className="field">{t('emailRepeat')}<input type="email" autoComplete="email" value={contact.email2} onChange={(e) => setContact({ ...contact, email2: e.target.value })} /></label>
+                  <label className="field span2">{t('phone')}<input type="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></label>
+                </div>
+                {contact.email2 && contact.email.trim() !== contact.email2.trim() && <div className="notice warn">{t('emailMismatch')}</div>}
+              </section>
             </>
           )}
           {pay && (
             <section className="card card-pad">
               <h2>{t('payment')}</h2>
               <span className="lbl">{t('whereTickets')}</span>
-              <div className="grid2">
-                <label className="field">{t('email')}<input type="email" autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></label>
-                <label className="field">{t('emailRepeat')}<input type="email" autoComplete="email" value={contact.email2} onChange={(e) => setContact({ ...contact, email2: e.target.value })} /></label>
-                <label className="field span2">{t('phone')}<input type="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></label>
-              </div>
-              {contact.email2 && contact.email.trim() !== contact.email2.trim() && <div className="notice warn">{t('emailMismatch')}</div>}
+              <span className="small">{b.customer ? `${b.customer.firstName} ${b.customer.lastName} · ${b.customer.email}` : contact.email}</span>
               <label className="check"><input type="checkbox" checked={contact.accept} onChange={(e) => setContact({ ...contact, accept: e.target.checked })} /> {t('accept')}</label>
               <div className="notice">
                 <div className="spread"><b>{t('cardOrTwint')}</b><span className="chip">{t('stripeTest')}</span></div>
                 <span className="small">{t('payNote')}</span>
               </div>
-              <button type="button" className="cta" disabled={busy || !contact.accept || !contact.email.trim() || contact.email.trim() !== contact.email2.trim()} onClick={() => void toStripe()}>
+              <button type="button" className="cta" disabled={busy || !contact.accept} onClick={() => void toStripe()}>
                 {t('pay', { amount: chf(b.total) })}
               </button>
               <div className="row">
@@ -294,7 +310,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
           )}
           {held && left <= 0 && <span className="xs subtle">{t('holdEnded')}</span>}
           {!pay && (
-            <button type="button" className="cta wide" disabled={busy || !travellersOk || b.segments.length === 0} onClick={() => void toPayment()}>
+            <button type="button" className="cta wide" disabled={busy || !travellersOk || !contactOk || b.segments.length === 0} onClick={() => void toPayment()}>
               {t('continuePay')}
             </button>
           )}

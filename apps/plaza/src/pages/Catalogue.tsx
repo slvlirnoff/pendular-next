@@ -70,6 +70,7 @@ export function Catalogue() {
             {p.ondemand && <a href={p.ondemand} target="_blank" rel="noreferrer">myBuxi</a>}
             {p.mail && <a href={p.mail} target="_blank" rel="noreferrer">{t('demoInbox')}</a>}
           </div>
+          <span className="small muted">{config?.publicDemo ? t('demoResetMine') : t('demoResetAll')}</span>
           <div className="row">
             <button
               type="button"

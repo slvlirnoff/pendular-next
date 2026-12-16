@@ -67,7 +67,7 @@ export interface TimeWindow {
   end: string;
 }
 
-export type RideStatus = 'BOOKED' | 'WINDOW_NARROWED' | 'TIME_CONFIRMED' | 'VEHICLE_ON_ITS_WAY' | 'PICKED_UP' | 'DROPPED_OFF';
+export type RideStatus = 'BOOKED' | 'WINDOW_NARROWED' | 'TIME_CONFIRMED' | 'VEHICLE_ON_ITS_WAY' | 'PICKED_UP' | 'DROPPED_OFF' | 'CANCELLED';
 
 export interface SegmentOffer {
   offerId: string;
@@ -75,6 +75,8 @@ export interface SegmentOffer {
   summary: string;
   /** Last moment the offer can be booked (ISO). */
   until?: string;
+  /** Each traveller's share in centimes (traveller id → amount), from the admission offer parts' passengerRefs. */
+  perTraveller?: Record<string, number>;
 }
 
 export interface SegmentBooking {
@@ -82,6 +84,8 @@ export interface SegmentBooking {
   code?: string;
   /** Hold expiry at the gateway (ISO). */
   holdUntil?: string;
+  /** The gateway's passenger ids (pax_1…) to Plaza's traveller ids (T1…), from the booking's passengers[].externalRef. */
+  passengers?: Record<string, string>;
   status: 'held' | 'confirmed' | 'released' | 'refunded';
 }
 
@@ -100,6 +104,8 @@ export interface SegmentTicket {
   /** Traveller id (T1…), absent when one ticket covers everyone. */
   passengerRef?: string;
   controlNumber?: string;
+  /** What the QR code holds: fulfillmentParts[].securityFeatures[].data. */
+  barcode?: string;
   documents: TicketDocument[];
 }
 
@@ -143,7 +149,7 @@ export interface Payment {
   sessionId: string;
   url?: string;
   paymentIntent?: string;
-  status: 'open' | 'paid' | 'failed' | 'expired' | 'refunded' | 'partly-refunded';
+  status: 'open' | 'paid' | 'failed' | 'expired' | 'refunded' | 'partly-refunded' | 'refund-failed';
   amount: Money;
   refunded?: number;
 }

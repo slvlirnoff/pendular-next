@@ -27,8 +27,24 @@ export interface Zone {
 }
 export type CataloguePlace = Place & { id: string; zone: string };
 
+export interface OrderLine {
+  id: string;
+  orderNo?: string;
+  status: Basket['status'];
+  total: number;
+  paid: number;
+  refunded: number;
+  travellers: number;
+  departure?: string;
+  from?: string;
+  to?: string;
+  segments: ('train' | 'ondemand')[];
+}
+
 export interface Config {
   demo: boolean;
+  /** Hosted demo: Reset puts back only this visitor's baskets. */
+  publicDemo?: boolean;
   partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string };
   plazaEvents: string;
 }
@@ -72,7 +88,8 @@ export const api = {
   rides: (id: string, seg: string) => call<{ at: string; options: RideOption[] }>('GET', `/api/baskets/${id}/segments/${seg}/rides`),
   changeRide: (id: string, seg: string, option: RideOption) => call<BasketView>('POST', `/api/baskets/${id}/segments/${seg}/ride`, { option }),
   removeSegment: (id: string, seg: string) => call<BasketView>('DELETE', `/api/baskets/${id}/segments/${seg}`),
-  travellers: (id: string, travellers: Traveller[]) => call<BasketView>('PUT', `/api/baskets/${id}/travellers`, { travellers }),
+  travellers: (id: string, travellers: Traveller[], contact?: { firstName: string; lastName: string; email: string; phone?: string }) =>
+    call<BasketView>('PUT', `/api/baskets/${id}/travellers`, { travellers, ...(contact ? { contact } : {}) }),
   hold: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/hold`),
   extend: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/extend`),
   checkout: (id: string, q: { email: string; phone?: string; accept: boolean }) => call<BasketView>('POST', `/api/baskets/${id}/checkout`, q),
@@ -81,7 +98,8 @@ export const api = {
   refundOffer: (id: string, seg: string) => call<BasketView>('POST', `/api/baskets/${id}/segments/${seg}/refund-offer`),
   refund: (id: string, seg: string) => call<BasketView>('POST', `/api/baskets/${id}/segments/${seg}/refund`),
   rideStatus: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/ride-status`),
-  reset: () => call<{ ok: boolean; partners: string }>('POST', '/api/demo/reset'),
+  reset: () => call<{ ok: boolean; scope: 'mine' | 'all'; partners: string }>('POST', '/api/demo/reset'),
+  orders: () => call<{ orders: OrderLine[] }>('GET', '/api/me/orders'),
   pdfUrl: (id: string, seg: string, n: number) => {
     const t = token(id);
     return `/api/baskets/${id}/segments/${seg}/tickets/${n}/ticket.pdf${t ? `?t=${encodeURIComponent(t)}` : ''}`;

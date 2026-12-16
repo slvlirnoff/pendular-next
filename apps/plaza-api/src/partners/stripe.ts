@@ -40,7 +40,10 @@ export function stripeGateway(cfg: StripeConfig, log: Log) {
   };
   return {
     async checkout(b: Basket, lines: CheckoutLine[], urls: { success: string; cancel: string }, email?: string) {
-      const expires = b.holdUntil ? Math.floor(new Date(b.holdUntil).getTime() / 1000) : undefined;
+      // Stripe (and the mock) take 30 min to 24 h. The holds are shorter: Plaza closes the page itself when
+      // a hold lapses (expireHolds, extendHold, cancel), so the page asks for 31 min or the hold, whichever is later.
+      const floor = Math.ceil(Date.now() / 1000) + 31 * 60;
+      const expires = Math.max(floor, b.holdUntil ? Math.floor(new Date(b.holdUntil).getTime() / 1000) : 0);
       return timed(b.id, 'POST', '/v1/checkout/sessions', 'payment page opened', () =>
         stripe.checkout.sessions.create(
           {
@@ -51,8 +54,7 @@ export function stripeGateway(cfg: StripeConfig, log: Log) {
             client_reference_id: b.id,
             metadata: { basket_id: b.id },
             ...(email ? { customer_email: email } : {}),
-            // Stripe wants at least 30 minutes; the mock takes the hold as it is.
-            ...(expires && cfg.apiBase ? { expires_at: expires } : {}),
+            expires_at: expires,
             locale: b.lang,
           },
           { idempotencyKey: `${b.id}-checkout-${b.extended ?? 0}-${b.holdUntil ?? ''}` },

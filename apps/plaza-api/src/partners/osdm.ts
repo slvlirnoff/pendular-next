@@ -20,15 +20,12 @@ export interface GatewayConfig {
   timeoutMs?: number;
 }
 
-/** Junior travelcard; not in SWISS_CARDS yet (agreed with the mocks thread, 16.12.2026). */
-export const JUNIOR: smapi.CardReference = { type: 'REDUCTION_CARD', code: 'JUNIOR', issuer: '1185' };
-
 export const toMoney = (p: smapi.Price | undefined | null): Money => ({ amount: Math.round(priceValue(p) * 100), currency: p?.currency ?? 'CHF' });
 
 function cards(card: Card): smapi.CardReference[] {
   if (card === 'half-fare') return [{ ...SWISS_CARDS.halfFare }];
   if (card === 'ga') return [{ ...SWISS_CARDS.ga2 }];
-  if (card === 'junior') return [{ ...JUNIOR }];
+  if (card === 'junior') return [{ ...SWISS_CARDS.junior }];
   return [];
 }
 
@@ -72,9 +69,17 @@ function segmentOffer(o: smapi.Offer): SegmentOffer {
   const parts = o.admissionOfferParts ?? [];
   const amount = parts.length ? parts.reduce((n, p) => n + Math.round(priceValue(p.price) * 100), 0) : Math.round(priceValue(o.offerSummary?.minimalPrice) * 100);
   const currency = parts[0]?.price.currency ?? o.offerSummary?.minimalPrice.currency ?? 'CHF';
+  // A part priced for several passengers is split evenly between them.
+  const perTraveller: Record<string, number> = {};
+  for (const p of parts) {
+    const refs = p.passengerRefs ?? [];
+    const c = Math.round(priceValue(p.price) * 100);
+    refs.forEach((r, i) => (perTraveller[r] = (perTraveller[r] ?? 0) + Math.floor(c / refs.length) + (i < c % refs.length ? 1 : 0)));
+  }
   return {
     offerId: o.offerId,
     price: { amount, currency },
+    ...(Object.keys(perTraveller).length ? { perTraveller } : {}),
     summary: o.summary ?? parts[0]?.summary ?? '',
     until: o.preBookableUntil,
   };
@@ -92,9 +97,10 @@ function problemText(e: unknown): string {
 }
 export { problemText };
 
-function shared(client: OsdmClient) {
+function shared(client: OsdmClient, cfg: GatewayConfig) {
   return {
-    async book(basketId: string, s: Segment, ts: Traveller[], purchaser: { firstName?: string; lastName?: string; email?: string; phone?: string }): Promise<SegmentBooking> {
+    /** attempt: a new booking for the same segment (after "More time") needs its own idempotency key. */
+    async book(basketId: string, s: Segment, ts: Traveller[], purchaser: { firstName?: string; lastName?: string; email?: string; phone?: string }, attempt = 0): Promise<SegmentBooking> {
       if (!s.offer) throw new Error('no offer');
       const req: smapi.BookingRequest = {
         offers: [{ offerId: s.offer.offerId, passengerRefs: ts.map((t) => t.id), afterSaleByRetailerOnly: null }],
@@ -102,19 +108,31 @@ function shared(client: OsdmClient) {
         ...(purchaserSpec(purchaser) ? { purchaser: purchaserSpec(purchaser)! } : {}),
         externalRef: `${basketId}-${s.id}`,
       };
-      const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.BookingResponse>('/bookings', req, { idempotencyKey: `${basketId}-${s.id}-${s.offer.offerId}` });
+      const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.BookingResponse>('/bookings', req, { idempotencyKey: `${basketId}-${s.id}-${s.offer.offerId}-${attempt}` });
       const b = r.booking;
       if (!b) throw new NoOffer('booking refused', r.problems?.[0]?.detail ?? undefined);
-      return { id: b.id, ...(b.bookingCode ? { code: b.bookingCode } : {}), ...(b.confirmationTimeLimit ? { holdUntil: b.confirmationTimeLimit } : {}), status: 'held' };
+      return {
+        id: b.id,
+        ...(b.bookingCode ? { code: b.bookingCode } : {}),
+        ...(b.confirmationTimeLimit ? { holdUntil: b.confirmationTimeLimit } : {}),
+        passengers: passengerMap(b),
+        status: 'held',
+      };
     },
-    async confirm(basketId: string, bookingId: string, lang: string): Promise<SegmentTicket[]> {
-      const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.FulfillmentCollectionResponse>(`/bookings/${bookingId}/fulfillments`, { issuingLanguage: lang }, { idempotencyKey: `${bookingId}-confirm` });
-      return ticketsOf(r.fulfillments ?? []);
+    async confirm(basketId: string, booking: SegmentBooking, lang: string): Promise<SegmentTicket[]> {
+      const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.FulfillmentCollectionResponse>(`/bookings/${booking.id}/fulfillments`, { issuingLanguage: lang }, { idempotencyKey: `${booking.id}-confirm` });
+      return ticketsOf(r.fulfillments ?? [], booking.passengers);
     },
     /** Reads the booking again (after a timeout: did the confirmation go through?). */
-    async ticketsOf(basketId: string, bookingId: string): Promise<SegmentTicket[]> {
-      const r = await client.with({ 'X-Plaza-Basket': basketId }).get<smapi.BookingResponse>(`/bookings/${bookingId}`);
-      return ticketsOf(r.booking?.fulfillments ?? []);
+    async ticketsOf(basketId: string, booking: SegmentBooking): Promise<SegmentTicket[]> {
+      const r = await client.with({ 'X-Plaza-Basket': basketId }).get<smapi.BookingResponse>(`/bookings/${booking.id}`);
+      return ticketsOf(r.booking?.fulfillments ?? [], { ...(r.booking ? passengerMap(r.booking) : {}), ...booking.passengers });
+    },
+    /** The PDF behind a document's downloadLink (fetched with Plaza's credentials, served under Plaza's own link). */
+    async document(basketId: string, url: string): Promise<{ body: ArrayBuffer; type: string }> {
+      const r = await (cfg.fetch ?? fetch)(url, { headers: { 'X-Plaza-Basket': basketId } });
+      if (!r.ok) throw new Error(`ticket document ${r.status}`);
+      return { body: await r.arrayBuffer(), type: r.headers.get('content-type') ?? 'application/pdf' };
     },
     async release(basketId: string, bookingId: string): Promise<void> {
       await client.with({ 'X-Plaza-Basket': basketId }).delete(`/bookings/${bookingId}`);
@@ -132,16 +150,27 @@ function shared(client: OsdmClient) {
   };
 }
 
-/** Issued tickets, one per traveller (or one for all). */
-function ticketsOf(fs: smapi.Fulfillment[]): SegmentTicket[] {
+/** The booking's passenger ids (pax_1…) to the externalRef Plaza sent (its traveller ids T1…). */
+function passengerMap(b: smapi.Booking): Record<string, string> {
+  return Object.fromEntries((b.passengers ?? []).filter((p) => p.externalRef).map((p) => [p.id, p.externalRef!]));
+}
+
+export { isPdf } from './pdf.js';
+
+/** Issued tickets, one per traveller (or one for all). passengerRef is the booking's passenger id: mapped to Plaza's traveller id. */
+function ticketsOf(fs: smapi.Fulfillment[], passengers: Record<string, string> = {}): SegmentTicket[] {
   return fs
     .filter((f) => f.status === 'FULFILLED' || f.status === 'CONFIRMED' || (f.fulfillmentDocuments?.length ?? 0) > 0)
     .map((f) => {
-      const ref = f.fulfillmentParts?.find((p) => p.passengerRef)?.passengerRef;
+      const pax = f.fulfillmentParts?.find((p) => p.passengerRef)?.passengerRef;
+      const ref = pax ? (passengers[pax] ?? pax) : undefined;
+      // The barcode a controller scans: the fulfillment part's security feature (QR / Aztec), else none.
+      const qr = (f.fulfillmentParts ?? []).flatMap((p) => (p as { securityFeatures?: { type?: string; data?: string }[] }).securityFeatures ?? []).find((x) => x.data)?.data;
       return {
         fulfillmentId: f.id,
         ...(ref ? { passengerRef: ref } : {}),
         ...(f.controlNumber ? { controlNumber: f.controlNumber } : {}),
+        ...(qr ? { barcode: qr } : {}),
         documents: (f.fulfillmentDocuments ?? []).map((d) => ({
           format: d.format,
           medium: d.medium,
@@ -158,7 +187,7 @@ const stopPlace = (n: string): smapi.StopPlaceRef => ({ objectType: 'StopPlaceRe
 /** SBB SMAPI 1.1.29. */
 export function smapiGateway(cfg: GatewayConfig) {
   const client = createOsdmClient({ ...cfg, requestor: cfg.requestor ?? 'plaza-demo' });
-  const base = shared(client);
+  const base = shared(client, cfg);
   return {
     ...base,
     /** Price the train rides of a segment: tripSpecifications when every ride has its stops, else a search by origin and destination. */
@@ -233,7 +262,7 @@ const placeRef = (p: Place): smapi.PlaceRef =>
 /** The on-demand operator (OSDM 3.12). */
 export function onDemandGateway(cfg: GatewayConfig) {
   const client = createOsdmClient({ ...cfg, requestor: cfg.requestor ?? 'plaza-demo' });
-  const base = shared(client);
+  const base = shared(client, cfg);
   return {
     ...base,
     async zones(): Promise<ondemand.ZoneDefinition[]> {
@@ -284,13 +313,17 @@ export function onDemandGateway(cfg: GatewayConfig) {
       if (!o) throw new NoOffer('ride full', r.problems?.[0]?.detail ?? undefined);
       return segmentOffer(o);
     },
-    /** Longer hold: OSDM on-hold offer, then confirm it. Returns the new hold expiry. */
-    async extendHold(basketId: string, bookingId: string): Promise<string> {
+    /**
+     * Longer hold: OSDM on-hold offer, then confirm it. Returns the booking's new time limit
+     * (onHoldOffer.validUntil is only how long the on-hold offer itself can be accepted).
+     */
+    async extendHold(basketId: string, bookingId: string): Promise<string | undefined> {
       const c = client.with({ 'X-Plaza-Basket': basketId });
       const r = await c.post<ondemand.OnHoldOfferResponse>(`/bookings/${bookingId}/on-hold-offer`, { requestedTTL: 'PT15M' });
       const o = r.onHoldOffer;
-      await c.patch(`/bookings/${bookingId}/on-hold-offer/${o.id}`, { status: 'CONFIRMED' });
-      return o.validUntil;
+      const p = await c.patch<smapi.BookingResponse>(`/bookings/${bookingId}/on-hold-offer/${o.id}`, { status: 'CONFIRMED' });
+      const limit = p?.booking?.confirmationTimeLimit ?? (await c.get<smapi.BookingResponse>(`/bookings/${bookingId}`)).booking?.confirmationTimeLimit;
+      return limit ?? undefined;
     },
     async rideStatus(basketId: string, bookingId: string): Promise<ondemand.RideStatus | null> {
       try {

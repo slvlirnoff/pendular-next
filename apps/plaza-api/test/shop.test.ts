@@ -20,15 +20,16 @@ const payload = Buffer.from(
     to: { name: 'Realp' },
     departure: '2026-12-19T07:09:00Z',
     arrival: '2026-12-19T09:24:00Z',
-    via: ['8505004'],
+    via: ['8505119'],
     legs: [
-      { line: 'IR 26', operator: 'SBB', from: 'Zürich HB', to: 'Göschenen', fromStop: '8503000', toStop: '8505004', departure: '2026-12-19T07:09:00Z', arrival: '2026-12-19T08:44:00Z' },
-      { line: 'R', operator: 'MGB', from: 'Göschenen', to: 'Andermatt', fromStop: '8505004', toStop: '8505100', departure: '2026-12-19T08:52:00Z', arrival: '2026-12-19T09:01:00Z' },
-      { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505100', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: '2026-12-19T09:05:00Z', arrival: '2026-12-19T09:24:00Z', window: { start: '2026-12-19T09:05:00Z', end: '2026-12-19T09:15:00Z' } },
+      { line: 'IR 26', operator: 'SBB', from: 'Zürich HB', to: 'Göschenen', fromStop: '8503000', toStop: '8505119', departure: '2026-12-19T07:09:00Z', arrival: '2026-12-19T08:44:00Z' },
+      { line: 'R', operator: 'MGB', from: 'Göschenen', to: 'Andermatt', fromStop: '8505119', toStop: '8505165', departure: '2026-12-19T08:52:00Z', arrival: '2026-12-19T09:01:00Z' },
+      { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: '2026-12-19T09:05:00Z', arrival: '2026-12-19T09:24:00Z', window: { start: '2026-12-19T09:05:00Z', end: '2026-12-19T09:15:00Z' } },
     ],
   }),
 ).toString('base64url');
 
+const annaContact = { firstName: 'Anna', lastName: 'Muster', email: 'anna@example.ch' };
 const anna = [{ id: 'x', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-03-14', card: 'half-fare' as const }];
 
 async function setup() {
@@ -74,7 +75,7 @@ type T = Awaited<ReturnType<typeof setup>>;
 
 async function paidBasket(t: T) {
   const b = (await t.call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json;
-  await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna });
+  await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: annaContact });
   await t.call('POST', `/api/baskets/${b.id}/hold`);
   const pay = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'anna@example.ch', accept: true })).json;
   const session = t.st.sessions.get(pay.payment.sessionId)!;
@@ -122,7 +123,7 @@ describe('Plaza shop', () => {
 
   it('reprices with the travellers and their cards, holds both, pays, confirms and e-mails the tickets', async () => {
     const b = (await t.call('POST', '/api/baskets/from-paths', { payload, lang: 'de' })).json;
-    const p = (await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna })).json;
+    const p = (await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: annaContact })).json;
     expect(p.segments[0].offer.price.amount).toBe(3320);
     expect(p.total).toBe(4120);
 
@@ -185,7 +186,7 @@ describe('Plaza shop', () => {
 
   it('extends a hold: SMAPI released and booked again, the ride with an on-hold offer', async () => {
     const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
-    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna });
+    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: annaContact });
     const h = (await t.call('POST', `/api/baskets/${b.id}/hold`)).json;
     const firstTrain = h.segments[0].booking.id;
     t.tick(10 * 60_000);
@@ -193,13 +194,119 @@ describe('Plaza shop', () => {
     expect(e.extended).toBe(1);
     expect(e.segments[0].booking.id).not.toBe(firstTrain);
     expect(st.bookings.get(firstTrain)!.status).toBe('RELEASED');
-    expect(e.segments[1].booking.holdUntil).toBe('2026-12-16T15:40:00.000Z');
+    // the ride's hold is the booking's new time limit (15:15 + 15 min), not the on-hold offer's validUntil (15:15)
+    expect(e.segments[1].booking.holdUntil).toBe('2026-12-16T15:30:00.000Z');
     expect(e.holdUntil).toBe('2026-12-16T15:25:00.000Z');
+    // the new train booking came from a fresh offer and can be confirmed after payment
+    expect(e.segments[0].offer.offerId).not.toBe(h.segments[0].offer.offerId);
+    const c = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'anna@example.ch', accept: true })).json;
+    const session = st.sessions.get(c.payment.sessionId)!;
+    session.payment_status = 'paid';
+    await t.webhook('checkout.session.completed', session);
+    expect((await t.call('GET', `/api/baskets/${b.id}`)).json.status).toBe('confirmed');
+    expect(st.refunds).toEqual([]);
+  });
+
+  it('never moves the hold earlier, and a second "More time" books the train again with a new key', async () => {
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
+    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: annaContact });
+    await t.call('POST', `/api/baskets/${b.id}/hold`);
+    const e1 = (await t.call('POST', `/api/baskets/${b.id}/extend`)).json;
+    const e2 = (await t.call('POST', `/api/baskets/${b.id}/extend`)).json;
+    expect(e2.extended).toBe(2);
+    expect(e2.segments[0].booking.id).not.toBe(e1.segments[0].booking.id);
+    expect(Date.parse(e2.holdUntil)).toBeGreaterThanOrEqual(Date.parse(e1.holdUntil));
+  });
+
+  it('closes the payment page on "More time" and refunds a payment made on it afterwards', async () => {
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
+    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: annaContact });
+    await t.call('POST', `/api/baskets/${b.id}/hold`);
+    const c1 = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'anna@example.ch', accept: true })).json;
+    await t.call('POST', `/api/baskets/${b.id}/extend`);
+    const c2 = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'anna@example.ch', accept: true })).json;
+    expect(c2.payment.sessionId).not.toBe(c1.payment.sessionId);
+    const old = st.sessions.get(c1.payment.sessionId)!;
+    old.payment_status = 'paid';
+    expect((await t.webhook('checkout.session.completed', old)).status).toBe(200);
+    expect(st.refunds).toEqual([{ payment_intent: old.payment_intent, amount: 4120 }]);
+    expect((await t.call('GET', `/api/baskets/${b.id}`)).json.status).toBe('paying');
+  });
+
+  it('refunds a payment that completes after the hold ran out', async () => {
+    const { id, session } = await paidBasket(t);
+    t.tick(16 * 60_000);
+    await t.s.expireHolds();
+    expect((await t.webhook('checkout.session.completed', session)).status).toBe(200);
+    const b = (await t.call('GET', `/api/baskets/${id}`)).json;
+    expect(b.status).toBe('failed');
+    expect(b.payment.status).toBe('refunded');
+    expect(st.refunds).toEqual([{ payment_intent: session.payment_intent, amount: 4120 }]);
+  });
+
+  it('saves a failed order before refunding, and marks a refund that fails for support', async () => {
+    st.failConfirm = 'ondemand';
+    st.failRefund = true;
+    const { id, session } = await paidBasket(t);
+    expect((await t.webhook('checkout.session.completed', session)).status).toBe(200);
+    const b = (await t.call('GET', `/api/baskets/${id}`)).json;
+    expect(b.status).toBe('failed');
+    expect(b.payment.status).toBe('refund-failed');
+    const ev = (await t.call('GET', `/api/baskets/${id}/events`)).json.events.map((e: any) => e.type);
+    expect(ev).toContain('refund_failed');
+    // a retried webhook does not confirm again
+    st.failConfirm = undefined;
+    await t.webhook('checkout.session.completed', session);
+    expect((await t.call('GET', `/api/baskets/${id}`)).json.status).toBe('failed');
+  });
+
+  it('shows a cancelled ride as cancelled and stops asking for refunded rides', async () => {
+    const { id, session } = await paidBasket(t);
+    await t.webhook('checkout.session.completed', session);
+    st.rideStatus = 'CANCELLED';
+    const r = (await t.call('POST', `/api/baskets/${id}/ride-status`)).json;
+    expect(r.segments[1].rideStatus.status).toBe('CANCELLED');
+    await t.call('POST', `/api/baskets/${id}/segments/S2/refund-offer`);
+    await t.call('POST', `/api/baskets/${id}/segments/S2/refund`);
+    const n = st.calls.filter((c) => c.includes('x-ride-status')).length;
+    await t.call('POST', `/api/baskets/${id}/ride-status`);
+    expect(st.calls.filter((c) => c.includes('x-ride-status')).length).toBe(n);
+  });
+
+  it('lists a signed-in customer\'s orders', async () => {
+    expect((await t.call('GET', '/api/me/orders')).json.orders).toEqual([]);
+    const anna1 = { sub: 'sp-anna', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-03-14', email: 'anna@example.ch' };
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
+    await t.s.signedIn(b.id, anna1);
+    await t.call('POST', `/api/baskets/${b.id}/hold`);
+    const c = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'anna@example.ch', accept: true })).json;
+    const session = st.sessions.get(c.payment.sessionId)!;
+    session.payment_status = 'paid';
+    await t.webhook('checkout.session.completed', session);
+    const orders = await t.s.ordersOf(anna1);
+    expect(orders.map((o) => [o.id, o.status])).toEqual([[b.id, 'confirmed']]);
+  });
+
+  it('checks Junior travelcards on the server', async () => {
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
+    const old = await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: [{ id: '', firstName: 'Mia', lastName: 'Keller', birthDate: '2008-01-01', card: 'junior' }], contact: annaContact });
+    expect(old.json.error).toBe('junior_age');
+    const alone = await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: [{ id: '', firstName: 'Léo', lastName: 'Rochat', birthDate: '2015-02-10', card: 'junior' }], contact: annaContact });
+    expect(alone.json.error).toBe('junior_alone');
+  });
+
+  it('asks for the contact of the person booking before holding', async () => {
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
+    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna });
+    const h = await t.call('POST', `/api/baskets/${b.id}/hold`);
+    expect(h.status).toBe(409);
+    expect(h.json.error).toBe('contact');
+    expect((await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: { ...annaContact, email: 'nope' } })).json.error).toBe('email');
   });
 
   it('expires a lapsed hold and releases the bookings', async () => {
     const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
-    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna });
+    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: annaContact });
     await t.call('POST', `/api/baskets/${b.id}/hold`);
     t.tick(16 * 60_000);
     expect(await t.s.expireHolds()).toBe(1);
@@ -211,7 +318,7 @@ describe('Plaza shop', () => {
   it('says when the ride is full instead of holding', async () => {
     const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
     st.rideFull = true;
-    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna });
+    await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: annaContact });
     const h = await t.call('POST', `/api/baskets/${b.id}/hold`);
     expect(h.status).toBe(409);
     expect(h.json.message).toBe('ride full');
@@ -245,7 +352,8 @@ describe('Plaza shop', () => {
       { id: '', firstName: 'Léo', lastName: 'Rochat', birthDate: '2015-02-10', card: 'junior' },
       { id: '', firstName: 'Zoé', lastName: 'Rochat', birthDate: '2022-08-30', card: 'none' },
     ];
-    const p = (await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: family })).json;
+    // A guest books for the family and stays home herself: she is the OSDM purchaser, not a passenger.
+    const p = (await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: family, contact: { firstName: 'Claire', lastName: 'Rochat', email: 'claire@example.ch', phone: '+41 79 000 00 00' } })).json;
     expect(p.travellers.map((x: any) => x.id)).toEqual(['T1', 'T2', 'T3', 'T4']);
     // train: 33.20 half fare + 66.40 full + Junior free + under 6 free; ride: 4 seats
     expect(p.segments[0].offer.price.amount).toBe(9960);
@@ -255,20 +363,43 @@ describe('Plaza shop', () => {
     expect(sent.passengerSpecifications.map((x: any) => [x.detail.firstName, x.type, x.cards.map((c: any) => c.code).join()])).toEqual([
       ['Marc', 'PERSON', 'HALBTAX'], ['Julie', 'PERSON', ''], ['Léo', 'YOUTH', 'JUNIOR'], ['Zoé', 'FAMILY_CHILD', ''],
     ]);
-    const c = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'marc@example.ch', accept: true })).json;
-    expect(c.customer).toMatchObject({ firstName: 'Marc', email: 'marc@example.ch' });
+    expect(sent.purchaser).toMatchObject({ detail: { firstName: 'Claire', lastName: 'Rochat', email: 'claire@example.ch' } });
+    const c = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'claire@example.ch', accept: true })).json;
+    expect(c.customer).toMatchObject({ firstName: 'Claire', email: 'claire@example.ch' });
     const session = st.sessions.get(c.payment.sessionId)!;
     session.payment_status = 'paid';
     await t.webhook('checkout.session.completed', session);
     const done = (await t.call('GET', `/api/baskets/${b.id}`)).json;
+    // the gateways' pax_1… mapped back to Plaza's travellers; the QR from securityFeatures; the PDF by its link
     expect(done.segments.map((s: any) => s.tickets.map((k: any) => k.passengerRef))).toEqual([['T1', 'T2', 'T3', 'T4'], ['T1', 'T2', 'T3', 'T4']]);
+    expect(done.segments[0].tickets[2].barcode).toMatch(/^QR-.*-T3$/);
+    const pdf = await t.call('GET', `/api/baskets/${b.id}/segments/S1/tickets/2/ticket.pdf`);
+    expect(pdf.status).toBe(200);
+    expect(t.mail.box[0]!.attachments).toHaveLength(8);
     // the admin's tables: the party and one ticket per traveller and operator
     const rows = await t.db.query<{ first_name: string; type: string; travel_card: string | null; is_booker: boolean; position: number }>('select first_name, type, travel_card, is_booker, position from traveller where basket_id = $1 order by position', [b.id]);
     expect(rows.rows.map((x) => [x.position, x.first_name, x.type, x.travel_card])).toEqual([[0, 'Marc', 'adult', 'half_fare'], [1, 'Julie', 'adult', null], [2, 'Léo', 'child', 'junior'], [3, 'Zoé', 'infant', null]]);
+    expect(rows.rows.some((x) => x.is_booker)).toBe(false);
     const items = await t.db.query<{ travellers: { traveller_id: string; type: string }[] }>('select travellers from basket_item where basket_id = $1', [b.id]);
     expect(items.rows[0]!.travellers.map((x) => x.traveller_id)).toEqual(['T1', 'T2', 'T3', 'T4'].map((x) => `${b.id}-${x}`));
     const tickets = await t.db.query<{ n: number }>('select count(distinct traveller_id)::int as n from ticket join booking on booking.id = ticket.booking_id where booking.basket_id = $1', [b.id]);
     expect(tickets.rows[0]!.n).toBe(4);
+  });
+
+  it('public demo: a visitor\'s Reset touches only their baskets; everything needs the admin token', async () => {
+    const reset: string[] = [];
+    let wiped = 0;
+    const app = plazaApp({ shop: t.s, bus: t.bus, swisspass: {} as SwissPass, stripe: {} as never, ondemand: {} as never, findBasket: async () => null, resetStore: async () => void wiped++, webUrl: '', partners: {}, publicDemo: true, adminToken: 'adm', resetBasket: async (id) => void reset.push(id), resetPartners: async () => {} });
+    const b = await app.request('/api/baskets/from-paths', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ payload }) });
+    const cookie = b.headers.get('set-cookie')!.split(';')[0]!;
+    const id = ((await b.json()) as { id: string }).id;
+    const mine = await (await app.request('/api/demo/reset', { method: 'POST', headers: { cookie } })).json();
+    expect(mine).toMatchObject({ scope: 'mine', baskets: 1 });
+    expect(reset).toEqual([id]);
+    expect(wiped).toBe(0);
+    const all = await (await app.request('/api/demo/reset', { method: 'POST', headers: { 'x-demo-admin': 'adm' } })).json();
+    expect(all).toMatchObject({ scope: 'all' });
+    expect(wiped).toBe(1);
   });
 
   it('books a ride from the catalogue', async () => {

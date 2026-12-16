@@ -5,6 +5,7 @@ import { initialLang, LANGS, translate, type Key, type Lang } from './i18n';
 import { BasketPage } from './pages/Basket';
 import { Catalogue } from './pages/Catalogue';
 import { FromPaths } from './pages/FromPaths';
+import { AccountPage } from './pages/Account';
 import { OrderPage } from './pages/Order';
 import { RidePage } from './pages/Ride';
 
@@ -84,6 +85,7 @@ export function App() {
   if (parts[0] === 'basket' && parts[1] === 'new') page = <FromPaths payload={url.searchParams.get('payload') ?? ''} />;
   else if (parts[0] === 'basket' && parts[1]) page = <BasketPage id={parts[1]} step={url.searchParams.get('step') === 'pay' ? 'pay' : 'basket'} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'order' && parts[1]) page = <OrderPage id={parts[1]} sessionId={url.searchParams.get('paid')} token={url.searchParams.get('t')} />;
+  else if (parts[0] === 'account') page = <AccountPage />;
   else if (parts[0] === 'ride') page = <RidePage basketId={url.searchParams.get('basket')} from={url.searchParams.get('from')} fromName={url.searchParams.get('fromName')} />;
   else page = <Catalogue />;
 
@@ -116,6 +118,7 @@ export function App() {
               <nav>
                 <Link to="/">{t('navCatalogue')}</Link>
                 <a href={PATHS_URL} className="subtle">{t('navPaths')}</a>
+                {customer && <Link to="/account">{t('navAccount')}</Link>}
                 {customer ? (
                   <button
                     type="button"

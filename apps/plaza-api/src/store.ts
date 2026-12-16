@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { migrate, type Queryable, type SqlClient } from '@pareto/plaza-db';
 import type { Basket, BasketStatus, Customer, PlazaEvent, Segment, Traveller } from './domain/types.js';
+import { isPdf } from './partners/pdf.js';
 
 export const SHOP_MIGRATION = {
   id: '004_shop_state',
@@ -25,6 +26,8 @@ export interface Store {
   companions(customer: Customer): Promise<Companion[]>;
   /** After a paid order: keep the other travellers as companions of a signed-in customer. */
   saveCompanions(b: Basket): Promise<void>;
+  /** A signed-in customer's orders, newest first (account page). */
+  ordersOf(customer: Customer): Promise<Basket[]>;
 }
 
 export interface Companion {
@@ -115,8 +118,10 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
   // positions are unique per basket: park them high, then number from 0
   for (const [i, t] of b.travellers.entries()) await q.query('update traveller set position = $1 where id = $2', [i, tid(t)]);
   await q.query(`delete from traveller where basket_id = $1 and not (id = any($2)) and id not in (select traveller_id from ticket where traveller_id is not null)`, [b.id, b.travellers.map(tid)]);
-  const travellers = b.travellers.map((t) => ({ traveller_id: tid(t), type: travellerType(t, on), reduction: cardCode(t.card) }));
   for (const s of b.segments) {
+    // price_chf: the traveller's share of this item, from the offer's admission parts (the admin refunds one traveller with it).
+    const share = s.offer?.perTraveller;
+    const travellers = b.travellers.map((t) => ({ traveller_id: tid(t), type: travellerType(t, on), reduction: cardCode(t.card), ...(share && share[t.id] !== undefined ? { price_chf: chf(share[t.id]!) } : {}) }));
     await q.query(
       `insert into basket_item (id, basket_id, kind, operator, gateway, offer_id, offer_expires_at, zone, from_name, to_name, departure, requested_time, proposed_time, travellers, price_chf)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
@@ -160,8 +165,8 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
     for (const [n, k] of (s.tickets ?? []).entries()) {
       // One ticket per traveller; a ticket without passengerRef covers everyone.
       const who = k.passengerRef ? b.travellers.find((t) => t.id === k.passengerRef) : undefined;
-      const qr = k.documents.find((d) => d.medium !== 'PDF' && d.format !== 'PDF')?.content ?? k.controlNumber ?? k.fulfillmentId;
-      const pdf = k.documents.find((d) => d.format === 'PDF') ? `/api/baskets/${b.id}/segments/${s.id}/tickets/${n}/ticket.pdf` : null;
+      const qr = k.barcode ?? k.documents.find((d) => !isPdf(d.format) && d.content && !/^image\//.test(d.format))?.content ?? k.controlNumber ?? k.fulfillmentId;
+      const pdf = k.documents.find((d) => isPdf(d.format) && (d.content || d.downloadLink)) ? `/api/baskets/${b.id}/segments/${s.id}/tickets/${n}/ticket.pdf` : null;
       const names = (who ? [who] : b.travellers).map((t) => `${t.firstName} ${t.lastName}`).join(', ');
       await q.query(
         `insert into ticket (id, booking_id, traveller_id, traveller, qr_payload, pdf_url, issued_at) values ($1,$2,$3,$4,$5,$6,$7)
@@ -288,6 +293,14 @@ export async function dbStore(db: SqlClient): Promise<Store> {
         await db.query('update traveller set companion_id = $1 where id = $2', [id, `${b.id}-${t.id}`]);
         t.companionId = id;
       }
+    },
+    async ordersOf(c) {
+      if (!c.sub) return [];
+      const r = await db.query<{ state: Basket | string }>(
+        `select b.state from basket b join orders o on o.basket_id = b.id where b.customer_id = $1 and b.state is not null order by o.created_at desc limit 50`,
+        [customerId(c)],
+      );
+      return r.rows.map((x) => (typeof x.state === 'string' ? (JSON.parse(x.state) as Basket) : x.state));
     },
     async reset() {
       for (const t of ['ticket', 'refund', 'booking', 'orders', 'basket_item', 'traveller', 'event', 'basket', 'companion', 'customer']) await db.query(`delete from ${t}`);

@@ -35,4 +35,12 @@ Every step and partner call is an event (table `event`, read by the admin); inte
 `/api/demo/events?basket=` in the mocks' console JSON (`partner: "plaza"`) for the Behind the scenes panel.
 `POST /api/demo/reset` empties Plaza's tables and resets the mocks through the hub.
 
-Tests: `pnpm vitest run apps/plaza-api apps/plaza` (stand-in partners in `test/fakes.ts`).
+Tests: `pnpm vitest run apps/plaza-api apps/plaza`. `test/partners.test.ts` runs Plaza against the real mocks of
+`apps/partners` in-process (a family booked by someone who stays home, More time, Stripe 4242, tickets, refund);
+`test/fakes.ts` are quicker stand-ins that follow the mocks' formats (pax_N passenger ids, application/pdf + downloadLink,
+QR in securityFeatures, an offer books once, Stripe sessions ≥ 30 min).
+
+The person booking (OSDM purchaser, may not travel) is asked with the travellers, before the hold. A signed-in customer's
+orders: `GET /api/me/orders`, page `/account`. Basket ids are random (80 bits): in the public demo they are the only key
+to a basket's view at the mocks. `DEMO_PUBLIC=1`: Reset (`POST /api/demo/reset`) puts back the fault switches of the
+visitor's own baskets (hub `POST /reset?basket=`); with `X-Demo-Admin` it wipes Plaza, the mocks and Mailpit.

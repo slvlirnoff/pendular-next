@@ -9,8 +9,10 @@ import { Steps, useBasket } from './Basket';
 type Segment = BasketView['segments'][number];
 
 type Ticket = NonNullable<Segment['tickets']>[number];
-const barcode = (k: Ticket) => k.documents.find((d) => d.format !== 'PDF' && d.content)?.content ?? k.controlNumber ?? k.fulfillmentId;
-const hasPdf = (k: Ticket) => k.documents.some((d) => d.format === 'PDF');
+const isPdf = (f: string) => /^(pdf|application\/pdf)$/i.test(f);
+/** The QR content: the fulfillment's security feature, else an inline barcode document, else the control number. */
+const barcode = (k: Ticket) => k.barcode ?? k.documents.find((d) => !isPdf(d.format) && !/^image\//.test(d.format) && d.content)?.content ?? k.controlNumber ?? k.fulfillmentId;
+const hasPdf = (k: Ticket) => k.documents.some((d) => isPdf(d.format) && (d.content || d.downloadLink));
 
 /** Confirmation and tickets: one booking, a separate QR per operator, the ride's live status, refunds. */
 export function OrderPage({ id, sessionId, token }: { id: string; sessionId: string | null; token: string | null }) {

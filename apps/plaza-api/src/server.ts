@@ -6,7 +6,8 @@
  *   SMAPI_BASE (http://localhost:8803), SMAPI_TOKEN_URL, SMAPI_SCOPE
  *   ONDEMAND_BASE (http://localhost:8804), ONDEMAND_TOKEN_URL
  *   OSDM_CLIENT_ID / OSDM_CLIENT_SECRET (plaza-demo / plaza-demo-secret)
- *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800), DEMO_ADMIN_TOKEN
+ *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800), DEMO_ADMIN_TOKEN,
+ *   DEMO_PUBLIC=1 (hosted demo: Reset touches only the visitor's baskets; X-Demo-Admin for all)
  *   PLAZA_WEB_URL (http://localhost:5180), PLAZA_API_URL (http://localhost:8791), PLAZA_SECURE_COOKIES=1 behind TLS
  */
 import { serve } from '@hono/node-server';
@@ -76,6 +77,12 @@ const app = plazaApp({
     const r = await fetch(`${hub}/reset`, { method: 'POST', headers: { 'X-Demo-Admin': adminToken } });
     if (!r.ok) throw new Error(`hub reset ${r.status}`);
   },
+  resetBasket: async (basketId: string) => {
+    const r = await fetch(`${hub}/reset?basket=${encodeURIComponent(basketId)}`, { method: 'POST' });
+    if (!r.ok) throw new Error(`hub reset ${r.status}`);
+  },
+  publicDemo: env.DEMO_PUBLIC === '1',
+  adminToken,
   secureCookies: env.PLAZA_SECURE_COOKIES === '1',
 });
 

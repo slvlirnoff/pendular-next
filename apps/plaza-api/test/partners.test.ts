@@ -1,0 +1,194 @@
+/**
+ * Plaza against the real partner mocks (apps/partners), in-process: the hub and four mocks on ports, Plaza's
+ * API on a port too, so Stripe and myBuxi webhooks reach it. The fakes in test/fakes.ts share Plaza's own
+ * assumptions; this test does not (review of PR 242, round 1).
+ * Flow: a family of four from a Paths link (train Zürich HB → Andermatt + myBuxi to Realp), booked by someone
+ * who stays home, hold, "More time", Stripe Checkout with the 4242 test card, webhook, tickets, ride status, refund.
+ */
+import { serve } from '@hono/node-server';
+import { pgliteClient } from '@pareto/plaza-db';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { configFromEnv, createPartners } from '../../partners/src/partners.js';
+import { plazaApp } from '../src/app.js';
+import { eventBus } from '../src/events.js';
+import { memoryMailer } from '../src/mail.js';
+import { onDemandGateway, smapiGateway } from '../src/partners/osdm.js';
+import { stripeGateway } from '../src/partners/stripe.js';
+import type { SwissPass } from '../src/partners/swisspass.js';
+import { shop } from '../src/shop.js';
+import { dbStore } from '../src/store.js';
+
+const BASE = 18700;
+const url = (n: number) => `http://127.0.0.1:${BASE + n}`;
+const PLAZA = BASE + 91;
+
+/** Two days ahead, 08:09 Zurich (07:09Z in winter): inside myBuxi's hours and booking horizon. */
+const day = (() => {
+  const d = new Date(Date.now() + 2 * 86400_000);
+  return d.toISOString().slice(0, 10);
+})();
+const z = (hhmm: string) => `${day}T${hhmm}:00Z`;
+const payload = Buffer.from(
+  JSON.stringify({
+    from: { name: 'Zürich HB', stop: '8503000' },
+    to: { name: 'Realp' },
+    departure: z('07:09'),
+    arrival: z('09:24'),
+    via: ['8505119'],
+    travellers: [{ kind: 'adult', card: 'half' }, { kind: 'adult', card: 'ga' }, { kind: 'child', age: 11, card: 'junior' }, { kind: 'child', age: 4 }],
+    legs: [
+      { line: 'IR 26', operator: 'SBB', from: 'Zürich HB', to: 'Göschenen', fromStop: '8503000', toStop: '8505119', departure: z('07:09'), arrival: z('08:44') },
+      { line: 'R', operator: 'MGB', from: 'Göschenen', to: 'Andermatt', fromStop: '8505119', toStop: '8505165', departure: z('08:52'), arrival: z('09:01') },
+      { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: z('09:05'), arrival: z('09:24'), window: { start: z('09:05'), end: z('09:15') } },
+    ],
+  }),
+).toString('base64url');
+
+const year = Number(day.slice(0, 4));
+const family = [
+  { id: '', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12', card: 'half-fare' },
+  { id: '', firstName: 'Marco', lastName: 'Muster', birthDate: '1986-11-02', card: 'ga' },
+  { id: '', firstName: 'Lea', lastName: 'Muster', birthDate: `${year - 11}-03-01`, card: 'junior' },
+  { id: '', firstName: 'Nino', lastName: 'Muster', birthDate: `${year - 4}-06-01`, card: 'none' },
+];
+/** The grandmother books and pays; she does not travel. */
+const booker = { firstName: 'Rosa', lastName: 'Muster', email: 'rosa.muster@example.ch', phone: '+41 79 555 01 12' };
+
+async function until<T>(fn: () => Promise<T | undefined | null | false>, ms = 8000): Promise<T> {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() - t0 > ms) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+let close: () => Promise<void>;
+let call: (method: string, path: string, body?: unknown) => Promise<{ status: number; json: any; res: Response }>;
+let mail: ReturnType<typeof memoryMailer>;
+let db: Awaited<ReturnType<typeof pgliteClient>>;
+
+beforeAll(async () => {
+  process.env.STRIPE_WEBHOOK_URL = `http://127.0.0.1:${PLAZA}/api/webhooks/stripe`;
+  process.env.ONDEMAND_WEBHOOK_URL = `http://127.0.0.1:${PLAZA}/api/webhooks/osdm`;
+  const cfg = configFromEnv({
+    PARTNERS_HUB_PORT: String(BASE), SWISSPASS_PORT: String(BASE + 1), STRIPE_MOCK_PORT: String(BASE + 2), SMAPI_PORT: String(BASE + 3), ONDEMAND_PORT: String(BASE + 4),
+    PARTNERS_HUB_PUBLIC_URL: url(0), SWISSPASS_PUBLIC_URL: url(1), STRIPE_MOCK_PUBLIC_URL: url(2), SMAPI_PUBLIC_URL: url(3), ONDEMAND_PUBLIC_URL: url(4),
+    MAILPIT_API: 'http://127.0.0.1:9', DEMO_RESET_EVERY_S: '0',
+  });
+  const partners = createPartners(cfg);
+  const servers = [serve({ fetch: partners.hub.app.fetch, port: BASE, hostname: '127.0.0.1' }), ...partners.mocks.map((m) => serve({ fetch: m.app.fetch, port: m.info.port, hostname: '127.0.0.1' }))];
+
+  db = await pgliteClient();
+  const store = await dbStore(db);
+  const bus = eventBus(store);
+  mail = memoryMailer();
+  const creds = { clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret' };
+  const smapi = smapiGateway({ base: url(3), tokenUrl: `${url(3)}/oauth2/v2.0/token`, ...creds });
+  const ondemand = onDemandGateway({ base: url(4), tokenUrl: `${url(4)}/oauth/token`, ...creds });
+  const stripe = stripeGateway({ secretKey: 'sk_test_mock_plaza', webhookSecret: 'whsec_mock_plaza', apiBase: url(2) }, bus.log);
+  const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: 'http://plaza.test' });
+  const findBasket = async (bookingId: string) => (await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId])).rows[0]?.basket_id ?? null;
+  const app = plazaApp({ shop: s, bus, swisspass: {} as SwissPass, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {} });
+  const plaza = serve({ fetch: app.fetch, port: PLAZA, hostname: '127.0.0.1' });
+  await new Promise((r) => setTimeout(r, 50));
+
+  let cookie = '';
+  call = async (method, path, body) => {
+    const res = await fetch(`http://127.0.0.1:${PLAZA}${path}`, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const set = res.headers.get('set-cookie');
+    if (set) cookie = set.split(';')[0]!;
+    const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+    return { status: res.status, json, res };
+  };
+  close = async () => {
+    plaza.close();
+    for (const x of servers) x.close();
+  };
+});
+afterAll(async () => close?.());
+
+describe('Plaza with the partner mocks', () => {
+  it('books a family from a Paths link: purchaser who stays home, More time, Stripe, a ticket and QR per traveller, refund', async () => {
+    // Basket from Paths: the party is priced before the names are in.
+    const b0 = await call('POST', '/api/baskets/from-paths', { payload, lang: 'en' });
+    expect(b0.status).toBe(200);
+    const id = b0.json.id as string;
+    expect(id).toMatch(/^B-[0-9A-F]{20}$/);
+    expect(b0.json.segments.map((s: any) => s.problem ?? 'ok')).toEqual(['ok', 'ok']);
+
+    // Names, cards and the person booking.
+    const p = await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family, contact: booker });
+    expect(p.status).toBe(200);
+    const [train, ride] = p.json.segments;
+    // myBuxi: 8 + 8 + 4 (6-15) + 0 (under 6)
+    expect(ride.offer.price.amount).toBe(2000);
+    expect(train.offer.price.amount).toBeGreaterThan(0);
+    // GA and the under 6 travel free on the train; the Junior card too, with an adult along
+    expect(train.offer.perTraveller).toMatchObject({ T2: 0, T3: 0, T4: 0 });
+
+    // Hold: the mocks record Rosa as the purchaser and the four Musters as passengers.
+    const h = await call('POST', `/api/baskets/${id}/hold`);
+    expect(h.status).toBe(200);
+    expect(h.json.status).toBe('held');
+    const state = await (await fetch(`${url(0)}/state?basket=${id}`)).json();
+    for (const k of ['smapi', 'ondemand']) {
+      expect(state[k].bookings[0]).toMatchObject({ purchaser: 'Rosa Muster', status: 'PREBOOKED' });
+      expect(state[k].bookings[0].passengers.map((x: { name: string }) => x.name)).toEqual(['Anna Muster', 'Marco Muster', 'Lea Muster', 'Nino Muster']);
+    }
+
+    // More time: the hold never gets shorter; SMAPI books a fresh offer, myBuxi extends with an on-hold offer.
+    const e = await call('POST', `/api/baskets/${id}/extend`);
+    expect(e.status).toBe(200);
+    expect(Date.parse(e.json.holdUntil)).toBeGreaterThanOrEqual(Date.parse(h.json.holdUntil));
+    expect(Date.parse(e.json.segments[1].booking.holdUntil)).toBeGreaterThan(Date.parse(h.json.segments[1].booking.holdUntil));
+    expect(e.json.segments[0].booking.id).not.toBe(h.json.segments[0].booking.id);
+    expect(e.json.segments[0].offer.offerId).not.toBe(h.json.segments[0].offer.offerId);
+
+    // Stripe Checkout (≥ 30 min session) and the 4242 test card on the mock's page.
+    const c = await call('POST', `/api/baskets/${id}/checkout`, { email: booker.email, accept: true });
+    expect(c.status).toBe(200);
+    expect(c.json.status).toBe('paying');
+    const pay = await fetch(c.json.payment.url, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
+    expect(pay.headers.get('location')).toContain(`/order/${id}`);
+
+    // The webhook confirms both bookings: one ticket per traveller and operator, each tied to its traveller.
+    const done = await until(async () => {
+      const r = await call('GET', `/api/baskets/${id}`);
+      return ['confirmed', 'failed'].includes(r.json.status) && r.json;
+    });
+    expect(done.status).toBe('confirmed');
+    expect(done.segments.map((s: any) => s.tickets.map((k: any) => k.passengerRef))).toEqual([['T1', 'T2', 'T3', 'T4'], ['T1', 'T2', 'T3', 'T4']]);
+    for (const s of done.segments) for (const k of s.tickets) expect(k.barcode).toMatch(/^DEMO\|/);
+    expect(done.segments[0].tickets[2].barcode).toContain('Lea Muster');
+
+    // PDFs come by the gateways' download links, served under Plaza's link and attached to the e-mail.
+    const pdf = await call('GET', `/api/baskets/${id}/segments/S1/tickets/0/ticket.pdf`);
+    expect(pdf.status).toBe(200);
+    expect(pdf.res.headers.get('content-type')).toBe('application/pdf');
+    expect(Buffer.from(await pdf.res.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+    await until(async () => mail.box.length > 0);
+    expect(mail.box.map((m) => m.to)).toEqual([booker.email]);
+    expect(mail.box[0]!.attachments).toHaveLength(8);
+
+    // The admin's tables: one ticket per traveller per operator, a traveller on each.
+    const tickets = await db.query<{ n: number; nulls: number }>(
+      `select count(*)::int as n, count(*) filter (where traveller_id is null)::int as nulls from ticket join booking on booking.id = ticket.booking_id where booking.basket_id = $1`,
+      [id],
+    );
+    expect(tickets.rows[0]).toEqual({ n: 8, nulls: 0 });
+    const booker0 = await db.query<{ n: number }>('select count(*)::int as n from traveller where basket_id = $1 and is_booker', [id]);
+    expect(booker0.rows[0]!.n).toBe(0);
+
+    // Ride status from myBuxi, then a refund of the ride.
+    const rs = await call('POST', `/api/baskets/${id}/ride-status`);
+    expect(rs.json.segments[1].rideStatus?.status).toBeDefined();
+    const ro = await call('POST', `/api/baskets/${id}/segments/S2/refund-offer`);
+    expect(ro.status).toBe(200);
+    const rf = await call('POST', `/api/baskets/${id}/segments/S2/refund`);
+    expect(rf.status).toBe(200);
+    expect(rf.json.payment.status).toBe('partly-refunded');
+    expect(rf.json.segments[1].booking.status).toBe('refunded');
+  }, 30_000);
+});

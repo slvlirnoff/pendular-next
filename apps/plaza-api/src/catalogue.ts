@@ -34,12 +34,12 @@ export const ZONES: CatalogueZone[] = [
 
 /** Places in the Gotthard zone (stations by stop number; villages as points). */
 export const PLACES: (Place & { id: string; zone: string })[] = [
-  { id: 'andermatt-station', zone: 'gotthard', name: 'Andermatt, station', stop: '8505100', coord: [8.5947, 46.6366] },
-  { id: 'goeschenen-station', zone: 'gotthard', name: 'Göschenen, station', stop: '8505004', coord: [8.5878, 46.6668] },
-  { id: 'airolo-station', zone: 'gotthard', name: 'Airolo, station', stop: '8505200', coord: [8.6094, 46.5285] },
-  { id: 'hospental', zone: 'gotthard', name: 'Hospental, village', coord: [8.5694, 46.6191] },
-  { id: 'realp', zone: 'gotthard', name: 'Realp, village', coord: [8.5031, 46.5985] },
+  { id: 'andermatt-station', zone: 'gotthard', name: 'Andermatt, station', stop: '8505165', coord: [8.5947, 46.6366] },
+  { id: 'goeschenen-station', zone: 'gotthard', name: 'Göschenen, station', stop: '8505119', coord: [8.5878, 46.6668] },
+  { id: 'airolo-station', zone: 'gotthard', name: 'Airolo, station', stop: '8505201', coord: [8.6094, 46.5285] },
+  { id: 'hospental', zone: 'gotthard', name: 'Hospental, village', stop: '8505164', coord: [8.5694, 46.6191] },
+  { id: 'realp', zone: 'gotthard', name: 'Realp, village', stop: '8505163', coord: [8.5031, 46.5985] },
   { id: 'andermatt-gotthardstrasse', zone: 'gotthard', name: 'Andermatt, Gotthardstrasse', coord: [8.5937, 46.6339] },
   { id: 'andermatt-reuss', zone: 'gotthard', name: 'Andermatt Reuss, Chedi', coord: [8.5995, 46.6372] },
-  { id: 'naetschen', zone: 'gotthard', name: 'Nätschen', coord: [8.6098, 46.6427] },
+  { id: 'naetschen', zone: 'gotthard', name: 'Nätschen', stop: '8505170', coord: [8.6098, 46.6427] },
 ];
