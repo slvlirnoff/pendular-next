@@ -204,6 +204,8 @@ export const fr = {
   'p.od.wait': '{n} min d’attente du bus sur appel à {place}',
   'p.od.largeGroup': 'Groupe de {n} personnes : vérifier la place avec l’exploitant.',
   'p.od.note': 'L’horaire du bus est confirmé à la réservation.',
+  'p.od.margin': 'Arrivée {n} min avant le {line} : l’heure de prise en charge n’est confirmée qu’à la réservation, et un trajet partagé peut durer plus.',
+  'p.od.marginNext': 'Arrivée {n} min avant la correspondance : l’heure de prise en charge n’est confirmée qu’à la réservation, et un trajet partagé peut durer plus.',
   'p.res.shuttle': 'bus sur appel',
   'p.fare.train': 'Train {price}',
   'p.fare.total': '{price} au total',

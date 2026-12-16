@@ -57,6 +57,47 @@ export const FLEX_FARES: Record<string, FlexFare> = {
  * before a train (the operator gives the exact time when the ride is booked). Minutes.
  */
 export const PICKUP_WINDOW_MIN = 10;
+/**
+ * A shuttle to a train or a bus is planned to arrive this long before it leaves, the walk to the
+ * platform included. The operator proposes the pick-up time only when the ride is booked, a shared
+ * ride makes detours for the others on board, and the train does not wait: MOTIS would plan the
+ * shuttle to arrive 2 minutes before the train (routing test of 16.12.2026). Minutes.
+ */
+export const SHUTTLE_MARGIN_MIN = 10;
+/**
+ * A shuttle to a train or a bus is not offered when the traveller would then wait longer than this
+ * at the stop (a last shuttle at 00:52 for a bus at 04:43). Minutes.
+ */
+export const SHUTTLE_WAIT_MAX_MIN = 45;
+/**
+ * A ride is offered only while there is still this long to book it before the operator's deadline:
+ * the time to open the app or the shop and book. Minutes.
+ */
+export const BOOKING_SLACK_MIN = 5;
+
+/**
+ * Pass roads that close in winter. OpenStreetMap does not say, so MOTIS sends the shuttle over the
+ * Oberalp or the Furka in December. A shuttle whose way crosses one of these boxes in its closed
+ * season is not offered. The dates are those of a usual year (the roads close with the first heavy
+ * snow and open when cleared): 2026 closures were Furka 28.10, Gotthard 5.11, Oberalp 17.11
+ * (alpen-paesse.ch, astra.admin.ch). The Oberalp is closed from the Andermatt end of its road
+ * (Andermatt–Tschamut): Nätschen is reached by train in winter. Andermatt itself, the Schöllenen
+ * and the Unteralp road stay outside the box.
+ */
+export interface RoadClosure {
+  name: string;
+  /** west, south, east, north */
+  box: [number, number, number, number];
+  /** Closed from this day to that one, "MM-DD", across the new year. */
+  from: string;
+  to: string;
+}
+export const WINTER_CLOSURES: RoadClosure[] = [
+  { name: 'Gotthardpass (Hospental–Airolo)', box: [8.545, 46.54, 8.6, 46.605], from: '10-15', to: '06-15' },
+  { name: 'Furkapass (Realp–Oberwald)', box: [8.38, 46.55, 8.492, 46.61], from: '10-15', to: '06-15' },
+  { name: 'Oberalppass (Andermatt–Tschamut)', box: [8.603, 46.627, 8.72, 46.68], from: '11-01', to: '05-31' },
+];
+
 /** A stop zone picks up this close to one of its stops. Metres. */
 const STOP_ZONE_M = 150;
 
@@ -233,6 +274,11 @@ export class FlexCatalogue {
     return z ? this.fares[z.service] : undefined;
   }
 
+  /** The GTFS route of a zone: zones of one route are one service. */
+  routeOf(id: string): string | undefined {
+    return this.byId.get(id)?.routeId;
+  }
+
   booking(id: string): FlexBooking | undefined {
     return this.byId.get(id)?.booking;
   }
@@ -295,24 +341,30 @@ const ms = (iso: string) => new Date(iso).getTime();
 const isStreet = (l: TripLeg) => l.mode === 'walk' || l.mode === 'bike' || l.mode === 'ebike' || l.mode === 'sharedBike' || l.mode === 'car';
 
 /** Why a trip with a shuttle cannot be offered, or null when it can. */
-export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 'twice' | 'detour';
+export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 'twice' | 'detour' | 'roadClosed' | 'wait';
 
 /**
  * Whether the shuttles of a trip can be booked as planned, at the instant `now`:
  *  - each shuttle runs in its zone's hours, the whole ride (MOTIS does not check a shuttle for
  *    the whole way);
  *  - it can still be booked (minimum notice) and already be (maximum notice);
- *  - one shuttle per zone, at the start or the end of the trip;
+ *  - it can still be booked, with {@link BOOKING_SLACK_MIN} to spare;
+ *  - one shuttle per zone and per service, at the start or the end of the trip;
+ *  - its way crosses no pass road closed for the winter;
+ *  - the traveller does not wait for hours at the stop it takes them to;
  *  - no public transport inside the zone the shuttle already serves, when the trip starts and
  *    ends in it (shuttle, bus, shuttle), nor back into it after the shuttle left it.
  */
-export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusal | null {
+export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date, closures: RoadClosure[] = WINTER_CLOSURES): FlexRefusal | null {
   const rides = trip.legs.filter((l) => !isStreet(l));
   const flex = rides.filter((l) => l.mode === 'onDemand');
   if (!flex.length) return null;
   const zones = flex.map((l) => l.onDemand?.zone ?? '');
   if (zones.some((z) => !cat.has(z))) return 'unknownZone';
   if (new Set(zones).size < zones.length) return 'twice';
+  // Two zones of one service (MobiCité: a ride to a stop of one group, another ride from it).
+  const services = flex.map((l) => cat.routeOf(l.onDemand!.zone) ?? l.onDemand!.service);
+  if (new Set(services).size < services.length) return 'twice';
   for (const l of flex) {
     const i = rides.indexOf(l);
     if (i !== 0 && i !== rides.length - 1) return 'twice';
@@ -323,9 +375,12 @@ export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusa
     const start = Math.min(ms(z.pickup.start), ms(l.departure));
     const end = Math.max(ms(z.pickup.end), ms(l.arrival));
     if (!cat.windowOf(z.zone, new Date(start), new Date(end))) return 'closed';
-    if (new Date(z.bookBy) < now) return 'tooSoon';
+    if (ms(z.bookBy) < now.getTime() + BOOKING_SLACK_MIN * 60_000) return 'tooSoon';
     if (z.bookFrom && new Date(z.bookFrom) > now) return 'tooEarly';
   }
+  if (flex.some((l) => closedRoad(l, closures))) return 'roadClosed';
+  const lead = rides[0]?.mode === 'onDemand' ? rides[0] : undefined;
+  if (lead && rides[1] && ms(rides[1].departure) - ms(lead.arrival) > SHUTTLE_WAIT_MAX_MIN * 60_000) return 'wait';
   const first = trip.legs[0];
   const last = trip.legs[trip.legs.length - 1];
   for (const l of flex) {
@@ -340,6 +395,48 @@ export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date): FlexRefusa
     if (i === rides.length - 1 && others.some((r) => cat.contains(zone, r.from) && !cat.contains(zone, r.to)) && cat.contains(zone, first!.from)) return 'detour';
   }
   return null;
+}
+
+/** "MM-DD" of an instant, local time. */
+function monthDay(t: Date, timezone = 'Europe/Zurich'): string {
+  return localDate(t, timezone).slice(5);
+}
+
+/** The pass road closed for the winter that a shuttle's way crosses on its day, if any. */
+export function closedRoad(l: TripLeg, closures: RoadClosure[] = WINTER_CLOSURES): RoadClosure | undefined {
+  const day = monthDay(new Date(l.departure));
+  const points: [number, number][] = [[l.from.lon, l.from.lat], [l.to.lon, l.to.lat], ...((l.geometry ?? []) as [number, number][])];
+  return closures.find((c) => {
+    const closed = c.from <= c.to ? day >= c.from && day <= c.to : day >= c.from || day <= c.to;
+    if (!closed) return false;
+    const [w, s, e, n] = c.box;
+    return points.some(([lon, lat]) => lon >= w && lon <= e && lat >= s && lat <= n);
+  });
+}
+
+/**
+ * A shuttle to a train or a bus, moved earlier so that it arrives {@link SHUTTLE_MARGIN_MIN}
+ * before the train leaves (MOTIS plans it to the minute). The walks before it move with it; the
+ * pick-up window and the booking deadline follow.
+ */
+export function padConnection(trip: Trip, cat: FlexCatalogue, marginMin = SHUTTLE_MARGIN_MIN): Trip {
+  const legs = trip.legs;
+  const k = legs.findIndex((l) => l.mode === 'onDemand' && !!l.onDemand);
+  if (k < 0 || legs.slice(0, k).some((l) => !isStreet(l))) return trip;
+  const n = legs.findIndex((l, i) => i > k && !isStreet(l));
+  if (n < 0) return trip;
+  const short = marginMin * 60_000 - (ms(legs[n]!.departure) - ms(legs[k]!.arrival));
+  if (short <= 0) return trip;
+  const iso = (t: string) => new Date(ms(t) - short).toISOString();
+  const moved = legs.map((l, i) => {
+    if (i >= n) return l;
+    const m: TripLeg = { ...l, from: { ...l.from }, to: { ...l.to }, departure: iso(l.departure), arrival: iso(l.arrival), scheduledDeparture: iso(l.scheduledDeparture), scheduledArrival: iso(l.scheduledArrival) };
+    for (const end of [m.from, m.to]) for (const key of ['arrival', 'departure', 'scheduledArrival', 'scheduledDeparture'] as const) if (end[key]) end[key] = iso(end[key]!);
+    if (i === k) m.onDemand = cat.ride(l.onDemand!.zone, m.departure, m.arrival, true) ?? l.onDemand!;
+    return m;
+  });
+  const departure = moved[0]!.departure;
+  return { ...trip, legs: moved, departure, durationMin: Math.round((ms(trip.arrival) - ms(departure)) / 60000) };
 }
 
 /**
@@ -403,7 +500,7 @@ export function retimeDirect(trip: Trip, cat: FlexCatalogue, asked: Date, now: D
   const durMs = new Date(trip.arrival).getTime() - start;
   const legOffset = new Date(l.departure).getTime() - start;
   const legDur = new Date(l.arrival).getTime() - new Date(l.departure).getTime();
-  const notice = (cat.booking(z.zone)?.minNoticeMin ?? 0) * 60_000;
+  const notice = ((cat.booking(z.zone)?.minNoticeMin ?? 0) + BOOKING_SLACK_MIN) * 60_000;
   const earliest = Math.max(now.getTime() + notice, arriveBy ? 0 : asked.getTime());
   let dep: number;
   if (arriveBy) {

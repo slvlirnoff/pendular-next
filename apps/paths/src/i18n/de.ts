@@ -201,6 +201,8 @@ export const de: PathsDict = {
   'p.od.wait': '{n} Min. Wartezeit auf den Rufbus in {place}',
   'p.od.largeGroup': 'Gruppe von {n} Personen: Platz beim Betreiber prüfen.',
   'p.od.note': 'Die genaue Zeit bestätigt der Betreiber bei der Reservation.',
+  'p.od.margin': 'Ankunft {n} Min. vor {line}: Die Abholzeit wird erst bei der Reservation bestätigt, und eine geteilte Fahrt kann länger dauern.',
+  'p.od.marginNext': 'Ankunft {n} Min. vor dem Anschluss: Die Abholzeit wird erst bei der Reservation bestätigt, und eine geteilte Fahrt kann länger dauern.',
   'p.res.shuttle': 'Rufbus',
   'p.fare.train': 'Zug {price}',
   'p.fare.total': '{price} total',

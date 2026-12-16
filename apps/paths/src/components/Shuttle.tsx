@@ -20,7 +20,7 @@ function Time({ at }: { at: string }) {
  * An on-demand shuttle in the timeline of a trip: where and when it picks up, by when and how it
  * is booked, its price. The vehicle has no timetable: the times are the planned ones.
  */
-export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = ONE, wait }: { leg: TripLeg; fromName: string; toName: string; final: boolean; onShow: (c: Coord[]) => void; group?: Group; wait?: number }) {
+export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = ONE, wait, margin }: { leg: TripLeg; fromName: string; toName: string; final: boolean; onShow: (c: Coord[]) => void; group?: Group; wait?: number; margin?: { min: number; line?: string } }) {
   const { t, lang } = useI18n();
   const d = l.onDemand;
   const who = groupLabel(group, t);
@@ -75,6 +75,7 @@ export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = O
                 {who && ` · ${who}`}
               </li>
               {groupSize(group) > LARGE_GROUP && <li className="shuttle-message">{t('p.od.largeGroup', { n: groupSize(group) })}</li>}
+              {margin && <li className="shuttle-message">{margin.line ? t('p.od.margin', { n: margin.min, line: margin.line }) : t('p.od.marginNext', { n: margin.min })}</li>}
               <li className="shuttle-note">
                 {t('p.od.by', { operator: d.operator })}. {t('p.od.note')}
               </li>

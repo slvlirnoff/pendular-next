@@ -175,6 +175,11 @@ export interface Segment {
   tripId?: string;
   /** On-demand: the time the customer asked for. */
   requested?: string;
+  /**
+   * On-demand: the ride takes the traveller to a train or a bus (Paths planned it to arrive with a
+   * margin). Its pick-up window then ends at the planned pick-up: a later van misses the train.
+   */
+  toTransit?: boolean;
   seats?: number;
   extras?: string[];
   offer?: SegmentOffer;

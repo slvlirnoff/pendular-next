@@ -14,7 +14,7 @@ import type { OnDemandGateway, RideOption } from './partners/osdm.js';
 import { problemText } from './partners/osdm.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { BadPayload } from './paths.js';
-import { ShopError, type Shop } from './shop.js';
+import { ShopError, toTransitWindow, type Shop } from './shop.js';
 import { fromZurich } from './time.js';
 
 export interface AppDeps {
@@ -222,8 +222,9 @@ export function plazaApp(d: AppDeps) {
     const b = await owned(c);
     const s = b.segments.find((x) => x.id === c.req.param('seg') && x.kind === 'ondemand');
     if (!s) throw new ShopError('not_found', 'no such ride', 404);
-    const at = s.requested ?? s.window?.start ?? s.departure;
-    return c.json({ at, options: await d.shop.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1) });
+    const at = s.requested ?? s.departure;
+    const options = await d.shop.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1);
+    return c.json({ at, options: s.toTransit ? options.map((o) => ({ ...o, window: toTransitWindow(o.window, o.departure) })) : options });
   });
   app.post('/api/baskets/:id/segments/:seg/ride', async (c) => {
     const b = await owned(c);

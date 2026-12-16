@@ -73,7 +73,9 @@ describe('myBuxi on-demand mock', () => {
     expect(free.trips.length).toBeGreaterThan(0);
     const leg = free.trips[0]!.legs[0]!.continuousLeg!;
     expect(leg.service.continuousMode).toBe('DEMAND_RESPONSIVE');
-    expect(Date.parse(leg.timeWindowEnd!) - Date.parse(leg.timeWindowStart!)).toBe(30 * 60_000);
+    // The window opens at the time asked at the earliest (after a train, the van cannot come sooner), and runs 15 min past the pick-up.
+    expect(Date.parse(leg.timeWindowStart!)).toBeGreaterThanOrEqual(at.getTime());
+    expect(Date.parse(leg.timeWindowEnd!) - Date.parse(free.trips[0]!.startTime)).toBe(15 * 60_000);
     await fetch(`${p.url(4)}/console/faults`, { method: 'POST', body: JSON.stringify({ shuttle_full: true }) });
     const full = await search({});
     expect(Date.parse(full.trips[0]!.startTime)).toBeGreaterThan(at.getTime());

@@ -23,7 +23,7 @@ import type {
   TripsQuery,
 } from './types.js';
 import type { PathsExtras } from './extras.js';
-import { checkTrip, mergeHops, pickupsInside, retimeDirect, type FlexCatalogue } from './flex.js';
+import { checkTrip, mergeHops, padConnection, pickupsInside, retimeDirect, type FlexCatalogue, type RoadClosure } from './flex.js';
 import { BadRequest } from './http.js';
 import { parkRailTrips, type ParkRailDeps } from './parkRail.js';
 import { tripId } from './tripId.js';
@@ -157,6 +157,8 @@ export interface MotisPathsOptions {
    * whole way, and what MOTIS does not check of them is checked here (flex.ts).
    */
   flex?: FlexCatalogue;
+  /** Roads closed for a season, that no shuttle takes (default: the winter passes, flex.ts). */
+  closures?: RoadClosure[];
 }
 
 const at = (iso: string) => new Date(iso).getTime();
@@ -678,10 +680,11 @@ export class MotisPaths implements PathsProvider {
     };
     const withShuttle = (t: Trip) => {
       if (!flex) return t;
-      const m = mergeHops(t, flex);
+      // A shuttle to a train is planned with a margin: its time is only proposed when it is booked.
+      const m = padConnection(mergeHops(t, flex), flex);
       return m === t ? t : { ...m, id: tripId(m.legs, m.departure, m.arrival) };
     };
-    const usable = (t: Trip) => !flex || checkTrip(t, flex, now) === null;
+    const usable = (t: Trip) => !flex || checkTrip(t, flex, now, this.o.closures) === null;
     const hasShuttle = (it: MItinerary) => it.legs.some((l) => l.mode === 'FLEX');
     // A shuttle for the whole way is a connection like the others, at the first time it can run.
     const shuttleOnly = flex
@@ -693,7 +696,7 @@ export class MotisPaths implements PathsProvider {
             return moved && usable(moved) ? [{ ...moved, id: tripId(moved.legs, moved.departure, moved.arrival) }] : [];
           })
       : [];
-    const home = ordered(undominated([...(res.itineraries ?? []).map((it) => withShuttle(toTrip(it, undefined, flex))).filter(usable), ...shuttleOnly]));
+    const home = ordered(onceByShuttle(undominated([...(res.itineraries ?? []).map((it) => withShuttle(toTrip(it, undefined, flex))).filter(usable), ...shuttleOnly]), shuttleOnly[0], arriveBy));
     const answer = (trips: Trip[], more: { earlier?: string; later?: string; notes: TripsAnswer['notes'] }): TripsAnswer => ({
       now: now.toISOString(),
       trips,
@@ -763,6 +766,19 @@ export class MotisPaths implements PathsProvider {
       ...(n ? { notices: n } : {}),
     };
   }
+}
+
+/**
+ * A shuttle for the whole way, once. A shuttle has no timetable: the traveller books it for the
+ * time they want. MOTIS also finds it as a shuttle to a bus stop with the hop by bus merged into
+ * it (Realp to Andermatt at 09:00, 09:01, 09:07 and 09:12): the one moved to the time asked
+ * (`direct`) is kept, else the first (the last when arriving by a time).
+ */
+export function onceByShuttle(trips: Trip[], direct: Trip | undefined, arriveBy: boolean): Trip[] {
+  const only = (t: Trip) => t.legs.some((l) => l.mode === 'onDemand') && t.legs.every((l) => l.mode === 'onDemand' || l.mode === 'walk');
+  const all = trips.filter(only).sort((a, b) => at(a.departure) - at(b.departure));
+  const keep = direct && all.includes(direct) ? direct : arriveBy ? all[all.length - 1] : all[0];
+  return trips.filter((t) => !only(t) || t === keep);
 }
 
 /**

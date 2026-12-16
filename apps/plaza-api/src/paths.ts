@@ -83,7 +83,7 @@ export function segmentsOf(p: PathsPayload): Segment[] {
     });
     train = [];
   };
-  for (const l of p.legs) {
+  for (const [i, l] of p.legs.entries()) {
     if (l.mode !== 'ondemand') {
       train.push(l);
       continue;
@@ -97,11 +97,13 @@ export function segmentsOf(p: PathsPayload): Segment[] {
       to: { name: l.to, ...(l.toStop ? { stop: l.toStop } : {}), ...(l.toCoord ? { coord: l.toCoord } : {}) },
       departure: l.departure,
       arrival: l.arrival,
-      requested: l.window?.start ?? l.departure,
+      // The planned pick-up: Paths' window is around it (before a train: up to it; after one: from it).
+      requested: l.departure,
       rides: [{ line: l.line, ...(l.operator ? { operator: l.operator } : {}), from: l.from, to: l.to, departure: l.departure, arrival: l.arrival }],
       ...(l.window ? { window: l.window } : {}),
       ...(l.zone ? { zone: l.zone } : {}),
       ...(l.service ? { service: l.service } : {}),
+      ...(p.legs.slice(i + 1).some((x) => x.mode !== 'ondemand') ? { toTransit: true } : {}),
       seats: 1,
     });
   }

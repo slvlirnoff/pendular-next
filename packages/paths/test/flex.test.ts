@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FlexCatalogue, checkTrip, retimeDirect, type FlexFeed } from '../src/flex.js';
+import { FlexCatalogue, checkTrip, closedRoad, padConnection, retimeDirect, type FlexFeed } from '../src/flex.js';
 import { groupFare } from '../src/fares.js';
-import { MotisPaths, shuttleWalksFit } from '../src/motis.js';
+import { MotisPaths, onceByShuttle, shuttleWalksFit } from '../src/motis.js';
 import { decodeOptions, encodeOptions, trainPayers, travellersOf } from '../src/options.js';
 import { hasOnDemand, rideUrl, ticketPayload, ticketUrl } from '../src/ticket.js';
-import { DEFAULT_OPTIONS, type TripOptions } from '../src/types.js';
+import { DEFAULT_OPTIONS, type Trip, type TripLeg, type TripOptions } from '../src/types.js';
 
 // The national GTFS-Flex feed (j27, 14.12.2026) cut to three zones by data/scripts/build-flex.py,
 // and MOTIS 2.11.4 answers for Zürich HB → Realp on Sat 19.12.2026 (plain and with FLEX).
@@ -161,7 +161,8 @@ describe('trips with a shuttle', () => {
       const flex = url.searchParams.get('preTransitModes')?.includes('FLEX');
       return new Response(JSON.stringify(fixture(flex ? 'plan-natschen-flex' : 'plan-natschen')), { status: 200 });
     }) as typeof globalThis.fetch;
-    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat });
+    // The fixture is of 19.12, when the Oberalp road to Nätschen is closed: the way is checked as in summer.
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat, closures: [] });
     // A slope above Nätschen: 17 minutes on foot to the road, 11 by shuttle to Göschenen. Within a
     // quarter of an hour of the way to the stop, MOTIS found nothing at all.
     const a = await paths.trips({ from: { lat: 46.646, lon: 8.608 }, to: toRealp.from, arriveBy: false, time: '2026-12-19T08:00', lang: 'en', options: DEFAULT_OPTIONS });
@@ -239,5 +240,89 @@ describe('the basket sent to Plaza', () => {
     expect(rideUrl('https://plaza.test/ride?zone={zone}&from={from}&fromName={fromName}&adults={adults}&children={children}&lang={lang}', GOTTHARD, 'de', { lat: 46.634, lon: 8.595, name: 'Andermatt, Bahnhof' }, travellersOf({ adults: 2, children: [9] }))).toBe(
       'https://plaza.test/ride?zone=odv_31&from=46.634000%2C8.595000&fromName=Andermatt%2C%20Bahnhof&adults=2&children=9&lang=de',
     );
+  });
+});
+
+describe('what a shuttle can promise (routing test of 16.12.2026)', () => {
+  const NOW = new Date('2026-12-18T06:00:00Z');
+  const GOESCHENEN = { lat: 46.6663, lon: 8.5887 };
+  const stop = (p: { lat: number; lon: number }, name = '') => ({ name, lat: p.lat, lon: p.lon });
+  const leg = (mode: TripLeg['mode'], dep: string, arr: string, from = ANDERMATT, to = GOESCHENEN, extra: Partial<TripLeg> = {}): TripLeg => ({
+    mode,
+    from: stop(from),
+    to: stop(to),
+    departure: dep,
+    arrival: arr,
+    scheduledDeparture: dep,
+    scheduledArrival: arr,
+    realTime: false,
+    durationMin: Math.round((Date.parse(arr) - Date.parse(dep)) / 60000),
+    distanceM: 1000,
+    ...extra,
+  });
+  const shuttle = (dep: string, arr: string, before: boolean, from = ANDERMATT, to = GOESCHENEN, zone = GOTTHARD) => ({ ...leg('onDemand', dep, arr, from, to), onDemand: cat.ride(zone, dep, arr, before)! });
+  const trip = (legs: TripLeg[]): Trip => ({ id: 'x', departure: legs[0]!.departure, arrival: legs[legs.length - 1]!.arrival, durationMin: 0, changes: 0, legs });
+  const ZURICH = { lat: 47.3779, lon: 8.5403 };
+
+  it('plans a shuttle to a train to arrive 10 minutes before it leaves', () => {
+    // MOTIS: shuttle 09:01-09:07, walk 2 min, IR 09:09. Two minutes for a ride whose time is only proposed.
+    const t = trip([shuttle('2026-12-18T08:01:00Z', '2026-12-18T08:07:00Z', true), leg('walk', '2026-12-18T08:07:00Z', '2026-12-18T08:09:00Z', GOESCHENEN, GOESCHENEN), leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:55:00Z', GOESCHENEN, ZURICH)]);
+    const p = padConnection(t, cat);
+    const s = p.legs[0]!;
+    expect(s.arrival).toBe('2026-12-18T07:59:00.000Z');
+    expect(s.departure).toBe('2026-12-18T07:53:00.000Z');
+    expect(p.departure).toBe(s.departure);
+    expect(p.legs[1]!.departure).toBe('2026-12-18T07:59:00.000Z');
+    expect(p.legs[2]).toBe(t.legs[2]);
+    expect(s.onDemand!.pickup.end).toBe(s.departure);
+    expect(Date.parse(s.onDemand!.bookBy)).toBe(Date.parse(s.onDemand!.pickup.start) - s.onDemand!.booking.minNoticeMin * 60_000);
+    // Enough margin already, or a shuttle after the train: unchanged.
+    expect(padConnection(p, cat)).toBe(p);
+    const after = trip([leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:50:00Z', ZURICH, GOESCHENEN), shuttle('2026-12-18T09:52:00Z', '2026-12-18T10:04:00Z', false, GOESCHENEN, REALP)]);
+    expect(padConnection(after, cat)).toBe(after);
+    expect(checkTrip(p, cat, NOW)).toBeNull();
+  });
+
+  it('does not send a shuttle over a pass closed for the winter', () => {
+    const OBERALP = { lat: 46.6585, lon: 8.671 };
+    const over = shuttle('2026-12-18T08:55:00Z', '2026-12-18T09:12:00Z', false, OBERALP, REALP);
+    expect(closedRoad(over)?.name).toMatch(/Oberalp/);
+    expect(checkTrip(trip([leg('rail', '2026-12-18T08:33:00Z', '2026-12-18T08:54:00Z', { lat: 46.68, lon: 8.775 }, OBERALP), over]), cat, NOW)).toBe('roadClosed');
+    // Its way through the box, not only its ends.
+    const furka = { ...shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:20:00Z', false, REALP, ANDERMATT), geometry: [[8.503, 46.598], [8.45, 46.58], [8.595, 46.634]] as [number, number][] };
+    expect(closedRoad(furka)?.name).toMatch(/Furka/);
+    // In summer it runs; Andermatt to Göschenen and Realp never cross a pass.
+    expect(closedRoad({ ...over, departure: '2027-07-10T08:55:00Z' })).toBeUndefined();
+    expect(closedRoad(shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:10:00Z', false, ANDERMATT, REALP))).toBeUndefined();
+    expect(closedRoad(shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:06:00Z', true))).toBeUndefined();
+    // Andermatt up to Nätschen is the Oberalp road: closed in December.
+    expect(closedRoad(shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:06:00Z', false, ANDERMATT, { lat: 46.637, lon: 8.611 }))?.name).toMatch(/Oberalp/);
+  });
+
+  it('offers no shuttle to a bus hours later, nor two rides of one service', () => {
+    const late = trip([shuttle('2026-12-17T23:42:00Z', '2026-12-17T23:48:00Z', true), leg('bus', '2026-12-18T03:43:00Z', '2026-12-18T04:21:00Z', GOESCHENEN, ZURICH)]);
+    expect(checkTrip(late, cat, new Date('2026-12-17T20:00:00Z'))).toBe('wait');
+    // Two location groups of one route (MobiCité): one service, so one ride.
+    const g = feed.zones.find((z) => z.id === GOTTHARD)!;
+    const two = new FlexCatalogue({ ...feed, zones: [...feed.zones, { ...g, id: 'odv_31b', service: 'other name' }] });
+    const a = shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:06:00Z', true);
+    const b = { ...a, departure: '2026-12-18T08:07:00Z', arrival: '2026-12-18T08:12:00Z', onDemand: { ...a.onDemand!, zone: 'odv_31b', service: 'other name' } };
+    expect(checkTrip(trip([a, b]), two, NOW)).toBe('twice');
+  });
+
+  it('leaves time to book: not a ride whose deadline is in less than 5 minutes', () => {
+    const s = shuttle('2026-12-18T08:00:00Z', '2026-12-18T08:08:00Z', false, ANDERMATT, REALP);
+    const deadline = Date.parse(s.onDemand!.bookBy);
+    expect(checkTrip(trip([s]), cat, new Date(deadline - 6 * 60_000))).toBeNull();
+    expect(checkTrip(trip([s]), cat, new Date(deadline - 4 * 60_000))).toBe('tooSoon');
+  });
+
+  it('offers a shuttle for the whole way once', () => {
+    const only = (dep: string) => ({ ...trip([shuttle(dep, new Date(Date.parse(dep) + 8 * 60_000).toISOString(), false, REALP, ANDERMATT)]), id: dep });
+    const train = trip([leg('rail', '2026-12-18T08:05:00Z', '2026-12-18T08:20:00Z', REALP, ANDERMATT)]);
+    const all = [only('2026-12-18T08:00:00Z'), only('2026-12-18T08:01:00Z'), train, only('2026-12-18T08:07:00Z')];
+    expect(onceByShuttle(all, undefined, false).map((t) => t.id)).toEqual(['2026-12-18T08:00:00Z', 'x']);
+    expect(onceByShuttle(all, all[1], false).map((t) => t.id)).toEqual(['2026-12-18T08:01:00Z', 'x']);
+    expect(onceByShuttle(all, undefined, true).map((t) => t.id)).toEqual(['x', '2026-12-18T08:07:00Z']);
   });
 });
