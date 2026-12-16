@@ -9,13 +9,19 @@ import { MIGRATIONS } from './schema.js';
 export interface Queryable {
   query<R = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: R[] }>;
 }
+/** Inside a transaction: `exec` runs a whole SQL script (several statements, no parameters). */
+export interface TxQueryable extends Queryable {
+  exec(sql: string): Promise<void>;
+}
 export interface SqlClient extends Queryable {
   kind: 'pg' | 'pglite';
-  tx<T>(fn: (q: Queryable) => Promise<T>): Promise<T>;
+  tx<T>(fn: (q: TxQueryable) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
-// numeric comes back as a string from node-postgres; Plaza amounts fit a double.
+// numeric and bigint come back as strings from node-postgres; Plaza amounts and ids fit a double.
+// Note: setTypeParser is process wide, so importing this package changes it for every pg client
+// in the process (fine for the Plaza apps, which use no other Postgres).
 pg.types.setTypeParser(1700, (v) => Number(v));
 pg.types.setTypeParser(20, (v) => Number(v));
 
@@ -28,11 +34,16 @@ export function pgClient(url: string): SqlClient {
       const c = await pool.connect();
       try {
         await c.query('begin');
-        const out = await fn({ query: (t, p) => c.query(t, p as unknown[]) as never });
+        const out = await fn({
+          query: (t, p) => c.query(t, p as unknown[]) as never,
+          // No parameters = simple query protocol, which takes several statements.
+          exec: async (sql) => { await c.query(sql); },
+        });
         await c.query('commit');
         return out;
       } catch (e) {
-        await c.query('rollback');
+        // A failing rollback must not hide the error that caused it.
+        await c.query('rollback').catch(() => undefined);
         throw e;
       } finally {
         c.release();
@@ -51,7 +62,7 @@ export async function pgliteClient(dataDir?: string): Promise<SqlClient> {
     chain = run.catch(() => undefined);
     return run;
   };
-  const q: Queryable = { query: (t, p) => db.query(t, p) as never };
+  const q: TxQueryable = { query: (t, p) => db.query(t, p) as never, exec: async (sql) => { await db.exec(sql); } };
   return {
     kind: 'pglite',
     query: (t, p) => serial(() => q.query(t, p)) as never,
@@ -63,7 +74,7 @@ export async function pgliteClient(dataDir?: string): Promise<SqlClient> {
           await db.query('commit');
           return out;
         } catch (e) {
-          await db.query('rollback');
+          await db.query('rollback').catch(() => undefined);
           throw e;
         }
       }),
@@ -71,14 +82,24 @@ export async function pgliteClient(dataDir?: string): Promise<SqlClient> {
   };
 }
 
-/** Runs the migrations not yet recorded in plaza_migrations. */
+/** Advisory lock key held while migrating: the webshop and the admin may start at the same time on one database. */
+const MIGRATE_LOCK = 72_616_001;
+
+/**
+ * Runs the migrations not yet recorded in plaza_migrations. Each one runs in its own transaction that
+ * first takes a transaction-level advisory lock and then re-checks plaza_migrations, so two apps
+ * starting together on one database apply each migration once. A migration's SQL runs as one script.
+ */
 export async function migrate(db: SqlClient): Promise<void> {
-  await db.query('create table if not exists plaza_migrations (id text primary key, at timestamptz not null default now())');
-  const done = new Set((await db.query<{ id: string }>('select id from plaza_migrations')).rows.map((r) => r.id));
+  await db.tx(async (q) => {
+    await q.query('select pg_advisory_xact_lock($1)', [MIGRATE_LOCK]);
+    await q.query('create table if not exists plaza_migrations (id text primary key, at timestamptz not null default now())');
+  });
   for (const m of MIGRATIONS) {
-    if (done.has(m.id)) continue;
     await db.tx(async (q) => {
-      for (const stmt of m.sql.split(';').map((s) => s.trim()).filter(Boolean)) await q.query(stmt);
+      await q.query('select pg_advisory_xact_lock($1)', [MIGRATE_LOCK]);
+      if ((await q.query('select 1 from plaza_migrations where id = $1', [m.id])).rows.length) return;
+      await q.exec(m.sql);
       await q.query('insert into plaza_migrations (id) values ($1)', [m.id]);
     });
   }

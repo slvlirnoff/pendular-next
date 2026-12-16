@@ -140,11 +140,53 @@ create table if not exists setting (
 );
 `,
   },
+  {
+    // Travel party: one person books for others (a spouse, children). OSDM sells per passenger, so every
+    // offer, booking and ticket names the travellers it covers. A customer's saved companions prefill the
+    // party next time. birth_date decides adult / child / infant fares at the gateway.
+    id: '003_travel_party',
+    sql: `
+create table if not exists companion (
+  id text primary key,
+  customer_id text not null references customer(id),
+  first_name text,
+  last_name text,
+  birth_date date,
+  travel_card text,
+  relation text,
+  anonymised_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists companion_customer on companion (customer_id);
+create table if not exists traveller (
+  id text primary key,
+  basket_id text not null references basket(id),
+  position int not null,
+  is_booker boolean not null default false,
+  companion_id text references companion(id),
+  first_name text,
+  last_name text,
+  birth_date date,
+  type text not null check (type in ('adult','child','infant')),
+  travel_card text,
+  osdm_passenger_ref text,
+  anonymised_at timestamptz,
+  unique (basket_id, position)
+);
+create index if not exists traveller_basket on traveller (basket_id);
+alter table ticket add column if not exists traveller_id text references traveller(id);
+create index if not exists booking_basket on booking (basket_id);
+create index if not exists ticket_booking on ticket (booking_id);
+create index if not exists refund_order on refund (order_id);
+create index if not exists event_order on event (order_id);
+`,
+  },
 ];
 
 export const OPERATORS = ['SBB', 'mybuxi'] as const;
 export const BASKET_SOURCES = ['paths_deeplink', 'catalogue', 'embed'] as const;
 export const BASKET_STATUSES = ['open', 'checkout', 'paid', 'abandoned', 'expired'] as const;
+export const TRAVELLER_TYPES = ['adult', 'child', 'infant'] as const;
 export const ITEM_KINDS = ['train', 'ondemand', 'pass'] as const;
 export const EVENT_SOURCES = ['swisspass', 'stripe', 'osdm_ondemand', 'osdm_smapi', 'shop', 'admin'] as const;
 export const MOCKS = ['swisspass', 'stripe', 'osdm_ondemand', 'osdm_smapi'] as const;
