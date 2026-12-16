@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { FlexCatalogue, checkTrip, retimeDirect, type FlexFeed } from '../src/flex.js';
 import { groupFare } from '../src/fares.js';
-import { MotisPaths } from '../src/motis.js';
+import { MotisPaths, shuttleWalksFit } from '../src/motis.js';
 import { decodeOptions, encodeOptions, trainPayers, travellersOf } from '../src/options.js';
 import { hasOnDemand, rideUrl, ticketPayload, ticketUrl } from '../src/ticket.js';
 import { DEFAULT_OPTIONS, type TripOptions } from '../src/types.js';
@@ -151,6 +151,58 @@ describe('trips with a shuttle', () => {
     const { paths } = provider('2026-12-19T09:00:00Z');
     const a = await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS });
     for (const t of a.trips.filter(hasOnDemand)) expect(new Date(t.legs.find((x) => x.mode === 'onDemand')!.onDemand!.bookBy).getTime()).toBeGreaterThanOrEqual(new Date('2026-12-19T09:00:00Z').getTime());
+  });
+
+  it('gives the way to the stop the time of a walk to the shuttle and its ride', async () => {
+    const asked: URL[] = [];
+    const fetch = (async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      asked.push(url);
+      const flex = url.searchParams.get('preTransitModes')?.includes('FLEX');
+      return new Response(JSON.stringify(fixture(flex ? 'plan-natschen-flex' : 'plan-natschen')), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat });
+    // A slope above Nätschen: 17 minutes on foot to the road, 11 by shuttle to Göschenen. Within a
+    // quarter of an hour of the way to the stop, MOTIS found nothing at all.
+    const a = await paths.trips({ from: { lat: 46.646, lon: 8.608 }, to: toRealp.from, arriveBy: false, time: '2026-12-19T08:00', lang: 'en', options: DEFAULT_OPTIONS });
+    const sh = asked.find((u) => u.searchParams.get('preTransitModes')?.includes('FLEX'))!.searchParams;
+    expect(sh.get('maxPreTransitTime')).toBe('2700');
+    expect(sh.get('maxPostTransitTime')).toBe('2700');
+    expect(sh.get('maxDirectTime')).toBe('3600');
+    const plain = asked.find((u) => !u.searchParams.get('preTransitModes'))!.searchParams;
+    expect(plain.get('maxPreTransitTime')).toBeNull();
+    expect(a.trips.length).toBeGreaterThan(0);
+    const t = a.trips[0]!;
+    expect(t.legs[0]!.mode).toBe('walk');
+    expect(t.legs[0]!.durationMin).toBe(17);
+    expect(t.legs[1]!.mode).toBe('onDemand');
+  });
+
+  it('keeps the walks to a stop of the timetable as short as without shuttles', () => {
+    const leg = (mode: string, min: number) => ({ mode, duration: min * 60 });
+    // 17 minutes on foot to the shuttle: kept; to a train, as without shuttles: no more than 15.
+    expect(shuttleWalksFit({ legs: [leg('WALK', 17), leg('FLEX', 11), leg('WALK', 3), leg('REGIONAL_RAIL', 30)] }, DEFAULT_OPTIONS)).toBe(true);
+    expect(shuttleWalksFit({ legs: [leg('WALK', 31), leg('FLEX', 11), leg('WALK', 3), leg('REGIONAL_RAIL', 30)] }, DEFAULT_OPTIONS)).toBe(false);
+    expect(shuttleWalksFit({ legs: [leg('WALK', 17), leg('REGIONAL_RAIL', 30), leg('WALK', 2), leg('FLEX', 10)] }, DEFAULT_OPTIONS)).toBe(false);
+    expect(shuttleWalksFit({ legs: [leg('WALK', 12), leg('REGIONAL_RAIL', 30), leg('WALK', 2), leg('FLEX', 10)] }, DEFAULT_OPTIONS)).toBe(true);
+    // A slow walker has more time for the walk to the stop, as without shuttles.
+    expect(shuttleWalksFit({ legs: [leg('WALK', 20), leg('REGIONAL_RAIL', 30), leg('FLEX', 10)] }, options({ walk: 'slow' }))).toBe(true);
+    // A change between two trains is not limited.
+    expect(shuttleWalksFit({ legs: [leg('FLEX', 10), leg('REGIONAL_RAIL', 30), leg('WALK', 20), leg('REGIONAL_RAIL', 30)] }, DEFAULT_OPTIONS)).toBe(true);
+  });
+
+  it('plans a trip inside the zone where MOTIS puts two shuttles around a hop by train or bus', async () => {
+    // Andermatt to Realp: shuttle, bus (or train) one stop, shuttle. Merging the hop into the
+    // first shuttle moved the second out of its place, and the whole search failed.
+    const fetch = (async (input: URL | RequestInfo) => {
+      const flex = new URL(String(input)).searchParams.get('preTransitModes')?.includes('FLEX');
+      return new Response(JSON.stringify(flex ? fixture('plan-andermatt-realp-flex') : fixture('plan-natschen')), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat });
+    const a = await paths.trips({ from: ANDERMATT, to: REALP, arriveBy: false, time: '2026-12-19T08:00', lang: 'en', options: DEFAULT_OPTIONS });
+    // Two shuttles of one zone are refused; the shuttle for the whole way stays.
+    expect(a.trips).toHaveLength(1);
+    expect(a.trips[0]!.legs.filter((l) => l.mode === 'onDemand')).toHaveLength(1);
   });
 
   it('moves a shuttle for the whole way into the hours of its zone', async () => {
