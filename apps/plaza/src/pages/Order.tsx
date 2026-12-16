@@ -168,7 +168,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
                 <li key="d"><span className="t">{hm(s.arrival)}</span>{s.to.name}</li>,
               ]}
         </ul>
-        {!train && s.rideStatus && (
+        {!train && s.rideStatus && s.booking?.status !== 'refunded' && (
           <span className="chip od" style={{ alignSelf: 'flex-start' }}>{t(`status_${s.rideStatus.status}` as Key)}{s.rideStatus.vehicle ? ` · ${s.rideStatus.vehicle}` : ''}</span>
         )}
         {!refunded && (
