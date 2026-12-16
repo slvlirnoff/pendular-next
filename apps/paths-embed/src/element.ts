@@ -2,7 +2,7 @@
  * <paths-planner>: Paths in another site's page, as one custom element.
  *
  *   <script type="module" src="https://paths.example.ch/embed/paths-embed.js"></script>
- *   <paths-planner to="46.63570,8.59210~Hotel Gletschblick~a" to-locked time="arrive" at="15:00"></paths-planner>
+ *   <paths-planner key="…" to="46.63570,8.59210~Hotel Gletschblick~a" to-locked time="arrive" at="15:00"></paths-planner>
  *
  * Every setting is an attribute (see config.ts). The element renders in a shadow root, so the host
  * page's CSS and the widget's never meet. It tells the host page what happens with DOM events:
@@ -11,18 +11,21 @@
  *   paths-select  { trip }                       a trip is opened
  *   paths-book    { trip, url }                  "Book" pressed: cancel it (preventDefault) to run
  *                                                the booking yourself, e.g. in your own basket
- *   paths-open    { url }                        "Open in Paths"
+ *   paths-open    { url }                        "All connections in Paths", or a search in planner mode
+ *   paths-error   { status }                     the server refused or failed (403: the site key)
  */
-import { liveProvider } from './api.js';
+import { ApiError, liveProvider } from './api.js';
 import { ATTRIBUTES, camel, readSettings, themeVars, type Settings } from './config.js';
 import { fill, pickLang, WORDS, type Lang, type Words } from './i18n.js';
-import { CSS } from './styles.js';
 import { bookingUrl, decodePlace, encodePlace, hm, resolveAt } from './places.js';
-import type { Leg, Place, Provider, Trip } from './types.js';
+import { STYLES } from './styles.js';
 import type { MapHandle } from './map.js';
+import type { Leg, Place, Price, Provider, Trip } from './types.js';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
-const RIDE_COLOR: Record<string, string> = { rail: '#eb0000', bus: '#d4a800', tram: '#1d4ed8', boat: '#0e6ba8', cableway: '#6b4bb8', funicular: '#6b4bb8' };
+const RIDE_COLOR: Record<string, string> = { rail: '#eb0000', bus: '#d4a800', tram: '#1d4ed8', metro: '#1d4ed8', boat: '#0e6ba8', cableway: '#6b4bb8', funicular: '#6b4bb8' };
+const STREET = new Set(['walk', 'bike', 'ebike', 'sharedBike', 'car']);
+const minutes = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 60000);
 
 const ICON = {
   swap: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>',
@@ -30,15 +33,22 @@ const ICON = {
   stop: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 11h14M8 21l2-3M16 21l-2-3"/></svg>',
   pin: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>',
   walk: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="13" cy="4" r="2"/><path d="M10 21l2-6 3 3v3M8 12l2-4 4 1 2 3M12 15l-1-6"/></svg>',
-  shuttle: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 17h14l-1.5-6h-11z"/><circle cx="8" cy="18" r="1.5"/><circle cx="16" cy="18" r="1.5"/><path d="M7 11l1.5-4h7l1.5 4"/></svg>',
+  bike: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9l2 7"/></svg>',
+  car: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 16h14v-4l-2-5H7l-2 5z"/><circle cx="8" cy="17" r="1.5"/><circle cx="16" cy="17" r="1.5"/></svg>',
+  warn: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>',
 };
 
-type Status = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; trips: Trip[] } | { kind: 'error' };
+type Status = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; trips: Trip[]; now: string } | { kind: 'error'; status: number };
 
 export class PathsPlanner extends HTMLElement {
   static observedAttributes = ATTRIBUTES;
-  /** Where MapLibre comes from when the map is on. An installation may serve its own copy. */
-  static mapLibrary = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl';
+  /**
+   * Where MapLibre comes from when the map is on: set it to serve your own copy. Otherwise the
+   * Paths server's (/embed/vendor/), then unpkg.
+   */
+  static mapLibrary = '';
+  /** The server the script was loaded from: the default Paths server of every widget. */
+  static scriptOrigin = '';
 
   #s: Settings = readSettings(this);
   #root = this.attachShadow({ mode: 'open' });
@@ -48,9 +58,13 @@ export class PathsPlanner extends HTMLElement {
   #to: Place | null = null;
   #time: { mode: 'now' | 'depart' | 'arrive'; at: string } = { mode: 'now', at: '' };
   #status: Status = { kind: 'idle' };
+  #prices: Record<string, Price> = {};
   #open: string | null = null;
+  #chips: Place[] = [];
   #map: MapHandle | null = null;
   #mapEl: HTMLElement | null = null;
+  #mapFailed = false;
+  #viewKey = '';
   #frame = 0;
   #seq = 0;
   #dark = matchMedia('(prefers-color-scheme: dark)');
@@ -63,6 +77,7 @@ export class PathsPlanner extends HTMLElement {
     this.#dark.removeEventListener('change', this.#paint);
     this.#map?.destroy();
     this.#map = null;
+    this.#mapEl = null;
   }
   attributeChangedCallback() {
     if (!this.isConnected) return;
@@ -91,22 +106,23 @@ export class PathsPlanner extends HTMLElement {
     void this.#search();
   }
 
+  get #base() {
+    return (this.#s.api || PathsPlanner.scriptOrigin || location.origin).replace(/\/$/, '');
+  }
+
   /** The sample timetable is fetched only when asked for: it is not in the main file. */
   async #provider(): Promise<Provider> {
     if (this.#s.demo) return (await import('./demo.js')).demoProvider;
-    const base = this.#s.api || PathsPlanner.scriptOrigin || location.origin;
-    return liveProvider(base, this.#s.key);
+    return liveProvider(this.#base, this.#s.key);
   }
-  static scriptOrigin = '';
 
   #isDark() {
     return this.#s.theme === 'dark' || (this.#s.theme === 'auto' && this.#dark.matches);
   }
 
   #paint = () => {
-    const vars = themeVars(this.#s, this.#isDark());
     const host = this.#root.host as HTMLElement;
-    for (const [k, v] of Object.entries(vars)) host.style.setProperty(k, v);
+    for (const [k, v] of Object.entries(themeVars(this.#s, this.#isDark()))) host.style.setProperty(k, v);
     host.style.colorScheme = this.#isDark() ? 'dark' : 'light';
     this.#map?.setTheme(this.#isDark());
   };
@@ -121,18 +137,21 @@ export class PathsPlanner extends HTMLElement {
     if (first || prev.from !== s.from) this.#from = decodePlace(s.from);
     if (first || prev.to !== s.to) this.#to = decodePlace(s.to);
     if (first || prev.time !== s.time || prev.at !== s.at) this.#time = { mode: s.time, at: (s.at && resolveAt(s.at)) || this.#time.at || resolveAt('08:00')! };
-    const searchChanged = !first && ['demo', 'api', 'onDemand', 'modes', 'maxChanges', 'stepFree', 'maxResults', 'from', 'to', 'time', 'at'].some((k) => prev[k as keyof Settings] !== s[k as keyof Settings]);
-    if (searchChanged && this.#status.kind !== 'idle') this.#status = { kind: 'idle' };
+    const searchKeys: (keyof Settings)[] = ['demo', 'api', 'key', 'modes', 'maxChanges', 'stepFree', 'maxResults', 'from', 'to', 'time', 'at', 'lang'];
+    if (!first && searchKeys.some((k) => prev[k] !== s[k])) this.#status = { kind: 'idle' };
+    if (!first && prev.prices !== s.prices) this.#prices = {};
+    if (!first && (prev.demo !== s.demo || prev.api !== s.api)) this.#dropMap();
     this.#paint();
     this.#render();
     if (s.autoSearch && s.results === 'inline' && this.#from && this.#to && this.#status.kind === 'idle') void this.#search();
+    else if (this.#status.kind === 'done' && s.prices !== 'off' && !Object.keys(this.#prices).length) void this.#loadPrices(this.#status.trips);
   }
 
   // --- Rendering ------------------------------------------------------------------------------------
 
   #mapMode(): 'off' | 'top' | 'side' | 'background' {
+    if (this.#mapFailed || this.#s.layout === 'bar') return 'off';
     if (this.#s.layout === 'split') return this.#s.map === 'off' ? 'side' : this.#s.map;
-    if (this.#s.layout === 'bar') return 'off';
     return this.#s.map;
   }
 
@@ -140,27 +159,29 @@ export class PathsPlanner extends HTMLElement {
     const s = this.#s;
     const w = this.#w;
     const mode = this.#mapMode();
-    const height = s.height || (mode === 'side' || mode === 'background' ? '560px' : '');
+    const tall = mode === 'side' || mode === 'background';
+    const height = s.height || (tall ? '560px' : '');
     const layoutCls = { off: '', top: 'l-top', side: 'l-side', background: 'l-bg' }[mode];
     const fixedTo = s.toLocked && this.#to;
     const heading = s.heading || w.heading;
     const showHeading = s.layout !== 'bar' && heading !== '-';
     const chips = !fixedTo && s.suggest ? s.suggest.split(';').map((x) => decodePlace(x.trim())).filter((p): p is Place => !!p) : [];
-    this.#root.innerHTML = `<style>${CSS}</style>
-<div class="root ${s.layout} ${layoutCls}" style="${height ? `--h:${esc(height)};` : ''}${mode === 'side' || mode === 'background' ? `height:${esc(height)}` : ''}">
+    const style = [height ? `--h:${esc(height)}` : '', tall ? `height:${esc(height)}` : ''].filter(Boolean).join(';');
+    this.#root.innerHTML = `<style>${STYLES}</style>
+<div class="root ${s.layout} ${layoutCls}" style="${style}">
   ${mode !== 'off' ? '<div class="map" part="map"><div class="ml"></div></div>' : ''}
   <div class="content">
     <div class="box" part="form">
       ${showHeading ? `<h2>${esc(heading)}</h2>` : ''}
-      <form novalidate>
+      <form novalidate role="search" aria-label="${esc(heading)}">
         <div class="ends">
           ${this.#fieldHtml('from', w.from, w.fromPh, this.#from, false)}
           ${this.#fieldHtml('to', w.to, w.toPh, this.#to, !!fixedTo)}
           ${fixedTo ? '' : `<button type="button" class="swap" aria-label="${esc(w.swap)}" title="${esc(w.swap)}">${ICON.swap}</button>`}
         </div>
-        ${chips.length ? `<div class="chips" role="group" aria-label="${esc(w.to)}">${chips.map((p, i) => `<button type="button" class="chip" data-chip="${i}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+        ${chips.length ? `<div class="chips" role="group" aria-label="${esc(w.to)}">${chips.map((p, i) => `<button type="button" class="chip" data-chip="${i}" aria-pressed="${this.#to?.name === p.name}">${esc(p.name)}</button>`).join('')}</div>` : ''}
         <div class="when">
-          <div class="seg" role="group">
+          <div class="seg" role="group" aria-label="${esc(w.now)} / ${esc(w.depart)} / ${esc(w.arrive)}">
             ${(['now', 'depart', 'arrive'] as const).map((m) => `<button type="button" data-mode="${m}" aria-pressed="${this.#time.mode === m}">${esc(w[m])}</button>`).join('')}
           </div>
           ${this.#time.mode === 'now' ? '' : `<input type="datetime-local" aria-label="${esc(w[this.#time.mode])}" value="${esc(this.#time.at)}">`}
@@ -175,25 +196,22 @@ export class PathsPlanner extends HTMLElement {
     this.#chips = chips;
     this.#wire();
     this.#renderResults();
-    this.#setupMap(mode);
+    void this.#setupMap();
   }
-
-  #chips: Place[] = [];
 
   #fieldHtml(id: 'from' | 'to', label: string, ph: string, p: Place | null, locked: boolean) {
     const v = p ? [p.name, p.detail].filter(Boolean).join(', ') : '';
     return `<div class="field" part="field">
       <label for="${id}">${esc(label)}</label>
-      <input id="${id}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-list" autocomplete="off" spellcheck="false" placeholder="${esc(ph)}" value="${esc(v)}" ${locked ? 'readonly aria-readonly="true"' : ''}>
-      ${locked ? `<span class="lock" title="">${ICON.lock}</span>` : ''}
-      <ul class="list" id="${id}-list" role="listbox" hidden></ul>
+      <input id="${id}" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${id}-list" autocomplete="off" spellcheck="false" enterkeyhint="search" placeholder="${esc(ph)}" value="${esc(v)}" ${locked ? 'readonly aria-readonly="true"' : ''}>
+      ${locked ? `<span class="lock" aria-hidden="true">${ICON.lock}</span>` : ''}
+      <ul class="list" id="${id}-list" role="listbox" aria-label="${esc(label)}" hidden></ul>
     </div>`;
   }
 
   #wire() {
     const r = this.#root;
-    const form = r.querySelector('form')!;
-    form.addEventListener('submit', (e) => {
+    r.querySelector('form')!.addEventListener('submit', (e) => {
       e.preventDefault();
       void this.#search();
     });
@@ -201,11 +219,13 @@ export class PathsPlanner extends HTMLElement {
       [this.#from, this.#to] = [this.#to, this.#from];
       this.#status = { kind: 'idle' };
       this.#render();
+      if (this.#s.results === 'inline' && this.#from && this.#to) void this.#search();
     });
     for (const b of r.querySelectorAll<HTMLButtonElement>('[data-mode]'))
       b.addEventListener('click', () => {
         this.#time = { ...this.#time, mode: b.dataset.mode as 'now' };
         this.#render();
+        r.querySelector<HTMLElement>(`[data-mode="${b.dataset.mode}"]`)?.focus();
       });
     r.querySelector<HTMLInputElement>('.when input')?.addEventListener('change', (e) => {
       const v = (e.target as HTMLInputElement).value.slice(0, 16);
@@ -214,6 +234,7 @@ export class PathsPlanner extends HTMLElement {
     for (const b of r.querySelectorAll<HTMLButtonElement>('[data-chip]'))
       b.addEventListener('click', () => {
         this.#to = this.#chips[Number(b.dataset.chip)] ?? null;
+        this.#status = { kind: 'idle' };
         this.#render();
         if (this.#from) void this.#search();
         else r.querySelector<HTMLInputElement>('#from')?.focus();
@@ -241,6 +262,7 @@ export class PathsPlanner extends HTMLElement {
       list.hidden = false;
       input.setAttribute('aria-expanded', 'true');
       if (active >= 0) input.setAttribute('aria-activedescendant', `${id}-o${active}`);
+      list.querySelector(`#${id}-o${active}`)?.scrollIntoView({ block: 'nearest' });
     };
     const choose = (p: Place) => {
       if (id === 'from') this.#from = p;
@@ -249,7 +271,6 @@ export class PathsPlanner extends HTMLElement {
       close();
       this.#status = { kind: 'idle' };
       this.#renderResults();
-      this.#map?.setEnds(this.#from, this.#to);
       const other = this.#root.querySelector<HTMLInputElement>(id === 'from' ? '#to' : '#from');
       if (other && !other.value && !other.readOnly) other.focus();
       else if (this.#s.results === 'inline' && this.#from && this.#to) void this.#search();
@@ -268,8 +289,9 @@ export class PathsPlanner extends HTMLElement {
           found = res;
           active = res.length ? 0 : -1;
           show();
-        } catch {
-          close();
+        } catch (e) {
+          if (mine === ask) close();
+          this.#reportError(e);
         }
       }, 160);
     });
@@ -280,10 +302,13 @@ export class PathsPlanner extends HTMLElement {
         if (!found.length) return;
         active = (active + (e.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length;
         show();
-      } else if (e.key === 'Enter' && active >= 0 && found[active]) {
-        e.preventDefault();
+      } else if ((e.key === 'Enter' || e.key === 'Tab') && active >= 0 && found[active]) {
+        if (e.key === 'Enter') e.preventDefault();
         choose(found[active]!);
-      } else if (e.key === 'Escape') close();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+      }
     });
     list.addEventListener('mousedown', (e) => {
       const li = (e.target as HTMLElement).closest<HTMLElement>('li[data-i]');
@@ -295,16 +320,15 @@ export class PathsPlanner extends HTMLElement {
   }
 
   #plannerUrl(): string {
-    const base = (this.#s.api || PathsPlanner.scriptOrigin || location.origin).replace(/\/$/, '');
     const q = new URLSearchParams();
     if (this.#from) q.set('from', encodePlace(this.#from));
     if (this.#to) q.set('to', encodePlace(this.#to));
-    if (this.#time.mode !== 'now') q.set('t', this.#time.at);
-    if (this.#time.mode === 'arrive') q.set('arr', '1');
+    if ((this.#from || this.#to) && this.#time.mode !== 'now') q.set('t', this.#time.at);
+    if ((this.#from || this.#to) && this.#time.mode === 'arrive') q.set('arr', '1');
     const o = this.#options();
-    if (o) q.set('o', o);
+    if (o && (this.#from || this.#to)) q.set('o', o);
     const hash = q.toString().replace(/%2C/g, ',').replace(/%7E/g, '~').replace(/%3A/g, ':');
-    return `${base}/paths/${this.#lang}/${hash ? `#${hash}` : ''}`;
+    return `${this.#base}/paths/${this.#lang}/${hash ? `#${hash}` : ''}`;
   }
 
   /** The planner's option word from the settings (@pareto/paths/options). */
@@ -313,10 +337,21 @@ export class PathsPlanner extends HTMLElement {
     const parts: string[] = [];
     if (s.maxChanges !== '') parts.push(`c${s.maxChanges}`);
     if (s.stepFree) parts.push('stepfree');
-    const all = ['rail', 'tram', 'bus', 'boat', 'cable'];
     const used = new Set(s.modes.split(',').map((m) => m.trim()));
-    for (const m of all) if (!used.has(m)) parts.push(`no-${m}`);
+    for (const m of ['rail', 'tram', 'bus', 'boat', 'cable']) if (!used.has(m)) parts.push(`no-${m}`);
     return parts.join('.');
+  }
+
+  #event(name: string, detail: unknown, cancelable = false) {
+    return this.dispatchEvent(new CustomEvent(name, { bubbles: true, composed: true, cancelable, detail }));
+  }
+
+  /** A refusal is said once in the console, for whoever installs the widget. */
+  #reportError(e: unknown) {
+    const status = e instanceof ApiError ? e.status : 0;
+    this.#event('paths-error', { status });
+    if (status === 403) console.warn('[paths-planner] The Paths server refused this site: check the key attribute and that the server lists this page’s address for it.');
+    if (status === 429) console.warn('[paths-planner] This site’s requests are over the server’s limit for now.');
   }
 
   // --- Searching ------------------------------------------------------------------------------------
@@ -328,26 +363,44 @@ export class PathsPlanner extends HTMLElement {
       return;
     }
     const at = this.#time.mode === 'now' ? undefined : this.#time.at;
-    this.dispatchEvent(new CustomEvent('paths-search', { bubbles: true, composed: true, detail: { from: this.#from, to: this.#to, at, arrive: this.#time.mode === 'arrive' } }));
+    this.#event('paths-search', { from: this.#from, to: this.#to, at, arrive: this.#time.mode === 'arrive' });
     if (s.results === 'planner') {
       const url = this.#plannerUrl();
-      if (this.dispatchEvent(new CustomEvent('paths-open', { bubbles: true, composed: true, cancelable: true, detail: { url } }))) window.open(url, s.target, 'noopener');
+      if (this.#event('paths-open', { url }, true)) window.open(url, s.target, 'noopener');
       return;
     }
     const mine = ++this.#seq;
     this.#status = { kind: 'busy' };
     this.#open = null;
+    this.#prices = {};
     this.#renderResults();
     try {
-      const a = await (await this.#provider()).trips({ from: this.#from, to: this.#to, at, arrive: this.#time.mode === 'arrive', options: this.#options(), onDemand: s.onDemand, lang: this.#lang, n: s.maxResults });
+      const a = await (await this.#provider()).trips({ from: this.#from, to: this.#to, at, arrive: this.#time.mode === 'arrive', options: this.#options(), lang: this.#lang, n: s.maxResults });
       if (mine !== this.#seq) return;
-      this.#status = { kind: 'done', trips: a.trips };
-      this.dispatchEvent(new CustomEvent('paths-results', { bubbles: true, composed: true, detail: { count: a.trips.length } }));
-    } catch {
+      this.#status = { kind: 'done', trips: a.trips, now: a.now };
+      this.#event('paths-results', { count: a.trips.length });
+      this.#renderResults();
+      void this.#loadPrices(a.trips);
+    } catch (e) {
       if (mine !== this.#seq) return;
-      this.#status = { kind: 'error' };
+      this.#status = { kind: 'error', status: e instanceof ApiError ? e.status : 0 };
+      this.#reportError(e);
+      this.#renderResults();
     }
-    this.#renderResults();
+  }
+
+  /** Prices come a second or two after the trips (the fare service is slow): the trips do not wait. */
+  async #loadPrices(trips: Trip[]) {
+    if (this.#s.prices === 'off' || !trips.length) return;
+    const mine = this.#seq;
+    try {
+      const p = await (await this.#provider()).prices(trips, this.#s.prices === 'half');
+      if (mine !== this.#seq) return;
+      this.#prices = p;
+      this.#renderResults();
+    } catch {
+      /* no prices: the trips stand without */
+    }
   }
 
   #renderResults() {
@@ -355,33 +408,34 @@ export class PathsPlanner extends HTMLElement {
     if (!out) return;
     const w = this.#w;
     const st = this.#status;
+    const focused = (this.#root.activeElement as HTMLElement | null)?.dataset?.trip;
     if (st.kind === 'idle') out.innerHTML = '';
-    else if (st.kind === 'busy') out.innerHTML = `<div class="status"><span class="spin"></span>${esc(w.searching)}</div>`;
-    else if (st.kind === 'error') out.innerHTML = `<div class="status err">${esc(w.error)} <button type="button" class="ghost" data-retry>${esc(w.retry)}</button></div>`;
-    else if (!st.trips.length) out.innerHTML = `<div class="status">${esc(w.none)}</div>`;
+    else if (st.kind === 'busy') out.innerHTML = `<div class="status" role="status"><span class="spin"></span>${esc(w.searching)}</div>`;
+    else if (st.kind === 'error') out.innerHTML = `<div class="status err" role="alert">${esc(st.status === 403 ? w.refused : w.error)} ${st.status === 403 ? '' : `<button type="button" class="ghost" data-retry>${esc(w.retry)}</button>`}</div>`;
+    else if (!st.trips.length) out.innerHTML = `<div class="status" role="status">${esc(w.none)} <a class="more" href="${esc(this.#plannerUrl())}" target="${this.#s.target}" rel="noopener" data-more>${esc(w.more)} →</a></div>`;
     else
-      out.innerHTML = `<ul class="trips" part="results">${st.trips.map((t) => this.#tripHtml(t)).join('')}</ul>
-        <a class="more" href="${esc(this.#plannerUrl())}" target="${this.#s.target}" rel="noopener" data-more>${esc(w.more)} →</a>`;
+      out.innerHTML = `<ul class="trips" part="results">${st.trips.map((t) => this.#tripHtml(t, st.now)).join('')}</ul>
+        <div class="after">${this.#s.prices !== 'off' && Object.keys(this.#prices).length ? `<span class="fare-note">${esc(this.#s.prices === 'half' ? w.priceNoteHalf : w.priceNoteFull)}</span>` : '<span></span>'}<a class="more" href="${esc(this.#plannerUrl())}" target="${this.#s.target}" rel="noopener" data-more>${esc(w.more)} →</a></div>`;
     out.querySelector('[data-retry]')?.addEventListener('click', () => void this.#search());
     out.querySelector('[data-more]')?.addEventListener('click', (e) => {
-      const url = (e.currentTarget as HTMLAnchorElement).href;
-      if (!this.dispatchEvent(new CustomEvent('paths-open', { bubbles: true, composed: true, cancelable: true, detail: { url } }))) e.preventDefault();
+      if (!this.#event('paths-open', { url: (e.currentTarget as HTMLAnchorElement).href }, true)) e.preventDefault();
     });
     for (const b of out.querySelectorAll<HTMLButtonElement>('[data-trip]'))
       b.addEventListener('click', () => {
         const id = b.dataset.trip!;
         this.#open = this.#open === id ? null : id;
         const trip = st.kind === 'done' ? st.trips.find((t) => t.id === id) : undefined;
-        if (trip && this.#open) this.dispatchEvent(new CustomEvent('paths-select', { bubbles: true, composed: true, detail: { trip } }));
+        if (trip && this.#open) this.#event('paths-select', { trip });
         this.#renderResults();
       });
     for (const b of out.querySelectorAll<HTMLButtonElement>('[data-book]'))
       b.addEventListener('click', () => {
         const trip = st.kind === 'done' ? st.trips.find((t) => t.id === b.dataset.book) : undefined;
         if (!trip) return;
-        const url = bookingUrl(this.#s.bookUrl, trip, this.#lang) ?? trip.legs.find((l) => l.demand?.bookUrl)?.demand?.bookUrl ?? '';
-        if (this.dispatchEvent(new CustomEvent('paths-book', { bubbles: true, composed: true, cancelable: true, detail: { trip, url } })) && url) window.open(url, this.#s.target, 'noopener');
+        const url = bookingUrl(this.#s.bookUrl, trip, this.#lang) ?? '';
+        if (this.#event('paths-book', { trip, url, price: this.#prices[trip.id] ?? null }, true) && url) window.open(url, this.#s.target, 'noopener');
       });
+    if (focused) out.querySelector<HTMLElement>(`[data-trip="${CSS_ESCAPE(focused)}"]`)?.focus();
     const trips = st.kind === 'done' ? st.trips : [];
     this.#map?.setTrips(trips, this.#open ?? trips[0]?.id ?? null);
     this.#map?.setEnds(this.#from, this.#to);
@@ -394,91 +448,114 @@ export class PathsPlanner extends HTMLElement {
   }
 
   #badge(l: Leg) {
-    if (l.mode === 'walk') return `<span class="badge walk">${ICON.walk}${l.durationMin}′</span>`;
-    if (l.mode === 'ondemand') return `<span class="badge ondemand">${ICON.shuttle}${esc(l.line?.name ?? this.#w.onDemand)}</span>`;
-    return `<span class="badge ${l.mode === 'rail' ? 'rail' : l.mode === 'bus' ? 'bus' : ''}">${esc(l.line?.name ?? l.mode)}</span>`;
+    if (l.mode === 'walk') return `<span class="badge walk" title="${esc(fill(this.#w.walk, { n: l.durationMin }))}">${ICON.walk}${l.durationMin}′</span>`;
+    if (l.mode === 'bike' || l.mode === 'ebike' || l.mode === 'sharedBike') return `<span class="badge walk">${ICON.bike}${l.durationMin}′</span>`;
+    if (l.mode === 'car') return `<span class="badge walk">${ICON.car}${l.durationMin}′</span>`;
+    const cls = l.mode === 'rail' ? 'rail' : l.mode === 'bus' ? 'bus' : '';
+    return `<span class="badge ${cls}${l.cancelled ? ' gone' : ''}">${esc(l.line?.name || l.line?.category || l.mode)}</span>`;
   }
 
-  #tripHtml(t: Trip) {
+  /** "08:09" with its delay: "+3" when the vehicle runs late. */
+  #time2(at: string, scheduled: string | undefined) {
+    const late = scheduled ? minutes(at, scheduled) : 0;
+    return late > 0 ? `${hm(scheduled!)}<span class="late">${esc(fill(this.#w.delayed, { n: late }))}</span>` : hm(at);
+  }
+
+  #tripHtml(t: Trip, now: string) {
     const w = this.#w;
     const open = this.#open === t.id;
-    const demand = t.legs.filter((l) => l.mode === 'ondemand');
+    const rides = t.legs.filter((l) => !STREET.has(l.mode));
+    const first = rides[0] ?? t.legs[0]!;
     const changes = t.changes === 0 ? w.changes0 : t.changes === 1 ? w.changes1 : fill(w.changesN, { n: t.changes });
-    const sellable = t.legs.some((l) => l.mode !== 'walk');
-    const canBook = sellable && (!!this.#s.bookUrl || demand.some((l) => l.demand?.bookUrl));
+    const cancelled = t.legs.some((l) => l.cancelled);
+    const notices = [...new Map(t.legs.flatMap((l) => l.notices ?? []).map((n) => [n.title, n])).values()];
+    const price = this.#prices[t.id];
+    const soon = minutes(first.departure, now);
+    const canBook = !!this.#s.bookUrl && rides.length > 0 && !cancelled;
+    const lastLeg = t.legs[t.legs.length - 1]!;
     const legs = t.legs
       .map((l, i) => {
-        const cls = l.mode === 'walk' ? 'walk' : l.mode === 'ondemand' ? 'ondemand' : '';
+        const street = STREET.has(l.mode);
         const color = RIDE_COLOR[l.mode];
-        const what =
-          l.mode === 'walk'
+        const what = street
+          ? l.mode === 'walk'
             ? fill(w.walk, { n: l.durationMin })
-            : l.mode === 'ondemand'
-              ? `${esc(w.onDemand)} · ${esc(l.demand?.zone ?? '')}`
-              : `${esc(l.line?.name ?? '')}${l.headsign ? ` → ${esc(l.headsign)}` : ''}${l.line?.operator ? ` · ${esc(l.line.operator)}` : ''}`;
-        const demandNote = l.demand
-          ? `<div class="demand"><strong>${esc(fill(w.bookAhead, { n: l.demand.notice }))}</strong> · ${esc(fill(w.pickup, { from: hm(l.demand.window[0]), to: hm(l.demand.window[1]) }))}</div>`
-          : '';
-        const platform = l.from.platform ? ` · ${esc(fill(w.platform, { p: l.from.platform }))}` : '';
-        return `<li class="leg"><time>${hm(l.departure)}</time><span class="rail-l ${cls}" style="${color ? `--c:${color}` : ''}"></span><div><b>${esc(l.from.name)}</b>${platform}<p>${what}</p>${demandNote}</div></li>${
-          i === t.legs.length - 1 ? `<li class="leg end"><time>${hm(l.arrival)}</time><span class="rail-l ${cls}" style="${color ? `--c:${color}` : ''}"></span><div><b>${esc(l.to.name)}</b></div></li>` : ''
+            : `${l.durationMin} ${w.min}${l.parking ? ` · P+Rail ${esc(l.parking.name)}` : ''}`
+          : `${esc(l.line?.name ?? '')}${l.headsign || l.line?.headsign ? ` → ${esc(l.headsign ?? l.line?.headsign ?? '')}` : ''}${l.line?.operator ? ` · ${esc(l.line.operator)}` : ''}`;
+        const platform = !street && l.from.platform ? ` · <span class="${l.from.platformChanged ? 'changed' : ''}">${esc(fill(w.platform, { p: l.from.platform }))}</span>` : '';
+        const legNotes = (l.notices ?? []).map((n) => `<p class="notice">${ICON.warn}${n.url ? `<a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title)}</p>`).join('');
+        const rail = `<span class="rail-l ${street ? 'walk' : ''}" style="${color ? `--c:${color}` : ''}"></span>`;
+        return `<li class="leg${l.cancelled ? ' gone' : ''}"><time>${this.#time2(l.departure, l.scheduledDeparture)}</time>${rail}<div><b>${esc(l.from.name)}</b>${platform}<p>${what}${l.cancelled ? ` · <strong class="warn">${esc(w.cancelled)}</strong>` : ''}</p>${legNotes}</div></li>${
+          i === t.legs.length - 1 ? `<li class="leg end"><time>${this.#time2(l.arrival, l.scheduledArrival)}</time>${rail}<div><b>${esc(l.to.name)}</b>${!street && l.to.platform ? ` · ${esc(fill(w.platform, { p: l.to.platform }))}` : ''}</div></li>` : ''
         }`;
       })
       .join('');
-    return `<li class="trip" part="trip" ${open ? 'data-open' : ''}>
-      <button type="button" class="head" data-trip="${esc(t.id)}" aria-expanded="${open}">
-        <span class="times">${hm(t.departure)} – ${hm(t.arrival)}</span>
+    const summary = `${hm(t.departure)}–${hm(t.arrival)}, ${this.#dur(t.durationMin)}, ${changes}${price ? `, CHF ${price.chf.toFixed(2)}` : ''}`;
+    return `<li class="trip${cancelled ? ' is-gone' : ''}" part="trip" ${open ? 'data-open' : ''}>
+      <button type="button" class="head" data-trip="${esc(t.id)}" aria-expanded="${open}" aria-label="${esc(summary)}">
+        <span class="times">${this.#time2(t.departure, first === t.legs[0] ? first.scheduledDeparture : undefined)} – ${this.#time2(t.arrival, lastLeg.scheduledArrival)}</span>
         <span class="dur">${this.#dur(t.durationMin)}</span>
-        <span class="meta">${t.legs.map((l) => this.#badge(l)).join('<span class="sep">›</span>')}<span class="sep">·</span>${esc(changes)}${demand.length ? `<span class="sep">·</span><span class="note">${ICON.shuttle}${esc(fill(w.bookAhead, { n: demand[0]!.demand?.notice ?? 30 }))}</span>` : ''}</span>
+        <span class="meta">${t.legs.map((l) => this.#badge(l)).join('<span class="sep">›</span>')}<span class="sep">·</span>${esc(changes)}${
+          soon >= 0 && soon <= 30 && this.#time.mode === 'now' ? `<span class="sep">·</span><span class="soon">${esc(fill(w.leaves, { n: soon }))}</span>` : ''
+        }${cancelled ? `<span class="sep">·</span><strong class="warn">${esc(w.cancelled)}</strong>` : notices.length ? `<span class="sep">·</span><span class="warn" title="${esc(notices.map((n) => n.title).join(' · '))}">${ICON.warn}${esc(w.notice)}</span>` : ''}</span>
+        ${price ? `<span class="price">${esc(fill(w.priceFrom, { p: `CHF ${price.chf.toFixed(2)}` }))}</span>` : ''}
       </button>
       ${open ? `<ol class="legs">${legs}</ol>` : ''}
-      ${open && canBook ? `<div class="actions"><button type="button" class="go" data-book="${esc(t.id)}">${esc(demand.length ? w.bookAll : w.book)}</button></div>` : ''}
+      ${open && canBook ? `<div class="actions"><button type="button" class="go" data-book="${esc(t.id)}">${esc(w.book)}${price ? ` · CHF ${price.chf.toFixed(2)}` : ''}</button></div>` : ''}
     </li>`;
   }
 
   // --- The map, loaded only when shown ---------------------------------------------------------------
 
-  async #setupMap(mode: string) {
+  #dropMap() {
+    this.#map?.destroy();
+    this.#map = null;
+    this.#mapEl = null;
+    this.#viewKey = '';
+  }
+
+  async #setupMap() {
     const holder = this.#root.querySelector<HTMLElement>('.map .ml');
-    if (!holder) {
-      this.#map?.destroy();
-      this.#map = null;
-      this.#mapEl = null;
-      return;
-    }
+    if (!holder) return this.#dropMap();
     // Keep the same map across renders: move its element into the new holder.
-    if (this.#map && this.#mapEl) {
+    if (this.#mapEl) {
       holder.replaceWith(this.#mapEl);
-      this.#map.resize();
+      this.#map?.resize();
       this.#view();
-      this.#map.setZonesVisible(this.#s.zones);
-      this.#renderResults();
       return;
     }
     this.#mapEl = holder;
-    const { createMap } = await import('./map.js');
-    if (!holder.isConnected) return;
-    this.#map = await createMap(holder, this.#root, {
-      library: PathsPlanner.mapLibrary,
-      demo: this.#s.demo,
-      base: (this.#s.api || PathsPlanner.scriptOrigin || location.origin).replace(/\/$/, ''),
-      dark: this.#isDark(),
-      zones: await (await this.#provider()).zones().catch(() => []),
-      showZones: this.#s.zones,
-      zoneLabel: this.#w.zone,
-    });
-    this.#viewKey = '';
-    this.#view();
-    this.#renderResults();
-    void mode;
+    try {
+      const { createMap } = await import('./map.js');
+      const sample = this.#s.demo ? await import('./demo.js') : null;
+      if (this.#mapEl !== holder) return;
+      const map = await createMap(holder, this.#root, {
+        libraries: [PathsPlanner.mapLibrary, `${this.#base}/embed/vendor/maplibre-gl`, 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl'].filter(Boolean),
+        sample: sample ? { lines: sample.DEMO_LINES, stops: Object.values(sample.DEMO_STOPS) } : null,
+        base: this.#base,
+        dark: this.#isDark(),
+        attribution: this.#s.demo ? this.#w.sample : '© OpenStreetMap · OpenFreeMap · opentransportdata.swiss',
+      });
+      if (this.#mapEl !== holder) return map.destroy();
+      this.#map = map;
+      this.#viewKey = '';
+      this.#view();
+      this.#renderResults();
+    } catch {
+      // No map library (blocked by the page's rules, offline): the widget goes on without a map.
+      this.#mapFailed = true;
+      this.#dropMap();
+      this.#render();
+    }
   }
 
-  #viewKey = '';
   /** Moves the map only when its centre, zoom or the destination changed. */
   #view() {
     const key = [this.#s.center, this.#s.zoom, this.#to?.lat, this.#to?.lon].join('|');
-    if (key === this.#viewKey) return;
+    if (!this.#map || key === this.#viewKey) return;
     this.#viewKey = key;
-    this.#map?.setView(this.#s, this.#to);
+    this.#map.setView(this.#s, this.#to);
   }
 }
+
+const CSS_ESCAPE = (s: string) => (globalThis.CSS?.escape ? globalThis.CSS.escape(s) : s.replace(/["\\]/g, '\\$&'));

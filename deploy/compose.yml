@@ -87,6 +87,10 @@ services:
       OTD_URL: http://otd:8090
       # Paths at the root of a host of its own (empty: only under /paths/ of SITE_ADDRESS).
       PATHS_HOST: ${PATHS_ADDRESS:-}
+      # Sites that may show Paths on their pages (<paths-planner>): "key=https://site.ch,https://www.site.ch; key2=…".
+      # Empty: only Paths' own pages. See apps/api/src/embed.ts and deploy/README.md, "Paths on other sites".
+      PATHS_EMBED_SITES: ${PATHS_EMBED_SITES:-}
+      PATHS_EMBED_PER_MINUTE: ${PATHS_EMBED_PER_MINUTE:-60}
       # Prism likewise (only with compose.prisme.yml, which turns Prism on).
       PRISME_HOST: ${PRISME_ADDRESS:-}
       PARKING_PATH: /data/parking.json

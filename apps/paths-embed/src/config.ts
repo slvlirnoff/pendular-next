@@ -27,7 +27,6 @@ export interface Settings {
   map: MapMode;
   center: string;
   zoom: number;
-  zones: boolean;
   // The search
   from: string;
   to: string;
@@ -38,10 +37,10 @@ export interface Settings {
   modes: string;
   maxChanges: string;
   stepFree: boolean;
-  onDemand: boolean;
   // Results and booking
   results: Results;
   maxResults: number;
+  prices: 'off' | 'half' | 'full';
   autoSearch: boolean;
   bookUrl: string;
   target: '_blank' | '_top';
@@ -80,7 +79,6 @@ export const DEFAULTS: Settings = {
   map: 'off',
   center: '',
   zoom: 12,
-  zones: true,
   from: '',
   to: '',
   toLocked: false,
@@ -90,9 +88,9 @@ export const DEFAULTS: Settings = {
   modes: 'rail,bus,tram,boat,cable',
   maxChanges: '',
   stepFree: false,
-  onDemand: true,
   results: 'inline',
   maxResults: 3,
+  prices: 'half',
   autoSearch: false,
   bookUrl: '',
   target: '_blank',
@@ -118,7 +116,6 @@ export const FIELDS: readonly Field[] = [
   { key: 'map', group: 'Map', kind: 'enum', label: 'Map', choices: ['off', 'top', 'side', 'background'], help: 'The map library (about 200 KB) loads only when the map is on.' },
   { key: 'center', group: 'Map', kind: 'text', label: 'Centre', help: 'lat,lon. Empty: the destination, else Switzerland.', when: { key: 'map', not: ['off'] } },
   { key: 'zoom', group: 'Map', kind: 'number', label: 'Zoom', min: 6, max: 17, when: { key: 'map', not: ['off'] } },
-  { key: 'zones', group: 'Map', kind: 'bool', label: 'On-demand zones', when: { key: 'map', not: ['off'] } },
 
   { key: 'from', group: 'Search', kind: 'text', label: 'From', help: 'A place as Paths writes it: “lat,lon~Name~sStopId”. Empty: the visitor types it.' },
   { key: 'to', group: 'Search', kind: 'text', label: 'To' },
@@ -129,10 +126,10 @@ export const FIELDS: readonly Field[] = [
   { key: 'modes', group: 'Search', kind: 'text', label: 'Transport used', help: 'rail, bus, tram, boat, cable' },
   { key: 'maxChanges', group: 'Search', kind: 'enum', label: 'Fewest changes', choices: ['', '0', '1', '2'] },
   { key: 'stepFree', group: 'Search', kind: 'bool', label: 'Without steps' },
-  { key: 'onDemand', group: 'Search', kind: 'bool', label: 'On-demand shuttles', help: 'First and last mile by a shuttle booked ahead (GTFS-Flex zones)' },
 
   { key: 'results', group: 'Results', kind: 'enum', label: 'Results', choices: ['inline', 'planner'], help: 'inline: trips in the widget. planner: “Search” opens Paths.' },
   { key: 'maxResults', group: 'Results', kind: 'number', label: 'Trips shown', min: 1, max: 6, when: { key: 'results', is: ['inline'] } },
+  { key: 'prices', group: 'Results', kind: 'enum', label: 'Prices', choices: ['half', 'full', 'off'], help: 'Second class, with the half-fare travelcard or without, from the fare service (NOVA).', when: { key: 'results', is: ['inline'] } },
   { key: 'autoSearch', group: 'Results', kind: 'bool', label: 'Search at once', help: 'When both ends are set, show trips without a click', when: { key: 'results', is: ['inline'] } },
   { key: 'bookUrl', group: 'Results', kind: 'text', label: 'Booking address', help: 'Pattern of the shop, with {payload} {from} {to} {date} {time} {lang}. Empty: no Book button.' },
   { key: 'target', group: 'Results', kind: 'enum', label: 'Open links', choices: ['_blank', '_top'] },
@@ -140,7 +137,7 @@ export const FIELDS: readonly Field[] = [
   { key: 'lang', group: 'Installation', kind: 'enum', label: 'Language', choices: ['auto', 'de', 'fr', 'it', 'en'], help: 'auto: the host page’s <html lang>, else the browser’s' },
   { key: 'api', group: 'Installation', kind: 'text', label: 'Paths server', help: 'Where the trips come from. Empty: the server the script was loaded from.' },
   { key: 'key', group: 'Installation', kind: 'text', label: 'Site key', help: 'Given with the installation; ties the widget to the site’s address.' },
-  { key: 'demo', group: 'Installation', kind: 'bool', label: 'Sample timetable', help: 'No server: a built-in sample around Andermatt, for trying the widget.' },
+  { key: 'demo', group: 'Installation', kind: 'bool', label: 'Sample timetable', help: 'No server: a built-in sample around Andermatt with invented times and prices, for trying the widget.' },
 ];
 
 export const kebab = (k: string) => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -254,8 +251,6 @@ export function themeVars(s: Settings, dark: boolean): Record<string, string> {
     '--p-border': side.border!,
     '--p-text': side.text!,
     '--p-muted': side.muted!,
-    '--p-demand': dark ? '#4fb3a6' : '#0f766e',
-    '--p-demand-tint': dark ? '#16302d' : '#e6f4f2',
     '--p-warn': dark ? '#e3906f' : '#a84c2b',
     '--p-radius': radius,
     '--p-font': font,

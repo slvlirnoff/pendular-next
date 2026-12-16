@@ -3,6 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { compare, connections, type CommuteRequest, type ConnectionsRequest } from '@pareto/engine';
 import { caching } from './caching.js';
+import { Budget, embedAccess, ownOrigins, parseSites } from './embed.js';
 import { buildDeps, readConfig } from './deps.js';
 import { healthRoutes } from './health.js';
 import { httpGet } from './httpGet.js';
@@ -80,7 +81,31 @@ app.post('/api/connections', async (c) => {
 });
 
 // Paths, the trip planner on a map (apps/paths): its API, and the built site under /paths/.
+// Other sites' pages may ask it too, with a site key (<paths-planner>, embed.ts).
+const embedSites = parseSites(process.env.PATHS_EMBED_SITES);
+app.use('/api/paths/*', embedAccess(embedSites, new Budget(Number(process.env.PATHS_EMBED_PER_MINUTE) || 60), ownOrigins));
 app.route('/api/paths', pathsRoutes(cfg, deps));
+// The widget itself (apps/paths-embed): the script any site loads, with CORS (a module script
+// from another site needs it), its chunks, the configurator at /embed/ and the example sites.
+app.use('/embed/*', async (c, next) => {
+  await next();
+  if (c.res.status !== 200 || !/\.(js|css)$/.test(c.req.path)) return;
+  c.res = new Response(c.res.body, c.res);
+  c.res.headers.set('access-control-allow-origin', '*');
+  // The entry keeps its name (sites link to it): kept five minutes. Chunks are named by their content.
+  if (!c.res.headers.has('cache-control')) c.res.headers.set('cache-control', /-[A-Za-z0-9_-]{8}\.js$/.test(c.req.path) ? 'public, max-age=31536000, immutable' : 'public, max-age=300');
+});
+// The map style (the site's /map/): read by the widget on other sites' pages too.
+app.use('/map/*', async (c, next) => {
+  await next();
+  if (c.res.status !== 200) return;
+  c.res = new Response(c.res.body, c.res);
+  c.res.headers.set('access-control-allow-origin', '*');
+});
+const embedSite = { root: '../paths-embed/dist/site', rewriteRequestPath: (path: string) => path.replace(/^\/embed/, '') };
+app.use('/embed/*', serveStatic(embedSite));
+app.use('/embed/*', serveStatic({ root: '../paths-embed/dist', rewriteRequestPath: (path) => path.replace(/^\/embed/, '') }));
+app.get('/embed', (c) => c.redirect('/embed/'));
 // …and at the root of a host of its own (PATHS_HOST, e.g. paths.example.ch): the build made for
 // it (dist-root). Its API stays /api/paths on that host too.
 /** Serves a site's root build (dist-root) to every request for `host` outside /api/. */

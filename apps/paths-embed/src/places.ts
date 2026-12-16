@@ -41,7 +41,7 @@ function base64Url(text: string): string {
 
 /** The booking address of a trip, from the pattern's marks. Null when the trip has nothing to sell. */
 export function bookingUrl(pattern: string, trip: Trip, lang: string): string | null {
-  const rides = trip.legs.filter((l) => l.mode !== 'walk');
+  const rides = trip.legs.filter((l) => !!l.line);
   const first = rides[0];
   const last = rides[rides.length - 1];
   if (!pattern || !first || !last) return null;
@@ -58,11 +58,9 @@ export function bookingUrl(pattern: string, trip: Trip, lang: string): string | 
       to: l.to.name,
       fromStop: l.from.stopId,
       toStop: l.to.stopId,
-      fromPos: l.mode === 'ondemand' ? [l.from.lat, l.from.lon] : undefined,
-      toPos: l.mode === 'ondemand' ? [l.to.lat, l.to.lon] : undefined,
       departure: l.departure,
       arrival: l.arrival,
-      zone: l.demand?.zone,
+      tripId: l.tripId,
     })),
   };
   const marks: Record<string, string> = {

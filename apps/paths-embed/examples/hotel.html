@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hotel Gletschblick, Andermatt · Getting here</title>
-<meta name="claude:search" content="Example hotel website (fictional) with the Paths trip planner embedded on its Getting here page: the hotel is the fixed destination, arrival is set for check-in, and the last mile is an on-demand shuttle that can be booked with the train.">
+<meta name="claude:search" content="Example hotel website (fictional) with the Paths trip planner embedded on its Getting here page: the hotel is the fixed destination, arrival is set for check-in, trips show with their price and a Book button.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -50,14 +50,14 @@
 <main>
   <section>
     <h2>Getting here without a car</h2>
-    <p>Andermatt is two hours from Zürich and Basel by train, with one change at Göschenen. From the station, the hotel is a six-minute walk, or a myBuxi shuttle to the door if you have luggage or skis.</p>
+    <p>Andermatt is two hours from Zürich and Basel by train, with one change at Göschenen. From the station, the hotel is a six-minute walk, and we fetch your luggage if you ask.</p>
     <p>Type where you start from: the planner on the right already knows you’re coming to us, and when to be here for check-in.</p>
     <ul class="facts">
       <li><b>Check-in</b><span>from 15:00, reception open until 22:00</span></li>
-      <li><b>From the station</b><span>6 min on foot, or the myBuxi shuttle, booked 30 min ahead</span></li>
+      <li><b>From the station</b><span>6 min on foot along Gotthardstrasse</span></li>
       <li><b>Luggage</b><span>we collect it at Andermatt station on request</span></li>
     </ul>
-    <p class="note">Fictional hotel. The planner below runs on Paths’ sample timetable around Andermatt.</p>
+    <p class="note">Fictional hotel. The planner below is Paths, on the timetable of the server it comes from.</p>
   </section>
   <section>
     <paths-planner
@@ -69,7 +69,7 @@
       heading="Your trip to Hotel Gletschblick"
       to="46.63570,8.59210~Hotel Gletschblick, Gotthardstrasse, Andermatt~a"
       to-locked
-      from="47.37819,8.54019~Zürich HB~s8503000"
+      from="47.37819,8.54019~Zürich HB~p"
       time="arrive"
       at="15:00"
       auto-search
@@ -78,6 +78,12 @@
   </section>
 </main>
 <footer><span>Hotel Gletschblick · Gotthardstrasse · Andermatt (fictional)</span><span>Trip planner by Paths</span></footer>
+<script type="module">
+  // On a Paths server, the real timetable; elsewhere (a copy of this page), the sample one.
+  fetch('/api/paths/places', { method: 'POST', body: new URLSearchParams({ q: 'Bern' }) })
+    .then((r) => { if (r.ok) for (const el of document.querySelectorAll('paths-planner')) el.removeAttribute('demo'); })
+    .catch(() => {});
+</script>
 <script type="module" src="../src/index.ts"></script>
 </body>
 </html>

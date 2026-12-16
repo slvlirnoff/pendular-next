@@ -51,7 +51,13 @@
   <article class="card"><span class="line">Rufbus</span><h2>Abends auf Bestellung</h2><p>Nach 20 Uhr fährt der Rufbus im ganzen Tal von Tür zu Tür. Buchen bis 30 Minuten vor der Fahrt.</p></article>
   <article class="card"><span class="line">Baustelle</span><h2>Dorfstrasse gesperrt</h2><p>Bis 23. Dezember hält die 5 an der Ersatzhaltestelle Schulhaus.</p></article>
 </main>
-<footer>Nordtal Bus ist ein erfundenes Unternehmen. Die Suche öffnet den Planer Paths (hier mit dem Beispielfahrplan).</footer>
+<footer>Nordtal Bus ist ein erfundenes Unternehmen. Die Suche öffnet den Planer Paths .</footer>
+<script type="module">
+  // On a Paths server, the real timetable; elsewhere (a copy of this page), the sample one.
+  fetch('/api/paths/places', { method: 'POST', body: new URLSearchParams({ q: 'Bern' }) })
+    .then((r) => { if (r.ok) for (const el of document.querySelectorAll('paths-planner')) el.removeAttribute('demo'); })
+    .catch(() => {});
+</script>
 <script type="module" src="../src/index.ts"></script>
 </body>
 </html>

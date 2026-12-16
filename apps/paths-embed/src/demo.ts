@@ -1,10 +1,10 @@
 /**
  * A sample timetable around Andermatt, for trying the widget with no Paths server (attribute
- * `demo`): the configurator, the example sites, a sales meeting offline. A few real lines with
- * simplified, invented times, the myBuxi Gotthard zone as the national GTFS-Flex feed draws it
- * (simplified), and a small earliest-arrival search over them. It is not the timetable.
+ * `demo`): the configurator on its own, a sales meeting offline. A few real lines with
+ * simplified, invented times and prices, and a small earliest-arrival search over them. It is
+ * not the timetable.
  */
-import type { Leg, Place, Provider, Trip, TripQuery, Zone } from './types.js';
+import type { Leg, Place, Price, Provider, Trip, TripQuery } from './types.js';
 
 const S = (name: string, lat: number, lon: number, stopId: string): Place => ({ name, lat, lon, kind: 'stop', stopId });
 
@@ -24,6 +24,8 @@ const STOPS = {
   oberalp: S('Oberalppass', 46.65866, 8.67136, '8509270'),
   sedrun: S('Sedrun', 46.67962, 8.77391, '8509266'),
   disentis: S('Disentis/Mustér', 46.70375, 8.85489, '8509261'),
+  alp: S('Göscheneralp', 46.6503, 8.497, '8573770'),
+  wiler: S('Göschenen, Wiler', 46.6620, 8.5590, '8573772'),
 };
 type StopKey = keyof typeof STOPS;
 
@@ -31,7 +33,6 @@ type StopKey = keyof typeof STOPS;
 export const DEMO_PLACES: Place[] = [
   { name: 'Hotel Gletschblick', detail: 'Gotthardstrasse, Andermatt', lat: 46.6357, lon: 8.5921, kind: 'address' },
   { name: 'Gemsstock cable car', detail: 'Andermatt', lat: 46.6318, lon: 8.5912, kind: 'place' },
-  { name: 'Göscheneralp', detail: 'reservoir, Göschenen', lat: 46.6503, lon: 8.497, kind: 'place' },
   { name: 'Pesciüm cable car', detail: 'Airolo', lat: 46.5195, lon: 8.6005, kind: 'place' },
   { name: 'Furka car train', detail: 'Realp', lat: 46.5973, lon: 8.5049, kind: 'place' },
   { name: 'Oberalp ski area', detail: 'Nätschen, Andermatt', lat: 46.6414, lon: 8.6143, kind: 'place' },
@@ -39,25 +40,13 @@ export const DEMO_PLACES: Place[] = [
 
 const ALL: Place[] = [...Object.values(STOPS), ...DEMO_PLACES];
 
-/** myBuxi Gotthard (odv_31), simplified. */
-export const DEMO_ZONES: Zone[] = [
-  {
-    id: 'odv_31',
-    name: 'myBuxi Gotthard',
-    operator: 'mybuxi',
-    hours: 'daily 06:00–01:00',
-    polygon: [
-      [8.455, 46.692], [8.548, 46.71], [8.612, 46.69], [8.638, 46.66], [8.645, 46.615], [8.662, 46.548], [8.628, 46.505],
-      [8.57, 46.506], [8.52, 46.552], [8.455, 46.578], [8.43, 46.628], [8.455, 46.692],
-    ],
-  },
-];
-
 interface Line {
   name: string;
   category: string;
   operator: string;
   mode: 'rail' | 'bus';
+  /** CHF per minute on board, second class, half fare (invented). */
+  rate: number;
   stops: [StopKey, number, string?][];
   /** Minutes between runs, minute of the first run from either end. */
   every: number;
@@ -65,11 +54,12 @@ interface Line {
 }
 
 const LINES: Line[] = [
-  { name: 'IR 46', category: 'IR', operator: 'SOB', mode: 'rail', stops: [['zurich', 0, '8'], ['zug', 22, '2'], ['goldau', 42, '4'], ['erstfeld', 68, '2'], ['goeschenen', 96, '1'], ['airolo', 108, '2']], every: 60, first: [309, 362] },
-  { name: 'IR 26', category: 'IR', operator: 'SOB', mode: 'rail', stops: [['basel', 0, '9'], ['luzern', 65, '6'], ['goldau', 92, '3'], ['erstfeld', 116, '1'], ['goeschenen', 141, '2'], ['airolo', 153, '1']], every: 60, first: [333, 337] },
-  { name: 'IR 15', category: 'IR', operator: 'SBB', mode: 'rail', stops: [['bern', 0, '5'], ['luzern', 60, '7']], every: 60, first: [335, 330] },
-  { name: 'R', category: 'R', operator: 'MGB', mode: 'rail', stops: [['goeschenen', 0, '3'], ['andermatt', 10, '1']], every: 30, first: [349, 334] },
-  { name: 'RE', category: 'RE', operator: 'MGB', mode: 'rail', stops: [['disentis', 0, '1'], ['sedrun', 14, '1'], ['oberalp', 40, '1'], ['andermatt', 62, '2'], ['hospental', 68], ['realp', 79, '1']], every: 60, first: [305, 330] },
+  { name: 'IR 46', category: 'IR', operator: 'SOB', mode: 'rail', stops: [['zurich', 0, '8'], ['zug', 22, '2'], ['goldau', 42, '4'], ['erstfeld', 68, '2'], ['goeschenen', 96, '1'], ['airolo', 108, '2']], every: 60, first: [309, 362], rate: 0.24 },
+  { name: 'IR 26', category: 'IR', operator: 'SOB', mode: 'rail', stops: [['basel', 0, '9'], ['luzern', 65, '6'], ['goldau', 92, '3'], ['erstfeld', 116, '1'], ['goeschenen', 141, '2'], ['airolo', 153, '1']], every: 60, first: [333, 337], rate: 0.22 },
+  { name: 'IR 15', category: 'IR', operator: 'SBB', mode: 'rail', stops: [['bern', 0, '5'], ['luzern', 60, '7']], every: 60, first: [335, 330], rate: 0.25 },
+  { name: 'R', category: 'R', operator: 'MGB', mode: 'rail', stops: [['goeschenen', 0, '3'], ['andermatt', 10, '1']], every: 30, first: [349, 334], rate: 0.4 },
+  { name: 'RE', category: 'RE', operator: 'MGB', mode: 'rail', stops: [['disentis', 0, '1'], ['sedrun', 14, '1'], ['oberalp', 40, '1'], ['andermatt', 62, '2'], ['hospental', 68], ['realp', 79, '1']], every: 60, first: [305, 330], rate: 0.3 },
+  { name: '371', category: 'B', operator: 'PostAuto', mode: 'bus', stops: [['goeschenen', 0, 'B'], ['wiler', 6], ['alp', 32]], every: 120, first: [480, 540], rate: 0.2 },
 ];
 
 const R = 6371;
@@ -77,17 +67,6 @@ const rad = (d: number) => (d * Math.PI) / 180;
 export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lon - a.lon) / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
-}
-
-export function inZone(p: { lat: number; lon: number }, z: Zone): boolean {
-  let inside = false;
-  const pts = z.polygon;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const [xi, yi] = pts[i]!;
-    const [xj, yj] = pts[j]!;
-    if (yi > p.lat !== yj > p.lat && p.lon < ((xj - xi) * (p.lat - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
 }
 
 // --- Time: minutes of a local day in Zurich, and back to ISO instants ------------------------------
@@ -119,7 +98,7 @@ function iso(day: string, min: number): string {
 
 type Node = string; // stop key, or 'o' and 'd' for the two ends
 interface Edge {
-  kind: 'ride' | 'walk' | 'ondemand';
+  kind: 'ride' | 'walk';
   to: Node;
   dep: number;
   arr: number;
@@ -129,8 +108,6 @@ interface Edge {
 }
 
 const WALK_KMH = 4.5;
-const SHUTTLE_KMH = 38;
-const NOTICE = 30;
 const CHANGE = 3;
 /** Minutes a boarding counts for, beyond its time. */
 const BOARDING = 8;
@@ -160,7 +137,7 @@ function nextRide(line: Line, i: number, j: number, t: number): { dep: number; a
   return { dep, arr: dep + (at(j) - offI) };
 }
 
-function search(q: TripQuery, startMin: number, zone: Zone | undefined, readyMin: number): { arr: number; path: (Edge & { from: Node })[] } | null {
+function search(q: TripQuery, startMin: number, modes: Set<string>): { arr: number; path: (Edge & { from: Node })[] } | null {
   const nodes: Node[] = ['o', 'd', ...Object.keys(STOPS)];
   // Dijkstra on arrival plus a penalty for each boarding, so that a train to the next stop and a
   // shuttle from there does not beat the shuttle from the door by a minute.
@@ -171,7 +148,6 @@ function search(q: TripQuery, startMin: number, zone: Zone | undefined, readyMin
   const oKey = nearestStopKey(q.from);
   const dKey = nearestStopKey(q.to);
   const alias = (n: Node): Node => (n === oKey ? 'o' : n === dKey ? 'd' : n);
-  const shuttleOk = (n: Node) => q.onDemand && !!zone && inZone(point(n, q), zone);
   while (true) {
     let u: Node | null = null;
     for (const n of nodes) if (!done.has(n) && cost.has(n) && (u === null || cost.get(n)! < cost.get(u)!)) u = n;
@@ -186,6 +162,7 @@ function search(q: TripQuery, startMin: number, zone: Zone | undefined, readyMin
     // Rides
     if (stopKey)
       for (const line of LINES) {
+        if (!modes.has(line.mode)) continue;
         const i = line.stops.findIndex((s) => s[0] === stopKey);
         if (i < 0) continue;
         for (let j = 0; j < line.stops.length; j++) {
@@ -201,11 +178,7 @@ function search(q: TripQuery, startMin: number, zone: Zone | undefined, readyMin
       if (v === oKey || v === dKey) continue;
       const there = point(v, q);
       const d = km(here, there);
-      if (came?.kind !== 'walk' && d < 1.3) edges.push({ kind: 'walk', to: v, dep: t, arr: t + Math.max(1, Math.round((d * 1.25 * 60) / WALK_KMH)) });
-      if (came?.kind !== 'ondemand' && d > 0.7 && shuttleOk(u) && shuttleOk(v)) {
-        const dep = Math.max(t + (came ? 4 : 0), readyMin);
-        if (dep >= 6 * 60) edges.push({ kind: 'ondemand', to: v, dep, arr: dep + Math.round((d * 1.35 * 60) / SHUTTLE_KMH) + 3 });
-      }
+      if (came?.kind !== 'walk' && d < 2) edges.push({ kind: 'walk', to: v, dep: t, arr: t + Math.max(1, Math.round((d * 1.25 * 60) / WALK_KMH)) });
     }
     const c0 = cost.get(u)! - t;
     for (const e of edges) {
@@ -227,12 +200,12 @@ function search(q: TripQuery, startMin: number, zone: Zone | undefined, readyMin
   return { arr: best.get('d')!, path };
 }
 
-function toTrip(q: TripQuery, day: string, path: (Edge & { from: Node })[], zone: Zone | undefined): Trip | null {
+function toTrip(q: TripQuery, day: string, path: (Edge & { from: Node })[]): Trip | null {
   if (!path.length) return null;
-  // Leading walks and shuttles end just before the first ride; the shuttle waits for a train.
+  // Leading walks end just before the first ride.
   const firstRide = path.findIndex((e) => e.kind === 'ride');
   if (firstRide > 0) {
-    let end = path[firstRide]!.dep - (path[firstRide - 1]!.kind === 'ondemand' ? 6 : 1);
+    let end = path[firstRide]!.dep - 1;
     for (let k = firstRide - 1; k >= 0; k--) {
       const e = path[k]!;
       const len = e.arr - e.dep;
@@ -267,14 +240,6 @@ function toTrip(q: TripQuery, day: string, path: (Edge & { from: Node })[], zone
         geometry: pts.map((p) => [p.lon, p.lat] as [number, number]),
       };
     }
-    if (e.kind === 'ondemand')
-      return {
-        ...base,
-        mode: 'ondemand',
-        line: { name: 'myBuxi', operator: 'mybuxi' },
-        demand: { operator: 'mybuxi', zone: zone?.name ?? 'myBuxi Gotthard', notice: NOTICE, window: [iso(day, e.dep - 5), iso(day, e.dep + 5)] },
-        geometry: [[from.lon, from.lat], [to.lon, to.lat]],
-      };
     return { ...base, mode: 'walk', geometry: [[from.lon, from.lat], [to.lon, to.lat]] };
   });
   const rides = legs.filter((l) => l.mode !== 'walk');
@@ -313,15 +278,15 @@ export const demoProvider: Provider = {
     await new Promise((r) => setTimeout(r, 350));
     const now = localNow();
     const when = parseAt(q.at, now);
-    const zone = DEMO_ZONES[0];
-    const ready = when.day === now.day ? now.min + NOTICE : 0;
+    const modes = new Set(['rail', 'bus']);
+    for (const w of q.options.split('.')) if (w.startsWith('no-')) modes.delete(w.slice(3));
     const out: Trip[] = [];
     const seen = new Set<string>();
     let start = q.arrive ? when.min - 300 : when.min;
     for (let k = 0; k < 14 && out.length < (q.arrive ? 12 : q.n); k++) {
-      const r = search(q, start, zone, ready);
+      const r = search(q, start, modes);
       if (!r) break;
-      const trip = toTrip(q, when.day, r.path, zone);
+      const trip = toTrip(q, when.day, r.path);
       if (!trip) break;
       const depMin = start + Math.max(1, Math.round((Date.parse(trip.departure) - Date.parse(iso(when.day, start))) / 60000));
       start = depMin + 1;
@@ -332,8 +297,14 @@ export const demoProvider: Provider = {
     }
     return { now: iso(now.day, now.min), trips: q.arrive ? out.slice(-q.n) : out };
   },
-  async zones() {
-    return DEMO_ZONES;
+  async prices(trips) {
+    // Invented: a rate per minute on board by line, half fare, rounded as tickets are.
+    const out: Record<string, Price> = {};
+    for (const t of trips) {
+      const chf = t.legs.reduce((sum, l) => sum + (l.line ? l.durationMin * (LINES.find((x) => x.name === l.line!.name)?.rate ?? 0.3) : 0), 0);
+      if (chf > 0) out[t.id] = { chf: Math.max(2.3, Math.round(chf * 5) / 5) };
+    }
+    return out;
   },
 };
 

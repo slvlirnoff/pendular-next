@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Höhenweg valley guide · Around the valley without a car</title>
-<meta name="claude:search" content="Example tourism website (fictional) with the Paths trip planner embedded beside a map: the on-demand shuttle zone is drawn on the map, trailheads and cable cars are offered as one-tap destinations, and trips combine train and shuttle.">
+<meta name="claude:search" content="Example tourism website (fictional) with the Paths trip planner embedded beside a map: trailheads and cable cars are offered as one-tap destinations and the trip is drawn on the map.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -34,7 +34,7 @@
   <div class="bar"><span class="logo">Höhenweg<i>.</i></span><a href="#">Hiking</a><a href="#">Winter</a><a href="#">Stay</a><a href="#" aria-current="page">Car-free</a></div>
   <div class="intro">
     <h1>Around the valley without a car</h1>
-    <p>Trains run along the valley floor. Everywhere between the stations, the myBuxi shuttle picks you up at the door when you book it half an hour ahead. Pick a trailhead below.</p>
+    <p>Trains run along the valley floor and over the passes, the post bus up the side valleys. Pick a trailhead or a cable car below: the planner gives you the way there and back.</p>
   </div>
 </header>
 <section class="tool">
@@ -47,17 +47,23 @@
     heading="Where to?"
     center="46.615,8.57"
     zoom="10.5"
-    from="46.63463,8.59448~Andermatt~s8505169"
+    from="46.63463,8.59448~Andermatt~p"
     suggest="46.63180,8.59120~Gemsstock cable car, Andermatt~p;46.65030,8.49700~Göscheneralp, reservoir, Göschenen~p;46.59730,8.50490~Furka car train, Realp~p;46.51950,8.60050~Pesciüm cable car, Airolo~p"
     book-url="https://plaza.example.ch/basket?trip={payload}&amp;lang={lang}"
   ></paths-planner>
 </section>
 <section class="tips">
-  <article><h2>Book the shuttle with the train</h2><p>“Book” sends the whole trip to the shop: the train ticket and the shuttle ride in one basket, one payment.</p></article>
-  <article><h2>Where the shuttle runs</h2><p>The dashed area on the map is the shuttle’s zone. Inside it, any address is a stop; outside it, the train takes over.</p></article>
-  <article><h2>Late back from the hut?</h2><p>The shuttle runs until 01:00, on Fridays and Saturdays until 02:00. The planner offers it only when it runs.</p></article>
+  <article><h2>Tickets with the trip</h2><p>“Book” sends the whole trip to the shop, so the ticket matches the connection you chose.</p></article>
+  <article><h2>Real time</h2><p>Delays, platform changes and cancellations show in the trip as they are known, as in the Paths planner.</p></article>
+  <article><h2>Late back from the hut?</h2><p>Choose “Arrive” or “Depart” and a time: the last train down the valley is one tap away.</p></article>
 </section>
-<footer>Höhenweg is a fictional valley guide. The planner runs on Paths’ sample timetable around Andermatt.</footer>
+<footer>Höhenweg is a fictional valley guide. The planner is Paths, on the timetable of the server it comes from.</footer>
+<script type="module">
+  // On a Paths server, the real timetable; elsewhere (a copy of this page), the sample one.
+  fetch('/api/paths/places', { method: 'POST', body: new URLSearchParams({ q: 'Bern' }) })
+    .then((r) => { if (r.ok) for (const el of document.querySelectorAll('paths-planner')) el.removeAttribute('demo'); })
+    .catch(() => {});
+</script>
 <script type="module" src="../src/index.ts"></script>
 </body>
 </html>

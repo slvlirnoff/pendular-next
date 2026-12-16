@@ -1,25 +1,31 @@
 /**
  * The configurator: every setting of <paths-planner> as a control (built from FIELDS), the
  * widget itself in a host page at three widths, the code to paste, and the events the host page
- * would receive. The preview runs on the sample timetable, so it needs no Paths server.
+ * would receive. Served by a Paths server, the preview runs on its timetable; anywhere else (a
+ * copy of the page, an artifact) on the sample timetable, which needs no server.
  */
 import '../src/index.js';
 import { changedAttributes, DEFAULTS, FIELDS, kebab, PALETTES, type Field, type Settings } from '../src/config.js';
 import { DEMO_PLACES, DEMO_STOPS } from '../src/demo.js';
-import { encodePlace } from '../src/places.js';
-import type { Place } from '../src/types.js';
+import { liveProvider } from '../src/api.js';
+import { demoProvider } from '../src/demo.js';
+import { decodePlace, encodePlace } from '../src/places.js';
+import type { Place, Provider } from '../src/types.js';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-const SCRIPT = 'https://paths.example.ch/embed/paths-embed.js';
+/** Whether this page is served by a Paths server (its API answers): then the preview is live. */
+let live = false;
+let sample = true;
+const scriptUrl = () => (live ? `${location.origin}/embed/paths-embed.js` : 'https://paths.example.ch/embed/paths-embed.js');
+const provider = (): Provider => (state.demo ? demoProvider : liveProvider(location.origin, ''));
 const PLAZA = 'https://plaza.example.ch/basket?trip={payload}&lang={lang}';
-const enc = (p: Place) => encodePlace(p);
+/** Places of the presets by position only: a stop id of the sample means nothing to a real timetable. */
+const enc = (p: Place) => encodePlace({ name: p.name, ...(p.detail ? { detail: p.detail } : {}), lat: p.lat, lon: p.lon, kind: p.kind === 'stop' ? 'place' : p.kind });
 const place = (name: string) => [...Object.values(DEMO_STOPS), ...DEMO_PLACES].find((p) => p.name === name)!;
 const HOTEL = enc(place('Hotel Gletschblick'));
 
-/** Places offered in the From and To menus (the sample timetable's). */
-const PLACES: Place[] = [...Object.values(DEMO_STOPS), ...DEMO_PLACES].sort((a, b) => a.name.localeCompare(b.name));
 
 interface Preset {
   id: string;
@@ -41,7 +47,7 @@ const PRESETS: Preset[] = [
   {
     id: 'tourism',
     name: 'Tourism office',
-    note: 'Map with the on-demand zone, suggested places',
+    note: 'Trips beside a map, trailheads as chips',
     ground: 'cool',
     values: {
       palette: 'glacier',
@@ -85,18 +91,20 @@ const GROUNDS = [
 
 const KEY = 'paths-configurator-v1';
 let state: Settings = { ...DEFAULTS, demo: true };
+let useSample = false;
 let width = 'desktop';
 let ground = 'plain';
 let preset = 'default';
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? 'null') as { state: Settings; width: string; ground: string; preset: string } | null;
   if (saved) ({ state, width, ground, preset } = { ...saved, state: { ...DEFAULTS, ...saved.state, demo: true } });
+  if (saved) useSample = !!(saved as { useSample?: boolean }).useSample;
 } catch {
   /* no storage: start fresh */
 }
 const save = () => {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ state, width, ground, preset }));
+    localStorage.setItem(KEY, JSON.stringify({ state, width, ground, preset, useSample }));
   } catch {
     /* ignore */
   }
@@ -107,7 +115,7 @@ $('slot').appendChild(el);
 
 // --- Controls --------------------------------------------------------------------------------------
 
-const HIDDEN = new Set<keyof Settings>(['demo', 'api', 'key']);
+const HIDDEN = new Set<keyof Settings>(['demo', 'api']);
 const visible = (f: Field) => {
   if (!f.when) return true;
   const v = state[f.when.key];
@@ -121,17 +129,17 @@ function control(f: Field): string {
   const v = state[f.key];
   const help = f.help ? `<small>${esc(f.help)}</small>` : '';
   if (f.key === 'from' || f.key === 'to') {
-    const opts = PLACES.map((p) => `<option value="${esc(enc(p))}" ${enc(p) === v ? 'selected' : ''}>${esc(p.name)}${p.detail ? `, ${esc(p.detail)}` : ''}</option>`).join('');
-    const custom = v && !PLACES.some((p) => enc(p) === v);
-    return `<label class="row" for="${id}"><span>${esc(f.label)}</span>
-      <select id="${id}" data-k="${f.key}"><option value="">The visitor types it</option>${opts}${custom ? `<option value="${esc(String(v))}" selected>${esc(String(v))}</option>` : ''}</select>
-      ${f.key === 'from' ? '<small>Any place as Paths writes it in its address; here, the places of the sample.</small>' : ''}</label>`;
+    const p = decodePlace(String(v));
+    return `<div class="row"><label for="${id}">${esc(f.label)}</label>
+      ${p ? `<div class="picked"><span>${esc([p.name, p.detail].filter(Boolean).join(', '))}</span><button type="button" class="btn ghost tiny" data-clear="${f.key}">Clear</button></div>` : ''}
+      <div class="find"><input type="search" id="${id}" data-find="${f.key}" placeholder="${p ? 'Change: type a place' : 'Empty: the visitor types it'}" autocomplete="off"><ul class="found" data-for="${f.key}"></ul></div>
+      ${f.key === 'from' ? `<small>Search ${state.demo ? 'the sample timetable’s places' : 'stops, addresses and places'}; the code holds it as Paths writes a place in its address.</small>` : ''}</div>`;
   }
   if (f.key === 'suggest') {
-    const on = new Set(String(v).split(';').filter(Boolean));
-    return `<fieldset class="row"><legend>${esc(f.label)}</legend><div class="checks">${DEMO_PLACES.concat(Object.values(DEMO_STOPS).filter((s) => ['Andermatt', 'Realp', 'Airolo', 'Göschenen'].includes(s.name)))
-      .map((p) => `<label><input type="checkbox" data-suggest="${esc(enc(p))}" ${on.has(enc(p)) ? 'checked' : ''}> ${esc(p.name)}</label>`)
-      .join('')}</div>${help}</fieldset>`;
+    const list = String(v).split(';').filter(Boolean).map((x) => decodePlace(x)).filter((x): x is Place => !!x);
+    return `<div class="row"><label for="${id}">${esc(f.label)}</label>
+      ${list.length ? `<div class="chips">${list.map((x, i) => `<span class="chip">${esc(x.name)}<button type="button" data-unsuggest="${i}" aria-label="Remove ${esc(x.name)}">×</button></span>`).join('')}</div>` : ''}
+      <div class="find"><input type="search" id="${id}" data-find="suggest" placeholder="Add a place" autocomplete="off"><ul class="found" data-for="suggest"></ul></div>${help}</div>`;
   }
   if (f.key === 'modes') {
     const on = new Set(String(v).split(','));
@@ -167,14 +175,16 @@ function control(f: Field): string {
 const GROUP_NOTE: Record<string, string> = {
   Look: '',
   Layout: '',
-  Map: 'The sample map has no base map; on a Paths server the widget draws Paths’ own map.',
+  get Map() {
+    return state.demo ? 'The sample map has no base map; on a Paths server the widget draws Paths’ own map.' : '';
+  },
   Search: '',
   Results: '',
 };
 let openGroups = new Set(['Look', 'Layout', 'Map', 'Search']);
 
 function renderControls() {
-  const groups = [...new Set(FIELDS.map((f) => f.group))].filter((g) => g !== 'Installation');
+  const groups = [...new Set(FIELDS.map((f) => f.group))];
   $('groups').innerHTML = groups
     .map(
       (g) => `<details class="group" data-g="${g}" ${openGroups.has(g) ? 'open' : ''}><summary>${g}</summary>${GROUP_NOTE[g] ? `<p class="gnote">${GROUP_NOTE[g]}</p>` : ''}
@@ -196,6 +206,42 @@ $('groups').addEventListener('toggle', (e) => {
   else openGroups.delete(d.dataset.g!);
 }, true);
 
+// --- Places: searched in the preview's own timetable ----------------------------------------------
+
+let findTimer = 0;
+let found: Place[] = [];
+function find(input: HTMLInputElement) {
+  clearTimeout(findTimer);
+  const list = input.parentElement!.querySelector<HTMLUListElement>('.found')!;
+  const text = input.value.trim();
+  if (text.length < 2) return void (list.innerHTML = '');
+  findTimer = window.setTimeout(async () => {
+    try {
+      found = await provider().places(text, 'en');
+    } catch {
+      found = [];
+    }
+    list.innerHTML = found.length
+      ? found.map((p, i) => `<li><button type="button" data-pick="${i}" data-target="${input.dataset.find}">${esc(p.name)}${p.detail ? ` <small>${esc(p.detail)}</small>` : ''}</button></li>`).join('')
+      : '<li class="none">No place found</li>';
+  }, 180);
+}
+$('groups').addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  const pick = t.closest<HTMLButtonElement>('[data-pick]');
+  if (pick) {
+    const p = found[Number(pick.dataset.pick)];
+    if (!p) return;
+    const k = pick.dataset.target as 'from' | 'to' | 'suggest';
+    const code = encodePlace(p);
+    return set(k, (k === 'suggest' ? [...state.suggest.split(';').filter(Boolean), code].join(';') : code) as never);
+  }
+  const clear = t.closest<HTMLButtonElement>('[data-clear]');
+  if (clear) return set(clear.dataset.clear as 'from' | 'to', '' as never);
+  const un = t.closest<HTMLButtonElement>('[data-unsuggest]');
+  if (un) return set('suggest', state.suggest.split(';').filter(Boolean).filter((_, i) => i !== Number(un.dataset.unsuggest)).join(';'));
+});
+
 $('groups').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-k]');
   if (!b) return;
@@ -203,10 +249,10 @@ $('groups').addEventListener('click', (e) => {
 });
 $('groups').addEventListener('input', (e) => {
   const t = e.target as HTMLInputElement;
-  if (t.dataset.suggest !== undefined || t.dataset.mode !== undefined) {
-    const attr = t.dataset.suggest !== undefined ? 'suggest' : 'modes';
-    const sel = [...$('groups').querySelectorAll<HTMLInputElement>(`input[data-${attr === 'suggest' ? 'suggest' : 'mode'}]:checked`)].map((i) => i.dataset.suggest ?? i.dataset.mode!);
-    return set(attr, sel.join(attr === 'suggest' ? ';' : ','));
+  if (t.dataset.find) return find(t);
+  if (t.dataset.mode !== undefined) {
+    const sel = [...$('groups').querySelectorAll<HTMLInputElement>('input[data-mode]:checked')].map((i) => i.dataset.mode!);
+    return set('modes', sel.join(','));
   }
   const k = t.dataset.k as keyof Settings | undefined;
   if (!k) return;
@@ -229,20 +275,20 @@ $('groups').addEventListener('input', (e) => {
 });
 $('groups').addEventListener('change', (e) => {
   const t = e.target as HTMLInputElement;
-  if (t.type === 'text' || t.type === 'range') renderControls();
+  if ((t.type === 'text' || t.type === 'range') && !t.dataset.find) renderControls();
 });
 
 $('presets').addEventListener('click', (e) => {
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-preset]');
   if (!b) return;
   const p = PRESETS.find((x) => x.id === b.dataset.preset)!;
-  state = { ...DEFAULTS, demo: true, ...p.values };
+  state = { ...DEFAULTS, ...p.values, demo: sample, key: state.key };
   preset = p.id;
   ground = p.ground;
   update();
 });
 $('reset').addEventListener('click', () => {
-  state = { ...DEFAULTS, demo: true };
+  state = { ...DEFAULTS, demo: sample };
   preset = 'default';
   update();
 });
@@ -273,8 +319,9 @@ function applyToElement() {
 
 function snippet(): string {
   const attrs = changedAttributes(state).filter(([k]) => k !== 'demo');
+  if (!state.key) attrs.unshift(['key', 'YOUR-SITE-KEY']);
   const lines = attrs.map(([k, v]) => (v === '' ? `  ${k}` : `  ${k}="${v.replace(/"/g, '&quot;')}"`));
-  return `<script type="module" src="${SCRIPT}"></script>\n\n<paths-planner${lines.length ? `\n${lines.join('\n')}\n` : ''}></paths-planner>`;
+  return `<script type="module" src="${scriptUrl()}"></script>\n\n<paths-planner${lines.length ? `\n${lines.join('\n')}\n` : ''}></paths-planner>`;
 }
 
 function highlight(code: string) {
@@ -347,4 +394,37 @@ el.addEventListener('paths-open', (e) => {
   say('paths-open', `${(e as CustomEvent<Detail>).detail.url?.slice(0, 80)}… (held by the configurator)`);
 });
 
+el.addEventListener('paths-error', (e) => {
+  const st = (e as CustomEvent<{ status: number }>).detail.status;
+  say('paths-error', st === 403 ? '403: the server does not know this site and key' : st === 429 ? '429: over the request budget' : `${st || 'network'}: the server did not answer`);
+});
+
+// --- Live or sample ---------------------------------------------------------------------------------
+
+function renderSource() {
+  $('source').innerHTML = live
+    ? `<button type="button" data-src="live" aria-pressed="${!sample}">Live timetable</button><button type="button" data-src="sample" aria-pressed="${sample}">Sample</button>`
+    : '<span class="size">Sample timetable: open this page on a Paths server for the live one</span>';
+}
+$('source').addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-src]');
+  if (!b) return;
+  useSample = b.dataset.src === 'sample';
+  sample = useSample;
+  state = { ...state, demo: sample };
+  renderSource();
+  update();
+});
+
 update();
+renderSource();
+fetch('/api/paths/places', { method: 'POST', body: new URLSearchParams({ q: 'Bern' }) })
+  .then((r) => {
+    if (!r.ok) return;
+    live = true;
+    sample = useSample;
+    state = { ...state, demo: sample };
+    renderSource();
+    update();
+  })
+  .catch(() => {});

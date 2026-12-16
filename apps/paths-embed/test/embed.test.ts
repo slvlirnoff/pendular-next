@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { changedAttributes, DEFAULTS, FIELDS, inkOn, kebab, parseSetting, themeVars } from '../src/config.js';
-import { DEMO_ZONES, demoProvider, inZone } from '../src/demo.js';
+import { demoProvider } from '../src/demo.js';
 import { bookingUrl, decodePlace, encodePlace, resolveAt } from '../src/places.js';
 
 describe('settings', () => {
@@ -60,30 +60,23 @@ describe('places and times', () => {
 });
 
 describe('the sample timetable', () => {
-  const andermatt = decodePlace('46.63463,8.59448~Andermatt~s8505169')!;
-  const zurich = decodePlace('47.37819,8.54019~Zürich HB~s8503000')!;
+  const andermatt = decodePlace('46.63463,8.59448~Andermatt~p')!;
+  const zurich = decodePlace('47.37819,8.54019~Zürich HB~p')!;
   const alp = decodePlace('46.65030,8.49700~Göscheneralp~p')!;
-  const base = { options: '', onDemand: true, lang: 'en', n: 3 };
+  const base = { options: '', lang: 'en', n: 3 };
 
-  it('knows the zone', () => {
-    expect(inZone(andermatt, DEMO_ZONES[0]!)).toBe(true);
-    expect(inZone(zurich, DEMO_ZONES[0]!)).toBe(false);
-  });
-
-  it('takes the shuttle from the door inside the zone, booked ahead', async () => {
-    const { trips } = await demoProvider.trips({ ...base, from: andermatt, to: alp, at: '2026-12-17T10:00' });
-    expect(trips.length).toBeGreaterThan(0);
-    const legs = trips[0]!.legs.filter((l) => l.mode !== 'walk');
-    expect(legs.map((l) => l.mode)).toEqual(['ondemand']);
-    expect(legs[0]!.demand?.notice).toBe(30);
-  });
-
-  it('goes by train from Zürich, and by shuttle for the last mile when it is far from the station', async () => {
-    const { trips } = await demoProvider.trips({ ...base, from: zurich, to: alp, at: '2026-12-17T08:00' });
+  it('goes by train from Zürich, changing at Göschenen', async () => {
+    const { trips } = await demoProvider.trips({ ...base, from: zurich, to: andermatt, at: '2026-12-17T08:00' });
     const t = trips[0]!;
-    expect(t.legs[0]!.line?.name).toBe('IR 46');
-    expect(t.legs[t.legs.length - 1]!.mode).toBe('ondemand');
+    expect(t.legs.filter((l) => l.line).map((l) => l.line!.name)).toEqual(['IR 46', 'R']);
     expect(Date.parse(t.departure)).toBeGreaterThanOrEqual(Date.parse('2026-12-17T08:00:00+01:00'));
+  });
+
+  it('takes the post bus up the side valley, and leaves it out when buses are left out', async () => {
+    const { trips } = await demoProvider.trips({ ...base, from: andermatt, to: alp, at: '2026-12-17T08:00' });
+    expect(trips[0]!.legs.some((l) => l.mode === 'bus')).toBe(true);
+    const none = await demoProvider.trips({ ...base, options: 'no-bus', from: andermatt, to: alp, at: '2026-12-17T08:00' });
+    expect(none.trips.flatMap((t) => t.legs).some((l) => l.mode === 'bus')).toBe(false);
   });
 
   it('arrives by the time asked', async () => {
@@ -92,19 +85,35 @@ describe('the sample timetable', () => {
     for (const t of trips) expect(Date.parse(t.arrival)).toBeLessThanOrEqual(Date.parse('2026-12-17T15:00:00+01:00'));
   });
 
-  it('leaves the shuttle out when asked', async () => {
-    const { trips } = await demoProvider.trips({ ...base, onDemand: false, from: zurich, to: alp, at: '2026-12-17T08:00' });
-    expect(trips.flatMap((t) => t.legs).some((l) => l.mode === 'ondemand')).toBe(false);
+  it('prices each trip, rounded to 20 centimes', async () => {
+    const { trips } = await demoProvider.trips({ ...base, from: zurich, to: andermatt, at: '2026-12-17T08:00' });
+    const p = await demoProvider.prices(trips, true);
+    const chf = p[trips[0]!.id]!.chf;
+    expect(chf).toBeGreaterThan(10);
+    expect(Math.round(chf * 5)).toBeCloseTo(chf * 5, 6);
   });
 
-  it('sends the whole trip to the shop, shuttle ride included', async () => {
-    const { trips } = await demoProvider.trips({ ...base, from: zurich, to: alp, at: '2026-12-17T08:00' });
+  it('sends the whole trip to the shop', async () => {
+    const { trips } = await demoProvider.trips({ ...base, from: zurich, to: andermatt, at: '2026-12-17T08:00' });
     const url = bookingUrl('https://plaza.example.ch/basket?trip={payload}&from={from}&d={date}', trips[0]!, 'de')!;
     const u = new URL(url);
     expect(u.searchParams.get('from')).toBe('8503000');
     expect(u.searchParams.get('d')).toBe('2026-12-17');
     const payload = JSON.parse(Buffer.from(u.searchParams.get('trip')!, 'base64url').toString('utf8'));
-    expect(payload.legs.map((l: { mode: string }) => l.mode)).toContain('ondemand');
-    expect(payload.legs.find((l: { mode: string }) => l.mode === 'ondemand').toPos).toEqual([46.6503, 8.497]);
+    expect(payload.legs.map((l: { line: string }) => l.line)).toEqual(['IR 46', 'R']);
+  });
+});
+
+describe('the map at night', () => {
+  it('turns light colours dark and dark ones light', async () => {
+    const { nightColor } = await import('../src/map.js');
+    const lum = (c: string) => {
+      const [r, g, b] = c.match(/\d+/g)!.map(Number);
+      return (0.2126 * r! + 0.7152 * g! + 0.0722 * b!) / 255;
+    };
+    expect(lum(nightColor('#f7f7f5'))).toBeLessThan(0.2);
+    expect(lum(nightColor('#38434d'))).toBeGreaterThan(0.5);
+    expect(nightColor('hsla(0, 0%, 100%, 0.5)')).toMatch(/0\.5\)$/);
+    expect(nightColor('not a colour')).toBe('not a colour');
   });
 });
