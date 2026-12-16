@@ -2,6 +2,7 @@
  * Plaza API routes (Hono), all under /api. The web app (apps/plaza) is served beside it.
  * A browser owns the baskets it created (session cookie); the e-mail link carries the basket's token.
  */
+import { OsdmError } from '@pareto/osdm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
@@ -93,6 +94,8 @@ export function plazaApp(d: AppDeps) {
   app.onError((e, c) => {
     if (e instanceof ShopError) return c.json({ error: e.code, message: e.message }, e.status as 400);
     if (e instanceof BadPayload) return c.json({ error: 'bad_payload', message: e.message }, 400);
+    // The operator said no (a pass already started, a seat gone): a refusal for the customer, not a broken partner.
+    if (e instanceof OsdmError && [400, 409, 422].includes(e.status)) return c.json({ error: 'refused', message: problemText(e) }, 409);
     console.error(e);
     return c.json({ error: 'partner', message: problemText(e) }, 502);
   });

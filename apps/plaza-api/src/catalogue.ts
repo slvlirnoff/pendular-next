@@ -16,10 +16,12 @@ export interface CatalogueZone {
   bookingNote?: string;
   /** Gateway zone id, when bookable. */
   gatewayZone?: string;
+  /** Service hours, Europe/Zurich: the ride form offers pick-ups only then. `close` past midnight belongs to the day before. */
+  hours?: { open: string; close: string; lateClose?: string; lateDays?: number[] };
 }
 
 export const ZONES: CatalogueZone[] = [
-  { id: 'gotthard', name: 'Gotthard', operator: 'mybuxi', runs: 'daily 06:00–01:00, Fri/Sat to 02:00', booking: 'plaza', gatewayZone: 'odv_31' },
+  { id: 'gotthard', name: 'Gotthard', operator: 'mybuxi', runs: 'daily 06:00–01:00, Fri/Sat to 02:00', booking: 'plaza', gatewayZone: 'odv_31', hours: { open: '06:00', close: '01:00', lateClose: '02:00', lateDays: [5, 6] } },
   { id: 'belp', name: 'Belp', operator: 'mybuxi', runs: 'Mon–Fri 06:00–00:40, weekend from 07:00', booking: 'app', bookingNote: 'mybuxi app' },
   { id: 'emmental', name: 'Emmental', operator: 'mybuxi', runs: 'daily 05:25–00:00', booking: 'app', bookingNote: 'mybuxi app' },
   { id: 'herzogenbuchsee', name: 'Herzogenbuchsee', operator: 'mybuxi', runs: 'daily 06:05–00:40', booking: 'web', bookingNote: 'ebuxi.ch' },
@@ -34,11 +36,11 @@ export const ZONES: CatalogueZone[] = [
 
 /** Places in the Gotthard zone (stations by stop number; villages as points). */
 export const PLACES: (Place & { id: string; zone: string })[] = [
-  { id: 'andermatt-station', zone: 'gotthard', name: 'Andermatt, station', stop: '8505165', coord: [8.5947, 46.6366] },
-  { id: 'goeschenen-station', zone: 'gotthard', name: 'Göschenen, station', stop: '8505119', coord: [8.5878, 46.6668] },
-  { id: 'airolo-station', zone: 'gotthard', name: 'Airolo, station', stop: '8505201', coord: [8.6094, 46.5285] },
-  { id: 'hospental', zone: 'gotthard', name: 'Hospental, village', stop: '8505164', coord: [8.5694, 46.6191] },
-  { id: 'realp', zone: 'gotthard', name: 'Realp, village', stop: '8505163', coord: [8.5031, 46.5985] },
+  { id: 'andermatt-station', zone: 'gotthard', name: 'Andermatt', stop: '8505165', coord: [8.5947, 46.6366] },
+  { id: 'goeschenen-station', zone: 'gotthard', name: 'Göschenen', stop: '8505119', coord: [8.5878, 46.6668] },
+  { id: 'airolo-station', zone: 'gotthard', name: 'Airolo', stop: '8505201', coord: [8.6094, 46.5285] },
+  { id: 'hospental', zone: 'gotthard', name: 'Hospental', stop: '8505164', coord: [8.5694, 46.6191] },
+  { id: 'realp', zone: 'gotthard', name: 'Realp', stop: '8505163', coord: [8.5031, 46.5985] },
   { id: 'andermatt-gotthardstrasse', zone: 'gotthard', name: 'Andermatt, Gotthardstrasse', coord: [8.5937, 46.6339] },
   { id: 'andermatt-reuss', zone: 'gotthard', name: 'Andermatt Reuss, Chedi', coord: [8.5995, 46.6372] },
   { id: 'naetschen', zone: 'gotthard', name: 'Nätschen', stop: '8505170', coord: [8.6098, 46.6427] },

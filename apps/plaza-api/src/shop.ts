@@ -445,8 +445,10 @@ export function shop(d: ShopDeps) {
     },
 
     /** Catalogue: pick-ups around a time, before any basket. */
-    rides(basketId: string | undefined, from: Place, to: Place, at: string, seats: number | Traveller[]) {
-      return d.ondemand.rides(basketId ?? 'catalogue', from, to, at, seats);
+    /** The pick-ups near a time; the places keep the names the customer picked (the gateway names its own stops). */
+    async rides(basketId: string | undefined, from: Place, to: Place, at: string, seats: number | Traveller[]) {
+      const options = await d.ondemand.rides(basketId ?? 'catalogue', from, to, at, seats);
+      return options.map((o) => ({ ...o, from: { ...o.from, name: from.name }, to: { ...o.to, name: to.name } }));
     },
 
     /** Catalogue: a basket with one ride (or the ride added to an open basket). */
@@ -940,9 +942,10 @@ export function shop(d: ShopDeps) {
     async present(b: Basket): Promise<Basket> {
       const l = b.orderNo ? await d.store.ledger(b.id) : null;
       const gone = (s: Segment, k: SegmentTicket) => !!k.refunded || s.booking?.status === 'refunded' || !!l?.cancelled[k.fulfillmentId];
-      if (!b.segments.some((s) => s.tickets?.some((k) => gone(s, k)))) return b;
+      // Everything given back on the order, by the shop and by Plaza Admin (a whole booking refunded there has no
+      // ticket amounts, a goodwill refund cancels no ticket at all).
+      if (!b.segments.some((s) => s.tickets?.some((k) => gone(s, k)))) return l?.refunded ? { ...b, refundedTotal: l.refunded } : b;
       const copy = structuredClone(b);
-      // Everything given back on the order, by the shop and by Plaza Admin (a whole booking refunded there has no ticket amounts).
       if (l) copy.refundedTotal = l.refunded;
       for (const s of copy.segments)
         for (const k of s.tickets ?? []) {

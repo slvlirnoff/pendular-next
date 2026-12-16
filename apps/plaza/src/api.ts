@@ -53,6 +53,7 @@ export interface Zone {
   booking: 'plaza' | 'phone' | 'app' | 'web';
   bookingNote?: string;
   live: boolean;
+  hours?: { open: string; close: string; lateClose?: string; lateDays?: number[] };
 }
 export type CataloguePlace = Place & { id: string; zone: string };
 

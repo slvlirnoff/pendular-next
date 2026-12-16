@@ -45,7 +45,7 @@ export function PassPage({ product }: { product: string }) {
             <label className="field">{t('passStart')}<DaySelect value={date} onChange={setDate} lang={lang} days={60} /></label>
           ) : null}
           <span className="small">{pass.personal ? t('passHolderHint') : t('pass10Hint')}</span>
-          <span className="small muted">{t('passRefundRule')}</span>
+          <span className="small muted">{t(pass.product === 'MYBUXI_10' ? 'passRefundRule10' : 'passRefundRuleDays')}</span>
           <span className="small muted">{t('fareNoSbb')}</span>
         </section>
         <aside className="col-side card card-pad">

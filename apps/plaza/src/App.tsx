@@ -5,6 +5,7 @@ import { BasketPage } from './pages/Basket';
 import { Catalogue } from './pages/Catalogue';
 import { DemoDashboard, followBasket } from './pages/Demo';
 import { FromPaths } from './pages/FromPaths';
+import { TermsPage } from './pages/Terms';
 import { AccountPage } from './pages/Account';
 import { OrderPage } from './pages/Order';
 import { RidePage } from './pages/Ride';
@@ -42,13 +43,14 @@ function useRoute(): [string, (p: string) => void] {
   return [path, go];
 }
 
-export function Link({ to, children, className }: { to: string; children: ReactNode; className?: string }) {
+export function Link({ to, children, className, onClick }: { to: string; children: ReactNode; className?: string; onClick?: () => void }) {
   const { go } = useApp();
   return (
     <a
       href={to}
       className={className}
       onClick={(e) => {
+        onClick?.();
         if (e.metaKey || e.ctrlKey || e.shiftKey) return;
         e.preventDefault();
         go(to);
@@ -89,6 +91,7 @@ export function App() {
   else if (parts[0] === 'basket' && parts[1]) page = <BasketPage id={parts[1]} step={url.searchParams.get('step') === 'pay' ? 'pay' : 'basket'} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'order' && parts[1]) page = <OrderPage id={parts[1]} sessionId={url.searchParams.get('paid')} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'account') page = <AccountPage />;
+  else if (parts[0] === 'terms') page = <TermsPage />;
   else if (parts[0] === 'pass' && parts[1]) page = <PassPage product={parts[1]} />;
   else if (parts[0] === 'ride') page = <RidePage basketId={url.searchParams.get('basket')} from={url.searchParams.get('from')} fromName={url.searchParams.get('fromName')} />;
   else page = <Catalogue />;
