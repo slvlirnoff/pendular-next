@@ -182,6 +182,17 @@ create index if not exists refund_order on refund (order_id);
 create index if not exists event_order on event (order_id);
 `,
   },
+  {
+    // Refund one traveller ("my son can't come"): a refund may name the ticket it covers, and a ticket
+    // can be cancelled while the rest of the booking stays valid. basket_item.travellers entries may
+    // carry price_chf, the traveller's share of the item (from the OSDM offer's per-passenger price).
+    id: '005_ticket_refunds',
+    sql: `
+alter table ticket add column if not exists status text not null default 'valid' check (status in ('valid','cancelled'));
+alter table refund add column if not exists ticket_id text references ticket(id);
+create index if not exists refund_ticket on refund (ticket_id);
+`,
+  },
 ];
 
 export const OPERATORS = ['SBB', 'mybuxi'] as const;

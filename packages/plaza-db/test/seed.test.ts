@@ -49,6 +49,10 @@ describe('plaza-db', () => {
     expect(await n(`select count(*)::int n from basket_item i where jsonb_array_length(i.travellers) <> (select count(*) from traveller t where t.basket_id = i.basket_id)`)).toBe(0);
     expect(await n(`select count(*)::int n from booking b where (select count(*) from ticket k where k.booking_id = b.id) <> (select count(*) from traveller t where t.basket_id = b.basket_id)`)).toBe(0);
     expect(await n(`select count(*)::int n from ticket where traveller_id is null`)).toBe(0);
+    // Per-traveller shares add up to the item price.
+    expect(await n(`select count(*)::int n from basket_item i where abs(i.price_chf - (select coalesce(sum((t->>'price_chf')::numeric), 0) from jsonb_array_elements(i.travellers) t)) > 0.001`)).toBe(0);
+    // A refunded booking's tickets are cancelled, the others valid.
+    expect(await n(`select count(*)::int n from ticket k join booking b on b.id = k.booking_id where (b.status = 'cancelled') <> (k.status = 'cancelled')`)).toBe(0);
     // tickets_sent counts this order's tickets.
     expect(await n(`select count(*)::int n from event e where e.type = 'tickets_sent' and (e.payload->>'count')::int <> (select count(*) from ticket k join booking b on b.id = k.booking_id where b.order_id = e.order_id)`)).toBe(0);
     // A refund and its event share one time, never after now.

@@ -186,27 +186,38 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     const party0 = travellerRows.length;
     party.forEach((p, k) => travellerRows.push({ id: `${basketId}-P${k + 1}`, basket_id: basketId, position: k, is_booker: bookerTravels && k === 0, companion_id: p.companion_id, first_name: p.first, last_name: p.last, birth_date: day(p.birth), type: fareType(p.birth, dep), travel_card: p.card, osdm_passenger_ref: `pax-${k + 1}` }));
     const tvl = travellerRows.slice(party0).map((t) => ({ traveller_id: t.id as string, type: t.type as string, reduction: t.travel_card as string | null }));
-    const price = (kind: string, base: number) => round2(tvl.reduce((sum, t) => sum + base * factor(kind, t.type, t.reduction), 0));
+    // Each item lists every traveller with their share (OSDM prices per passenger).
+    const shares = new Map<Row, number[]>();
+    const priced = (row: Row, kind: string, base: number) => {
+      const per = tvl.map((t) => round2(base * factor(kind, t.type, t.reduction)));
+      shares.set(row, per);
+      row.price_chf = round2(per.reduce((a, b) => a + b, 0));
+      return row;
+    };
     const paying = Math.max(1, tvl.filter((t) => t.type !== 'infant').length);
     const bItems: Row[] = [];
     if (mix === 'combined' || mix === 'train') {
       // A combined trip ends where the shuttle zone starts (Göschenen or Andermatt).
       const t = r.pick(mix === 'combined' ? TRAINS.filter((x) => x.to === 'Göschenen' || x.to === 'Andermatt') : TRAINS);
-      bItems.push({ kind: 'train', operator: 'SBB', gateway: 'smapi', zone: null, from_name: t.from, to_name: t.to, departure: iso(dep), requested_time: null, proposed_time: null, price_chf: price('train', t.price) });
+      bItems.push(priced({ kind: 'train', operator: 'SBB', gateway: 'smapi', zone: null, from_name: t.from, to_name: t.to, departure: iso(dep), requested_time: null, proposed_time: null }, 'train', t.price));
     }
     if (mix === 'combined' || mix === 'ondemand') {
       const trainTo = bItems[0]?.to_name;
       const s = trainTo ? r.pick(SHUTTLES.filter((x) => x.from.startsWith(trainTo as string))) : r.pick(SHUTTLES);
       const req = dep + (mix === 'combined' ? r.int(80, 150) * MIN : 0);
       const shift = r.chance(0.35) ? r.pick([10, 15, 20, 30, -10]) * MIN : 0;
-      bItems.push({ kind: 'ondemand', operator: 'mybuxi', gateway: 'ondemand', zone: ZONE, from_name: s.from, to_name: s.to, departure: iso(req + shift), requested_time: iso(req), proposed_time: shift ? iso(req + shift) : null, price_chf: price('ondemand', s.price) });
+      bItems.push(priced({ kind: 'ondemand', operator: 'mybuxi', gateway: 'ondemand', zone: ZONE, from_name: s.from, to_name: s.to, departure: iso(req + shift), requested_time: iso(req), proposed_time: shift ? iso(req + shift) : null }, 'ondemand', s.price));
     }
     if (mix === 'pass') {
       const p = r.pick(PASSES);
-      bItems.push({ kind: 'pass', operator: 'mybuxi', gateway: 'ondemand', zone: ZONE, from_name: p.name, to_name: null, departure: iso(dep), requested_time: null, proposed_time: null, price_chf: price('pass', p.price) });
+      bItems.push(priced({ kind: 'pass', operator: 'mybuxi', gateway: 'ondemand', zone: ZONE, from_name: p.name, to_name: null, departure: iso(dep), requested_time: null, proposed_time: null }, 'pass', p.price));
     }
     // A party that all travels free on the train (GA, Junior card, infants) still buys seat reservations.
-    for (const it of bItems) if (it.kind === 'train' && it.price_chf === 0) it.price_chf = 5 * paying;
+    for (const it of bItems) {
+      if (it.kind !== 'train' || it.price_chf !== 0) continue;
+      shares.set(it, tvl.map((t, k) => (t.type !== 'infant' || (paying === 1 && k === 0 && tvl.every((x) => x.type === 'infant')) ? 5 : 0)));
+      it.price_chf = 5 * paying;
+    }
 
     const age = now - created;
     const status = age < 40 * MIN
@@ -240,7 +251,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
     for (const it of bItems) {
       const itemId = id('I', ++nItem);
       const offerId = `${it.gateway === 'smapi' ? 'smapi' : 'odm'}-of-${(nItem * 104729).toString(36)}`;
-      items.push({ id: itemId, basket_id: basketId, offer_id: offerId, offer_expires_at: iso(holdExp), travellers: tvl, ...it });
+      items.push({ id: itemId, basket_id: basketId, offer_id: offerId, offer_expires_at: iso(holdExp), ...it, travellers: tvl.map((t, k) => ({ ...t, price_chf: shares.get(it)![k] })) });
       ev({ basket_id: basketId, source: it.gateway === 'smapi' ? 'osdm_smapi' : 'osdm_ondemand', direction: 'outbound', type: 'offers_priced', duration_ms: r.int(120, 900), payload: { offer_id: offerId, price_chf: it.price_chf }, ts: iso(created + 90_000) });
     }
     if (extended) ev({ basket_id: basketId, source: 'shop', direction: 'internal', type: 'hold_extended', payload: { gateway: bItems[0]!.gateway, new_expiry: iso(holdExp + 20 * MIN) }, ts: iso(Math.min(holdExp - 2 * MIN, (checkoutAt ?? holdExp) - MIN)) });
@@ -272,7 +283,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
       ev({ basket_id: basketId, order_id: orderId, source: src, direction: 'outbound', type: 'booking_confirmed', duration_ms: r.int(200, 1500), payload: { booking: bk.gateway_booking_id, status: 'confirmed' }, ts: iso(paidAt + 20_000) });
       travellerRows.slice(party0).forEach((t, k) => {
         orderTickets++;
-        tickets.push({ id: id('T', ++nTicket), booking_id: bkId, traveller_id: t.id, traveller: `${t.first_name} ${t.last_name}`, qr_payload: `${op}:${bkId}:${k}`, pdf_url: `/tickets/${bkId}-${k}.pdf`, issued_at: iso(paidAt + 25_000), resent_count: 0 });
+        tickets.push({ id: id('T', ++nTicket), booking_id: bkId, traveller_id: t.id, traveller: `${t.first_name} ${t.last_name}`, qr_payload: `${op}:${bkId}:${k}`, pdf_url: `/tickets/${bkId}-${k}.pdf`, issued_at: iso(paidAt + 25_000), resent_count: 0, status: 'valid' });
       });
       if (op === 'mybuxi' && its[0]!.proposed_time) ev({ basket_id: basketId, order_id: orderId, source: 'osdm_ondemand', direction: 'webhook', type: 'ride_status', payload: { status: 'TIME_CONFIRMED', proposed_time: its[0]!.proposed_time }, ts: iso(paidAt + 40_000) });
     }
@@ -284,6 +295,7 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
       const refundAt = Math.min(now, paidAt + r.int(1, 48) * HOUR);
       refunds.push({ id: id('R', ++nRefund), order_id: orderId, booking_id: bk.id, amount_chf: amount, reason: r.pick(['Customer request', 'Trip cancelled', 'Shuttle could not serve the trip', 'Duplicate purchase']), osdm_refund_offer_id: `rfo-${nRefund}`, stripe_refund_id: `re_test_${nRefund}`, created_by: 'customer', created_at: iso(refundAt) });
       bk.status = 'cancelled';
+      for (const tk of tickets) if (tk.booking_id === bk.id) tk.status = 'cancelled';
       orderStatus = full ? 'refunded' : 'partially_refunded';
       ev({ basket_id: basketId, order_id: orderId, source: 'stripe', direction: 'webhook', type: 'refunded', payload: { amount_chf: amount }, ts: iso(refundAt) });
     }
