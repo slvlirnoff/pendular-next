@@ -57,6 +57,7 @@ export function modeIcon(mode: ModeLike): string {
     case 'boat': return pick('boat-profile-small');
     case 'funicular': return pick('funicular-profile-small');
     case 'cableway': return pick('cable-car-profile-small');
+    case 'onDemand': return pick('taxi-profile-small');
     default: return pick('train-small');
   }
 }

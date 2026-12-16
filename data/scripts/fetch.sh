@@ -26,6 +26,11 @@ GTFS_PREVIOUS_URL="${GTFS_PREVIOUS_URL:-https://data.opentransportdata.swiss/dat
 OSM_URL="${OSM_URL:-https://planet.osm.ch/switzerland-padded.osm.pbf}"
 # Départements next to Geneva (Haute-Savoie, Ain). Add others the same way, separated by spaces.
 OSM_EXTRA="${OSM_EXTRA-https://download.openstreetmap.fr/extracts/europe/france/rhone_alpes/haute_savoie-latest.osm.pbf https://download.openstreetmap.fr/extracts/europe/france/rhone_alpes/ain-latest.osm.pbf}"
+# On-demand zones (GTFS-Flex, SKI): shuttles such as myBuxi. scripts/build-flex.py repairs the
+# headers MOTIS cannot read (", location_id") and writes the zones, hours and booking rules that
+# Paths shows (build/flex.json, read by apps/api as FLEX_PATH). Fetched while motis/config.yml
+# names input/gtfs-flex.zip.
+FLEX_URL="${FLEX_URL:-https://data.opentransportdata.swiss/dataset/gtfsflex/permalink}"
 PARKING_URL="${PARKING_URL:-https://data.opentransportdata.swiss/dataset/bike-and-car-parking/permalink}"
 # MOTIS is pinned to the version everything was tested with. The asset is chosen by platform;
 # set MOTIS_URL to override (asset names as on the MOTIS release page).
@@ -73,6 +78,13 @@ case "${1:-all}" in
     scripts/complete-ways.sh "$RAW/merged.osm.pbf" "$RAW/switzerland-part.osm.pbf"
     rm -f "$RAW/merged.osm.pbf"
     mv "$RAW/switzerland-part.osm.pbf" "$RAW/switzerland.osm.pbf" ;;&
+  flex|all)
+    if grep -q 'input/gtfs-flex.zip' motis/config.yml; then
+      fetch "$FLEX_URL" "$RAW/gtfs-flex-raw.zip"
+      mkdir -p build
+      python3 scripts/build-flex.py "$RAW/gtfs-flex-raw.zip" "$RAW/gtfs-flex.zip.part" build/flex.json
+      mv "$RAW/gtfs-flex.zip.part" "$RAW/gtfs-flex.zip"
+    fi ;;&
   parking|all) fetch "$PARKING_URL" "$RAW/bike-and-car-parking.json" ;;&
   motis|all) fetch "$MOTIS_URL" "$RAW/motis.tar.bz2"; tar -xjf "$RAW/motis.tar.bz2" -C motis/bin ;;&
 esac
@@ -80,6 +92,7 @@ esac
 mkdir -p motis/input
 [ -f "$RAW/gtfs.zip" ] && ln -sf ../../raw/gtfs.zip motis/input/gtfs.zip
 [ -f "$RAW/gtfs-2026.zip" ] && ln -sf ../../raw/gtfs-2026.zip motis/input/gtfs-2026.zip
+[ -f "$RAW/gtfs-flex.zip" ] && ln -sf ../../raw/gtfs-flex.zip motis/input/gtfs-flex.zip
 [ -f "$RAW/switzerland.osm.pbf" ] && ln -sf ../../raw/switzerland.osm.pbf motis/input/switzerland.osm.pbf
 date -u +%FT%TZ > "$RAW/fetched-at.txt"
 ls -la "$RAW"

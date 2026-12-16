@@ -10,7 +10,7 @@ export function LineBadge({ line }: { line: LineRef }) {
   const pic = line.mode === 'rail' ? linePictogram({ name: line.name, category: line.category }) : null;
   if (pic) return <img className="line-pic" src={`/icons/sbb/${pic}.svg`} alt={line.name} title={line.operator} height={20} />;
   return (
-    <span className="line-badge" title={line.operator}>
+    <span className={line.mode === 'onDemand' ? 'line-badge is-ondemand' : 'line-badge'} title={line.operator}>
       <img src={`/icons/sbb/${modeIcon(line.mode)}.svg`} alt="" width={16} height={16} />
       {line.name || line.mode}
     </span>

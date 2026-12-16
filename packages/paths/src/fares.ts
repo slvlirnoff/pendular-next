@@ -1,4 +1,4 @@
-import type { Trip, TripLeg } from './types.js';
+import type { FlexFare, Trip, TripLeg } from './types.js';
 
 /**
  * A trip as the fare service needs it (apps/otd-gateway, src/fares.ts): each ride by its stops'
@@ -47,7 +47,8 @@ function fareLeg(l: TripLeg): FareLeg | null {
 
 /** Null when a ride cannot be named to the fare service (a stop abroad without a Swiss number). */
 export function fareTrip(trip: Trip): FareTrip | null {
-  const rides = trip.legs.filter((l) => !!l.line);
+  // A shuttle is not in the national fares: its price is the operator's (TripLeg.onDemand.fare).
+  const rides = trip.legs.filter((l) => !!l.line && l.mode !== 'onDemand');
   if (!rides.length) return null;
   const legs = rides.map(fareLeg);
   if (legs.some((l) => !l)) return null;
@@ -59,4 +60,10 @@ function hash(s: string): string {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return (h >>> 0).toString(36);
+}
+
+/** What a shuttle ride costs a group: the adults, and each child by its age. */
+export function groupFare(f: FlexFare, adults: number, children: number[]): number {
+  const child = (age: number) => (f.freeUnder !== undefined && age < f.freeUnder && adults > 0 ? 0 : f.halfUnder !== undefined && age < f.halfUnder ? f.chf / 2 : f.chf);
+  return Math.round((adults * f.chf + children.reduce((s, a) => s + child(a), 0)) * 100) / 100;
 }
