@@ -35,7 +35,7 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/17px var(--fon
 /** The live console of one mock: request log, fault switches, reset, and the partner's own view. */
 export function consolePage(info: MockInfo, partnerJs: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${info.title} console (mock)</title>
+<title>${info.title} console (mock)</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%23636b78'/%3E%3Cg transform='translate(24 24) scale(.8) translate(-24 -24)' fill='none' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cg transform='scale(2)' stroke-width='1.7'%3E%3Ccircle cx='5' cy='6' r='2.2' stroke='%23ffffff'/%3E%3Ccircle cx='5' cy='18' r='2.2' stroke='%23ffffff'/%3E%3Ccircle cx='19' cy='12' r='2.2' fill='%23ffffff' stroke='%23ffffff'/%3E%3Cpath d='M7.2 6h2.3c2.5 0 3 6 5.5 6h1.8M7.2 18h2.3c2.5 0 3-6 5.5-6' stroke='%23ffffff'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
 <style>${BASE_CSS}
 header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 24px;background:#fff;border-bottom:1px solid var(--border)}
 header h1{margin:0;font:700 20px var(--font-sans)}
