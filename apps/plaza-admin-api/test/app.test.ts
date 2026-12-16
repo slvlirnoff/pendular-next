@@ -229,17 +229,10 @@ describe('demo tools: full reset', () => {
       const as = async (email: string, password: string) => {
         const r = await resetApp.request('/admin/api/login', { method: 'POST', body: JSON.stringify({ email, password }), headers: { 'Content-Type': 'application/json' } });
         const cookie = r.headers.get('set-cookie')!.split(';')[0]!;
-        return (path: string, body: unknown = { token: 'tok' }) => resetApp.request(`/admin/api${path}`, { method: 'POST', body: JSON.stringify(body), headers: { Cookie: cookie, 'Content-Type': 'application/json' } });
+        return (path: string) => resetApp.request(`/admin/api${path}`, { method: 'POST', headers: { Cookie: cookie } });
       };
       expect((await (await as('support@plaza.demo', 'plaza-support'))('/demo/reset')).status).toBe(403);
-      // The demo admin's password is public: without the token (or with a wrong one) nothing is reset.
       const admin = await as('admin@plaza.demo', 'plaza-admin');
-      for (const body of [{}, { token: 'nope' }, { token: 'to' }]) {
-        const x = await admin('/demo/reset', body);
-        expect(x.status).toBe(403);
-        expect(((await x.json()) as { error: string }).error).toBe('token_required');
-      }
-      expect(seen).toEqual([]);
       const before = (await own.query<{ n: number }>('select count(*)::int n from orders')).rows[0]!.n;
       // Two at once: the second is refused while the first runs.
       const [r, r2] = await Promise.all([admin('/demo/reset'), admin('/demo/reset')]);

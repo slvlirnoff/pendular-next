@@ -99,14 +99,12 @@ function FullReset() {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  const [token, setToken] = useState('');
   const run = async () => {
-    if (!token || !window.confirm(t('demo.resetConfirm'))) return;
+    if (!window.confirm(t('demo.resetConfirm'))) return;
     setBusy(true);
     setNote(null);
     try {
-      const r = await post<{ partners: string; seeded: { baskets: number; orders: number } | null }>('/demo/reset', { token });
-      setToken('');
+      const r = await post<{ partners: string; seeded: { baskets: number; orders: number } | null }>('/demo/reset', {});
       const failed = r.partners.startsWith('failed') ? r.partners.replace(/^failed:\s*/, '') : '';
       const done = r.seeded ? t('demo.resetDoneSeeded', { orders: r.seeded.orders }) : t('demo.resetDone');
       setNote(failed ? { ok: false, text: `${done} ${t('demo.resetPartners', { msg: failed })}` } : { ok: true, text: done });
@@ -119,10 +117,7 @@ function FullReset() {
   return (
     <>
       {note && (note.ok ? <Notice>{note.text}</Notice> : <div className="err" role="alert">{note.text}</div>)}
-      <label className="field">{t('demo.resetToken')}
-        <input className="in" type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
-      </label>
-      <div><button className="btn s" type="button" disabled={busy || !token} onClick={() => void run()}>{t('demo.resetButton')}</button></div>
+      <div><button className="btn s" type="button" disabled={busy} onClick={() => void run()}>{t('demo.resetButton')}</button></div>
     </>
   );
 }
