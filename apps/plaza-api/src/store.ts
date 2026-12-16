@@ -192,7 +192,7 @@ export async function dbStore(db: SqlClient): Promise<Store> {
           SOURCE[e.source],
           e.direction,
           e.type,
-          e.status && e.status >= 400 ? 'error' : 'ok',
+          e.outcome ?? (e.status && e.status >= 400 ? 'error' : 'ok'),
           e.ms ?? null,
           JSON.stringify({ id: e.id, summary: e.summary, method: e.method, path: e.path, http: e.status, source: e.source, body: e.payload }),
           e.ts,

@@ -176,5 +176,7 @@ export interface PlazaEvent {
   path?: string;
   status?: number;
   ms?: number;
+  /** Outcome of an internal step for the admin (event.status), e.g. no_offer. Default: ok, or error for a failed call. */
+  outcome?: string;
   payload?: unknown;
 }

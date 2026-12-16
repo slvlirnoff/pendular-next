@@ -14,6 +14,9 @@ import type { StripeGateway } from './partners/stripe.js';
 import { decodePayload, segmentsOf } from './paths.js';
 import type { Store } from './store.js';
 import { orderMail, failedMail } from './mails.js';
+import { zurichParts } from './time.js';
+
+const hm = (iso: string) => zurichParts(iso).time;
 
 export class ShopError extends Error {
   constructor(readonly code: string, message: string, readonly status = 400) {
@@ -71,8 +74,12 @@ export function shop(d: ShopDeps) {
     await d.store.saveBasket(b);
     return b;
   }
-  const step = (b: Basket, type: string, summary: string, payload?: unknown) =>
-    log({ source: 'plaza', direction: 'internal', type, summary, basketId: b.id, ...(payload !== undefined ? { payload } : {}) });
+  const step = (b: Basket, type: string, summary: string, payload?: unknown, outcome?: string) =>
+    log({ source: 'plaza', direction: 'internal', type, summary, basketId: b.id, ...(payload !== undefined ? { payload } : {}), ...(outcome ? { outcome } : {}) });
+
+  /** The admin's rides screen counts searches without an offer by reason. */
+  const reasonOf = (problem: string) =>
+    /full|seat|no pick-up/i.test(problem) ? 'no_seat' : /hour|service|closed/i.test(problem) ? 'outside_service_hours' : /notice|too (late|soon)|advance/i.test(problem) ? 'min_notice' : 'other';
 
   const editable = (b: Basket) => {
     if (b.status !== 'open' && b.status !== 'held') throw new ShopError('locked', 'basket can no longer be changed', 409);
@@ -110,8 +117,9 @@ export function shop(d: ShopDeps) {
         s.problem = e instanceof NoOffer ? e.reason : problemText(e);
       }
     }
-    const priced = b.segments.filter((s) => s.offer);
-    step(b, 'offers_priced', priced.length === b.segments.length ? `priced ${chf(total(b))} for ${ts === b.travellers ? `${ts.length} traveller(s)` : 'one adult (preview)'}` : `${b.segments.length - priced.length} segment(s) without an offer`);
+    const missing = b.segments.filter((s) => !s.offer);
+    if (!missing.length) step(b, 'offers_priced', `priced ${chf(total(b))} for ${ts === b.travellers ? `${ts.length} traveller(s)` : 'one adult (preview)'}`, { total: total(b), travellers: ts.length });
+    else step(b, 'offers_priced', `no offer for ${missing.map((s) => `the ${s.kind === 'train' ? 'train' : 'ride'} (${s.problem})`).join(', ')}`, { reason: reasonOf(missing[0]!.problem ?? ''), gateway: missing[0]!.gateway, detail: missing[0]!.problem }, 'no_offer');
   }
 
   async function releaseAll(b: Basket, why: string): Promise<void> {
@@ -246,7 +254,7 @@ export function shop(d: ShopDeps) {
       b.pathsPayload = payload;
       b.segments = segmentsOf(p);
       if (customer) b.travellers = travellerFromCustomer(customer);
-      step(b, 'basket_created', `basket from a Paths link: ${p.from.name} → ${p.to.name}, ${b.segments.map((s) => s.kind).join(' + ')}`);
+      step(b, 'basket_created', `basket from a Paths link: ${p.from.name} → ${p.to.name}, ${b.segments.map((s) => (s.kind === 'train' ? 'train' : 'ride')).join(' + ')}`);
       await save(b);
       return locked(b.id, async () => {
         await price(b);
@@ -315,7 +323,7 @@ export function shop(d: ShopDeps) {
         if (b.status === 'held') await releaseAll(b, 'pick-up changed');
         b.status = 'open';
         applyRide(s, option);
-        step(b, 'ride_changed', `pick-up changed to ${option.window.start}`);
+        step(b, 'ride_changed', `pick-up changed to ${hm(option.window.start)}–${hm(option.window.end)}`);
         await price(b);
         return save(b);
       }),
@@ -357,7 +365,9 @@ export function shop(d: ShopDeps) {
         editable(b);
         if (!b.travellers.length) throw new ShopError('no_travellers', 'add the travellers first');
         if (!b.segments.length) throw new ShopError('empty', 'the basket is empty');
-        await price(b);
+        // Offers from the travellers step stay valid for a while; ask again only when one is missing or about to lapse.
+        const soon = now().getTime() + 2 * 60_000;
+        if (b.segments.some((s) => !s.offer || (s.offer.until && Date.parse(s.offer.until) < soon))) await price(b);
         const missing = b.segments.find((s) => !s.offer);
         if (missing) {
           await save(b);
@@ -376,7 +386,7 @@ export function shop(d: ShopDeps) {
         }
         b.status = 'held';
         b.holdUntil = holdEnd(b);
-        step(b, 'hold_placed', `seats held until ${b.holdUntil}`, { holdUntil: b.holdUntil });
+        step(b, 'hold_placed', `seats held until ${hm(b.holdUntil)}`, { holdUntil: b.holdUntil });
         return save(b);
       }),
 
@@ -410,7 +420,7 @@ export function shop(d: ShopDeps) {
           delete b.payment;
           b.status = 'held';
         }
-        step(b, 'hold_extended', `hold extended until ${b.holdUntil}`, { holdUntil: b.holdUntil, count: b.extended });
+        step(b, 'hold_extended', `hold extended until ${hm(b.holdUntil)}`, { holdUntil: b.holdUntil, count: b.extended });
         return save(b);
       }),
 
@@ -484,6 +494,7 @@ export function shop(d: ShopDeps) {
         }
         await releaseAll(b, 'customer cancelled');
         b.status = 'cancelled';
+        step(b, 'basket_abandoned', 'customer cancelled the basket');
         return save(b);
       }),
 
@@ -570,7 +581,7 @@ export function shop(d: ShopDeps) {
           if (r.window) s.window = r.window;
           if (`${s.rideStatus.status}|${r.window?.start}|${r.window?.end}` !== before) {
             changed = true;
-            step(b, 'ride_status', `ride: ${r.status.toLowerCase().replace(/_/g, ' ')}${r.window ? `, pick-up ${r.window.start}–${r.window.end}` : ''}`);
+            step(b, 'ride_status', `ride: ${r.status.toLowerCase().replace(/_/g, ' ')}${r.window ? `, pick-up ${hm(r.window.start)}–${hm(r.window.end)}` : ''}`);
           }
         }
         return changed ? save(b) : b;

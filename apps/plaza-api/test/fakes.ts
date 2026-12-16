@@ -139,9 +139,12 @@ function stripe(st: FakeState) {
   return app;
 }
 
+export const fakeApps = (st: FakeState, now: () => Date) => ({ smapi: osdm('smapi', st, now), ondemand: osdm('ondemand', st, now), stripe: stripe(st) });
+
 /** A fetch that routes by host to the fakes. */
 export function fakeFetch(st: FakeState, now: () => Date): typeof fetch {
-  const apps: Record<string, Hono> = { 'smapi.test': osdm('smapi', st, now), 'ondemand.test': osdm('ondemand', st, now), 'stripe.test': stripe(st) };
+  const a = fakeApps(st, now);
+  const apps: Record<string, Hono> = { 'smapi.test': a.smapi, 'ondemand.test': a.ondemand, 'stripe.test': a.stripe };
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : new Request(input, init);
     const app = apps[new URL(req.url).hostname];
