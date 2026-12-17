@@ -31,6 +31,8 @@ export function createSmapi(info: MockInfo): Mock {
     { id: process.env.SMAPI_CLIENT_ID ?? 'plaza-demo', secret: process.env.SMAPI_CLIENT_SECRET ?? 'plaza-demo-secret' },
     // SBB's Perron (apps/perron) reads tickets again with a client of its own.
     { id: process.env.SMAPI_PERRON_CLIENT_ID ?? 'perron', secret: process.env.SMAPI_PERRON_CLIENT_SECRET ?? 'perron-demo-secret' },
+    // Paths asks the prices of its trains here (FARES_OSDM), so that it shows what the shop charges.
+    { id: process.env.SMAPI_PATHS_CLIENT_ID ?? 'paths', secret: process.env.SMAPI_PATHS_CLIENT_SECRET ?? 'paths-demo-secret' },
   ];
   const core = new OsdmCore({
     partner: 'smapi', info, issuer: { code: '1185', name: 'SBB CFF FFS' }, holdMinutes: HOLD_MINUTES, docColor: [0.92, 0, 0], faults,

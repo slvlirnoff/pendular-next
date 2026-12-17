@@ -78,6 +78,13 @@ export function createOndemand(info: MockInfo): Mock {
   const tripMeta = (b: StoredBooking) => (b.offers[0]?.trip ? (core.trips.get(b.offers[0].trip.id)?.meta as TripMeta | undefined) : undefined);
   const passOffer = (b: StoredBooking) => (b.offers[0]?.meta as PassOfferMeta | undefined)?.pass;
   const passOf = (b: StoredBooking) => (b.meta as BookingMeta | undefined)?.pass;
+  /** The pick-up window of a ride booking: the booked ride's (agreed with the shop, narrowed later), else the trip's. */
+  const windowOf = (b: StoredBooking): { start: string; end: string } | undefined => {
+    const ride = dispatcher.rides.find((r) => r.id === metaOf(b)?.ride.rideId);
+    if (ride) return { start: ride.windowStart, end: ride.windowEnd };
+    const m = tripMeta(b);
+    return m ? { start: m.option.windowStart.toISOString(), end: m.option.windowEnd.toISOString() } : undefined;
+  };
 
   /** The passes the riders of a ride booking use (from the offer parts' x-use): 10-ride fields, or 0 for a personal pass. */
   function usesOf(b: StoredBooking): { number: string; externalRef: string; passengerRef: string; n: number }[] {
@@ -103,9 +110,10 @@ export function createOndemand(info: MockInfo): Mock {
       const po = passOffer(b);
       if (po) return `${PASS_PRODUCTS[po.product].name}${passOf(b) ? ` ${passOf(b)!.number}` : ''}`;
       const m = tripMeta(b);
-      return m ? `${m.from.name} → ${m.to.name}, pickup ${hhmm(m.option.windowStart.toISOString())}–${hhmm(m.option.windowEnd.toISOString())}` : 'a ride';
+      const win = windowOf(b);
+      return m && win ? `${m.from.name} → ${m.to.name}, pickup ${hhmm(win.start)}–${hhmm(win.end)}` : 'a ride';
     },
-    onPrebook: (b) => {
+    onPrebook: (b, req) => {
       const po = passOffer(b);
       if (po) {
         const def = PASS_PRODUCTS[po.product];
@@ -144,6 +152,11 @@ export function createOndemand(info: MockInfo): Mock {
         card.uses.push({ bookingId: b.booking.id, passengerRef: f.passengerRef, fields: f.n, at: new Date().toISOString() });
       }
       b.meta = { ride: { status: 'BOOKED', rideId: ride.id, vehicleId: ride.vehicleId, steps: [] } } satisfies BookingMeta;
+      // The window the shop showed (extension x-pickupWindow on the offer picked): the ride keeps it when it lies
+      // within WINDOW_MIN of the pick-up and holds the pick-up. Pocket, the portal and the
+      // ticket then say what the basket said.
+      const asked = pickupWindowAsked(req, b.offers[0]?.offer.offerId, ride.pickup);
+      if (asked) setWindow(b, new Date(asked.start), new Date(asked.end));
     },
     onRelease: (b, why) => {
       const pass = passOf(b);
@@ -197,7 +210,7 @@ export function createOndemand(info: MockInfo): Mock {
         title: m ? `${m.from.name} → ${m.to.name}` : w.ride,
         lines: [
           `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : w.rider}`,
-          m ? w.pickup(docDay(m.option.pickup, lang, false), hhmm(m.option.windowStart.toISOString()), hhmm(m.option.windowEnd.toISOString())) : '',
+          m ? w.pickup(docDay(m.option.pickup, lang, false), hhmm(windowOf(b)?.start ?? m.option.windowStart.toISOString()), hhmm(windowOf(b)?.end ?? m.option.windowEnd.toISOString())) : '',
           w.shuttle,
           w.exactTime,
         ],
@@ -610,9 +623,12 @@ export function createOndemand(info: MockInfo): Mock {
     if (!ride || !['BOOKED', 'WINDOW_NARROWED'].includes(metaOf(b)!.ride.status)) return;
     const p = Date.parse(ride.pickup);
     const half = Math.max(3, Math.min(8, (Date.parse(ride.windowEnd) - Date.parse(ride.windowStart)) / 4 / 60_000));
-    setWindow(b, new Date(p - half * 60_000), new Date(p + half * 60_000));
-    step(b, 'WINDOW_NARROWED', `${why}: pickup now ${hhmm(p - half * 60_000)}–${hhmm(p + half * 60_000)}`);
-    webhook(b, 'BOOKING_TRIP_CHANGED', `pickup window narrowed to ${hhmm(p - half * 60_000)}–${hhmm(p + half * 60_000)}`);
+    // Narrower, never wider: a window that ends at the pick-up (a ride to a train) still ends there.
+    const start = Math.max(Date.parse(ride.windowStart), p - half * 60_000);
+    const end = Math.min(Date.parse(ride.windowEnd), p + half * 60_000);
+    setWindow(b, new Date(start), new Date(end));
+    step(b, 'WINDOW_NARROWED', `${why}: pickup now ${hhmm(start)}–${hhmm(end)}`);
+    webhook(b, 'BOOKING_TRIP_CHANGED', `pickup window narrowed to ${hhmm(start)}–${hhmm(end)}`);
   }
 
   function advance(b: StoredBooking) {
@@ -751,6 +767,19 @@ function rideZones(from: Point, to: Point): string[] {
   const b = to.stopId ? mybuxiStop(to.stopId) : undefined;
   const zones = a && b ? zonesBetween(a.zone, b.zone).map((z) => z.id) : [];
   return zones.length ? zones : [...DEFAULT_PASS_ZONES];
+}
+
+/**
+ * The pick-up window a shop asks for a booked ride (extension `x-pickupWindow` {start, end} on the offer it books):
+ * kept when it holds the pick-up and lies within WINDOW_MIN of it on both sides, else none (the operator's stays).
+ */
+export function pickupWindowAsked(req: { offers?: unknown[] }, offerId: string | undefined, pickup: string): { start: string; end: string } | undefined {
+  const sel = (req.offers ?? []).find((o) => (o as { offerId?: string }).offerId === offerId) as { 'x-pickupWindow'?: { start?: unknown; end?: unknown } } | undefined;
+  const w = sel?.['x-pickupWindow'];
+  if (!w || typeof w.start !== 'string' || typeof w.end !== 'string') return undefined;
+  const s = Date.parse(w.start), e = Date.parse(w.end), p = Date.parse(pickup), slack = WINDOW_MIN * 60_000;
+  if (!Number.isFinite(s) || !Number.isFinite(e) || s > p || e < p || s >= e || s < p - slack || e > p + slack) return undefined;
+  return { start: new Date(s).toISOString(), end: new Date(e).toISOString() };
 }
 
 function tripOf(from: Point, to: Point, o: Option, seats: number): Trip & { 'x-seatsAvailable': number; 'x-zones': { id: string; name: string }[]; 'x-walk'?: unknown } {

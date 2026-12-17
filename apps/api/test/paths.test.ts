@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_OPTIONS, type PathsProvider } from '@pareto/paths';
-import { pathsClock, pathsRoutes } from '../src/paths.js';
+import { loadFares, pathsClock, pathsRoutes } from '../src/paths.js';
 
 const station = { name: 'Fribourg/Freiburg', kind: 'stop' as const, lat: 46.80315, lon: 7.15105, stopId: 's1' };
 
@@ -96,5 +96,13 @@ describe('the clock of Paths', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('train prices from the shop (FARES_OSDM)', () => {
+  it('asks the seller only when an address is set', () => {
+    expect(loadFares({})).toBeUndefined();
+    expect(loadFares({ FARES_OSDM: 'off' })).toBeUndefined();
+    expect(loadFares({ FARES_OSDM: 'http://plaza-partners:8803/', FARES_CLIENT_ID: 'paths', FARES_CLIENT_SECRET: 's' })).toBeDefined();
   });
 });

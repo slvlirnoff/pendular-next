@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Hono, type Context } from 'hono';
 import { PARETO_RULES, localToUtc, type EngineDeps } from '@pareto/engine';
-import { AREA, BadRequest, FlexCatalogue, GatewayExtras, MotisPaths, OsdmSeats, box, departuresQuery, lang, point, token, tripsQuery, type FareTrip, type FlexFeed, type PathsExtras, type PathsProvider } from '@pareto/paths';
+import { AREA, BadRequest, FlexCatalogue, GatewayExtras, MotisPaths, OsdmFares, OsdmSeats, ShopFareExtras, box, departuresQuery, lang, point, token, tripsQuery, type FareTrip, type FlexFeed, type PathsExtras, type PathsProvider } from '@pareto/paths';
 import { httpGet } from './httpGet.js';
 
 /**
@@ -54,6 +54,22 @@ export function loadSeats(env = process.env): OsdmSeats | undefined {
 }
 
 /**
+ * Train prices from the shop's seller instead of the national fares (FARES_OSDM="http://plaza-partners:8803",
+ * its OSDM API, with FARES_CLIENT_ID and FARES_CLIENT_SECRET; FARES_TOKEN_URL, FARES_SCOPE if it needs them):
+ * Paths then shows what the shop will charge. Unset: the national fares through the otd gateway.
+ */
+export function loadFares(env = process.env): OsdmFares | undefined {
+  const base = (env.FARES_OSDM ?? '').trim().replace(/\/$/, '');
+  if (!/^https?:\/\/\S+$/.test(base)) return undefined;
+  return new OsdmFares({
+    base,
+    ...(env.FARES_CLIENT_ID ? { clientId: env.FARES_CLIENT_ID, clientSecret: env.FARES_CLIENT_SECRET ?? '' } : {}),
+    ...(env.FARES_TOKEN_URL ? { tokenUrl: env.FARES_TOKEN_URL } : {}),
+    ...(env.FARES_SCOPE ? { scope: env.FARES_SCOPE } : {}),
+  });
+}
+
+/**
  * What a request asks: in its address or, sent by POST, in its body, written the same way.
  * The site posts what says where someone is or goes (a position, the ends of a trip, what is
  * typed in the search), so that it stays out of the access logs of the servers on the way.
@@ -71,7 +87,9 @@ async function asked(c: Context): Promise<URLSearchParams> {
  * departures and trips), the formation of a train, the price of trips. Nothing is kept.
  */
 export function pathsRoutes(cfg: { motisUrl: string; otdUrl?: string }, engine?: Pick<EngineDeps, 'routing' | 'rules' | 'parkRail' | 'trafficFactor'>, provider?: PathsProvider, extrasIn?: PathsExtras): Hono {
-  const extras: PathsExtras | undefined = extrasIn ?? (cfg.otdUrl ? new GatewayExtras(cfg.otdUrl) : undefined);
+  const gateway: PathsExtras | undefined = extrasIn ?? (cfg.otdUrl ? new GatewayExtras(cfg.otdUrl) : undefined);
+  const seller = extrasIn ? undefined : loadFares();
+  const extras: PathsExtras | undefined = seller ? new ShopFareExtras(gateway, seller) : gateway;
   const flex = provider ? undefined : loadFlex();
   const seats = flex ? loadSeats() : undefined;
   const paths: PathsProvider =

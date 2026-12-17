@@ -26,6 +26,9 @@ export function stopName(n: string): string {
 }
 
 export function fareFor(trip: Trip): FareQuote {
+  // One ticket for the whole trip: the kilometres of every train leg added up, priced once (a change
+  // of train does not make it dearer). Parts in an operator's own steps are priced each on their own.
+  let through = 0;
   const kmParts: number[] = [];
   let approximate = false;
   for (const l of trip.legs) {
@@ -42,8 +45,9 @@ export function fareFor(trip: Trip): FareQuote {
       if (p.unit === 'KILOMETER') km += p.km;
       else { approximate = true; kmParts.push(p.km); }
     }
-    if (km) kmParts.unshift(km);
+    through += km;
   }
+  if (through) kmParts.unshift(through);
   const km = kmParts.reduce((s, x) => s + x, 0);
   const priceOf = (cls: 1 | 2, half: boolean) => {
     if (!kmParts.length) return half ? 6.4 : 12.8;

@@ -425,6 +425,8 @@ export interface TripFare {
   second?: ClassFare;
   /** Some rides could not be priced (abroad, on demand): the price is that of the others. */
   partial?: true;
+  /** The price the shop that sells the trains charges (asked from it, FARES_OSDM), not an indicative one. */
+  shop?: true;
 }
 
 export interface PathsProvider {

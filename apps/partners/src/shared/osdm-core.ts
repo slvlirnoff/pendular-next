@@ -43,7 +43,7 @@ export interface StoredBooking {
 
 export interface CoreHooks {
   /** Seats or vehicles held for a new booking; return a Problem title to refuse. */
-  onPrebook?(b: StoredBooking): string | void;
+  onPrebook?(b: StoredBooking, req: BookingRequest): string | void;
   /** Hold released (deleted, expired, refunded). */
   onRelease?(b: StoredBooking, why: 'deleted' | 'expired' | 'refunded'): void;
   /** Booking confirmed (fulfillment created). */
@@ -118,6 +118,8 @@ export class OsdmCore {
       }
     }
     for (const [id, t] of this.trips) if (t.createdAt < now - 2 * 3600_000) this.trips.delete(id);
+    // Offers nobody booked (Paths asks prices with every search): gone after two hours too.
+    for (const [id, o] of this.offers) if (!o.usedBy && o.createdAt < now - 2 * 3600_000) this.offers.delete(id);
   }
 
   /** Passenger ids the booked offers cover: one seat and one ticket each. */
@@ -225,12 +227,12 @@ export class OsdmCore {
       const booking: Booking = {
         id: bookingId, bookingCode: newId('', 6).toUpperCase(), createdOn: now.toISOString(), passengers,
         ...(req.purchaser ? { purchaser: { detail: req.purchaser.detail, externalRef: req.purchaser.externalRef } } : {}),
-        provisionalPrice: chf(total), bookedOffers, trips: picked.flatMap((p) => (p.trip ? [p.trip] : [])), confirmationTimeLimit: new Date(holdUntil).toISOString(),
+        provisionalPrice: chf(total), bookedOffers, trips: picked.flatMap((p) => (p.trip ? [structuredClone(p.trip)] : [])), confirmationTimeLimit: new Date(holdUntil).toISOString(),
         fulfillmentType: 'INDIVIDUAL', externalRef: req.externalRef,
         _links: [{ rel: 'self', href: `${this.o.info.publicUrl}/bookings/${bookingId}` }],
       } as Booking;
       const sb: StoredBooking = { booking, status: 'PREBOOKED', basketId: c.get('basket') ?? picked[0]?.basketId, holdUntil, offers: picked, docs: new Map(), history: [{ at: now.toISOString(), status: 'PREBOOKED', note: 'Prebooked' }], idempotencyKey: idem };
-      const refused = this.hooks.onPrebook?.(sb);
+      const refused = this.hooks.onPrebook?.(sb, req);
       if (refused) return problem(c, 409, 'NO_AVAILABILITY', refused);
       for (const p of picked) p.usedBy = bookingId;
       this.bookings.set(bookingId, sb);
