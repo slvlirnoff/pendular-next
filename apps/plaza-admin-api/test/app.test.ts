@@ -253,6 +253,21 @@ describe('plaza admin api', () => {
   });
 });
 
+describe('travel cards', () => {
+  it('shows SwissPass pass records as card codes, active passes only', async () => {
+    const pass = (kind: string, status = 'active') => ({ $type: 'ch.pathworkstech.travel.pass', issuer: { id: 'swisspass' }, kind, holder: { firstName: 'Anna', lastName: 'Muster' }, status, statusChangedAt: NOW.toISOString() });
+    await db.query(`insert into customer (id, name, email, travel_cards) values ('C-CARDS', 'Anna Muster', 'anna.cards@example.ch', $1)`,
+      [JSON.stringify([pass('half-fare'), pass('mybuxi-week'), pass('ga', 'revoked')])]);
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    const list = (await (await a('/customers?q=C-CARDS')).json()) as { rows: { id: string; travel_cards: unknown[] }[] };
+    expect(list.rows.find((r) => r.id === 'C-CARDS')!.travel_cards).toEqual(['half_fare', 'mybuxi-week']);
+    const d = (await (await a('/customers/C-CARDS')).json()) as { customer: { travel_cards: unknown[] } };
+    expect(d.customer.travel_cards).toEqual(['half_fare', 'mybuxi-week']);
+    const seeded = (await (await a('/customers?pageSize=50')).json()) as { rows: { travel_cards: unknown[] }[] };
+    for (const r of seeded.rows) for (const c of r.travel_cards) expect(typeof c).toBe('string');
+  });
+});
+
 describe('demo tools: full reset', () => {
   it('asks the shop API with the token held here, then seeds the demo orders again; admin only', async () => {
     const own = await pgliteClient();
