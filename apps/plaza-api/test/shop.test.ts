@@ -120,6 +120,7 @@ describe('Plaza shop', () => {
 
   it('keeps the window of a ride to a train ending at its planned pick-up', async () => {
     // Andermatt 07:53 by mybuxi to Göschenen 07:59, IR 08:09: Paths planned 10 min of margin.
+    t.st.runs = { full: [], driveMin: 6 };
     const first = Buffer.from(
       JSON.stringify({
         from: { name: 'Andermatt' },
@@ -201,6 +202,28 @@ describe('Plaza shop', () => {
       expect(ride.departure).toBe('2026-12-19T09:17:00.000Z');
       expect(ride.seatNote).toEqual({ kind: 'later', asked: '2026-12-19T09:05:00Z' });
       expect(ride.offer).toBeTruthy();
+    });
+
+    it('before a train: an operator that drives longer than Paths planned gets the earlier run, not a missed train', async () => {
+      // Free at 07:53, but 15 minutes to Göschenen: 08:08, one minute before the IR 08:09.
+      t.st.runs = { full: [], driveMin: 15 };
+      const ride = (await t.call('POST', '/api/baskets/from-paths', { payload: toTrain, lang: 'en' })).json.segments[0];
+      expect(ride.departure).toBe('2026-12-19T06:41:00.000Z');
+      expect(ride.seatNote).toEqual({ kind: 'slower', asked: '2026-12-19T06:53:00Z' });
+      expect(ride.offer).toBeTruthy();
+    });
+
+    it('before a train: the operator may drop off up to 2 minutes after Paths planned, not more', async () => {
+      // Paths: drop-off 07:59, walk, 5 minutes at the platform. 08:01 still leaves 3; 08:02 does not.
+      t.st.runs = { full: [], driveMin: 8 };
+      let ride = (await t.call('POST', '/api/baskets/from-paths', { payload: toTrain, lang: 'en' })).json.segments[0];
+      expect(ride.departure).toBe('2026-12-19T06:53:00.000Z');
+      expect(ride.latestDropoff).toBe('2026-12-19T07:01:00.000Z');
+      expect(ride.seatNote).toBeUndefined();
+      t.st.runs = { full: [], driveMin: 9 };
+      ride = (await t.call('POST', '/api/baskets/from-paths', { payload: toTrain, lang: 'en' })).json.segments[0];
+      expect(ride.departure).toBe('2026-12-19T06:41:00.000Z');
+      expect(ride.seatNote?.kind).toBe('slower');
     });
 
     it('a free van at the planned time: no note', async () => {

@@ -96,6 +96,62 @@ export const SHUTTLE_WAIT_MAX_MIN = 45;
 export const BOOKING_SLACK_MIN = 5;
 
 /**
+ * MOTIS times a shuttle as a car at the speed limits of OpenStreetMap: Andermatt–Göschenen up the
+ * Schöllenen hairpins in 6 minutes, where a road map says 9 and a van stops to let people on and
+ * off (Cyprien, 17.12.2026). A shuttle is planned this many times slower than MOTIS says...
+ */
+export const SHUTTLE_PACE = 1.4;
+/**
+ * ...plus this long to pick up and drop off (a minute each). MOTIS gives a shuttle beside a train in
+ * whole minutes (Andermatt–Göschenen 300 s, 336 s alone): 5 × 1.4 + 2 = 9, as a road map says. Minutes.
+ */
+export const SHUTTLE_STOP_MIN = 2;
+
+/** How long a shuttle takes, from what MOTIS says: {@link SHUTTLE_PACE} and {@link SHUTTLE_STOP_MIN}, to the next whole minute. */
+export function shuttleRideMs(motisMs: number): number {
+  return Math.ceil((motisMs * SHUTTLE_PACE + SHUTTLE_STOP_MIN * 60_000) / 60_000) * 60_000;
+}
+
+/**
+ * The shuttles of a trip timed as a van drives ({@link shuttleRideMs}). A shuttle to a train or a
+ * bus leaves earlier (the legs before it with it); one at the end arrives later (the legs after it
+ * with it). Only walks move with it, never a train or a bus. `motisMs`: MOTIS's own time of each
+ * leg (its leg times are whole minutes: 336 s shows as 5 minutes). The legs are changed in place.
+ */
+export function paceShuttles(legs: TripLeg[], motisMs: (number | undefined)[] = []): void {
+  const shift = (l: TripLeg, by: number) => {
+    const iso = (t: string) => new Date(ms(t) + by).toISOString();
+    l.departure = iso(l.departure);
+    l.arrival = iso(l.arrival);
+    l.scheduledDeparture = iso(l.scheduledDeparture);
+    l.scheduledArrival = iso(l.scheduledArrival);
+    for (const end of [l.from, l.to]) for (const key of ['arrival', 'departure', 'scheduledArrival', 'scheduledDeparture'] as const) if (end[key]) end[key] = iso(end[key]!);
+  };
+  legs.forEach((l, k) => {
+    if (l.mode !== 'onDemand') return;
+    const took = ms(l.arrival) - ms(l.departure);
+    const extra = shuttleRideMs(motisMs[k] ?? took) - took;
+    if (extra <= 0) return;
+    const toTransit = legs.slice(k + 1).some((x) => !isStreet(x));
+    const fromTransit = legs.slice(0, k).some((x) => !isStreet(x));
+    const iso = (t: number) => new Date(t).toISOString();
+    // The walks next to it, up to the train or bus before it (or after it).
+    const walksBefore = () => { const out: TripLeg[] = []; for (let j = k - 1; j >= 0 && isStreet(legs[j]!); j--) out.push(legs[j]!); return out; };
+    const walksAfter = () => { const out: TripLeg[] = []; for (let j = k + 1; j < legs.length && isStreet(legs[j]!); j++) out.push(legs[j]!); return out; };
+    if (toTransit && !fromTransit) {
+      for (const x of walksBefore()) shift(x, -extra);
+      l.departure = l.scheduledDeparture = iso(ms(l.departure) - extra);
+      l.from = { ...l.from, departure: l.departure, scheduledDeparture: l.departure, ...(l.from.arrival ? { arrival: l.departure, scheduledArrival: l.departure } : {}) };
+    } else {
+      for (const x of walksAfter()) shift(x, extra);
+      l.arrival = l.scheduledArrival = iso(ms(l.arrival) + extra);
+      l.to = { ...l.to, arrival: l.arrival, scheduledArrival: l.arrival, ...(l.to.departure ? { departure: l.arrival, scheduledDeparture: l.arrival } : {}) };
+    }
+    l.durationMin = Math.round((ms(l.arrival) - ms(l.departure)) / 60_000);
+  });
+}
+
+/**
  * Pass roads that close in winter. OpenStreetMap does not say, so MOTIS sends the shuttle over the
  * Oberalp or the Furka in December. A shuttle whose way crosses one of these boxes in its closed
  * season is not offered. The dates are those of a usual year (the roads close with the first heavy
