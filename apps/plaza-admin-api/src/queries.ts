@@ -16,6 +16,13 @@ function inRange(col: string, r: Range, p: unknown[]): string {
 const day = (col: string) => `to_char(${col} at time zone ${TZ}, 'YYYY-MM-DD')`;
 const num = (v: unknown) => (v == null ? 0 : Number(v));
 
+/**
+ * An operator sees a customer by name only (rule of the PR 244 review): no e-mail, phone, SwissPass id
+ * or cards, in lists, details and exports, and it cannot search or filter by them either.
+ */
+const NAME_ONLY = { email: null, phone: null, swisspass_uid: null, travel_cards: [] } as const;
+const nameOnly = <T extends object>(s: Scope, row: T): T => (s.operator ? { ...row, ...NAME_ONLY } : row);
+
 /** Items the scope sees (all, or its operator's). */
 function itemScope(s: Scope, p: unknown[], alias = 'i'): string {
   if (!s.operator) return 'true';
@@ -130,7 +137,7 @@ export async function baskets(q: Queryable, s: Scope, a: ListArgs) {
   if (a.status) w.push(`b.status = $${p.push(a.status)}`);
   if (a.source) w.push(`b.source = $${p.push(a.source)}`);
   if (s.operator) w.push(`exists (select 1 from basket_item i where i.basket_id = b.id and i.operator = $${p.push(s.operator)})`);
-  if (a.q) w.push(`(b.id ilike $${p.push(`%${a.q}%`)} or c.name ilike $${p.length} or c.email ilike $${p.length})`);
+  if (a.q) w.push(`(b.id ilike $${p.push(`%${a.q}%`)} or c.name ilike $${p.length}${s.operator ? '' : ` or c.email ilike $${p.length}`})`);
   const { size, offset } = page(a);
   const sql = `from basket b left join customer c on c.id = b.customer_id ${w.length ? `where ${w.join(' and ')}` : ''}`;
   const total = (await q.query<{ n: number }>(`select count(*)::int n ${sql}`, p)).rows[0]!.n;
@@ -185,14 +192,15 @@ export async function orders(q: Queryable, s: Scope, a: ListArgs) {
   if (a.source) w.push(`b.source = $${p.push(a.source)}`);
   if (a.customerId) w.push(`o.customer_id = $${p.push(a.customerId)}`);
   // Support also finds an order by any traveller's name (a parent booked; the child calls).
-  if (a.q) w.push(`(o.number ilike $${p.push(`%${a.q}%`)} or o.id ilike $${p.length} or c.name ilike $${p.length} or c.email ilike $${p.length} or o.stripe_payment_intent_id ilike $${p.length}
+  if (a.q) w.push(`(o.number ilike $${p.push(`%${a.q}%`)} or o.id ilike $${p.length} or c.name ilike $${p.length}
+    ${s.operator ? '' : `or c.email ilike $${p.length} or o.stripe_payment_intent_id ilike $${p.length}`}
     or exists (select 1 from traveller t where t.basket_id = o.basket_id and concat_ws(' ', t.first_name, t.last_name) ilike $${p.length}))`);
   const { size, offset } = page(a);
   const sql = `from orders o join basket b on b.id = o.basket_id left join customer c on c.id = o.customer_id ${w.length ? `where ${w.join(' and ')}` : ''}`;
   const total = (await q.query<{ n: number }>(`select count(*)::int n ${sql}`, p)).rows[0]!.n;
   const opP = s.operator ? `and bk.operator = $${p.push(s.operator)}` : '';
   const rows = await q.query(
-    `select o.id, o.number, o.created_at, o.status, b.source, c.name customer, c.id customer_id, c.email,
+    `select o.id, o.number, o.created_at, o.status, b.source, c.name customer, c.id customer_id, ${s.operator ? 'null' : 'c.email'} email,
        (select coalesce(sum(bk.amount_chf),0) from booking bk where bk.order_id = o.id ${opP}) total_chf,
        (select count(*)::int from traveller t where t.basket_id = o.basket_id) travellers,
        (select coalesce(sum(k.refund_pending_chf),0) from ticket k join booking bk on bk.id = k.booking_id where bk.order_id = o.id ${opP}) refund_pending_chf,
@@ -233,10 +241,11 @@ export async function orderDetail(q: Queryable, s: Scope, id: string) {
 export async function customers(q: Queryable, s: Scope, a: ListArgs) {
   const p: unknown[] = [];
   const w: string[] = [];
-  if (a.q) w.push(`(c.name ilike $${p.push(`%${a.q}%`)} or c.email ilike $${p.length} or c.swisspass_uid ilike $${p.length} or c.id ilike $${p.length}
+  if (a.q) w.push(`(c.name ilike $${p.push(`%${a.q}%`)} or c.id ilike $${p.length}
+    ${s.operator ? '' : `or c.email ilike $${p.length} or c.swisspass_uid ilike $${p.length}`}
     or exists (select 1 from companion cp where cp.customer_id = c.id and concat_ws(' ', cp.first_name, cp.last_name) ilike $${p.length}))`);
-  if (a.status === 'swisspass') w.push('c.swisspass_uid is not null');
-  if (a.status === 'guest') w.push('c.swisspass_uid is null');
+  if (a.status === 'swisspass' && !s.operator) w.push('c.swisspass_uid is not null');
+  if (a.status === 'guest' && !s.operator) w.push('c.swisspass_uid is null');
   if (s.operator) w.push(`exists (select 1 from orders o join booking bk on bk.order_id = o.id where o.customer_id = c.id and bk.operator = $${p.push(s.operator)})`);
   const { size, offset } = page(a);
   const sql = `from customer c ${w.length ? `where ${w.join(' and ')}` : ''}`;
@@ -248,7 +257,7 @@ export async function customers(q: Queryable, s: Scope, a: ListArgs) {
      left join lateral (select count(distinct o.id)::int orders, coalesce(sum(bk.amount_chf),0) spent, max(o.created_at) last_order
        from orders o join booking bk on bk.order_id = o.id where o.customer_id = c.id ${opP}) t on true
      order by t.last_order desc nulls last, c.created_at desc limit ${size} offset ${offset}`, p);
-  return { total, rows: rows.rows };
+  return { total, rows: rows.rows.map((r) => nameOnly(s, r)) };
 }
 
 export async function customerDetail(q: Queryable, s: Scope, id: string) {
@@ -258,7 +267,7 @@ export async function customerDetail(q: Queryable, s: Scope, id: string) {
   if (s.operator && !rows.length) return null;
   // Saved companions are the customer's own data: not shown to operators.
   const companions = s.operator ? [] : (await q.query(`select * from companion where customer_id = $1 order by created_at, id`, [id])).rows;
-  return { customer: c, companions, orders: rows };
+  return { customer: nameOnly(s, c), companions, orders: rows };
 }
 
 export async function rides(q: Queryable, s: Scope, r: Range) {

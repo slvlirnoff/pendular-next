@@ -253,6 +253,35 @@ describe('plaza admin api', () => {
   });
 });
 
+describe('operator privacy', () => {
+  it('an operator sees customers by name only, in lists, details, search and exports', async () => {
+    const sbb = await login('ops@sbb.demo', 'plaza-sbb');
+    const list = (await (await sbb('/customers?pageSize=500')).json()) as { rows: Record<string, unknown>[] };
+    expect(list.rows.length).toBeGreaterThan(0);
+    for (const r of list.rows) {
+      expect(r.name).toBeTruthy();
+      expect([r.email, r.phone, r.swisspass_uid]).toEqual([null, null, null]);
+      expect(r.travel_cards).toEqual([]);
+    }
+    const id = list.rows[0]!.id as string;
+    const d = (await (await sbb(`/customers/${id}`)).json()) as { customer: Record<string, unknown> };
+    expect([d.customer.email, d.customer.phone, d.customer.swisspass_uid, d.customer.travel_cards]).toEqual([null, null, null, []]);
+    // Not by search either: an e-mail the admin finds gives the operator nothing.
+    const real = (await db.query<{ email: string }>(`select email from customer where id = $1`, [id])).rows[0]!.email;
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    expect(((await (await a(`/customers?q=${encodeURIComponent(real)}`)).json()) as { total: number }).total).toBeGreaterThan(0);
+    expect(((await (await sbb(`/customers?q=${encodeURIComponent(real)}`)).json()) as { total: number }).total).toBe(0);
+    expect(((await (await sbb(`/orders?q=${encodeURIComponent(real)}`)).json()) as { total: number }).total).toBe(0);
+    const orders = (await (await sbb('/orders?pageSize=50')).json()) as { rows: { email: unknown }[] };
+    for (const o of orders.rows) expect(o.email).toBeNull();
+    const csv = await (await sbb('/customers?format=csv')).text();
+    expect(csv).not.toContain('@');
+    expect(csv.split('\n')[0]).not.toMatch(/mail|SwissPass/i);
+    const adminCsv = await (await a('/customers?format=csv')).text();
+    expect(adminCsv).toContain('@');
+  });
+});
+
 describe('demo tools: full reset', () => {
   it('asks the shop API with the token held here, then seeds the demo orders again; admin only', async () => {
     const own = await pgliteClient();

@@ -13,8 +13,10 @@ import { useFilters } from './common.js';
 
 interface Row extends Customer { orders: number | null; spent: number | null; last_order: string | null }
 
-export function Customers({ query }: { query: Record<string, string> }) {
+export function Customers({ query, me }: { query: Record<string, string>; me: Me }) {
   const { t } = useI18n();
+  // An operator sees customers by name only: no contact, SwissPass or card columns, no SwissPass filter.
+  const op = me.role === 'operator';
   const f = useFilters(query);
   const params = { q: query.q, status: query.status };
   const list = useApi<List<Row>>(`/customers${qs({ ...params, page: f.page })}`);
@@ -24,8 +26,8 @@ export function Customers({ query }: { query: Record<string, string> }) {
       <Card title={t('nav.customers')} count={list.data ? int(list.data.total) : undefined} flush actions={<ExportMenu path="/customers" params={params} />}>
         <div className="pad">
           <FilterBar>
-            <SearchBox value={query.q ?? ''} onChange={(v) => f.set({ q: v, from: undefined, to: undefined })} placeholder={t('cu.searchHint')} />
-            <Chips value={query.status ?? ''} onChange={(v) => f.set({ status: v, from: undefined, to: undefined })} options={[{ value: 'swisspass', label: t('cu.swisspass') }, { value: 'guest', label: t('cu.guest') }]} />
+            <SearchBox value={query.q ?? ''} onChange={(v) => f.set({ q: v, from: undefined, to: undefined })} placeholder={t(op ? 'cu.searchHintOp' : 'cu.searchHint')} />
+            {!op && <Chips value={query.status ?? ''} onChange={(v) => f.set({ status: v, from: undefined, to: undefined })} options={[{ value: 'swisspass', label: t('cu.swisspass') }, { value: 'guest', label: t('cu.guest') }]} />}
           </FilterBar>
         </div>
         {list.error && <ErrorBox error={list.error} retry={list.reload} />}
@@ -35,9 +37,11 @@ export function Customers({ query }: { query: Record<string, string> }) {
           rowKey={(r) => r.id}
           cols={[
             { key: 'id', label: t('col.id'), id: true, render: (r) => <a href={href('customers', r.id)}>{r.id}</a> },
-            { key: 'n', label: t('col.name'), render: (r) => <>{r.name}<br /><span className="subtle">{r.email}</span></> },
-            { key: 'sp', label: t('col.swisspass'), render: (r) => (r.swisspass_uid ? <Badge tone="info">{t('cu.swisspass')}</Badge> : <Badge>{t('cu.guest')}</Badge>) },
-            { key: 'tc', label: t('col.travelCards'), render: (r) => r.travel_cards.map((x) => cardLabel(x, t)).join(', ') },
+            { key: 'n', label: t('col.name'), render: (r) => <>{r.name}{r.email && <><br /><span className="subtle">{r.email}</span></>}</> },
+            ...(op ? [] : [
+              { key: 'sp', label: t('col.swisspass'), render: (r: Row) => (r.swisspass_uid ? <Badge tone="info">{t('cu.swisspass')}</Badge> : <Badge>{t('cu.guest')}</Badge>) },
+              { key: 'tc', label: t('col.travelCards'), render: (r: Row) => r.travel_cards.map((x) => cardLabel(x, t)).join(', ') },
+            ]),
             { key: 'o', label: t('col.orders'), align: 'r', render: (r) => int(r.orders) },
             { key: 's', label: t('col.spent'), align: 'r', render: (r) => chf(r.spent) },
             { key: 'l', label: t('col.lastOrder'), render: (r) => <span className="num">{dateTime(r.last_order)}</span> },
@@ -56,13 +60,14 @@ export function CustomerDetail({ id, me }: { id: string; me: Me }) {
   if (error) return <ErrorBox error={error} retry={reload} />;
   if (!data) return <Loading />;
   const c = data.customer;
+  const op = me.role === 'operator';
   return (
     <>
       <ScreenHead
         crumb={<a href={href('customers')}>{t('nav.customers')}</a>}
         title={c.name ?? c.id}
-        status={c.swisspass_uid ? <Badge tone="info">{t('cu.swisspass')}</Badge> : <Badge>{t('cu.guest')}</Badge>}
-        sub={c.anonymised_at ? t('cu.anonymised', { date: date(c.anonymised_at) }) : `${c.email ?? ''} · ${c.phone ?? ''}`}
+        status={op ? undefined : c.swisspass_uid ? <Badge tone="info">{t('cu.swisspass')}</Badge> : <Badge>{t('cu.guest')}</Badge>}
+        sub={c.anonymised_at ? t('cu.anonymised', { date: date(c.anonymised_at) }) : op ? undefined : [c.email, c.phone].filter(Boolean).join(' · ')}
         actions={me.role === 'admin' && !c.anonymised_at && <button className="btn danger" onClick={() => setConfirm(true)}>{t('cu.anonymise')}</button>}
       />
       {confirm && (
@@ -75,8 +80,8 @@ export function CustomerDetail({ id, me }: { id: string; me: Me }) {
       <Card>
         <dl className="kv">
           <dt>{t('col.id')}</dt><dd>{c.id}</dd>
-          <dt>{t('col.swisspass')}</dt><dd>{c.swisspass_uid ?? '–'}</dd>
-          <dt>{t('col.travelCards')}</dt><dd>{c.travel_cards.map((x) => cardLabel(x, t)).join(', ') || '–'}</dd>
+          {!op && <><dt>{t('col.swisspass')}</dt><dd>{c.swisspass_uid ?? '–'}</dd></>}
+          {!op && <><dt>{t('col.travelCards')}</dt><dd>{c.travel_cards.map((x) => cardLabel(x, t)).join(', ') || '–'}</dd></>}
           <dt>{t('col.created')}</dt><dd>{date(c.created_at)}</dd>
         </dl>
       </Card>
