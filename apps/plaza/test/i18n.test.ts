@@ -27,3 +27,13 @@ describe('Pocket texts', async () => {
     }
   });
 });
+
+describe('Region hours in the catalogue', async () => {
+  const { ZONES } = await import('../../plaza-api/src/catalogue');
+  const { zoneRuns, bookingNote } = await import('../src/zoneRuns');
+  it('has the service hours of every region in German, French and Italian', () => {
+    for (const z of ZONES) for (const l of ['de', 'fr', 'it'] as const) expect(zoneRuns(z.runs, l), `${z.id} ${l}`).not.toBe(z.runs);
+    expect(bookingNote('mybuxi app', 'de')).toBe('mybuxi-App');
+    expect(bookingNote('0800 60 30 60', 'de')).toBe('0800 60 30 60');
+  });
+});

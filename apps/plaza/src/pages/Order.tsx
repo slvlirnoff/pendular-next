@@ -280,7 +280,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
         <span className="lbl">{product ? t('showId') : train ? t('showConductor') : t('showDriver')}</span>
         <div className="spread">
-          <b>{product ? `${productTitle(s, t)} · SBB` : train ? `Train · SBB · ${t('class2')}` : `myBuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
+          <b>{product ? `${productTitle(s, t)} · SBB` : train ? `${t('trainWord')} · SBB · ${t('class2')}` : `myBuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
           <span className="tab">{s.offer ? chf(keptOf(s)) : ''}</span>
         </div>
         {product && <span className="small">{segmentValidity(s, t)}</span>}

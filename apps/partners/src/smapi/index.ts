@@ -6,6 +6,7 @@ import { chf, stopNumberOf, stopRef, SWISS_CARDS } from '@pareto/osdm/smapi';
 import { newId } from '../shared/log.js';
 import { Faults, mountConsole, problem, recorder, type Env, type Mock, type MockInfo } from '../shared/mock.js';
 import { ageOf, fmt, hhmm, isoDuration, OsdmCore, type StoredBooking, type StoredOffer } from '../shared/osdm-core.js';
+import { birth, DOC, docDay, productName } from '../shared/docText.js';
 import { fareFor, stopName, type FareQuote } from './fares.js';
 import { SMAPI_CONSOLE_JS } from './console.js';
 import { isSbbProduct, productOffers, productRefundFee, SBB_PRODUCTS, type SbbProduct } from './products.js';
@@ -46,19 +47,24 @@ export function createSmapi(info: MockInfo): Mock {
       if (p) return `${SBB_PRODUCTS[p].name}, ${dayLabel(b.offers[0]!.offer.admissionOfferParts?.[0]?.validFrom ?? b.booking.createdOn)}`;
       return labelOf(b.offers[0]?.trip);
     },
-    ticket: (b, p) => {
+    ticket: (b, p, lang) => {
+      const w = DOC[lang];
+      const who = p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : w.traveller;
+      const person = p.dateOfBirth ? w.born(who, lang === 'en' ? p.dateOfBirth : birth(p.dateOfBirth)) : who;
+      const cards = (p.cards ?? []).length ? ` · ${(p.cards ?? []).map((c) => c.code).join(', ')}` : '';
       const sold = productOf(b);
       if (sold) {
         const adm = (b.booking.bookedOffers ?? []).flatMap((bo) => bo.admissions ?? []).find((a) => a.passengerIds.includes(p.id));
         const def = SBB_PRODUCTS[sold];
         const until = adm?.validUntil ? new Date(Date.parse(adm.validUntil)).toISOString() : undefined;
+        const name = productName(sold, def.name, lang);
         return {
-          title: def.name,
+          title: name,
           lines: [
-            `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : 'Traveller'}${p.dateOfBirth ? `, born ${p.dateOfBirth}` : ''}`,
-            `Valid ${adm?.validFrom ? dayLabel(adm.validFrom) : ''}${def.days > 1 && until ? ` to ${dayLabel(new Date(Date.parse(until) - 6 * 3600_000).toISOString())}` : ''}, until 05:00 the next morning`,
-            `${adm?.summary ?? def.name}${(p.cards ?? []).length ? ` · ${(p.cards ?? []).map((c) => c.code).join(', ')}` : ''}`,
-            def.swissTravelPass ? 'Trains, buses and boats of the Swiss Travel System network. Show with an ID.' : 'Trains, buses and boats in the GA travelcard area. Show with an ID.',
+            person,
+            w.validProduct(adm?.validFrom ? docDay(adm.validFrom, lang) : '', def.days > 1 && until ? docDay(new Date(Date.parse(until) - 6 * 3600_000).toISOString(), lang) : undefined),
+            `${lang === 'en' ? adm?.summary ?? def.name : name}${cards}`,
+            def.swissTravelPass ? w.stsArea : w.gaArea,
           ],
         };
       }
@@ -67,10 +73,10 @@ export function createSmapi(info: MockInfo): Mock {
       return {
         title: `${labelOf(trip)}`,
         lines: [
-          `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : 'Traveller'}${p.dateOfBirth ? `, born ${p.dateOfBirth}` : ''}`,
-          `${dayLabel(trip.startTime)} · dep. ${hhmm(trip.startTime)} · arr. ${hhmm(trip.endTime)}`,
-          `${product?.summary ?? 'Single ticket'}${(p.cards ?? []).length ? ` · ${(p.cards ?? []).map((c) => c.code).join(', ')}` : ''}`,
-          'Valid on the day of travel along the route shown.',
+          person,
+          w.depArr(docDay(trip.startTime, lang), hhmm(trip.startTime), hhmm(trip.endTime)),
+          `${lang === 'en' ? product?.summary ?? 'Single ticket' : w.single(product?.travelClass === 'FIRST' ? 1 : 2)}${cards}`,
+          w.validDay,
         ],
       };
     },

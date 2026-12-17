@@ -77,7 +77,7 @@ export function TicketPage({ link }: { link: string }) {
           </div>
         </div>
       </article>
-      {until && <p className="small subtle">{t('ticketLinkUntil', { date: day(until, lang) })}</p>}
+      {until && <p className="small subtle">{t('ticketLinkUntil', { date: day(until, lang) }).replace(/\.\.$/, '.')}</p>}
     </section>
   );
 }

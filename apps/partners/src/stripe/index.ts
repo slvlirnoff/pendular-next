@@ -43,6 +43,39 @@ export const TEST_CARDS = [
   { number: '4000 0025 0000 3155', outcome: '3ds', label: 'Bank asks to confirm', note: 'Shows a mock 3-D Secure step first' },
 ] as const;
 
+type Outcome = (typeof TEST_CARDS)[number]['outcome'];
+type PayText = {
+  lang: string; bar: string; notFound: string; expired: string; startAgain: string; back: string; payTo: string; card: string; otherCards: string; declined: string; cancel: string; bank: string; confirmTitle: string; confirm: string; refuse: string;
+  cards: Record<Outcome, { label: string; note: string }>; pay: (amount: string) => string; expires: (time: string) => string; asks: (amount: string, last4: string) => string;
+};
+/** The payment page's words, by the locale Plaza sends (the basket's language). */
+const PAY_TEXT: Record<'en' | 'de' | 'fr' | 'it', PayText> = {
+  en: {
+    lang: 'en', notFound: 'Payment link not found', expired: 'This payment has expired', startAgain: 'Go back to Plaza to start again.', back: 'Back to Plaza', bar: 'Simulated Stripe Checkout · test cards only, nothing is charged', payTo: 'Pay Plaza', card: 'Card', otherCards: 'Other test cards',
+    declined: 'Your card was declined. Pick another card.', cancel: 'Cancel and go back to Plaza', bank: 'Your bank · 3-D Secure', confirmTitle: 'Confirm this payment', confirm: 'Confirm', refuse: 'Refuse',
+    cards: { succeeds: { label: 'Test card', note: '' }, declined: { label: 'Card declined', note: 'Insufficient funds; the seats stay held' }, '3ds': { label: 'Bank asks to confirm', note: 'A 3-D Secure step first' } },
+    pay: (a) => `Pay ${a}`, expires: (t) => `This payment page expires at ${t}.`, asks: (a, l) => `Plaza asks for ${a} on the card ending ${l}.`,
+  },
+  de: {
+    lang: 'de', notFound: 'Zahlungslink nicht gefunden', expired: 'Diese Zahlung ist abgelaufen', startAgain: 'Gehen Sie zurück zu Plaza und beginnen Sie neu.', back: 'Zurück zu Plaza', bar: 'Simuliertes Stripe Checkout · nur Testkarten, es wird nichts belastet', payTo: 'Zahlung an Plaza', card: 'Karte', otherCards: 'Andere Testkarten',
+    declined: 'Ihre Karte wurde abgelehnt. Wählen Sie eine andere Karte.', cancel: 'Abbrechen und zurück zu Plaza', bank: 'Ihre Bank · 3-D Secure', confirmTitle: 'Zahlung bestätigen', confirm: 'Bestätigen', refuse: 'Ablehnen',
+    cards: { succeeds: { label: 'Testkarte', note: '' }, declined: { label: 'Karte abgelehnt', note: 'Ungenügende Deckung; die Plätze bleiben reserviert' }, '3ds': { label: 'Bank verlangt Bestätigung', note: 'Zuerst ein 3-D-Secure-Schritt' } },
+    pay: (a) => `${a} bezahlen`, expires: (t) => `Diese Zahlungsseite läuft um ${t} ab.`, asks: (a, l) => `Plaza belastet ${a} auf der Karte mit den Endziffern ${l}.`,
+  },
+  fr: {
+    lang: 'fr', notFound: 'Lien de paiement introuvable', expired: 'Ce paiement a expiré', startAgain: 'Revenez à Plaza pour recommencer.', back: 'Retour à Plaza', bar: 'Stripe Checkout simulé · cartes de test uniquement, rien n’est débité', payTo: 'Paiement à Plaza', card: 'Carte', otherCards: 'Autres cartes de test',
+    declined: 'Votre carte a été refusée. Choisissez une autre carte.', cancel: 'Annuler et revenir à Plaza', bank: 'Votre banque · 3-D Secure', confirmTitle: 'Confirmer ce paiement', confirm: 'Confirmer', refuse: 'Refuser',
+    cards: { succeeds: { label: 'Carte de test', note: '' }, declined: { label: 'Carte refusée', note: 'Fonds insuffisants ; les places restent retenues' }, '3ds': { label: 'La banque demande une confirmation', note: 'D’abord une étape 3-D Secure' } },
+    pay: (a) => `Payer ${a}`, expires: (t) => `Cette page de paiement expire à ${t}.`, asks: (a, l) => `Plaza demande ${a} sur la carte se terminant par ${l}.`,
+  },
+  it: {
+    lang: 'it', notFound: 'Link di pagamento non trovato', expired: 'Questo pagamento è scaduto', startAgain: 'Torni a Plaza per ricominciare.', back: 'Torna a Plaza', bar: 'Stripe Checkout simulato · solo carte di test, nessun addebito', payTo: 'Pagamento a Plaza', card: 'Carta', otherCards: 'Altre carte di test',
+    declined: 'La sua carta è stata rifiutata. Scelga un’altra carta.', cancel: 'Annullare e tornare a Plaza', bank: 'La sua banca · 3-D Secure', confirmTitle: 'Confermare il pagamento', confirm: 'Confermare', refuse: 'Rifiutare',
+    cards: { succeeds: { label: 'Carta di test', note: '' }, declined: { label: 'Carta rifiutata', note: 'Fondi insufficienti; i posti restano riservati' }, '3ds': { label: 'La banca chiede una conferma', note: 'Prima un passaggio 3-D Secure' } },
+    pay: (a) => `Pagare ${a}`, expires: (t) => `Questa pagina di pagamento scade alle ${t}.`, asks: (a, l) => `Plaza chiede ${a} sulla carta che termina con ${l}.`,
+  },
+};
+
 /** Parse Stripe's form encoding (`a[b][0][c]=x`) into nested objects and arrays. */
 export function parseStripeForm(text: string): Obj {
   const out: Obj = {};
@@ -234,11 +267,11 @@ export function createStripe(info: MockInfo): Mock {
   // ── Hosted payment page ─────────────────────────────────────────────────────────────
   app.get('/pay/:id', (c) => {
     const s = sessions.get(c.req.param('id'));
-    if (!s) return c.html(payShell('<h1>Payment link not found</h1>'), 404);
+    if (!s) return c.html(payShell(undefined, `<h1>${PAY_TEXT.en.notFound}</h1>`), 404);
     const b = basketOf(s.metadata, s.client_reference_id);
     if (b) c.set('basket', b);
     sweep();
-    if (s.status === 'expired') { c.set('summary', 'Payment page: session expired'); return c.html(payShell(`<h1>This payment has expired</h1><p class="muted">Go back to Plaza to start again.</p>${s.cancel_url ? `<a class="cta" href="${escapeHtml(s.cancel_url)}">Back to Plaza</a>` : ''}`, b), 410); }
+    if (s.status === 'expired') { c.set('summary', 'Payment page: session expired'); return c.html(payShell(s, `<h1>${words(s).expired}</h1><p class="muted">${words(s).startAgain}</p>${s.cancel_url ? `<a class="cta" href="${escapeHtml(s.cancel_url)}">${words(s).back}</a>` : ''}`), 410); }
     if (s.status === 'complete') return c.redirect(successUrl(s));
     c.set('summary', `Payment page shown: CHF ${(s.amount_total / 100).toFixed(2)}`);
     return c.html(payPage(s, c.req.query('error') ?? undefined));
@@ -246,7 +279,7 @@ export function createStripe(info: MockInfo): Mock {
 
   app.post('/pay/:id', async (c) => {
     const s = sessions.get(c.req.param('id'));
-    if (!s) return c.html(payShell('<h1>Payment link not found</h1>'), 404);
+    if (!s) return c.html(payShell(undefined, `<h1>${PAY_TEXT.en.notFound}</h1>`), 404);
     const b = basketOf(s.metadata, s.client_reference_id);
     if (b) c.set('basket', b);
     const f = Object.fromEntries(Object.entries(await c.req.parseBody()).map(([k, v]) => [k, String(v)]));
@@ -335,29 +368,37 @@ export function createStripe(info: MockInfo): Mock {
     };
   }
 
-  function payShell(body: string, basket?: string) {
-    return mockPage({ title: 'Stripe Checkout', imitates: 'Stripe Checkout · test cards only, nothing is charged', body, basket, hubUrl: info.hubUrl });
+  /** The payment page in the session's locale (Plaza sends the basket's language), English otherwise. */
+  const words = (s?: Session) => PAY_TEXT[(s?.locale ?? '').slice(0, 2) as keyof typeof PAY_TEXT] ?? PAY_TEXT.en;
+  function payShell(s: Session | undefined, body: string) {
+    const w = words(s);
+    return mockPage({ title: 'Stripe Checkout', imitates: 'Stripe Checkout · test cards only, nothing is charged', bar: w.bar, lang: w.lang, body });
   }
+  const money = (s: Session) => `${s.currency.toUpperCase()} ${(s.amount_total / 100).toFixed(2)}`;
   function payPage(s: Session, error?: string) {
-    const b = basketOf(s.metadata, s.client_reference_id);
-    const picks = TEST_CARDS.map((t, i) => `<label class="pick"><input type="radio" name="card" value="${t.number}"${i === 0 ? ' checked' : ''}>
-      <b>${t.label}</b><span class="mono tab">${t.number}</span><span>${t.note}</span></label>`).join('');
+    const w = words(s);
+    // The first test card is the plain checkout; the cards that make it fail sit in a closed section.
+    const pick = (t: (typeof TEST_CARDS)[number], i: number) => `<label class="pick"><input type="radio" name="card" value="${t.number}"${i === 0 ? ' checked' : ''}>
+      <b>${w.cards[t.outcome].label}</b><span class="mono tab">${t.number}</span>${w.cards[t.outcome].note ? `<span>${w.cards[t.outcome].note}</span>` : ''}</label>`;
+    const [plain, ...others] = TEST_CARDS;
     const lines = s._lines.map((l) => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${escapeHtml(l.name)}${l.quantity > 1 ? ` × ${l.quantity}` : ''}</span><span class="tab">${(l.unit_amount * l.quantity / 100).toFixed(2)}</span></div>`).join('');
-    return payShell(`<div><div class="lbl">Pay Plaza</div><h1 class="tab">${s.currency.toUpperCase()} ${(s.amount_total / 100).toFixed(2)}</h1></div>
+    const until = new Date(s.expires_at * 1000).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit' });
+    return payShell(s, `<div><div class="lbl">${w.payTo}</div><h1 class="tab">${money(s)}</h1></div>
       <div class="card" style="display:grid;gap:4px">${lines}</div>
-      ${error === 'declined' ? '<p class="err" role="alert">Your card was declined. Pick another test card.</p>' : ''}
-      <form method="post" style="display:grid;gap:8px"><div class="lbl">Choose what happens</div>${picks}
-        <button class="cta" type="submit" name="action" value="pay">Pay ${s.currency.toUpperCase()} ${(s.amount_total / 100).toFixed(2)}</button></form>
-      <form method="post"><button class="cta ghost" type="submit" name="action" value="cancel">Cancel and go back to Plaza</button></form>
-      <p class="subtle">Session ${escapeHtml(s.id.slice(0, 20))}… · expires ${new Date(s.expires_at * 1000).toLocaleTimeString('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit' })}</p>`, b);
+      ${error === 'declined' ? `<p class="err" role="alert">${w.declined}</p>` : ''}
+      <form method="post" style="display:grid;gap:8px"><div class="lbl">${w.card}</div>${pick(plain, 0)}
+        <details${error === 'declined' ? ' open' : ''}><summary class="subtle" style="cursor:pointer">${w.otherCards}</summary><div style="display:grid;gap:8px;margin-top:8px">${others.map((t) => pick(t, 1)).join('')}</div></details>
+        <button class="cta" type="submit" name="action" value="pay">${w.pay(money(s))}</button></form>
+      <form method="post"><button class="cta ghost" type="submit" name="action" value="cancel">${w.cancel}</button></form>
+      <p class="subtle">${w.expires(until)}</p>`);
   }
   function threeDsPage(s: Session, card: string) {
-    const b = basketOf(s.metadata, s.client_reference_id);
-    return payShell(`<div><div class="lbl">Your bank (mock 3-D Secure)</div><h1>Confirm this payment</h1></div>
-      <p class="muted">Plaza asks for ${s.currency.toUpperCase()} ${(s.amount_total / 100).toFixed(2)} on the card ending ${card.slice(-4)}.</p>
+    const w = words(s);
+    return payShell(s, `<div><div class="lbl">${w.bank}</div><h1>${w.confirmTitle}</h1></div>
+      <p class="muted">${w.asks(money(s), card.slice(-4))}</p>
       <form method="post" style="display:grid;gap:8px"><input type="hidden" name="card" value="${card}">
-        <button class="cta" name="step" value="3ds-ok" type="submit">Confirm</button>
-        <button class="cta ghost" name="step" value="3ds-fail" type="submit">Refuse</button></form>`, b);
+        <button class="cta" name="step" value="3ds-ok" type="submit">${w.confirm}</button>
+        <button class="cta ghost" name="step" value="3ds-fail" type="submit">${w.refuse}</button></form>`);
   }
 
   return mock;
