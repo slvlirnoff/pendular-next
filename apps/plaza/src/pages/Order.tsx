@@ -97,7 +97,9 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   const last = b.segments[b.segments.length - 1]!;
   const paidAmount = b.payment?.amount.amount ?? b.total;
   const back = refundedTotal(b);
-  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) ? '' : ` · ${t('notTravelling')}`}`);
+  // A travel card is printed only where it changes a price (SBB lines); mybuxi does not take Half Fare or GA.
+  const sbbOrder = b.segments.some((s) => s.gateway === 'smapi');
+  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${!sbbOrder ? '' : x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) ? '' : ` · ${t('notTravelling')}`}`);
   return (
     <>
       <Steps at={3} />
@@ -116,7 +118,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
             </div>
             <div className="card-pad" style={{ paddingBottom: 0 }}>
               <div className="stack-4">{people.map((p) => <span key={p} className="small">{p}</span>)}</div>
-              <span className="small muted">{day(first.departure, lang)} · {ddmmyyyy(first.departure)}</span>
+              <span className="small muted">{day(first.departure, lang)} {first.departure.slice(0, 4)}</span>
             </div>
             <div className="ticket-body">
               {b.segments.map((s) => <TicketPart key={s.id} s={s} b={b} busy={busy} run={run} />)}
@@ -338,7 +340,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
           </div>
         )}
         {!refunded && !s.refund && (
-          <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(basketId, s.id))}>{t('refundAsk')}</button>
+          <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(basketId, s.id))}>{(s.tickets?.length ?? 0) > 1 ? t('refundAskAll') : t('refundAsk')}</button>
         )}
         {!refunded && s.refund?.status === 'offered' && (
           <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(basketId, s.id))}>

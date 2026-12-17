@@ -104,10 +104,16 @@ export function PocketApp() {
       ))}
     </span>
   );
+  const tab = (id: string, k: PocketKey) => <a key={id} href={`#${id}`} aria-current={(route || 'tickets') === id ? 'page' : undefined}>{t(k)}</a>;
+  const tabs = [tab('tickets', 'tabTickets'), tab('passes', 'tabPasses'), tab('people', 'tabPeople'), tab('profile', 'tabProfile')];
   const head = (
     <header className="ptop">
+      <div className="ptop-in">
       <a href="#tickets" className="brand"><span className="word"><b>P</b>ocket</span></a>
+      {/* Desktop: the tabs sit in the header (on a phone they are the bar at the bottom). */}
+      {customer && <nav className="ptabs-top" aria-label="Pocket">{tabs}</nav>}
       <div className="row">
+        {customer && <span className="small muted pname">{customer.firstName}</span>}
         {customer && (
           <a href="#alerts" className="pbell" aria-label={alerts?.unread ? t('alertsUnread', { n: alerts.unread }) : t('tabAlerts')} aria-current={route === 'alerts' ? 'page' : undefined}>
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 16a.7.7 0 0 0 .6 1h14.2a.7.7 0 0 0 .6-1L18 12.6V9a6 6 0 0 0-6-6Zm-2.4 15.5a2.5 2.5 0 0 0 4.8 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -116,6 +122,7 @@ export function PocketApp() {
         )}
         {customer && <span className={`dot${live ? ' on' : ''}`} title={live ? t('live') : t('offline')} />}
         {langs}
+      </div>
       </div>
     </header>
   );
@@ -145,17 +152,11 @@ export function PocketApp() {
   else if (route === 'alerts') page = <AlertsPage />;
   else if (route === 'profile') page = <ProfilePage signOut={() => void pocketApi.logout().then((r) => (r.logoutUrl ? (location.href = r.logoutUrl) : location.reload()))} />;
   else page = <TicketsPage />;
-  const tab = (id: string, k: PocketKey) => <a href={`#${id}`} aria-current={(route || 'tickets') === id ? 'page' : undefined}>{t(k)}</a>;
   return (
     <C.Provider value={ctx}>
       {head}
       <main className="pmain">{page}</main>
-      <nav className="ptabs">
-        {tab('tickets', 'tabTickets')}
-        {tab('passes', 'tabPasses')}
-        {tab('people', 'tabPeople')}
-        {tab('profile', 'tabProfile')}
-      </nav>
+      <nav className="ptabs" aria-label="Pocket">{tabs}</nav>
     </C.Provider>
   );
 }

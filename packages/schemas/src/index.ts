@@ -42,6 +42,9 @@ export interface Leg {
   to: string;
   departure?: string;
   arrival?: string;
+  /** On-demand leg: the booked pick-up window (departure is its start). */
+  windowStart?: string;
+  windowEnd?: string;
   line?: string;
   mode?: 'train' | 'bus' | 'ondemand' | (string & {});
 }

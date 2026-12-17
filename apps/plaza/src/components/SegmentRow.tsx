@@ -4,6 +4,7 @@ import { PATHS_URL, useApp } from '../App';
 import { chf, ddmmyyyy, hm } from '../format';
 import type { Key } from '../i18n';
 import { productTitle, segmentValidity } from './SbbProducts';
+import { SegIcon } from './Icons';
 
 type Segment = BasketView['segments'][number];
 
@@ -15,7 +16,7 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
   if (s.product) {
     return (
       <div className="segrow">
-        <div className="icon train" aria-hidden>T</div>
+        <div className="icon train"><SegIcon kind="train" /></div>
         <div className="what">
           <span className="title">{productTitle(s, t)} · SBB</span>
           <span className="small muted">{segmentValidity(s, t)}</span>
@@ -29,7 +30,7 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
   if (s.kind === 'pass') {
     return (
       <div className="segrow">
-        <div className="icon pass" aria-hidden>P</div>
+        <div className="icon pass"><SegIcon kind="pass" /></div>
         <div className="what">
           <span className="title">{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · mybuxi Gotthard</span>
           <span className="small muted">{passValidity(s, t)}</span>
@@ -42,7 +43,7 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
   }
   return (
     <div className="segrow">
-      <div className={train ? 'icon train' : 'icon od'} aria-hidden>{train ? 'T' : 'R'}</div>
+      <div className={train ? 'icon train' : 'icon od'}><SegIcon kind={train ? 'train' : 'od'} /></div>
       <div className="what">
         <span className="title">{train ? t('train') : t('ride')} {s.from.name} → {s.to.name}</span>
         {train ? (

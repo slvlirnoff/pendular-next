@@ -93,6 +93,15 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
       return c.email ? c : { ...c, email: who?.email ?? '', email2: who?.email ?? '', phone: who?.phone ?? '' };
     });
   }, [b, customer, go]);
+  // Signed in after the lines were made (the account loads after the basket): the customer fills the first empty line.
+  useEffect(() => {
+    if (!customer?.birthDate || !b || b.travellers.length || b.segments.some((s) => s.kind === 'pass' && !s.product)) return;
+    setTravellers((ts) => {
+      const head = ts[0];
+      if (!head || head.firstName || head.lastName || head.birthDate || ts.some((x) => x.firstName === customer.firstName && x.lastName === customer.lastName)) return ts;
+      return [{ ...head, firstName: customer.firstName, lastName: customer.lastName, birthDate: customer.birthDate! }, ...ts.slice(1)];
+    });
+  }, [customer, b?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Without a basket the message is the page; with one (a refused step) it shows above the basket.
   if (err && !b) return <div className="notice warn">{err === 'notFound' ? t('notFound') : t('error', { msg: err })}</div>;
@@ -133,8 +142,12 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const left = held ? Date.parse(b.holdUntil!) - now : 0;
   const pay = step === 'pay' && held && left > 0;
   const dirty = JSON.stringify(travellers.map(({ id: _i, ...x }) => x)) !== JSON.stringify(b.travellers.map(({ id: _i, ...x }) => x));
-  const travellersOk = travellers.length > 0 && travellers.every((x) => x.firstName.trim() && x.lastName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(x.birthDate) && (!x.pass || /^[A-Za-z0-9-]{4,24}$/.test(x.pass.number.trim())));
-  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email.trim()) && contact.email.trim() === contact.email2.trim();
+  // Lines left empty (more seats picked than people named) are dropped when the travellers are sent.
+  const named = travellers.filter((x) => x.firstName.trim() || x.lastName.trim() || x.birthDate);
+  const travellersOk = named.length > 0 && named.every((x) => x.firstName.trim() && x.lastName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(x.birthDate) && (!x.pass || /^[A-Za-z0-9-]{4,24}$/.test(x.pass.number.trim())));
+  // The e-mail SwissPass gave needs no second typing; any other is typed twice.
+  const emailKnown = !!customer?.email && contact.email.trim() === customer.email;
+  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email.trim()) && (emailKnown || contact.email.trim() === contact.email2.trim());
   const contactOk = emailOk;
   const contactBody = { email: contact.email.trim(), ...(contact.phone.trim() ? { phone: contact.phone.trim() } : {}) };
   const first = b.segments[0];
@@ -159,7 +172,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
     await run(
       async () => {
         // The contact goes with the travellers: the gateways record the person booking on the hold (OSDM purchaser).
-        await api.travellers(id, travellers, contactBody);
+        await api.travellers(id, named, contactBody);
+        if (named.length !== travellers.length) setTravellers(named);
         return api.hold(id);
       },
       () => go(`/basket/${id}?step=pay`),
@@ -202,7 +216,11 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
       ) : first && last && (
         <div className="stack-4">
           <h1>{first.from.name} → {last.to.name}</h1>
-          <p className="muted" style={{ margin: 0 }}>{day(first.departure, lang)}, <span className="tab">{hm(first.departure)} → {hm(last.arrival)}</span></p>
+          <p className="muted" style={{ margin: 0 }}>
+            {day(first.departure, lang)}{first.kind === 'ondemand' && first.window ? ' · ' : ', '}
+            {/* A shuttle first: its pick-up window, not the earliest departure (the arrival follows the window). */}
+            <span className="tab">{first.kind === 'ondemand' && first.window ? t('pickup', { from: hm(first.window.start), to: hm(first.window.end) }) : `${hm(first.departure)} → ${hm(last.arrival)}`}</span>
+          </p>
         </div>
       )}
       {err && <div className="notice warn">{err}</div>}
@@ -297,11 +315,27 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                   // With a train: the SBB age groups. A shuttle only: mybuxi's (under 12 free with an adult, 12-15 half).
                   const group = age === null ? null : sbb ? (age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult') : age < 12 ? 'ageRideFree' : age < 16 ? 'ageRideHalf' : 'ageAdult';
                   return (
-                  <div key={i} className="grid2">
-                    {travellers.length > 1 && <span className="lbl span2">{i + 1}.{group ? ` ${t(group)}` : ''}</span>}
-                    <label className="field">{t('firstName')}<input value={x.firstName} autoComplete="given-name" disabled={!!x.pocket} onChange={(e) => setT(i, 'firstName', e.target.value)} /></label>
-                    <label className="field">{t('lastName')}<input value={x.lastName} autoComplete="family-name" disabled={!!x.pocket} onChange={(e) => setT(i, 'lastName', e.target.value)} /></label>
-                    <label className="field">{t('birthDate')}<DateText value={x.birthDate} disabled={!!x.pocket} onChange={(v) => setT(i, 'birthDate', v)} /></label>
+                  <div key={i} className="grid2 tline">
+                    {travellers.length > 1 && (
+                      <div className="span2 spread">
+                        <span className="lbl">{i + 1}.{group ? ` ${t(group)}` : ''}</span>
+                        <button type="button" className="linkbtn small" onClick={() => setTravellers((ts) => ts.filter((_, j) => j !== i))}>{t('removeTraveller')}</button>
+                      </div>
+                    )}
+                    {x.pocket ? (
+                      // From Pocket: name and birth date come from the person's own record (filled on the server), not typed.
+                      <div className="span2 tlocked">
+                        <b>{x.firstName} {x.lastName}</b>
+                        <span className="small muted tab">{x.birthDate ? isoDate(x.birthDate) : ''}</span>
+                        <span className="xs subtle">{x.pocket.via === 'guardian' ? t('pocketGuardian') : t('pocketCompanion', { name: x.firstName })}</span>
+                      </div>
+                    ) : (
+                      <>
+                        <label className="field">{t('firstName')}<input value={x.firstName} autoComplete="given-name" onChange={(e) => setT(i, 'firstName', e.target.value)} /></label>
+                        <label className="field">{t('lastName')}<input value={x.lastName} autoComplete="family-name" onChange={(e) => setT(i, 'lastName', e.target.value)} /></label>
+                        <label className="field">{t('birthDate')}<DateText value={x.birthDate} onChange={(v) => setT(i, 'birthDate', v)} /></label>
+                      </>
+                    )}
                     {sbb && (
                     <label className="field">{t('reduction')}
                       <select value={x.card} disabled={!!x.cardFrom} onChange={(e) => setT(i, 'card', e.target.value)}>
@@ -312,7 +346,6 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                       </select>
                     </label>
                     )}
-                    {x.pocket && <span className="xs subtle span2">{x.pocket.via === 'guardian' ? t('pocketGuardian') : t('pocketCompanion', { name: x.firstName })}</span>}
                     {sbb && x.cardFrom && <span className="xs subtle span2">{x.cardFrom.validUntil ? t('cardFromSwissPassUntil', { date: isoDate(x.cardFrom.validUntil.slice(0, 10)) }) : t('cardFromSwissPass')}</span>}
                     {group === 'ageUnder6' && <span className="xs subtle span2">{t(productSeg ? 'ageInfantPass' : 'ageInfant')}</span>}
                     {productSeg?.offer?.perTraveller && !dirty && productSeg.offer.perTraveller[x.id] !== undefined && <span className="xs subtle span2">{chf(productSeg.offer.perTraveller[x.id]!)}</span>}
@@ -327,15 +360,15 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                         note={hasTrain}
                       />
                     )}
-                    {travellers.length > 1 && (
-                      <div className="span2"><button type="button" className="linkbtn" onClick={() => setTravellers((ts) => ts.filter((_, j) => j !== i))}>{t('removeTraveller')}</button></div>
-                    )}
                   </div>
                   );
                 })}
+                {ride?.seats && !forPass && named.length > 0 && named.length !== ride.seats && (
+                  <div className="notice small">{t('seatsFollowTravellers', { seats: ride.seats, n: named.length })}</div>
+                )}
                 <div className="row">
                   {!forPass && <button type="button" className="linkbtn" onClick={() => setTravellers((ts) => [...ts, blank(ts.length + 1)])}>{t('addTraveller')}</button>}
-                  {dirty && travellersOk && <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.travellers(id, travellers))}>{t('updatePrices')}</button>}
+                  {dirty && travellersOk && <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.travellers(id, named), () => setTravellers(named))}>{t('updatePrices')}</button>}
                 </div>
               </section>
               <section className="card card-pad">
@@ -343,10 +376,10 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                 <span className="small muted">{t('bookerHint')}</span>
                 <div className="grid2">
                   <label className="field">{t('email')}<input type="email" autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></label>
-                  <label className="field">{t('emailRepeat')}<input type="email" autoComplete="email" value={contact.email2} onChange={(e) => setContact({ ...contact, email2: e.target.value })} /></label>
-                  <label className="field span2">{t('phone')}<input type="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></label>
+                  {!emailKnown && <label className="field">{t('emailRepeat')}<input type="email" autoComplete="email" value={contact.email2} onChange={(e) => setContact({ ...contact, email2: e.target.value })} /></label>}
+                  <label className={emailKnown ? 'field' : 'field span2'}>{t('phone')}<input type="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></label>
                 </div>
-                {contact.email2 && contact.email.trim() !== contact.email2.trim() && <div className="notice warn">{t('emailMismatch')}</div>}
+                {!emailKnown && contact.email2 && contact.email.trim() !== contact.email2.trim() && <div className="notice warn">{t('emailMismatch')}</div>}
               </section>
             </>
           )}
