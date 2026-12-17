@@ -117,7 +117,8 @@ export const api = {
   buyPass: (q: { product: PassProduct; date?: string; lang: string }) => call<BasketView>('POST', '/api/baskets/passes', q),
   buyProduct: (q: { product: SbbProduct; date: string; travelClass: 1 | 2; lang: string }) => call<BasketView>('POST', '/api/baskets/products', q),
   myPasses: () => call<{ passes: OwnedPass[] }>('GET', '/api/me/passes'),
-  searchRides: (q: { from: string; to: string; date: string; time: string; seats: number; basketId?: string }) => call<{ at: string; options: RideOption[] }>('POST', '/api/rides/search', q),
+  /** `fromPlace` / `toPlace`: a place picked on the map in Paths (its id is "picked"). */
+  searchRides: (q: { from: string; to: string; date: string; time: string; seats: number; fromPlace?: { name: string; coord: [number, number] }; toPlace?: { name: string; coord: [number, number] }; basketId?: string }) => call<{ at: string; options: RideOption[] }>('POST', '/api/rides/search', q),
   fromPaths: (payload: string, lang: string) => call<BasketView>('POST', '/api/baskets/from-paths', { payload, lang }),
   addRide: (q: { basketId?: string; option: RideOption; seats: number; extras?: string[]; lang: string }) => call<BasketView>('POST', '/api/baskets/rides', q),
   basket: (id: string) => call<BasketView>('GET', `/api/baskets/${id}`),

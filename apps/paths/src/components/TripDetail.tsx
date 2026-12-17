@@ -4,7 +4,7 @@ import { FormationView } from './FormationView.js';
 import { Optional } from './Optional.js';
 import { OccupancyGauge } from './OccupancyGauge.js';
 import { Fragment, useState } from 'react';
-import { hasOnDemand, ticketUrl } from '@pareto/paths/ticket';
+import { hasOnDemand, ticketUrl, type TripEnds } from '@pareto/paths/ticket';
 import type { Trip, TripLeg, TripStop } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
 import { CONFIG } from '../config.js';
@@ -26,6 +26,8 @@ interface Props {
   /** The names of the two ends as the traveller chose them: the timetable does not know a door. */
   fromName: string;
   toName: string;
+  /** The names a shop is given for the two ends, when the traveller picked a door (see shopName). */
+  ends?: TripEnds;
   /** The address that opens this very connection again. */
   shareUrl: () => string;
   onBack: () => void;
@@ -43,7 +45,7 @@ export function TripDetail(props: Props) {
   const { t, lang } = useI18n();
   const { trip } = props;
   const [copied, setCopied] = useState(false);
-  const ticket = ticketUrl(CONFIG.ticketUrl, trip, lang, undefined, travellersOf(props.group));
+  const ticket = ticketUrl(CONFIG.ticketUrl, trip, lang, undefined, travellersOf(props.group), props.ends);
 
   const share = async () => {
     const url = props.shareUrl();

@@ -288,6 +288,23 @@ describe('the basket sent to Plaza', () => {
     expect(ticketUrl('https://plaza.test/?a={adults}&k={children}', t, 'en', 'Europe/Zurich', travellersOf({ adults: 2, children: [4, 9] }))).toBe('https://plaza.test/?a=2&k=4%2C9');
   });
 
+  it('names a shuttle from a door after the place picked on the map', () => {
+    const at = (lat: number, lon: number, name = '', stopId?: string) => ({ name, lat, lon, ...(stopId ? { stopId } : {}) });
+    const door = at(46.6203, 8.5712);
+    const base = { scheduledDeparture: '', scheduledArrival: '', realTime: false, durationMin: 5 };
+    const walk = (from: ReturnType<typeof at>, to: ReturnType<typeof at>, distanceM: number): TripLeg => ({ ...base, mode: 'walk', from, to, departure: '2026-12-18T09:00:00Z', arrival: '2026-12-18T09:00:00Z', distanceM });
+    const od: TripLeg = { ...base, mode: 'onDemand', line: { name: 'myBuxi-Gotthard' }, from: door, to: at(46.6366, 8.5947, 'Andermatt', '8505165'), departure: '2026-12-18T09:00:00Z', arrival: '2026-12-18T09:08:00Z', distanceM: 4000 };
+    const t: Trip = { id: 'x', departure: od.departure, arrival: od.arrival, durationMin: 8, changes: 0, legs: [walk(at(46.6203, 8.5712, 'START'), door, 0), od] };
+    const p = ticketPayload(t, undefined, { from: 'Walchwilerhus, Hospental', to: 'Andermatt' })!;
+    expect(p.from.name).toBe('Walchwilerhus, Hospental');
+    expect(p.legs[0]!.from).toBe('Walchwilerhus, Hospental');
+    // A stop keeps its own name; a long walk to the shuttle does not start at the door.
+    expect(p.legs[0]!.to).toBe('Andermatt');
+    const far = { ...t, legs: [walk(at(46.6203, 8.5712, 'START'), door, 800), od] };
+    expect(ticketPayload(far, undefined, { from: 'Walchwilerhus, Hospental' })!.from.name).toBe('');
+    expect(ticketPayload(t)!.from.name).toBe('');
+  });
+
   it('links a ride in a zone, from a pick-up point', () => {
     expect(rideUrl('https://plaza.test/ride?zone={zone}&from={from}&fromName={fromName}&adults={adults}&children={children}&lang={lang}', GOTTHARD, 'de', { lat: 46.634, lon: 8.595, name: 'Andermatt, Bahnhof' }, travellersOf({ adults: 2, children: [9] }))).toBe(
       'https://plaza.test/ride?zone=odv_31&from=46.634000%2C8.595000&fromName=Andermatt%2C%20Bahnhof&adults=2&children=9&lang=de',

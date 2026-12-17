@@ -389,6 +389,9 @@ body:has(.widget) { background: var(--surface); }
 .zone-strip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ondemand); border-radius: var(--radius-md); background: var(--ondemand-tint); color: var(--ondemand); font-weight: 600; text-align: left; }
 .zone-strip span:nth-child(2) { flex: 1; }
 .zone-strip-go { font-size: 20px; line-height: 1; }
+.zone-strip-wrap { margin: 0 0 10px; }
+.zone-strip-wrap .zone-strip { margin: 0; }
+.zone-strip-book { width: 100%; margin-top: 6px; }
 .card-icon.is-shuttle { padding: 2px; border-radius: var(--radius-sm); background: var(--ondemand-tint); }
 .zone-status { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-muted); }
 .zone-status.is-open { color: var(--ondemand); }

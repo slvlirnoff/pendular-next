@@ -68,9 +68,38 @@ function ticketLeg(l: TripLeg): TicketLeg {
   };
 }
 
+/**
+ * The names the traveller gave the two ends ("Walchwilerhus, Hospental", picked on the map):
+ * the timetable has no name for a door, so a shuttle from or to it is named after it.
+ */
+export interface TripEnds {
+  from?: string;
+  to?: string;
+}
+
+/** A walk to or from a door this short still starts or ends there (as the trip view says). */
+const DOOR_M = 300;
+const walked = (legs: TripLeg[]) => legs.every((l) => !ride(l)) && legs.reduce((m, l) => m + l.distanceM, 0) < DOOR_M;
+
+/** The trip's rides, a ride at a door without a name named after the end the traveller gave. */
+function namedRides(trip: Trip, ends?: TripEnds): TripLeg[] {
+  const legs = trip.legs;
+  const firstAt = legs.findIndex(ride);
+  let lastAt = -1;
+  legs.forEach((l, i) => {
+    if (ride(l)) lastAt = i;
+  });
+  return legs.flatMap((l, i) => {
+    if (!ride(l)) return [];
+    const from = !l.from.name && !l.from.stopId && i === firstAt && ends?.from && walked(legs.slice(0, i)) ? ends.from : '';
+    const to = !l.to.name && !l.to.stopId && i === lastAt && ends?.to && walked(legs.slice(i + 1)) ? ends.to : '';
+    return [from || to ? { ...l, ...(from ? { from: { ...l.from, name: from } } : {}), ...(to ? { to: { ...l.to, name: to } } : {}) } : l];
+  });
+}
+
 /** Null for a trip without public transport or shuttle: there is no ticket to buy. */
-export function ticketPayload(trip: Trip, travellers?: Traveller[]): TicketPayload | null {
-  const rides = trip.legs.filter(ride);
+export function ticketPayload(trip: Trip, travellers?: Traveller[], ends?: TripEnds): TicketPayload | null {
+  const rides = namedRides(trip, ends);
   const first = rides[0];
   const last = rides[rides.length - 1];
   if (!first || !last) return null;
@@ -111,8 +140,8 @@ function base64Url(text: string): string {
  * Null when there is nothing to sell, or when the pattern needs a stop number the trip lacks.
  * Plaza, the shop of the demonstration: "https://plaza.example/basket/new?payload={payload}&lang={lang}".
  */
-export function ticketUrl(pattern: string, trip: Trip, lang: string, timezone = 'Europe/Zurich', travellers?: Traveller[]): string | null {
-  const p = ticketPayload(trip, travellers);
+export function ticketUrl(pattern: string, trip: Trip, lang: string, timezone = 'Europe/Zurich', travellers?: Traveller[], ends?: TripEnds): string | null {
+  const p = ticketPayload(trip, travellers, ends);
   if (!pattern || !p) return null;
   if ((pattern.includes('{from}') && !p.from.stop) || (pattern.includes('{to}') && !p.to.stop)) return null;
   const at = local(p.departure, timezone);
