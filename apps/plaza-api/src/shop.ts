@@ -1232,9 +1232,11 @@ export function shop(d: ShopDeps) {
       const gone = (s: Segment, k: SegmentTicket) => !!k.refunded || s.booking?.status === 'refunded' || !!l?.cancelled[k.fulfillmentId] || k.status === 'cancelled';
       // Everything given back on the order, by the shop and by Plaza Admin (a whole booking refunded there has no
       // ticket amounts, a goodwill refund cancels no ticket at all).
-      if (!b.segments.some((s) => s.tickets?.some((k) => gone(s, k)))) return l?.refunded ? { ...b, refundedTotal: l.refunded } : b;
+      if (!b.segments.some((s) => s.tickets?.some((k) => gone(s, k)) || l?.bySegment[s.id])) return l?.refunded ? { ...b, refundedTotal: l.refunded } : b;
       const copy = structuredClone(b);
       if (l) copy.refundedTotal = l.refunded;
+      // Per segment too: a whole booking refunded in Plaza Admin names no ticket, its line still shows less.
+      for (const s of copy.segments) if (l?.bySegment[s.id]) s.refundedAmount = l.bySegment[s.id];
       for (const s of copy.segments)
         for (const k of s.tickets ?? []) {
           if (!gone(s, k)) continue;

@@ -241,6 +241,8 @@ export interface Segment {
   tickets?: SegmentTicket[];
   rideStatus?: { status: RideStatus; window?: TimeWindow; vehicle?: string; eta?: string; at: string };
   refund?: { offerId: string; amount: Money; fee?: Money; status: 'offered' | 'confirmed'; stripeRefundId?: string; fulfillmentIds?: string[] };
+  /** View only (present()): everything given back on this segment, by the shop and Plaza Admin, in centimes. */
+  refundedAmount?: number;
   problem?: string;
 }
 

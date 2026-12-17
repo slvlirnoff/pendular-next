@@ -328,6 +328,9 @@ describe('Pocket', () => {
     expect(settled.status).toBe(200);
     const paidBack = await until(async () => (await anna.call('GET', '/api/pocket/alerts')).json.alerts.find((a: any) => a.value.kind === 'refund_paid'));
     expect(paidBack.value).toMatchObject({ amount: due.value.amount, person: { firstName: 'Luca' }, subject: { ticket: ride.value.fulfillmentId } });
+    // The order's ride line: what was given back on it, for the line's price.
+    const view = (await anna.call('GET', `/api/baskets/${id}`)).json;
+    expect(view.segments.find((x: any) => x.kind === 'ondemand').refundedAmount).toBe(due.value.amount.amount);
 
     // Luca withdraws: Anna can no longer add him, and her Pocket keeps only what she bought.
     const grant = (await luca.call('GET', '/api/pocket/me')).json.given[0];
