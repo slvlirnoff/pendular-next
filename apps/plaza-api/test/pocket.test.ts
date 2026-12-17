@@ -2,7 +2,7 @@
  * Pocket against the real partner mocks and both Perrons, in-process (the demo story, Acts 1-3):
  * Anna and Luca sign in with SwissPass; Luca lets Anna book for him from his Pocket; Anna adds him in the shop
  * and his GA is read from SwissPass; the tickets land in both Pockets (Luca's as traveller, Anna's as purchaser);
- * myBuxi cancels Luca's ride and his Pocket hears of it live. Children: a guardian links a pass bought elsewhere.
+ * mybuxi cancels Luca's ride and his Pocket hears of it live. Children: a guardian links a pass bought elsewhere.
  */
 import { serve } from '@hono/node-server';
 import { Lexicons } from '@atproto/lexicon';
@@ -44,7 +44,7 @@ const payload = Buffer.from(
     legs: [
       { line: 'IR 26', operator: 'SBB', from: 'Zürich HB', to: 'Göschenen', fromStop: '8503000', toStop: '8505119', departure: z('07:09'), arrival: z('08:44') },
       { line: 'R', operator: 'MGB', from: 'Göschenen', to: 'Andermatt', fromStop: '8505119', toStop: '8505165', departure: z('08:52'), arrival: z('09:01') },
-      { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: z('09:05'), arrival: z('09:24'), window: { start: z('09:05'), end: z('09:15') } },
+      { mode: 'ondemand', line: 'mybuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: z('09:05'), arrival: z('09:24'), window: { start: z('09:05'), end: z('09:15') } },
     ],
   }),
 ).toString('base64url');
@@ -148,7 +148,7 @@ beforeAll(async () => {
     wallets: [{ name: 'Pocket', key: 'pocket-test-key', webhookUrl: `http://127.0.0.1:${PLAZA}/api/pocket/webhooks/perron`, trusted: true }],
   };
   const sbbPerron = createPerron({ ...pc, id: 'sbb', name: 'SBB', code: '1185', upstream: url(3), tokenUrl: `${url(3)}/oauth2/v2.0/token`, publicUrl: url(11) });
-  const mybuxiPerron = createPerron({ ...pc, id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, publicUrl: url(12), portal: true });
+  const mybuxiPerron = createPerron({ ...pc, id: 'mybuxi', name: 'mybuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, publicUrl: url(12), portal: true });
   servers.push(serve({ fetch: sbbPerron.app.fetch, port: BASE + 11, hostname: '127.0.0.1' }), serve({ fetch: mybuxiPerron.app.fetch, port: BASE + 12, hostname: '127.0.0.1' }));
 
   // PLAZA_TEST_DATABASE_URL: the same on a real Postgres (a schema of its own), which refuses some SQL PGlite takes.
@@ -176,7 +176,7 @@ beforeAll(async () => {
   await space.migrate();
   const wallet = pocket({
     db,
-    perrons: [perronWallet({ id: 'sbb', name: 'SBB', base: url(11), key: 'pocket-test-key' }), perronWallet({ id: 'mybuxi', name: 'myBuxi', base: url(12), key: 'pocket-test-key' })],
+    perrons: [perronWallet({ id: 'sbb', name: 'SBB', base: url(11), key: 'pocket-test-key' }), perronWallet({ id: 'mybuxi', name: 'mybuxi', base: url(12), key: 'pocket-test-key' })],
     marketplaces: [perronWallet({ id: 'plaza', name: 'Plaza', base: 'http://plaza-space', prefix: '/x-plaza', key: 'pocket-test-key', fetch: (u, init) => Promise.resolve(space.app.fetch(new Request(u, init))) })],
     cards: (c) => swisspass.cards({ ...c, email: '' }),
   });
@@ -188,7 +188,7 @@ beforeAll(async () => {
   const plaza = serve({ fetch: app.fetch, port: PLAZA, hostname: '127.0.0.1' });
   // Plain dev: no client of Pocket's own (Pocket at /pocket/ of the shop, the shop's sign-in), new Pockets connected at once.
   const plainSp = swissPass({ issuer: url(1), ...creds, redirectUri: `http://127.0.0.1:${PLAIN}/api/auth/callback` }, bus.log);
-  const plainWallet = pocket({ db, perrons: [perronWallet({ id: 'sbb', name: 'SBB', base: url(11), key: 'pocket-test-key' }), perronWallet({ id: 'mybuxi', name: 'myBuxi', base: url(12), key: 'pocket-test-key' })], autoConnect: true });
+  const plainWallet = pocket({ db, perrons: [perronWallet({ id: 'sbb', name: 'SBB', base: url(11), key: 'pocket-test-key' }), perronWallet({ id: 'mybuxi', name: 'mybuxi', base: url(12), key: 'pocket-test-key' })], autoConnect: true });
   const plainApp = plazaApp({ shop: s, bus, swisspass: plainSp, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {}, pocket: plainWallet });
   servers.push(serve({ fetch: plainApp.fetch, port: PLAIN, hostname: '127.0.0.1' }) as never);
   await new Promise((r) => setTimeout(r, 50));
@@ -288,7 +288,7 @@ describe('Pocket', () => {
     const at = (await anna.call('GET', '/api/pocket/tickets')).json.tickets;
     expect(at.map((k: any) => `${k.value.passenger.firstName}:${k.role}`).sort()).toEqual(['Anna:both', 'Anna:both', 'Luca:purchaser', 'Luca:purchaser']);
 
-    // Notifications: each from the space that keeps it. Luca: his two tickets (from SBB's and myBuxi's Perrons).
+    // Notifications: each from the space that keeps it. Luca: his two tickets (from SBB's and mybuxi's Perrons).
     // Anna: her own two tickets, and the paid order from Plaza (with the amount).
     const kinds = (r: any) => r.alerts.map((a: any) => `${a.source}:${a.value.kind}`).sort();
     const la = await until(async () => { const r = (await luca.call('GET', '/api/pocket/alerts')).json; return r.alerts.length === 2 && r; });
@@ -306,7 +306,7 @@ describe('Pocket', () => {
     expect((await luca.call('POST', '/api/pocket/alerts/seen')).status).toBe(204);
     expect((await luca.call('GET', '/api/pocket/alerts')).json.unread).toBe(0);
 
-    // myBuxi cancels Luca's ride: his Pocket hears of it on its live stream, and the ticket says so.
+    // mybuxi cancels Luca's ride: his Pocket hears of it on its live stream, and the ticket says so.
     const ride = lt.tickets.find((k: any) => k.perron === 'mybuxi');
     const ev = await nextEvent(luca.cookie(), 'changed', () =>
       fetch(`${url(12)}/portal/tickets/${ride.value.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: id, reason: 'passenger_hotline_cancel' }), redirect: 'manual' }),
@@ -316,7 +316,7 @@ describe('Pocket', () => {
     expect(after.value).toMatchObject({ status: 'cancelled', cancelledBy: 'operator' });
     expect((await anna.call('GET', '/api/pocket/tickets')).json.tickets.filter((k: any) => k.value.status === 'cancelled')).toHaveLength(1);
 
-    // The cancel as notifications: Luca hears it from myBuxi; Anna hears it too, and Plaza tells her the CHF 16
+    // The cancel as notifications: Luca hears it from mybuxi; Anna hears it too, and Plaza tells her the CHF 16
     // it owes her (Luca's share of the ride), then that it paid it back once support settles it.
     const lc = await until(async () => { const r = (await luca.call('GET', '/api/pocket/alerts')).json; return r.unread === 1 && r; });
     expect(lc.alerts[0].value).toMatchObject({ kind: 'ticket_cancelled', reason: 'passenger_hotline_cancel', publisher: { id: 'mybuxi' } });
@@ -340,7 +340,7 @@ describe('Pocket', () => {
     expect((await anna.call('GET', '/api/pocket/me')).json.received).toEqual([]);
   }, 30_000);
 
-  it('keeps a child profile: the guardian links a pass bought elsewhere, and a cancel at myBuxi shows', async () => {
+  it('keeps a child profile: the guardian links a pass bought elsewhere, and a cancel at mybuxi shows', async () => {
     expect((await anna.call('POST', '/api/pocket/wards', { firstName: 'Old', lastName: 'Enough', birthDate: '1990-01-01' })).status).toBe(400);
     const v = (await anna.call('POST', '/api/pocket/wards', { firstName: 'Mia', lastName: 'Keller', birthDate: '2009-06-21' })).json;
     const mia = v.wards[0];
@@ -353,12 +353,12 @@ describe('Pocket', () => {
     expect(linked.status).toBe(200);
     expect(linked.json.me.passes).toEqual([expect.objectContaining({ perron: 'mybuxi', value: expect.objectContaining({ kind: 'mybuxi-month', status: 'active', holder: expect.objectContaining({ firstName: 'Mia' }) }) })]);
 
-    // myBuxi cancels the pass: Anna's Pocket hears of it, and shows it cancelled.
+    // mybuxi cancels the pass: Anna's Pocket hears of it, and shows it cancelled.
     const ev = await nextEvent(anna.cookie(), 'changed', () => fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' }));
     expect(JSON.parse(ev)).toMatchObject({ what: 'pass' });
     expect((await anna.call('GET', '/api/pocket/me')).json.passes[0].value).toMatchObject({ status: 'revoked', revokedReason: 'cancelled_by_issuer' });
 
-    // Anna books herself and Mia; myBuxi cancels Mia's ride. Anna's list holds one card per event: the cancel
+    // Anna books herself and Mia; mybuxi cancels Mia's ride. Anna's list holds one card per event: the cancel
     // once (her space as purchaser, Mia's as traveller), and no "bought by Anna" for Mia's tickets.
     const id = (await anna.call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
     const put = await anna.call('PUT', `/api/baskets/${id}/travellers`, {

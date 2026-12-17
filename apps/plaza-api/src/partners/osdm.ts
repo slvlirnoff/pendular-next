@@ -1,5 +1,5 @@
 /**
- * Plaza's two OSDM gateways: SBB SMAPI 1.1.29 for trains, and the on-demand operator (myBuxi Gotthard,
+ * Plaza's two OSDM gateways: SBB SMAPI 1.1.29 for trains, and the on-demand operator (mybuxi Gotthard,
  * OSDM 3.12 trips with a DEMAND_RESPONSIVE ContinuousLeg). Both share offers, bookings, fulfillments and
  * refund offers; the on-demand gateway adds the trip search, on-hold offers and zones.
  * Same code against the mocks and the real gateways: only base URLs and credentials change.
@@ -29,7 +29,7 @@ function cards(card: Card): smapi.CardReference[] {
   return [];
 }
 
-/** myBuxi's cards (issuer 9039, the operator's code): passes as TRAVEL_PASS / MULTI_RIDE, discount cards as LOYALTY_CARD. */
+/** mybuxi's cards (issuer 9039, the operator's code): passes as TRAVEL_PASS / MULTI_RIDE, discount cards as LOYALTY_CARD. */
 const OPERATOR_CARDS: Record<PassKind, Pick<smapi.CardReference, 'type' | 'code'>> = {
   'mybuxi-week': { type: 'TRAVEL_PASS', code: 'MYBUXI_WEEK' },
   'mybuxi-month': { type: 'TRAVEL_PASS', code: 'MYBUXI_MONTH' },
@@ -56,7 +56,7 @@ export function passengerType(t: Traveller, on: string): string {
 export const anonymousPassengers = (ts: Traveller[], on: string, operator = false): smapi.AnonymousPassengerSpecification[] =>
   ts.map((t) => ({ externalRef: t.id, type: passengerType(t, on), dateOfBirth: t.birthDate, cards: cardsFor(t, operator) }));
 
-/** Every traveller by name (a family: the booker enters partner and children); contact details go on the purchaser. */
+/** Every traveller by name (a family: the booker enters partner and children); contact details go on the purchaser. The operator also gets x-swisspass. */
 export const passengerSpecs = (ts: Traveller[], on: string, operator = false): smapi.PassengerSpecification[] =>
   ts.map((t) => ({
     externalRef: t.id,
@@ -64,6 +64,8 @@ export const passengerSpecs = (ts: Traveller[], on: string, operator = false): s
     dateOfBirth: t.birthDate,
     cards: cardsFor(t, operator),
     detail: { firstName: t.firstName, lastName: t.lastName },
+    // The on-demand operator finds a rider by their SwissPass card number (hotline, portal); only a number read from SwissPass.
+    ...(operator && t.cardFrom?.number ? { 'x-swisspass': t.cardFrom.number } : {}),
   }));
 
 /** The person who books and pays, who may not travel. */

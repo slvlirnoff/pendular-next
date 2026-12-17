@@ -160,7 +160,7 @@ export interface FlexHours {
 export interface FlexFare {
   /** One adult: for a ride, its price over the fare zones it crosses; for a zone, its first zone. */
   chf: number;
-  /** Each further fare zone (myBuxi Gotthard: CHF 5). */
+  /** Each further fare zone (mybuxi Gotthard: CHF 5). */
   furtherZone?: number;
   /** The fare zones the ride goes through, when the operator has fare zones. */
   zones?: string[];
@@ -176,7 +176,7 @@ export interface FlexFare {
 export interface OnDemandRide {
   /** The zone (GTFS-Flex location or location group id): "odv_31". */
   zone: string;
-  /** The zone's name: "myBuxi Gotthardregion". */
+  /** The zone's name: "mybuxi Gotthardregion". */
   name: string;
   /** The service (GTFS route_short_name): "myBuxi-Gotthard". */
   service: string;
@@ -223,7 +223,7 @@ export interface FlexZoneSummary {
 export interface FlexStop extends LatLon {
   id: string;
   name: string;
-  /** The operator's fare zone of the stop (myBuxi Gotthard). */
+  /** The operator's fare zone of the stop (mybuxi Gotthard). */
   fareZone?: string;
   /** In a summer zone: served only in the summer season. */
   summer?: boolean;

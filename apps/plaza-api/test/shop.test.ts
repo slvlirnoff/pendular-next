@@ -13,7 +13,7 @@ import { fakeFetch, fakeState, type FakeState } from './fakes.js';
 
 const WHSEC = 'whsec_test';
 
-/** Zürich HB → Andermatt by train, then a myBuxi ride to Realp (the demo trip). */
+/** Zürich HB → Andermatt by train, then a mybuxi ride to Realp (the demo trip). */
 const payload = Buffer.from(
   JSON.stringify({
     from: { name: 'Zürich HB', stop: '8503000' },
@@ -24,7 +24,7 @@ const payload = Buffer.from(
     legs: [
       { line: 'IR 26', operator: 'SBB', from: 'Zürich HB', to: 'Göschenen', fromStop: '8503000', toStop: '8505119', departure: '2026-12-19T07:09:00Z', arrival: '2026-12-19T08:44:00Z' },
       { line: 'R', operator: 'MGB', from: 'Göschenen', to: 'Andermatt', fromStop: '8505119', toStop: '8505165', departure: '2026-12-19T08:52:00Z', arrival: '2026-12-19T09:01:00Z' },
-      { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: '2026-12-19T09:05:00Z', arrival: '2026-12-19T09:24:00Z', window: { start: '2026-12-19T09:05:00Z', end: '2026-12-19T09:15:00Z' } },
+      { mode: 'ondemand', line: 'mybuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: '2026-12-19T09:05:00Z', arrival: '2026-12-19T09:24:00Z', window: { start: '2026-12-19T09:05:00Z', end: '2026-12-19T09:15:00Z' } },
     ],
   }),
 ).toString('base64url');
@@ -119,7 +119,7 @@ describe('Plaza shop', () => {
   });
 
   it('keeps the window of a ride to a train ending at its planned pick-up', async () => {
-    // Andermatt 07:53 by myBuxi to Göschenen 07:59, IR 08:09: Paths planned 10 min of margin.
+    // Andermatt 07:53 by mybuxi to Göschenen 07:59, IR 08:09: Paths planned 10 min of margin.
     t.st.runs = { full: [], driveMin: 6 };
     const first = Buffer.from(
       JSON.stringify({
@@ -128,7 +128,7 @@ describe('Plaza shop', () => {
         departure: '2026-12-19T06:53:00Z',
         arrival: '2026-12-19T08:55:00Z',
         legs: [
-          { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Göschenen', fromCoord: [8.5947, 46.6366], toStop: '8505119', departure: '2026-12-19T06:53:00Z', arrival: '2026-12-19T06:59:00Z', window: { start: '2026-12-19T06:43:00Z', end: '2026-12-19T06:53:00Z' } },
+          { mode: 'ondemand', line: 'mybuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Göschenen', fromCoord: [8.5947, 46.6366], toStop: '8505119', departure: '2026-12-19T06:53:00Z', arrival: '2026-12-19T06:59:00Z', window: { start: '2026-12-19T06:43:00Z', end: '2026-12-19T06:53:00Z' } },
           { line: 'IR 26', operator: 'SBB', from: 'Göschenen', to: 'Zürich HB', fromStop: '8505119', toStop: '8503000', departure: '2026-12-19T07:09:00Z', arrival: '2026-12-19T08:55:00Z' },
         ],
       }),
@@ -146,7 +146,7 @@ describe('Plaza shop', () => {
   });
 
   describe('a full van', () => {
-    // Andermatt 07:53 by myBuxi to Göschenen 07:59 (Paths: 6 min, 10 min before the IR 08:09).
+    // Andermatt 07:53 by mybuxi to Göschenen 07:59 (Paths: 6 min, 10 min before the IR 08:09).
     const toTrain = Buffer.from(
       JSON.stringify({
         from: { name: 'Andermatt' },
@@ -154,7 +154,7 @@ describe('Plaza shop', () => {
         departure: '2026-12-19T06:53:00Z',
         arrival: '2026-12-19T08:55:00Z',
         legs: [
-          { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Göschenen', fromCoord: [8.5947, 46.6366], toStop: '8505119', departure: '2026-12-19T06:53:00Z', arrival: '2026-12-19T06:59:00Z', window: { start: '2026-12-19T06:43:00Z', end: '2026-12-19T06:53:00Z' } },
+          { mode: 'ondemand', line: 'mybuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Göschenen', fromCoord: [8.5947, 46.6366], toStop: '8505119', departure: '2026-12-19T06:53:00Z', arrival: '2026-12-19T06:59:00Z', window: { start: '2026-12-19T06:43:00Z', end: '2026-12-19T06:53:00Z' } },
           { line: 'IR 26', operator: 'SBB', from: 'Göschenen', to: 'Zürich HB', fromStop: '8505119', toStop: '8503000', departure: '2026-12-19T07:09:00Z', arrival: '2026-12-19T08:55:00Z' },
         ],
       }),
@@ -537,7 +537,7 @@ describe('Plaza shop', () => {
     expect(train.passengerSpecifications.map((x: any) => [x.detail.firstName, x.type, x.cards.map((c: any) => c.code).join()])).toEqual([
       ['Marc', 'PERSON', 'HALBTAX'], ['Julie', 'PERSON', ''], ['Léo', 'YOUTH', 'JUNIOR'], ['Zoé', 'FAMILY_CHILD', ''],
     ]);
-    // myBuxi takes no SBB card: the ride gets none (only the operator's own passes and cards).
+    // mybuxi takes no SBB card: the ride gets none (only the operator's own passes and cards).
     expect(sent.passengerSpecifications.every((x: any) => x.cards.length === 0)).toBe(true);
     expect(sent.purchaser).toMatchObject({ detail: { firstName: 'Claire', lastName: 'Rochat', email: 'claire@example.ch' } });
     const c = (await t.call('POST', `/api/baskets/${b.id}/checkout`, { email: 'claire@example.ch', accept: true })).json;

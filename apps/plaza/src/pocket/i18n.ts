@@ -1,5 +1,5 @@
 /** Pocket's screen texts. Texts shared with the shop (ticket status lines) come from Plaza's dictionary. */
-import { translate as plaza, type Key as PlazaKey, type Lang } from '../i18n';
+import { plural, translate as plaza, type Key as PlazaKey, type Lang } from '../i18n';
 
 const en = {
   tagline: 'Tickets and travel passes',
@@ -40,7 +40,7 @@ const en = {
   remove: 'Remove',
   passValid: 'Valid',
   passValidUntil: 'Valid until {date}',
-  passRidesLeft: '{n} rides left',
+  passRidesLeft: '{n} [[ride|rides]] left',
   passCancelled: 'Cancelled by {issuer}',
   passExpired: 'Expired',
   classN: 'Class {n}',
@@ -102,7 +102,7 @@ const en = {
   live: 'Live',
   offline: 'Updates paused',
   tabAlerts: "Notifications",
-  alertsUnread: "{n} new notifications",
+  alertsUnread: "{n} new [[notification|notifications]]",
   noAlerts: "No notifications yet.",
   alertsNew: "New",
   alertsEarlier: "Earlier",
@@ -167,7 +167,7 @@ const de: Dict = {
   remove: 'Entfernen',
   passValid: 'Gültig',
   passValidUntil: 'Gültig bis {date}',
-  passRidesLeft: 'Noch {n} Fahrten',
+  passRidesLeft: 'Noch {n} [[Fahrt|Fahrten]]',
   passCancelled: 'Von {issuer} aufgehoben',
   passExpired: 'Abgelaufen',
   classN: '{n}. Klasse',
@@ -229,7 +229,7 @@ const de: Dict = {
   live: 'Live',
   offline: 'Updates pausiert',
   tabAlerts: "Mitteilungen",
-  alertsUnread: "{n} neue Mitteilungen",
+  alertsUnread: "{n} [[neue Mitteilung|neue Mitteilungen]]",
   noAlerts: "Noch keine Mitteilungen.",
   alertsNew: "Neu",
   alertsEarlier: "Früher",
@@ -292,7 +292,7 @@ const fr: Dict = {
   remove: 'Retirer',
   passValid: 'Valable',
   passValidUntil: 'Valable jusqu’au {date}',
-  passRidesLeft: 'Encore {n} courses',
+  passRidesLeft: 'Encore {n} [[course|courses]]',
   passCancelled: 'Annulé par {issuer}',
   passExpired: 'Expiré',
   classN: '{n}e classe',
@@ -354,7 +354,7 @@ const fr: Dict = {
   live: 'En direct',
   offline: 'Mises à jour en pause',
   tabAlerts: "Notifications",
-  alertsUnread: "{n} nouvelles notifications",
+  alertsUnread: "{n} [[nouvelle notification|nouvelles notifications]]",
   noAlerts: "Aucune notification pour l’instant.",
   alertsNew: "Nouveau",
   alertsEarlier: "Plus tôt",
@@ -417,7 +417,7 @@ const it: Dict = {
   remove: 'Rimuovi',
   passValid: 'Valido',
   passValidUntil: 'Valido fino al {date}',
-  passRidesLeft: 'Ancora {n} corse',
+  passRidesLeft: 'Ancora {n} [[corsa|corse]]',
   passCancelled: 'Annullato da {issuer}',
   passExpired: 'Scaduto',
   classN: '{n}a classe',
@@ -479,7 +479,7 @@ const it: Dict = {
   live: 'In diretta',
   offline: 'Aggiornamenti in pausa',
   tabAlerts: "Notifiche",
-  alertsUnread: "{n} nuove notifiche",
+  alertsUnread: "{n} [[nuova notifica|nuove notifiche]]",
   noAlerts: "Ancora nessuna notifica.",
   alertsNew: "Nuove",
   alertsEarlier: "Precedenti",
@@ -511,5 +511,5 @@ export function pt(lang: Lang, key: PocketKey | PlazaKey, vars?: Record<string, 
   if (own === undefined) return plaza(lang, key as PlazaKey, vars);
   let s = own;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
-  return s;
+  return plural(s, vars?.n).replace(/\.\.(?=\s|$)/g, '.');
 }

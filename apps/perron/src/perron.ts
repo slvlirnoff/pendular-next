@@ -1,6 +1,6 @@
 /**
  * A Perron: a light gateway in front of one provider's own ticketing system (here the SBB SMAPI and the
- * myBuxi OSDM mocks). Marketplaces (Plaza) talk OSDM to the Perron exactly as to the provider: every call is
+ * mybuxi OSDM mocks). Marketplaces (Plaza) talk OSDM to the Perron exactly as to the provider: every call is
  * passed on unchanged. On the way the Perron keeps one record per traveller's ticket in the shared schema
  * (@pareto/schemas Ticket, the provider's own barcode and status), follows the provider's changes
  * (OSDM webhooks: an operator cancels one rider) and tells the marketplaces. Tickets stay the provider's:
@@ -13,7 +13,7 @@
  *   /x-perron/spaces/:account/{readers,tickets,passes,alerts}      a traveller's own space, for wallets (key of the wallet)
  *   POST /x-perron/webhooks/osdm                                   the provider's OSDM webhooks
  *   POST /x-perron/reset                                           demo: forget everything (X-Demo-Admin)
- *   GET  /portal                                                   the provider's portal (myBuxi): cancel one rider
+ *   GET  /portal                                                   the provider's portal (mybuxi): vans, runs, search, cancellations
  * Records live in memory, like the mocks behind it: a reset of the demo clears both.
  */
 import { createOsdmClient, OsdmError, priceValue, type smapi } from '@pareto/osdm';
@@ -21,7 +21,7 @@ import type { BookingEvent } from '@pareto/osdm/webhook';
 import { NSID, rappen, type Alert, type CancelReason, type Leg, type Pass, type PassKind, type Person, type StoredRecord, type Ticket, type TicketStatus } from '@pareto/schemas';
 import { Hono, type Context } from 'hono';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { portalPage, type PortalTicket } from './portal.js';
+import { portalPage, type BoardVan, type OpsRide, type OpsRun, type OpsVan, type PortalRider, type PortalTicket } from './portal.js';
 
 export interface Marketplace {
   name: string;
@@ -47,7 +47,7 @@ export interface Wallet {
 export interface PerronConfig {
   id: 'sbb' | 'mybuxi';
   name: string;
-  /** Company code (RICS 1185, myBuxi 9039). */
+  /** Company code (RICS 1185, mybuxi 9039). */
   code: string;
   /** The provider's OSDM API. */
   upstream: string;
@@ -59,7 +59,7 @@ export interface PerronConfig {
   marketplaces: Marketplace[];
   /** Wallets (Pocket) that read a traveller's own space once they are connected to it. */
   wallets?: Wallet[];
-  /** The provider's portal (myBuxi has one; SBB's Perron is headless). */
+  /** The provider's portal (mybuxi has one; SBB's Perron is headless). */
   portal?: boolean;
   /** Bearer the provider sends with its webhooks, if any. */
   webhookToken?: string;
@@ -85,6 +85,8 @@ interface BookingInfo {
   validFrom?: string;
   validUntil?: string;
   kind?: Ticket['kind'];
+  /** SwissPass card number per provider passenger id (x-swisspass from the marketplace): for the portal's search only, not in the records. */
+  swisspass?: Map<string, string>;
 }
 
 interface Space {
@@ -223,6 +225,8 @@ export function createPerron(cfg: PerronConfig) {
       const spec = p.externalRef ? specs.get(p.externalRef) : undefined;
       const before = info.passengers.get(p.id);
       const account = (spec as WithAccount | undefined)?.['x-account'] ?? before?.account;
+      const sp = (spec as { 'x-swisspass'?: string } | undefined)?.['x-swisspass'];
+      if (sp) (info.swisspass ??= new Map()).set(p.id, String(sp).slice(0, 24));
       info.passengers.set(p.id, {
         ...(p.externalRef ? { ref: p.externalRef } : {}),
         ...(account ? { account } : {}),
@@ -424,7 +428,7 @@ export function createPerron(cfg: PerronConfig) {
     return c.body(null, 204);
   });
 
-  /** The ride's own news (myBuxi): the pick-up window, the confirmed time, the van on its way, to everyone on it. */
+  /** The ride's own news (mybuxi): the pick-up window, the confirmed time, the van on its way, to everyone on it. */
   const rideSaid = new Map<string, string>();
   async function rideNews(bookingId: string, summary?: string) {
     const info = bookings.get(bookingId);
@@ -519,7 +523,7 @@ export function createPerron(cfg: PerronConfig) {
     return c.json({ rev, records: out });
   });
 
-  /** A pass as the provider says now (myBuxi's pass interface). */
+  /** A pass as the provider says now (mybuxi's pass interface). */
   async function readPass(number: string): Promise<{ number: string; product: string; name: string; status: string; validFrom: string; validUntil: string; left?: number; holderFirstName?: string; holderLastName?: string; holderDateOfBirth?: string } | null> {
     try {
       return await osdm.get(`/x-passes/${encodeURIComponent(number)}`);
@@ -566,7 +570,7 @@ export function createPerron(cfg: PerronConfig) {
     }
   }
 
-  /** Link a pass bought anywhere (myBuxi app, a shop) by its number: the provider's holder must be this traveller. */
+  /** Link a pass bought anywhere (mybuxi app, a shop) by its number: the provider's holder must be this traveller. */
   app.post('/x-perron/spaces/:account/passes', async (c) => {
     const r = reader(c);
     if (r instanceof Response) return r;
@@ -620,47 +624,258 @@ export function createPerron(cfg: PerronConfig) {
     return c.json({ ok: true });
   });
 
-  // ── The provider's portal (myBuxi): its tickets, and "cancel for this rider" through its own back office. ──
+  // ── The provider's portal (mybuxi): its vans and runs, a search over its tickets, cancellations through its own back office. ──
   if (cfg.portal) {
+    const zurichDay = (t = Date.now()) => new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' });
+    /** A Zurich wall time (yyyy-mm-dd, hh:mm) as a UTC instant. */
+    const zurichAt = (ymd: string, hhmm = '00:00') => {
+      const guess = Date.parse(`${ymd}T${hhmm}:00Z`);
+      const local = Date.parse(`${new Date(guess).toLocaleString('sv-SE', { timeZone: 'Europe/Zurich' }).replace(' ', 'T')}Z`);
+      return guess - (local - guess);
+    };
+    const ymdOk = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) ? s : undefined);
+    const hmOk = (s?: string) => (s && /^\d{2}:\d{2}$/.test(s) ? s : '');
+    /** Public demo: the portal names only the basket asked for; elsewhere it shows every ticket (or one basket's). */
+    const mayShow = (basketId: string | undefined, basket: string) => (basket ? basketId === basket : !cfg.demoPublic);
     const shown = (c: Context) => {
       const basket = c.req.query('basket') ?? '';
       if (cfg.demoPublic && !basket) return [];
       return [...tickets.values()].filter((k) => !basket || k.basketId === basket).sort((a, b) => b.record.rev - a.record.rev).slice(0, 60);
     };
     const row = (k: Kept): PortalTicket => ({ ...k.record.value, rev: k.record.rev });
-    app.get('/portal', (c) => c.html(portalPage({ name: cfg.name, tickets: shown(c).map(row), basket: c.req.query('basket') ?? '', needBasket: !!cfg.demoPublic && !c.req.query('basket'), done: c.req.query('done') ?? '', passDone: c.req.query('pass') ?? '' })));
+    const ageOn = (birth: string | undefined, on: string | undefined) => {
+      if (!birth) return undefined;
+      const d = new Date(on ?? Date.now());
+      const b = new Date(birth);
+      const age = d.getUTCFullYear() - b.getUTCFullYear() - (d.getUTCMonth() < b.getUTCMonth() || (d.getUTCMonth() === b.getUTCMonth() && d.getUTCDate() < b.getUTCDate()) ? 1 : 0);
+      return age < 6 ? 'under 6' : age < 16 ? `child ${age}` : undefined;
+    };
+    type Ops = { vehicles: OpsVan[]; runs: OpsRun[] };
+    /** One rider for the portal: the record, the SwissPass number the marketplace passed on, the pass from dispatch. */
+    const riderOf = (k: Kept, ride?: OpsRide, van?: string): PortalRider => {
+      const v = k.record.value;
+      const info = bookings.get(v.bookingId);
+      const pid = [...(info?.passengers ?? [])].find(([, p]) => p === v.passenger || (p.ref && p.ref === v.passenger.ref))?.[0];
+      const op = ride?.riders?.find((r) => r.fulfillmentId === v.fulfillmentId);
+      const leg = v.legs?.find((l) => l.mode === 'ondemand') ?? v.legs?.[0];
+      const sp = pid ? info?.swisspass?.get(pid) : undefined;
+      const pass = op?.pass ?? op?.cardNumber ?? (v.kind === 'pass' ? v.controlNumber : undefined);
+      const age = ageOn(v.passenger.birthDate, leg?.departure ?? v.validFrom);
+      return {
+        fulfillmentId: v.fulfillmentId, bookingId: v.bookingId, ...(v.bookingCode ? { bookingCode: v.bookingCode } : {}),
+        name: name(v.passenger) || v.passenger.ref || 'Rider', ...(age ? { age } : {}), ...(sp ? { swisspass: sp } : {}), ...(pass ? { pass } : {}),
+        ...(v.kind ? { kind: v.kind } : {}), status: v.status, ...(v.cancelledBy ? { cancelledBy: v.cancelledBy } : {}), ...(v.cancelReason ? { cancelReason: v.cancelReason } : {}),
+        ...(leg ? { from: leg.from, to: leg.to, ...(leg.departure ? { departure: leg.departure } : {}) } : {}),
+        ...(ride ? { window: { start: ride.windowStart, end: ride.windowEnd } } : {}), ...(van ? { van } : {}),
+        ...(v.price ? { price: v.price.amount } : {}), ...(v.purchaser && name(v.purchaser) ? { purchaser: name(v.purchaser) } : {}),
+      };
+    };
+    const readOps = async (day: string): Promise<Ops> => {
+      const from = new Date(zurichAt(day)).toISOString();
+      const to = new Date(zurichAt(day) + 86400_000).toISOString();
+      return osdm.get<Ops>(`/x-operations?${new URLSearchParams({ from, to })}`);
+    };
+    const why = (e: unknown) => (e instanceof OsdmError ? (e.problems[0]?.title ?? `HTTP ${e.status}`) : (e as Error).message);
+
+    /** The page; params stand in for the query after a form post (basket and the board's day and search). */
+    async function view(c: Context, extra: { error?: string; flash?: string; params?: URLSearchParams } = {}) {
+      const qp = (k: string) => (extra.params ? (extra.params.get(k) ?? undefined) : c.req.query(k));
+      const basket = qp('basket') ?? '';
+      const today = zurichDay();
+      // Opened from a basket without a day: the day of its next ride, so the visitor lands on their van.
+      const next = basket && !qp('day')
+        ? [...tickets.values()].filter((k) => k.basketId === basket && k.record.value.kind === 'ride' && k.record.value.status === 'active').map((k) => Date.parse(k.record.value.legs?.[0]?.departure ?? '')).filter((t) => t > Date.now() - 3600_000).sort((a, b) => a - b)[0]
+        : undefined;
+      const day = ymdOk(qp('day')) ?? (next ? zurichDay(next) : today);
+      const query = { q: (qp('q') ?? '').trim().slice(0, 80), day: qp('day') && day !== today ? day : '', from: hmOk(qp('from')), to: hmOk(qp('to')), status: ['active', 'cancelled'].includes(qp('status') ?? '') ? qp('status')! : '' };
+      let ops: Ops = { vehicles: [], runs: [] };
+      let opsError: string | undefined;
+      try {
+        ops = await readOps(day);
+      } catch (e) {
+        opsError = `${cfg.name}'s dispatch did not answer (${why(e)}).`;
+      }
+      const vans = new Map(ops.vehicles.map((v) => [v.id, v]));
+      const byBooking = new Map<string, Kept[]>();
+      for (const k of tickets.values()) (byBooking.get(k.record.value.bookingId) ?? byBooking.set(k.record.value.bookingId, []).get(k.record.value.bookingId)!).push(k);
+      const onBoard = new Set<string>();
+      const now = Date.now();
+      const board: BoardVan[] = ops.vehicles.map((van) => ({
+        van,
+        runs: ops.runs.filter((r) => r.vehicleId === van.id).map((run) => {
+          const rides = run.rides.map((ride) => {
+            const ks = ride.bookingId ? (byBooking.get(ride.bookingId) ?? []) : [];
+            const mine = ks.length > 0 && mayShow(ks[0]!.basketId, basket);
+            for (const k of ks) onBoard.add(k.record.value.fulfillmentId);
+            return { ride, shown: mine, riders: mine ? ks.map((k) => riderOf(k, ride, van.name)) : [] };
+          });
+          const past = Date.parse(run.end) < now;
+          // A run may be cancelled whole when the portal may act on every booking on it (seeded rides are no one's).
+          // Public demo: only a run that holds one of the visitor's bookings and no one else's.
+          const cancellable = !cfg.demoPublic || (rides.some((x) => x.shown) && rides.every((x) => x.ride.kind === 'background' || x.shown));
+          return { run, rides, past, cancellable };
+        }),
+      }));
+      const ridesOf = (k: Kept) => {
+        for (const run of ops.runs) for (const ride of run.rides) if (ride.bookingId === k.record.value.bookingId) return { ride, van: vans.get(run.vehicleId)?.name };
+        return undefined;
+      };
+      const visible = [...tickets.values()].filter((k) => mayShow(k.basketId, basket));
+      const asRider = (k: Kept) => {
+        const r = ridesOf(k);
+        return riderOf(k, r?.ride, r?.van);
+      };
+      // The search: words over name, purchaser, SwissPass, booking, pass and places; the day and times on the pick-up.
+      const searching = !!(query.q || query.from || query.to || query.status);
+      let results: PortalRider[] | null = null;
+      if (searching) {
+        const words = query.q.toLowerCase().split(/\s+/).filter(Boolean);
+        // A time limits the search to that day (the board's); words alone search every day.
+        const lo = query.from ? zurichAt(day, query.from) : query.to ? zurichAt(day) : -Infinity;
+        const hi = query.to ? zurichAt(day, query.to) + 59_999 : query.from ? zurichAt(day) + 86400_000 : Infinity;
+        results = visible
+          .map(asRider)
+          .filter((r) => {
+            if (query.status === 'active' && r.status !== 'active') return false;
+            if (query.status === 'cancelled' && r.status !== 'cancelled' && r.status !== 'refunded') return false;
+            const t = Date.parse(r.window?.start ?? r.departure ?? '');
+            if ((lo !== -Infinity || hi !== Infinity) && r.kind !== 'pass' && !(t >= lo && t <= hi)) return false;
+            if ((lo !== -Infinity || hi !== Infinity) && r.kind === 'pass') return false;
+            const hay = [r.name, r.purchaser, r.swisspass, r.swisspass?.replace(/\D/g, ''), r.bookingCode, r.bookingId, r.fulfillmentId, r.pass, r.from, r.to, r.van].filter(Boolean).join(' ').toLowerCase();
+            return words.every((w) => hay.includes(w));
+          })
+          .sort((a, b) => Date.parse(a.window?.start ?? a.departure ?? '') - Date.parse(b.window?.start ?? b.departure ?? '') || a.name.localeCompare(b.name))
+          .slice(0, 100);
+      }
+      const dayRuns = ops.runs.filter((r) => zurichDay(Date.parse(r.start)) === day);
+      const dayTickets = [...tickets.values()].filter((k) => k.record.value.kind === 'ride' && zurichDay(Date.parse(k.record.value.legs?.[0]?.departure ?? '')) === day);
+      const stats = {
+        runs: dayRuns.length,
+        riders: dayRuns.reduce((s, r) => s + r.rides.reduce((t, x) => t + (x.riders?.filter((p) => p.ticketStatus === 'FULFILLED' || p.ticketStatus === 'CHECKEDIN').length ?? x.seats), 0), 0),
+        seatsBooked: dayRuns.reduce((s, r) => s + r.seats, 0),
+        seatsOffered: dayRuns.reduce((s, r) => s + (vans.get(r.vehicleId)?.seats ?? 0), 0),
+        cancelled: dayTickets.filter((k) => k.record.value.status === 'cancelled' || k.record.value.status === 'refunded').length,
+        vansOut: board.filter((b) => !b.runs.length).length,
+      };
+      const passes = visible.filter((k) => k.record.value.kind === 'pass').sort((a, b) => b.record.rev - a.record.rev).slice(0, 40).map(asRider);
+      // Tickets of the visible scope that are on no run of the day (cancelled rides, other days), newest first.
+      const recent = visible.filter((k) => k.record.value.kind === 'ride' && !onBoard.has(k.record.value.fulfillmentId)).sort((a, b) => b.record.rev - a.record.rev).slice(0, 40).map(asRider);
+      const n = Number(qp('cancelled') ?? NaN);
+      const pass = qp('pass');
+      return portalPage({
+        name: cfg.name, basket, needBasket: !!cfg.demoPublic && !basket, publicDemo: !!cfg.demoPublic, day, today, query, results, board, ...(opsError ? { opsError } : {}), stats, passes, recent,
+        ...(extra.error ? { error: extra.error } : {}),
+        ...(extra.flash ? { flash: extra.flash } : Number.isFinite(n) ? { flash: n ? `${n} ticket${n === 1 ? '' : 's'} cancelled. The riders and the marketplace are told.` : 'Nothing to cancel.' } : pass ? { flash: `Pass ${pass} cancelled.` } : {}),
+        done: qp('done') ?? '',
+      });
+    }
+
+    app.get('/portal', async (c) => c.html(await view(c)));
     app.get('/portal/tickets.json', (c) => c.json({ rev, tickets: shown(c).map(row) }));
-    /** myBuxi withdraws a pass (through its own system); every space it is linked to shows it revoked. */
+    /** mybuxi withdraws a pass (through its own system); every space it is linked to shows it revoked. */
     app.post('/portal/passes/cancel', async (c) => {
       const form = await c.req.parseBody();
       const basket = String(form.basket ?? '');
       const n = String(form.number ?? '').trim().toUpperCase();
-      const page = (error: string, status: 404 | 409) => c.html(portalPage({ name: cfg.name, tickets: shown(c).map(row), basket, needBasket: false, done: '', error }), status);
-      if (!/^[A-Z0-9-]{4,24}$/.test(n)) return page('Enter a pass number.', 409);
+      const fail = async (error: string, status: 404 | 409) => {
+        const html = await view(c, { error, params: formParams(basket, '') });
+        return c.html(html, status);
+      };
+      if (!/^[A-Z0-9-]{4,24}$/.test(n)) return fail('Enter a pass number.', 409);
       try {
         await osdm.post(`/x-passes/${encodeURIComponent(n)}/x-cancel`, {});
       } catch (e) {
-        const why = e instanceof OsdmError ? (e.problems[0]?.title ?? `HTTP ${e.status}`) : (e as Error).message;
-        return page(`Not cancelled: ${why}`, e instanceof OsdmError && e.status === 404 ? 404 : 409);
+        return fail(`Not cancelled: ${why(e)}`, e instanceof OsdmError && e.status === 404 ? 404 : 409);
       }
       await passChanged(n);
       return c.redirect(`${cfg.publicUrl}/portal?${new URLSearchParams({ ...(basket ? { basket } : {}), pass: n })}`, 303);
     });
+
+    /**
+     * Cancel through mybuxi's own back office: one rider (scope rider, id = fulfilment), every rider of a booking
+     * (booking), every booking on a van run (run, id = run), or every run of a van from now to the end of the day
+     * (van, id = vehicle, day = the board's day). The provider sends FULFILLMENT_CHANGED per booking; the records
+     * are read again at once so the portal shows them.
+     */
+    async function cancel(o: { scope: string; id: string; reason: string; basket: string; day?: string }): Promise<{ ok: true; n: number; fid?: string } | { ok: false; status: 400 | 404 | 409; error: string }> {
+      const reason = REASONS.includes(o.reason as CancelReason) && o.reason !== 'purchaser_request' ? o.reason : '';
+      if (!reason) return { ok: false, status: 400, error: 'Pick a reason.' };
+      const scoped = (k?: Kept) => !!k && (!cfg.demoPublic || (!!o.basket && k.basketId === o.basket));
+      const body: { reason: string; fulfillments?: { bookingId: string; fulfillmentId: string }[]; runs?: string[]; basketId?: string } = { reason, ...(cfg.demoPublic ? { basketId: o.basket } : {}) };
+      let fid: string | undefined;
+      if (o.scope === 'rider') {
+        const k = tickets.get(o.id);
+        if (!scoped(k)) return { ok: false, status: 404, error: 'No such ticket.' };
+        fid = o.id;
+        body.fulfillments = [{ bookingId: k!.record.value.bookingId, fulfillmentId: o.id }];
+      } else if (o.scope === 'booking') {
+        const ks = [...tickets.values()].filter((k) => k.record.value.bookingId === o.id && k.record.value.status === 'active');
+        if (!ks.length || !ks.every(scoped)) return { ok: false, status: 404, error: 'No active tickets on this booking.' };
+        body.fulfillments = ks.map((k) => ({ bookingId: o.id, fulfillmentId: k.record.value.fulfillmentId }));
+      } else if (o.scope === 'run' || o.scope === 'van') {
+        if (cfg.demoPublic && !o.basket) return { ok: false, status: 404, error: 'Open the portal from your basket.' };
+        let ops: Ops;
+        try {
+          ops = await readOps(ymdOk(o.day) ?? zurichDay());
+        } catch (e) {
+          return { ok: false, status: 409, error: `Not cancelled: ${why(e)}` };
+        }
+        const runs = o.scope === 'run' ? ops.runs.filter((r) => r.id === o.id) : ops.runs.filter((r) => r.vehicleId === o.id && Date.parse(r.end) >= Date.now());
+        if (!runs.length) return { ok: false, status: 404, error: o.scope === 'run' ? 'No such run.' : 'This van has no runs left that day.' };
+        // Public demo: a run is the visitor's to cancel only when every booking on it is theirs.
+        const own = (x: OpsRide) => !!x.bookingId && [...tickets.values()].some((k) => k.record.value.bookingId === x.bookingId && k.basketId === o.basket);
+        if (cfg.demoPublic && runs.some((r) => !r.rides.some(own))) return { ok: false, status: 409, error: 'None of your bookings is on this run.' };
+        if (cfg.demoPublic && runs.some((r) => r.rides.some((x) => x.kind !== 'background' && !own(x)))) {
+          return { ok: false, status: 409, error: 'Other visitors ride in this van: in the public demo only your own riders can be cancelled.' };
+        }
+        body.runs = runs.map((r) => r.id);
+      } else return { ok: false, status: 400, error: 'Unknown cancellation.' };
+      let r: { cancelled: { bookingId: string; fulfillmentIds: string[] }[]; refused: { detail: string }[] };
+      try {
+        r = await osdm.with(o.basket ? { 'X-Plaza-Basket': o.basket } : {}).post('/x-operator-cancel', body);
+      } catch (e) {
+        return { ok: false, status: 409, error: `Not cancelled: ${why(e)}` };
+      }
+      for (const b of r.cancelled) await refresh(b.bookingId, 'cancelled in the portal').catch(() => undefined);
+      const n = r.cancelled.reduce((s, x) => s + x.fulfillmentIds.length, 0);
+      if (!n && r.refused.length) return { ok: false, status: 409, error: `Not cancelled: ${r.refused[0]!.detail}` };
+      return { ok: true, n, ...(fid ? { fid } : {}) };
+    }
+    /** What a form brought back: the basket and the board's day and search. */
+    function formParams(basket: string, back: string) {
+      const q = new URLSearchParams();
+      const was = new URLSearchParams(back);
+      for (const k of ['day', 'q', 'from', 'to', 'status']) if (was.get(k)) q.set(k, was.get(k)!.slice(0, 80));
+      if (basket) q.set('basket', basket);
+      return q;
+    }
+    const backTo = (back: string, basket: string, extra: Record<string, string>) => {
+      const q = new URLSearchParams();
+      const was = new URLSearchParams(back);
+      for (const k of ['day', 'q', 'from', 'to', 'status']) if (was.get(k)) q.set(k, was.get(k)!.slice(0, 80));
+      if (basket) q.set('basket', basket);
+      for (const [k, v] of Object.entries(extra)) q.set(k, v);
+      return `${cfg.publicUrl}/portal?${q}`;
+    };
+    app.post('/portal/cancel', async (c) => {
+      const form = await c.req.parseBody();
+      const s = (k: string) => String(form[k] ?? '');
+      const basket = s('basket');
+      const back = s('back');
+      const r = await cancel({ scope: s('scope'), id: s('id'), reason: s('reason'), basket, day: new URLSearchParams(back).get('day') ?? undefined });
+      if (!r.ok) {
+        if (r.status === 404 && cfg.demoPublic) return c.text('No such ticket', 404);
+        return c.html(await view(c, { error: r.error, params: formParams(basket, back) }), r.status);
+      }
+      return c.redirect(backTo(back, basket, { cancelled: String(r.n), ...(r.fid ? { done: r.fid } : {}) }), 303);
+    });
+    /** One rider (the portal's first form, kept for links and tests). */
     app.post('/portal/tickets/:fid/cancel', async (c) => {
       const form = await c.req.parseBody();
       const basket = String(form.basket ?? '');
-      const k = tickets.get(c.req.param('fid'));
-      if (!k || (cfg.demoPublic && k.basketId !== basket)) return c.text('No such ticket', 404);
-      const reason = String(form.reason ?? 'passenger_hotline_cancel');
-      try {
-        await osdm.with(k.basketId ? { 'X-Plaza-Basket': k.basketId } : {}).post(`/bookings/${encodeURIComponent(k.record.value.bookingId)}/fulfillments/${encodeURIComponent(k.record.value.fulfillmentId)}/x-operator-cancel`, { reason });
-      } catch (e) {
-        const why = e instanceof OsdmError ? (e.problems[0]?.title ?? `HTTP ${e.status}`) : (e as Error).message;
-        return c.html(portalPage({ name: cfg.name, tickets: shown(c).map(row), basket, needBasket: false, done: '', error: `Not cancelled: ${why}` }), 409);
-      }
-      // The provider's webhook updates the record; read it now as well, so the portal shows it at once.
-      await refresh(k.record.value.bookingId, 'cancelled in the portal').catch(() => undefined);
-      return c.redirect(`${cfg.publicUrl}/portal?${new URLSearchParams({ ...(basket ? { basket } : {}), done: k.record.value.fulfillmentId })}`, 303);
+      const r = await cancel({ scope: 'rider', id: c.req.param('fid'), reason: String(form.reason ?? 'passenger_hotline_cancel'), basket });
+      if (!r.ok) return r.status === 404 ? c.text('No such ticket', 404) : c.html(await view(c, { error: r.error, params: formParams(basket, '') }), r.status);
+      return c.redirect(`${cfg.publicUrl}/portal?${new URLSearchParams({ ...(basket ? { basket } : {}), done: c.req.param('fid') })}`, 303);
     });
   }
 

@@ -28,7 +28,7 @@ async function rideOffer(pax: object[], hour: number) {
   return c.post<OfferCollectionResponse>('/offers', { tripIds: [t.trips[0]!.id], anonymousPassengerSpecifications: pax });
 }
 
-describe('myBuxi passes', () => {
+describe('mybuxi passes', () => {
   it('sells the Gotthard passes at the published prices', async () => {
     const o = await od().post<OfferCollectionResponse>('/offers', { nonTripSearchCriteria: { validFrom: new Date().toISOString() }, anonymousPassengerSpecifications: [anna] });
     const by = Object.fromEntries(o.offers!.map((x) => [x.products![0]!.code, x.offerSummary!.minimalPrice.amount]));

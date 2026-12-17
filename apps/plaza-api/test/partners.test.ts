@@ -1,10 +1,10 @@
 /**
  * Plaza against the real partner mocks (apps/partners), in-process: the hub and four mocks on ports, Plaza's
- * API on a port too, so Stripe and myBuxi webhooks reach it. The fakes in test/fakes.ts share Plaza's own
+ * API on a port too, so Stripe and mybuxi webhooks reach it. The fakes in test/fakes.ts share Plaza's own
  * assumptions; this test does not (review of PR 242, round 1).
- * Flow: a family of four from a Paths link (train Zürich HB → Andermatt + myBuxi to Realp), booked by someone
+ * Flow: a family of four from a Paths link (train Zürich HB → Andermatt + mybuxi to Realp), booked by someone
  * who stays home, hold, "More time", Stripe Checkout with the 4242 test card, webhook, tickets, ride status, refund.
- * Plaza's OSDM calls go through the providers' Perrons (apps/perron), as in the demo; myBuxi's webhooks reach Plaza
+ * Plaza's OSDM calls go through the providers' Perrons (apps/perron), as in the demo; mybuxi's webhooks reach Plaza
  * through its Perron.
  */
 import { serve } from '@hono/node-server';
@@ -26,7 +26,7 @@ const BASE = 18700;
 const url = (n: number) => `http://127.0.0.1:${BASE + n}`;
 const PLAZA = BASE + 91;
 
-/** Two days ahead, 08:09 Zurich (07:09Z in winter): inside myBuxi's hours and booking horizon. */
+/** Two days ahead, 08:09 Zurich (07:09Z in winter): inside mybuxi's hours and booking horizon. */
 const day = (() => {
   const d = new Date(Date.now() + 2 * 86400_000);
   return d.toISOString().slice(0, 10);
@@ -43,7 +43,7 @@ const payload = Buffer.from(
     legs: [
       { line: 'IR 26', operator: 'SBB', from: 'Zürich HB', to: 'Göschenen', fromStop: '8503000', toStop: '8505119', departure: z('07:09'), arrival: z('08:44') },
       { line: 'R', operator: 'MGB', from: 'Göschenen', to: 'Andermatt', fromStop: '8505119', toStop: '8505165', departure: z('08:52'), arrival: z('09:01') },
-      { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: z('09:05'), arrival: z('09:24'), window: { start: z('09:05'), end: z('09:15') } },
+      { mode: 'ondemand', line: 'mybuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: z('09:05'), arrival: z('09:24'), window: { start: z('09:05'), end: z('09:15') } },
     ],
   }),
 ).toString('base64url');
@@ -85,10 +85,10 @@ beforeAll(async () => {
   const partners = createPartners(cfg);
   const servers = [serve({ fetch: partners.hub.app.fetch, port: BASE, hostname: '127.0.0.1' }), ...partners.mocks.map((m) => serve({ fetch: m.app.fetch, port: m.info.port, hostname: '127.0.0.1' }))];
 
-  // The providers' Perrons in front of the SMAPI and myBuxi mocks.
+  // The providers' Perrons in front of the SMAPI and mybuxi mocks.
   const pc = { client: { id: 'perron', secret: 'perron-demo-secret' }, marketplaces: [{ name: 'Plaza', key: 'plaza-test-key', webhookUrl: `http://127.0.0.1:${PLAZA}/api/webhooks/osdm` }] };
   const sbbPerron = createPerron({ ...pc, id: 'sbb', name: 'SBB', code: '1185', upstream: url(3), tokenUrl: `${url(3)}/oauth2/v2.0/token`, publicUrl: url(11) });
-  const mybuxiPerron = createPerron({ ...pc, id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, publicUrl: url(12), portal: true });
+  const mybuxiPerron = createPerron({ ...pc, id: 'mybuxi', name: 'mybuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, publicUrl: url(12), portal: true });
   servers.push(serve({ fetch: sbbPerron.app.fetch, port: BASE + 11, hostname: '127.0.0.1' }), serve({ fetch: mybuxiPerron.app.fetch, port: BASE + 12, hostname: '127.0.0.1' }));
 
   // PLAZA_TEST_DATABASE_URL: the same on a real Postgres (in a schema of its own), which refuses some SQL PGlite takes.
@@ -144,7 +144,7 @@ describe('Plaza with the partner mocks', () => {
     const p = await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family, contact: booker });
     expect(p.status).toBe(200);
     const [train, ride] = p.json.segments;
-    // myBuxi, Andermatt to Realp, two zones (CHF 8 + 5): 13 + 13 + 6.50 (12-15) + 0 (under 12)
+    // mybuxi, Andermatt to Realp, two zones (CHF 8 + 5): 13 + 13 + 6.50 (12-15) + 0 (under 12)
     expect(ride.offer.price.amount).toBe(3250);
     expect(train.offer.price.amount).toBeGreaterThan(0);
     // GA and the under 6 travel free on the train; the Junior card too, with an adult along
@@ -160,7 +160,7 @@ describe('Plaza with the partner mocks', () => {
       expect(state[k].bookings[0].passengers.map((x: { name: string }) => x.name)).toEqual(['Anna Muster', 'Marco Muster', 'Lea Muster', 'Nino Muster']);
     }
 
-    // More time: the hold never gets shorter; SMAPI books a fresh offer, myBuxi extends with an on-hold offer.
+    // More time: the hold never gets shorter; SMAPI books a fresh offer, mybuxi extends with an on-hold offer.
     const e = await call('POST', `/api/baskets/${id}/extend`);
     expect(e.status).toBe(200);
     expect(Date.parse(e.json.holdUntil)).toBeGreaterThanOrEqual(Date.parse(h.json.holdUntil));
@@ -203,7 +203,7 @@ describe('Plaza with the partner mocks', () => {
     const booker0 = await db.query<{ n: number }>('select count(*)::int as n from traveller where basket_id = $1 and is_booker', [id]);
     expect(booker0.rows[0]!.n).toBe(0);
 
-    // Ride status from myBuxi, then a refund of the ride.
+    // Ride status from mybuxi, then a refund of the ride.
     const rs = await call('POST', `/api/baskets/${id}/ride-status`);
     expect(rs.json.segments[1].rideStatus?.status).toBeDefined();
     const ro = await call('POST', `/api/baskets/${id}/segments/S2/refund-offer`);
@@ -366,7 +366,7 @@ describe('Plaza with the partner mocks', () => {
     const total = (await db.query<{ t: number; paid: number }>('select (select sum(amount_chf) from refund where order_id = $1 and booking_id = $2) t, (select amount_chf from booking where id = $2) paid', [order, `BK-${id}-S2`])).rows[0]!;
     expect(Number(total.t)).toBe(Number(total.paid));
   }, 30_000);
-  it('sells a myBuxi weekly pass, then the holder shows it when booking a ride and rides free', async () => {
+  it('sells a mybuxi weekly pass, then the holder shows it when booking a ride and rides free', async () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date());
     const anna = family[0]!;
     // Buy: a basket of its own, priced by the operator, the holder is the one traveller. For the two zones of the
@@ -398,7 +398,7 @@ describe('Plaza with the partner mocks', () => {
     const ride = p.json.segments[1];
     expect(ride.offer.perTraveller).toMatchObject({ T1: 0, T2: 1170, T3: 650, T4: 0 });
     expect(ride.offer.applied.T1).toContain(number);
-    // The train is not touched by myBuxi passes.
+    // The train is not touched by mybuxi passes.
     expect(p.json.segments[0].offer.applied).toBeUndefined();
     // Someone else's pass: the full fare and the reason, nothing booked with it.
     const wrong = await call('PUT', `/api/baskets/${r}/travellers`, { travellers: [anna, { ...family[1]!, pass: { kind: 'mybuxi-week', number } }, ...family.slice(2)], contact: booker });
@@ -423,7 +423,7 @@ describe('Plaza with the partner mocks', () => {
     expect(fc.json.payment.url).toBeUndefined();
     expect(fc.json.segments[0].tickets).toHaveLength(1);
     expect(fc.json.orderNo).toBeTruthy();
-    // ...and it can be cancelled: nothing to pay back, the seat goes back to myBuxi.
+    // ...and it can be cancelled: nothing to pay back, the seat goes back to mybuxi.
     const fo = await call('POST', `/api/baskets/${free}/segments/S1/refund-offer`);
     expect(fo.status).toBe(200);
     const fr = await call('POST', `/api/baskets/${free}/segments/S1/refund`);
@@ -486,7 +486,7 @@ describe('Plaza with the partner mocks', () => {
     expect(tp.json.segments[0].offer.perTraveller).toEqual({ T1: 40500, T2: 40500, T3: 0, T4: 0 });
     expect(Date.parse(tp.json.segments[0].product.validUntil) - Date.parse(tp.json.segments[0].product.validFrom)).toBe((3 * 24 + 5) * 3600_000);
   }, 30_000);
-  it('myBuxi cancels one rider through its Perron: the ticket shows cancelled, refund pending, then support pays it back', async () => {
+  it('mybuxi cancels one rider through its Perron: the ticket shows cancelled, refund pending, then support pays it back', async () => {
     // Anna books for herself and Luca (the demo story); the train and the ride, one ticket each per operator.
     const two = [family[0]!, { id: '', firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03', card: 'ga' }];
     const id = (await call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
@@ -513,7 +513,7 @@ describe('Plaza with the partner mocks', () => {
     expect(own.json.ticket.passenger.account).toBeUndefined();
     expect((await call('GET', '/api/tickets/mybuxi.nonexistentnonexistent')).status).toBe(404);
 
-    // myBuxi cancels Luca's ride in its Perron portal (he rang the hotline).
+    // mybuxi cancels Luca's ride in its Perron portal (he rang the hotline).
     mail.box.length = 0;
     const r = await fetch(`${url(12)}/portal/tickets/${luca.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: id, reason: 'passenger_hotline_cancel' }), redirect: 'manual' });
     expect(r.status).toBe(303);

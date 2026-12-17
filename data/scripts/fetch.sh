@@ -26,7 +26,7 @@ GTFS_PREVIOUS_URL="${GTFS_PREVIOUS_URL:-https://data.opentransportdata.swiss/dat
 OSM_URL="${OSM_URL:-https://planet.osm.ch/switzerland-padded.osm.pbf}"
 # Départements next to Geneva (Haute-Savoie, Ain). Add others the same way, separated by spaces.
 OSM_EXTRA="${OSM_EXTRA-https://download.openstreetmap.fr/extracts/europe/france/rhone_alpes/haute_savoie-latest.osm.pbf https://download.openstreetmap.fr/extracts/europe/france/rhone_alpes/ain-latest.osm.pbf}"
-# On-demand zones (GTFS-Flex, SKI): shuttles such as myBuxi. scripts/build-flex.py repairs the
+# On-demand zones (GTFS-Flex, SKI): shuttles such as mybuxi. scripts/build-flex.py repairs the
 # headers MOTIS cannot read (", location_id") and writes the zones, hours and booking rules that
 # Paths shows (build/flex.json, read by apps/api as FLEX_PATH). Fetched while motis/config.yml
 # names input/gtfs-flex.zip.

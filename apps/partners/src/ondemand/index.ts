@@ -1,3 +1,4 @@
+import { birth, DOC, docDate, docDay, productName } from '../shared/docText.js';
 import { Hono } from 'hono';
 import type { AdmissionOfferPart, AnonymousPassengerSpecification, ContinuousLeg, Offer, OfferCollectionRequest, Place, Trip, TripSearchCriteria } from '@pareto/osdm/smapi';
 import { chf, stopNumberOf, stopRef } from '@pareto/osdm/smapi';
@@ -14,7 +15,7 @@ import { ONDEMAND_CONSOLE_JS } from './console.js';
 import { DEFAULT_PASS_ZONES, isPassProduct, ISSUER, PASS_PRODUCTS, passNumber, passPrice, Passes, passZones, validity, zoneNames, type IssuedPass, type PassProduct, type RiderFare } from './tariff.js';
 
 /**
- * myBuxi Gotthard reached through OSDM 3.12, its rides sold as trips: POST /trips-collection returns a
+ * mybuxi Gotthard reached through OSDM 3.12, its rides sold as trips: POST /trips-collection returns a
  * ContinuousLeg with continuousMode DEMAND_RESPONSIVE and a pickup window; offers by trip ids; bookings;
  * A ride goes from one of mybuxi's virtual stops to another (data/mybuxi/gotthard.json): a place that is
  * not a stop is taken to the nearest stop served that day, and the trip says the walk (x-walk); its fare
@@ -51,7 +52,7 @@ export function createOndemand(info: MockInfo): Mock {
     { id: process.env.ONDEMAND_CLIENT_ID ?? 'plaza-demo', secret: process.env.ONDEMAND_CLIENT_SECRET ?? 'plaza-demo-secret' },
     // Paths asks the seats at the pick-ups it plans (packages/paths/src/seats.ts), with a client of its own.
     { id: process.env.ONDEMAND_PATHS_CLIENT_ID ?? 'paths', secret: process.env.ONDEMAND_PATHS_CLIENT_SECRET ?? 'paths-demo-secret' },
-    // myBuxi's Perron (apps/perron): reads tickets again after a change and sends the portal's cancellations.
+    // mybuxi's Perron (apps/perron): reads tickets again after a change and sends the portal's cancellations.
     { id: process.env.ONDEMAND_PERRON_CLIENT_ID ?? 'perron', secret: process.env.ONDEMAND_PERRON_CLIENT_SECRET ?? 'perron-demo-secret' },
   ];
   const dispatcher = new Dispatcher();
@@ -60,7 +61,7 @@ export function createOndemand(info: MockInfo): Mock {
   let deliveries: Delivery[] = [];
 
   const core = new OsdmCore({
-    partner: 'ondemand', info, issuer: { code: '9039', name: 'myBuxi Gotthard' }, holdMinutes: HOLD_MINUTES, docColor: [0.059, 0.463, 0.431], faults,
+    partner: 'ondemand', info, issuer: { code: '9039', name: 'mybuxi Gotthard' }, holdMinutes: HOLD_MINUTES, docColor: [0.059, 0.463, 0.431], faults,
     onChange: (b, what) => {
       if (what === 'confirmed') {
         webhook(b, 'FULFILLMENT_AVAILABLE', 'Tickets available');
@@ -175,29 +176,30 @@ export function createOndemand(info: MockInfo): Mock {
         if (ob && ob.status === 'FULFILLED') narrow(ob, `A second rider joined the van (${b.booking.bookingCode})`);
       }
     },
-    ticket: (b, p) => {
+    ticket: (b, p, lang) => {
+      const w = DOC[lang];
       const pass = passOf(b);
       if (pass) {
         const def = PASS_PRODUCTS[pass.product];
-        const d = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso));
+        const last = docDate(new Date(Date.parse(pass.validUntil) - 1), lang);
         return {
-          title: def.name,
+          title: productName(pass.product, def.name, lang),
           lines: [
-            pass.holder ? `${pass.holder.firstName} ${pass.holder.lastName}, born ${pass.holder.dateOfBirth}` : 'Transferable: one field per rider and zone',
-            `Pass number ${pass.number}`,
-            def.rides ? `${def.rides} rides, valid until ${d(new Date(Date.parse(pass.validUntil) - 1).toISOString())}` : `Valid ${d(pass.validFrom)} to ${d(new Date(Date.parse(pass.validUntil) - 1).toISOString())}`,
-            'myBuxi Gotthard, one zone (odv_31). Give the pass number when you book a ride.',
+            pass.holder ? w.born(`${pass.holder.firstName} ${pass.holder.lastName}`, lang === 'en' ? pass.holder.dateOfBirth : birth(pass.holder.dateOfBirth)) : w.transferable,
+            w.passNo(pass.number),
+            def.rides ? w.rides(def.rides, last) : w.validFromTo(docDate(pass.validFrom, lang), last),
+            w.passZone,
           ],
         };
       }
       const m = tripMeta(b);
       return {
-        title: m ? `${m.from.name} → ${m.to.name}` : 'myBuxi ride',
+        title: m ? `${m.from.name} → ${m.to.name}` : w.ride,
         lines: [
-          `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : 'Rider'}`,
-          m ? `${new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', weekday: 'short', day: 'numeric', month: 'short' }).format(m.option.pickup)} · pickup ${hhmm(m.option.windowStart.toISOString())}-${hhmm(m.option.windowEnd.toISOString())}` : '',
-          'myBuxi Gotthard on-demand shuttle, zone odv_31',
-          'The exact pickup time comes by message before the ride.',
+          `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : w.rider}`,
+          m ? w.pickup(docDay(m.option.pickup, lang, false), hhmm(m.option.windowStart.toISOString()), hhmm(m.option.windowEnd.toISOString())) : '',
+          w.shuttle,
+          w.exactTime,
         ],
       };
     },
@@ -271,9 +273,9 @@ export function createOndemand(info: MockInfo): Mock {
     if (r.b.basketId) c.set('basket', r.b.basketId);
     const who = r.b.booking.passengers.find((p) => r.passengerIds.includes(p.id));
     const name = who?.detail ? `${who.detail.firstName} ${who.detail.lastName}` : 'a rider';
-    c.set('summary', `Ticket of ${name} cancelled by myBuxi (${reason.replace(/_/g, ' ')})`);
-    note('ondemand', 'note', `myBuxi cancelled ${name}'s ride (${reason.replace(/_/g, ' ')}); the seat is free again`, { basketId: r.b.basketId });
-    webhook(r.b, 'FULFILLMENT_CHANGED', `${name}'s ticket cancelled by myBuxi`, { fulfillmentIds: [r.f.id], passengerIds: r.passengerIds });
+    c.set('summary', `Ticket of ${name} cancelled by mybuxi (${reason.replace(/_/g, ' ')})`);
+    note('ondemand', 'note', `mybuxi cancelled ${name}'s ride (${reason.replace(/_/g, ' ')}); the seat is free again`, { basketId: r.b.basketId });
+    webhook(r.b, 'FULFILLMENT_CHANGED', `${name}'s ticket cancelled by mybuxi`, { fulfillmentIds: [r.f.id], passengerIds: r.passengerIds });
     return c.json({ fulfillment: r.f });
   }
   app.post('/console/bookings/:bookingId/fulfillments/:fid/cancel', async (c) => {
@@ -283,6 +285,23 @@ export function createOndemand(info: MockInfo): Mock {
 
   const api = new Hono<Env>();
   api.use('*', core.authMiddleware());
+  /**
+   * mybuxi's back office (dispatch, cancellations, pass withdrawals) answers only its own Perron's client: a
+   * marketplace or Paths token gets 403. The ids it lists would open any visitor's booking.
+   */
+  const perronClient = process.env.ONDEMAND_PERRON_CLIENT_ID ?? 'perron';
+  const backOffice = async (c: import('hono').Context<Env>, next: () => Promise<void>) => {
+    const t = (c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, '');
+    if (core.tokens.get(t)?.clientId !== perronClient) {
+      c.set('summary', 'Refused: back office is for the Perron only');
+      return problem(c, 403, 'FORBIDDEN', 'Only mybuxi\'s own back office may do this');
+    }
+    await next();
+  };
+  api.use('/x-operations', backOffice);
+  api.use('/x-operator-cancel', backOffice);
+  api.use('/bookings/:bookingId/fulfillments/:fid/x-operator-cancel', backOffice);
+  api.use('/x-passes/:number/x-cancel', backOffice);
   /** Not OSDM: the operator's back office (its Perron portal) cancels one passenger's ticket. */
   api.post('/bookings/:bookingId/fulfillments/:fid/x-operator-cancel', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { reason?: string };
@@ -366,7 +385,7 @@ export function createOndemand(info: MockInfo): Mock {
       core.offers.set(o.offerId, { offer: o, trip: t.trip, passengers: req.anonymousPassengerSpecifications, createdAt: Date.now(), basketId: c.get('basket') });
     }
     const total = offers[0] ? (offers[0].offerSummary?.minimalPrice.amount ?? 0) / 100 : 0;
-    const shown = (offers[0]?.admissionOfferParts ?? []).map((p) => (p as { 'x-cardRefused'?: string })['x-cardRefused'] ?? (p.summary?.includes('pass') || p.summary?.includes('card') || p.summary?.includes('% off') ? p.summary.replace('myBuxi ride, ', '') : '')).filter(Boolean);
+    const shown = (offers[0]?.admissionOfferParts ?? []).map((p) => (p as { 'x-cardRefused'?: string })['x-cardRefused'] ?? (p.summary?.includes('pass') || p.summary?.includes('card') || p.summary?.includes('% off') ? p.summary.replace('mybuxi ride, ', '') : '')).filter(Boolean);
     c.set('summary', `${offers.length} offer${offers.length === 1 ? '' : 's'}: ${fmt(total)} for ${req.anonymousPassengerSpecifications.length} rider${req.anonymousPassengerSpecifications.length === 1 ? '' : 's'}${shown.length ? ` (${shown.join('; ')})` : ''}`);
     return c.json({ offers, trips, anonymousPassengerSpecifications: req.anonymousPassengerSpecifications });
   });
@@ -427,15 +446,15 @@ export function createOndemand(info: MockInfo): Mock {
     c.set('summary', `Pass read: ${PASS_PRODUCTS[p.product].name} ${p.number}${p.left !== undefined ? `, ${p.left} fields left` : ''}`);
     return c.json(passView(p));
   });
-  /** Not OSDM: myBuxi withdraws a pass (its back office, or the Perron portal). The pass stays, cancelled. */
+  /** Not OSDM: mybuxi withdraws a pass (its back office, or the Perron portal). The pass stays, cancelled. */
   api.post('/x-passes/:number/x-cancel', (c) => {
     const p = passes.issued.get(c.req.param('number').trim().toUpperCase());
     if (!p) return problem(c, 404, 'PASS_NOT_FOUND', 'No pass with this number');
     if (p.status !== 'valid') return problem(c, 409, 'PASS_NOT_VALID', `The pass is ${p.status}`);
     p.status = 'cancelled';
     if (p.basketId) c.set('basket', p.basketId);
-    c.set('summary', `Pass cancelled by myBuxi: ${PASS_PRODUCTS[p.product].name} ${p.number}`);
-    note('ondemand', 'note', `Pass cancelled by myBuxi: ${p.number}`, { ...(p.basketId ? { basketId: p.basketId } : {}) });
+    c.set('summary', `Pass cancelled by mybuxi: ${PASS_PRODUCTS[p.product].name} ${p.number}`);
+    note('ondemand', 'note', `Pass cancelled by mybuxi: ${p.number}`, { ...(p.basketId ? { basketId: p.basketId } : {}) });
     return c.json(passView(p));
   });
 
@@ -455,9 +474,103 @@ export function createOndemand(info: MockInfo): Mock {
       id: ZONE.id, name: ZONE.name, carrier: ZONE.carrier, polygon: ZONE.polygon,
       'x-service': { hours: ZONE.hours, minNoticeMinutes: ZONE.minNoticeMinutes, maxNoticeDays: ZONE.maxNoticeDays, bookingUrl: ZONE.bookingUrl, phone: ZONE.phone },
     };
-    c.set('summary', 'Zone sent: myBuxi Gotthardregion');
+    c.set('summary', 'Zone sent: mybuxi Gotthardregion');
     // Extensions: the virtual stops and the fare zones (with the summer season of the summer zones).
     return c.json({ zones: [z], 'x-stops': STOPS, 'x-fareZones': GOTTHARD.zones, 'x-summerSeason': GOTTHARD.summerSeason, 'x-tariff': GOTTHARD.tariff });
+  });
+
+  /**
+   * Not OSDM: mybuxi's dispatch as its back office (and its Perron portal) sees it: the vans, and the runs between
+   * from and to (default: from now on for 36 hours). A run is a van trip that pools rides going the same way; each
+   * ride is one booking (or a seeded ride of someone else, kind background, no booking). Riders, by the provider's
+   * passenger id, with their ticket and the mybuxi pass or card they showed.
+   */
+  api.get('/x-operations', (c) => {
+    const from = Date.parse(c.req.query('from') ?? '') || Date.now() - 3 * 3600_000;
+    const to = Date.parse(c.req.query('to') ?? '') || from + 36 * 3600_000;
+    const runs = new Map<string, { id: string; vehicleId: string; start: string; end: string; seats: number; rides: unknown[] }>();
+    for (const r of [...dispatcher.rides].sort((a, b) => Date.parse(a.pickup) - Date.parse(b.pickup))) {
+      if (Date.parse(r.dropoff) < from || Date.parse(r.pickup) >= to) continue;
+      const b = r.bookingId ? core.bookings.get(r.bookingId) : undefined;
+      const run = runs.get(r.poolId) ?? { id: r.poolId, vehicleId: r.vehicleId, start: r.pickup, end: r.dropoff, seats: 0, rides: [] };
+      if (r.pickup < run.start) run.start = r.pickup;
+      if (r.dropoff > run.end) run.end = r.dropoff;
+      run.seats += r.seats;
+      const uses = b ? usesOf(b) : [];
+      run.rides.push({
+        id: r.id, kind: r.kind, seats: r.seats, from: r.from.name, to: r.to.name, pickup: r.pickup, dropoff: r.dropoff, windowStart: r.windowStart, windowEnd: r.windowEnd,
+        ...(b ? {
+          bookingId: b.booking.id, bookingCode: b.booking.bookingCode, bookingStatus: b.status, status: rideStatus(b).status,
+          riders: core.ridersOf(b).map((pid) => {
+            const f = (b.booking.fulfillments ?? []).find((x) => x.fulfillmentParts?.some((p) => p.passengerRef === pid));
+            const p = b.booking.passengers.find((x) => x.id === pid);
+            const card = p ? Passes.operatorCard(p) : undefined;
+            const use = uses.find((u) => u.passengerRef === pid);
+            return {
+              passengerId: pid, ...(f ? { fulfillmentId: f.id, ticketStatus: f.status } : {}),
+              ...(use ? { pass: use.number } : card?.code ? { card: card.code, ...(card.number ? { cardNumber: card.number } : {}) } : {}),
+            };
+          }),
+        } : {}),
+      });
+      runs.set(r.poolId, run);
+    }
+    c.set('skipLog', true);
+    return c.json({
+      vehicles: VEHICLES.map((v) => ({ id: v.id, name: v.name, plate: v.plate, seats: v.seats, depot: v.depot.name })),
+      runs: [...runs.values()],
+    });
+  });
+
+  /**
+   * Not OSDM: the operator cancels many tickets at once (a whole booking, a van run, a van's runs). Every ticket
+   * named (bookingId + fulfillmentId) and every confirmed ticket on the runs named (poolIds) is cancelled, one
+   * FULFILLMENT_CHANGED per booking; seeded rides of others on those runs are taken off. basketId limits it to the
+   * bookings of one basket (the public demo), other bookings on a run stay.
+   */
+  api.post('/x-operator-cancel', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: string; fulfillments?: { bookingId: string; fulfillmentId: string }[]; runs?: string[]; basketId?: string };
+    const reason = body.reason as OperatorCancelReason;
+    if (!reason || !OPERATOR_CANCEL_REASONS.includes(reason)) return problem(c, 400, 'BAD_REQUEST', `reason must be one of ${OPERATOR_CANCEL_REASONS.join(', ')}`);
+    const want = new Map<string, Set<string>>();
+    const add = (bid: string, fid: string) => (want.get(bid) ?? want.set(bid, new Set()).get(bid)!).add(fid);
+    for (const x of body.fulfillments ?? []) if (x?.bookingId && x.fulfillmentId) add(x.bookingId, x.fulfillmentId);
+    const pools = new Set(body.runs ?? []);
+    let dropped = 0;
+    let skipped = 0;
+    for (const r of [...dispatcher.rides]) {
+      if (!pools.has(r.poolId)) continue;
+      if (r.kind === 'background') {
+        if (!body.basketId) { dispatcher.remove(r.id); dropped += 1; }
+        continue;
+      }
+      const b = r.bookingId ? core.bookings.get(r.bookingId) : undefined;
+      if (!b || b.status !== 'FULFILLED') continue;
+      if (body.basketId && b.basketId !== body.basketId) { skipped += 1; continue; }
+      for (const f of b.booking.fulfillments ?? []) if (f.status === 'FULFILLED') add(b.booking.id, f.id);
+    }
+    const cancelled: { bookingId: string; bookingCode?: string; fulfillmentIds: string[] }[] = [];
+    const refused: { bookingId: string; fulfillmentId: string; detail: string }[] = [];
+    for (const [bid, fids] of want) {
+      const b = core.bookings.get(bid);
+      if (body.basketId && b && b.basketId !== body.basketId) { skipped += fids.size; continue; }
+      const done: string[] = [];
+      const pax: string[] = [];
+      for (const fid of fids) {
+        const r = core.operatorCancel(bid, fid, reason);
+        if (!r.ok) { refused.push({ bookingId: bid, fulfillmentId: fid, detail: r.detail }); continue; }
+        done.push(fid);
+        pax.push(...r.passengerIds);
+      }
+      if (!done.length || !b) continue;
+      cancelled.push({ bookingId: bid, ...(b.booking.bookingCode ? { bookingCode: b.booking.bookingCode } : {}), fulfillmentIds: done });
+      note('ondemand', 'note', `mybuxi cancelled ${done.length} ticket${done.length > 1 ? 's' : ''} of ${b.booking.bookingCode} (${reason.replace(/_/g, ' ')})`, { basketId: b.basketId });
+      webhook(b, 'FULFILLMENT_CHANGED', `${done.length} ticket${done.length > 1 ? 's' : ''} cancelled by mybuxi`, { fulfillmentIds: done, passengerIds: pax });
+    }
+    const n = cancelled.reduce((s, x) => s + x.fulfillmentIds.length, 0);
+    if (body.basketId) c.set('basket', body.basketId);
+    c.set('summary', `mybuxi cancelled ${n} ticket${n === 1 ? '' : 's'}${dropped ? ` and ${dropped} other ride${dropped > 1 ? 's' : ''}` : ''} (${reason.replace(/_/g, ' ')})`);
+    return c.json({ cancelled, dropped, skipped, refused });
   });
 
   app.route('/', api);
@@ -472,7 +585,7 @@ export function createOndemand(info: MockInfo): Mock {
         ...(about?.fulfillmentIds ?? []).map((f) => ({ rel: 'fulfillment', href: `${info.publicUrl}/fulfillments/${f}` })),
       ],
     };
-    const headers: Record<string, string> = { 'User-Agent': 'myBuxi-OSDM-mock/1.0' };
+    const headers: Record<string, string> = { 'User-Agent': 'mybuxi-OSDM-mock/1.0' };
     if (process.env.ONDEMAND_WEBHOOK_TOKEN) headers.Authorization = `Bearer ${process.env.ONDEMAND_WEBHOOK_TOKEN}`;
     sendWebhook({ partner: 'ondemand', url: webhookUrl(), type, eventId: ev.id, body: JSON.stringify(ev), headers, basketId: b.basketId, summary: `${type}: ${summary}`, drop: faults.on('webhook_drop', b.basketId), delayMs: faults.num('webhook_delay_s', b.basketId) * 1000 }, deliveries);
   }
@@ -644,7 +757,7 @@ function tripOf(from: Point, to: Point, o: Option, seats: number): Trip & { 'x-s
   const id = newId('odt_', 14);
   const leg: ContinuousLeg = {
     start: placeOf(from), end: placeOf(to),
-    service: { continuousMode: DEMAND_RESPONSIVE, mode: 'bus', publishedServiceName: 'myBuxi', originText: from.name, destinationText: to.name, operatingDayRef: o.pickup.toISOString().slice(0, 10), journeyRef: `myBuxi:${o.poolId}` },
+    service: { continuousMode: DEMAND_RESPONSIVE, mode: 'bus', publishedServiceName: 'mybuxi', originText: from.name, destinationText: to.name, operatingDayRef: o.pickup.toISOString().slice(0, 10), journeyRef: `mybuxi:${o.poolId}` },
     timeWindowStart: o.windowStart.toISOString(), timeWindowEnd: o.windowEnd.toISOString(),
     duration: isoDuration((o.dropoff.getTime() - o.pickup.getTime()) / 60_000),
   };
@@ -656,11 +769,11 @@ function tripOf(from: Point, to: Point, o: Option, seats: number): Trip & { 'x-s
     // Extensions: the walk from the place asked to the stop and from the stop to the place asked; the fare zones.
     ...(from.asked || to.asked ? { 'x-walk': { ...(from.asked ? { toPickup: from.asked } : {}), ...(to.asked ? { fromDropOff: to.asked } : {}) } } : {}),
     'x-zones': rideZones(from, to).map((id) => ({ id, name: GOTTHARD.zones.find((z) => z.id === id)?.name ?? id })),
-    summary: `myBuxi ${from.name} → ${to.name}, pickup ${hhmm(o.windowStart.toISOString())}–${hhmm(o.windowEnd.toISOString())}${o.pooledWith.length ? ', shared ride' : ''}${o.shiftMin ? `, ${o.shiftMin} min later than asked` : ''}`,
+    summary: `mybuxi ${from.name} → ${to.name}, pickup ${hhmm(o.windowStart.toISOString())}–${hhmm(o.windowEnd.toISOString())}${o.pooledWith.length ? ', shared ride' : ''}${o.shiftMin ? `, ${o.shiftMin} min later than asked` : ''}`,
   };
 }
 
-/** myBuxi fare (tariff.ts): CHF 8 a rider for one zone, CHF 5 each further zone, children under 12 free with an adult, 12-15 half; passes and 10 % cards per rider. GA and Half Fare give nothing. */
+/** mybuxi fare (tariff.ts): CHF 8 a rider for one zone, CHF 5 each further zone, children under 12 free with an adult, 12-15 half; passes and 10 % cards per rider. GA and Half Fare give nothing. */
 function offerOf(trip: Trip, pax: AnonymousPassengerSpecification[], passes: Passes, zones: string[]): Offer {
   const now = new Date();
   const dep = new Date(trip.startTime);
@@ -684,7 +797,7 @@ function offerOf(trip: Trip, pax: AnonymousPassengerSpecification[], passes: Pas
     offerId: newId('of_', 16), summary: trip.summary, createdOn: now.toISOString(),
     preBookableUntil: new Date(Math.min(dep.getTime(), now.getTime() + 30 * 60_000)).toISOString(),
     passengerRefs: pax.map((p) => p.externalRef),
-    products: [{ id: 'MYBUXI-RIDE', code: 'MYBUXI-RIDE', owner: '9039', summary: 'myBuxi ride in the Gotthard zone', flexibility: 'SEMI_FLEX', isTrainBound: false }],
+    products: [{ id: 'MYBUXI-RIDE', code: 'MYBUXI-RIDE', owner: '9039', summary: 'mybuxi ride in the Gotthard zone', flexibility: 'SEMI_FLEX', isTrainBound: false }],
     tripCoverage: { coveredTripId: trip.id },
     admissionOfferParts: parts,
     offerSummary: { minimalPrice: chf(total), overallServiceClass: { type: 'STANDARD', name: 'Shared ride' }, overallFlexibility: 'SEMI_FLEX' },

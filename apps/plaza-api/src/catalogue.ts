@@ -53,7 +53,7 @@ export const FARE_ZONES = GOTTHARD.zones.map((z) => ({ id: z.id, name: z.name, s
 export const SUMMER_SEASON = GOTTHARD.summerSeason;
 
 /**
- * Passes and cards of myBuxi Gotthard (mybuxi.ch/gotthardregion, tariff of 16.12.2023, read 16.12.2026; guest
+ * Passes and cards of mybuxi Gotthard (mybuxi.ch/gotthardregion, tariff of 16.12.2023, read 16.12.2026; guest
  * card: andermatt-sedrun-disentis.ch). Prices for one zone; the weekly and monthly pass cost `furtherZone` more for
  * each further zone (a 10-ride card gives one field per zone of a ride). The price charged comes from the
  * operator's offer; these are for the catalogue.

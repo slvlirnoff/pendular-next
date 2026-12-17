@@ -6,7 +6,7 @@ import { chf, day, zurichNow } from '../format';
 import type { Key } from '../i18n';
 
 /**
- * Buy a myBuxi pass: the first day and the fare zones (weekly, monthly pass: the first zone, then each further one),
+ * Buy a mybuxi pass: the first day and the fare zones (weekly, monthly pass: the first zone, then each further one),
  * then the basket asks for the holder and the payment. A 10-ride card is good in every zone (one field per zone).
  */
 export function PassPage({ product }: { product: string }) {

@@ -29,7 +29,7 @@ interface OsdmTrip {
 /**
  * Seats from an operator's OSDM on-demand API (3.12, `POST /trips-collection`): its trips for the
  * group at the planned pick-up. A trip at that time means a van has room (`x-seatsAvailable`, the
- * extension of the demo's myBuxi mock, says how much is left); the first trip later than that means
+ * extension of the demo's mybuxi mock, says how much is left); the first trip later than that means
  * the van is full then, and that is its next free pick-up. OSDM has no rider count in the trip
  * search: the group goes as `parameters.numberOfPassengers`, as Plaza sends it.
  *

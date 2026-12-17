@@ -52,7 +52,7 @@ describe('refunds and partial parties', () => {
     expect(status(await smapi.post(`/bookings/${id}/refund-offers`, {}).catch((e: unknown) => e))).toBe(409);
   });
 
-  it('myBuxi: an offer for two of four travellers holds two seats and issues two tickets; a partial refund frees a seat', async () => {
+  it('mybuxi: an offer for two of four travellers holds two seats and issues two tickets; a partial refund frees a seat', async () => {
     const od = client(4, '/oauth/token', 'B-PART');
     const riders = family.slice(0, 2);
     const t = await od.post<TripCollectionResponse>('/trips-collection', { origin: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505165') }, destination: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505163') }, departureTime: new Date(at().getTime() + 3 * 3600_000).toISOString(), parameters: { numberOfPassengers: 2 } });

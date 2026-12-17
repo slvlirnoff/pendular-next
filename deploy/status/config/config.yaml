@@ -133,11 +133,11 @@ endpoints:
   - name: Plaza demo Paths
     <<: *site
     url: "${PLAZA_DEMO_URL}/paths/fr/"
-  # Pocket, the traveller's wallet, and myBuxi's Perron portal: hosts of their own (deploy/plaza).
+  # Pocket, the traveller's wallet, and mybuxi's Perron portal: hosts of their own (deploy/plaza).
   - name: Plaza demo Pocket
     <<: *site
     url: "${POCKET_DEMO_URL}/"
-  - name: Plaza demo myBuxi portal
+  - name: Plaza demo mybuxi portal
     <<: *site
     url: "${PERRON_MYBUXI_URL}/portal"
 
@@ -329,7 +329,7 @@ endpoints:
       - "[RESPONSE_TIME] < 2000"
     alerts:
       - type: telegram
-  # The Perrons in front of SBB and myBuxi: ticket records, links and the providers' webhooks.
+  # The Perrons in front of SBB and mybuxi: ticket records, links and the providers' webhooks.
   - name: Plaza SBB Perron
     <<: *service
     url: "${PERRON_SMAPI_URL}/x-perron/health"
@@ -339,7 +339,7 @@ endpoints:
       - "[RESPONSE_TIME] < 2000"
     alerts:
       - type: telegram
-  - name: Plaza myBuxi Perron
+  - name: Plaza mybuxi Perron
     <<: *service
     url: "${PERRON_MYBUXI_URL}/x-perron/health"
     conditions:
@@ -348,7 +348,7 @@ endpoints:
       - "[RESPONSE_TIME] < 2000"
     alerts:
       - type: telegram
-  # The hub of the mocks (SwissPass, Stripe, SMAPI, myBuxi) serves the Behind the scenes panel.
+  # The hub of the mocks (SwissPass, Stripe, SMAPI, mybuxi) serves the Behind the scenes panel.
   - name: Plaza mock partners
     <<: *service
     url: "${PLAZA_DEMO_URL}/partners/hub/panel.js"

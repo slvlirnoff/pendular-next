@@ -314,7 +314,7 @@ export async function rides(q: Queryable, s: Scope, r: Range) {
     `select extract(isodow from i.departure at time zone ${TZ})::int as dow, extract(hour from i.departure at time zone ${TZ})::int as hour, count(*)::int n ${base} group by 1,2`, p);
   // The shop writes the gateway's zone id (odv_31), older rows the service name: one line per zone, by its name.
   const zones = await q.query<{ zone: string; n: number; revenue: number }>(
-    `select case when i.zone in ('odv_31', 'myBuxi-Gotthard') then 'myBuxi Gotthard' else coalesce(i.zone, '') end zone, count(*)::int n, sum(i.price_chf) revenue ${base} group by 1 order by 2 desc`, p);
+    `select case when i.zone in ('odv_31', 'myBuxi-Gotthard') then 'mybuxi Gotthard' else coalesce(i.zone, '') end zone, count(*)::int n, sum(i.price_chf) revenue ${base} group by 1 order by 2 desc`, p);
   const shift = await q.query<{ avg: number; n: number; total: number }>(
     `select avg(abs(extract(epoch from (i.proposed_time - i.requested_time)) / 60)) filter (where i.proposed_time is not null) avg, count(*) filter (where i.proposed_time is not null)::int n, count(*)::int total ${base}`, p);
   const list = await q.query(

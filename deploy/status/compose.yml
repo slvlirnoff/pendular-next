@@ -19,7 +19,7 @@ services:
       PENDULAR_DEMO_URL: ${PENDULAR_DEMO_URL:-https://pendular-demo.pathworkstech.ch}
       # The Plaza demo (deploy/plaza): shop, admin, mock partners and its own Paths, on one host.
       PLAZA_DEMO_URL: ${PLAZA_DEMO_URL:-https://plaza-demo.pathworkstech.ch}
-      # Its other hosts: Pocket (the wallet) and the Perrons of SBB and myBuxi.
+      # Its other hosts: Pocket (the wallet) and the Perrons of SBB and mybuxi.
       POCKET_DEMO_URL: ${POCKET_DEMO_URL:-https://pocket-demo.pathworkstech.ch}
       PERRON_SMAPI_URL: ${PERRON_SMAPI_URL:-https://smapi.perron-demo.pathworkstech.ch}
       PERRON_MYBUXI_URL: ${PERRON_MYBUXI_URL:-https://mybuxi.perron-demo.pathworkstech.ch}

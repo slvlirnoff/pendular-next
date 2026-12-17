@@ -14,7 +14,7 @@ describe('Stripe mock with the official SDK', () => {
       success_url: 'http://localhost:5177/paid?session={CHECKOUT_SESSION_ID}', cancel_url: 'http://localhost:5177/basket',
       line_items: [
         { quantity: 1, price_data: { currency: 'chf', unit_amount: 3320, product_data: { name: 'Train ticket' } } },
-        { quantity: 1, price_data: { currency: 'chf', unit_amount: 800, product_data: { name: 'myBuxi ride' } } },
+        { quantity: 1, price_data: { currency: 'chf', unit_amount: 800, product_data: { name: 'mybuxi ride' } } },
       ],
     });
     expect(s.amount_total).toBe(4120);

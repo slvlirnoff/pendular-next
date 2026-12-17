@@ -40,6 +40,41 @@ export interface TravelCard {
   status: 'VALID' | 'CANCELLED';
 }
 
+type SpLang = 'en' | 'de' | 'fr' | 'it';
+/** The sign-in page's words, by the ui_locales Plaza sends (the language on screen). */
+const SP_TEXT: Record<SpLang, {
+  bar: string; title: (client: string) => string; pick: (client: string, shares: string) => string; next: string; other: string; create: string; cancel: (client: string) => string;
+  before: string; fill: string; pickOne: string; notPossible: string; fields: Record<'given_name' | 'family_name' | 'birthdate' | 'email' | 'phone_number', string>; cards: string; notes: Record<string, string>;
+}> = {
+  en: {
+    bar: 'Simulated SwissPass login · no password asked', title: (c) => `Sign in to continue to ${c}`, pick: (c, sh) => `Pick who signs in. ${c} will receive their ${sh}.`, next: 'Continue', other: 'Someone else',
+    create: 'Create and continue', cancel: (c) => `Cancel and go back to ${c}`, before: 'signed in before', fill: 'Fill in first name, last name, birth date and email.', pickOne: 'Pick a person.', notPossible: 'Sign-in not possible',
+    fields: { given_name: 'first name', family_name: 'last name', birthdate: 'birth date', email: 'email', phone_number: 'phone' }, cards: 'travel cards (Half Fare, GA)', notes: {},
+  },
+  de: {
+    bar: 'Simuliertes SwissPass-Login · ohne Passwort', title: (c) => `Anmelden und weiter zu ${c}`, pick: (c, sh) => `Wählen Sie, wer sich anmeldet. ${c} erhält: ${sh}.`, next: 'Weiter', other: 'Andere Person',
+    create: 'Erstellen und weiter', cancel: (c) => `Abbrechen und zurück zu ${c}`, before: 'schon angemeldet', fill: 'Geben Sie Vorname, Nachname, Geburtsdatum und E-Mail ein.', pickOne: 'Wählen Sie eine Person.', notPossible: 'Anmeldung nicht möglich',
+    fields: { given_name: 'Vorname', family_name: 'Nachname', birthdate: 'Geburtsdatum', email: 'E-Mail', phone_number: 'Telefon' }, cards: 'Reisekarten (Halbtax, GA)',
+    notes: { 'sp-7d1c0a5e-anna': 'Halbtax', 'sp-3f92b6c1-luca': 'GA 2. Klasse', 'sp-a40e77d2-mia': 'Jugendliche, für Jugendtarife' },
+  },
+  fr: {
+    bar: 'Connexion SwissPass simulée · sans mot de passe', title: (c) => `Se connecter pour continuer vers ${c}`, pick: (c, sh) => `Choisissez qui se connecte. ${c} recevra : ${sh}.`, next: 'Continuer', other: 'Une autre personne',
+    create: 'Créer et continuer', cancel: (c) => `Annuler et revenir à ${c}`, before: 'connexion précédente', fill: 'Indiquez prénom, nom, date de naissance et e-mail.', pickOne: 'Choisissez une personne.', notPossible: 'Connexion impossible',
+    fields: { given_name: 'prénom', family_name: 'nom', birthdate: 'date de naissance', email: 'e-mail', phone_number: 'téléphone' }, cards: 'abonnements (demi-tarif, AG)',
+    notes: { 'sp-7d1c0a5e-anna': 'abonnement demi-tarif', 'sp-3f92b6c1-luca': 'AG 2e classe', 'sp-a40e77d2-mia': 'adolescente, pour les tarifs jeunes' },
+  },
+  it: {
+    bar: 'Login SwissPass simulato · senza password', title: (c) => `Accedere per continuare su ${c}`, pick: (c, sh) => `Scelga chi accede. ${c} riceverà: ${sh}.`, next: 'Continua', other: 'Un’altra persona',
+    create: 'Crea e continua', cancel: (c) => `Annulla e torna a ${c}`, before: 'accesso precedente', fill: 'Indichi nome, cognome, data di nascita ed e-mail.', pickOne: 'Scelga una persona.', notPossible: 'Accesso non possibile',
+    fields: { given_name: 'nome', family_name: 'cognome', birthdate: 'data di nascita', email: 'e-mail', phone_number: 'telefono' }, cards: 'abbonamenti (metà-prezzo, AG)',
+    notes: { 'sp-7d1c0a5e-anna': 'metà-prezzo', 'sp-3f92b6c1-luca': 'AG 2ª classe', 'sp-a40e77d2-mia': 'adolescente, per le tariffe giovani' },
+  },
+};
+const spLang = (ui?: string): SpLang => {
+  const l = (ui ?? '').split(/[\s,]+/)[0]!.slice(0, 2).toLowerCase();
+  return l === 'de' || l === 'fr' || l === 'it' ? l : 'en';
+};
+
 const SEED_PERSONAS: Persona[] = [
   { sub: 'sp-7d1c0a5e-anna', given_name: 'Anna', family_name: 'Muster', birthdate: '1988-04-12', email: 'anna.muster@example.ch', phone_number: '+41 79 555 01 12', note: 'Half Fare travelcard',
     cards: [{ type: 'HALBTAX', cardNumber: '508-114-772', validFrom: '2026-03-01', validTo: '2027-02-28', status: 'VALID' }] },
@@ -157,7 +192,7 @@ export function createSwissPass(info: MockInfo): Mock {
     const { client, error } = checkAuthorize(q);
     if (!client) {
       c.set('summary', `Sign-in refused: ${error}`);
-      return c.html(page(`<h1>Sign-in not possible</h1><p class="err">${escapeHtml(error)}</p>`, basket), 400);
+      return c.html(page(`<h1>${SP_TEXT[spLang(q.ui_locales)].notPossible}</h1><p class="err">${escapeHtml(error)}</p>`, spLang(q.ui_locales)), 400);
     }
     if (q.response_type !== 'code') return c.redirect(oauthError(q.redirect_uri!, 'unsupported_response_type', q.state));
     const scope = (q.scope ?? '').split(/\s+/).filter(Boolean);
@@ -178,7 +213,7 @@ export function createSwissPass(info: MockInfo): Mock {
     const basket = f.demo_basket || undefined;
     if (basket) c.set('basket', basket);
     const { client, error } = checkAuthorize(f);
-    if (!client) return c.html(page(`<h1>Sign-in not possible</h1><p class="err">${escapeHtml(error)}</p>`, basket), 400);
+    if (!client) return c.html(page(`<h1>${SP_TEXT[spLang(f.ui_locales)].notPossible}</h1><p class="err">${escapeHtml(error)}</p>`, spLang(f.ui_locales)), 400);
     if (f.action === 'cancel') {
       signIns.push({ at: new Date().toISOString(), sub: '', name: '(nobody)', clientId: client.id, scope: [], basket, outcome: 'cancelled' });
       c.set('summary', 'The customer cancelled the sign-in');
@@ -188,7 +223,7 @@ export function createSwissPass(info: MockInfo): Mock {
     if (f.action === 'create') {
       const missing = ['given_name', 'family_name', 'birthdate', 'email'].filter((k) => !f[k]?.trim());
       if (missing.length || !/^\d{4}-\d{2}-\d{2}$/.test(f.birthdate ?? '')) {
-        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Fill in first name, last name, birth date (yyyy-mm-dd) and email.', visitorOf(c)), 400);
+        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'fill', visitorOf(c)), 400);
       }
       persona = {
         sub: newId('sp-new-', 10), given_name: f.given_name!.trim(), family_name: f.family_name!.trim(), birthdate: f.birthdate!,
@@ -200,7 +235,7 @@ export function createSwissPass(info: MockInfo): Mock {
       const picked = personas.find((p) => p.sub === f.persona && !p.of && (!p.visitor || p.visitor === visitorOf(c)));
       persona = picked && publicMode() && !picked.visitor ? ownCopy(picked, visitorOf(c)) : picked;
     }
-    if (!persona) return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'Pick a demo person.', visitorOf(c)), 400);
+    if (!persona) return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'pickOne', visitorOf(c)), 400);
     const code = newId('spc_', 24);
     const scope = (f.scope ?? 'openid').split(/\s+/).filter(Boolean);
     codes.set(code, {
@@ -329,8 +364,8 @@ export function createSwissPass(info: MockInfo): Mock {
     };
   }
 
-  function page(body: string, basket?: string) {
-    return mockPage({ title: 'SwissPass login', imitates: 'the SwissPass login · no password asked', body, basket, hubUrl: info.hubUrl });
+  function page(body: string, lang: SpLang = 'en') {
+    return mockPage({ title: 'SwissPass login', imitates: 'the SwissPass login · no password asked', bar: SP_TEXT[lang].bar, lang, body });
   }
 
   /**
@@ -360,34 +395,38 @@ export function createSwissPass(info: MockInfo): Mock {
     return copy;
   }
 
-  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: string, visitor?: string) {
-    const shares = [...[...new Set(scope.flatMap((s) => SCOPE_CLAIMS[s] ?? []))].map(claimLabel), ...(scope.includes('travelcards') ? ['travel cards (Half Fare, GA)'] : [])];
-    const hidden = ['client_id', 'redirect_uri', 'state', 'nonce', 'code_challenge', 'code_challenge_method', 'demo_basket']
+  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: 'fill' | 'pickOne', visitor?: string) {
+    const w = SP_TEXT[spLang(q.ui_locales)];
+    const shares = [...[...new Set(scope.flatMap((s) => SCOPE_CLAIMS[s] ?? []))].map((k) => w.fields[k as keyof typeof w.fields] ?? k), ...(scope.includes('travelcards') ? [w.cards] : [])];
+    const hidden = ['client_id', 'redirect_uri', 'state', 'nonce', 'code_challenge', 'code_challenge_method', 'demo_basket', 'ui_locales']
       .map((k) => (q[k] ? `<input type="hidden" name="${k}" value="${escapeHtml(q[k])}">` : '')).join('') + `<input type="hidden" name="scope" value="${escapeHtml(scope.join(' '))}">`;
+    void basket;
     // The stock people and this visitor's own new ones; a copy counts as its stock person.
     const shown = personas.filter((p) => !p.of && (!p.visitor || p.visitor === visitor));
     const isRemembered = (p: Persona) => !!remembered && (p.sub === remembered || (!!visitor && `${p.sub}-${visitorTag(visitor)}` === remembered));
     const first = shown.find(isRemembered) ?? shown[0]!;
+    const note = (p: Persona) => w.notes[p.sub] ?? p.note;
     const picks = shown.map((p) => `<label class="pick"><input type="radio" name="persona" value="${escapeHtml(p.sub)}"${p.sub === first.sub ? ' checked' : ''}>
       <b>${escapeHtml(p.given_name)} ${escapeHtml(p.family_name)}</b><span class="tab">${p.birthdate.slice(0, 4)}</span>
-      <span>${escapeHtml(p.email)}${p.note ? ` · ${escapeHtml(p.note)}` : ''}${isRemembered(p) ? ' · signed in before' : ''}</span></label>`).join('');
+      <span>${escapeHtml(p.email)}${note(p) ? ` · ${escapeHtml(note(p)!)}` : ''}${isRemembered(p) ? ` · ${w.before}` : ''}</span></label>`).join('');
+    const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
     return page(`
-      <div><div class="lbl">SwissPass</div><h1>Sign in to continue to ${escapeHtml(client.name)}</h1></div>
-      <p class="muted">Pick a demo person. ${escapeHtml(client.name)} will receive their ${shares.join(', ')}.</p>
-      ${err ? `<p class="err">${escapeHtml(err)}</p>` : ''}
+      <div><div class="lbl">SwissPass</div><h1>${escapeHtml(w.title(client.name))}</h1></div>
+      <p class="muted">${escapeHtml(w.pick(client.name, shares.join(', ')))}</p>
+      ${err ? `<p class="err">${escapeHtml(w[err])}</p>` : ''}
       <form method="post" action="${iss}/authorize" style="display:grid;gap:8px">${hidden}${picks}
-        <button class="cta" name="action" value="pick" type="submit">Continue</button>
+        <button class="cta" name="action" value="pick" type="submit">${w.next}</button>
       </form>
-      <details><summary class="btn" style="width:100%">Create a demo person</summary>
+      <details><summary class="btn" style="width:100%">${w.other}</summary>
         <form method="post" action="${iss}/authorize" style="display:grid;gap:10px;margin-top:12px">${hidden}
-          <label class="field">First name<input name="given_name" autocomplete="off" required></label>
-          <label class="field">Last name<input name="family_name" autocomplete="off" required></label>
-          <label class="field">Birth date<input name="birthdate" type="date" required></label>
-          <label class="field">Email<input name="email" type="email" required></label>
-          <label class="field">Phone<input name="phone_number" type="tel"></label>
-          <button class="cta" name="action" value="create" type="submit">Create and continue</button>
+          <label class="field">${cap(w.fields.given_name)}<input name="given_name" autocomplete="off" required></label>
+          <label class="field">${cap(w.fields.family_name)}<input name="family_name" autocomplete="off" required></label>
+          <label class="field">${cap(w.fields.birthdate)}<input name="birthdate" type="date" required></label>
+          <label class="field">${cap(w.fields.email)}<input name="email" type="email" required></label>
+          <label class="field">${cap(w.fields.phone_number)}<input name="phone_number" type="tel"></label>
+          <button class="cta" name="action" value="create" type="submit">${w.create}</button>
         </form></details>
-      <form method="post" action="${iss}/authorize">${hidden}<button class="cta ghost" name="action" value="cancel" type="submit">Cancel and go back to ${escapeHtml(client.name)}</button></form>`, basket);
+      <form method="post" action="${iss}/authorize">${hidden}<button class="cta ghost" name="action" value="cancel" type="submit">${escapeHtml(w.cancel(client.name))}</button></form>`, spLang(q.ui_locales));
   }
 
   return mock;

@@ -1,4 +1,4 @@
-/** The myBuxi console: zone map with vans and rides, each van's day, searches with proposed times, ride steps. */
+/** The mybuxi console: zone map with vans and rides, each van's day, searches with proposed times, ride steps. */
 export const ONDEMAND_CONSOLE_JS = `
 const MAP_STYLE = document.createElement('style');
 MAP_STYLE.textContent = '.map{width:100%;height:auto;background:#f7f7f5;border:1px solid var(--border);border-radius:8px}.lane{display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center;margin:4px 0}.bar{position:relative;height:22px;background:var(--bg-alt);border-radius:4px}.bar span{position:absolute;top:2px;height:18px;border-radius:3px;background:#7ca3d6;font:600 10px/18px var(--font-sans);color:#fff;overflow:hidden;white-space:nowrap;padding:0 3px}.bar span.booked{background:var(--od)}.bar span.held{background:#e6f4f2;color:var(--od);border:1px dashed var(--od)}';
@@ -16,7 +16,7 @@ function mapSvg(s, focus) {
   }
   for (const st of s.stops) g += '<circle cx="' + X(st.lon) + '" cy="' + Y(st.lat) + '" r="4" fill="#71869a"/><text x="' + (Number(X(st.lon)) + 6) + '" y="' + (Number(Y(st.lat)) + 4) + '" font-size="11" fill="#38434d" font-family="Inter,sans-serif">' + esc(st.name.replace(', Bahnhof', '')) + '</text>';
   for (const v of s.vehicles) g += '<g><rect x="' + (Number(X(v.lon)) - 9) + '" y="' + (Number(Y(v.lat)) - 18) + '" width="18" height="12" rx="3" fill="#0f766e"/><text x="' + X(v.lon) + '" y="' + (Number(Y(v.lat)) - 9) + '" font-size="8" fill="#fff" text-anchor="middle" font-family="Inter,sans-serif">' + esc(v.name.replace('Bus ', 'B')) + '</text></g>';
-  return '<svg class="map" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Map of the myBuxi Gotthard zone with vans and rides">' + g + '</svg>';
+  return '<svg class="map" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Map of the mybuxi Gotthard zone with vans and rides">' + g + '</svg>';
 }
 function lanes(s) {
   const day0 = new Date(); day0.setMinutes(0, 0, 0);
@@ -34,10 +34,10 @@ window.renderState = (s, box) => {
     '<div class="subtle">' + b.steps.map((x) => hm(x.at) + ' ' + esc(x.note)).join('<br>') + '</div>' +
     (b.status === 'FULFILLED' && b.ride.status !== 'DROPPED_OFF' ? '<div class="row" style="margin-top:8px"><button class="btn primary" data-play="' + esc(b.id) + '">Play the ride</button><button class="btn" data-step="' + esc(b.id) + '">Next step</button></div>' : '') +
     (b.tickets.length ? '<div style="margin-top:6px">' + b.tickets.map((t) => '<div class="row" style="gap:8px;margin:2px 0"><span>' + esc(t.passenger || '') + '</span>' + st(t.status) + ' <a href="' + esc(t.pdf) + '" target="_blank">Ticket PDF</a>' +
-      (t.cancellation ? ' <span class="subtle">cancelled by myBuxi: ' + esc(t.cancellation.reason.replace(/_/g, ' ')) + '</span>' : '') +
+      (t.cancellation ? ' <span class="subtle">cancelled by mybuxi: ' + esc(t.cancellation.reason.replace(/_/g, ' ')) + '</span>' : '') +
       (t.status === 'FULFILLED' ? ' <button class="btn" data-cancel="' + esc(b.id) + '/' + esc(t.id) + '" title="As the hotline would: this rider does not travel, the others still ride">Cancel for this rider</button>' : '') + '</div>').join('') + '</div>' : '') + '</div>').join('');
   const se = s.searches.slice(0, 12).map((x) => '<tr><td class="tab">' + hms(x.at) + '</td><td>' + esc(x.from) + ' → ' + esc(x.to) + '</td><td class="tab">' + hm(x.asked) + '</td><td class="tab">' + (x.proposed.map(hm).join(', ') || '–') + '</td><td>' + esc(x.note) + '</td></tr>').join('');
-  box.innerHTML = '<h2>myBuxi Gotthard · dispatcher</h2><p class="subtle">' + s.vehicles.length + ' vans, 7 seats each · pickup window ±' + s.windowMinutes + ' min · ' + s.zone.hours.map((h) => h.days + ' ' + h.from + '–' + h.to).join(', ') + '</p>' + mapSvg(s, focus) +
+  box.innerHTML = '<h2>mybuxi Gotthard · dispatcher</h2><p class="subtle">' + s.vehicles.length + ' vans, 7 seats each · pickup window ±' + s.windowMinutes + ' min · ' + s.zone.hours.map((h) => h.days + ' ' + h.from + '–' + h.to).join(', ') + '</p>' + mapSvg(s, focus) +
     '<h2 style="margin-top:16px">Vans today</h2>' + lanes(s) +
     '<h2 style="margin-top:16px">Rides booked through Plaza</h2>' + (bk || '<p class="subtle">None yet.</p>') +
     '<h2 style="margin-top:16px">Searches and proposed times</h2>' + (se ? '<table><tr><th>Time</th><th>Ride</th><th>Asked</th><th>Proposed</th><th></th></tr>' + se + '</table>' : '<p class="subtle">None yet.</p>') +

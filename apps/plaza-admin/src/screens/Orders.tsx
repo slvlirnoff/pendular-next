@@ -85,7 +85,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
     const tv = data.travellers.find((x) => x.id === data.tickets.find((k) => k.id === ticketId)?.traveller_id);
     return tv ? t('od.refundFor', { name: travellerName(tv, t) }) : ticketId;
   };
-  const operatorOf = (tk: Ticket) => { const op = data.bookings.find((b) => b.id === tk.booking_id)?.operator ?? ''; return op === 'mybuxi' ? 'myBuxi' : op; };
+  const operatorOf = (tk: Ticket) => { const op = data.bookings.find((b) => b.id === tk.booking_id)?.operator ?? ''; return op === 'mybuxi' ? 'mybuxi' : op; };
   const settle = async (tk: Ticket) => {
     if (settling) return;
     const buyer = data.travellers.find((x) => x.is_booker) ?? data.travellers[0];

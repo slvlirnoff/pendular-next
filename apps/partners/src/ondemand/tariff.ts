@@ -3,7 +3,7 @@ import { GOTTHARD, mybuxiZone, zonePrice } from '@pareto/osdm/mybuxi';
 import { newId } from '../shared/log.js';
 
 /**
- * myBuxi Gotthardregion tariff (mybuxi.ch/gotthardregion, valid from 16.12.2023, read 16.12.2026), per person:
+ * mybuxi Gotthardregion tariff (mybuxi.ch/gotthardregion, valid from 16.12.2023, read 16.12.2026), per person:
  *   single ride CHF 8 for one zone (each further zone CHF 5), weekly pass CHF 60 (further zone CHF 35),
  *   monthly pass CHF 90 (further zone CHF 60), 10-ride card CHF 55 (one field per zone);
  *   children under 12 ride free with an adult, young people up to 16 pay half;
@@ -30,9 +30,9 @@ export type DiscountCard = 'GOTTHARD_MEMBER' | 'ANDERMATT_GUEST';
 
 /** chf: one zone; furtherChf: each further zone (weekly and monthly passes). */
 export const PASS_PRODUCTS: Record<PassProduct, { name: string; chf: number; furtherChf?: number; type: CardReference['type']; days?: number; rides?: number; personal: boolean }> = {
-  MYBUXI_WEEK: { name: 'myBuxi Gotthard weekly pass', chf: GOTTHARD.tariff.week.first / 100, furtherChf: GOTTHARD.tariff.week.further / 100, type: 'TRAVEL_PASS', days: 7, personal: true },
-  MYBUXI_MONTH: { name: 'myBuxi Gotthard monthly pass', chf: GOTTHARD.tariff.month.first / 100, furtherChf: GOTTHARD.tariff.month.further / 100, type: 'TRAVEL_PASS', days: 30, personal: true },
-  MYBUXI_10: { name: 'myBuxi Gotthard 10-ride card', chf: GOTTHARD.tariff.tenRides.price / 100, type: 'MULTI_RIDE', rides: 10, personal: false },
+  MYBUXI_WEEK: { name: 'mybuxi Gotthard weekly pass', chf: GOTTHARD.tariff.week.first / 100, furtherChf: GOTTHARD.tariff.week.further / 100, type: 'TRAVEL_PASS', days: 7, personal: true },
+  MYBUXI_MONTH: { name: 'mybuxi Gotthard monthly pass', chf: GOTTHARD.tariff.month.first / 100, furtherChf: GOTTHARD.tariff.month.further / 100, type: 'TRAVEL_PASS', days: 30, personal: true },
+  MYBUXI_10: { name: 'mybuxi Gotthard 10-ride card', chf: GOTTHARD.tariff.tenRides.price / 100, type: 'MULTI_RIDE', rides: 10, personal: false },
 };
 
 /** The price of a pass for its zones (a 10-ride card has one price), CHF. */
@@ -65,7 +65,7 @@ export interface IssuedPass {
   left?: number;
   /** Weekly and monthly pass: the fare zones it covers. */
   zones?: string[];
-  /** pending = booked, not paid yet; cancelled = myBuxi withdrew it (its back office, or the Perron portal). */
+  /** pending = booked, not paid yet; cancelled = mybuxi withdrew it (its back office, or the Perron portal). */
   status: 'pending' | 'valid' | 'refunded' | 'cancelled';
   bookingId: string;
   basketId?: string;
@@ -74,7 +74,7 @@ export interface IssuedPass {
 }
 
 const PREFIX: Record<PassProduct, string> = { MYBUXI_WEEK: 'MBX-W', MYBUXI_MONTH: 'MBX-M', MYBUXI_10: 'MBX-10' };
-/** The pass the mock holds from the start (bought at myBuxi, not in Plaza). */
+/** The pass the mock holds from the start (bought at mybuxi, not in Plaza). */
 export const SEEDED_PASS = 'MBX-M-MIA621';
 export const passNumber = (p: PassProduct) => `${PREFIX[p]}-${newId('', 6).toUpperCase()}`;
 
@@ -119,7 +119,7 @@ export class Passes {
   issued = new Map<string, IssuedPass>();
   reset() {
     this.issued.clear();
-    // A pass bought outside Plaza (at myBuxi): Mia's monthly pass, to link in a wallet by its number.
+    // A pass bought outside Plaza (at mybuxi): Mia's monthly pass, to link in a wallet by its number.
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date());
     const v = validity('MYBUXI_MONTH', `${addDays(day, -5)}T12:00:00Z`);
     this.issued.set(SEEDED_PASS, { number: SEEDED_PASS, product: 'MYBUXI_MONTH', holder: { firstName: 'Mia', lastName: 'Keller', dateOfBirth: '2009-06-21' }, zones: [...DEFAULT_PASS_ZONES], ...v, status: 'valid', bookingId: 'outside-plaza', uses: [] });
@@ -145,32 +145,32 @@ export class Passes {
       const base = age < 12 && adult ? 0 : age < 16 ? Math.round(full / 2 / 10) * 10 : full;
       const who = (age < 12 && adult ? 'child under 12 with an adult, free' : age < 16 ? 'young person 12-15, half price' : 'adult') + across;
       const card = Passes.operatorCard(p);
-      if (!card || base === 0) return { centimes: base, summary: `myBuxi ride, ${who}${card && base === 0 ? ' (no card needed)' : ''}`, applied: [] };
+      if (!card || base === 0) return { centimes: base, summary: `mybuxi ride, ${who}${card && base === 0 ? ' (no card needed)' : ''}`, applied: [] };
       const code = card.code ?? '';
       if (code in DISCOUNT_CARDS) {
         const d = DISCOUNT_CARDS[code as DiscountCard];
-        if (!card.number || !/^[A-Z0-9-]{4,24}$/i.test(card.number)) return { centimes: base, summary: `myBuxi ride, ${who}`, applied: [], refused: `${d.name}: enter the card number` };
+        if (!card.number || !/^[A-Z0-9-]{4,24}$/i.test(card.number)) return { centimes: base, summary: `mybuxi ride, ${who}`, applied: [], refused: `${d.name}: enter the card number` };
         const c = Math.round((base * (100 - d.percent)) / 100 / 10) * 10;
-        return { centimes: c, summary: `myBuxi ride, ${who}, ${d.percent} % off with the ${d.name}`, applied: [card] };
+        return { centimes: c, summary: `mybuxi ride, ${who}, ${d.percent} % off with the ${d.name}`, applied: [card] };
       }
       const pass = card.number ? this.issued.get(card.number.trim().toUpperCase()) : undefined;
       const fields = Math.max(1, zones.length) * GOTTHARD.tariff.tenRides.fieldsPerZone;
       const why = this.invalid(pass, card, p, rideAt, taken, self, zones, fields);
-      if (why || !pass) return { centimes: base, summary: `myBuxi ride, ${who}`, applied: [], refused: why ?? 'pass not found' };
+      if (why || !pass) return { centimes: base, summary: `mybuxi ride, ${who}`, applied: [], refused: why ?? 'pass not found' };
       const def = PASS_PRODUCTS[pass.product];
       taken.set(pass.number, (taken.get(pass.number) ?? 0) + (pass.product === 'MYBUXI_10' ? fields : 1));
       if (pass.product === 'MYBUXI_10') {
-        return { centimes: 0, summary: `myBuxi ride, ${who}, ${fields === 1 ? 'one field' : `${fields} fields`} of the 10-ride card ${pass.number}`, applied: [{ ...card, type: 'MULTI_RIDE', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields } };
+        return { centimes: 0, summary: `mybuxi ride, ${who}, ${fields === 1 ? 'one field' : `${fields} fields`} of the 10-ride card ${pass.number}`, applied: [{ ...card, type: 'MULTI_RIDE', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields } };
       }
-      return { centimes: 0, summary: `myBuxi ride, ${who}, covered by the ${def.name} ${pass.number}`, applied: [{ ...card, type: 'TRAVEL_PASS', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields: 0 } };
+      return { centimes: 0, summary: `mybuxi ride, ${who}, covered by the ${def.name} ${pass.number}`, applied: [{ ...card, type: 'TRAVEL_PASS', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields: 0 } };
     });
   }
 
   private invalid(pass: IssuedPass | undefined, card: CardReference, p: AnonymousPassengerSpecification, at: Date, taken: Map<string, number>, self?: { bookingId?: string }, zones: string[] = [], fields = 1): string | null {
     if (!card.number) return 'enter the pass number';
-    if (!pass) return `pass ${card.number} not found at myBuxi`;
+    if (!pass) return `pass ${card.number} not found at mybuxi`;
     if (card.code && card.code in PASS_PRODUCTS && card.code !== pass.product) return `${card.number} is a ${PASS_PRODUCTS[pass.product].name}`;
-    if (pass.status !== 'valid') return `pass ${pass.number} was ${pass.status === 'cancelled' ? 'cancelled by myBuxi' : 'refunded'}`;
+    if (pass.status !== 'valid') return `pass ${pass.number} was ${pass.status === 'cancelled' ? 'cancelled by mybuxi' : 'refunded'}`;
     const t = at.getTime();
     if (t < Date.parse(pass.validFrom)) return `pass ${pass.number} starts on ${pass.validFrom.slice(0, 10)}`;
     if (t >= Date.parse(pass.validUntil)) return `pass ${pass.number} ended on ${pass.validUntil.slice(0, 10)}`;

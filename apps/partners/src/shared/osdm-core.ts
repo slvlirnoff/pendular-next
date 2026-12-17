@@ -6,6 +6,7 @@ import type {
 import { chf, priceValue } from '@pareto/osdm/smapi';
 import { newId, type Partner } from './log.js';
 import { note, problem, sleep, type Env, type Faults, type MockInfo } from './mock.js';
+import { DOC, docLang, type DocLang } from './docText.js';
 import { qrPng, ticketPdf } from './ticket.js';
 
 /**
@@ -47,7 +48,8 @@ export interface CoreHooks {
   onRelease?(b: StoredBooking, why: 'deleted' | 'expired' | 'refunded'): void;
   /** Booking confirmed (fulfillment created). */
   onConfirm?(b: StoredBooking): void;
-  ticket(b: StoredBooking, p: Passenger): { title: string; lines: string[] };
+  /** The ticket's title and lines, in the fulfillment's issuingLanguage (docText.ts). */
+  ticket(b: StoredBooking, p: Passenger, lang: DocLang): { title: string; lines: string[] };
   /** The ticket's control number (a pass: its number, which the holder shows when booking a ride). */
   controlNumber?(b: StoredBooking, p: Passenger): string | undefined;
   /** Fee kept on a refund of tickets worth `paid` CHF; null = not refundable any more. */
@@ -282,8 +284,8 @@ export class OsdmCore {
         const id = newId('ff_', 12);
         const control = this.hooks.controlNumber?.(b, p) ?? newId('', 8).toUpperCase();
         const qr = ['DEMO', this.o.issuer.code, b.booking.bookingCode, id, `${p.detail?.firstName ?? ''} ${p.detail?.lastName ?? ''}`.trim() || p.externalRef, b.offers[0]?.trip?.startTime?.slice(0, 16) ?? ''].join('|');
-        const t = this.hooks.ticket(b, p);
-        const pdf = ticketPdf({ operator: this.o.issuer.name, title: t.title, lines: [...t.lines, `Booking ${b.booking.bookingCode} · control ${control}`], qr, color: this.o.docColor });
+        const t = this.hooks.ticket(b, p, docLang(lang));
+        const pdf = ticketPdf({ operator: this.o.issuer.name, title: t.title, lines: [...t.lines, DOC[docLang(lang)].booking(b.booking.bookingCode ?? '', control)], qr, color: this.o.docColor, lang: docLang(lang) });
         const png = await qrPng(qr);
         b.docs.set(id, { pdf, png });
         fulfillments.push({

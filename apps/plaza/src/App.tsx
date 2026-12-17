@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, type Config, type Customer } from './api';
+import { api, setApiLang, type Config, type Customer } from './api';
 import { initialLang, LANGS, translate, type Key, type Lang } from './i18n';
 import { BasketPage } from './pages/Basket';
 import { Catalogue } from './pages/Catalogue';
@@ -68,6 +68,7 @@ export function Link({ to, children, className, onClick }: { to: string; childre
 
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
+  setApiLang(lang);
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [config, setConfig] = useState<Config | null>(null);
   const [panelBasket, setPanelBasket] = useState<string | null>(null);

@@ -1,6 +1,6 @@
 # Plaza API (and web)
 
-Plaza is the webshop of the on-demand demo: trains (SBB SMAPI) and myBuxi rides (OSDM on-demand gateway) in
+Plaza is the webshop of the on-demand demo: trains (SBB SMAPI) and mybuxi rides (OSDM on-demand gateway) in
 one booking, paid with Stripe, signed in with SwissPass. Plaza itself is real; the four partners are mocks
 (apps/partners) behind the same interfaces as the real ones. Contract: project file `plaza/partner-contract.md`.
 
@@ -8,8 +8,8 @@ one booking, paid with Stripe, signed in with SwissPass. Plaza itself is real; t
 |---|---|---|
 | Plaza web (`apps/plaza`) | :5180 | `/api` proxied to the API; Pocket at `/pocket/` (second page of the build) |
 | Plaza API (`apps/plaza-api`) | :8791 | Hono, database `@pareto/plaza-db` (PLAZA_DATABASE_URL, else PGlite) |
-| Partners hub, SwissPass, Stripe, SMAPI, myBuxi mocks | :8800-8804 | `pnpm dev:partners` |
-| SBB and myBuxi Perrons (`apps/perron`) | :8811, :8812 | started by `pnpm dev:partners`; SMAPI and myBuxi go through them |
+| Partners hub, SwissPass, Stripe, SMAPI, mybuxi mocks | :8800-8804 | `pnpm dev:partners` |
+| SBB and mybuxi Perrons (`apps/perron`) | :8811, :8812 | started by `pnpm dev:partners`; SMAPI and mybuxi go through them |
 | Mailpit | SMTP :1025, UI :8025 | the e-mails Plaza sends |
 
 `pnpm dev:plaza` runs the API and the web. Environment: see the header of `src/server.ts`
@@ -27,7 +27,7 @@ instead of the partners' panel).
    meanwhile reprices the basket (`card_changed`). Other travellers' cards are picked by the customer. Offers
    are asked again with the passengers (OSDM `anonymousPassengerSpecifications`, cards HALBTAX / GA_2).
 3. **Hold**: provisional bookings at both gateways; the hold ends at the earliest `confirmationTimeLimit`.
-   More time: SMAPI 1.1.29 has no on-hold offer, so release + book again; myBuxi sells an OSDM on-hold offer.
+   More time: SMAPI 1.1.29 has no on-hold offer, so release + book again; mybuxi sells an OSDM on-hold offer.
 4. **Pay**: Stripe Checkout (`client_reference_id` = basket). The webhook (signature checked) or the return
    page confirms: `POST /bookings/{id}/fulfillments` at each gateway, then the tickets e-mail with the PDFs.
    A gateway that refuses after payment: Plaza cancels what was confirmed, releases the rest, refunds in full.
@@ -43,7 +43,7 @@ instead of the partners' panel).
 6. **Tickets per traveller**: after the fulfilments, Plaza reads each traveller's record at the provider's Perron
    (shared ticket schema, `packages/schemas`): live status and the traveller's own link (`/ticket/<link>` in the
    shop, `GET /api/tickets/:link`). Bookings carry an opaque account per person (`x-account`).
-7. **Operator cancels one rider** (myBuxi portal, hotline): the provider sends `FULFILLMENT_CHANGED` for that
+7. **Operator cancels one rider** (mybuxi portal, hotline): the provider sends `FULFILLMENT_CHANGED` for that
    fulfilment, through its Perron. Plaza marks the ticket cancelled by the operator, keeps the others, and holds
    the traveller's share as refund pending (`ticket.refund_pending_chf`, mail to the purchaser). Support pays it
    back in full from the admin (`POST /api/backoffice/baskets/:id/tickets/:fid/settle`, token = `DEMO_ADMIN_TOKEN`,

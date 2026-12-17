@@ -51,11 +51,11 @@ describe('a family in one booking', () => {
     expect(st.smapi.bookings[0].passengers.map((x: { name: string }) => x.name)).toEqual(['Anna Muster', 'Marc Muster', 'Lea Muster', 'Tim Muster']);
   });
 
-  it('myBuxi seats the whole family in one van and charges per rider', async () => {
+  it('mybuxi seats the whole family in one van and charges per rider', async () => {
     const od = createOsdmClient({ base: p.url(4), tokenUrl: `${p.url(4)}/oauth/token`, clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret', headers: { 'X-Plaza-Basket': 'B-FAM' } });
     const t = await od.post<TripCollectionResponse>('/trips-collection', { origin: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505165') }, destination: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505163') }, departureTime: new Date(at().getTime() + 2 * 3600_000).toISOString(), anonymousPassengerSpecifications: family });
     const o = await od.post<OfferCollectionResponse>('/offers', { tripIds: [t.trips[0]!.id], anonymousPassengerSpecifications: family });
-    // myBuxi Gotthard tariff: Andermatt to Realp is two zones (CHF 8 + 5); children under 12 ride free with an
+    // mybuxi Gotthard tariff: Andermatt to Realp is two zones (CHF 8 + 5); children under 12 ride free with an
     // adult; Half Fare and GA give nothing.
     expect(o.offers![0]!.offerSummary!.minimalPrice.amount).toBe(1300 + 1300 + 0 + 0);
     const b = await od.post<BookingResponse>('/bookings', { offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: family.map((f) => f.externalRef) }], passengerSpecifications: specs, purchaser });

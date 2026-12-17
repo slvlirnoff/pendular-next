@@ -12,7 +12,7 @@ transport, published by the SKI business office) for MOTIS and for Paths.
    FlexFeed in packages/paths/src/flex.ts): its operator, its booking rules (notice, link,
    phone), its hours by service day, and its outline or its stops.
 
-3. With MYBUXI.json (data/mybuxi/gotthard.json, data/scripts/build-mybuxi.py): the myBuxi
+3. With MYBUXI.json (data/mybuxi/gotthard.json, data/scripts/build-mybuxi.py): the mybuxi
    Gotthard shuttle picks up and drops off at mybuxi's virtual stops, as mybuxi runs it, instead
    of anywhere in the feed's polygon odv_31. In the MOTIS feed the polygon gives way to two stop
    groups: "odv_31" (the stops of the year-round zones, on the feed's own days) and
@@ -118,7 +118,7 @@ def season_dates(start: str, end: str, season: dict) -> list[tuple[str, str]]:
 
 
 def mybuxi_feed(z: zipfile.ZipFile, mybuxi: dict) -> tuple[dict[str, bytes], list[str]]:
-    """The files of the MOTIS feed that change for the myBuxi Gotthard stops, and the summer service ids."""
+    """The files of the MOTIS feed that change for the mybuxi Gotthard stops, and the summer service ids."""
     routes = {r["route_id"]: r for r in rows(z, "routes.txt")}
     trips = rows(z, "trips.txt")
     mine = {t["trip_id"]: t for t in trips if routes.get(t["route_id"], {}).get("route_short_name") == MYBUXI_ROUTE}

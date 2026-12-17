@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STATION, driveMinutes, snap, stopNear, STOPS } from '../src/ondemand/dispatcher.js';
 
-describe('myBuxi drive times', () => {
+describe('mybuxi drive times', () => {
   it('drives between the stations in the minutes Paths plans (MOTIS × 1.4 + 2)', () => {
     const { andermatt, goeschenen, realp, naetschen, andermattDorf } = STATION;
     expect(driveMinutes(andermatt, goeschenen)).toBe(9);

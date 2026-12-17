@@ -152,16 +152,16 @@ platforms, time to change, stops passed, the vehicle's whole run.
   the basket to `{plaza}/basket/new?payload=…` ("Book train + shuttle" when there is a shuttle).
 - **On-demand shuttles.** With the dataset `flex` in `data/motis/config.yml` (GTFS-Flex, fetched
   and repaired by `data/scripts/fetch.sh flex`) and `data/build/flex.json` (API: `FLEX_PATH`,
-  `off` to turn it off), trips can start or end with a shuttle (myBuxi, Publicar, …). MOTIS does
+  `off` to turn it off), trips can start or end with a shuttle (mybuxi, Publicar, …). MOTIS does
   not check the zone's days, hours or minimum notice for the whole ride: `packages/paths/src/flex.ts`
   does, merges a bus hop inside the zone into the shuttle and moves a shuttle for the whole way
   into the zone's hours. The map shows the zones in view, a zone card (hours, booking, price,
   pick-up points) and links to book a ride in Plaza (`VITE_PATHS_RIDE_URL`, marks `{zone}
   {from} {fromName} {lang}`; `{plaza}/ride?…` by default). Shuttle fares are in `FLEX_FARES`
-  (myBuxi Gotthard: CHF 8, children under 12 free with an adult, to 16 half price); others say
+  (mybuxi Gotthard: CHF 8, children under 12 free with an adult, to 16 half price); others say
   "price when booked".
 - **Seats in the vans.** One seat per traveller, small children included. Where the van's size is
-  known (`FLEX_VAN_SEATS`, myBuxi Gotthard: 7), a larger group gets no shuttle and the answer
+  known (`FLEX_VAN_SEATS`, mybuxi Gotthard: 7), a larger group gets no shuttle and the answer
   says why (note `shuttleGroupTooLarge`, `vanSeats`); elsewhere Paths warns from 7 people on.
   With `FLEX_SEATS_OSDM` (`odv_31=http://plaza-partners:8804`; `FLEX_SEATS_CLIENT_ID`,
   `FLEX_SEATS_CLIENT_SECRET`) the API asks the operator's OSDM on-demand API for each shuttle of
