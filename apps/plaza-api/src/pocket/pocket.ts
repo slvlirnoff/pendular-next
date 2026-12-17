@@ -76,7 +76,7 @@ export interface PocketPerson {
   birthDate?: string;
   /** The person's travel cards now (SwissPass), when they share them (scope "passes", or a child). */
   cards?: Pass[];
-  /** Their provider passes linked in Pocket (mybuxi weekly, monthly, 10-ride card), active and valid now, same condition. */
+  /** Their provider passes linked in Pocket, active and valid now: a child's all; a companion's (scope "passes") personal ones only, no 10-ride card. */
   passes?: Pass[];
   scopes: CompanionScope[];
 }
@@ -571,7 +571,8 @@ export function pocket(d: PocketDeps) {
         if (!p) continue;
         const who = { firstName: p.firstName, lastName: p.lastName, ...(p.birthDate ? { birthDate: p.birthDate } : {}) };
         const cards = g.scopes.includes('passes') ? await cardsOf(g.owner, who) : null;
-        const passes = g.scopes.includes('passes') ? await providerPasses(g.owner) : [];
+        // A companion's personal passes only: a 10-ride card is not tied to a person and would pay anyone's rides.
+        const passes = g.scopes.includes('passes') ? (await providerPasses(g.owner)).filter((x) => x.kind !== 'mybuxi-10') : [];
         out.push({ account: g.owner, via: 'companion', ...who, scopes: g.scopes, ...(cards ? { cards: cards.filter((x) => passValid(x, now()) || x.status !== 'active') } : {}), ...(passes.length ? { passes } : {}) });
       }
       for (const k of await wards(account)) {

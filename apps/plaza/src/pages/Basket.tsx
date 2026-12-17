@@ -446,10 +446,6 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   );
 }
 
-/**
- * The mybuxi pass or card a traveller shows on the ride: the kind and its number, or one of the signed-in
- * customer's passes in one click. After pricing, what mybuxi accepted (ride free, 10 % off) or why not.
- */
 /** A Pocket person's mybuxi passes as owned passes, the ones valid at the ride's time (or now). */
 function pocketOwned(p: PocketPerson | undefined, at?: string): OwnedPass[] {
   const when = at ? Date.parse(at) : Date.now();
@@ -468,6 +464,10 @@ function pocketOwned(p: PocketPerson | undefined, at?: string): OwnedPass[] {
     }));
 }
 
+/**
+ * The mybuxi pass or card a traveller shows on the ride: the kind and its number, or one of the signed-in
+ * customer's passes in one click. After pricing, what mybuxi accepted (ride free, 10 % off) or why not.
+ */
 function PassField({ x, owned, onChange, applied, refused, note }: { x: Traveller; owned: OwnedPass[]; onChange: (p: Traveller['pass'] | undefined) => void; applied?: string; refused?: string; note: boolean }) {
   const { t } = useApp();
   // Personal passes fit their holder only; a 10-ride card fits anyone.
