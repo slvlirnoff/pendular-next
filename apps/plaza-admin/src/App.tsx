@@ -48,7 +48,7 @@ export function App() {
   switch (screen) {
     case 'baskets': body = id ? <BasketDetail id={id} /> : <Baskets query={query} />; break;
     case 'orders': body = id ? <OrderDetail id={id} me={me} /> : <Orders query={query} me={me} />; break;
-    case 'customers': body = id ? <CustomerDetail id={id} me={me} /> : <Customers query={query} />; break;
+    case 'customers': body = id ? <CustomerDetail id={id} me={me} /> : <Customers query={query} me={me} />; break;
     case 'rides': body = <Rides query={query} />; break;
     case 'events': body = <Events query={query} me={me} />; break;
     case 'reports': body = <Reports query={query} name={id} />; break;

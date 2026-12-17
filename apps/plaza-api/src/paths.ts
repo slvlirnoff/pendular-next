@@ -4,7 +4,14 @@
  * becomes a ride segment. On-demand legs carry mode 'ondemand', zone, coordinates and the pick-up window
  * (additive fields agreed with the Paths on-demand work, 16.12.2026).
  */
+
 import type { Ride, Segment } from './domain/types.js';
+
+/**
+ * Paths plans a ride to a train to leave the traveller 5 minutes at the platform after the walk (packages/paths
+ * `SHUTTLE_MARGIN_MIN`): the operator's drop-off may be this much later and still leave 3 (shop `CHANGE_MIN`).
+ */
+export const DROPOFF_SLACK_MIN = 2;
 
 export interface PayloadLeg {
   line: string;
@@ -103,7 +110,9 @@ export function segmentsOf(p: PathsPayload): Segment[] {
       ...(l.window ? { window: l.window } : {}),
       ...(l.zone ? { zone: l.zone } : {}),
       ...(l.service ? { service: l.service } : {}),
-      ...(p.legs.slice(i + 1).some((x) => x.mode !== 'ondemand') ? { toTransit: true, catchBy: p.legs.slice(i + 1).find((x) => x.mode !== 'ondemand')!.departure } : {}),
+      ...(p.legs.slice(i + 1).some((x) => x.mode !== 'ondemand')
+        ? { toTransit: true, catchBy: p.legs.slice(i + 1).find((x) => x.mode !== 'ondemand')!.departure, latestDropoff: new Date(Date.parse(l.arrival) + DROPOFF_SLACK_MIN * 60_000).toISOString() }
+        : {}),
       ...(l.window ? { plannedWindowMin: Math.max(1, Math.round((Date.parse(l.window.end) - Date.parse(l.window.start)) / 60_000)) } : {}),
       seats: 1,
     });

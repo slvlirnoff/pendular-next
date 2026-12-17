@@ -17,7 +17,7 @@ import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
 import type { PerronClient, TicketRecord } from './partners/perron.js';
 import type { StripeGateway } from './partners/stripe.js';
-import { decodePayload, segmentsOf } from './paths.js';
+import { DROPOFF_SLACK_MIN, decodePayload, segmentsOf } from './paths.js';
 import { accountOf, ageOn, purchaser, RefundRefused, type RefundClaim, type Store } from './store.js';
 import { orderMail, failedMail, operatorCancelMail } from './mails.js';
 import { zurichParts } from './time.js';
@@ -54,13 +54,14 @@ export function plannedWindow(w: { start: string; end: string }, pickup: string,
 }
 
 /**
- * Whether a pick-up of a ride to a train still catches it (always true for other rides): at or before the pick-up
- * Paths planned (its margin holds; the operator's drive time is its own estimate), or later but arriving
- * {@link CHANGE_MIN} before the train leaves.
+ * Whether a pick-up of a ride to a train still catches it (always true for other rides): the operator's drop-off
+ * at most {@link DROPOFF_SLACK_MIN} after the one Paths planned (`latestDropoff`; the walk to the platform stays),
+ * also at the planned pick-up: a slower operator estimate then leads to the earlier run, not a missed train.
+ * Without Paths' plan: {@link CHANGE_MIN} before the train.
  */
-export function catchesTransit(s: Pick<Segment, 'toTransit' | 'catchBy' | 'arrival' | 'requested' | 'departure'>, o: Pick<RideOption, 'arrival' | 'departure'>): boolean {
+export function catchesTransit(s: Pick<Segment, 'toTransit' | 'catchBy' | 'latestDropoff' | 'arrival' | 'requested' | 'departure'>, o: Pick<RideOption, 'arrival' | 'departure'>): boolean {
   if (!s.toTransit) return true;
-  if (Date.parse(o.departure) - Date.parse(s.requested ?? s.departure) < 60_000) return true;
+  if (s.latestDropoff) return Date.parse(o.arrival) <= Date.parse(s.latestDropoff);
   const train = s.catchBy ? Date.parse(s.catchBy) : Date.parse(s.arrival) + TO_TRANSIT_LEAD_MIN * 60_000;
   return Date.parse(o.arrival) <= train - CHANGE_MIN * 60_000;
 }
@@ -118,9 +119,9 @@ const PREVIEW: Traveller = { id: 'P1', firstName: '', lastName: '', birthDate: '
 
 /** Plain words for a segment in the timeline. */
 const what = (s: Segment) => (s.kind === 'train' ? 'train' : s.product ? 'SBB pass' : s.kind === 'pass' ? 'pass' : 'ride');
-/** A myBuxi pass: one holder, a pass number. An SBB product (s.product) is bought for the whole party. */
+/** A mybuxi pass: one holder, a pass number. An SBB product (s.product) is bought for the whole party. */
 const holderPass = (s: Segment) => s.kind === 'pass' && !s.product;
-export const PASS_NAMES: Record<PassProduct, string> = { MYBUXI_WEEK: 'myBuxi Gotthard weekly pass', MYBUXI_MONTH: 'myBuxi Gotthard monthly pass', MYBUXI_10: 'myBuxi Gotthard 10-ride card' };
+export const PASS_NAMES: Record<PassProduct, string> = { MYBUXI_WEEK: 'mybuxi Gotthard weekly pass', MYBUXI_MONTH: 'mybuxi Gotthard monthly pass', MYBUXI_10: 'mybuxi Gotthard 10-ride card' };
 
 /** A pass the signed-in customer bought, to show again when booking a ride. */
 export interface OwnedPass {
@@ -223,7 +224,9 @@ export function shop(d: ShopDeps) {
       if (!best) {
         const before = (await d.ondemand.rides(b.id, s.from, s.to, new Date(asked - EARLIER_MIN * 60_000).toISOString(), party)).filter((o) => o.fits && inTime(o) && Date.parse(o.departure) < asked);
         best = before.sort((x, y) => Date.parse(y.departure) - Date.parse(x.departure))[0];
-        if (best) s.seatNote = { kind: 'earlier', asked: at };
+        // At the time asked a van was free but drives longer than Paths planned: not a full van.
+        const slower = options.some((o) => !shifted(o) && Date.parse(o.departure) >= asked - 60_000);
+        if (best) s.seatNote = { kind: slower ? 'slower' : 'earlier', asked: at };
       }
       if (!best) {
         // Nothing proposed at all (too late to book, outside hours or the zone): not a question of seats.
@@ -289,8 +292,8 @@ export function shop(d: ShopDeps) {
         s.arrival = s.offer.valid.until;
       }
       // What each traveller's pass or card did, in the timeline (the shop shows it beside the price).
-      const shown = Object.entries(s.offer?.refused ?? {}).map(([tid, why]) => `${tid}: ${why}`).concat(Object.entries(s.offer?.applied ?? {}).map(([tid, x]) => `${tid}: ${x.replace(/^myBuxi ride, /, '')}`));
-      if (shown.length) step(b, 'pass_checked', `myBuxi read the passes and cards: ${shown.join('; ')}`, { applied: s.offer?.applied ?? {}, refused: s.offer?.refused ?? {} });
+      const shown = Object.entries(s.offer?.refused ?? {}).map(([tid, why]) => `${tid}: ${why}`).concat(Object.entries(s.offer?.applied ?? {}).map(([tid, x]) => `${tid}: ${x.replace(/^mybuxi ride, /, '')}`));
+      if (shown.length) step(b, 'pass_checked', `mybuxi read the passes and cards: ${shown.join('; ')}`, { applied: s.offer?.applied ?? {}, refused: s.offer?.refused ?? {} });
     }
     if (!missing.length) step(b, 'offers_priced', `priced ${chf(total(b))} for ${ts === b.travellers ? `${ts.length} traveller(s)` : `${ts.length} traveller(s) (preview)`}`, { total: total(b), travellers: ts.length });
     else step(b, 'offers_priced', `no offer for ${missing.map((s) => `the ${what(s)} (${s.problem})`).join(', ')}`, { reason: reasonOf(missing[0]!.problem ?? ''), gateway: missing[0]!.gateway, detail: missing[0]!.problem }, 'no_offer');
@@ -641,7 +644,7 @@ export function shop(d: ShopDeps) {
   }
 
   const perronOf = (s: Segment) => (s.gateway === 'smapi' ? d.perrons?.smapi : d.perrons?.ondemand);
-  const providerName = (s: Segment) => (s.gateway === 'smapi' ? 'SBB' : 'myBuxi');
+  const providerName = (s: Segment) => (s.gateway === 'smapi' ? 'SBB' : 'mybuxi');
 
   /**
    * A ticket as the provider's Perron keeps it now: live status, who cancelled and why, the traveller's link.
@@ -802,7 +805,7 @@ export function shop(d: ShopDeps) {
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ShopError('email', 'enter a valid e-mail');
         }
         const forPass = b.segments.some(holderPass);
-        // A basket that buys a pass (myBuxi or SBB) has no ride: passes shown for rides are dropped.
+        // A basket that buys a pass (mybuxi or SBB) has no ride: passes shown for rides are dropped.
         const noRide = b.segments.some((s) => s.kind === 'pass');
         if (forPass && travellers.length !== 1) throw new ShopError('pass_holder', 'a pass is for one person: give only the holder');
         const next = travellers.map((t, i): Traveller => {
@@ -1295,7 +1298,7 @@ export function shop(d: ShopDeps) {
     async osdmEvent(ev: { eventType: string; bookingId: string; fulfillmentIds?: string[] }, findBasket: (bookingId: string) => Promise<string | null>): Promise<void> {
       const basketId = await findBasket(ev.bookingId);
       if (!basketId) return;
-      log({ source: 'ondemand', direction: 'webhook', type: ev.eventType, summary: `myBuxi: ${ev.eventType.toLowerCase().replace(/_/g, ' ')}`, basketId });
+      log({ source: 'ondemand', direction: 'webhook', type: ev.eventType, summary: `mybuxi: ${ev.eventType.toLowerCase().replace(/_/g, ' ')}`, basketId });
       if (ev.eventType === 'FULFILLMENT_AVAILABLE') return;
       if (ev.eventType === 'FULFILLMENT_CHANGED' || ev.eventType === 'BOOKING_CANCELLED') {
         await this.ticketsChanged(basketId, ev.bookingId, ev.fulfillmentIds);
@@ -1403,7 +1406,7 @@ export function shop(d: ShopDeps) {
       const b = newBasket('catalogue', input.lang, input.customer);
       if (input.customer) b.travellers = travellerFromCustomer(input.customer);
       b.segments = [{
-        id: 'S1', kind: 'pass', gateway: 'ondemand', from: { name: PASS_NAMES[input.product] }, to: { name: 'myBuxi Gotthard' },
+        id: 'S1', kind: 'pass', gateway: 'ondemand', from: { name: PASS_NAMES[input.product] }, to: { name: 'mybuxi Gotthard' },
         departure: from, arrival: from, rides: [], zone: 'odv_31', pass: { product: input.product, validFrom: from },
       }];
       step(b, 'basket_created', `basket from the catalogue: ${PASS_NAMES[input.product]}`);

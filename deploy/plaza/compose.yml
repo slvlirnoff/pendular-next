@@ -9,8 +9,8 @@
 #   plaza-api        the shop's API (apps/plaza-api)
 #   plaza-admin-api  the admin's API (apps/plaza-admin-api)
 #   plaza-db         their Postgres (volume plaza_db; both share it)
-#   plaza-partners   the mock partners (apps/partners): SwissPass, Stripe, SBB SMAPI, myBuxi, the hub
-#   plaza-perron     the Perrons (apps/perron): SBB's and myBuxi's gateways in front of the mocks; they keep
+#   plaza-partners   the mock partners (apps/partners): SwissPass, Stripe, SBB SMAPI, mybuxi, the hub
+#   plaza-perron     the Perrons (apps/perron): SBB's and mybuxi's gateways in front of the mocks; they keep
 #                    each traveller's ticket (shared schema) and pass the providers' events on to the shop
 #   plaza-mailpit    the e-mails Plaza sends (internal only)
 #   plaza-paths      Paths with the on-demand zones: the Pareto app image built for Plaza
@@ -41,7 +41,7 @@ x-node: &node
 
 x-public: &public
   # The visitor's browser goes to these: the shop's host (with the mocks and Paths in folders), Pocket's host,
-  # and the two Perrons' hosts (myBuxi's portal, the ticket links).
+  # and the two Perrons' hosts (mybuxi's portal, the ticket links).
   PLAZA_PUBLIC_URL: &url ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}
   POCKET_PUBLIC_URL: &pocketUrl ${POCKET_PUBLIC_URL:-https://${POCKET_ADDRESS:-pocket-demo.localhost}}
   PERRON_SMAPI_PUBLIC_URL: &smapiPerronUrl ${PERRON_SMAPI_PUBLIC_URL:-https://${PERRON_SMAPI_ADDRESS:-smapi.perron-demo.localhost}}
@@ -118,7 +118,7 @@ services:
       # there too (the public address: the ID token names it as issuer).
       SWISSPASS_ISSUER: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners/swisspass
       STRIPE_API_BASE: http://plaza-partners:8802
-      # SBB and myBuxi through their Perrons (the same OSDM; the Perrons keep the tickets' records).
+      # SBB and mybuxi through their Perrons (the same OSDM; the Perrons keep the tickets' records).
       SMAPI_BASE: http://plaza-perron:8811
       ONDEMAND_BASE: http://plaza-perron:8812
       PERRON_KEY: ${PLAZA_PERRON_KEY:-plaza-demo-key}
@@ -129,7 +129,7 @@ services:
       POCKET_WEB_URL: *pocketUrl
       POCKET_SWISSPASS_CLIENT_ID: pocket-demo
       POCKET_SWISSPASS_CLIENT_SECRET: pocket-demo-secret
-      # Demo: a new Pocket is connected to SBB and myBuxi at its first sign-in (no setup before the story).
+      # Demo: a new Pocket is connected to SBB and mybuxi at its first sign-in (no setup before the story).
       POCKET_AUTO_CONNECT: "1"
       SMTP_URL: smtp://plaza-mailpit:1025
       # The hub: reset from the API, and the Behind the scenes panel loaded by the browser.
@@ -200,7 +200,7 @@ services:
       DEMO_RESET_EVERY_S: ${PLAZA_DEMO_RESET_EVERY_S:-15}
       STRIPE_WEBHOOK_URL: http://plaza-api:8791/api/webhooks/stripe
       STRIPE_WEBHOOK_SECRET: whsec_mock_plaza
-      # myBuxi's events go to its Perron, which passes them on to the shop.
+      # mybuxi's events go to its Perron, which passes them on to the shop.
       ONDEMAND_WEBHOOK_URL: http://plaza-perron:8812/x-perron/webhooks/osdm
       # Two clients: the shop's sign-in comes back to https://<shop host>/api/auth/callback, Pocket's to its own host.
       SWISSPASS_CLIENTS: '[{"id":"plaza-demo","secret":"plaza-demo-secret","name":"Plaza","redirectPrefixes":["${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/"]},{"id":"pocket-demo","secret":"pocket-demo-secret","name":"Pocket","redirectPrefixes":["${POCKET_PUBLIC_URL:-https://${POCKET_ADDRESS:-pocket-demo.localhost}}/"]}]'
@@ -231,7 +231,7 @@ services:
       PERRON_PLAZA_WEBHOOK: http://plaza-api:8791/api/webhooks/osdm
       PERRON_POCKET_KEY: ${PLAZA_POCKET_KEY:-pocket-demo-key}
       PERRON_POCKET_WEBHOOK: http://plaza-api:8791/api/pocket/webhooks/perron
-      # Public demo: the myBuxi portal shows one basket's riders (?basket=); reset with X-Demo-Admin.
+      # Public demo: the mybuxi portal shows one basket's riders (?basket=); reset with X-Demo-Admin.
       DEMO_PUBLIC: "1"
       DEMO_ADMIN_TOKEN: ${PLAZA_DEMO_ADMIN_TOKEN}
     expose: ["8811", "8812"]
@@ -304,7 +304,7 @@ services:
       # Occupancy, train formation and prices: Pareto's otd service, on its network.
       OTD_URL: ${PLAZA_OTD_URL-http://otd:8090}
       FLEX_PATH: /data/flex.json
-      # Seats in the myBuxi vans at each planned pick-up: the myBuxi mock's OSDM API, Paths' own client.
+      # Seats in the mybuxi vans at each planned pick-up: the mybuxi mock's OSDM API, Paths' own client.
       FLEX_SEATS_OSDM: odv_31=http://plaza-partners:8804
       FLEX_SEATS_CLIENT_ID: paths
       FLEX_SEATS_CLIENT_SECRET: paths-demo-secret

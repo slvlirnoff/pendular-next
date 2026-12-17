@@ -32,7 +32,7 @@ timetable:
       rt:
         - url: http://127.0.0.1:8090/gtfs-rt/j27
         - url: http://127.0.0.1:8090/gtfs-sa/j27
-    # On-demand shuttles (GTFS-Flex, the national feed: myBuxi, Publicar, …), planned as FLEX legs.
+    # On-demand shuttles (GTFS-Flex, the national feed: mybuxi, Publicar, …), planned as FLEX legs.
     # MOTIS does not check their days, hours or minimum notice for the whole way: Paths does
     # (packages/paths/src/flex.ts, from data/build/flex.json). Remove to plan without shuttles.
     flex:

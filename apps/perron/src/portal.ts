@@ -1,4 +1,4 @@
-/** The provider's portal on its Perron (myBuxi): the tickets sold through marketplaces, and cancel one rider. */
+/** The provider's portal on its Perron (mybuxi): the tickets sold through marketplaces, and cancel one rider. */
 import type { Ticket } from '@pareto/schemas';
 
 export type PortalTicket = Ticket & { rev: number };

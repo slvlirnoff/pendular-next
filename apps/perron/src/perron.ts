@@ -1,6 +1,6 @@
 /**
  * A Perron: a light gateway in front of one provider's own ticketing system (here the SBB SMAPI and the
- * myBuxi OSDM mocks). Marketplaces (Plaza) talk OSDM to the Perron exactly as to the provider: every call is
+ * mybuxi OSDM mocks). Marketplaces (Plaza) talk OSDM to the Perron exactly as to the provider: every call is
  * passed on unchanged. On the way the Perron keeps one record per traveller's ticket in the shared schema
  * (@pareto/schemas Ticket, the provider's own barcode and status), follows the provider's changes
  * (OSDM webhooks: an operator cancels one rider) and tells the marketplaces. Tickets stay the provider's:
@@ -13,7 +13,7 @@
  *   /x-perron/spaces/:account/{readers,tickets,passes,alerts}      a traveller's own space, for wallets (key of the wallet)
  *   POST /x-perron/webhooks/osdm                                   the provider's OSDM webhooks
  *   POST /x-perron/reset                                           demo: forget everything (X-Demo-Admin)
- *   GET  /portal                                                   the provider's portal (myBuxi): cancel one rider
+ *   GET  /portal                                                   the provider's portal (mybuxi): cancel one rider
  * Records live in memory, like the mocks behind it: a reset of the demo clears both.
  */
 import { createOsdmClient, OsdmError, priceValue, type smapi } from '@pareto/osdm';
@@ -47,7 +47,7 @@ export interface Wallet {
 export interface PerronConfig {
   id: 'sbb' | 'mybuxi';
   name: string;
-  /** Company code (RICS 1185, myBuxi 9039). */
+  /** Company code (RICS 1185, mybuxi 9039). */
   code: string;
   /** The provider's OSDM API. */
   upstream: string;
@@ -59,7 +59,7 @@ export interface PerronConfig {
   marketplaces: Marketplace[];
   /** Wallets (Pocket) that read a traveller's own space once they are connected to it. */
   wallets?: Wallet[];
-  /** The provider's portal (myBuxi has one; SBB's Perron is headless). */
+  /** The provider's portal (mybuxi has one; SBB's Perron is headless). */
   portal?: boolean;
   /** Bearer the provider sends with its webhooks, if any. */
   webhookToken?: string;
@@ -424,7 +424,7 @@ export function createPerron(cfg: PerronConfig) {
     return c.body(null, 204);
   });
 
-  /** The ride's own news (myBuxi): the pick-up window, the confirmed time, the van on its way, to everyone on it. */
+  /** The ride's own news (mybuxi): the pick-up window, the confirmed time, the van on its way, to everyone on it. */
   const rideSaid = new Map<string, string>();
   async function rideNews(bookingId: string, summary?: string) {
     const info = bookings.get(bookingId);
@@ -519,7 +519,7 @@ export function createPerron(cfg: PerronConfig) {
     return c.json({ rev, records: out });
   });
 
-  /** A pass as the provider says now (myBuxi's pass interface). */
+  /** A pass as the provider says now (mybuxi's pass interface). */
   async function readPass(number: string): Promise<{ number: string; product: string; name: string; status: string; validFrom: string; validUntil: string; left?: number; holderFirstName?: string; holderLastName?: string; holderDateOfBirth?: string } | null> {
     try {
       return await osdm.get(`/x-passes/${encodeURIComponent(number)}`);
@@ -566,7 +566,7 @@ export function createPerron(cfg: PerronConfig) {
     }
   }
 
-  /** Link a pass bought anywhere (myBuxi app, a shop) by its number: the provider's holder must be this traveller. */
+  /** Link a pass bought anywhere (mybuxi app, a shop) by its number: the provider's holder must be this traveller. */
   app.post('/x-perron/spaces/:account/passes', async (c) => {
     const r = reader(c);
     if (r instanceof Response) return r;
@@ -620,7 +620,7 @@ export function createPerron(cfg: PerronConfig) {
     return c.json({ ok: true });
   });
 
-  // ── The provider's portal (myBuxi): its tickets, and "cancel for this rider" through its own back office. ──
+  // ── The provider's portal (mybuxi): its tickets, and "cancel for this rider" through its own back office. ──
   if (cfg.portal) {
     const shown = (c: Context) => {
       const basket = c.req.query('basket') ?? '';
@@ -630,7 +630,7 @@ export function createPerron(cfg: PerronConfig) {
     const row = (k: Kept): PortalTicket => ({ ...k.record.value, rev: k.record.rev });
     app.get('/portal', (c) => c.html(portalPage({ name: cfg.name, tickets: shown(c).map(row), basket: c.req.query('basket') ?? '', needBasket: !!cfg.demoPublic && !c.req.query('basket'), done: c.req.query('done') ?? '', passDone: c.req.query('pass') ?? '' })));
     app.get('/portal/tickets.json', (c) => c.json({ rev, tickets: shown(c).map(row) }));
-    /** myBuxi withdraws a pass (through its own system); every space it is linked to shows it revoked. */
+    /** mybuxi withdraws a pass (through its own system); every space it is linked to shows it revoked. */
     app.post('/portal/passes/cancel', async (c) => {
       const form = await c.req.parseBody();
       const basket = String(form.basket ?? '');

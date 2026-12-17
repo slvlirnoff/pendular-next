@@ -10,6 +10,7 @@
   "dependencies": {
     "@hono/node-server": "^1.19.0",
     "@pareto/plaza-db": "workspace:*",
+    "@pareto/schemas": "workspace:*",
     "exceljs": "^4.4.0",
     "hono": "^4.13.0",
     "pdfkit": "^0.17.2"

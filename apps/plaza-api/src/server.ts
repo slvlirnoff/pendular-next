@@ -4,13 +4,13 @@
  *   SWISSPASS_ISSUER (http://localhost:8801), SWISSPASS_CLIENT_ID / _SECRET (plaza-demo / plaza-demo-secret)
  *   STRIPE_API_BASE (http://localhost:8802; empty = api.stripe.com), STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
  *   SMAPI_BASE (http://localhost:8811, SBB's Perron in front of the SMAPI mock), SMAPI_TOKEN_URL, SMAPI_SCOPE
- *   ONDEMAND_BASE (http://localhost:8812, myBuxi's Perron in front of the myBuxi mock), ONDEMAND_TOKEN_URL
+ *   ONDEMAND_BASE (http://localhost:8812, mybuxi's Perron in front of the mybuxi mock), ONDEMAND_TOKEN_URL
  *   PERRON_SBB_URL / PERRON_MYBUXI_URL (= SMAPI_BASE / ONDEMAND_BASE; empty: no Perron records), PERRON_KEY (plaza-demo-key),
  *   PERRON_POCKET_KEY (pocket-demo-key): Pocket's key at the Perrons (their PERRON_POCKET_KEY)
  *   POCKET_WEB_URL (= PLAZA_WEB_URL, Pocket at /pocket/), POCKET_API_URL (= POCKET_WEB_URL), POCKET_SWISSPASS_CLIENT_ID
  *     (unset: the shop's client) / POCKET_SWISSPASS_CLIENT_SECRET (pocket-demo-secret): Pocket's own sign-in
  *   POCKET_AUTO_CONNECT=1 (demo): a new Pocket is connected to every provider at its first sign-in
- *   PERRON_MYBUXI_PORTAL (the myBuxi portal the demo page links to)
+ *   PERRON_MYBUXI_PORTAL (the mybuxi portal the demo page links to)
  *   OSDM_CLIENT_ID / OSDM_CLIENT_SECRET (plaza-demo / plaza-demo-secret)
  *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800: the API resets the mocks there),
  *   PARTNERS_HUB_PUBLIC (= PARTNERS_HUB: where the browser loads the panel from, behind a proxy), DEMO_ADMIN_TOKEN,
@@ -76,7 +76,7 @@ const mail = smtp ? smtpMailer(smtp) : memoryMailer();
 const pocketKey = v('PERRON_POCKET_KEY', 'pocket-demo-key');
 const wallets = [
   ...(sbbPerron ? [perronWallet({ id: 'sbb', name: 'SBB', base: sbbPerron, key: pocketKey })] : []),
-  ...(mybuxiPerron ? [perronWallet({ id: 'mybuxi', name: 'myBuxi', base: mybuxiPerron, key: pocketKey })] : []),
+  ...(mybuxiPerron ? [perronWallet({ id: 'mybuxi', name: 'mybuxi', base: mybuxiPerron, key: pocketKey })] : []),
 ];
 // Plaza's own traveller spaces: its notifications (orders, refunds) for the people who buy here. Pocket reads
 // them like a Perron's space; in this process the call goes straight to the space's routes.

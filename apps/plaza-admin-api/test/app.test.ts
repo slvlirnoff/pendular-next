@@ -253,6 +253,88 @@ describe('plaza admin api', () => {
   });
 });
 
+describe('operator privacy', () => {
+  it('an operator sees customers by name only, in lists, details, search and exports', async () => {
+    const sbb = await login('ops@sbb.demo', 'plaza-sbb');
+    const list = (await (await sbb('/customers?pageSize=500')).json()) as { rows: Record<string, unknown>[] };
+    expect(list.rows.length).toBeGreaterThan(0);
+    for (const r of list.rows) {
+      expect(r.name).toBeTruthy();
+      expect([r.email, r.phone, r.swisspass_uid]).toEqual([null, null, null]);
+      expect(r.travel_cards).toEqual([]);
+    }
+    const id = list.rows[0]!.id as string;
+    const d = (await (await sbb(`/customers/${id}`)).json()) as { customer: Record<string, unknown> };
+    expect([d.customer.email, d.customer.phone, d.customer.swisspass_uid, d.customer.travel_cards]).toEqual([null, null, null, []]);
+    // Not by search either: an e-mail the admin finds gives the operator nothing.
+    const real = (await db.query<{ email: string }>(`select email from customer where id = $1`, [id])).rows[0]!.email;
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    expect(((await (await a(`/customers?q=${encodeURIComponent(real)}`)).json()) as { total: number }).total).toBeGreaterThan(0);
+    expect(((await (await sbb(`/customers?q=${encodeURIComponent(real)}`)).json()) as { total: number }).total).toBe(0);
+    expect(((await (await sbb(`/orders?q=${encodeURIComponent(real)}`)).json()) as { total: number }).total).toBe(0);
+    const orders = (await (await sbb('/orders?pageSize=50')).json()) as { rows: { email: unknown }[] };
+    for (const o of orders.rows) expect(o.email).toBeNull();
+    const csv = await (await sbb('/customers?format=csv')).text();
+    expect(csv).not.toContain('@');
+    expect(csv.split('\n')[0]).not.toMatch(/mail|SwissPass/i);
+    const adminCsv = await (await a('/customers?format=csv')).text();
+    expect(adminCsv).toContain('@');
+  });
+
+  it('an operator gets no SwissPass, Stripe or staff events and no payment ids on order and basket pages', async () => {
+    const sbb = await login('ops@sbb.demo', 'plaza-sbb');
+    const list = (await (await sbb('/orders?pageSize=30')).json()) as { rows: { id: string }[] };
+    expect(list.rows.length).toBeGreaterThan(0);
+    // A shop event of the kind the live shop writes when a refund fails: its body names the payment intent.
+    const first = (await db.query<{ id: string; basket_id: string }>(`select id, basket_id from orders where id = $1`, [list.rows[0]!.id])).rows[0]!;
+    await db.query(`insert into event (basket_id, order_id, source, direction, type, status, payload) values ($1, $2, 'shop', 'internal', 'refund_failed', 'error', $3)`,
+      [first.basket_id, first.id, JSON.stringify({ summary: 'refund failed', body: { amount: 10, paymentIntent: 'pi_probe_secret' } })]);
+    for (const { id } of list.rows) {
+      const o = (await db.query<{ basket_id: string; stripe_payment_intent_id: string | null; stripe_checkout_session_id: string | null; swisspass_uid: string | null }>(
+        `select o.basket_id, o.stripe_payment_intent_id, o.stripe_checkout_session_id, c.swisspass_uid from orders o left join customer c on c.id = o.customer_id where o.id = $1`, [id])).rows[0]!;
+      const secrets = [o.stripe_payment_intent_id, o.stripe_checkout_session_id, o.swisspass_uid, 'pi_probe_secret'].filter((x): x is string => !!x);
+      for (const path of [`/orders/${id}`, `/baskets/${o.basket_id}`]) {
+        const r = await sbb(path);
+        if (r.status !== 200) continue;
+        const body = await r.text();
+        const d = JSON.parse(body) as { events: { source: string }[] };
+        for (const e of d.events) expect(['swisspass', 'stripe', 'admin', 'osdm_ondemand']).not.toContain(e.source);
+        for (const x of secrets) expect(body).not.toContain(x);
+      }
+    }
+    for (const path of ['/events?pageSize=500', '/events?format=csv', '/overview?from=2026-10-01&to=2026-12-31']) {
+      expect(await (await sbb(path)).text()).not.toContain('pi_probe_secret');
+    }
+    // Staff still see it.
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    expect(await (await a(`/orders/${first.id}`)).text()).toContain('pi_probe_secret');
+  });
+});
+
+describe('travel cards', () => {
+  it('shows SwissPass pass records as card codes, valid passes only', async () => {
+    const pass = (kind: string, status = 'active', dates: { validFrom?: string; validUntil?: string } = {}) => ({ $type: 'ch.pathworkstech.travel.pass', issuer: { id: 'swisspass' }, kind, holder: { firstName: 'Anna', lastName: 'Muster' }, status, statusChangedAt: NOW.toISOString(), ...dates });
+    await db.query(`insert into customer (id, name, email, travel_cards) values ('C-CARDS', 'Anna Muster', 'anna.cards@example.ch', $1)`,
+      [JSON.stringify([pass('half-fare'), pass('mybuxi-week'), pass('ga', 'revoked'), pass('mybuxi-month', 'active', { validUntil: '2026-01-31T23:59:59Z' }), pass('junior', 'active', { validFrom: '2099-01-01T00:00:00Z' })])]);
+    const a = await login('admin@plaza.demo', 'plaza-admin');
+    const list = (await (await a('/customers?q=C-CARDS')).json()) as { rows: { id: string; travel_cards: unknown[] }[] };
+    expect(list.rows.find((r) => r.id === 'C-CARDS')!.travel_cards).toEqual(['half_fare', 'mybuxi-week']);
+    const d = (await (await a('/customers/C-CARDS')).json()) as { customer: { travel_cards: unknown[] } };
+    expect(d.customer.travel_cards).toEqual(['half_fare', 'mybuxi-week']);
+    const seeded = (await (await a('/customers?pageSize=50')).json()) as { rows: { travel_cards: unknown[] }[] };
+    for (const r of seeded.rows) for (const c of r.travel_cards) expect(typeof c).toBe('string');
+    // An SBB order, lent to this customer for the check and given back after.
+    const sbbOrder = (await db.query<{ id: string; customer_id: string | null }>(
+      `select o.id, o.customer_id from orders o where exists (select 1 from booking bk where bk.order_id = o.id and bk.operator = 'SBB') order by o.id limit 1`)).rows[0]!;
+    await db.query(`update orders set customer_id = 'C-CARDS' where id = $1`, [sbbOrder.id]);
+    const o = (await (await a(`/orders/${sbbOrder.id}`)).json()) as { customer: { travel_cards: unknown[] } };
+    expect(o.customer.travel_cards).toEqual(['half_fare', 'mybuxi-week']);
+    const op = (await (await (await login('ops@sbb.demo', 'plaza-sbb'))(`/orders/${sbbOrder.id}`)).json()) as { customer: { travel_cards: unknown[] } };
+    expect(op.customer.travel_cards).toEqual([]);
+    await db.query(`update orders set customer_id = $2 where id = $1`, [sbbOrder.id, sbbOrder.customer_id]);
+  });
+});
+
 describe('demo tools: full reset', () => {
   it('asks the shop API with the token held here, then seeds the demo orders again; admin only', async () => {
     const own = await pgliteClient();

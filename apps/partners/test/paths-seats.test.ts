@@ -1,5 +1,5 @@
 /**
- * Paths asks the myBuxi mock for seats at the pick-ups it plans (packages/paths/src/seats.ts): the
+ * Paths asks the mybuxi mock for seats at the pick-ups it plans (packages/paths/src/seats.ts): the
  * real mock, in-process, with Paths' own client.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,7 +16,7 @@ const goeschenen = { lat: 46.6676, lon: 8.5873 };
 const at = () => { const d = new Date(Date.now() + 2 * 86400_000); d.setUTCHours(8, 30, 0, 0); return d.toISOString(); };
 const seats = () => new OsdmSeats({ zones: { odv_31: p.url(4) }, clientId: 'paths', clientSecret: 'paths-demo-secret' });
 
-describe('seats in the myBuxi vans, as Paths asks them', () => {
+describe('seats in the mybuxi vans, as Paths asks them', () => {
   it('a van with room at the planned pick-up: free, with the seats left after the group', async () => {
     const a = await seats().seats({ zone: 'odv_31', from: andermatt, to: goeschenen, departure: at(), people: 3 });
     expect(a?.status).toBe('free');

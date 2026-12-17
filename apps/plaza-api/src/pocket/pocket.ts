@@ -440,7 +440,7 @@ export function pocket(d: PocketDeps) {
       await db.query('update pocket_account set alerts_seen_at = greatest(coalesce(alerts_seen_at, $2::timestamptz), $2::timestamptz) where account = $1', [account, t]);
     },
 
-    /** Link a pass bought anywhere by its number (myBuxi): the Perron checks the holder. */
+    /** Link a pass bought anywhere by its number (mybuxi): the Perron checks the holder. */
     async linkPass(c: Customer, perron: string, number: string, forAccount?: string) {
       const account = await ensure(c);
       const target = forAccount && forAccount !== account ? forAccount : account;

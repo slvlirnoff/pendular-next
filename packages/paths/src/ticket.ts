@@ -1,4 +1,5 @@
 import type { FlexBooking, Traveller, Trip, TripLeg } from './types.js';
+import { operatorName } from './flex.js';
 
 /** A ride of the payload: public transport (no `mode`, or 'pt'), or an on-demand shuttle. */
 export interface TicketLeg {
@@ -62,7 +63,7 @@ function ticketLeg(l: TripLeg): TicketLeg {
   return {
     mode: 'ondemand',
     ...base,
-    ...(d ? { line: `${d.service} on demand`, operator: d.operator, zone: d.zone, service: d.service, window: d.pickup, booking: d.booking } : {}),
+    ...(d ? { line: `${operatorName(d.service)} on demand`, operator: d.operator, zone: d.zone, service: d.service, window: d.pickup, booking: d.booking } : {}),
     fromCoord: coord(l.from),
     toCoord: coord(l.to),
   };

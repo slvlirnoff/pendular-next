@@ -1,5 +1,5 @@
 /**
- * myBuxi's Perron in front of the myBuxi mock (both in-process): a booking made through the Perron leaves one
+ * mybuxi's Perron in front of the mybuxi mock (both in-process): a booking made through the Perron leaves one
  * record per rider in the shared ticket schema; the provider cancels one rider in the Perron's portal, its
  * webhook reaches the Perron, the record turns cancelled by the operator, and the event goes on to Plaza.
  */
@@ -35,7 +35,7 @@ beforeAll(async () => {
   const cfg = configFromEnv({ PARTNERS_HUB_PORT: String(BASE), SWISSPASS_PORT: String(BASE + 1), STRIPE_MOCK_PORT: String(BASE + 2), SMAPI_PORT: String(BASE + 3), ONDEMAND_PORT: String(BASE + 4), ONDEMAND_PUBLIC_URL: url(4), MAILPIT_API: 'http://127.0.0.1:9', DEMO_RESET_EVERY_S: '0' });
   const p = createPartners(cfg);
   const mock = serve({ fetch: p.byName.ondemand.app.fetch, port: BASE + 4, hostname: '127.0.0.1' });
-  perron = createPerron({ id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, client: { id: 'perron', secret: 'perron-demo-secret' }, publicUrl: url(12), portal: true, marketplaces: [{ name: 'Plaza', key: 'k', webhookUrl: `${url(91)}/api/webhooks/osdm` }], wallets: [{ name: 'Pocket', key: 'wk', webhookUrl: `${url(91)}/api/pocket/webhooks/perron`, trusted: true }, { name: 'Other', key: 'ok' }] });
+  perron = createPerron({ id: 'mybuxi', name: 'mybuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, client: { id: 'perron', secret: 'perron-demo-secret' }, publicUrl: url(12), portal: true, marketplaces: [{ name: 'Plaza', key: 'k', webhookUrl: `${url(91)}/api/webhooks/osdm` }], wallets: [{ name: 'Pocket', key: 'wk', webhookUrl: `${url(91)}/api/pocket/webhooks/perron`, trusted: true }, { name: 'Other', key: 'ok' }] });
   const gw = serve({ fetch: perron.app.fetch, port: BASE + 12, hostname: '127.0.0.1' });
   close = () => { mock.close(); gw.close(); plaza.close(); };
 });
@@ -52,7 +52,7 @@ const until = async <T>(fn: () => Promise<T | undefined | null | false> | T | un
 };
 const key = { 'X-Perron-Key': 'k' };
 
-describe('myBuxi Perron', () => {
+describe('mybuxi Perron', () => {
   it('keeps a ticket per rider, and an operator cancel of one rider reaches the record and the marketplace', async () => {
     // Plaza's own client, through the Perron (base and token address are the Perron's).
     const od = createOsdmClient({ base: url(12), tokenUrl: `${url(12)}/oauth/token`, clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret', headers: { 'X-Plaza-Basket': 'B-PERRON' } });
@@ -96,7 +96,7 @@ describe('myBuxi Perron', () => {
     const fresh = (await (await fetch(`${url(12)}/x-perron/tickets/${luca.value.fulfillmentId}?fresh=1`, { headers: key })).json()) as { value: Ticket };
     expect(fresh.value.price).toEqual({ amount: 800, currency: 'CHF' });
 
-    // myBuxi cancels Luca's ride in its portal.
+    // mybuxi cancels Luca's ride in its portal.
     const page = await (await fetch(`${url(12)}/portal?basket=B-PERRON`)).text();
     expect(page).toContain('Luca Bianchi');
     const r = await fetch(`${url(12)}/portal/tickets/${luca.value.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: 'B-PERRON', reason: 'passenger_hotline_cancel' }), redirect: 'manual' });
@@ -177,7 +177,7 @@ describe('wallet spaces', () => {
     for (const x of lucaSaw) expect(() => lex.assertValidRecord(NSID.alert, x)).not.toThrow();
     expect((await alerts(ANNA)).map((x) => x.kind)).toEqual(['ticket_issued']);
 
-    // myBuxi cancels Luca's ride: Luca hears it, and so does Anna (she bought it), naming Luca.
+    // mybuxi cancels Luca's ride: Luca hears it, and so does Anna (she bought it), naming Luca.
     const lucaTicket = lucas.records[0]!.value;
     await fetch(`${url(12)}/portal/tickets/${lucaTicket.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: 'B-WALLET', reason: 'vehicle_unavailable' }), redirect: 'manual' });
     await until(async () => (await alerts(LUCA)).some((x) => x.kind === 'ticket_cancelled'));
@@ -187,7 +187,7 @@ describe('wallet spaces', () => {
     // Read twice (webhook, then the portal's own read): one notification, not two.
     expect((await alerts(LUCA)).filter((x) => x.kind === 'ticket_cancelled')).toHaveLength(1);
 
-    // The ride moves on (myBuxi's dispatcher): Anna, still on it, hears of the pick-up window.
+    // The ride moves on (mybuxi's dispatcher): Anna, still on it, hears of the pick-up window.
     expect((await fetch(`${url(4)}/console/rides/${b.booking!.id}/advance`, { method: 'POST' })).status).toBe(200);
     const trip = await until(async () => (await alerts(ANNA)).find((x) => x.kind === 'trip_changed'));
     expect(trip).toMatchObject({ ride: { status: 'WINDOW_NARROWED', windowStart: expect.any(String), windowEnd: expect.any(String) }, subject: { booking: b.booking!.id } });
@@ -205,7 +205,7 @@ describe('wallet spaces', () => {
     const connect = (a: string, holder: object) => fetch(sp(a, '/readers'), { method: 'POST', headers: pocket, body: JSON.stringify({ proof: { kind: 'trusted_wallet' }, holder }) });
     await connect(LUCA, { firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03' });
     await connect(MIA, { firstName: 'Mia', lastName: 'Keller', birthDate: '2009-06-21' });
-    // Mia's monthly pass, bought in the myBuxi app: not Luca's.
+    // Mia's monthly pass, bought in the mybuxi app: not Luca's.
     const no = await fetch(sp(LUCA, '/passes'), { method: 'POST', headers: pocket, body: JSON.stringify({ number: 'MBX-M-MIA621' }) });
     expect(no.status).toBe(403);
     expect((await fetch(sp(MIA, '/passes'), { method: 'POST', headers: pocket, body: JSON.stringify({ number: 'MBX-X-NONE' }) })).status).toBe(404);
@@ -213,7 +213,7 @@ describe('wallet spaces', () => {
     expect(() => lex.assertValidRecord(NSID.pass, yes.value)).not.toThrow();
     expect(yes.value).toMatchObject({ kind: 'mybuxi-month', status: 'active', holder: { firstName: 'Mia', lastName: 'Keller' } });
 
-    // myBuxi cancels the pass in its portal: the space reads it again and the wallet is told.
+    // mybuxi cancels the pass in its portal: the space reads it again and the wallet is told.
     const r = await fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' });
     expect(r.status).toBe(303);
     await until(() => walletEvents().find((e) => e.what === 'pass' && e.accounts!.includes(MIA)));
