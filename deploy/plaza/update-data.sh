@@ -73,6 +73,7 @@ in_data() {
     -e RELEASE_STAMP="$STAMP" -e RELEASE_MOTIS="$MOTIS_IMAGE" \
     -v "$REPO_DIR/data/scripts:/pipeline/data/scripts:ro" \
     -v "$HERE/motis-config.yml:/pipeline/data/motis/config.yml:ro" \
+    -v "$REPO_DIR/data/mybuxi:/pipeline/data/mybuxi:ro" \
     -v "$NEW/raw:/pipeline/data/raw" \
     -v "$NEW/build:/pipeline/data/build" \
     -v "$NEW/motis:/pipeline/data/motis/data" \
