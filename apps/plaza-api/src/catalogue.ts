@@ -47,7 +47,7 @@ export const PLACES: (Place & { id: string; zone: string })[] = [
 ];
 
 /**
- * Passes and cards of myBuxi Gotthard (mybuxi.ch/gotthardregion, tariff of 16.12.2023, read 16.12.2026; guest
+ * Passes and cards of mybuxi Gotthard (mybuxi.ch/gotthardregion, tariff of 16.12.2023, read 16.12.2026; guest
  * card: andermatt-sedrun-disentis.ch). Prices for one zone: the demo zone odv_31 is one fare zone. The price
  * charged comes from the operator's offer; these are for the catalogue.
  */

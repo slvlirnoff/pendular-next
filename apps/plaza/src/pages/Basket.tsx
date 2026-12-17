@@ -9,8 +9,8 @@ import { chf, countdown, day, ddmmyyyy, hm, isoDate } from '../format';
 import type { Key } from '../i18n';
 
 const PASS_KINDS: PassKind[] = ['mybuxi-week', 'mybuxi-month', 'mybuxi-10', 'gotthard-member', 'andermatt-guest'];
-/** What myBuxi wrote on the offer part, without the "myBuxi ride, adult," lead. */
-const appliedText = (x: string) => x.replace(/^myBuxi ride, /, '').replace(/^(adult|young person 12-15, half price), /, '');
+/** What mybuxi wrote on the offer part, without the "mybuxi ride, adult," lead. */
+const appliedText = (x: string) => x.replace(/^mybuxi ride, /, '').replace(/^(adult|young person 12-15, half price), /, '');
 
 type Step = 'basket' | 'pay';
 
@@ -146,7 +146,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
       const { pass: _old, ...rest } = x;
       return pass ? { ...rest, pass } : rest;
     }));
-  // A basket that buys a pass has one traveller, the holder; a basket with a ride asks each traveller for a myBuxi pass or card.
+  // A basket that buys a pass has one traveller, the holder; a basket with a ride asks each traveller for a mybuxi pass or card.
   const forPass = b.segments.some((s) => s.kind === 'pass' && !s.product);
   const ride = b.segments.find((s) => s.kind === 'ondemand');
   const hasTrain = b.segments.some((s) => s.kind === 'train');
@@ -294,7 +294,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                 )}
                 {travellers.map((x, i) => {
                   const age = x.birthDate && first ? ageOn(x.birthDate, first.departure) : null;
-                  // With a train: the SBB age groups. A shuttle only: myBuxi's (under 12 free with an adult, 12-15 half).
+                  // With a train: the SBB age groups. A shuttle only: mybuxi's (under 12 free with an adult, 12-15 half).
                   const group = age === null ? null : sbb ? (age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult') : age < 12 ? 'ageRideFree' : age < 16 ? 'ageRideHalf' : 'ageAdult';
                   return (
                   <div key={i} className="grid2">
@@ -412,8 +412,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
 }
 
 /**
- * The myBuxi pass or card a traveller shows on the ride: the kind and its number, or one of the signed-in
- * customer's passes in one click. After pricing, what myBuxi accepted (ride free, 10 % off) or why not.
+ * The mybuxi pass or card a traveller shows on the ride: the kind and its number, or one of the signed-in
+ * customer's passes in one click. After pricing, what mybuxi accepted (ride free, 10 % off) or why not.
  */
 function PassField({ x, owned, onChange, applied, refused, note }: { x: Traveller; owned: OwnedPass[]; onChange: (p: Traveller['pass'] | undefined) => void; applied?: string; refused?: string; note: boolean }) {
   const { t } = useApp();
@@ -443,7 +443,7 @@ function PassField({ x, owned, onChange, applied, refused, note }: { x: Travelle
           ))}
         </div>
       )}
-      {applied && <span className="chip ok" style={{ alignSelf: 'flex-start' }}>myBuxi: {appliedText(applied)}</span>}
+      {applied && <span className="chip ok" style={{ alignSelf: 'flex-start' }}>mybuxi: {appliedText(applied)}</span>}
       {refused && <span className="chip warn" style={{ alignSelf: 'flex-start' }}>{t('passRefused', { why: refused })}</span>}
       {note && x.pass && <span className="xs subtle">{t('passRidesNote')}</span>}
     </div>

@@ -17,7 +17,7 @@ export type Lang = 'en' | 'de' | 'fr' | 'it';
 export type Card = 'none' | 'half-fare' | 'ga' | 'junior';
 
 /**
- * A pass or card of the on-demand operator the traveller shows when booking a ride (myBuxi Gotthard tariff):
+ * A pass or card of the on-demand operator the traveller shows when booking a ride (mybuxi Gotthard tariff):
  * weekly or monthly pass (rides free, personal), 10-ride card (one field a ride, transferable),
  * Gotthard Member Club or Andermatt guest card (10 % off single rides). Sent to the operator only.
  */
@@ -226,12 +226,15 @@ export interface Segment {
   toTransit?: boolean;
   /** On-demand to a train or a bus: when that train or bus leaves (the ride must arrive a few minutes before). */
   catchBy?: string;
+  /** On-demand to a train or a bus: the latest drop-off that still catches it (Paths' planned drop-off + 2 min; the walk stays). */
+  latestDropoff?: string;
   /**
    * On-demand: what the operator said of the seats at the time asked, when the ride booked is not
    * that one. later: full then, the next free pick-up is later (no train after it); earlier: full
    * then, an earlier pick-up still catches the train; full: no pick-up catches it.
    */
-  seatNote?: { kind: 'later' | 'earlier' | 'full'; asked: string; next?: string };
+  /** later/earlier: the van was full at the time asked; slower: the operator drives longer than Paths planned. */
+  seatNote?: { kind: 'later' | 'earlier' | 'slower' | 'full'; asked: string; next?: string };
   /** Minutes of the pick-up window Paths showed (planned rides): the shop's window is no longer than that. */
   plannedWindowMin?: number;
   seats?: number;

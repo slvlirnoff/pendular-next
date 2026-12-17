@@ -9,7 +9,7 @@ const at = '2026-12-17T16:00:00.000Z';
 const ticket: Ticket = {
   $type: NSID.ticket,
   fulfillmentId: 'ff_abc123',
-  provider: { id: 'mybuxi', name: 'myBuxi Gotthard', code: '9039' },
+  provider: { id: 'mybuxi', name: 'mybuxi Gotthard', code: '9039' },
   bookingId: 'bk_1',
   bookingCode: 'MBX42',
   passenger: { ref: 'T2', firstName: 'Luca', lastName: 'Bianchi', account: 'acct:luca' },
@@ -56,7 +56,7 @@ describe('shared schemas (Lexicon files)', () => {
 
   it('alerts: a refund with its amount, a trip change, and a kind a wallet does not know yet', () => {
     const refund: Alert = { $type: NSID.alert, kind: 'refund_due', publisher: { id: 'plaza', name: 'Plaza' }, person: { firstName: 'Luca', lastName: 'Bianchi' }, summary: 'Ride Andermatt → Realp', amount: { amount: 800, currency: 'CHF' }, reason: 'passenger_hotline_cancel', subject: { ticket: 'ff_abc123', order: 'P-2026-0042' }, url: 'https://plaza-demo.example/account', createdAt: at };
-    const trip: Alert = { $type: NSID.alert, kind: 'trip_changed', publisher: { id: 'mybuxi', name: 'myBuxi Gotthard', code: '9039' }, summary: 'Ride Andermatt → Realp', ride: { status: 'WINDOW_NARROWED', windowStart: at, windowEnd: at }, subject: { booking: 'bk_1' }, createdAt: at };
+    const trip: Alert = { $type: NSID.alert, kind: 'trip_changed', publisher: { id: 'mybuxi', name: 'mybuxi Gotthard', code: '9039' }, summary: 'Ride Andermatt → Realp', ride: { status: 'WINDOW_NARROWED', windowStart: at, windowEnd: at }, subject: { booking: 'bk_1' }, createdAt: at };
     expect(() => lex.assertValidRecord(NSID.alert, refund)).not.toThrow();
     expect(() => lex.assertValidRecord(NSID.alert, trip)).not.toThrow();
     expect(() => lex.assertValidRecord(NSID.alert, { ...trip, kind: 'seat_upgraded', text: 'You were moved to 1st class' })).not.toThrow();

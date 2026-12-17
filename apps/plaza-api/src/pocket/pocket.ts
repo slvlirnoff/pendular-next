@@ -440,7 +440,7 @@ export function pocket(d: PocketDeps) {
       await db.query('update pocket_account set alerts_seen_at = greatest(coalesce(alerts_seen_at, $2::timestamptz), $2::timestamptz) where account = $1', [account, t]);
     },
 
-    /** Link a pass bought anywhere by its number (myBuxi): the Perron checks the holder. */
+    /** Link a pass bought anywhere by its number (mybuxi): the Perron checks the holder. */
     async linkPass(c: Customer, perron: string, number: string, forAccount?: string) {
       const account = await ensure(c);
       const target = forAccount && forAccount !== account ? forAccount : account;
@@ -472,7 +472,7 @@ export function pocket(d: PocketDeps) {
       if (!firstName || !lastName) throw new PocketError('name', 'enter the first and last name');
       if (!body.birthDate || !DATE.test(body.birthDate)) throw new PocketError('birth_date', 'enter the date of birth');
       const age = (now().getTime() - Date.parse(`${body.birthDate}T12:00:00Z`)) / (365.25 * 86400_000);
-      if (age < 0 || age >= 18) throw new PocketError('not_a_child', 'a profile you manage is for a child under 18');
+      if (age < 0 || age >= 18) throw new PocketError('not_a_child', 'you can only add profiles for children under 18');
       const id = tid();
       const child = childAccount(account, id);
       await db.tx(async (q) => {

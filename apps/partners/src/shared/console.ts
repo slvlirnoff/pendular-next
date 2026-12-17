@@ -159,12 +159,13 @@ function boot() {
 }
 `;
 
-/** Customer-facing page of a mock (sign-in, payment): Mock banner, neutral look, the panel as a rail when a basket is known. */
-export function mockPage(o: { title: string; imitates: string; body: string; basket?: string; hubUrl: string; extraCss?: string }): string {
-  const rail = o.basket
-    ? `<script src="${o.hubUrl}/panel.js" defer></script><plaza-demo-panel mode="rail" basket="${attr(o.basket)}" hub="${attr(o.hubUrl)}"></plaza-demo-panel>`
-    : '';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+/**
+ * Customer-facing page of a mock (sign-in, payment): a one-line banner that says it stands in for the real page, and a
+ * neutral look. It is on the customer's way, so no demo tools here: the Behind the scenes panel lives on the shop's /demo.
+ * `bar` is the banner in the page's language (default: English "Mock · stands in for …").
+ */
+export function mockPage(o: { title: string; imitates: string; body: string; lang?: string; bar?: string; extraCss?: string }): string {
+  return `<!doctype html><html lang="${attr(o.lang ?? 'en')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${o.title} (mock)</title>${FAVICON_LINK}<style>${BASE_CSS}
 .shell{display:flex;min-height:100vh}
 .page{flex:1;min-width:0;display:flex;flex-direction:column}
@@ -180,8 +181,8 @@ h1{margin:0;font:700 24px/30px var(--font-sans)}
 .field{display:grid;gap:4px}.field input{min-height:40px;padding:0 10px;border:1px solid var(--border-control);border-radius:6px;font:inherit}
 .err{background:var(--signal-tint);color:var(--signal);padding:10px 12px;border-radius:6px;font-weight:600}
 ${o.extraCss ?? ''}</style></head><body><div class="shell"><div class="page">
-<div class="mockbar">Mock · stands in for ${o.imitates}</div>
-<div class="content">${o.body}</div></div>${rail}</div></body></html>`;
+<div class="mockbar">${o.bar ?? `Mock · stands in for ${o.imitates}`}</div>
+<div class="content">${o.body}</div></div></div></body></html>`;
 }
 
 const attr = (s: string) => s.replace(/[&"<>]/g, (ch) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[ch]!);

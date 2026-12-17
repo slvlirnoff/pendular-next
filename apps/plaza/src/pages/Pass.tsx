@@ -5,7 +5,7 @@ import { addDays, Calendar, today } from '../components/Fields';
 import { chf, day, zurichNow } from '../format';
 import type { Key } from '../i18n';
 
-/** Buy a myBuxi pass: the first day (weekly, monthly pass), then the basket asks for the holder and the payment. */
+/** Buy a mybuxi pass: the first day (weekly, monthly pass), then the basket asks for the holder and the payment. */
 export function PassPage({ product }: { product: string }) {
   const { t, lang, go } = useApp();
   const [pass, setPass] = useState<CataloguePass | null>(null);

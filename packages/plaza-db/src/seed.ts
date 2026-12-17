@@ -63,14 +63,14 @@ const SHUTTLES = [
   { from: 'Hospental', to: 'Andermatt', price: 8 },
   { from: 'Andermatt', to: 'Andermatt, Gotthardstrasse', price: 8 },
 ] as const;
-/** myBuxi Gotthard passes, one zone (mybuxi.ch/gotthardregion, read 16.12.2026). */
+/** mybuxi Gotthard passes, one zone (mybuxi.ch/gotthardregion, read 16.12.2026). */
 const PASSES = [
-  { name: 'myBuxi Gotthard weekly pass', price: 60 },
-  { name: 'myBuxi Gotthard monthly pass', price: 90 },
-  { name: 'myBuxi Gotthard 10-ride card', price: 55 },
+  { name: 'mybuxi Gotthard weekly pass', price: 60 },
+  { name: 'mybuxi Gotthard monthly pass', price: 90 },
+  { name: 'mybuxi Gotthard 10-ride card', price: 55 },
 ] as const;
 const PARTNER_SITES = ['hotel-gletschblick.example', 'hoehenweg-guide.example', 'nordtal-bus.example'] as const;
-/** The gateway zone id the shop writes (myBuxi Gotthard). */
+/** The gateway zone id the shop writes (mybuxi Gotthard). */
 const ZONE = 'odv_31';
 
 const MIN = 60_000;
@@ -91,7 +91,7 @@ const inService = (ms: number) => { const h = Number(zurichHour.format(ms)); ret
 interface Person { first: string; last: string; birth: number; card: string | null; companion_id: string | null }
 /**
  * Demo price factor for one traveller. Trains: GA covers, Half Fare and children pay half, infants travel free.
- * myBuxi rides and passes: under 12 free with an adult, 12-15 half, cards give nothing (as in the shop).
+ * mybuxi rides and passes: under 12 free with an adult, 12-15 half, cards give nothing (as in the shop).
  */
 function factor(kind: string, type: string, card: string | null, age = 30): number {
   if (kind !== 'train') return age < 12 ? 0 : age < 16 ? 0.5 : 1;

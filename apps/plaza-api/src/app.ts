@@ -2,6 +2,7 @@
  * Plaza API routes (Hono), all under /api. The web app (apps/plaza) is served beside it.
  * A browser owns the baskets it created (session cookie); the e-mail link carries the basket's token.
  */
+import { errorText, requestLang } from './errorText.js';
 import { OsdmError } from '@pareto/osdm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -108,7 +109,7 @@ export function plazaApp(d: AppDeps) {
   const send = async (c: Context, b: Basket) => c.json(view(await d.shop.present(b), d.shop.total(b)));
 
   app.onError((e, c) => {
-    if (e instanceof ShopError) return c.json({ error: e.code, message: e.message }, e.status as 400);
+    if (e instanceof ShopError) return c.json({ error: e.code, message: errorText(requestLang(c.req.header('x-plaza-lang')), e.message, e.text) }, e.status as 400);
     if (e instanceof BadPayload) return c.json({ error: 'bad_payload', message: e.message }, 400);
     // The operator said no (a pass already started, a seat gone): a refusal for the customer, not a broken partner.
     if (e instanceof OsdmError && [400, 409, 422].includes(e.status)) return c.json({ error: 'refused', message: problemText(e) }, 409);
@@ -322,7 +323,7 @@ export function plazaApp(d: AppDeps) {
   app.post('/api/baskets/:id/checkout', async (c) => {
     const b = await owned(c);
     const q = await c.req.json<{ email: string; phone?: string; accept: boolean }>();
-    return send(c, await d.shop.checkout(b.id, { email: String(q.email ?? '').trim(), ...(q.phone ? { phone: String(q.phone) } : {}), accept: !!q.accept }));
+    return send(c, await d.shop.checkout(b.id, { email: String(q.email ?? '').trim(), ...(q.phone ? { phone: String(q.phone) } : {}), accept: !!q.accept, ...(c.req.header('x-plaza-lang') ? { lang: requestLang(c.req.header('x-plaza-lang')) } : {}) }));
   });
   app.post('/api/baskets/:id/return', async (c) => {
     const b = await owned(c);

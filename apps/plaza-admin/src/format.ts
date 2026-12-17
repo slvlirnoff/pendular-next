@@ -32,7 +32,7 @@ export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T12:00
 export const langOf = (l: string | null | undefined): Lang => (l === 'de' || l === 'fr' ? l : 'en');
 
 /** A zone's name for the screen: the shop stores the gateway's id (odv_31). */
-const ZONES: Record<string, string> = { odv_31: 'myBuxi Gotthard', 'myBuxi-Gotthard': 'myBuxi Gotthard' };
+const ZONES: Record<string, string> = { odv_31: 'mybuxi Gotthard', 'myBuxi-Gotthard': 'mybuxi Gotthard' };
 export const zoneName = (z: string | null | undefined) => (z ? ZONES[z] ?? z : '');
 
 /**

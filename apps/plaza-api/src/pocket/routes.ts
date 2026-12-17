@@ -14,6 +14,7 @@
  *   GET  /events                      live: a space changed (server-sent events)
  *   POST /webhooks/perron             a Perron says spaces changed
  */
+import { errorText, requestLang } from '../errorText.js';
 import { Hono, type Context } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import type { Customer } from '../domain/types.js';
@@ -27,7 +28,7 @@ import { PocketError, type Pocket } from './pocket.js';
 export function pocketRoutes(p: Pocket, me: (c: Context) => Customer | undefined, webhookKey?: string, shopMe: (c: Context) => Customer | undefined = me) {
   const app = new Hono();
   app.onError((e, c) => {
-    if (e instanceof PocketError) return c.json({ error: e.code, message: e.message }, e.status as 400);
+    if (e instanceof PocketError) return c.json({ error: e.code, message: errorText(requestLang(c.req.header('x-plaza-lang')), e.message) }, e.status as 400);
     console.error(e);
     return c.json({ error: 'pocket', message: (e as Error).message }, 502);
   });

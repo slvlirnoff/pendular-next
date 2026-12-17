@@ -3,7 +3,7 @@ import { useContext, useEffect, useState, type FormEvent } from 'react';
 import { DateText } from '../components/Fields';
 import { Qr } from '../components/Qr';
 import { chf, day, ddmmyyyy, hm, isoDate } from '../format';
-import type { Key as PlazaKey } from '../i18n';
+import { DICTS, type Key as PlazaKey } from '../i18n';
 import { statusLine } from '../ticketStatus';
 import { pocketApi, type CompanionScope, type Invitation, type Pass, type PocketAlert, type PocketTicket, type SavedPlace } from './api';
 import { PATHS_URL, PocketCtxOrNull, SHOP_URL, usePocket, type T } from './PocketApp';
@@ -175,11 +175,12 @@ function TicketCard({ k }: { k: PocketTicket }) {
 // ── Passes ──
 
 function passName(p: Pass, t: T) {
-  if (p.name) return p.name;
+  // The kind in the language on screen; the issuer's name (in its own language) only for a kind Pocket does not know.
   if (p.kind === 'half-fare') return t('cardHalf');
   if (p.kind === 'ga') return t('cardGa');
   if (p.kind === 'junior') return t('cardJunior');
-  return p.kind;
+  if (`kind_${p.kind}` in DICTS.en) return t(`kind_${p.kind}` as PlazaKey);
+  return p.name || p.kind;
 }
 
 function PassLine({ p, onRemove }: { p: Pass; onRemove?: () => void }) {

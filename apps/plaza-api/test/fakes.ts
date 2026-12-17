@@ -14,7 +14,7 @@ export interface FakeState {
   confirmTimeoutOnce?: boolean;
   rideFull?: boolean;
   /**
-   * Trip search as the myBuxi mock answers it: runs at the time asked and every 12 min after, the drive
+   * Trip search as the mybuxi mock answers it: runs at the time asked and every 12 min after, the drive
    * `driveMin` long, leaving out the runs whose pick-up (ISO, to the minute) is listed: the vans are full then.
    */
   runs?: { full: string[]; driveMin: number };
@@ -53,7 +53,7 @@ function osdm(name: 'smapi' | 'ondemand', st: FakeState, now: () => Date) {
         const start = new Date(at + k * 12 * 60_000).toISOString();
         const end = new Date(at + (k * 12 + r.driveMin) * 60_000).toISOString();
         return { id: `RUN-${start.slice(11, 16)}`, duration: `PT${r.driveMin}M`, direction: 'OUT_BOUND', startTime: start, endTime: end, transfers: 0, 'x-seatsAvailable': 2,
-          legs: [{ id: 'L1', continuousLeg: { start: { id: 'geo:46.6366,8.5947' }, end: { id: 'urn:uic:stn:8505119' }, service: { continuousMode: 'DEMAND_RESPONSIVE', mode: 'BUS', publishedServiceName: 'myBuxi Gotthard', operatingDayRef: null, journeyRef: null, originText: '', destinationText: '' }, timeWindowStart: start, timeWindowEnd: new Date(at + (k * 12 + 15) * 60_000).toISOString() } }] };
+          legs: [{ id: 'L1', continuousLeg: { start: { id: 'geo:46.6366,8.5947' }, end: { id: 'urn:uic:stn:8505119' }, service: { continuousMode: 'DEMAND_RESPONSIVE', mode: 'BUS', publishedServiceName: 'mybuxi Gotthard', operatingDayRef: null, journeyRef: null, originText: '', destinationText: '' }, timeWindowStart: start, timeWindowEnd: new Date(at + (k * 12 + 15) * 60_000).toISOString() } }] };
       };
       return c.json({ trips: [0, 1, 2, 3, 4, 5].map(trip).filter((x) => !r.full.includes(x.startTime.slice(0, 16))).slice(0, 3) });
     }
@@ -67,7 +67,7 @@ function osdm(name: 'smapi' | 'ondemand', st: FakeState, now: () => Date) {
         startTime: start,
         endTime: new Date(at + (m + 19) * 60_000).toISOString(),
         transfers: 0,
-        legs: [{ id: 'L1', continuousLeg: { start: { id: 'urn:uic:stn:8505165' }, end: { id: 'geo:46.5985,8.5031' }, service: { continuousMode: 'DEMAND_RESPONSIVE', mode: 'BUS', publishedServiceName: 'myBuxi Gotthard', operatingDayRef: null, journeyRef: null, originText: '', destinationText: '' }, timeWindowStart: start, timeWindowEnd: end } }],
+        legs: [{ id: 'L1', continuousLeg: { start: { id: 'urn:uic:stn:8505165' }, end: { id: 'geo:46.5985,8.5031' }, service: { continuousMode: 'DEMAND_RESPONSIVE', mode: 'BUS', publishedServiceName: 'mybuxi Gotthard', operatingDayRef: null, journeyRef: null, originText: '', destinationText: '' }, timeWindowStart: start, timeWindowEnd: end } }],
         ...(i === 0 ? { 'x-seatsAvailable': -1 } : { 'x-seatsAvailable': 3 }),
       };
     });
