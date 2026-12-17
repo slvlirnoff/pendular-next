@@ -148,7 +148,8 @@ export function createApp(o: AppOptions) {
     const data = await Q.orders(db, scope(c), f ? { ...listArgs(c), page: 1, pageSize: 10_000 } : listArgs(c));
     if (f) {
       const rows = data.rows.map((r) => ({ ...r, bookings: ((r as { bookings: { operator: string; status: string }[] | null }).bookings ?? []).map((b) => `${b.operator}: ${b.status}`).join(', ') }));
-      return send(c, f, sheet(l, 'orders', [['number'], ['created_at', 'datetime'], ['customer'], ['email'], ['source'], ['items'], ['travellers', 'int'], ['total_chf', 'chf'], ['status'], ['bookings']], rows), 'orders');
+      const op = !!scope(c).operator;
+      return send(c, f, sheet(l, 'orders', [['number'], ['created_at', 'datetime'], ['customer'], ...(op ? [] : [['email'] as [string]]), ['source'], ['items'], ['travellers', 'int'], ['total_chf', 'chf'], ['status'], ['bookings']], rows), 'orders');
     }
     return c.json(data);
   });
@@ -296,7 +297,9 @@ export function createApp(o: AppOptions) {
   app.get('/customers', async (c) => {
     const f = format(c);
     const data = await Q.customers(db, scope(c), f ? { ...listArgs(c), page: 1, pageSize: 10_000 } : listArgs(c));
-    if (f) return send(c, f, sheet(lang(c), 'customers', [['id'], ['name'], ['email'], ['swisspass_uid'], ['travel_cards'], ['orders', 'int'], ['spent', 'chf'], ['last_order', 'datetime'], ['created_at', 'date']], data.rows.map((r) => ({ ...r, travel_cards: ((r as { travel_cards: string[] }).travel_cards ?? []).join(', ') }))), 'customers');
+    // An operator's export has the name only (no e-mail, SwissPass id or cards).
+    const contact: [string][] = scope(c).operator ? [] : [['email'], ['swisspass_uid'], ['travel_cards']];
+    if (f) return send(c, f, sheet(lang(c), 'customers', [['id'], ['name'], ...contact, ['orders', 'int'], ['spent', 'chf'], ['last_order', 'datetime'], ['created_at', 'date']], data.rows.map((r) => ({ ...r, travel_cards: ((r as { travel_cards: string[] }).travel_cards ?? []).join(', ') }))), 'customers');
     return c.json(data);
   });
   app.get('/customers/:id', async (c) => {
