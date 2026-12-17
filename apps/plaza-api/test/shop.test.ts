@@ -548,4 +548,16 @@ describe('Plaza shop', () => {
     // Two seats before anyone is named: two adults for the preview price and the traveller lines.
     expect(b.party).toEqual([{ kind: 'adult', card: 'none' }, { kind: 'adult', card: 'none' }]);
   });
+
+  it('books a ride from a place picked on the map in Paths, under the name Paths gave it', async () => {
+    const fromPlace = { name: 'Walchwilerhus, Hospental', coord: [8.5712, 46.6203] };
+    const q = (await t.call('POST', '/api/rides/search', { from: 'picked', fromPlace, to: 'andermatt-station', date: '2026-12-19', time: '10:05', seats: 1 })).json;
+    expect(q.options.length).toBeGreaterThan(0);
+    expect(q.options[0].from).toMatchObject({ name: 'Walchwilerhus, Hospental', coord: [8.5712, 46.6203] });
+    const b = (await t.call('POST', '/api/baskets/rides', { option: q.options[0], seats: 1 })).json;
+    expect(b.segments[0].from.name).toBe('Walchwilerhus, Hospental');
+    // Only a name and a position in Switzerland.
+    const bad = await t.call('POST', '/api/rides/search', { from: 'picked', fromPlace: { name: 'x', coord: [2.35, 48.85] }, to: 'realp', date: '2026-12-19', time: '10:05' });
+    expect(bad.status).toBe(400);
+  });
 });

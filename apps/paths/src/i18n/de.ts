@@ -184,6 +184,7 @@ export const de: PathsDict = {
   'p.opt.onDemand': 'Rufbusse (mit Reservation)',
   'p.od.badge': '{service} auf Abruf',
   'p.od.pickupAt': 'Abholung bei {place}',
+  'p.od.near': '{place} (Umgebung)',
   'p.od.window': 'Abholung {start}–{end}',
   'p.od.bookBy': 'Reservieren bis {time}',
   'p.od.bookByDay': 'Reservieren bis {day}, {time}',

@@ -304,8 +304,9 @@ const placeOf = (p: smapi.Place | undefined, fallback: Place): Place => {
   };
 };
 
+/** A position goes with its name (an extension the mocks read), so the operator's ride says it too. */
 const placeRef = (p: Place): smapi.PlaceRef =>
-  (p.coord ? { objectType: 'GeoPositionRef', longitude: p.coord[0], latitude: p.coord[1] } : stopPlace(p.stop!)) as smapi.PlaceRef;
+  (p.coord ? { objectType: 'GeoPositionRef', longitude: p.coord[0], latitude: p.coord[1], ...(p.name ? { name: p.name } : {}) } : stopPlace(p.stop!)) as smapi.PlaceRef;
 
 /** The on-demand operator (OSDM 3.12). */
 export function onDemandGateway(cfg: GatewayConfig) {

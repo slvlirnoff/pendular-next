@@ -5,7 +5,7 @@ import { groupFare } from '../src/fares.js';
 import { MotisPaths, onceByShuttle, shuttleWalksFit } from '../src/motis.js';
 import type { FlexSeats, SeatAsk } from '../src/seats.js';
 import { decodeOptions, encodeOptions, trainPayers, travellersOf } from '../src/options.js';
-import { hasOnDemand, rideUrl, ticketPayload, ticketUrl } from '../src/ticket.js';
+import { doorNames, hasOnDemand, rideUrl, ticketPayload, ticketUrl } from '../src/ticket.js';
 import { DEFAULT_OPTIONS, type Trip, type TripLeg, type TripOptions } from '../src/types.js';
 
 // The national GTFS-Flex feed (j27, 14.12.2026) cut to three zones by data/scripts/build-flex.py,
@@ -286,6 +286,28 @@ describe('the basket sent to Plaza', () => {
     expect(p.travellers).toHaveLength(3);
     expect(ticketPayload(t, travellersOf({ adults: 1, children: [] }))!.travellers).toBeUndefined();
     expect(ticketUrl('https://plaza.test/?a={adults}&k={children}', t, 'en', 'Europe/Zurich', travellersOf({ adults: 2, children: [4, 9] }))).toBe('https://plaza.test/?a=2&k=4%2C9');
+  });
+
+  it('names a shuttle from a door after the place picked on the map', () => {
+    const at = (lat: number, lon: number, name = '', stopId?: string) => ({ name, lat, lon, ...(stopId ? { stopId } : {}) });
+    const door = at(46.6203, 8.5712);
+    const base = { scheduledDeparture: '', scheduledArrival: '', realTime: false, durationMin: 5 };
+    const walk = (from: ReturnType<typeof at>, to: ReturnType<typeof at>, distanceM: number): TripLeg => ({ ...base, mode: 'walk', from, to, departure: '2026-12-18T09:00:00Z', arrival: '2026-12-18T09:00:00Z', distanceM });
+    const od: TripLeg = { ...base, mode: 'onDemand', line: { name: 'myBuxi-Gotthard' }, from: door, to: at(46.6366, 8.5947, 'Andermatt', '8505165'), departure: '2026-12-18T09:00:00Z', arrival: '2026-12-18T09:08:00Z', distanceM: 4000 };
+    const t: Trip = { id: 'x', departure: od.departure, arrival: od.arrival, durationMin: 8, changes: 0, legs: [walk(at(46.6203, 8.5712, 'START'), door, 0), od] };
+    const p = ticketPayload(t, undefined, { from: 'Walchwilerhus, Hospental', to: 'Andermatt' })!;
+    expect(p.from.name).toBe('Walchwilerhus, Hospental');
+    expect(p.legs[0]!.from).toBe('Walchwilerhus, Hospental');
+    // A stop keeps its own name; a long walk to the shuttle does not start at the door.
+    expect(p.legs[0]!.to).toBe('Andermatt');
+    const far = { ...t, legs: [walk(at(46.6203, 8.5712, 'START'), door, 800), od] };
+    expect(ticketPayload(far, undefined, { from: 'Walchwilerhus, Hospental' })!.from.name).toBe('');
+    // Past a longer walk: "near …", the same in the trip view (doorNames) and in the payload.
+    const near = { from: 'Andermatt, Hospental', near: (p: string) => `${p} (nearby)` };
+    expect(ticketPayload(far, undefined, near)!.legs[0]!.from).toBe('Andermatt, Hospental (nearby)');
+    expect(doorNames(far, near)[1]).toEqual({ from: 'Andermatt, Hospental (nearby)', to: '' });
+    expect(doorNames(far, near)[0]).toEqual({ from: '', to: '' });
+    expect(ticketPayload(t)!.from.name).toBe('');
   });
 
   it('links a ride in a zone, from a pick-up point', () => {

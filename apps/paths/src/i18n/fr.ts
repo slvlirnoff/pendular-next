@@ -187,6 +187,7 @@ export const fr = {
   'p.opt.onDemand': 'Bus sur appel (réservation)',
   'p.od.badge': '{service} sur appel',
   'p.od.pickupAt': 'Prise en charge à {place}',
+  'p.od.near': '{place} (à proximité)',
   'p.od.window': 'Passage entre {start} et {end}',
   'p.od.bookBy': 'Réserver avant {time}',
   'p.od.bookByDay': 'Réserver avant {day}, {time}',

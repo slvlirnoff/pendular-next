@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 import type { Departure, FlexZoneSummary, MapStop, PathsPlace } from '@pareto/paths/types';
 import { stopsIn } from '../lib/api.js';
 import { crowM } from '../lib/mapdata.js';
-import { placeDetail, placeIcon, placeName } from '../lib/places.js';
+import { rideUrl } from '@pareto/paths/ticket';
+import { CONFIG } from '../config.js';
+import { travellersOf } from '@pareto/paths/options';
+import { ONE, type Group } from '../lib/flex.js';
+import { track } from '../lib/track.js';
+import { placeDetail, placeIcon, placeName, shopName } from '../lib/places.js';
 import { distance } from '../lib/time.js';
 import { useI18n } from '../i18n/index.js';
 import { Departures, type BoardState } from './Departures.js';
@@ -55,6 +60,8 @@ interface Props {
   /** The on-demand zones the place is in. */
   zones?: FlexZoneSummary[];
   onZone?: (z: FlexZoneSummary) => void;
+  /** Who travels (the options of the planner): the shop is told. */
+  group?: Group;
 }
 
 /** A place: what it is, the two ways on from it, and for a stop what leaves from there. */
@@ -87,13 +94,25 @@ export function PlaceCard(props: Props) {
         </button>
       </div>
       {props.isMe && <p className="footnote">{t('p.place.privacy')}</p>}
-      {props.zones?.map((z) => (
-        <button key={z.id} type="button" className="zone-strip" onClick={() => props.onZone?.(z)}>
-          <img src="/icons/sbb/taxi-profile-small.svg" alt="" width={20} height={20} />
-          <span>{t('p.zone.here', { name: z.name })}</span>
-          <span className="zone-strip-go" aria-hidden="true">›</span>
-        </button>
-      ))}
+      {props.zones?.map((z) => {
+        // A zone that picks up anywhere: the shop gets the place with the name the map gave it.
+        const name = shopName(place);
+        const book = z.kind === 'area' && name ? rideUrl(CONFIG.rideUrl, z.id, lang, { name, lat: place.lat, lon: place.lon }, travellersOf(props.group ?? ONE)) : null;
+        return (
+          <div key={z.id} className="zone-strip-wrap">
+            <button type="button" className="zone-strip" onClick={() => props.onZone?.(z)}>
+              <img src="/icons/sbb/taxi-profile-small.svg" alt="" width={20} height={20} />
+              <span>{t('p.zone.here', { name: z.name })}</span>
+              <span className="zone-strip-go" aria-hidden="true">›</span>
+            </button>
+            {book && (
+              <a className="button zone-strip-book" href={book} target="_blank" rel="noreferrer" onClick={() => track({ event: 'zone_book', from: 1 })}>
+                {t('p.zone.bookFrom')}
+              </a>
+            )}
+          </div>
+        );
+      })}
       {place.kind === 'stop' ? (
         <Departures state={props.board} onMore={props.onMore} onRetry={props.onRetry} onRun={props.onRun} />
       ) : (

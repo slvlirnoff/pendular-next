@@ -8,7 +8,7 @@ import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { DISCOUNT_CARDS, PASSES, PLACES, RIDE_FARE, SBB_PRODUCTS, ZONES } from './catalogue.js';
-import type { Basket, Customer, Lang, Traveller } from './domain/types.js';
+import type { Basket, Customer, Lang, Place, Traveller } from './domain/types.js';
 import { consoleEvent, type EventBus } from './events.js';
 import type { PendingSignIn, SwissPass } from './partners/swisspass.js';
 import type { OnDemandGateway, RideOption } from './partners/osdm.js';
@@ -200,11 +200,12 @@ export function plazaApp(d: AppDeps) {
   });
 
   app.post('/api/rides/search', async (c) => {
-    const q = await c.req.json<{ from: string; to: string; date: string; time: string; seats?: number; basketId?: string }>();
-    const from = PLACES.find((p) => p.id === q.from);
-    const to = PLACES.find((p) => p.id === q.to);
+    const q = await c.req.json<{ from: string; to: string; date: string; time: string; seats?: number; basketId?: string; fromPlace?: unknown; toPlace?: unknown }>();
+    // "picked": a place picked on the map in Paths, with the name Paths gave it.
+    const from = q.from === 'picked' ? pickedPlace(q.fromPlace) : PLACES.find((p) => p.id === q.from);
+    const to = q.to === 'picked' ? pickedPlace(q.toPlace) : PLACES.find((p) => p.id === q.to);
     if (!from || !to) throw new ShopError('place', 'pick a place from the list');
-    if (from.id === to.id) throw new ShopError('place', 'from and to are the same');
+    if (q.from === q.to) throw new ShopError('place', 'from and to are the same');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(q.date) || !/^\d{2}:\d{2}$/.test(q.time)) throw new ShopError('time', 'pick a date and a time');
     const at = fromZurich(q.date, q.time);
     const options = await d.shop.rides(q.basketId, from, to, at, Math.max(1, Math.min(8, q.seats ?? 1)));
@@ -223,7 +224,10 @@ export function plazaApp(d: AppDeps) {
     const q = await c.req.json<{ basketId?: string; option: RideOption; seats?: number; extras?: string[]; zone?: string; lang?: string }>();
     const s = session(c)!;
     if (q.basketId && !s.baskets.has(q.basketId)) throw new ShopError('not_found', 'basket not found', 404);
-    const b = await d.shop.addRide({ ...(q.basketId ? { basketId: q.basketId } : {}), option: q.option, seats: Math.max(1, Math.min(8, q.seats ?? 1)), ...(q.extras ? { extras: q.extras } : {}), zone: q.zone ?? 'odv_31', lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
+    // The option comes back from the browser: its place names are kept short and plain, as in rides/search.
+    const plain = (p: Place | undefined) => (p && typeof p.name === 'string' ? { ...p, name: cleanName(p.name) } : p);
+    const option = q.option ? { ...q.option, from: plain(q.option.from)!, to: plain(q.option.to)! } : q.option;
+    const b = await d.shop.addRide({ ...(q.basketId ? { basketId: q.basketId } : {}), option, seats: Math.max(1, Math.min(8, q.seats ?? 1)), ...(q.extras ? { extras: q.extras } : {}), zone: q.zone ?? 'odv_31', lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
     s.baskets.add(b.id);
     return send(c, b);
   });
@@ -376,4 +380,16 @@ export function plazaApp(d: AppDeps) {
   });
 
   return app;
+}
+
+const cleanName = (n: string) => n.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
+
+/** A place picked on the map in Paths: a name and a position in Switzerland, nothing else. */
+export function pickedPlace(x: unknown): Place | undefined {
+  const p = x as { name?: unknown; coord?: unknown } | null;
+  if (!p || typeof p.name !== 'string' || !Array.isArray(p.coord) || p.coord.length !== 2) return undefined;
+  const [lon, lat] = p.coord as unknown[];
+  const name = cleanName(p.name);
+  if (!name || typeof lon !== 'number' || typeof lat !== 'number' || !(lon > 5.9 && lon < 10.5 && lat > 45.8 && lat < 47.9)) return undefined;
+  return { name, coord: [lon, lat] };
 }

@@ -6,7 +6,7 @@ import { PLACE_ZOOM } from './config.js';
 import { asBase, I18n, LANGS, translator, type Lang } from './i18n/index.js';
 import { placeAt } from './lib/api.js';
 import { coordOf, routeCoords, routeOfRun, routeOfTrip, type Coord, type MapRoute } from './lib/mapdata.js';
-import { placeName } from './lib/places.js';
+import { placeName, shopName } from './lib/places.js';
 import { useZone, zonesAt } from './lib/flex.js';
 import { remember } from './lib/recent.js';
 import { langFromPath, pageFromPath, pageHref, pageQuery, paretoTripHref } from './lib/route.js';
@@ -482,7 +482,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
           <section className={sheetOpen ? 'sheet' : 'sheet is-closed'} ref={sheet}>
             <button type="button" className="sheet-grip" aria-expanded={sheetOpen} aria-label={t(sheetOpen ? 'p.sheet.close' : 'p.sheet.open')} onClick={() => setSheetOpen(!sheetOpen)} />
             {screen === 'place' && view.place && (
-              <PlaceCard place={view.place} isMe={isMe} zones={placeZones} onZone={(z) => openZone(z, 'place')} board={board.state} onMore={board.more} onRetry={board.retry} onFrom={() => startPlan('from')} onTo={() => startPlan('to')} onClose={closeAll} onRun={openRun} onStop={openStop} />
+              <PlaceCard place={view.place} isMe={isMe} zones={placeZones} group={view.options} onZone={(z) => openZone(z, 'place')} board={board.state} onMore={board.more} onRetry={board.retry} onFrom={() => startPlan('from')} onTo={() => startPlan('to')} onClose={closeAll} onRun={openRun} onStop={openStop} />
             )}
             {screen === 'zone' && (
               <ZoneCard
@@ -515,6 +515,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
                 trip={trip}
                 fromName={placeName(view.from, t)}
                 toName={placeName(view.to, t)}
+                ends={{ from: shopName(view.from), to: shopName(view.to), near: (place) => t('p.od.near', { place }) }}
                 shareUrl={shareUrl}
                 onBack={backToResults}
                 onPrev={tripIndex > 0 ? () => openTrip(loaded!.trips[tripIndex - 1]!, 'replace') : null}

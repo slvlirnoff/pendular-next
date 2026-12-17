@@ -4,7 +4,7 @@ import { FormationView } from './FormationView.js';
 import { Optional } from './Optional.js';
 import { OccupancyGauge } from './OccupancyGauge.js';
 import { Fragment, useState } from 'react';
-import { hasOnDemand, ticketUrl } from '@pareto/paths/ticket';
+import { doorNames, hasOnDemand, ticketUrl, type TripEnds } from '@pareto/paths/ticket';
 import type { Trip, TripLeg, TripStop } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
 import { CONFIG } from '../config.js';
@@ -26,6 +26,8 @@ interface Props {
   /** The names of the two ends as the traveller chose them: the timetable does not know a door. */
   fromName: string;
   toName: string;
+  /** The names a shop is given for the two ends, when the traveller picked a door (see shopName). */
+  ends?: TripEnds;
   /** The address that opens this very connection again. */
   shareUrl: () => string;
   onBack: () => void;
@@ -43,7 +45,7 @@ export function TripDetail(props: Props) {
   const { t, lang } = useI18n();
   const { trip } = props;
   const [copied, setCopied] = useState(false);
-  const ticket = ticketUrl(CONFIG.ticketUrl, trip, lang, undefined, travellersOf(props.group));
+  const ticket = ticketUrl(CONFIG.ticketUrl, trip, lang, undefined, travellersOf(props.group), props.ends);
 
   const share = async () => {
     const url = props.shareUrl();
@@ -172,10 +174,12 @@ function Timeline({ trip, fromName, toName, onShow, onStop, group }: Props) {
   const margin = shuttleMargin(trip);
   const firstShuttle = legs.findIndex((x) => x.mode === 'onDemand');
   const last = legs.length - 1;
+  // A shuttle from or to a door: named as the shop is told (doorNames), "near …" past a longer walk.
+  const doors = doorNames(trip, { from: fromName, to: toName, near: (place) => t('p.od.near', { place }) });
   return (
     <ol className="timeline">
       {legs.map((l, i) => {
-        if (l.mode === 'onDemand') return <ShuttleRide key={i} leg={l} fromName={l.from.name || (i <= 1 ? fromName : '')} toName={l.to.name || (i >= last - 1 ? toName : '')} final={i === last} onShow={onShow} group={group} {...(wait && i === firstShuttle ? { wait: wait.min } : {})} {...(margin && i === firstShuttle ? { margin } : {})} />;
+        if (l.mode === 'onDemand') return <ShuttleRide key={i} leg={l} fromName={l.from.name || doors[i]!.from} toName={l.to.name || doors[i]!.to} final={i === last} onShow={onShow} group={group} {...(wait && i === firstShuttle ? { wait: wait.min } : {})} {...(margin && i === firstShuttle ? { margin } : {})} />;
         if (isRide(l)) return <Ride key={i} leg={l} final={i === last} onShow={onShow} onStop={onStop} />;
         const prev = legs[i - 1];
         const next = legs[i + 1];
