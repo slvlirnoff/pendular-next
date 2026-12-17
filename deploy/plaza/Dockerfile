@@ -48,6 +48,8 @@ COPY apps/web/public apps/web/public
 # The admin takes the design tokens of the Pareto site.
 COPY apps/web/src/styles apps/web/src/styles
 COPY apps/plaza-api/src apps/plaza-api/src
+COPY packages/osdm packages/osdm
+COPY data/mybuxi data/mybuxi
 # The shop's ticket page reads the shared ticket schema's types.
 COPY packages/schemas packages/schemas
 COPY apps/plaza apps/plaza
@@ -67,6 +69,8 @@ ENV NODE_ENV=production
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
 COPY packages/osdm packages/osdm
+# mybuxi's virtual stops and fare zones (packages/osdm/src/mybuxi.ts reads them).
+COPY data/mybuxi data/mybuxi
 COPY packages/plaza-db packages/plaza-db
 COPY packages/schemas packages/schemas
 COPY apps/plaza-api apps/plaza-api

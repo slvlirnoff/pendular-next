@@ -22,10 +22,14 @@ export interface CataloguePass {
   operator: string;
   zone: string;
   price: number;
+  /** Each further zone (weekly, monthly pass), centimes. */
+  furtherZone?: number;
   days?: number;
   rides?: number;
   personal: boolean;
 }
+/** One of mybuxi's fare zones. */
+export interface FareZone { id: string; name: string; summer: boolean; next: string[] }
 /** A pass the signed-in customer bought, still valid. */
 export interface OwnedPass {
   number: string;
@@ -40,6 +44,11 @@ export interface OwnedPass {
 export interface Catalogue {
   zones: Zone[];
   places: CataloguePlace[];
+  /** The ride form's first places. */
+  defaults: { from: string; to: string };
+  fareZones: FareZone[];
+  /** Summer zones run from..to ("MM-DD"). */
+  summerSeason: { from: string; to: string };
   passes: CataloguePass[];
   /** SBB products without a trip (Day Pass, Saver Day Pass, Swiss Travel Pass). */
   sbbProducts: CatalogueProduct[];
@@ -58,6 +67,10 @@ export interface RideOption {
   service?: string;
   seats?: number;
   fits: boolean;
+  /** The operator's fare zones the ride goes through. */
+  zones?: { id: string; name: string }[];
+  /** The walk to and from the operator's stops, when the place asked is not a stop. */
+  walk?: { toPickup?: { name: string; metres: number; minutes: number }; fromDropOff?: { name: string; metres: number; minutes: number } };
 }
 
 export interface Zone {
@@ -70,7 +83,8 @@ export interface Zone {
   live: boolean;
   hours?: { open: string; close: string; lateClose?: string; lateDays?: number[] };
 }
-export type CataloguePlace = Place & { id: string; zone: string };
+/** A place of the ride form: a virtual stop of the operator, by fare zone (`summer`: served in the summer season only). */
+export type CataloguePlace = Place & { id: string; zone: string; fareZone?: string; summer?: boolean };
 
 export interface OrderLine {
   id: string;
@@ -126,7 +140,7 @@ export const api = {
   loginUrl: (returnTo: string, basket?: string, lang?: string) =>
     `/api/auth/login?${new URLSearchParams({ returnTo, ...(basket ? { basket } : {}), ...(lang ? { lang } : {}) })}`,
   catalogue: () => call<Catalogue>('GET', '/api/catalogue'),
-  buyPass: (q: { product: PassProduct; date?: string; lang: string }) => call<BasketView>('POST', '/api/baskets/passes', q),
+  buyPass: (q: { product: PassProduct; date?: string; zones?: string[]; lang: string }) => call<BasketView>('POST', '/api/baskets/passes', q),
   buyProduct: (q: { product: SbbProduct; date: string; travelClass: 1 | 2; lang: string }) => call<BasketView>('POST', '/api/baskets/products', q),
   myPasses: () => call<{ passes: OwnedPass[] }>('GET', '/api/me/passes'),
   /** `fromPlace` / `toPlace`: a place picked on the map in Paths (its id is "picked"). */
