@@ -1,0 +1,1594 @@
+{
+ "source": "mybuxi.ch/gotthardregion: uMap 'mybuxi Haltepunkte Gotthard' (umap.openstreetmap.de map 101053, layers Zonen and Haltepunkte) and the zone plan 'Unsere Haltepunkte' (01/2025)",
+ "fetched": "2026-12-17",
+ "tariff": {
+  "source": "https://mybuxi.ch/gotthardregion/ (Tarife ab 16.12.2023)",
+  "single": {
+   "first": 800,
+   "further": 500
+  },
+  "week": {
+   "first": 6000,
+   "further": 3500
+  },
+  "month": {
+   "first": 9000,
+   "further": 6000
+  },
+  "tenRides": {
+   "price": 5500,
+   "fieldsPerZone": 1
+  },
+  "freeUnder": 12,
+  "halfUnder": 16,
+  "counting": "every zone the road goes through (assumption: mybuxi does not say)"
+ },
+ "summerSeason": {
+  "from": "06-01",
+  "to": "10-18"
+ },
+ "zones": [
+  {
+   "id": "andermatt-hospental",
+   "name": "Andermatt / Hospental",
+   "summer": false,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.580365,
+       46.65683
+      ],
+      [
+       8.600922,
+       46.655681
+      ],
+      [
+       8.599505,
+       46.647669
+      ],
+      [
+       8.600149,
+       46.641894
+      ],
+      [
+       8.610406,
+       46.635323
+      ],
+      [
+       8.600965,
+       46.630402
+      ],
+      [
+       8.588948,
+       46.627808
+      ],
+      [
+       8.577533,
+       46.622209
+      ],
+      [
+       8.565431,
+       46.616343
+      ],
+      [
+       8.551998,
+       46.612009
+      ],
+      [
+       8.546848,
+       46.620794
+      ],
+      [
+       8.565903,
+       46.629164
+      ],
+      [
+       8.57779,
+       46.639301
+      ],
+      [
+       8.577018,
+       46.64758
+      ],
+      [
+       8.580365,
+       46.65683
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "goeschenen",
+    "gotthardmaetteli",
+    "naetschen",
+    "realp-zumdorf",
+    "unteralp"
+   ]
+  },
+  {
+   "id": "gurtnellen",
+   "name": "Gurtnellen",
+   "summer": false,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.601437,
+       46.72786
+      ],
+      [
+       8.630791,
+       46.717033
+      ],
+      [
+       8.647614,
+       46.734331
+      ],
+      [
+       8.651562,
+       46.746213
+      ],
+      [
+       8.648987,
+       46.756093
+      ],
+      [
+       8.634739,
+       46.759856
+      ],
+      [
+       8.621006,
+       46.755857
+      ],
+      [
+       8.612938,
+       46.741978
+      ],
+      [
+       8.601437,
+       46.72786
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "wassen"
+   ]
+  },
+  {
+   "id": "goeschenen",
+   "name": "Göschenen",
+   "summer": false,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.579164,
+       46.679506
+      ],
+      [
+       8.607531,
+       46.679418
+      ],
+      [
+       8.60178,
+       46.659334
+      ],
+      [
+       8.580151,
+       46.660512
+      ],
+      [
+       8.579164,
+       46.679506
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "andermatt-hospental",
+    "wassen"
+   ]
+  },
+  {
+   "id": "meien",
+   "name": "Meien",
+   "summer": false,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.583241,
+       46.711472
+      ],
+      [
+       8.579721,
+       46.704674
+      ],
+      [
+       8.545432,
+       46.716298
+      ],
+      [
+       8.527236,
+       46.724418
+      ],
+      [
+       8.51213,
+       46.729713
+      ],
+      [
+       8.495479,
+       46.735949
+      ],
+      [
+       8.496509,
+       46.751947
+      ],
+      [
+       8.520541,
+       46.755828
+      ],
+      [
+       8.529124,
+       46.749124
+      ],
+      [
+       8.564487,
+       46.733949
+      ],
+      [
+       8.594055,
+       46.723712
+      ],
+      [
+       8.583241,
+       46.711472
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "sustenpass",
+    "wassen"
+   ]
+  },
+  {
+   "id": "realp-zumdorf",
+   "name": "Realp / Zumdorf",
+   "summer": false,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.541827,
+       46.618907
+      ],
+      [
+       8.547406,
+       46.609828
+      ],
+      [
+       8.518739,
+       46.600246
+      ],
+      [
+       8.508782,
+       46.597002
+      ],
+      [
+       8.506937,
+       46.593788
+      ],
+      [
+       8.503504,
+       46.59075
+      ],
+      [
+       8.495693,
+       46.598005
+      ],
+      [
+       8.49947,
+       46.603283
+      ],
+      [
+       8.519554,
+       46.611007
+      ],
+      [
+       8.541827,
+       46.618907
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "andermatt-hospental",
+    "tiefenbach"
+   ]
+  },
+  {
+   "id": "wassen",
+   "name": "Wassen",
+   "summer": false,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.579464,
+       46.682303
+      ],
+      [
+       8.582382,
+       46.69714
+      ],
+      [
+       8.588047,
+       46.709854
+      ],
+      [
+       8.599892,
+       46.724094
+      ],
+      [
+       8.628044,
+       46.713914
+      ],
+      [
+       8.619719,
+       46.705528
+      ],
+      [
+       8.610406,
+       46.692312
+      ],
+      [
+       8.60796,
+       46.682362
+      ],
+      [
+       8.579464,
+       46.682303
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "goeschenen",
+    "gurtnellen",
+    "meien"
+   ]
+  },
+  {
+   "id": "furkapass",
+   "name": "Furkapass",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.44192,
+       46.600924
+      ],
+      [
+       8.445225,
+       46.584321
+      ],
+      [
+       8.435612,
+       46.582698
+      ],
+      [
+       8.427029,
+       46.573731
+      ],
+      [
+       8.416214,
+       46.573023
+      ],
+      [
+       8.414326,
+       46.58376
+      ],
+      [
+       8.424454,
+       46.592608
+      ],
+      [
+       8.44192,
+       46.600924
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "tiefenbach"
+   ]
+  },
+  {
+   "id": "gotthardmaetteli",
+   "name": "Gotthardmätteli",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.567061,
+       46.614928
+      ],
+      [
+       8.565259,
+       46.61142
+      ],
+      [
+       8.555861,
+       46.604875
+      ],
+      [
+       8.554058,
+       46.598182
+      ],
+      [
+       8.564057,
+       46.587506
+      ],
+      [
+       8.576889,
+       46.604757
+      ],
+      [
+       8.578606,
+       46.615606
+      ],
+      [
+       8.576932,
+       46.619644
+      ],
+      [
+       8.567061,
+       46.614928
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "andermatt-hospental",
+    "gotthardpass"
+   ]
+  },
+  {
+   "id": "gotthardpass",
+   "name": "Gotthardpass",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.552256,
+       46.596088
+      ],
+      [
+       8.563328,
+       46.58494
+      ],
+      [
+       8.568134,
+       46.558683
+      ],
+      [
+       8.562641,
+       46.554788
+      ],
+      [
+       8.556633,
+       46.560513
+      ],
+      [
+       8.55114,
+       46.571607
+      ],
+      [
+       8.547964,
+       46.588597
+      ],
+      [
+       8.552256,
+       46.596088
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "gotthardmaetteli"
+   ]
+  },
+  {
+   "id": "naetschen",
+   "name": "Nätschen",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.602681,
+       46.643072
+      ],
+      [
+       8.61268,
+       46.636767
+      ],
+      [
+       8.616586,
+       46.640214
+      ],
+      [
+       8.622079,
+       46.641364
+      ],
+      [
+       8.610234,
+       46.649966
+      ],
+      [
+       8.607445,
+       46.646343
+      ],
+      [
+       8.602681,
+       46.643072
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "andermatt-hospental",
+    "oberalppass"
+   ]
+  },
+  {
+   "id": "oberalppass",
+   "name": "Oberalppass",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.612165,
+       46.651145
+      ],
+      [
+       8.624396,
+       46.642572
+      ],
+      [
+       8.639202,
+       46.650732
+      ],
+      [
+       8.658772,
+       46.656035
+      ],
+      [
+       8.672848,
+       46.655681
+      ],
+      [
+       8.686409,
+       46.660276
+      ],
+      [
+       8.668385,
+       46.668405
+      ],
+      [
+       8.635769,
+       46.664517
+      ],
+      [
+       8.612165,
+       46.651145
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "naetschen"
+   ]
+  },
+  {
+   "id": "sustenpass",
+   "name": "Sustenpass",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.491402,
+       46.737155
+      ],
+      [
+       8.49226,
+       46.751859
+      ],
+      [
+       8.460159,
+       46.754799
+      ],
+      [
+       8.454666,
+       46.74633
+      ],
+      [
+       8.435612,
+       46.733978
+      ],
+      [
+       8.446083,
+       46.722447
+      ],
+      [
+       8.468227,
+       46.734566
+      ],
+      [
+       8.473206,
+       46.739861
+      ],
+      [
+       8.491402,
+       46.737155
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "meien"
+   ]
+  },
+  {
+   "id": "tiefenbach",
+   "name": "Tiefenbach",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.492303,
+       46.595793
+      ],
+      [
+       8.501015,
+       46.588391
+      ],
+      [
+       8.500671,
+       46.577389
+      ],
+      [
+       8.482776,
+       46.577418
+      ],
+      [
+       8.452435,
+       46.584704
+      ],
+      [
+       8.449173,
+       46.601455
+      ],
+      [
+       8.463593,
+       46.602634
+      ],
+      [
+       8.48372,
+       46.596324
+      ],
+      [
+       8.492303,
+       46.595793
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "furkapass",
+    "realp-zumdorf",
+    "witenwassern"
+   ]
+  },
+  {
+   "id": "unteralp",
+   "name": "Unteralp",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.604612,
+       46.628781
+      ],
+      [
+       8.61311,
+       46.63382
+      ],
+      [
+       8.629546,
+       46.631846
+      ],
+      [
+       8.619289,
+       46.625274
+      ],
+      [
+       8.604612,
+       46.628781
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "andermatt-hospental",
+    "vermigelboden"
+   ]
+  },
+  {
+   "id": "vermigelboden",
+   "name": "Vermigelboden",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.623538,
+       46.623977
+      ],
+      [
+       8.633151,
+       46.630078
+      ],
+      [
+       8.655167,
+       46.619143
+      ],
+      [
+       8.666668,
+       46.590957
+      ],
+      [
+       8.64933,
+       46.5919
+      ],
+      [
+       8.631477,
+       46.6182
+      ],
+      [
+       8.623538,
+       46.623977
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "unteralp"
+   ]
+  },
+  {
+   "id": "witenwassern",
+   "name": "Witenwassern",
+   "summer": true,
+   "polygon": {
+    "type": "Polygon",
+    "coordinates": [
+     [
+      [
+       8.482819,
+       46.573878
+      ],
+      [
+       8.500586,
+       46.573878
+      ],
+      [
+       8.508911,
+       46.556027
+      ],
+      [
+       8.505821,
+       46.540444
+      ],
+      [
+       8.490887,
+       46.542923
+      ],
+      [
+       8.48402,
+       46.563818
+      ],
+      [
+       8.482819,
+       46.573878
+      ]
+     ]
+    ]
+   },
+   "next": [
+    "tiefenbach"
+   ]
+  }
+ ],
+ "stops": [
+  {
+   "id": "andermatt-ara-parking",
+   "name": "Andermatt, ARA-Parking",
+   "lat": 46.64164,
+   "lon": 8.59108,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-altkirch",
+   "name": "Andermatt, Altkirch",
+   "lat": 46.64003,
+   "lon": 8.59364,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-bahnhofplatz-gleis-0-sportgeschaeft",
+   "name": "Andermatt, Bahnhofplatz/Gleis 0 Sportgeschäft",
+   "lat": 46.63741,
+   "lon": 8.59286,
+   "zone": "andermatt-hospental",
+   "uic": "8505165",
+   "station": "Andermatt"
+  },
+  {
+   "id": "andermatt-bahnhofstrasse",
+   "name": "Andermatt, Bahnhofstrasse",
+   "lat": 46.63695,
+   "lon": 8.59438,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-bodenstrasse-20",
+   "name": "Andermatt, Bodenstrasse 20",
+   "lat": 46.63481,
+   "lon": 8.59053,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-bodenstrasse-35",
+   "name": "Andermatt, Bodenstrasse 35",
+   "lat": 46.632966,
+   "lon": 8.589338,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-gasthaus-skiclub",
+   "name": "Andermatt, Gasthaus Skiclub",
+   "lat": 46.632641,
+   "lon": 8.593896,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-gemsstockbahn-parkplatz",
+   "name": "Andermatt, Gemsstockbahn Parkplatz",
+   "lat": 46.63211,
+   "lon": 8.59216,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-gemsstockstrasse-7-werkhof-gemeinde",
+   "name": "Andermatt, Gemsstockstrasse 7/Werkhof Gemeinde",
+   "lat": 46.63381,
+   "lon": 8.59133,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-golfplatz-cotton-club",
+   "name": "Andermatt, Golfplatz/Cotton Club",
+   "lat": 46.63433,
+   "lon": 8.58384,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-gotthardstrasse-24-post-seniorenzentrum-arzt",
+   "name": "Andermatt, Gotthardstrasse 24/Post/Seniorenzentrum/Arzt",
+   "lat": 46.63512,
+   "lon": 8.59596,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-gotthardstrasse-64-hotel-crown",
+   "name": "Andermatt, Gotthardstrasse 64/Hotel Crown",
+   "lat": 46.63335,
+   "lon": 8.59641,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-gotthardstrasse-76-hotel-sonne-talmuseum-ursern",
+   "name": "Andermatt, Gotthardstrasse 76/Hotel Sonne/Talmuseum Ursern",
+   "lat": 46.63295,
+   "lon": 8.59509,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-hotel-drei-koenige",
+   "name": "Andermatt, Hotel Drei Könige",
+   "lat": 46.63395,
+   "lon": 8.59762,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-hotel-radisson-blu",
+   "name": "Andermatt, Hotel Radisson Blu",
+   "lat": 46.639817,
+   "lon": 8.591333,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-hotel-the-chedi",
+   "name": "Andermatt, Hotel The Chedi",
+   "lat": 46.63626,
+   "lon": 8.59478,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-kirchgasse-10-gemeindehaus-kath-kirche",
+   "name": "Andermatt, Kirchgasse 10/Gemeindehaus/kath. Kirche",
+   "lat": 46.63359,
+   "lon": 8.59463,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-konzerthalle",
+   "name": "Andermatt, Konzerthalle",
+   "lat": 46.64078,
+   "lon": 8.59109,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-kreisel-oberalp-sued-coop",
+   "name": "Andermatt, Kreisel Oberalp Süd/Coop",
+   "lat": 46.63463,
+   "lon": 8.59636,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-oberalpstrasse-91-wiler",
+   "name": "Andermatt, Oberalpstrasse 91/Wiler",
+   "lat": 46.636704,
+   "lon": 8.60029,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-oberalpstrasse-zufahrt-zu-33-bis-46",
+   "name": "Andermatt, Oberalpstrasse Zufahrt zu 33 bis 46",
+   "lat": 46.63524,
+   "lon": 8.5994,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-parkplatz-baez",
+   "name": "Andermatt, Parkplatz Bäz",
+   "lat": 46.638825,
+   "lon": 8.586215,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-rest-chuchichaeschtli",
+   "name": "Andermatt, Rest. Chuchichäschtli",
+   "lat": 46.6354,
+   "lon": 8.60143,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-reuss-parking",
+   "name": "Andermatt, Reuss Parking",
+   "lat": 46.640169,
+   "lon": 8.591916,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-reuss-aussenparkplatz-1-2",
+   "name": "Andermatt, Reuss/Aussenparkplatz 1 + 2",
+   "lat": 46.63883,
+   "lon": 8.5921,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-reuss-aussenparkplatz-3",
+   "name": "Andermatt, Reuss/Aussenparkplatz 3",
+   "lat": 46.63849,
+   "lon": 8.59114,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-reuss-zufahrt-ritomgasse",
+   "name": "Andermatt, Reuss/Zufahrt Ritomgasse",
+   "lat": 46.6409,
+   "lon": 8.59012,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-reussbruecke-marcht",
+   "name": "Andermatt, Reussbrücke/Marcht",
+   "lat": 46.62667,
+   "lon": 8.58065,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-schoellenen-feuerstelle-geissenplatz",
+   "name": "Andermatt, Schöllenen/Feuerstelle Geissenplatz",
+   "lat": 46.64916,
+   "lon": 8.58819,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-teufelsbruecke-suworow-denkmal",
+   "name": "Andermatt, Teufelsbrücke/Suworow Denkmal",
+   "lat": 46.6469,
+   "lon": 8.59045,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-zufahrt-golfplatz",
+   "name": "Andermatt, Zufahrt Golfplatz",
+   "lat": 46.63208,
+   "lon": 8.58751,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "andermatt-ref-kirche",
+   "name": "Andermatt, ref. Kirche",
+   "lat": 46.63512,
+   "lon": 8.59265,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "baez-festung",
+   "name": "Bäz, Festung",
+   "lat": 46.6442,
+   "lon": 8.5803,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "hospental-bahnhof",
+   "name": "Hospental, Bahnhof",
+   "lat": 46.62098,
+   "lon": 8.57081,
+   "zone": "andermatt-hospental",
+   "uic": "8505164",
+   "station": "Hospental"
+  },
+  {
+   "id": "hospental-gotthardstrasse-15-hotel-st-gotthard",
+   "name": "Hospental, Gotthardstrasse 15/Hotel St. Gotthard",
+   "lat": 46.61947,
+   "lon": 8.56926,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "hospental-gotthardstrasse-23-dorfplatz",
+   "name": "Hospental, Gotthardstrasse 23 - Dorfplatz",
+   "lat": 46.618876,
+   "lon": 8.567845,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "hospental-kreisel-gotthardpass",
+   "name": "Hospental, Kreisel Gotthardpass",
+   "lat": 46.61768,
+   "lon": 8.56671,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "hospental-parkplatz-skilift-winterhorn",
+   "name": "Hospental, Parkplatz Skilift Winterhorn",
+   "lat": 46.61698,
+   "lon": 8.56311,
+   "zone": "andermatt-hospental"
+  },
+  {
+   "id": "furkapass-furkablick",
+   "name": "Furkapass, Furkablick",
+   "lat": 46.57642,
+   "lon": 8.42188,
+   "zone": "furkapass"
+  },
+  {
+   "id": "furkapass-sidelenbach",
+   "name": "Furkapass, Sidelenbach",
+   "lat": 46.58803,
+   "lon": 8.43291,
+   "zone": "furkapass"
+  },
+  {
+   "id": "goeschenen-bahnhof",
+   "name": "Göschenen, Bahnhof",
+   "lat": 46.66583,
+   "lon": 8.58837,
+   "zone": "goeschenen",
+   "uic": "8505119",
+   "station": "Göschenen"
+  },
+  {
+   "id": "goeschenen-parkplatz-europaplatz",
+   "name": "Göschenen, Parkplatz Europaplatz",
+   "lat": 46.67018,
+   "lon": 8.591863,
+   "zone": "goeschenen"
+  },
+  {
+   "id": "goeschenen-mybuxi-zentrale",
+   "name": "Göschenen, mybuxi Zentrale",
+   "lat": 46.66457,
+   "lon": 8.58814,
+   "zone": "goeschenen"
+  },
+  {
+   "id": "gotthardmaetteli-aschlagboden",
+   "name": "Gotthardmätteli, Aschlagboden",
+   "lat": 46.5992,
+   "lon": 8.56288,
+   "zone": "gotthardmaetteli"
+  },
+  {
+   "id": "gotthardmaetteli-einstieg-wanderweg-winterhorn",
+   "name": "Gotthardmätteli, Einstieg Wanderweg Winterhorn",
+   "lat": 46.60918,
+   "lon": 8.57021,
+   "zone": "gotthardmaetteli"
+  },
+  {
+   "id": "gotthardmaetteli-gamssteg-pp",
+   "name": "Gotthardmätteli, Gamssteg PP",
+   "lat": 46.60997,
+   "lon": 8.57195,
+   "zone": "gotthardmaetteli"
+  },
+  {
+   "id": "gotthardmaetteli-hospentaltunnel",
+   "name": "Gotthardmätteli, Hospentaltunnel",
+   "lat": 46.61594,
+   "lon": 8.57016,
+   "zone": "gotthardmaetteli"
+  },
+  {
+   "id": "gotthardmaetteli-rest-maetteli",
+   "name": "Gotthardmätteli, Rest. Mätteli",
+   "lat": 46.59116,
+   "lon": 8.56071,
+   "zone": "gotthardmaetteli"
+  },
+  {
+   "id": "gotthard-hospiz",
+   "name": "Gotthard-Hospiz",
+   "lat": 46.557695,
+   "lon": 8.566208,
+   "zone": "gotthardpass"
+  },
+  {
+   "id": "gotthardpass-brigg-abzweigung-alte-gotthardstrasse",
+   "name": "Gotthardpass, Brigg/Abzweigung alte Gotthardstrasse",
+   "lat": 46.58203,
+   "lon": 8.55911,
+   "zone": "gotthardpass"
+  },
+  {
+   "id": "gotthardpass-hinter-plangge",
+   "name": "Gotthardpass, Hinter Plangge",
+   "lat": 46.58335,
+   "lon": 8.55814,
+   "zone": "gotthardpass"
+  },
+  {
+   "id": "gotthardpass-in-den-baechen",
+   "name": "Gotthardpass, In den Bächen",
+   "lat": 46.59017,
+   "lon": 8.55747,
+   "zone": "gotthardpass"
+  },
+  {
+   "id": "gotthardpass-passhoehe",
+   "name": "Gotthardpass, Passhöhe",
+   "lat": 46.55942,
+   "lon": 8.56065,
+   "zone": "gotthardpass"
+  },
+  {
+   "id": "gotthardpass-sustenegg",
+   "name": "Gotthardpass, Sustenegg",
+   "lat": 46.576765,
+   "lon": 8.55865,
+   "zone": "gotthardpass"
+  },
+  {
+   "id": "gotthardpass-vorder-plangge",
+   "name": "Gotthardpass, Vorder Plangge",
+   "lat": 46.585675,
+   "lon": 8.557671,
+   "zone": "gotthardpass"
+  },
+  {
+   "id": "gurtnellen-bahnhofplatz",
+   "name": "Gurtnellen, Bahnhofplatz",
+   "lat": 46.72874,
+   "lon": 8.62199,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "gurtnellen-bifang",
+   "name": "Gurtnellen, Bifang",
+   "lat": 46.74571,
+   "lon": 8.63046,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "gurtnellen-feuerwehrlokal",
+   "name": "Gurtnellen, Feuerwehrlokal",
+   "lat": 46.72885,
+   "lon": 8.62139,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "gurtnellen-gemeindeverwaltung",
+   "name": "Gurtnellen, Gemeindeverwaltung",
+   "lat": 46.72743,
+   "lon": 8.62189,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "gurtnellen-gueetli-steinbruch",
+   "name": "Gurtnellen, Güetli/Steinbruch",
+   "lat": 46.73413,
+   "lon": 8.63148,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "gurtnellen-restaurant-bergheim",
+   "name": "Gurtnellen, Restaurant Bergheim",
+   "lat": 46.73788,
+   "lon": 8.62752,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "gurtnellen-stalden",
+   "name": "Gurtnellen, Stalden",
+   "lat": 46.73402,
+   "lon": 8.62616,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "gurtnellen-tankstelle",
+   "name": "Gurtnellen, Tankstelle",
+   "lat": 46.73002,
+   "lon": 8.62508,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "gurtnellen-wiler-hauptstrasse",
+   "name": "Gurtnellen, Wiler/Hauptstrasse",
+   "lat": 46.727,
+   "lon": 8.62186,
+   "zone": "gurtnellen"
+  },
+  {
+   "id": "meien-doerfli",
+   "name": "Meien, Dörfli",
+   "lat": 46.72314,
+   "lon": 8.55767,
+   "zone": "meien"
+  },
+  {
+   "id": "meien-faernigen",
+   "name": "Meien, Färnigen",
+   "lat": 46.73441,
+   "lon": 8.52275,
+   "zone": "meien"
+  },
+  {
+   "id": "meien-fuerlauwi",
+   "name": "Meien, Fürlauwi",
+   "lat": 46.72995,
+   "lon": 8.54271,
+   "zone": "meien"
+  },
+  {
+   "id": "meien-gorezmettlen",
+   "name": "Meien, Gorezmettlen",
+   "lat": 46.74375,
+   "lon": 8.50823,
+   "zone": "meien"
+  },
+  {
+   "id": "meien-husen",
+   "name": "Meien, Husen",
+   "lat": 46.71818,
+   "lon": 8.57401,
+   "zone": "meien"
+  },
+  {
+   "id": "meien-kapelle",
+   "name": "Meien, Kapelle",
+   "lat": 46.72591,
+   "lon": 8.55217,
+   "zone": "meien"
+  },
+  {
+   "id": "naetschen-alphittae",
+   "name": "Nätschen, Alphittä",
+   "lat": 46.64231,
+   "lon": 8.61271,
+   "zone": "naetschen"
+  },
+  {
+   "id": "naetschen-bahnhof-mgb",
+   "name": "Nätschen, Bahnhof MGB",
+   "lat": 46.64204,
+   "lon": 8.6109,
+   "zone": "naetschen",
+   "uic": "8505170",
+   "station": "Nätschen"
+  },
+  {
+   "id": "naetschen-wachthuus",
+   "name": "Nätschen, Wachthuus",
+   "lat": 46.65176,
+   "lon": 8.61782,
+   "zone": "oberalppass"
+  },
+  {
+   "id": "oberalppass-bahnhof-schneehueenerstockbahn",
+   "name": "Oberalppass, Bahnhof/Schneehüenerstockbahn",
+   "lat": 46.6602,
+   "lon": 8.67084,
+   "zone": "oberalppass",
+   "uic": "8505172",
+   "station": "Oberalppass"
+  },
+  {
+   "id": "oberalppass-galerie-oberalpsee-einstieg-schneehueenerstock",
+   "name": "Oberalppass, Galerie Oberalpsee/Einstieg Schneehüenerstock",
+   "lat": 46.66183,
+   "lon": 8.66683,
+   "zone": "oberalppass"
+  },
+  {
+   "id": "oberalppass-gand",
+   "name": "Oberalppass, Gand",
+   "lat": 46.65702,
+   "lon": 8.64492,
+   "zone": "oberalppass"
+  },
+  {
+   "id": "oberalppass-passhoehe",
+   "name": "Oberalppass, Passhöhe",
+   "lat": 46.65887,
+   "lon": 8.67099,
+   "zone": "oberalppass"
+  },
+  {
+   "id": "oberalppass-schoeni-seuchenkreuz",
+   "name": "Oberalppass, Schöni/Seuchenkreuz",
+   "lat": 46.64497,
+   "lon": 8.62473,
+   "zone": "oberalppass"
+  },
+  {
+   "id": "oberalppass-staumauer-oberalpsee",
+   "name": "Oberalppass, Staumauer Oberalpsee",
+   "lat": 46.65874,
+   "lon": 8.6532,
+   "zone": "oberalppass"
+  },
+  {
+   "id": "realp-bahnhof-dampfbahn-furka-bergstrecke",
+   "name": "Realp, Bahnhof Dampfbahn Furka-Bergstrecke",
+   "lat": 46.59552,
+   "lon": 8.50093,
+   "zone": "realp-zumdorf"
+  },
+  {
+   "id": "realp-bahnhof-mgb-autoverlad",
+   "name": "Realp, Bahnhof MGB/Autoverlad",
+   "lat": 46.59882,
+   "lon": 8.50322,
+   "zone": "realp-zumdorf",
+   "uic": "8505163",
+   "station": "Realp"
+  },
+  {
+   "id": "realp-furkastrasse-32-grotto-stella-d-oro",
+   "name": "Realp, Furkastrasse 32/Grotto Stella d'Oro",
+   "lat": 46.59972,
+   "lon": 8.50332,
+   "zone": "realp-zumdorf"
+  },
+  {
+   "id": "realp-hotel-post",
+   "name": "Realp, Hotel Post",
+   "lat": 46.598666,
+   "lon": 8.501948,
+   "zone": "realp-zumdorf"
+  },
+  {
+   "id": "realp-parkplatz-dfb",
+   "name": "Realp, Parkplatz DFB",
+   "lat": 46.59611,
+   "lon": 8.50227,
+   "zone": "realp-zumdorf"
+  },
+  {
+   "id": "realp-skilift",
+   "name": "Realp, Skilift",
+   "lat": 46.59806,
+   "lon": 8.50161,
+   "zone": "realp-zumdorf"
+  },
+  {
+   "id": "zumdorf-restaurant-zum-doerfli-parkplatz",
+   "name": "Zumdorf, Restaurant Zum Dörfli/Parkplatz",
+   "lat": 46.61096,
+   "lon": 8.53706,
+   "zone": "realp-zumdorf"
+  },
+  {
+   "id": "sustenpass-passhoehe",
+   "name": "Sustenpass, Passhöhe",
+   "lat": 46.7295,
+   "lon": 8.44689,
+   "zone": "sustenpass"
+  },
+  {
+   "id": "sustenpass-sustenbrueggli",
+   "name": "Sustenpass, Sustenbrüggli",
+   "lat": 46.74673,
+   "lon": 8.46777,
+   "zone": "sustenpass"
+  },
+  {
+   "id": "tiefenbach-berghotel-galenstock",
+   "name": "Tiefenbach, Berghotel Galenstock",
+   "lat": 46.589781,
+   "lon": 8.480203,
+   "zone": "tiefenbach"
+  },
+  {
+   "id": "tiefenbach-geren",
+   "name": "Tiefenbach, Geren",
+   "lat": 46.58686,
+   "lon": 8.49213,
+   "zone": "tiefenbach"
+  },
+  {
+   "id": "tiefenbach-hostetten",
+   "name": "Tiefenbach, Hostetten",
+   "lat": 46.590359,
+   "lon": 8.492659,
+   "zone": "tiefenbach"
+  },
+  {
+   "id": "tiefenbach-hotel-tiefenbach",
+   "name": "Tiefenbach, Hotel Tiefenbach",
+   "lat": 46.59308,
+   "lon": 8.46104,
+   "zone": "tiefenbach"
+  },
+  {
+   "id": "tiefenbach-schweig",
+   "name": "Tiefenbach, Schweig",
+   "lat": 46.58018,
+   "lon": 8.49247,
+   "zone": "tiefenbach"
+  },
+  {
+   "id": "unteralp-wendeplatz-rohr",
+   "name": "Unteralp, Wendeplatz Rohr",
+   "lat": 46.62916,
+   "lon": 8.61916,
+   "zone": "unteralp"
+  },
+  {
+   "id": "vermigelboden-chalberbiel",
+   "name": "Vermigelboden, Chalberbiel",
+   "lat": 46.59607,
+   "lon": 8.659,
+   "zone": "vermigelboden"
+  },
+  {
+   "id": "vermigelboden-heuplangge",
+   "name": "Vermigelboden, Heuplangge",
+   "lat": 46.62368,
+   "lon": 8.63346,
+   "zone": "vermigelboden"
+  },
+  {
+   "id": "wassen-aegerstein",
+   "name": "Wassen, Aegerstein",
+   "lat": 46.68988,
+   "lon": 8.59434,
+   "zone": "wassen"
+  },
+  {
+   "id": "wassen-bahnhof-sbb",
+   "name": "Wassen, Bahnhof SBB",
+   "lat": 46.70194,
+   "lon": 8.59729,
+   "zone": "wassen"
+  },
+  {
+   "id": "wassen-gotthardstrasse-14",
+   "name": "Wassen, Gotthardstrasse 14",
+   "lat": 46.70743,
+   "lon": 8.60343,
+   "zone": "wassen"
+  },
+  {
+   "id": "wassen-gotthardstrasse-26-russenhaus-mitarbeiter-asa",
+   "name": "Wassen, Gotthardstrasse 26/Russenhaus (Mitarbeiter ASA)",
+   "lat": 46.70692,
+   "lon": 8.59979,
+   "zone": "wassen"
+  },
+  {
+   "id": "wassen-gotthardstrasse-71-post",
+   "name": "Wassen, Gotthardstrasse 71/Post",
+   "lat": 46.70485,
+   "lon": 8.59885,
+   "zone": "wassen"
+  },
+  {
+   "id": "wassen-pfaffensprung",
+   "name": "Wassen, Pfaffensprung",
+   "lat": 46.71425,
+   "lon": 8.60847,
+   "zone": "wassen"
+  },
+  {
+   "id": "wassen-sustenstrasse-12-gemeindehaus",
+   "name": "Wassen, Sustenstrasse 12/Gemeindehaus",
+   "lat": 46.70655,
+   "lon": 8.59825,
+   "zone": "wassen"
+  },
+  {
+   "id": "wassen-wattingen",
+   "name": "Wassen, Wattingen",
+   "lat": 46.69509,
+   "lon": 8.5961,
+   "zone": "wassen"
+  },
+  {
+   "id": "wittenwasseren-ober-chaeseren",
+   "name": "Wittenwasseren, Ober Chäseren",
+   "lat": 46.56535,
+   "lon": 8.49427,
+   "zone": "witenwassern"
+  },
+  {
+   "id": "wittenwasseren-oberstafel",
+   "name": "Wittenwasseren, Oberstafel",
+   "lat": 46.54833,
+   "lon": 8.50011,
+   "zone": "witenwassern"
+  }
+ ]
+}

@@ -199,6 +199,8 @@ export const fr = {
   'p.od.operatorNote': 'Note de l’exploitant',
   'p.od.phone': 'Tél. {phone}',
   'p.od.price': 'Bus sur appel {price}',
+  'p.od.zones': '1 zone ({zones})|{n} zones ({zones})',
+  'p.od.furtherZone': 'Pour une zone ; chaque zone en plus {price}.',
   'p.od.priceNote': 'Tarif de {operator}, un adulte, plein tarif.',
   'p.od.noPrice': 'Prix à la réservation',
   'p.od.by': 'Exploité par {operator}',

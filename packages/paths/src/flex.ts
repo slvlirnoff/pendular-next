@@ -40,6 +40,22 @@ interface FeedZone {
   area?: { type: 'Polygon' | 'MultiPolygon'; coordinates: number[][][] | number[][][][] };
   stops?: FlexStop[];
   bbox?: [number, number, number, number];
+  /**
+   * The operator's fare zones (myBuxi Gotthard, data/mybuxi/gotthard.json): a ride costs the first
+   * zone and each further zone the road goes through. The zone's stops name their fare zone.
+   */
+  fareZones?: FareZone[];
+  /** Summer zones run from..to ("MM-DD", local time); their stops are not served outside it. */
+  summerSeason?: { from: string; to: string };
+  /** Other ids MOTIS gives the same zone (a stop group for the summer stops). */
+  aliases?: string[];
+}
+interface FareZone {
+  id: string;
+  name: string;
+  summer: boolean;
+  next: string[];
+  polygon: number[][];
 }
 
 /**
@@ -49,7 +65,8 @@ interface FeedZone {
 export const FLEX_FARES: Record<string, FlexFare> = {
   // "1 Zone CHF 8.00, jede weitere Zone CHF 5.00", valid from 16.12.2023 (read 16.12.2026).
   // "Kinder bis 12 Jahre in Begleitung Erwachsener fahren gratis, Jugendliche bis 16 Jahre zahlen die Hälfte."
-  'myBuxi-Gotthard': { chf: 8, source: 'https://mybuxi.ch/fahrgaeste/regionen/gotthardregion/', freeUnder: 12, halfUnder: 16 },
+  // The price of one zone; a ride across zones is priced by FlexCatalogue.ride (its fare zones).
+  'myBuxi-Gotthard': { chf: 8, furtherZone: 5, source: 'https://mybuxi.ch/gotthardregion/', freeUnder: 12, halfUnder: 16 },
 };
 
 /**
@@ -170,6 +187,8 @@ export const WINTER_CLOSURES: RoadClosure[] = [
 
 /** A stop zone picks up this close to one of its stops. Metres. */
 const STOP_ZONE_M = 150;
+/** The end of a shuttle is at a stop of its zone this close to it (MOTIS's ends, a station's own position). Metres. */
+const AT_STOP_M = 300;
 
 const DAY_MS = 86_400_000;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -215,11 +234,68 @@ export class FlexCatalogue {
     private readonly fares: Record<string, FlexFare> = FLEX_FARES,
     private readonly vans: Record<string, number> = FLEX_VAN_SEATS,
   ) {
-    for (const z of feed.zones) this.byId.set(z.id, z);
+    for (const z of feed.zones) {
+      this.byId.set(z.id, z);
+      for (const a of z.aliases ?? []) this.byId.set(a, z);
+    }
   }
 
   has(id: string): boolean {
     return this.byId.has(id);
+  }
+
+  /** The zone's own id (an alias, such as a summer stop group, gives the zone it belongs to). */
+  idOf(id: string): string {
+    return this.byId.get(id)?.id ?? id;
+  }
+
+  /** The zone's stop nearest a point, within {@link AT_STOP_M}. */
+  stopAt(id: string, p: LatLon): FlexStop | undefined {
+    let best: FlexStop | undefined;
+    for (const s of this.byId.get(id)?.stops ?? []) if (flatM(s, p) <= AT_STOP_M && (!best || flatM(s, p) < flatM(best, p))) best = s;
+    return best;
+  }
+
+  /** The stop is served on the local day of `t` (a stop of a summer zone only in the summer season). */
+  served(id: string, s: FlexStop, t: Date): boolean {
+    const season = this.byId.get(id)?.summerSeason;
+    if (!s.summer || !season) return true;
+    const md = localDate(t, this.timezone).slice(5);
+    return season.from <= season.to ? md >= season.from && md <= season.to : md >= season.from || md <= season.to;
+  }
+
+  /** The fare zone of a point: its stop's, else the zone it is in, else the nearest. */
+  private fareZoneAt(z: FeedZone, p: LatLon): FareZone | undefined {
+    const zones = z.fareZones ?? [];
+    if (!zones.length) return undefined;
+    const s = this.stopAt(z.id, p);
+    const byStop = s?.fareZone ? zones.find((f) => f.id === s.fareZone) : undefined;
+    if (byStop) return byStop;
+    const inside = zones.find((f) => inRing(p, f.polygon));
+    if (inside) return inside;
+    const near = (f: FareZone) => Math.min(...f.polygon.map(([lon, lat]) => flatM({ lat: lat!, lon: lon! }, p)));
+    return [...zones].sort((a, b) => near(a) - near(b))[0];
+  }
+
+  /** The fare zones a ride from one point to another goes through by road, both ends included. */
+  fareZonesOf(id: string, from: LatLon, to: LatLon): { id: string; name: string }[] {
+    const z = this.byId.get(id);
+    if (!z?.fareZones?.length) return [];
+    const a = this.fareZoneAt(z, from);
+    const b = this.fareZoneAt(z, to);
+    if (!a || !b) return [];
+    const by = new Map(z.fareZones.map((f) => [f.id, f]));
+    const prev = new Map<string, string>([[a.id, '']]);
+    const queue = [a.id];
+    while (queue.length) {
+      const c = queue.shift()!;
+      if (c === b.id) break;
+      for (const n of by.get(c)?.next ?? []) if (!prev.has(n)) (prev.set(n, c), queue.push(n));
+    }
+    if (!prev.has(b.id)) return [{ id: a.id, name: a.name }, { id: b.id, name: b.name }];
+    const path: { id: string; name: string }[] = [];
+    for (let c = b.id; c; c = prev.get(c)!) path.unshift({ id: c, name: by.get(c)!.name });
+    return path;
   }
 
   private runs(serviceId: string, ymd: string): boolean {
@@ -300,7 +376,8 @@ export class FlexCatalogue {
       name: z.name,
       service: z.service,
       operator: z.operator,
-      kind: z.area ? 'area' : 'stops',
+      // Fare zones as the outline, and the stops where it picks up (myBuxi Gotthard): a zone of stops.
+      kind: z.stops?.length ? 'stops' : 'area',
       bbox: z.bbox ?? [0, 0, 0, 0],
       ...(z.area ? { area: z.area } : {}),
       ...(z.stops ? { stops: z.stops } : {}),
@@ -377,7 +454,7 @@ export class FlexCatalogue {
       now: now.toISOString(),
       open,
       ...(next ? { opensAt: next.toISOString() } : {}),
-      pickups: z.stops ?? pickups,
+      pickups: z.stops ? z.stops.filter((p) => this.served(id, p, now)) : pickups,
     };
   }
 
@@ -385,7 +462,7 @@ export class FlexCatalogue {
    * The on-demand part of a leg. `beforeTransit`: the shuttle takes the traveller to a train or
    * a bus, and must be there in time.
    */
-  ride(id: string, departure: string, arrival: string, beforeTransit: boolean): OnDemandRide | null {
+  ride(id: string, departure: string, arrival: string, beforeTransit: boolean, ends?: { from: LatLon; to: LatLon }): OnDemandRide | null {
     const z = this.byId.get(id);
     if (!z) return null;
     const dep = new Date(departure).getTime();
@@ -400,7 +477,10 @@ export class FlexCatalogue {
     // The notice counts from the time asked of the operator (the planned pick-up, as the shop
     // asks it), not from the start of the window: that would take 10 more minutes before a train.
     const pickAt = dep;
-    const fare = this.fare(id);
+    const base = this.fare(id);
+    // By fare zone: the first zone, then each further one the road goes through.
+    const zones = ends ? this.fareZonesOf(id, ends.from, ends.to) : [];
+    const fare = base && zones.length ? { ...base, chf: base.chf + (base.furtherZone ?? 0) * (zones.length - 1), zones: zones.map((x) => x.name) } : base;
     const vanSeats = this.vanSeats(id);
     return {
       zone: z.id,
@@ -422,7 +502,7 @@ const ms = (iso: string) => new Date(iso).getTime();
 const isStreet = (l: TripLeg) => l.mode === 'walk' || l.mode === 'bike' || l.mode === 'ebike' || l.mode === 'sharedBike' || l.mode === 'car';
 
 /** Why a trip with a shuttle cannot be offered, or null when it can. */
-export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 'twice' | 'detour' | 'roadClosed' | 'wait' | 'groupTooLarge';
+export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 'twice' | 'detour' | 'roadClosed' | 'summerOnly' | 'wait' | 'groupTooLarge';
 
 /**
  * Whether the shuttles of a trip can be booked as planned, at the instant `now`:
@@ -431,7 +511,8 @@ export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 't
  *  - it can still be booked (minimum notice) and already be (maximum notice);
  *  - it can still be booked, with {@link BOOKING_SLACK_MIN} to spare;
  *  - one shuttle per zone and per service, at the start or the end of the trip;
- *  - its way crosses no pass road closed for the winter;
+ *  - its way crosses no pass road closed for the winter, nor starts or ends at a stop of a
+ *    summer zone out of its season (MOTIS does not keep the days of a shuttle for the whole way);
  *  - the traveller does not wait for hours at the stop it takes them to;
  *  - the group (`people`) fits in one van, where the van's size is known;
  *  - no public transport inside the zone the shuttle already serves, when the trip starts and
@@ -462,6 +543,13 @@ export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date, closures: R
     if (z.bookFrom && new Date(z.bookFrom) > now) return 'tooEarly';
   }
   if (flex.some((l) => closedRoad(l, closures))) return 'roadClosed';
+  for (const l of flex) {
+    const z = l.onDemand!.zone;
+    for (const p of [l.from, l.to]) {
+      const s = cat.stopAt(z, p);
+      if (s && !cat.served(z, s, new Date(l.departure))) return 'summerOnly';
+    }
+  }
   const lead = rides[0]?.mode === 'onDemand' ? rides[0] : undefined;
   if (lead && rides[1] && ms(rides[1].departure) - ms(lead.arrival) > SHUTTLE_WAIT_MAX_MIN * 60_000) return 'wait';
   const first = trip.legs[0];
@@ -516,7 +604,7 @@ export function padConnection(trip: Trip, cat: FlexCatalogue, marginMin = SHUTTL
     if (i >= n) return l;
     const m: TripLeg = { ...l, from: { ...l.from }, to: { ...l.to }, departure: iso(l.departure), arrival: iso(l.arrival), scheduledDeparture: iso(l.scheduledDeparture), scheduledArrival: iso(l.scheduledArrival) };
     for (const end of [m.from, m.to]) for (const key of ['arrival', 'departure', 'scheduledArrival', 'scheduledDeparture'] as const) if (end[key]) end[key] = iso(end[key]!);
-    if (i === k) m.onDemand = cat.ride(l.onDemand!.zone, m.departure, m.arrival, true) ?? l.onDemand!;
+    if (i === k) m.onDemand = cat.ride(l.onDemand!.zone, m.departure, m.arrival, true, m) ?? l.onDemand!;
     return m;
   });
   const departure = moved[0]!.departure;
@@ -553,7 +641,7 @@ export function mergeHops(trip: Trip, cat: FlexCatalogue): Trip {
       const shift = arr - ms(s.arrival);
       const iso = (t: number) => new Date(t).toISOString();
       const merged: TripLeg = { ...s, from: r.from, departure: iso(dep), scheduledDeparture: iso(dep), arrival: iso(arr), scheduledArrival: iso(arr), durationMin: Math.round((arr - dep) / 60000), distanceM: r.distanceM + s.distanceM, ...(r.geometry && s.geometry ? { geometry: [...r.geometry, ...s.geometry] } : {}) };
-      merged.onDemand = cat.ride(zone, merged.departure, merged.arrival, false) ?? s.onDemand!;
+      merged.onDemand = cat.ride(zone, merged.departure, merged.arrival, false, merged) ?? s.onDemand!;
       const moved = legs.slice(k + 1).map((l) => ({ ...l, departure: iso(ms(l.departure) + shift), arrival: iso(ms(l.arrival) + shift), scheduledDeparture: iso(ms(l.scheduledDeparture) + shift), scheduledArrival: iso(ms(l.scheduledArrival) + shift) }));
       legs = [...legs.slice(0, before), merged, ...moved];
       const end = legs[legs.length - 1]!.arrival;
@@ -562,7 +650,7 @@ export function mergeHops(trip: Trip, cat: FlexCatalogue): Trip {
       const r = legs[after]!;
       const later = legs.slice(after + 1).some((l) => !isStreet(l));
       const merged: TripLeg = { ...s, to: r.to, arrival: r.arrival, scheduledArrival: r.scheduledArrival, durationMin: Math.round((new Date(r.arrival).getTime() - new Date(s.departure).getTime()) / 60000), distanceM: r.distanceM + s.distanceM, ...(r.geometry && s.geometry ? { geometry: [...s.geometry, ...r.geometry] } : {}) };
-      merged.onDemand = cat.ride(zone, merged.departure, merged.arrival, later) ?? s.onDemand!;
+      merged.onDemand = cat.ride(zone, merged.departure, merged.arrival, later, merged) ?? s.onDemand!;
       legs = [...legs.slice(0, k), merged, ...legs.slice(after + 1)];
     }
   }
@@ -614,7 +702,7 @@ export function retimeDirect(trip: Trip, cat: FlexCatalogue, asked: Date, now: D
       scheduledDeparture: move(x.scheduledDeparture)!,
       scheduledArrival: move(x.scheduledArrival)!,
     };
-    if (x.onDemand) moved.onDemand = cat.ride(x.onDemand.zone, moved.departure, moved.arrival, false)!;
+    if (x.onDemand) moved.onDemand = cat.ride(x.onDemand.zone, moved.departure, moved.arrival, false, moved)!;
     return moved;
   });
   return { ...trip, departure: move(trip.departure)!, arrival: move(trip.arrival)!, legs };

@@ -468,7 +468,7 @@ function toTrip(it: MItinerary, streetAs?: LegMode, flex?: FlexCatalogue): Trip 
     if (!leg.from.name) leg.from = { ...leg.from, name: named(prev?.to.name) || (zero(prev) ? named(prev!.from.name) : '') };
     if (!leg.to.name) leg.to = { ...leg.to, name: named(next?.from.name) || (zero(next) ? named(next!.to.name) : '') };
     const later = legs.slice(i + 1).some((x) => !STREET.has(x.mode));
-    const ride = id && flex ? flex.ride(id, leg.departure, leg.arrival, later) : null;
+    const ride = id && flex ? flex.ride(id, leg.departure, leg.arrival, later, leg) : null;
     if (ride) {
       leg.onDemand = ride;
       leg.line = { name: ride.service, operator: ride.operator };

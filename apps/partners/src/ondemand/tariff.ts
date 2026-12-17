@@ -1,4 +1,5 @@
 import type { AnonymousPassengerSpecification, CardReference, PassengerSpecification } from '@pareto/osdm/smapi';
+import { GOTTHARD, mybuxiZone, zonePrice } from '@pareto/osdm/mybuxi';
 import { newId } from '../shared/log.js';
 
 /**
@@ -8,8 +9,10 @@ import { newId } from '../shared/log.js';
  *   children under 12 ride free with an adult, young people up to 16 pay half;
  *   Gotthard Member Club (ski pass Andermatt-Sedrun-Disentis) 10 % off single rides;
  *   Andermatt guest card 10 % off single rides (andermatt-sedrun-disentis.ch), not with other discounts.
- * The demo zone (GTFS-Flex odv_31) counts as one fare zone, so passes here are one-zone passes; the real
- * Gotthard tariff has several zones (Andermatt-Hospental, Realp-Zumdorf, Göschenen, Wassen).
+ * Fare zones as mybuxi publishes them (data/mybuxi/gotthard.json): a ride counts every zone the road goes
+ * through (the demo's reading; mybuxi does not say). A weekly or monthly pass is bought for a set of zones
+ * (the first zone, then each further one) and covers a ride whose zones are all among them; a 10-ride
+ * card is good everywhere and gives one field per zone of the ride.
  *
  * Demo assumptions, not on mybuxi.ch: the monthly pass runs 30 days; the 10-ride card is valid 2 years;
  * Half Fare and GA give nothing (the page does not mention them); passes cost the same for 12-15 year olds;
@@ -17,16 +20,33 @@ import { newId } from '../shared/log.js';
  */
 
 export const ISSUER = '9039';
-export const SINGLE_CHF = Number(process.env.ONDEMAND_FARE_CHF ?? 8);
+/** The single fare for one zone and each further zone, centimes (ONDEMAND_FARE_CHF: the first zone, for tests). */
+export const SINGLE = { first: Math.round(Number(process.env.ONDEMAND_FARE_CHF ?? GOTTHARD.tariff.single.first / 100) * 100), further: GOTTHARD.tariff.single.further };
+/** A weekly or monthly pass bought without zones: the zone of Andermatt and Hospental. */
+export const DEFAULT_PASS_ZONES = ['andermatt-hospental'];
 
 export type PassProduct = 'MYBUXI_WEEK' | 'MYBUXI_MONTH' | 'MYBUXI_10';
 export type DiscountCard = 'GOTTHARD_MEMBER' | 'ANDERMATT_GUEST';
 
-export const PASS_PRODUCTS: Record<PassProduct, { name: string; chf: number; type: CardReference['type']; days?: number; rides?: number; personal: boolean }> = {
-  MYBUXI_WEEK: { name: 'myBuxi Gotthard weekly pass', chf: 60, type: 'TRAVEL_PASS', days: 7, personal: true },
-  MYBUXI_MONTH: { name: 'myBuxi Gotthard monthly pass', chf: 90, type: 'TRAVEL_PASS', days: 30, personal: true },
-  MYBUXI_10: { name: 'myBuxi Gotthard 10-ride card', chf: 55, type: 'MULTI_RIDE', rides: 10, personal: false },
+/** chf: one zone; furtherChf: each further zone (weekly and monthly passes). */
+export const PASS_PRODUCTS: Record<PassProduct, { name: string; chf: number; furtherChf?: number; type: CardReference['type']; days?: number; rides?: number; personal: boolean }> = {
+  MYBUXI_WEEK: { name: 'myBuxi Gotthard weekly pass', chf: GOTTHARD.tariff.week.first / 100, furtherChf: GOTTHARD.tariff.week.further / 100, type: 'TRAVEL_PASS', days: 7, personal: true },
+  MYBUXI_MONTH: { name: 'myBuxi Gotthard monthly pass', chf: GOTTHARD.tariff.month.first / 100, furtherChf: GOTTHARD.tariff.month.further / 100, type: 'TRAVEL_PASS', days: 30, personal: true },
+  MYBUXI_10: { name: 'myBuxi Gotthard 10-ride card', chf: GOTTHARD.tariff.tenRides.price / 100, type: 'MULTI_RIDE', rides: 10, personal: false },
 };
+
+/** The price of a pass for its zones (a 10-ride card has one price), CHF. */
+export function passPrice(product: PassProduct, zones: string[]): number {
+  const d = PASS_PRODUCTS[product];
+  return d.furtherChf === undefined ? d.chf : zonePrice({ first: d.chf, further: d.furtherChf }, Math.max(1, zones.length));
+}
+/** The zones asked for a pass: known zones, each once; none = the default zone. */
+export function passZones(asked: unknown): string[] | null {
+  if (asked === undefined || (Array.isArray(asked) && !asked.length)) return [...DEFAULT_PASS_ZONES];
+  if (!Array.isArray(asked) || asked.some((z) => typeof z !== 'string' || !mybuxiZone(z))) return null;
+  return [...new Set(asked as string[])];
+}
+export const zoneNames = (ids: string[]) => ids.map((z) => mybuxiZone(z)?.name ?? z).join(', ');
 export const DISCOUNT_CARDS: Record<DiscountCard, { name: string; percent: number }> = {
   GOTTHARD_MEMBER: { name: 'Gotthard Member Club', percent: 10 },
   ANDERMATT_GUEST: { name: 'Andermatt guest card', percent: 10 },
@@ -43,6 +63,8 @@ export interface IssuedPass {
   validUntil: string;
   /** 10-ride card: fields left. */
   left?: number;
+  /** Weekly and monthly pass: the fare zones it covers. */
+  zones?: string[];
   /** pending = booked, not paid yet; cancelled = myBuxi withdrew it (its back office, or the Perron portal). */
   status: 'pending' | 'valid' | 'refunded' | 'cancelled';
   bookingId: string;
@@ -100,7 +122,7 @@ export class Passes {
     // A pass bought outside Plaza (at myBuxi): Mia's monthly pass, to link in a wallet by its number.
     const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date());
     const v = validity('MYBUXI_MONTH', `${addDays(day, -5)}T12:00:00Z`);
-    this.issued.set(SEEDED_PASS, { number: SEEDED_PASS, product: 'MYBUXI_MONTH', holder: { firstName: 'Mia', lastName: 'Keller', dateOfBirth: '2009-06-21' }, ...v, status: 'valid', bookingId: 'outside-plaza', uses: [] });
+    this.issued.set(SEEDED_PASS, { number: SEEDED_PASS, product: 'MYBUXI_MONTH', holder: { firstName: 'Mia', lastName: 'Keller', dateOfBirth: '2009-06-21' }, zones: [...DEFAULT_PASS_ZONES], ...v, status: 'valid', bookingId: 'outside-plaza', uses: [] });
   }
 
   /** A card of the operator the rider holds (OSDM CardReference with issuer 9039, or a discount card code). */
@@ -111,14 +133,17 @@ export class Passes {
   /**
    * The fare of each rider. Children under 12 ride free with someone 16 or older, 12-15 pay half.
    * fieldsTaken: 10-ride card fields other riders of the same request already take (one card for the family).
+   * zones: the fare zones of the ride (ids); the fare is the first zone and each further one.
    */
-  fares(pax: AnonymousPassengerSpecification[], ageOf: (p: AnonymousPassengerSpecification) => number, rideAt: Date, self?: { bookingId?: string }): RiderFare[] {
+  fares(pax: AnonymousPassengerSpecification[], ageOf: (p: AnonymousPassengerSpecification) => number, rideAt: Date, self?: { bookingId?: string }, zones: string[] = [...DEFAULT_PASS_ZONES]): RiderFare[] {
     const adult = pax.some((p) => ageOf(p) >= 16);
     const taken = new Map<string, number>();
+    const full = zonePrice(SINGLE, Math.max(1, zones.length));
+    const across = zones.length > 1 ? `, ${zones.length} zones` : '';
     return pax.map((p) => {
       const age = ageOf(p);
-      const base = age < 12 && adult ? 0 : age < 16 ? SINGLE_CHF * 50 : SINGLE_CHF * 100;
-      const who = age < 12 && adult ? 'child under 12 with an adult, free' : age < 16 ? 'young person 12-15, half price' : 'adult';
+      const base = age < 12 && adult ? 0 : age < 16 ? Math.round(full / 2 / 10) * 10 : full;
+      const who = (age < 12 && adult ? 'child under 12 with an adult, free' : age < 16 ? 'young person 12-15, half price' : 'adult') + across;
       const card = Passes.operatorCard(p);
       if (!card || base === 0) return { centimes: base, summary: `myBuxi ride, ${who}${card && base === 0 ? ' (no card needed)' : ''}`, applied: [] };
       const code = card.code ?? '';
@@ -129,18 +154,19 @@ export class Passes {
         return { centimes: c, summary: `myBuxi ride, ${who}, ${d.percent} % off with the ${d.name}`, applied: [card] };
       }
       const pass = card.number ? this.issued.get(card.number.trim().toUpperCase()) : undefined;
-      const why = this.invalid(pass, card, p, rideAt, taken, self);
+      const fields = Math.max(1, zones.length) * GOTTHARD.tariff.tenRides.fieldsPerZone;
+      const why = this.invalid(pass, card, p, rideAt, taken, self, zones, fields);
       if (why || !pass) return { centimes: base, summary: `myBuxi ride, ${who}`, applied: [], refused: why ?? 'pass not found' };
       const def = PASS_PRODUCTS[pass.product];
-      taken.set(pass.number, (taken.get(pass.number) ?? 0) + 1);
+      taken.set(pass.number, (taken.get(pass.number) ?? 0) + (pass.product === 'MYBUXI_10' ? fields : 1));
       if (pass.product === 'MYBUXI_10') {
-        return { centimes: 0, summary: `myBuxi ride, ${who}, one field of the 10-ride card ${pass.number}`, applied: [{ ...card, type: 'MULTI_RIDE', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields: 1 } };
+        return { centimes: 0, summary: `myBuxi ride, ${who}, ${fields === 1 ? 'one field' : `${fields} fields`} of the 10-ride card ${pass.number}`, applied: [{ ...card, type: 'MULTI_RIDE', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields } };
       }
       return { centimes: 0, summary: `myBuxi ride, ${who}, covered by the ${def.name} ${pass.number}`, applied: [{ ...card, type: 'TRAVEL_PASS', issuer: ISSUER, code: pass.product, number: pass.number }], use: { number: pass.number, fields: 0 } };
     });
   }
 
-  private invalid(pass: IssuedPass | undefined, card: CardReference, p: AnonymousPassengerSpecification, at: Date, taken: Map<string, number>, self?: { bookingId?: string }): string | null {
+  private invalid(pass: IssuedPass | undefined, card: CardReference, p: AnonymousPassengerSpecification, at: Date, taken: Map<string, number>, self?: { bookingId?: string }, zones: string[] = [], fields = 1): string | null {
     if (!card.number) return 'enter the pass number';
     if (!pass) return `pass ${card.number} not found at myBuxi`;
     if (card.code && card.code in PASS_PRODUCTS && card.code !== pass.product) return `${card.number} is a ${PASS_PRODUCTS[pass.product].name}`;
@@ -154,7 +180,12 @@ export class Passes {
     if (pass.holder && (taken.get(pass.number) ?? 0) > 0) return `pass ${pass.number} already covers another rider of this ride`;
     if (pass.product === 'MYBUXI_10') {
       const left = (pass.left ?? 0) + (self?.bookingId ? pass.uses.filter((u) => u.bookingId === self.bookingId && !u.back).reduce((s, u) => s + u.fields, 0) : 0);
-      if (left - (taken.get(pass.number) ?? 0) < 1) return `10-ride card ${pass.number} has no field left`;
+      const free = left - (taken.get(pass.number) ?? 0);
+      if (free < fields) return free < 1 ? `10-ride card ${pass.number} has no field left` : `10-ride card ${pass.number} has ${free} field${free === 1 ? '' : 's'} left, this ride takes ${fields}`;
+    } else {
+      const covered = pass.zones ?? DEFAULT_PASS_ZONES;
+      const out = zones.filter((z) => !covered.includes(z));
+      if (out.length) return `pass ${pass.number} covers ${zoneNames(covered)}, not ${zoneNames(out)}`;
     }
     return null;
   }

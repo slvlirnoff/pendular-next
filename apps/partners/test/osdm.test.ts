@@ -84,7 +84,8 @@ describe('myBuxi on-demand mock', () => {
     expect(outside.trips).toHaveLength(0);
 
     const offers = await od.post<OfferCollectionResponse>('/offers', { tripIds: [full.trips[0]!.id], anonymousPassengerSpecifications: [{ externalRef: 'p1', type: 'PERSON', dateOfBirth: '1988-04-12' }] });
-    expect(offers.offers![0]!.offerSummary!.minimalPrice.amount).toBe(800);
+    // Andermatt / Hospental and Realp / Zumdorf: two zones, CHF 8 + 5.
+    expect(offers.offers![0]!.offerSummary!.minimalPrice.amount).toBe(1300);
     const b = await od.post<BookingResponse>('/bookings', { offers: [{ offerId: offers.offers![0]!.offerId, passengerRefs: ['p1'] }], passengerSpecifications: [{ externalRef: 'p1', type: 'PERSON', detail: { firstName: 'Anna', lastName: 'Muster' } }] });
     const id = b.booking!.id;
     const limit = Date.parse(b.booking!.confirmationTimeLimit!);

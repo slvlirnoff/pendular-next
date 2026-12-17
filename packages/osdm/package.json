@@ -10,7 +10,8 @@
     "./smapi": "./src/smapi.ts",
     "./ondemand": "./src/ondemand.ts",
     "./client": "./src/client.ts",
-    "./webhook": "./src/webhook.ts"
+    "./webhook": "./src/webhook.ts",
+    "./mybuxi": "./src/mybuxi.ts"
   },
   "scripts": {
     "gen": "openapi-typescript spec/smapi-ticketing-osdm-1.1.29.yaml --default-non-nullable false -o src/smapi.gen.ts"
