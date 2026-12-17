@@ -238,6 +238,17 @@ input[type='date'], input[type='time'], input[type='datetime-local'], select { h
 .trip-chain { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
 .trip-warn { display: grid; color: var(--signal); }
 .trip-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 13px; color: var(--text-subtle); }
+/* "Book" on each row: beside the line of the trip, the row itself still opens the trip. */
+.trips li.has-book { position: relative; }
+.trips li.has-book .trip-chain, .trips li.has-book .trip-foot { padding-right: 92px; }
+.trip-book { position: absolute; right: 16px; bottom: 12px; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: var(--radius-md); background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.trip-book:hover { background: var(--accent-dark); color: var(--accent-ink); }
+.trip-book:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.results-more { margin: 8px 16px; }
+/* The trip's "Book", always in view at the foot of the panel with the price of the whole trip. */
+.trip-book-bar { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin: 14px -16px -16px; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--border); }
+.trip-book-bar .button { flex: 0 1 auto; }
+.trip-book-price { margin-right: auto; font-weight: 700; font-size: 16px; white-space: nowrap; }
 .trip-in { color: var(--accent-dark); font-weight: 600; }
 .trip.is-direct { grid-template-columns: auto minmax(0, 1fr) auto; margin: 0 -16px; width: calc(100% + 32px); border-top: 1px solid var(--border); }
 .trip-direct-name { font-weight: 500; }
@@ -419,3 +430,22 @@ body:has(.widget) { background: var(--surface); }
 .tag.is-ondemand { background: var(--ondemand-tint); color: var(--ondemand); font-weight: 500; }
 .trip-foot .tag.is-ondemand { margin-left: 8px; }
 .tl-wait .tl-body { padding: 4px 0; }
+
+/* --- The shop around Paths (Plaza): its bar on top, the map below ------------------------------ */
+:root { --shop-h: 52px; }
+.shop-bar { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: var(--shop-h); display: flex; align-items: center; gap: 24px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.shop-brand { flex: none; font-weight: 800; font-size: 20px; letter-spacing: -0.01em; color: var(--text); text-decoration: none; }
+.shop-brand b { color: var(--accent); font-weight: 800; }
+.shop-brand:hover { color: var(--text); }
+.shop-bar nav { display: flex; align-items: center; gap: 20px; min-width: 0; overflow-x: auto; scrollbar-width: none; font-size: 13px; font-weight: 500; }
+.shop-bar nav a { flex: none; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.shop-bar nav a:hover { color: var(--accent-dark); }
+.shop-bar nav a[aria-current='page'] { color: var(--text); font-weight: 700; }
+.app.has-shop { top: var(--shop-h); }
+.app.has-shop .panel { max-height: calc(100dvh - var(--shop-h) - 24px); }
+@media (max-width: 720px) {
+  :root { --shop-h: 44px; }
+  .shop-bar { gap: 14px; padding: 0 12px; }
+  .shop-brand { font-size: 18px; }
+  .shop-bar nav { gap: 14px; }
+}

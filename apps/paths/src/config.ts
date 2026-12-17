@@ -24,6 +24,11 @@ export const CONFIG = {
    * VITE_PATHS_PLAZA_URL (Plaza, the shop of the demonstration), both point to Plaza.
    */
   rideUrl: env.VITE_PATHS_RIDE_URL || (env.VITE_PATHS_PLAZA_URL ? `${env.VITE_PATHS_PLAZA_URL.replace(/\/$/, '')}/ride?zone={zone}&from={from}&fromName={fromName}&adults={adults}&children={children}&lang={lang}` : ''),
+  /**
+   * The shop Paths is part of (VITE_PATHS_PLAZA_URL): a bar on top with the shop's name and its
+   * pages, so that planning and booking read as one site. Empty: Paths on its own.
+   */
+  shopUrl: (env.VITE_PATHS_PLAZA_URL ?? '').replace(/\/$/, ''),
   /** Where the search box widget opens the planner: this site by default. */
   plannerUrl: env.VITE_PATHS_PLANNER_URL ?? '',
 } as const;

@@ -17,6 +17,7 @@ export type TrackEvent =
   | { event: 'trip_open'; changes: number; minutes: number; direct: boolean }
   | { event: 'run_open'; mode: string }
   | { event: 'ticket_click' }
+  | { event: 'ticket_click_list' }
   | { event: 'share'; how: 'native' | 'copy' }
   /** "My position": what it was asked for, and whether the browser gave it. */
   | { event: 'locate'; target: 'place' | 'from' | 'to'; ok: boolean }

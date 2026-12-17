@@ -171,7 +171,7 @@ platforms, time to change, stops passed, the vehicle's whole run.
   Train prices count adults and children from 6; the travellers go to the shop.
 - **Counting use.** Each step is announced on the page as a `paths:track` event, and pushed to
   `window.dataLayer` when the hosting page has one (`apps/paths/src/lib/track.ts`):
-  `place_select`, `plan_start`, `plan_search`, `trip_open`, `run_open`, `ticket_click`, `share`,
+  `place_select`, `plan_start`, `plan_search`, `trip_open`, `run_open`, `ticket_click`, `ticket_click_list`, `share`,
   `locate`, `lang`, `pareto_open`, `widget_search`. Events say how the planner is used, never
   where someone is or goes: no place, no position, no time of travel. An installation with its
   own statistics counts them too, on its own server (`deploy/README.md`, "Usage statistics");

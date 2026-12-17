@@ -1,5 +1,5 @@
 import type { FlexBooking, Traveller, Trip, TripLeg } from './types.js';
-import { operatorName } from './flex.js';
+import { operatorName } from './names.js';
 
 /** A ride of the payload: public transport (no `mode`, or 'pt'), or an on-demand shuttle. */
 export interface TicketLeg {

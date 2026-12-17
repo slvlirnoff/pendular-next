@@ -122,6 +122,52 @@ describe('trips with a shuttle', () => {
     expect(checkTrip(t, cat, new Date('2026-12-19T06:30:00Z'))).toBeNull();
   });
 
+  it('answers quickly with the trains alone, and says that shuttles may follow', async () => {
+    const { paths, asked } = provider('2026-12-19T06:30:00Z');
+    const quick = await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS, quick: true });
+    const plans = asked.filter((u) => u.pathname === '/api/v6/plan');
+    expect(plans).toHaveLength(1);
+    expect(plans[0]!.searchParams.get('postTransitModes')).toBeNull();
+    expect(quick.shuttlesLater).toBe(true);
+    expect(quick.trips.filter(hasOnDemand)).toHaveLength(0);
+    // The full answer keeps every train of the quick one: the list only grows.
+    const full = await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS });
+    expect(full.shuttlesLater).toBeUndefined();
+    for (const t of quick.trips) expect(full.trips.some((x) => x.id === t.id)).toBe(true);
+    expect(full.trips.filter(hasOnDemand).length).toBeGreaterThan(0);
+  });
+
+  it('asks for the shuttle only at the end in a zone', async () => {
+    const { paths, asked } = provider('2026-12-19T06:30:00Z');
+    await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS });
+    const sh = asked.find((u) => u.searchParams.get('postTransitModes')?.includes('FLEX'))!.searchParams;
+    // Zürich HB to Realp: a shuttle after the train, none to reach it, none for the whole way.
+    expect(sh.get('preTransitModes')).toBeNull();
+    expect(sh.get('directModes')).toBe('WALK');
+  });
+
+  it('says from when the shuttles of a day too far ahead can be booked', async () => {
+    // 19.12 asked on 1.12: past the 14 days the zone takes bookings.
+    const { paths } = provider('2026-12-01T06:30:00Z');
+    const a = await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS });
+    expect(a.trips.filter(hasOnDemand)).toHaveLength(0);
+    expect(a.notes).toContain('shuttleTooEarly');
+    const from = new Date(a.shuttlesBookableFrom!).getTime();
+    expect(from).toBeGreaterThan(new Date('2026-12-04T00:00:00Z').getTime());
+    expect(from).toBeLessThan(new Date('2026-12-06T00:00:00Z').getTime());
+  });
+
+  it('keeps an answer a minute for the same search', async () => {
+    const { paths, asked } = provider('2026-12-19T06:30:00Z');
+    const a = await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS });
+    const n = asked.length;
+    const b = await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS });
+    expect(asked.length).toBe(n);
+    expect(b).toBe(a);
+    await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS, lang: 'de' });
+    expect(asked.length).toBeGreaterThan(n);
+  });
+
   it('names the ends of the shuttle when MOTIS puts no walk beside it', async () => {
     const plan = fixture('plan-realp-flex') as { itineraries: { legs: { mode: string; distance?: number; duration: number }[] }[] };
     const bare = { ...plan, itineraries: plan.itineraries.map((it) => ({ ...it, legs: it.legs.filter((l, i, all) => !(l.mode === 'WALK' && (all[i + 1]?.mode === 'FLEX' || all[i - 1]?.mode === 'FLEX') && l.duration <= 60)) })) };
@@ -220,8 +266,10 @@ describe('trips with a shuttle', () => {
     const a = await paths.trips({ from: { lat: 46.646, lon: 8.608 }, to: toRealp.from, arriveBy: false, time: '2026-12-19T08:00', lang: 'en', options: DEFAULT_OPTIONS });
     const sh = asked.find((u) => u.searchParams.get('preTransitModes')?.includes('FLEX'))!.searchParams;
     expect(sh.get('maxPreTransitTime')).toBe('2700');
-    expect(sh.get('maxPostTransitTime')).toBe('2700');
-    expect(sh.get('maxDirectTime')).toBe('3600');
+    // Zürich, the other end, is far from any zone: no shuttle searched there (it halves the search).
+    expect(sh.get('postTransitModes')).toBeNull();
+    expect(sh.get('maxPostTransitTime')).toBeNull();
+    expect(sh.get('maxDirectTime')).toBe('2700');
     const plain = asked.find((u) => !u.searchParams.get('preTransitModes'))!.searchParams;
     expect(plain.get('maxPreTransitTime')).toBeNull();
     expect(a.trips.length).toBeGreaterThan(0);
@@ -248,11 +296,19 @@ describe('trips with a shuttle', () => {
     // Andermatt to Realp: shuttle, bus (or train) one stop, shuttle. Merging the hop into the
     // first shuttle moved the second out of its place, and the whole search failed.
     const fetch = (async (input: URL | RequestInfo) => {
-      const flex = new URL(String(input)).searchParams.get('preTransitModes')?.includes('FLEX');
+      const q = new URL(String(input)).searchParams;
+      asked.push(q);
+      const flex = q.get('directModes')?.includes('FLEX');
       return new Response(JSON.stringify(flex ? fixture('plan-andermatt-realp-flex') : fixture('plan-natschen')), { status: 200 });
     }) as typeof globalThis.fetch;
+    const asked: URLSearchParams[] = [];
     const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat });
     const a = await paths.trips({ from: ANDERMATT, to: REALP, arriveBy: false, time: '2026-12-19T08:00', lang: 'en', options: DEFAULT_OPTIONS });
+    // Both ends in the zone: only the shuttle for the whole way is searched (a shuttle and a
+    // train inside one zone is a detour), not a shuttle at each end.
+    const sh = asked.find((x) => x.get('directModes')?.includes('FLEX'))!;
+    expect(sh.get('preTransitModes')).toBeNull();
+    expect(sh.get('postTransitModes')).toBeNull();
     // Two shuttles of one zone are refused; the shuttle for the whole way stays.
     expect(a.trips).toHaveLength(1);
     expect(a.trips[0]!.legs.filter((l) => l.mode === 'onDemand')).toHaveLength(1);

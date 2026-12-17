@@ -46,7 +46,8 @@ export interface TripSearch {
   options: TripOptions;
 }
 
-export const trips = (s: TripSearch, lang: string, cursor?: string, signal?: AbortSignal) =>
+/** `quick`: public transport alone, at once (the answer says whether shuttles may follow). */
+export const trips = (s: TripSearch, lang: string, cursor?: string, signal?: AbortSignal, quick = false) =>
   post<TripsAnswer>(
     'trips',
     {
@@ -59,6 +60,7 @@ export const trips = (s: TripSearch, lang: string, cursor?: string, signal?: Abo
       o: encodeOptions(s.options),
       cursor,
       lang,
+      quick: quick ? '1' : undefined,
     },
     signal,
   );
