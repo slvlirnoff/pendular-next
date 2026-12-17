@@ -14,6 +14,8 @@ export interface PocketPerson {
   firstName: string;
   lastName: string;
   birthDate?: string;
+  /** Their mybuxi passes linked in Pocket, active now (a child's, or a companion who shares passes). */
+  passes?: { kind: string; number?: string; validFrom?: string; validUntil?: string; ridesLeft?: number; holder: { firstName: string; lastName: string; birthDate?: string } }[];
   scopes: string[];
 }
 

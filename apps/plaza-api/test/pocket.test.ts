@@ -352,11 +352,14 @@ describe('Pocket', () => {
     const linked = await anna.call('POST', '/api/pocket/passes', { perron: 'mybuxi', number: 'MBX-M-MIA621', for: mia.account });
     expect(linked.status).toBe(200);
     expect(linked.json.me.passes).toEqual([expect.objectContaining({ perron: 'mybuxi', value: expect.objectContaining({ kind: 'mybuxi-month', status: 'active', holder: expect.objectContaining({ firstName: 'Mia' }) }) })]);
+    // The shop offers her pass when Anna adds Mia to a basket.
+    expect((await anna.call('GET', '/api/pocket/people')).json.people[0].passes).toEqual([expect.objectContaining({ kind: 'mybuxi-month', number: 'MBX-M-MIA621', status: 'active' })]);
 
     // mybuxi cancels the pass: Anna's Pocket hears of it, and shows it cancelled.
     const ev = await nextEvent(anna.cookie(), 'changed', () => fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' }));
     expect(JSON.parse(ev)).toMatchObject({ what: 'pass' });
     expect((await anna.call('GET', '/api/pocket/me')).json.passes[0].value).toMatchObject({ status: 'revoked', revokedReason: 'cancelled_by_issuer' });
+    expect((await anna.call('GET', '/api/pocket/people')).json.people[0].passes).toBeUndefined();
 
     // Anna books herself and Mia; mybuxi cancels Mia's ride. Anna's list holds one card per event: the cancel
     // once (her space as purchaser, Mia's as traveller), and no "bought by Anna" for Mia's tickets.
@@ -399,6 +402,60 @@ describe('Pocket', () => {
     expect((await anna.call('POST', `/api/pocket/invites/${inv.token}/accept`)).status).toBe(404);
     expect((await luca.call('GET', '/api/pocket/me')).json.declined).toEqual([expect.objectContaining({ name: 'Anna Muster' })]);
   });
+
+  it("a companion's own mybuxi pass: listed only when they share passes, never a 10-ride card; a pass no longer shared leaves the basket", async () => {
+    // Anna buys Luca a weekly pass and a 10-ride card; Luca links both in his Pocket.
+    const lucaLine = { id: '', firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03', card: 'none' };
+    const buy = async (product: string): Promise<string> => {
+      const id = (await anna.call('POST', '/api/baskets/passes', { product, lang: 'en' })).json.id as string;
+      expect((await anna.call('PUT', `/api/baskets/${id}/travellers`, { travellers: [lucaLine], contact: { email: 'anna.muster@example.ch' } })).status).toBe(200);
+      expect((await anna.call('POST', `/api/baskets/${id}/hold`)).status).toBe(200);
+      const c = await anna.call('POST', `/api/baskets/${id}/checkout`, { email: 'anna.muster@example.ch', accept: true });
+      await fetch(c.json.payment.url, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
+      const v = await until(async () => {
+        const r = (await anna.call('GET', `/api/baskets/${id}`)).json;
+        return r.status === 'confirmed' && r;
+      });
+      return v.segments[0].pass.number as string;
+    };
+    const week = await buy('MYBUXI_WEEK');
+    const ten = await buy('MYBUXI_10');
+    for (const number of [week, ten]) expect((await luca.call('POST', '/api/pocket/passes', { perron: 'mybuxi', number })).status).toBe(200);
+
+    // Shared without passes: no cards, no passes.
+    const share = async (scopes: string[]) => {
+      const inv = (await luca.call('POST', '/api/pocket/invites', { scopes })).json;
+      expect((await anna.call('POST', `/api/pocket/invites/${inv.token}/accept`)).status).toBe(200);
+    };
+    const unshare = async () => {
+      for (const g of (await luca.call('GET', '/api/pocket/me')).json.given) expect((await luca.call('DELETE', `/api/pocket/grants/${g.id}`)).status).toBe(200);
+    };
+    await share(['tickets_cobooked']);
+    const [p0] = (await anna.call('GET', '/api/pocket/people')).json.people;
+    expect(p0).toMatchObject({ account: lucaAccount, via: 'companion' });
+    expect(p0.passes).toBeUndefined();
+    expect(p0.cards).toBeUndefined();
+    await unshare();
+
+    // Shared with passes: his weekly pass, not the 10-ride card (it would pay anyone's rides).
+    await share(['passes']);
+    const [p1] = (await anna.call('GET', '/api/pocket/people')).json.people;
+    expect(p1.passes.map((x: any) => x.number)).toEqual([week]);
+
+    // In a basket: his weekly pass is marked as his; a number typed for him that Pocket does not list is not.
+    const id = (await anna.call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
+    const me = { id: '', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12', card: 'none' };
+    const put = async (pass: { kind: string; number: string; fromPocket?: boolean }) =>
+      (await anna.call('PUT', `/api/baskets/${id}/travellers`, { travellers: [me, { ...lucaLine, pocket: { account: lucaAccount, via: 'companion' }, pass }], contact: { email: 'anna.muster@example.ch' } })).json;
+    expect((await put({ kind: 'mybuxi-10', number: ten, fromPocket: true })).travellers[1].pass).toEqual({ kind: 'mybuxi-10', number: ten });
+    expect((await put({ kind: 'mybuxi-week', number: week })).travellers[1].pass).toEqual({ kind: 'mybuxi-week', number: week, fromPocket: true });
+
+    // Luca stops sharing: the pass from his Pocket leaves the line, even if the browser sends it again.
+    await unshare();
+    const after = await put({ kind: 'mybuxi-week', number: week });
+    expect(after.travellers[1].pocket).toBeUndefined();
+    expect(after.travellers[1].pass).toBeUndefined();
+  }, 30_000);
 
   it('plain dev: Pocket signs in through the shop and stays signed in; a new Pocket is connected at once', async () => {
     const mia = await browser('sp-a40e77d2-mia', false, PLAIN);

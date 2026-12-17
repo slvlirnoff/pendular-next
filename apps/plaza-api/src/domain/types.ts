@@ -27,6 +27,8 @@ export interface TravellerPass {
   kind: PassKind;
   /** The pass number (MBX-W-…) or the card number. */
   number: string;
+  /** Set by the server only: the pass is one of this Pocket person's own passes; dropped when they no longer share it. */
+  fromPocket?: boolean;
 }
 
 /** A pass Plaza sells (OSDM non-trip offer of the on-demand operator). */

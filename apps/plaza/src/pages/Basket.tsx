@@ -273,7 +273,9 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                         className="cta2 cta-s"
                         onClick={() => {
                           const next = ((ts: Traveller[]) => {
-                            const add: Traveller = { id: `T${ts.length + 1}`, firstName: p.firstName, lastName: p.lastName, birthDate: p.birthDate ?? '', card: 'none', pocket: { account: p.account, via: p.via } };
+                            // Their own mybuxi pass from Pocket pays the ride at once (the first one valid that day).
+                            const own = ride ? pocketOwned(p, ride.departure)[0] : undefined;
+                            const add: Traveller = { id: `T${ts.length + 1}`, firstName: p.firstName, lastName: p.lastName, birthDate: p.birthDate ?? '', card: 'none', pocket: { account: p.account, via: p.via }, ...(own ? { pass: { kind: own.kind, number: own.number } } : {}) };
                             const emptyAt = ts.findIndex((x) => !x.firstName && !x.lastName && !x.birthDate);
                             return emptyAt >= 0 ? ts.map((x, j) => (j === emptyAt ? add : x)) : [...ts, add];
                           })(travellers);
@@ -353,7 +355,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                     {ride && (
                       <PassField
                         x={x}
-                        owned={owned}
+                        owned={[...owned, ...pocketOwned(pocketPeople.find((p) => p.account === x.pocket?.account), ride.departure)]}
                         onChange={(p) => setPass(i, p)}
                         applied={!dirty ? ride.offer?.applied?.[x.id] : undefined}
                         refused={!dirty ? ride.offer?.refused?.[x.id] : undefined}
@@ -442,6 +444,24 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
       </div>
     </>
   );
+}
+
+/** A Pocket person's mybuxi passes as owned passes, the ones valid at the ride's time (or now). */
+function pocketOwned(p: PocketPerson | undefined, at?: string): OwnedPass[] {
+  const when = at ? Date.parse(at) : Date.now();
+  return (p?.passes ?? [])
+    .filter((x) => !!x.number && (PASS_KINDS as string[]).includes(x.kind))
+    .filter((x) => (!x.validFrom || Date.parse(x.validFrom) <= when) && (!x.validUntil || when < Date.parse(x.validUntil)) && (x.ridesLeft === undefined || x.ridesLeft > 0))
+    .map((x) => ({
+      number: x.number!,
+      product: (x.kind === 'mybuxi-week' ? 'MYBUXI_WEEK' : x.kind === 'mybuxi-month' ? 'MYBUXI_MONTH' : 'MYBUXI_10') as OwnedPass['product'],
+      kind: x.kind as PassKind,
+      ...(x.kind === 'mybuxi-10' || !x.holder.birthDate ? {} : { holder: { firstName: x.holder.firstName, lastName: x.holder.lastName, birthDate: x.holder.birthDate } }),
+      validFrom: x.validFrom ?? '',
+      ...(x.validUntil ? { validUntil: x.validUntil } : {}),
+      ...(typeof x.ridesLeft === 'number' ? { left: x.ridesLeft } : {}),
+      orderId: '',
+    }));
 }
 
 /**

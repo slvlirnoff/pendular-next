@@ -92,7 +92,7 @@ export interface ShopDeps {
   /** Plaza's own traveller spaces: its notifications to signed-in customers (order paid, refund owed or paid). */
   alerts?: { write(account: string, a: Omit<Alert, '$type' | 'publisher' | 'createdAt'>): Promise<void> };
   /** Pocket: the people the signed-in customer may book for (companions who agreed, their children), cards read now. */
-  pocket?: { people(c: Customer): Promise<{ account: string; via: 'companion' | 'guardian'; firstName: string; lastName: string; birthDate?: string; cards?: PassRecord[] }[]> };
+  pocket?: { people(c: Customer): Promise<{ account: string; via: 'companion' | 'guardian'; firstName: string; lastName: string; birthDate?: string; cards?: PassRecord[]; passes?: { kind: string; number?: string }[] }[]> };
 }
 
 const same = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
@@ -332,16 +332,18 @@ export function shop(d: ShopDeps) {
 
   /**
    * Travellers taken from the booker's Pocket: checked against who still lets them book, named as their profile
-   * says, with the card SwissPass holds now when they share their cards. Returns the travellers whose card changed.
+   * says, with the card SwissPass holds now when they share their cards, and their own mybuxi pass marked as theirs.
+   * Returns the travellers whose card changed, and those whose pass from Pocket is no longer shared (dropped).
    */
-  async function pocketPeople(b: Basket): Promise<Traveller[]> {
+  async function pocketPeople(b: Basket): Promise<{ cards: Traveller[]; passes: Traveller[] }> {
     const ts = b.travellers.filter((t) => t.pocket);
-    if (!ts.length) return [];
+    const dropped: Traveller[] = [];
+    if (!ts.length) return { cards: [], passes: dropped };
     const c = b.customer;
     const people = c?.sub && d.pocket ? await d.pocket.people(c).catch(() => null) : [];
     if (people === null) {
       step(b, 'pocket_unchecked', 'Pocket did not answer; the travellers stay as typed');
-      return [];
+      return { cards: [], passes: dropped };
     }
     const on = new Date(b.segments[0]?.departure ?? iso());
     const changed: Traveller[] = [];
@@ -350,9 +352,19 @@ export function shop(d: ShopDeps) {
       if (!p) {
         // No longer shared: a typed traveller again; a card read from their SwissPass no longer counts as read.
         if (t.cardFrom) changed.push(t);
+        if (t.pass?.fromPocket) {
+          delete t.pass;
+          dropped.push(t);
+        }
         delete t.pocket;
         delete t.cardFrom;
         continue;
+      }
+      // Their pass as Pocket lists it now (active, valid): marked theirs; one no longer listed is dropped.
+      if (t.pass && p.passes?.some((x) => x.number === t.pass!.number && x.kind === t.pass!.kind)) t.pass.fromPocket = true;
+      else if (t.pass?.fromPocket) {
+        delete t.pass;
+        dropped.push(t);
       }
       t.pocket = { account: p.account, via: p.via };
       t.firstName = p.firstName;
@@ -366,7 +378,7 @@ export function shop(d: ShopDeps) {
         else delete t.cardFrom;
       } else delete t.cardFrom;
     }
-    return changed;
+    return { cards: changed, passes: dropped };
   }
 
   async function book(b: Basket, s: Segment): Promise<void> {
@@ -828,13 +840,16 @@ export function shop(d: ShopDeps) {
         if (b.status === 'held' && !same) await releaseAll(b, 'travellers changed');
         if (!same) b.status = 'open';
         const before = new Map(b.travellers.map((t) => [t.id, t.cardFrom]));
+        // A pass marked as a Pocket person's own stays marked while the line keeps the same person and number.
+        const wasPocket = new Map(b.travellers.filter((t) => t.pass?.fromPocket && t.pocket).map((t) => [t.id, `${t.pocket!.account} ${t.pass!.number}`]));
+        for (const t of next) if (t.pass && t.pocket && wasPocket.get(t.id) === `${t.pocket.account} ${t.pass.number}`) t.pass.fromPocket = true;
         b.travellers = next;
         // Keep what the server read before for unchanged lines (own card, a Pocket person's card).
         for (const t of b.travellers) if (!t.cardFrom && before.get(t.id) && isSelf(b.customer, t)) t.cardFrom = before.get(t.id);
         // The signed-in customer's own line: the card SwissPass holds, whatever was typed. Pocket people: theirs.
         const own = ownCards(b);
         const theirs = await pocketPeople(b);
-        const fixed = own.length > 0 || theirs.length > 0;
+        const fixed = own.length > 0 || theirs.cards.length > 0 || theirs.passes.length > 0;
         if (fixed && same && b.status === 'held') await releaseAll(b, 'travel card from SwissPass');
         for (const s of b.segments) if (s.kind === 'ondemand') s.seats = b.travellers.length;
         // The booker (OSDM purchaser, who may not travel): SwissPass profile, or the guest's contact from this step.
@@ -879,7 +894,14 @@ export function shop(d: ShopDeps) {
         // The gateways record the purchaser on the booking: the contact comes before the hold.
         if (!b.customer?.email) throw new ShopError('contact', 'enter the e-mail of the person booking', 409);
         // The signed-in customer's travel card, checked at SwissPass now: one cancelled since sign-in changes the price.
-        const changed = [...(await checkCards(b)), ...(await pocketPeople(b))];
+        const theirs = await pocketPeople(b);
+        if (theirs.passes.length) {
+          await price(b);
+          await save(b);
+          const t = theirs.passes[0]!;
+          throw new ShopError('pass_unshared', `${t.firstName}'s pass is no longer shared from Pocket. The prices are updated: check them and book again.`, 409, { key: 'pass_unshared', values: { name: t.firstName } });
+        }
+        const changed = [...(await checkCards(b)), ...theirs.cards];
         if (changed.length) {
           await price(b);
           await save(b);

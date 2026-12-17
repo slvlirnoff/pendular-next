@@ -76,6 +76,8 @@ export interface PocketPerson {
   birthDate?: string;
   /** The person's travel cards now (SwissPass), when they share them (scope "passes", or a child). */
   cards?: Pass[];
+  /** Their provider passes linked in Pocket, active and valid now: a child's all; a companion's (scope "passes") personal ones only, no 10-ride card. */
+  passes?: Pass[];
   scopes: CompanionScope[];
 }
 
@@ -252,6 +254,11 @@ export function pocket(d: PocketDeps) {
         }
       }),
     );
+  }
+  /** A person's provider passes that can pay a ride now: linked in their space, active, with a number, not expired. */
+  async function providerPasses(account: string): Promise<Pass[]> {
+    const at = now();
+    return (await passesAt(account, false)).flatMap((x) => x.records.map((r) => r.value)).filter((v) => v.status === 'active' && !!v.number && passValid(v, at));
   }
   /** Notifications in one account's connected spaces (a child's: the providers' only, a child buys nothing). */
   async function alertsOf(account: string, withMarkets: boolean): Promise<{ list: PocketAlert[]; errors: string[] }> {
@@ -564,10 +571,13 @@ export function pocket(d: PocketDeps) {
         if (!p) continue;
         const who = { firstName: p.firstName, lastName: p.lastName, ...(p.birthDate ? { birthDate: p.birthDate } : {}) };
         const cards = g.scopes.includes('passes') ? await cardsOf(g.owner, who) : null;
-        out.push({ account: g.owner, via: 'companion', ...who, scopes: g.scopes, ...(cards ? { cards: cards.filter((x) => passValid(x, now()) || x.status !== 'active') } : {}) });
+        // A companion's personal passes only: a 10-ride card is not tied to a person and would pay anyone's rides.
+        const passes = g.scopes.includes('passes') ? (await providerPasses(g.owner)).filter((x) => x.kind !== 'mybuxi-10') : [];
+        out.push({ account: g.owner, via: 'companion', ...who, scopes: g.scopes, ...(cards ? { cards: cards.filter((x) => passValid(x, now()) || x.status !== 'active') } : {}), ...(passes.length ? { passes } : {}) });
       }
       for (const k of await wards(account)) {
-        out.push({ account: k.account, via: 'guardian', firstName: k.profile.firstName, lastName: k.profile.lastName, ...(k.profile.birthDate ? { birthDate: k.profile.birthDate } : {}), scopes: ['booking_profile', 'passes', 'tickets_cobooked'] });
+        const passes = await providerPasses(k.account);
+        out.push({ account: k.account, via: 'guardian', firstName: k.profile.firstName, lastName: k.profile.lastName, ...(k.profile.birthDate ? { birthDate: k.profile.birthDate } : {}), scopes: ['booking_profile', 'passes', 'tickets_cobooked'], ...(passes.length ? { passes } : {}) });
       }
       return out;
     },
