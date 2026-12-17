@@ -8,7 +8,7 @@
  * through its Perron.
  */
 import { serve } from '@hono/node-server';
-import { pgliteClient } from '@pareto/plaza-db';
+import { pgClient, pgliteClient } from '@pareto/plaza-db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configFromEnv, createPartners } from '../../partners/src/partners.js';
 import { createPerron } from '../../perron/src/perron.js';
@@ -91,7 +91,15 @@ beforeAll(async () => {
   const mybuxiPerron = createPerron({ ...pc, id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, publicUrl: url(12), portal: true });
   servers.push(serve({ fetch: sbbPerron.app.fetch, port: BASE + 11, hostname: '127.0.0.1' }), serve({ fetch: mybuxiPerron.app.fetch, port: BASE + 12, hostname: '127.0.0.1' }));
 
-  db = await pgliteClient();
+  // PLAZA_TEST_DATABASE_URL: the same on a real Postgres (in a schema of its own), which refuses some SQL PGlite takes.
+  const pgUrl = process.env.PLAZA_TEST_DATABASE_URL;
+  if (pgUrl) {
+    const schema = `plaza_partners_${Date.now()}`;
+    await pgClient(pgUrl).query(`create schema ${schema}`);
+    const u = new URL(pgUrl);
+    u.searchParams.set('options', `-c search_path=${schema}`);
+    db = pgClient(u.toString()) as unknown as typeof db;
+  } else db = await pgliteClient();
   const store = await dbStore(db);
   const bus = eventBus(store);
   mail = memoryMailer();
@@ -519,9 +527,10 @@ describe('Plaza with the partner mocks', () => {
     const row = (await db.query<{ status: string; cancelled_by: string; cancel_reason: string; refund_pending_chf: string }>('select status, cancelled_by, cancel_reason, refund_pending_chf from ticket where id = $1', [`T-${luca.fulfillmentId}`])).rows[0]!;
     expect(row).toMatchObject({ status: 'cancelled', cancelled_by: 'operator', cancel_reason: 'passenger_hotline_cancel' });
     expect(Number(row.refund_pending_chf)).toBe(8);
-    await until(async () => mail.box.length > 0);
-    expect(mail.box[0]!.subject).toContain("Luca Bianchi's ride was cancelled");
-    expect(mail.box[0]!.text).toContain('CHF 8.00');
+    const cancelMail = await until(async () => mail.box.find((m) => m.subject.includes('ride was cancelled')));
+    expect(cancelMail.subject).toContain("Luca Bianchi's ride was cancelled");
+    expect(mail.box.filter((m) => m.subject.includes('cancelled'))).toHaveLength(1);
+    expect(cancelMail.text).toContain('CHF 8.00');
     // His link now says cancelled, with no barcode to show.
     const own2 = await call('GET', `/api/tickets/${luca.link}`);
     expect(own2.json.ticket).toMatchObject({ status: 'cancelled', cancelledBy: 'operator' });
