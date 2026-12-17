@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 
 /**
- * A small dispatcher for myBuxi Gotthard (GTFS-Flex zone odv_31): four vans, seat capacity, pooling of rides
+ * A small dispatcher for mybuxi Gotthard (GTFS-Flex zone odv_31): four vans, seat capacity, pooling of rides
  * going the same way at about the same time, the service hours and booking horizon from the feed.
- * Drive times are straight-line distance × 1.4 at 45 km/h (no road network in the mock).
+ * Drive times: road minutes between the stops, as Paths plans them; elsewhere the straight line × 1.4 at 45 km/h (no road network in the mock).
  */
 
 export interface Zone {
@@ -19,9 +19,10 @@ export interface Stop { id: string; name: string; uic?: string; lat: number; lon
 
 /** Virtual stops shown in the shop and on the console map; any point inside the zone can be booked too. */
 export const STOPS: Stop[] = [
-  { id: 'andermatt', name: 'Andermatt, Bahnhof', uic: '8505165', lat: 46.6356, lon: 8.5945 },
+  // Andermatt and Göschenen at the stops of the timetable (where Paths puts the shuttle's end).
+  { id: 'andermatt', name: 'Andermatt, Bahnhof', uic: '8505165', lat: 46.63689, lon: 8.59328 },
   { id: 'andermatt-dorf', name: 'Andermatt, Gotthardstrasse', lat: 46.6332, lon: 8.5941 },
-  { id: 'goeschenen', name: 'Göschenen, Bahnhof', uic: '8505119', lat: 46.6676, lon: 8.5878 },
+  { id: 'goeschenen', name: 'Göschenen, Bahnhof', uic: '8505119', lat: 46.66581, lon: 8.58881 },
   { id: 'hospental', name: 'Hospental, Bahnhof', uic: '8505164', lat: 46.6211, lon: 8.5710 },
   { id: 'realp', name: 'Realp, Bahnhof', uic: '8505163', lat: 46.5987, lon: 8.5027 },
   { id: 'naetschen', name: 'Andermatt, Nätschen', lat: 46.6385, lon: 8.6125 },
@@ -64,8 +65,47 @@ export function haversineKm(a: { lat: number; lon: number }, b: { lat: number; l
   const s = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
   return 2 * r * Math.asin(Math.sqrt(s));
 }
+/**
+ * Road minutes between the stops, as Paths plans them: MOTIS's car time × 1.4 + 2 minutes to pick up
+ * and drop off (packages/paths `shuttleRideMs`; MOTIS times of 17.12.2026, PR 274 reviews). Andermatt–
+ * Göschenen as MOTIS gives it beside a train (300 s). The shop then shows the times Paths planned.
+ */
+const ROAD_MIN: Record<string, number> = {
+  'andermatt|goeschenen': 9,
+  'andermatt|realp': 15,
+  'goeschenen|realp': 19,
+  'goeschenen|hospental': 12,
+  'hospental|realp': 11,
+  'andermatt|naetschen': 8,
+  'goeschenen|naetschen': 14,
+  'andermatt-dorf|realp': 13,
+  'hospental|naetschen': 12,
+  'andermatt|hospental': 8,
+};
+/** A point this close to a stop drives as from the stop (the nearest): Paths' ends are up to ~200 m off. Km. */
+export const AT_STOP_KM = 0.3;
+
+/** The stop nearest a point, within {@link AT_STOP_KM}. */
+export function stopNear(p: { lat: number; lon: number }): Stop | undefined {
+  let best: Stop | undefined;
+  for (const s of STOPS) if (haversineKm(s, p) <= AT_STOP_KM && (!best || haversineKm(s, p) < haversineKm(best, p))) best = s;
+  return best;
+}
+
+/**
+ * Elsewhere: the straight line × 1.4 at 45 km/h, plus the Schöllenen (the gorge at about this
+ * latitude), whose hairpins make the way half as long again as the straight line.
+ */
+const SCHOELLENEN_LAT = 46.65;
+const SCHOELLENEN_EXTRA_MIN = 1;
+
 export function driveMinutes(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
-  return Math.max(3, Math.round((haversineKm(a, b) * 1.4 * 60) / 45) + 1);
+  const sa = stopNear(a);
+  const sb = stopNear(b);
+  const known = sa && sb ? ROAD_MIN[[sa.id, sb.id].sort().join('|')] : undefined;
+  if (known) return known;
+  const gorge = (a.lat - SCHOELLENEN_LAT) * (b.lat - SCHOELLENEN_LAT) < 0 ? SCHOELLENEN_EXTRA_MIN : 0;
+  return Math.max(3, Math.round((haversineKm(a, b) * 1.4 * 60) / 45) + 1 + gorge);
 }
 
 export function inZone(p: { lat: number; lon: number }): boolean {

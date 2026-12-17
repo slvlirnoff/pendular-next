@@ -1,7 +1,7 @@
 {
   "lexicon": 1,
   "id": "ch.pathworkstech.travel.pass",
-  "description": "A travel card or pass a person holds (Half Fare, GA, a myBuxi weekly pass), as its issuer says. A cancelled pass is kept with status revoked, never deleted.",
+  "description": "A travel card or pass a person holds (Half Fare, GA, a mybuxi weekly pass), as its issuer says. A cancelled pass is kept with status revoked, never deleted.",
   "defs": {
     "main": {
       "type": "record",

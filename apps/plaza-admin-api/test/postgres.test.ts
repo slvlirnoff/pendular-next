@@ -3,7 +3,7 @@
 // its own schema and drops it at the end, so any database you can create schemas in will do.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate, pgClient, seedShop, type SqlClient } from '@pareto/plaza-db';
-import { REPORTS, report } from '../src/queries.js';
+import { REPORTS, customers, orders, report } from '../src/queries.js';
 
 const url = process.env.PLAZA_TEST_DATABASE_URL;
 const schema = `plaza_test_${Date.now()}`;
@@ -51,5 +51,12 @@ describe.skipIf(!url)('plaza admin reports on Postgres', () => {
     expect(r.rows).toEqual([{ month: '2027-02', operator: bk.operator, bookings: 0, gross: 0, refunds: 7.5, due: -7.5 }]);
     const other = bk.operator === 'SBB' ? 'mybuxi' : 'SBB';
     expect(((await report(db, { operator: other }, 'settlement', { from: '2027-02-01', to: '2027-02-28' })) as { rows: unknown[] }).rows).toEqual([]);
+  });
+
+  it('an operator cannot find a customer or order by e-mail', async () => {
+    const { email } = (await db.query<{ email: string }>(`select email from customer where email is not null limit 1`)).rows[0]!;
+    expect((await customers(db, { operator: null }, { q: email })).total).toBeGreaterThan(0);
+    expect((await customers(db, { operator: 'SBB' }, { q: email })).total).toBe(0);
+    expect((await orders(db, { operator: 'mybuxi' }, { q: email })).total).toBe(0);
   });
 });

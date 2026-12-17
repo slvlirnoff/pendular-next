@@ -62,7 +62,7 @@ describe('SMAPI mock', () => {
   });
 });
 
-describe('myBuxi on-demand mock', () => {
+describe('mybuxi on-demand mock', () => {
   it('finds a ride, proposes the next run when full, books it, extends the hold, confirms, plays the ride with webhooks', async () => {
     const od = createOsdmClient({ base: p.url(4), tokenUrl: `${p.url(4)}/oauth/token`, clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret', requestor: 'plaza-demo', headers: { 'X-Plaza-Basket': 'B-OD1' } });
     const zones = await od.get<{ zones: { id: string }[] }>('/zones');

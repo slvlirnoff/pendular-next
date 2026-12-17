@@ -76,7 +76,7 @@ const CANCEL: Record<Lang, { subject: (who: string) => string; body: (who: strin
 /** The operator cancelled one traveller's ticket: the purchaser is told, and that the money is owed back. */
 export function operatorCancelMail(b: Basket, s: Basket['segments'][number], who: string, k: { refundPending?: { amount: number } }, web: string) {
   const t = CANCEL[b.lang] ?? CANCEL.en;
-  const op = s.gateway === 'smapi' ? 'SBB' : 'myBuxi';
+  const op = s.gateway === 'smapi' ? 'SBB' : 'mybuxi';
   const trip = `${s.from.name} → ${s.to.name}, ${s.window ? `${day(s.window.start)}–${hm(s.window.end)}` : day(s.departure)}`;
   const owed = chf(k.refundPending?.amount ?? 0);
   const link = `${web}/order/${b.id}?t=${b.token}`;

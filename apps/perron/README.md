@@ -11,7 +11,7 @@ This demo runs two Perrons in one process (`src/server.ts`):
 | Perron | Port | In front of | Portal |
 | --- | --- | --- | --- |
 | SBB | 8811 | the SMAPI mock (8803) | none (headless) |
-| myBuxi | 8812 | the myBuxi OSDM mock (8804) | `/portal` |
+| mybuxi | 8812 | the mybuxi OSDM mock (8804) | `/portal` |
 
 `pnpm dev:partners` starts them with the mocks. Plaza's `SMAPI_BASE` and `ONDEMAND_BASE` point at the Perrons.
 
@@ -65,8 +65,8 @@ No extra trust layer: the barcode is the provider's own and the provider checks 
 | `POST /x-perron/spaces/:account/readers` `{proof, holder}`, `DELETE …` | wallet | connect (after the ownership check), leave |
 | `GET /x-perron/spaces/:account/tickets?since=` | connected wallet | the space's tickets, each with `role` (traveller, purchaser, both) and link |
 | `POST /x-perron/spaces/:account/passes` `{number}`, `GET …[?fresh=1]`, `DELETE …/:number` | connected wallet | passes linked by number (holder checked) |
-| `GET /x-perron/spaces/:account/alerts?since=` | connected wallet | the traveller's notifications (shared alert schema), newest first: `ticket_issued` (to the traveller, `by` = the purchaser), `ticket_cancelled` (traveller and purchaser), `ticket_refunded`, `trip_changed` (myBuxi pick-up window, time, van on its way), `pass_revoked`. Kept in memory, last 100 per space |
-| `POST /portal/passes/cancel` | provider staff | cancel a pass at myBuxi (demo); linked spaces and their wallets are told |
+| `GET /x-perron/spaces/:account/alerts?since=` | connected wallet | the traveller's notifications (shared alert schema), newest first: `ticket_issued` (to the traveller, `by` = the purchaser), `ticket_cancelled` (traveller and purchaser), `ticket_refunded`, `trip_changed` (mybuxi pick-up window, time, van on its way), `pass_revoked`. Kept in memory, last 100 per space |
+| `POST /portal/passes/cancel` | provider staff | cancel a pass at mybuxi (demo); linked spaces and their wallets are told |
 | `GET /portal?basket=&day=&q=&from=&to=&status=` | provider staff | the portal (mybuxi): board of the day, search |
 | `POST /portal/cancel` `{scope: rider\|booking\|run\|van, id, reason, basket, back}` | provider staff | cancel through mybuxi's back office |
 | `POST /portal/tickets/:fid/cancel` | provider staff | one rider (older form, kept) |

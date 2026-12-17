@@ -1,6 +1,6 @@
 /**
  * A Perron: a light gateway in front of one provider's own ticketing system (here the SBB SMAPI and the
- * myBuxi OSDM mocks). Marketplaces (Plaza) talk OSDM to the Perron exactly as to the provider: every call is
+ * mybuxi OSDM mocks). Marketplaces (Plaza) talk OSDM to the Perron exactly as to the provider: every call is
  * passed on unchanged. On the way the Perron keeps one record per traveller's ticket in the shared schema
  * (@pareto/schemas Ticket, the provider's own barcode and status), follows the provider's changes
  * (OSDM webhooks: an operator cancels one rider) and tells the marketplaces. Tickets stay the provider's:
@@ -47,7 +47,7 @@ export interface Wallet {
 export interface PerronConfig {
   id: 'sbb' | 'mybuxi';
   name: string;
-  /** Company code (RICS 1185, myBuxi 9039). */
+  /** Company code (RICS 1185, mybuxi 9039). */
   code: string;
   /** The provider's OSDM API. */
   upstream: string;
@@ -59,7 +59,7 @@ export interface PerronConfig {
   marketplaces: Marketplace[];
   /** Wallets (Pocket) that read a traveller's own space once they are connected to it. */
   wallets?: Wallet[];
-  /** The provider's portal (myBuxi has one; SBB's Perron is headless). */
+  /** The provider's portal (mybuxi has one; SBB's Perron is headless). */
   portal?: boolean;
   /** Bearer the provider sends with its webhooks, if any. */
   webhookToken?: string;
@@ -428,7 +428,7 @@ export function createPerron(cfg: PerronConfig) {
     return c.body(null, 204);
   });
 
-  /** The ride's own news (myBuxi): the pick-up window, the confirmed time, the van on its way, to everyone on it. */
+  /** The ride's own news (mybuxi): the pick-up window, the confirmed time, the van on its way, to everyone on it. */
   const rideSaid = new Map<string, string>();
   async function rideNews(bookingId: string, summary?: string) {
     const info = bookings.get(bookingId);
@@ -523,7 +523,7 @@ export function createPerron(cfg: PerronConfig) {
     return c.json({ rev, records: out });
   });
 
-  /** A pass as the provider says now (myBuxi's pass interface). */
+  /** A pass as the provider says now (mybuxi's pass interface). */
   async function readPass(number: string): Promise<{ number: string; product: string; name: string; status: string; validFrom: string; validUntil: string; left?: number; holderFirstName?: string; holderLastName?: string; holderDateOfBirth?: string } | null> {
     try {
       return await osdm.get(`/x-passes/${encodeURIComponent(number)}`);
@@ -570,7 +570,7 @@ export function createPerron(cfg: PerronConfig) {
     }
   }
 
-  /** Link a pass bought anywhere (myBuxi app, a shop) by its number: the provider's holder must be this traveller. */
+  /** Link a pass bought anywhere (mybuxi app, a shop) by its number: the provider's holder must be this traveller. */
   app.post('/x-perron/spaces/:account/passes', async (c) => {
     const r = reader(c);
     if (r instanceof Response) return r;

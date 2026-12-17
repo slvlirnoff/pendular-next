@@ -15,7 +15,7 @@ pnpm vitest run apps/partners packages/osdm
 | 8801 | SwissPass | SwissPass login, OpenID Connect (code + PKCE S256, RS256 ID token) | `/console` |
 | 8802 | Stripe | Checkout Sessions, Payment Intents, Refunds, signed webhooks (works with `stripe` SDK) | `/console` |
 | 8803 | SBB SMAPI | Swiss Mobility API, Ticketing OSDM 1.1.29 (`packages/osdm/spec`), Azure AD client credentials | `/console` |
-| 8804 | myBuxi | myBuxi Gotthard through OSDM 3.12: on-demand rides sold as trips | `/console` |
+| 8804 | mybuxi | mybuxi Gotthard through OSDM 3.12: on-demand rides sold as trips | `/console` |
 | 1025 / 8025 | Mailpit | the e-mails Plaza sends (SMTP / inbox) | `/` |
 
 Interfaces Plaza relies on are in the project file `plaza/partner-contract.md`. Shared OSDM types and a client
@@ -33,13 +33,13 @@ are in `packages/osdm`.
   signed with `STRIPE_WEBHOOK_SECRET` (default `whsec_mock_plaza`). Test cards on the pay page: 4242 succeeds,
   9995 is declined, 3155 asks for 3-D Secure.
 - SMAPI: token at `{SMAPI}/oauth2/v2.0/token` (or `/{tenant}/oauth2/v2.0/token`), client `plaza-demo` / `plaza-demo-secret`.
-- myBuxi: token at `{ONDEMAND}/oauth/token`, same client (Paths, which asks the seats at the pick-ups it plans:
+- mybuxi: token at `{ONDEMAND}/oauth/token`, same client (Paths, which asks the seats at the pick-ups it plans:
   client `paths` / `paths-demo-secret`, header `Requestor: paths`); webhooks (OSDM BookingEvent) to `ONDEMAND_WEBHOOK_URL`
-  (default `http://localhost:8812/x-perron/webhooks/osdm`, myBuxi's Perron, which passes them on to Plaza), bearer
+  (default `http://localhost:8812/x-perron/webhooks/osdm`, mybuxi's Perron, which passes them on to Plaza), bearer
   `ONDEMAND_WEBHOOK_TOKEN` if set.
-- Perrons (apps/perron): client `perron` / `perron-demo-secret` at SMAPI and myBuxi, for live checks and the portal.
+- Perrons (apps/perron): client `perron` / `perron-demo-secret` at SMAPI and mybuxi, for live checks and the portal.
 
-## Operator cancels one rider (myBuxi)
+## Operator cancels one rider (mybuxi)
 
 `POST /bookings/{id}/fulfillments/{fid}/x-operator-cancel` `{ reason }` (Perron client, or the console's
 "Cancel for this rider"): reasons `passenger_hotline_cancel`, `service_disruption`, `vehicle_unavailable`. The
@@ -64,14 +64,14 @@ each traveller on their own and keep the purchaser apart:
 - SMAPI: one admission part per passenger, priced by age and cards: under 6 free, 6-15 half fare (free with a
   Junior card when someone 16+ travels too), Half Fare halves, GA covers its class (GA 2nd: 1st class = the
   difference). One ticket (fulfillment, PDF + QR) per passenger.
-- myBuxi: one seat per traveller, small children included; CHF 8 adult, 4 for 6-15, 0 under 6. A van seats 7:
+- mybuxi: one seat per traveller, small children included; CHF 8 adult, 4 for 6-15, 0 under 6. A van seats 7:
   more gives 422 `PARTY_TOO_LARGE`. The seat count comes from `parameters.numberOfPassengers`, else
   `anonymousPassengerSpecifications`, else `passengers`. Each trip has `x-seatsAvailable` (seats left after the party).
 - Bookings refuse an offer for a passenger it was not priced for (400 `PASSENGER_NOT_IN_OFFER`) and duplicate
   `externalRef`s. Consoles and the panel show the purchaser and every traveller with year of birth, cards and price.
 
 - Refunds go by `fulfillmentIds`: a ticket already refunded is left out of "refund all" and refused when named
-  (409 `ALREADY_REFUNDED`), and the fee covers only the tickets refunded. A myBuxi rider's refund frees their seat.
+  (409 `ALREADY_REFUNDED`), and the fee covers only the tickets refunded. A mybuxi rider's refund frees their seat.
 - Tickets go only to travellers the booked offers cover: `passengerSpecifications` may list the whole family
   while only two of them take the shuttle.
 
@@ -87,7 +87,7 @@ Recorded bodies mask `client_secret`, `code_verifier` and the `Authorization` va
 
 Set in the panel footer or the consoles (`POST /console/faults?basket=…`; without a basket = for everyone, admin):
 SwissPass `sign_in_cancelled`, `token_error`; Stripe `decline_all`, `webhook_delay_s`, `webhook_duplicate`,
-`webhook_drop`; SMAPI `confirm_timeout`, `offers_unavailable`, `accept_on_hold`; myBuxi `shuttle_full`,
+`webhook_drop`; SMAPI `confirm_timeout`, `offers_unavailable`, `accept_on_hold`; mybuxi `shuttle_full`,
 `auto_play`, `webhook_drop`, `webhook_delay_s`. Reset (hub `POST /reset`, at most every `DEMO_RESET_EVERY_S`)
 clears all mocks and Mailpit.
 
@@ -95,10 +95,10 @@ clears all mocks and Mailpit.
 
 The mocks answer OSDM problems (`{ problems: [...] }`). Some statuses go beyond SMAPI 1.1.29's list, e.g. 409 on
 POST /bookings (`OFFER_ALREADY_BOOKED`, `NO_AVAILABILITY`), on fulfillments (`BOOKING_NOT_CONFIRMABLE`) and on
-refunds: handle any 4xx by its problem code. Holds last 15 min (SMAPI and myBuxi); a Stripe Checkout
+refunds: handle any 4xx by its problem code. Holds last 15 min (SMAPI and mybuxi); a Stripe Checkout
 Session lasts at least 30 min, so Plaza must check the holds (or extend them) when payment completes.
 
-## myBuxi model
+## mybuxi model
 
 Zone `odv_31` of the national GTFS-Flex feed (j27, `data/mybuxi-gotthard.json`): hours Sun-Thu 06:00-01:00,
 Fri/Sat to 02:00, book 30 min to 14 days ahead. Four vans, pooling within 10 min and 1.5 km / 2.5 km, a
@@ -114,9 +114,9 @@ at 45 km/h (no road network). Airolo is outside the zone.
 `MAILPIT_API` (http://localhost:8025), `MAILPIT_PUBLIC_URL`, `DEMO_PUBLIC`, `DEMO_ADMIN_TOKEN`, `DEMO_RESET_EVERY_S`, plus the
 webhook and client variables above. Deploy: `deploy/plaza` (the whole demo on one host; the mocks under `/partners/<name>/`).
 
-## myBuxi passes and cards (tariff.ts)
+## mybuxi passes and cards (tariff.ts)
 
-Tariff of myBuxi Gotthardregion (mybuxi.ch, read 16.12.2026), one fare zone in the demo: single ride CHF 8,
+Tariff of mybuxi Gotthardregion (mybuxi.ch, read 16.12.2026), one fare zone in the demo: single ride CHF 8,
 children under 12 free with an adult, 12-15 half; Half Fare and GA not accepted.
 
 - Sell: `POST /offers` with `nonTripSearchCriteria.validFrom` and `offerSearchCriteria.productTags`
@@ -131,5 +131,5 @@ children under 12 free with an adult, 12-15 half; Half Fare and GA not accepted.
   last reset; Pocket links it to a child profile by its number.
 - `GET /x-passes/:number` (not OSDM): validity, fields left and the holder (name, birth date: the Perron's holder
   check). `POST /x-passes/:number/x-cancel` (authed, the provider cancels a pass: status `cancelled`; used by the
-  myBuxi Perron portal). A pass is refunded in full before its first day,
+  mybuxi Perron portal). A pass is refunded in full before its first day,
   a 10-ride card only while unused.

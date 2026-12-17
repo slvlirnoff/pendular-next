@@ -44,7 +44,7 @@ export function createPartners(cfg: PartnersConfig) {
     createSwissPass(info('swisspass', 'SwissPass login', 'the SwissPass login (OpenID Connect)')),
     createStripe(info('stripe', 'Stripe', 'Stripe Checkout, webhooks and refunds')),
     createSmapi(info('smapi', 'SBB SMAPI', 'SBB Swiss Mobility API, Ticketing OSDM 1.1.29')),
-    createOndemand(info('ondemand', 'myBuxi Gotthard', 'myBuxi Gotthard through OSDM 3.12 (on-demand rides as trips)')),
+    createOndemand(info('ondemand', 'mybuxi Gotthard', 'mybuxi Gotthard through OSDM 3.12 (on-demand rides as trips)')),
   ];
   for (const m of mocks) m.app.use('/console/*', cors());
   const hub = createHub({ mocks, publicUrl: cfg.urls.hub, mailpitUrl: cfg.mailpitUrl, mailpitPublicUrl: cfg.mailpitPublicUrl, resetEverySeconds: cfg.resetEverySeconds });

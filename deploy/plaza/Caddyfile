@@ -1,7 +1,7 @@
 # Plaza's own web server, behind the Pareto stack's Caddy (TLS there: deploy/Caddyfile). Four hosts:
 #   POCKET_ADDRESS (pocket-demo)                Pocket, the traveller's wallet, and /api/pocket/* (plaza-api)
 #   PERRON_SMAPI_ADDRESS (smapi.perron-demo)    SBB's Perron: ticket links and health only
-#   PERRON_MYBUXI_ADDRESS (mybuxi.perron-demo)  myBuxi's Perron: the provider portal, ticket links, health
+#   PERRON_MYBUXI_ADDRESS (mybuxi.perron-demo)  mybuxi's Perron: the provider portal, ticket links, health
 #   PLAZA_ADDRESS (plaza-demo), in folders:
 #   /                      the shop (apps/plaza)            /api/*        plaza-api:8791
 #   /admin/                the admin (apps/plaza-admin)     /admin/api/*  plaza-admin-api:8792
@@ -107,7 +107,7 @@ http://{$PERRON_SMAPI_ADDRESS:smapi.perron-demo.localhost} {
 	}
 }
 
-# myBuxi's Perron (PERRON_MYBUXI_ADDRESS): the provider portal, the ticket links and the health.
+# mybuxi's Perron (PERRON_MYBUXI_ADDRESS): the provider portal, the ticket links and the health.
 http://{$PERRON_MYBUXI_ADDRESS:mybuxi.perron-demo.localhost} {
 	import common
 	redir / /portal
