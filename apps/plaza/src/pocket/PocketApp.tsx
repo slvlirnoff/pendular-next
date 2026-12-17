@@ -1,13 +1,14 @@
 /**
  * Pocket, the traveller's wallet: tickets, travel cards and passes from each provider's Perron, the people
  * one books for, and travel preferences. Same SwissPass sign-in as the shop; hash routes (#tickets, #passes,
- * #people, #profile, #invite/<token>). Live: the Plaza API tells this page when one of its spaces changed.
+ * #people, #profile, #alerts, #invite/<token>). Live: the Plaza API tells this page when one of its spaces
+ * changed. Notifications come from each connected space (the providers' and Plaza's); the bell counts the unread.
  */
 import { createContext, type Context, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { initialLang, LANGS, type Lang } from '../i18n';
-import { pocketApi, type PocketTicket, type PocketView } from './api';
+import { pocketApi, type PocketAlerts, type PocketTicket, type PocketView } from './api';
 import { pt, type PocketKey } from './i18n';
-import { InvitePage, PassesPage, PeoplePage, ProfilePage, TicketsPage } from './screens';
+import { AlertsPage, InvitePage, PassesPage, PeoplePage, ProfilePage, TicketsPage } from './screens';
 import type { Key as PlazaKey } from '../i18n';
 
 export type T = (k: PocketKey | PlazaKey, v?: Record<string, string | number>) => string;
@@ -18,6 +19,8 @@ interface Ctx {
   customer: { firstName: string; lastName: string };
   me: PocketView | null;
   tickets: { list: PocketTicket[]; errors: { perron: string; message: string }[] } | null;
+  alerts: PocketAlerts | null;
+  setAlerts: (v: PocketAlerts) => void;
   setMe: (v: PocketView) => void;
   reload: () => void;
   go: (hash: string) => void;
@@ -50,6 +53,7 @@ export function PocketApp() {
   const [customer, setCustomer] = useState<Ctx['customer'] | null | undefined>(undefined);
   const [me, setMe] = useState<PocketView | null>(null);
   const [tickets, setTickets] = useState<Ctx['tickets']>(null);
+  const [alerts, setAlerts] = useState<PocketAlerts | null>(null);
   const [live, setLive] = useState(false);
   const [hash, go] = useHash();
   const t = useCallback<T>((k, v) => pt(lang, k, v), [lang]);
@@ -63,6 +67,7 @@ export function PocketApp() {
   const reload = useCallback(() => {
     void pocketApi.me().then(setMe).catch(() => undefined);
     void pocketApi.tickets().then((r) => setTickets({ list: r.tickets, errors: r.errors })).catch(() => undefined);
+    void pocketApi.alerts().then(setAlerts).catch(() => undefined);
   }, []);
   useEffect(() => {
     if (customer) reload();
@@ -85,7 +90,7 @@ export function PocketApp() {
     };
   }, [customer, reload]);
 
-  const ctx = useMemo<Ctx | null>(() => (customer ? { lang, t, customer, me, tickets, setMe, reload, go } : null), [lang, t, customer, me, tickets, reload, go]);
+  const ctx = useMemo<Ctx | null>(() => (customer ? { lang, t, customer, me, tickets, alerts, setAlerts, setMe, reload, go } : null), [lang, t, customer, me, tickets, alerts, reload, go]);
   const [route, arg] = hash.split('/');
   const back = `${location.pathname}${location.hash}`;
   const signIn = pocketApi.loginUrl(back, lang);
@@ -101,6 +106,12 @@ export function PocketApp() {
     <header className="ptop">
       <a href="#tickets" className="brand"><span className="word"><b>P</b>ocket</span></a>
       <div className="row">
+        {customer && (
+          <a href="#alerts" className="pbell" aria-label={alerts?.unread ? t('alertsUnread', { n: alerts.unread }) : t('tabAlerts')} aria-current={route === 'alerts' ? 'page' : undefined}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 16a.7.7 0 0 0 .6 1h14.2a.7.7 0 0 0 .6-1L18 12.6V9a6 6 0 0 0-6-6Zm-2.4 15.5a2.5 2.5 0 0 0 4.8 0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            {!!alerts?.unread && <span className="pbadge">{alerts.unread > 9 ? '9+' : alerts.unread}</span>}
+          </a>
+        )}
         {customer && <span className={`dot${live ? ' on' : ''}`} title={live ? t('live') : t('offline')} />}
         {langs}
       </div>
@@ -126,9 +137,10 @@ export function PocketApp() {
   }
 
   let page: ReactNode;
-  if (route === 'invite' && arg) page = <InvitePage token={arg} t={t} />;
+  if (route === 'invite' && arg) page = <InvitePage key={arg} token={arg} t={t} />;
   else if (route === 'passes') page = <PassesPage />;
   else if (route === 'people') page = <PeoplePage />;
+  else if (route === 'alerts') page = <AlertsPage />;
   else if (route === 'profile') page = <ProfilePage signOut={() => void pocketApi.logout().then((r) => (r.logoutUrl ? (location.href = r.logoutUrl) : location.reload()))} />;
   else page = <TicketsPage />;
   const tab = (id: string, k: PocketKey) => <a href={`#${id}`} aria-current={(route || 'tickets') === id ? 'page' : undefined}>{t(k)}</a>;

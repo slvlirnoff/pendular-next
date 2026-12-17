@@ -3,6 +3,7 @@
  *   GET  /me                          profile, cards, linked passes, providers, people, permissions
  *   PUT  /profile                     walking speed, step-free, bike, saved places
  *   GET  /tickets                     tickets from each connected Perron (mine, my children's, shared with me)
+ *   GET  /alerts  POST /alerts/seen   notifications from every connected space (newest first, unread count)
  *   POST /perrons/:id  DELETE …       connect to a provider's Perron, or leave it
  *   POST /passes {perron, number, for?}   link a pass by its number   DELETE /passes/:perron/:number?for=
  *   POST /wards  DELETE /wards/:account  a child's profile kept by its guardian
@@ -40,6 +41,12 @@ export function pocketRoutes(p: Pocket, me: (c: Context) => Customer | undefined
   app.get('/me', async (c) => c.json(await p.view(who(c))));
   app.put('/profile', async (c) => c.json({ profile: await p.setProfile(who(c), await body(c)) }));
   app.get('/tickets', async (c) => c.json(await p.tickets(who(c))));
+  app.get('/alerts', async (c) => c.json(await p.alerts(who(c))));
+  app.post('/alerts/seen', async (c) => {
+    const b = await body<{ until?: string }>(c);
+    await p.alertsSeen(who(c), typeof b.until === 'string' ? b.until : undefined);
+    return c.body(null, 204);
+  });
   app.post('/perrons/:id', async (c) => {
     await p.connect(who(c), c.req.param('id'));
     return c.json(await p.view(who(c)));

@@ -1,5 +1,5 @@
 /**
- * Shared schemas of the travel records (ticket, pass, profile, companion) and the shapes they share.
+ * Shared schemas of the travel records (ticket, pass, profile, companion, alert) and the shapes they share.
  * The source of truth is the Lexicon files in ../lexicons (namespace ch.pathworkstech.travel); these types
  * follow them field for field, and test/lexicons.test.ts checks sample records against the files.
  * Money is an integer in Rappen, coordinates are integers (× 1e6): records hold no floats.
@@ -13,6 +13,7 @@ export const NSID = {
   pass: `${NS}.pass`,
   profile: `${NS}.profile`,
   companion: `${NS}.companion`,
+  alert: `${NS}.alert`,
 } as const;
 
 export type ProviderId = 'sbb' | 'mybuxi' | 'swisspass' | (string & {});
@@ -142,6 +143,34 @@ export interface Companion {
   scopes: CompanionScope[];
   createdAt: string;
   revokedAt?: string;
+}
+
+export type AlertKind = 'ticket_issued' | 'ticket_cancelled' | 'ticket_refunded' | 'trip_changed' | 'pass_revoked' | 'order_paid' | 'order_failed' | 'refund_due' | 'refund_paid';
+export const ALERT_KINDS: AlertKind[] = ['ticket_issued', 'ticket_cancelled', 'ticket_refunded', 'trip_changed', 'pass_revoked', 'order_paid', 'order_failed', 'refund_due', 'refund_paid'];
+export type AlertReason = CancelReason | 'cancelled_by_holder' | 'cancelled_by_issuer' | 'booking_failed';
+
+/**
+ * ch.pathworkstech.travel.alert: a notification for one traveller account, kept by its publisher in the
+ * traveller space it hosts (a Perron, a marketplace). Wallets read it and word it themselves from `kind`.
+ */
+export interface Alert {
+  $type: typeof NSID.alert;
+  kind: AlertKind | (string & {});
+  publisher: Provider;
+  /** Who it is about, when not the account holder (a companion, a child). */
+  person?: Person;
+  /** Who did it, when someone else did (the purchaser of a ticket bought for you). */
+  by?: Person;
+  summary?: string;
+  departure?: string;
+  amount?: Money;
+  reason?: AlertReason | (string & {});
+  ride?: { status: RideStatusExtra['status']; windowStart?: string; windowEnd?: string; vehicle?: string };
+  subject?: { ticket?: string; booking?: string; pass?: string; order?: string };
+  url?: string;
+  /** The publisher's own words (English): what a wallet shows for a kind it does not know. */
+  text?: string;
+  createdAt: string;
 }
 
 /** A record with where it lives: a Perron's record address and a revision that changes on every update. */

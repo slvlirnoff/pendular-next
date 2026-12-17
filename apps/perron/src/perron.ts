@@ -10,6 +10,7 @@
  *   GET  /x-perron/tickets?booking=&purchaser=&passenger=&since=   records, newest revision first
  *   GET  /x-perron/tickets/:fulfillmentId[?fresh=1]                one record (fresh: read the provider again)
  *   GET  /x-perron/links/:token                                    a traveller's ticket by its link (no key)
+ *   /x-perron/spaces/:account/{readers,tickets,passes,alerts}      a traveller's own space, for wallets (key of the wallet)
  *   POST /x-perron/webhooks/osdm                                   the provider's OSDM webhooks
  *   POST /x-perron/reset                                           demo: forget everything (X-Demo-Admin)
  *   GET  /portal                                                   the provider's portal (myBuxi): cancel one rider
@@ -17,7 +18,7 @@
  */
 import { createOsdmClient, OsdmError, priceValue, type smapi } from '@pareto/osdm';
 import type { BookingEvent } from '@pareto/osdm/webhook';
-import { NSID, rappen, type CancelReason, type Leg, type Pass, type PassKind, type Person, type StoredRecord, type Ticket, type TicketStatus } from '@pareto/schemas';
+import { NSID, rappen, type Alert, type CancelReason, type Leg, type Pass, type PassKind, type Person, type StoredRecord, type Ticket, type TicketStatus } from '@pareto/schemas';
 import { Hono, type Context } from 'hono';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { portalPage, type PortalTicket } from './portal.js';
@@ -93,7 +94,13 @@ interface Space {
   passes: Map<string, StoredRecord<Pass>>;
   /** Who the wallet said the account is (to check a pass's holder). */
   holder: { firstName?: string; lastName?: string; birthDate?: string };
+  /** Notifications for this traveller (shared alert schema), newest last; the last ALERTS_KEPT. */
+  alerts: StoredRecord<Alert>[];
 }
+
+const ALERTS_KEPT = 100;
+/** Ride steps a traveller hears of (picked up and dropped off they see for themselves). */
+const RIDE_ALERTS = new Set(['WINDOW_NARROWED', 'TIME_CONFIRMED', 'VEHICLE_ON_ITS_WAY']);
 
 interface Kept {
   record: StoredRecord<Ticket>;
@@ -132,10 +139,11 @@ export function createPerron(cfg: PerronConfig) {
     tickets = new Map();
     links = new Map();
     spaces = new Map();
+    rideSaid.clear();
   }
   const spaceOf = (account: string) => {
     let sp = spaces.get(account);
-    if (!sp) spaces.set(account, (sp = { readers: new Set(), passes: new Map(), holder: {} }));
+    if (!sp) spaces.set(account, (sp = { readers: new Set(), passes: new Map(), holder: {}, alerts: [] }));
     return sp;
   };
 
@@ -166,6 +174,43 @@ export function createPerron(cfg: PerronConfig) {
   }
 
   const name = (p?: { firstName?: string | null; lastName?: string | null } | null) => (p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() : '');
+
+  /**
+   * A notification in a traveller's space (the provider's own news: a ticket, a cancellation, the ride, a pass).
+   * Kept here, where the space is hosted; the wallets connected to it hear that it changed and read it.
+   */
+  let alertSeq = 0;
+  function alert(account: string | undefined, a: Omit<Alert, '$type' | 'publisher' | 'createdAt'>) {
+    if (!account) return;
+    const sp = spaceOf(account);
+    rev += 1;
+    const rkey = `${Date.now().toString(36)}${(alertSeq++ % 1296).toString(36).padStart(2, '0')}`;
+    sp.alerts.push({ uri: `${cfg.publicUrl}/x-perron/spaces/${encodeURIComponent(account)}/alerts/${rkey}`, rev, value: { $type: NSID.alert, ...a, publisher: provider, createdAt: new Date().toISOString() } });
+    if (sp.alerts.length > ALERTS_KEPT) sp.alerts.splice(0, sp.alerts.length - ALERTS_KEPT);
+    touched([account], 'alert');
+  }
+  /** The person an alert is about, for someone else's space (no account). */
+  const about = (p: Person) => ({ ...(p.firstName ? { firstName: p.firstName } : {}), ...(p.lastName ? { lastName: p.lastName } : {}) });
+  /** A ticket's news: the traveller always hears; the purchaser (another account) hears of a cancellation. */
+  function ticketAlerts(v: Ticket, before: TicketStatus | undefined, why: string) {
+    const subject = { ticket: v.fulfillmentId, booking: v.bookingId };
+    const base = { summary: v.summary, ...(v.legs?.[0]?.departure ? { departure: v.legs[0].departure } : v.validFrom ? { departure: v.validFrom } : {}), subject };
+    const traveller = v.passenger.account;
+    const buyer = v.purchaser?.account && v.purchaser.account !== traveller ? v.purchaser.account : undefined;
+    if (!before) {
+      // A new ticket as it is issued (not one read again after a restart of the Perron).
+      if (why === 'issued' && v.status === 'active') alert(traveller, { kind: 'ticket_issued', ...base, ...(v.purchaser && buyer ? { by: about(v.purchaser), text: `${name(v.purchaser) || 'Someone'} bought you a ticket` } : {}) });
+      return;
+    }
+    if (before === v.status) return;
+    if (v.status === 'cancelled') {
+      const a = { kind: 'ticket_cancelled', ...base, ...(v.cancelReason ? { reason: v.cancelReason } : {}), text: `${cfg.name} cancelled the ticket` };
+      alert(traveller, a);
+      alert(buyer, { ...a, person: about(v.passenger) });
+    } else if (v.status === 'refunded' && buyer) {
+      alert(traveller, { kind: 'ticket_refunded', ...base, reason: 'purchaser_request', ...(v.purchaser ? { by: about(v.purchaser) } : {}), text: `${name(v.purchaser) || 'The purchaser'} gave the ticket back` });
+    }
+  }
 
   /** What a booking tells: the people (with the accounts the marketplace named), prices per passenger, the trip. */
   function learnBooking(b: smapi.Booking, basketId?: string, req?: smapi.BookingRequest): BookingInfo {
@@ -255,6 +300,7 @@ export function createPerron(cfg: PerronConfig) {
     tickets.set(fl.id, kept);
     links.set(kept.link, fl.id);
     touched([value.passenger.account, value.purchaser?.account], 'ticket');
+    ticketAlerts(value, old?.record.value.status, why);
     log(`${cfg.id}: ticket ${fl.id} of ${name(value.passenger) || value.passenger.ref} ${old ? `now ${status}` : 'kept'} (${why})`);
     return kept;
   }
@@ -373,9 +419,45 @@ export function createPerron(cfg: PerronConfig) {
         log(`${cfg.id}: could not read booking ${ev.bookingId} again (${e instanceof OsdmError ? e.status : (e as Error).message})`);
       }
     }
+    if (ev.eventType === 'BOOKING_TRIP_CHANGED' || ev.eventType === 'BOOKING_TRIP_CONFIRMED' || ev.eventType === 'BOOKING_REAL_TIME_EVENT_OCCURRED') await rideNews(ev.bookingId, ev.summary);
     passOn(raw);
     return c.body(null, 204);
   });
+
+  /** The ride's own news (myBuxi): the pick-up window, the confirmed time, the van on its way, to everyone on it. */
+  const rideSaid = new Map<string, string>();
+  async function rideNews(bookingId: string, summary?: string) {
+    const info = bookings.get(bookingId);
+    if (!info || cfg.id !== 'mybuxi') return;
+    let r: { status: string; window?: { start?: string; end?: string }; vehicle?: { name?: string } } | null = null;
+    try {
+      r = await osdm.get(`/bookings/${encodeURIComponent(bookingId)}/x-ride-status`);
+    } catch (e) {
+      log(`${cfg.id}: ride status of ${bookingId} not read (${(e as Error).message})`);
+      return;
+    }
+    if (!r || !RIDE_ALERTS.has(r.status)) return;
+    const key = `${r.status}|${r.window?.start}|${r.window?.end}`;
+    if (rideSaid.get(bookingId) === key) return;
+    rideSaid.set(bookingId, key);
+    const ride: NonNullable<Alert['ride']> = { status: r.status as NonNullable<Alert['ride']>['status'], ...(r.window?.start ? { windowStart: iso(r.window.start) } : {}), ...(r.window?.end ? { windowEnd: iso(r.window.end) } : {}), ...(r.vehicle?.name ? { vehicle: r.vehicle.name } : {}) };
+    const summaryOf = [...tickets.values()].find((k) => k.record.value.bookingId === bookingId)?.record.value.summary;
+    const base = { kind: 'trip_changed', ride, subject: { booking: bookingId }, ...(summaryOf ? { summary: summaryOf } : {}), ...(summary ? { text: summary } : {}) };
+    // Only people still on the ride: a rider whose ticket was cancelled or given back hears no more of it.
+    const theirs = [...tickets.values()].map((k) => k.record.value).filter((v) => v.bookingId === bookingId);
+    const riding = (p: Person) => !theirs.some((v) => v.passenger.account === p.account) || theirs.some((v) => v.passenger.account === p.account && v.status === 'active');
+    const active = [...info.passengers.values()].filter(riding);
+    if (!active.length) return;
+    const told = new Set<string>();
+    for (const p of active) {
+      if (!p.account || told.has(p.account)) continue;
+      told.add(p.account);
+      alert(p.account, base);
+    }
+    // The purchaser who does not ride: hears it for the people on the ride.
+    const buyer = info.purchaser?.account;
+    if (buyer && !told.has(buyer)) alert(buyer, { ...base, ...(active.length === 1 ? { person: about(active[0]!) } : {}) });
+  }
 
   // ── Wallets: a traveller's own space (their tickets as traveller and as purchaser, their linked passes). ──
   const walletOf = (c: Context): Wallet | null => {
@@ -476,8 +558,11 @@ export function createPerron(cfg: PerronConfig) {
     if (!p) return;
     for (const [account, sp] of spaces) {
       if (!sp.passes.has(n)) continue;
-      sp.passes.set(n, passRecord(sp, p));
+      const before = sp.passes.get(n)!.value.status;
+      const rec = passRecord(sp, p);
+      sp.passes.set(n, rec);
       touched([account], 'pass');
+      if (before !== 'revoked' && rec.value.status === 'revoked') alert(account, { kind: 'pass_revoked', summary: rec.value.name ?? rec.value.number ?? 'Pass', subject: { pass: n }, ...(rec.value.revokedReason ? { reason: rec.value.revokedReason } : {}), text: `${cfg.name} withdrew the pass` });
     }
   }
 
@@ -514,6 +599,13 @@ export function createPerron(cfg: PerronConfig) {
       }
     }
     return c.json({ rev, records: [...r.sp.passes.values()] });
+  });
+  /** The traveller's notifications, newest first; since=<rev> for what is new. */
+  app.get('/x-perron/spaces/:account/alerts', (c) => {
+    const r = reader(c);
+    if (r instanceof Response) return r;
+    const since = Number(c.req.query('since') ?? 0);
+    return c.json({ rev, records: r.sp.alerts.filter((a) => a.rev > since).reverse() });
   });
   app.delete('/x-perron/spaces/:account/passes/:number', (c) => {
     const r = reader(c);

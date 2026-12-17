@@ -1,8 +1,8 @@
 /** Calls to Pocket's routes in the Plaza API (/api/pocket, same sign-in as the shop). */
-import type { Pass, Profile, SavedPlace, StoredRecord, Ticket, CompanionScope } from '../../../../packages/schemas/src/index';
+import type { Alert, Pass, Profile, SavedPlace, StoredRecord, Ticket, CompanionScope } from '../../../../packages/schemas/src/index';
 import { ApiError } from '../api';
 
-export type { CompanionScope, Pass, Profile, SavedPlace, Ticket };
+export type { Alert, CompanionScope, Pass, Profile, SavedPlace, Ticket };
 
 export interface PocketTicket extends StoredRecord<Ticket> {
   link?: string;
@@ -11,12 +11,23 @@ export interface PocketTicket extends StoredRecord<Ticket> {
   whose: string;
   via: 'own' | 'guardian' | 'companion';
 }
+/** A notification: the publisher's record, the space it came from (a provider, Plaza) and whose space it is. */
+export interface PocketAlert extends StoredRecord<Alert> {
+  source: string;
+  whose: string;
+}
+export interface PocketAlerts {
+  alerts: PocketAlert[];
+  unread: number;
+  seenAt: string | null;
+  errors: string[];
+}
 export interface PocketView {
   account: string;
   profile: Profile | null;
   cards: Pass[];
   passes: (StoredRecord<Pass> & { perron: string; whose: string })[];
-  perrons: { id: string; name: string; connected: boolean; passes: boolean }[];
+  perrons: { id: string; name: string; connected: boolean; passes: boolean; kind: 'provider' | 'marketplace' }[];
   declined: { name: string; at: string }[];
   wards: ({ account: string } & Profile)[];
   given: { id: string; grantee: string; granteeName?: string; scopes: CompanionScope[]; createdAt: string }[];
@@ -48,6 +59,8 @@ export const pocketApi = {
   logout: () => call<{ logoutUrl: string | null }>('POST', '/auth/logout'),
   me: () => call<PocketView>('GET', '/me'),
   tickets: () => call<{ tickets: PocketTicket[]; errors: { perron: string; message: string }[] }>('GET', '/tickets'),
+  alerts: () => call<PocketAlerts>('GET', '/alerts'),
+  alertsSeen: (until?: string) => call<null>('POST', '/alerts/seen', until ? { until } : {}),
   profile: (p: { walkSpeed?: string; stepFree?: boolean; bike?: boolean; savedPlaces?: SavedPlace[] }) => call<{ profile: Profile }>('PUT', '/profile', p),
   connect: (perron: string) => call<PocketView>('POST', `/perrons/${perron}`),
   disconnect: (perron: string) => call<PocketView>('DELETE', `/perrons/${perron}`),

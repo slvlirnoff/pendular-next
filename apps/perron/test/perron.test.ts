@@ -11,7 +11,7 @@ import { stopRef } from '@pareto/osdm/smapi';
 import type { TripCollectionResponse } from '@pareto/osdm/ondemand';
 import { Lexicons } from '@atproto/lexicon';
 import { LEXICONS } from '@pareto/schemas/lexicons';
-import { NSID, type Pass, type Ticket } from '@pareto/schemas';
+import { NSID, type Alert, type Pass, type Ticket } from '@pareto/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configFromEnv, createPartners } from '../../partners/src/partners.js';
 import { createPerron, type Perron } from '../src/perron.js';
@@ -168,6 +168,37 @@ describe('wallet spaces', () => {
     expect((await fetch(sp(LUCA, '/readers'), { method: 'POST', headers: other, body: JSON.stringify({ proof: { kind: 'ticket_link', link: annas.records.find((r) => r.value.passenger.firstName === 'Anna')!.link } }) })).status).toBe(403);
     expect((await fetch(sp(LUCA, '/readers'), { method: 'POST', headers: other, body: JSON.stringify({ proof: { kind: 'ticket_link', link: lucas.records[0]!.link } }) })).status).toBe(200);
     expect((await fetch(sp(LUCA, '/tickets'), { headers: other })).status).toBe(200);
+
+    // Notifications in each space: a ticket for each traveller (Luca hears who bought it).
+    const alerts = async (a: string) => ((await (await fetch(sp(a, '/alerts'), { headers: pocket })).json()) as { records: { value: Alert }[] }).records.map((r) => r.value);
+    const lucaSaw = await alerts(LUCA);
+    expect(lucaSaw.map((x) => x.kind)).toEqual(['ticket_issued']);
+    expect(lucaSaw[0]).toMatchObject({ publisher: { id: 'mybuxi' }, summary: expect.any(String), by: { firstName: 'Anna', lastName: 'Muster' }, text: 'Anna Muster bought you a ticket', subject: { booking: b.booking!.id } });
+    for (const x of lucaSaw) expect(() => lex.assertValidRecord(NSID.alert, x)).not.toThrow();
+    expect((await alerts(ANNA)).map((x) => x.kind)).toEqual(['ticket_issued']);
+
+    // myBuxi cancels Luca's ride: Luca hears it, and so does Anna (she bought it), naming Luca.
+    const lucaTicket = lucas.records[0]!.value;
+    await fetch(`${url(12)}/portal/tickets/${lucaTicket.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: 'B-WALLET', reason: 'vehicle_unavailable' }), redirect: 'manual' });
+    await until(async () => (await alerts(LUCA)).some((x) => x.kind === 'ticket_cancelled'));
+    expect((await alerts(LUCA))[0]).toMatchObject({ kind: 'ticket_cancelled', reason: 'vehicle_unavailable', subject: { ticket: lucaTicket.fulfillmentId } });
+    expect((await alerts(ANNA))[0]).toMatchObject({ kind: 'ticket_cancelled', person: { firstName: 'Luca', lastName: 'Bianchi' } });
+    expect((await alerts(ANNA))[0]!.person).not.toHaveProperty('account');
+    // Read twice (webhook, then the portal's own read): one notification, not two.
+    expect((await alerts(LUCA)).filter((x) => x.kind === 'ticket_cancelled')).toHaveLength(1);
+
+    // The ride moves on (myBuxi's dispatcher): Anna, still on it, hears of the pick-up window.
+    expect((await fetch(`${url(4)}/console/rides/${b.booking!.id}/advance`, { method: 'POST' })).status).toBe(200);
+    const trip = await until(async () => (await alerts(ANNA)).find((x) => x.kind === 'trip_changed'));
+    expect(trip).toMatchObject({ ride: { status: 'WINDOW_NARROWED', windowStart: expect.any(String), windowEnd: expect.any(String) }, subject: { booking: b.booking!.id } });
+    expect(() => lex.assertValidRecord(NSID.alert, trip)).not.toThrow();
+    // Luca is no longer on the ride: he hears nothing of it.
+    expect((await alerts(LUCA)).some((x) => x.kind === 'trip_changed')).toBe(false);
+    // since=<rev>: only what is new.
+    const all = (await (await fetch(sp(ANNA, '/alerts'), { headers: pocket })).json()) as { rev: number; records: { rev: number }[] };
+    expect(((await (await fetch(sp(ANNA, `/alerts?since=${all.records[0]!.rev}`), { headers: pocket })).json()) as { records: unknown[] }).records).toHaveLength(0);
+    // Not connected: no notifications either.
+    expect((await fetch(sp('acct:somebodyelse1', '/alerts'), { headers: pocket })).status).toBe(403);
   });
 
   it('links a pass bought elsewhere after a holder check, and a cancel at the provider reaches the wallet', async () => {
@@ -188,6 +219,8 @@ describe('wallet spaces', () => {
     await until(() => walletEvents().find((e) => e.what === 'pass' && e.accounts!.includes(MIA)));
     const list = (await (await fetch(sp(MIA, '/passes'), { headers: pocket })).json()) as { records: { value: Pass }[] };
     expect(list.records[0]!.value).toMatchObject({ status: 'revoked', revokedReason: 'cancelled_by_issuer' });
+    const miaSaw = ((await (await fetch(sp(MIA, '/alerts'), { headers: pocket })).json()) as { records: { value: Alert }[] }).records.map((r) => r.value);
+    expect(miaSaw[0]).toMatchObject({ kind: 'pass_revoked', reason: 'cancelled_by_issuer', subject: { pass: 'MBX-M-MIA621' } });
     // Cancelled twice: the provider refuses.
     expect((await fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' })).status).toBe(409);
   });

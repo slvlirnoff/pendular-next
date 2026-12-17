@@ -1,11 +1,11 @@
-/** Pocket's screens: tickets, passes, people (children, companions, invitation link), profile and providers. */
+/** Pocket's screens: tickets, notifications, passes, people (children, companions, invitation link), profile and providers. */
 import { useContext, useEffect, useState, type FormEvent } from 'react';
 import { DateText } from '../components/Fields';
 import { Qr } from '../components/Qr';
-import { day, ddmmyyyy, hm, isoDate } from '../format';
+import { chf, day, ddmmyyyy, hm, isoDate } from '../format';
 import type { Key as PlazaKey } from '../i18n';
 import { statusLine } from '../ticketStatus';
-import { pocketApi, type CompanionScope, type Invitation, type Pass, type PocketTicket, type SavedPlace } from './api';
+import { pocketApi, type CompanionScope, type Invitation, type Pass, type PocketAlert, type PocketTicket, type SavedPlace } from './api';
 import { PATHS_URL, PocketCtxOrNull, SHOP_URL, usePocket, type T } from './PocketApp';
 import type { PocketKey } from './i18n';
 
@@ -19,7 +19,7 @@ const errText = (e: unknown) => (e as Error).message;
 export function TicketsPage() {
   const { t, me, tickets, go } = usePocket();
   if (!me || !tickets) return <p className="muted">{t('loading')}</p>;
-  const none = !me.perrons.some((p) => p.connected);
+  const none = !me.perrons.some((p) => p.kind === 'provider' && p.connected);
   // Mine (I travel), bought for others (I am only the purchaser), my children's, shared with me.
   const group = (k: PocketTicket) => (k.via === 'own' && k.role === 'purchaser' ? 'others' : k.via);
   const groups: [string, PocketKey][] = [['own', 'ticketsMine'], ['others', 'ticketsForOthers'], ['guardian', 'ticketsChildren'], ['companion', 'ticketsShared']];
@@ -46,6 +46,76 @@ export function TicketsPage() {
         );
       })}
     </section>
+  );
+}
+
+// ── Notifications ──
+
+const KNOWN = new Set(['ticket_issued', 'ticket_cancelled', 'ticket_refunded', 'trip_changed', 'pass_revoked', 'order_paid', 'order_failed', 'refund_due', 'refund_paid']);
+const CANCEL_REASONS = new Set(['passenger_hotline_cancel', 'service_disruption', 'vehicle_unavailable', 'purchaser_request']);
+
+export function AlertsPage() {
+  const { t, alerts, setAlerts } = usePocket();
+  // What was new when the page opened stays marked as new while it is open.
+  const [since, setSince] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    if (!alerts || since !== undefined) return;
+    setSince(alerts.seenAt);
+  }, [alerts, since]);
+  // Seen once shown, and so is what arrives while the page is open.
+  useEffect(() => {
+    const newest = alerts?.alerts[0]?.value.createdAt;
+    if (alerts?.unread && since !== undefined && newest) void pocketApi.alertsSeen(newest).then(() => setAlerts({ ...alerts, unread: 0, seenAt: newest })).catch(() => undefined);
+  }, [alerts, since, setAlerts]);
+  if (!alerts) return <p className="muted">{t('loading')}</p>;
+  const isNew = (a: PocketAlert) => since === null || (!!since && a.value.createdAt > since);
+  const fresh = alerts.alerts.filter(isNew);
+  const older = alerts.alerts.filter((a) => !isNew(a));
+  return (
+    <section className="stack">
+      <h1>{t('tabAlerts')}</h1>
+      {alerts.alerts.length === 0 && <p className="muted">{t('noAlerts')}</p>}
+      {fresh.length > 0 && (
+        <div className="stack-8">
+          <h2>{t('alertsNew')}</h2>
+          {fresh.map((a) => <AlertCard key={a.uri} a={a} fresh />)}
+        </div>
+      )}
+      {older.length > 0 && (
+        <div className="stack-8">
+          {fresh.length > 0 && <h2>{t('alertsEarlier')}</h2>}
+          {older.map((a) => <AlertCard key={a.uri} a={a} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AlertCard({ a, fresh }: { a: PocketAlert; fresh?: boolean }) {
+  const { t, lang, me } = usePocket();
+  const v = a.value;
+  const money = v.amount ? chf(v.amount.amount) : '';
+  const from = me?.perrons.find((p) => p.id === a.source)?.name ?? v.publisher.name;
+  const title = KNOWN.has(v.kind) ? t(`a_${v.kind}` as PocketKey, { amount: money, provider: v.publisher.name }) : (v.text ?? v.kind);
+  // Whom it is about: a child of mine (their space), a companion (named by the publisher).
+  const ward = a.whose !== me?.account ? me?.wards.find((w) => w.account === a.whose) : undefined;
+  const about = fullName(ward ?? v.person);
+  const r = v.ride;
+  const rideLine = r ? (r.status === 'WINDOW_NARROWED' && r.windowStart && r.windowEnd ? t('ride_WINDOW_NARROWED', { from: hm(r.windowStart), to: hm(r.windowEnd) }) : r.status === 'TIME_CONFIRMED' && r.windowStart ? t('ride_TIME_CONFIRMED', { time: hm(r.windowStart) }) : r.status === 'VEHICLE_ON_ITS_WAY' ? t('ride_VEHICLE_ON_ITS_WAY', { vehicle: r.vehicle ?? '' }) : '') : '';
+  const reason = v.reason && CANCEL_REASONS.has(v.reason) ? t(`cancelReason_${v.reason}` as PlazaKey) : v.reason === 'cancelled_by_issuer' ? t('reasonIssuer') : v.reason === 'booking_failed' ? t('reasonFailed') : '';
+  return (
+    <article className={`card card-pad palert${fresh ? ' new' : ''}`}>
+      <div className="spread"><b>{title}</b><span className="xs subtle">{day(v.createdAt, lang)} {hm(v.createdAt)}</span></div>
+      {v.summary && <span className="small">{v.summary}{v.departure && v.kind !== 'trip_changed' ? ` · ${day(v.departure, lang)} ${hm(v.departure)}` : ''}</span>}
+      {rideLine && <span className="small">{rideLine}</span>}
+      {(about || v.by || reason) && (
+        <span className="small muted">{[about && t('alertFor', { name: about }), v.by && t('boughtBy', { name: fullName(v.by) }), reason].filter(Boolean).join(' · ')}</span>
+      )}
+      <div className="spread">
+        <span className="xs subtle">{t('alertFrom', { source: from })}</span>
+        {v.url && a.source === 'plaza' && <a className="linkbtn small" href={v.url}>{t('openOrder')}</a>}
+      </div>
+    </article>
   );
 }
 
@@ -212,6 +282,18 @@ export function PeoplePage() {
   const [copied, setCopied] = useState(false);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  // Once the other person accepted or declined (Pocket hears it live), the link is used up: no "Copy" left.
+  useEffect(() => {
+    const token = link.split('#invite/')[1];
+    if (!token) return;
+    let gone = false;
+    void pocketApi.invitation(token).catch((e) => {
+      if (!gone && (e as { status?: number }).status === 404) setLink('');
+    });
+    return () => {
+      gone = true;
+    };
+  }, [me, link]);
   if (!me) return <p className="muted">{t('loading')}</p>;
   const run = (p: Promise<unknown>) => {
     setBusy(true);
@@ -450,7 +532,7 @@ export function ProfilePage({ signOut }: { signOut: () => void }) {
         <p className="small muted">{t('providerHelp')}</p>
         {me.perrons.map((x) => (
           <div key={x.id} className="card card-pad spread">
-            <div className="stack-4"><b>{x.name}</b>{x.connected && <span className="chip ok">{t('connected')}</span>}</div>
+            <div className="stack-4"><b>{x.name}</b>{x.kind === 'marketplace' && <span className="xs subtle">{t('marketplaceNote')}</span>}{x.connected && <span className="chip ok">{t('connected')}</span>}</div>
             <button type="button" className={x.connected ? 'linkbtn' : 'cta cta-s'} onClick={() => toggle(x.id, x.connected)}>{x.connected ? t('disconnect') : t('connect')}</button>
           </div>
         ))}
