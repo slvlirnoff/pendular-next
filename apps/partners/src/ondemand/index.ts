@@ -36,7 +36,7 @@ interface PassOfferMeta { pass: { product: PassProduct; validFrom: string; valid
 const STEPS: RideStatusCode[] = ['BOOKED', 'WINDOW_NARROWED', 'TIME_CONFIRMED', 'VEHICLE_ON_ITS_WAY', 'PICKED_UP', 'DROPPED_OFF'];
 
 export function createOndemand(info: MockInfo): Mock {
-  const webhookUrl = () => process.env.ONDEMAND_WEBHOOK_URL ?? 'http://localhost:8791/api/webhooks/osdm';
+  const webhookUrl = () => process.env.ONDEMAND_WEBHOOK_URL ?? 'http://localhost:8812/x-perron/webhooks/osdm';
   const faults = new Faults([
     { name: 'shuttle_full', label: 'Shuttle full at the asked time', kind: 'bool', default: false },
     { name: 'auto_play', label: 'Play rides by themselves after booking', kind: 'bool', default: false },

@@ -1,8 +1,11 @@
 /**
- * SwissPass sign-in by OpenID Connect (code flow, PKCE S256). Plaza reads only the claims the
- * customer agreed to share: name, birth date, e-mail, phone (decided 16.12.2026, no travel cards).
- * In the demo the issuer is the SwissPass mock.
+ * SwissPass sign-in by OpenID Connect (code flow, PKCE S256). Plaza reads the claims the customer agreed
+ * to share (name, birth date, e-mail, phone) and, since Step 1 of the wallet plan (17.12.2026), their travel
+ * cards (Half Fare, GA: scope travelcards) instead of letting them type one. Before a hold Plaza checks the
+ * cards again with its client credentials (a GA given back shows at once). In the demo the issuer is the
+ * SwissPass mock; its card format is its own and is mapped here to the shared pass schema.
  */
+import { NSID, type Pass } from '@pareto/schemas';
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
 import { createHash, randomBytes } from 'node:crypto';
 import type { Customer } from '../domain/types.js';
@@ -26,6 +29,35 @@ interface Discovery {
 
 const b64u = (b: Buffer) => b.toString('base64url');
 
+/** A travel card as the SwissPass (mock) sends it. */
+interface SwissPassCard {
+  type: 'HALBTAX' | 'GA';
+  cardNumber: string;
+  travelClass?: 1 | 2;
+  validFrom: string;
+  validTo: string;
+  status: 'VALID' | 'CANCELLED';
+}
+
+const ISSUER = { id: 'swisspass', name: 'SwissPass' } as const;
+/** SwissPass cards in the shared pass schema; the last day counts to its end (Zurich). */
+export function passesOf(cards: SwissPassCard[], holder: { firstName?: string; lastName?: string; birthDate?: string; account?: string }, at = new Date().toISOString()): Pass[] {
+  return cards.map((c) => ({
+    $type: NSID.pass,
+    issuer: ISSUER,
+    kind: c.type === 'GA' ? 'ga' : 'half-fare',
+    name: c.type === 'GA' ? `GA travelcard, ${c.travelClass ?? 2}${(c.travelClass ?? 2) === 1 ? 'st' : 'nd'} class` : 'Half Fare travelcard',
+    number: c.cardNumber,
+    holder,
+    ...(c.type === 'GA' ? { travelClass: c.travelClass ?? 2 } : {}),
+    validFrom: new Date(`${c.validFrom}T00:00:00+01:00`).toISOString(),
+    validUntil: new Date(`${c.validTo}T23:59:59+01:00`).toISOString(),
+    status: c.status === 'VALID' ? 'active' : 'revoked',
+    ...(c.status === 'CANCELLED' ? { revokedReason: 'cancelled_by_issuer' as const } : {}),
+    statusChangedAt: at,
+  }));
+}
+
 export interface PendingSignIn {
   state: string;
   nonce: string;
@@ -33,6 +65,8 @@ export interface PendingSignIn {
   returnTo: string;
   basketId?: string;
 }
+
+const holderOf = (c: Customer) => ({ firstName: c.firstName, lastName: c.lastName, ...(c.birthDate ? { birthDate: c.birthDate } : {}) });
 
 export function swissPass(cfg: SwissPassConfig, log: Log) {
   const f = cfg.fetch ?? fetch;
@@ -55,7 +89,7 @@ export function swissPass(cfg: SwissPassConfig, log: Log) {
         response_type: 'code',
         client_id: cfg.clientId,
         redirect_uri: cfg.redirectUri,
-        scope: 'openid profile email phone',
+        scope: 'openid profile email phone travelcards',
         state: pending.state,
         nonce: pending.nonce,
         code_challenge: b64u(createHash('sha256').update(pending.verifier).digest()),
@@ -80,11 +114,11 @@ export function swissPass(cfg: SwissPassConfig, log: Log) {
       });
       log({ source: 'swisspass', direction: 'outbound', type: 'call', method: 'POST', path: new URL(d.token_endpoint).pathname, status: r.status, ms: Date.now() - t0, summary: 'sign-in code exchanged', ...(pending.basketId ? { basketId: pending.basketId } : {}) });
       if (!r.ok) throw new Error(`SwissPass token ${r.status}`);
-      const tok = (await r.json()) as { id_token: string };
+      const tok = (await r.json()) as { id_token: string; access_token?: string; scope?: string };
       const { payload } = await jwtVerify(tok.id_token, jwks!, { issuer: d.issuer, audience: cfg.clientId });
       if (payload.nonce !== pending.nonce) throw new Error('SwissPass nonce mismatch');
       const s = (k: string) => (typeof payload[k] === 'string' ? (payload[k] as string) : undefined);
-      return {
+      const c: Customer = {
         sub: String(payload.sub),
         firstName: s('given_name') ?? '',
         lastName: s('family_name') ?? '',
@@ -92,6 +126,29 @@ export function swissPass(cfg: SwissPassConfig, log: Log) {
         email: s('email') ?? '',
         ...(s('phone_number') ? { phone: s('phone_number')! } : {}),
       };
+      // Travel cards, when the customer shared them: read with their access token. A failure leaves none (typed then).
+      if (tok.access_token && (tok.scope ?? '').split(' ').includes('travelcards')) {
+        try {
+          const cr = await f(`${cfg.issuer.replace(/\/$/, '')}/api/travel-cards`, { headers: { authorization: `Bearer ${tok.access_token}`, ...(pending.basketId ? { 'X-Plaza-Basket': pending.basketId } : {}) } });
+          log({ source: 'swisspass', direction: 'outbound', type: 'call', method: 'GET', path: '/api/travel-cards', status: cr.status, summary: 'travel cards read', ...(pending.basketId ? { basketId: pending.basketId } : {}) });
+          if (cr.ok) c.cards = passesOf(((await cr.json()) as { travelCards?: SwissPassCard[] }).travelCards ?? [], holderOf(c));
+        } catch {
+          /* no cards then */
+        }
+      }
+      return c;
+    },
+    /** The customer's cards now (a live check before a hold): Plaza's client credentials and the customer's SwissPass id. */
+    async cards(c: Customer, basketId?: string): Promise<Pass[] | null> {
+      if (!c.sub) return null;
+      const t0 = Date.now();
+      const r = await f(`${cfg.issuer.replace(/\/$/, '')}/api/customers/${encodeURIComponent(c.sub)}/travel-cards`, {
+        headers: { authorization: `Basic ${Buffer.from(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`).toString('base64')}`, ...(basketId ? { 'X-Plaza-Basket': basketId } : {}) },
+        signal: AbortSignal.timeout(8000),
+      });
+      log({ source: 'swisspass', direction: 'outbound', type: 'call', method: 'GET', path: '/api/customers/{sub}/travel-cards', status: r.status, ms: Date.now() - t0, summary: 'travel cards checked', ...(basketId ? { basketId } : {}) });
+      if (!r.ok) return null;
+      return passesOf(((await r.json()) as { travelCards?: SwissPassCard[] }).travelCards ?? [], holderOf(c));
     },
     async logoutUrl(returnTo: string): Promise<string | null> {
       const d = await discovery();

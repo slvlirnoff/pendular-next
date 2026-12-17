@@ -3,8 +3,10 @@
  * Partners (defaults = the mocks of apps/partners, see /mnt/project-files/plaza/partner-contract.md):
  *   SWISSPASS_ISSUER (http://localhost:8801), SWISSPASS_CLIENT_ID / _SECRET (plaza-demo / plaza-demo-secret)
  *   STRIPE_API_BASE (http://localhost:8802; empty = api.stripe.com), STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
- *   SMAPI_BASE (http://localhost:8803), SMAPI_TOKEN_URL, SMAPI_SCOPE
- *   ONDEMAND_BASE (http://localhost:8804), ONDEMAND_TOKEN_URL
+ *   SMAPI_BASE (http://localhost:8811, SBB's Perron in front of the SMAPI mock), SMAPI_TOKEN_URL, SMAPI_SCOPE
+ *   ONDEMAND_BASE (http://localhost:8812, myBuxi's Perron in front of the myBuxi mock), ONDEMAND_TOKEN_URL
+ *   PERRON_SBB_URL / PERRON_MYBUXI_URL (= SMAPI_BASE / ONDEMAND_BASE; empty: no Perron records), PERRON_KEY (plaza-demo-key),
+ *   PERRON_MYBUXI_PORTAL (the myBuxi portal the demo page links to)
  *   OSDM_CLIENT_ID / OSDM_CLIENT_SECRET (plaza-demo / plaza-demo-secret)
  *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800: the API resets the mocks there),
  *   PARTNERS_HUB_PUBLIC (= PARTNERS_HUB: where the browser loads the panel from, behind a proxy), DEMO_ADMIN_TOKEN,
@@ -18,6 +20,7 @@ import { eventBus } from './events.js';
 import { memoryMailer, smtpMailer } from './mail.js';
 import { recordingFetch } from './partners/http.js';
 import { onDemandGateway, smapiGateway } from './partners/osdm.js';
+import { perronClient } from './partners/perron.js';
 import { stripeGateway } from './partners/stripe.js';
 import { swissPass } from './partners/swisspass.js';
 import { shop } from './shop.js';
@@ -39,8 +42,15 @@ const store = await dbStore(db);
 const bus = eventBus(store);
 const log = bus.log;
 
-const smapiBase = v('SMAPI_BASE', 'http://localhost:8803');
-const ondemandBase = v('ONDEMAND_BASE', 'http://localhost:8804');
+const smapiBase = v('SMAPI_BASE', 'http://localhost:8811');
+const ondemandBase = v('ONDEMAND_BASE', 'http://localhost:8812');
+const perronKey = v('PERRON_KEY', 'plaza-demo-key');
+const sbbPerron = v('PERRON_SBB_URL', smapiBase);
+const mybuxiPerron = v('PERRON_MYBUXI_URL', ondemandBase);
+const perrons = {
+  ...(sbbPerron ? { smapi: perronClient({ base: sbbPerron, key: perronKey }) } : {}),
+  ...(mybuxiPerron ? { ondemand: perronClient({ base: mybuxiPerron, key: perronKey }) } : {}),
+};
 const smapi = smapiGateway({ base: smapiBase, tokenUrl: v('SMAPI_TOKEN_URL', `${smapiBase}/oauth2/v2.0/token`), clientId, clientSecret, ...(env.SMAPI_SCOPE ? { scope: env.SMAPI_SCOPE } : {}), fetch: recordingFetch('smapi', log) });
 const ondemand = onDemandGateway({ base: ondemandBase, tokenUrl: v('ONDEMAND_TOKEN_URL', `${ondemandBase}/oauth/token`), clientId, clientSecret, fetch: recordingFetch('ondemand', log) });
 const stripeBase = v('STRIPE_API_BASE', 'http://localhost:8802');
@@ -49,7 +59,7 @@ const swisspass = swissPass({ issuer: v('SWISSPASS_ISSUER', 'http://localhost:88
 const smtp = v('SMTP_URL', 'smtp://localhost:1025');
 const mail = smtp ? smtpMailer(smtp) : memoryMailer();
 
-const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web });
+const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web, perrons, swisspass });
 
 const findBasket = async (bookingId: string) => {
   const r = await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId]);
@@ -74,10 +84,13 @@ const app = plazaApp({
     smapi: v('SMAPI_CONSOLE', 'http://localhost:8803/console'),
     ondemand: v('ONDEMAND_CONSOLE', 'http://localhost:8804/console'),
     mail: v('MAILPIT_UI', 'http://localhost:8025'),
+    mybuxiPortal: v('PERRON_MYBUXI_PORTAL', `${mybuxiPerron || 'http://localhost:8812'}/portal`),
   },
   resetPartners: async () => {
     const r = await fetch(`${hub}/reset`, { method: 'POST', headers: { 'X-Demo-Admin': adminToken } });
     if (!r.ok) throw new Error(`hub reset ${r.status}`);
+    // The Perrons forget their records with the mocks behind them.
+    for (const p of Object.values(perrons)) await p.reset(adminToken).catch((e) => console.error('perron reset', e));
   },
   resetBasket: async (basketId: string) => {
     const r = await fetch(`${hub}/reset?basket=${encodeURIComponent(basketId)}`, { method: 'POST' });

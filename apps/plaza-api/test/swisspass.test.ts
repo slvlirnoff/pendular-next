@@ -34,7 +34,7 @@ describe('SwissPass sign-in', () => {
     const u = new URL(url);
     expect(u.origin + u.pathname).toBe('http://sp.test/authorize');
     expect(u.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(u.searchParams.get('scope')).toBe('openid profile email phone');
+    expect(u.searchParams.get('scope')).toBe('openid profile email phone travelcards');
     expect(u.searchParams.get('demo_basket')).toBe('B-1');
     codes.set('c1', { challenge: u.searchParams.get('code_challenge')!, nonce: u.searchParams.get('nonce')! });
     const c = await sp.finish('c1', pending);

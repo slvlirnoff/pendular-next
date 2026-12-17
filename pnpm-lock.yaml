@@ -339,6 +339,9 @@ importers:
       '@pareto/plaza-db':
         specifier: workspace:*
         version: link:../../packages/plaza-db
+      '@pareto/schemas':
+        specifier: workspace:*
+        version: link:../../packages/schemas
       hono:
         specifier: ^4.13.0
         version: 4.13.17
@@ -352,6 +355,12 @@ importers:
         specifier: ^20.0.0
         version: 20.4.1(@types/node@22.20.5)
     devDependencies:
+      '@atproto/lexicon':
+        specifier: ^0.7.25
+        version: 0.7.25
+      '@pareto/perron':
+        specifier: workspace:*
+        version: link:../perron
       '@types/nodemailer':
         specifier: ^7.0.0
         version: 7.0.12

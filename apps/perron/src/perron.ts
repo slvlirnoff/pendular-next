@@ -377,7 +377,7 @@ export function createPerron(cfg: PerronConfig) {
     res.headers.forEach((v, k) => {
       if (!['content-encoding', 'content-length', 'transfer-encoding', 'connection'].includes(k)) out.set(k, v);
     });
-    return new Response(buf, { status: res.status, headers: out });
+    return new Response(res.status === 204 || res.status === 304 ? null : buf, { status: res.status, headers: out });
   });
 
   return { app, reset, tickets: () => [...tickets.values()].map((k) => k.record), config: cfg };
