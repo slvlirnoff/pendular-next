@@ -113,8 +113,8 @@ export function App() {
             <span className="small subtle">{t('tagline')}</span>
           </Link>
           <nav>
+            <a href={PATHS_URL}>{t('navPaths')}</a>
             <Link to="/">{t('navCatalogue')}</Link>
-            <a href={PATHS_URL} className="subtle">{t('navPaths')}</a>
             {customer && <Link to="/account">{t('navAccount')}</Link>}
             {customer ? (
               <button

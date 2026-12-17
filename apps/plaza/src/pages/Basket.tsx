@@ -57,7 +57,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const { t, lang, go, customer, setPanelBasket, refreshMe } = useApp();
   const { b, setB, err, setErr } = useBasket(id, token);
   const [travellers, setTravellers] = useState<Traveller[]>([]);
-  const [contact, setContact] = useState({ firstName: '', lastName: '', email: '', email2: '', phone: '', accept: false });
+  const [contact, setContact] = useState({ email: '', email2: '', phone: '', accept: false });
   const [busy, setBusy] = useState(false);
   const [rides, setRides] = useState<{ seg: string; options: RideOption[] } | null>(null);
   const [saved, setSaved] = useState<Traveller[]>([]);
@@ -87,9 +87,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
     );
     setContact((c) => {
       const who = b.customer ?? customer;
-      return c.email || c.firstName
-        ? c
-        : { ...c, firstName: who?.firstName ?? '', lastName: who?.lastName ?? '', email: who?.email ?? '', email2: who?.email ?? '', phone: who?.phone ?? '' };
+      return c.email ? c : { ...c, email: who?.email ?? '', email2: who?.email ?? '', phone: who?.phone ?? '' };
     });
   }, [b, customer, go]);
 
@@ -128,8 +126,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const dirty = JSON.stringify(travellers.map(({ id: _i, ...x }) => x)) !== JSON.stringify(b.travellers.map(({ id: _i, ...x }) => x));
   const travellersOk = travellers.length > 0 && travellers.every((x) => x.firstName.trim() && x.lastName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(x.birthDate) && (!x.pass || /^[A-Za-z0-9-]{4,24}$/.test(x.pass.number.trim())));
   const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email.trim()) && contact.email.trim() === contact.email2.trim();
-  const contactOk = !!contact.firstName.trim() && !!contact.lastName.trim() && emailOk;
-  const contactBody = { firstName: contact.firstName.trim(), lastName: contact.lastName.trim(), email: contact.email.trim(), ...(contact.phone.trim() ? { phone: contact.phone.trim() } : {}) };
+  const contactOk = emailOk;
+  const contactBody = { email: contact.email.trim(), ...(contact.phone.trim() ? { phone: contact.phone.trim() } : {}) };
   const first = b.segments[0];
   const last = b.segments[b.segments.length - 1];
   const setT = (i: number, k: keyof Traveller, v: string) => setTravellers((ts) => ts.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
@@ -295,18 +293,9 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                 </div>
               </section>
               <section className="card card-pad">
-                <div className="spread">
-                  <h2>{t('booker')}</h2>
-                  {!customer && travellers[0]?.firstName && travellers[0].lastName && (contact.firstName !== travellers[0].firstName || contact.lastName !== travellers[0].lastName) && (
-                    <button type="button" className="linkbtn" onClick={() => setContact({ ...contact, firstName: travellers[0]!.firstName, lastName: travellers[0]!.lastName })}>
-                      {t('bookerIsTraveller', { name: travellers[0].firstName })}
-                    </button>
-                  )}
-                </div>
+                <h2>{t('booker')}</h2>
                 <span className="small muted">{t('bookerHint')}</span>
                 <div className="grid2">
-                  <label className="field">{t('firstName')}<input value={contact.firstName} autoComplete="given-name" readOnly={!!customer} onChange={(e) => setContact({ ...contact, firstName: e.target.value })} /></label>
-                  <label className="field">{t('lastName')}<input value={contact.lastName} autoComplete="family-name" readOnly={!!customer} onChange={(e) => setContact({ ...contact, lastName: e.target.value })} /></label>
                   <label className="field">{t('email')}<input type="email" autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></label>
                   <label className="field">{t('emailRepeat')}<input type="email" autoComplete="email" value={contact.email2} onChange={(e) => setContact({ ...contact, email2: e.target.value })} /></label>
                   <label className="field span2">{t('phone')}<input type="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></label>
@@ -319,7 +308,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
             <section className="card card-pad">
               <h2>{t('payment')}</h2>
               <span className="lbl">{t('whereTickets')}</span>
-              <span className="small">{b.customer ? `${b.customer.firstName} ${b.customer.lastName} · ${b.customer.email}` : contact.email}</span>
+              <span className="small">{b.customer?.email ?? contact.email}</span>
               <label className="check"><input type="checkbox" checked={contact.accept} onChange={(e) => setContact({ ...contact, accept: e.target.checked })} /> <span>{t('accept')} <a href="/terms" target="_blank" rel="noreferrer">{t('termsLink')}</a></span></label>
               {b.total === 0 ? (
                 <div className="notice stack-4">

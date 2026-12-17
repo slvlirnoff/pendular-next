@@ -126,7 +126,7 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
     await q.query(
       `insert into customer (id, swisspass_uid, name, email, phone) values ($1,$2,$3,$4,$5)
        on conflict (id) do update set name = excluded.name, email = excluded.email, phone = excluded.phone`,
-      [cust, b.customer.sub ?? null, `${b.customer.firstName} ${b.customer.lastName}`.trim(), b.customer.email, b.customer.phone ?? null],
+      [cust, b.customer.sub ?? null, `${b.customer.firstName ?? ''} ${b.customer.lastName ?? ''}`.trim() || b.customer.email, b.customer.email, b.customer.phone ?? null],
     );
   }
   const paidAt = b.status === 'confirmed' || b.status === 'refunded' || b.status === 'failed' ? b.updatedAt : null;

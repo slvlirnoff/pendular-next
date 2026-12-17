@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, type CataloguePass, type PassProduct } from '../api';
 import { Link, useApp } from '../App';
-import { DaySelect } from '../components/Fields';
-import { chf, zurichNow } from '../format';
+import { addDays, Calendar, today } from '../components/Fields';
+import { chf, day, zurichNow } from '../format';
 import type { Key } from '../i18n';
 
 /** Buy a myBuxi pass: the first day (weekly, monthly pass), then the basket asks for the holder and the payment. */
@@ -42,7 +42,11 @@ export function PassPage({ product }: { product: string }) {
       <div className="cols">
         <section className="col-main card card-pad">
           {pass.days ? (
-            <label className="field">{t('passStart')}<DaySelect value={date} onChange={setDate} lang={lang} days={60} /></label>
+            <div className="field">
+              <span>{t('passStart')}</span>
+              <div className="passcal"><Calendar value={date} onChange={setDate} lang={lang} min={today()} max={addDays(today(), 59)} range={pass.days} /></div>
+              <span className="small" style={{ color: 'var(--text)' }}>{t('passValid', { from: day(`${date}T12:00:00Z`, lang), to: day(`${addDays(date, pass.days - 1)}T12:00:00Z`, lang) })}</span>
+            </div>
           ) : null}
           <span className="small">{pass.personal ? t('passHolderHint') : t('pass10Hint')}</span>
           <span className="small muted">{t(pass.product === 'MYBUXI_10' ? 'passRefundRule10' : 'passRefundRuleDays')}</span>

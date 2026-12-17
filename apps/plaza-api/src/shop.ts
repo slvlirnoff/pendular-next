@@ -87,6 +87,18 @@ const chf = (c: number) => `CHF ${(c / 100).toFixed(2)}`;
 export const total = (b: Basket) => b.segments.reduce((n, s) => n + (s.offer?.price.amount ?? 0), 0);
 
 /** One adult without a card: the price shown before the travellers are known. */
+/**
+ * The OSDM purchaser. Its name is required there, but a guest gives only e-mail and phone:
+ * then the first adult traveller (else the first traveller) stands in for the name.
+ */
+export function purchaser(b: Basket): Partial<Customer> {
+  const c = b.customer ?? ({} as Partial<Customer>);
+  if (c.firstName && c.lastName) return c;
+  const day = b.segments[0]?.departure ?? new Date().toISOString();
+  const who = b.travellers.find((t) => ageOn(t.birthDate, day) >= 16) ?? b.travellers[0];
+  return who ? { ...c, firstName: who.firstName, lastName: who.lastName } : c;
+}
+
 const PREVIEW: Traveller = { id: 'P1', firstName: '', lastName: '', birthDate: '1990-01-01', card: 'none' };
 
 /** Plain words for a segment in the timeline. */
@@ -260,7 +272,7 @@ export function shop(d: ShopDeps) {
   }
 
   async function book(b: Basket, s: Segment): Promise<void> {
-    s.booking = await gw(s).book(b.id, s, b.travellers, b.customer ?? {}, b.extended ?? 0);
+    s.booking = await gw(s).book(b.id, s, b.travellers, purchaser(b), b.extended ?? 0);
   }
 
   async function confirmOne(b: Basket, s: Segment): Promise<void> {
@@ -604,7 +616,6 @@ export function shop(d: ShopDeps) {
         if (contact && contact.email !== undefined) {
           const email = contact.email.trim();
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ShopError('email', 'enter a valid e-mail');
-          if (!contact.firstName?.trim() || !contact.lastName?.trim()) throw new ShopError('contact', 'enter the name of the person booking');
         }
         const forPass = b.segments.some((s) => s.kind === 'pass');
         if (forPass && travellers.length !== 1) throw new ShopError('pass_holder', 'a pass is for one person: give only the holder');
@@ -627,8 +638,9 @@ export function shop(d: ShopDeps) {
           const keep = b.customer?.sub ? b.customer : undefined;
           b.customer = {
             ...(keep ?? {}),
-            firstName: keep?.firstName ?? contact.firstName!.trim(),
-            lastName: keep?.lastName ?? contact.lastName!.trim(),
+            // A guest gives only e-mail and phone; the name is optional.
+            firstName: keep?.firstName ?? contact.firstName?.trim() ?? '',
+            lastName: keep?.lastName ?? contact.lastName?.trim() ?? '',
             email: contact.email.trim(),
             ...(contact.phone?.trim() ? { phone: contact.phone.trim() } : keep?.phone ? { phone: keep.phone } : {}),
           } as Customer;
@@ -658,7 +670,7 @@ export function shop(d: ShopDeps) {
         if (!b.travellers.length) throw new ShopError('no_travellers', 'add the travellers first');
         if (!b.segments.length) throw new ShopError('empty', 'the basket is empty');
         // The gateways record the purchaser on the booking: the contact comes before the hold.
-        if (!b.customer?.email || !b.customer.firstName || !b.customer.lastName) throw new ShopError('contact', 'enter the contact of the person booking', 409);
+        if (!b.customer?.email) throw new ShopError('contact', 'enter the e-mail of the person booking', 409);
         // Offers from the travellers step stay valid for a while; ask again only when one is missing or about to lapse.
         const soon = now().getTime() + 2 * 60_000;
         if (b.segments.some((s) => !s.offer || (s.offer.until && Date.parse(s.offer.until) < soon))) await price(b);
@@ -707,7 +719,7 @@ export function shop(d: ShopDeps) {
             const prev = s.offer;
             s.offer = offer;
             try {
-              s.booking = await d.smapi.book(b.id, s, b.travellers, b.customer ?? {}, n);
+              s.booking = await d.smapi.book(b.id, s, b.travellers, purchaser(b), n);
             } catch (e) {
               if (prev) s.offer = prev;
               s.booking = old;

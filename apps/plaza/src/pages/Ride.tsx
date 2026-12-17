@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, type CataloguePlace, type RideOption, type Zone } from '../api';
 import { Link, useApp } from '../App';
-import { DaySelect, serviceTimes, TimeSelect } from '../components/Fields';
+import { DateField, serviceTimes, TimeField } from '../components/Fields';
 import { hm, minutesBetween, zurichNow } from '../format';
 
 /** Book an Andermatt ride: where, when, seats → the operator's pick-ups (±15 min) → basket. */
@@ -96,8 +96,8 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
             <label className="field">{t('to')}
               <select value={q.to} onChange={(e) => set('to', e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
             </label>
-            <label className="field">{t('date')}<DaySelect value={q.date} lang={lang} onChange={(v) => set('date', v)} /></label>
-            <label className="field">{t('pickupAround')}<TimeSelect value={q.time} times={times} onChange={(v) => set('time', v)} /></label>
+            <DateField label={t('date')} value={q.date} lang={lang} onChange={(v) => set('date', v)} />
+            <TimeField label={t('pickupAround')} value={q.time} times={times} onChange={(v) => set('time', v)} />
             <div className="field">{t('seats')}
               <div className="seg" role="group" aria-label={t('seats')}>
                 {[1, 2, 3, 4, 5, 6, 7].map((n) => <button key={n} type="button" aria-pressed={q.seats === n} onClick={() => set('seats', n)}>{n}</button>)}
