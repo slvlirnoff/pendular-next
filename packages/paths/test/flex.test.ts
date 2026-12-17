@@ -55,7 +55,8 @@ describe('the on-demand zones of the feed', () => {
   it('picks the traveller up before the train leaves, and books by the minimum notice', () => {
     const r = cat.ride(GOTTHARD, '2026-12-19T08:00:00Z', '2026-12-19T08:10:00Z', true)!;
     expect(r.pickup).toEqual({ start: '2026-12-19T07:50:00.000Z', end: '2026-12-19T08:00:00Z' });
-    expect(new Date(r.bookBy).getTime()).toBe(new Date(r.pickup.start).getTime() - r.booking.minNoticeMin * 60_000);
+    // The notice counts from the planned pick-up, the time the shop asks the operator for.
+    expect(new Date(r.bookBy).getTime()).toBe(new Date('2026-12-19T08:00:00Z').getTime() - r.booking.minNoticeMin * 60_000);
     // A 06:05 ride to a train: the window starts when the zone opens, not at 05:55.
     const early = cat.ride(GOTTHARD, '2026-12-19T05:05:00Z', '2026-12-19T05:12:00Z', true)!;
     expect(early.pickup.start).toBe('2026-12-19T05:00:00.000Z');
@@ -315,18 +316,19 @@ describe('what a shuttle can promise (routing test of 16.12.2026)', () => {
   const trip = (legs: TripLeg[]): Trip => ({ id: 'x', departure: legs[0]!.departure, arrival: legs[legs.length - 1]!.arrival, durationMin: 0, changes: 0, legs });
   const ZURICH = { lat: 47.3779, lon: 8.5403 };
 
-  it('plans a shuttle to a train to arrive 10 minutes before it leaves', () => {
+  it('plans a shuttle to a train to leave 5 minutes at the platform, after the walk', () => {
     // MOTIS: shuttle 09:01-09:07, walk 2 min, IR 09:09. Two minutes for a ride whose time is only proposed.
     const t = trip([shuttle('2026-12-18T08:01:00Z', '2026-12-18T08:07:00Z', true), leg('walk', '2026-12-18T08:07:00Z', '2026-12-18T08:09:00Z', GOESCHENEN, GOESCHENEN), leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:55:00Z', GOESCHENEN, ZURICH)]);
     const p = padConnection(t, cat);
     const s = p.legs[0]!;
-    expect(s.arrival).toBe('2026-12-18T07:59:00.000Z');
-    expect(s.departure).toBe('2026-12-18T07:53:00.000Z');
+    // 5 minutes plus the 2-minute walk: the shuttle arrives at 09:02.
+    expect(s.arrival).toBe('2026-12-18T08:02:00.000Z');
+    expect(s.departure).toBe('2026-12-18T07:56:00.000Z');
     expect(p.departure).toBe(s.departure);
-    expect(p.legs[1]!.departure).toBe('2026-12-18T07:59:00.000Z');
+    expect(p.legs[1]!.departure).toBe('2026-12-18T08:02:00.000Z');
     expect(p.legs[2]).toBe(t.legs[2]);
     expect(s.onDemand!.pickup.end).toBe(s.departure);
-    expect(Date.parse(s.onDemand!.bookBy)).toBe(Date.parse(s.onDemand!.pickup.start) - s.onDemand!.booking.minNoticeMin * 60_000);
+    expect(Date.parse(s.onDemand!.bookBy)).toBe(Date.parse(s.departure) - s.onDemand!.booking.minNoticeMin * 60_000);
     // Enough margin already, or a shuttle after the train: unchanged.
     expect(padConnection(p, cat)).toBe(p);
     const after = trip([leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:50:00Z', ZURICH, GOESCHENEN), shuttle('2026-12-18T09:52:00Z', '2026-12-18T10:04:00Z', false, GOESCHENEN, REALP)]);

@@ -70,12 +70,14 @@ export const LARGE_GROUP_WARN = 7;
  */
 export const PICKUP_WINDOW_MIN = 10;
 /**
- * A shuttle to a train or a bus is planned to arrive this long before it leaves, the walk to the
- * platform included. The operator proposes the pick-up time only when the ride is booked, a shared
- * ride makes detours for the others on board, and the train does not wait: MOTIS would plan the
- * shuttle to arrive 2 minutes before the train (routing test of 16.12.2026). Minutes.
+ * A shuttle to a train or a bus is planned to leave the traveller this long at the platform before
+ * it leaves, after the walk to it. The operator proposes the pick-up time only when the ride is
+ * booked, a shared ride makes detours for the others on board, and the train does not wait: MOTIS
+ * would plan the shuttle to arrive 2 minutes before the train (routing test of 16.12.2026). Ten
+ * minutes with the walk included (17.12) cost the next train in most searches: 5 plus the walk.
+ * Minutes.
  */
-export const SHUTTLE_MARGIN_MIN = 10;
+export const SHUTTLE_MARGIN_MIN = 5;
 /**
  * A shuttle to a train or a bus is not offered when the traveller would then wait longer than this
  * at the stop (a last shuttle at 00:52 for a bus at 04:43). Minutes.
@@ -339,7 +341,9 @@ export class FlexCatalogue {
       if (new Date(pickup.start) < open.start) pickup.start = open.start.toISOString();
       if (new Date(pickup.end) > open.end) pickup.end = open.end.toISOString();
     }
-    const pickAt = new Date(pickup.start).getTime();
+    // The notice counts from the time asked of the operator (the planned pick-up, as the shop
+    // asks it), not from the start of the window: that would take 10 more minutes before a train.
+    const pickAt = dep;
     const fare = this.fare(id);
     const vanSeats = this.vanSeats(id);
     return {
@@ -438,9 +442,9 @@ export function closedRoad(l: TripLeg, closures: RoadClosure[] = WINTER_CLOSURES
 }
 
 /**
- * A shuttle to a train or a bus, moved earlier so that it arrives {@link SHUTTLE_MARGIN_MIN}
- * before the train leaves (MOTIS plans it to the minute). The walks before it move with it; the
- * pick-up window and the booking deadline follow.
+ * A shuttle to a train or a bus, moved earlier so that the traveller is at the platform
+ * {@link SHUTTLE_MARGIN_MIN} before the train leaves (MOTIS plans it to the minute). The walks
+ * before it move with it; the pick-up window and the booking deadline follow.
  */
 export function padConnection(trip: Trip, cat: FlexCatalogue, marginMin = SHUTTLE_MARGIN_MIN): Trip {
   const legs = trip.legs;
@@ -448,7 +452,8 @@ export function padConnection(trip: Trip, cat: FlexCatalogue, marginMin = SHUTTL
   if (k < 0 || legs.slice(0, k).some((l) => !isStreet(l))) return trip;
   const n = legs.findIndex((l, i) => i > k && !isStreet(l));
   if (n < 0) return trip;
-  const short = marginMin * 60_000 - (ms(legs[n]!.departure) - ms(legs[k]!.arrival));
+  const walk = legs.slice(k + 1, n).reduce((sum, l) => sum + (ms(l.arrival) - ms(l.departure)), 0);
+  const short = marginMin * 60_000 + walk - (ms(legs[n]!.departure) - ms(legs[k]!.arrival));
   if (short <= 0) return trip;
   const iso = (t: string) => new Date(ms(t) - short).toISOString();
   const moved = legs.map((l, i) => {
