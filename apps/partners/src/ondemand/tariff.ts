@@ -43,8 +43,8 @@ export interface IssuedPass {
   validUntil: string;
   /** 10-ride card: fields left. */
   left?: number;
-  /** pending = booked, not paid yet. */
-  status: 'pending' | 'valid' | 'refunded';
+  /** pending = booked, not paid yet; cancelled = myBuxi withdrew it (its back office, or the Perron portal). */
+  status: 'pending' | 'valid' | 'refunded' | 'cancelled';
   bookingId: string;
   basketId?: string;
   /** Ride bookings that use the pass (fields: 10-ride card fields taken, 0 for a personal pass), given back on a release or refund. */
@@ -52,6 +52,8 @@ export interface IssuedPass {
 }
 
 const PREFIX: Record<PassProduct, string> = { MYBUXI_WEEK: 'MBX-W', MYBUXI_MONTH: 'MBX-M', MYBUXI_10: 'MBX-10' };
+/** The pass the mock holds from the start (bought at myBuxi, not in Plaza). */
+export const SEEDED_PASS = 'MBX-M-MIA621';
 export const passNumber = (p: PassProduct) => `${PREFIX[p]}-${newId('', 6).toUpperCase()}`;
 
 /** Start of the day in Zürich (the pass validity starts at 00:00 local time). */
@@ -95,6 +97,10 @@ export class Passes {
   issued = new Map<string, IssuedPass>();
   reset() {
     this.issued.clear();
+    // A pass bought outside Plaza (at myBuxi): Mia's monthly pass, to link in a wallet by its number.
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date());
+    const v = validity('MYBUXI_MONTH', `${addDays(day, -5)}T12:00:00Z`);
+    this.issued.set(SEEDED_PASS, { number: SEEDED_PASS, product: 'MYBUXI_MONTH', holder: { firstName: 'Mia', lastName: 'Keller', dateOfBirth: '2009-06-21' }, ...v, status: 'valid', bookingId: 'outside-plaza', uses: [] });
   }
 
   /** A card of the operator the rider holds (OSDM CardReference with issuer 9039, or a discount card code). */
@@ -138,7 +144,7 @@ export class Passes {
     if (!card.number) return 'enter the pass number';
     if (!pass) return `pass ${card.number} not found at myBuxi`;
     if (card.code && card.code in PASS_PRODUCTS && card.code !== pass.product) return `${card.number} is a ${PASS_PRODUCTS[pass.product].name}`;
-    if (pass.status !== 'valid') return `pass ${pass.number} was refunded`;
+    if (pass.status !== 'valid') return `pass ${pass.number} was ${pass.status === 'cancelled' ? 'cancelled by myBuxi' : 'refunded'}`;
     const t = at.getTime();
     if (t < Date.parse(pass.validFrom)) return `pass ${pass.number} starts on ${pass.validFrom.slice(0, 10)}`;
     if (t >= Date.parse(pass.validUntil)) return `pass ${pass.number} ended on ${pass.validUntil.slice(0, 10)}`;

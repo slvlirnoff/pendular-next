@@ -17,6 +17,8 @@ import type { StripeGateway } from './partners/stripe.js';
 import { BadPayload } from './paths.js';
 import { catchesTransit, plannedWindow, ShopError, toTransitWindow, type Shop } from './shop.js';
 import { fromZurich } from './time.js';
+import type { Pocket } from './pocket/pocket.js';
+import { pocketRoutes } from './pocket/routes.js';
 
 export interface AppDeps {
   shop: Shop;
@@ -38,10 +40,22 @@ export interface AppDeps {
   publicDemo?: boolean;
   adminToken?: string;
   secureCookies?: boolean;
+  /** Pocket, the traveller's wallet, on the same sign-in (routes under /api/pocket). */
+  pocket?: Pocket;
+  /** Pocket's key at the Perrons: their change nudges carry it. */
+  pocketKey?: string;
+  /**
+   * Pocket's own SwissPass client and address (its own host in the demo: pocket-demo). Without them Pocket signs
+   * in with the shop's client and lives at <webUrl>/pocket/.
+   */
+  pocketSignIn?: SwissPass;
+  pocketWebUrl?: string;
 }
 
 interface Session {
   customer?: Customer;
+  /** Signed in to Pocket (its own client); on its own host the shop's customer is never set. */
+  pocketCustomer?: Customer;
   baskets: Set<string>;
   pending: Map<string, PendingSignIn>;
   at: number;
@@ -101,6 +115,46 @@ export function plazaApp(d: AppDeps) {
   });
 
   app.get('/api/health', (c) => c.json({ ok: true, service: 'plaza-api' }));
+  if (d.pocket) {
+    // Pocket's sign-in: its own SwissPass client, back to its own address. The session is this host's.
+    // Without a client of its own (plain dev), Pocket signs in through the shop's and shares its session.
+    const own = !!d.pocketSignIn;
+    const sp = d.pocketSignIn ?? d.swisspass;
+    const pocketWeb = d.pocketWebUrl ?? d.webUrl;
+    const pocketMe = (c: Context) => {
+      const s = session(c, false);
+      return s?.pocketCustomer ?? (own ? undefined : s?.customer);
+    };
+    const back = (returnTo: string) => (returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
+    app.get('/api/pocket/auth/login', async (c) => {
+      if (!own) return c.redirect(`/api/auth/login?${new URLSearchParams({ returnTo: back(c.req.query('returnTo') ?? '/'), lang: lang(c.req.query('lang')) })}`);
+      const s = session(c)!;
+      const { url, pending } = await sp.start(back(c.req.query('returnTo') ?? '/'), undefined, lang(c.req.query('lang')));
+      s.pending.set(pending.state, pending);
+      return c.redirect(url);
+    });
+    app.get('/api/pocket/auth/callback', async (c) => {
+      const s = session(c, false);
+      const pending = s?.pending.get(c.req.query('state') ?? '');
+      if (!s || !pending) return c.redirect(`${pocketWeb}/?signin=failed`);
+      s.pending.delete(pending.state);
+      const code = c.req.query('code');
+      if (code) s.pocketCustomer = await sp.finish(code, pending);
+      return c.redirect(`${pocketWeb}${pending.returnTo}`);
+    });
+    app.post('/api/pocket/auth/logout', async (c) => {
+      const s = session(c, false);
+      if (s) delete s.pocketCustomer;
+      if (s && !own) delete s.customer;
+      return c.json({ logoutUrl: await sp.logoutUrl(pocketWeb).catch(() => null) });
+    });
+    app.get('/api/pocket/session', (c) => {
+      const cu = pocketMe(c);
+      return c.json({ customer: cu?.sub ? { firstName: cu.firstName, lastName: cu.lastName } : null });
+    });
+    // Pocket's routes take Pocket's sign-in; the shop's "+ From Pocket" (on the shop's host) the shop's.
+    app.route('/api/pocket', pocketRoutes(d.pocket, pocketMe, d.pocketKey, (c) => session(c, false)?.customer ?? pocketMe(c)));
+  }
   app.get('/api/config', (c) => c.json({ demo: true, publicDemo: !!d.publicDemo, partners: d.partners, plazaEvents: '/api/demo/events' }));
 
   // --- Sign-in (SwissPass OIDC) ---

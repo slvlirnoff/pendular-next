@@ -4,7 +4,7 @@ import { day } from '../format';
 import type { Lang } from '../i18n';
 
 /** A birth date typed as dd.mm.yyyy; value and onChange are yyyy-mm-dd ('' while incomplete). */
-export function DateText({ value, onChange }: { value: string; onChange: (iso: string) => void }) {
+export function DateText({ value, onChange, disabled }: { value: string; onChange: (iso: string) => void; disabled?: boolean }) {
   const show = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}` : '');
   const [text, setText] = useState(show(value));
   useEffect(() => {
@@ -13,6 +13,7 @@ export function DateText({ value, onChange }: { value: string; onChange: (iso: s
   return (
     <input
       inputMode="numeric"
+      disabled={disabled}
       placeholder="dd.mm.yyyy"
       value={text}
       onChange={(e) => {

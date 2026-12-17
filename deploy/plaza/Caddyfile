@@ -1,16 +1,17 @@
-# Plaza's own web server, behind the Pareto stack's Caddy (TLS there: deploy/Caddyfile, PLAZA_ADDRESS).
-# One host, in folders: a demo. A production Plaza would put the shop, the admin and Paths on hosts of
-# their own, and the mocks would be the real partners.
-#
+# Plaza's own web server, behind the Pareto stack's Caddy (TLS there: deploy/Caddyfile). Four hosts:
+#   POCKET_ADDRESS (pocket-demo)                Pocket, the traveller's wallet, and /api/pocket/* (plaza-api)
+#   PERRON_SMAPI_ADDRESS (smapi.perron-demo)    SBB's Perron: ticket links and health only
+#   PERRON_MYBUXI_ADDRESS (mybuxi.perron-demo)  myBuxi's Perron: the provider portal, ticket links, health
+#   PLAZA_ADDRESS (plaza-demo), in folders:
 #   /                      the shop (apps/plaza)            /api/*        plaza-api:8791
 #   /admin/                the admin (apps/plaza-admin)     /admin/api/*  plaza-admin-api:8792
 #   /partners/<name>/      the mock partners (apps/partners, hub 8800, swisspass 8801, stripe 8802,
 #                          smapi 8803, ondemand 8804)
-#   /perron/mybuxi/portal, /perron/<sbb|mybuxi>/x-perron/links/*   the Perrons (plaza-perron 8811, 8812):
-#                          myBuxi's portal and the ticket links only
+#   /perron/mybuxi*, /pocket*   redirects to the hosts above
 #   /paths/, /api/paths/*, /embed/, /fonts/, /icons/, /map/   Paths with on-demand (plaza-paths:8787);
 #                          /paths/health/* its /api/health/* (the status page reads its MOTIS there)
 #   /_s/api/send           usage statistics, to Umami on Pareto's network
+# A production setup would put the admin and Paths on hosts of their own too, and use the real partners.
 #
 # Mailpit is not published (it holds every visitor's e-mails): the panel shows a basket's own.
 # flush_interval -1: the consoles, the panel and the shop follow live streams (server-sent events).
@@ -23,7 +24,7 @@
 	}
 }
 
-:80 {
+(common) {
 	# Compressed: the pages, the scripts, the JSON, and Paths' NDJSON streams (gzip flushes with the
 	# proxy; zstd held the event streams back). Not the server-sent events: they go as they come.
 	encode gzip {
@@ -47,6 +48,85 @@
 		X-Robots-Tag "noindex, nofollow"
 		-Server
 	}
+}
+
+# Pocket, the traveller's wallet (POCKET_ADDRESS): the /pocket/ page of the shop's build, and only Pocket's API.
+# Its sign-in is its own (SwissPass client pocket-demo): the session here is this host's.
+http://{$POCKET_ADDRESS:pocket-demo.localhost} {
+	import common
+	# The Perrons' change nudges reach plaza-api on the compose network, never from outside.
+	handle /api/pocket/webhooks/* {
+		respond 404
+	}
+	handle /api/pocket/* {
+		reverse_proxy plaza-api:8791 {
+			flush_interval -1
+		}
+	}
+	handle /api/* {
+		respond 404
+	}
+	handle /assets/* {
+		root * /srv/shop
+		# A hashed file that is not there (an old page after a redeploy): a 404, never kept.
+		@missing not file
+		@there file
+		header @missing Cache-Control "no-store"
+		header @there Cache-Control "public, max-age=31536000, immutable"
+		respond @missing 404
+		file_server
+	}
+	handle {
+		header X-Frame-Options "DENY"
+		header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		header Cache-Control "no-cache"
+		root * /srv/shop
+		rewrite * /pocket/index.html
+		file_server
+	}
+	log {
+		output stdout
+		format console
+	}
+}
+
+# SBB's Perron (PERRON_SMAPI_ADDRESS): only the ticket links and the health are public. The records (every
+# visitor's tickets), the travellers' spaces, the OSDM proxy, the webhook and the reset stay on the compose network.
+http://{$PERRON_SMAPI_ADDRESS:smapi.perron-demo.localhost} {
+	import common
+	@public path /x-perron/links/* /x-perron/health
+	handle @public {
+		reverse_proxy plaza-perron:8811
+	}
+	handle {
+		respond 404
+	}
+	log {
+		output stdout
+		format console
+	}
+}
+
+# myBuxi's Perron (PERRON_MYBUXI_ADDRESS): the provider portal, the ticket links and the health.
+http://{$PERRON_MYBUXI_ADDRESS:mybuxi.perron-demo.localhost} {
+	import common
+	redir / /portal
+	@public path /portal /portal/* /x-perron/links/* /x-perron/health
+	handle @public {
+		reverse_proxy plaza-perron:8812
+	}
+	handle {
+		respond 404
+	}
+	log {
+		output stdout
+		format console
+	}
+}
+
+# The shop's host (PLAZA_ADDRESS), and any other name.
+:80 {
+	import common
 
 	# Usage statistics (apps/plaza/src/track.ts, and Paths' own): handed to Umami on Pareto's network.
 	# The visitor's address comes from Pareto's Caddy.
@@ -120,23 +200,19 @@
 		}
 	}
 
-	# The Perrons: only myBuxi's provider portal and the ticket links are public. The records (every
-	# visitor's tickets), the OSDM proxy, the webhook and the reset stay on the compose network.
-	redir /perron/mybuxi /perron/mybuxi/portal
-	redir /perron/mybuxi/ /perron/mybuxi/portal
-	@perronPublic path /perron/mybuxi/portal /perron/mybuxi/portal/* /perron/sbb/x-perron/links/* /perron/mybuxi/x-perron/links/* /perron/sbb/x-perron/health /perron/mybuxi/x-perron/health
-	handle @perronPublic {
-		@sbb path /perron/sbb/*
-		handle @sbb {
-			uri strip_prefix /perron/sbb
-			reverse_proxy plaza-perron:8811
-		}
-		handle {
-			uri strip_prefix /perron/mybuxi
-			reverse_proxy plaza-perron:8812
-		}
-	}
+	# The Perrons have hosts of their own (above); the old folders point there.
+	redir /perron/mybuxi* {$PERRON_MYBUXI_PUBLIC_URL:https://mybuxi.perron-demo.localhost}/portal
 	handle /perron/* {
+		respond 404
+	}
+	# Pocket too. Pocket's API lives on Pocket's host: here only what the shop asks (the people one may book
+	# for, Paths options), on the shop's sign-in. The change nudges stay internal.
+	redir /pocket* {$POCKET_PUBLIC_URL:https://pocket-demo.localhost}/
+	@pocketApi {
+		path /api/pocket/*
+		not path /api/pocket/people /api/pocket/paths-options
+	}
+	handle @pocketApi {
 		respond 404
 	}
 

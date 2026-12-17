@@ -4,6 +4,10 @@ export type Lang = 'en' | 'de' | 'fr' | 'it';
 export const LANGS: Lang[] = ['en', 'de', 'fr', 'it'];
 
 const en = {
+  fromPocket: "From Pocket",
+  pocketGuardian: "Your child, from your Pocket",
+  pocketCompanion: "Details and passes shared by {name} in Pocket",
+  openPocket: "Pocket",
   ticketValidOn: "Valid {day}",
   operatorRefundDone: "{amount} paid back to your card",
   ticketCancelled: "Cancelled",
@@ -296,6 +300,10 @@ export type Key = keyof typeof en | SbbKey;
 type Dict = Record<keyof typeof en, string>;
 
 const de: Dict = {
+  fromPocket: "Aus Pocket",
+  pocketGuardian: "Ihr Kind, aus Ihrem Pocket",
+  pocketCompanion: "Angaben und Abos von {name} aus Pocket",
+  openPocket: "Pocket",
   ticketValidOn: "Gültig {day}",
   operatorRefundDone: "{amount} auf Ihre Karte zurückgezahlt",
   ticketCancelled: "Storniert",
@@ -585,6 +593,10 @@ const de: Dict = {
 };
 
 const fr: Dict = {
+  fromPocket: "Depuis Pocket",
+  pocketGuardian: "Votre enfant, depuis votre Pocket",
+  pocketCompanion: "Données et abonnements partagés par {name} dans Pocket",
+  openPocket: "Pocket",
   ticketValidOn: "Valable {day}",
   operatorRefundDone: "{amount} remboursés sur votre carte",
   ticketCancelled: "Annulé",
@@ -874,6 +886,10 @@ const fr: Dict = {
 };
 
 const it: Dict = {
+  fromPocket: "Da Pocket",
+  pocketGuardian: "Suo figlio, dal suo Pocket",
+  pocketCompanion: "Dati e abbonamenti condivisi da {name} in Pocket",
+  openPocket: "Pocket",
   ticketValidOn: "Valido {day}",
   operatorRefundDone: "{amount} rimborsati sulla carta",
   ticketCancelled: "Annullato",

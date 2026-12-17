@@ -17,7 +17,7 @@
  */
 import { createOsdmClient, OsdmError, priceValue, type smapi } from '@pareto/osdm';
 import type { BookingEvent } from '@pareto/osdm/webhook';
-import { NSID, rappen, type CancelReason, type Leg, type Person, type StoredRecord, type Ticket, type TicketStatus } from '@pareto/schemas';
+import { NSID, rappen, type CancelReason, type Leg, type Pass, type PassKind, type Person, type StoredRecord, type Ticket, type TicketStatus } from '@pareto/schemas';
 import { Hono, type Context } from 'hono';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { portalPage, type PortalTicket } from './portal.js';
@@ -28,6 +28,19 @@ export interface Marketplace {
   key: string;
   /** Where the provider's events are passed on (the marketplace's OSDM webhook). */
   webhookUrl?: string;
+}
+
+export interface Wallet {
+  name: string;
+  /** Sent by the wallet in X-Perron-Key. */
+  key: string;
+  /** Where the Perron says that a space changed (the wallet then reads it again). */
+  webhookUrl?: string;
+  /**
+   * A wallet the provider trusts to vouch for its own users (the demo's Pocket, signed in with SwissPass):
+   * it connects a space without a further check. Any other wallet shows a ticket link of the space.
+   */
+  trusted?: boolean;
 }
 
 export interface PerronConfig {
@@ -43,6 +56,8 @@ export interface PerronConfig {
   /** Where the Perron is reached (record addresses). */
   publicUrl: string;
   marketplaces: Marketplace[];
+  /** Wallets (Pocket) that read a traveller's own space once they are connected to it. */
+  wallets?: Wallet[];
   /** The provider's portal (myBuxi has one; SBB's Perron is headless). */
   portal?: boolean;
   /** Bearer the provider sends with its webhooks, if any. */
@@ -69,6 +84,15 @@ interface BookingInfo {
   validFrom?: string;
   validUntil?: string;
   kind?: Ticket['kind'];
+}
+
+interface Space {
+  /** Wallet names. */
+  readers: Set<string>;
+  /** Passes linked by number, as the provider says now. */
+  passes: Map<string, StoredRecord<Pass>>;
+  /** Who the wallet said the account is (to check a pass's holder). */
+  holder: { firstName?: string; lastName?: string; birthDate?: string };
 }
 
 interface Kept {
@@ -100,11 +124,45 @@ export function createPerron(cfg: PerronConfig) {
   let bookings = new Map<string, BookingInfo>();
   let tickets = new Map<string, Kept>();
   let links = new Map<string, string>();
+  /** A space per traveller account: the wallets that read it, and the passes linked to it (by number). */
+  let spaces = new Map<string, Space>();
   function reset() {
     rev = 0;
     bookings = new Map();
     tickets = new Map();
     links = new Map();
+    spaces = new Map();
+  }
+  const spaceOf = (account: string) => {
+    let sp = spaces.get(account);
+    if (!sp) spaces.set(account, (sp = { readers: new Set(), passes: new Map(), holder: {} }));
+    return sp;
+  };
+
+  /** Tell the wallets reading these accounts' spaces that something changed (once per turn). */
+  let pending = new Map<string, Set<string>>();
+  let flushing = false;
+  function touched(accounts: (string | undefined)[], what: string) {
+    for (const a of accounts) {
+      if (!a) continue;
+      for (const w of spaces.get(a)?.readers ?? []) {
+        if (!pending.has(w)) pending.set(w, new Set());
+        pending.get(w)!.add(a);
+      }
+    }
+    if (flushing || !pending.size) return;
+    flushing = true;
+    queueMicrotask(() => {
+      const batch = pending;
+      pending = new Map();
+      flushing = false;
+      for (const [name, accounts] of batch) {
+        const w = (cfg.wallets ?? []).find((x) => x.name === name);
+        if (!w?.webhookUrl) continue;
+        const body = JSON.stringify({ perron: cfg.id, accounts: [...accounts], rev, what });
+        void f(w.webhookUrl, { method: 'POST', headers: { 'content-type': 'application/json', 'x-perron': cfg.id, 'x-perron-key': w.key }, body, signal: AbortSignal.timeout(10_000) }).catch(() => log(`${cfg.id}: ${w.name} not told of a change`));
+      }
+    });
   }
 
   const name = (p?: { firstName?: string | null; lastName?: string | null } | null) => (p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() : '');
@@ -196,6 +254,7 @@ export function createPerron(cfg: PerronConfig) {
     };
     tickets.set(fl.id, kept);
     links.set(kept.link, fl.id);
+    touched([value.passenger.account, value.purchaser?.account], 'ticket');
     log(`${cfg.id}: ticket ${fl.id} of ${name(value.passenger) || value.passenger.ref} ${old ? `now ${status}` : 'kept'} (${why})`);
     return kept;
   }
@@ -318,6 +377,151 @@ export function createPerron(cfg: PerronConfig) {
     return c.body(null, 204);
   });
 
+  // ── Wallets: a traveller's own space (their tickets as traveller and as purchaser, their linked passes). ──
+  const walletOf = (c: Context): Wallet | null => {
+    const k = c.req.header('x-perron-key') ?? '';
+    return (cfg.wallets ?? []).find((x) => k && same(k, x.key)) ?? null;
+  };
+  const ACCOUNT = /^acct:[a-z0-9]{8,64}$/;
+  /** A wallet may read a space it was connected to. */
+  const reader = (c: Context): { w: Wallet; account: string; sp: Space } | Response => {
+    const w = walletOf(c);
+    if (!w) return c.json({ error: 'key', message: 'not a known wallet' }, 401);
+    const account = c.req.param('account') ?? '';
+    if (!ACCOUNT.test(account)) return c.json({ error: 'account' }, 400);
+    const sp = spaces.get(account);
+    if (!sp?.readers.has(w.name)) return c.json({ error: 'not_connected', message: 'connect this space first' }, 403);
+    return { w, account, sp };
+  };
+  const role = (r: StoredRecord<Ticket>, account: string) => (r.value.passenger.account === account ? (r.value.purchaser?.account === account ? 'both' : 'traveller') : 'purchaser');
+
+  /**
+   * Connect a wallet to a traveller's space, after an ownership check: a trusted wallet vouches for its user;
+   * any other wallet shows the link of a ticket of that space (what the traveller holds).
+   */
+  app.post('/x-perron/spaces/:account/readers', async (c) => {
+    const w = walletOf(c);
+    if (!w) return c.json({ error: 'key', message: 'not a known wallet' }, 401);
+    const account = c.req.param('account');
+    if (!ACCOUNT.test(account)) return c.json({ error: 'account' }, 400);
+    const body = (await c.req.json().catch(() => ({}))) as { proof?: { kind?: string; link?: string }; holder?: Space['holder'] };
+    const kind = body.proof?.kind;
+    if (kind === 'trusted_wallet') {
+      if (!w.trusted) return c.json({ error: 'not_trusted', message: `${cfg.name} does not take this wallet's word: show a ticket link` }, 403);
+    } else if (kind === 'ticket_link') {
+      const fid = links.get(body.proof?.link ?? '');
+      const k = fid ? tickets.get(fid) : undefined;
+      if (!k || (k.record.value.passenger.account !== account && k.record.value.purchaser?.account !== account)) return c.json({ error: 'proof', message: 'this link is not a ticket of this traveller' }, 403);
+    } else return c.json({ error: 'proof', message: 'proof.kind: trusted_wallet or ticket_link' }, 400);
+    const sp = spaceOf(account);
+    sp.readers.add(w.name);
+    if (body.holder) sp.holder = { ...sp.holder, ...body.holder };
+    log(`${cfg.id}: ${w.name} connected to space ${account} (${kind})`);
+    return c.json({ account, readers: [...sp.readers], rev });
+  });
+  app.delete('/x-perron/spaces/:account/readers', (c) => {
+    const r = reader(c);
+    if (r instanceof Response) return r;
+    r.sp.readers.delete(r.w.name);
+    log(`${cfg.id}: ${r.w.name} left space ${r.account}`);
+    return c.json({ account: r.account, readers: [...r.sp.readers] });
+  });
+  app.get('/x-perron/spaces/:account/tickets', (c) => {
+    const r = reader(c);
+    if (r instanceof Response) return r;
+    const since = Number(c.req.query('since') ?? 0);
+    const out = [...tickets.values()]
+      .filter((k) => k.record.rev > since && (k.record.value.passenger.account === r.account || k.record.value.purchaser?.account === r.account))
+      .sort((a, b) => b.record.rev - a.record.rev)
+      .map((k) => ({ ...k.record, link: k.link, role: role(k.record, r.account) }));
+    return c.json({ rev, records: out });
+  });
+
+  /** A pass as the provider says now (myBuxi's pass interface). */
+  async function readPass(number: string): Promise<{ number: string; product: string; name: string; status: string; validFrom: string; validUntil: string; left?: number; holderFirstName?: string; holderLastName?: string; holderDateOfBirth?: string } | null> {
+    try {
+      return await osdm.get(`/x-passes/${encodeURIComponent(number)}`);
+    } catch (e) {
+      if (e instanceof OsdmError && e.status === 404) return null;
+      throw e;
+    }
+  }
+  const PASS_KIND: Record<string, PassKind> = { MYBUXI_WEEK: 'mybuxi-week', MYBUXI_MONTH: 'mybuxi-month', MYBUXI_10: 'mybuxi-10' };
+  function passRecord(sp: Space, p: NonNullable<Awaited<ReturnType<typeof readPass>>>): StoredRecord<Pass> {
+    const old = sp.passes.get(p.number);
+    const status: Pass['status'] = p.status === 'valid' ? (Date.parse(p.validUntil) < Date.now() ? 'expired' : 'active') : 'revoked';
+    const value: Pass = {
+      $type: NSID.pass,
+      issuer: provider,
+      kind: PASS_KIND[p.product] ?? (p.product.toLowerCase() as PassKind),
+      name: p.name,
+      number: p.number,
+      holder: { ...(p.holderFirstName ? { firstName: p.holderFirstName } : {}), ...(p.holderLastName ? { lastName: p.holderLastName } : {}), ...(p.holderDateOfBirth ? { birthDate: p.holderDateOfBirth } : {}) },
+      validFrom: p.validFrom,
+      validUntil: p.validUntil,
+      ...(p.left !== undefined ? { ridesLeft: p.left } : {}),
+      status,
+      ...(status === 'revoked' ? { revokedReason: p.status === 'refunded' ? 'cancelled_by_holder' as const : 'cancelled_by_issuer' as const } : {}),
+      statusChangedAt: old && old.value.status === status ? old.value.statusChangedAt : new Date().toISOString(),
+    };
+    if (old && JSON.stringify({ ...old.value, statusChangedAt: '' }) === JSON.stringify({ ...value, statusChangedAt: '' })) return old;
+    rev += 1;
+    return { uri: `${cfg.publicUrl}/x-perron/passes/${encodeURIComponent(p.number)}`, rev, value };
+  }
+  const norm = (x?: string) => (x ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+  /** The provider changed a pass: every space it is linked to reads it again, and their wallets hear of it. */
+  async function passChanged(n: string) {
+    const p = await readPass(n).catch(() => null);
+    if (!p) return;
+    for (const [account, sp] of spaces) {
+      if (!sp.passes.has(n)) continue;
+      sp.passes.set(n, passRecord(sp, p));
+      touched([account], 'pass');
+    }
+  }
+
+  /** Link a pass bought anywhere (myBuxi app, a shop) by its number: the provider's holder must be this traveller. */
+  app.post('/x-perron/spaces/:account/passes', async (c) => {
+    const r = reader(c);
+    if (r instanceof Response) return r;
+    const { number } = (await c.req.json().catch(() => ({}))) as { number?: string };
+    const n = (number ?? '').trim().toUpperCase();
+    if (!/^[A-Z0-9-]{4,24}$/.test(n)) return c.json({ error: 'number', message: 'enter the pass number' }, 400);
+    const p = await readPass(n);
+    if (!p) return c.json({ error: 'not_found', message: `${cfg.name} knows no pass ${n}` }, 404);
+    const h = r.sp.holder;
+    if (p.holderLastName && (norm(p.holderLastName) !== norm(h.lastName) || norm(p.holderFirstName) !== norm(h.firstName) || (p.holderDateOfBirth && h.birthDate && p.holderDateOfBirth !== h.birthDate))) {
+      return c.json({ error: 'holder', message: `this pass belongs to someone else` }, 403);
+    }
+    const rec = passRecord(r.sp, p);
+    r.sp.passes.set(n, rec);
+    log(`${cfg.id}: pass ${n} linked to space ${r.account}`);
+    return c.json(rec);
+  });
+  /** The linked passes; fresh=1 asks the provider again (a live check at use). */
+  app.get('/x-perron/spaces/:account/passes', async (c) => {
+    const r = reader(c);
+    if (r instanceof Response) return r;
+    if (c.req.query('fresh') === '1') {
+      for (const n of [...r.sp.passes.keys()]) {
+        try {
+          const p = await readPass(n);
+          if (p) r.sp.passes.set(n, passRecord(r.sp, p));
+        } catch (e) {
+          log(`${cfg.id}: pass ${n} not read again (${(e as Error).message})`);
+        }
+      }
+    }
+    return c.json({ rev, records: [...r.sp.passes.values()] });
+  });
+  app.delete('/x-perron/spaces/:account/passes/:number', (c) => {
+    const r = reader(c);
+    if (r instanceof Response) return r;
+    r.sp.passes.delete(c.req.param('number').toUpperCase());
+    return c.json({ ok: true });
+  });
+
   app.post('/x-perron/reset', (c) => {
     if (cfg.adminToken && !isAdmin(c)) return c.json({ error: 'admin' }, 403);
     reset();
@@ -332,8 +536,24 @@ export function createPerron(cfg: PerronConfig) {
       return [...tickets.values()].filter((k) => !basket || k.basketId === basket).sort((a, b) => b.record.rev - a.record.rev).slice(0, 60);
     };
     const row = (k: Kept): PortalTicket => ({ ...k.record.value, rev: k.record.rev });
-    app.get('/portal', (c) => c.html(portalPage({ name: cfg.name, tickets: shown(c).map(row), basket: c.req.query('basket') ?? '', needBasket: !!cfg.demoPublic && !c.req.query('basket'), done: c.req.query('done') ?? '' })));
+    app.get('/portal', (c) => c.html(portalPage({ name: cfg.name, tickets: shown(c).map(row), basket: c.req.query('basket') ?? '', needBasket: !!cfg.demoPublic && !c.req.query('basket'), done: c.req.query('done') ?? '', passDone: c.req.query('pass') ?? '' })));
     app.get('/portal/tickets.json', (c) => c.json({ rev, tickets: shown(c).map(row) }));
+    /** myBuxi withdraws a pass (through its own system); every space it is linked to shows it revoked. */
+    app.post('/portal/passes/cancel', async (c) => {
+      const form = await c.req.parseBody();
+      const basket = String(form.basket ?? '');
+      const n = String(form.number ?? '').trim().toUpperCase();
+      const page = (error: string, status: 404 | 409) => c.html(portalPage({ name: cfg.name, tickets: shown(c).map(row), basket, needBasket: false, done: '', error }), status);
+      if (!/^[A-Z0-9-]{4,24}$/.test(n)) return page('Enter a pass number.', 409);
+      try {
+        await osdm.post(`/x-passes/${encodeURIComponent(n)}/x-cancel`, {});
+      } catch (e) {
+        const why = e instanceof OsdmError ? (e.problems[0]?.title ?? `HTTP ${e.status}`) : (e as Error).message;
+        return page(`Not cancelled: ${why}`, e instanceof OsdmError && e.status === 404 ? 404 : 409);
+      }
+      await passChanged(n);
+      return c.redirect(`${cfg.publicUrl}/portal?${new URLSearchParams({ ...(basket ? { basket } : {}), pass: n })}`, 303);
+    });
     app.post('/portal/tickets/:fid/cancel', async (c) => {
       const form = await c.req.parseBody();
       const basket = String(form.basket ?? '');
@@ -392,11 +612,14 @@ function legsOf(b: smapi.Booking): Leg[] {
   const out: Leg[] = [];
   for (const t of b.trips ?? []) {
     for (const l of t.legs ?? []) {
-      const tl = (l as { timedLeg?: { start?: { stopPlaceRef?: { stopPlaceName?: string; stopPlaceRef?: string }; serviceDeparture?: { timetabledTime?: string } }; end?: { stopPlaceRef?: { stopPlaceName?: string; stopPlaceRef?: string }; serviceArrival?: { timetabledTime?: string } }; service?: { publishedServiceName?: string } } }).timedLeg;
+      type End = { stopPlaceName?: string; stopPlaceRef?: string | { stopPlaceRef?: string; stopPlaceName?: string } };
+      const tl = (l as { timedLeg?: { start?: End & { serviceDeparture?: { timetabledTime?: string } }; end?: End & { serviceArrival?: { timetabledTime?: string } }; service?: { publishedServiceName?: string } } }).timedLeg;
+      // OSDM: the name sits beside the stop's reference (an object, or its id as text in older answers).
+      const name = (e?: End) => e?.stopPlaceName ?? (typeof e?.stopPlaceRef === 'object' ? (e.stopPlaceRef.stopPlaceName ?? e.stopPlaceRef.stopPlaceRef) : e?.stopPlaceRef) ?? '';
       const cl = (l as { continuousLeg?: { start?: { name?: string }; end?: { name?: string }; timeWindowStart?: string; timeWindowEnd?: string } }).continuousLeg;
       if (tl) {
-        const from = tl.start?.stopPlaceRef?.stopPlaceName ?? tl.start?.stopPlaceRef?.stopPlaceRef ?? '';
-        const to = tl.end?.stopPlaceRef?.stopPlaceName ?? tl.end?.stopPlaceRef?.stopPlaceRef ?? '';
+        const from = name(tl.start);
+        const to = name(tl.end);
         out.push({ from, to, mode: 'train', ...(tl.start?.serviceDeparture?.timetabledTime ? { departure: iso(tl.start.serviceDeparture.timetabledTime) } : {}), ...(tl.end?.serviceArrival?.timetabledTime ? { arrival: iso(tl.end.serviceArrival.timetabledTime) } : {}), ...(tl.service?.publishedServiceName ? { line: tl.service.publishedServiceName } : {}) });
       } else if (cl) {
         out.push({ from: cl.start?.name ?? '', to: cl.end?.name ?? '', mode: 'ondemand', ...(t.startTime ? { departure: iso(t.startTime) } : {}), ...(t.endTime ? { arrival: iso(t.endTime) } : {}) });

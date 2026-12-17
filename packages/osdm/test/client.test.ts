@@ -19,6 +19,27 @@ describe('osdm client', () => {
     expect(err).toBeInstanceOf(OsdmError);
     expect(err.problems[0]?.title).toBe('Nope');
   });
+  it('asks for a new token once when the provider no longer knows its token (after a restart or reset)', async () => {
+    let n = 0;
+    const known = new Set<string>();
+    const fake = (async (url: string, init: RequestInit) => {
+      if (url.endsWith('/token')) {
+        const t = `t${++n}`;
+        known.add(t);
+        return new Response(JSON.stringify({ access_token: t, expires_in: 3600 }));
+      }
+      const auth = (init.headers as Record<string, string>).authorization?.slice(7) ?? '';
+      return known.has(auth) ? new Response(JSON.stringify({ ok: auth })) : new Response('{}', { status: 401 });
+    }) as unknown as typeof fetch;
+    const c = createOsdmClient({ base: 'http://x', tokenUrl: 'http://x/token', clientId: 'a', clientSecret: 'b', fetch: fake });
+    expect(await c.get('/a')).toEqual({ ok: 't1' });
+    known.clear();
+    expect(await c.get('/a')).toEqual({ ok: 't2' });
+    // Refused with a fresh token too: an error, not a loop.
+    const deny = (async (url: string) => (url.endsWith('/token') ? new Response(JSON.stringify({ access_token: 'x' })) : new Response('{}', { status: 401 }))) as unknown as typeof fetch;
+    const d = createOsdmClient({ base: 'http://x', tokenUrl: 'http://x/token', clientId: 'a', clientSecret: 'b', fetch: deny });
+    await expect(d.get('/a')).rejects.toMatchObject({ status: 401 });
+  });
   it('helpers', () => {
     expect(stopNumberOf('urn:uic:stn:8503000')).toBe('8503000');
     expect(priceValue(chf(33.2))).toBe(33.2);

@@ -120,5 +120,9 @@ children under 12 free with an adult, 12-15 half; Half Fare and GA not accepted.
   (10-ride card, transferable, one field per rider taken on prebooking, given back on release or refund),
   `LOYALTY_CARD` `GOTTHARD_MEMBER` / `ANDERMATT_GUEST` (10 % off single rides, any card number).
 - The offer part says what was applied (`appliedReductions`, `summary`), or why not (`x-cardRefused`, full fare).
-- `GET /x-passes/:number` (not OSDM): validity and fields left. A pass is refunded in full before its first day,
+- Seeded pass bought outside Plaza: `MBX-M-MIA621`, monthly, Mia Keller (2009-06-21), valid from 5 days before the
+  last reset; Pocket links it to a child profile by its number.
+- `GET /x-passes/:number` (not OSDM): validity, fields left and the holder (name, birth date: the Perron's holder
+  check). `POST /x-passes/:number/x-cancel` (authed, the provider cancels a pass: status `cancelled`; used by the
+  myBuxi Perron portal). A pass is refunded in full before its first day,
   a 10-ride card only while unused.

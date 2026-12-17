@@ -1,9 +1,11 @@
 # The Plaza demo (webshop of trains + on-demand shuttles) next to the Pareto stack (deploy/compose.yml)
 # on the same VM, as a compose project of its own: building or restarting it never touches Pareto,
-# Paths, Prism, Pendular or the statistics. One host (PLAZA_ADDRESS), in folders (Caddyfile here).
+# Paths, Prism, Pendular or the statistics. The shop's host has the admin, the mocks and Paths in folders;
+# Pocket and the two Perrons have hosts of their own (Caddyfile here).
 #
-#   plaza-web        the shop and the admin, and the proxy to everything else; joins Pareto's network
-#                    so that its Caddy (TLS, deploy/Caddyfile) reaches it as plaza-web:80
+#   plaza-web        the shop, the admin and Pocket, and the proxy to everything else, on four hosts
+#                    (PLAZA_ADDRESS, POCKET_ADDRESS, PERRON_SMAPI_ADDRESS, PERRON_MYBUXI_ADDRESS); joins Pareto's
+#                    network so that its Caddy (TLS, deploy/Caddyfile) reaches it as plaza-web:80
 #   plaza-api        the shop's API (apps/plaza-api)
 #   plaza-admin-api  the admin's API (apps/plaza-admin-api)
 #   plaza-db         their Postgres (volume plaza_db; both share it)
@@ -38,8 +40,12 @@ x-node: &node
   logging: *logging
 
 x-public: &public
-  # The visitor's browser goes to these: the host and the mocks' folders on it.
+  # The visitor's browser goes to these: the shop's host (with the mocks and Paths in folders), Pocket's host,
+  # and the two Perrons' hosts (myBuxi's portal, the ticket links).
   PLAZA_PUBLIC_URL: &url ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}
+  POCKET_PUBLIC_URL: &pocketUrl ${POCKET_PUBLIC_URL:-https://${POCKET_ADDRESS:-pocket-demo.localhost}}
+  PERRON_SMAPI_PUBLIC_URL: &smapiPerronUrl ${PERRON_SMAPI_PUBLIC_URL:-https://${PERRON_SMAPI_ADDRESS:-smapi.perron-demo.localhost}}
+  PERRON_MYBUXI_PUBLIC_URL: &mybuxiPerronUrl ${PERRON_MYBUXI_PUBLIC_URL:-https://${PERRON_MYBUXI_ADDRESS:-mybuxi.perron-demo.localhost}}
 
 services:
   plaza-web:
@@ -51,8 +57,18 @@ services:
         <<: *image-args
         VITE_PATHS_URL: /paths/
         VITE_PLAZA_STATS_WEBSITE: ${PLAZA_STATS_WEBSITE-8f3c2a61-5d4e-4b7a-9c1f-2e6d8a0b4c37}
+        # Pocket on its own host; it links back to the shop (and Paths in it) by full address.
+        VITE_POCKET_URL: ${POCKET_PUBLIC_URL:-https://${POCKET_ADDRESS:-pocket-demo.localhost}}/
+        VITE_PLAZA_SHOP_URL: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/
     image: plaza-web:local
     restart: unless-stopped
+    environment:
+      # The hosts this web server answers besides the shop's (Caddyfile).
+      POCKET_ADDRESS: ${POCKET_ADDRESS:-pocket-demo.localhost}
+      PERRON_SMAPI_ADDRESS: ${PERRON_SMAPI_ADDRESS:-smapi.perron-demo.localhost}
+      PERRON_MYBUXI_ADDRESS: ${PERRON_MYBUXI_ADDRESS:-mybuxi.perron-demo.localhost}
+      POCKET_PUBLIC_URL: *pocketUrl
+      PERRON_MYBUXI_PUBLIC_URL: *mybuxiPerronUrl
     expose: ["80"]
     networks: [default, pareto]
     mem_limit: 128m
@@ -106,7 +122,15 @@ services:
       SMAPI_BASE: http://plaza-perron:8811
       ONDEMAND_BASE: http://plaza-perron:8812
       PERRON_KEY: ${PLAZA_PERRON_KEY:-plaza-demo-key}
-      PERRON_MYBUXI_PORTAL: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/perron/mybuxi/portal
+      # Pocket (/pocket/) reads each traveller's space at the Perrons with its own key.
+      PERRON_POCKET_KEY: ${PLAZA_POCKET_KEY:-pocket-demo-key}
+      PERRON_MYBUXI_PORTAL: ${PERRON_MYBUXI_PUBLIC_URL:-https://${PERRON_MYBUXI_ADDRESS:-mybuxi.perron-demo.localhost}}/portal
+      # Pocket: its own host and its own SwissPass client (sign-in back to https://<pocket host>/api/pocket/auth/callback).
+      POCKET_WEB_URL: *pocketUrl
+      POCKET_SWISSPASS_CLIENT_ID: pocket-demo
+      POCKET_SWISSPASS_CLIENT_SECRET: pocket-demo-secret
+      # Demo: a new Pocket is connected to SBB and myBuxi at its first sign-in (no setup before the story).
+      POCKET_AUTO_CONNECT: "1"
       SMTP_URL: smtp://plaza-mailpit:1025
       # The hub: reset from the API, and the Behind the scenes panel loaded by the browser.
       PARTNERS_HUB: http://plaza-partners:8800
@@ -178,8 +202,8 @@ services:
       STRIPE_WEBHOOK_SECRET: whsec_mock_plaza
       # myBuxi's events go to its Perron, which passes them on to the shop.
       ONDEMAND_WEBHOOK_URL: http://plaza-perron:8812/x-perron/webhooks/osdm
-      # The shop's sign-in comes back to https://<host>/api/auth/callback.
-      SWISSPASS_CLIENTS: '[{"id":"plaza-demo","secret":"plaza-demo-secret","name":"Plaza","redirectPrefixes":["${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/"]}]'
+      # Two clients: the shop's sign-in comes back to https://<shop host>/api/auth/callback, Pocket's to its own host.
+      SWISSPASS_CLIENTS: '[{"id":"plaza-demo","secret":"plaza-demo-secret","name":"Plaza","redirectPrefixes":["${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/"]},{"id":"pocket-demo","secret":"pocket-demo-secret","name":"Pocket","redirectPrefixes":["${POCKET_PUBLIC_URL:-https://${POCKET_ADDRESS:-pocket-demo.localhost}}/"]}]'
     expose: ["8800", "8801", "8802", "8803", "8804"]
     healthcheck:
       # /state is for the admin in a public demo; the panel script is public.
@@ -201,10 +225,12 @@ services:
       PERRON_HOST: 0.0.0.0
       PERRON_SBB_UPSTREAM: http://plaza-partners:8803
       PERRON_MYBUXI_UPSTREAM: http://plaza-partners:8804
-      PERRON_SBB_PUBLIC_URL: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/perron/sbb
-      PERRON_MYBUXI_PUBLIC_URL: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/perron/mybuxi
+      PERRON_SBB_PUBLIC_URL: *smapiPerronUrl
+      PERRON_MYBUXI_PUBLIC_URL: *mybuxiPerronUrl
       PERRON_PLAZA_KEY: ${PLAZA_PERRON_KEY:-plaza-demo-key}
       PERRON_PLAZA_WEBHOOK: http://plaza-api:8791/api/webhooks/osdm
+      PERRON_POCKET_KEY: ${PLAZA_POCKET_KEY:-pocket-demo-key}
+      PERRON_POCKET_WEBHOOK: http://plaza-api:8791/api/pocket/webhooks/perron
       # Public demo: the myBuxi portal shows one basket's riders (?basket=); reset with X-Demo-Admin.
       DEMO_PUBLIC: "1"
       DEMO_ADMIN_TOKEN: ${PLAZA_DEMO_ADMIN_TOKEN}

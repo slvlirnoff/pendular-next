@@ -52,6 +52,11 @@ export interface Traveller {
   pass?: TravellerPass;
   /** The card was read from its issuer (the signed-in customer's own SwissPass), not typed: number and last day. */
   cardFrom?: { issuer: 'swisspass'; number?: string; validUntil?: string };
+  /**
+   * From the booker's Pocket: a person who lets them book (companion) or a child they are guardian of. Their own
+   * traveller account goes on the booking (x-account), so the ticket reaches their own Pocket too.
+   */
+  pocket?: { account: string; via: 'companion' | 'guardian' };
 }
 
 export interface Customer {

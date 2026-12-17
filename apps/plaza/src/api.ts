@@ -7,6 +7,16 @@ export type { TicketRecord };
 export type { Basket, Customer, CatalogueProduct, PassKind, PassProduct, Place, SbbProduct, Traveller };
 
 /** A pass in the catalogue (price in centimes, for one zone). */
+/** Someone in the signed-in customer's Pocket they may book for. */
+export interface PocketPerson {
+  account: string;
+  via: 'companion' | 'guardian';
+  firstName: string;
+  lastName: string;
+  birthDate?: string;
+  scopes: string[];
+}
+
 export interface CataloguePass {
   product: PassProduct;
   operator: string;
@@ -142,6 +152,8 @@ export const api = {
   rideStatus: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/ride-status`),
   reset: () => call<{ ok: boolean; scope: 'mine' | 'all'; baskets?: number; partners: string }>('POST', '/api/demo/reset'),
   orders: () => call<{ orders: OrderLine[] }>('GET', '/api/me/orders'),
+  /** People the signed-in customer may book for, from their Pocket (companions who agreed, their children). */
+  pocketPeople: () => call<{ people: PocketPerson[] }>('GET', '/api/pocket/people'),
   /** A traveller's own ticket, by the link the purchaser passed on: what the provider keeps now. */
   ticket: (link: string) => call<{ ticket: TicketRecord; rev: number; linkUntil?: string }>('GET', `/api/tickets/${encodeURIComponent(link)}`),
   pdfUrl: (id: string, seg: string, n: number) => {

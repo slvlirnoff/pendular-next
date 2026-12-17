@@ -139,6 +139,9 @@ services:
       PENDULAR_DEMO_ADDRESS: ${PENDULAR_DEMO_ADDRESS:-pendular-demo.localhost}
       # The Plaza demo (deploy/plaza): shop, admin, mock partners and Paths with on-demand.
       PLAZA_ADDRESS: ${PLAZA_ADDRESS:-plaza-demo.localhost}
+      POCKET_ADDRESS: ${POCKET_ADDRESS:-pocket-demo.localhost}
+      PERRON_SMAPI_ADDRESS: ${PERRON_SMAPI_ADDRESS:-smapi.perron-demo.localhost}
+      PERRON_MYBUXI_ADDRESS: ${PERRON_MYBUXI_ADDRESS:-mybuxi.perron-demo.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # The runs of update-data.sh, for the page at /pipeline/ (deploy/pipeline).

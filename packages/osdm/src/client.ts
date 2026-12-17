@@ -48,7 +48,7 @@ export function createOsdmClient(opts: OsdmClientOptions) {
     return token.value;
   }
 
-  async function call<T>(method: string, path: string, body?: unknown, o: CallOptions = {}): Promise<T> {
+  async function call<T>(method: string, path: string, body?: unknown, o: CallOptions = {}, retried = false): Promise<T> {
     const headers: Record<string, string> = { accept: 'application/json', ...opts.headers, ...o.headers };
     if (opts.requestor) headers['Requestor'] = opts.requestor;
     if (opts.acceptLanguage) headers['Accept-Language'] = opts.acceptLanguage;
@@ -59,7 +59,11 @@ export function createOsdmClient(opts: OsdmClientOptions) {
     const q = o.query ? Object.entries(o.query).filter(([, v]) => v !== undefined) as [string, string][] : [];
     const url = `${opts.base}${path}${q.length ? `?${new URLSearchParams(q)}` : ''}`;
     const res = await f(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(opts.timeoutMs ?? 15_000) });
-    if (res.status === 401 && token) token = null;
+    if (res.status === 401 && t) {
+      // A token the provider no longer knows (it restarted or was reset): refused before any work, so ask once more.
+      token = null;
+      if (!retried) return call<T>(method, path, body, o, true);
+    }
     const text = await res.text();
     const json = text ? safeJson(text) : undefined;
     if (!res.ok) {
