@@ -404,15 +404,27 @@ export function pocket(d: PocketDeps) {
       const account = await ensure(c);
       const kids = await wards(account);
       const parts = await Promise.all([alertsOf(account, true), ...kids.map((k) => alertsOf(k.account, false))]);
-      const list = parts.flatMap((x) => x.list).sort((a, b) => b.value.createdAt.localeCompare(a.value.createdAt)).slice(0, 60);
+      // One card per event: a child's notification that my own space already has (I bought it, or we ride
+      // together) is dropped, and so is "a ticket for you, bought by me" (my order already says it).
+      const me = await profileOf(account);
+      const key = (a: Alert) => [a.publisher.id, a.kind, a.subject?.ticket ?? '', a.kind === 'trip_changed' ? `${a.subject?.booking}|${a.ride?.status}|${a.ride?.windowStart}|${a.ride?.windowEnd}` : '', a.subject?.pass ?? ''].join('|');
+      const mine = new Set(parts[0]!.list.map((a) => key(a.value)));
+      const byMe = (a: Alert) => !!a.by && !!me && a.by.firstName === me.firstName && a.by.lastName === me.lastName;
+      const kidsOwn = parts.slice(1).flatMap((x) => x.list).filter((a) => !mine.has(key(a.value)) && !(a.value.kind === 'ticket_issued' && byMe(a.value)));
+      // Two children on one ride: one card.
+      const seenKid = new Set<string>();
+      const kidsList = kidsOwn.filter((a) => (a.value.kind === 'trip_changed' ? !seenKid.has(key(a.value)) && !!seenKid.add(key(a.value)) : true));
+      const list = [...parts[0]!.list, ...kidsList].sort((a, b) => b.value.createdAt.localeCompare(a.value.createdAt)).slice(0, 60);
       const seen = (await db.query<{ alerts_seen_at: string | Date | null }>('select alerts_seen_at from pocket_account where account = $1', [account])).rows[0]?.alerts_seen_at;
       const seenAt = seen ? new Date(seen).toISOString() : null;
       return { alerts: list, unread: list.filter((a) => !seenAt || a.value.createdAt > seenAt).length, seenAt, errors: [...new Set(parts.flatMap((x) => x.errors))] };
     },
     /** The traveller looked at the notifications: none unread. */
-    async alertsSeen(c: Customer) {
+    async alertsSeen(c: Customer, until?: string) {
       const account = await ensure(c);
-      await db.query('update pocket_account set alerts_seen_at = $2 where account = $1', [account, now().toISOString()]);
+      // Up to the newest one shown: one that arrived meanwhile stays unread.
+      const t = until && Number.isFinite(Date.parse(until)) ? new Date(Math.min(Date.parse(until), now().getTime())).toISOString() : now().toISOString();
+      await db.query('update pocket_account set alerts_seen_at = greatest(coalesce(alerts_seen_at, $2::timestamptz), $2::timestamptz) where account = $1', [account, t]);
     },
 
     /** Link a pass bought anywhere by its number (myBuxi): the Perron checks the holder. */

@@ -172,7 +172,7 @@ export function shop(d: ShopDeps) {
     const account = b.customer?.sub ? accountOf(b.customer) : undefined;
     if (!account || !d.alerts) return;
     try {
-      await d.alerts.write(account, { ...a, subject: { ...(a.subject ?? {}), ...(b.orderNo ? { order: b.orderNo } : {}) }, url: `${d.webUrl}/order/${b.id}` });
+      await d.alerts.write(account, { ...a, subject: { ...(a.subject ?? {}), ...(b.orderNo ? { order: b.orderNo } : {}) }, url: `${d.webUrl}/api/auth/login?${new URLSearchParams({ returnTo: `/order/${b.id}` })}` });
     } catch (e) {
       step(b, 'alert_failed', `notification not kept: ${(e as Error).message}`);
     }
@@ -538,8 +538,9 @@ export function shop(d: ShopDeps) {
     await save(b);
     if (!ok) throw new ShopError('refund_pending', `The tickets are cancelled, but the refund of ${chf(r.amount.amount)} to your card did not go through. Try again in a moment; otherwise Plaza support pays it back.`, 502);
     if (r.amount.amount > 0) {
+      // The three kinds of refund: a whole segment (s.refund), one traveller's tickets, an operator-cancelled ticket.
       const x = r as Payout & { travellerId?: string; fulfillmentId?: string };
-      const seg = x.fulfillmentId ? b.segments.find((g) => g.tickets?.some((k) => k.fulfillmentId === x.fulfillmentId)) : undefined;
+      const seg = b.segments.find((g) => g.refund === r) ?? (x.fulfillmentId ? b.segments.find((g) => g.tickets?.some((k) => k.fulfillmentId === x.fulfillmentId)) : undefined);
       await tell(b, { kind: 'refund_paid', summary: seg ? `${seg.from.name} → ${seg.to.name}` : orderSummary(b), amount: r.amount, ...personOf(b, x.travellerId), ...(x.fulfillmentId ? { subject: { ticket: x.fulfillmentId } } : {}), text: `${chf(r.amount.amount)} paid back to your card` });
     }
     await refundMail(b, r.amount.amount, mailWhat, problems);

@@ -443,15 +443,20 @@ export function createPerron(cfg: PerronConfig) {
     const ride: NonNullable<Alert['ride']> = { status: r.status as NonNullable<Alert['ride']>['status'], ...(r.window?.start ? { windowStart: iso(r.window.start) } : {}), ...(r.window?.end ? { windowEnd: iso(r.window.end) } : {}), ...(r.vehicle?.name ? { vehicle: r.vehicle.name } : {}) };
     const summaryOf = [...tickets.values()].find((k) => k.record.value.bookingId === bookingId)?.record.value.summary;
     const base = { kind: 'trip_changed', ride, subject: { booking: bookingId }, ...(summaryOf ? { summary: summaryOf } : {}), ...(summary ? { text: summary } : {}) };
+    // Only people still on the ride: a rider whose ticket was cancelled or given back hears no more of it.
+    const theirs = [...tickets.values()].map((k) => k.record.value).filter((v) => v.bookingId === bookingId);
+    const riding = (p: Person) => !theirs.some((v) => v.passenger.account === p.account) || theirs.some((v) => v.passenger.account === p.account && v.status === 'active');
+    const active = [...info.passengers.values()].filter(riding);
+    if (!active.length) return;
     const told = new Set<string>();
-    for (const p of info.passengers.values()) {
+    for (const p of active) {
       if (!p.account || told.has(p.account)) continue;
       told.add(p.account);
       alert(p.account, base);
     }
     // The purchaser who does not ride: hears it for the people on the ride.
     const buyer = info.purchaser?.account;
-    if (buyer && !told.has(buyer)) alert(buyer, { ...base, ...(info.passengers.size === 1 ? { person: about([...info.passengers.values()][0]!) } : {}) });
+    if (buyer && !told.has(buyer)) alert(buyer, { ...base, ...(active.length === 1 ? { person: about(active[0]!) } : {}) });
   }
 
   // ── Wallets: a traveller's own space (their tickets as traveller and as purchaser, their linked passes). ──

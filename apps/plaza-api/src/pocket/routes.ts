@@ -43,7 +43,8 @@ export function pocketRoutes(p: Pocket, me: (c: Context) => Customer | undefined
   app.get('/tickets', async (c) => c.json(await p.tickets(who(c))));
   app.get('/alerts', async (c) => c.json(await p.alerts(who(c))));
   app.post('/alerts/seen', async (c) => {
-    await p.alertsSeen(who(c));
+    const b = await body<{ until?: string }>(c);
+    await p.alertsSeen(who(c), typeof b.until === 'string' ? b.until : undefined);
     return c.body(null, 204);
   });
   app.post('/perrons/:id', async (c) => {

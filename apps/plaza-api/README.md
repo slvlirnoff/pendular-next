@@ -72,7 +72,11 @@ instead of the partners' panel).
    `/x-plaza/spaces/:account/{readers,alerts}` with the wallet's `X-Perron-Key`): order paid, booking failed, refund due
    (operator cancel) and refund paid, each with the amount and the order link. Signed-in customers only. Pocket shows
    them under the bell (`GET /api/pocket/alerts`, `POST /api/pocket/alerts/seen`; unread count since the last look,
-   `pocket_account.alerts_seen_at`), live through the same SSE. Plaza appears as a third space on the profile screen.
+   `pocket_account.alerts_seen_at`), live through the same SSE. Plaza appears as a third space on the profile screen. One card per event: a child's
+   notification already in the guardian's own space is dropped. The order link goes through the shop's sign-in
+   (`/api/auth/login?returnTo=/order/<id>`), since Pocket's session is not the shop's. Redeploy: Pockets made before
+   this are not connected to Plaza's space (auto-connect is at the first sign-in): connect it on the profile screen,
+   or reset the demo.
 
 Every step and partner call is an event (table `event`, read by the admin); internal steps stream as SSE at
 `/api/demo/events?basket=` in the mocks' console JSON (`partner: "plaza"`) for the Behind the scenes panel.

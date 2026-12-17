@@ -192,6 +192,8 @@ describe('wallet spaces', () => {
     const trip = await until(async () => (await alerts(ANNA)).find((x) => x.kind === 'trip_changed'));
     expect(trip).toMatchObject({ ride: { status: 'WINDOW_NARROWED', windowStart: expect.any(String), windowEnd: expect.any(String) }, subject: { booking: b.booking!.id } });
     expect(() => lex.assertValidRecord(NSID.alert, trip)).not.toThrow();
+    // Luca is no longer on the ride: he hears nothing of it.
+    expect((await alerts(LUCA)).some((x) => x.kind === 'trip_changed')).toBe(false);
     // since=<rev>: only what is new.
     const all = (await (await fetch(sp(ANNA, '/alerts'), { headers: pocket })).json()) as { rev: number; records: { rev: number }[] };
     expect(((await (await fetch(sp(ANNA, `/alerts?since=${all.records[0]!.rev}`), { headers: pocket })).json()) as { records: unknown[] }).records).toHaveLength(0);

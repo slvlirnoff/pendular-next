@@ -64,7 +64,8 @@ export function AlertsPage() {
   }, [alerts, since]);
   // Seen once shown, and so is what arrives while the page is open.
   useEffect(() => {
-    if (alerts?.unread && since !== undefined) void pocketApi.alertsSeen().then(() => setAlerts({ ...alerts, unread: 0, seenAt: new Date().toISOString() })).catch(() => undefined);
+    const newest = alerts?.alerts[0]?.value.createdAt;
+    if (alerts?.unread && since !== undefined && newest) void pocketApi.alertsSeen(newest).then(() => setAlerts({ ...alerts, unread: 0, seenAt: newest })).catch(() => undefined);
   }, [alerts, since, setAlerts]);
   if (!alerts) return <p className="muted">{t('loading')}</p>;
   const isNew = (a: PocketAlert) => since === null || (!!since && a.value.createdAt > since);
@@ -286,8 +287,8 @@ export function PeoplePage() {
     const token = link.split('#invite/')[1];
     if (!token) return;
     let gone = false;
-    void pocketApi.invitation(token).catch(() => {
-      if (!gone) setLink('');
+    void pocketApi.invitation(token).catch((e) => {
+      if (!gone && (e as { status?: number }).status === 404) setLink('');
     });
     return () => {
       gone = true;
