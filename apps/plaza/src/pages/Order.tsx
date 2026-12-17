@@ -252,6 +252,12 @@ const nameOf = (b: BasketView, k: Ticket) => {
 const arrivalAt = (s: Segment, pickup: string) => new Date(Date.parse(pickup) + Date.parse(s.arrival) - Date.parse(s.departure)).toISOString();
 
 /** One operator's part: the itinerary, then a QR per traveller (the gateways issue one ticket each). */
+/** What stays on a line once tickets on it were cancelled or given back: the price less what is paid back or owed. */
+function keptOf(s: Segment): number {
+  const back = (s.tickets ?? []).reduce((n, k) => n + (k.refundPending?.amount ?? k.refunded?.amount.amount ?? 0), 0);
+  return Math.max(0, (s.offer?.price.amount ?? 0) - back);
+}
+
 function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
   const { t } = useApp();
   const basketId = b.id;
@@ -265,7 +271,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
         <span className="lbl">{product ? t('showId') : train ? t('showConductor') : t('showDriver')}</span>
         <div className="spread">
           <b>{product ? `${productTitle(s, t)} · SBB` : train ? `Train · SBB · ${t('class2')}` : `myBuxi · ${t('seatsN', { n: s.seats ?? 1 })}`}</b>
-          <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
+          <span className="tab">{s.offer ? chf(keptOf(s)) : ''}</span>
         </div>
         {product && <span className="small">{segmentValidity(s, t)}</span>}
         {!product && <ul className="timeline">

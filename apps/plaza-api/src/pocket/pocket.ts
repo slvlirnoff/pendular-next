@@ -112,6 +112,8 @@ export function pocket(d: PocketDeps) {
   const db = d.db;
   const now = d.now ?? (() => new Date());
   const listeners = new Map<string, Set<(e: PocketEvent) => void>>();
+  /** First sign-ins still connecting their spaces (auto-connect). */
+  const connecting = new Map<string, Promise<void>>();
 
   const markets = d.marketplaces ?? [];
   /** Every space Pocket connects to: the providers' Perrons, then the marketplaces'. */
@@ -146,18 +148,27 @@ export function pocket(d: PocketDeps) {
     const account = accountOf(c);
     if (!account || !c.sub) throw new PocketError('sign_in', 'sign in with SwissPass first', 401);
     const fresh = (await db.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing returning account', [account, c.sub])).rows.length > 0;
+    // The first screen asks several things at once: each waits for the first sign-in's connections.
+    let done: () => void = () => undefined;
+    if (!fresh) await connecting.get(account);
+    else if (d.autoConnect) connecting.set(account, new Promise<void>((ok) => (done = ok)));
     if (!(await profileOf(account))) {
       const p: Profile = { $type: NSID.profile, firstName: c.firstName, lastName: c.lastName, ...(c.birthDate ? { birthDate: c.birthDate } : {}), walkSpeed: 'normal' };
       await putRecord(db, account, NSID.profile, 'self', p);
     }
     if (fresh && d.autoConnect) {
-      for (const p of sources) {
-        try {
-          await connectSpace(p, account);
-          await db.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [account, p.id]);
-        } catch {
-          // A provider not answering now: the traveller connects it later on the profile screen.
+      try {
+        for (const p of sources) {
+          try {
+            await connectSpace(p, account);
+            await db.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [account, p.id]);
+          } catch {
+            // A provider not answering now: the traveller connects it later on the profile screen.
+          }
         }
+      } finally {
+        connecting.delete(account);
+        done();
       }
     }
     return account;

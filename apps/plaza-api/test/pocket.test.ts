@@ -400,7 +400,9 @@ describe('Pocket', () => {
   it('plain dev: Pocket signs in through the shop and stays signed in; a new Pocket is connected at once', async () => {
     const mia = await browser('sp-a40e77d2-mia', false, PLAIN);
     expect((await mia.call('GET', '/api/pocket/session')).json.customer).toEqual({ firstName: 'Mia', lastName: 'Keller' });
-    expect((await mia.call('GET', '/api/pocket/me')).json.perrons.map((p: any) => `${p.id}:${p.connected}:${p.passes}`)).toEqual(['sbb:true:false', 'mybuxi:true:true']);
+    // The first screen asks for tickets, notifications and the profile at once: every answer sees the connections.
+    const [, , me] = await Promise.all([mia.call('GET', '/api/pocket/tickets'), mia.call('GET', '/api/pocket/alerts'), mia.call('GET', '/api/pocket/me')]);
+    expect(me.json.perrons.map((p: any) => `${p.id}:${p.connected}:${p.passes}`)).toEqual(['sbb:true:false', 'mybuxi:true:true']);
     await mia.call('POST', '/api/pocket/auth/logout');
     expect((await mia.call('GET', '/api/pocket/session')).json.customer).toBeNull();
   });
