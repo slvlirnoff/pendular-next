@@ -195,6 +195,9 @@ http://{$PERRON_MYBUXI_ADDRESS:mybuxi.perron-demo.localhost} {
 		}
 	}
 	handle_path /partners/ondemand/* {
+		# mybuxi's back office (dispatch, cancellations) is for its Perron on the inside only.
+		@backOffice path_regexp ^/(x-operations|x-operator-cancel|x-passes/[^/]+/x-cancel|bookings/[^/]+/fulfillments/[^/]+/x-operator-cancel)
+		respond @backOffice 403
 		reverse_proxy plaza-partners:8804 {
 			flush_interval -1
 		}

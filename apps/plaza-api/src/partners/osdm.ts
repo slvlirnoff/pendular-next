@@ -56,7 +56,7 @@ export function passengerType(t: Traveller, on: string): string {
 export const anonymousPassengers = (ts: Traveller[], on: string, operator = false): smapi.AnonymousPassengerSpecification[] =>
   ts.map((t) => ({ externalRef: t.id, type: passengerType(t, on), dateOfBirth: t.birthDate, cards: cardsFor(t, operator) }));
 
-/** Every traveller by name (a family: the booker enters partner and children); contact details go on the purchaser. */
+/** Every traveller by name (a family: the booker enters partner and children); contact details go on the purchaser. The operator also gets x-swisspass. */
 export const passengerSpecs = (ts: Traveller[], on: string, operator = false): smapi.PassengerSpecification[] =>
   ts.map((t) => ({
     externalRef: t.id,
@@ -64,6 +64,8 @@ export const passengerSpecs = (ts: Traveller[], on: string, operator = false): s
     dateOfBirth: t.birthDate,
     cards: cardsFor(t, operator),
     detail: { firstName: t.firstName, lastName: t.lastName },
+    // The on-demand operator finds a rider by their SwissPass card number (hotline, portal); only a number read from SwissPass.
+    ...(operator && t.cardFrom?.number ? { 'x-swisspass': t.cardFrom.number } : {}),
   }));
 
 /** The person who books and pays, who may not travel. */

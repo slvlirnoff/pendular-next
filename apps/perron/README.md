@@ -30,9 +30,17 @@ This demo runs two Perrons in one process (`src/server.ts`):
 - **Ticket links.** Each record has a link token (`<perron>.<random>`): whoever holds it reads that one ticket
   (`GET /x-perron/links/:token`), until 48 hours after the ticket's validity ends. The purchaser passes it on to the
   traveller. A cancelled ticket shows its status, not its barcode.
-- **Provider portal (mybuxi).** A page for the provider's staff: the rides and their riders, and "Cancel this
-  rider" with a reason. It calls the provider's own system (`x-operator-cancel` on the mybuxi mock); the
-  provider then sends `FULFILLMENT_CHANGED` for that one fulfilment, as it would for a hotline cancel.
+- **Provider portal (mybuxi).** A page for the provider's staff. The day's board from mybuxi's own dispatch
+  (`GET /x-operations` on the mock: vans, runs that pool rides, seats used of 7, ride status), each booking with its
+  riders (name, child age, SwissPass number, mybuxi pass, fare, ticket status), passes sold, and the tickets that are
+  on no run of the day. A search over riders: words match name, purchaser, SwissPass number (with or without dashes),
+  booking code or id, pass number, places and van; a time (from, to) limits it to the pick-ups of the day shown;
+  status active or cancelled. Cancellations, each with a reason, through the provider's own system
+  (`POST /x-operator-cancel` on the mock): one rider, a whole booking, a van run (every booking on it, seeded rides
+  of others taken off), or a van out of service (its runs left that day). The provider sends one
+  `FULFILLMENT_CHANGED` per booking, as for a hotline cancel. The SwissPass number comes from the marketplace
+  (`x-swisspass` on the passenger specification, Plaza sends it to the on-demand operator when it read the card
+  from SwissPass); the Perron keeps it for the portal only, not in the ticket records.
 
 - **Traveller spaces (wallets).** Each traveller account has a space at the Perron: the tickets where that account
   travels or is the purchaser, and the passes linked to it. A wallet (`X-Perron-Key` of a wallet, e.g. Pocket) reads
@@ -59,11 +67,15 @@ No extra trust layer: the barcode is the provider's own and the provider checks 
 | `POST /x-perron/spaces/:account/passes` `{number}`, `GET …[?fresh=1]`, `DELETE …/:number` | connected wallet | passes linked by number (holder checked) |
 | `GET /x-perron/spaces/:account/alerts?since=` | connected wallet | the traveller's notifications (shared alert schema), newest first: `ticket_issued` (to the traveller, `by` = the purchaser), `ticket_cancelled` (traveller and purchaser), `ticket_refunded`, `trip_changed` (mybuxi pick-up window, time, van on its way), `pass_revoked`. Kept in memory, last 100 per space |
 | `POST /portal/passes/cancel` | provider staff | cancel a pass at mybuxi (demo); linked spaces and their wallets are told |
-| `GET /portal`, `POST /portal/tickets/:fid/cancel` | provider staff | the portal (mybuxi) |
+| `GET /portal?basket=&day=&q=&from=&to=&status=` | provider staff | the portal (mybuxi): board of the day, search |
+| `POST /portal/cancel` `{scope: rider\|booking\|run\|van, id, reason, basket, back}` | provider staff | cancel through mybuxi's back office |
+| `POST /portal/tickets/:fid/cancel` | provider staff | one rider (older form, kept) |
 | `POST /x-perron/reset` | demo (`X-Demo-Admin`) | clear the records |
 | `GET /x-perron/health` | anyone | status and record count |
 
-In the public demo (`DEMO_PUBLIC=1`) the portal shows one basket's riders (`?basket=`), and only the portal,
+In the public demo (`DEMO_PUBLIC=1`) the portal names one basket's riders (`?basket=`; it opens on the day of
+that basket's next ride). Other visitors' bookings on the board show as seats only, the search covers the basket,
+and a run or a van can be cancelled only when every booking on it is the basket's. Only the portal,
 the links and health are published by Caddy (`deploy/plaza/Caddyfile`), each Perron on its own host
 (smapi.perron-demo, mybuxi.perron-demo).
 
