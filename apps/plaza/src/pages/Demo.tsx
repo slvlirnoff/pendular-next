@@ -57,7 +57,7 @@ export function DemoDashboard() {
     document.title = t('dashTitle');
   }, [t]);
   const p = config?.partners ?? {};
-  const consoles: [string, string | undefined][] = [['SwissPass', p.swisspass], ['Stripe', p.stripe], ['SBB SMAPI', p.smapi], ['myBuxi', p.ondemand], [t('demoMybuxiPortal'), p.mybuxiPortal ? `${p.mybuxiPortal}${basket ? `?basket=${encodeURIComponent(basket)}` : ''}` : undefined], [t('demoInbox'), p.mail]];
+  const consoles: [string, string | undefined][] = [['SwissPass', p.swisspass], ['Stripe', p.stripe], ['SBB SMAPI', p.smapi], ['mybuxi', p.ondemand], [t('demoMybuxiPortal'), p.mybuxiPortal ? `${p.mybuxiPortal}${basket ? `?basket=${encodeURIComponent(basket)}` : ''}` : undefined], [t('demoInbox'), p.mail]];
   return (
     <div className="dash">
       <header className="top">

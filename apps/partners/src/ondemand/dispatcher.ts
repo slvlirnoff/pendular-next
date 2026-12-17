@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 /**
- * A small dispatcher for myBuxi Gotthard (GTFS-Flex zone odv_31): four vans, seat capacity, pooling of rides
+ * A small dispatcher for mybuxi Gotthard (GTFS-Flex zone odv_31): four vans, seat capacity, pooling of rides
  * going the same way at about the same time, the service hours and booking horizon from the feed.
  * Drive times are straight-line distance × 1.4 at 45 km/h (no road network in the mock).
  */

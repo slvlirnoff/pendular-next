@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Plaza demo partners: hub :8800 (Behind the scenes panel), SwissPass :8801, Stripe :8802, SBB SMAPI :8803,
-# myBuxi on-demand :8804, the Perrons in front of SBB (:8811) and myBuxi (:8812, portal /portal), and Mailpit (SMTP 1025, inbox http://localhost:8025) when it can be started:
+# mybuxi on-demand :8804, the Perrons in front of SBB (:8811) and mybuxi (:8812, portal /portal), and Mailpit (SMTP 1025, inbox http://localhost:8025) when it can be started:
 # a mailpit binary on PATH, else Docker (axllent/mailpit). Without Mailpit the Email tab stays empty.
 # See apps/partners/README.md.
 set -uo pipefail

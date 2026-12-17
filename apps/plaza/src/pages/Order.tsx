@@ -141,7 +141,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
                   (s.tickets ?? []).map((k, n) =>
                     hasPdf(k) && !k.refunded && s.booking?.status !== 'refunded' ? (
                       <a key={`${s.id}-${n}`} className="cta2 cta-s" href={api.pdfUrl(b.id, s.id, n)} target="_blank" rel="noreferrer">
-                        {s.gateway === 'smapi' ? 'SBB' : 'myBuxi'} · {nameOf(b, k) ?? t('travellers')}
+                        {s.gateway === 'smapi' ? 'SBB' : 'mybuxi'} · {nameOf(b, k) ?? t('travellers')}
                       </a>
                     ) : null,
                   ),
@@ -206,7 +206,7 @@ function TravellerRefunds({ b, busy, run, msg }: { b: BasketView; busy: boolean;
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
             {offered.parts.map((p) => {
               const s = b.segments.find((x) => x.id === p.segId);
-              return <li key={p.offerId}>{s?.gateway === 'smapi' ? 'SBB' : 'myBuxi'} · {s?.product ? productTitle(s, t) : `${s?.from.name} → ${s?.to.name}`}: {chf(p.amount.amount)}</li>;
+              return <li key={p.offerId}>{s?.gateway === 'smapi' ? 'SBB' : 'mybuxi'} · {s?.product ? productTitle(s, t) : `${s?.from.name} → ${s?.to.name}`}: {chf(p.amount.amount)}</li>;
             })}
           </ul>
           <div className="row">
@@ -225,7 +225,7 @@ function TravellerRefunds({ b, busy, run, msg }: { b: BasketView; busy: boolean;
   );
 }
 
-const providerOf = (s: Segment) => (s.kind === 'ondemand' || (s.kind === 'pass' && !s.product) ? 'myBuxi' : 'SBB');
+const providerOf = (s: Segment) => (s.kind === 'ondemand' || (s.kind === 'pass' && !s.product) ? 'mybuxi' : 'SBB');
 
 /** The traveller's own link to their ticket: the purchaser copies it and sends it on. */
 function ShareLink({ link, name }: { link: string; name?: string }) {
@@ -280,7 +280,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
         <span className="lbl">{product ? t('showId') : train ? t('showConductor') : t('showDriver')}</span>
         <div className="spread">
-          <b>{product ? `${productTitle(s, t)} · SBB` : train ? `Train · SBB · ${t('class2')}` : `myBuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
+          <b>{product ? `${productTitle(s, t)} · SBB` : train ? `Train · SBB · ${t('class2')}` : `mybuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
           <span className="tab">{s.offer ? chf(keptOf(s)) : ''}</span>
         </div>
         {product && <span className="small">{segmentValidity(s, t)}</span>}
@@ -350,7 +350,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
   );
 }
 
-/** A myBuxi pass: its number (what the holder gives when booking a ride), validity, QR, refund before it starts. */
+/** A mybuxi pass: its number (what the holder gives when booking a ride), validity, QR, refund before it starts. */
 function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
   const { t } = useApp();
   const refunded = s.booking?.status === 'refunded';
@@ -363,7 +363,7 @@ function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolea
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
         <span className="lbl">{t('passNo')}</span>
         <div className="spread">
-          <b>{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · myBuxi Gotthard</b>
+          <b>{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · mybuxi Gotthard</b>
           <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
         </div>
         {s.pass?.number && <span className="passno">{s.pass.number}</span>}

@@ -24,7 +24,7 @@ import type {
 } from './types.js';
 import type { PathsExtras } from './extras.js';
 import { withSeats, type FlexSeats } from './seats.js';
-import { checkTrip, mergeHops, padConnection, pickupsInside, retimeDirect, type FlexCatalogue, type RoadClosure } from './flex.js';
+import { checkTrip, mergeHops, operatorName, padConnection, pickupsInside, retimeDirect, type FlexCatalogue, type RoadClosure } from './flex.js';
 import { BadRequest } from './http.js';
 import { parkRailTrips, type ParkRailDeps } from './parkRail.js';
 import { tripId } from './tripId.js';
@@ -441,7 +441,7 @@ function flexLeg(l: MLeg): TripLeg {
     realTime: false,
     durationMin: Math.round(l.duration / 60),
     distanceM: Math.round(l.distance ?? (geometry ? pathLengthM(geometry) : 0)),
-    line: { name: zone, ...(l.agencyName ? { operator: l.agencyName } : {}) },
+    line: { name: operatorName(zone), ...(l.agencyName ? { operator: l.agencyName } : {}) },
     ...(geometry ? { geometry } : {}),
   };
 }
@@ -468,7 +468,7 @@ function toTrip(it: MItinerary, streetAs?: LegMode, flex?: FlexCatalogue): Trip 
     const ride = id && flex ? flex.ride(id, leg.departure, leg.arrival, later) : null;
     if (ride) {
       leg.onDemand = ride;
-      leg.line = { name: ride.service, operator: ride.operator };
+      leg.line = { name: operatorName(ride.service), operator: ride.operator };
     }
   });
   // MOTIS puts a walk of no length on each side of a shuttle (to and from the street): left out.

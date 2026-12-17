@@ -1,5 +1,5 @@
 /**
- * Plaza's two OSDM gateways: SBB SMAPI 1.1.29 for trains, and the on-demand operator (myBuxi Gotthard,
+ * Plaza's two OSDM gateways: SBB SMAPI 1.1.29 for trains, and the on-demand operator (mybuxi Gotthard,
  * OSDM 3.12 trips with a DEMAND_RESPONSIVE ContinuousLeg). Both share offers, bookings, fulfillments and
  * refund offers; the on-demand gateway adds the trip search, on-hold offers and zones.
  * Same code against the mocks and the real gateways: only base URLs and credentials change.
@@ -29,7 +29,7 @@ function cards(card: Card): smapi.CardReference[] {
   return [];
 }
 
-/** myBuxi's cards (issuer 9039, the operator's code): passes as TRAVEL_PASS / MULTI_RIDE, discount cards as LOYALTY_CARD. */
+/** mybuxi's cards (issuer 9039, the operator's code): passes as TRAVEL_PASS / MULTI_RIDE, discount cards as LOYALTY_CARD. */
 const OPERATOR_CARDS: Record<PassKind, Pick<smapi.CardReference, 'type' | 'code'>> = {
   'mybuxi-week': { type: 'TRAVEL_PASS', code: 'MYBUXI_WEEK' },
   'mybuxi-month': { type: 'TRAVEL_PASS', code: 'MYBUXI_MONTH' },

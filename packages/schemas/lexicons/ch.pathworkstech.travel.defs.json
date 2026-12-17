@@ -10,7 +10,7 @@
       "properties": {
         "id": { "type": "string", "maxLength": 64, "knownValues": ["sbb", "mybuxi", "swisspass"] },
         "name": { "type": "string", "maxLength": 128 },
-        "code": { "type": "string", "maxLength": 16, "description": "Company code, e.g. RICS 1185 for SBB, 9039 for myBuxi." }
+        "code": { "type": "string", "maxLength": 16, "description": "Company code, e.g. RICS 1185 for SBB, 9039 for mybuxi." }
       }
     },
     "person": {

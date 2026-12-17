@@ -1,6 +1,6 @@
 /*
  * <plaza-demo-panel hub="http://localhost:8800" basket="B-7F3K" [mode="rail"] [plaza-events="…/api/demo/events"]>
- * The "Behind the scenes" panel of the Plaza demo: every call to SwissPass, Stripe, SBB SMAPI and myBuxi
+ * The "Behind the scenes" panel of the Plaza demo: every call to SwissPass, Stripe, SBB SMAPI and mybuxi
  * for one basket, as it happens, in plain words; partner tabs; fault switches; reset. Plain JS, Shadow DOM.
  * Served by the partners hub at /panel.js. Plaza places it beside the shop; the mock sign-in and payment
  * pages show it folded into a rail.
@@ -12,7 +12,7 @@
     swisspass: { name: 'SwissPass', color: '#a84c2b' },
     stripe: { name: 'Stripe', color: '#6d28d9' },
     smapi: { name: 'SBB SMAPI', color: '#43705d' },
-    ondemand: { name: 'myBuxi', color: '#0f766e' },
+    ondemand: { name: 'mybuxi', color: '#0f766e' },
     mail: { name: 'Email', color: '#636b78' },
   };
   const TABS = ['all', 'swisspass', 'stripe', 'smapi', 'ondemand', 'mail'];
@@ -228,17 +228,17 @@ svg.map{width:100%;height:auto;background:#f7f7f5;border:1px solid var(--b);bord
         <div class="sub">${b.history.map((h) => hm(h.at) + ' ' + esc(h.note)).join(' · ')}</div></div>`).join('');
     }
     ondemandHtml(s) {
-      if (!s) return '<div class="empty">myBuxi not reachable.</div>';
+      if (!s) return '<div class="empty">mybuxi not reachable.</div>';
       const b = s.bookings?.[0];
       const steps = ['BOOKED', 'WINDOW_NARROWED', 'TIME_CONFIRMED', 'VEHICLE_ON_ITS_WAY', 'PICKED_UP', 'DROPPED_OFF'];
       const words = { BOOKED: 'Booked', WINDOW_NARROWED: 'Window narrowed', TIME_CONFIRMED: 'Time confirmed', VEHICLE_ON_ITS_WAY: 'Vehicle on its way', PICKED_UP: 'Picked up', DROPPED_OFF: 'Dropped off' };
       const done = b ? new Set(b.steps.map((x) => x.status)) : new Set();
-      return `<div class="sec"><div class="row"><b>myBuxi Gotthard · dispatcher</b><span class="sub">${s.vehicles.length} vans</span></div>${this.mapSvg(s, b?.id)}</div>
+      return `<div class="sec"><div class="row"><b>mybuxi Gotthard · dispatcher</b><span class="sub">${s.vehicles.length} vans</span></div>${this.mapSvg(s, b?.id)}</div>
         ${b ? `<div class="sec"><div class="row"><b>${esc(b.label)}</b><span class="st ${b.status === 'FULFILLED' ? '' : 'i'}">${esc(b.status)}</span></div>
           <div class="sub">${b.passengers.length} rider${b.passengers.length > 1 ? 's' : ''}: ${b.passengers.map((p) => esc(p.name) + ' ' + chf(p.price)).join(', ')}${b.ride.coRiders ? ' · shares the van with ' + b.ride.coRiders + ' other' + (b.ride.coRiders > 1 ? 's' : '') : ''}</div>
           <div class="steps">${steps.map((k) => { const x = b.steps.find((y) => y.status === k); return `<div class="step"><span class="ring ${done.has(k) ? 'done' : ''}"></span><span><b>${words[k]}</b>${x ? ' · <span class="muted">' + esc(x.note) + '</span>' : ''}</span><span class="t">${x ? hm(x.at) : ''}</span></div>`; }).join('')}</div>
           ${b.status === 'FULFILLED' && b.ride.status !== 'DROPPED_OFF' ? `<div class="row"><button class="btn p sm" type="button" data-play="${esc(b.id)}">Play the ride</button><button class="btn sm" type="button" data-step="${esc(b.id)}">Next step</button></div>` : ''}</div>`
-        : '<div class="empty">No myBuxi ride for this basket yet.</div>'}
+        : '<div class="empty">No mybuxi ride for this basket yet.</div>'}
         ${s.searches?.length ? `<div class="sec"><div class="lbl">Searches</div>${s.searches.slice(0, 5).map((x) => `<div class="say">${hm(x.at)} · ${esc(x.from)} → ${esc(x.to)}: ${esc(x.note)}</div>`).join('')}</div>` : ''}`;
     }
     mapSvg(s, focus) {
@@ -254,7 +254,7 @@ svg.map{width:100%;height:auto;background:#f7f7f5;border:1px solid var(--b);bord
       }
       for (const st of s.stops) g += `<circle cx="${X(st.lon)}" cy="${Y(st.lat)}" r="3.5" fill="#71869a"/><text x="${Number(X(st.lon)) + 5}" y="${Number(Y(st.lat)) + 4}" font-size="10" fill="#38434d" font-family="Inter,sans-serif">${esc(st.name.replace(', Bahnhof', '').replace('Andermatt, ', ''))}</text>`;
       for (const v of s.vehicles) g += `<rect x="${Number(X(v.lon)) - 8}" y="${Number(Y(v.lat)) - 16}" width="16" height="11" rx="3" fill="#0f766e"/><text x="${X(v.lon)}" y="${Number(Y(v.lat)) - 8}" font-size="7.5" fill="#fff" text-anchor="middle" font-family="Inter,sans-serif">${esc(v.name.replace('Bus ', 'B'))}</text>`;
-      return `<svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of the myBuxi Gotthard zone with the vans">${g}</svg>`;
+      return `<svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of the mybuxi Gotthard zone with the vans">${g}</svg>`;
     }
     mailHtml(list) {
       if (!list) return '<div class="empty">The test inbox (Mailpit) is not reachable.</div>';

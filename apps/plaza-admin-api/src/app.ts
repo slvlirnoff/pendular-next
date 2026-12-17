@@ -203,7 +203,7 @@ export function createApp(o: AppOptions) {
         }
         const max = r2(parts.reduce((t, x) => t + Math.max(0, x.max), 0));
         const amount = body.amount == null ? max : r2(Number(body.amount));
-        // A traveller who rode free (a child under 12 on myBuxi, GA on the train) has CHF 0 to give back: cancel the ticket only.
+        // A traveller who rode free (a child under 12 on mybuxi, GA on the train) has CHF 0 to give back: cancel the ticket only.
         const freeTraveller = !!body.travellerId && max === 0 && amount === 0;
         if (!freeTraveller && (!(amount > 0) || amount > max + 0.001)) throw new Refuse('bad_amount', `The amount must be between CHF 0.01 and CHF ${max.toFixed(2)}.`, 400);
         if (session.role === 'support' && amount > SUPPORT_REFUND_LIMIT_CHF) throw new Refuse('over_limit', `Support can refund up to CHF ${SUPPORT_REFUND_LIMIT_CHF}. Ask an admin.`, 403);
@@ -253,7 +253,7 @@ export function createApp(o: AppOptions) {
     return c.json(await Q.orderDetail(db, scope(c), b.order_id));
   });
 
-  // An operator cancelled one traveller's ticket (e.g. myBuxi through its Perron portal): the shop marked it
+  // An operator cancelled one traveller's ticket (e.g. mybuxi through its Perron portal): the shop marked it
   // refund pending. Paying it back moves real money (Stripe), so the shop API does it; this route checks the
   // role and the limit, then asks the shop.
   app.post('/tickets/:id/settle', async (c) => {
