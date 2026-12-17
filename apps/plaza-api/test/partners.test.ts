@@ -159,6 +159,12 @@ describe('Plaza with the partner mocks', () => {
       expect(state[k].bookings[0]).toMatchObject({ purchaser: 'Rosa Muster', status: 'PREBOOKED' });
       expect(state[k].bookings[0].passengers.map((x: { name: string }) => x.name)).toEqual(['Anna Muster', 'Marco Muster', 'Lea Muster', 'Nino Muster']);
     }
+    // The pick-up window the basket shows (10 min, as Paths showed it) is the one mybuxi books: its portal, the
+    // booking Perron and Pocket read show the same, not mybuxi's own ±15 min.
+    const shown = h.json.segments[1].window;
+    expect(Date.parse(shown.end) - Date.parse(shown.start)).toBe(10 * 60_000);
+    const booked = state.ondemand.rides.find((r: { bookingId: string }) => r.bookingId === h.json.segments[1].booking.id);
+    expect([booked.windowStart, booked.windowEnd]).toEqual([shown.start, shown.end]);
 
     // More time: the hold never gets shorter; SMAPI books a fresh offer, mybuxi extends with an on-hold offer.
     const e = await call('POST', `/api/baskets/${id}/extend`);

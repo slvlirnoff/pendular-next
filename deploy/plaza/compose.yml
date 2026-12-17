@@ -308,6 +308,10 @@ services:
       FLEX_SEATS_OSDM: odv_31=http://plaza-partners:8804
       FLEX_SEATS_CLIENT_ID: paths
       FLEX_SEATS_CLIENT_SECRET: paths-demo-secret
+      # Train prices from the SBB mock that the shop buys from: Paths shows what the basket will charge.
+      FARES_OSDM: http://plaza-partners:8803
+      FARES_CLIENT_ID: paths
+      FARES_CLIENT_SECRET: paths-demo-secret
       PARKING_PATH: /data/parking.json
       VALHALLA_URL: "off"
       PORT: "8787"

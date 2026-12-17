@@ -8,3 +8,4 @@ export { parkRailTrips, isRushHour, type ParkRailAnswer, type ParkRailDeps, type
 export { fareTrip, groupFare, type FareLeg, type FareTrip } from './fares.js';
 export { GatewayExtras, type ClassOccupancy, type OccupancyAsk, type PathsExtras } from './extras.js';
 export { OsdmSeats, withSeats, type FlexSeats, type SeatAsk } from './seats.js';
+export { OsdmFares, ShopFareExtras } from './osdmFares.js';

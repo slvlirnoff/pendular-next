@@ -136,7 +136,8 @@ function shared(client: OsdmClient, cfg: GatewayConfig, operator = false) {
       if (!s.offer) throw new Error('no offer');
       const pur = purchaserSpec(purchaser);
       const req: smapi.BookingRequest = {
-        offers: [{ offerId: s.offer.offerId, passengerRefs: ts.map((t) => t.id), afterSaleByRetailerOnly: null }],
+        // A ride: the pick-up window the basket showed (extension; the operator keeps it if it fits its own).
+        offers: [{ offerId: s.offer.offerId, passengerRefs: ts.map((t) => t.id), afterSaleByRetailerOnly: null, ...(operator && s.kind === 'ondemand' && s.window ? { 'x-pickupWindow': { start: s.window.start, end: s.window.end } } : {}) } as smapi.BookingRequest['offers'][number]],
         passengerSpecifications: passengerSpecs(ts, s.departure, operator).map((p) => (accounts.travellers?.[p.externalRef] ? ({ ...p, 'x-account': accounts.travellers[p.externalRef] } as typeof p) : p)),
         ...(pur ? { purchaser: accounts.purchaser ? ({ ...pur, 'x-account': accounts.purchaser } as typeof pur) : pur } : {}),
         externalRef: `${basketId}-${s.id}`,
