@@ -558,19 +558,24 @@ export class MotisPaths implements PathsProvider {
   }
 
   /**
-   * Where a street is lived on: the middle of its numbered houses. MOTIS gives a whole street as one
-   * point anywhere along it: "Gotthardstrasse, Hospental" landed 2.7 km up the pass road, closed
-   * and far from any stop in winter, so no trip at all (17.12.2026). Null when no house is known.
+   * Where a street is lived on: its numbered house nearest the town it belongs to. MOTIS gives a
+   * whole street as one point anywhere along it: "Gotthardstrasse, Hospental" landed 2.7 km up the
+   * pass road, closed and far from any stop in winter, so no trip at all (17.12.2026). The town, not
+   * the middle of the houses: "Furkastrasse, Realp" has houses up to the pass hotels. Null when no
+   * house is known.
    */
   private async housesOf(m: MMatch, lang: string): Promise<LatLon | null> {
     const street = m.street ?? m.name;
     const town = m.areas?.find((a) => a.default)?.name ?? m.areas?.[0]?.name;
-    const hits = await this.get<MMatch[]>('/api/v1/geocode', { text: [street, '1', town].filter(Boolean).join(' '), language: lang, place: latlon(m), placeBias: 1 }).catch(() => [] as MMatch[]);
+    const ask = (text: string) => this.get<MMatch[]>('/api/v1/geocode', { text, language: lang, place: latlon(m), placeBias: 1 }).catch(() => [] as MMatch[]);
+    const [hits, places] = await Promise.all([ask([street, '1', town].filter(Boolean).join(' ')), town ? ask(town) : Promise.resolve([] as MMatch[])]);
     const houses = hits.filter((h) => h.type === 'ADDRESS' && h.houseNumber && (h.street ?? h.name) === street && (h.zip ?? '') === (m.zip ?? '') && flatM(m, h) <= STREET_SPAN_M);
     if (!houses.length) return null;
-    const mid = { lat: houses.reduce((s, h) => s + h.lat, 0) / houses.length, lon: houses.reduce((s, h) => s + h.lon, 0) / houses.length };
-    // The house nearest the middle: a point on the street, not between two of its arms.
-    const near = houses.reduce((a, b) => (flatM(mid, b) < flatM(mid, a) ? b : a));
+    const centre = places.find((p) => p.type === 'PLACE' && p.name === town && flatM(m, p) <= STREET_SPAN_M) ?? {
+      lat: houses.reduce((s, h) => s + h.lat, 0) / houses.length,
+      lon: houses.reduce((s, h) => s + h.lon, 0) / houses.length,
+    };
+    const near = houses.reduce((a, b) => (flatM(centre, b) < flatM(centre, a) ? b : a));
     return { lat: near.lat, lon: near.lon };
   }
 

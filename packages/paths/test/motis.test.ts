@@ -122,10 +122,26 @@ describe('Paths on MOTIS', () => {
     const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch });
     const [p] = await paths.places({ text: 'Gotthardstrasse Hospental', lang: 'de' });
     expect(p).toMatchObject({ name: 'Gotthardstrasse', kind: 'address', detail: '6493 Hospental', lat: 46.6196541, lon: 8.5692364 });
-    expect(asked[1]!.searchParams.get('text')).toBe('Gotthardstrasse 1 Hospental');
+    expect(asked.map((u) => u.searchParams.get('text'))).toContain('Gotthardstrasse 1 Hospental');
     // No house known: the point MOTIS gave.
     const bare = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch: (async () => new Response(JSON.stringify([street]))) as typeof globalThis.fetch });
     expect(await bare.places({ text: 'Gotthardstrasse', lang: 'de' })).toMatchObject([{ lat: 46.595219, lon: 8.5623818 }]);
+  });
+
+  it('places a street at its house nearest the town, not among houses up a pass road', async () => {
+    // Furkastrasse, Realp (MOTIS 17.12): the street at the summit, houses from the village to the pass hotels.
+    const areas = [{ name: 'Realp', adminLevel: 8, default: true }];
+    const street = { type: 'ADDRESS', name: 'Furkastrasse', street: 'Furkastrasse', zip: '6491', areas, id: 's', lat: 46.5727, lon: 8.4152 };
+    const house = (n: string, lat: number, lon: number) => ({ type: 'ADDRESS', name: 'Furkastrasse', street: 'Furkastrasse', houseNumber: n, zip: '6491', areas, id: n, lat, lon });
+    const houses = [house('1', 46.5731, 8.4160), house('140', 46.5745, 8.4210), house('147', 46.5931, 8.4605), house('160', 46.5760, 8.4300), house('100', 46.5905, 8.4925)];
+    const realp = { type: 'PLACE', name: 'Realp', id: 'r', lat: 46.5988, lon: 8.5021, areas };
+    const fetch = (async (input: URL | RequestInfo) => {
+      const text = new URL(String(input)).searchParams.get('text') ?? '';
+      const body = text === 'Realp' ? [realp] : text.includes(' 1 ') ? houses : [street];
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch });
+    expect(await paths.places({ text: 'Furkastrasse Realp', lang: 'de' })).toMatchObject([{ name: 'Furkastrasse', lat: 46.5905, lon: 8.4925 }]);
   });
 
   it('names a point of the map by the nearest address, keeping the point itself', async () => {
