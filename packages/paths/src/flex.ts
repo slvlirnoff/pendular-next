@@ -52,17 +52,14 @@ export const FLEX_FARES: Record<string, FlexFare> = {
   'myBuxi-Gotthard': { chf: 8, source: 'https://mybuxi.ch/fahrgaeste/regionen/gotthardregion/', freeUnder: 12, halfUnder: 16 },
 };
 
+import { operatorName } from './names.js';
+export { operatorName };
+
 /**
  * The seats of one vehicle, by service (GTFS route_short_name): the feed does not say. A group
  * larger than that gets no shuttle (one ride per van would be two bookings, and the vans may
  * not both be free). A service not listed: Paths warns from {@link LARGE_GROUP_WARN} people on.
  */
-/**
- * A name from the feed as Paths shows it: the operator writes itself "mybuxi" (the national feed
- * still says "myBuxi Gotthardregion", "myBuxi-Gotthard"). Only for display: services stay keys as in the feed.
- */
-export const operatorName = (s: string): string => s.replace(/\bmyBuxi/g, 'mybuxi');
-
 export const FLEX_VAN_SEATS: Record<string, number> = {
   // The demo's mybuxi vans (apps/partners, the mybuxi mock): 7 seats each, small children included.
   'myBuxi-Gotthard': 7,

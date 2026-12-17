@@ -322,6 +322,8 @@ export interface TripsQuery {
   /** Earlier or later connections of the same search. */
   cursor?: string;
   lang: string;
+  /** Public transport alone, at once: the answer says whether shuttles are still to come (`shuttlesLater`). */
+  quick?: boolean;
 }
 
 export interface TripsAnswer {
@@ -337,12 +339,20 @@ export interface TripsAnswer {
    * `parkRailNone`: a car was to be driven to the first stop, but no P+Rail car park does
    * better than public transport from the door.
    */
-  notes?: ('bikeCarriageUnknown' | 'parkRailNone' | 'shuttleGroupTooLarge')[];
+  notes?: ('bikeCarriageUnknown' | 'parkRailNone' | 'shuttleGroupTooLarge' | 'shuttleTooEarly' | 'shuttlesFailed')[];
   /**
    * With the note `shuttleGroupTooLarge` (shuttles were left out: the group does not fit in one
    * van): the seats of the smallest van among them.
    */
   vanSeats?: number;
+  /**
+   * With the note `shuttleTooEarly` (shuttles were left out: the day is further ahead than a zone
+   * takes bookings): when the first of them can be booked (ISO). `shuttlesFailed` is the
+   * planner's own: the search with shuttles failed after the trains were shown.
+   */
+  shuttlesBookableFrom?: string;
+  /** A quick answer (`quick`) without the shuttles that the full search may add. */
+  shuttlesLater?: true;
 }
 
 /** The run of one vehicle, from its first stop to its last. */

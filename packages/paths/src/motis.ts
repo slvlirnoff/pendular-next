@@ -198,8 +198,15 @@ const DIRECT_MAX_S = { walk: 45 * 60, bike: 60 * 60, car: 90 * 60 } as const;
  * minutes to Göschenen: over the 15 minutes of a walk alone, and no trip was found.
  */
 const SHUTTLE_REACH_S = 45 * 60;
-/** The shuttle for the whole way (Realp to Göschenen, the walks to and from the road). */
-const SHUTTLE_DIRECT_S = 60 * 60;
+/** How long, and how many, trip answers are kept for the same search again (MotisPaths.trips). */
+const TRIPS_KEPT_MS = 60_000;
+const TRIPS_KEPT_MAX = 300;
+/**
+ * The shuttle for the whole way (Realp to Göschenen, the walks to and from the road): a walk to
+ * the shuttle ({@link SHUTTLE_WALK_MAX_S}) and the longest ride of a zone. MOTIS searches the
+ * streets of the whole country for it: 60 minutes took twice as long as 45 and found no more.
+ */
+const SHUTTLE_DIRECT_S = 45 * 60;
 /** The walk to or from a shuttle, in seconds: further than to a stop, the shuttle saves the rest. */
 const SHUTTLE_WALK_MAX_S = 30 * 60;
 const MODES_OF: Record<TransitGroup, string[]> = {
@@ -230,33 +237,45 @@ export function shuttleWalksFit(it: { legs: { mode: string; duration: number }[]
   });
 }
 
+/** At which ends of a trip a shuttle is searched for (the ends in or near a zone). */
+export interface ShuttleEnds {
+  from: boolean;
+  to: boolean;
+  /** The shuttle for the whole way: both ends in one zone (a shuttle does not leave its zone). */
+  whole: boolean;
+}
+
 /**
  * The MOTIS parameters of a trip search, from the traveller's options. `bikeCarriage`: the
  * timetable says which vehicles carry bikes, so that the others can be left out.
  */
-export function planParams(o: TripOptions, bikeCarriage = false, flex = false): Record<string, string | number | boolean> {
+export function planParams(o: TripOptions, bikeCarriage = false, flex: boolean | ShuttleEnds = false): Record<string, string | number | boolean> {
   const access = o.bikeAlong ? 'bike' : o.access;
   const egress = o.bikeAlong ? 'bike' : o.egress;
   // Shuttles where the traveller would otherwise walk: a bike or a car does not board one.
-  const shuttle = flex && o.onDemand && !o.bikeAlong;
-  const street = (by: 'walk' | 'bike' | 'car') => (shuttle && by === 'walk' ? 'WALK,FLEX' : STREET_MODE[by]);
+  const shuttle = !!flex && o.onDemand && !o.bikeAlong;
+  // Only at an end in or near a zone: a shuttle search at the other end costs as much and finds
+  // nothing (from Andermatt to Zürich, about half the time of the search).
+  const ends: ShuttleEnds = typeof flex === 'object' ? flex : { from: true, to: true, whole: true };
+  const at = { from: shuttle && ends.from, to: shuttle && ends.to, whole: shuttle && ends.whole };
+  const street = (by: 'walk' | 'bike' | 'car', on: boolean) => (on && by === 'walk' ? 'WALK,FLEX' : STREET_MODE[by]);
   // The whole way by the means of getting to the stop, except by car: Paths plans public transport.
   const direct = access === 'bike' ? 'bike' : 'walk';
   const all = TRANSIT_GROUPS.every((g) => o.modes.includes(g));
   const walkMax = walkMaxS(o);
-  const reach = (by: 'walk' | 'bike' | 'car') => (by !== 'walk' ? ACCESS_MAX_S[by] : shuttle ? Math.max(walkMax, SHUTTLE_REACH_S) : walkMax);
+  const reach = (by: 'walk' | 'bike' | 'car', on: boolean) => (by !== 'walk' ? ACCESS_MAX_S[by] : on ? Math.max(walkMax, SHUTTLE_REACH_S) : walkMax);
   return {
     ...(o.maxChanges !== null ? { maxTransfers: o.maxChanges } : {}),
     ...(o.walk !== 'normal' ? { pedestrianSpeed: WALK_SPEED[o.walk] } : {}),
     ...(o.walk === 'slow' ? { transferTimeFactor: SLOW_TRANSFER_FACTOR } : {}),
     ...(o.stepFree ? { pedestrianProfile: 'WHEELCHAIR' } : {}),
     ...(o.bikeAlong && bikeCarriage ? { requireBikeTransport: true } : {}),
-    ...(access !== 'walk' || shuttle ? { preTransitModes: street(access) } : {}),
-    ...(egress !== 'walk' || shuttle ? { postTransitModes: street(egress) } : {}),
-    ...(reach(access) !== ACCESS_MAX_S.walk ? { maxPreTransitTime: reach(access) } : {}),
-    ...(reach(egress) !== ACCESS_MAX_S.walk ? { maxPostTransitTime: reach(egress) } : {}),
-    directModes: street(direct),
-    maxDirectTime: shuttle && direct === 'walk' ? SHUTTLE_DIRECT_S : DIRECT_MAX_S[direct],
+    ...(access !== 'walk' || at.from ? { preTransitModes: street(access, at.from) } : {}),
+    ...(egress !== 'walk' || at.to ? { postTransitModes: street(egress, at.to) } : {}),
+    ...(reach(access, at.from) !== ACCESS_MAX_S.walk ? { maxPreTransitTime: reach(access, at.from) } : {}),
+    ...(reach(egress, at.to) !== ACCESS_MAX_S.walk ? { maxPostTransitTime: reach(egress, at.to) } : {}),
+    directModes: street(direct, at.whole),
+    maxDirectTime: at.whole && direct === 'walk' ? SHUTTLE_DIRECT_S : DIRECT_MAX_S[direct],
     ...(all ? {} : { transitModes: o.modes.flatMap((g) => MODES_OF[g]).join(',') }),
   };
 }
@@ -608,7 +627,27 @@ export class MotisPaths implements PathsProvider {
     return board;
   }
 
-  async trips(q: TripsQuery): Promise<TripsAnswer> {
+  /**
+   * Answers of the last minute, by search: the same search comes again when the traveller goes
+   * back from the shop to Paths, reloads, or opens a shared link (a search with shuttles takes
+   * seconds). The answer of a minute ago is still the answer: seats are kept as long (OsdmSeats).
+   */
+  private readonly answers = new Map<string, { at: number; value: Promise<TripsAnswer> }>();
+
+  trips(q: TripsQuery): Promise<TripsAnswer> {
+    const now = Date.now();
+    const key = JSON.stringify(q);
+    const hit = this.answers.get(key);
+    if (hit && now - hit.at < TRIPS_KEPT_MS) return hit.value;
+    if (this.answers.size >= TRIPS_KEPT_MAX) for (const [k, v] of this.answers) if (now - v.at >= TRIPS_KEPT_MS || this.answers.size >= TRIPS_KEPT_MAX) this.answers.delete(k);
+    const value = this.search(q);
+    this.answers.set(key, { at: now, value });
+    // A failed search is not kept: the next one asks again.
+    value.catch(() => this.answers.get(key)?.value === value && this.answers.delete(key));
+    return value;
+  }
+
+  private async search(q: TripsQuery): Promise<TripsAnswer> {
     const a = await this.plan(q);
     await this.withOccupancy(a.trips.flatMap((t) => t.legs.flatMap((l) => (l.from.stopId ? [{ item: l, from: l.from.stopId, ...(l.to.stopId ? { to: l.to.stopId } : {}) }] : []))));
     return a;
@@ -677,9 +716,23 @@ export class MotisPaths implements PathsProvider {
     // from each car park, and the drive is put in front.
     const byCar = !!pr && q.options.access === 'car' && !q.options.bikeAlong;
     // Shuttles only where one of the ends is in or near a zone: otherwise one search is enough.
-    const near = (e: Endpoint) => !!this.o.flex?.zonesIn({ lat: e.lat - ZONE_REACH_DEG, lon: e.lon - ZONE_REACH_DEG }, { lat: e.lat + ZONE_REACH_DEG, lon: e.lon + ZONE_REACH_DEG }).length;
-    const flex = this.o.flex && (near(q.from) || near(q.to)) ? this.o.flex : undefined;
-    const params = planParams(byCar ? { ...q.options, access: 'walk' } : q.options, this.o.bikeCarriage === true, !!flex);
+    const zonesNear = (e: Endpoint) => this.o.flex?.zonesIn({ lat: e.lat - ZONE_REACH_DEG, lon: e.lon - ZONE_REACH_DEG }, { lat: e.lat + ZONE_REACH_DEG, lon: e.lon + ZONE_REACH_DEG }).map((z) => z.id) ?? [];
+    const near = (e: Endpoint) => zonesNear(e).length > 0;
+    // Both ends in one zone: a shuttle there and a train or bus is refused (a detour: the
+    // shuttle goes the whole way, checkTrip), so only the shuttle for the whole way is searched.
+    // Each end searched by shuttle costs seconds: MOTIS drives the streets of the whole country.
+    const cat = this.o.flex;
+    const sameZone = !!cat && cat.zonesIn(q.from, q.from).some((z) => cat.contains(z.id, q.from) && cat.contains(z.id, q.to));
+    // The shuttle for the whole way where one zone is near both ends (a walk into it may come first).
+    const toZones = new Set(zonesNear(q.to));
+    const whole = zonesNear(q.from).some((z) => toZones.has(z));
+    const ends: ShuttleEnds = sameZone ? { from: false, to: false, whole: true } : { from: near(q.from), to: near(q.to), whole };
+    const withFlex = this.o.flex && (sameZone || ends.from || ends.to) ? this.o.flex : undefined;
+    // "quick": public transport alone, at once; the shuttles come with the full answer (Paths
+    // shows the trains while the search with shuttles, several times slower, runs).
+    const later = !!q.quick && !!withFlex && q.options.onDemand && !q.options.bikeAlong;
+    const flex = q.quick ? undefined : withFlex;
+    const params = planParams(byCar ? { ...q.options, access: 'walk' } : q.options, this.o.bikeCarriage === true, flex ? ends : false);
     // Driven to a car park: no shuttle from there.
     if (byCar && typeof params.preTransitModes === 'string') params.preTransitModes = 'WALK';
     // With car parks, "earlier" and "later" are times of our own: one MOTIS cursor per search would not do.
@@ -729,12 +782,18 @@ export class MotisPaths implements PathsProvider {
     // One seat each, small children included: a group larger than a van gets no shuttle (and is told).
     const people = q.options.adults + q.options.children.length;
     let tooLarge: number | undefined;
+    let bookableFrom: string | undefined;
     const usable = (t: Trip) => {
       if (!flex) return true;
       const why = checkTrip(t, flex, now, this.o.closures, people);
       if (why === 'groupTooLarge') {
         const seats = Math.min(...t.legs.flatMap((l) => (l.onDemand?.vanSeats ? [l.onDemand.vanSeats] : [])));
         tooLarge = Math.min(tooLarge ?? Infinity, seats);
+      }
+      // Too far ahead to book (a zone books up to 14 days ahead): the traveller is told from when.
+      if (why === 'tooEarly') {
+        const from = t.legs.flatMap((l) => (l.onDemand?.bookFrom ? [l.onDemand.bookFrom] : [])).sort()[0];
+        if (from && (!bookableFrom || from < bookableFrom)) bookableFrom = from;
       }
       return why === null;
     };
@@ -757,10 +816,12 @@ export class MotisPaths implements PathsProvider {
       // What the operators say of the seats at each planned pick-up (a full van, its next free one).
       trips: flex && this.o.seats ? await withSeats(list, people, this.o.seats) : list,
       direct: (res.direct ?? []).filter((it) => !hasShuttle(it)).slice(0, 1).map((it) => toTrip(it, street)),
-      ...(more.notes?.length || tooLarge ? { notes: [...(more.notes ?? []), ...(tooLarge ? (['shuttleGroupTooLarge'] as const) : [])] } : {}),
+      ...(more.notes?.length || tooLarge || bookableFrom ? { notes: [...(more.notes ?? []), ...(tooLarge ? (['shuttleGroupTooLarge'] as const) : []), ...(bookableFrom ? (['shuttleTooEarly'] as const) : [])] } : {}),
       ...(tooLarge && Number.isFinite(tooLarge) ? { vanSeats: tooLarge } : {}),
+      ...(bookableFrom ? { shuttlesBookableFrom: bookableFrom } : {}),
       ...(more.earlier ? { earlier: more.earlier } : {}),
       ...(more.later ? { later: more.later } : {}),
+      ...(later ? { shuttlesLater: true } : {}),
     });
     if (!byCar) {
       return answer(home, {

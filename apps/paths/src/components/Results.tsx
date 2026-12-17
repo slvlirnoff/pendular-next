@@ -2,7 +2,7 @@ import type { Trip } from '@pareto/paths/types';
 import { doorNames, type TripEnds } from '@pareto/paths/ticket';
 import { duration, hhmm } from '@web/lib/format.js';
 import { isRide } from '../lib/mapdata.js';
-import { distance, minutesUntil, liveEnds, scheduledEnds } from '../lib/time.js';
+import { dayLabel, distance, minutesUntil, liveEnds, scheduledEnds } from '../lib/time.js';
 import type { TripsState } from '../lib/useTrips.js';
 import { useI18n, type K, type T } from '../i18n/index.js';
 import { platformLabel } from './Departures.js';
@@ -13,6 +13,8 @@ import { fullShuttle, groupSize, shuttleFare, shuttleWait, type Group } from '..
 import { trainPayers } from '@pareto/paths/options';
 import { OccupancyGauge, fullest } from './OccupancyGauge.js';
 import { LegChain, ModeIcon } from './LineBadge.js';
+import { bookLink, tripTotal } from '../lib/book.js';
+import { track } from '../lib/track.js';
 
 export const changesLabel = (n: number, t: T) => (n === 0 ? t('p.res.direct') : t('p.res.changes', { n }));
 
@@ -34,7 +36,7 @@ interface Props {
 
 /** The connections found, in the order they leave; and the whole way on foot or by bike when that is an option. */
 export function Results(props: Props) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { state } = props;
   const loaded = state.loaded;
   const now = loaded ? new Date(loaded.now).getTime() : 0;
@@ -57,18 +59,23 @@ export function Results(props: Props) {
           </p>
         )}
         {state.status === 'ready' && loaded && loaded.trips.length + loaded.direct.length === 0 && <p className="hint">{t('p.res.none')}</p>}
+        {state.status === 'ready' && loaded && loaded.trips.length + loaded.direct.length === 0 && loaded.notes.includes('shuttleTooEarly') && loaded.bookableFrom && <p className="footnote">{t('p.res.tooEarly', { date: dayLabel(loaded.bookableFrom, lang) })}</p>}
         {state.status === 'ready' && loaded && loaded.trips.length + loaded.direct.length === 0 && loaded.notes.includes('shuttleGroupTooLarge') && (
           <p className="footnote">{t('p.res.groupTooLarge', { n: groupSize(props.group), seats: loaded.vanSeats ?? 0 })}</p>
         )}
+        {state.status === 'partial' && loaded && loaded.trips.length + loaded.direct.length === 0 && <p className="hint is-busy">{t('p.res.shuttles')}</p>}
         {state.status === 'ready' && loaded && loaded.trips.length > 0 && <p className="sr-only">{t('p.res.found', { n: loaded.trips.length })}</p>}
       </div>
       {loaded && loaded.trips.length + loaded.direct.length > 0 && (
-        <div className={state.status === 'loading' ? 'results-body is-stale' : 'results-body'} aria-busy={state.status === 'loading'}>
+        <div className={state.status === 'loading' ? 'results-body is-stale' : 'results-body'} aria-busy={state.status === 'loading' || state.status === 'partial'}>
           {loaded.notes.includes('bikeCarriageUnknown') && <p className="footnote">{t('p.res.bikeUnknown')}</p>}
           {loaded.notes.includes('parkRailNone') && <p className="footnote">{t('p.res.parkRailNone')}</p>}
+          {state.status === 'partial' && <p className="hint is-busy results-more">{t('p.res.shuttles')}</p>}
+          {loaded.notes.includes('shuttleTooEarly') && loaded.bookableFrom && <p className="footnote">{t('p.res.tooEarly', { date: dayLabel(loaded.bookableFrom, lang) })}</p>}
+          {loaded.notes.includes('shuttlesFailed') && <p className="footnote">{t('p.res.shuttlesFailed')}</p>}
           {loaded.notes.includes('shuttleGroupTooLarge') && <p className="footnote">{t('p.res.groupTooLarge', { n: groupSize(props.group), seats: loaded.vanSeats ?? 0 })}</p>}
           {loaded.earlier && loaded.trips.length > 0 && (
-            <button type="button" className="more-button" onClick={props.onEarlier} disabled={state.paging !== null}>
+            <button type="button" className="more-button" onClick={props.onEarlier} disabled={state.paging !== null || state.status !== 'ready'}>
               {t('p.res.earlier')}
             </button>
           )}
@@ -81,16 +88,16 @@ export function Results(props: Props) {
               const inMin = minutesUntil(trip.departure, now);
               const notices = trip.legs.some((l) => l.notices?.length);
               const cancelled = trip.legs.some((l) => l.cancelled);
-              const one = prices[trip.id]?.second;
-              const train = one ? { chf: one.chf * trainPayers(props.group) } : undefined;
-              const shuttle = shuttleFare(trip, props.group);
-              // With a shuttle, the price of the whole: the train's and the shuttle's, for the whole group.
-              const price = train && shuttle !== null ? { chf: train.chf + shuttle } : train && !trip.legs.some((l) => l.mode === 'onDemand') ? train : undefined;
+              // The price of the whole, for the whole group: the train's and the shuttles'.
+              const total = tripTotal(trip, props.group, prices[trip.id]);
+              const price = total !== undefined ? { chf: total } : undefined;
+              // Booked from the list: the shop shows the whole trip before anything is paid.
+              const book = bookLink(trip, lang, props.group, props.ends);
               const wait = shuttleWait(trip);
               const full = fullShuttle(trip);
               const crowd = fullest(trip.legs.filter((l) => l.mode === 'rail').map((l) => l.occupancy));
               return (
-                <li key={trip.id}>
+                <li key={trip.id} className={book ? 'has-book' : undefined}>
                   <button
                     type="button"
                     className={`trip${props.hovered === trip.id ? ' is-hover' : ''}${cancelled ? ' is-cancelled' : ''}`}
@@ -139,12 +146,17 @@ export function Results(props: Props) {
                       )}
                     </span>
                   </button>
+                  {book && (
+                    <a className="trip-book" href={book.href} target={book.target} rel={book.target === '_blank' ? 'noreferrer' : undefined} aria-label={`${t(book.label)}, ${hhmm(trip.departure)} → ${hhmm(trip.arrival)}`} onClick={() => track({ event: 'ticket_click_list' })} onMouseEnter={() => props.onHover(trip.id)} onMouseLeave={() => props.onHover(null)}>
+                      {t('p.res.book')}
+                    </a>
+                  )}
                 </li>
               );
             })}
           </ol>
           {loaded.later && loaded.trips.length > 0 && (
-            <button type="button" className="more-button" onClick={props.onLater} disabled={state.paging !== null}>
+            <button type="button" className="more-button" onClick={props.onLater} disabled={state.paging !== null || state.status !== 'ready'}>
               {t('p.res.later')}
             </button>
           )}
