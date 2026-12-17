@@ -75,7 +75,7 @@ export const DISCOUNT_CARDS = [
 export const RIDE_FARE = { price: 800, extraZone: 500, freeUnder: 12, halfUnder: 16 };
 
 /**
- * SBB products sold through SMAPI without a trip (prices read 17.12.2026 on sbb.ch and myswitzerland.com).
+ * SBB products sold through SMAPI without a trip (prices read 17.12.2026 on sbb.ch and myswitzerland.com; Day Pass: prices from 13.12.2026).
  * Prices in centimes for one adult, [2nd class, 1st class]; the gateway's offer prices each traveller.
  * group: the products shown as one card (the Swiss Travel Pass in 3, 4 or 8 days).
  */
@@ -97,7 +97,7 @@ export interface CatalogueProduct {
   needsHalfFare?: boolean;
 }
 export const SBB_PRODUCTS: CatalogueProduct[] = [
-  { product: 'SBB_DAY_PASS', group: 'day-pass', operator: 'SBB', price: [7800, 12800], child: [1900, 3300], days: 1, minDaysAhead: 0, maxDaysAhead: 60, needsHalfFare: true },
+  { product: 'SBB_DAY_PASS', group: 'day-pass', operator: 'SBB', price: [8100, 13400], child: [1900, 3300], days: 1, minDaysAhead: 0, maxDaysAhead: 60, needsHalfFare: true },
   { product: 'SBB_SAVER_DAY_PASS', group: 'saver-day-pass', operator: 'SBB', price: [5200, 8800], halfFare: [2900, 4900], child: [1900, 3300], days: 1, minDaysAhead: 1, maxDaysAhead: 183 },
   { product: 'SWISS_TRAVEL_PASS_3', group: 'swiss-travel-pass', operator: 'SBB', price: [25400, 40500], youth: [17900, 28500], days: 3, minDaysAhead: 0, maxDaysAhead: 60 },
   { product: 'SWISS_TRAVEL_PASS_4', group: 'swiss-travel-pass', operator: 'SBB', price: [30900, 49200], youth: [21800, 34600], days: 4, minDaysAhead: 0, maxDaysAhead: 60 },

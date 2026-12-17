@@ -8,7 +8,7 @@ import { ageOf } from '../shared/osdm-core.js';
  * offerSearchCriteria.productTags, booked and fulfilled like a train ticket (one ticket per traveller).
  *
  * Prices read 17.12.2026:
- *   Day Pass for Half Fare holders (sbb.ch "Day Pass for the Half Fare travelcard"): 2nd CHF 78, 1st CHF 128,
+ *   Day Pass for Half Fare holders (sbb.ch "Day Pass for the Half Fare travelcard"): 2nd CHF 81, 1st CHF 134 (from 13.12.2026),
  *     over 16 with a Half Fare travelcard; valid on the day until 5 a.m. the next day (business.sbb.ch day passes).
  *   Saver Day Pass (sbb.ch "Saver Day Pass"): from CHF 52 / 88, with Half Fare from CHF 29 / 49; at least one day
  *     and at most six months ahead; free refund within 30 minutes only. Day Pass for Children 6-15: CHF 19 / 33.
@@ -41,7 +41,7 @@ interface ProductDef {
 }
 
 export const SBB_PRODUCTS: Record<SbbProduct, ProductDef> = {
-  SBB_DAY_PASS: { name: 'Day Pass for Half Fare travelcard holders', adult: [78, 128], days: 1, needsHalfFare: true },
+  SBB_DAY_PASS: { name: 'Day Pass for Half Fare travelcard holders', adult: [81, 134], days: 1, needsHalfFare: true },
   SBB_SAVER_DAY_PASS: { name: 'Saver Day Pass', adult: [52, 88], halfFare: [29, 49], days: 1, ahead: true, refundMinutes: 30 },
   SWISS_TRAVEL_PASS_3: { name: 'Swiss Travel Pass, 3 days', adult: [254, 405], youth: [179, 285], days: 3, swissTravelPass: true },
   SWISS_TRAVEL_PASS_4: { name: 'Swiss Travel Pass, 4 days', adult: [309, 492], youth: [218, 346], days: 4, swissTravelPass: true },

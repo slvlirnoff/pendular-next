@@ -41,6 +41,7 @@ const en = {
   sumProduct: '{name}, {n} traveller(s)',
   productReady: 'Your tickets are ready',
   showId: 'Show with an ID',
+  ageInfantPass: 'Under 6: free',
 };
 export type SbbKey = keyof typeof en;
 type D = Record<SbbKey, string>;
@@ -87,6 +88,7 @@ const de: D = {
   sumProduct: '{name}, {n} Reisende',
   productReady: 'Ihre Billette sind bereit',
   showId: 'Mit Ausweis vorzeigen',
+  ageInfantPass: 'Unter 6: gratis',
 };
 
 const fr: D = {
@@ -131,6 +133,7 @@ const fr: D = {
   sumProduct: '{name}, {n} voyageur(s)',
   productReady: 'Vos billets sont prêts',
   showId: 'À présenter avec une pièce d’identité',
+  ageInfantPass: 'Moins de 6 ans : gratuit',
 };
 
 const it: D = {
@@ -175,6 +178,7 @@ const it: D = {
   sumProduct: '{name}, {n} viaggiatore/i',
   productReady: 'I suoi biglietti sono pronti',
   showId: 'Da mostrare con un documento d’identità',
+  ageInfantPass: 'Sotto i 6 anni: gratis',
 };
 
 export const SBB_TEXTS = { en, de, fr, it };

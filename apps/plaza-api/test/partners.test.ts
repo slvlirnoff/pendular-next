@@ -418,16 +418,16 @@ describe('Plaza with the partner mocks', () => {
     const b0 = await call('POST', '/api/baskets/products', { product: 'SBB_DAY_PASS', date: tomorrow, travelClass: 2, lang: 'en' });
     expect(b0.status).toBe(200);
     const id = b0.json.id as string;
-    expect(b0.json.segments[0]).toMatchObject({ kind: 'pass', gateway: 'smapi', product: { code: 'SBB_DAY_PASS', travelClass: 2 }, offer: { price: { amount: 7800 } } });
+    expect(b0.json.segments[0]).toMatchObject({ kind: 'pass', gateway: 'smapi', product: { code: 'SBB_DAY_PASS', travelClass: 2 }, offer: { price: { amount: 8100 } } });
     expect(b0.json.party).toEqual([{ kind: 'adult', card: 'half-fare' }]);
     // Someone over 16 without a Half Fare travelcard cannot have one: SBB says so, by name.
     const none = await call('PUT', `/api/baskets/${id}/travellers`, { travellers: [{ ...family[0]!, card: 'none' }], contact: booker });
     expect(none.json.segments[0].offer).toBeUndefined();
     expect(none.json.segments[0].problem).toMatch(/Anna.*Half Fare/);
-    // The family: Anna Half Fare CHF 78, Marco GA nothing to pay, Lea Junior card with her parents free, Nino under 6 free.
+    // The family: Anna Half Fare CHF 81, Marco GA nothing to pay, Lea Junior card with her parents free, Nino under 6 free.
     const p = await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family, contact: booker });
-    expect(p.json.segments[0].offer.perTraveller).toEqual({ T1: 7800, T2: 0, T3: 0, T4: 0 });
-    expect(p.json.total).toBe(7800);
+    expect(p.json.segments[0].offer.perTraveller).toEqual({ T1: 8100, T2: 0, T3: 0, T4: 0 });
+    expect(p.json.total).toBe(8100);
     // Valid on the day until 05:00 the next morning.
     const seg = p.json.segments[0];
     expect(Date.parse(seg.product.validUntil) - Date.parse(seg.product.validFrom)).toBe(29 * 3600_000);
@@ -446,11 +446,11 @@ describe('Plaza with the partner mocks', () => {
     // The admin's item keeps each traveller's card and share.
     const items = await db.query<{ kind: string; gateway: string; travellers: { reduction: string | null; price_chf?: number }[] }>(`select kind, gateway, travellers from basket_item where basket_id = $1`, [id]);
     expect(items.rows[0]).toMatchObject({ kind: 'pass', gateway: 'smapi' });
-    expect(items.rows[0]!.travellers[0]).toMatchObject({ reduction: 'half_fare', price_chf: 78 });
-    // Anna cannot come: refunded in full before the first day; Marco stays with the children.
+    expect(items.rows[0]!.travellers[0]).toMatchObject({ reduction: 'half_fare', price_chf: 81 });
+    // Anna cannot come: refunded in full (CHF 81) before the first day; Marco stays with the children.
     const ro = await call('POST', `/api/baskets/${id}/travellers/T1/refund-offer`);
     expect(ro.status).toBe(200);
-    expect(ro.json.travellerRefunds.at(-1).amount.amount).toBe(7800);
+    expect(ro.json.travellerRefunds.at(-1).amount.amount).toBe(8100);
     expect((await call('POST', `/api/baskets/${id}/travellers/T1/refund`)).status).toBe(200);
 
     // Saver Day Pass: not for today.

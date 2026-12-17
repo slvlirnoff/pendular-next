@@ -280,7 +280,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                       </select>
                     </label>
                     )}
-                    {group === 'ageUnder6' && <span className="xs subtle span2">{t('ageInfant')}</span>}
+                    {group === 'ageUnder6' && <span className="xs subtle span2">{t(productSeg ? 'ageInfantPass' : 'ageInfant')}</span>}
                     {productSeg?.offer?.perTraveller && !dirty && productSeg.offer.perTraveller[x.id] !== undefined && <span className="xs subtle span2">{chf(productSeg.offer.perTraveller[x.id]!)}</span>}
                     {group === 'ageRideFree' && <span className="xs subtle span2">{t('ageRideFreeNote')}</span>}
                     {ride && (

@@ -928,7 +928,9 @@ export function shop(d: ShopDeps) {
         for (const s of segs) {
           const rest = (s.tickets ?? []).filter((k) => valid(k) && k.passengerRef && k.passengerRef !== travellerId).map((k) => b.travellers.find((t) => t.id === k.passengerRef)).filter((t): t is Traveller => !!t);
           if (rest.length && !rest.some((t) => ageOn(t.birthDate, s.departure) >= 16)) {
-            throw new ShopError('child_alone', `Without ${who.firstName}, only children would be left on the ${s.kind === 'train' ? 'train' : 'ride'}. Refund the whole ${s.kind === 'train' ? 'train ticket' : 'ride'} instead.`, 409);
+            const on = s.product ? `with the ${SBB_PRODUCT_NAMES[s.product.code]}` : `on the ${s.kind === 'train' ? 'train' : 'ride'}`;
+            const whole = s.product ? SBB_PRODUCT_NAMES[s.product.code] : s.kind === 'train' ? 'train ticket' : 'ride';
+            throw new ShopError('child_alone', `Without ${who.firstName}, only children would be left ${on}. Refund the whole ${whole} instead.`, 409);
           }
         }
         const parts: TravellerRefundPart[] = [];
