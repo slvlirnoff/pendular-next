@@ -15,6 +15,8 @@ import { track } from './lib/track.js';
 import { page as countPage } from '@web/lib/track.js';
 import { EMPTY_VIEW, fromQuery, samePlace, searchKey, toQuery, type TimeChoice, type View } from './lib/url.js';
 import { useTrips, type Loaded } from './lib/useTrips.js';
+import { ShopBar } from './components/ShopBar.js';
+import { CONFIG } from './config.js';
 import { useBoard } from './components/Departures.js';
 import { Close, FromDot, Locate, Search, ToPin } from './components/Icons.js';
 import { MapView, type Camera, type MapPadding, type MapPick } from './components/MapView.js';
@@ -346,14 +348,17 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const missing = view.plan ? (!view.from ? 'from' : !view.to ? 'to' : null) : null;
   const hasSheet = screen !== 'explore';
 
-  const wordmark = (
+  // Inside a shop, the shop's bar names the site: no wordmark of Paths beside it.
+  const wordmark = CONFIG.shopUrl ? undefined : (
     <a className="wordmark" href={pageHref(lang)} onClick={(e) => (e.preventDefault(), closeAll())}>
       Paths
     </a>
   );
 
   return (
-    <div className={`app is-${screen}${fieldFocused ? ' is-searching' : ''}`}>
+    <>
+    <ShopBar />
+    <div className={`app is-${screen}${fieldFocused ? ' is-searching' : ''}${CONFIG.shopUrl ? ' has-shop' : ''}`}>
       {/* Not a jump to "#panel": what follows the "#" of the address is the view. */}
       <a
         className="skip-link"
@@ -536,5 +541,6 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
         )}
       </div>
     </div>
+    </>
   );
 }

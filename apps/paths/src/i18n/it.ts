@@ -95,6 +95,13 @@ export const it: PathsDict = {
   'p.opt.mode.cable': 'Funicolare, funivia',
   'p.opt.reset': 'Reimpostare',
 
+  'p.trip.bookShuttle': 'Prenotare la navetta',
+  'p.res.book': 'Prenota',
+  'p.res.shuttles': 'Ricerca delle navette…',
+  'p.trip.total': 'Totale {price}',
+  'p.shop.plan': 'Pianifica un viaggio',
+  'p.shop.shuttles': 'Navette',
+  'p.shop.me': 'Il mio conto',
   'p.res.loading': 'Ricerca dei collegamenti…',
   'p.res.error': 'La ricerca non è riuscita.',
   'p.res.none': 'Nessun collegamento trovato. Provate un altro orario o meno restrizioni.',

@@ -4,12 +4,12 @@ import { FormationView } from './FormationView.js';
 import { Optional } from './Optional.js';
 import { OccupancyGauge } from './OccupancyGauge.js';
 import { Fragment, useState } from 'react';
-import { doorNames, hasOnDemand, ticketUrl, type TripEnds } from '@pareto/paths/ticket';
+import { doorNames, type TripEnds } from '@pareto/paths/ticket';
+import { bookLink, tripTotal } from '../lib/book.js';
 import type { Trip, TripLeg, TripStop } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
-import { CONFIG } from '../config.js';
 import { shuttleFare, shuttleMargin, shuttleWait, type Group } from '../lib/flex.js';
-import { trainPayers, travellersOf } from '@pareto/paths/options';
+import { trainPayers } from '@pareto/paths/options';
 import { ShuttleRide } from './Shuttle.js';
 import { isRide, legCoords, type Coord } from '../lib/mapdata.js';
 import { dayLabel, distance, liveEnds, scheduledEnds } from '../lib/time.js';
@@ -45,7 +45,8 @@ export function TripDetail(props: Props) {
   const { t, lang } = useI18n();
   const { trip } = props;
   const [copied, setCopied] = useState(false);
-  const ticket = ticketUrl(CONFIG.ticketUrl, trip, lang, undefined, travellersOf(props.group), props.ends);
+  const book = bookLink(trip, lang, props.group, props.ends);
+  const total = tripTotal(trip, props.group, useFares([trip])[trip.id]);
 
   const share = async () => {
     const url = props.shareUrl();
@@ -80,6 +81,9 @@ export function TripDetail(props: Props) {
           </p>
         </div>
         <div className="stepper">
+          <button type="button" className="icon-button is-plain" aria-label={t('p.trip.share')} title={t('p.trip.share')} onClick={share}>
+            <Share />
+          </button>
           <button type="button" className="icon-button is-plain" aria-label={t('p.trip.prev')} title={t('p.trip.prev')} disabled={!props.onPrev} onClick={props.onPrev ?? undefined}>
             <Back />
           </button>
@@ -95,17 +99,16 @@ export function TripDetail(props: Props) {
         <Price trip={trip} group={props.group} />
       </Optional>
       <Timeline {...props} />
-      <div className="actions">
-        {ticket && (
-          <a className="button is-primary" href={ticket} target="_blank" rel="noreferrer" onClick={() => track({ event: 'ticket_click' })}>
-            {t(hasOnDemand(trip) ? 'p.trip.bookAll' : 'p.trip.ticket')}
+      {book && (
+        // Always in view at the foot of the panel, with what the whole trip costs: the shop
+        // shows every part again (times, pick-up, travellers) before anything is paid.
+        <div className="trip-book-bar">
+          {total !== undefined && <span className="trip-book-price">{t('p.trip.total', { price: chf(total) })}</span>}
+          <a className="button is-primary" href={book.href} target={book.target} rel={book.target === '_blank' ? 'noreferrer' : undefined} onClick={() => track({ event: 'ticket_click' })}>
+            {t(book.label)}
           </a>
-        )}
-        <button type="button" className="button" onClick={share}>
-          <Share />
-          {t('p.trip.share')}
-        </button>
-      </div>
+        </div>
+      )}
       <p className="sr-only" role="status">
         {copied ? t('p.trip.copied') : ''}
       </p>

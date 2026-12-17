@@ -322,6 +322,8 @@ export interface TripsQuery {
   /** Earlier or later connections of the same search. */
   cursor?: string;
   lang: string;
+  /** Public transport alone, at once: the answer says whether shuttles are still to come (`shuttlesLater`). */
+  quick?: boolean;
 }
 
 export interface TripsAnswer {
@@ -343,6 +345,8 @@ export interface TripsAnswer {
    * van): the seats of the smallest van among them.
    */
   vanSeats?: number;
+  /** A quick answer (`quick`) without the shuttles that the full search may add. */
+  shuttlesLater?: true;
 }
 
 /** The run of one vehicle, from its first stop to its last. */

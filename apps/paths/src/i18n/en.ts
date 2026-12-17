@@ -95,6 +95,13 @@ export const en: PathsDict = {
   'p.opt.mode.cable': 'Funicular, cable car',
   'p.opt.reset': 'Reset',
 
+  'p.trip.bookShuttle': 'Book the shuttle',
+  'p.res.book': 'Book',
+  'p.res.shuttles': 'Looking for shuttles…',
+  'p.trip.total': 'Total {price}',
+  'p.shop.plan': 'Plan a trip',
+  'p.shop.shuttles': 'Shuttles',
+  'p.shop.me': 'Me',
   'p.res.loading': 'Looking for connections…',
   'p.res.error': 'The search failed.',
   'p.res.none': 'No connection found. Try another time or fewer restrictions.',

@@ -64,6 +64,7 @@ export function tripsQuery(q: URLSearchParams): TripsQuery {
     options: decodeOptions(q.get('o')),
     ...(cursor ? { cursor } : {}),
     lang: lang(q),
+    ...(q.get('quick') === '1' ? { quick: true } : {}),
   };
 }
 

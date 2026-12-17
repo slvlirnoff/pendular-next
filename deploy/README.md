@@ -325,7 +325,7 @@ site analysed is a work site, no private matter, and where there is interest is 
 | | `place_select`, `plan_start` | kind of place and how it was chosen; which end |
 | | `trip_open`, `run_open` | changes, minutes, direct or not; mode of the vehicle |
 | | `locate` | what "My position" was for, given or refused |
-| | `share`, `ticket_click`, `pareto_open`, `lang`, `widget_search` | how it was shared; the language; which ends the embedded box had |
+| | `share`, `ticket_click`, `ticket_click_list` (Book on a row of the list), `pareto_open`, `lang`, `widget_search` | how it was shared; the language; which ends the embedded box had |
 | Prism | `field` | the site: its name as chosen or typed, its kind (address, stop, place, point) and its place to about 100 m (`46.517,6.629`); direction, kind of day, window, from the form or a link, found or failed (and why), the wait as a range, fare zones or not, commuters counted or not, number of car parks |
 | | `field_cancel` | the wait as a range |
 | | `layer`, `weight` | the layer shown, the people counted |

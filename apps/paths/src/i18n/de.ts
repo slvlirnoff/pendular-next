@@ -95,6 +95,13 @@ export const de: PathsDict = {
   'p.opt.mode.cable': 'Standseilbahn, Seilbahn',
   'p.opt.reset': 'Zurücksetzen',
 
+  'p.trip.bookShuttle': 'Shuttle buchen',
+  'p.res.book': 'Buchen',
+  'p.res.shuttles': 'Shuttles werden gesucht…',
+  'p.trip.total': 'Total {price}',
+  'p.shop.plan': 'Reise planen',
+  'p.shop.shuttles': 'Shuttles',
+  'p.shop.me': 'Mein Konto',
   'p.res.loading': 'Verbindungen werden gesucht…',
   'p.res.error': 'Die Suche ist fehlgeschlagen.',
   'p.res.none': 'Keine Verbindung gefunden. Versuchen Sie eine andere Zeit oder weniger Einschränkungen.',

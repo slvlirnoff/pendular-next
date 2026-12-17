@@ -16,7 +16,8 @@ export interface Loaded {
 }
 
 export interface TripsState {
-  status: 'idle' | 'loading' | 'error' | 'ready';
+  /** `partial`: the trains are shown, the search with shuttles still runs. */
+  status: 'idle' | 'loading' | 'partial' | 'error' | 'ready';
   /** What is on screen: while another search runs, the connections of the one before stay, dimmed. */
   loaded: Loaded | null;
   paging: 'earlier' | 'later' | null;
@@ -46,18 +47,48 @@ export function useTrips(search: TripSearch | null, key: string | null, lang: st
       return;
     }
     const ctl = new AbortController();
+    const quickCtl = new AbortController();
     setState((prev) => ({ status: 'loading', loaded: prev.loaded, paging: null, pagingFailed: false }));
-    fetchTrips(s, lang, undefined, ctl.signal)
+    const toLoaded = (a: TripsAnswer): Loaded => ({ key, now: a.now, trips: a.trips, direct: a.direct, earlier: a.earlier, later: a.later, notes: a.notes ?? [], ...(a.vanSeats ? { vanSeats: a.vanSeats } : {}) });
+    let done = false;
+    const finish = (a: TripsAnswer) => {
+      if (mine !== current.current || done) return;
+      done = true;
+      quickCtl.abort();
+      const loaded = toLoaded(a);
+      setState({ status: 'ready', loaded, paging: null, pagingFailed: false });
+      latest.current.onDone(loaded);
+    };
+    // Two searches at once: public transport alone answers in a fraction of a second and is
+    // shown; the search with shuttles (seconds) then replaces it. Without a zone near either
+    // end, the quick answer is the whole answer and the other search is called off.
+    let quick: TripsAnswer | null = null;
+    fetchTrips(s, lang, undefined, quickCtl.signal, true)
       .then((a) => {
-        if (mine !== current.current) return;
-        const loaded: Loaded = { key, now: a.now, trips: a.trips, direct: a.direct, earlier: a.earlier, later: a.later, notes: a.notes ?? [], ...(a.vanSeats ? { vanSeats: a.vanSeats } : {}) };
-        setState({ status: 'ready', loaded, paging: null, pagingFailed: false });
-        latest.current.onDone(loaded);
+        if (mine !== current.current || done) return;
+        quick = a;
+        if (!a.shuttlesLater) {
+          ctl.abort();
+          finish(a);
+          return;
+        }
+        setState({ status: 'partial', loaded: toLoaded(a), paging: null, pagingFailed: false });
       })
-      .catch((e: unknown) => {
-        if ((e as Error).name !== 'AbortError' && mine === current.current) setState({ status: 'error', loaded: null, paging: null, pagingFailed: false });
+      .catch(() => {
+        // The full search still answers.
       });
-    return () => ctl.abort();
+    fetchTrips(s, lang, undefined, ctl.signal)
+      .then(finish)
+      .catch((e: unknown) => {
+        if ((e as Error).name === 'AbortError' || mine !== current.current || done) return;
+        // Without the shuttles, the trains found stay.
+        if (quick) finish(quick);
+        else setState({ status: 'error', loaded: null, paging: null, pagingFailed: false });
+      });
+    return () => {
+      ctl.abort();
+      quickCtl.abort();
+    };
   }, [key, lang, attempt]);
 
   const page = (way: 'earlier' | 'later') => {
