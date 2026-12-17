@@ -119,7 +119,8 @@ function TripCard({ trip }: { trip: Trip }) {
           <ul className="timeline">
             {v.legs.flatMap((l, i) => [
               <li key={`${i}d`}><span className="t">{l.departure ? hm(l.windowStart ?? l.departure) : ''}</span>{l.from}{l.line ? ` · ${l.line}` : ''}</li>,
-              <li key={`${i}a`}><span className="t">{l.arrival ? hm(l.arrival) : ''}</span>{l.to}</li>,
+              // A shuttle with a pick-up window: the arrival follows the pick-up, so no fixed time (the header has the window).
+              <li key={`${i}a`}><span className="t">{l.arrival && !(l.mode === 'ondemand' && l.windowEnd) ? hm(l.arrival) : ''}</span>{l.to}</li>,
             ])}
           </ul>
         )}

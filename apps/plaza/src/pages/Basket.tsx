@@ -363,12 +363,12 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                   </div>
                   );
                 })}
-                {ride?.seats && !forPass && named.length > 0 && named.length !== ride.seats && (
+                {ride?.seats && !forPass && named.length < travellers.length && named.some((x) => !(customer && x.firstName === customer.firstName && x.lastName === customer.lastName)) && (
                   <div className="notice small">{t('seatsFollowTravellers', { seats: ride.seats, n: named.length })}</div>
                 )}
                 <div className="row">
                   {!forPass && <button type="button" className="linkbtn" onClick={() => setTravellers((ts) => [...ts, blank(ts.length + 1)])}>{t('addTraveller')}</button>}
-                  {dirty && travellersOk && <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.travellers(id, named), () => setTravellers(named))}>{t('updatePrices')}</button>}
+                  {dirty && travellersOk && named.length === travellers.length && <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.travellers(id, named), () => setTravellers(named))}>{t('updatePrices')}</button>}
                 </div>
               </section>
               <section className="card card-pad">

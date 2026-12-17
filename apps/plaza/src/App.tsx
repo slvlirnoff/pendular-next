@@ -121,7 +121,7 @@ export function App() {
             <span className="small subtle tagline">{t('tagline')}</span>
           </Link>
           <nav aria-label="Plaza">
-            <a href={PATHS_URL}>{t('navPaths')}</a>
+            <a href={PATHS_URL}><span className="long">{t('navPaths')}</span><span className="short">{t('navPathsShort')}</span></a>
             <Link to="/" className={parts[0] === undefined || ['ride', 'pass', 'sbb'].includes(parts[0]) ? 'on' : undefined}>{t('navCatalogue')}</Link>
             {customer ? (
               <Link to="/me" className={`me${['me', 'account'].includes(parts[0] ?? '') ? ' on' : ''}`}>
@@ -129,7 +129,12 @@ export function App() {
                 <span>{t('navMe')}</span>
               </Link>
             ) : (
-              <a className="me" href={api.loginUrl(url.pathname + url.search, panelBasket ?? undefined, lang)}>{t('navSignIn')}</a>
+              <a className="me" href={api.loginUrl(url.pathname + url.search, panelBasket ?? undefined, lang)} aria-label={t('navSignIn')}>
+                <span className="avatar out" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+                </span>
+                <span>{t('navSignIn')}</span>
+              </a>
             )}
             <label className="langs">
               <span className="sr">{t('language')}</span>
