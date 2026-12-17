@@ -358,8 +358,8 @@ describe('what a shuttle can promise (routing test of 16.12.2026)', () => {
     expect(checkTrip(p, cat, NOW)).toBeNull();
   });
 
-  it('times a shuttle as a van drives, not a car at the speed limit (Andermatt–Göschenen, 17.12.2026)', () => {
-    // MOTIS: 6 minutes up the Schöllenen, where a road map says 9: 6 × 1.4 + 1 to pick up, 10 minutes.
+  it('times a shuttle as a van drives, not a car at the speed limit (Andermatt–Göschenen 9 min, 17.12.2026)', () => {
+    // A 6-minute MOTIS leg: 6 × 1.4 + 1 to pick up, 10 minutes (Andermatt–Göschenen, 336 s, gives 9: below).
     expect(shuttleRideMs(6 * 60_000)).toBe(10 * 60_000);
     expect(shuttleRideMs(9 * 60_000)).toBe(14 * 60_000);
     // To a train: picks up earlier, the walk before it with it; the train stays.
@@ -371,6 +371,14 @@ describe('what a shuttle can promise (routing test of 16.12.2026)', () => {
     const from = [leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:50:00Z', ZURICH, GOESCHENEN), leg('onDemand', '2026-12-18T09:52:00Z', '2026-12-18T09:58:00Z', GOESCHENEN, ANDERMATT), leg('walk', '2026-12-18T09:58:00Z', '2026-12-18T10:00:00Z', ANDERMATT, ANDERMATT)];
     paceShuttles(from);
     expect([from[1]!.departure, from[1]!.arrival, from[2]!.arrival]).toEqual(['2026-12-18T09:52:00Z', '2026-12-18T10:02:00.000Z', '2026-12-18T10:04:00.000Z']);
+    // MOTIS's own seconds, not its minute-rounded times: 336 s shows as 08:56-09:01 (5 min), the van takes 9.
+    const raw = [leg('onDemand', '2026-12-18T07:56:00Z', '2026-12-18T08:01:00Z'), leg('walk', '2026-12-18T08:01:00Z', '2026-12-18T08:04:00Z', GOESCHENEN, GOESCHENEN), leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:55:00Z', GOESCHENEN, ZURICH)];
+    paceShuttles(raw, [336_000, undefined, undefined]);
+    expect([raw[0]!.departure, raw[0]!.durationMin]).toEqual(['2026-12-18T07:52:00.000Z', 9]);
+    // Between two rides: only the walks move, never the train or the bus.
+    const mid = [leg('rail', '2026-12-18T07:00:00Z', '2026-12-18T07:50:00Z', ZURICH, GOESCHENEN), leg('onDemand', '2026-12-18T07:52:00Z', '2026-12-18T07:58:00Z', GOESCHENEN, ANDERMATT), leg('walk', '2026-12-18T07:58:00Z', '2026-12-18T08:00:00Z', ANDERMATT, ANDERMATT), leg('bus', '2026-12-18T08:10:00Z', '2026-12-18T08:40:00Z', ANDERMATT, REALP)];
+    paceShuttles(mid);
+    expect([mid[2]!.departure, mid[3]!.departure]).toEqual(['2026-12-18T08:02:00.000Z', '2026-12-18T08:10:00Z']);
   });
 
   it('does not send a shuttle over a pass closed for the winter', () => {

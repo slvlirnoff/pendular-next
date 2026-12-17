@@ -453,7 +453,7 @@ function toTrip(it: MItinerary, streetAs?: LegMode, flex?: FlexCatalogue): Trip 
   const legs = it.legs.map((l) => tripLeg(l, streetAs));
   // A van, not a car at the speed limit: the shuttle takes longer than MOTIS says.
   const paced = !!flex && legs.some((l) => l.mode === 'onDemand');
-  if (paced) paceShuttles(legs);
+  if (paced) paceShuttles(legs, it.legs.map((l) => (l.mode === 'FLEX' && Number.isFinite(l.duration) ? l.duration * 1000 : undefined)));
   legs.forEach((leg, i) => {
     if (leg.mode !== 'onDemand') return;
     const m = it.legs[i]!;
@@ -739,6 +739,8 @@ export class MotisPaths implements PathsProvider {
       return why === null;
     };
     const hasShuttle = (it: MItinerary) => it.legs.some((l) => l.mode === 'FLEX');
+    // Arrive by: a shuttle at the end, timed as a van drives, may now arrive after the time asked.
+    const inTimeBy = (t: Trip) => !arriveBy || !t.legs.some((l) => l.mode === 'onDemand') || at(t.arrival) <= time.getTime();
     // A shuttle for the whole way is a connection like the others, at the first time it can run.
     const shuttleOnly = flex
       ? (res.direct ?? [])
@@ -749,7 +751,7 @@ export class MotisPaths implements PathsProvider {
             return moved && usable(moved) ? [{ ...moved, id: tripId(moved.legs, moved.departure, moved.arrival) }] : [];
           })
       : [];
-    const home = ordered(onceByShuttle(undominated([...(res.itineraries ?? []).map((it) => withShuttle(toTrip(it, undefined, flex))).filter(usable), ...shuttleOnly]), shuttleOnly[0], arriveBy));
+    const home = ordered(onceByShuttle(undominated([...(res.itineraries ?? []).map((it) => withShuttle(toTrip(it, undefined, flex))).filter((t) => usable(t) && inTimeBy(t)), ...shuttleOnly]), shuttleOnly[0], arriveBy));
     const answer = async (list: Trip[], more: { earlier?: string; later?: string; notes: TripsAnswer['notes'] }): Promise<TripsAnswer> => ({
       now: now.toISOString(),
       // What the operators say of the seats at each planned pick-up (a full van, its next free one).

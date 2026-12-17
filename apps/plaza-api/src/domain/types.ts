@@ -231,7 +231,8 @@ export interface Segment {
    * that one. later: full then, the next free pick-up is later (no train after it); earlier: full
    * then, an earlier pick-up still catches the train; full: no pick-up catches it.
    */
-  seatNote?: { kind: 'later' | 'earlier' | 'full'; asked: string; next?: string };
+  /** later/earlier: the van was full at the time asked; slower: the operator drives longer than Paths planned. */
+  seatNote?: { kind: 'later' | 'earlier' | 'slower' | 'full'; asked: string; next?: string };
   /** Minutes of the pick-up window Paths showed (planned rides): the shop's window is no longer than that. */
   plannedWindowMin?: number;
   seats?: number;

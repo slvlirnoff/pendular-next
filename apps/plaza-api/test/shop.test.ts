@@ -120,6 +120,7 @@ describe('Plaza shop', () => {
 
   it('keeps the window of a ride to a train ending at its planned pick-up', async () => {
     // Andermatt 07:53 by myBuxi to Göschenen 07:59, IR 08:09: Paths planned 10 min of margin.
+    t.st.runs = { full: [], driveMin: 9 };
     const first = Buffer.from(
       JSON.stringify({
         from: { name: 'Andermatt' },
@@ -200,6 +201,15 @@ describe('Plaza shop', () => {
       const ride = b.segments[1];
       expect(ride.departure).toBe('2026-12-19T09:17:00.000Z');
       expect(ride.seatNote).toEqual({ kind: 'later', asked: '2026-12-19T09:05:00Z' });
+      expect(ride.offer).toBeTruthy();
+    });
+
+    it('before a train: an operator that drives longer than Paths planned gets the earlier run, not a missed train', async () => {
+      // Free at 07:53, but 15 minutes to Göschenen: 08:08, one minute before the IR 08:09.
+      t.st.runs = { full: [], driveMin: 15 };
+      const ride = (await t.call('POST', '/api/baskets/from-paths', { payload: toTrain, lang: 'en' })).json.segments[0];
+      expect(ride.departure).toBe('2026-12-19T06:41:00.000Z');
+      expect(ride.seatNote).toEqual({ kind: 'slower', asked: '2026-12-19T06:53:00Z' });
       expect(ride.offer).toBeTruthy();
     });
 

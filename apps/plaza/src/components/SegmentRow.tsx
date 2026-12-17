@@ -60,6 +60,8 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
               ? t('seatLater', { asked: hm(s.seatNote.asked), at: hm(s.departure) })
               : s.seatNote.kind === 'earlier'
                 ? t('seatEarlier', { asked: hm(s.seatNote.asked), at: hm(s.departure) })
+                : s.seatNote.kind === 'slower'
+                  ? t('seatSlower', { at: hm(s.departure) })
                 : s.seatNote.next
                   ? t('seatFullNext', { asked: hm(s.seatNote.asked), next: hm(s.seatNote.next) })
                   : t('seatFull', { asked: hm(s.seatNote.asked) })}

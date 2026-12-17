@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 /**
  * A small dispatcher for myBuxi Gotthard (GTFS-Flex zone odv_31): four vans, seat capacity, pooling of rides
  * going the same way at about the same time, the service hours and booking horizon from the feed.
- * Drive times are straight-line distance × 1.4 at 45 km/h, plus the Schöllenen hairpins (no road network in the mock).
+ * Drive times: road minutes between the stops, as Paths plans them; elsewhere the straight line × 1.4 at 45 km/h (no road network in the mock).
  */
 
 export interface Zone {
@@ -65,14 +65,35 @@ export function haversineKm(a: { lat: number; lon: number }, b: { lat: number; l
   return 2 * r * Math.asin(Math.sqrt(s));
 }
 /**
- * The Schöllenen road between Göschenen and Andermatt: the gorge at about this latitude. Its
- * hairpins make the way half as long again as the straight line, and slow: a ride through it takes
- * this many minutes more (Andermatt–Göschenen 10 minutes, as Paths plans it; a road map says 9).
+ * Road minutes between the stops, as Paths plans them: MOTIS's car time × 1.4 + 1 minute to pick up
+ * and drop off (packages/paths `shuttleRideMs`; MOTIS seconds of 17.12.2026, PR 274 review). The
+ * shop then shows the times Paths planned.
+ */
+const ROAD_MIN: Record<string, number> = {
+  'andermatt|goeschenen': 9,
+  'andermatt|realp': 14,
+  'goeschenen|realp': 18,
+  'goeschenen|hospental': 11,
+  'hospental|realp': 10,
+  'andermatt|naetschen': 7,
+  'goeschenen|naetschen': 13,
+};
+/** A point this close to a stop drives as from the stop. Km. */
+const AT_STOP_KM = 0.15;
+/**
+ * Elsewhere: the straight line × 1.4 at 45 km/h, plus the Schöllenen (the gorge at about this
+ * latitude), whose hairpins make the way half as long again as the straight line.
  */
 const SCHOELLENEN_LAT = 46.65;
-const SCHOELLENEN_EXTRA_MIN = 2;
+const SCHOELLENEN_EXTRA_MIN = 1;
+
+const stopAt = (p: { lat: number; lon: number }) => STOPS.find((s) => haversineKm(s, p) <= AT_STOP_KM);
 
 export function driveMinutes(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const sa = stopAt(a);
+  const sb = stopAt(b);
+  const known = sa && sb ? ROAD_MIN[[sa.id, sb.id].sort().join('|')] : undefined;
+  if (known) return known;
   const gorge = (a.lat - SCHOELLENEN_LAT) * (b.lat - SCHOELLENEN_LAT) < 0 ? SCHOELLENEN_EXTRA_MIN : 0;
   return Math.max(3, Math.round((haversineKm(a, b) * 1.4 * 60) / 45) + 1 + gorge);
 }

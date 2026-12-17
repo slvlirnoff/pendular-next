@@ -106,9 +106,10 @@ export function shuttleRideMs(motisMs: number): number {
 /**
  * The shuttles of a trip timed as a van drives ({@link shuttleRideMs}). A shuttle to a train or a
  * bus leaves earlier (the legs before it with it); one at the end arrives later (the legs after it
- * with it). The legs are changed in place.
+ * with it). Only walks move with it, never a train or a bus. `motisMs`: MOTIS's own time of each
+ * leg (its leg times are whole minutes: 336 s shows as 5 minutes). The legs are changed in place.
  */
-export function paceShuttles(legs: TripLeg[]): void {
+export function paceShuttles(legs: TripLeg[], motisMs: (number | undefined)[] = []): void {
   const shift = (l: TripLeg, by: number) => {
     const iso = (t: string) => new Date(ms(t) + by).toISOString();
     l.departure = iso(l.departure);
@@ -120,17 +121,20 @@ export function paceShuttles(legs: TripLeg[]): void {
   legs.forEach((l, k) => {
     if (l.mode !== 'onDemand') return;
     const took = ms(l.arrival) - ms(l.departure);
-    const extra = shuttleRideMs(took) - took;
+    const extra = shuttleRideMs(motisMs[k] ?? took) - took;
     if (extra <= 0) return;
     const toTransit = legs.slice(k + 1).some((x) => !isStreet(x));
     const fromTransit = legs.slice(0, k).some((x) => !isStreet(x));
     const iso = (t: number) => new Date(t).toISOString();
+    // The walks next to it, up to the train or bus before it (or after it).
+    const walksBefore = () => { const out: TripLeg[] = []; for (let j = k - 1; j >= 0 && isStreet(legs[j]!); j--) out.push(legs[j]!); return out; };
+    const walksAfter = () => { const out: TripLeg[] = []; for (let j = k + 1; j < legs.length && isStreet(legs[j]!); j++) out.push(legs[j]!); return out; };
     if (toTransit && !fromTransit) {
-      for (const x of legs.slice(0, k)) shift(x, -extra);
+      for (const x of walksBefore()) shift(x, -extra);
       l.departure = l.scheduledDeparture = iso(ms(l.departure) - extra);
       l.from = { ...l.from, departure: l.departure, scheduledDeparture: l.departure, ...(l.from.arrival ? { arrival: l.departure, scheduledArrival: l.departure } : {}) };
     } else {
-      for (const x of legs.slice(k + 1)) shift(x, extra);
+      for (const x of walksAfter()) shift(x, extra);
       l.arrival = l.scheduledArrival = iso(ms(l.arrival) + extra);
       l.to = { ...l.to, arrival: l.arrival, scheduledArrival: l.arrival, ...(l.to.departure ? { departure: l.arrival, scheduledDeparture: l.arrival } : {}) };
     }

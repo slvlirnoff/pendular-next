@@ -52,14 +52,14 @@ export function plannedWindow(w: { start: string; end: string }, pickup: string,
 }
 
 /**
- * Whether a pick-up of a ride to a train still catches it (always true for other rides): at or before the pick-up
- * Paths planned (its margin holds; the operator's drive time is its own estimate), or later but arriving
- * {@link CHANGE_MIN} before the train leaves.
+ * Whether a pick-up of a ride to a train still catches it (always true for other rides): the operator's drop-off
+ * {@link CHANGE_MIN} before the train leaves, also at the pick-up Paths planned (a slower operator estimate then
+ * leads to the earlier run, not a missed train).
  */
 export function catchesTransit(s: Pick<Segment, 'toTransit' | 'catchBy' | 'arrival' | 'requested' | 'departure'>, o: Pick<RideOption, 'arrival' | 'departure'>): boolean {
   if (!s.toTransit) return true;
-  if (Date.parse(o.departure) - Date.parse(s.requested ?? s.departure) < 60_000) return true;
   const train = s.catchBy ? Date.parse(s.catchBy) : Date.parse(s.arrival) + TO_TRANSIT_LEAD_MIN * 60_000;
+  
   return Date.parse(o.arrival) <= train - CHANGE_MIN * 60_000;
 }
 
@@ -220,7 +220,9 @@ export function shop(d: ShopDeps) {
       if (!best) {
         const before = (await d.ondemand.rides(b.id, s.from, s.to, new Date(asked - EARLIER_MIN * 60_000).toISOString(), party)).filter((o) => o.fits && inTime(o) && Date.parse(o.departure) < asked);
         best = before.sort((x, y) => Date.parse(y.departure) - Date.parse(x.departure))[0];
-        if (best) s.seatNote = { kind: 'earlier', asked: at };
+        // At the time asked a van was free but drives longer than Paths planned: not a full van.
+        const slower = options.some((o) => !shifted(o) && Date.parse(o.departure) >= asked - 60_000);
+        if (best) s.seatNote = { kind: slower ? 'slower' : 'earlier', asked: at };
       }
       if (!best) {
         // Nothing proposed at all (too late to book, outside hours or the zone): not a question of seats.
