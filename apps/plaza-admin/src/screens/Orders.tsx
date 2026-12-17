@@ -10,7 +10,7 @@ import { Timeline } from '../kit/Timeline.js';
 import { ItemsTable, TravellersTable, travellerName, cardLabel } from './Baskets.js';
 import { useFilters } from './common.js';
 
-interface Row { id: string; number: string; created_at: string; status: string; source: string; customer: string | null; customer_id: string | null; email: string | null; total_chf: number; items: string | null; travellers?: number; bookings: { operator: string; status: string }[] | null }
+interface Row { id: string; number: string; created_at: string; status: string; source: string; customer: string | null; customer_id: string | null; email: string | null; total_chf: number; refund_pending_chf?: number | string; items: string | null; travellers?: number; bookings: { operator: string; status: string }[] | null }
 
 export function OrderRows({ rows, busy }: { rows: Row[]; busy?: boolean }) {
   const { t } = useI18n();
@@ -27,7 +27,7 @@ export function OrderRows({ rows, busy }: { rows: Row[]; busy?: boolean }) {
         { key: 's', label: t('col.source'), render: (r) => t(`source.${r.source}`) },
         { key: 'tv', label: t('col.travellers'), align: 'r', render: (r) => int(r.travellers ?? 0) },
         { key: 'tot', label: t('col.total'), align: 'r', render: (r) => chf(r.total_chf) },
-        { key: 'st', label: t('col.status'), render: (r) => <Status group="ostatus" value={r.status} /> },
+        { key: 'st', label: t('col.status'), render: (r) => <><Status group="ostatus" value={r.status} />{Number(r.refund_pending_chf ?? 0) > 0 && <> <Badge tone="warn">{t('od.pendingShort', { amount: chf(Number(r.refund_pending_chf)) })}</Badge></>}</> },
         { key: 'b', label: t('col.bookings'), render: (r) => <div className="row">{(r.bookings ?? []).map((b) => <Badge key={b.operator} tone={b.status === 'cancelled' ? 'bad' : b.status === 'provisional' ? 'info' : 'ok'}>{b.operator}: {t(`kstatus.${b.status}`)}</Badge>)}</div> },
       ]}
     />
@@ -46,7 +46,7 @@ export function Orders({ query, me }: { query: Record<string, string>; me: Me })
         <div className="pad">
           <FilterBar>
             <SearchBox value={query.q ?? ''} onChange={(v) => f.set({ q: v })} placeholder={t('or.searchHint')} />
-            <Chips value={query.status ?? ''} onChange={(v) => f.set({ status: v })} options={['paid', 'partially_refunded', 'refunded'].map((x) => ({ value: x, label: t(`ostatus.${x}`) }))} />
+            <Chips value={query.status ?? ''} onChange={(v) => f.set({ status: v })} options={['paid', 'partially_refunded', 'refunded', 'refund_pending'].map((x) => ({ value: x, label: t(`ostatus.${x}`) }))} />
             {!me.operator && <Select label={t('or.filter.operator')} value={query.operator ?? ''} onChange={(v) => f.set({ operator: v })} options={['SBB', 'mybuxi'].map((x) => ({ value: x, label: x }))} />}
             <Select label={t('or.filter.kind')} value={query.kind ?? ''} onChange={(v) => f.set({ kind: v })} options={['train', 'ondemand', 'pass'].map((x) => ({ value: x, label: t(`kind.${x}`) }))} />
             <Select label={t('col.source')} value={query.source ?? ''} onChange={(v) => f.set({ source: v })} options={['paths_deeplink', 'catalogue', 'embed'].map((x) => ({ value: x, label: t(`source.${x}`) }))} />
@@ -83,6 +83,15 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
   const refundFor = (ticketId: string) => {
     const tv = data.travellers.find((x) => x.id === data.tickets.find((k) => k.id === ticketId)?.traveller_id);
     return tv ? t('od.refundFor', { name: travellerName(tv, t) }) : ticketId;
+  };
+  const operatorOf = (tk: Ticket) => data.bookings.find((b) => b.id === tk.booking_id)?.operator ?? '';
+  const settle = async (tk: Ticket) => {
+    try {
+      setData(await post<Detail>(`/tickets/${tk.id}/settle`));
+      setNote(t('od.paidBack'));
+    } catch (e) {
+      setNote((e as Error).message);
+    }
   };
   const resend = async (tk: Ticket) => {
     await post(`/tickets/${tk.id}/resend`);
@@ -124,9 +133,15 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
                 { key: 'id', label: t('col.id'), id: true, render: (tk) => tk.id },
                 { key: 'op', label: t('col.operator'), render: (tk) => data.bookings.find((b) => b.id === tk.booking_id)?.operator },
                 { key: 'tr', label: t('col.traveller'), render: (tk) => { const tv = data.travellers.find((x) => x.id === tk.traveller_id); return tv ? <>{travellerName(tv, t)}<br /><span className="subtle">{t(`ttype.${tv.type}`)}</span></> : tk.traveller; } },
-                { key: 'st', label: t('col.status'), render: (tk) => <Status group="tstatus" value={tk.status} /> },
+                { key: 'st', label: t('col.status'), render: (tk) => (
+                  <>
+                    <Status group="tstatus" value={tk.status} />
+                    {tk.cancelled_by === 'operator' && <><br /><span className="subtle">{t('od.cancelledByOp', { operator: operatorOf(tk) })}{tk.cancel_reason ? ` · ${t(`creason.${tk.cancel_reason}`)}` : ''}</span></>}
+                    {Number(tk.refund_pending_chf ?? 0) > 0 && <><br /><Badge tone="warn">{t('od.pending', { amount: chf(Number(tk.refund_pending_chf)) })}</Badge></>}
+                  </>
+                ) },
                 { key: 'at', label: t('col.created'), render: (tk) => <span className="num">{dateTime(tk.issued_at)}{tk.resent_count > 0 && <><br /><span className="subtle">{t('od.resentCount', { n: tk.resent_count })}</span></>}</span> },
-                { key: 'x', label: '', render: (tk) => (canAct && tk.status === 'valid' ? <button className="btn s" onClick={() => void resend(tk)}>{t('od.resend')}</button> : null) },
+                { key: 'x', label: '', render: (tk) => (canAct && Number(tk.refund_pending_chf ?? 0) > 0 ? <button className="btn s primary" onClick={() => void settle(tk)}>{t('od.payBack')}</button> : canAct && tk.status === 'valid' ? <button className="btn s" onClick={() => void resend(tk)}>{t('od.resend')}</button> : null) },
               ]}
             />
           </Card>

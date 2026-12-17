@@ -299,3 +299,50 @@ describe('demo tools: full reset', () => {
     expect((await a('/demo/reset', { method: 'POST' })).status).toBe(409);
   });
 });
+
+describe('operator cancel: refund pending', () => {
+  it('lists the order as refund pending; support pays it back through the shop API', async () => {
+    const own = await pgliteClient();
+    await migrate(own);
+    await seedShop(own, { now: NOW });
+    await seedStaff(own);
+    const k = (await own.query<{ id: string; order_id: string; basket_id: string }>(
+      `select k.id, b.order_id, b.basket_id from ticket k join booking b on b.id = k.booking_id where b.operator = 'mybuxi' and k.status = 'valid' and b.order_id is not null order by k.id limit 1`)).rows[0]!;
+    await own.query(`update ticket set status = 'cancelled', cancelled_by = 'operator', cancel_reason = 'passenger_hotline_cancel', cancelled_at = now(), refund_pending_chf = 8 where id = $1`, [k.id]);
+    const seen: { url: string; token: string | null; staff: string }[] = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      seen.push({ url: String(url), token: new Headers(init?.headers).get('x-backoffice-token'), staff: JSON.parse(String(init?.body)).staff });
+      // What the shop API does: refund row, nothing pending.
+      await own.query(`insert into refund (id, order_id, booking_id, ticket_id, amount_chf, reason, stripe_refund_id, created_by) select 'RF-OP-x', b.order_id, b.id, k.id, 8, 'operator cancel', 're_x', 'support' from ticket k join booking b on b.id = k.booking_id where k.id = $1`, [k.id]);
+      await own.query('update ticket set refund_pending_chf = 0 where id = $1', [k.id]);
+      return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    try {
+      const a2 = createApp({ db: own, secret: 'x'.repeat(40), demo: true, plazaApi: 'http://shop.test', demoToken: 'tok', now: () => NOW });
+      const as = async (email: string, password: string) => {
+        const r = await a2.request('/admin/api/login', { method: 'POST', body: JSON.stringify({ email, password }), headers: { 'Content-Type': 'application/json' } });
+        const cookie = r.headers.get('set-cookie')!.split(';')[0]!;
+        return (path: string, init: RequestInit = {}) => a2.request(`/admin/api${path}`, { ...init, headers: { Cookie: cookie, 'Content-Type': 'application/json' } });
+      };
+      const sup = await as('support@plaza.demo', 'plaza-support');
+      const list = (await (await sup('/orders?status=refund_pending')).json()) as { total: number; rows: { id: string; refund_pending_chf: number }[] };
+      expect(list.total).toBe(1);
+      expect(list.rows[0]!.id).toBe(k.order_id);
+      expect(Number(list.rows[0]!.refund_pending_chf)).toBe(8);
+      const ops = await as('ops@mybuxi.demo', 'plaza-mybuxi');
+      expect((await ops(`/tickets/${k.id}/settle`, { method: 'POST' })).status).toBe(403);
+      const r = await sup(`/tickets/${k.id}/settle`, { method: 'POST' });
+      expect(r.status).toBe(200);
+      const d = (await r.json()) as { tickets: { id: string; cancelled_by: string; refund_pending_chf: number }[] };
+      const t = d.tickets.find((x) => x.id === k.id)!;
+      expect(t.cancelled_by).toBe('operator');
+      expect(Number(t.refund_pending_chf)).toBe(0);
+      expect(seen).toEqual([{ url: `http://shop.test/api/backoffice/baskets/${encodeURIComponent(k.basket_id)}/tickets/${encodeURIComponent(k.id.replace(/^T-/, ''))}/settle`, token: 'tok', staff: expect.any(String) }]);
+      expect((await sup(`/tickets/${k.id}/settle`, { method: 'POST' })).status).toBe(409);
+      expect((await (await sup('/orders?status=refund_pending')).json() as { total: number }).total).toBe(0);
+    } finally {
+      globalThis.fetch = real;
+    }
+  }, 60_000);
+});
