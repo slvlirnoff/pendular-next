@@ -278,6 +278,23 @@ export function createOndemand(info: MockInfo): Mock {
 
   const api = new Hono<Env>();
   api.use('*', core.authMiddleware());
+  /**
+   * mybuxi's back office (dispatch, cancellations, pass withdrawals) answers only its own Perron's client: a
+   * marketplace or Paths token gets 403. The ids it lists would open any visitor's booking.
+   */
+  const perronClient = process.env.ONDEMAND_PERRON_CLIENT_ID ?? 'perron';
+  const backOffice = async (c: import('hono').Context<Env>, next: () => Promise<void>) => {
+    const t = (c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, '');
+    if (core.tokens.get(t)?.clientId !== perronClient) {
+      c.set('summary', 'Refused: back office is for the Perron only');
+      return problem(c, 403, 'FORBIDDEN', 'Only mybuxi\'s own back office may do this');
+    }
+    await next();
+  };
+  api.use('/x-operations', backOffice);
+  api.use('/x-operator-cancel', backOffice);
+  api.use('/bookings/:bookingId/fulfillments/:fid/x-operator-cancel', backOffice);
+  api.use('/x-passes/:number/x-cancel', backOffice);
   /** Not OSDM: the operator's back office (its Perron portal) cancels one passenger's ticket. */
   api.post('/bookings/:bookingId/fulfillments/:fid/x-operator-cancel', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { reason?: string };

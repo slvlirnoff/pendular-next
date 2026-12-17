@@ -53,6 +53,8 @@ one `FULFILLMENT_CHANGED` per booking; seeded rides of others on those runs are 
 limits it to that basket's bookings). Answer `{ cancelled, dropped, skipped, refused }`.
 `GET /x-operations?from=&to=` (not OSDM): the vans and the runs (a run = a van trip pooling rides; each ride with its
 booking, ride status, seats, and riders with fulfilment, ticket status and the mybuxi pass or card they showed).
+These back-office routes (and the per-fulfilment `x-operator-cancel`, `x-passes/:number/x-cancel`) answer only the
+Perron's client (`ONDEMAND_PERRON_CLIENT_ID`, default `perron`); any other token gets 403, and Caddy does not publish them.
 
 Send `X-Plaza-Basket: B-…` on every call: the panel and consoles group what happens by basket.
 

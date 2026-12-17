@@ -52,9 +52,23 @@ async function book(port: number, basket: string, people: { first: string; last:
   return { id: b.booking!.id, od };
 }
 const records = async (port: number, booking: string) => ((await (await fetch(`${url(port)}/x-perron/tickets?booking=${booking}`, { headers: key })).json()) as { records: { value: Ticket }[] }).records.map((r) => r.value);
+/** mybuxi's back office, as its Perron reaches it (the Perron's own client). */
+const backOffice = () => createOsdmClient({ base: url(4), tokenUrl: `${url(4)}/oauth/token`, clientId: 'perron', clientSecret: 'perron-demo-secret' });
 const cancel = (port: number, f: Record<string, string>) => fetch(`${url(port)}/portal/cancel`, { method: 'POST', body: new URLSearchParams(f), redirect: 'manual' });
 
 describe('mybuxi portal', () => {
+  it('keeps the back office (dispatch, cancellations) to the Perron\'s own client', async () => {
+    for (const [id, secret] of [['plaza-demo', 'plaza-demo-secret'], ['paths', 'paths-demo-secret']]) {
+      const od = createOsdmClient({ base: url(4), tokenUrl: `${url(4)}/oauth/token`, clientId: id!, clientSecret: secret! });
+      await expect(od.get('/x-operations')).rejects.toMatchObject({ status: 403 });
+      await expect(od.post('/x-operator-cancel', { reason: 'service_disruption', runs: ['pool_1'] })).rejects.toMatchObject({ status: 403 });
+      await expect(od.post('/bookings/x/fulfillments/y/x-operator-cancel', { reason: 'service_disruption' })).rejects.toMatchObject({ status: 403 });
+      await expect(od.post('/x-passes/MBX-W-AAAAAA/x-cancel', {})).rejects.toMatchObject({ status: 403 });
+    }
+    expect((await backOffice().get<{ runs: OpsRun[] }>('/x-operations')).runs).toBeDefined();
+  });
+
+
   it('shows the day: vans, runs, seats and the basket\'s riders, and finds them by SwissPass, name, booking or place', async () => {
     const keller = await book(12, 'B-KELLER', [{ first: 'Anna', last: 'Keller', born: '1984-03-02', swisspass: '508-114-772' }, { first: 'Mia', last: 'Keller', born: '2016-06-21' }]);
     await book(12, 'B-OTHER', [{ first: 'Luca', last: 'Bianchi', born: '1990-01-01' }]);
@@ -76,6 +90,17 @@ describe('mybuxi portal', () => {
     expect(await search({ q: 'bianchi' })).toContain('No booking matches');
     expect(await search({ day, from: '09:30', to: '10:30' })).toContain('Anna Keller');
     expect(await search({ day, from: '13:00', to: '14:00' })).toContain('No booking matches');
+    // A run of seeded rides only is not the visitor's to cancel, and the refusal keeps their basket and day.
+    const ops = await backOffice().get<{ runs: OpsRun[] }>('/x-operations');
+    const seeded = ops.runs.find((r) => Date.parse(r.end) > Date.now() && new Date(r.start).toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' }) === day && r.rides.every((x) => x.kind === 'background'));
+    if (seeded) {
+      const r = await cancel(12, { scope: 'run', id: seeded.id, basket: 'B-KELLER', reason: 'vehicle_unavailable', back: `day=${day}` });
+      expect(r.status).toBe(409);
+      const html = await r.text();
+      expect(html).toContain('None of your bookings is on this run');
+      expect(html).toContain('Anna Keller');
+      expect(html).toContain(`value="${day}"`);
+    }
     // Without a basket the public portal names no one.
     expect(await (await fetch(`${url(12)}/portal`)).text()).not.toContain('Keller');
   });
@@ -94,7 +119,7 @@ describe('mybuxi portal', () => {
   it('cancels a van run and a van\'s day; the public demo refuses a run other visitors share', async () => {
     const a = await book(13, 'B-RUN1', [{ first: 'Max', last: 'Arnold', born: '1975-01-01' }], '8505164', '8505165');
     const b = await book(13, 'B-RUN2', [{ first: 'Zoe', last: 'Baumann', born: '1999-01-01' }], '8505164', '8505165');
-    const ops = await a.od.get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}`);
+    const ops = await backOffice().get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}`);
     const run = ops.runs.find((x) => x.rides.some((r) => r.bookingId === a.id))!;
     expect(run.rides.find((r) => r.bookingId === a.id)!.riders![0]!.fulfillmentId).toBeTruthy();
     const page = await (await fetch(`${url(13)}/portal?day=${day}`)).text();
@@ -109,16 +134,16 @@ describe('mybuxi portal', () => {
     expect(r.status).toBe(303);
     expect((await records(13, a.id))[0]).toMatchObject({ status: 'cancelled', cancelReason: 'vehicle_unavailable' });
     if (pooled) expect((await records(13, b.id))[0]!.status).toBe('cancelled');
-    const after = await a.od.get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}`);
+    const after = await backOffice().get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}`);
     expect(after.runs.some((x) => x.id === run.id)).toBe(false);
 
     // Van out of service: every run it has left that day.
     const c = await book(13, 'B-VAN', [{ first: 'Lia', last: 'Gerber', born: '1988-01-01' }], '8505163', '8505165');
-    const ops2 = await c.od.get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}`);
+    const ops2 = await backOffice().get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}`);
     const van = ops2.runs.find((x) => x.rides.some((r) => r.bookingId === c.id))!.vehicleId;
     expect((await cancel(13, { scope: 'van', id: van, reason: 'vehicle_unavailable', back: `day=${day}` })).status).toBe(303);
     expect((await records(13, c.id))[0]!.status).toBe('cancelled');
-    const ops3 = await c.od.get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}&to=${encodeURIComponent(new Date(at.getTime() + 15 * 3600_000).toISOString())}`);
+    const ops3 = await backOffice().get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}&to=${encodeURIComponent(new Date(at.getTime() + 15 * 3600_000).toISOString())}`);
     expect(ops3.runs.filter((x) => x.vehicleId === van && Date.parse(x.end) > Date.now())).toHaveLength(0);
   });
 });

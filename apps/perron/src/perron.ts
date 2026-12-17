@@ -677,15 +677,17 @@ export function createPerron(cfg: PerronConfig) {
     };
     const why = (e: unknown) => (e instanceof OsdmError ? (e.problems[0]?.title ?? `HTTP ${e.status}`) : (e as Error).message);
 
-    async function view(c: Context, extra: { error?: string; flash?: string } = {}) {
-      const basket = c.req.query('basket') ?? '';
+    /** The page; params stand in for the query after a form post (basket and the board's day and search). */
+    async function view(c: Context, extra: { error?: string; flash?: string; params?: URLSearchParams } = {}) {
+      const qp = (k: string) => (extra.params ? (extra.params.get(k) ?? undefined) : c.req.query(k));
+      const basket = qp('basket') ?? '';
       const today = zurichDay();
       // Opened from a basket without a day: the day of its next ride, so the visitor lands on their van.
-      const next = basket && !c.req.query('day')
+      const next = basket && !qp('day')
         ? [...tickets.values()].filter((k) => k.basketId === basket && k.record.value.kind === 'ride' && k.record.value.status === 'active').map((k) => Date.parse(k.record.value.legs?.[0]?.departure ?? '')).filter((t) => t > Date.now() - 3600_000).sort((a, b) => a - b)[0]
         : undefined;
-      const day = ymdOk(c.req.query('day')) ?? (next ? zurichDay(next) : today);
-      const query = { q: (c.req.query('q') ?? '').trim().slice(0, 80), day: c.req.query('day') && day !== today ? day : '', from: hmOk(c.req.query('from')), to: hmOk(c.req.query('to')), status: ['active', 'cancelled'].includes(c.req.query('status') ?? '') ? c.req.query('status')! : '' };
+      const day = ymdOk(qp('day')) ?? (next ? zurichDay(next) : today);
+      const query = { q: (qp('q') ?? '').trim().slice(0, 80), day: qp('day') && day !== today ? day : '', from: hmOk(qp('from')), to: hmOk(qp('to')), status: ['active', 'cancelled'].includes(qp('status') ?? '') ? qp('status')! : '' };
       let ops: Ops = { vehicles: [], runs: [] };
       let opsError: string | undefined;
       try {
@@ -709,7 +711,8 @@ export function createPerron(cfg: PerronConfig) {
           });
           const past = Date.parse(run.end) < now;
           // A run may be cancelled whole when the portal may act on every booking on it (seeded rides are no one's).
-          const cancellable = !cfg.demoPublic || rides.every((x) => x.ride.kind === 'background' || x.shown);
+          // Public demo: only a run that holds one of the visitor's bookings and no one else's.
+          const cancellable = !cfg.demoPublic || (rides.some((x) => x.shown) && rides.every((x) => x.ride.kind === 'background' || x.shown));
           return { run, rides, past, cancellable };
         }),
       }));
@@ -757,13 +760,13 @@ export function createPerron(cfg: PerronConfig) {
       const passes = visible.filter((k) => k.record.value.kind === 'pass').sort((a, b) => b.record.rev - a.record.rev).slice(0, 40).map(asRider);
       // Tickets of the visible scope that are on no run of the day (cancelled rides, other days), newest first.
       const recent = visible.filter((k) => k.record.value.kind === 'ride' && !onBoard.has(k.record.value.fulfillmentId)).sort((a, b) => b.record.rev - a.record.rev).slice(0, 40).map(asRider);
-      const n = Number(c.req.query('cancelled') ?? NaN);
-      const pass = c.req.query('pass');
+      const n = Number(qp('cancelled') ?? NaN);
+      const pass = qp('pass');
       return portalPage({
         name: cfg.name, basket, needBasket: !!cfg.demoPublic && !basket, publicDemo: !!cfg.demoPublic, day, today, query, results, board, ...(opsError ? { opsError } : {}), stats, passes, recent,
         ...(extra.error ? { error: extra.error } : {}),
         ...(extra.flash ? { flash: extra.flash } : Number.isFinite(n) ? { flash: n ? `${n} ticket${n === 1 ? '' : 's'} cancelled. The riders and the marketplace are told.` : 'Nothing to cancel.' } : pass ? { flash: `Pass ${pass} cancelled.` } : {}),
-        done: c.req.query('done') ?? '',
+        done: qp('done') ?? '',
       });
     }
 
@@ -775,7 +778,7 @@ export function createPerron(cfg: PerronConfig) {
       const basket = String(form.basket ?? '');
       const n = String(form.number ?? '').trim().toUpperCase();
       const fail = async (error: string, status: 404 | 409) => {
-        const html = await view(c, { error });
+        const html = await view(c, { error, params: formParams(basket, '') });
         return c.html(html, status);
       };
       if (!/^[A-Z0-9-]{4,24}$/.test(n)) return fail('Enter a pass number.', 409);
@@ -820,7 +823,9 @@ export function createPerron(cfg: PerronConfig) {
         const runs = o.scope === 'run' ? ops.runs.filter((r) => r.id === o.id) : ops.runs.filter((r) => r.vehicleId === o.id && Date.parse(r.end) >= Date.now());
         if (!runs.length) return { ok: false, status: 404, error: o.scope === 'run' ? 'No such run.' : 'This van has no runs left that day.' };
         // Public demo: a run is the visitor's to cancel only when every booking on it is theirs.
-        if (cfg.demoPublic && runs.some((r) => r.rides.some((x) => x.kind !== 'background' && !(x.bookingId && [...tickets.values()].some((k) => k.record.value.bookingId === x.bookingId && k.basketId === o.basket))))) {
+        const own = (x: OpsRide) => !!x.bookingId && [...tickets.values()].some((k) => k.record.value.bookingId === x.bookingId && k.basketId === o.basket);
+        if (cfg.demoPublic && runs.some((r) => !r.rides.some(own))) return { ok: false, status: 409, error: 'None of your bookings is on this run.' };
+        if (cfg.demoPublic && runs.some((r) => r.rides.some((x) => x.kind !== 'background' && !own(x)))) {
           return { ok: false, status: 409, error: 'Other visitors ride in this van: in the public demo only your own riders can be cancelled.' };
         }
         body.runs = runs.map((r) => r.id);
@@ -835,6 +840,14 @@ export function createPerron(cfg: PerronConfig) {
       const n = r.cancelled.reduce((s, x) => s + x.fulfillmentIds.length, 0);
       if (!n && r.refused.length) return { ok: false, status: 409, error: `Not cancelled: ${r.refused[0]!.detail}` };
       return { ok: true, n, ...(fid ? { fid } : {}) };
+    }
+    /** What a form brought back: the basket and the board's day and search. */
+    function formParams(basket: string, back: string) {
+      const q = new URLSearchParams();
+      const was = new URLSearchParams(back);
+      for (const k of ['day', 'q', 'from', 'to', 'status']) if (was.get(k)) q.set(k, was.get(k)!.slice(0, 80));
+      if (basket) q.set('basket', basket);
+      return q;
     }
     const backTo = (back: string, basket: string, extra: Record<string, string>) => {
       const q = new URLSearchParams();
@@ -852,7 +865,7 @@ export function createPerron(cfg: PerronConfig) {
       const r = await cancel({ scope: s('scope'), id: s('id'), reason: s('reason'), basket, day: new URLSearchParams(back).get('day') ?? undefined });
       if (!r.ok) {
         if (r.status === 404 && cfg.demoPublic) return c.text('No such ticket', 404);
-        return c.html(await view(c, { error: r.error }), r.status);
+        return c.html(await view(c, { error: r.error, params: formParams(basket, back) }), r.status);
       }
       return c.redirect(backTo(back, basket, { cancelled: String(r.n), ...(r.fid ? { done: r.fid } : {}) }), 303);
     });
@@ -861,7 +874,7 @@ export function createPerron(cfg: PerronConfig) {
       const form = await c.req.parseBody();
       const basket = String(form.basket ?? '');
       const r = await cancel({ scope: 'rider', id: c.req.param('fid'), reason: String(form.reason ?? 'passenger_hotline_cancel'), basket });
-      if (!r.ok) return r.status === 404 ? c.text('No such ticket', 404) : c.html(await view(c, { error: r.error }), r.status);
+      if (!r.ok) return r.status === 404 ? c.text('No such ticket', 404) : c.html(await view(c, { error: r.error, params: formParams(basket, '') }), r.status);
       return c.redirect(`${cfg.publicUrl}/portal?${new URLSearchParams({ ...(basket ? { basket } : {}), done: c.req.param('fid') })}`, 303);
     });
   }

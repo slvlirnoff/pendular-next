@@ -137,7 +137,9 @@ function runBlock(v: PortalView, br: BoardRun, van: OpsVan): string {
       return `<li>${head} <span class="tab muted">· booking ${esc(r.bookingCode ?? r.bookingId ?? '')}${buyer ? ` by ${esc(buyer)}` : ''}</span>${active > 1 && r.bookingId ? cancelForm(v, 'booking', r.bookingId, `Cancel booking (${active})`) : ''}</div>${list}</li>`;
     })
     .join('');
-  const runCancel = br.past
+  // One booking alone on the run: its own buttons do the same, so no run button.
+  const alone = br.rides.length === 1 && br.rides[0]!.ride.kind === 'booked' && br.rides[0]!.shown;
+  const runCancel = br.past || alone
     ? ''
     : br.cancellable
       ? cancelForm(v, 'run', br.run.id, 'Cancel run', 'vehicle_unavailable')
