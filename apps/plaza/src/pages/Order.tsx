@@ -3,6 +3,7 @@ import { api, type BasketView } from '../api';
 import { Link, PATHS_URL, useApp } from '../App';
 import { Qr } from '../components/Qr';
 import { passValidity } from '../components/SegmentRow';
+import { productTitle, segmentValidity } from '../components/SbbProducts';
 import { chf, day, ddmmyyyy, hm, isoDate } from '../format';
 import type { Key } from '../i18n';
 import { Steps, useBasket } from './Basket';
@@ -103,7 +104,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
         <section className="stack">
           <div className="stack-8">
             <span className="chip ok" style={{ alignSelf: 'flex-start' }}>{paidAmount === 0 ? t('bookedFree') : t('paidBooked')}</span>
-            <h1>{b.segments.every((s) => s.kind === 'pass') ? t('passReady') : t('bookedTo', { to: last.to.name })}</h1>
+            <h1>{b.segments.some((s) => s.product) ? t('productReady') : b.segments.every((s) => s.kind === 'pass') ? t('passReady') : t('bookedTo', { to: last.to.name })}</h1>
             {b.customer?.email && <p className="muted" style={{ margin: 0 }}>{t('sentTo', { email: b.customer.email })}</p>}
           </div>
           {msg && msgAt === 'top' && <div className="notice warn">{msg}</div>}
@@ -139,7 +140,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
                   (s.tickets ?? []).map((k, n) =>
                     hasPdf(k) && !k.refunded && s.booking?.status !== 'refunded' ? (
                       <a key={`${s.id}-${n}`} className="cta2 cta-s" href={api.pdfUrl(b.id, s.id, n)} target="_blank" rel="noreferrer">
-                        {s.kind === 'train' ? 'SBB' : 'myBuxi'} · {nameOf(b, k) ?? t('travellers')}
+                        {s.gateway === 'smapi' ? 'SBB' : 'myBuxi'} · {nameOf(b, k) ?? t('travellers')}
                       </a>
                     ) : null,
                   ),
@@ -204,7 +205,7 @@ function TravellerRefunds({ b, busy, run, msg }: { b: BasketView; busy: boolean;
           <ul className="small" style={{ margin: 0, paddingLeft: 18 }}>
             {offered.parts.map((p) => {
               const s = b.segments.find((x) => x.id === p.segId);
-              return <li key={p.offerId}>{s?.kind === 'train' ? 'SBB' : 'myBuxi'} · {s?.from.name} → {s?.to.name}: {chf(p.amount.amount)}</li>;
+              return <li key={p.offerId}>{s?.gateway === 'smapi' ? 'SBB' : 'myBuxi'} · {s?.product ? productTitle(s, t) : `${s?.from.name} → ${s?.to.name}`}: {chf(p.amount.amount)}</li>;
             })}
           </ul>
           <div className="row">
@@ -237,16 +238,18 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
   const basketId = b.id;
   const train = s.kind === 'train';
   const refunded = s.booking?.status === 'refunded';
-  if (s.kind === 'pass') return <PassPart s={s} b={b} busy={busy} run={run} />;
+  if (s.kind === 'pass' && !s.product) return <PassPart s={s} b={b} busy={busy} run={run} />;
+  const product = !!s.product;
   return (
     <div className="ticket-part">
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
-        <span className="lbl">{train ? t('showConductor') : t('showDriver')}</span>
+        <span className="lbl">{product ? t('showId') : train ? t('showConductor') : t('showDriver')}</span>
         <div className="spread">
-          <b>{train ? `Train · SBB · ${t('class2')}` : `myBuxi · ${t('seatsN', { n: s.seats ?? 1 })}`}</b>
+          <b>{product ? `${productTitle(s, t)} · SBB` : train ? `Train · SBB · ${t('class2')}` : `myBuxi · ${t('seatsN', { n: s.seats ?? 1 })}`}</b>
           <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
         </div>
-        <ul className="timeline">
+        {product && <span className="small">{segmentValidity(s, t)}</span>}
+        {!product && <ul className="timeline">
           {train
             ? s.rides.flatMap((r, i) => [
                 <li key={`${i}d`}><span className="t">{hm(r.departure)}</span>{r.from} · {r.line}</li>,
@@ -256,7 +259,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
                 <li key="p"><span className="t">{hm(s.window?.start ?? s.departure)}</span>{s.from.name} · {t('pickupUntil', { time: hm(s.window?.end ?? s.departure) })}</li>,
                 <li key="d"><span className="t">{hm(s.window && !s.toTransit ? arrivalAt(s, s.window.start) : s.arrival)}</span>{s.to.name}{s.window && !s.toTransit ? ` · ${t('arrivalUntil', { time: hm(arrivalAt(s, s.window.end)) })}` : ''}</li>,
               ]}
-        </ul>
+        </ul>}
         {!train && s.rideStatus && s.booking?.status !== 'refunded' && (
           <span className="chip od" style={{ alignSelf: 'flex-start' }}>{t(`status_${s.rideStatus.status}` as Key)}{s.rideStatus.vehicle ? ` · ${s.rideStatus.vehicle}` : ''}</span>
         )}
@@ -270,7 +273,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
                 </figure>
               ) : (
                 <figure key={k.fulfillmentId}>
-                  <Qr value={barcode(k)} label={`${train ? t('showConductor') : t('showDriver')}: ${nameOf(b, k) ?? ''}`} />
+                  <Qr value={barcode(k)} label={`${product ? t('showId') : train ? t('showConductor') : t('showDriver')}: ${nameOf(b, k) ?? ''}`} />
                   <figcaption className="xs stack-4"><span>{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}</span>{k.controlNumber ? <span className="subtle">{k.controlNumber}</span> : null}</figcaption>
                 </figure>
               ),

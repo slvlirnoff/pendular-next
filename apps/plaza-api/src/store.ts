@@ -126,7 +126,7 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
     await q.query(
       `insert into customer (id, swisspass_uid, name, email, phone) values ($1,$2,$3,$4,$5)
        on conflict (id) do update set name = excluded.name, email = excluded.email, phone = excluded.phone`,
-      [cust, b.customer.sub ?? null, `${b.customer.firstName} ${b.customer.lastName}`.trim(), b.customer.email, b.customer.phone ?? null],
+      [cust, b.customer.sub ?? null, nameOf(purchaser(b)), b.customer.email, b.customer.phone ?? null],
     );
   }
   const paidAt = b.status === 'confirmed' || b.status === 'refunded' || b.status === 'failed' ? b.updatedAt : null;
@@ -172,7 +172,7 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
     const share = s.offer?.perTraveller;
     // reduction: what the gateway applies (SBB cards on trains; on rides only the operator's pass or card, shown with its number).
     const od = s.kind === 'ondemand';
-    const travellers = b.travellers.map((t) => ({ traveller_id: tid(t), type: travellerType(t, on), reduction: od ? (t.pass?.kind ?? null) : s.kind === 'pass' ? null : cardCode(t.card), ...(od && t.pass ? { pass: t.pass } : {}), ...(share && share[t.id] !== undefined ? { price_chf: chf(share[t.id]!) } : {}) }));
+    const travellers = b.travellers.map((t) => ({ traveller_id: tid(t), type: travellerType(t, on), reduction: od ? (t.pass?.kind ?? null) : s.kind === 'pass' && !s.product ? null : cardCode(t.card), ...(od && t.pass ? { pass: t.pass } : {}), ...(share && share[t.id] !== undefined ? { price_chf: chf(share[t.id]!) } : {}) }));
     await q.query(
       `insert into basket_item (id, basket_id, kind, operator, gateway, offer_id, offer_expires_at, zone, from_name, to_name, departure, requested_time, proposed_time, travellers, price_chf)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
@@ -252,6 +252,20 @@ const travellerType = (t: Traveller, on: string) => {
   return a < 6 ? 'infant' : a < 16 ? 'child' : 'adult';
 };
 const same = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+/**
+ * The OSDM purchaser. Its name is required there, but a guest gives only e-mail and phone:
+ * then the first adult traveller (else the first traveller) stands in for the name.
+ * The customer row takes the same name, never the e-mail (operators see names, not contacts).
+ */
+export function purchaser(b: Basket): Partial<Customer> {
+  const c = b.customer ?? ({} as Partial<Customer>);
+  if (c.firstName && c.lastName) return c;
+  const day = b.segments[0]?.departure ?? new Date().toISOString();
+  const who = b.travellers.find((t) => ageOn(t.birthDate, day) >= 16) ?? b.travellers[0];
+  return who ? { ...c, firstName: who.firstName, lastName: who.lastName } : c;
+}
+const nameOf = (c: Partial<Customer>) => `${c.firstName ?? ''} ${c.lastName ?? ''}`.trim() || null;
+
 function isBooker(b: Basket, t: Traveller): boolean {
   const c = b.customer;
   return !!c && same(c.firstName, t.firstName) && same(c.lastName, t.lastName) && (!c.birthDate || c.birthDate === t.birthDate);

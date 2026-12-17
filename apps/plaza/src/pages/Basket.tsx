@@ -4,6 +4,7 @@ import { Link, useApp } from '../App';
 import { takePassForRide } from '../passCarry';
 import { DateText } from '../components/Fields';
 import { passValidity, SegmentRow } from '../components/SegmentRow';
+import { productTitle, segmentValidity } from '../components/SbbProducts';
 import { chf, countdown, day, ddmmyyyy, hm } from '../format';
 import type { Key } from '../i18n';
 
@@ -57,7 +58,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const { t, lang, go, customer, setPanelBasket, refreshMe } = useApp();
   const { b, setB, err, setErr } = useBasket(id, token);
   const [travellers, setTravellers] = useState<Traveller[]>([]);
-  const [contact, setContact] = useState({ firstName: '', lastName: '', email: '', email2: '', phone: '', accept: false });
+  const [contact, setContact] = useState({ email: '', email2: '', phone: '', accept: false });
   const [busy, setBusy] = useState(false);
   const [rides, setRides] = useState<{ seg: string; options: RideOption[] } | null>(null);
   const [saved, setSaved] = useState<Traveller[]>([]);
@@ -87,9 +88,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
     );
     setContact((c) => {
       const who = b.customer ?? customer;
-      return c.email || c.firstName
-        ? c
-        : { ...c, firstName: who?.firstName ?? '', lastName: who?.lastName ?? '', email: who?.email ?? '', email2: who?.email ?? '', phone: who?.phone ?? '' };
+      return c.email ? c : { ...c, email: who?.email ?? '', email2: who?.email ?? '', phone: who?.phone ?? '' };
     });
   }, [b, customer, go]);
 
@@ -128,8 +127,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
   const dirty = JSON.stringify(travellers.map(({ id: _i, ...x }) => x)) !== JSON.stringify(b.travellers.map(({ id: _i, ...x }) => x));
   const travellersOk = travellers.length > 0 && travellers.every((x) => x.firstName.trim() && x.lastName.trim() && /^\d{4}-\d{2}-\d{2}$/.test(x.birthDate) && (!x.pass || /^[A-Za-z0-9-]{4,24}$/.test(x.pass.number.trim())));
   const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email.trim()) && contact.email.trim() === contact.email2.trim();
-  const contactOk = !!contact.firstName.trim() && !!contact.lastName.trim() && emailOk;
-  const contactBody = { firstName: contact.firstName.trim(), lastName: contact.lastName.trim(), email: contact.email.trim(), ...(contact.phone.trim() ? { phone: contact.phone.trim() } : {}) };
+  const contactOk = emailOk;
+  const contactBody = { email: contact.email.trim(), ...(contact.phone.trim() ? { phone: contact.phone.trim() } : {}) };
   const first = b.segments[0];
   const last = b.segments[b.segments.length - 1];
   const setT = (i: number, k: keyof Traveller, v: string) => setTravellers((ts) => ts.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
@@ -140,9 +139,12 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
       return pass ? { ...rest, pass } : rest;
     }));
   // A basket that buys a pass has one traveller, the holder; a basket with a ride asks each traveller for a myBuxi pass or card.
-  const forPass = b.segments.some((s) => s.kind === 'pass');
+  const forPass = b.segments.some((s) => s.kind === 'pass' && !s.product);
   const ride = b.segments.find((s) => s.kind === 'ondemand');
   const hasTrain = b.segments.some((s) => s.kind === 'train');
+  // SBB prices (a train, a day pass): the SBB age groups and the travel card.
+  const sbb = b.segments.some((s) => s.gateway === 'smapi');
+  const productSeg = b.segments.find((s) => s.product);
   const passSeg = b.segments.find((s) => s.kind === 'pass');
 
   async function toPayment() {
@@ -183,6 +185,11 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
         <div className="stack-4">
           <h1>{t(`pass_${passSeg.pass.product}` as Key)} · mybuxi Gotthard</h1>
           <p className="muted" style={{ margin: 0 }}>{passValidity(passSeg, t)}</p>
+        </div>
+      ) : productSeg ? (
+        <div className="stack-4">
+          <h1>{productTitle(productSeg, t)}</h1>
+          <p className="muted" style={{ margin: 0 }}>{segmentValidity(productSeg, t)}</p>
         </div>
       ) : first && last && (
         <div className="stack-4">
@@ -254,14 +261,14 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                 {travellers.map((x, i) => {
                   const age = x.birthDate && first ? ageOn(x.birthDate, first.departure) : null;
                   // With a train: the SBB age groups. A shuttle only: myBuxi's (under 12 free with an adult, 12-15 half).
-                  const group = age === null ? null : hasTrain ? (age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult') : age < 12 ? 'ageRideFree' : age < 16 ? 'ageRideHalf' : 'ageAdult';
+                  const group = age === null ? null : sbb ? (age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult') : age < 12 ? 'ageRideFree' : age < 16 ? 'ageRideHalf' : 'ageAdult';
                   return (
                   <div key={i} className="grid2">
                     {travellers.length > 1 && <span className="lbl span2">{i + 1}.{group ? ` ${t(group)}` : ''}</span>}
                     <label className="field">{t('firstName')}<input value={x.firstName} autoComplete="given-name" onChange={(e) => setT(i, 'firstName', e.target.value)} /></label>
                     <label className="field">{t('lastName')}<input value={x.lastName} autoComplete="family-name" onChange={(e) => setT(i, 'lastName', e.target.value)} /></label>
                     <label className="field">{t('birthDate')}<DateText value={x.birthDate} onChange={(v) => setT(i, 'birthDate', v)} /></label>
-                    {hasTrain && (
+                    {sbb && (
                     <label className="field">{t('reduction')}
                       <select value={x.card} onChange={(e) => setT(i, 'card', e.target.value)}>
                         <option value="none">{t('cardNone')}</option>
@@ -271,7 +278,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                       </select>
                     </label>
                     )}
-                    {group === 'ageUnder6' && <span className="xs subtle span2">{t('ageInfant')}</span>}
+                    {group === 'ageUnder6' && <span className="xs subtle span2">{t(productSeg ? 'ageInfantPass' : 'ageInfant')}</span>}
+                    {productSeg?.offer?.perTraveller && !dirty && productSeg.offer.perTraveller[x.id] !== undefined && <span className="xs subtle span2">{chf(productSeg.offer.perTraveller[x.id]!)}</span>}
                     {group === 'ageRideFree' && <span className="xs subtle span2">{t('ageRideFreeNote')}</span>}
                     {ride && (
                       <PassField
@@ -295,18 +303,9 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                 </div>
               </section>
               <section className="card card-pad">
-                <div className="spread">
-                  <h2>{t('booker')}</h2>
-                  {!customer && travellers[0]?.firstName && travellers[0].lastName && (contact.firstName !== travellers[0].firstName || contact.lastName !== travellers[0].lastName) && (
-                    <button type="button" className="linkbtn" onClick={() => setContact({ ...contact, firstName: travellers[0]!.firstName, lastName: travellers[0]!.lastName })}>
-                      {t('bookerIsTraveller', { name: travellers[0].firstName })}
-                    </button>
-                  )}
-                </div>
+                <h2>{t('booker')}</h2>
                 <span className="small muted">{t('bookerHint')}</span>
                 <div className="grid2">
-                  <label className="field">{t('firstName')}<input value={contact.firstName} autoComplete="given-name" readOnly={!!customer} onChange={(e) => setContact({ ...contact, firstName: e.target.value })} /></label>
-                  <label className="field">{t('lastName')}<input value={contact.lastName} autoComplete="family-name" readOnly={!!customer} onChange={(e) => setContact({ ...contact, lastName: e.target.value })} /></label>
                   <label className="field">{t('email')}<input type="email" autoComplete="email" value={contact.email} onChange={(e) => setContact({ ...contact, email: e.target.value })} /></label>
                   <label className="field">{t('emailRepeat')}<input type="email" autoComplete="email" value={contact.email2} onChange={(e) => setContact({ ...contact, email2: e.target.value })} /></label>
                   <label className="field span2">{t('phone')}<input type="tel" autoComplete="tel" value={contact.phone} onChange={(e) => setContact({ ...contact, phone: e.target.value })} /></label>
@@ -319,7 +318,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
             <section className="card card-pad">
               <h2>{t('payment')}</h2>
               <span className="lbl">{t('whereTickets')}</span>
-              <span className="small">{b.customer ? `${b.customer.firstName} ${b.customer.lastName} · ${b.customer.email}` : contact.email}</span>
+              <span className="small">{b.customer?.email ?? contact.email}</span>
               <label className="check"><input type="checkbox" checked={contact.accept} onChange={(e) => setContact({ ...contact, accept: e.target.checked })} /> <span>{t('accept')} <a href="/terms" target="_blank" rel="noreferrer">{t('termsLink')}</a></span></label>
               {b.total === 0 ? (
                 <div className="notice stack-4">
@@ -350,13 +349,13 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
           <div className="stack-8">
             {b.segments.map((s) => (
               <div key={s.id} className="sumline">
-                <span>{s.kind === 'train' ? t('sumTrain', { n }) : s.kind === 'pass' ? t('sumPass') : t('sumRide', { n: s.seats ?? n })}</span>
+                <span>{s.kind === 'train' ? t('sumTrain', { n }) : s.product ? t('sumProduct', { name: t(`prod_${s.product.code}` as Key), n }) : s.kind === 'pass' ? t('sumPass') : t('sumRide', { n: s.seats ?? n })}</span>
                 <span className="tab">{s.offer ? chf(s.offer.price.amount).replace('CHF ', '') : '–'}</span>
               </div>
             ))}
           </div>
           <div className="sumtotal"><span>{t('total')}</span><span className="tab">{chf(b.total)}</span></div>
-          {!b.travellers.length && !b.party?.length && !b.segments.some((s) => s.kind === 'pass') && <span className="xs subtle">{t('previewPrice')}</span>}
+          {!b.travellers.length && !b.party?.length && !b.segments.some((s) => s.kind === 'pass' && !s.product) && <span className="xs subtle">{t('previewPrice')}</span>}
           {!b.travellers.length && b.source === 'paths' && b.party?.length === 1 && b.party[0]!.card === 'half-fare' && <span className="xs subtle">{t('pathsHalfFare')}</span>}
           {held && left > 0 && (
             <div className="spread">

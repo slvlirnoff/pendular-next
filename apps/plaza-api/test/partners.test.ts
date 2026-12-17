@@ -411,4 +411,59 @@ describe('Plaza with the partner mocks', () => {
     expect(fr.json.segments[0].booking.status).toBe('refunded');
     expect(fr.json.refundedTotal).toBe(0);
   }, 30_000);
+  it('sells SBB day passes and the Swiss Travel Pass to a family: priced per traveller, More time, paid, one ticket each, one refunded', async () => {
+    const zday = (n: number) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date(Date.now() + n * 86400_000));
+    const tomorrow = zday(1);
+    // Day Pass for Half Fare holders, tomorrow: priced for one adult with a Half Fare card until the travellers are known.
+    const b0 = await call('POST', '/api/baskets/products', { product: 'SBB_DAY_PASS', date: tomorrow, travelClass: 2, lang: 'en' });
+    expect(b0.status).toBe(200);
+    const id = b0.json.id as string;
+    expect(b0.json.segments[0]).toMatchObject({ kind: 'pass', gateway: 'smapi', product: { code: 'SBB_DAY_PASS', travelClass: 2 }, offer: { price: { amount: 8100 } } });
+    expect(b0.json.party).toEqual([{ kind: 'adult', card: 'half-fare' }]);
+    // Someone over 16 without a Half Fare travelcard cannot have one: SBB says so, by name.
+    const none = await call('PUT', `/api/baskets/${id}/travellers`, { travellers: [{ ...family[0]!, card: 'none' }], contact: booker });
+    expect(none.json.segments[0].offer).toBeUndefined();
+    expect(none.json.segments[0].problem).toMatch(/Anna.*Half Fare/);
+    // The family: Anna Half Fare CHF 81, Marco GA nothing to pay, Lea Junior card with her parents free, Nino under 6 free.
+    const p = await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family, contact: booker });
+    expect(p.json.segments[0].offer.perTraveller).toEqual({ T1: 8100, T2: 0, T3: 0, T4: 0 });
+    expect(p.json.total).toBe(8100);
+    // Valid on the day until 05:00 the next morning.
+    const seg = p.json.segments[0];
+    expect(Date.parse(seg.product.validUntil) - Date.parse(seg.product.validFrom)).toBe(29 * 3600_000);
+    expect((await call('POST', `/api/baskets/${id}/hold`)).json.status).toBe('held');
+    const more = await call('POST', `/api/baskets/${id}/extend`);
+    expect(more.status).toBe(200);
+    const c = await call('POST', `/api/baskets/${id}/checkout`, { email: booker.email, accept: true });
+    expect(c.status).toBe(200);
+    await fetch(c.json.payment.url, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
+    const done = await until(async () => {
+      const r = await call('GET', `/api/baskets/${id}`);
+      return r.json.status === 'confirmed' && r.json;
+    });
+    expect(done.segments[0].tickets.map((k: { passengerRef: string }) => k.passengerRef)).toEqual(['T1', 'T2', 'T3', 'T4']);
+    await until(async () => mail.box.some((m) => m.subject?.includes(done.orderNo) && m.text?.includes('Day Pass')));
+    // The admin's item keeps each traveller's card and share.
+    const items = await db.query<{ kind: string; gateway: string; travellers: { reduction: string | null; price_chf?: number }[] }>(`select kind, gateway, travellers from basket_item where basket_id = $1`, [id]);
+    expect(items.rows[0]).toMatchObject({ kind: 'pass', gateway: 'smapi' });
+    expect(items.rows[0]!.travellers[0]).toMatchObject({ reduction: 'half_fare', price_chf: 81 });
+    // Anna cannot come: refunded in full (CHF 81) before the first day; Marco stays with the children.
+    const ro = await call('POST', `/api/baskets/${id}/travellers/T1/refund-offer`);
+    expect(ro.status).toBe(200);
+    expect(ro.json.travellerRefunds.at(-1).amount.amount).toBe(8100);
+    expect((await call('POST', `/api/baskets/${id}/travellers/T1/refund`)).status).toBe(200);
+
+    // Saver Day Pass: not for today.
+    const today = await call('POST', '/api/baskets/products', { product: 'SBB_SAVER_DAY_PASS', date: zday(0), travelClass: 2, lang: 'en' });
+    expect(today.json.segments[0].problem).toMatch(/at least one day ahead/);
+    const saver = await call('POST', '/api/baskets/products', { product: 'SBB_SAVER_DAY_PASS', date: zday(3), travelClass: 2, lang: 'en' });
+    const sp = await call('PUT', `/api/baskets/${saver.json.id}/travellers`, { travellers: [family[0], { ...family[1]!, card: 'none' }, { ...family[2]!, card: 'none' }], contact: booker });
+    expect(sp.json.segments[0].offer.perTraveller).toEqual({ T1: 2900, T2: 5200, T3: 1900 });
+
+    // Swiss Travel Pass, 3 days, 1st class: adults pay, children travel free with their parents (Swiss Family Card).
+    const stp = await call('POST', '/api/baskets/products', { product: 'SWISS_TRAVEL_PASS_3', date: zday(2), travelClass: 1, lang: 'en' });
+    const tp = await call('PUT', `/api/baskets/${stp.json.id}/travellers`, { travellers: family, contact: booker });
+    expect(tp.json.segments[0].offer.perTraveller).toEqual({ T1: 40500, T2: 40500, T3: 0, T4: 0 });
+    expect(Date.parse(tp.json.segments[0].product.validUntil) - Date.parse(tp.json.segments[0].product.validFrom)).toBe((3 * 24 + 5) * 3600_000);
+  }, 30_000);
 });

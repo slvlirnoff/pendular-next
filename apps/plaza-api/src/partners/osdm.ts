@@ -104,7 +104,8 @@ function segmentOffer(o: smapi.Offer): SegmentOffer {
     ...(Object.keys(perTraveller).length ? { perTraveller } : {}),
     ...(Object.keys(applied).length ? { applied } : {}),
     ...(Object.keys(refused).length ? { refused } : {}),
-    ...(parts.length === 1 && !parts[0]!.tripCoverage && parts[0]!.validFrom && parts[0]!.validUntil ? { valid: { from: parts[0]!.validFrom, until: parts[0]!.validUntil } } : {}),
+    // A product without a trip (a pass, a day pass for the family): every part has the same validity.
+    ...(parts.length && parts.every((p) => !p.tripCoverage && p.validFrom && p.validUntil) ? { valid: { from: parts[0]!.validFrom!, until: parts[0]!.validUntil! } } : {}),
     summary: o.summary ?? parts[0]?.summary ?? '',
     until: o.preBookableUntil,
   };
@@ -217,6 +218,7 @@ export function smapiGateway(cfg: GatewayConfig) {
     ...base,
     /** Price the train rides of a segment: tripSpecifications when every ride has its stops, else a search by origin and destination. */
     async offer(basketId: string, s: Segment, ts: Traveller[]): Promise<SegmentOffer> {
+      if (s.product) return this.productOffer(basketId, s, ts);
       const withStops = s.rides.length > 0 && s.rides.every((r) => r.fromStop && r.toStop);
       const req: smapi.OfferCollectionRequest = { anonymousPassengerSpecifications: anonymousPassengers(ts, s.departure) };
       if (withStops) {
@@ -250,6 +252,27 @@ export function smapiGateway(cfg: GatewayConfig) {
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.OfferCollectionResponse>('/offers', req);
       const o = pickOffer(r);
       if (!o) throw new NoOffer('no train offer', r.problems?.[0]?.detail ?? undefined);
+      return segmentOffer(o);
+    },
+    /**
+     * An SBB product without a trip (Day Pass, Swiss Travel Pass) for every traveller: OSDM non-trip offer from the
+     * first day, the product asked as a product tag, the offer of the class picked. SBB's cards go along (Half Fare,
+     * GA, Junior), they set each traveller's price. The reason SBB gives when it makes no offer is shown as it is.
+     */
+    async productOffer(basketId: string, s: Segment, ts: Traveller[]): Promise<SegmentOffer> {
+      const p = s.product!;
+      const req: smapi.OfferCollectionRequest = {
+        nonTripSearchCriteria: { validFrom: zurichOffset(p.validFrom) },
+        offerSearchCriteria: { productTags: [p.code] },
+        anonymousPassengerSpecifications: anonymousPassengers(ts, p.validFrom),
+      };
+      const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.OfferCollectionResponse>('/offers', req);
+      const cls = p.travelClass === 1 ? 'FIRST' : 'SECOND';
+      const o = (r.offers ?? []).find((x) => x.products?.some((y) => (y.code === p.code || y.id === p.code || y.id?.startsWith(`${p.code}_`)) && (!y.travelClass || y.travelClass === cls)));
+      if (!o) {
+        const why = r.problems?.[0]?.detail ?? undefined;
+        throw new NoOffer(why ? why.replace(/traveller (T\d+)/, (_, id: string) => ts.find((t) => t.id === id)?.firstName || id) : 'no offer for this product', why);
+      }
       return segmentOffer(o);
     },
   };

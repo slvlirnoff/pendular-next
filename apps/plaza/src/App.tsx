@@ -10,6 +10,7 @@ import { AccountPage } from './pages/Account';
 import { OrderPage } from './pages/Order';
 import { RidePage } from './pages/Ride';
 import { PassPage } from './pages/Pass';
+import { SbbProductPage } from './components/SbbProducts';
 import { trackPage } from './track';
 
 /** Paths, for "Plan a trip" and "Open in Paths". */
@@ -93,6 +94,7 @@ export function App() {
   else if (parts[0] === 'account') page = <AccountPage />;
   else if (parts[0] === 'terms') page = <TermsPage />;
   else if (parts[0] === 'pass' && parts[1]) page = <PassPage product={parts[1]} />;
+  else if (parts[0] === 'sbb' && parts[1]) page = <SbbProductPage group={parts[1]} />;
   else if (parts[0] === 'ride') page = <RidePage basketId={url.searchParams.get('basket')} from={url.searchParams.get('from')} fromName={url.searchParams.get('fromName')} />;
   else page = <Catalogue />;
 
@@ -113,8 +115,8 @@ export function App() {
             <span className="small subtle">{t('tagline')}</span>
           </Link>
           <nav>
+            <a href={PATHS_URL}>{t('navPaths')}</a>
             <Link to="/">{t('navCatalogue')}</Link>
-            <a href={PATHS_URL} className="subtle">{t('navPaths')}</a>
             {customer && <Link to="/account">{t('navAccount')}</Link>}
             {customer ? (
               <button

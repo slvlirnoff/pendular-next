@@ -3,6 +3,7 @@ import { api, type Catalogue as CatalogueData, type Zone } from '../api';
 import { chf } from '../format';
 import { Link, PATHS_URL, useApp } from '../App';
 import type { Key } from '../i18n';
+import { SbbProducts } from '../components/SbbProducts';
 
 const howKey: Record<Zone['booking'], Key> = { plaza: 'bookHere', phone: 'byPhone', app: 'byApp', web: 'byWeb' };
 
@@ -37,6 +38,7 @@ export function Catalogue() {
       </section>
 
       {cat && <Passes cat={cat} />}
+      {cat && <SbbProducts cat={cat} />}
 
       <section className="card">
         <div className="card-pad" style={{ paddingBottom: 0 }}><h2>{t('allZones')}</h2></div>
