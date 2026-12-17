@@ -39,7 +39,7 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
             {s.window ? t('pickup', { from: hm(s.window.start), to: hm(s.window.end) }) : hm(s.departure)} · {t('seatsN', { n: s.seats ?? travellers })}
           </span>
         )}
-        {s.seatNote ? (
+        {s.seatNote && (
           <span className={s.seatNote.kind === 'full' ? 'chip warn' : 'small'} role="note">
             {s.seatNote.kind === 'later'
               ? t('seatLater', { asked: hm(s.seatNote.asked), at: hm(s.departure) })
@@ -50,9 +50,9 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
                   : t('seatFull', { asked: hm(s.seatNote.asked) })}
             {s.seatNote.kind === 'full' && <> <a href={PATHS_URL}>{t('openPaths')}</a></>}
           </span>
-        ) : (
-          s.problem && <span className="chip warn">{t('noOffer', { why: s.problem })}</span>
         )}
+        {/* A full van says it all; an earlier or later run may still get no offer afterwards. */}
+        {s.problem && s.seatNote?.kind !== 'full' && <span className="chip warn">{t('noOffer', { why: s.problem })}</span>}
         {children}
       </div>
       <span className="price tab">{s.offer ? chf(s.offer.price.amount) : '–'}</span>

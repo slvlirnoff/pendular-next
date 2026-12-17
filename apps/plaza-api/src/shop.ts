@@ -171,9 +171,11 @@ export function shop(d: ShopDeps) {
         if (best) s.seatNote = { kind: 'earlier', asked: at };
       }
       if (!best) {
+        // Nothing proposed at all (too late to book, outside hours or the zone): not a question of seats.
         const next = options[0]?.departure;
-        s.seatNote = { kind: 'full', asked: at, ...(next ? { next } : {}) };
-        throw new NoOffer(`van full at ${hm(at)}`, next ? `the next free pick-up (${hm(next)}) misses the connection` : 'no pick-up near that time');
+        if (!next) throw new NoOffer('no pick-up', 'no pick-up near that time');
+        s.seatNote = { kind: 'full', asked: at, next };
+        throw new NoOffer(`van full at ${hm(at)}`, `the next free pick-up (${hm(next)}) misses the connection`);
       }
       applyRide(s, best);
       return;

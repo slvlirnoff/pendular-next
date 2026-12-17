@@ -34,11 +34,13 @@ interface OsdmTrip {
  * search: the group goes as `parameters.numberOfPassengers`, as Plaza sends it.
  *
  * Asked for each shuttle of an answer, at once, with a short timeout: a slow operator leaves the
- * answer as it was. Answers are kept a minute.
+ * answer as it was. Answers are kept a minute, no answer 15 s. One client (id, secret) for all the
+ * operators listed; a token per operator.
  */
 export class OsdmSeats implements FlexSeats {
-  private token: { value: string; until: number } | null = null;
-  private readonly cache = new Map<string, { at: number; value: Promise<NonNullable<OnDemandRide['seats']> | null> }>();
+  /** One token per operator (base): each has its own token service. */
+  private readonly tokens = new Map<string, { value: string; until: number }>();
+  private readonly cache = new Map<string, { at: number; ttl: number; value: Promise<NonNullable<OnDemandRide['seats']> | null> }>();
 
   constructor(
     private readonly o: {
@@ -61,7 +63,8 @@ export class OsdmSeats implements FlexSeats {
   private async bearer(base: string): Promise<string | null> {
     if (!this.o.clientId) return null;
     const now = Date.now();
-    if (this.token && this.token.until > now + 30_000) return this.token.value;
+    const kept = this.tokens.get(base);
+    if (kept && kept.until > now + 30_000) return kept.value;
     const f = this.o.fetch ?? fetch;
     const res = await f(this.o.tokenUrl?.(base) ?? `${base}/oauth/token`, {
       method: 'POST',
@@ -71,8 +74,9 @@ export class OsdmSeats implements FlexSeats {
     });
     if (!res.ok) throw new Error(`token ${res.status}`);
     const j = (await res.json()) as { access_token: string; expires_in?: number };
-    this.token = { value: j.access_token, until: now + (j.expires_in ?? 3600) * 1000 };
-    return this.token.value;
+    const token = { value: j.access_token, until: now + (j.expires_in ?? 3600) * 1000 };
+    this.tokens.set(base, token);
+    return token.value;
   }
 
   seats(q: SeatAsk): Promise<NonNullable<OnDemandRide['seats']> | null> {
@@ -81,10 +85,13 @@ export class OsdmSeats implements FlexSeats {
     const now = (this.o.now ?? Date.now)();
     const key = [q.zone, q.from.lat.toFixed(4), q.from.lon.toFixed(4), q.to.lat.toFixed(4), q.to.lon.toFixed(4), q.departure.slice(0, 16), q.people].join('|');
     const hit = this.cache.get(key);
-    if (hit && now - hit.at < 60_000) return hit.value;
-    if (this.cache.size > 500) for (const [k, v] of this.cache) if (now - v.at >= 60_000) this.cache.delete(k);
+    if (hit && now - hit.at < hit.ttl) return hit.value;
+    if (this.cache.size > 500) for (const [k, v] of this.cache) if (now - v.at >= v.ttl) this.cache.delete(k);
     const value = this.ask(base, q).catch(() => null);
-    this.cache.set(key, { at: now, value });
+    const entry = { at: now, ttl: 60_000, value };
+    this.cache.set(key, entry);
+    // No answer is kept 15 s only: an operator that comes back is asked again soon.
+    void value.then((v) => { if (v === null) entry.ttl = 15_000; });
     return value;
   }
 
@@ -98,7 +105,7 @@ export class OsdmSeats implements FlexSeats {
       body: JSON.stringify({ origin: place(q.from), destination: place(q.to), departureTime: q.departure, parameters: { numberOfPassengers: q.people } }),
       signal: AbortSignal.timeout(this.o.timeoutMs ?? 2500),
     });
-    if (res.status === 401) this.token = null;
+    if (res.status === 401) this.tokens.delete(base);
     if (!res.ok) return null;
     const trips = ((await res.json()) as { trips?: OsdmTrip[] }).trips ?? [];
     const asked = Date.parse(q.departure);

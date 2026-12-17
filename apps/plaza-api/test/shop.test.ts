@@ -186,6 +186,14 @@ describe('Plaza shop', () => {
       expect((await t.call('POST', `/api/baskets/${b.id}/hold`)).status).toBeGreaterThanOrEqual(400);
     });
 
+    it('before a train: no run proposed at all (too late, outside hours) is not a full van', async () => {
+      t.st.runs = { full: ['2026-12-19T06:53', '2026-12-19T07:05', '2026-12-19T07:17', '2026-12-19T07:29', '2026-12-19T07:41', '2026-12-19T07:53', '2026-12-19T06:29', '2026-12-19T06:41', '2026-12-19T06:05', '2026-12-19T06:17'], driveMin: 6 };
+      const ride = (await t.call('POST', '/api/baskets/from-paths', { payload: toTrain, lang: 'en' })).json.segments[0];
+      expect(ride.offer).toBeUndefined();
+      expect(ride.seatNote).toBeUndefined();
+      expect(ride.problem).toBe('no pick-up');
+    });
+
     it('after a train: the next free run, and the basket says so', async () => {
       t.st.runs = { full: ['2026-12-19T09:05'], driveMin: 19 };
       const b = (await t.call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json;
