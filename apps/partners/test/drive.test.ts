@@ -3,7 +3,7 @@ import { STOPS, driveMinutes, stopNear } from '../src/ondemand/dispatcher.js';
 
 const at = (id: string) => STOPS.find((s) => s.id === id)!;
 
-describe('myBuxi drive times', () => {
+describe('mybuxi drive times', () => {
   it('drives between the stops in the minutes Paths plans (MOTIS × 1.4 + 2)', () => {
     expect(driveMinutes(at('andermatt'), at('goeschenen'))).toBe(9);
     expect(driveMinutes(at('goeschenen'), at('andermatt'))).toBe(9);

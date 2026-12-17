@@ -171,7 +171,7 @@ export interface FlexFare {
 export interface OnDemandRide {
   /** The zone (GTFS-Flex location or location group id): "odv_31". */
   zone: string;
-  /** The zone's name: "myBuxi Gotthardregion". */
+  /** The zone's name: "mybuxi Gotthardregion". */
   name: string;
   /** The service (GTFS route_short_name): "myBuxi-Gotthard". */
   service: string;

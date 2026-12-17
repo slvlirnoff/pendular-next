@@ -1,6 +1,6 @@
 # The Plaza demo on the Pareto VM
 
-Plaza, the webshop of the on-demand demonstration (trains and myBuxi shuttles in one booking), with its
+Plaza, the webshop of the on-demand demonstration (trains and mybuxi shuttles in one booking), with its
 admin, its mock partners and a Paths that plans the shuttles, next to the Pareto stack (`deploy/compose.yml`,
 project `pareto`) on the same VM, as a compose project of its own (`plaza`). Four hosts: the shop's, with
 the admin, the mocks and Paths in folders; Pocket's; and one per Perron.
@@ -19,7 +19,7 @@ the admin, the mocks and Paths in folders; Pocket's; and one per Perron.
 | --- | --- | --- |
 | `POCKET_ADDRESS` (pocket-demo.pathworkstech.ch) | `plaza-web`, `plaza-api` | Pocket, the traveller's wallet (the `/pocket/` page of the shop's build) and only `/api/pocket/*`; its own SwissPass client `pocket-demo`, its own session |
 | `PERRON_SMAPI_ADDRESS` (smapi.perron-demo.pathworkstech.ch) | `plaza-perron` :8811 | SBB's Perron: ticket links and health only |
-| `PERRON_MYBUXI_ADDRESS` (mybuxi.perron-demo.pathworkstech.ch) | `plaza-perron` :8812 | myBuxi's Perron: the provider portal (`/portal`), ticket links, health |
+| `PERRON_MYBUXI_ADDRESS` (mybuxi.perron-demo.pathworkstech.ch) | `plaza-perron` :8812 | mybuxi's Perron: the provider portal (`/portal`), ticket links, health |
 
 The Perrons' records, the travellers' spaces, their OSDM proxy and webhooks, and Pocket's change nudges
 (`/api/pocket/webhooks/*`) stay on the compose network. No CORS: each host proxies its own `/api`.

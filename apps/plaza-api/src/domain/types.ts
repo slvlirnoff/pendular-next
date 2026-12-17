@@ -17,7 +17,7 @@ export type Lang = 'en' | 'de' | 'fr' | 'it';
 export type Card = 'none' | 'half-fare' | 'ga' | 'junior';
 
 /**
- * A pass or card of the on-demand operator the traveller shows when booking a ride (myBuxi Gotthard tariff):
+ * A pass or card of the on-demand operator the traveller shows when booking a ride (mybuxi Gotthard tariff):
  * weekly or monthly pass (rides free, personal), 10-ride card (one field a ride, transferable),
  * Gotthard Member Club or Andermatt guest card (10 % off single rides). Sent to the operator only.
  */

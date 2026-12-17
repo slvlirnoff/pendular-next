@@ -194,7 +194,7 @@ create index if not exists refund_ticket on refund (ticket_id);
 `,
   },
   {
-    // A provider cancels one traveller's ticket (myBuxi: a rider rang the hotline): the ticket says who cancelled
+    // A provider cancels one traveller's ticket (mybuxi: a rider rang the hotline): the ticket says who cancelled
     // and why (a code, the notes stay with the operator); an operator cancel is owed back in full, and stays
     // "refund pending" (refund_pending_chf) until Plaza support pays it back. customer.travel_cards holds the cards
     // SwissPass says the customer has (shared pass schema), read at sign-in.

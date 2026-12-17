@@ -21,7 +21,7 @@ const options = (o: Partial<TripOptions>): TripOptions => ({ ...DEFAULT_OPTIONS,
 
 describe('the on-demand zones of the feed', () => {
   it('knows when a zone runs, past midnight included', () => {
-    // Saturday 19.12.2026: myBuxi Gotthard from 06:00 to 02:00 the next night.
+    // Saturday 19.12.2026: mybuxi Gotthard from 06:00 to 02:00 the next night.
     expect(cat.openAt(GOTTHARD, new Date('2026-12-19T04:30:00Z'))).toBe(false); // 05:30
     expect(cat.openAt(GOTTHARD, new Date('2026-12-19T05:30:00Z'))).toBe(true); // 06:30
     expect(cat.openAt(GOTTHARD, new Date('2026-12-20T00:30:00Z'))).toBe(true); // 01:30 Sunday
@@ -279,7 +279,7 @@ describe('the basket sent to Plaza', () => {
     const t = (await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS })).trips.find(hasOnDemand)!;
     const p = ticketPayload(t, travellersOf({ adults: 2, children: [9] }))!;
     const od = p.legs.find((l) => l.mode === 'ondemand')!;
-    expect(od).toMatchObject({ zone: GOTTHARD, service: 'myBuxi-Gotthard', line: 'myBuxi-Gotthard on demand' });
+    expect(od).toMatchObject({ zone: GOTTHARD, service: 'myBuxi-Gotthard', line: 'mybuxi-Gotthard on demand' });
     expect(od.window?.start).toBeDefined();
     expect(od.fromCoord).toHaveLength(2);
     expect(p.legs.filter((l) => l.mode !== 'ondemand').length).toBeGreaterThan(0);

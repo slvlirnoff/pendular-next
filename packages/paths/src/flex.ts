@@ -57,8 +57,14 @@ export const FLEX_FARES: Record<string, FlexFare> = {
  * larger than that gets no shuttle (one ride per van would be two bookings, and the vans may
  * not both be free). A service not listed: Paths warns from {@link LARGE_GROUP_WARN} people on.
  */
+/**
+ * A name from the feed as Paths shows it: the operator writes itself "mybuxi" (the national feed
+ * still says "myBuxi Gotthardregion", "myBuxi-Gotthard"). Only for display: services stay keys as in the feed.
+ */
+export const operatorName = (s: string): string => s.replace(/\bmyBuxi/g, 'mybuxi');
+
 export const FLEX_VAN_SEATS: Record<string, number> = {
-  // The demo's myBuxi vans (apps/partners, the myBuxi mock): 7 seats each, small children included.
+  // The demo's mybuxi vans (apps/partners, the mybuxi mock): 7 seats each, small children included.
   'myBuxi-Gotthard': 7,
 };
 /** Without a known van size: "check with the operator" from this many people on. */
@@ -297,7 +303,7 @@ export class FlexCatalogue {
     if (!z) return null;
     return {
       id: z.id,
-      name: z.name,
+      name: operatorName(z.name),
       service: z.service,
       operator: z.operator,
       kind: z.area ? 'area' : 'stops',
@@ -404,7 +410,7 @@ export class FlexCatalogue {
     const vanSeats = this.vanSeats(id);
     return {
       zone: z.id,
-      name: z.name,
+      name: operatorName(z.name),
       service: z.service,
       operator: z.operator,
       pickup,
