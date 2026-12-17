@@ -121,7 +121,7 @@ export function App() {
             <span className="small subtle tagline">{t('tagline')}</span>
           </Link>
           <nav aria-label="Plaza">
-            <a href={PATHS_URL}><span className="long">{t('navPaths')}</span><span className="short">{t('navPathsShort')}</span></a>
+            <a href={PATHS_URL}>{t('navPaths')}</a>
             <Link to="/" className={parts[0] === undefined || ['ride', 'pass', 'sbb'].includes(parts[0]) ? 'on' : undefined}>{t('navCatalogue')}</Link>
             {customer ? (
               <Link to="/me" className={`me${['me', 'account'].includes(parts[0] ?? '') ? ' on' : ''}`}>
