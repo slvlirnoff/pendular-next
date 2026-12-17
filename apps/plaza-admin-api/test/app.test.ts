@@ -254,10 +254,10 @@ describe('plaza admin api', () => {
 });
 
 describe('travel cards', () => {
-  it('shows SwissPass pass records as card codes, active passes only', async () => {
-    const pass = (kind: string, status = 'active') => ({ $type: 'ch.pathworkstech.travel.pass', issuer: { id: 'swisspass' }, kind, holder: { firstName: 'Anna', lastName: 'Muster' }, status, statusChangedAt: NOW.toISOString() });
+  it('shows SwissPass pass records as card codes, valid passes only', async () => {
+    const pass = (kind: string, status = 'active', dates: { validFrom?: string; validUntil?: string } = {}) => ({ $type: 'ch.pathworkstech.travel.pass', issuer: { id: 'swisspass' }, kind, holder: { firstName: 'Anna', lastName: 'Muster' }, status, statusChangedAt: NOW.toISOString(), ...dates });
     await db.query(`insert into customer (id, name, email, travel_cards) values ('C-CARDS', 'Anna Muster', 'anna.cards@example.ch', $1)`,
-      [JSON.stringify([pass('half-fare'), pass('mybuxi-week'), pass('ga', 'revoked')])]);
+      [JSON.stringify([pass('half-fare'), pass('mybuxi-week'), pass('ga', 'revoked'), pass('mybuxi-month', 'active', { validUntil: '2026-01-31T23:59:59Z' }), pass('junior', 'active', { validFrom: '2099-01-01T00:00:00Z' })])]);
     const a = await login('admin@plaza.demo', 'plaza-admin');
     const list = (await (await a('/customers?q=C-CARDS')).json()) as { rows: { id: string; travel_cards: unknown[] }[] };
     expect(list.rows.find((r) => r.id === 'C-CARDS')!.travel_cards).toEqual(['half_fare', 'mybuxi-week']);
@@ -265,6 +265,15 @@ describe('travel cards', () => {
     expect(d.customer.travel_cards).toEqual(['half_fare', 'mybuxi-week']);
     const seeded = (await (await a('/customers?pageSize=50')).json()) as { rows: { travel_cards: unknown[] }[] };
     for (const r of seeded.rows) for (const c of r.travel_cards) expect(typeof c).toBe('string');
+    // An SBB order, lent to this customer for the check and given back after.
+    const sbbOrder = (await db.query<{ id: string; customer_id: string | null }>(
+      `select o.id, o.customer_id from orders o where exists (select 1 from booking bk where bk.order_id = o.id and bk.operator = 'SBB') order by o.id limit 1`)).rows[0]!;
+    await db.query(`update orders set customer_id = 'C-CARDS' where id = $1`, [sbbOrder.id]);
+    const o = (await (await a(`/orders/${sbbOrder.id}`)).json()) as { customer: { travel_cards: unknown[] } };
+    expect(o.customer.travel_cards).toEqual(['half_fare', 'mybuxi-week']);
+    const op = (await (await (await login('ops@sbb.demo', 'plaza-sbb'))(`/orders/${sbbOrder.id}`)).json()) as { customer: { travel_cards: unknown[] } };
+    expect(op.customer.travel_cards).toEqual([]);
+    await db.query(`update orders set customer_id = $2 where id = $1`, [sbbOrder.id, sbbOrder.customer_id]);
   });
 });
 

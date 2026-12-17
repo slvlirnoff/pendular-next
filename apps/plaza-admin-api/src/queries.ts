@@ -3,6 +3,7 @@
  * revenue. Date ranges are whole days in Europe/Zurich, `from` and `to` included.
  */
 import type { Queryable } from '@pareto/plaza-db';
+import { passValid, type Pass } from '@pareto/schemas';
 
 export interface Scope { operator: string | null }
 export interface Range { from: string; to: string }
@@ -20,16 +21,17 @@ const num = (v: unknown) => (v == null ? 0 : Number(v));
 const CARD_CODE: Record<string, string> = { ga: 'GA', 'half-fare': 'half_fare', junior: 'junior' };
 /**
  * customer.travel_cards holds plain codes (seed, older rows: "GA", "half_fare") or, since the shop reads
- * cards from SwissPass, pass records ({ kind, status, ... }). The admin gets codes only, active passes only.
+ * cards from SwissPass, pass records ({ kind, status, ... }). The admin gets codes only, and only passes valid
+ * at `at` (active and within their dates: the column is rewritten only at the next SwissPass sign-in).
  */
-export function cardCodes(raw: unknown): string[] {
+export function cardCodes(raw: unknown, at: Date = new Date()): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
   for (const c of raw) {
     if (typeof c === 'string') out.push(c);
     else if (c && typeof c === 'object' && typeof (c as { kind?: unknown }).kind === 'string') {
-      const p = c as { kind: string; status?: string };
-      if (p.status && p.status !== 'active') continue;
+      const p = c as Pass;
+      if (!passValid(p, at)) continue;
       out.push(CARD_CODE[p.kind] ?? p.kind);
     }
   }
