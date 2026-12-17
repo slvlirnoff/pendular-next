@@ -129,7 +129,12 @@ export function BasketDetail({ id }: { id: string }) {
 
 /** Full name, or the anonymised marker. */
 export const travellerName = (tv: Traveller, t: (k: string) => string) => (tv.anonymised_at ? t('tv.anonymised') : [tv.first_name, tv.last_name].filter(Boolean).join(' ') || '–');
-export const cardLabel = (c: string | null | undefined, t: (k: string) => string) => (c ? t(`card.${c}`) : '–');
+/** A card code (GA, half_fare, junior) or a pass kind (mybuxi-week, ...): its label, else the code itself. */
+export const cardLabel = (c: string | null | undefined, t: (k: string) => string) => {
+  if (!c) return '–';
+  for (const k of [`card.${c}`, `pass.${c}`]) { const l = t(k); if (l !== k) return l; }
+  return c;
+};
 
 /** A basket's travel party: who travels, fare type, birth date and card (the booker and saved companions marked). */
 export function TravellersTable({ travellers, tickets, onRefund }: { travellers: Traveller[]; tickets?: { traveller_id: string | null; status?: string }[]; onRefund?: (tv: Traveller) => void }) {

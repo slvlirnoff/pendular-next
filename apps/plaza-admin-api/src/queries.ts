@@ -3,6 +3,7 @@
  * revenue. Date ranges are whole days in Europe/Zurich, `from` and `to` included.
  */
 import type { Queryable } from '@pareto/plaza-db';
+import { passValid, type Pass } from '@pareto/schemas';
 
 export interface Scope { operator: string | null }
 export interface Range { from: string; to: string }
@@ -22,6 +23,28 @@ const num = (v: unknown) => (v == null ? 0 : Number(v));
  */
 const NAME_ONLY = { email: null, phone: null, swisspass_uid: null, travel_cards: [] } as const;
 const nameOnly = <T extends object>(s: Scope, row: T): T => (s.operator ? { ...row, ...NAME_ONLY } : row);
+
+/** Pass kinds (shared pass schema) to the admin's card codes; other kinds keep their own name. */
+const CARD_CODE: Record<string, string> = { ga: 'GA', 'half-fare': 'half_fare', junior: 'junior' };
+/**
+ * customer.travel_cards holds plain codes (seed, older rows: "GA", "half_fare") or, since the shop reads
+ * cards from SwissPass, pass records ({ kind, status, ... }). The admin gets codes only, and only passes valid
+ * at `at` (active and within their dates: the column is rewritten only at the next SwissPass sign-in).
+ */
+export function cardCodes(raw: unknown, at: Date = new Date()): string[] {
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const c of raw) {
+    if (typeof c === 'string') out.push(c);
+    else if (c && typeof c === 'object' && typeof (c as { kind?: unknown }).kind === 'string') {
+      const p = c as Pass;
+      if (!passValid(p, at)) continue;
+      out.push(CARD_CODE[p.kind] ?? p.kind);
+    }
+  }
+  return [...new Set(out)];
+}
+const withCards = <T extends { travel_cards?: unknown }>(c: T): T => ({ ...c, travel_cards: cardCodes(c.travel_cards) });
 
 /** Items the scope sees (all, or its operator's). */
 function itemScope(s: Scope, p: unknown[], alias = 'i'): string {
@@ -228,7 +251,7 @@ export async function orderDetail(q: Queryable, s: Scope, id: string) {
   const c = customer as { id: string; name: string | null } | null;
   return {
     order: s.operator ? { ...o, total_chf: own, stripe_payment_intent_id: null, stripe_checkout_session_id: null } : o,
-    customer: s.operator && c ? { id: c.id, name: c.name, email: null, phone: null, swisspass_uid: null, travel_cards: [], anonymised_at: null, created_at: null } : customer,
+    customer: s.operator && c ? { id: c.id, name: c.name, email: null, phone: null, swisspass_uid: null, travel_cards: [], anonymised_at: null, created_at: null } : customer && withCards(customer),
     travellers: await party(q, o.basket_id),
     items,
     bookings: mine,
@@ -257,7 +280,7 @@ export async function customers(q: Queryable, s: Scope, a: ListArgs) {
      left join lateral (select count(distinct o.id)::int orders, coalesce(sum(bk.amount_chf),0) spent, max(o.created_at) last_order
        from orders o join booking bk on bk.order_id = o.id where o.customer_id = c.id ${opP}) t on true
      order by t.last_order desc nulls last, c.created_at desc limit ${size} offset ${offset}`, p);
-  return { total, rows: rows.rows.map((r) => nameOnly(s, r)) };
+  return { total, rows: rows.rows.map((r) => nameOnly(s, withCards(r))) };
 }
 
 export async function customerDetail(q: Queryable, s: Scope, id: string) {
@@ -267,7 +290,7 @@ export async function customerDetail(q: Queryable, s: Scope, id: string) {
   if (s.operator && !rows.length) return null;
   // Saved companions are the customer's own data: not shown to operators.
   const companions = s.operator ? [] : (await q.query(`select * from companion where customer_id = $1 order by created_at, id`, [id])).rows;
-  return { customer: nameOnly(s, c), companions, orders: rows };
+  return { customer: nameOnly(s, withCards(c)), companions, orders: rows };
 }
 
 export async function rides(q: Queryable, s: Scope, r: Range) {
