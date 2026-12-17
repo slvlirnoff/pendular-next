@@ -251,6 +251,22 @@ const nameOf = (b: BasketView, k: Ticket) => {
 /** The arrival of a ride picked up at `pickup`: the ride takes as long as planned. */
 const arrivalAt = (s: Segment, pickup: string) => new Date(Date.parse(pickup) + Date.parse(s.arrival) - Date.parse(s.departure)).toISOString();
 
+/**
+ * What stays on a line once tickets on it were cancelled or given back: the price less what was paid back on the
+ * segment (shop and Plaza Admin, a whole booking included) and what is still owed after an operator cancel.
+ */
+function keptOf(s: Segment): number {
+  const pending = (s.tickets ?? []).reduce((n, k) => n + (k.refundPending?.amount ?? 0), 0);
+  const back = s.refundedAmount ?? (s.tickets ?? []).reduce((n, k) => n + (k.refunded?.amount.amount ?? 0), 0);
+  return Math.max(0, (s.offer?.price.amount ?? 0) - back - pending);
+}
+/** Seats still taken on a ride: its tickets not cancelled or given back (none left on a refunded booking). */
+function seatsLeft(s: Segment): number {
+  if (s.booking?.status === 'refunded') return 0;
+  if (!s.tickets?.length) return s.seats ?? 1;
+  return s.tickets.filter((k) => !k.refunded && !k.refundPending && k.status !== 'cancelled').length;
+}
+
 /** One operator's part: the itinerary, then a QR per traveller (the gateways issue one ticket each). */
 function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
   const { t } = useApp();
@@ -264,8 +280,8 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
         <span className="lbl">{product ? t('showId') : train ? t('showConductor') : t('showDriver')}</span>
         <div className="spread">
-          <b>{product ? `${productTitle(s, t)} · SBB` : train ? `Train · SBB · ${t('class2')}` : `myBuxi · ${t('seatsN', { n: s.seats ?? 1 })}`}</b>
-          <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
+          <b>{product ? `${productTitle(s, t)} · SBB` : train ? `Train · SBB · ${t('class2')}` : `myBuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
+          <span className="tab">{s.offer ? chf(keptOf(s)) : ''}</span>
         </div>
         {product && <span className="small">{segmentValidity(s, t)}</span>}
         {!product && <ul className="timeline">

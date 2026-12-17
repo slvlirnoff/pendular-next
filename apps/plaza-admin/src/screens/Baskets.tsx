@@ -164,10 +164,17 @@ export function ItemsTable({ items }: { items: Item[] }) {
       cols={[
         { key: 'kind', label: t('or.filter.kind'), render: (i) => <><span className={`badge plain kind-${i.kind}`}>{t(`kind.${i.kind}`)}</span><br /><span className="subtle">{i.operator}</span></> },
         { key: 'route', label: t('col.route'), render: (i) => <>{i.from_name}{i.to_name ? ` → ${i.to_name}` : ''}{i.zone && <><br /><span className="subtle">{zoneName(i.zone)}</span></>}</> },
-        { key: 'dep', label: t('col.departure'), render: (i) => <span className="num">{dateTime(i.departure)}{i.proposed_time && i.requested_time && <><br /><span className="subtle">{t('od.proposedShift', { min: Math.round((Date.parse(i.proposed_time) - Date.parse(i.requested_time)) / 60000) })}</span></>}</span> },
+        { key: 'dep', label: t('col.departure'), render: (i) => <span className="num">{dateTime(i.departure)}{i.proposed_time && i.requested_time && <ShiftNote min={Math.round((Date.parse(i.proposed_time) - Date.parse(i.requested_time)) / 60000)} />}</span> },
         { key: 'trav', label: t('col.travellers'), align: 'r', render: (i) => <>{i.travellers.length}{i.travellers.filter((x) => x.pass).map((x) => <span key={x.traveller_id}><br /><span className="subtle">{t(`pass.${x.pass!.kind}`)} {x.pass!.number}</span></span>)}</> },
         { key: 'price', label: t('col.price'), align: 'r', render: (i) => chf(i.price_chf) },
       ]}
     />
   );
+}
+
+/** How far the shuttle's time is from the one asked for, in words (earlier or later), never a signed number. */
+function ShiftNote({ min }: { min: number }) {
+  const { t } = useI18n();
+  if (!min) return null;
+  return <><br /><span className="subtle">{t(min < 0 ? 'od.shiftEarlier' : 'od.shiftLater', { min: Math.abs(min) })}</span></>;
 }

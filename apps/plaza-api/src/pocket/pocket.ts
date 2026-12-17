@@ -112,6 +112,8 @@ export function pocket(d: PocketDeps) {
   const db = d.db;
   const now = d.now ?? (() => new Date());
   const listeners = new Map<string, Set<(e: PocketEvent) => void>>();
+  /** One ensure() at a time per account: the first screen's calls wait for the first sign-in's setup. */
+  const inflight = new Map<string, Promise<string>>();
 
   const markets = d.marketplaces ?? [];
   /** Every space Pocket connects to: the providers' Perrons, then the marketplaces'. */
@@ -142,10 +144,21 @@ export function pocket(d: PocketDeps) {
   const profileOf = (account: string) => getRecord<Profile>(db, account, NSID.profile, 'self');
 
   /** The signed-in customer's account, made on first use from their SwissPass profile. */
-  async function ensure(c: Customer): Promise<string> {
+  function ensure(c: Customer): Promise<string> {
     const account = accountOf(c);
-    if (!account || !c.sub) throw new PocketError('sign_in', 'sign in with SwissPass first', 401);
+    if (!account || !c.sub) return Promise.reject(new PocketError('sign_in', 'sign in with SwissPass first', 401));
+    // Single flight per account, set before anything is read: a second call cannot miss the first's setup,
+    // and a failed setup does not hold up the next call.
+    const run = (inflight.get(account) ?? Promise.resolve(account)).catch(() => account).then(() => setUp(c, account));
+    inflight.set(account, run);
+    void run.catch(() => undefined).finally(() => {
+      if (inflight.get(account) === run) inflight.delete(account);
+    });
+    return run;
+  }
+  async function setUp(c: Customer, account: string): Promise<string> {
     const fresh = (await db.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing returning account', [account, c.sub])).rows.length > 0;
+    // The first screen asks several things at once: each waits for the first sign-in's connections.
     if (!(await profileOf(account))) {
       const p: Profile = { $type: NSID.profile, firstName: c.firstName, lastName: c.lastName, ...(c.birthDate ? { birthDate: c.birthDate } : {}), walkSpeed: 'normal' };
       await putRecord(db, account, NSID.profile, 'self', p);
