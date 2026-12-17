@@ -4,6 +4,7 @@
  * booked here; the others are shown with how to book them. Places are the stops and virtual stops
  * the ride form offers (Gotthard).
  */
+import { GOTTHARD } from '@pareto/osdm/mybuxi';
 import type { PassProduct, Place, SbbProduct } from './domain/types.js';
 
 export interface CatalogueZone {
@@ -34,37 +35,47 @@ export const ZONES: CatalogueZone[] = [
   { id: 'tpg-flex', name: 'tpg flex', operator: 'TPG', runs: 'Mon–Fri 06:00–21:00', booking: 'app', bookingNote: 'Padam app' },
 ];
 
-/** Places in the Gotthard zone (stations by stop number; villages as points). */
-export const PLACES: (Place & { id: string; zone: string })[] = [
-  { id: 'andermatt-station', zone: 'gotthard', name: 'Andermatt', stop: '8505165', coord: [8.5947, 46.6366] },
-  { id: 'goeschenen-station', zone: 'gotthard', name: 'Göschenen', stop: '8505119', coord: [8.5878, 46.6668] },
-  { id: 'airolo-station', zone: 'gotthard', name: 'Airolo', stop: '8505201', coord: [8.6094, 46.5285] },
-  { id: 'hospental', zone: 'gotthard', name: 'Hospental', stop: '8505164', coord: [8.5710, 46.6211] },
-  { id: 'realp', zone: 'gotthard', name: 'Realp', stop: '8505163', coord: [8.5031, 46.5985] },
-  { id: 'andermatt-gotthardstrasse', zone: 'gotthard', name: 'Andermatt, Gotthardstrasse', coord: [8.5937, 46.6339] },
-  { id: 'andermatt-reuss', zone: 'gotthard', name: 'Andermatt Reuss, Chedi', coord: [8.5995, 46.6372] },
-  { id: 'naetschen', zone: 'gotthard', name: 'Nätschen', stop: '8505170', coord: [8.6098, 46.6427] },
-];
+/** A place of the ride form: one of mybuxi's virtual stops (stations with their stop number). */
+export type CataloguePlace = Place & { id: string; zone: string; fareZone: string; summer?: boolean };
+
+/** The Gotthard places: mybuxi's virtual stops (data/mybuxi/gotthard.json), by fare zone. */
+export const PLACES: CataloguePlace[] = GOTTHARD.stops.map((s) => ({
+  id: s.id, zone: 'gotthard', name: s.name, fareZone: s.zone, coord: [s.lon, s.lat] as [number, number],
+  ...(s.uic ? { stop: s.uic } : {}),
+  ...(GOTTHARD.zones.find((z) => z.id === s.zone)?.summer ? { summer: true } : {}),
+}));
+/** The defaults of the ride form: Andermatt's and Realp's station. */
+export const DEFAULT_FROM = 'andermatt-bahnhofplatz-gleis-0-sportgeschaeft';
+export const DEFAULT_TO = 'realp-bahnhof-mgb-autoverlad';
+
+/** mybuxi's fare zones (no outlines), and the season of the summer zones ("MM-DD"). */
+export const FARE_ZONES = GOTTHARD.zones.map((z) => ({ id: z.id, name: z.name, summer: z.summer, next: z.next }));
+export const SUMMER_SEASON = GOTTHARD.summerSeason;
+/** The zone of a weekly or monthly pass when none is picked (the mybuxi mock's default too). */
+export const DEFAULT_PASS_ZONES = ['andermatt-hospental'];
 
 /**
  * Passes and cards of mybuxi Gotthard (mybuxi.ch/gotthardregion, tariff of 16.12.2023, read 16.12.2026; guest
- * card: andermatt-sedrun-disentis.ch). Prices for one zone: the demo zone odv_31 is one fare zone. The price
- * charged comes from the operator's offer; these are for the catalogue.
+ * card: andermatt-sedrun-disentis.ch). Prices for one zone; the weekly and monthly pass cost `furtherZone` more for
+ * each further zone (a 10-ride card gives one field per zone of a ride). The price charged comes from the
+ * operator's offer; these are for the catalogue.
  */
 export interface CataloguePass {
   product: PassProduct;
   operator: string;
   zone: string;
-  /** Centimes. */
+  /** Centimes, for one zone. */
   price: number;
+  /** Centimes for each further zone (weekly, monthly pass). */
+  furtherZone?: number;
   days?: number;
   rides?: number;
   personal: boolean;
 }
 export const PASSES: CataloguePass[] = [
-  { product: 'MYBUXI_WEEK', operator: 'mybuxi', zone: 'gotthard', price: 6000, days: 7, personal: true },
-  { product: 'MYBUXI_MONTH', operator: 'mybuxi', zone: 'gotthard', price: 9000, days: 30, personal: true },
-  { product: 'MYBUXI_10', operator: 'mybuxi', zone: 'gotthard', price: 5500, rides: 10, personal: false },
+  { product: 'MYBUXI_WEEK', operator: 'mybuxi', zone: 'gotthard', price: GOTTHARD.tariff.week.first, furtherZone: GOTTHARD.tariff.week.further, days: 7, personal: true },
+  { product: 'MYBUXI_MONTH', operator: 'mybuxi', zone: 'gotthard', price: GOTTHARD.tariff.month.first, furtherZone: GOTTHARD.tariff.month.further, days: 30, personal: true },
+  { product: 'MYBUXI_10', operator: 'mybuxi', zone: 'gotthard', price: GOTTHARD.tariff.tenRides.price, rides: 10, personal: false },
 ];
 /** Cards a traveller shows for a discount on single rides (not sold here). */
 export const DISCOUNT_CARDS = [
@@ -72,7 +83,7 @@ export const DISCOUNT_CARDS = [
   { kind: 'andermatt-guest', percent: 10, note: 'Guest card of the Andermatt hotels' },
 ] as const;
 /** Single ride fare and the child rule, as published. */
-export const RIDE_FARE = { price: 800, extraZone: 500, freeUnder: 12, halfUnder: 16 };
+export const RIDE_FARE = { price: GOTTHARD.tariff.single.first, extraZone: GOTTHARD.tariff.single.further, freeUnder: GOTTHARD.tariff.freeUnder, halfUnder: GOTTHARD.tariff.halfUnder };
 
 /**
  * SBB products sold through SMAPI without a trip (prices read 17.12.2026 on sbb.ch and myswitzerland.com; Day Pass: prices from 13.12.2026).

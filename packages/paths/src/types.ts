@@ -158,7 +158,12 @@ export interface FlexHours {
 
 /** A price of a ride with an on-demand service, CHF for one adult. */
 export interface FlexFare {
+  /** One adult: for a ride, its price over the fare zones it crosses; for a zone, its first zone. */
   chf: number;
+  /** Each further fare zone (mybuxi Gotthard: CHF 5). */
+  furtherZone?: number;
+  /** The fare zones the ride goes through, when the operator has fare zones. */
+  zones?: string[];
   /** Where the price comes from: the operator's published tariff. */
   source: string;
   /** Children under this age ride free with an adult. */
@@ -218,6 +223,12 @@ export interface FlexZoneSummary {
 export interface FlexStop extends LatLon {
   id: string;
   name: string;
+  /** The operator's fare zone of the stop (mybuxi Gotthard). */
+  fareZone?: string;
+  /** In a summer zone: served only in the summer season. */
+  summer?: boolean;
+  /** The station's number, for a stop at a station. */
+  uic?: string;
 }
 
 /** A zone in full: when it runs, how it is booked, what it costs, whether it runs now. */

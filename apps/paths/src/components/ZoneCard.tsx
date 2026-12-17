@@ -101,6 +101,7 @@ export function ZoneCard({ state, onClose, onTo, onPickup, group = ONE }: Props)
                 {t('p.od.price', { price: chf(groupFare(z.fare, group.adults, group.children)) })}
                 {who && ` · ${who}`}
               </span>
+              {z.fare.furtherZone !== undefined && <small>{t('p.od.furtherZone', { price: chf(z.fare.furtherZone) })}</small>}
               <small>{t(who ? 'p.od.priceNoteGroup' : 'p.od.priceNote', { operator: z.operator })}</small>
             </>
           ) : (

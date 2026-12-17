@@ -204,6 +204,8 @@ export const en: PathsDict = {
   'p.od.operatorNote': "Operator's note",
   'p.od.phone': 'Phone {phone}',
   'p.od.price': 'Shuttle {price}',
+  'p.od.zones': '1 zone ({zones})|{n} zones ({zones})',
+  'p.od.furtherZone': 'For one zone; each further zone {price}.',
   'p.od.priceNote': '{operator} tariff, one adult, full fare.',
   'p.od.noPrice': 'Price when booked',
   'p.od.by': 'Run by {operator}',

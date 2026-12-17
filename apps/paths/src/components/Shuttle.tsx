@@ -74,6 +74,7 @@ export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = O
               <li>
                 {d.fare ? t('p.od.price', { price: chf(groupFare(d.fare, group.adults, group.children)) }) : t('p.od.noPrice')}
                 {who && ` · ${who}`}
+                {d.fare?.zones?.length ? ` · ${t('p.od.zones', { n: d.fare.zones.length, zones: d.fare.zones.join(', ') })}` : ''}
               </li>
               {!d.vanSeats && groupSize(group) > LARGE_GROUP && <li className="shuttle-message">{t('p.od.largeGroup', { n: groupSize(group) })}</li>}
               {d.seats?.status === 'full' && (

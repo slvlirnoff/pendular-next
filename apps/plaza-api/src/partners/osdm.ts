@@ -299,6 +299,16 @@ export interface RideOption {
   seats?: number;
   /** The whole party fits (seats left ≥ 0). */
   fits: boolean;
+  /** The operator's fare zones the ride goes through (x-zones), when it has zones. */
+  zones?: { id: string; name: string }[];
+  /** The walk to the operator's stop and from it, when the place asked is not a stop (x-walk). */
+  walk?: { toPickup?: RideWalk; fromDropOff?: RideWalk };
+}
+export interface RideWalk {
+  /** The place asked. */
+  name: string;
+  metres: number;
+  minutes: number;
 }
 
 const placeOf = (p: smapi.Place | undefined, fallback: Place): Place => {
@@ -346,6 +356,10 @@ export function onDemandGateway(cfg: GatewayConfig) {
         const start = leg.timeWindowStart ?? t.startTime;
         const end = leg.timeWindowEnd ?? t.startTime;
         const left = (t as { 'x-seatsAvailable'?: number })['x-seatsAvailable'];
+        const x = t as { 'x-zones'?: { id: string; name: string }[]; 'x-walk'?: { toPickup?: RideWalk; fromDropOff?: RideWalk } };
+        const walk = (w?: RideWalk) => (w && typeof w.minutes === 'number' ? { name: String(w.name), metres: Number(w.metres), minutes: w.minutes } : undefined);
+        const toPickup = walk(x['x-walk']?.toPickup);
+        const fromDropOff = walk(x['x-walk']?.fromDropOff);
         return [
           {
             tripId: t.id,
@@ -357,6 +371,8 @@ export function onDemandGateway(cfg: GatewayConfig) {
             service: leg.service.publishedServiceName,
             ...(typeof left === 'number' ? { seats: left } : {}),
             fits: typeof left !== 'number' || left >= 0,
+            ...(Array.isArray(x['x-zones']) ? { zones: x['x-zones'].map((z) => ({ id: String(z.id), name: String(z.name) })) } : {}),
+            ...(toPickup || fromDropOff ? { walk: { ...(toPickup ? { toPickup } : {}), ...(fromDropOff ? { fromDropOff } : {}) } } : {}),
           },
         ];
       });
@@ -376,7 +392,8 @@ export function onDemandGateway(cfg: GatewayConfig) {
       if (ts.length !== 1) throw new NoOffer('a pass is for one person');
       const req: smapi.OfferCollectionRequest = {
         nonTripSearchCriteria: { validFrom: zurichOffset(s.pass.validFrom) },
-        offerSearchCriteria: { productTags: [s.pass.product] },
+        // Extension: the fare zones of a weekly or monthly pass.
+        offerSearchCriteria: { productTags: [s.pass.product], ...(s.pass.zones?.length ? { 'x-zones': s.pass.zones } : {}) } as smapi.OfferCollectionRequest['offerSearchCriteria'],
         anonymousPassengerSpecifications: anonymousPassengers(ts, s.pass.validFrom, true).map((p) => ({ ...p, cards: [] })),
       };
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.OfferCollectionResponse>('/offers', req);

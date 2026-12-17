@@ -2,13 +2,14 @@
  * Plaza API routes (Hono), all under /api. The web app (apps/plaza) is served beside it.
  * A browser owns the baskets it created (session cookie); the e-mail link carries the basket's token.
  */
+import { connectZones } from '@pareto/osdm/zoneGraph';
 import { errorText, requestLang } from './errorText.js';
 import { OsdmError } from '@pareto/osdm';
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { DISCOUNT_CARDS, PASSES, PLACES, RIDE_FARE, SBB_PRODUCTS, ZONES } from './catalogue.js';
+import { DEFAULT_FROM, DEFAULT_PASS_ZONES, DEFAULT_TO, DISCOUNT_CARDS, FARE_ZONES, PASSES, PLACES, RIDE_FARE, SBB_PRODUCTS, SUMMER_SEASON, ZONES } from './catalogue.js';
 import type { Basket, Customer, Lang, Place, Traveller } from './domain/types.js';
 import { consoleEvent, type EventBus } from './events.js';
 import type { PendingSignIn, SwissPass } from './partners/swisspass.js';
@@ -226,6 +227,9 @@ export function plazaApp(d: AppDeps) {
     return c.json({
       zones: ZONES.map((z) => ({ ...z, live: z.gatewayZone ? gatewayZones.includes(z.gatewayZone) : false })),
       places: PLACES,
+      defaults: { from: DEFAULT_FROM, to: DEFAULT_TO },
+      fareZones: FARE_ZONES,
+      summerSeason: SUMMER_SEASON,
       passes: PASSES,
       sbbProducts: SBB_PRODUCTS,
       cards: DISCOUNT_CARDS,
@@ -235,12 +239,17 @@ export function plazaApp(d: AppDeps) {
 
   /** Catalogue: buy a pass (a basket of its own; the holder is filled in on the basket page). */
   app.post('/api/baskets/passes', async (c) => {
-    const q = await c.req.json<{ product?: string; validFrom?: string; date?: string; lang?: string }>();
+    const q = await c.req.json<{ product?: string; validFrom?: string; date?: string; zones?: unknown; lang?: string }>();
     const s = session(c)!;
     const product = PASSES.find((p) => p.product === q.product)?.product;
     if (!product) throw new ShopError('pass', 'pick a pass');
     if (q.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw new ShopError('date', 'pick the first day of the pass');
-    const b = await d.shop.buyPass({ product, ...(q.date ? { validFrom: fromZurich(q.date, '00:00') } : {}), lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
+    // The fare zones of a weekly or monthly pass (none: the operator's default zone).
+    if (q.zones !== undefined && (!Array.isArray(q.zones) || q.zones.length > FARE_ZONES.length || q.zones.some((z) => !FARE_ZONES.some((f) => f.id === z)))) throw new ShopError('zones', 'pick the zones of the pass');
+    // The zones between those picked are added (a pass is one stretch of road); none picked = the default zone.
+    const byZone = PASSES.find((p) => p.product === product)?.furtherZone !== undefined;
+    const zones = byZone ? (Array.isArray(q.zones) && q.zones.length ? connectZones(q.zones as string[], FARE_ZONES) : [...DEFAULT_PASS_ZONES]) : undefined;
+    const b = await d.shop.buyPass({ product, ...(q.date ? { validFrom: fromZurich(q.date, '00:00') } : {}), ...(zones ? { zones } : {}), lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
     s.baskets.add(b.id);
     return send(c, b);
   });
