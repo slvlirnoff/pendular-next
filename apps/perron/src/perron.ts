@@ -219,7 +219,7 @@ export function createPerron(cfg: PerronConfig) {
       const info = learnBooking(b, basketId);
       for (const x of fulfillmentsOf(b)) upsert(info, x, 'booking read');
     } else if (method === 'POST' && (m = /^\/bookings\/([^/]+)\/fulfillments$/.exec(path))) {
-      const info = bookings.get(decodeURIComponent(m[1]!)) ?? { id: decodeURIComponent(m[1]!), passengers: new Map(), prices: new Map(), legs: [] };
+      const info: BookingInfo = bookings.get(decodeURIComponent(m[1]!)) ?? { id: decodeURIComponent(m[1]!), passengers: new Map(), prices: new Map(), legs: [] };
       if (basketId && !info.basketId) info.basketId = basketId;
       for (const x of ((body as smapi.FulfillmentCollectionResponse).fulfillments ?? [])) upsert(info, x, 'issued');
     } else if (method === 'PATCH' && (m = /^\/bookings\/([^/]+)\/refund-offers\/[^/]+$/.exec(path))) {

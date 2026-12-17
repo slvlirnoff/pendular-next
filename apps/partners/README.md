@@ -25,15 +25,27 @@ are in `packages/osdm`.
 
 - SwissPass: client `plaza-demo` / `plaza-demo-secret`, redirect URIs on `localhost:`, `127.0.0.1:` or
   `https://paths-demo.pwt.ch/` (`SWISSPASS_CLIENTS` = JSON list to change). Personas: Anna Muster (adult),
-  Luca Bianchi (adult), Mia Keller (teenager), or a new one. Profile only: name, birth date, e-mail, phone.
-  No travel cards are read: the customer picks Half Fare, GA or Junior in Plaza.
+  Luca Bianchi (adult), Mia Keller (teenager), or a new one. Profile: name, birth date, e-mail, phone. Travel cards
+  with the scope `travelcards`: Anna holds a Half Fare travelcard, Luca a GA travelcard 2nd class
+  (`GET /api/travel-cards` with the access token; `GET /api/customers/{sub}/travel-cards` with the client's
+  Basic auth, for the live check before a hold). Fault `card_cancelled` shows every card as cancelled.
 - Stripe: any `sk_test_…` key; webhooks to `STRIPE_WEBHOOK_URL` (default `http://localhost:8791/api/webhooks/stripe`)
   signed with `STRIPE_WEBHOOK_SECRET` (default `whsec_mock_plaza`). Test cards on the pay page: 4242 succeeds,
   9995 is declined, 3155 asks for 3-D Secure.
 - SMAPI: token at `{SMAPI}/oauth2/v2.0/token` (or `/{tenant}/oauth2/v2.0/token`), client `plaza-demo` / `plaza-demo-secret`.
 - myBuxi: token at `{ONDEMAND}/oauth/token`, same client (Paths, which asks the seats at the pick-ups it plans:
   client `paths` / `paths-demo-secret`, header `Requestor: paths`); webhooks (OSDM BookingEvent) to `ONDEMAND_WEBHOOK_URL`
-  (default `http://localhost:8791/api/webhooks/osdm`), bearer `ONDEMAND_WEBHOOK_TOKEN` if set.
+  (default `http://localhost:8812/x-perron/webhooks/osdm`, myBuxi's Perron, which passes them on to Plaza), bearer
+  `ONDEMAND_WEBHOOK_TOKEN` if set.
+- Perrons (apps/perron): client `perron` / `perron-demo-secret` at SMAPI and myBuxi, for live checks and the portal.
+
+## Operator cancels one rider (myBuxi)
+
+`POST /bookings/{id}/fulfillments/{fid}/x-operator-cancel` `{ reason }` (Perron client, or the console's
+"Cancel for this rider"): reasons `passenger_hotline_cancel`, `service_disruption`, `vehicle_unavailable`. The
+fulfilment goes to `CANCELLED` with `x-cancellation` (by, reason, at); the others stay. The webhook is
+`FULFILLMENT_CHANGED` with `fulfillmentIds` and `passengerIds`; when the last rider goes, the booking is cancelled.
+A refund offer over a cancelled fulfilment is refused (409 `CANCELLED_BY_OPERATOR`): the marketplace pays back.
 
 Send `X-Plaza-Basket: B-…` on every call: the panel and consoles group what happens by basket.
 

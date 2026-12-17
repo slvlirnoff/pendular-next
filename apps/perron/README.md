@@ -1,0 +1,63 @@
+# Perron
+
+A Perron is a provider's gateway into the open ticketing ecosystem. It sits in front of the provider's
+existing sales interface (OSDM, SMAPI, NOVA or something of its own), passes the marketplace's calls through
+unchanged, and keeps one record per traveller's ticket in the shared ticket schema (`packages/schemas`,
+`ch.pathworkstech.travel.ticket`). Marketplaces and wallets read those records; the provider's own events
+(a cancelled ride, a changed fulfilment) reach them through the Perron.
+
+This demo runs two Perrons in one process (`src/server.ts`):
+
+| Perron | Port | In front of | Portal |
+| --- | --- | --- | --- |
+| SBB | 8811 | the SMAPI mock (8803) | none (headless) |
+| myBuxi | 8812 | the myBuxi OSDM mock (8804) | `/portal` |
+
+`pnpm dev:partners` starts them with the mocks. Plaza's `SMAPI_BASE` and `ONDEMAND_BASE` point at the Perrons.
+
+## What a Perron does
+
+- **Pass-through.** Every OSDM call goes to the provider as it came (the marketplace's own client and token).
+  The Perron reads the answers: bookings, passengers, prices per passenger, fulfilments.
+- **Records.** One ticket record per fulfilment, so per traveller: provider, booking, passenger (name, birth date,
+  opaque account from `x-account`), legs, validity, price in Rappen, the provider's own barcode and control number,
+  status (`active`, `cancelled`, `refunded`, `used`), who cancelled it and why. Each change bumps a revision counter.
+  Records live in memory; a reset clears them with the mocks.
+- **Live check.** `GET /x-perron/tickets/:fid?fresh=1` reads the booking at the provider again before answering.
+- **Events.** The provider's webhook goes to the Perron (`/x-perron/webhooks/osdm`). It refreshes the records
+  named in the event, then passes the event on to each marketplace, with retries.
+- **Ticket links.** Each record has a link token (`<perron>.<random>`): whoever holds it reads that one ticket
+  (`GET /x-perron/links/:token`), until 48 hours after the ticket's validity ends. The purchaser passes it on to the
+  traveller. A cancelled ticket shows its status, not its barcode.
+- **Provider portal (myBuxi).** A page for the provider's staff: the rides and their riders, and "Cancel this
+  rider" with a reason. It calls the provider's own system (`x-operator-cancel` on the myBuxi mock); the
+  provider then sends `FULFILLMENT_CHANGED` for that one fulfilment, as it would for a hotline cancel.
+
+No extra trust layer: the barcode is the provider's own and the provider checks it with its own systems.
+
+## Routes
+
+| Route | Who | What |
+| --- | --- | --- |
+| `*` (anything else) | marketplace | passed through to the provider |
+| `GET /x-perron/tickets?booking=&purchaser=&passenger=&since=` | marketplace (`X-Perron-Key`) | records, newest revision last |
+| `GET /x-perron/tickets/:fid[?fresh=1]` | marketplace | one record |
+| `GET /x-perron/links/:token` | anyone with the link | one record |
+| `POST /x-perron/webhooks/osdm` | provider | events in, passed on |
+| `GET /portal`, `POST /portal/tickets/:fid/cancel` | provider staff | the portal (myBuxi) |
+| `POST /x-perron/reset` | demo (`X-Demo-Admin`) | clear the records |
+| `GET /x-perron/health` | anyone | status and record count |
+
+In the public demo (`DEMO_PUBLIC=1`) the portal shows one basket's riders (`?basket=`), and only the portal,
+the links and health are published by Caddy (`deploy/plaza/Caddyfile`).
+
+## Env
+
+See the header of `src/server.ts`: `PERRON_HOST`, `PERRON_SBB_PORT`, `PERRON_MYBUXI_PORT`, the upstreams, the public
+URLs, `PERRON_CLIENT_ID`/`PERRON_CLIENT_SECRET` (the Perron's own client at the providers, for live checks and
+portal cancels), `PERRON_PLAZA_KEY`, `PERRON_PLAZA_WEBHOOK`, `DEMO_PUBLIC`, `DEMO_ADMIN_TOKEN`.
+
+## Schema names
+
+The record types are `ch.pathworkstech.travel.*` for now, after the demo's host. They move to the namespace of
+whoever ends up keeping the shared vocabulary.
