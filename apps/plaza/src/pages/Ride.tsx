@@ -3,12 +3,8 @@ import { api, type CataloguePlace, type RideOption, type Zone } from '../api';
 import { Link, useApp } from '../App';
 import { DateField, serviceTimes, TimeField } from '../components/Fields';
 import { hm, minutesBetween, zurichNow } from '../format';
+import { fromPlace, PICKED } from '../ridePlace';
 
-/** The id of a place picked on the map in Paths (not one of the list). */
-const PICKED = 'picked';
-/** A place of the list this close to the one picked is taken instead (as the operator does). */
-const SNAP_M = 150;
-const metres = (a: [number, number], b: [number, number]) => Math.hypot((a[0] - b[0]) * 76_000, (a[1] - b[1]) * 111_000);
 
 /** Book an Andermatt ride: where, when, seats → the operator's pick-ups (±15 min) → basket. */
 /** `from` from Paths (a virtual stop: stop number, place id or "lon,lat") preselects From. */
@@ -32,14 +28,8 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
         setHours(c.zones.find((z) => z.id === 'gotthard')?.hours);
         setPlaces(ps);
         if (from || fromName) {
-          // Paths sends "lat,lon"; accept "lon,lat" too (Swiss latitudes are above 45, longitudes below 11)
-          const [a1, a2] = (from ?? '').split(',').map(Number);
-          const [lon, lat] = a1 && a2 && a1 > a2 ? [a2, a1] : [a1, a2];
-          const near = lon && lat ? [...ps].filter((p) => p.coord).sort((a, b) => metres(a.coord!, [lon, lat!]) - metres(b.coord!, [lon, lat!]))[0] : undefined;
-          // A place picked on the map, away from the places of the list: it comes with the name Paths gave it.
-          const picked: CataloguePlace | undefined = lon && lat && fromName?.trim() && (!near || metres(near.coord!, [lon, lat]) > SNAP_M) ? { id: PICKED, zone: 'gotthard', name: fromName.trim().slice(0, 120), coord: [lon, lat] } : undefined;
+          const { picked, hit } = fromPlace(ps, from, fromName);
           if (picked) setPlaces([picked, ...ps]);
-          const hit = picked ?? ps.find((p) => p.id === from || (p.stop && p.stop === from)) ?? near ?? ps.find((p) => fromName && p.name.toLowerCase().startsWith(fromName.toLowerCase()));
           if (hit) setQ((x) => ({ ...x, from: hit.id, to: x.to === hit.id ? ps.find((p) => p.id !== hit.id)!.id : x.to }));
         }
       })

@@ -39,7 +39,7 @@ export const PLACES: (Place & { id: string; zone: string })[] = [
   { id: 'andermatt-station', zone: 'gotthard', name: 'Andermatt', stop: '8505165', coord: [8.5947, 46.6366] },
   { id: 'goeschenen-station', zone: 'gotthard', name: 'Göschenen', stop: '8505119', coord: [8.5878, 46.6668] },
   { id: 'airolo-station', zone: 'gotthard', name: 'Airolo', stop: '8505201', coord: [8.6094, 46.5285] },
-  { id: 'hospental', zone: 'gotthard', name: 'Hospental', stop: '8505164', coord: [8.5694, 46.6191] },
+  { id: 'hospental', zone: 'gotthard', name: 'Hospental', stop: '8505164', coord: [8.5710, 46.6211] },
   { id: 'realp', zone: 'gotthard', name: 'Realp', stop: '8505163', coord: [8.5031, 46.5985] },
   { id: 'andermatt-gotthardstrasse', zone: 'gotthard', name: 'Andermatt, Gotthardstrasse', coord: [8.5937, 46.6339] },
   { id: 'andermatt-reuss', zone: 'gotthard', name: 'Andermatt Reuss, Chedi', coord: [8.5995, 46.6372] },
