@@ -4,9 +4,9 @@ import { Link, useApp } from '../App';
 import { chf, ddmmyyyy, isoDate } from '../format';
 import type { Key } from '../i18n';
 
-/** The signed-in customer's orders (SwissPass account), newest first. */
-export function AccountPage() {
-  const { t, customer, lang } = useApp();
+/** "Me" (/me, also /account): the signed-in customer's orders (newest first), travel cards, passes, saved travellers, Pocket. */
+export function AccountPage({ pocketUrl }: { pocketUrl: string }) {
+  const { t, customer, lang, go, refreshMe } = useApp();
   const [orders, setOrders] = useState<OrderLine[] | null>(null);
   const [passes, setPasses] = useState<OwnedPass[]>([]);
   const [people, setPeople] = useState<Traveller[]>([]);
@@ -20,17 +20,42 @@ export function AccountPage() {
   if (!customer) {
     return (
       <div className="card card-pad">
-        <h1>{t('accountTitle')}</h1>
-        <p className="muted" style={{ margin: 0 }}>{t('accountSignIn')}</p>
-        <div><a className="cta" href={api.loginUrl('/account', undefined, lang)}>{t('signIn')}</a></div>
+        <h1>{t('meTitle')}</h1>
+        <p className="muted" style={{ margin: 0 }}>{t('meSignIn')}</p>
+        <div><a className="cta" href={api.loginUrl('/me', undefined, lang)}>{t('signIn')}</a></div>
       </div>
     );
   }
   return (
     <>
+    <div className="spread mehead">
+      <div className="stack-4">
+        <h1>{t('meTitle')}</h1>
+        <span className="small muted">{customer.firstName} {customer.lastName} · {customer.email}</span>
+      </div>
+      <button
+        type="button"
+        className="cta2 cta-s"
+        onClick={() => void api.logout().then((r) => {
+          if (r.logoutUrl) location.href = r.logoutUrl;
+          else {
+            refreshMe();
+            go('/');
+          }
+        })}
+      >
+        {t('signOut')}
+      </button>
+    </div>
+    <section className="card card-pad mepocket">
+      <div className="stack-4">
+        <h2>{t('mePocketTitle')}</h2>
+        <span className="small muted">{t('mePocketText')}</span>
+      </div>
+      <div><a className="cta" href={pocketUrl}>{t('meOpenPocket')}</a></div>
+    </section>
     <section className="card card-pad">
-      <h1>{t('accountTitle')}</h1>
-      <span className="small muted">{customer.firstName} {customer.lastName} · {customer.email}</span>
+      <h2>{t('meOrders')}</h2>
       {orders === null && <p className="muted">{t('loading')}</p>}
       {orders?.length === 0 && <p className="muted">{t('accountEmpty')}</p>}
       {!!orders?.length && (

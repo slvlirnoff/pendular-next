@@ -1,20 +1,16 @@
 import { useEffect, useState } from 'react';
-import { api, type Catalogue as CatalogueData, type Zone } from '../api';
+import { api, type Catalogue as CatalogueData } from '../api';
 import { chf } from '../format';
-import { Link, PATHS_URL, useApp } from '../App';
+import { Link, useApp } from '../App';
 import type { Key } from '../i18n';
 import { SbbProducts } from '../components/SbbProducts';
-import { bookingNote, zoneRuns } from '../zoneRuns';
-
-const howKey: Record<Zone['booking'], Key> = { plaza: 'bookHere', phone: 'byPhone', app: 'byApp', web: 'byWeb' };
 
 export function Catalogue() {
-  const { t, lang } = useApp();
-  const [zones, setZones] = useState<Zone[]>([]);
+  const { t } = useApp();
   const [cat, setCat] = useState<CatalogueData | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
-    api.catalogue().then((c) => { setZones(c.zones); setCat(c); }).catch((e: Error) => setErr(e.message));
+    api.catalogue().then(setCat).catch((e: Error) => setErr(e.message));
   }, []);
   return (
     <>
@@ -31,38 +27,16 @@ export function Catalogue() {
           <div><Link to="/ride/gotthard" className="cta">{t('bookRide')}</Link></div>
         </div>
         <div className="r">
-          <div className="prod"><span>{t('singleRide')}</span><span><b className="tab">{chf(cat?.fare.price ?? 800)}</b> <span className="xs subtle">{t('perSeat')}</span></span></div>
+          <Link to="/ride/gotthard" className="prod"><span>{t('singleRide')}</span><span className="price"><b className="tab">{chf(cat?.fare.price ?? 800)}</b> <span className="xs subtle">{t('perSeat')}</span><span className="go" aria-hidden="true">›</span></span></Link>
           {cat?.passes.map((p) => (
-            <Link key={p.product} to={`/pass/${p.product}`} className="prod"><span>{t(`pass_${p.product}` as Key)}</span><b className="tab">{chf(p.price)}</b></Link>
+            <Link key={p.product} to={`/pass/${p.product}`} className="prod"><span>{t(`pass_${p.product}` as Key)}</span><span className="price"><b className="tab">{chf(p.price)}</b><span className="go" aria-hidden="true">›</span></span></Link>
           ))}
         </div>
       </section>
 
+      {err && <div className="notice warn">{t('error', { msg: err })}</div>}
       {cat && <Passes cat={cat} />}
       {cat && <SbbProducts cat={cat} />}
-
-      <section className="card">
-        <div className="card-pad" style={{ paddingBottom: 0 }}><h2>{t('allZones')}</h2></div>
-        {err && <div className="card-pad"><div className="notice warn">{t('error', { msg: err })}</div></div>}
-        <div className="tablebox">
-          <table className="list">
-            <thead>
-              <tr><th>{t('colZone')}</th><th>{t('colOperator')}</th><th>{t('colRuns')}</th><th>{t('colBooking')}</th><th /></tr>
-            </thead>
-            <tbody>
-              {zones.map((z) => (
-                <tr key={z.id}>
-                  <td><b>{z.name}</b></td>
-                  <td>{z.operator === 'mybuxi' ? 'mybuxi' : z.operator}</td>
-                  <td className="muted">{zoneRuns(z.runs, lang)}</td>
-                  <td>{t(howKey[z.booking])}{z.bookingNote ? <span className="subtle"> · {bookingNote(z.bookingNote, lang)}</span> : null}</td>
-                  <td>{z.booking === 'plaza' ? <Link to="/ride/gotthard" className="cta2 cta-s">{t('book')}</Link> : <a href={PATHS_URL} className="xs">{t('shownInPaths')}</a>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
 
     </>
   );

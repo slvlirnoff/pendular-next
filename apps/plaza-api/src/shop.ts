@@ -726,7 +726,8 @@ export function shop(d: ShopDeps) {
         if (b.segments.some((s) => s.kind === 'pass')) throw new ShopError('pass_basket', 'a pass is paid on its own; book the ride after it', 409);
       } else {
         b = newBasket('catalogue', input.lang, input.customer);
-        if (input.customer) b.travellers = travellerFromCustomer(input.customer);
+        // One seat: the signed-in customer is the traveller. More seats: a preview party (below), the customer first.
+        if (input.customer && input.seats <= 1) b.travellers = travellerFromCustomer(input.customer);
         step(b, 'basket_created', 'basket from the catalogue');
       }
       return locked(b.id, async () => {
@@ -747,7 +748,10 @@ export function shop(d: ShopDeps) {
         applyRide(s, input.option);
         b.segments.push(s);
         // Seats picked before anyone is named: price (and show) one adult per seat until the travellers are set.
-        if (!b.travellers.length && !b.party?.length && input.seats > 1) b.party = Array.from({ length: Math.min(9, input.seats) }, () => ({ kind: 'adult' as const, card: 'none' as const }));
+        if (!b.travellers.length && !b.party?.length && input.seats > 1) {
+          const own = input.customer ? travellerFromCustomer(input.customer)[0]?.card : undefined;
+          b.party = Array.from({ length: Math.min(9, input.seats) }, (_, i) => ({ kind: 'adult' as const, card: i === 0 && own ? own : ('none' as const) }));
+        }
         if (b.status === 'held') await releaseAll(b, 'basket changed');
         b.status = 'open';
         await price(b);

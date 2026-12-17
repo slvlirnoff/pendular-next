@@ -97,7 +97,7 @@ export function App() {
   else if (parts[0] === 'basket' && parts[1]) page = <BasketPage id={parts[1]} step={url.searchParams.get('step') === 'pay' ? 'pay' : 'basket'} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'order' && parts[1]) page = <OrderPage id={parts[1]} sessionId={url.searchParams.get('paid')} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'ticket' && parts[1]) page = <TicketPage link={parts[1]} />;
-  else if (parts[0] === 'account') page = <AccountPage />;
+  else if (parts[0] === 'me' || parts[0] === 'account') page = <AccountPage pocketUrl={POCKET_URL} />;
   else if (parts[0] === 'terms') page = <TermsPage />;
   else if (parts[0] === 'pass' && parts[1]) page = <PassPage product={parts[1]} />;
   else if (parts[0] === 'sbb' && parts[1]) page = <SbbProductPage group={parts[1]} />;
@@ -118,36 +118,30 @@ export function App() {
         <div className="in">
           <Link to="/" className="brand">
             <span className="word"><b>P</b>laza</span>
-            <span className="small subtle">{t('tagline')}</span>
+            <span className="small subtle tagline">{t('tagline')}</span>
           </Link>
-          <nav>
+          <nav aria-label="Plaza">
             <a href={PATHS_URL}>{t('navPaths')}</a>
-            <Link to="/">{t('navCatalogue')}</Link>
-            {customer && <Link to="/account">{t('navAccount')}</Link>}
-            <a href={POCKET_URL}>{t('openPocket')}</a>
+            <Link to="/" className={parts[0] === undefined || ['ride', 'pass', 'sbb'].includes(parts[0]) ? 'on' : undefined}>{t('navCatalogue')}</Link>
             {customer ? (
-              <button
-                type="button"
-                className="linkbtn"
-                onClick={() =>
-                  void api.logout().then((r) => {
-                    setCustomer(null);
-                    if (r.logoutUrl) location.href = r.logoutUrl;
-                  })
-                }
-              >
-                {customer.firstName} · {t('signOut')}
-              </button>
+              <Link to="/me" className={`me${['me', 'account'].includes(parts[0] ?? '') ? ' on' : ''}`}>
+                <span className="avatar" aria-hidden="true">{customer.firstName.slice(0, 1).toUpperCase()}</span>
+                <span>{t('navMe')}</span>
+              </Link>
             ) : (
-              <a href={api.loginUrl(url.pathname + url.search, panelBasket ?? undefined, lang)}>{t('signIn')}</a>
+              <a className="me" href={api.loginUrl(url.pathname + url.search, panelBasket ?? undefined, lang)} aria-label={t('navSignIn')}>
+                <span className="avatar out" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>
+                </span>
+                <span>{t('navSignIn')}</span>
+              </a>
             )}
-            <span className="langs">
-              {LANGS.map((l) => (
-                <button key={l} type="button" aria-current={l === lang} onClick={() => setLang(l)}>
-                  {l.toUpperCase()}
-                </button>
-              ))}
-            </span>
+            <label className="langs">
+              <span className="sr">{t('language')}</span>
+              <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+                {LANGS.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
+              </select>
+            </label>
           </nav>
         </div>
       </header>

@@ -42,6 +42,8 @@
         "to": { "type": "string", "maxLength": 256 },
         "departure": { "type": "string", "format": "datetime" },
         "arrival": { "type": "string", "format": "datetime" },
+        "windowStart": { "type": "string", "format": "datetime", "description": "On-demand leg: start of the booked pick-up window." },
+        "windowEnd": { "type": "string", "format": "datetime", "description": "On-demand leg: end of the booked pick-up window." },
         "line": { "type": "string", "maxLength": 64 },
         "mode": { "type": "string", "knownValues": ["train", "bus", "ondemand"] }
       }

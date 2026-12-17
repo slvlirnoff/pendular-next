@@ -929,7 +929,7 @@ function legsOf(b: smapi.Booking): Leg[] {
         const to = name(tl.end);
         out.push({ from, to, mode: 'train', ...(tl.start?.serviceDeparture?.timetabledTime ? { departure: iso(tl.start.serviceDeparture.timetabledTime) } : {}), ...(tl.end?.serviceArrival?.timetabledTime ? { arrival: iso(tl.end.serviceArrival.timetabledTime) } : {}), ...(tl.service?.publishedServiceName ? { line: tl.service.publishedServiceName } : {}) });
       } else if (cl) {
-        out.push({ from: cl.start?.name ?? '', to: cl.end?.name ?? '', mode: 'ondemand', ...(t.startTime ? { departure: iso(t.startTime) } : {}), ...(t.endTime ? { arrival: iso(t.endTime) } : {}) });
+        out.push({ from: cl.start?.name ?? '', to: cl.end?.name ?? '', mode: 'ondemand', ...(t.startTime ? { departure: iso(t.startTime) } : {}), ...(t.endTime ? { arrival: iso(t.endTime) } : {}), ...(cl.timeWindowStart ? { windowStart: iso(cl.timeWindowStart) } : {}), ...(cl.timeWindowEnd ? { windowEnd: iso(cl.timeWindowEnd) } : {}) });
       }
     }
   }

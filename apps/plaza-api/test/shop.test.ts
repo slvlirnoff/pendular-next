@@ -600,6 +600,18 @@ describe('Plaza shop', () => {
     expect(b.party).toEqual([{ kind: 'adult', card: 'none' }, { kind: 'adult', card: 'none' }]);
   });
 
+  it('starts a signed-in catalogue basket with one line per seat, the customer first, priced for every seat', async () => {
+    const q = (await t.call('POST', '/api/rides/search', { from: 'andermatt-bahnhofplatz-gleis-0-sportgeschaeft', to: 'realp-bahnhof-mgb-autoverlad', date: '2026-12-19', time: '10:05', seats: 3 })).json;
+    const anna1 = { sub: 'sp-anna', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-03-14', email: 'anna@example.ch' };
+    const three = await t.s.addRide({ option: q.options[1], seats: 3, lang: 'en', customer: anna1 });
+    expect(three.travellers).toEqual([]);
+    expect(three.party).toHaveLength(3);
+    expect(t.s.total(three)).toBe(3 * 800);
+    // One seat: the customer is the traveller.
+    const one = await t.s.addRide({ option: q.options[1], seats: 1, lang: 'en', customer: anna1 });
+    expect(one.travellers.map((x) => x.firstName)).toEqual(['Anna']);
+  });
+
   it('books a ride from a place picked on the map in Paths, under the name Paths gave it', async () => {
     const fromPlace = { name: 'Walchwilerhus, Hospental', coord: [8.5712, 46.6203] };
     const q = (await t.call('POST', '/api/rides/search', { from: 'picked', fromPlace, to: 'andermatt-bahnhofplatz-gleis-0-sportgeschaeft', date: '2026-12-19', time: '10:05', seats: 1 })).json;

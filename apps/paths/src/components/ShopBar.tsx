@@ -3,7 +3,7 @@ import { useI18n } from '../i18n/index.js';
 
 /**
  * The shop's own bar on top of Paths (Plaza, VITE_PATHS_PLAZA_URL): its name and its pages, as
- * in the shop's header, with "Plan a trip" the page shown. Paths keeps its own language picker:
+ * in the shop's header, with "Plan" the page shown. Paths keeps its own language picker:
  * the shop's pages open in the language chosen here.
  */
 export function ShopBar() {
