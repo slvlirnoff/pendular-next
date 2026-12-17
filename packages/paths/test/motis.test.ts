@@ -106,6 +106,28 @@ describe('Paths on MOTIS', () => {
     expect(new Set(places.map((p) => `${p.kind}|${p.name}|${p.detail ?? ''}`)).size).toBe(places.length);
   });
 
+  it('places a street without a number at its houses, not anywhere along it', async () => {
+    const areas = [{ name: 'Hospental', adminLevel: 8, default: true }];
+    const street = { type: 'ADDRESS', name: 'Gotthardstrasse', street: 'Gotthardstrasse', zip: '6493', areas, id: 's', lat: 46.595219, lon: 8.5623818 };
+    const house = (n: string, lat: number, lon: number, zip = '6493') => ({ type: 'ADDRESS', name: 'Gotthardstrasse', street: 'Gotthardstrasse', houseNumber: n, zip, areas, id: n, lat, lon });
+    const asked: URL[] = [];
+    const fetch = (async (input: URL | RequestInfo) => {
+      const url = new URL(String(input));
+      asked.push(url);
+      const text = url.searchParams.get('text') ?? '';
+      // MOTIS: the street as one point up the pass road; its houses in the village; a namesake elsewhere.
+      const body = text.includes(' 1 ') ? [house('1', 46.6204637, 8.571118), house('19', 46.6192329, 8.5685226), house('12', 46.6196541, 8.5692364), house('3', 46.64, 8.59, '6490')] : [street];
+      return new Response(JSON.stringify(body), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch });
+    const [p] = await paths.places({ text: 'Gotthardstrasse Hospental', lang: 'de' });
+    expect(p).toMatchObject({ name: 'Gotthardstrasse', kind: 'address', detail: '6493 Hospental', lat: 46.6196541, lon: 8.5692364 });
+    expect(asked[1]!.searchParams.get('text')).toBe('Gotthardstrasse 1 Hospental');
+    // No house known: the point MOTIS gave.
+    const bare = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch: (async () => new Response(JSON.stringify([street]))) as typeof globalThis.fetch });
+    expect(await bare.places({ text: 'Gotthardstrasse', lang: 'de' })).toMatchObject([{ lat: 46.595219, lon: 8.5623818 }]);
+  });
+
   it('names a point of the map by the nearest address, keeping the point itself', async () => {
     const { paths } = provider();
     const at = { lat: 46.8031, lon: 7.1513 };

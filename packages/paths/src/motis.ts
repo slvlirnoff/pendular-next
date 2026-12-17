@@ -501,6 +501,10 @@ const flatM = (a: LatLon, b: LatLon) => Math.hypot((a.lat - b.lat) * 111_320, (a
 const STOP_CLICK_M = 35;
 /** A click further than this from any address is a bare point of the map. Metres. */
 const ADDRESS_CLICK_M = 120;
+/** Streets of a search (no house number) placed at their houses: one more question each. */
+const STREETS_PLACED = 3;
+/** Houses of a street this far from the point MOTIS gives for it still count. Metres. */
+const STREET_SPAN_M = 8000;
 
 /** Paths on MOTIS: the routing engine Pareto runs on, asked for the day's timetable. */
 export class MotisPaths implements PathsProvider {
@@ -534,15 +538,40 @@ export class MotisPaths implements PathsProvider {
     });
     const seen = new Set<string>();
     const out: PathsPlace[] = [];
+    const streets: { i: number; m: MMatch }[] = [];
     for (const m of matches) {
       const p = placeOf(m);
       const key = `${p.kind}|${p.name}|${p.detail ?? ''}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      if (m.type === 'ADDRESS' && !m.houseNumber && streets.length < STREETS_PLACED) streets.push({ i: out.length, m });
       out.push(p);
       if (out.length === 8) break;
     }
+    await Promise.all(
+      streets.map(async ({ i, m }) => {
+        const at = await this.housesOf(m, q.lang);
+        if (at) out[i] = { ...out[i]!, ...at };
+      }),
+    );
     return out;
+  }
+
+  /**
+   * Where a street is lived on: the middle of its numbered houses. MOTIS gives a whole street as one
+   * point anywhere along it: "Gotthardstrasse, Hospental" landed 2.7 km up the pass road, closed
+   * and far from any stop in winter, so no trip at all (17.12.2026). Null when no house is known.
+   */
+  private async housesOf(m: MMatch, lang: string): Promise<LatLon | null> {
+    const street = m.street ?? m.name;
+    const town = m.areas?.find((a) => a.default)?.name ?? m.areas?.[0]?.name;
+    const hits = await this.get<MMatch[]>('/api/v1/geocode', { text: [street, '1', town].filter(Boolean).join(' '), language: lang, place: latlon(m), placeBias: 1 }).catch(() => [] as MMatch[]);
+    const houses = hits.filter((h) => h.type === 'ADDRESS' && h.houseNumber && (h.street ?? h.name) === street && (h.zip ?? '') === (m.zip ?? '') && flatM(m, h) <= STREET_SPAN_M);
+    if (!houses.length) return null;
+    const mid = { lat: houses.reduce((s, h) => s + h.lat, 0) / houses.length, lon: houses.reduce((s, h) => s + h.lon, 0) / houses.length };
+    // The house nearest the middle: a point on the street, not between two of its arms.
+    const near = houses.reduce((a, b) => (flatM(mid, b) < flatM(mid, a) ? b : a));
+    return { lat: near.lat, lon: near.lon };
   }
 
   async placeAt(q: { at: LatLon; lang: string }): Promise<PathsPlace> {
