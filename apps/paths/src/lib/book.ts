@@ -40,6 +40,8 @@ export function bookLink(trip: Trip, lang: string, group: Group, ends?: TripEnds
 export function tripTotal(trip: Trip, group: Group, fare: TripFare | null | undefined): number | undefined {
   const train = fare?.second ? fare.second.chf * trainPayers(group) : undefined;
   const shuttle = shuttleFare(trip, group);
+  // A shuttle without a known fare: no total (the train's price alone would say too little).
+  if (shuttle === null && trip.legs.some((l) => l.mode === 'onDemand')) return undefined;
   const trainRides = trip.legs.some((l) => isRide(l) && l.mode !== 'onDemand');
   if (shuttle !== null) return trainRides ? (train !== undefined ? train + shuttle : undefined) : shuttle;
   return train;

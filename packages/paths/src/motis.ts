@@ -782,12 +782,18 @@ export class MotisPaths implements PathsProvider {
     // One seat each, small children included: a group larger than a van gets no shuttle (and is told).
     const people = q.options.adults + q.options.children.length;
     let tooLarge: number | undefined;
+    let bookableFrom: string | undefined;
     const usable = (t: Trip) => {
       if (!flex) return true;
       const why = checkTrip(t, flex, now, this.o.closures, people);
       if (why === 'groupTooLarge') {
         const seats = Math.min(...t.legs.flatMap((l) => (l.onDemand?.vanSeats ? [l.onDemand.vanSeats] : [])));
         tooLarge = Math.min(tooLarge ?? Infinity, seats);
+      }
+      // Too far ahead to book (a zone books up to 14 days ahead): the traveller is told from when.
+      if (why === 'tooEarly') {
+        const from = t.legs.flatMap((l) => (l.onDemand?.bookFrom ? [l.onDemand.bookFrom] : [])).sort()[0];
+        if (from && (!bookableFrom || from < bookableFrom)) bookableFrom = from;
       }
       return why === null;
     };
@@ -810,8 +816,9 @@ export class MotisPaths implements PathsProvider {
       // What the operators say of the seats at each planned pick-up (a full van, its next free one).
       trips: flex && this.o.seats ? await withSeats(list, people, this.o.seats) : list,
       direct: (res.direct ?? []).filter((it) => !hasShuttle(it)).slice(0, 1).map((it) => toTrip(it, street)),
-      ...(more.notes?.length || tooLarge ? { notes: [...(more.notes ?? []), ...(tooLarge ? (['shuttleGroupTooLarge'] as const) : [])] } : {}),
+      ...(more.notes?.length || tooLarge || bookableFrom ? { notes: [...(more.notes ?? []), ...(tooLarge ? (['shuttleGroupTooLarge'] as const) : []), ...(bookableFrom ? (['shuttleTooEarly'] as const) : [])] } : {}),
       ...(tooLarge && Number.isFinite(tooLarge) ? { vanSeats: tooLarge } : {}),
+      ...(bookableFrom ? { shuttlesBookableFrom: bookableFrom } : {}),
       ...(more.earlier ? { earlier: more.earlier } : {}),
       ...(more.later ? { later: more.later } : {}),
       ...(later ? { shuttlesLater: true } : {}),

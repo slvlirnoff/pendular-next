@@ -2,7 +2,7 @@ import type { Trip } from '@pareto/paths/types';
 import { doorNames, type TripEnds } from '@pareto/paths/ticket';
 import { duration, hhmm } from '@web/lib/format.js';
 import { isRide } from '../lib/mapdata.js';
-import { distance, minutesUntil, liveEnds, scheduledEnds } from '../lib/time.js';
+import { dayLabel, distance, minutesUntil, liveEnds, scheduledEnds } from '../lib/time.js';
 import type { TripsState } from '../lib/useTrips.js';
 import { useI18n, type K, type T } from '../i18n/index.js';
 import { platformLabel } from './Departures.js';
@@ -59,6 +59,7 @@ export function Results(props: Props) {
           </p>
         )}
         {state.status === 'ready' && loaded && loaded.trips.length + loaded.direct.length === 0 && <p className="hint">{t('p.res.none')}</p>}
+        {state.status === 'ready' && loaded && loaded.trips.length + loaded.direct.length === 0 && loaded.notes.includes('shuttleTooEarly') && loaded.bookableFrom && <p className="footnote">{t('p.res.tooEarly', { date: dayLabel(loaded.bookableFrom, lang) })}</p>}
         {state.status === 'ready' && loaded && loaded.trips.length + loaded.direct.length === 0 && loaded.notes.includes('shuttleGroupTooLarge') && (
           <p className="footnote">{t('p.res.groupTooLarge', { n: groupSize(props.group), seats: loaded.vanSeats ?? 0 })}</p>
         )}
@@ -69,9 +70,12 @@ export function Results(props: Props) {
         <div className={state.status === 'loading' ? 'results-body is-stale' : 'results-body'} aria-busy={state.status === 'loading' || state.status === 'partial'}>
           {loaded.notes.includes('bikeCarriageUnknown') && <p className="footnote">{t('p.res.bikeUnknown')}</p>}
           {loaded.notes.includes('parkRailNone') && <p className="footnote">{t('p.res.parkRailNone')}</p>}
+          {state.status === 'partial' && <p className="hint is-busy results-more">{t('p.res.shuttles')}</p>}
+          {loaded.notes.includes('shuttleTooEarly') && loaded.bookableFrom && <p className="footnote">{t('p.res.tooEarly', { date: dayLabel(loaded.bookableFrom, lang) })}</p>}
+          {loaded.notes.includes('shuttlesFailed') && <p className="footnote">{t('p.res.shuttlesFailed')}</p>}
           {loaded.notes.includes('shuttleGroupTooLarge') && <p className="footnote">{t('p.res.groupTooLarge', { n: groupSize(props.group), seats: loaded.vanSeats ?? 0 })}</p>}
           {loaded.earlier && loaded.trips.length > 0 && (
-            <button type="button" className="more-button" onClick={props.onEarlier} disabled={state.paging !== null}>
+            <button type="button" className="more-button" onClick={props.onEarlier} disabled={state.paging !== null || state.status !== 'ready'}>
               {t('p.res.earlier')}
             </button>
           )}
@@ -151,9 +155,8 @@ export function Results(props: Props) {
               );
             })}
           </ol>
-          {state.status === 'partial' && loaded.trips.length + loaded.direct.length > 0 && <p className="hint is-busy results-more">{t('p.res.shuttles')}</p>}
           {loaded.later && loaded.trips.length > 0 && (
-            <button type="button" className="more-button" onClick={props.onLater} disabled={state.paging !== null}>
+            <button type="button" className="more-button" onClick={props.onLater} disabled={state.paging !== null || state.status !== 'ready'}>
               {t('p.res.later')}
             </button>
           )}

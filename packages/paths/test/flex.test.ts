@@ -146,6 +146,17 @@ describe('trips with a shuttle', () => {
     expect(sh.get('directModes')).toBe('WALK');
   });
 
+  it('says from when the shuttles of a day too far ahead can be booked', async () => {
+    // 19.12 asked on 1.12: past the 14 days the zone takes bookings.
+    const { paths } = provider('2026-12-01T06:30:00Z');
+    const a = await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS });
+    expect(a.trips.filter(hasOnDemand)).toHaveLength(0);
+    expect(a.notes).toContain('shuttleTooEarly');
+    const from = new Date(a.shuttlesBookableFrom!).getTime();
+    expect(from).toBeGreaterThan(new Date('2026-12-04T00:00:00Z').getTime());
+    expect(from).toBeLessThan(new Date('2026-12-06T00:00:00Z').getTime());
+  });
+
   it('keeps an answer a minute for the same search', async () => {
     const { paths, asked } = provider('2026-12-19T06:30:00Z');
     const a = await paths.trips({ ...toRealp, options: DEFAULT_OPTIONS });

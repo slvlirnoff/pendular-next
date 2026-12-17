@@ -13,6 +13,8 @@ export interface Loaded {
   notes: NonNullable<TripsAnswer['notes']>;
   /** With the note `shuttleGroupTooLarge`: the seats of a van. */
   vanSeats?: number;
+  /** With the note `shuttleTooEarly`: when the shuttles of that day can be booked. */
+  bookableFrom?: string;
 }
 
 export interface TripsState {
@@ -49,7 +51,7 @@ export function useTrips(search: TripSearch | null, key: string | null, lang: st
     const ctl = new AbortController();
     const quickCtl = new AbortController();
     setState((prev) => ({ status: 'loading', loaded: prev.loaded, paging: null, pagingFailed: false }));
-    const toLoaded = (a: TripsAnswer): Loaded => ({ key, now: a.now, trips: a.trips, direct: a.direct, earlier: a.earlier, later: a.later, notes: a.notes ?? [], ...(a.vanSeats ? { vanSeats: a.vanSeats } : {}) });
+    const toLoaded = (a: TripsAnswer): Loaded => ({ key, now: a.now, trips: a.trips, direct: a.direct, earlier: a.earlier, later: a.later, notes: a.notes ?? [], ...(a.vanSeats ? { vanSeats: a.vanSeats } : {}), ...(a.shuttlesBookableFrom ? { bookableFrom: a.shuttlesBookableFrom } : {}) });
     let done = false;
     const finish = (a: TripsAnswer) => {
       if (mine !== current.current || done) return;
@@ -82,7 +84,7 @@ export function useTrips(search: TripSearch | null, key: string | null, lang: st
       .catch((e: unknown) => {
         if ((e as Error).name === 'AbortError' || mine !== current.current || done) return;
         // Without the shuttles, the trains found stay.
-        if (quick) finish(quick);
+        if (quick) finish({ ...quick, notes: [...(quick.notes ?? []), 'shuttlesFailed'] });
         else setState({ status: 'error', loaded: null, paging: null, pagingFailed: false });
       });
     return () => {

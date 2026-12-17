@@ -103,7 +103,7 @@ export function TripDetail(props: Props) {
         // Always in view at the foot of the panel, with what the whole trip costs: the shop
         // shows every part again (times, pick-up, travellers) before anything is paid.
         <div className="trip-book-bar">
-          {total !== undefined && <span className="trip-book-price">{t('p.trip.total', { price: chf(total) })}</span>}
+          {total !== undefined && <span className="trip-book-price">{t('p.fare.from', { price: chf(total) })}</span>}
           <a className="button is-primary" href={book.href} target={book.target} rel={book.target === '_blank' ? 'noreferrer' : undefined} onClick={() => track({ event: 'ticket_click' })}>
             {t(book.label)}
           </a>
