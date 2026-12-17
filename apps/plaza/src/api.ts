@@ -104,13 +104,20 @@ export class ApiError extends Error {
 const token = (id: string) => sessionStorage.getItem(`plaza.t.${id}`);
 export const keepToken = (id: string, t: string) => sessionStorage.setItem(`plaza.t.${id}`, t);
 
+/** The language on screen, sent as X-Plaza-Lang so that errors come back in it (App and Pocket set it). */
+let apiLang = 'en';
+export const setApiLang = (l: string) => {
+  apiLang = l;
+};
+export const langHeader = () => ({ 'x-plaza-lang': apiLang });
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const m = /^\/api\/baskets\/(B-[A-Z0-9]+)/.exec(path);
   const t = m ? token(m[1]!) : null;
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(t ? { 'x-plaza-token': t } : {}) },
+    headers: { ...langHeader(), ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(t ? { 'x-plaza-token': t } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   const j = (await res.json().catch(() => ({}))) as { error?: string; message?: string };

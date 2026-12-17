@@ -1,3 +1,4 @@
+import { birth, DOC, docDate, docDay, productName } from '../shared/docText.js';
 import { Hono } from 'hono';
 import type { AdmissionOfferPart, AnonymousPassengerSpecification, ContinuousLeg, Offer, OfferCollectionRequest, Place, Trip, TripSearchCriteria } from '@pareto/osdm/smapi';
 import { chf, stopNumberOf, stopRef } from '@pareto/osdm/smapi';
@@ -170,29 +171,30 @@ export function createOndemand(info: MockInfo): Mock {
         if (ob && ob.status === 'FULFILLED') narrow(ob, `A second rider joined the van (${b.booking.bookingCode})`);
       }
     },
-    ticket: (b, p) => {
+    ticket: (b, p, lang) => {
+      const w = DOC[lang];
       const pass = passOf(b);
       if (pass) {
         const def = PASS_PRODUCTS[pass.product];
-        const d = (iso: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso));
+        const last = docDate(new Date(Date.parse(pass.validUntil) - 1), lang);
         return {
-          title: def.name,
+          title: productName(pass.product, def.name, lang),
           lines: [
-            pass.holder ? `${pass.holder.firstName} ${pass.holder.lastName}, born ${pass.holder.dateOfBirth}` : 'Transferable: one field per rider and zone',
-            `Pass number ${pass.number}`,
-            def.rides ? `${def.rides} rides, valid until ${d(new Date(Date.parse(pass.validUntil) - 1).toISOString())}` : `Valid ${d(pass.validFrom)} to ${d(new Date(Date.parse(pass.validUntil) - 1).toISOString())}`,
-            'mybuxi Gotthard, one zone (odv_31). Give the pass number when you book a ride.',
+            pass.holder ? w.born(`${pass.holder.firstName} ${pass.holder.lastName}`, lang === 'en' ? pass.holder.dateOfBirth : birth(pass.holder.dateOfBirth)) : w.transferable,
+            w.passNo(pass.number),
+            def.rides ? w.rides(def.rides, last) : w.validFromTo(docDate(pass.validFrom, lang), last),
+            w.passZone,
           ],
         };
       }
       const m = tripMeta(b);
       return {
-        title: m ? `${m.from.name} → ${m.to.name}` : 'mybuxi ride',
+        title: m ? `${m.from.name} → ${m.to.name}` : w.ride,
         lines: [
-          `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : 'Rider'}`,
-          m ? `${new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', weekday: 'short', day: 'numeric', month: 'short' }).format(m.option.pickup)} · pickup ${hhmm(m.option.windowStart.toISOString())}-${hhmm(m.option.windowEnd.toISOString())}` : '',
-          'mybuxi Gotthard on-demand shuttle, zone odv_31',
-          'The exact pickup time comes by message before the ride.',
+          `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : w.rider}`,
+          m ? w.pickup(docDay(m.option.pickup, lang, false), hhmm(m.option.windowStart.toISOString()), hhmm(m.option.windowEnd.toISOString())) : '',
+          w.shuttle,
+          w.exactTime,
         ],
       };
     },

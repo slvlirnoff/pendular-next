@@ -1,6 +1,6 @@
 /** Calls to Pocket's routes in the Plaza API (/api/pocket, same sign-in as the shop). */
 import type { Alert, Pass, Profile, SavedPlace, StoredRecord, Ticket, CompanionScope } from '../../../../packages/schemas/src/index';
-import { ApiError } from '../api';
+import { ApiError, langHeader } from '../api';
 
 export type { Alert, CompanionScope, Pass, Profile, SavedPlace, Ticket };
 
@@ -44,7 +44,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const res = await fetch(`/api/pocket${path}`, {
     method,
     credentials: 'same-origin',
-    headers: body !== undefined ? { 'content-type': 'application/json' } : {},
+    headers: { ...langHeader(), ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   const j = (await res.json().catch(() => ({}))) as { error?: string; message?: string };

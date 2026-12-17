@@ -4,11 +4,12 @@ import { chf } from '../format';
 import { Link, PATHS_URL, useApp } from '../App';
 import type { Key } from '../i18n';
 import { SbbProducts } from '../components/SbbProducts';
+import { bookingNote, zoneRuns } from '../zoneRuns';
 
 const howKey: Record<Zone['booking'], Key> = { plaza: 'bookHere', phone: 'byPhone', app: 'byApp', web: 'byWeb' };
 
 export function Catalogue() {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const [zones, setZones] = useState<Zone[]>([]);
   const [cat, setCat] = useState<CatalogueData | null>(null);
   const [err, setErr] = useState('');
@@ -53,8 +54,8 @@ export function Catalogue() {
                 <tr key={z.id}>
                   <td><b>{z.name}</b></td>
                   <td>{z.operator === 'mybuxi' ? 'mybuxi' : z.operator}</td>
-                  <td className="muted">{z.runs}</td>
-                  <td>{t(howKey[z.booking])}{z.bookingNote ? <span className="subtle"> · {z.bookingNote}</span> : null}</td>
+                  <td className="muted">{zoneRuns(z.runs, lang)}</td>
+                  <td>{t(howKey[z.booking])}{z.bookingNote ? <span className="subtle"> · {bookingNote(z.bookingNote, lang)}</span> : null}</td>
                   <td>{z.booking === 'plaza' ? <Link to="/ride/gotthard" className="cta2 cta-s">{t('book')}</Link> : <a href={PATHS_URL} className="xs">{t('shownInPaths')}</a>}</td>
                 </tr>
               ))}

@@ -5,11 +5,13 @@
  * A gateway that refuses after payment: Plaza releases the other bookings and refunds in full.
  * A lapsed hold: bookings released, payment page closed, basket expired.
  */
+import type { ErrorText } from './errorText.js';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { passValid, type Alert, type Pass as PassRecord } from '@pareto/schemas';
 import type { Basket, Card, Customer, Lang, Money, OperatorRefund, PassKind, PassProduct, Place, SbbProduct, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
 import { PASS_KINDS } from './domain/types.js';
 import { PASSES, SBB_PRODUCT_NAMES, SBB_PRODUCTS } from './catalogue.js';
+import { paymentLine } from './paymentLines.js';
 import type { EventBus } from './events.js';
 import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
@@ -65,7 +67,8 @@ export function catchesTransit(s: Pick<Segment, 'toTransit' | 'catchBy' | 'lates
 }
 
 export class ShopError extends Error {
-  constructor(readonly code: string, message: string, readonly status = 400) {
+  /** `text`: the key and values of a message with names or amounts in it, for its translations (errorText.ts). */
+  constructor(readonly code: string, message: string, readonly status = 400, readonly text?: ErrorText) {
     super(message);
   }
 }
@@ -539,7 +542,7 @@ export function shop(d: ShopDeps) {
     const ok = await payBack(b, r, key, what);
     settle(b);
     await save(b);
-    if (!ok) throw new ShopError('refund_pending', `The tickets are cancelled, but the refund of ${chf(r.amount.amount)} to your card did not go through. Try again in a moment; otherwise Plaza support pays it back.`, 502);
+    if (!ok) throw new ShopError('refund_pending', `The tickets are cancelled, but the refund of ${chf(r.amount.amount)} to your card did not go through. Try again in a moment; otherwise Plaza support pays it back.`, 502, { key: 'refund_pending', values: { amount: chf(r.amount.amount) } });
     if (r.amount.amount > 0) {
       // The three kinds of refund: a whole segment (s.refund), one traveller's tickets, an operator-cancelled ticket.
       const x = r as Payout & { travellerId?: string; fulfillmentId?: string };
@@ -791,7 +794,7 @@ export function shop(d: ShopDeps) {
           if (!['none', 'half-fare', 'ga', 'junior'].includes(t.card)) throw new ShopError('card', 'unknown travel card');
           if (t.pass) {
             if (!PASS_KINDS.includes(t.pass.kind)) throw new ShopError('pass', 'unknown pass or card');
-            if (!/^[A-Za-z0-9-]{4,24}$/.test(String(t.pass.number ?? '').trim())) throw new ShopError('pass_number', `enter the number of ${t.firstName || 'the traveller'}'s pass or card`);
+            if (!/^[A-Za-z0-9-]{4,24}$/.test(String(t.pass.number ?? '').trim())) throw new ShopError('pass_number', `enter the number of ${t.firstName || 'the traveller'}'s pass or card`, 400, t.firstName ? { key: 'pass_number', values: { name: t.firstName } } : { key: 'pass_number_anon' });
           }
           // Junior travelcard: children 6-15, travelling with a parent (someone 16 or older with a ticket).
           if (t.card === 'junior' && ageOn(t.birthDate, day) >= 16) throw new ShopError('junior_age', 'the Junior travelcard is for children aged 6 to 15');
@@ -877,7 +880,7 @@ export function shop(d: ShopDeps) {
           await price(b);
           await save(b);
           const t = changed[0]!;
-          throw new ShopError('card_changed', `SwissPass no longer shows a valid ${t.card === 'none' ? 'travel card' : t.card === 'ga' ? 'GA' : 'Half Fare travelcard'} for ${t.firstName}. The prices are updated: check them and book again.`, 409);
+          throw new ShopError('card_changed', `SwissPass no longer shows a valid ${t.card === 'none' ? 'travel card' : t.card === 'ga' ? 'GA' : t.card === 'junior' ? 'Junior travelcard' : 'Half Fare travelcard'} for ${t.firstName}. The prices are updated: check them and book again.`, 409, { key: `card_changed_${t.card}`, values: { name: t.firstName } });
         }
         // Offers from the travellers step stay valid for a while; ask again only when one is missing or about to lapse.
         const soon = now().getTime() + 2 * 60_000;
@@ -931,7 +934,7 @@ export function shop(d: ShopDeps) {
             } catch (e) {
               if (prev) s.offer = prev;
               s.booking = old;
-              throw new ShopError('extend_failed', `could not hold the train longer: ${problemText(e)}`, 409);
+              throw new ShopError('extend_failed', `could not hold the train longer: ${problemText(e)}`, 409, { key: 'extend_failed', values: { problem: problemText(e) } });
             }
             try {
               await d.smapi.release(b.id, old.id);
@@ -958,11 +961,13 @@ export function shop(d: ShopDeps) {
       }),
 
     /** Stripe Checkout for the held basket. */
-    checkout: (basketId: string, contact: { email: string; phone?: string; accept: boolean }) =>
+    checkout: (basketId: string, contact: { email: string; phone?: string; accept: boolean; lang?: Lang }) =>
       locked(basketId, async () => {
         const b = await load(basketId);
         if (b.status !== 'held' && b.status !== 'paying') throw new ShopError('not_held', 'hold the seats first', 409);
         if (!contact.accept) throw new ShopError('terms', 'accept the terms to pay');
+        // The language the customer pays in: the payment page, the e-mails and the tickets follow it.
+        if (contact.lang && b.status === 'held') b.lang = contact.lang;
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact.email)) throw new ShopError('email', 'enter a valid e-mail');
         const first = b.travellers[0]!;
         // The bookings already carry the purchaser; the e-mail here is where the tickets go (Stripe's receipt too).
@@ -978,7 +983,7 @@ export function shop(d: ShopDeps) {
         }
         const n = b.travellers.length;
         const lines = b.segments.map((s) => ({
-          name: s.kind === 'train' ? `Train ${s.from.name} → ${s.to.name}, ${n} traveller(s)` : s.product ? `${SBB_PRODUCT_NAMES[s.product.code]}, ${s.product.travelClass === 1 ? '1st' : '2nd'} class, ${n} traveller(s)` : s.kind === 'pass' ? `${s.from.name}, ${first.firstName} ${first.lastName}` : `mybuxi ride ${s.from.name} → ${s.to.name}, ${s.seats ?? n} seat(s)`,
+          name: paymentLine(b.lang, s, n, `${first.firstName} ${first.lastName}`),
           amount: s.offer!.price.amount,
         }));
         const session = await d.stripe.checkout(b, lines, { success: `${d.webUrl}/order/${b.id}?paid={CHECKOUT_SESSION_ID}`, cancel: `${d.webUrl}/basket/${b.id}?step=pay` }, contact.email);
@@ -1116,7 +1121,7 @@ export function shop(d: ShopDeps) {
           await d.store.dropClaims(b.id, [claim]);
           delete s.refund;
           await save(b);
-          throw new ShopError('refund_failed', `${s.gateway === 'smapi' ? 'SBB' : 'mybuxi'} did not confirm the refund: ${problemText(e)}`, 409);
+          throw new ShopError('refund_failed', `${s.gateway === 'smapi' ? 'SBB' : 'mybuxi'} did not confirm the refund: ${problemText(e)}`, 409, { key: 'refund_not_confirmed_by', values: { operator: s.gateway === 'smapi' ? 'SBB' : 'mybuxi', problem: problemText(e) } });
         }
         // Never more than was reserved, whatever the gateway answers.
         if (amount.amount > claim.amount) amount = { ...amount, amount: claim.amount };
@@ -1138,14 +1143,14 @@ export function shop(d: ShopDeps) {
         const l = await d.store.ledger(b.id);
         const valid = (k: SegmentTicket) => !k.refunded && !l?.cancelled[k.fulfillmentId];
         const segs = b.segments.filter((s) => s.booking?.status === 'confirmed' && s.tickets?.some((k) => k.passengerRef === travellerId && valid(k)));
-        if (!segs.length) throw new ShopError('not_refundable', `${who.firstName} has no ticket left to refund`, 409);
+        if (!segs.length) throw new ShopError('not_refundable', `${who.firstName} has no ticket left to refund`, 409, { key: 'nothing_left', values: { name: who.firstName } });
         // Children do not travel alone (and a Junior travelcard needs someone 16 or older along).
         for (const s of segs) {
           const rest = (s.tickets ?? []).filter((k) => valid(k) && k.passengerRef && k.passengerRef !== travellerId).map((k) => b.travellers.find((t) => t.id === k.passengerRef)).filter((t): t is Traveller => !!t);
           if (rest.length && !rest.some((t) => ageOn(t.birthDate, s.departure) >= 16)) {
             const on = s.product ? `with the ${SBB_PRODUCT_NAMES[s.product.code]}` : `on the ${s.kind === 'train' ? 'train' : 'ride'}`;
             const whole = s.product ? SBB_PRODUCT_NAMES[s.product.code] : s.kind === 'train' ? 'train ticket' : 'ride';
-            throw new ShopError('child_alone', `Without ${who.firstName}, only children would be left ${on}. Refund the whole ${whole} instead.`, 409);
+            throw new ShopError('child_alone', `Without ${who.firstName}, only children would be left ${on}. Refund the whole ${whole} instead.`, 409, { key: 'child_alone', values: { name: who.firstName } });
           }
         }
         const parts: TravellerRefundPart[] = [];
@@ -1206,7 +1211,7 @@ export function shop(d: ShopDeps) {
         if (!done.length) {
           b.travellerRefunds = b.travellerRefunds!.filter((r) => r !== q);
           await save(b);
-          throw new ShopError('refund_failed', `the refund was not confirmed (${problems.join('; ')}), the tickets stay valid`, 409);
+          throw new ShopError('refund_failed', `the refund was not confirmed (${problems.join('; ')}), the tickets stay valid`, 409, { key: 'refund_not_confirmed', values: { problem: problems.join('; ') } });
         }
         q.parts = done;
         const amount = done.reduce((t, p) => t + p.accepted!.amount, 0);
@@ -1222,7 +1227,7 @@ export function shop(d: ShopDeps) {
           if (s.kind === 'ondemand' && s.seats) s.seats = Math.max(0, s.seats - 1);
         }
         await finishPayBack(b, q, travellerKey(b, q), `${who.firstName} ${who.lastName}'s tickets`, `${who.firstName} ${who.lastName}`, problems);
-        if (problems.length) throw new ShopError('refund_partial', `refunded ${chf(amount)}; not refunded: ${problems.join('; ')}`, 409);
+        if (problems.length) throw new ShopError('refund_partial', `refunded ${chf(amount)}; not refunded: ${problems.join('; ')}`, 409, { key: 'refund_partial', values: { amount: chf(amount), problem: problems.join('; ') } });
         return b;
       }),
 

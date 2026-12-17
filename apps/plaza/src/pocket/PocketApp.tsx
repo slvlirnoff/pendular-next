@@ -7,6 +7,7 @@
 import { createContext, type Context, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { initialLang, LANGS, type Lang } from '../i18n';
 import { pocketApi, type PocketAlerts, type PocketTicket, type PocketView } from './api';
+import { setApiLang } from '../api';
 import { pt, type PocketKey } from './i18n';
 import { AlertsPage, InvitePage, PassesPage, PeoplePage, ProfilePage, TicketsPage } from './screens';
 import type { Key as PlazaKey } from '../i18n';
@@ -50,6 +51,7 @@ function useHash(): [string, (h: string) => void] {
 
 export function PocketApp() {
   const [lang, setLang] = useState<Lang>(initialLang);
+  setApiLang(lang);
   const [customer, setCustomer] = useState<Ctx['customer'] | null | undefined>(undefined);
   const [me, setMe] = useState<PocketView | null>(null);
   const [tickets, setTickets] = useState<Ctx['tickets']>(null);
