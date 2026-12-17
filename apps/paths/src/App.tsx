@@ -506,7 +506,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
                     {t('p.trip.gone')}
                   </p>
                 )}
-                <Results group={view.options} state={trips.state} live={view.time.mode === 'now'} hovered={hovered} onOpen={(x) => openTrip(x, 'push')} onHover={setHovered} onEarlier={trips.earlier} onLater={trips.later} onRetry={trips.retry} />
+                <Results group={view.options} ends={{ from: view.from ? placeName(view.from, t) : '', to: view.to ? placeName(view.to, t) : '', near: (place) => t('p.od.near', { place }) }} state={trips.state} live={view.time.mode === 'now'} hovered={hovered} onOpen={(x) => openTrip(x, 'push')} onHover={setHovered} onEarlier={trips.earlier} onLater={trips.later} onRetry={trips.retry} />
               </>
             )}
             {screen === 'trip' && trip && view.from && view.to && (
