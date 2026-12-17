@@ -53,7 +53,7 @@ function usePopover(): [boolean, (o: boolean) => void, RefObject<HTMLDivElement>
 }
 
 /** A month calendar, Monday first; days outside min..max are greyed out. `range` days from value are highlighted (a pass's validity). */
-export function Calendar({ value, onChange, lang, min, max, range = 1 }: { value: string; onChange: (d: string) => void; lang: Lang; min: string; max: string; range?: number }) {
+export function Calendar({ value, onChange, lang, min, max, range = 1, labels }: { value: string; onChange: (d: string) => void; lang: Lang; min: string; max: string; range?: number; labels?: { prev: string; next: string } }) {
   const [month, setMonth] = useState(value.slice(0, 7));
   useEffect(() => setMonth(value.slice(0, 7)), [value]);
   const first = `${month}-01`;
@@ -69,9 +69,9 @@ export function Calendar({ value, onChange, lang, min, max, range = 1 }: { value
   return (
     <div className="cal">
       <div className="cal-head">
-        <button type="button" aria-label="‹" disabled={first <= min} onClick={() => shift(-1)}>‹</button>
+        <button type="button" aria-label={labels?.prev} disabled={first <= min} onClick={() => shift(-1)}>‹</button>
         <b>{title}</b>
-        <button type="button" aria-label="›" disabled={addDays(first, inMonth) > max} onClick={() => shift(1)}>›</button>
+        <button type="button" aria-label={labels?.next} disabled={addDays(first, inMonth) > max} onClick={() => shift(1)}>›</button>
       </div>
       <div className="cal-grid">
         {wd.map((w, i) => <span key={i} className="cal-wd">{w}</span>)}
@@ -97,7 +97,7 @@ export function Calendar({ value, onChange, lang, min, max, range = 1 }: { value
 }
 
 /** A date field that opens a calendar; shows "Wed 17 Dec". From today to `days` days ahead. */
-export function DateField({ value, onChange, lang, days = 15, label }: { value: string; onChange: (d: string) => void; lang: Lang; days?: number; label: string }) {
+export function DateField({ value, onChange, lang, days = 15, label, labels }: { value: string; onChange: (d: string) => void; lang: Lang; days?: number; label: string; labels?: { prev: string; next: string } }) {
   const [open, setOpen, ref] = usePopover();
   const min = today();
   return (
@@ -108,7 +108,7 @@ export function DateField({ value, onChange, lang, days = 15, label }: { value: 
       </button>
       {open && (
         <div className="popover">
-          <Calendar value={value} lang={lang} min={min} max={addDays(min, days - 1)} onChange={(d) => { onChange(d); setOpen(false); }} />
+          <Calendar value={value} lang={lang} labels={labels} min={min} max={addDays(min, days - 1)} onChange={(d) => { onChange(d); setOpen(false); }} />
         </div>
       )}
     </div>

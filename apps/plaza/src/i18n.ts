@@ -126,7 +126,7 @@ const en = {
   emailMismatch: 'The two e-mails differ.',
   yourOrder: 'Your order',
   editBasket: 'Change the basket',
-  cancelBasket: "Cancel",
+  cancelBasket: "Cancel booking",
   paidBooked: 'Paid and booked',
   bookedTo: 'Your trip to {to} is booked',
   sentTo: 'Tickets sent to {email}.',
@@ -178,7 +178,7 @@ const en = {
   refundPending: 'The refund of {amount} to your card did not go through yet',
   tryAgain: 'Try again',
   rideStatus: 'Ride',
-  status_BOOKED: "Booked. The exact time follows.",
+  status_BOOKED: "Booked. Exact time to follow.",
   status_WINDOW_NARROWED: 'Pick-up window narrowed',
   status_TIME_CONFIRMED: 'Pick-up time confirmed',
   status_VEHICLE_ON_ITS_WAY: 'The vehicle is on its way',
@@ -261,6 +261,8 @@ const en = {
   sumPass: "Pass, 1 person",
   passReady: "Your pass is ready",
   passRidesNote: "Shuttle only. The train uses the SBB card above.",
+  prevMonth: "Previous month",
+  nextMonth: "Next month",
 };
 
 export type Key = keyof typeof en;
@@ -377,7 +379,7 @@ const de: Dict = {
   updatePrices: 'Preise aktualisieren',
   heldFor: 'Plätze reserviert für {time}',
   extend: 'Mehr Zeit',
-  holdEnded: "Ihre Plätze wurden freigegeben. Mit «Weiter» halten Sie sie erneut.",
+  holdEnded: "Ihre Plätze wurden freigegeben. Mit «Weiter» reservieren Sie sie erneut.",
   payment: 'Zahlung',
   whereTickets: "Billette an",
   email: 'E-Mail',
@@ -390,7 +392,7 @@ const de: Dict = {
   emailMismatch: 'Die beiden E-Mails stimmen nicht überein.',
   yourOrder: 'Ihre Bestellung',
   editBasket: 'Warenkorb ändern',
-  cancelBasket: "Abbrechen",
+  cancelBasket: "Buchung abbrechen",
   paidBooked: 'Bezahlt und gebucht',
   bookedTo: 'Ihre Reise nach {to} ist gebucht',
   sentTo: 'Billette an {email} gesendet.',
@@ -525,6 +527,8 @@ const de: Dict = {
   sumPass: "Abo, 1 Person",
   passReady: "Ihr Abo ist bereit",
   passRidesNote: "Nur Rufbus. Der Zug nutzt das SBB-Abo oben.",
+  prevMonth: "Vorheriger Monat",
+  nextMonth: "Nächster Monat",
 };
 
 const fr: Dict = {
@@ -608,7 +612,7 @@ const fr: Dict = {
   noOffer: 'Pas d’offre : {why}',
   seatLater: "Complet à {asked}. Prise en charge à {at}.",
   seatEarlier: "Complet à {asked}. Prise en charge avancée à {at} pour ne pas rater le train.",
-  seatFull: "Complet à {asked}, et aucune autre prise en charge ne permet d’avoir le train. Choisissez une autre correspondance dans Paths.",
+  seatFull: "Complet à {asked}, et aucune autre prise en charge ne permet de prendre le train. Choisissez une autre correspondance dans Paths.",
   seatFullNext: "Complet à {asked}. La prochaine prise en charge libre, à {next}, rate le train. Choisissez une autre correspondance dans Paths.",
   travellers: 'Voyageurs',
   later: 'ou remplir ci-dessous',
@@ -624,7 +628,7 @@ const fr: Dict = {
   ageAdult: 'Adulte',
   ageYouth: 'Enfant 6–15 ans',
   ageUnder6: 'Enfant de moins de 6 ans',
-  ageInfant: "Gratuit en train, une place dans le véhicule à la demande",
+  ageInfant: "Gratuit en train, occupe une place dans la navette",
   savedPeople: 'Voyageurs enregistrés',
   travellersHint: "Toutes les personnes qui voyagent, enfants compris.",
   addTraveller: '+ Ajouter un voyageur',
@@ -651,7 +655,7 @@ const fr: Dict = {
   emailMismatch: 'Les deux e-mails diffèrent.',
   yourOrder: 'Votre commande',
   editBasket: 'Modifier le panier',
-  cancelBasket: "Annuler",
+  cancelBasket: "Annuler la réservation",
   paidBooked: 'Payé et réservé',
   bookedTo: 'Votre voyage à {to} est réservé',
   sentTo: 'Billets envoyés à {email}.',
@@ -703,7 +707,7 @@ const fr: Dict = {
   refundPending: 'Le remboursement de {amount} sur votre carte n’a pas encore abouti',
   tryAgain: 'Réessayer',
   rideStatus: 'Course',
-  status_BOOKED: "Réservé. L’heure exacte suivra.",
+  status_BOOKED: "Réservée. L’heure exacte suivra.",
   status_WINDOW_NARROWED: 'Fenêtre de prise en charge réduite',
   status_TIME_CONFIRMED: 'Heure de prise en charge confirmée',
   status_VEHICLE_ON_ITS_WAY: 'Le véhicule est en route',
@@ -786,6 +790,8 @@ const fr: Dict = {
   sumPass: "Abonnement, 1 personne",
   passReady: "Votre abonnement est prêt",
   passRidesNote: "Transport à la demande seulement. Le train utilise l’abonnement CFF ci-dessus.",
+  prevMonth: "Mois précédent",
+  nextMonth: "Mois suivant",
 };
 
 const it: Dict = {
@@ -912,7 +918,7 @@ const it: Dict = {
   emailMismatch: 'Le due e-mail non coincidono.',
   yourOrder: 'Il suo ordine',
   editBasket: 'Modifica il carrello',
-  cancelBasket: "Annulla",
+  cancelBasket: "Annulla la prenotazione",
   paidBooked: 'Pagato e prenotato',
   bookedTo: 'Il suo viaggio a {to} è prenotato',
   sentTo: 'Biglietti inviati a {email}.',
@@ -964,7 +970,7 @@ const it: Dict = {
   refundPending: 'Il rimborso di {amount} sulla sua carta non è ancora andato a buon fine',
   tryAgain: 'Riprova',
   rideStatus: 'Corsa',
-  status_BOOKED: "Prenotato. L’orario esatto seguirà.",
+  status_BOOKED: "Prenotata. L’orario esatto seguirà.",
   status_WINDOW_NARROWED: 'Finestra di partenza ristretta',
   status_TIME_CONFIRMED: 'Ora di partenza confermata',
   status_VEHICLE_ON_ITS_WAY: 'Il veicolo è in arrivo',
@@ -1047,6 +1053,8 @@ const it: Dict = {
   sumPass: "Abbonamento, 1 persona",
   passReady: "Il suo abbonamento è pronto",
   passRidesNote: "Solo bus su chiamata. Il treno usa l’abbonamento FFS sopra.",
+  prevMonth: "Mese precedente",
+  nextMonth: "Mese successivo",
 };
 
 export const DICTS: Record<Lang, Dict> = { en, de, fr, it };

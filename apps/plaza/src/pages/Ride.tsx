@@ -96,7 +96,7 @@ export function RidePage({ basketId, from, fromName }: { basketId: string | null
             <label className="field">{t('to')}
               <select value={q.to} onChange={(e) => set('to', e.target.value)}>{places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
             </label>
-            <DateField label={t('date')} value={q.date} lang={lang} onChange={(v) => set('date', v)} />
+            <DateField label={t('date')} labels={{ prev: t('prevMonth'), next: t('nextMonth') }} value={q.date} lang={lang} onChange={(v) => set('date', v)} />
             <TimeField label={t('pickupAround')} value={q.time} times={times} onChange={(v) => set('time', v)} />
             <div className="field">{t('seats')}
               <div className="seg" role="group" aria-label={t('seats')}>

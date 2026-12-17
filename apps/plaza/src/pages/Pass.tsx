@@ -44,7 +44,7 @@ export function PassPage({ product }: { product: string }) {
           {pass.days ? (
             <div className="field">
               <span>{t('passStart')}</span>
-              <div className="passcal"><Calendar value={date} onChange={setDate} lang={lang} min={today()} max={addDays(today(), 59)} range={pass.days} /></div>
+              <div className="passcal"><Calendar labels={{ prev: t('prevMonth'), next: t('nextMonth') }} value={date} onChange={setDate} lang={lang} min={today()} max={addDays(today(), 59)} range={pass.days} /></div>
               <span className="small" style={{ color: 'var(--text)' }}>{t('passValid', { from: day(`${date}T12:00:00Z`, lang), to: day(`${addDays(date, pass.days - 1)}T12:00:00Z`, lang) })}</span>
             </div>
           ) : null}

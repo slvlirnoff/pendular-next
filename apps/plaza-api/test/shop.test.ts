@@ -421,6 +421,9 @@ describe('Plaza shop', () => {
     const h = await t.call('POST', `/api/baskets/${b.id}/hold`);
     expect(h.status).toBe(200);
     expect((st.lastBooking as any).purchaser).toMatchObject({ detail: { firstName: 'Marc', lastName: 'Rochat', email: 'rochat@example.ch', phoneNumber: '+41 79 000 00 00' } });
+    // The customer row takes the same stand-in name, never the e-mail (operators see the name in the admin).
+    const rows = await t.db.query<{ name: string | null; email: string }>('select c.name, c.email from customer c join basket b on b.customer_id = c.id where b.id = $1', [b.id]);
+    expect(rows.rows[0]).toEqual({ name: 'Marc Rochat', email: 'rochat@example.ch' });
   });
 
   it('expires a lapsed hold and releases the bookings', async () => {

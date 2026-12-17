@@ -14,7 +14,7 @@ import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { decodePayload, segmentsOf } from './paths.js';
-import { ageOn, RefundRefused, type RefundClaim, type Store } from './store.js';
+import { ageOn, purchaser, RefundRefused, type RefundClaim, type Store } from './store.js';
 import { orderMail, failedMail } from './mails.js';
 import { zurichParts } from './time.js';
 
@@ -87,18 +87,6 @@ const chf = (c: number) => `CHF ${(c / 100).toFixed(2)}`;
 export const total = (b: Basket) => b.segments.reduce((n, s) => n + (s.offer?.price.amount ?? 0), 0);
 
 /** One adult without a card: the price shown before the travellers are known. */
-/**
- * The OSDM purchaser. Its name is required there, but a guest gives only e-mail and phone:
- * then the first adult traveller (else the first traveller) stands in for the name.
- */
-export function purchaser(b: Basket): Partial<Customer> {
-  const c = b.customer ?? ({} as Partial<Customer>);
-  if (c.firstName && c.lastName) return c;
-  const day = b.segments[0]?.departure ?? new Date().toISOString();
-  const who = b.travellers.find((t) => ageOn(t.birthDate, day) >= 16) ?? b.travellers[0];
-  return who ? { ...c, firstName: who.firstName, lastName: who.lastName } : c;
-}
-
 const PREVIEW: Traveller = { id: 'P1', firstName: '', lastName: '', birthDate: '1990-01-01', card: 'none' };
 
 /** Plain words for a segment in the timeline. */
