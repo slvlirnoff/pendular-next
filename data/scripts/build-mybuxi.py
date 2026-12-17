@@ -49,7 +49,7 @@ NEXT = {
 # the map and starred on the plan, though its name on the map has no "(Sommerzone)".
 SUMMER_EXTRA = {"vermigelboden"}
 # Not for the public.
-SKIP = re.compile(r"NUR F[ÜU]R|MITARBEITER - ", re.I)
+SKIP = re.compile(r"NUR F[ÜU]R|MITARBEITER", re.I)  # staff-only stops (ASA/ASS)
 # Summer zones run in mybuxi's summer season: "Hochsaison 1. Juni – 18. Oktober" (2026). MM-DD.
 SUMMER_SEASON = {"from": "06-01", "to": "10-18"}
 

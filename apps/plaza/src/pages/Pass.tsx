@@ -1,3 +1,4 @@
+import { connectZones } from '../../../../packages/osdm/src/zoneGraph';
 import { useEffect, useState } from 'react';
 import { api, type CataloguePass, type FareZone, type PassProduct } from '../api';
 import { Link, useApp } from '../App';
@@ -30,14 +31,17 @@ export function PassPage({ product }: { product: string }) {
   if (err) return <div className="notice warn">{t('error', { msg: err })}</div>;
   if (!pass) return <p className="muted">{t('loading')}</p>;
   const byZone = pass.furtherZone !== undefined;
-  const price = byZone ? pass.price + pass.furtherZone! * Math.max(0, picked.length - 1) : pass.price;
+  // The zones between those picked come with the pass (one stretch of road), as the operator prices it.
+  const full = byZone ? connectZones(picked, zones) : [];
+  const added = zones.filter((z) => full.includes(z.id) && !picked.includes(z.id));
+  const price = byZone ? pass.price + pass.furtherZone! * Math.max(0, full.length - 1) : pass.price;
   const toggle = (id: string) => setPicked((x) => (x.includes(id) ? x.filter((z) => z !== id) : [...x, id]));
 
   async function buy() {
     setBusy(true);
     setErr('');
     try {
-      const b = await api.buyPass({ product: pass!.product as PassProduct, ...(pass!.days ? { date } : {}), ...(byZone ? { zones: picked } : {}), lang });
+      const b = await api.buyPass({ product: pass!.product as PassProduct, ...(pass!.days ? { date } : {}), ...(byZone ? { zones: full } : {}), lang });
       go(`/basket/${b.id}`);
     } catch (e) {
       setErr((e as Error).message);
@@ -74,6 +78,7 @@ export function PassPage({ product }: { product: string }) {
               </div>
               <span className="small muted">{t('passZonesHint', { price: chf(pass.furtherZone!) })}</span>
               {!picked.length && <span className="small">{t('passZonesNone')}</span>}
+              {added.length > 0 && <span className="small">{t('passZonesAdded', { zones: added.map((z) => z.name).join(', ') })}</span>}
             </fieldset>
           )}
           <span className="small">{pass.personal ? t('passHolderHint') : t('pass10Hint')}</span>
@@ -83,7 +88,7 @@ export function PassPage({ product }: { product: string }) {
         <aside className="col-side card card-pad">
           <h2>{t('summary')}</h2>
           <div className="sumline"><span>{t(`kind_${pass.product === 'MYBUXI_WEEK' ? 'mybuxi-week' : pass.product === 'MYBUXI_MONTH' ? 'mybuxi-month' : 'mybuxi-10'}` as Key)}</span><span className="tab">{chf(price).replace('CHF ', '')}</span></div>
-          {byZone && <div className="sumline"><span className="small">{zones.filter((z) => picked.includes(z.id)).map((z) => z.name).join(', ')}</span></div>}
+          {byZone && <div className="sumline"><span className="small">{zones.filter((z) => full.includes(z.id)).map((z) => z.name).join(', ')}</span></div>}
           <div className="sumtotal"><span>{t('total')}</span><span className="tab">{chf(price)}</span></div>
           <button type="button" className="cta wide" disabled={busy || (byZone && !picked.length)} onClick={() => void buy()}>{t('passContinue')}</button>
         </aside>

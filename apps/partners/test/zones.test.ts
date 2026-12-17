@@ -71,6 +71,14 @@ describe('mybuxi zones and stops', () => {
     expect(part['x-cardRefused']).toMatch(/covers Andermatt \/ Hospental, not Göschenen/);
   });
 
+  it('adds the zones between those asked for a pass: Göschenen + Realp takes Andermatt too', async () => {
+    const gap = await buy('MYBUXI_WEEK', ['goeschenen', 'realp-zumdorf']);
+    expect(gap.offer.offerSummary!.minimalPrice.amount).toBe(6000 + 2 * 3500);
+    const card = [{ type: 'TRAVEL_PASS', code: 'MYBUXI_WEEK', issuer: '9039', number: gap.number }];
+    const r = await ride(station('8505119'), station('8505163'), 15, [{ ...anna, cards: card }]);
+    expect(r.offer.offerSummary!.minimalPrice.amount).toBe(0);
+  });
+
   it('takes one field of a 10-ride card per zone', async () => {
     const { number } = await buy('MYBUXI_10');
     const card = [{ type: 'MULTI_RIDE', code: 'MYBUXI_10', issuer: '9039', number }];

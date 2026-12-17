@@ -1,3 +1,4 @@
+import { connectZones } from '@pareto/osdm/zoneGraph';
 import type { AnonymousPassengerSpecification, CardReference, PassengerSpecification } from '@pareto/osdm/smapi';
 import { GOTTHARD, mybuxiZone, zonePrice } from '@pareto/osdm/mybuxi';
 import { newId } from '../shared/log.js';
@@ -40,11 +41,11 @@ export function passPrice(product: PassProduct, zones: string[]): number {
   const d = PASS_PRODUCTS[product];
   return d.furtherChf === undefined ? d.chf : zonePrice({ first: d.chf, further: d.furtherChf }, Math.max(1, zones.length));
 }
-/** The zones asked for a pass: known zones, each once; none = the default zone. */
+/** The zones asked for a pass: known zones, each once, plus the zones between them; none = the default zone. */
 export function passZones(asked: unknown): string[] | null {
   if (asked === undefined || (Array.isArray(asked) && !asked.length)) return [...DEFAULT_PASS_ZONES];
   if (!Array.isArray(asked) || asked.some((z) => typeof z !== 'string' || !mybuxiZone(z))) return null;
-  return [...new Set(asked as string[])];
+  return connectZones(asked as string[], GOTTHARD.zones);
 }
 export const zoneNames = (ids: string[]) => ids.map((z) => mybuxiZone(z)?.name ?? z).join(', ');
 export const DISCOUNT_CARDS: Record<DiscountCard, { name: string; percent: number }> = {

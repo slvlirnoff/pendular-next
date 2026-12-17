@@ -30,7 +30,8 @@ describe('mybuxi virtual stops', () => {
   const summer = new Date('2027-07-10T10:00:00Z');
 
   it('has the published stops, the staff-only one left out', () => {
-    expect(STOPS.length).toBe(106);
+    expect(STOPS.length).toBe(105);
+    expect(STOPS.some((s) => /mitarbeiter/i.test(s.name))).toBe(false);
     expect(STOPS.some((s) => /MITARBEITER - Abfrutt/i.test(s.name))).toBe(false);
   });
 

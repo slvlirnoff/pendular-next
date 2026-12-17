@@ -83,7 +83,7 @@ case "${1:-all}" in
       fetch "$FLEX_URL" "$RAW/gtfs-flex-raw.zip"
       mkdir -p build
       # mybuxi Gotthard: its virtual stops and fare zones (data/mybuxi, scripts/build-mybuxi.py) replace the odv_31 polygon.
-      python3 scripts/build-flex.py "$RAW/gtfs-flex-raw.zip" "$RAW/gtfs-flex.zip.part" build/flex.json ../mybuxi/gotthard.json
+      python3 scripts/build-flex.py "$RAW/gtfs-flex-raw.zip" "$RAW/gtfs-flex.zip.part" build/flex.json mybuxi/gotthard.json
       mv "$RAW/gtfs-flex.zip.part" "$RAW/gtfs-flex.zip"
     fi ;;&
   parking|all) fetch "$PARKING_URL" "$RAW/bike-and-car-parking.json" ;;&

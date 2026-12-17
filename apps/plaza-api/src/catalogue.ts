@@ -51,6 +51,8 @@ export const DEFAULT_TO = 'realp-bahnhof-mgb-autoverlad';
 /** mybuxi's fare zones (no outlines), and the season of the summer zones ("MM-DD"). */
 export const FARE_ZONES = GOTTHARD.zones.map((z) => ({ id: z.id, name: z.name, summer: z.summer, next: z.next }));
 export const SUMMER_SEASON = GOTTHARD.summerSeason;
+/** The zone of a weekly or monthly pass when none is picked (the mybuxi mock's default too). */
+export const DEFAULT_PASS_ZONES = ['andermatt-hospental'];
 
 /**
  * Passes and cards of mybuxi Gotthard (mybuxi.ch/gotthardregion, tariff of 16.12.2023, read 16.12.2026; guest
