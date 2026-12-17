@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { FlexCatalogue, checkTrip, closedRoad, padConnection, retimeDirect, type FlexFeed } from '../src/flex.js';
+import { FlexCatalogue, checkTrip, closedRoad, paceShuttles, padConnection, retimeDirect, shuttleRideMs, type FlexFeed } from '../src/flex.js';
 import { groupFare } from '../src/fares.js';
 import { MotisPaths, onceByShuttle, shuttleWalksFit } from '../src/motis.js';
 import type { FlexSeats, SeatAsk } from '../src/seats.js';
@@ -356,6 +356,21 @@ describe('what a shuttle can promise (routing test of 16.12.2026)', () => {
     const after = trip([leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:50:00Z', ZURICH, GOESCHENEN), shuttle('2026-12-18T09:52:00Z', '2026-12-18T10:04:00Z', false, GOESCHENEN, REALP)]);
     expect(padConnection(after, cat)).toBe(after);
     expect(checkTrip(p, cat, NOW)).toBeNull();
+  });
+
+  it('times a shuttle as a van drives, not a car at the speed limit (Andermatt–Göschenen, 17.12.2026)', () => {
+    // MOTIS: 6 minutes up the Schöllenen, where a road map says 9: 6 × 1.4 + 1 to pick up, 10 minutes.
+    expect(shuttleRideMs(6 * 60_000)).toBe(10 * 60_000);
+    expect(shuttleRideMs(9 * 60_000)).toBe(14 * 60_000);
+    // To a train: picks up earlier, the walk before it with it; the train stays.
+    const to = [leg('walk', '2026-12-18T07:54:00Z', '2026-12-18T07:56:00Z', ANDERMATT, ANDERMATT), leg('onDemand', '2026-12-18T07:56:00Z', '2026-12-18T08:02:00Z'), leg('walk', '2026-12-18T08:02:00Z', '2026-12-18T08:04:00Z', GOESCHENEN, GOESCHENEN), leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:55:00Z', GOESCHENEN, ZURICH)];
+    paceShuttles(to);
+    expect([to[0]!.departure, to[1]!.departure, to[1]!.arrival, to[1]!.durationMin]).toEqual(['2026-12-18T07:50:00.000Z', '2026-12-18T07:52:00.000Z', '2026-12-18T08:02:00Z', 10]);
+    expect(to[3]!.departure).toBe('2026-12-18T08:09:00Z');
+    // From a train: arrives later, the walk after it with it.
+    const from = [leg('rail', '2026-12-18T08:09:00Z', '2026-12-18T09:50:00Z', ZURICH, GOESCHENEN), leg('onDemand', '2026-12-18T09:52:00Z', '2026-12-18T09:58:00Z', GOESCHENEN, ANDERMATT), leg('walk', '2026-12-18T09:58:00Z', '2026-12-18T10:00:00Z', ANDERMATT, ANDERMATT)];
+    paceShuttles(from);
+    expect([from[1]!.departure, from[1]!.arrival, from[2]!.arrival]).toEqual(['2026-12-18T09:52:00Z', '2026-12-18T10:02:00.000Z', '2026-12-18T10:04:00.000Z']);
   });
 
   it('does not send a shuttle over a pass closed for the winter', () => {

@@ -24,7 +24,7 @@ import type {
 } from './types.js';
 import type { PathsExtras } from './extras.js';
 import { withSeats, type FlexSeats } from './seats.js';
-import { checkTrip, mergeHops, padConnection, pickupsInside, retimeDirect, type FlexCatalogue, type RoadClosure } from './flex.js';
+import { checkTrip, mergeHops, padConnection, paceShuttles, pickupsInside, retimeDirect, type FlexCatalogue, type RoadClosure } from './flex.js';
 import { BadRequest } from './http.js';
 import { parkRailTrips, type ParkRailDeps } from './parkRail.js';
 import { tripId } from './tripId.js';
@@ -451,6 +451,9 @@ const ZONE_REACH_DEG = 0.03;
 
 function toTrip(it: MItinerary, streetAs?: LegMode, flex?: FlexCatalogue): Trip {
   const legs = it.legs.map((l) => tripLeg(l, streetAs));
+  // A van, not a car at the speed limit: the shuttle takes longer than MOTIS says.
+  const paced = !!flex && legs.some((l) => l.mode === 'onDemand');
+  if (paced) paceShuttles(legs);
   legs.forEach((leg, i) => {
     if (leg.mode !== 'onDemand') return;
     const m = it.legs[i]!;
@@ -476,11 +479,13 @@ function toTrip(it: MItinerary, streetAs?: LegMode, flex?: FlexCatalogue): Trip 
   const kept = legs.filter((l, i) => !(STREET.has(l.mode) && l.durationMin === 0 && l.distanceM < 50 && near(i) && legs.length > 1));
   legs.splice(0, legs.length, ...kept);
   const rides = legs.filter((l) => !STREET.has(l.mode)).length;
+  const departure = paced ? legs[0]!.departure : it.startTime;
+  const arrival = paced ? legs[legs.length - 1]!.arrival : it.endTime;
   return {
-    id: tripId(legs, it.startTime, it.endTime),
-    departure: it.startTime,
-    arrival: it.endTime,
-    durationMin: Math.round(it.duration / 60),
+    id: tripId(legs, departure, arrival),
+    departure,
+    arrival,
+    durationMin: paced ? Math.round((new Date(arrival).getTime() - new Date(departure).getTime()) / 60_000) : Math.round(it.duration / 60),
     // MOTIS does not count boarding the shuttle as a change.
     changes: legs.some((l) => l.mode === 'onDemand') ? Math.max(0, rides - 1) : it.transfers,
     legs,

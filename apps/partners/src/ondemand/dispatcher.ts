@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 /**
  * A small dispatcher for myBuxi Gotthard (GTFS-Flex zone odv_31): four vans, seat capacity, pooling of rides
  * going the same way at about the same time, the service hours and booking horizon from the feed.
- * Drive times are straight-line distance × 1.4 at 45 km/h (no road network in the mock).
+ * Drive times are straight-line distance × 1.4 at 45 km/h, plus the Schöllenen hairpins (no road network in the mock).
  */
 
 export interface Zone {
@@ -64,8 +64,17 @@ export function haversineKm(a: { lat: number; lon: number }, b: { lat: number; l
   const s = Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
   return 2 * r * Math.asin(Math.sqrt(s));
 }
+/**
+ * The Schöllenen road between Göschenen and Andermatt: the gorge at about this latitude. Its
+ * hairpins make the way half as long again as the straight line, and slow: a ride through it takes
+ * this many minutes more (Andermatt–Göschenen 10 minutes, as Paths plans it; a road map says 9).
+ */
+const SCHOELLENEN_LAT = 46.65;
+const SCHOELLENEN_EXTRA_MIN = 2;
+
 export function driveMinutes(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
-  return Math.max(3, Math.round((haversineKm(a, b) * 1.4 * 60) / 45) + 1);
+  const gorge = (a.lat - SCHOELLENEN_LAT) * (b.lat - SCHOELLENEN_LAT) < 0 ? SCHOELLENEN_EXTRA_MIN : 0;
+  return Math.max(3, Math.round((haversineKm(a, b) * 1.4 * 60) / 45) + 1 + gorge);
 }
 
 export function inZone(p: { lat: number; lon: number }): boolean {
