@@ -28,6 +28,13 @@ export interface TravellerPass {
 /** A pass Plaza sells (OSDM non-trip offer of the on-demand operator). */
 export type PassProduct = 'MYBUXI_WEEK' | 'MYBUXI_MONTH' | 'MYBUXI_10';
 
+/**
+ * An SBB product without a trip (SMAPI non-trip offer): Day Pass for Half Fare holders, Saver Day Pass,
+ * Swiss Travel Pass. Bought for the whole party, one ticket per traveller, each priced by age and card.
+ */
+export type SbbProduct = 'SBB_DAY_PASS' | 'SBB_SAVER_DAY_PASS' | 'SWISS_TRAVEL_PASS_3' | 'SWISS_TRAVEL_PASS_4' | 'SWISS_TRAVEL_PASS_8';
+export const SBB_PRODUCT_CODES: SbbProduct[] = ['SBB_DAY_PASS', 'SBB_SAVER_DAY_PASS', 'SWISS_TRAVEL_PASS_3', 'SWISS_TRAVEL_PASS_4', 'SWISS_TRAVEL_PASS_8'];
+
 export interface Traveller {
   id: string;
   /** A saved companion of the signed-in customer this traveller came from. */
@@ -168,6 +175,8 @@ export interface Segment {
   rides: Ride[];
   /** A pass: the product, its validity and, once issued, its number. */
   pass?: { product: PassProduct; validFrom: string; validUntil?: string; number?: string };
+  /** An SBB product (kind 'pass', gateway smapi): the product, its class and validity, for every traveller of the basket. */
+  product?: { code: SbbProduct; travelClass: 1 | 2; validFrom: string; validUntil?: string };
   /** On-demand: pick-up window, the zone and the gateway's trip. */
   window?: TimeWindow;
   zone?: string;

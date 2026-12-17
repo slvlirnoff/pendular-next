@@ -1,4 +1,5 @@
 /** Plaza's screen texts. English is the fallback; every key exists in all four languages (test/i18n.test.ts). */
+import { SBB_TEXTS, type SbbKey } from './i18nSbb';
 export type Lang = 'en' | 'de' | 'fr' | 'it';
 export const LANGS: Lang[] = ['en', 'de', 'fr', 'it'];
 
@@ -264,8 +265,8 @@ const en = {
   passRidesNote: "Rides only: the train ticket is priced with the SBB card above.",
 };
 
-export type Key = keyof typeof en;
-type Dict = Record<Key, string>;
+export type Key = keyof typeof en | SbbKey;
+type Dict = Record<keyof typeof en, string>;
 
 const de: Dict = {
   tagline: 'Züge und Rufbusse, eine Buchung',
@@ -1053,10 +1054,10 @@ const it: Dict = {
   passRidesNote: "Solo per le corse: il biglietto del treno è calcolato con l’abbonamento FFS sopra.",
 };
 
-export const DICTS: Record<Lang, Dict> = { en, de, fr, it };
+export const DICTS: Record<Lang, Record<Key, string>> = { en: { ...en, ...SBB_TEXTS.en }, de: { ...de, ...SBB_TEXTS.de }, fr: { ...fr, ...SBB_TEXTS.fr }, it: { ...it, ...SBB_TEXTS.it } };
 
 export function translate(lang: Lang, key: Key, vars?: Record<string, string | number>): string {
-  let s = DICTS[lang]?.[key] ?? en[key];
+  let s = DICTS[lang]?.[key] ?? DICTS.en[key];
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.replaceAll(`{${k}}`, String(v));
   return s;
 }
