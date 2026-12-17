@@ -115,6 +115,27 @@ describe('plaza admin api', () => {
     expect(j.faults).toMatchObject({ 'ondemand.shuttle_full': true, 'stripe.webhook_delay_s': 120 });
   });
 
+  it('pushes fault switches to the real mocks under their own names', async () => {
+    const { startPartners } = await import('../../partners/test/helpers.js');
+    const p = await startPartners(19400);
+    try {
+      const own = createApp({ db, secret: 'x'.repeat(40), demo: true, partners: { hub: p.url(0), token: 'unused', mocks: { ondemand: p.url(4), smapi: p.url(3), stripe: p.url(2) } } });
+      const r0 = await own.request('/admin/api/login', { method: 'POST', body: JSON.stringify({ email: 'admin@plaza.demo', password: 'plaza-admin' }), headers: { 'Content-Type': 'application/json' } });
+      const cookie = r0.headers.get('set-cookie')!.split(';')[0]!;
+      const put = (body: unknown) => own.request('/admin/api/settings/faults', { method: 'PUT', body: JSON.stringify(body), headers: { Cookie: cookie, 'Content-Type': 'application/json' } });
+      const state = async (n: number) => Object.fromEntries(((await (await fetch(`${p.url(n)}/console/faults`)).json()) as { name: string; value: unknown }[]).map((f) => [f.name, f.value]));
+      const j = (await (await put({ 'ondemand.shuttle_full': true, 'smapi.confirm_timeout': true, 'stripe.webhook_delay_s': 20 })).json()) as { pushed: string };
+      expect(j.pushed).toBe('ondemand 200, smapi 200, stripe 200');
+      expect((await state(4)).shuttle_full).toBe(true);
+      expect((await state(3)).confirm_timeout).toBe(true);
+      expect((await state(2)).webhook_delay_s).toBe(20);
+      await put({ 'ondemand.shuttle_full': false, 'smapi.confirm_timeout': false, 'stripe.webhook_delay_s': 0 });
+      expect((await state(4)).shuttle_full).toBe(false);
+    } finally {
+      await p.close();
+    }
+  });
+
   it('signs out', async () => {
     const a = await login('admin@plaza.demo', 'plaza-admin');
     expect((await a('/logout', { method: 'POST' })).status).toBe(200);

@@ -421,7 +421,8 @@ export function createApp(o: AppOptions) {
       for (const mock of new Set(FAULTS.map((f) => f.mock))) {
         const base = o.partners.mocks?.[mock];
         if (!base) continue;
-        const payload = Object.fromEntries(FAULTS.filter((f) => f.mock === mock).map((f) => [f.name, v[f.name] ?? (f.kind === 'number' ? 0 : false)]));
+        // The mocks know their own switch names (shuttle_full), not the admin's (ondemand.shuttle_full).
+        const payload = Object.fromEntries(FAULTS.filter((f) => f.mock === mock).map((f) => [f.name.slice(mock.length + 1), v[f.name] ?? (f.kind === 'number' ? 0 : false)]));
         try {
           const r = await fetch(`${base}/console/faults`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Demo-Admin': o.partners.token }, body: JSON.stringify(payload) });
           results.push(`${mock} ${r.status}`);
