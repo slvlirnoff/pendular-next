@@ -184,6 +184,7 @@ export const it: PathsDict = {
   'p.opt.onDemand': 'Bus a chiamata (su prenotazione)',
   'p.od.badge': '{service} a chiamata',
   'p.od.pickupAt': 'Presa a carico a {place}',
+  'p.od.near': '{place} (nelle vicinanze)',
   'p.od.window': 'Passaggio {start}–{end}',
   'p.od.bookBy': 'Prenotare entro le {time}',
   'p.od.bookByDay': 'Prenotare entro {day}, {time}',

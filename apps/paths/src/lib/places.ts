@@ -10,6 +10,9 @@ export const placeName = (p: PathsPlace, t: T): string => p.name || t('p.kind.po
  */
 export function shopName(p: PathsPlace | null): string {
   if (!p || p.kind === 'point' || !p.name) return '';
+  // A name read back from a shared link can carry the postcode ("Hotel Post, 6491 Realp").
+  const own = p.name.replace(/, \d{4,5} /g, ', ');
+  if (own !== p.name) return own;
   const town = p.kind === 'stop' ? '' : (p.detail ?? '').replace(/^\d{4,5}\s+/, '').trim();
   return town && !p.name.includes(town) ? `${p.name}, ${town}` : p.name;
 }

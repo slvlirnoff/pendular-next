@@ -75,24 +75,39 @@ function ticketLeg(l: TripLeg): TicketLeg {
 export interface TripEnds {
   from?: string;
   to?: string;
+  /** A shuttle that starts or ends a walk away from the end: "near {place}", in the page's language. */
+  near?: (place: string) => string;
 }
 
-/** A walk to or from a door this short still starts or ends there (as the trip view says). */
+/** A walk to or from a door this short still starts or ends there. */
 const DOOR_M = 300;
-const walked = (legs: TripLeg[]) => legs.every((l) => !ride(l)) && legs.reduce((m, l) => m + l.distanceM, 0) < DOOR_M;
+const walk = (legs: TripLeg[]) => (legs.every((l) => !ride(l)) ? legs.reduce((m, l) => m + l.distanceM, 0) : Infinity);
 
-/** The trip's rides, a ride at a door without a name named after the end the traveller gave. */
-function namedRides(trip: Trip, ends?: TripEnds): TripLeg[] {
+/**
+ * For each leg of the trip, the name of an end the timetable left without one: the first ride
+ * from a door is named after the start the traveller gave, the last ride to a door after the end
+ * ("near …" past a walk of 300 m). The trip view and the shop's payload both use it.
+ */
+export function doorNames(trip: Trip, ends?: TripEnds): { from: string; to: string }[] {
   const legs = trip.legs;
   const firstAt = legs.findIndex(ride);
   let lastAt = -1;
   legs.forEach((l, i) => {
     if (ride(l)) lastAt = i;
   });
-  return legs.flatMap((l, i) => {
+  const name = (place: string | undefined, metres: number) => (!place ? '' : metres < DOOR_M ? place : metres < Infinity && ends?.near ? ends.near(place) : '');
+  return legs.map((l, i) => ({
+    from: !l.from.name && !l.from.stopId && i === firstAt ? name(ends?.from, walk(legs.slice(0, i))) : '',
+    to: !l.to.name && !l.to.stopId && i === lastAt ? name(ends?.to, walk(legs.slice(i + 1))) : '',
+  }));
+}
+
+/** The trip's rides, a ride at a door without a name named after the end the traveller gave. */
+function namedRides(trip: Trip, ends?: TripEnds): TripLeg[] {
+  const names = doorNames(trip, ends);
+  return trip.legs.flatMap((l, i) => {
     if (!ride(l)) return [];
-    const from = !l.from.name && !l.from.stopId && i === firstAt && ends?.from && walked(legs.slice(0, i)) ? ends.from : '';
-    const to = !l.to.name && !l.to.stopId && i === lastAt && ends?.to && walked(legs.slice(i + 1)) ? ends.to : '';
+    const { from, to } = names[i]!;
     return [from || to ? { ...l, ...(from ? { from: { ...l.from, name: from } } : {}), ...(to ? { to: { ...l.to, name: to } } : {}) } : l];
   });
 }

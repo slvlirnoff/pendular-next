@@ -5,7 +5,7 @@ import { groupFare } from '../src/fares.js';
 import { MotisPaths, onceByShuttle, shuttleWalksFit } from '../src/motis.js';
 import type { FlexSeats, SeatAsk } from '../src/seats.js';
 import { decodeOptions, encodeOptions, trainPayers, travellersOf } from '../src/options.js';
-import { hasOnDemand, rideUrl, ticketPayload, ticketUrl } from '../src/ticket.js';
+import { doorNames, hasOnDemand, rideUrl, ticketPayload, ticketUrl } from '../src/ticket.js';
 import { DEFAULT_OPTIONS, type Trip, type TripLeg, type TripOptions } from '../src/types.js';
 
 // The national GTFS-Flex feed (j27, 14.12.2026) cut to three zones by data/scripts/build-flex.py,
@@ -302,6 +302,11 @@ describe('the basket sent to Plaza', () => {
     expect(p.legs[0]!.to).toBe('Andermatt');
     const far = { ...t, legs: [walk(at(46.6203, 8.5712, 'START'), door, 800), od] };
     expect(ticketPayload(far, undefined, { from: 'Walchwilerhus, Hospental' })!.from.name).toBe('');
+    // Past a longer walk: "near …", the same in the trip view (doorNames) and in the payload.
+    const near = { from: 'Andermatt, Hospental', near: (p: string) => `${p} (nearby)` };
+    expect(ticketPayload(far, undefined, near)!.legs[0]!.from).toBe('Andermatt, Hospental (nearby)');
+    expect(doorNames(far, near)[1]).toEqual({ from: 'Andermatt, Hospental (nearby)', to: '' });
+    expect(doorNames(far, near)[0]).toEqual({ from: '', to: '' });
     expect(ticketPayload(t)!.from.name).toBe('');
   });
 

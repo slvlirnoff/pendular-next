@@ -224,7 +224,10 @@ export function plazaApp(d: AppDeps) {
     const q = await c.req.json<{ basketId?: string; option: RideOption; seats?: number; extras?: string[]; zone?: string; lang?: string }>();
     const s = session(c)!;
     if (q.basketId && !s.baskets.has(q.basketId)) throw new ShopError('not_found', 'basket not found', 404);
-    const b = await d.shop.addRide({ ...(q.basketId ? { basketId: q.basketId } : {}), option: q.option, seats: Math.max(1, Math.min(8, q.seats ?? 1)), ...(q.extras ? { extras: q.extras } : {}), zone: q.zone ?? 'odv_31', lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
+    // The option comes back from the browser: its place names are kept short and plain, as in rides/search.
+    const plain = (p: Place | undefined) => (p && typeof p.name === 'string' ? { ...p, name: cleanName(p.name) } : p);
+    const option = q.option ? { ...q.option, from: plain(q.option.from)!, to: plain(q.option.to)! } : q.option;
+    const b = await d.shop.addRide({ ...(q.basketId ? { basketId: q.basketId } : {}), option, seats: Math.max(1, Math.min(8, q.seats ?? 1)), ...(q.extras ? { extras: q.extras } : {}), zone: q.zone ?? 'odv_31', lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
     s.baskets.add(b.id);
     return send(c, b);
   });
@@ -379,12 +382,14 @@ export function plazaApp(d: AppDeps) {
   return app;
 }
 
+const cleanName = (n: string) => n.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
+
 /** A place picked on the map in Paths: a name and a position in Switzerland, nothing else. */
 export function pickedPlace(x: unknown): Place | undefined {
   const p = x as { name?: unknown; coord?: unknown } | null;
   if (!p || typeof p.name !== 'string' || !Array.isArray(p.coord) || p.coord.length !== 2) return undefined;
   const [lon, lat] = p.coord as unknown[];
-  const name = p.name.replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120);
+  const name = cleanName(p.name);
   if (!name || typeof lon !== 'number' || typeof lat !== 'number' || !(lon > 5.9 && lon < 10.5 && lat > 45.8 && lat < 47.9)) return undefined;
   return { name, coord: [lon, lat] };
 }

@@ -515,7 +515,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
                 trip={trip}
                 fromName={placeName(view.from, t)}
                 toName={placeName(view.to, t)}
-                ends={{ from: shopName(view.from), to: shopName(view.to) }}
+                ends={{ from: shopName(view.from), to: shopName(view.to), near: (place) => t('p.od.near', { place }) }}
                 shareUrl={shareUrl}
                 onBack={backToResults}
                 onPrev={tripIndex > 0 ? () => openTrip(loaded!.trips[tripIndex - 1]!, 'replace') : null}
