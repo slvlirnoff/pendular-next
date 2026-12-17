@@ -20,6 +20,8 @@ import { isSbbProduct, productOffers, productRefundFee, SBB_PRODUCTS, type SbbPr
  */
 
 const HOLD_MINUTES = 15;
+/** Paths' client (FARES_OSDM): it asks the prices of the trains it shows. */
+const PATHS_CLIENT_ID = process.env.SMAPI_PATHS_CLIENT_ID ?? 'paths';
 
 export function createSmapi(info: MockInfo): Mock {
   const faults = new Faults([
@@ -32,7 +34,7 @@ export function createSmapi(info: MockInfo): Mock {
     // SBB's Perron (apps/perron) reads tickets again with a client of its own.
     { id: process.env.SMAPI_PERRON_CLIENT_ID ?? 'perron', secret: process.env.SMAPI_PERRON_CLIENT_SECRET ?? 'perron-demo-secret' },
     // Paths asks the prices of its trains here (FARES_OSDM), so that it shows what the shop charges.
-    { id: process.env.SMAPI_PATHS_CLIENT_ID ?? 'paths', secret: process.env.SMAPI_PATHS_CLIENT_SECRET ?? 'paths-demo-secret' },
+    { id: PATHS_CLIENT_ID, secret: process.env.SMAPI_PATHS_CLIENT_SECRET ?? 'paths-demo-secret' },
   ];
   const core = new OsdmCore({
     partner: 'smapi', info, issuer: { code: '1185', name: 'SBB CFF FFS' }, holdMinutes: HOLD_MINUTES, docColor: [0.92, 0, 0], faults,
@@ -103,6 +105,8 @@ export function createSmapi(info: MockInfo): Mock {
   // Azure AD v2 token endpoint, with or without the tenant segment.
   const token = async (c: import('hono').Context<Env>) => {
     const body = Object.fromEntries(Object.entries(await c.req.parseBody()).map(([k, v]) => [k, String(v)]));
+    // Paths' client asks only prices: kept out of the console, the hub and the shared log.
+    if (body.client_id === PATHS_CLIENT_ID) c.set('skipLog', true);
     return core.issueToken(c, body);
   };
   app.post('/oauth2/v2.0/token', token);
@@ -114,6 +118,8 @@ export function createSmapi(info: MockInfo): Mock {
 
   api.post('/offers', async (c) => {
     if (faults.on('offers_unavailable')) { c.set('summary', 'Offers failed (fault switch)'); return problem(c, 503, 'SERVICE_UNAVAILABLE', 'Offer service temporarily unavailable'); }
+    // Paths asks the price of each trip it shows (up to 12 a results page): not logged, it would bury the shop's calls.
+    if (c.req.header('requestor') === 'paths') c.set('skipLog', true);
     const req = (await c.req.json().catch(() => null)) as OfferCollectionRequest | null;
     if (!req?.anonymousPassengerSpecifications?.length) return problem(c, 400, 'BAD_REQUEST', 'anonymousPassengerSpecifications is required');
     if (req.nonTripSearchCriteria && !req.tripIds?.length && !req.tripSpecifications?.length && !req.tripSearchCriteria) {

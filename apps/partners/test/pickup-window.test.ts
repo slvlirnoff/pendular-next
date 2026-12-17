@@ -5,6 +5,7 @@ import { stopRef, SWISS_CARDS } from '@pareto/osdm/smapi';
 import type { TripCollectionResponse } from '@pareto/osdm/ondemand';
 import { pickupWindowAsked } from '../src/ondemand/index.js';
 import { OsdmFares } from '../../../packages/paths/src/osdmFares.js';
+import { bus } from '../src/shared/log.js';
 import { startPartners } from './helpers.js';
 
 let p: Awaited<ReturnType<typeof startPartners>>;
@@ -98,6 +99,21 @@ describe('Paths asks the SBB mock for the price the shop charges (FARES_OSDM)', 
     const before = calls;
     await fares.fares(trips, true);
     expect(calls).toBe(before);
+  });
+
+  it('asks one token for trips priced at once, and stays out of the mock\'s log', async () => {
+    let tokens = 0;
+    const since = Date.now();
+    const fares = new OsdmFares({ base: p.url(3), clientId: 'paths', clientSecret: 'paths-demo-secret', fetch: (u, i) => { if (String(u).includes('/token')) tokens++; return fetch(u, i); } });
+    const dep = at();
+    const iso = (m: number) => new Date(dep.getTime() + m * min).toISOString();
+    const trips = Array.from({ length: 12 }, (_, k) => ({ id: `t${k}`, legs: [{ from: '8503000', to: '8505119', departure: iso(k * 60), arrival: iso(k * 60 + 100), date: iso(0).slice(0, 10), operator: '11', category: 'IR', number: String(k), mode: 'rail' }] }));
+    const got = await fares.fares(trips, true);
+    expect(Object.values(got).every((f) => f?.second?.chf === 20)).toBe(true);
+    expect(tokens).toBe(1);
+    // Neither the token nor the 12 price requests are in the log the consoles and the hub show.
+    const lines = bus.list({ partner: 'smapi' }).filter((e) => Date.parse(e.ts) >= since);
+    expect(lines).toEqual([]);
   });
 
   it('answers nothing when the seller refuses (wrong client)', async () => {

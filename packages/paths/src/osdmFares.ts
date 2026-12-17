@@ -18,6 +18,8 @@ interface OsdmOffer {
  */
 export class OsdmFares {
   private token: { value: string; until: number } | null = null;
+  /** A token being asked: the trips of one answer, priced at once, share it. */
+  private pending: Promise<string | null> | null = null;
   private readonly cache = new Map<string, { at: number; ttl: number; value: Promise<TripFare | null> }>();
 
   constructor(
@@ -35,14 +37,21 @@ export class OsdmFares {
     },
   ) {}
 
-  private async bearer(): Promise<string | null> {
-    if (!this.o.clientId) return null;
+  private bearer(): Promise<string | null> {
+    if (!this.o.clientId) return Promise.resolve(null);
+    if (this.token && this.token.until > Date.now() + 30_000) return Promise.resolve(this.token.value);
+    this.pending ??= this.newToken().finally(() => {
+      this.pending = null;
+    });
+    return this.pending;
+  }
+
+  private async newToken(): Promise<string> {
     const now = Date.now();
-    if (this.token && this.token.until > now + 30_000) return this.token.value;
     const res = await (this.o.fetch ?? fetch)(this.o.tokenUrl ?? `${this.o.base}/oauth2/v2.0/token`, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: this.o.clientId, client_secret: this.o.clientSecret ?? '', ...(this.o.scope ? { scope: this.o.scope } : {}) }),
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: this.o.clientId ?? '', client_secret: this.o.clientSecret ?? '', ...(this.o.scope ? { scope: this.o.scope } : {}) }),
       signal: AbortSignal.timeout(this.o.timeoutMs ?? 3000),
     });
     if (!res.ok) throw new Error(`token ${res.status}`);
