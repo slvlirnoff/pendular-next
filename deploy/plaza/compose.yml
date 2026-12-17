@@ -129,6 +129,8 @@ services:
       POCKET_WEB_URL: *pocketUrl
       POCKET_SWISSPASS_CLIENT_ID: pocket-demo
       POCKET_SWISSPASS_CLIENT_SECRET: pocket-demo-secret
+      # Demo: a new Pocket is connected to SBB and myBuxi at its first sign-in (no setup before the story).
+      POCKET_AUTO_CONNECT: "1"
       SMTP_URL: smtp://plaza-mailpit:1025
       # The hub: reset from the API, and the Behind the scenes panel loaded by the browser.
       PARTNERS_HUB: http://plaza-partners:8800

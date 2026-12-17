@@ -39,6 +39,8 @@ create table if not exists pocket_invite (
   scopes text[] not null,
   expires_at timestamptz not null,
   accepted_by text,
+  declined_by text,
+  declined_at timestamptz,
   created_at timestamptz not null default now()
 );
 create table if not exists pocket_connection (
@@ -46,7 +48,9 @@ create table if not exists pocket_connection (
   perron text not null,
   connected_at timestamptz not null default now(),
   primary key (account, perron)
-);`,
+);
+alter table pocket_invite add column if not exists declined_by text;
+alter table pocket_invite add column if not exists declined_at timestamptz;`,
 };
 
 export class PocketError extends Error {
@@ -78,7 +82,12 @@ export interface PocketDeps {
   cards?: (c: { sub: string; firstName: string; lastName: string; birthDate?: string }) => Promise<Pass[] | null>;
   now?: () => Date;
   inviteHours?: number;
+  /** Demo: connect a new Pocket to every provider at its first sign-in (POCKET_AUTO_CONNECT=1). */
+  autoConnect?: boolean;
 }
+
+/** Providers whose passes can be linked by number (SBB's travel cards come from SwissPass). */
+const PASS_PERRONS = new Set(['mybuxi']);
 
 const tid = () => `${Date.now().toString(36)}${randomBytes(4).toString('hex')}`;
 const childAccount = (guardian: string, id: string) => `acct:${createHash('sha256').update(`plaza-account|child|${guardian}|${id}`).digest('hex').slice(0, 20)}`;
@@ -118,10 +127,20 @@ export function pocket(d: PocketDeps) {
   async function ensure(c: Customer): Promise<string> {
     const account = accountOf(c);
     if (!account || !c.sub) throw new PocketError('sign_in', 'sign in with SwissPass first', 401);
-    await db.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing', [account, c.sub]);
+    const fresh = (await db.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing returning account', [account, c.sub])).rows.length > 0;
     if (!(await profileOf(account))) {
       const p: Profile = { $type: NSID.profile, firstName: c.firstName, lastName: c.lastName, ...(c.birthDate ? { birthDate: c.birthDate } : {}), walkSpeed: 'normal' };
       await putRecord(db, account, NSID.profile, 'self', p);
+    }
+    if (fresh && d.autoConnect) {
+      for (const p of d.perrons) {
+        try {
+          await connectSpace(p, account);
+          await db.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [account, p.id]);
+        } catch {
+          // A provider not answering now: the traveller connects it later on the profile screen.
+        }
+      }
     }
     return account;
   }
@@ -189,7 +208,7 @@ export function pocket(d: PocketDeps) {
   async function passesAt(account: string, fresh: boolean): Promise<{ perron: string; records: StoredRecord<Pass>[] }[]> {
     const on = await connections(account);
     return Promise.all(
-      d.perrons.filter((p) => on.includes(p.id) && p.id === 'mybuxi').map(async (p) => {
+      d.perrons.filter((p) => on.includes(p.id) && PASS_PERRONS.has(p.id)).map(async (p) => {
         try {
           return { perron: p.id, records: await inSpace(p, account, () => p.passes(account, fresh)) };
         } catch {
@@ -240,6 +259,12 @@ export function pocket(d: PocketDeps) {
     async view(c: Customer) {
       const account = await ensure(c);
       const [profile, on, kids, gave, got] = await Promise.all([profileOf(account), connections(account), wards(account), given(account), received(account)]);
+      // Invitations declined in the last days: the owner sees who said no.
+      const declined = (await db.query<{ declined_by: string; declined_at: string | Date }>(
+        `select declined_by, declined_at from pocket_invite where account = $1 and declined_by is not null and declined_at > $2 order by declined_at desc limit 5`,
+        [account, new Date(now().getTime() - 7 * 86400_000).toISOString()],
+      )).rows;
+      const declinedNames = await Promise.all(declined.map(async (r) => { const p = await profileOf(r.declined_by); return { name: p ? `${p.firstName} ${p.lastName}` : '', at: new Date(r.declined_at).toISOString() }; }));
       // Linked passes: mine and my children's, read again at the provider (a cancelled pass shows as such).
       const passes = (await Promise.all([account, ...kids.map((k) => k.account)].map(async (a) => (await passesAt(a, true)).map((x) => ({ ...x, whose: a }))))).flat();
       const names = new Map<string, string>();
@@ -253,7 +278,8 @@ export function pocket(d: PocketDeps) {
         // Read now: a card cancelled since sign-in shows as such.
         cards: (await cardsOf(account, profile ?? c)) ?? c.cards ?? [],
         passes: passes.flatMap((x) => x.records.map((r) => ({ ...r, perron: x.perron, whose: x.whose }))),
-        perrons: d.perrons.map((p) => ({ id: p.id, name: p.name, connected: on.includes(p.id) })),
+        perrons: d.perrons.map((p) => ({ id: p.id, name: p.name, connected: on.includes(p.id), passes: PASS_PERRONS.has(p.id) })),
+        declined: declinedNames,
         wards: kids.map((k) => ({ account: k.account, ...k.profile })),
         given: gave.map((g) => ({ id: g.id, grantee: g.grantee, granteeName: g.granteeName, scopes: g.scopes, createdAt: g.createdAt })),
         received: got.map((g) => ({ id: g.id, owner: g.owner, ownerName: names.get(g.owner) ?? '', scopes: g.scopes, createdAt: g.createdAt })),
@@ -384,16 +410,17 @@ export function pocket(d: PocketDeps) {
     /** "Let someone book for me": a link the other person opens in their own Pocket. */
     async invite(c: Customer, scopes: string[]) {
       const account = await ensure(c);
-      const s = [...new Set(scopes.filter((x) => SCOPE_SET.has(x)))] as CompanionScope[];
-      if (!s.includes('booking_profile')) s.unshift('booking_profile');
+      // Always: booking_profile (the point of the invitation) and tickets_cobooked. The latter is not a choice:
+      // whoever buys a ticket sees it in their own space as purchaser, and the traveller gets it in theirs.
+      const s = [...new Set(['booking_profile', 'tickets_cobooked', ...scopes.filter((x) => SCOPE_SET.has(x))])].sort((a, b) => COMPANION_SCOPES.indexOf(a as CompanionScope) - COMPANION_SCOPES.indexOf(b as CompanionScope)) as CompanionScope[];
       const token = randomBytes(18).toString('base64url');
       await db.query(`insert into pocket_invite (token, account, scopes, expires_at) values ($1,$2,$3,$4)`, [token, account, s, new Date(now().getTime() + (d.inviteHours ?? 72) * 3600_000).toISOString()]);
       return { token, scopes: s };
     },
     /** What an invitation asks, for the permission screen. */
     async invitation(token: string) {
-      const r = (await db.query<{ account: string; scopes: string[]; expires_at: string | Date; accepted_by: string | null }>('select account, scopes, expires_at, accepted_by from pocket_invite where token = $1', [token])).rows[0];
-      if (!r || r.accepted_by || new Date(r.expires_at).getTime() < now().getTime()) throw new PocketError('invite_gone', 'this link has expired or was used', 404);
+      const r = (await db.query<{ account: string; scopes: string[]; expires_at: string | Date; accepted_by: string | null; declined_by: string | null }>('select account, scopes, expires_at, accepted_by, declined_by from pocket_invite where token = $1', [token])).rows[0];
+      if (!r || r.accepted_by || r.declined_by || new Date(r.expires_at).getTime() < now().getTime()) throw new PocketError('invite_gone', 'this link has expired or was used', 404);
       const p = await profileOf(r.account);
       return { owner: r.account, ownerName: p ? `${p.firstName} ${p.lastName}` : '', scopes: r.scopes as CompanionScope[], expiresAt: new Date(r.expires_at).toISOString() };
     },
@@ -404,8 +431,8 @@ export function pocket(d: PocketDeps) {
       const me = await profileOf(account);
       const id = tid();
       await db.tx(async (q) => {
-        const r = (await q.query<{ accepted_by: string | null }>('select accepted_by from pocket_invite where token = $1 for update', [token])).rows[0];
-        if (!r || r.accepted_by) throw new PocketError('invite_gone', 'this link has expired or was used', 404);
+        const r = (await q.query<{ accepted_by: string | null; declined_by: string | null }>('select accepted_by, declined_by from pocket_invite where token = $1 for update', [token])).rows[0];
+        if (!r || r.accepted_by || r.declined_by) throw new PocketError('invite_gone', 'this link has expired or was used', 404);
         await q.query('update pocket_invite set accepted_by = $1 where token = $2', [account, token]);
         // One grant per pair: a new one replaces the old.
         for (const old of (await q.query<{ rkey: string; value: Companion }>(`select rkey, value from pocket_record where account = $1 and collection = $2 and value->>'grantee' = $3`, [inv.owner, NSID.companion, account])).rows) {
@@ -416,6 +443,15 @@ export function pocket(d: PocketDeps) {
       });
       emit(inv.owner, { type: 'changed', what: 'companion' });
       return { id, owner: inv.owner, ownerName: inv.ownerName, scopes: inv.scopes };
+    },
+    /** The invited person says no: the link is used up, and the owner sees it. */
+    async decline(c: Customer, token: string) {
+      const account = await ensure(c);
+      const inv = await this.invitation(token);
+      if (inv.owner === account) throw new PocketError('own_invite', 'this is your own link', 409);
+      const r = await db.query('update pocket_invite set declined_by = $1, declined_at = now() where token = $2 and accepted_by is null and declined_by is null returning token', [account, token]);
+      if (!r.rows.length) throw new PocketError('invite_gone', 'this link has expired or was used', 404);
+      emit(inv.owner, { type: 'changed', what: 'companion' });
     },
     /** The owner withdraws a grant, or the grantee gives it up. */
     async revoke(c: Customer, id: string) {

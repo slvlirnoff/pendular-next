@@ -314,6 +314,8 @@ export function shop(d: ShopDeps) {
     for (const t of ts) {
       const p = people.find((x) => x.account === t.pocket!.account);
       if (!p) {
+        // No longer shared: a typed traveller again; a card read from their SwissPass no longer counts as read.
+        if (t.cardFrom) changed.push(t);
         delete t.pocket;
         delete t.cardFrom;
         continue;

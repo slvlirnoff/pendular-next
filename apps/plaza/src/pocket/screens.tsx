@@ -10,6 +10,7 @@ import { PATHS_URL, PocketCtxOrNull, SHOP_URL, usePocket, type T } from './Pocke
 import type { PocketKey } from './i18n';
 
 const SCOPES: CompanionScope[] = ['booking_profile', 'passes', 'tickets_cobooked', 'tickets_all'];
+const FIXED: CompanionScope[] = ['booking_profile', 'tickets_cobooked'];
 const fullName = (p?: { firstName?: string; lastName?: string }) => [p?.firstName, p?.lastName].filter(Boolean).join(' ');
 const errText = (e: unknown) => (e as Error).message;
 
@@ -19,7 +20,9 @@ export function TicketsPage() {
   const { t, me, tickets, go } = usePocket();
   if (!me || !tickets) return <p className="muted">{t('loading')}</p>;
   const none = !me.perrons.some((p) => p.connected);
-  const groups: [PocketTicket['via'], PocketKey][] = [['own', 'ticketsMine'], ['guardian', 'ticketsChildren'], ['companion', 'ticketsShared']];
+  // Mine (I travel), bought for others (I am only the purchaser), my children's, shared with me.
+  const group = (k: PocketTicket) => (k.via === 'own' && k.role === 'purchaser' ? 'others' : k.via);
+  const groups: [string, PocketKey][] = [['own', 'ticketsMine'], ['others', 'ticketsForOthers'], ['guardian', 'ticketsChildren'], ['companion', 'ticketsShared']];
   const name = (id: string) => me.perrons.find((p) => p.id === id)?.name ?? id;
   return (
     <section className="stack">
@@ -33,7 +36,7 @@ export function TicketsPage() {
       {tickets.errors.map((e) => <div key={e.perron} className="notice warn">{t('perronDown', { provider: name(e.perron) })}</div>)}
       {!none && tickets.list.length === 0 && <p className="muted">{t('noTickets')}</p>}
       {groups.map(([via, title]) => {
-        const list = tickets.list.filter((k) => k.via === via);
+        const list = tickets.list.filter((k) => group(k) === via);
         if (!list.length) return null;
         return (
           <div key={via} className="stack-8">
@@ -132,14 +135,15 @@ function PassLine({ p, onRemove }: { p: Pass; onRemove?: () => void }) {
 }
 
 export function PassesPage() {
-  const { t, me, setMe } = usePocket();
+  const { t, me, setMe, reload } = usePocket();
   const [perron, setPerron] = useState('');
   const [number, setNumber] = useState('');
   const [holder, setHolder] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   if (!me) return <p className="muted">{t('loading')}</p>;
-  const at = perron || me.perrons.find((p) => p.id === 'mybuxi')?.id || me.perrons[0]?.id || '';
+  const linkable = me.perrons.filter((p) => p.passes);
+  const at = perron || linkable[0]?.id || '';
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -148,6 +152,7 @@ export function PassesPage() {
       .then((r) => {
         setMe(r.me);
         setNumber('');
+        reload();
       })
       .catch((x) => setErr(errText(x)))
       .finally(() => setBusy(false));
@@ -162,7 +167,7 @@ export function PassesPage() {
       <div className="stack-8">
         <h2>{t('otherPasses')}</h2>
         {me.passes.length ? me.passes.map((r) => (
-          <PassLine key={r.uri} p={r.value} onRemove={r.value.number ? () => void pocketApi.unlinkPass(r.perron, r.value.number!, r.whose === me.account ? undefined : r.whose).then(setMe) : undefined} />
+          <PassLine key={r.uri} p={r.value} onRemove={r.value.number ? () => void pocketApi.unlinkPass(r.perron, r.value.number!, r.whose === me.account ? undefined : r.whose).then((v) => { setMe(v); reload(); }) : undefined} />
         )) : <p className="muted small">{t('noPasses')}</p>}
       </div>
       <form className="card card-pad" onSubmit={submit}>
@@ -170,7 +175,7 @@ export function PassesPage() {
         <p className="small muted">{t('linkHelp')}</p>
         <label className="field">{t('provider')}
           <select value={at} onChange={(e) => setPerron(e.target.value)}>
-            {me.perrons.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {linkable.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </label>
         <label className="field">{t('passNumber')}
@@ -202,6 +207,7 @@ export function PeoplePage() {
   const { t, me, setMe } = usePocket();
   const [kid, setKid] = useState({ firstName: '', lastName: '', birthDate: '' });
   const [pick, setPick] = useState<CompanionScope[]>(['booking_profile', 'passes', 'tickets_cobooked']);
+  // Always part of an invitation: the details for booking, and the tickets bought together (the purchaser sees them anyway).
   const [link, setLink] = useState('');
   const [copied, setCopied] = useState(false);
   const [err, setErr] = useState('');
@@ -251,6 +257,7 @@ export function PeoplePage() {
       <div className="stack-8">
         <h2>{t('bookForMe')}</h2>
         {me.given.length === 0 && <p className="muted small">{t('none')}</p>}
+        {me.declined.map((x) => <div key={x.at} className="notice small">{t('declinedBy', { name: x.name || '—' })}</div>)}
         {me.given.map((g) => (
           <div key={g.id} className="card card-pad">
             <div className="spread"><b>{g.granteeName ?? '—'}</b><button type="button" className="linkbtn" disabled={busy} onClick={() => void run(pocketApi.revoke(g.id).then(setMe))}>{t('withdraw')}</button></div>
@@ -265,8 +272,8 @@ export function PeoplePage() {
             <label key={s} className="check">
               <input
                 type="checkbox"
-                checked={pick.includes(s)}
-                disabled={s === 'booking_profile'}
+                checked={pick.includes(s) || FIXED.includes(s)}
+                disabled={FIXED.includes(s)}
                 onChange={(e) => {
                   setPick(e.target.checked ? [...pick, s] : pick.filter((x) => x !== s));
                   setLink('');
@@ -339,8 +346,11 @@ export function InvitePage({ token, signIn, t }: { token: string; signIn?: strin
           {err && <div className="notice warn">{err}</div>}
           <div className="pbuttons">
             <button type="button" className="cta2" disabled={busy} onClick={() => {
-              setDone('declined');
-              ctx?.go('people');
+              setBusy(true);
+              pocketApi.decline(token).then(() => {
+                setDone('declined');
+                ctx?.reload();
+              }).catch((x) => setErr(errText(x))).finally(() => setBusy(false));
             }}>{t('decline')}</button>
             <button type="button" className="cta" disabled={busy} onClick={() => {
               setBusy(true);
@@ -359,7 +369,7 @@ export function InvitePage({ token, signIn, t }: { token: string; signIn?: strin
 // ── Profile and providers ──
 
 export function ProfilePage({ signOut }: { signOut: () => void }) {
-  const { t, me, setMe, customer } = usePocket();
+  const { t, me, setMe, customer, reload } = usePocket();
   const p = me?.profile;
   const [walk, setWalk] = useState<string>(p?.walkSpeed ?? 'normal');
   const [stepFree, setStepFree] = useState(!!p?.stepFree);
@@ -394,7 +404,10 @@ export function ProfilePage({ signOut }: { signOut: () => void }) {
   };
   const toggle = (id: string, on: boolean) => {
     setErr('');
-    (on ? pocketApi.disconnect(id) : pocketApi.connect(id)).then(setMe).catch((x) => setErr(errText(x)));
+    (on ? pocketApi.disconnect(id) : pocketApi.connect(id)).then((v) => {
+      setMe(v);
+      reload();
+    }).catch((x) => setErr(errText(x)));
   };
   const plan = `${PATHS_URL}?plan=1${paths ? `&o=${paths}` : ''}`;
   return (

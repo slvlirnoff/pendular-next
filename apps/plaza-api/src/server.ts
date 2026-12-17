@@ -9,6 +9,7 @@
  *   PERRON_POCKET_KEY (pocket-demo-key): Pocket's key at the Perrons (their PERRON_POCKET_KEY)
  *   POCKET_WEB_URL (= PLAZA_WEB_URL, Pocket at /pocket/), POCKET_API_URL (= POCKET_WEB_URL), POCKET_SWISSPASS_CLIENT_ID
  *     (unset: the shop's client) / POCKET_SWISSPASS_CLIENT_SECRET (pocket-demo-secret): Pocket's own sign-in
+ *   POCKET_AUTO_CONNECT=1 (demo): a new Pocket is connected to every provider at its first sign-in
  *   PERRON_MYBUXI_PORTAL (the myBuxi portal the demo page links to)
  *   OSDM_CLIENT_ID / OSDM_CLIENT_SECRET (plaza-demo / plaza-demo-secret)
  *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800: the API resets the mocks there),
@@ -76,7 +77,7 @@ const wallets = [
   ...(sbbPerron ? [perronWallet({ id: 'sbb', name: 'SBB', base: sbbPerron, key: pocketKey })] : []),
   ...(mybuxiPerron ? [perronWallet({ id: 'mybuxi', name: 'myBuxi', base: mybuxiPerron, key: pocketKey })] : []),
 ];
-const wallet = pocket({ db, perrons: wallets, cards: (c) => swisspass.cards({ ...c, email: '' }) });
+const wallet = pocket({ db, perrons: wallets, cards: (c) => swisspass.cards({ ...c, email: '' }), autoConnect: env.POCKET_AUTO_CONNECT === '1' });
 await wallet.migrate();
 
 const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web, perrons, swisspass, pocket: wallet });

@@ -301,7 +301,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                     {travellers.length > 1 && <span className="lbl span2">{i + 1}.{group ? ` ${t(group)}` : ''}</span>}
                     <label className="field">{t('firstName')}<input value={x.firstName} autoComplete="given-name" disabled={!!x.pocket} onChange={(e) => setT(i, 'firstName', e.target.value)} /></label>
                     <label className="field">{t('lastName')}<input value={x.lastName} autoComplete="family-name" disabled={!!x.pocket} onChange={(e) => setT(i, 'lastName', e.target.value)} /></label>
-                    <label className="field">{t('birthDate')}<DateText value={x.birthDate} onChange={(v) => setT(i, 'birthDate', v)} /></label>
+                    <label className="field">{t('birthDate')}<DateText value={x.birthDate} disabled={!!x.pocket} onChange={(v) => setT(i, 'birthDate', v)} /></label>
                     {sbb && (
                     <label className="field">{t('reduction')}
                       <select value={x.card} disabled={!!x.cardFrom} onChange={(e) => setT(i, 'card', e.target.value)}>

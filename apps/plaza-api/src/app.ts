@@ -117,10 +117,17 @@ export function plazaApp(d: AppDeps) {
   app.get('/api/health', (c) => c.json({ ok: true, service: 'plaza-api' }));
   if (d.pocket) {
     // Pocket's sign-in: its own SwissPass client, back to its own address. The session is this host's.
+    // Without a client of its own (plain dev), Pocket signs in through the shop's and shares its session.
+    const own = !!d.pocketSignIn;
     const sp = d.pocketSignIn ?? d.swisspass;
     const pocketWeb = d.pocketWebUrl ?? d.webUrl;
+    const pocketMe = (c: Context) => {
+      const s = session(c, false);
+      return s?.pocketCustomer ?? (own ? undefined : s?.customer);
+    };
     const back = (returnTo: string) => (returnTo.startsWith('/') && !returnTo.startsWith('//') ? returnTo : '/');
     app.get('/api/pocket/auth/login', async (c) => {
+      if (!own) return c.redirect(`/api/auth/login?${new URLSearchParams({ returnTo: back(c.req.query('returnTo') ?? '/'), lang: lang(c.req.query('lang')) })}`);
       const s = session(c)!;
       const { url, pending } = await sp.start(back(c.req.query('returnTo') ?? '/'), undefined, lang(c.req.query('lang')));
       s.pending.set(pending.state, pending);
@@ -138,14 +145,15 @@ export function plazaApp(d: AppDeps) {
     app.post('/api/pocket/auth/logout', async (c) => {
       const s = session(c, false);
       if (s) delete s.pocketCustomer;
+      if (s && !own) delete s.customer;
       return c.json({ logoutUrl: await sp.logoutUrl(pocketWeb).catch(() => null) });
     });
     app.get('/api/pocket/session', (c) => {
-      const cu = session(c, false)?.pocketCustomer;
+      const cu = pocketMe(c);
       return c.json({ customer: cu?.sub ? { firstName: cu.firstName, lastName: cu.lastName } : null });
     });
     // Pocket's routes take Pocket's sign-in; the shop's "+ From Pocket" (on the shop's host) the shop's.
-    app.route('/api/pocket', pocketRoutes(d.pocket, (c) => { const s = session(c, false); return s?.pocketCustomer ?? s?.customer; }, d.pocketKey));
+    app.route('/api/pocket', pocketRoutes(d.pocket, pocketMe, d.pocketKey, (c) => session(c, false)?.customer ?? pocketMe(c)));
   }
   app.get('/api/config', (c) => c.json({ demo: true, publicDemo: !!d.publicDemo, partners: d.partners, plazaEvents: '/api/demo/events' }));
 

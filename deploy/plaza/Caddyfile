@@ -205,9 +205,14 @@ http://{$PERRON_MYBUXI_ADDRESS:mybuxi.perron-demo.localhost} {
 	handle /perron/* {
 		respond 404
 	}
-	# Pocket too; the shop's "From Pocket" uses /api/pocket/people here, the change nudges stay internal.
+	# Pocket too. Pocket's API lives on Pocket's host: here only what the shop asks (the people one may book
+	# for, Paths options), on the shop's sign-in. The change nudges stay internal.
 	redir /pocket* {$POCKET_PUBLIC_URL:https://pocket-demo.localhost}/
-	handle /api/pocket/webhooks/* {
+	@pocketApi {
+		path /api/pocket/*
+		not path /api/pocket/people /api/pocket/paths-options
+	}
+	handle @pocketApi {
 		respond 404
 	}
 

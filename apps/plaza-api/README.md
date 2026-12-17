@@ -55,8 +55,12 @@ instead of the partners' panel).
    profiles kept by a guardian (`pocket_account.guardian`), and its connections to each provider's Perron. Tickets
    and passes are not copied: Pocket reads them from the traveller's space at each Perron (its own key,
    `PERRON_POCKET_KEY`). "Let someone book for me": an invitation link (`POST /invites`, once, 3 days) with scopes
-   `booking_profile` (always), `passes`, `tickets_cobooked`, `tickets_all`; accepting it writes a companion record in the
-   owner's repo. The shop's travellers step offers these people (`GET /api/pocket/people`): Plaza fills their name,
+   `booking_profile` and `tickets_cobooked` (always: the purchaser sees what they buy in their own space, as purchaser,
+   whatever the scope says), `passes`, `tickets_all`; accepting it writes a companion record in the owner's repo,
+   declining uses the link up and the owner sees it. Pocket has its own SwissPass client and session
+   (`/api/pocket/auth/*`); without one (plain dev) it signs in through the shop's. On the shop's host only `/people`
+   and `/paths-options` answer, on the shop's sign-in. `POCKET_AUTO_CONNECT=1` (demo) connects a new Pocket to every
+   provider at its first sign-in. The shop's travellers step offers these people (`GET /api/pocket/people`): Plaza fills their name,
    birth date and SwissPass card (when `passes` is shared) on the server, never from the browser, and checks again
    before the hold. Their bookings carry their own account, so the tickets land in their space. Live: the Perrons
    nudge `/api/pocket/webhooks/perron` (their `X-Perron-Key`), Pocket tells the open pages (`GET /api/pocket/events`,

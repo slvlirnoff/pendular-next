@@ -16,7 +16,8 @@ export interface PocketView {
   profile: Profile | null;
   cards: Pass[];
   passes: (StoredRecord<Pass> & { perron: string; whose: string })[];
-  perrons: { id: string; name: string; connected: boolean }[];
+  perrons: { id: string; name: string; connected: boolean; passes: boolean }[];
+  declined: { name: string; at: string }[];
   wards: ({ account: string } & Profile)[];
   given: { id: string; grantee: string; granteeName?: string; scopes: CompanionScope[]; createdAt: string }[];
   received: { id: string; owner: string; ownerName: string; scopes: CompanionScope[]; createdAt: string }[];
@@ -56,6 +57,7 @@ export const pocketApi = {
   removeWard: (account: string) => call<PocketView>('DELETE', `/wards/${encodeURIComponent(account)}`),
   invite: (scopes: CompanionScope[]) => call<{ token: string; scopes: CompanionScope[] }>('POST', '/invites', { scopes }),
   invitation: (token: string) => call<Invitation>('GET', `/invites/${encodeURIComponent(token)}`),
+  decline: (token: string) => call<null>('POST', `/invites/${encodeURIComponent(token)}/decline`),
   accept: (token: string) => call<{ ownerName: string }>('POST', `/invites/${encodeURIComponent(token)}/accept`),
   revoke: (id: string) => call<PocketView>('DELETE', `/grants/${encodeURIComponent(id)}`),
   pathsOptions: (with_: string[] = []) => call<{ o: string }>('GET', `/paths-options${with_.length ? `?with=${with_.map(encodeURIComponent).join(',')}` : ''}`),

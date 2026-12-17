@@ -23,6 +23,7 @@ import { dbStore } from '../src/store.js';
 const BASE = 19100;
 const url = (n: number) => `http://127.0.0.1:${BASE + n}`;
 const PLAZA = BASE + 91;
+const PLAIN = BASE + 92;
 const ANNA = 'sp-7d1c0a5e-anna';
 const LUCA = 'sp-3f92b6c1-luca';
 
@@ -59,7 +60,7 @@ type Call = (method: string, path: string, body?: unknown) => Promise<{ status: 
  * A browser of its own (cookie jar), signed in as a SwissPass demo person through the real code flow: to Pocket
  * (its own client, back to Pocket's address), and to the shop too when `shop`.
  */
-async function browser(sub: string, shop = false): Promise<{ call: Call; cookie: () => string }> {
+async function browser(sub: string, shop = false, port = PLAZA, pocketLogin = true): Promise<{ call: Call; cookie: () => string }> {
   let cookie = '';
   const keep = (res: Response) => {
     const set = res.headers.get('set-cookie');
@@ -67,13 +68,18 @@ async function browser(sub: string, shop = false): Promise<{ call: Call; cookie:
     else if (set && !cookie) cookie = set.split(';')[0]!;
   };
   const call: Call = async (method, path, body) => {
-    const res = await fetch(`http://127.0.0.1:${PLAZA}${path}`, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     keep(res);
     return { status: res.status, json: res.headers.get('content-type')?.includes('json') ? await res.json() : null };
   };
   const signIn = async (login: string, client: string, landing: string) => {
-    const start = await fetch(`http://127.0.0.1:${PLAZA}${login}`, { headers: cookie ? { cookie } : {}, redirect: 'manual' });
+    let start = await fetch(`http://127.0.0.1:${port}${login}`, { headers: cookie ? { cookie } : {}, redirect: 'manual' });
     keep(start);
+    // Plain dev: Pocket's login hands over to the shop's.
+    if (start.headers.get('location')!.startsWith('/')) {
+      start = await fetch(`http://127.0.0.1:${port}${start.headers.get('location')}`, { headers: cookie ? { cookie } : {}, redirect: 'manual' });
+      keep(start);
+    }
     const authorize = new URL(start.headers.get('location')!);
     expect(authorize.searchParams.get('client_id')).toBe(client);
     const form = new URLSearchParams(Object.fromEntries(authorize.searchParams));
@@ -82,7 +88,10 @@ async function browser(sub: string, shop = false): Promise<{ call: Call; cookie:
     const back = await fetch(picked.headers.get('location')!, { headers: { cookie }, redirect: 'manual' });
     expect(back.headers.get('location')).toBe(landing);
   };
-  await signIn('/api/pocket/auth/login?returnTo=/%23people', 'pocket-demo', 'http://pocket.test/#people');
+  if (pocketLogin) {
+    if (port === PLAZA) await signIn('/api/pocket/auth/login?returnTo=/%23people', 'pocket-demo', 'http://pocket.test/#people');
+    else await signIn('/api/pocket/auth/login?returnTo=/pocket/%23people', 'plaza-demo', 'http://plaza.test/pocket/#people');
+  }
   if (shop) await signIn('/api/auth/login?returnTo=/', 'plaza-demo', 'http://plaza.test/');
   return { call, cookie: () => cookie };
 }
@@ -165,6 +174,11 @@ beforeAll(async () => {
   const findBasket = async (bookingId: string) => (await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId])).rows[0]?.basket_id ?? null;
   const app = plazaApp({ shop: s, bus, swisspass, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {}, adminToken: 'backoffice-test', pocket: wallet, pocketKey: 'pocket-test-key', pocketSignIn, pocketWebUrl: 'http://pocket.test' });
   const plaza = serve({ fetch: app.fetch, port: PLAZA, hostname: '127.0.0.1' });
+  // Plain dev: no client of Pocket's own (Pocket at /pocket/ of the shop, the shop's sign-in), new Pockets connected at once.
+  const plainSp = swissPass({ issuer: url(1), ...creds, redirectUri: `http://127.0.0.1:${PLAIN}/api/auth/callback` }, bus.log);
+  const plainWallet = pocket({ db, perrons: [perronWallet({ id: 'sbb', name: 'SBB', base: url(11), key: 'pocket-test-key' }), perronWallet({ id: 'mybuxi', name: 'myBuxi', base: url(12), key: 'pocket-test-key' })], autoConnect: true });
+  const plainApp = plazaApp({ shop: s, bus, swisspass: plainSp, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {}, pocket: plainWallet });
+  servers.push(serve({ fetch: plainApp.fetch, port: PLAIN, hostname: '127.0.0.1' }) as never);
   await new Promise((r) => setTimeout(r, 50));
   anna = await browser(ANNA, true);
   luca = await browser(LUCA);
@@ -297,4 +311,31 @@ describe('Pocket', () => {
     expect((await anna.call('DELETE', `/api/pocket/wards/${mia.account}`)).status).toBe(200);
     expect((await anna.call('GET', '/api/pocket/me')).json.wards).toEqual([]);
   });
+
+  it('declines an invitation: the link is used up and the owner sees it; "tickets bought together" is always in', async () => {
+    const inv = (await luca.call('POST', '/api/pocket/invites', { scopes: [] })).json;
+    expect(inv.scopes).toEqual(['booking_profile', 'tickets_cobooked']);
+    expect((await anna.call('POST', `/api/pocket/invites/${inv.token}/decline`)).status).toBe(204);
+    expect((await anna.call('GET', `/api/pocket/invites/${inv.token}`)).status).toBe(404);
+    expect((await anna.call('POST', `/api/pocket/invites/${inv.token}/accept`)).status).toBe(404);
+    expect((await luca.call('GET', '/api/pocket/me')).json.declined).toEqual([expect.objectContaining({ name: 'Anna Muster' })]);
+  });
+
+  it('plain dev: Pocket signs in through the shop and stays signed in; a new Pocket is connected at once', async () => {
+    const mia = await browser('sp-a40e77d2-mia', false, PLAIN);
+    expect((await mia.call('GET', '/api/pocket/session')).json.customer).toEqual({ firstName: 'Mia', lastName: 'Keller' });
+    expect((await mia.call('GET', '/api/pocket/me')).json.perrons.map((p: any) => `${p.id}:${p.connected}:${p.passes}`)).toEqual(['sbb:true:false', 'mybuxi:true:true']);
+    await mia.call('POST', '/api/pocket/auth/logout');
+    expect((await mia.call('GET', '/api/pocket/session')).json.customer).toBeNull();
+  });
+  it("the shop's sign-in reaches only the people and Paths options, not the rest of Pocket", async () => {
+    const mia = await browser('sp-a40e77d2-mia', true, PLAZA, false);
+    expect((await mia.call('GET', '/api/me')).json.customer).toMatchObject({ firstName: 'Mia' });
+    expect((await mia.call('GET', '/api/pocket/session')).json.customer).toBeNull();
+    expect((await mia.call('GET', '/api/pocket/me')).status).toBe(401);
+    expect((await mia.call('GET', '/api/pocket/tickets')).status).toBe(401);
+    expect((await mia.call('GET', '/api/pocket/people')).json).toEqual({ people: [] });
+    expect((await mia.call('GET', '/api/pocket/paths-options')).status).toBe(200);
+  });
+
 });
