@@ -8,11 +8,14 @@ import { Faults, mountConsole, problem, recorder, type Env, type Mock, type Mock
 import { ageOf, fmt, hhmm, isoDuration, OsdmCore, type StoredBooking, type StoredOffer } from '../shared/osdm-core.js';
 import { fareFor, stopName, type FareQuote } from './fares.js';
 import { SMAPI_CONSOLE_JS } from './console.js';
+import { isSbbProduct, productOffers, productRefundFee, SBB_PRODUCTS, type SbbProduct } from './products.js';
 
 /**
  * SBB Swiss Mobility API, Ticketing OSDM mock: exactly the nine operations of SBB's file 1.1.29, Azure AD
  * style client-credentials token, prices from the national tariff (NOVA T601 tariff km, packages/engine).
  * Prebooked offers hold 15 minutes. No on-hold calls in 1.1.29 (a fault switch turns OSDM 3.12's on).
+ * Products without a trip (Day Pass, Saver Day Pass, Swiss Travel Pass, products.ts): nonTripSearchCriteria with
+ * offerSearchCriteria.productTags, one ticket per traveller with its own validity.
  */
 
 const HOLD_MINUTES = 15;
@@ -28,9 +31,33 @@ export function createSmapi(info: MockInfo): Mock {
     partner: 'smapi', info, issuer: { code: '1185', name: 'SBB CFF FFS' }, holdMinutes: HOLD_MINUTES, docColor: [0.92, 0, 0], faults,
     confirmTimeout: () => faults.on('confirm_timeout'),
   }, clients);
+  /** The product of a booking without a trip. */
+  const productOf = (b: StoredBooking): SbbProduct | undefined => {
+    const code = b.offers[0]?.offer.products?.[0]?.code;
+    return !b.offers[0]?.trip && isSbbProduct(code) ? code : undefined;
+  };
   core.hooks = {
-    label: (b) => labelOf(b.offers[0]?.trip),
+    label: (b) => {
+      const p = productOf(b);
+      if (p) return `${SBB_PRODUCTS[p].name}, ${dayLabel(b.offers[0]!.offer.admissionOfferParts?.[0]?.validFrom ?? b.booking.createdOn)}`;
+      return labelOf(b.offers[0]?.trip);
+    },
     ticket: (b, p) => {
+      const sold = productOf(b);
+      if (sold) {
+        const adm = (b.booking.bookedOffers ?? []).flatMap((bo) => bo.admissions ?? []).find((a) => a.passengerIds.includes(p.id));
+        const def = SBB_PRODUCTS[sold];
+        const until = adm?.validUntil ? new Date(Date.parse(adm.validUntil)).toISOString() : undefined;
+        return {
+          title: def.name,
+          lines: [
+            `${p.detail ? `${p.detail.firstName} ${p.detail.lastName}` : 'Traveller'}${p.dateOfBirth ? `, born ${p.dateOfBirth}` : ''}`,
+            `Valid ${adm?.validFrom ? dayLabel(adm.validFrom) : ''}${def.days > 1 && until ? ` to ${dayLabel(new Date(Date.parse(until) - 6 * 3600_000).toISOString())}` : ''}, until 05:00 the next morning`,
+            `${adm?.summary ?? def.name}${(p.cards ?? []).length ? ` · ${(p.cards ?? []).map((c) => c.code).join(', ')}` : ''}`,
+            def.swissTravelPass ? 'Trains, buses and boats of the Swiss Travel System network. Show with an ID.' : 'Trains, buses and boats in the GA travelcard area. Show with an ID.',
+          ],
+        };
+      }
       const trip = b.offers[0]!.trip!;
       const product = b.offers[0]!.offer.products?.[0];
       return {
@@ -45,6 +72,8 @@ export function createSmapi(info: MockInfo): Mock {
     },
     // Before the day of travel: free. On the day, before departure: CHF 10 fee. After departure: not refundable.
     refundFee: (b, paid) => {
+      const product = productOf(b);
+      if (product) return productRefundFee(product, b.offers[0]!.offer.admissionOfferParts?.[0]?.validFrom ?? b.booking.createdOn, b.history.find((h) => h.status === 'FULFILLED')?.at ?? b.booking.createdOn) === null ? null : 0;
       const dep = new Date(b.offers[0]!.trip!.startTime).getTime();
       if (Date.now() > dep) return null;
       return zurichDate(new Date()) === zurichDate(new Date(dep)) ? Math.min(10, paid) : 0;
@@ -75,6 +104,19 @@ export function createSmapi(info: MockInfo): Mock {
     if (faults.on('offers_unavailable')) { c.set('summary', 'Offers failed (fault switch)'); return problem(c, 503, 'SERVICE_UNAVAILABLE', 'Offer service temporarily unavailable'); }
     const req = (await c.req.json().catch(() => null)) as OfferCollectionRequest | null;
     if (!req?.anonymousPassengerSpecifications?.length) return problem(c, 400, 'BAD_REQUEST', 'anonymousPassengerSpecifications is required');
+    if (req.nonTripSearchCriteria && !req.tripIds?.length && !req.tripSpecifications?.length && !req.tripSearchCriteria) {
+      const tags = (req.offerSearchCriteria?.productTags ?? []).filter(isSbbProduct);
+      const products = tags.length ? tags : (Object.keys(SBB_PRODUCTS) as SbbProduct[]);
+      const from = req.nonTripSearchCriteria.validFrom ?? new Date().toISOString();
+      if (!Number.isFinite(Date.parse(from))) return problem(c, 400, 'BAD_REQUEST', 'nonTripSearchCriteria.validFrom is not a date');
+      const pax = req.anonymousPassengerSpecifications;
+      const { offers, problems } = productOffers(products, from, pax);
+      for (const o of offers) core.offers.set(o.offerId, { offer: o, passengers: pax, createdAt: Date.now(), basketId: c.get('basket') });
+      c.set('summary', offers.length
+        ? `${offers.length} offers from ${from.slice(0, 10)} for ${pax.length} traveller${pax.length === 1 ? '' : 's'}: ${offers.filter((o) => o.products?.[0]?.travelClass === 'SECOND').map((o) => `${o.products![0]!.summary} ${fmt(o.offerSummary!.minimalPrice.amount / 100)}`).join(', ')}`
+        : `No offer: ${problems.join('; ')}`);
+      return c.json({ offers, anonymousPassengerSpecifications: pax, ...(problems.length ? { problems: problems.map((detail) => ({ code: 'NO_OFFER', type: 'about:blank', title: 'No offer', detail })) } : {}) });
+    }
     let trips: Trip[] = [];
     if (req.tripIds?.length) {
       for (const id of req.tripIds) {
@@ -93,7 +135,7 @@ export function createSmapi(info: MockInfo): Mock {
       if (typeof t === 'string') return problem(c, 400, 'BAD_TRIP_SEARCH', t);
       trips = t;
     } else {
-      return problem(c, 400, 'BAD_REQUEST', 'Give tripSpecifications, tripIds or tripSearchCriteria (nonTripSearchCriteria is not supported by the mock)');
+      return problem(c, 400, 'BAD_REQUEST', 'Give tripSpecifications, tripIds, tripSearchCriteria, or nonTripSearchCriteria for a Day Pass or a Swiss Travel Pass');
     }
     for (const t of trips) core.trips.set(t.id, { trip: t, createdAt: Date.now() });
     const pax = req.anonymousPassengerSpecifications;
@@ -125,7 +167,7 @@ export function createSmapi(info: MockInfo): Mock {
 
   function offerSummary(basket?: string) {
     return [...core.offers.values()].filter((o: StoredOffer) => !basket || o.basketId === basket).slice(-30).reverse().map((o) => ({
-      id: o.offer.offerId, summary: o.offer.summary, price: (o.offer.offerSummary?.minimalPrice.amount ?? 0) / 100, trip: labelOf(o.trip!), dep: o.trip!.startTime, usedBy: o.usedBy, until: o.offer.preBookableUntil,
+      id: o.offer.offerId, summary: o.offer.summary, price: (o.offer.offerSummary?.minimalPrice.amount ?? 0) / 100, trip: o.trip ? labelOf(o.trip) : (o.offer.products?.[0]?.summary ?? ''), dep: o.trip?.startTime ?? o.offer.admissionOfferParts?.[0]?.validFrom, usedBy: o.usedBy, until: o.offer.preBookableUntil,
     }));
   }
 

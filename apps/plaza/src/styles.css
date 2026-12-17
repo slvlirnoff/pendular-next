@@ -137,6 +137,7 @@ table.list td:last-child { white-space: nowrap; }
 .passno { font: 600 20px/28px var(--font-mono, ui-monospace, monospace); letter-spacing: 0.04em; }
 .passline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 a.prod { color: var(--text); } a.prod:hover { text-decoration: none; outline: 1px solid var(--border-strong, var(--border)); }
+.passcard.sbb { background: var(--surface); }
 
 /* Date and time pickers (components/Fields.tsx) */
 .pop { position: relative; }

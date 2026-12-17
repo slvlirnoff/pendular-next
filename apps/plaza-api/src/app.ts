@@ -7,7 +7,7 @@ import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { DISCOUNT_CARDS, PASSES, PLACES, RIDE_FARE, ZONES } from './catalogue.js';
+import { DISCOUNT_CARDS, PASSES, PLACES, RIDE_FARE, SBB_PRODUCTS, ZONES } from './catalogue.js';
 import type { Basket, Customer, Lang, Traveller } from './domain/types.js';
 import { consoleEvent, type EventBus } from './events.js';
 import type { PendingSignIn, SwissPass } from './partners/swisspass.js';
@@ -169,6 +169,7 @@ export function plazaApp(d: AppDeps) {
       zones: ZONES.map((z) => ({ ...z, live: z.gatewayZone ? gatewayZones.includes(z.gatewayZone) : false })),
       places: PLACES,
       passes: PASSES,
+      sbbProducts: SBB_PRODUCTS,
       cards: DISCOUNT_CARDS,
       fare: RIDE_FARE,
     });
@@ -182,6 +183,18 @@ export function plazaApp(d: AppDeps) {
     if (!product) throw new ShopError('pass', 'pick a pass');
     if (q.date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw new ShopError('date', 'pick the first day of the pass');
     const b = await d.shop.buyPass({ product, ...(q.date ? { validFrom: fromZurich(q.date, '00:00') } : {}), lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
+    s.baskets.add(b.id);
+    return send(c, b);
+  });
+
+  /** Catalogue: an SBB product for the party (Day Pass, Saver Day Pass, Swiss Travel Pass); travellers on the basket page. */
+  app.post('/api/baskets/products', async (c) => {
+    const q = await c.req.json<{ product?: string; date?: string; travelClass?: number; lang?: string }>();
+    const s = session(c)!;
+    const product = SBB_PRODUCTS.find((p) => p.product === q.product)?.product;
+    if (!product) throw new ShopError('product', 'pick a product');
+    if (!q.date || !/^\d{4}-\d{2}-\d{2}$/.test(q.date)) throw new ShopError('date', 'pick the first day');
+    const b = await d.shop.buyProduct({ product, validFrom: fromZurich(q.date, '00:00'), travelClass: q.travelClass === 1 ? 1 : 2, lang: lang(q.lang), ...(s.customer ? { customer: s.customer } : {}) });
     s.baskets.add(b.id);
     return send(c, b);
   });

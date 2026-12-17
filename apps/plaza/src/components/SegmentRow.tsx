@@ -3,6 +3,7 @@ import type { BasketView } from '../api';
 import { PATHS_URL, useApp } from '../App';
 import { chf, ddmmyyyy, hm } from '../format';
 import type { Key } from '../i18n';
+import { productTitle, segmentValidity } from './SbbProducts';
 
 type Segment = BasketView['segments'][number];
 
@@ -11,6 +12,20 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
   const { t } = useApp();
   const train = s.kind === 'train';
   const via = s.rides.slice(0, -1).map((r) => r.to);
+  if (s.product) {
+    return (
+      <div className="segrow">
+        <div className="icon train" aria-hidden>T</div>
+        <div className="what">
+          <span className="title">{productTitle(s, t)} · SBB</span>
+          <span className="small muted">{segmentValidity(s, t)}</span>
+          {s.problem && <span className="chip warn">{t('noOffer', { why: s.problem })}</span>}
+          {children}
+        </div>
+        <span className="price tab">{s.offer ? chf(s.offer.price.amount) : '–'}</span>
+      </div>
+    );
+  }
   if (s.kind === 'pass') {
     return (
       <div className="segrow">

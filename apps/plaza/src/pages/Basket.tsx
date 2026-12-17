@@ -4,6 +4,7 @@ import { Link, useApp } from '../App';
 import { takePassForRide } from '../passCarry';
 import { DateText } from '../components/Fields';
 import { passValidity, SegmentRow } from '../components/SegmentRow';
+import { productTitle, segmentValidity } from '../components/SbbProducts';
 import { chf, countdown, day, ddmmyyyy, hm } from '../format';
 import type { Key } from '../i18n';
 
@@ -138,9 +139,12 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
       return pass ? { ...rest, pass } : rest;
     }));
   // A basket that buys a pass has one traveller, the holder; a basket with a ride asks each traveller for a myBuxi pass or card.
-  const forPass = b.segments.some((s) => s.kind === 'pass');
+  const forPass = b.segments.some((s) => s.kind === 'pass' && !s.product);
   const ride = b.segments.find((s) => s.kind === 'ondemand');
   const hasTrain = b.segments.some((s) => s.kind === 'train');
+  // SBB prices (a train, a day pass): the SBB age groups and the travel card.
+  const sbb = b.segments.some((s) => s.gateway === 'smapi');
+  const productSeg = b.segments.find((s) => s.product);
   const passSeg = b.segments.find((s) => s.kind === 'pass');
 
   async function toPayment() {
@@ -181,6 +185,11 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
         <div className="stack-4">
           <h1>{t(`pass_${passSeg.pass.product}` as Key)} · mybuxi Gotthard</h1>
           <p className="muted" style={{ margin: 0 }}>{passValidity(passSeg, t)}</p>
+        </div>
+      ) : productSeg ? (
+        <div className="stack-4">
+          <h1>{productTitle(productSeg, t)}</h1>
+          <p className="muted" style={{ margin: 0 }}>{segmentValidity(productSeg, t)}</p>
         </div>
       ) : first && last && (
         <div className="stack-4">
@@ -252,14 +261,14 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                 {travellers.map((x, i) => {
                   const age = x.birthDate && first ? ageOn(x.birthDate, first.departure) : null;
                   // With a train: the SBB age groups. A shuttle only: myBuxi's (under 12 free with an adult, 12-15 half).
-                  const group = age === null ? null : hasTrain ? (age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult') : age < 12 ? 'ageRideFree' : age < 16 ? 'ageRideHalf' : 'ageAdult';
+                  const group = age === null ? null : sbb ? (age < 6 ? 'ageUnder6' : age < 16 ? 'ageYouth' : 'ageAdult') : age < 12 ? 'ageRideFree' : age < 16 ? 'ageRideHalf' : 'ageAdult';
                   return (
                   <div key={i} className="grid2">
                     {travellers.length > 1 && <span className="lbl span2">{i + 1}.{group ? ` ${t(group)}` : ''}</span>}
                     <label className="field">{t('firstName')}<input value={x.firstName} autoComplete="given-name" onChange={(e) => setT(i, 'firstName', e.target.value)} /></label>
                     <label className="field">{t('lastName')}<input value={x.lastName} autoComplete="family-name" onChange={(e) => setT(i, 'lastName', e.target.value)} /></label>
                     <label className="field">{t('birthDate')}<DateText value={x.birthDate} onChange={(v) => setT(i, 'birthDate', v)} /></label>
-                    {hasTrain && (
+                    {sbb && (
                     <label className="field">{t('reduction')}
                       <select value={x.card} onChange={(e) => setT(i, 'card', e.target.value)}>
                         <option value="none">{t('cardNone')}</option>
@@ -269,7 +278,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                       </select>
                     </label>
                     )}
-                    {group === 'ageUnder6' && <span className="xs subtle span2">{t('ageInfant')}</span>}
+                    {group === 'ageUnder6' && <span className="xs subtle span2">{t(productSeg ? 'ageInfantPass' : 'ageInfant')}</span>}
+                    {productSeg?.offer?.perTraveller && !dirty && productSeg.offer.perTraveller[x.id] !== undefined && <span className="xs subtle span2">{chf(productSeg.offer.perTraveller[x.id]!)}</span>}
                     {group === 'ageRideFree' && <span className="xs subtle span2">{t('ageRideFreeNote')}</span>}
                     {ride && (
                       <PassField
@@ -339,13 +349,13 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
           <div className="stack-8">
             {b.segments.map((s) => (
               <div key={s.id} className="sumline">
-                <span>{s.kind === 'train' ? t('sumTrain', { n }) : s.kind === 'pass' ? t('sumPass') : t('sumRide', { n: s.seats ?? n })}</span>
+                <span>{s.kind === 'train' ? t('sumTrain', { n }) : s.product ? t('sumProduct', { name: t(`prod_${s.product.code}` as Key), n }) : s.kind === 'pass' ? t('sumPass') : t('sumRide', { n: s.seats ?? n })}</span>
                 <span className="tab">{s.offer ? chf(s.offer.price.amount).replace('CHF ', '') : '–'}</span>
               </div>
             ))}
           </div>
           <div className="sumtotal"><span>{t('total')}</span><span className="tab">{chf(b.total)}</span></div>
-          {!b.travellers.length && !b.party?.length && !b.segments.some((s) => s.kind === 'pass') && <span className="xs subtle">{t('previewPrice')}</span>}
+          {!b.travellers.length && !b.party?.length && !b.segments.some((s) => s.kind === 'pass' && !s.product) && <span className="xs subtle">{t('previewPrice')}</span>}
           {!b.travellers.length && b.source === 'paths' && b.party?.length === 1 && b.party[0]!.card === 'half-fare' && <span className="xs subtle">{t('pathsHalfFare')}</span>}
           {held && left > 0 && (
             <div className="spread">

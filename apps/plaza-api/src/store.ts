@@ -172,7 +172,7 @@ async function writeRows(q: Queryable, b: Basket): Promise<void> {
     const share = s.offer?.perTraveller;
     // reduction: what the gateway applies (SBB cards on trains; on rides only the operator's pass or card, shown with its number).
     const od = s.kind === 'ondemand';
-    const travellers = b.travellers.map((t) => ({ traveller_id: tid(t), type: travellerType(t, on), reduction: od ? (t.pass?.kind ?? null) : s.kind === 'pass' ? null : cardCode(t.card), ...(od && t.pass ? { pass: t.pass } : {}), ...(share && share[t.id] !== undefined ? { price_chf: chf(share[t.id]!) } : {}) }));
+    const travellers = b.travellers.map((t) => ({ traveller_id: tid(t), type: travellerType(t, on), reduction: od ? (t.pass?.kind ?? null) : s.kind === 'pass' && !s.product ? null : cardCode(t.card), ...(od && t.pass ? { pass: t.pass } : {}), ...(share && share[t.id] !== undefined ? { price_chf: chf(share[t.id]!) } : {}) }));
     await q.query(
       `insert into basket_item (id, basket_id, kind, operator, gateway, offer_id, offer_expires_at, zone, from_name, to_name, departure, requested_time, proposed_time, travellers, price_chf)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,

@@ -6,9 +6,9 @@
  * A lapsed hold: bookings released, payment page closed, basket expired.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { Basket, Customer, Lang, Money, PassKind, PassProduct, Place, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
+import type { Basket, Customer, Lang, Money, PassKind, PassProduct, Place, SbbProduct, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
 import { PASS_KINDS } from './domain/types.js';
-import { PASSES } from './catalogue.js';
+import { PASSES, SBB_PRODUCT_NAMES, SBB_PRODUCTS } from './catalogue.js';
 import type { EventBus } from './events.js';
 import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
@@ -90,7 +90,9 @@ export const total = (b: Basket) => b.segments.reduce((n, s) => n + (s.offer?.pr
 const PREVIEW: Traveller = { id: 'P1', firstName: '', lastName: '', birthDate: '1990-01-01', card: 'none' };
 
 /** Plain words for a segment in the timeline. */
-const what = (s: Segment) => (s.kind === 'train' ? 'train' : s.kind === 'pass' ? 'pass' : 'ride');
+const what = (s: Segment) => (s.kind === 'train' ? 'train' : s.product ? 'SBB pass' : s.kind === 'pass' ? 'pass' : 'ride');
+/** A myBuxi pass: one holder, a pass number. An SBB product (s.product) is bought for the whole party. */
+const holderPass = (s: Segment) => s.kind === 'pass' && !s.product;
 export const PASS_NAMES: Record<PassProduct, string> = { MYBUXI_WEEK: 'myBuxi Gotthard weekly pass', MYBUXI_MONTH: 'myBuxi Gotthard monthly pass', MYBUXI_10: 'myBuxi Gotthard 10-ride card' };
 
 /** A pass the signed-in customer bought, to show again when booking a ride. */
@@ -226,9 +228,10 @@ export function shop(d: ShopDeps) {
     }
     const missing = b.segments.filter((s) => !s.offer);
     for (const s of b.segments) {
-      if (s.kind === 'pass' && s.pass && s.offer?.valid) {
-        s.pass.validFrom = s.offer.valid.from;
-        s.pass.validUntil = s.offer.valid.until;
+      const validity = s.kind === 'pass' ? (s.pass ?? s.product) : undefined;
+      if (validity && s.offer?.valid) {
+        validity.validFrom = s.offer.valid.from;
+        validity.validUntil = s.offer.valid.until;
         s.departure = s.offer.valid.from;
         s.arrival = s.offer.valid.until;
       }
@@ -279,7 +282,7 @@ export function shop(d: ShopDeps) {
     s.booking.status = 'confirmed';
     // A pass: the ticket's control number is the pass number the holder gives when booking a ride.
     if (s.kind === 'pass' && s.pass && tickets[0]?.controlNumber) s.pass.number = tickets[0].controlNumber;
-    step(b, 'booking_confirmed', `${what(s)} confirmed, ${tickets.length} ticket(s)${s.kind === 'pass' ? `, pass number ${s.pass?.number ?? '?'}` : ', one per traveller'}`, { tickets: tickets.map((x) => ({ fulfillmentId: x.fulfillmentId, passengerRef: x.passengerRef, controlNumber: x.controlNumber })) });
+    step(b, 'booking_confirmed', `${what(s)} confirmed, ${tickets.length} ticket(s)${holderPass(s) ? `, pass number ${s.pass?.number ?? '?'}` : ', one per traveller'}`, { tickets: tickets.map((x) => ({ fulfillmentId: x.fulfillmentId, passengerRef: x.passengerRef, controlNumber: x.controlNumber })) });
   }
 
   async function paid(b: Basket, paymentIntent: string | undefined): Promise<void> {
@@ -605,12 +608,14 @@ export function shop(d: ShopDeps) {
           const email = contact.email.trim();
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ShopError('email', 'enter a valid e-mail');
         }
-        const forPass = b.segments.some((s) => s.kind === 'pass');
+        const forPass = b.segments.some(holderPass);
+        // A basket that buys a pass (myBuxi or SBB) has no ride: passes shown for rides are dropped.
+        const noRide = b.segments.some((s) => s.kind === 'pass');
         if (forPass && travellers.length !== 1) throw new ShopError('pass_holder', 'a pass is for one person: give only the holder');
         const next = travellers.map((t, i): Traveller => {
           const { pass, ...rest } = t;
           // A pass is shown on rides only; a basket that buys a pass has none.
-          const shown = pass && !forPass ? { pass: { kind: pass.kind, number: String(pass.number).trim().toUpperCase() } } : {};
+          const shown = pass && !noRide ? { pass: { kind: pass.kind, number: String(pass.number).trim().toUpperCase() } } : {};
           return { ...rest, id: `T${i + 1}`, firstName: t.firstName.trim(), lastName: t.lastName.trim(), ...shown };
         });
         const key = (ts: Traveller[]) => JSON.stringify(ts.map((t) => [t.firstName, t.lastName, t.birthDate, t.card, t.pass?.kind ?? '', t.pass?.number ?? '']));
@@ -758,7 +763,7 @@ export function shop(d: ShopDeps) {
         }
         const n = b.travellers.length;
         const lines = b.segments.map((s) => ({
-          name: s.kind === 'train' ? `Train ${s.from.name} → ${s.to.name}, ${n} traveller(s)` : s.kind === 'pass' ? `${s.from.name}, ${first.firstName} ${first.lastName}` : `mybuxi ride ${s.from.name} → ${s.to.name}, ${s.seats ?? n} seat(s)`,
+          name: s.kind === 'train' ? `Train ${s.from.name} → ${s.to.name}, ${n} traveller(s)` : s.product ? `${SBB_PRODUCT_NAMES[s.product.code]}, ${s.product.travelClass === 1 ? '1st' : '2nd'} class, ${n} traveller(s)` : s.kind === 'pass' ? `${s.from.name}, ${first.firstName} ${first.lastName}` : `mybuxi ride ${s.from.name} → ${s.to.name}, ${s.seats ?? n} seat(s)`,
           amount: s.offer!.price.amount,
         }));
         const session = await d.stripe.checkout(b, lines, { success: `${d.webUrl}/order/${b.id}?paid={CHECKOUT_SESSION_ID}`, cancel: `${d.webUrl}/basket/${b.id}?step=pay` }, contact.email);
@@ -923,7 +928,9 @@ export function shop(d: ShopDeps) {
         for (const s of segs) {
           const rest = (s.tickets ?? []).filter((k) => valid(k) && k.passengerRef && k.passengerRef !== travellerId).map((k) => b.travellers.find((t) => t.id === k.passengerRef)).filter((t): t is Traveller => !!t);
           if (rest.length && !rest.some((t) => ageOn(t.birthDate, s.departure) >= 16)) {
-            throw new ShopError('child_alone', `Without ${who.firstName}, only children would be left on the ${s.kind === 'train' ? 'train' : 'ride'}. Refund the whole ${s.kind === 'train' ? 'train ticket' : 'ride'} instead.`, 409);
+            const on = s.product ? `with the ${SBB_PRODUCT_NAMES[s.product.code]}` : `on the ${s.kind === 'train' ? 'train' : 'ride'}`;
+            const whole = s.product ? SBB_PRODUCT_NAMES[s.product.code] : s.kind === 'train' ? 'train ticket' : 'ride';
+            throw new ShopError('child_alone', `Without ${who.firstName}, only children would be left ${on}. Refund the whole ${whole} instead.`, 409);
           }
         }
         const parts: TravellerRefundPart[] = [];
@@ -1091,6 +1098,31 @@ export function shop(d: ShopDeps) {
         departure: from, arrival: from, rides: [], zone: 'odv_31', pass: { product: input.product, validFrom: from },
       }];
       step(b, 'basket_created', `basket from the catalogue: ${PASS_NAMES[input.product]}`);
+      await save(b);
+      return locked(b.id, async () => {
+        await price(b);
+        return save(b);
+      });
+    },
+
+    /**
+     * Catalogue: a basket that buys an SBB product (Day Pass, Saver Day Pass, Swiss Travel Pass) for a party, from a day,
+     * in a class. Priced for one adult (or the signed-in customer) until the travellers are filled in.
+     */
+    async buyProduct(input: { product: SbbProduct; validFrom: string; travelClass: 1 | 2; lang: Lang; customer?: Customer }): Promise<Basket> {
+      if (!SBB_PRODUCTS.some((p) => p.product === input.product)) throw new ShopError('product', 'unknown product');
+      if (!Number.isFinite(Date.parse(input.validFrom))) throw new ShopError('date', 'pick the first day');
+      const b = newBasket('catalogue', input.lang, input.customer);
+      if (input.customer) b.travellers = travellerFromCustomer(input.customer);
+      // The Day Pass is sold with a Half Fare travelcard only: the first traveller line starts with one (the customer changes it).
+      if (!b.travellers.length && SBB_PRODUCTS.find((p) => p.product === input.product)?.needsHalfFare) b.party = [{ kind: 'adult', card: 'half-fare' }];
+      const name = SBB_PRODUCT_NAMES[input.product];
+      b.segments = [{
+        id: 'S1', kind: 'pass', gateway: 'smapi', from: { name }, to: { name: 'SBB' },
+        departure: input.validFrom, arrival: input.validFrom, rides: [],
+        product: { code: input.product, travelClass: input.travelClass, validFrom: input.validFrom },
+      }];
+      step(b, 'basket_created', `basket from the catalogue: ${name}, ${input.travelClass === 1 ? '1st' : '2nd'} class`);
       await save(b);
       return locked(b.id, async () => {
         await price(b);

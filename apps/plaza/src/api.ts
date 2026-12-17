@@ -1,7 +1,8 @@
 /** Calls to the Plaza API (same origin; /api is proxied in dev). Errors arrive as plain sentences. */
-import type { Basket, Customer, PassKind, PassProduct, Place, TimeWindow, Traveller } from '../../plaza-api/src/domain/types';
+import type { Basket, Customer, PassKind, PassProduct, Place, SbbProduct, TimeWindow, Traveller } from '../../plaza-api/src/domain/types';
+import type { CatalogueProduct } from '../../plaza-api/src/catalogue';
 
-export type { Basket, Customer, PassKind, PassProduct, Place, Traveller };
+export type { Basket, Customer, CatalogueProduct, PassKind, PassProduct, Place, SbbProduct, Traveller };
 
 /** A pass in the catalogue (price in centimes, for one zone). */
 export interface CataloguePass {
@@ -28,6 +29,8 @@ export interface Catalogue {
   zones: Zone[];
   places: CataloguePlace[];
   passes: CataloguePass[];
+  /** SBB products without a trip (Day Pass, Saver Day Pass, Swiss Travel Pass). */
+  sbbProducts: CatalogueProduct[];
   cards: { kind: PassKind; percent: number }[];
   fare: { price: number; extraZone: number; freeUnder: number; halfUnder: number };
 }
@@ -112,6 +115,7 @@ export const api = {
     `/api/auth/login?${new URLSearchParams({ returnTo, ...(basket ? { basket } : {}), ...(lang ? { lang } : {}) })}`,
   catalogue: () => call<Catalogue>('GET', '/api/catalogue'),
   buyPass: (q: { product: PassProduct; date?: string; lang: string }) => call<BasketView>('POST', '/api/baskets/passes', q),
+  buyProduct: (q: { product: SbbProduct; date: string; travelClass: 1 | 2; lang: string }) => call<BasketView>('POST', '/api/baskets/products', q),
   myPasses: () => call<{ passes: OwnedPass[] }>('GET', '/api/me/passes'),
   searchRides: (q: { from: string; to: string; date: string; time: string; seats: number; basketId?: string }) => call<{ at: string; options: RideOption[] }>('POST', '/api/rides/search', q),
   fromPaths: (payload: string, lang: string) => call<BasketView>('POST', '/api/baskets/from-paths', { payload, lang }),

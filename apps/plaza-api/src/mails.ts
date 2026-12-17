@@ -25,7 +25,11 @@ export function orderMail(b: Basket, web: string) {
   const link = `${web}/order/${b.id}?t=${b.token}`;
   const rows = b.segments.map((s) => {
     if (s.kind === 'pass') {
-      const valid = `${date(s.pass?.validFrom ?? s.departure)}${s.pass?.validUntil ? ` ${t.validTo} ${date(new Date(Date.parse(s.pass.validUntil) - 1).toISOString())}` : ''}`;
+      const v = s.pass ?? s.product;
+      // A day pass runs to 05:00 the next morning: its last day is the one before.
+      const last = (until: string) => date(new Date(Date.parse(until) - (s.product ? 6 * 3600_000 : 1)).toISOString());
+      const lastDay = v?.validUntil ? last(v.validUntil) : null;
+      const valid = `${date(v?.validFrom ?? s.departure)}${lastDay && lastDay !== date(v!.validFrom) ? ` ${t.validTo} ${lastDay}` : ''}`;
       const no = s.pass?.number ? `, ${t.passNo} ${s.pass.number}` : '';
       return { text: `${t.pass}: ${s.from.name}, ${valid}${no}, ${chf(s.offer?.price.amount ?? 0)}`, html: `<tr><td style="padding:6px 0">${esc(t.pass)}: ${esc(s.from.name)}<br><span style="color:#4b5563">${esc(valid)}${esc(no)}</span></td><td style="text-align:right">${chf(s.offer?.price.amount ?? 0)}</td></tr>` };
     }
