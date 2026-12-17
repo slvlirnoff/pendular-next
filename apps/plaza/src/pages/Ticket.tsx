@@ -58,7 +58,7 @@ export function TicketPage({ link }: { link: string }) {
                   ])}
                 </ul>
               )}
-              {k.validFrom && <span className="small">{t('ticketValid', { from: day(k.validFrom, lang), until: k.validUntil ? day(k.validUntil, lang) : '' })}</span>}
+              {k.validFrom && <span className="small">{!k.validUntil || day(k.validUntil, lang) === day(k.validFrom, lang) ? t('ticketValidOn', { day: day(k.validFrom, lang) }) : t('ticketValid', { from: day(k.validFrom, lang), until: day(k.validUntil, lang) })}</span>}
               <span className={`chip${active ? ' ok' : ''}`} style={{ alignSelf: 'flex-start' }}>{statusLine(k, t)}</span>
               {active && ride?.status && <span className="chip od" style={{ alignSelf: 'flex-start' }}>{t(`status_${ride.status}` as Key)}{ride.vehicle ? ` · ${ride.vehicle}` : ''}</span>}
               {active && k.barcode ? (

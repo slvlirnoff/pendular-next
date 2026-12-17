@@ -76,6 +76,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
   const { data, error, reload, setData } = useApi<Detail>(`/orders/${encodeURIComponent(id)}`);
   const [panel, setPanel] = useState<null | { kind: 'refund'; traveller?: Traveller } | { kind: 'cancel'; booking: Booking }>(null);
   const [note, setNote] = useState('');
+  const [settling, setSettling] = useState<string | null>(null);
   if (error) return <ErrorBox error={error} retry={reload} />;
   if (!data) return <Loading />;
   const o = data.order;
@@ -84,13 +85,20 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
     const tv = data.travellers.find((x) => x.id === data.tickets.find((k) => k.id === ticketId)?.traveller_id);
     return tv ? t('od.refundFor', { name: travellerName(tv, t) }) : ticketId;
   };
-  const operatorOf = (tk: Ticket) => data.bookings.find((b) => b.id === tk.booking_id)?.operator ?? '';
+  const operatorOf = (tk: Ticket) => { const op = data.bookings.find((b) => b.id === tk.booking_id)?.operator ?? ''; return op === 'mybuxi' ? 'myBuxi' : op; };
   const settle = async (tk: Ticket) => {
+    if (settling) return;
+    const buyer = data.travellers.find((x) => x.is_booker) ?? data.travellers[0];
+    if (!confirm(t('od.payBackConfirm', { amount: chf(Number(tk.refund_pending_chf ?? 0)), name: buyer?.first_name ?? data.customer?.name ?? '' }))) return;
+    setSettling(tk.id);
     try {
       setData(await post<Detail>(`/tickets/${tk.id}/settle`));
       setNote(t('od.paidBack'));
     } catch (e) {
       setNote((e as Error).message);
+      reload();
+    } finally {
+      setSettling(null);
     }
   };
   const resend = async (tk: Ticket) => {
@@ -141,7 +149,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
                   </>
                 ) },
                 { key: 'at', label: t('col.created'), render: (tk) => <span className="num">{dateTime(tk.issued_at)}{tk.resent_count > 0 && <><br /><span className="subtle">{t('od.resentCount', { n: tk.resent_count })}</span></>}</span> },
-                { key: 'x', label: '', render: (tk) => (canAct && Number(tk.refund_pending_chf ?? 0) > 0 ? <button className="btn s primary" onClick={() => void settle(tk)}>{t('od.payBack')}</button> : canAct && tk.status === 'valid' ? <button className="btn s" onClick={() => void resend(tk)}>{t('od.resend')}</button> : null) },
+                { key: 'x', label: '', render: (tk) => (canAct && Number(tk.refund_pending_chf ?? 0) > 0 ? <button className="btn s primary" disabled={!!settling} onClick={() => void settle(tk)}>{t('od.payBack')}</button> : canAct && tk.status === 'valid' ? <button className="btn s" onClick={() => void resend(tk)}>{t('od.resend')}</button> : null) },
               ]}
             />
           </Card>

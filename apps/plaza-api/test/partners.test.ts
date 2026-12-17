@@ -507,6 +507,9 @@ describe('Plaza with the partner mocks', () => {
     expect(own.status).toBe(200);
     expect(own.json.ticket).toMatchObject({ $type: 'ch.pathworkstech.travel.ticket', fulfillmentId: luca.fulfillmentId, status: 'active', passenger: { firstName: 'Luca', lastName: 'Bianchi' }, provider: { id: 'mybuxi' } });
     expect(own.json.ticket.barcode.data).toBe(luca.barcode);
+    expect(own.json.ticket.purchaser).toBeUndefined();
+    expect(own.json.ticket.documentUrl).toBeUndefined();
+    expect(own.json.ticket.passenger.account).toBeUndefined();
     expect((await call('GET', '/api/tickets/mybuxi.nonexistentnonexistent')).status).toBe(404);
 
     // myBuxi cancels Luca's ride in its Perron portal (he rang the hotline).
@@ -533,7 +536,7 @@ describe('Plaza with the partner mocks', () => {
     expect(cancelMail.text).toContain('CHF 8.00');
     // His link now says cancelled, with no barcode to show.
     const own2 = await call('GET', `/api/tickets/${luca.link}`);
-    expect(own2.json.ticket).toMatchObject({ status: 'cancelled', cancelledBy: 'operator' });
+    expect(own2.json.ticket).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', price: { amount: 800 } });
     expect(own2.json.ticket.barcode).toBeUndefined();
     // The customer cannot refund it themselves (the operator owes it in full); Luca's train ticket still can be.
     const self = await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`);
@@ -553,7 +556,7 @@ describe('Plaza with the partner mocks', () => {
     const paid = (await call('GET', `/api/baskets/${id}`)).json;
     const settled = paid.segments[1].tickets.find((k: any) => k.passengerRef === 'T2');
     expect(settled.refundPending).toBeUndefined();
-    expect(settled.refunded).toMatchObject({ amount: { amount: 800 }, by: 'support' });
+    expect(settled).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', refunded: { amount: { amount: 800 } } });
     expect(paid.payment).toMatchObject({ status: 'partly-refunded', refunded: 800 });
     const rows = (await db.query<{ amount_chf: string; created_by: string; stripe_refund_id: string | null; reason: string }>('select amount_chf, created_by, stripe_refund_id, reason from refund where ticket_id = $1', [`T-${luca.fulfillmentId}`])).rows;
     expect(rows).toHaveLength(1);

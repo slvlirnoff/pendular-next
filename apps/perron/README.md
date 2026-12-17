@@ -22,7 +22,8 @@ This demo runs two Perrons in one process (`src/server.ts`):
 - **Records.** One ticket record per fulfilment, so per traveller: provider, booking, passenger (name, birth date,
   opaque account from `x-account`), legs, validity, price in Rappen, the provider's own barcode and control number,
   status (`active`, `cancelled`, `refunded`, `used`), who cancelled it and why. Each change bumps a revision counter.
-  Records live in memory; a reset clears them with the mocks.
+  Records live in memory; a reset clears them with the mocks, and a restart of the Perron loses them (the
+  ticket links then answer 404 while Plaza still shows them). A real Perron keeps them in a store.
 - **Live check.** `GET /x-perron/tickets/:fid?fresh=1` reads the booking at the provider again before answering.
 - **Events.** The provider's webhook goes to the Perron (`/x-perron/webhooks/osdm`). It refreshes the records
   named in the event, then passes the event on to each marketplace, with retries.

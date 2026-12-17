@@ -92,7 +92,8 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
     });
   }, [b, customer, go]);
 
-  if (err) return <div className="notice warn">{err === 'notFound' ? t('notFound') : t('error', { msg: err })}</div>;
+  // Without a basket the message is the page; with one (a refused step) it shows above the basket.
+  if (err && !b) return <div className="notice warn">{err === 'notFound' ? t('notFound') : t('error', { msg: err })}</div>;
   if (!b) return <p className="muted">{t('loading')}</p>;
 
   const run = async (fn: () => Promise<BasketView>, after?: (x: BasketView) => void) => {
@@ -104,7 +105,12 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
       after?.(x);
     } catch (e) {
       setErr((e as Error).message);
-      void api.basket(id).then(setB).catch(() => undefined);
+      // A card cancelled at SwissPass: the server repriced the basket; show its travellers, not the ones typed.
+      const changed = (e as { code?: string }).code === 'card_changed';
+      void api.basket(id).then((x) => {
+        setB(x);
+        if (changed) setTravellers(x.travellers);
+      }).catch(() => undefined);
     } finally {
       setBusy(false);
     }

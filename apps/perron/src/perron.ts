@@ -133,15 +133,18 @@ export function createPerron(cfg: PerronConfig) {
       const account = (pur as WithAccount)['x-account'] ?? info.purchaser?.account;
       info.purchaser = { ...(pur.externalRef ? { ref: pur.externalRef } : {}), ...(account ? { account } : {}), ...(pur.detail?.firstName ? { firstName: pur.detail.firstName } : {}), ...(pur.detail?.lastName ? { lastName: pur.detail.lastName } : {}) };
     }
+    // Prices from this read of the booking alone: a booking read again must not add its admissions twice.
+    const prices = new Map<string, number>();
     for (const bo of b.bookedOffers ?? []) {
       for (const a of bo.admissions ?? []) {
         const each = Math.round(rappen(priceValue(a.price)) / Math.max(1, a.passengerIds.length));
-        for (const pid of a.passengerIds) info.prices.set(pid, (info.prices.get(pid) ?? 0) + each);
+        for (const pid of a.passengerIds) prices.set(pid, (prices.get(pid) ?? 0) + each);
         const v = a as { validFrom?: string; validUntil?: string };
         if (v.validFrom) info.validFrom = v.validFrom;
         if (v.validUntil) info.validUntil = v.validUntil;
       }
     }
+    if (prices.size) info.prices = prices;
     const legs = legsOf(b);
     if (legs.length) info.legs = legs;
     info.kind = info.legs.some((l) => l.mode === 'ondemand') ? 'ride' : info.legs.length ? 'train' : cfg.id === 'mybuxi' ? 'pass' : 'product';

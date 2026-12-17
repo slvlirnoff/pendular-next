@@ -314,9 +314,12 @@ export function plazaApp(d: AppDeps) {
     if (!/^(sbb|mybuxi)\.[A-Za-z0-9_-]{16,64}$/.test(link)) throw new ShopError('not_found', 'no such ticket', 404);
     const r = await d.shop.ticketByLink(link);
     if (!r) throw new ShopError('not_found', 'no such ticket', 404);
-    const v = r.value;
-    // A cancelled or refunded ticket shows its status, not its barcode.
-    return c.json({ ticket: v.status === 'active' ? v : { ...v, barcode: undefined, controlNumber: undefined, documentUrl: undefined }, rev: r.rev, ...(r.linkUntil ? { linkUntil: r.linkUntil } : {}) });
+    // The traveller's view: no accounts, no purchaser, no document address. A cancelled or refunded ticket
+    // shows its status, not its barcode.
+    const { purchaser: _p, documentUrl: _d, ...v } = r.value;
+    const { account: _a, ...passenger } = v.passenger;
+    const shown = { ...v, passenger };
+    return c.json({ ticket: v.status === 'active' ? shown : { ...shown, barcode: undefined, controlNumber: undefined }, rev: r.rev, ...(r.linkUntil ? { linkUntil: r.linkUntil } : {}) });
   });
 
   // --- Back office (Plaza Admin's API, with the token it holds): pay back a ticket the operator cancelled ---

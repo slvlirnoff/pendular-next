@@ -4,6 +4,8 @@ export type Lang = 'en' | 'de' | 'fr' | 'it';
 export const LANGS: Lang[] = ['en', 'de', 'fr', 'it'];
 
 const en = {
+  ticketValidOn: "Valid {day}",
+  operatorRefundDone: "{amount} paid back to your card",
   ticketCancelled: "Cancelled",
   ticketActive: "Active",
   ticketUsed: "Used",
@@ -294,6 +296,8 @@ export type Key = keyof typeof en | SbbKey;
 type Dict = Record<keyof typeof en, string>;
 
 const de: Dict = {
+  ticketValidOn: "Gültig {day}",
+  operatorRefundDone: "{amount} auf Ihre Karte zurückgezahlt",
   ticketCancelled: "Storniert",
   ticketActive: "Gültig",
   ticketUsed: "Benutzt",
@@ -581,6 +585,8 @@ const de: Dict = {
 };
 
 const fr: Dict = {
+  ticketValidOn: "Valable {day}",
+  operatorRefundDone: "{amount} remboursés sur votre carte",
   ticketCancelled: "Annulé",
   ticketActive: "Valable",
   ticketUsed: "Utilisé",
@@ -868,6 +874,8 @@ const fr: Dict = {
 };
 
 const it: Dict = {
+  ticketValidOn: "Valido {day}",
+  operatorRefundDone: "{amount} rimborsati sulla carta",
   ticketCancelled: "Annullato",
   ticketActive: "Valido",
   ticketUsed: "Usato",

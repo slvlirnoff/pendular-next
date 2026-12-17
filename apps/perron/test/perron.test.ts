@@ -90,13 +90,19 @@ describe('myBuxi Perron', () => {
     const link = (await (await fetch(`${url(12)}/x-perron/links/${luca.link}`)).json()) as { value: Ticket };
     expect(link.value.fulfillmentId).toBe(luca.value.fulfillmentId);
 
+    // Reading the booking again (twice, and a fresh check) keeps each rider's price.
+    await od.get(`/bookings/${b.booking!.id}`);
+    await od.get(`/bookings/${b.booking!.id}`);
+    const fresh = (await (await fetch(`${url(12)}/x-perron/tickets/${luca.value.fulfillmentId}?fresh=1`, { headers: key })).json()) as { value: Ticket };
+    expect(fresh.value.price).toEqual({ amount: 800, currency: 'CHF' });
+
     // myBuxi cancels Luca's ride in its portal.
     const page = await (await fetch(`${url(12)}/portal?basket=B-PERRON`)).text();
     expect(page).toContain('Luca Bianchi');
     const r = await fetch(`${url(12)}/portal/tickets/${luca.value.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: 'B-PERRON', reason: 'passenger_hotline_cancel' }), redirect: 'manual' });
     expect(r.status).toBe(303);
     const after = (await (await fetch(`${url(12)}/x-perron/tickets/${luca.value.fulfillmentId}`, { headers: key })).json()) as { value: Ticket; rev: number };
-    expect(after.value).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', cancelReason: 'passenger_hotline_cancel' });
+    expect(after.value).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', cancelReason: 'passenger_hotline_cancel', price: { amount: 800, currency: 'CHF' } });
     expect(after.value.barcode).toBeTruthy();
     // Anna's ticket stays.
     const anna = (await (await fetch(`${url(12)}/x-perron/tickets?passenger=acct:anna`, { headers: key })).json()) as { records: { value: Ticket }[] };

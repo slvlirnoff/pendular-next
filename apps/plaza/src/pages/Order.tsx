@@ -285,13 +285,14 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
         {!(refunded && s.refund) && (
           <div className="qrs">
             {(s.tickets ?? []).map((k) =>
-              k.cancelledBy === 'operator' && k.status === 'cancelled' && !k.refunded ? (
+              k.cancelledBy === 'operator' && k.status === 'cancelled' ? (
                 <figure key={k.fulfillmentId}>
                   <div className="qr-void"><span className="chip">{t('ticketCancelled')}</span></div>
                   <figcaption className="xs stack-4">
                     <span>{nameOf(b, k) ?? ''}</span>
                     <span className="subtle">{statusLine(k, t, providerOf(s))}</span>
                     {k.refundPending && <span className="subtle">{t('operatorRefundPending', { amount: chf(k.refundPending.amount) })}</span>}
+                    {!k.refundPending && k.refunded && <span className="subtle">{t('operatorRefundDone', { amount: chf(k.refunded.amount.amount) })}</span>}
                   </figcaption>
                 </figure>
               ) : k.refunded || refunded ? (
