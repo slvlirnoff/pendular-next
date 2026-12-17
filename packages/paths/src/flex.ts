@@ -95,8 +95,11 @@ export const BOOKING_SLACK_MIN = 5;
  * off (Cyprien, 17.12.2026). A shuttle is planned this many times slower than MOTIS says...
  */
 export const SHUTTLE_PACE = 1.4;
-/** ...plus this long to pick up and drop off. Minutes. */
-export const SHUTTLE_STOP_MIN = 1;
+/**
+ * ...plus this long to pick up and drop off (a minute each). MOTIS gives a shuttle beside a train in
+ * whole minutes (Andermatt–Göschenen 300 s, 336 s alone): 5 × 1.4 + 2 = 9, as a road map says. Minutes.
+ */
+export const SHUTTLE_STOP_MIN = 2;
 
 /** How long a shuttle takes, from what MOTIS says: {@link SHUTTLE_PACE} and {@link SHUTTLE_STOP_MIN}, to the next whole minute. */
 export function shuttleRideMs(motisMs: number): number {

@@ -226,6 +226,8 @@ export interface Segment {
   toTransit?: boolean;
   /** On-demand to a train or a bus: when that train or bus leaves (the ride must arrive a few minutes before). */
   catchBy?: string;
+  /** On-demand to a train or a bus: the latest drop-off that still catches it (Paths' planned drop-off + 2 min; the walk stays). */
+  latestDropoff?: string;
   /**
    * On-demand: what the operator said of the seats at the time asked, when the ride booked is not
    * that one. later: full then, the next free pick-up is later (no train after it); earlier: full

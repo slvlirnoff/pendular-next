@@ -8,7 +8,7 @@ import { newId } from '../shared/log.js';
 import { Faults, mountConsole, note, problem, recorder, type Env, type Mock, type MockInfo } from '../shared/mock.js';
 import { ageOf, fmt, hhmm, isoDuration, OPERATOR_CANCEL_REASONS, OsdmCore, type OperatorCancelReason, type StoredBooking } from '../shared/osdm-core.js';
 import { sendWebhook, type Delivery } from '../shared/webhook.js';
-import { Dispatcher, driveMinutes, inZone, STOPS, stopPoint, VEHICLES, WINDOW_MIN, ZONE, type Option, type Point, type Ride } from './dispatcher.js';
+import { Dispatcher, driveMinutes, inZone, STOPS, stopNear, stopPoint, VEHICLES, WINDOW_MIN, ZONE, type Option, type Point, type Ride } from './dispatcher.js';
 import { ONDEMAND_CONSOLE_JS } from './console.js';
 import { isPassProduct, ISSUER, PASS_PRODUCTS, passNumber, Passes, validity, type IssuedPass, type PassProduct, type RiderFare } from './tariff.js';
 
@@ -589,7 +589,7 @@ function pointOf(ref: unknown): Point | null {
     return s ? stopPoint(s) : null;
   }
   if (typeof r.latitude === 'number' && typeof r.longitude === 'number') {
-    const near = STOPS.find((s) => Math.hypot((s.lat - r.latitude!) * 111, (s.lon - r.longitude!) * 76) < 0.15);
+    const near = stopNear({ lat: r.latitude, lon: r.longitude });
     return near ? stopPoint(near) : { name: r.name ?? `Point ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}`, lat: r.latitude, lon: r.longitude };
   }
   return null;

@@ -15,7 +15,7 @@ import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
 import type { PerronClient, TicketRecord } from './partners/perron.js';
 import type { StripeGateway } from './partners/stripe.js';
-import { decodePayload, segmentsOf } from './paths.js';
+import { DROPOFF_SLACK_MIN, decodePayload, segmentsOf } from './paths.js';
 import { accountOf, ageOn, purchaser, RefundRefused, type RefundClaim, type Store } from './store.js';
 import { orderMail, failedMail, operatorCancelMail } from './mails.js';
 import { zurichParts } from './time.js';
@@ -53,13 +53,14 @@ export function plannedWindow(w: { start: string; end: string }, pickup: string,
 
 /**
  * Whether a pick-up of a ride to a train still catches it (always true for other rides): the operator's drop-off
- * {@link CHANGE_MIN} before the train leaves, also at the pick-up Paths planned (a slower operator estimate then
- * leads to the earlier run, not a missed train).
+ * at most {@link DROPOFF_SLACK_MIN} after the one Paths planned (`latestDropoff`; the walk to the platform stays),
+ * also at the planned pick-up: a slower operator estimate then leads to the earlier run, not a missed train.
+ * Without Paths' plan: {@link CHANGE_MIN} before the train.
  */
-export function catchesTransit(s: Pick<Segment, 'toTransit' | 'catchBy' | 'arrival' | 'requested' | 'departure'>, o: Pick<RideOption, 'arrival' | 'departure'>): boolean {
+export function catchesTransit(s: Pick<Segment, 'toTransit' | 'catchBy' | 'latestDropoff' | 'arrival' | 'requested' | 'departure'>, o: Pick<RideOption, 'arrival' | 'departure'>): boolean {
   if (!s.toTransit) return true;
+  if (s.latestDropoff) return Date.parse(o.arrival) <= Date.parse(s.latestDropoff);
   const train = s.catchBy ? Date.parse(s.catchBy) : Date.parse(s.arrival) + TO_TRANSIT_LEAD_MIN * 60_000;
-  
   return Date.parse(o.arrival) <= train - CHANGE_MIN * 60_000;
 }
 
