@@ -5,7 +5,7 @@ import { takePassForRide } from '../passCarry';
 import { DateText } from '../components/Fields';
 import { passValidity, SegmentRow } from '../components/SegmentRow';
 import { productTitle, segmentValidity } from '../components/SbbProducts';
-import { chf, countdown, day, ddmmyyyy, hm } from '../format';
+import { chf, countdown, day, ddmmyyyy, hm, isoDate } from '../format';
 import type { Key } from '../i18n';
 
 const PASS_KINDS: PassKind[] = ['mybuxi-week', 'mybuxi-month', 'mybuxi-10', 'gotthard-member', 'andermatt-guest'];
@@ -270,7 +270,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                     <label className="field">{t('birthDate')}<DateText value={x.birthDate} onChange={(v) => setT(i, 'birthDate', v)} /></label>
                     {sbb && (
                     <label className="field">{t('reduction')}
-                      <select value={x.card} onChange={(e) => setT(i, 'card', e.target.value)}>
+                      <select value={x.card} disabled={!!x.cardFrom} onChange={(e) => setT(i, 'card', e.target.value)}>
                         <option value="none">{t('cardNone')}</option>
                         <option value="half-fare">{t('cardHalf')}</option>
                         <option value="ga">{t('cardGa')}</option>
@@ -278,6 +278,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
                       </select>
                     </label>
                     )}
+                    {sbb && x.cardFrom && <span className="xs subtle span2">{x.cardFrom.validUntil ? t('cardFromSwissPassUntil', { date: isoDate(x.cardFrom.validUntil.slice(0, 10)) }) : t('cardFromSwissPass')}</span>}
                     {group === 'ageUnder6' && <span className="xs subtle span2">{t(productSeg ? 'ageInfantPass' : 'ageInfant')}</span>}
                     {productSeg?.offer?.perTraveller && !dirty && productSeg.offer.perTraveller[x.id] !== undefined && <span className="xs subtle span2">{chf(productSeg.offer.perTraveller[x.id]!)}</span>}
                     {group === 'ageRideFree' && <span className="xs subtle span2">{t('ageRideFreeNote')}</span>}

@@ -10,6 +10,7 @@ import { AccountPage } from './pages/Account';
 import { OrderPage } from './pages/Order';
 import { RidePage } from './pages/Ride';
 import { PassPage } from './pages/Pass';
+import { TicketPage } from './pages/Ticket';
 import { SbbProductPage } from './components/SbbProducts';
 import { trackPage } from './track';
 
@@ -91,6 +92,7 @@ export function App() {
   if (parts[0] === 'basket' && parts[1] === 'new') page = <FromPaths payload={url.searchParams.get('payload') ?? ''} />;
   else if (parts[0] === 'basket' && parts[1]) page = <BasketPage id={parts[1]} step={url.searchParams.get('step') === 'pay' ? 'pay' : 'basket'} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'order' && parts[1]) page = <OrderPage id={parts[1]} sessionId={url.searchParams.get('paid')} token={url.searchParams.get('t')} />;
+  else if (parts[0] === 'ticket' && parts[1]) page = <TicketPage link={parts[1]} />;
   else if (parts[0] === 'account') page = <AccountPage />;
   else if (parts[0] === 'terms') page = <TermsPage />;
   else if (parts[0] === 'pass' && parts[1]) page = <PassPage product={parts[1]} />;

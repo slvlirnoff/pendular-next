@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api, type BasketView } from '../api';
 import { Link, PATHS_URL, useApp } from '../App';
 import { Qr } from '../components/Qr';
+import { statusLine } from './Ticket';
 import { passValidity } from '../components/SegmentRow';
 import { productTitle, segmentValidity } from '../components/SbbProducts';
 import { chf, day, ddmmyyyy, hm, isoDate } from '../format';
@@ -175,7 +176,7 @@ const owes = (r: { status: string; amount: { amount: number }; stripeRefundId?: 
 
 /** A traveller still holds a valid ticket of a booking that is not refunded. */
 const travelling = (b: BasketView, id: string) =>
-  b.segments.some((s) => s.booking?.status === 'confirmed' && s.tickets?.some((k) => k.passengerRef === id && !k.refunded)) ||
+  b.segments.some((s) => s.booking?.status === 'confirmed' && s.tickets?.some((k) => k.passengerRef === id && !k.refunded && k.status !== 'cancelled')) ||
   !b.segments.some((s) => s.tickets?.some((k) => k.passengerRef === id));
 
 /** "My son can't come": refund one traveller's tickets at every operator; the others keep theirs. */
@@ -224,6 +225,24 @@ function TravellerRefunds({ b, busy, run, msg }: { b: BasketView; busy: boolean;
   );
 }
 
+const providerOf = (s: Segment) => (s.kind === 'ondemand' || (s.kind === 'pass' && !s.product) ? 'myBuxi' : 'SBB');
+
+/** The traveller's own link to their ticket: the purchaser copies it and sends it on. */
+function ShareLink({ link, name }: { link: string; name?: string }) {
+  const { t } = useApp();
+  const [done, setDone] = useState(false);
+  const url = `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, '')}/ticket/${link}`;
+  return (
+    <button
+      type="button"
+      className="linkbtn"
+      onClick={() => void navigator.clipboard?.writeText(url).then(() => setDone(true)).catch(() => window.prompt(t('ticketCopy'), url))}
+    >
+      {done ? t('ticketCopied') : name ? t('ticketLinkFor', { name: name.split(' ')[0]! }) : t('ticketCopy')}
+    </button>
+  );
+}
+
 const nameOf = (b: BasketView, k: Ticket) => {
   const x = k.passengerRef ? b.travellers.find((y) => y.id === k.passengerRef) : undefined;
   return x ? `${x.firstName} ${x.lastName}` : undefined;
@@ -266,7 +285,16 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
         {!(refunded && s.refund) && (
           <div className="qrs">
             {(s.tickets ?? []).map((k) =>
-              k.refunded || refunded ? (
+              k.cancelledBy === 'operator' && k.status === 'cancelled' && !k.refunded ? (
+                <figure key={k.fulfillmentId}>
+                  <div className="qr-void"><span className="chip">{t('ticketCancelled')}</span></div>
+                  <figcaption className="xs stack-4">
+                    <span>{nameOf(b, k) ?? ''}</span>
+                    <span className="subtle">{statusLine(k, t, providerOf(s))}</span>
+                    {k.refundPending && <span className="subtle">{t('operatorRefundPending', { amount: chf(k.refundPending.amount) })}</span>}
+                  </figcaption>
+                </figure>
+              ) : k.refunded || refunded ? (
                 <figure key={k.fulfillmentId}>
                   <div className="qr-void"><span className="chip">{t('ticketRefunded')}</span></div>
                   <figcaption className="xs stack-4"><span>{nameOf(b, k) ?? ''}</span>{k.refunded ? <span className="subtle">{k.refunded.by === 'support' ? t('bySupport') : chf(k.refunded.amount.amount)}</span> : null}</figcaption>
@@ -274,7 +302,12 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
               ) : (
                 <figure key={k.fulfillmentId}>
                   <Qr value={barcode(k)} label={`${product ? t('showId') : train ? t('showConductor') : t('showDriver')}: ${nameOf(b, k) ?? ''}`} />
-                  <figcaption className="xs stack-4"><span>{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}</span>{k.controlNumber ? <span className="subtle">{k.controlNumber}</span> : null}</figcaption>
+                  <figcaption className="xs stack-4">
+                    <span>{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}</span>
+                    {k.controlNumber ? <span className="subtle">{k.controlNumber}</span> : null}
+                    {k.status && <span className="subtle">{statusLine(k, t, providerOf(s))}</span>}
+                    {k.link && <ShareLink link={k.link} name={nameOf(b, k)} />}
+                  </figcaption>
                 </figure>
               ),
             )}
