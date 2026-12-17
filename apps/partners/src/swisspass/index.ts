@@ -25,11 +25,26 @@ export interface Persona {
   visitor?: string;
   /** Public demo: the stock demo person this one copies, with its own sub, for one visitor. */
   of?: string;
+  /** Travel cards on the person's SwissPass (read with the travelcards scope, or by a partner's live check). */
+  cards?: TravelCard[];
+}
+
+/** A travel card as the SwissPass mock answers it (its own format: Plaza maps it to the shared pass schema). */
+export interface TravelCard {
+  type: 'HALBTAX' | 'GA';
+  cardNumber: string;
+  /** GA only. */
+  travelClass?: 1 | 2;
+  validFrom: string;
+  validTo: string;
+  status: 'VALID' | 'CANCELLED';
 }
 
 const SEED_PERSONAS: Persona[] = [
-  { sub: 'sp-7d1c0a5e-anna', given_name: 'Anna', family_name: 'Muster', birthdate: '1988-04-12', email: 'anna.muster@example.ch', phone_number: '+41 79 555 01 12' },
-  { sub: 'sp-3f92b6c1-luca', given_name: 'Luca', family_name: 'Bianchi', birthdate: '1995-09-03', email: 'luca.bianchi@example.ch', phone_number: '+41 78 555 02 34' },
+  { sub: 'sp-7d1c0a5e-anna', given_name: 'Anna', family_name: 'Muster', birthdate: '1988-04-12', email: 'anna.muster@example.ch', phone_number: '+41 79 555 01 12', note: 'Half Fare travelcard',
+    cards: [{ type: 'HALBTAX', cardNumber: '508-114-772', validFrom: '2026-03-01', validTo: '2027-02-28', status: 'VALID' }] },
+  { sub: 'sp-3f92b6c1-luca', given_name: 'Luca', family_name: 'Bianchi', birthdate: '1995-09-03', email: 'luca.bianchi@example.ch', phone_number: '+41 78 555 02 34', note: 'GA travelcard, 2nd class',
+    cards: [{ type: 'GA', travelClass: 2, cardNumber: '508-311-205', validFrom: '2026-06-01', validTo: '2027-05-31', status: 'VALID' }] },
   { sub: 'sp-a40e77d2-mia', given_name: 'Mia', family_name: 'Keller', birthdate: '2009-06-21', email: 'mia.keller@example.ch', phone_number: '+41 76 555 03 56', note: 'a teenager, for youth fares' },
 ];
 
@@ -75,10 +90,12 @@ export function createSwissPass(info: MockInfo): Mock {
   const faults = new Faults([
     { name: 'sign_in_cancelled', label: 'Sign-in cancelled', kind: 'bool', default: false },
     { name: 'token_error', label: 'Token endpoint fails', kind: 'bool', default: false },
+    // The issuer cancelled the travel cards (a GA given back, a Half Fare not paid): every partner reading them sees it.
+    { name: 'card_cancelled', label: 'Travel cards cancelled', kind: 'bool', default: false },
   ]);
 
   function reset() {
-    personas = SEED_PERSONAS.map((p) => ({ ...p }));
+    personas = SEED_PERSONAS.map((p) => ({ ...p, ...(p.cards ? { cards: p.cards.map((x) => ({ ...x })) } : {}) }));
     codes = new Map();
     tokens = new Map();
     signIns = [];
@@ -106,7 +123,7 @@ export function createSwissPass(info: MockInfo): Mock {
     grant_types_supported: ['authorization_code'],
     subject_types_supported: ['public'],
     id_token_signing_alg_values_supported: ['RS256'],
-    scopes_supported: ['openid', 'profile', 'email', 'phone'],
+    scopes_supported: ['openid', 'profile', 'email', 'phone', 'travelcards'],
     claims_supported: ['sub', 'iss', 'aud', 'exp', 'iat', 'auth_time', 'nonce', 'given_name', 'family_name', 'birthdate', 'email', 'phone_number'],
     code_challenge_methods_supported: ['S256'],
     token_endpoint_auth_methods_supported: ['client_secret_basic', 'client_secret_post'],
@@ -253,6 +270,37 @@ export function createSwissPass(info: MockInfo): Mock {
   app.get('/userinfo', userinfo);
   app.post('/userinfo', userinfo);
 
+  /**
+   * Travel cards (not OpenID Connect; a SwissPass partner interface of the mock): the person's Half Fare and GA.
+   * With the person's access token (scope travelcards), or by a partner's live check with its client credentials
+   * and the person's sub (the partner already holds it from the sign-in). The fault card_cancelled cancels them.
+   */
+  const cardsOf = (c: import('hono').Context<Env>, p: Persona) => {
+    const off = faults.on('card_cancelled', c.get('basket'));
+    const cards = (p.cards ?? []).map((x) => (off ? { ...x, status: 'CANCELLED' as const } : x));
+    c.set('summary', `Travel cards sent: ${p.given_name} ${p.family_name}, ${cards.length ? cards.map((x) => `${x.type === 'GA' ? `GA ${x.travelClass ?? 2}` : 'Half Fare'} ${x.status.toLowerCase()}`).join(', ') : 'none'}`);
+    return c.json({ sub: p.sub, travelCards: cards });
+  };
+  app.get('/api/travel-cards', (c) => {
+    const t = tokens.get((c.req.header('authorization') ?? '').replace(/^Bearer\s+/i, ''));
+    if (!t || t.expires < Date.now() || !t.scope.includes('travelcards')) {
+      c.set('summary', 'Travel cards refused: no access token with the travelcards scope');
+      return c.json({ error: 'invalid_token' }, 401);
+    }
+    if (t.basket) c.set('basket', t.basket);
+    return cardsOf(c, personas.find((p) => p.sub === t.sub)!);
+  });
+  app.get('/api/customers/:sub/travel-cards', (c) => {
+    const client = clientAuth(c.req.header('authorization'), {});
+    if (!client) {
+      c.set('summary', 'Travel cards refused: client id or secret is wrong');
+      return c.json({ error: 'invalid_client' }, 401);
+    }
+    const p = personas.find((x) => x.sub === c.req.param('sub'));
+    if (!p) return c.json({ error: 'not_found' }, 404);
+    return cardsOf(c, p);
+  });
+
   app.get('/logout', (c) => {
     deleteCookie(c, 'sp_mock_session', { path: '/' });
     const back = c.req.query('post_logout_redirect_uri');
@@ -307,7 +355,7 @@ export function createSwissPass(info: MockInfo): Mock {
   }
 
   function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: string, visitor?: string) {
-    const shares = [...new Set(scope.flatMap((s) => SCOPE_CLAIMS[s] ?? []))].map(claimLabel);
+    const shares = [...[...new Set(scope.flatMap((s) => SCOPE_CLAIMS[s] ?? []))].map(claimLabel), ...(scope.includes('travelcards') ? ['travel cards (Half Fare, GA)'] : [])];
     const hidden = ['client_id', 'redirect_uri', 'state', 'nonce', 'code_challenge', 'code_challenge_method', 'demo_basket']
       .map((k) => (q[k] ? `<input type="hidden" name="${k}" value="${escapeHtml(q[k])}">` : '')).join('') + `<input type="hidden" name="scope" value="${escapeHtml(scope.join(' '))}">`;
     // The stock people and this visitor's own new ones; a copy counts as its stock person.

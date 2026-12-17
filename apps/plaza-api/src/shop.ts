@@ -6,16 +6,18 @@
  * A lapsed hold: bookings released, payment page closed, basket expired.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import type { Basket, Customer, Lang, Money, PassKind, PassProduct, Place, SbbProduct, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
+import { passValid, type Pass as PassRecord } from '@pareto/schemas';
+import type { Basket, Card, Customer, Lang, Money, OperatorRefund, PassKind, PassProduct, Place, SbbProduct, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
 import { PASS_KINDS } from './domain/types.js';
 import { PASSES, SBB_PRODUCT_NAMES, SBB_PRODUCTS } from './catalogue.js';
 import type { EventBus } from './events.js';
 import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
+import type { PerronClient, TicketRecord } from './partners/perron.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { decodePayload, segmentsOf } from './paths.js';
-import { ageOn, purchaser, RefundRefused, type RefundClaim, type Store } from './store.js';
-import { orderMail, failedMail } from './mails.js';
+import { accountOf, ageOn, purchaser, RefundRefused, type RefundClaim, type Store } from './store.js';
+import { orderMail, failedMail, operatorCancelMail } from './mails.js';
 import { zurichParts } from './time.js';
 
 const hm = (iso: string) => zurichParts(iso).time;
@@ -79,6 +81,24 @@ export interface ShopDeps {
   now?: () => Date;
   /** Hold when a gateway gives no time limit (ms). */
   defaultHoldMs?: number;
+  /** The providers' Perrons (their record interface): each traveller's ticket, its live status and link. */
+  perrons?: { smapi?: PerronClient; ondemand?: PerronClient };
+  /** SwissPass: the signed-in customer's travel cards, checked again before a hold. */
+  swisspass?: { cards(c: Customer, basketId?: string): Promise<PassRecord[] | null> };
+}
+
+const same = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+/** The traveller is the signed-in customer (same name and birth date as on their SwissPass). */
+export const isSelf = (c: Customer | undefined, t: Pick<Traveller, 'firstName' | 'lastName' | 'birthDate'>) =>
+  !!c?.sub && same(c.firstName, t.firstName) && same(c.lastName, t.lastName) && (!c.birthDate || c.birthDate === t.birthDate);
+
+/** The card SwissPass says a customer holds on a day: a valid GA first, else a valid Half Fare, else none. */
+export function swissPassCard(cards: PassRecord[], on: Date): { card: Card; pass?: PassRecord } {
+  const ok = cards.filter((p) => passValid(p, on));
+  const ga = ok.find((p) => p.kind === 'ga');
+  if (ga) return { card: 'ga', pass: ga };
+  const hf = ok.find((p) => p.kind === 'half-fare');
+  return hf ? { card: 'half-fare', pass: hf } : { card: 'none' };
 }
 
 /** Random ids: in the public demo the basket id is the only key to its events, e-mails and fault switches at the mocks. */
@@ -262,8 +282,16 @@ export function shop(d: ShopDeps) {
     return limits[0] ?? new Date(now().getTime() + (d.defaultHoldMs ?? 15 * 60_000)).toISOString();
   }
 
+  /** Traveller accounts the provider's Perron files the tickets under: the signed-in purchaser, and the traveller who is them. */
+  function accountsOf(b: Basket): { purchaser?: string; travellers?: Record<string, string> } {
+    const a = b.customer?.sub ? accountOf(b.customer) : undefined;
+    if (!a) return {};
+    const self = b.travellers.filter((t) => isSelf(b.customer, t));
+    return { purchaser: a, ...(self.length ? { travellers: Object.fromEntries(self.map((t) => [t.id, a])) } : {}) };
+  }
+
   async function book(b: Basket, s: Segment): Promise<void> {
-    s.booking = await gw(s).book(b.id, s, b.travellers, purchaser(b), b.extended ?? 0);
+    s.booking = await gw(s).book(b.id, s, b.travellers, purchaser(b), b.extended ?? 0, accountsOf(b));
   }
 
   async function confirmOne(b: Basket, s: Segment): Promise<void> {
@@ -283,6 +311,7 @@ export function shop(d: ShopDeps) {
     // A pass: the ticket's control number is the pass number the holder gives when booking a ride.
     if (s.kind === 'pass' && s.pass && tickets[0]?.controlNumber) s.pass.number = tickets[0].controlNumber;
     step(b, 'booking_confirmed', `${what(s)} confirmed, ${tickets.length} ticket(s)${holderPass(s) ? `, pass number ${s.pass?.number ?? '?'}` : ', one per traveller'}`, { tickets: tickets.map((x) => ({ fulfillmentId: x.fulfillmentId, passengerRef: x.passengerRef, controlNumber: x.controlNumber })) });
+    await syncTickets(b, s);
   }
 
   async function paid(b: Basket, paymentIntent: string | undefined): Promise<void> {
@@ -445,7 +474,7 @@ export function shop(d: ShopDeps) {
   /** Payment and basket status after a refund: refund-failed while any refund still owes money. */
   function settle(b: Basket) {
     const all = b.segments.every((x) => x.booking?.status === 'refunded');
-    const owed = b.segments.some((x) => x.refund && owes(x.refund)) || (b.travellerRefunds ?? []).some(owes);
+    const owed = b.segments.some((x) => x.refund && owes(x.refund)) || (b.travellerRefunds ?? []).some(owes) || (b.operatorRefunds ?? []).some(owes);
     if (b.payment) b.payment.status = owed ? 'refund-failed' : all ? 'refunded' : 'partly-refunded';
     if (all) b.status = 'refunded';
   }
@@ -483,7 +512,87 @@ export function shop(d: ShopDeps) {
   }
 
   function travellerFromCustomer(c: Customer): Traveller[] {
-    return c.birthDate ? [{ id: 'T1', firstName: c.firstName, lastName: c.lastName, birthDate: c.birthDate, card: 'none' }] : [];
+    if (!c.birthDate) return [];
+    const t: Traveller = { id: 'T1', firstName: c.firstName, lastName: c.lastName, birthDate: c.birthDate, card: 'none' };
+    ownCards({ customer: c, travellers: [t], segments: [] } as unknown as Basket);
+    return [t];
+  }
+
+  /**
+   * The signed-in customer's own traveller line takes the card SwissPass says they hold (it is not typed).
+   * Without cards shared by SwissPass (cards undefined) the typed card stays. Returns the travellers whose card changed.
+   */
+  function ownCards(b: Basket): Traveller[] {
+    const c = b.customer;
+    if (!c?.sub || !c.cards) return [];
+    const on = new Date(b.segments[0]?.departure ?? iso());
+    const changed: Traveller[] = [];
+    for (const t of b.travellers) {
+      if (!isSelf(c, t)) continue;
+      const { card, pass } = swissPassCard(c.cards, on);
+      if (t.card !== card) changed.push(t);
+      t.card = card;
+      if (pass) t.cardFrom = { issuer: 'swisspass', ...(pass.number ? { number: pass.number } : {}), ...(pass.validUntil ? { validUntil: pass.validUntil } : {}) };
+      else delete t.cardFrom;
+    }
+    return changed;
+  }
+
+  /** Live check before a hold: the cards SwissPass holds now. A card cancelled meanwhile changes the price. */
+  async function checkCards(b: Basket): Promise<Traveller[]> {
+    const c = b.customer;
+    if (!c?.sub || !c.cards || !d.swisspass || !b.travellers.some((t) => isSelf(c, t))) return [];
+    let fresh: PassRecord[] | null;
+    try {
+      fresh = await d.swisspass.cards(c, b.id);
+    } catch (e) {
+      step(b, 'cards_unchecked', `SwissPass did not answer the card check (${problemText(e)}); the cards read at sign-in count`);
+      return [];
+    }
+    if (!fresh) return [];
+    c.cards = fresh;
+    const changed = ownCards(b);
+    if (changed.length) step(b, 'card_changed', `SwissPass: ${changed.map((t) => `${t.firstName}'s card is now ${t.card === 'none' ? 'none' : t.card}`).join(', ')}`, { cards: fresh.map((p) => ({ kind: p.kind, status: p.status })) });
+    return changed;
+  }
+
+  const perronOf = (s: Segment) => (s.gateway === 'smapi' ? d.perrons?.smapi : d.perrons?.ondemand);
+  const providerName = (s: Segment) => (s.gateway === 'smapi' ? 'SBB' : 'myBuxi');
+
+  /**
+   * A ticket as the provider's Perron keeps it now: live status, who cancelled and why, the traveller's link.
+   * An operator cancel puts what the traveller paid in refund pending (no fee). Returns true when it is new.
+   */
+  function applyRecord(s: Segment, k: SegmentTicket, r: TicketRecord): boolean {
+    if (r.link) k.link = r.link;
+    const v = r.value;
+    const was = k.status;
+    k.status = v.status;
+    k.statusAt = v.statusChangedAt;
+    if (v.cancelReason) k.cancelReason = v.cancelReason;
+    if (v.cancelledBy) k.cancelledBy = v.cancelledBy;
+    const fresh = v.status === 'cancelled' && v.cancelledBy === 'operator' && was !== 'cancelled' && !k.refunded;
+    if (fresh) {
+      const owed = k.passengerRef ? shareOf(s, k.passengerRef) : s.offer?.price.amount ?? 0;
+      k.refundPending = { amount: owed, currency: 'CHF' };
+    }
+    return fresh;
+  }
+
+  /** After the tickets are issued: each one's record at the Perron (link and status). A missing Perron changes nothing. */
+  async function syncTickets(b: Basket, s: Segment): Promise<void> {
+    const p = perronOf(s);
+    if (!p || !s.booking || !s.tickets?.length) return;
+    try {
+      const recs = await p.tickets(s.booking.id);
+      for (const k of s.tickets) {
+        const r = recs.find((x) => x.value.fulfillmentId === k.fulfillmentId);
+        if (r) applyRecord(s, k, r);
+      }
+      step(b, 'tickets_synced', `${providerName(s)} Perron keeps ${recs.length} ticket(s), one per traveller, each with its own link`);
+    } catch (e) {
+      step(b, 'tickets_not_synced', `${providerName(s)} Perron not reached (${problemText(e)}); the tickets show without their own links`);
+    }
   }
 
   return {
@@ -625,6 +734,9 @@ export function shop(d: ShopDeps) {
         if (b.status === 'held' && !same) await releaseAll(b, 'travellers changed');
         if (!same) b.status = 'open';
         b.travellers = next;
+        // The signed-in customer's own line: the card SwissPass holds, whatever was typed.
+        const fixed = ownCards(b).length > 0;
+        if (fixed && same && b.status === 'held') await releaseAll(b, 'travel card from SwissPass');
         for (const s of b.segments) if (s.kind === 'ondemand') s.seats = b.travellers.length;
         // The booker (OSDM purchaser, who may not travel): SwissPass profile, or the guest's contact from this step.
         if (contact?.email) {
@@ -638,7 +750,10 @@ export function shop(d: ShopDeps) {
             ...(contact.phone?.trim() ? { phone: contact.phone.trim() } : keep?.phone ? { phone: keep.phone } : {}),
           } as Customer;
         }
-        if (!same) await price(b);
+        if (!same || fixed) {
+          b.status = 'open';
+          await price(b);
+        }
         return save(b);
       }),
 
@@ -649,7 +764,7 @@ export function shop(d: ShopDeps) {
         if (!b.travellers.length && c.birthDate && b.status === 'open') {
           b.travellers = travellerFromCustomer(c);
           await price(b);
-        }
+        } else if (b.status === 'open' && ownCards(b).length) await price(b);
         step(b, 'signed_in', 'customer signed in with SwissPass');
         return save(b);
       }),
@@ -664,6 +779,14 @@ export function shop(d: ShopDeps) {
         if (!b.segments.length) throw new ShopError('empty', 'the basket is empty');
         // The gateways record the purchaser on the booking: the contact comes before the hold.
         if (!b.customer?.email) throw new ShopError('contact', 'enter the e-mail of the person booking', 409);
+        // The signed-in customer's travel card, checked at SwissPass now: one cancelled since sign-in changes the price.
+        const changed = await checkCards(b);
+        if (changed.length) {
+          await price(b);
+          await save(b);
+          const t = changed[0]!;
+          throw new ShopError('card_changed', `SwissPass no longer shows a valid ${t.card === 'none' ? 'travel card' : t.card === 'ga' ? 'GA' : 'Half Fare travelcard'} for ${t.firstName}. The prices are updated: check them and book again.`, 409);
+        }
         // Offers from the travellers step stay valid for a while; ask again only when one is missing or about to lapse.
         const soon = now().getTime() + 2 * 60_000;
         if (b.segments.some((s) => !s.offer || (s.offer.until && Date.parse(s.offer.until) < soon))) await price(b);
@@ -712,7 +835,7 @@ export function shop(d: ShopDeps) {
             const prev = s.offer;
             s.offer = offer;
             try {
-              s.booking = await d.smapi.book(b.id, s, b.travellers, purchaser(b), n);
+              s.booking = await d.smapi.book(b.id, s, b.travellers, purchaser(b), n, accountsOf(b));
             } catch (e) {
               if (prev) s.offer = prev;
               s.booking = old;
@@ -1017,7 +1140,7 @@ export function shop(d: ShopDeps) {
      */
     async present(b: Basket): Promise<Basket> {
       const l = b.orderNo ? await d.store.ledger(b.id) : null;
-      const gone = (s: Segment, k: SegmentTicket) => !!k.refunded || s.booking?.status === 'refunded' || !!l?.cancelled[k.fulfillmentId];
+      const gone = (s: Segment, k: SegmentTicket) => !!k.refunded || s.booking?.status === 'refunded' || !!l?.cancelled[k.fulfillmentId] || k.status === 'cancelled';
       // Everything given back on the order, by the shop and by Plaza Admin (a whole booking refunded there has no
       // ticket amounts, a goodwill refund cancels no ticket at all).
       if (!b.segments.some((s) => s.tickets?.some((k) => gone(s, k)))) return l?.refunded ? { ...b, refundedTotal: l.refunded } : b;
@@ -1027,7 +1150,13 @@ export function shop(d: ShopDeps) {
         for (const k of s.tickets ?? []) {
           if (!gone(s, k)) continue;
           const c = l?.cancelled[k.fulfillmentId];
-          if (c && !k.refunded) k.refunded = { amount: { amount: c.amount ?? 0, currency: 'CHF' }, at: b.updatedAt, by: c.by };
+          // Cancelled by the operator: refund pending until support pays it back (then it shows as refunded by support).
+          if (c?.by === 'operator') {
+            k.status = 'cancelled';
+            k.cancelledBy = 'operator';
+            if (c.amount && !k.refunded) k.refunded = { amount: { amount: c.amount, currency: 'CHF' }, at: b.updatedAt, by: 'support' };
+            if (c.amount) delete k.refundPending;
+          } else if (c && !k.refunded) k.refunded = { amount: { amount: c.amount ?? 0, currency: 'CHF' }, at: b.updatedAt, by: c.by };
           delete k.barcode;
           delete k.controlNumber;
           k.documents = [];
@@ -1061,13 +1190,96 @@ export function shop(d: ShopDeps) {
         return changed ? save(b) : b;
       }),
 
-    /** OSDM webhook: find the basket by the gateway's booking id and read the ride again. */
-    async osdmEvent(ev: { eventType: string; bookingId: string }, findBasket: (bookingId: string) => Promise<string | null>): Promise<void> {
+    /**
+     * OSDM webhook (passed on by the provider's Perron): find the basket by the gateway's booking id. A ticket that
+     * changed (FULFILLMENT_CHANGED for one traveller: the operator cancelled their ride) is read again at the Perron;
+     * an operator cancel puts what that traveller paid in refund pending and tells the purchaser. Ride news: the ride
+     * is read again.
+     */
+    async osdmEvent(ev: { eventType: string; bookingId: string; fulfillmentIds?: string[] }, findBasket: (bookingId: string) => Promise<string | null>): Promise<void> {
       const basketId = await findBasket(ev.bookingId);
       if (!basketId) return;
       log({ source: 'ondemand', direction: 'webhook', type: ev.eventType, summary: `myBuxi: ${ev.eventType.toLowerCase().replace(/_/g, ' ')}`, basketId });
       if (ev.eventType === 'FULFILLMENT_AVAILABLE') return;
+      if (ev.eventType === 'FULFILLMENT_CHANGED' || ev.eventType === 'BOOKING_CANCELLED') {
+        await this.ticketsChanged(basketId, ev.bookingId, ev.fulfillmentIds);
+        if (ev.eventType === 'FULFILLMENT_CHANGED') return;
+      }
       await this.refreshRide(basketId);
+    },
+
+    /** Reads changed tickets again at the Perron (all of the booking's when the event names none). */
+    ticketsChanged: (basketId: string, bookingId: string, fulfillmentIds?: string[]) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        const s = b.segments.find((x) => x.booking?.id === bookingId);
+        const p = s && perronOf(s);
+        if (!s?.tickets?.length || !p) return b;
+        const ids = fulfillmentIds?.length ? fulfillmentIds : s.tickets.map((k) => k.fulfillmentId);
+        const cancelled: SegmentTicket[] = [];
+        for (const fid of ids) {
+          const k = s.tickets.find((x) => x.fulfillmentId === fid);
+          if (!k) continue;
+          const r = await p.ticket(fid).catch(() => null);
+          if (r && applyRecord(s, k, r)) cancelled.push(k);
+        }
+        if (!cancelled.length) return save(b);
+        for (const k of cancelled) {
+          const who = b.travellers.find((t) => t.id === k.passengerRef);
+          const name = who ? `${who.firstName} ${who.lastName}` : 'a traveller';
+          step(b, 'ticket_cancelled_by_operator', `${providerName(s)} cancelled ${name}'s ${what(s)} (${(k.cancelReason ?? 'no reason given').replace(/_/g, ' ')}): refund pending ${chf(k.refundPending?.amount ?? 0)}`, { fulfillmentId: k.fulfillmentId, traveller: k.passengerRef, reason: k.cancelReason, pending: k.refundPending?.amount ?? 0 }, 'refund_pending');
+          if (s.kind === 'ondemand' && s.seats) s.seats = Math.max(0, s.seats - 1);
+          if (b.customer?.email) {
+            try {
+              await d.mail({ ...operatorCancelMail(b, s, name, k, d.webUrl), to: b.customer.email, basketId: b.id });
+              log({ source: 'mail', direction: 'outbound', type: 'mail_sent', summary: `e-mail "${name}'s ride cancelled by ${providerName(s)}" to the customer`, basketId: b.id });
+            } catch (e) {
+              step(b, 'mail_failed', `cancellation e-mail not sent: ${problemText(e)}`);
+            }
+          }
+        }
+        return save(b);
+      }),
+
+    /**
+     * Plaza support pays back a ticket the operator cancelled (the admin's "Pay back"): in full, to the card.
+     * Reserved in the tables first (like every refund), then Stripe; a Stripe failure can be tried again.
+     */
+    settleOperatorCancel: (basketId: string, fulfillmentId: string, staff: string) =>
+      locked(basketId, async () => {
+        const b = await load(basketId);
+        const s = b.segments.find((x) => x.tickets?.some((k) => k.fulfillmentId === fulfillmentId));
+        const k = s?.tickets?.find((x) => x.fulfillmentId === fulfillmentId);
+        if (!s || !k) throw new ShopError('not_found', 'no such ticket on this order', 404);
+        const who = b.travellers.find((t) => t.id === k.passengerRef);
+        const label = `${who ? `${who.firstName} ${who.lastName}'s` : 'the'} ${what(s)} cancelled by ${providerName(s)}`;
+        const mailWhat = `${who ? `${who.firstName} ${who.lastName}'s` : 'the'} ${what(s)}, cancelled by ${providerName(s)}`;
+        const key = `${b.id}-${fulfillmentId}-operator`;
+        const prior = b.operatorRefunds?.find((r) => r.fulfillmentId === fulfillmentId);
+        if (prior && owes(prior) && b.payment?.paymentIntent) return retryPayBack(b, prior, key, label, mailWhat);
+        if (prior) throw new ShopError('already_refunded', 'this ticket was already paid back', 409);
+        if (k.cancelledBy !== 'operator' || !k.refundPending) throw new ShopError('not_pending', 'nothing is pending on this ticket', 409);
+        if (!canPayBack(b, k.refundPending.amount)) throw new ShopError('no_payment', 'there is no card payment to refund', 409);
+        const r: OperatorRefund = { segId: s.id, fulfillmentId, ...(k.passengerRef ? { travellerId: k.passengerRef } : {}), amount: k.refundPending, status: 'confirmed', by: staff, ...(k.cancelReason ? { reason: k.cancelReason } : {}), at: iso() };
+        try {
+          await d.store.claimOperatorRefund(b.id, { id: `RF-OP-${fulfillmentId}`, segId: s.id, fulfillmentId, amount: r.amount.amount, staff, reason: `operator cancel: ${(k.cancelReason ?? 'no reason').replace(/_/g, ' ')}` });
+        } catch (e) {
+          if (!(e instanceof RefundRefused)) throw e;
+          step(b, 'refund_refused', `refund refused: ${e.message}`, undefined, 'refused');
+          throw new ShopError(e.code, e.message, 409);
+        }
+        b.operatorRefunds = [...(b.operatorRefunds ?? []), r];
+        k.refunded = { amount: r.amount, at: r.at, by: 'support' };
+        delete k.refundPending;
+        step(b, 'refund_settled', `${staff} pays back ${chf(r.amount.amount)} for ${label}`);
+        return finishPayBack(b, r, key, label, mailWhat);
+      }),
+
+    /** A traveller's ticket by the link the purchaser passed on: what the provider's Perron keeps now. */
+    async ticketByLink(link: string): Promise<TicketRecord | null> {
+      const p = link.startsWith('sbb.') ? d.perrons?.smapi : link.startsWith('mybuxi.') ? d.perrons?.ondemand : undefined;
+      if (!p) return null;
+      return p.link(link);
     },
 
     /** One traveller's ticket PDF: inline content, or fetched from the gateway's download link. */

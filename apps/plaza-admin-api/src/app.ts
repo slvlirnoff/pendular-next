@@ -253,6 +253,35 @@ export function createApp(o: AppOptions) {
     return c.json(await Q.orderDetail(db, scope(c), b.order_id));
   });
 
+  // An operator cancelled one traveller's ticket (e.g. myBuxi through its Perron portal): the shop marked it
+  // refund pending. Paying it back moves real money (Stripe), so the shop API does it; this route checks the
+  // role and the limit, then asks the shop.
+  app.post('/tickets/:id/settle', async (c) => {
+    const denied = need(c, 'admin', 'support');
+    if (denied) return denied;
+    if (!o.plazaApi || !o.demoToken) return c.json({ error: 'not_configured', message: 'Paying back is not set up on this server.' }, 409);
+    const t = (await db.query<{ id: string; order_id: string; basket_id: string; cancelled_by: string | null; refund_pending_chf: number | string }>(
+      'select t.id, b.order_id, b.basket_id, t.cancelled_by, t.refund_pending_chf from ticket t join booking b on b.id = t.booking_id where t.id = $1', [c.req.param('id')])).rows[0];
+    if (!t) return c.json({ error: 'not_found', message: 'No such ticket.' }, 404);
+    const pending = Number(t.refund_pending_chf ?? 0);
+    if (t.cancelled_by !== 'operator' || pending <= 0) return c.json({ error: 'not_pending', message: 'Nothing is pending on this ticket.' }, 409);
+    const session = c.get('session');
+    if (session.role === 'support' && pending > SUPPORT_REFUND_LIMIT_CHF) return c.json({ error: 'over_limit', message: `Support refunds up to CHF ${SUPPORT_REFUND_LIMIT_CHF}.` }, 403);
+    const fid = t.id.replace(/^T-/, '');
+    let res: Response;
+    try {
+      res = await fetch(`${o.plazaApi}/api/backoffice/baskets/${encodeURIComponent(t.basket_id)}/tickets/${encodeURIComponent(fid)}/settle`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Backoffice-Token': o.demoToken }, body: JSON.stringify({ staff: session.staff }), signal: AbortSignal.timeout(20_000),
+      });
+    } catch {
+      return c.json({ error: 'shop_unreachable', message: 'The shop did not answer. Try again.' }, 502);
+    }
+    const out = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+    if (!res.ok) return c.json({ error: out.error ?? 'settle_failed', message: out.message ?? 'The shop could not pay this back.' }, res.status === 409 ? 409 : 502);
+    await audit(session.staff, 'settle_operator_cancel', t.id, { amount: pending });
+    return c.json(await Q.orderDetail(db, scope(c), t.order_id));
+  });
+
   app.post('/tickets/:id/resend', async (c) => {
     const denied = need(c, 'admin', 'support');
     if (denied) return denied;

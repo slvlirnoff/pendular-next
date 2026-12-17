@@ -1,7 +1,9 @@
 /** Calls to the Plaza API (same origin; /api is proxied in dev). Errors arrive as plain sentences. */
 import type { Basket, Customer, PassKind, PassProduct, Place, SbbProduct, TimeWindow, Traveller } from '../../plaza-api/src/domain/types';
 import type { CatalogueProduct } from '../../plaza-api/src/catalogue';
+import type { Ticket as TicketRecord } from '../../../packages/schemas/src/index';
 
+export type { TicketRecord };
 export type { Basket, Customer, CatalogueProduct, PassKind, PassProduct, Place, SbbProduct, Traveller };
 
 /** A pass in the catalogue (price in centimes, for one zone). */
@@ -78,7 +80,7 @@ export interface Config {
   demo: boolean;
   /** Hosted demo: Reset puts back only this visitor's baskets. */
   publicDemo?: boolean;
-  partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string };
+  partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string; mybuxiPortal?: string };
   plazaEvents: string;
 }
 
@@ -140,6 +142,8 @@ export const api = {
   rideStatus: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/ride-status`),
   reset: () => call<{ ok: boolean; scope: 'mine' | 'all'; baskets?: number; partners: string }>('POST', '/api/demo/reset'),
   orders: () => call<{ orders: OrderLine[] }>('GET', '/api/me/orders'),
+  /** A traveller's own ticket, by the link the purchaser passed on: what the provider keeps now. */
+  ticket: (link: string) => call<{ ticket: TicketRecord; rev: number; linkUntil?: string }>('GET', `/api/tickets/${encodeURIComponent(link)}`),
   pdfUrl: (id: string, seg: string, n: number) => {
     const t = token(id);
     return `/api/baskets/${id}/segments/${seg}/tickets/${n}/ticket.pdf${t ? `?t=${encodeURIComponent(t)}` : ''}`;

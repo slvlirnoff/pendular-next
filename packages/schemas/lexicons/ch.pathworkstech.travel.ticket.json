@@ -1,0 +1,58 @@
+{
+  "lexicon": 1,
+  "id": "ch.pathworkstech.travel.ticket",
+  "description": "One traveller's ticket (an OSDM fulfillment), kept by the provider's Perron. The record key is the fulfillment id. The barcode is the provider's own; the provider checks it.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["fulfillmentId", "provider", "bookingId", "passenger", "summary", "status", "issuedAt", "statusChangedAt"],
+        "properties": {
+          "fulfillmentId": { "type": "string", "maxLength": 128, "description": "Never changes: the key to find the same ticket again in every copy." },
+          "provider": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#provider" },
+          "bookingId": { "type": "string", "maxLength": 128 },
+          "bookingCode": { "type": "string", "maxLength": 64 },
+          "passenger": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#person" },
+          "purchaser": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#person" },
+          "kind": { "type": "string", "knownValues": ["train", "ride", "pass", "product"] },
+          "summary": { "type": "string", "maxLength": 512 },
+          "legs": { "type": "array", "maxLength": 16, "items": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#leg" } },
+          "validFrom": { "type": "string", "format": "datetime" },
+          "validUntil": { "type": "string", "format": "datetime" },
+          "price": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#money" },
+          "barcode": { "type": "ref", "ref": "#barcode" },
+          "controlNumber": { "type": "string", "maxLength": 64 },
+          "documentUrl": { "type": "string", "format": "uri" },
+          "status": { "type": "string", "knownValues": ["active", "cancelled", "refunded", "used"] },
+          "cancelledBy": { "type": "string", "knownValues": ["operator", "purchaser"], "description": "Who cancelled: an operator cancel is owed back in full, a purchaser cancel follows the tariff." },
+          "cancelReason": { "type": "string", "knownValues": ["passenger_hotline_cancel", "service_disruption", "vehicle_unavailable", "purchaser_request"], "description": "A code only; the operator's own notes stay in its back office." },
+          "issuedAt": { "type": "string", "format": "datetime" },
+          "statusChangedAt": { "type": "string", "format": "datetime" },
+          "extras": { "type": "array", "maxLength": 8, "items": { "type": "union", "refs": ["#rideStatus"] }, "description": "Operator extras; the union is open, so a reader skips what it does not know." }
+        }
+      }
+    },
+    "barcode": {
+      "type": "object",
+      "description": "What the provider's controller scans, as the provider issued it.",
+      "required": ["format", "data"],
+      "properties": {
+        "format": { "type": "string", "knownValues": ["qr", "aztec", "text"] },
+        "data": { "type": "string", "maxLength": 4096 }
+      }
+    },
+    "rideStatus": {
+      "type": "object",
+      "description": "An on-demand ride's live state.",
+      "required": ["status"],
+      "properties": {
+        "status": { "type": "string", "knownValues": ["BOOKED", "WINDOW_NARROWED", "TIME_CONFIRMED", "VEHICLE_ON_ITS_WAY", "PICKED_UP", "DROPPED_OFF", "CANCELLED"] },
+        "windowStart": { "type": "string", "format": "datetime" },
+        "windowEnd": { "type": "string", "format": "datetime" },
+        "vehicle": { "type": "string", "maxLength": 128 }
+      }
+    }
+  }
+}

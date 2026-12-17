@@ -1,0 +1,120 @@
+/**
+ * myBuxi's Perron in front of the myBuxi mock (both in-process): a booking made through the Perron leaves one
+ * record per rider in the shared ticket schema; the provider cancels one rider in the Perron's portal, its
+ * webhook reaches the Perron, the record turns cancelled by the operator, and the event goes on to Plaza.
+ */
+import { createServer, type Server } from 'node:http';
+import { serve } from '@hono/node-server';
+import { createOsdmClient } from '@pareto/osdm';
+import type { BookingResponse, FulfillmentCollectionResponse, OfferCollectionResponse } from '@pareto/osdm/smapi';
+import { stopRef } from '@pareto/osdm/smapi';
+import type { TripCollectionResponse } from '@pareto/osdm/ondemand';
+import { Lexicons } from '@atproto/lexicon';
+import { LEXICONS } from '@pareto/schemas/lexicons';
+import { NSID, type Ticket } from '@pareto/schemas';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { configFromEnv, createPartners } from '../../partners/src/partners.js';
+import { createPerron, type Perron } from '../src/perron.js';
+
+const BASE = 18950;
+const url = (n: number) => `http://127.0.0.1:${BASE + n}`;
+const lex = new Lexicons(LEXICONS as never);
+
+let perron: Perron;
+let close: () => void;
+const received: { body: string }[] = [];
+
+beforeAll(async () => {
+  const plaza: Server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => (body += d));
+    req.on('end', () => { received.push({ body }); res.writeHead(204).end(); });
+  });
+  await new Promise<void>((r) => plaza.listen(BASE + 91, '127.0.0.1', r));
+  process.env.ONDEMAND_WEBHOOK_URL = `${url(12)}/x-perron/webhooks/osdm`;
+  const cfg = configFromEnv({ PARTNERS_HUB_PORT: String(BASE), SWISSPASS_PORT: String(BASE + 1), STRIPE_MOCK_PORT: String(BASE + 2), SMAPI_PORT: String(BASE + 3), ONDEMAND_PORT: String(BASE + 4), ONDEMAND_PUBLIC_URL: url(4), MAILPIT_API: 'http://127.0.0.1:9', DEMO_RESET_EVERY_S: '0' });
+  const p = createPartners(cfg);
+  const mock = serve({ fetch: p.byName.ondemand.app.fetch, port: BASE + 4, hostname: '127.0.0.1' });
+  perron = createPerron({ id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, client: { id: 'perron', secret: 'perron-demo-secret' }, publicUrl: url(12), portal: true, marketplaces: [{ name: 'Plaza', key: 'k', webhookUrl: `${url(91)}/api/webhooks/osdm` }] });
+  const gw = serve({ fetch: perron.app.fetch, port: BASE + 12, hostname: '127.0.0.1' });
+  close = () => { mock.close(); gw.close(); plaza.close(); };
+});
+afterAll(() => close());
+
+const until = async <T>(fn: () => Promise<T | undefined | null | false> | T | undefined | null | false, ms = 6000): Promise<T> => {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() - t0 > ms) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 30));
+  }
+};
+const key = { 'X-Perron-Key': 'k' };
+
+describe('myBuxi Perron', () => {
+  it('keeps a ticket per rider, and an operator cancel of one rider reaches the record and the marketplace', async () => {
+    // Plaza's own client, through the Perron (base and token address are the Perron's).
+    const od = createOsdmClient({ base: url(12), tokenUrl: `${url(12)}/oauth/token`, clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret', headers: { 'X-Plaza-Basket': 'B-PERRON' } });
+    const at = new Date(Date.now() + 2 * 86400_000);
+    at.setUTCHours(9, 0, 0, 0);
+    const riders = [
+      { externalRef: 'T1', type: 'PERSON', dateOfBirth: '1988-04-12' },
+      { externalRef: 'T2', type: 'PERSON', dateOfBirth: '1995-09-03' },
+    ];
+    const t = await od.post<TripCollectionResponse>('/trips-collection', { origin: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505165') }, destination: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505163') }, departureTime: at.toISOString(), parameters: { numberOfPassengers: 2 } });
+    const o = await od.post<OfferCollectionResponse>('/offers', { tripIds: [t.trips[0]!.id], anonymousPassengerSpecifications: riders });
+    const b = await od.post<BookingResponse>('/bookings', {
+      offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: ['T1', 'T2'] }],
+      passengerSpecifications: [
+        { ...riders[0], detail: { firstName: 'Anna', lastName: 'Muster' }, 'x-account': 'acct:anna' },
+        { ...riders[1], detail: { firstName: 'Luca', lastName: 'Bianchi' } },
+      ],
+      purchaser: { externalRef: 'purchaser', detail: { firstName: 'Anna', lastName: 'Muster', email: 'anna@example.ch' }, 'x-account': 'acct:anna' },
+    });
+    const ff = await od.post<FulfillmentCollectionResponse>(`/bookings/${b.booking!.id}/fulfillments`, {});
+    expect(ff.fulfillments).toHaveLength(2);
+
+    const list = (await (await fetch(`${url(12)}/x-perron/tickets?booking=${b.booking!.id}`, { headers: key })).json()) as { records: { value: Ticket; link: string }[] };
+    expect(list.records).toHaveLength(2);
+    for (const r of list.records) expect(() => lex.assertValidRecord(NSID.ticket, r.value)).not.toThrow();
+    const luca = list.records.find((r) => r.value.passenger.firstName === 'Luca')!;
+    expect(luca.value).toMatchObject({ status: 'active', kind: 'ride', provider: { id: 'mybuxi' }, purchaser: { account: 'acct:anna' }, price: { amount: 800, currency: 'CHF' } });
+    expect(luca.value.barcode?.data).toContain(luca.value.fulfillmentId);
+    expect(list.records.find((r) => r.value.passenger.firstName === 'Anna')!.value.passenger.account).toBe('acct:anna');
+    // Only the purchaser's tickets, by account; no key, no records.
+    const mine = (await (await fetch(`${url(12)}/x-perron/tickets?passenger=acct:anna`, { headers: key })).json()) as { records: unknown[] };
+    expect(mine.records).toHaveLength(1);
+    expect((await fetch(`${url(12)}/x-perron/tickets`)).status).toBe(401);
+    // The traveller's link works without a key.
+    const link = (await (await fetch(`${url(12)}/x-perron/links/${luca.link}`)).json()) as { value: Ticket };
+    expect(link.value.fulfillmentId).toBe(luca.value.fulfillmentId);
+
+    // Reading the booking again (twice, and a fresh check) keeps each rider's price.
+    await od.get(`/bookings/${b.booking!.id}`);
+    await od.get(`/bookings/${b.booking!.id}`);
+    const fresh = (await (await fetch(`${url(12)}/x-perron/tickets/${luca.value.fulfillmentId}?fresh=1`, { headers: key })).json()) as { value: Ticket };
+    expect(fresh.value.price).toEqual({ amount: 800, currency: 'CHF' });
+
+    // myBuxi cancels Luca's ride in its portal.
+    const page = await (await fetch(`${url(12)}/portal?basket=B-PERRON`)).text();
+    expect(page).toContain('Luca Bianchi');
+    const r = await fetch(`${url(12)}/portal/tickets/${luca.value.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: 'B-PERRON', reason: 'passenger_hotline_cancel' }), redirect: 'manual' });
+    expect(r.status).toBe(303);
+    const after = (await (await fetch(`${url(12)}/x-perron/tickets/${luca.value.fulfillmentId}`, { headers: key })).json()) as { value: Ticket; rev: number };
+    expect(after.value).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', cancelReason: 'passenger_hotline_cancel', price: { amount: 800, currency: 'CHF' } });
+    expect(after.value.barcode).toBeTruthy();
+    // Anna's ticket stays.
+    const anna = (await (await fetch(`${url(12)}/x-perron/tickets?passenger=acct:anna`, { headers: key })).json()) as { records: { value: Ticket }[] };
+    expect(anna.records[0]!.value.status).toBe('active');
+    // The provider's webhook reached the Perron and went on to Plaza, naming the one ticket.
+    const ev = await until(() => received.map((x) => JSON.parse(x.body)).find((e) => e.eventType === 'FULFILLMENT_CHANGED'));
+    expect(ev.fulfillmentIds).toEqual([luca.value.fulfillmentId]);
+    // A refund offer over a ticket the operator cancelled is refused at the provider.
+    const refused = await od.post(`/bookings/${b.booking!.id}/refund-offers`, { fulfillmentIds: [luca.value.fulfillmentId] }).catch((e: { status: number }) => e);
+    expect((refused as { status: number }).status).toBe(409);
+    // Changes since a revision: the cancelled ticket only.
+    const since = (await (await fetch(`${url(12)}/x-perron/tickets?since=${after.rev - 1}`, { headers: key })).json()) as { records: { value: Ticket }[] };
+    expect(since.records.map((x) => x.value.fulfillmentId)).toEqual([luca.value.fulfillmentId]);
+  });
+});

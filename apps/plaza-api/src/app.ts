@@ -29,7 +29,7 @@ export interface AppDeps {
   resetStore: () => Promise<void>;
   webUrl: string;
   /** Shown to the web app: where the partners' hub and consoles are. */
-  partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string };
+  partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string; mybuxiPortal?: string };
   /** Resets the mocks and Mailpit too (hub POST /reset). */
   resetPartners?: () => Promise<void>;
   /** Hub POST /reset?basket=: that basket's fault switches back to normal. */
@@ -302,10 +302,32 @@ export function plazaApp(d: AppDeps) {
     return c.json({ received: true });
   });
   app.post('/api/webhooks/osdm', async (c) => {
-    const ev = await c.req.json<{ eventType: string; bookingId: string }>();
+    const ev = await c.req.json<{ eventType: string; bookingId: string; fulfillmentIds?: string[] }>();
     if (!ev?.eventType || !ev.bookingId) return c.json({ error: 'event' }, 400);
     await d.shop.osdmEvent(ev, d.findBasket);
     return c.body(null, 204);
+  });
+
+  // --- A traveller's own ticket, by the link the purchaser passed on (the provider's Perron keeps it) ---
+  app.get('/api/tickets/:link', async (c) => {
+    const link = c.req.param('link');
+    if (!/^(sbb|mybuxi)\.[A-Za-z0-9_-]{16,64}$/.test(link)) throw new ShopError('not_found', 'no such ticket', 404);
+    const r = await d.shop.ticketByLink(link);
+    if (!r) throw new ShopError('not_found', 'no such ticket', 404);
+    // The traveller's view: no accounts, no purchaser, no document address. A cancelled or refunded ticket
+    // shows its status, not its barcode.
+    const { purchaser: _p, documentUrl: _d, ...v } = r.value;
+    const { account: _a, ...passenger } = v.passenger;
+    const shown = { ...v, passenger };
+    return c.json({ ticket: v.status === 'active' ? shown : { ...shown, barcode: undefined, controlNumber: undefined }, rev: r.rev, ...(r.linkUntil ? { linkUntil: r.linkUntil } : {}) });
+  });
+
+  // --- Back office (Plaza Admin's API, with the token it holds): pay back a ticket the operator cancelled ---
+  app.post('/api/backoffice/baskets/:id/tickets/:fid/settle', async (c) => {
+    if (!d.adminToken || !same(c.req.header('x-backoffice-token') ?? '', d.adminToken)) return c.json({ error: 'forbidden', message: 'back office only' }, 403);
+    const body = (await c.req.json().catch(() => ({}))) as { staff?: string };
+    const b = await d.shop.settleOperatorCancel(c.req.param('id'), c.req.param('fid'), String(body.staff ?? 'support').slice(0, 120));
+    return c.json({ ok: true, orderNo: b.orderNo, refunded: b.payment?.refunded ?? 0 });
   });
 
   // --- Demo ---

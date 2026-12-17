@@ -1,0 +1,50 @@
+{
+  "lexicon": 1,
+  "id": "ch.pathworkstech.travel.defs",
+  "description": "Shapes the travel records share: a provider, a person, an amount of money, a leg.",
+  "defs": {
+    "provider": {
+      "type": "object",
+      "description": "The company that issued the record (the ticket or pass is theirs).",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "knownValues": ["sbb", "mybuxi", "swisspass"] },
+        "name": { "type": "string", "maxLength": 128 },
+        "code": { "type": "string", "maxLength": 16, "description": "Company code, e.g. RICS 1185 for SBB, 9039 for myBuxi." }
+      }
+    },
+    "person": {
+      "type": "object",
+      "description": "A traveller or a purchaser as the provider knows them.",
+      "properties": {
+        "ref": { "type": "string", "maxLength": 128, "description": "The marketplace's reference for this person in the booking (OSDM externalRef)." },
+        "account": { "type": "string", "maxLength": 256, "description": "The person's traveller account, when known (opaque; e.g. a SwissPass-backed account id)." },
+        "firstName": { "type": "string", "maxLength": 128 },
+        "lastName": { "type": "string", "maxLength": 128 },
+        "birthDate": { "type": "string", "maxLength": 10, "description": "yyyy-mm-dd" }
+      }
+    },
+    "money": {
+      "type": "object",
+      "description": "An amount in the currency's minor unit (Rappen for CHF): never a float.",
+      "required": ["amount", "currency"],
+      "properties": {
+        "amount": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 }
+      }
+    },
+    "leg": {
+      "type": "object",
+      "description": "One vehicle of the trip the ticket covers.",
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "type": "string", "maxLength": 256 },
+        "to": { "type": "string", "maxLength": 256 },
+        "departure": { "type": "string", "format": "datetime" },
+        "arrival": { "type": "string", "format": "datetime" },
+        "line": { "type": "string", "maxLength": 64 },
+        "mode": { "type": "string", "knownValues": ["train", "bus", "ondemand"] }
+      }
+    }
+  }
+}

@@ -9,6 +9,7 @@ one booking, paid with Stripe, signed in with SwissPass. Plaza itself is real; t
 | Plaza web (`apps/plaza`) | :5180 | `/api` proxied to the API |
 | Plaza API (`apps/plaza-api`) | :8791 | Hono, database `@pareto/plaza-db` (PLAZA_DATABASE_URL, else PGlite) |
 | Partners hub, SwissPass, Stripe, SMAPI, myBuxi mocks | :8800-8804 | `pnpm dev:partners` |
+| SBB and myBuxi Perrons (`apps/perron`) | :8811, :8812 | started by `pnpm dev:partners`; SMAPI and myBuxi go through them |
 | Mailpit | SMTP :1025, UI :8025 | the e-mails Plaza sends |
 
 `pnpm dev:plaza` runs the API and the web. Environment: see the header of `src/server.ts`
@@ -20,7 +21,10 @@ instead of the partners' panel).
 1. **Basket**: from a Paths link (`/basket/new?payload=<base64url TicketPayload>`; train rides in a row are one
    train segment, each `mode: 'ondemand'` leg a ride segment matched to the gateway's nearest pick-up), or from
    the catalogue (`/ride/gotthard`: `/trips-collection` proposes pick-ups ±15 min, `/offers` by trip id).
-2. **Travellers**: name, birth date, Half Fare / GA picked by the customer (SwissPass shares no cards). Offers
+2. **Travellers**: name, birth date, Half Fare / GA. A customer signed in with SwissPass gets their own card
+   from SwissPass (scope `travelcards`, `GET /api/travel-cards`), locked on their traveller line; it is checked
+   again before the hold (client credentials, `GET /api/customers/{sub}/travel-cards`), and a card cancelled
+   meanwhile reprices the basket (`card_changed`). Other travellers' cards are picked by the customer. Offers
    are asked again with the passengers (OSDM `anonymousPassengerSpecifications`, cards HALBTAX / GA_2).
 3. **Hold**: provisional bookings at both gateways; the hold ends at the earliest `confirmationTimeLimit`.
    More time: SMAPI 1.1.29 has no on-hold offer, so release + book again; myBuxi sells an OSDM on-hold offer.
@@ -35,6 +39,15 @@ instead of the partners' panel).
    traveller's share (`perTraveller`) or what is left on the booking and order, counting Plaza Admin's refunds
    (checked in one transaction that locks the order row, like the admin); no ticket refunded twice; children
    are not left alone on a segment.
+
+6. **Tickets per traveller**: after the fulfilments, Plaza reads each traveller's record at the provider's Perron
+   (shared ticket schema, `packages/schemas`): live status and the traveller's own link (`/ticket/<link>` in the
+   shop, `GET /api/tickets/:link`). Bookings carry an opaque account per person (`x-account`).
+7. **Operator cancels one rider** (myBuxi portal, hotline): the provider sends `FULFILLMENT_CHANGED` for that
+   fulfilment, through its Perron. Plaza marks the ticket cancelled by the operator, keeps the others, and holds
+   the traveller's share as refund pending (`ticket.refund_pending_chf`, mail to the purchaser). Support pays it
+   back in full from the admin (`POST /api/backoffice/baskets/:id/tickets/:fid/settle`, token = `DEMO_ADMIN_TOKEN`,
+   called by plaza-admin-api), as a Stripe refund. The customer's own refund of that ticket is refused.
 
 Every step and partner call is an event (table `event`, read by the admin); internal steps stream as SSE at
 `/api/demo/events?basket=` in the mocks' console JSON (`partner: "plaza"`) for the Behind the scenes panel.

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type OrderLine, type OwnedPass, type Traveller } from '../api';
 import { Link, useApp } from '../App';
-import { chf, ddmmyyyy } from '../format';
+import { chf, ddmmyyyy, isoDate } from '../format';
 import type { Key } from '../i18n';
 
 /** The signed-in customer's orders (SwissPass account), newest first. */
@@ -60,6 +60,21 @@ export function AccountPage() {
         </table></div>
       )}
     </section>
+    {!!customer.cards?.length && (
+      <section className="card card-pad">
+        <h2>{t('swissPassCards')}</h2>
+        {customer.cards.map((p) => (
+          <div key={`${p.kind}-${p.number ?? ''}`} className="passline">
+            <b>{p.kind === 'ga' ? (p.travelClass === 1 ? t('cardGa1') : t('cardGa')) : p.kind === 'half-fare' ? t('cardHalf') : p.name ?? p.kind}</b>
+            <span className="tab">{p.number ?? ''}</span>
+            <span className="small muted">
+              {p.status === 'active' ? (p.validUntil ? t('cardValidUntil', { date: isoDate(p.validUntil.slice(0, 10)) }) : '') : t('cardRevoked')}
+            </span>
+          </div>
+        ))}
+        <span className="xs subtle">{t('swissPassCardsHint')}</span>
+      </section>
+    )}
     {passes.length > 0 && (
       <section className="card card-pad">
         <h2>{t('myPasses')}</h2>

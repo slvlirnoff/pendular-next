@@ -32,7 +32,7 @@ const payload = Buffer.from(
 const annaContact = { firstName: 'Anna', lastName: 'Muster', email: 'anna@example.ch' };
 const anna = [{ id: 'x', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-03-14', card: 'half-fare' as const }];
 
-async function setup() {
+async function setup(o: { swisspass?: Parameters<typeof shop>[0]['swisspass'] } = {}) {
   const st = fakeState();
   let clock = new Date('2026-12-16T15:00:00Z');
   const now = () => clock;
@@ -44,7 +44,7 @@ async function setup() {
   const smapi = smapiGateway({ base: 'http://smapi.test', tokenUrl: 'http://smapi.test/oauth2/v2.0/token', clientId: 'c', clientSecret: 's', fetch: f });
   const ondemand = onDemandGateway({ base: 'http://ondemand.test', tokenUrl: 'http://ondemand.test/oauth/token', clientId: 'c', clientSecret: 's', fetch: f });
   const stripe = stripeGateway({ secretKey: 'sk_test_x', webhookSecret: WHSEC, apiBase: 'http://stripe.test', fetch: f }, bus.log);
-  const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: 'http://plaza.test', now });
+  const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: 'http://plaza.test', now, ...(o.swisspass ? { swisspass: o.swisspass } : {}) });
   const app = plazaApp({
     shop: s,
     bus,
@@ -391,6 +391,34 @@ describe('Plaza shop', () => {
     await t.webhook('checkout.session.completed', session);
     const orders = await t.s.ordersOf(anna1);
     expect(orders.map((o) => [o.id, o.status])).toEqual([[b.id, 'confirmed']]);
+  });
+
+  it('takes the Half Fare from SwissPass, and reprices when SwissPass shows it cancelled before the hold', async () => {
+    const halfFare = (status: 'active' | 'revoked') => ({
+      $type: 'ch.pathworkstech.travel.pass' as const, issuer: { id: 'swisspass', name: 'SwissPass' }, kind: 'half-fare' as const, number: '508-114-772',
+      holder: { firstName: 'Anna', lastName: 'Muster', birthDate: '1988-03-14' }, validFrom: '2026-03-01', validUntil: '2027-02-28', status, statusChangedAt: '2026-12-16T15:00:00Z',
+    });
+    let now = halfFare('active');
+    const own = await setup({ swisspass: { cards: async () => [now] } });
+    const anna1 = { sub: 'sp-anna', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-03-14', email: 'anna@example.ch', cards: [halfFare('active')] };
+    const b = (await own.call('POST', '/api/baskets/from-paths', { payload })).json;
+    const signed = await own.s.signedIn(b.id, anna1);
+    expect(signed.travellers[0]).toMatchObject({ card: 'half-fare', cardFrom: { issuer: 'swisspass', number: '508-114-772' } });
+    const before = signed.segments[0]!.offer!.price.amount;
+    // Typing another card does not change the one SwissPass holds.
+    const typed = await own.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: [{ ...signed.travellers[0], card: 'none' }], contact: annaContact });
+    expect(typed.json.travellers[0].card).toBe('half-fare');
+    // Anna cancels her Half Fare at SwissPass: the hold is refused once, with the new prices.
+    now = halfFare('revoked');
+    const h = await own.call('POST', `/api/baskets/${b.id}/hold`);
+    expect(h.status).toBe(409);
+    expect(h.json.error).toBe('card_changed');
+    const after = (await own.call('GET', `/api/baskets/${b.id}`)).json;
+    expect(after.travellers[0].card).toBe('none');
+    expect(after.travellers[0].cardFrom).toBeUndefined();
+    expect(after.segments[0].offer.price.amount).toBe(before * 2);
+    expect(after.status).toBe('open');
+    expect((await own.call('POST', `/api/baskets/${b.id}/hold`)).status).toBe(200);
   });
 
   it('checks Junior travelcards on the server', async () => {

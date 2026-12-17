@@ -126,12 +126,17 @@ export { problemText };
 function shared(client: OsdmClient, cfg: GatewayConfig, operator = false) {
   return {
     /** attempt: a new booking for the same segment (after "More time") needs its own idempotency key. */
-    async book(basketId: string, s: Segment, ts: Traveller[], purchaser: { firstName?: string; lastName?: string; email?: string; phone?: string }, attempt = 0): Promise<SegmentBooking> {
+    /**
+     * accounts: the traveller accounts the provider's Perron files the tickets under (extension x-account on the
+     * purchaser and passenger specifications; the provider ignores it).
+     */
+    async book(basketId: string, s: Segment, ts: Traveller[], purchaser: { firstName?: string; lastName?: string; email?: string; phone?: string }, attempt = 0, accounts: { purchaser?: string; travellers?: Record<string, string> } = {}): Promise<SegmentBooking> {
       if (!s.offer) throw new Error('no offer');
+      const pur = purchaserSpec(purchaser);
       const req: smapi.BookingRequest = {
         offers: [{ offerId: s.offer.offerId, passengerRefs: ts.map((t) => t.id), afterSaleByRetailerOnly: null }],
-        passengerSpecifications: passengerSpecs(ts, s.departure, operator),
-        ...(purchaserSpec(purchaser) ? { purchaser: purchaserSpec(purchaser)! } : {}),
+        passengerSpecifications: passengerSpecs(ts, s.departure, operator).map((p) => (accounts.travellers?.[p.externalRef] ? ({ ...p, 'x-account': accounts.travellers[p.externalRef] } as typeof p) : p)),
+        ...(pur ? { purchaser: accounts.purchaser ? ({ ...pur, 'x-account': accounts.purchaser } as typeof pur) : pur } : {}),
         externalRef: `${basketId}-${s.id}`,
       };
       const r = await client.with({ 'X-Plaza-Basket': basketId }).post<smapi.BookingResponse>('/bookings', req, { idempotencyKey: `${basketId}-${s.id}-${s.offer.offerId}-${attempt}` });

@@ -1,0 +1,25 @@
+{
+  "name": "@pareto/perron",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/perron.ts",
+  "types": "src/perron.ts",
+  "exports": {
+    ".": "./src/perron.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.19.0",
+    "@pareto/osdm": "workspace:*",
+    "@pareto/schemas": "workspace:*",
+    "hono": "^4.13.0"
+  },
+  "devDependencies": {
+    "@atproto/lexicon": "^0.7.25",
+    "@pareto/partners": "workspace:*"
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "lexicon": 1,
+  "id": "ch.pathworkstech.travel.companion",
+  "description": "A person lets another account book for them. Kept by the person who grants it; revoked at any time.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "record": {
+        "type": "object",
+        "required": ["grantee", "scopes", "createdAt"],
+        "properties": {
+          "grantee": { "type": "string", "maxLength": 256, "description": "The traveller account allowed to book." },
+          "granteeName": { "type": "string", "maxLength": 256 },
+          "scopes": {
+            "type": "array",
+            "minLength": 1,
+            "maxLength": 8,
+            "items": { "type": "string", "knownValues": ["booking_profile", "passes", "tickets_cobooked", "tickets_all"] },
+            "description": "booking_profile: name and birth date for tickets; passes: check my travel cards; tickets_cobooked: deliver tickets bought together to me; tickets_all: see my other tickets."
+          },
+          "createdAt": { "type": "string", "format": "datetime" },
+          "revokedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

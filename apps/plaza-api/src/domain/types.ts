@@ -3,6 +3,10 @@
  * the on-demand gateway), the travellers, and once paid becomes an order with tickets.
  * Amounts are in centimes (CHF × 100).
  */
+import type { CancelReason, Pass as PassRecord } from '@pareto/schemas';
+
+/** A card as its issuer says (SwissPass for Half Fare and GA): the shared pass schema. */
+export type { PassRecord };
 
 export type Lang = 'en' | 'de' | 'fr' | 'it';
 
@@ -46,6 +50,8 @@ export interface Traveller {
   card: Card;
   /** A pass or card of the on-demand operator, for rides. */
   pass?: TravellerPass;
+  /** The card was read from its issuer (the signed-in customer's own SwissPass), not typed: number and last day. */
+  cardFrom?: { issuer: 'swisspass'; number?: string; validUntil?: string };
 }
 
 export interface Customer {
@@ -56,6 +62,8 @@ export interface Customer {
   birthDate?: string;
   email: string;
   phone?: string;
+  /** Travel cards on the customer's SwissPass (Half Fare, GA), read at sign-in and checked again before a hold. */
+  cards?: PassRecord[];
 }
 
 export interface Money {
@@ -140,6 +148,28 @@ export interface SegmentTicket {
   documents: TicketDocument[];
   /** Refunded for this traveller alone ("my son can't come"), or cancelled by Plaza support. */
   refunded?: { amount: Money; fee?: Money; at: string; by: 'customer' | 'support' };
+  /** Live status from the provider's Perron (shared ticket schema): active, or cancelled by the operator. */
+  status?: 'active' | 'cancelled' | 'refunded' | 'used';
+  cancelledBy?: 'operator' | 'purchaser';
+  cancelReason?: CancelReason;
+  statusAt?: string;
+  /** The traveller's own link to this ticket (from the Perron): the purchaser passes it on. */
+  link?: string;
+  /** Cancelled by the operator: what Plaza owes the purchaser until support pays it back. */
+  refundPending?: Money;
+}
+
+/** Money back for a ticket the operator cancelled: paid by Plaza support, in full. */
+export interface OperatorRefund {
+  segId: string;
+  fulfillmentId: string;
+  travellerId?: string;
+  amount: Money;
+  status: 'offered' | 'confirmed';
+  stripeRefundId?: string;
+  by: string;
+  reason?: CancelReason;
+  at: string;
 }
 
 /** One gateway's part of a traveller refund: an OSDM refund offer over that traveller's ticket. */
@@ -254,6 +284,8 @@ export interface Basket {
   extended?: number;
   /** The refund being offered for one traveller (one at a time), then the ones done. */
   travellerRefunds?: TravellerRefund[];
+  /** Tickets the operator cancelled, paid back by Plaza support. */
+  operatorRefunds?: OperatorRefund[];
 }
 
 /** One line of the basket's timeline; the admin reads them too. */

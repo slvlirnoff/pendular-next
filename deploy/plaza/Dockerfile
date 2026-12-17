@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # The Plaza demo (compose.yml next to this file): one Node image (target "node") for the shop API
-# (apps/plaza-api), the admin API (apps/plaza-admin-api) and the mock partners (apps/partners),
+# (apps/plaza-api), the admin API (apps/plaza-admin-api), the mock partners (apps/partners) and the
+# Perrons in front of them (apps/perron),
 # each started with its own command; and a small Caddy (target "web") with the two sites built in:
 # the shop at / and the admin at /admin/. Paths is the Pareto app image (deploy/Dockerfile.app).
 # Build context: the repository root.
@@ -19,14 +20,16 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/engine/package.json packages/engine/
 COPY packages/osdm/package.json packages/osdm/
 COPY packages/plaza-db/package.json packages/plaza-db/
+COPY packages/schemas/package.json packages/schemas/
 COPY apps/plaza-api/package.json apps/plaza-api/
 COPY apps/plaza-admin-api/package.json apps/plaza-admin-api/
 COPY apps/partners/package.json apps/partners/
+COPY apps/perron/package.json apps/perron/
 COPY apps/plaza/package.json apps/plaza/
 COPY apps/plaza-admin/package.json apps/plaza-admin/
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile \
-      --filter "@pareto/plaza-api..." --filter "@pareto/plaza-admin-api..." --filter "@pareto/partners..." \
+      --filter "@pareto/plaza-api..." --filter "@pareto/plaza-admin-api..." --filter "@pareto/partners..." --filter "@pareto/perron..." \
       --filter "@pareto/plaza-web..." --filter "@pareto/plaza-admin..." --filter "."
 
 # --- the two sites ---
@@ -43,6 +46,8 @@ COPY apps/web/public apps/web/public
 # The admin takes the design tokens of the Pareto site.
 COPY apps/web/src/styles apps/web/src/styles
 COPY apps/plaza-api/src apps/plaza-api/src
+# The shop's ticket page reads the shared ticket schema's types.
+COPY packages/schemas packages/schemas
 COPY apps/plaza apps/plaza
 COPY apps/plaza-admin apps/plaza-admin
 RUN VITE_PATHS_URL="$VITE_PATHS_URL" VITE_PLAZA_STATS_WEBSITE="$VITE_PLAZA_STATS_WEBSITE" VITE_PLAZA_ADMIN_URL="$VITE_PLAZA_ADMIN_URL" pnpm --filter @pareto/plaza-web build \
@@ -53,16 +58,18 @@ COPY --from=build /app/apps/plaza/dist /srv/shop
 COPY --from=build /app/apps/plaza-admin/dist /srv/admin
 COPY deploy/plaza/Caddyfile /etc/caddy/Caddyfile
 
-# --- node: the two APIs and the mocks, TypeScript run with tsx ---
+# --- node: the two APIs, the mocks and the Perrons, TypeScript run with tsx ---
 FROM deps AS node
 ENV NODE_ENV=production
 COPY tsconfig.base.json ./
 COPY packages/engine packages/engine
 COPY packages/osdm packages/osdm
 COPY packages/plaza-db packages/plaza-db
+COPY packages/schemas packages/schemas
 COPY apps/plaza-api apps/plaza-api
 COPY apps/plaza-admin-api apps/plaza-admin-api
 COPY apps/partners apps/partners
+COPY apps/perron apps/perron
 USER node
 # Each service sets its working directory (compose.yml) and runs: tsx src/server.ts
 WORKDIR /app/apps/plaza-api

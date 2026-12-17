@@ -4,11 +4,15 @@
  * assumptions; this test does not (review of PR 242, round 1).
  * Flow: a family of four from a Paths link (train Zürich HB → Andermatt + myBuxi to Realp), booked by someone
  * who stays home, hold, "More time", Stripe Checkout with the 4242 test card, webhook, tickets, ride status, refund.
+ * Plaza's OSDM calls go through the providers' Perrons (apps/perron), as in the demo; myBuxi's webhooks reach Plaza
+ * through its Perron.
  */
 import { serve } from '@hono/node-server';
-import { pgliteClient } from '@pareto/plaza-db';
+import { pgClient, pgliteClient } from '@pareto/plaza-db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configFromEnv, createPartners } from '../../partners/src/partners.js';
+import { createPerron } from '../../perron/src/perron.js';
+import { perronClient } from '../src/partners/perron.js';
 import { plazaApp } from '../src/app.js';
 import { eventBus } from '../src/events.js';
 import { memoryMailer } from '../src/mail.js';
@@ -72,7 +76,7 @@ let stripeDown = false;
 
 beforeAll(async () => {
   process.env.STRIPE_WEBHOOK_URL = `http://127.0.0.1:${PLAZA}/api/webhooks/stripe`;
-  process.env.ONDEMAND_WEBHOOK_URL = `http://127.0.0.1:${PLAZA}/api/webhooks/osdm`;
+  process.env.ONDEMAND_WEBHOOK_URL = `${url(12)}/x-perron/webhooks/osdm`;
   const cfg = configFromEnv({
     PARTNERS_HUB_PORT: String(BASE), SWISSPASS_PORT: String(BASE + 1), STRIPE_MOCK_PORT: String(BASE + 2), SMAPI_PORT: String(BASE + 3), ONDEMAND_PORT: String(BASE + 4),
     PARTNERS_HUB_PUBLIC_URL: url(0), SWISSPASS_PUBLIC_URL: url(1), STRIPE_MOCK_PUBLIC_URL: url(2), SMAPI_PUBLIC_URL: url(3), ONDEMAND_PUBLIC_URL: url(4),
@@ -81,19 +85,34 @@ beforeAll(async () => {
   const partners = createPartners(cfg);
   const servers = [serve({ fetch: partners.hub.app.fetch, port: BASE, hostname: '127.0.0.1' }), ...partners.mocks.map((m) => serve({ fetch: m.app.fetch, port: m.info.port, hostname: '127.0.0.1' }))];
 
-  db = await pgliteClient();
+  // The providers' Perrons in front of the SMAPI and myBuxi mocks.
+  const pc = { client: { id: 'perron', secret: 'perron-demo-secret' }, marketplaces: [{ name: 'Plaza', key: 'plaza-test-key', webhookUrl: `http://127.0.0.1:${PLAZA}/api/webhooks/osdm` }] };
+  const sbbPerron = createPerron({ ...pc, id: 'sbb', name: 'SBB', code: '1185', upstream: url(3), tokenUrl: `${url(3)}/oauth2/v2.0/token`, publicUrl: url(11) });
+  const mybuxiPerron = createPerron({ ...pc, id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, publicUrl: url(12), portal: true });
+  servers.push(serve({ fetch: sbbPerron.app.fetch, port: BASE + 11, hostname: '127.0.0.1' }), serve({ fetch: mybuxiPerron.app.fetch, port: BASE + 12, hostname: '127.0.0.1' }));
+
+  // PLAZA_TEST_DATABASE_URL: the same on a real Postgres (in a schema of its own), which refuses some SQL PGlite takes.
+  const pgUrl = process.env.PLAZA_TEST_DATABASE_URL;
+  if (pgUrl) {
+    const schema = `plaza_partners_${Date.now()}`;
+    await pgClient(pgUrl).query(`create schema ${schema}`);
+    const u = new URL(pgUrl);
+    u.searchParams.set('options', `-c search_path=${schema}`);
+    db = pgClient(u.toString()) as unknown as typeof db;
+  } else db = await pgliteClient();
   const store = await dbStore(db);
   const bus = eventBus(store);
   mail = memoryMailer();
   const creds = { clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret' };
-  const smapi = smapiGateway({ base: url(3), tokenUrl: `${url(3)}/oauth2/v2.0/token`, ...creds });
-  const ondemand = onDemandGateway({ base: url(4), tokenUrl: `${url(4)}/oauth/token`, ...creds });
+  const smapi = smapiGateway({ base: url(11), tokenUrl: `${url(11)}/oauth2/v2.0/token`, ...creds });
+  const ondemand = onDemandGateway({ base: url(12), tokenUrl: `${url(12)}/oauth/token`, ...creds });
+  const perrons = { smapi: perronClient({ base: url(11), key: 'plaza-test-key' }), ondemand: perronClient({ base: url(12), key: 'plaza-test-key' }) };
   const stripe = stripeGateway({ secretKey: 'sk_test_mock_plaza', webhookSecret: 'whsec_mock_plaza', apiBase: url(2) }, bus.log);
   // Stripe refunds can be made to fail (review of PR 246: a failed card refund must not read as a success).
   const flaky: typeof stripe = { ...stripe, refund: (...a) => (stripeDown ? Promise.reject(new Error('Stripe is not answering')) : stripe.refund(...a)) };
-  const s = shop({ store, bus, smapi, ondemand, stripe: flaky, mail, webUrl: 'http://plaza.test' });
+  const s = shop({ store, bus, smapi, ondemand, stripe: flaky, mail, webUrl: 'http://plaza.test', perrons });
   const findBasket = async (bookingId: string) => (await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId])).rows[0]?.basket_id ?? null;
-  const app = plazaApp({ shop: s, bus, swisspass: {} as SwissPass, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {} });
+  const app = plazaApp({ shop: s, bus, swisspass: {} as SwissPass, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {}, adminToken: 'backoffice-test' });
   const plaza = serve({ fetch: app.fetch, port: PLAZA, hostname: '127.0.0.1' });
   await new Promise((r) => setTimeout(r, 50));
 
@@ -465,5 +484,84 @@ describe('Plaza with the partner mocks', () => {
     const tp = await call('PUT', `/api/baskets/${stp.json.id}/travellers`, { travellers: family, contact: booker });
     expect(tp.json.segments[0].offer.perTraveller).toEqual({ T1: 40500, T2: 40500, T3: 0, T4: 0 });
     expect(Date.parse(tp.json.segments[0].product.validUntil) - Date.parse(tp.json.segments[0].product.validFrom)).toBe((3 * 24 + 5) * 3600_000);
+  }, 30_000);
+  it('myBuxi cancels one rider through its Perron: the ticket shows cancelled, refund pending, then support pays it back', async () => {
+    // Anna books for herself and Luca (the demo story); the train and the ride, one ticket each per operator.
+    const two = [family[0]!, { id: '', firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03', card: 'ga' }];
+    const id = (await call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
+    await call('PUT', `/api/baskets/${id}/travellers`, { travellers: two, contact: { email: 'anna.muster@example.ch' } });
+    expect((await call('POST', `/api/baskets/${id}/hold`)).status).toBe(200);
+    const c = await call('POST', `/api/baskets/${id}/checkout`, { email: 'anna.muster@example.ch', accept: true });
+    await fetch(c.json.payment.url, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
+    const done = await until(async () => {
+      const r = await call('GET', `/api/baskets/${id}`);
+      return r.json.status === 'confirmed' && r.json;
+    });
+    // Every ticket has its record at the provider's Perron: live status, the provider's barcode, a link of its own.
+    for (const s of done.segments) for (const k of s.tickets) expect(k).toMatchObject({ status: 'active', link: expect.stringMatching(/^(sbb|mybuxi)\./) });
+    const ride = done.segments[1];
+    const luca = ride.tickets.find((k: any) => k.passengerRef === 'T2');
+    const anna = ride.tickets.find((k: any) => k.passengerRef === 'T1');
+    // Luca's own link: his ticket, the provider's barcode, without the order.
+    const own = await call('GET', `/api/tickets/${luca.link}`);
+    expect(own.status).toBe(200);
+    expect(own.json.ticket).toMatchObject({ $type: 'ch.pathworkstech.travel.ticket', fulfillmentId: luca.fulfillmentId, status: 'active', passenger: { firstName: 'Luca', lastName: 'Bianchi' }, provider: { id: 'mybuxi' } });
+    expect(own.json.ticket.barcode.data).toBe(luca.barcode);
+    expect(own.json.ticket.purchaser).toBeUndefined();
+    expect(own.json.ticket.documentUrl).toBeUndefined();
+    expect(own.json.ticket.passenger.account).toBeUndefined();
+    expect((await call('GET', '/api/tickets/mybuxi.nonexistentnonexistent')).status).toBe(404);
+
+    // myBuxi cancels Luca's ride in its Perron portal (he rang the hotline).
+    mail.box.length = 0;
+    const r = await fetch(`${url(12)}/portal/tickets/${luca.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: id, reason: 'passenger_hotline_cancel' }), redirect: 'manual' });
+    expect(r.status).toBe(303);
+    const after = await until(async () => {
+      const x = await call('GET', `/api/baskets/${id}`);
+      return x.json.segments[1].tickets.find((k: any) => k.passengerRef === 'T2').status === 'cancelled' && x.json;
+    });
+    const gone = after.segments[1].tickets.find((k: any) => k.passengerRef === 'T2');
+    expect(gone).toMatchObject({ cancelledBy: 'operator', cancelReason: 'passenger_hotline_cancel', refundPending: { amount: 800, currency: 'CHF' } });
+    expect(gone.barcode).toBeUndefined();
+    expect(after.segments[1].tickets.find((k: any) => k.passengerRef === 'T1')).toMatchObject({ status: 'active' });
+    expect(after.segments[1].tickets.find((k: any) => k.passengerRef === 'T1').barcode).toBe(anna.barcode);
+    expect(after.segments[0].tickets.every((k: any) => k.status === 'active')).toBe(true);
+    // The admin's tables: cancelled by the operator, CHF 8 pending; the purchaser is told.
+    const row = (await db.query<{ status: string; cancelled_by: string; cancel_reason: string; refund_pending_chf: string }>('select status, cancelled_by, cancel_reason, refund_pending_chf from ticket where id = $1', [`T-${luca.fulfillmentId}`])).rows[0]!;
+    expect(row).toMatchObject({ status: 'cancelled', cancelled_by: 'operator', cancel_reason: 'passenger_hotline_cancel' });
+    expect(Number(row.refund_pending_chf)).toBe(8);
+    const cancelMail = await until(async () => mail.box.find((m) => m.subject.includes('ride was cancelled')));
+    expect(cancelMail.subject).toContain("Luca Bianchi's ride was cancelled");
+    expect(mail.box.filter((m) => m.subject.includes('cancelled'))).toHaveLength(1);
+    expect(cancelMail.text).toContain('CHF 8.00');
+    // His link now says cancelled, with no barcode to show.
+    const own2 = await call('GET', `/api/tickets/${luca.link}`);
+    expect(own2.json.ticket).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', price: { amount: 800 } });
+    expect(own2.json.ticket.barcode).toBeUndefined();
+    // The customer cannot refund it themselves (the operator owes it in full); Luca's train ticket still can be.
+    const self = await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`);
+    expect(self.status).toBe(200);
+    expect(self.json.travellerRefunds.at(-1).parts.map((p: any) => p.segId)).toEqual(['S1']);
+    await call('DELETE', `/api/baskets/${id}/refund-offer`);
+
+    // Plaza support pays it back (the admin's API calls this with its token): CHF 8 to Anna's card.
+    const deny = await call('POST', `/api/baskets/${id}/tickets/${luca.fulfillmentId}/settle`);
+    expect(deny.status).toBe(404);
+    const settle = await fetch(`http://127.0.0.1:${PLAZA}/api/backoffice/baskets/${id}/tickets/${luca.fulfillmentId}/settle`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-backoffice-token': 'backoffice-test' }, body: JSON.stringify({ staff: 'Sara Support' }) });
+    expect(settle.status).toBe(200);
+    expect((await settle.json()).refunded).toBe(800);
+    const again = await fetch(`http://127.0.0.1:${PLAZA}/api/backoffice/baskets/${id}/tickets/${luca.fulfillmentId}/settle`, { method: 'POST', headers: { 'x-backoffice-token': 'backoffice-test' } });
+    expect(again.status).toBe(409);
+    expect((await fetch(`http://127.0.0.1:${PLAZA}/api/backoffice/baskets/${id}/tickets/${luca.fulfillmentId}/settle`, { method: 'POST' })).status).toBe(403);
+    const paid = (await call('GET', `/api/baskets/${id}`)).json;
+    const settled = paid.segments[1].tickets.find((k: any) => k.passengerRef === 'T2');
+    expect(settled.refundPending).toBeUndefined();
+    expect(settled).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', refunded: { amount: { amount: 800 } } });
+    expect(paid.payment).toMatchObject({ status: 'partly-refunded', refunded: 800 });
+    const rows = (await db.query<{ amount_chf: string; created_by: string; stripe_refund_id: string | null; reason: string }>('select amount_chf, created_by, stripe_refund_id, reason from refund where ticket_id = $1', [`T-${luca.fulfillmentId}`])).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ created_by: 'Sara Support', reason: 'operator cancel: passenger hotline cancel' });
+    expect(rows[0]!.stripe_refund_id).toMatch(/^re_/);
+    expect(Number((await db.query<{ p: string }>('select refund_pending_chf p from ticket where id = $1', [`T-${luca.fulfillmentId}`])).rows[0]!.p)).toBe(0);
   }, 30_000);
 });

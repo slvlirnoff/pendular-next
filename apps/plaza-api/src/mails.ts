@@ -65,3 +65,25 @@ export function failedMail(b: Basket, web: string) {
     html: `<div style="font-family:Inter,Arial,sans-serif"><p>${esc(t.fail)}</p><p><a href="${esc(link)}">${esc(link)}</a></p></div>`,
   };
 }
+
+const CANCEL: Record<Lang, { subject: (who: string) => string; body: (who: string, op: string, trip: string, owed: string) => string; open: string }> = {
+  en: { subject: (w) => `${w}'s ride was cancelled`, body: (w, op, trip, owed) => `${op} cancelled ${w}'s ride (${trip}). The other tickets stay valid. We owe you ${owed}: Plaza support pays it back to your card.`, open: 'Show the booking' },
+  de: { subject: (w) => `Fahrt von ${w} annulliert`, body: (w, op, trip, owed) => `${op} hat die Fahrt von ${w} annulliert (${trip}). Die anderen Billette bleiben gültig. Wir schulden Ihnen ${owed}: der Plaza-Support erstattet den Betrag auf Ihre Karte.`, open: 'Buchung anzeigen' },
+  fr: { subject: (w) => `Course de ${w} annulée`, body: (w, op, trip, owed) => `${op} a annulé la course de ${w} (${trip}). Les autres billets restent valables. Nous vous devons ${owed} : le support Plaza les rembourse sur votre carte.`, open: 'Voir la réservation' },
+  it: { subject: (w) => `Corsa di ${w} annullata`, body: (w, op, trip, owed) => `${op} ha annullato la corsa di ${w} (${trip}). Gli altri biglietti restano validi. Le dobbiamo ${owed}: il supporto Plaza li rimborsa sulla sua carta.`, open: 'Mostra la prenotazione' },
+};
+
+/** The operator cancelled one traveller's ticket: the purchaser is told, and that the money is owed back. */
+export function operatorCancelMail(b: Basket, s: Basket['segments'][number], who: string, k: { refundPending?: { amount: number } }, web: string) {
+  const t = CANCEL[b.lang] ?? CANCEL.en;
+  const op = s.gateway === 'smapi' ? 'SBB' : 'myBuxi';
+  const trip = `${s.from.name} → ${s.to.name}, ${s.window ? `${day(s.window.start)}–${hm(s.window.end)}` : day(s.departure)}`;
+  const owed = chf(k.refundPending?.amount ?? 0);
+  const link = `${web}/order/${b.id}?t=${b.token}`;
+  const text = t.body(who, op, trip, owed);
+  return {
+    subject: `Plaza ${b.orderNo ?? ''}: ${t.subject(who)}`.replace('Plaza : ', 'Plaza: '),
+    text: `${text}\n\n${t.open}: ${link}\n\n${T[b.lang]?.demo ?? T.en.demo}`,
+    html: `<p>${esc(text)}</p><p><a href="${esc(link)}">${esc(t.open)}</a></p><p style="color:#6b7280">${esc(T[b.lang]?.demo ?? T.en.demo)}</p>`,
+  };
+}

@@ -18,4 +18,10 @@ export interface BookingEvent {
   /** Resources to read again. */
   _links: { rel: string; href: string }[];
   summary?: string;
+  /**
+   * FULFILLMENT_CHANGED for one passenger (an operator cancels one rider): the fulfillment(s) and passenger(s)
+   * it is about, so the distributor reads only those again. Extension: OSDM's event names the booking only.
+   */
+  fulfillmentIds?: string[];
+  passengerIds?: string[];
 }

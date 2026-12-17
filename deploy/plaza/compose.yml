@@ -8,6 +8,8 @@
 #   plaza-admin-api  the admin's API (apps/plaza-admin-api)
 #   plaza-db         their Postgres (volume plaza_db; both share it)
 #   plaza-partners   the mock partners (apps/partners): SwissPass, Stripe, SBB SMAPI, myBuxi, the hub
+#   plaza-perron     the Perrons (apps/perron): SBB's and myBuxi's gateways in front of the mocks; they keep
+#                    each traveller's ticket (shared schema) and pass the providers' events on to the shop
 #   plaza-mailpit    the e-mails Plaza sends (internal only)
 #   plaza-paths      Paths with the on-demand zones: the Pareto app image built for Plaza
 #   plaza-motis      Paths' MOTIS, with the GTFS-Flex zones (its data: update-data.sh here)
@@ -100,8 +102,11 @@ services:
       # there too (the public address: the ID token names it as issuer).
       SWISSPASS_ISSUER: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/partners/swisspass
       STRIPE_API_BASE: http://plaza-partners:8802
-      SMAPI_BASE: http://plaza-partners:8803
-      ONDEMAND_BASE: http://plaza-partners:8804
+      # SBB and myBuxi through their Perrons (the same OSDM; the Perrons keep the tickets' records).
+      SMAPI_BASE: http://plaza-perron:8811
+      ONDEMAND_BASE: http://plaza-perron:8812
+      PERRON_KEY: ${PLAZA_PERRON_KEY:-plaza-demo-key}
+      PERRON_MYBUXI_PORTAL: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/perron/mybuxi/portal
       SMTP_URL: smtp://plaza-mailpit:1025
       # The hub: reset from the API, and the Behind the scenes panel loaded by the browser.
       PARTNERS_HUB: http://plaza-partners:8800
@@ -171,7 +176,8 @@ services:
       DEMO_RESET_EVERY_S: ${PLAZA_DEMO_RESET_EVERY_S:-15}
       STRIPE_WEBHOOK_URL: http://plaza-api:8791/api/webhooks/stripe
       STRIPE_WEBHOOK_SECRET: whsec_mock_plaza
-      ONDEMAND_WEBHOOK_URL: http://plaza-api:8791/api/webhooks/osdm
+      # myBuxi's events go to its Perron, which passes them on to the shop.
+      ONDEMAND_WEBHOOK_URL: http://plaza-perron:8812/x-perron/webhooks/osdm
       # The shop's sign-in comes back to https://<host>/api/auth/callback.
       SWISSPASS_CLIENTS: '[{"id":"plaza-demo","secret":"plaza-demo-secret","name":"Plaza","redirectPrefixes":["${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/"]}]'
     expose: ["8800", "8801", "8802", "8803", "8804"]
@@ -184,6 +190,32 @@ services:
       start_period: 20s
     extra_hosts: *hairpin
     mem_limit: 512m
+
+  plaza-perron:
+    <<: *node
+    working_dir: /app/apps/perron
+    depends_on:
+      plaza-partners: { condition: service_healthy }
+    environment:
+      NODE_OPTIONS: --max-old-space-size=192
+      PERRON_HOST: 0.0.0.0
+      PERRON_SBB_UPSTREAM: http://plaza-partners:8803
+      PERRON_MYBUXI_UPSTREAM: http://plaza-partners:8804
+      PERRON_SBB_PUBLIC_URL: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/perron/sbb
+      PERRON_MYBUXI_PUBLIC_URL: ${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/perron/mybuxi
+      PERRON_PLAZA_KEY: ${PLAZA_PERRON_KEY:-plaza-demo-key}
+      PERRON_PLAZA_WEBHOOK: http://plaza-api:8791/api/webhooks/osdm
+      # Public demo: the myBuxi portal shows one basket's riders (?basket=); reset with X-Demo-Admin.
+      DEMO_PUBLIC: "1"
+      DEMO_ADMIN_TOKEN: ${PLAZA_DEMO_ADMIN_TOKEN}
+    expose: ["8811", "8812"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8812/x-perron/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    mem_limit: 256m
 
   # The e-mails Plaza sends (SMTP plaza-mailpit:1025). Not published: visitors read their basket's e-mails
   # in the panel's Email tab; the whole inbox only through an SSH tunnel (README).

@@ -26,7 +26,11 @@ export function createSmapi(info: MockInfo): Mock {
     { name: 'offers_unavailable', label: 'Offers fail (503)', kind: 'bool', default: false },
     { name: 'accept_on_hold', label: 'Accept on-hold offers (OSDM 3.12, not in SMAPI 1.1.29)', kind: 'bool', default: false },
   ]);
-  const clients = [{ id: process.env.SMAPI_CLIENT_ID ?? 'plaza-demo', secret: process.env.SMAPI_CLIENT_SECRET ?? 'plaza-demo-secret' }];
+  const clients = [
+    { id: process.env.SMAPI_CLIENT_ID ?? 'plaza-demo', secret: process.env.SMAPI_CLIENT_SECRET ?? 'plaza-demo-secret' },
+    // SBB's Perron (apps/perron) reads tickets again with a client of its own.
+    { id: process.env.SMAPI_PERRON_CLIENT_ID ?? 'perron', secret: process.env.SMAPI_PERRON_CLIENT_SECRET ?? 'perron-demo-secret' },
+  ];
   const core = new OsdmCore({
     partner: 'smapi', info, issuer: { code: '1185', name: 'SBB CFF FFS' }, holdMinutes: HOLD_MINUTES, docColor: [0.92, 0, 0], faults,
     confirmTimeout: () => faults.on('confirm_timeout'),

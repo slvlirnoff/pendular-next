@@ -9,6 +9,7 @@ project `pareto`) on the same VM, as a compose project of its own (`plaza`). One
 | `/` and `/api/*` | `plaza-web`, `plaza-api` | the shop (apps/plaza) and its API (apps/plaza-api) |
 | `/admin/` and `/admin/api/*` | `plaza-web`, `plaza-admin-api` | the admin (apps/plaza-admin, apps/plaza-admin-api) |
 | `/partners/{hub,swisspass,stripe,smapi,ondemand}/` | `plaza-partners` | the mocks and their consoles (apps/partners) |
+| `/perron/mybuxi/portal`, `/perron/{sbb,mybuxi}/x-perron/links/*` | `plaza-perron` | the Perrons (apps/perron): myBuxi's provider portal and the ticket links; the rest of the Perrons stays internal |
 | `/paths/`, `/api/paths/*`, `/embed/` (+ `/fonts/`, `/icons/`, `/map/`) | `plaza-paths`, `plaza-motis` | Paths with the on-demand zones, on a MOTIS of its own |
 | `/paths/health/*` | `plaza-paths` | its `/api/health/*` (MOTIS, data release), for the status page |
 | `/_s/api/send` | Pareto's `umami` | usage statistics (site "Plaza demo"; Paths' pages count for "Paths") |
