@@ -1,4 +1,5 @@
 import type { Trip } from '@pareto/paths/types';
+import { doorNames, type TripEnds } from '@pareto/paths/ticket';
 import { duration, hhmm } from '@web/lib/format.js';
 import { isRide } from '../lib/mapdata.js';
 import { distance, minutesUntil, liveEnds, scheduledEnds } from '../lib/time.js';
@@ -27,6 +28,8 @@ interface Props {
   onEarlier: () => void;
   onLater: () => void;
   onRetry: () => void;
+  /** The names of the two ends as the traveller chose them: a shuttle from a door has no other. */
+  ends?: TripEnds;
 }
 
 /** The connections found, in the order they leave; and the whole way on foot or by bike when that is an option. */
@@ -72,6 +75,8 @@ export function Results(props: Props) {
           <ol className="trips">
             {loaded.trips.map((trip) => {
               const first = trip.legs.find(isRide);
+              // A shuttle from a door: named after the start the traveller gave, as in the trip view.
+              const firstName = first ? first.from.name || doorNames(trip, props.ends)[trip.legs.indexOf(first)]!.from : '';
               const parking = trip.legs[0]?.parking;
               const inMin = minutesUntil(trip.departure, now);
               const notices = trip.legs.some((l) => l.notices?.length);
@@ -122,9 +127,9 @@ export function Results(props: Props) {
                           {props.live && inMin >= 0 && inMin < 60 && <span className="trip-in">{inMin === 0 ? t('p.dep.now') : t('p.res.in', { n: inMin })}</span>}
                           {parking ? (
                             <span>{t('p.res.parkAt', { name: parking.name })}</span>
-                          ) : first && (
+                          ) : first && firstName && (
                             <span>
-                              {t('p.res.from', { stop: first.from.name })}
+                              {t('p.res.from', { stop: firstName })}
                               {first.from.platform ? `, ${platformLabel(first.from.platform, first.mode === 'rail', t)}` : ''}
                             </span>
                           )}
