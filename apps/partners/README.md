@@ -47,6 +47,13 @@ fulfilment goes to `CANCELLED` with `x-cancellation` (by, reason, at); the other
 `FULFILLMENT_CHANGED` with `fulfillmentIds` and `passengerIds`; when the last rider goes, the booking is cancelled.
 A refund offer over a cancelled fulfilment is refused (409 `CANCELLED_BY_OPERATOR`): the marketplace pays back.
 
+Many at once (not OSDM, the Perron portal): `POST /x-operator-cancel` `{ reason, fulfillments?: [{bookingId,
+fulfillmentId}], runs?: [poolId], basketId? }` cancels the tickets named and every confirmed ticket on the runs named,
+one `FULFILLMENT_CHANGED` per booking; seeded rides of others on those runs are taken off (not with `basketId`, which
+limits it to that basket's bookings). Answer `{ cancelled, dropped, skipped, refused }`.
+`GET /x-operations?from=&to=` (not OSDM): the vans and the runs (a run = a van trip pooling rides; each ride with its
+booking, ride status, seats, and riders with fulfilment, ticket status and the mybuxi pass or card they showed).
+
 Send `X-Plaza-Basket: B-…` on every call: the panel and consoles group what happens by basket.
 
 ## Several travellers in one booking

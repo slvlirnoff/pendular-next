@@ -436,6 +436,100 @@ export function createOndemand(info: MockInfo): Mock {
     return c.json({ zones: [z], 'x-stops': STOPS });
   });
 
+  /**
+   * Not OSDM: mybuxi's dispatch as its back office (and its Perron portal) sees it: the vans, and the runs between
+   * from and to (default: from now on for 36 hours). A run is a van trip that pools rides going the same way; each
+   * ride is one booking (or a seeded ride of someone else, kind background, no booking). Riders, by the provider's
+   * passenger id, with their ticket and the mybuxi pass or card they showed.
+   */
+  api.get('/x-operations', (c) => {
+    const from = Date.parse(c.req.query('from') ?? '') || Date.now() - 3 * 3600_000;
+    const to = Date.parse(c.req.query('to') ?? '') || from + 36 * 3600_000;
+    const runs = new Map<string, { id: string; vehicleId: string; start: string; end: string; seats: number; rides: unknown[] }>();
+    for (const r of [...dispatcher.rides].sort((a, b) => Date.parse(a.pickup) - Date.parse(b.pickup))) {
+      if (Date.parse(r.dropoff) < from || Date.parse(r.pickup) >= to) continue;
+      const b = r.bookingId ? core.bookings.get(r.bookingId) : undefined;
+      const run = runs.get(r.poolId) ?? { id: r.poolId, vehicleId: r.vehicleId, start: r.pickup, end: r.dropoff, seats: 0, rides: [] };
+      if (r.pickup < run.start) run.start = r.pickup;
+      if (r.dropoff > run.end) run.end = r.dropoff;
+      run.seats += r.seats;
+      const uses = b ? usesOf(b) : [];
+      run.rides.push({
+        id: r.id, kind: r.kind, seats: r.seats, from: r.from.name, to: r.to.name, pickup: r.pickup, dropoff: r.dropoff, windowStart: r.windowStart, windowEnd: r.windowEnd,
+        ...(b ? {
+          bookingId: b.booking.id, bookingCode: b.booking.bookingCode, bookingStatus: b.status, status: rideStatus(b).status,
+          riders: core.ridersOf(b).map((pid) => {
+            const f = (b.booking.fulfillments ?? []).find((x) => x.fulfillmentParts?.some((p) => p.passengerRef === pid));
+            const p = b.booking.passengers.find((x) => x.id === pid);
+            const card = p ? Passes.operatorCard(p) : undefined;
+            const use = uses.find((u) => u.passengerRef === pid);
+            return {
+              passengerId: pid, ...(f ? { fulfillmentId: f.id, ticketStatus: f.status } : {}),
+              ...(use ? { pass: use.number } : card?.code ? { card: card.code, ...(card.number ? { cardNumber: card.number } : {}) } : {}),
+            };
+          }),
+        } : {}),
+      });
+      runs.set(r.poolId, run);
+    }
+    c.set('skipLog', true);
+    return c.json({
+      vehicles: VEHICLES.map((v) => ({ id: v.id, name: v.name, plate: v.plate, seats: v.seats, depot: v.depot.name })),
+      runs: [...runs.values()],
+    });
+  });
+
+  /**
+   * Not OSDM: the operator cancels many tickets at once (a whole booking, a van run, a van's runs). Every ticket
+   * named (bookingId + fulfillmentId) and every confirmed ticket on the runs named (poolIds) is cancelled, one
+   * FULFILLMENT_CHANGED per booking; seeded rides of others on those runs are taken off. basketId limits it to the
+   * bookings of one basket (the public demo), other bookings on a run stay.
+   */
+  api.post('/x-operator-cancel', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: string; fulfillments?: { bookingId: string; fulfillmentId: string }[]; runs?: string[]; basketId?: string };
+    const reason = body.reason as OperatorCancelReason;
+    if (!reason || !OPERATOR_CANCEL_REASONS.includes(reason)) return problem(c, 400, 'BAD_REQUEST', `reason must be one of ${OPERATOR_CANCEL_REASONS.join(', ')}`);
+    const want = new Map<string, Set<string>>();
+    const add = (bid: string, fid: string) => (want.get(bid) ?? want.set(bid, new Set()).get(bid)!).add(fid);
+    for (const x of body.fulfillments ?? []) if (x?.bookingId && x.fulfillmentId) add(x.bookingId, x.fulfillmentId);
+    const pools = new Set(body.runs ?? []);
+    let dropped = 0;
+    let skipped = 0;
+    for (const r of [...dispatcher.rides]) {
+      if (!pools.has(r.poolId)) continue;
+      if (r.kind === 'background') {
+        if (!body.basketId) { dispatcher.remove(r.id); dropped += 1; }
+        continue;
+      }
+      const b = r.bookingId ? core.bookings.get(r.bookingId) : undefined;
+      if (!b || b.status !== 'FULFILLED') continue;
+      if (body.basketId && b.basketId !== body.basketId) { skipped += 1; continue; }
+      for (const f of b.booking.fulfillments ?? []) if (f.status === 'FULFILLED') add(b.booking.id, f.id);
+    }
+    const cancelled: { bookingId: string; bookingCode?: string; fulfillmentIds: string[] }[] = [];
+    const refused: { bookingId: string; fulfillmentId: string; detail: string }[] = [];
+    for (const [bid, fids] of want) {
+      const b = core.bookings.get(bid);
+      if (body.basketId && b && b.basketId !== body.basketId) { skipped += fids.size; continue; }
+      const done: string[] = [];
+      const pax: string[] = [];
+      for (const fid of fids) {
+        const r = core.operatorCancel(bid, fid, reason);
+        if (!r.ok) { refused.push({ bookingId: bid, fulfillmentId: fid, detail: r.detail }); continue; }
+        done.push(fid);
+        pax.push(...r.passengerIds);
+      }
+      if (!done.length || !b) continue;
+      cancelled.push({ bookingId: bid, ...(b.booking.bookingCode ? { bookingCode: b.booking.bookingCode } : {}), fulfillmentIds: done });
+      note('ondemand', 'note', `mybuxi cancelled ${done.length} ticket${done.length > 1 ? 's' : ''} of ${b.booking.bookingCode} (${reason.replace(/_/g, ' ')})`, { basketId: b.basketId });
+      webhook(b, 'FULFILLMENT_CHANGED', `${done.length} ticket${done.length > 1 ? 's' : ''} cancelled by mybuxi`, { fulfillmentIds: done, passengerIds: pax });
+    }
+    const n = cancelled.reduce((s, x) => s + x.fulfillmentIds.length, 0);
+    if (body.basketId) c.set('basket', body.basketId);
+    c.set('summary', `mybuxi cancelled ${n} ticket${n === 1 ? '' : 's'}${dropped ? ` and ${dropped} other ride${dropped > 1 ? 's' : ''}` : ''} (${reason.replace(/_/g, ' ')})`);
+    return c.json({ cancelled, dropped, skipped, refused });
+  });
+
   app.route('/', api);
 
   // ── Ride playback and webhooks ────────────────────────────────────────────────────
