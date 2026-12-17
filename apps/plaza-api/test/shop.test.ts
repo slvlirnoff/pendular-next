@@ -601,7 +601,7 @@ describe('Plaza shop', () => {
   });
 
   it('starts a signed-in catalogue basket with one line per seat, the customer first, priced for every seat', async () => {
-    const q = (await t.call('POST', '/api/rides/search', { from: 'andermatt-station', to: 'realp', date: '2026-12-19', time: '10:05', seats: 3 })).json;
+    const q = (await t.call('POST', '/api/rides/search', { from: 'andermatt-bahnhofplatz-gleis-0-sportgeschaeft', to: 'realp-bahnhof-mgb-autoverlad', date: '2026-12-19', time: '10:05', seats: 3 })).json;
     const anna1 = { sub: 'sp-anna', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-03-14', email: 'anna@example.ch' };
     const three = await t.s.addRide({ option: q.options[1], seats: 3, lang: 'en', customer: anna1 });
     expect(three.travellers).toEqual([]);
