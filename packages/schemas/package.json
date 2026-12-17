@@ -1,0 +1,12 @@
+{
+  "name": "@pareto/schemas",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": { ".": "./src/index.ts", "./lexicons": "./src/lexicons.ts" },
+  "devDependencies": {
+    "@atproto/lexicon": "^0.7.25"
+  }
+}

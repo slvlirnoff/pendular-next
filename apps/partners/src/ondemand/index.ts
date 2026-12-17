@@ -6,7 +6,7 @@ import { DEMAND_RESPONSIVE } from '@pareto/osdm/ondemand';
 import type { BookingEvent, BookingEventType } from '@pareto/osdm/webhook';
 import { newId } from '../shared/log.js';
 import { Faults, mountConsole, note, problem, recorder, type Env, type Mock, type MockInfo } from '../shared/mock.js';
-import { ageOf, fmt, hhmm, isoDuration, OsdmCore, type StoredBooking } from '../shared/osdm-core.js';
+import { ageOf, fmt, hhmm, isoDuration, OPERATOR_CANCEL_REASONS, OsdmCore, type OperatorCancelReason, type StoredBooking } from '../shared/osdm-core.js';
 import { sendWebhook, type Delivery } from '../shared/webhook.js';
 import { Dispatcher, driveMinutes, inZone, STOPS, stopPoint, VEHICLES, WINDOW_MIN, ZONE, type Option, type Point, type Ride } from './dispatcher.js';
 import { ONDEMAND_CONSOLE_JS } from './console.js';
@@ -47,6 +47,8 @@ export function createOndemand(info: MockInfo): Mock {
     { id: process.env.ONDEMAND_CLIENT_ID ?? 'plaza-demo', secret: process.env.ONDEMAND_CLIENT_SECRET ?? 'plaza-demo-secret' },
     // Paths asks the seats at the pick-ups it plans (packages/paths/src/seats.ts), with a client of its own.
     { id: process.env.ONDEMAND_PATHS_CLIENT_ID ?? 'paths', secret: process.env.ONDEMAND_PATHS_CLIENT_SECRET ?? 'paths-demo-secret' },
+    // myBuxi's Perron (apps/perron): reads tickets again after a change and sends the portal's cancellations.
+    { id: process.env.ONDEMAND_PERRON_CLIENT_ID ?? 'perron', secret: process.env.ONDEMAND_PERRON_CLIENT_SECRET ?? 'perron-demo-secret' },
   ];
   const dispatcher = new Dispatcher();
   const passes = new Passes();
@@ -254,8 +256,34 @@ export function createOndemand(info: MockInfo): Mock {
     return c.json(rideStatus(b));
   });
 
+  /**
+   * The operator cancels one rider's ticket (hotline, breakdown): their seat is freed, the others still ride, and the
+   * distributor hears it by FULFILLMENT_CHANGED for that one fulfillment.
+   */
+  function cancelRider(c: import('hono').Context<Env>, reason: string) {
+    const r = core.operatorCancel(c.req.param('bookingId')!, c.req.param('fid')!, reason as OperatorCancelReason);
+    if (!r.ok) return problem(c, r.status, r.code, r.detail);
+    if (r.b.basketId) c.set('basket', r.b.basketId);
+    const who = r.b.booking.passengers.find((p) => r.passengerIds.includes(p.id));
+    const name = who?.detail ? `${who.detail.firstName} ${who.detail.lastName}` : 'a rider';
+    c.set('summary', `Ticket of ${name} cancelled by myBuxi (${reason.replace(/_/g, ' ')})`);
+    note('ondemand', 'note', `myBuxi cancelled ${name}'s ride (${reason.replace(/_/g, ' ')}); the seat is free again`, { basketId: r.b.basketId });
+    webhook(r.b, 'FULFILLMENT_CHANGED', `${name}'s ticket cancelled by myBuxi`, { fulfillmentIds: [r.f.id], passengerIds: r.passengerIds });
+    return c.json({ fulfillment: r.f });
+  }
+  app.post('/console/bookings/:bookingId/fulfillments/:fid/cancel', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: string };
+    return cancelRider(c, body.reason ?? 'passenger_hotline_cancel');
+  });
+
   const api = new Hono<Env>();
   api.use('*', core.authMiddleware());
+  /** Not OSDM: the operator's back office (its Perron portal) cancels one passenger's ticket. */
+  api.post('/bookings/:bookingId/fulfillments/:fid/x-operator-cancel', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: string };
+    if (!body.reason || !OPERATOR_CANCEL_REASONS.includes(body.reason as OperatorCancelReason)) return problem(c, 400, 'BAD_REQUEST', `reason must be one of ${OPERATOR_CANCEL_REASONS.join(', ')}`);
+    return cancelRider(c, body.reason);
+  });
 
   const tripSearch = async (c: import('hono').Context<Env>) => {
     // OSDM's trip search has no rider count; a van must seat the whole party, so the mock reads it from the
@@ -394,12 +422,13 @@ export function createOndemand(info: MockInfo): Mock {
   app.route('/', api);
 
   // ── Ride playback and webhooks ────────────────────────────────────────────────────
-  function webhook(b: StoredBooking, type: BookingEventType, summary: string) {
+  function webhook(b: StoredBooking, type: BookingEventType, summary: string, about?: { fulfillmentIds: string[]; passengerIds: string[] }) {
     const ev: BookingEvent = {
-      id: newId('evt_', 14), eventType: type, createdOn: new Date().toISOString(), bookingId: b.booking.id, summary,
+      id: newId('evt_', 14), eventType: type, createdOn: new Date().toISOString(), bookingId: b.booking.id, summary, ...(about ?? {}),
       _links: [
         { rel: 'booking', href: `${info.publicUrl}/bookings/${b.booking.id}` },
         { rel: 'x-ride-status', href: `${info.publicUrl}/bookings/${b.booking.id}/x-ride-status` },
+        ...(about?.fulfillmentIds ?? []).map((f) => ({ rel: 'fulfillment', href: `${info.publicUrl}/fulfillments/${f}` })),
       ],
     };
     const headers: Record<string, string> = { 'User-Agent': 'myBuxi-OSDM-mock/1.0' };
@@ -490,7 +519,7 @@ export function createOndemand(info: MockInfo): Mock {
     const tm = tripMeta(b);
     return {
       bookingId: b.booking.id,
-      status: b.status === 'RELEASED' || b.status === 'REFUNDED' ? 'CANCELLED' : m?.ride.status ?? 'BOOKED',
+      status: b.status === 'RELEASED' || b.status === 'REFUNDED' || b.status === 'CANCELLED' ? 'CANCELLED' : m?.ride.status ?? 'BOOKED',
       window: { start: ride?.windowStart ?? tm?.option.windowStart.toISOString() ?? '', end: ride?.windowEnd ?? tm?.option.windowEnd.toISOString() ?? '' },
       ...(ride && m && m.ride.status !== 'BOOKED' && m.ride.status !== 'WINDOW_NARROWED' ? { pickupTime: ride.pickup, dropOffTime: ride.dropoff } : {}),
       ...(shown && v ? { vehicle: { id: v.id, name: v.name, plate: v.plate, seats: v.seats } } : {}),

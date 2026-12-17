@@ -1,0 +1,29 @@
+{
+  "lexicon": 1,
+  "id": "ch.pathworkstech.travel.pass",
+  "description": "A travel card or pass a person holds (Half Fare, GA, a myBuxi weekly pass), as its issuer says. A cancelled pass is kept with status revoked, never deleted.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": ["issuer", "kind", "holder", "status", "statusChangedAt"],
+        "properties": {
+          "issuer": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#provider" },
+          "kind": { "type": "string", "knownValues": ["half-fare", "ga", "junior", "mybuxi-week", "mybuxi-month", "mybuxi-10", "gotthard-member", "andermatt-guest"] },
+          "name": { "type": "string", "maxLength": 128 },
+          "number": { "type": "string", "maxLength": 64 },
+          "holder": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#person" },
+          "travelClass": { "type": "integer", "enum": [1, 2] },
+          "validFrom": { "type": "string", "format": "datetime" },
+          "validUntil": { "type": "string", "format": "datetime" },
+          "ridesLeft": { "type": "integer", "minimum": 0 },
+          "status": { "type": "string", "knownValues": ["active", "revoked", "expired"] },
+          "revokedReason": { "type": "string", "knownValues": ["cancelled_by_holder", "cancelled_by_issuer", "lost_or_stolen", "replaced"] },
+          "statusChangedAt": { "type": "string", "format": "datetime" }
+        }
+      }
+    }
+  }
+}

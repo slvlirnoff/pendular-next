@@ -75,6 +75,13 @@ export interface CoreOptions {
 
 export interface OsdmClientCred { id: string; secret: string }
 
+/** Why an operator cancelled one passenger's ticket (codes only: the notes stay in the operator's back office). */
+export const OPERATOR_CANCEL_REASONS = ['passenger_hotline_cancel', 'service_disruption', 'vehicle_unavailable'] as const;
+export type OperatorCancelReason = (typeof OPERATOR_CANCEL_REASONS)[number];
+/** Extension on a fulfillment the operator cancelled: who, why, when. */
+export interface Cancellation { by: 'operator'; reason: OperatorCancelReason; at: string }
+export const cancellationOf = (f: Fulfillment): Cancellation | undefined => (f as { 'x-cancellation'?: Cancellation })['x-cancellation'];
+
 export class OsdmCore {
   offers = new Map<string, StoredOffer>();
   trips = new Map<string, { trip: Trip; createdAt: number; meta?: unknown }>();
@@ -122,7 +129,7 @@ export class OsdmCore {
     const admStatus = s === 'CANCELLED' ? 'CANCELLED' : s;
     for (const bo of b.booking.bookedOffers ?? []) for (const a of bo.admissions ?? []) a.status = admStatus as Admission['status'];
     for (const f of b.booking.fulfillments ?? []) {
-      if (s === 'REFUNDED') f.status = 'REFUNDED';
+      if (s === 'REFUNDED' && f.status !== 'CANCELLED') f.status = 'REFUNDED';
     }
   }
 
@@ -320,7 +327,10 @@ export class OsdmCore {
       if (!asked.length) return problem(c, 400, 'BAD_REQUEST', 'fulfillmentIds match no ticket of this booking');
       const done = asked.filter((f) => f.status === 'REFUNDED');
       if (body.fulfillmentIds?.length && done.length) return problem(c, 409, 'ALREADY_REFUNDED', `Already refunded: ${done.map((f) => f.id).join(', ')}`);
-      const ffs = asked.filter((f) => f.status !== 'REFUNDED');
+      // A ticket the operator cancelled is owed back in full by the operator: no refund offer over it.
+      const off = asked.filter((f) => f.status === 'CANCELLED');
+      if (body.fulfillmentIds?.length && off.length) return problem(c, 409, 'CANCELLED_BY_OPERATOR', `Cancelled by the operator: ${off.map((f) => f.id).join(', ')}`);
+      const ffs = asked.filter((f) => f.status !== 'REFUNDED' && f.status !== 'CANCELLED');
       if (!ffs.length) return problem(c, 409, 'ALREADY_REFUNDED', 'Every ticket of this booking is already refunded');
       const paid = ffs.flatMap((f) => (f.bookingParts ?? []).map((bp) => (b.booking.bookedOffers ?? []).flatMap((bo) => bo.admissions ?? []).find((a) => a.id === bp.id))).reduce((s, a) => s + priceValue(a?.price), 0);
       const fee = this.hooks.refundFee(b, paid);
@@ -349,11 +359,11 @@ export class OsdmCore {
       const ids = new Set(r.offer.fulfillments.map((f) => f.id));
       const mine = (b.booking.fulfillments ?? []).filter((f) => ids.has(f.id));
       // Two refund offers over the same ticket: only the first one confirmed pays out.
-      if (mine.some((f) => f.status === 'REFUNDED')) return problem(c, 409, 'ALREADY_REFUNDED', 'A ticket of this refund offer was refunded meanwhile; ask for a new offer');
+      if (mine.some((f) => f.status === 'REFUNDED' || f.status === 'CANCELLED')) return problem(c, 409, 'ALREADY_REFUNDED', 'A ticket of this refund offer was refunded or cancelled meanwhile; ask for a new offer');
       r.offer.status = 'CONFIRMED';
       r.offer.confirmedOn = new Date().toISOString();
       for (const f of mine) f.status = 'REFUNDED';
-      const all = (b.booking.fulfillments ?? []).every((f) => f.status === 'REFUNDED');
+      const all = (b.booking.fulfillments ?? []).every((f) => f.status === 'REFUNDED' || f.status === 'CANCELLED');
       if (all) {
         this.setStatus(b, 'REFUNDED', 'Refunded');
         this.hooks.onRelease?.(b, 'refunded');
@@ -421,6 +431,31 @@ export class OsdmCore {
     });
   }
 
+  /**
+   * The operator cancels one passenger's ticket (a rider rang the hotline, a van broke down): the fulfillment
+   * becomes CANCELLED with an x-cancellation (by, reason, at); the rest of the booking stays. Returns the
+   * fulfillment, or a reason it cannot be cancelled.
+   */
+  operatorCancel(bookingId: string, fulfillmentId: string, reason: OperatorCancelReason): { ok: true; b: StoredBooking; f: Fulfillment; passengerIds: string[] } | { ok: false; status: 404 | 409 | 400; code: string; detail: string } {
+    const b = this.bookings.get(bookingId);
+    const f = b?.booking.fulfillments?.find((x) => x.id === fulfillmentId);
+    if (!b || !f) return { ok: false, status: 404, code: 'NOT_FOUND', detail: 'No such ticket on this booking' };
+    if (!OPERATOR_CANCEL_REASONS.includes(reason)) return { ok: false, status: 400, code: 'BAD_REQUEST', detail: `reason must be one of ${OPERATOR_CANCEL_REASONS.join(', ')}` };
+    if (f.status === 'CANCELLED') return { ok: true, b, f, passengerIds: (f.fulfillmentParts ?? []).map((p) => p.passengerRef).filter((x): x is string => !!x) };
+    if (f.status !== 'FULFILLED') return { ok: false, status: 409, code: 'NOT_CANCELLABLE', detail: `The ticket is ${f.status}` };
+    const at = new Date().toISOString();
+    f.status = 'CANCELLED';
+    (f as { 'x-cancellation'?: Cancellation })['x-cancellation'] = { by: 'operator', reason, at };
+    const passengerIds = (f.fulfillmentParts ?? []).map((p) => p.passengerRef).filter((x): x is string => !!x);
+    const who = b.booking.passengers.find((p) => passengerIds.includes(p.id));
+    b.history.push({ at, status: b.status, note: `Ticket of ${who?.detail ? `${who.detail.firstName} ${who.detail.lastName}` : passengerIds.join(', ')} cancelled by the operator (${reason.replace(/_/g, ' ')})` });
+    if ((b.booking.fulfillments ?? []).every((x) => x.status === 'REFUNDED' || x.status === 'CANCELLED')) {
+      this.setStatus(b, 'CANCELLED', 'Every ticket cancelled');
+      this.hooks.onRelease?.(b, 'refunded');
+    } else this.hooks.onPartialRefund?.(b, passengerIds);
+    return { ok: true, b, f, passengerIds };
+  }
+
   /** Bookings as the console and the panel show them. */
   summary(basket?: string) {
     return [...this.bookings.values()].filter((b) => !basket || b.basketId === basket).reverse().slice(0, 50).map((b) => ({
@@ -434,7 +469,11 @@ export class OsdmCore {
           price: adm.reduce((s2, a) => s2 + priceValue(a.price), 0), fare: adm[0]?.summary,
         };
       }),
-      tickets: (b.booking.fulfillments ?? []).map((f) => ({ id: f.id, status: f.status, pdf: f.fulfillmentDocuments?.[0]?.downloadLink, png: f.fulfillmentDocuments?.[1]?.downloadLink, control: f.controlNumber })),
+      tickets: (b.booking.fulfillments ?? []).map((f) => {
+        const pax = f.fulfillmentParts?.[0]?.passengerRef;
+        const p = b.booking.passengers.find((x) => x.id === pax);
+        return { id: f.id, status: f.status, pdf: f.fulfillmentDocuments?.[0]?.downloadLink, png: f.fulfillmentDocuments?.[1]?.downloadLink, control: f.controlNumber, passenger: p?.detail ? `${p.detail.firstName} ${p.detail.lastName}` : pax, ...(cancellationOf(f) ? { cancellation: cancellationOf(f) } : {}) };
+      }),
       refunds: (b.booking.refundOffers ?? []).map((r) => ({ id: r.id, status: r.status, amount: priceValue(r.refundableAmount), fee: priceValue(r.refundFee) })),
       history: b.history,
       meta: b.meta,

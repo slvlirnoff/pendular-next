@@ -33,7 +33,9 @@ window.renderState = (s, box) => {
     '<div style="margin:6px 0">' + ['BOOKED','WINDOW_NARROWED','TIME_CONFIRMED','VEHICLE_ON_ITS_WAY','PICKED_UP','DROPPED_OFF'].map((k) => '<span class="st ' + (b.ride.status === k ? 'warn' : b.steps.some((x) => x.status === k) ? '' : 'mute') + '">' + k.replace(/_/g, ' ') + '</span>').join(' ') + '</div>' +
     '<div class="subtle">' + b.steps.map((x) => hm(x.at) + ' ' + esc(x.note)).join('<br>') + '</div>' +
     (b.status === 'FULFILLED' && b.ride.status !== 'DROPPED_OFF' ? '<div class="row" style="margin-top:8px"><button class="btn primary" data-play="' + esc(b.id) + '">Play the ride</button><button class="btn" data-step="' + esc(b.id) + '">Next step</button></div>' : '') +
-    (b.tickets.length ? '<div style="margin-top:6px">' + b.tickets.map((t) => '<a href="' + esc(t.pdf) + '" target="_blank">Ticket PDF</a>').join(' · ') + '</div>' : '') + '</div>').join('');
+    (b.tickets.length ? '<div style="margin-top:6px">' + b.tickets.map((t) => '<div class="row" style="gap:8px;margin:2px 0"><span>' + esc(t.passenger || '') + '</span>' + st(t.status) + ' <a href="' + esc(t.pdf) + '" target="_blank">Ticket PDF</a>' +
+      (t.cancellation ? ' <span class="subtle">cancelled by myBuxi: ' + esc(t.cancellation.reason.replace(/_/g, ' ')) + '</span>' : '') +
+      (t.status === 'FULFILLED' ? ' <button class="btn" data-cancel="' + esc(b.id) + '/' + esc(t.id) + '" title="As the hotline would: this rider does not travel, the others still ride">Cancel for this rider</button>' : '') + '</div>').join('') + '</div>' : '') + '</div>').join('');
   const se = s.searches.slice(0, 12).map((x) => '<tr><td class="tab">' + hms(x.at) + '</td><td>' + esc(x.from) + ' → ' + esc(x.to) + '</td><td class="tab">' + hm(x.asked) + '</td><td class="tab">' + (x.proposed.map(hm).join(', ') || '–') + '</td><td>' + esc(x.note) + '</td></tr>').join('');
   box.innerHTML = '<h2>myBuxi Gotthard · dispatcher</h2><p class="subtle">' + s.vehicles.length + ' vans, 7 seats each · pickup window ±' + s.windowMinutes + ' min · ' + s.zone.hours.map((h) => h.days + ' ' + h.from + '–' + h.to).join(', ') + '</p>' + mapSvg(s, focus) +
     '<h2 style="margin-top:16px">Vans today</h2>' + lanes(s) +
@@ -42,5 +44,6 @@ window.renderState = (s, box) => {
     '<p class="subtle">Webhooks go to ' + esc(s.webhookUrl) + '</p>';
   box.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => post('/console/rides/' + b.dataset.play + '/play'));
   box.querySelectorAll('[data-step]').forEach((b) => b.onclick = () => post('/console/rides/' + b.dataset.step + '/advance'));
+  box.querySelectorAll('[data-cancel]').forEach((b) => b.onclick = () => { const [bk, ff] = b.dataset.cancel.split('/'); post('/console/bookings/' + bk + '/fulfillments/' + ff + '/cancel', { reason: 'passenger_hotline_cancel' }); });
 };
 `;
