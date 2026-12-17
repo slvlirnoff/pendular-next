@@ -14,7 +14,7 @@ const REASON: Record<string, string> = {
 };
 const STATUS: Record<string, string> = { active: 'Active', cancelled: 'Cancelled', refunded: 'Refunded', used: 'Used' };
 
-export function portalPage(o: { name: string; tickets: PortalTicket[]; basket: string; needBasket: boolean; done: string; error?: string }): string {
+export function portalPage(o: { name: string; tickets: PortalTicket[]; basket: string; needBasket: boolean; done: string; error?: string; passDone?: string }): string {
   const rows = o.tickets
     .map((t) => {
       const leg = t.legs?.[0];
@@ -66,6 +66,16 @@ button{border-color:#a12a1d;color:#a12a1d}tr.done td{background:#fff8e6}
 ${o.error ? `<div class="card err">${esc(o.error)}</div>` : ''}
 <div class="card">
 ${o.needBasket ? '<p class="muted">Open this page from the Plaza demo page to see the tickets of your basket.</p>' : rows ? `<table><tr><th>Rider</th><th>Ride</th><th>Booking</th><th>Status</th><th></th></tr>${rows}</table>` : '<p class="muted">No tickets yet.</p>'}
+</div>
+<div class="card">
+<b>Passes</b>
+<p class="muted">A pass ${esc(o.name)} withdraws stays on record as cancelled; the wallets it is linked to show that at once.</p>
+${o.passDone ? `<p>Pass ${esc(o.passDone)} cancelled.</p>` : ''}
+<form method="post" action="portal/passes/cancel" class="cancel">
+  <input type="hidden" name="basket" value="${esc(o.basket)}">
+  <input name="number" placeholder="Pass number" aria-label="Pass number" style="font:inherit;height:30px;border:1px solid #c7cdd2;border-radius:6px;padding:0 8px">
+  <button type="submit">Cancel this pass</button>
+</form>
 </div>
 </main></body></html>`;
 }

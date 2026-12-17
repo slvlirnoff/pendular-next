@@ -6,6 +6,9 @@
  *   SMAPI_BASE (http://localhost:8811, SBB's Perron in front of the SMAPI mock), SMAPI_TOKEN_URL, SMAPI_SCOPE
  *   ONDEMAND_BASE (http://localhost:8812, myBuxi's Perron in front of the myBuxi mock), ONDEMAND_TOKEN_URL
  *   PERRON_SBB_URL / PERRON_MYBUXI_URL (= SMAPI_BASE / ONDEMAND_BASE; empty: no Perron records), PERRON_KEY (plaza-demo-key),
+ *   PERRON_POCKET_KEY (pocket-demo-key): Pocket's key at the Perrons (their PERRON_POCKET_KEY)
+ *   POCKET_WEB_URL (= PLAZA_WEB_URL, Pocket at /pocket/), POCKET_API_URL (= POCKET_WEB_URL), POCKET_SWISSPASS_CLIENT_ID
+ *     (unset: the shop's client) / POCKET_SWISSPASS_CLIENT_SECRET (pocket-demo-secret): Pocket's own sign-in
  *   PERRON_MYBUXI_PORTAL (the myBuxi portal the demo page links to)
  *   OSDM_CLIENT_ID / OSDM_CLIENT_SECRET (plaza-demo / plaza-demo-secret)
  *   SMTP_URL (smtp://localhost:1025, Mailpit), PARTNERS_HUB (http://localhost:8800: the API resets the mocks there),
@@ -20,7 +23,8 @@ import { eventBus } from './events.js';
 import { memoryMailer, smtpMailer } from './mail.js';
 import { recordingFetch } from './partners/http.js';
 import { onDemandGateway, smapiGateway } from './partners/osdm.js';
-import { perronClient } from './partners/perron.js';
+import { perronClient, perronWallet } from './partners/perron.js';
+import { pocket } from './pocket/pocket.js';
 import { stripeGateway } from './partners/stripe.js';
 import { swissPass } from './partners/swisspass.js';
 import { shop } from './shop.js';
@@ -56,10 +60,26 @@ const ondemand = onDemandGateway({ base: ondemandBase, tokenUrl: v('ONDEMAND_TOK
 const stripeBase = v('STRIPE_API_BASE', 'http://localhost:8802');
 const stripe = stripeGateway({ secretKey: v('STRIPE_SECRET_KEY', 'sk_test_mock_plaza'), webhookSecret: v('STRIPE_WEBHOOK_SECRET', 'whsec_mock_plaza'), ...(stripeBase ? { apiBase: stripeBase } : {}) }, log);
 const swisspass = swissPass({ issuer: v('SWISSPASS_ISSUER', 'http://localhost:8801'), clientId: v('SWISSPASS_CLIENT_ID', 'plaza-demo'), clientSecret: v('SWISSPASS_CLIENT_SECRET', 'plaza-demo-secret'), redirectUri: `${api}/api/auth/callback` }, log);
+// Pocket: its own address and SwissPass client (demo: pocket-demo host, client pocket-demo). Defaults: in the
+// shop's dev server at /pocket/, signing in with the shop's client.
+const pocketWeb = v('POCKET_WEB_URL', web);
+const pocketClient = env.POCKET_SWISSPASS_CLIENT_ID;
+const pocketSignIn = pocketClient
+  ? swissPass({ issuer: v('SWISSPASS_ISSUER', 'http://localhost:8801'), clientId: pocketClient, clientSecret: v('POCKET_SWISSPASS_CLIENT_SECRET', 'pocket-demo-secret'), redirectUri: `${v('POCKET_API_URL', pocketWeb)}/api/pocket/auth/callback` }, log)
+  : undefined;
 const smtp = v('SMTP_URL', 'smtp://localhost:1025');
 const mail = smtp ? smtpMailer(smtp) : memoryMailer();
 
-const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web, perrons, swisspass });
+// Pocket, the wallet beside the shop: it reads each traveller's space at the Perrons with its own key.
+const pocketKey = v('PERRON_POCKET_KEY', 'pocket-demo-key');
+const wallets = [
+  ...(sbbPerron ? [perronWallet({ id: 'sbb', name: 'SBB', base: sbbPerron, key: pocketKey })] : []),
+  ...(mybuxiPerron ? [perronWallet({ id: 'mybuxi', name: 'myBuxi', base: mybuxiPerron, key: pocketKey })] : []),
+];
+const wallet = pocket({ db, perrons: wallets, cards: (c) => swisspass.cards({ ...c, email: '' }) });
+await wallet.migrate();
+
+const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web, perrons, swisspass, pocket: wallet });
 
 const findBasket = async (bookingId: string) => {
   const r = await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId]);
@@ -75,7 +95,13 @@ const app = plazaApp({
   stripe,
   ondemand,
   findBasket,
-  resetStore: () => store.reset(),
+  resetStore: async () => {
+    await store.reset();
+    await wallet.reset();
+  },
+  pocket: wallet,
+  pocketKey,
+  ...(pocketSignIn ? { pocketSignIn, pocketWebUrl: pocketWeb } : {}),
   webUrl: web,
   partners: {
     hub: hubPublic,

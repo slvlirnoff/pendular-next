@@ -3,7 +3,7 @@
  * this is their own record interface. Plaza reads each traveller's ticket there (the shared ticket schema: the
  * provider's barcode and live status, the traveller's own link) and the one a provider changed.
  */
-import type { StoredRecord, Ticket } from '@pareto/schemas';
+import type { Pass, StoredRecord, Ticket } from '@pareto/schemas';
 
 export interface PerronConfig {
   base: string;
@@ -37,3 +37,45 @@ export function perronClient(cfg: PerronConfig) {
   };
 }
 export type PerronClient = ReturnType<typeof perronClient>;
+
+/** A ticket as a wallet reads it in a traveller's space: as the traveller, the purchaser, or both. */
+export type SpaceTicket = TicketRecord & { role: 'traveller' | 'purchaser' | 'both' };
+
+export class PerronRefused extends Error {
+  constructor(readonly status: number, readonly code: string, message: string) {
+    super(message);
+  }
+}
+
+/**
+ * A wallet's side of a Perron (Pocket): connect to a traveller's space after an ownership check, read the
+ * tickets in it (as traveller and as purchaser), link passes by number. The Perron tells the wallet's webhook
+ * when a space changes.
+ */
+export function perronWallet(cfg: PerronConfig & { id: 'sbb' | 'mybuxi'; name: string }) {
+  const f = cfg.fetch ?? fetch;
+  async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const r = await f(`${cfg.base}${path}`, {
+      method,
+      headers: { 'X-Perron-Key': cfg.key, accept: 'application/json', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const j = (await r.json().catch(() => ({}))) as T & { error?: string; message?: string };
+    if (!r.ok) throw new PerronRefused(r.status, j.error ?? 'perron', j.message ?? `${cfg.name} said ${r.status}`);
+    return j;
+  }
+  const sp = (account: string) => `/x-perron/spaces/${encodeURIComponent(account)}`;
+  return {
+    id: cfg.id,
+    name: cfg.name,
+    connect: (account: string, holder: { firstName?: string; lastName?: string; birthDate?: string }) =>
+      call<{ account: string; readers: string[] }>('POST', `${sp(account)}/readers`, { proof: { kind: 'trusted_wallet' }, holder }),
+    leave: (account: string) => call<unknown>('DELETE', `${sp(account)}/readers`),
+    tickets: async (account: string) => (await call<{ rev: number; records: SpaceTicket[] }>('GET', `${sp(account)}/tickets`)).records,
+    passes: async (account: string, fresh = false) => (await call<{ records: StoredRecord<Pass>[] }>('GET', `${sp(account)}/passes${fresh ? '?fresh=1' : ''}`)).records,
+    linkPass: (account: string, number: string) => call<StoredRecord<Pass>>('POST', `${sp(account)}/passes`, { number }),
+    unlinkPass: (account: string, number: string) => call<unknown>('DELETE', `${sp(account)}/passes/${encodeURIComponent(number)}`),
+  };
+}
+export type PerronWallet = ReturnType<typeof perronWallet>;

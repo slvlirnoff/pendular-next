@@ -390,13 +390,30 @@ export function createOndemand(info: MockInfo): Mock {
 
   core.mountBookings(api);
 
+  const passView = (p: IssuedPass) => ({
+    number: p.number, product: p.product, name: PASS_PRODUCTS[p.product].name, status: p.status, validFrom: p.validFrom, validUntil: p.validUntil,
+    ...(p.left !== undefined ? { left: p.left } : {}),
+    ...(p.holder ? { holder: `${p.holder.firstName} ${p.holder.lastName}`, holderFirstName: p.holder.firstName, holderLastName: p.holder.lastName, holderDateOfBirth: p.holder.dateOfBirth } : {}),
+  });
+
   /** Not OSDM: a pass by its number (what a controller's app reads), for the shop to show what is left. */
   api.get('/x-passes/:number', (c) => {
     const p = passes.issued.get(c.req.param('number').trim().toUpperCase());
     if (!p) return problem(c, 404, 'PASS_NOT_FOUND', 'No pass with this number');
     if (p.basketId) c.set('basket', p.basketId);
     c.set('summary', `Pass read: ${PASS_PRODUCTS[p.product].name} ${p.number}${p.left !== undefined ? `, ${p.left} fields left` : ''}`);
-    return c.json({ number: p.number, product: p.product, name: PASS_PRODUCTS[p.product].name, status: p.status, validFrom: p.validFrom, validUntil: p.validUntil, ...(p.left !== undefined ? { left: p.left } : {}), ...(p.holder ? { holder: `${p.holder.firstName} ${p.holder.lastName}` } : {}) });
+    return c.json(passView(p));
+  });
+  /** Not OSDM: myBuxi withdraws a pass (its back office, or the Perron portal). The pass stays, cancelled. */
+  api.post('/x-passes/:number/x-cancel', (c) => {
+    const p = passes.issued.get(c.req.param('number').trim().toUpperCase());
+    if (!p) return problem(c, 404, 'PASS_NOT_FOUND', 'No pass with this number');
+    if (p.status !== 'valid') return problem(c, 409, 'PASS_NOT_VALID', `The pass is ${p.status}`);
+    p.status = 'cancelled';
+    if (p.basketId) c.set('basket', p.basketId);
+    c.set('summary', `Pass cancelled by myBuxi: ${PASS_PRODUCTS[p.product].name} ${p.number}`);
+    note('ondemand', 'note', `Pass cancelled by myBuxi: ${p.number}`, { ...(p.basketId ? { basketId: p.basketId } : {}) });
+    return c.json(passView(p));
   });
 
   api.get('/bookings/:id/x-ride-status', (c) => {

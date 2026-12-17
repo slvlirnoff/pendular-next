@@ -58,6 +58,12 @@ function defaultClients(): OidcClient[] {
     secret: process.env.SWISSPASS_CLIENT_SECRET ?? 'plaza-demo-secret',
     name: 'Plaza',
     redirectPrefixes: ['http://localhost:', 'http://127.0.0.1:', 'https://paths-demo.pwt.ch/'],
+  }, {
+    // Pocket, the wallet: a client of its own (its operator is not the shop's).
+    id: 'pocket-demo',
+    secret: 'pocket-demo-secret',
+    name: 'Pocket',
+    redirectPrefixes: ['http://localhost:', 'http://127.0.0.1:'],
   }];
 }
 

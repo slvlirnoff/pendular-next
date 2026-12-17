@@ -6,7 +6,7 @@ one booking, paid with Stripe, signed in with SwissPass. Plaza itself is real; t
 
 | | Dev | |
 |---|---|---|
-| Plaza web (`apps/plaza`) | :5180 | `/api` proxied to the API |
+| Plaza web (`apps/plaza`) | :5180 | `/api` proxied to the API; Pocket at `/pocket/` (second page of the build) |
 | Plaza API (`apps/plaza-api`) | :8791 | Hono, database `@pareto/plaza-db` (PLAZA_DATABASE_URL, else PGlite) |
 | Partners hub, SwissPass, Stripe, SMAPI, myBuxi mocks | :8800-8804 | `pnpm dev:partners` |
 | SBB and myBuxi Perrons (`apps/perron`) | :8811, :8812 | started by `pnpm dev:partners`; SMAPI and myBuxi go through them |
@@ -48,6 +48,20 @@ instead of the partners' panel).
    the traveller's share as refund pending (`ticket.refund_pending_chf`, mail to the purchaser). Support pays it
    back in full from the admin (`POST /api/backoffice/baskets/:id/tickets/:fid/settle`, token = `DEMO_ADMIN_TOKEN`,
    called by plaza-admin-api), as a Stripe refund. The customer's own refund of that ticket is refused.
+
+8. **Pocket** (`/pocket/`, the traveller's wallet; `src/pocket/`, routes under `/api/pocket`, page `apps/plaza/pocket/`):
+   same SwissPass sign-in as the shop. It keeps the traveller's own records in the shared schemas (table
+   `pocket_record`: profile with walking speed, step-free, bike, saved places; companion permissions), children's
+   profiles kept by a guardian (`pocket_account.guardian`), and its connections to each provider's Perron. Tickets
+   and passes are not copied: Pocket reads them from the traveller's space at each Perron (its own key,
+   `PERRON_POCKET_KEY`). "Let someone book for me": an invitation link (`POST /invites`, once, 3 days) with scopes
+   `booking_profile` (always), `passes`, `tickets_cobooked`, `tickets_all`; accepting it writes a companion record in the
+   owner's repo. The shop's travellers step offers these people (`GET /api/pocket/people`): Plaza fills their name,
+   birth date and SwissPass card (when `passes` is shared) on the server, never from the browser, and checks again
+   before the hold. Their bookings carry their own account, so the tickets land in their space. Live: the Perrons
+   nudge `/api/pocket/webhooks/perron` (their `X-Perron-Key`), Pocket tells the open pages (`GET /api/pocket/events`,
+   SSE per traveller, also guardians and `tickets_all` grantees). "Plan a trip" opens Paths with the saved
+   preferences (`GET /paths-options?with=`: the strictest of the group, plus its size).
 
 Every step and partner call is an event (table `event`, read by the admin); internal steps stream as SSE at
 `/api/demo/events?basket=` in the mocks' console JSON (`partner: "plaza"`) for the Behind the scenes panel.

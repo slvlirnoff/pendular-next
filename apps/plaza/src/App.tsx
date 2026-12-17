@@ -14,6 +14,9 @@ import { TicketPage } from './pages/Ticket';
 import { SbbProductPage } from './components/SbbProducts';
 import { trackPage } from './track';
 
+/** Pocket, the traveller's wallet: VITE_POCKET_URL (a host of its own), else this build's /pocket/. */
+const POCKET_URL: string = import.meta.env.VITE_POCKET_URL ?? `${import.meta.env.BASE_URL}pocket/`;
+
 /** Paths, for "Plan a trip" and "Open in Paths". */
 export const PATHS_URL: string = import.meta.env.VITE_PATHS_URL ?? 'http://localhost:5175/';
 
@@ -120,6 +123,7 @@ export function App() {
             <a href={PATHS_URL}>{t('navPaths')}</a>
             <Link to="/">{t('navCatalogue')}</Link>
             {customer && <Link to="/account">{t('navAccount')}</Link>}
+            <a href={POCKET_URL}>{t('openPocket')}</a>
             {customer ? (
               <button
                 type="button"

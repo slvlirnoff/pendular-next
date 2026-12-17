@@ -34,6 +34,15 @@ This demo runs two Perrons in one process (`src/server.ts`):
   rider" with a reason. It calls the provider's own system (`x-operator-cancel` on the myBuxi mock); the
   provider then sends `FULFILLMENT_CHANGED` for that one fulfilment, as it would for a hotline cancel.
 
+- **Traveller spaces (wallets).** Each traveller account has a space at the Perron: the tickets where that account
+  travels or is the purchaser, and the passes linked to it. A wallet (`X-Perron-Key` of a wallet, e.g. Pocket) reads
+  a space only after it was connected, with an ownership check: a trusted wallet's word for its signed-in user
+  (`proof.kind: trusted_wallet`, Pocket on the SwissPass sign-in), or the link of a ticket of that space
+  (`ticket_link`, any other wallet). A second wallet can be connected to the same space. A pass bought anywhere is
+  linked by its number after a holder check (name and birth date at the provider). When a space changes (new
+  ticket, operator cancel, pass cancelled), the wallet's webhook gets a nudge (`{ perron, accounts, rev, what }`,
+  no record in it, `X-Perron-Key` = the wallet's key); the wallet reads the space again with its own key.
+
 No extra trust layer: the barcode is the provider's own and the provider checks it with its own systems.
 
 ## Routes
@@ -45,18 +54,23 @@ No extra trust layer: the barcode is the provider's own and the provider checks 
 | `GET /x-perron/tickets/:fid[?fresh=1]` | marketplace | one record |
 | `GET /x-perron/links/:token` | anyone with the link | one record |
 | `POST /x-perron/webhooks/osdm` | provider | events in, passed on |
+| `POST /x-perron/spaces/:account/readers` `{proof, holder}`, `DELETE …` | wallet | connect (after the ownership check), leave |
+| `GET /x-perron/spaces/:account/tickets?since=` | connected wallet | the space's tickets, each with `role` (traveller, purchaser, both) and link |
+| `POST /x-perron/spaces/:account/passes` `{number}`, `GET …[?fresh=1]`, `DELETE …/:number` | connected wallet | passes linked by number (holder checked) |
+| `POST /portal/passes/cancel` | provider staff | cancel a pass at myBuxi (demo); linked spaces and their wallets are told |
 | `GET /portal`, `POST /portal/tickets/:fid/cancel` | provider staff | the portal (myBuxi) |
 | `POST /x-perron/reset` | demo (`X-Demo-Admin`) | clear the records |
 | `GET /x-perron/health` | anyone | status and record count |
 
 In the public demo (`DEMO_PUBLIC=1`) the portal shows one basket's riders (`?basket=`), and only the portal,
-the links and health are published by Caddy (`deploy/plaza/Caddyfile`).
+the links and health are published by Caddy (`deploy/plaza/Caddyfile`), each Perron on its own host
+(smapi.perron-demo, mybuxi.perron-demo).
 
 ## Env
 
 See the header of `src/server.ts`: `PERRON_HOST`, `PERRON_SBB_PORT`, `PERRON_MYBUXI_PORT`, the upstreams, the public
 URLs, `PERRON_CLIENT_ID`/`PERRON_CLIENT_SECRET` (the Perron's own client at the providers, for live checks and
-portal cancels), `PERRON_PLAZA_KEY`, `PERRON_PLAZA_WEBHOOK`, `DEMO_PUBLIC`, `DEMO_ADMIN_TOKEN`.
+portal cancels), `PERRON_PLAZA_KEY`, `PERRON_PLAZA_WEBHOOK`, `PERRON_POCKET_KEY`, `PERRON_POCKET_WEBHOOK`, `DEMO_PUBLIC`, `DEMO_ADMIN_TOKEN`.
 
 ## Schema names
 

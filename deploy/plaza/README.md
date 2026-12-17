@@ -2,17 +2,27 @@
 
 Plaza, the webshop of the on-demand demonstration (trains and myBuxi shuttles in one booking), with its
 admin, its mock partners and a Paths that plans the shuttles, next to the Pareto stack (`deploy/compose.yml`,
-project `pareto`) on the same VM, as a compose project of its own (`plaza`). One host, in folders:
+project `pareto`) on the same VM, as a compose project of its own (`plaza`). Four hosts: the shop's, with
+the admin, the mocks and Paths in folders; Pocket's; and one per Perron.
 
 | Path on `PLAZA_ADDRESS` (plaza-demo.pathworkstech.ch) | Service | What |
 | --- | --- | --- |
 | `/` and `/api/*` | `plaza-web`, `plaza-api` | the shop (apps/plaza) and its API (apps/plaza-api) |
 | `/admin/` and `/admin/api/*` | `plaza-web`, `plaza-admin-api` | the admin (apps/plaza-admin, apps/plaza-admin-api) |
 | `/partners/{hub,swisspass,stripe,smapi,ondemand}/` | `plaza-partners` | the mocks and their consoles (apps/partners) |
-| `/perron/mybuxi/portal`, `/perron/{sbb,mybuxi}/x-perron/links/*` | `plaza-perron` | the Perrons (apps/perron): myBuxi's provider portal and the ticket links; the rest of the Perrons stays internal |
+| `/perron/mybuxi*`, `/pocket*` | `plaza-web` | redirects to the hosts below |
 | `/paths/`, `/api/paths/*`, `/embed/` (+ `/fonts/`, `/icons/`, `/map/`) | `plaza-paths`, `plaza-motis` | Paths with the on-demand zones, on a MOTIS of its own |
 | `/paths/health/*` | `plaza-paths` | its `/api/health/*` (MOTIS, data release), for the status page |
 | `/_s/api/send` | Pareto's `umami` | usage statistics (site "Plaza demo"; Paths' pages count for "Paths") |
+
+| Other host | Service | What |
+| --- | --- | --- |
+| `POCKET_ADDRESS` (pocket-demo.pathworkstech.ch) | `plaza-web`, `plaza-api` | Pocket, the traveller's wallet (the `/pocket/` page of the shop's build) and only `/api/pocket/*`; its own SwissPass client `pocket-demo`, its own session |
+| `PERRON_SMAPI_ADDRESS` (smapi.perron-demo.pathworkstech.ch) | `plaza-perron` :8811 | SBB's Perron: ticket links and health only |
+| `PERRON_MYBUXI_ADDRESS` (mybuxi.perron-demo.pathworkstech.ch) | `plaza-perron` :8812 | myBuxi's Perron: the provider portal (`/portal`), ticket links, health |
+
+The Perrons' records, the travellers' spaces, their OSDM proxy and webhooks, and Pocket's change nudges
+(`/api/pocket/webhooks/*`) stay on the compose network. No CORS: each host proxies its own `/api`.
 
 `plaza-db` (Postgres) is shared by the two APIs; `plaza-mailpit` holds the e-mails Plaza sends and is not
 published (the panel shows a basket's own). Pareto's Caddy terminates TLS for the host and hands it to
@@ -29,7 +39,7 @@ partners instead of the mocks.
 git clone https://github.com/slvlirnoff/pendular-next.git ~/plaza && cd ~/plaza && git checkout plaza/main
 cd deploy/plaza
 for k in PLAZA_DB_PASSWORD PLAZA_DEMO_ADMIN_TOKEN PLAZA_ADMIN_SECRET; do echo "$k=$(openssl rand -hex 24)"; done > .env
-printf 'PLAZA_ADDRESS=plaza-demo.pathworkstech.ch\nPLAZA_DATA_DIR=/srv/plaza\n' >> .env && chmod 600 .env
+printf 'PLAZA_ADDRESS=plaza-demo.pathworkstech.ch\nPOCKET_ADDRESS=pocket-demo.pathworkstech.ch\nPERRON_SMAPI_ADDRESS=smapi.perron-demo.pathworkstech.ch\nPERRON_MYBUXI_ADDRESS=mybuxi.perron-demo.pathworkstech.ch\nPLAZA_DATA_DIR=/srv/plaza\n' >> .env && chmod 600 .env
 sudo mkdir -p /srv/plaza && sudo chown "$(id -u):$(id -g)" /srv/plaza
 ./update-data.sh            # Paths' data: MOTIS with the on-demand zones (about 20 min, see below).
                             # This one, in deploy/plaza. NEVER ../update-data.sh: that is Pareto's and
@@ -39,8 +49,9 @@ docker compose up -d --build
 
 ### Pareto's Caddy
 
-This branch's `deploy/Caddyfile` has a block for `PLAZA_ADDRESS`, and its `deploy/compose.yml` passes it to Caddy.
-DNS must point the host at the VM before Caddy asks for the certificate.
+This branch's `deploy/Caddyfile` has one block for the four hosts (`PLAZA_ADDRESS`, `POCKET_ADDRESS`,
+`PERRON_SMAPI_ADDRESS`, `PERRON_MYBUXI_ADDRESS`), and its `deploy/compose.yml` passes them to Caddy.
+DNS must point the hosts at the VM before Caddy asks for the certificates (done 17.12.2026 for all four).
 
 > **Warning (16.12.2026):** the checkout Pareto's stack runs from (`~/pareto`) is on another branch: its
 > `Caddyfile` has neither the Plaza block nor the Pendular one, and its `compose.yml` passes neither
@@ -56,7 +67,9 @@ file uses that the container's environment does not have yet):
 
 ```sh
 docker cp ~/plaza/deploy/Caddyfile pareto-caddy-1:/etc/caddy/Caddyfile.next
-docker exec -e PLAZA_ADDRESS=plaza-demo.pathworkstech.ch -e PENDULAR_ADDRESS=pendular.pathworkstech.ch \
+docker exec -e PLAZA_ADDRESS=plaza-demo.pathworkstech.ch -e POCKET_ADDRESS=pocket-demo.pathworkstech.ch \
+  -e PERRON_SMAPI_ADDRESS=smapi.perron-demo.pathworkstech.ch -e PERRON_MYBUXI_ADDRESS=mybuxi.perron-demo.pathworkstech.ch \
+  -e PENDULAR_ADDRESS=pendular.pathworkstech.ch \
   -e PENDULAR_DEMO_ADDRESS=pendular-demo.pathworkstech.ch \
   pareto-caddy-1 caddy reload --config /etc/caddy/Caddyfile.next --adapter caddyfile
 ```
@@ -105,6 +118,6 @@ A full reset of the shop, the mocks and Mailpit: `POST /api/demo/reset` with `X-
 
 ```sh
 docker network create pareto_default   # once, without a Pareto stack on the machine
-printf 'PLAZA_ADDRESS=plaza-demo.localhost\nPLAZA_PUBLIC_URL=http://plaza-demo.localhost:8095\nPLAZA_SECURE_COOKIES=0\nPLAZA_OTD_URL=\n' >> .env
+printf 'PLAZA_ADDRESS=plaza-demo.localhost\nPLAZA_PUBLIC_URL=http://plaza-demo.localhost:8095\nPOCKET_PUBLIC_URL=http://pocket-demo.localhost:8095\nPERRON_SMAPI_PUBLIC_URL=http://smapi.perron-demo.localhost:8095\nPERRON_MYBUXI_PUBLIC_URL=http://mybuxi.perron-demo.localhost:8095\nPLAZA_SECURE_COOKIES=0\nPLAZA_OTD_URL=\n' >> .env
 docker compose -f compose.yml -f compose.local.yml up -d --build
 ```

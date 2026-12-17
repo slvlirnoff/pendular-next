@@ -11,7 +11,7 @@ import { stopRef } from '@pareto/osdm/smapi';
 import type { TripCollectionResponse } from '@pareto/osdm/ondemand';
 import { Lexicons } from '@atproto/lexicon';
 import { LEXICONS } from '@pareto/schemas/lexicons';
-import { NSID, type Ticket } from '@pareto/schemas';
+import { NSID, type Pass, type Ticket } from '@pareto/schemas';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { configFromEnv, createPartners } from '../../partners/src/partners.js';
 import { createPerron, type Perron } from '../src/perron.js';
@@ -35,7 +35,7 @@ beforeAll(async () => {
   const cfg = configFromEnv({ PARTNERS_HUB_PORT: String(BASE), SWISSPASS_PORT: String(BASE + 1), STRIPE_MOCK_PORT: String(BASE + 2), SMAPI_PORT: String(BASE + 3), ONDEMAND_PORT: String(BASE + 4), ONDEMAND_PUBLIC_URL: url(4), MAILPIT_API: 'http://127.0.0.1:9', DEMO_RESET_EVERY_S: '0' });
   const p = createPartners(cfg);
   const mock = serve({ fetch: p.byName.ondemand.app.fetch, port: BASE + 4, hostname: '127.0.0.1' });
-  perron = createPerron({ id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, client: { id: 'perron', secret: 'perron-demo-secret' }, publicUrl: url(12), portal: true, marketplaces: [{ name: 'Plaza', key: 'k', webhookUrl: `${url(91)}/api/webhooks/osdm` }] });
+  perron = createPerron({ id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, client: { id: 'perron', secret: 'perron-demo-secret' }, publicUrl: url(12), portal: true, marketplaces: [{ name: 'Plaza', key: 'k', webhookUrl: `${url(91)}/api/webhooks/osdm` }], wallets: [{ name: 'Pocket', key: 'wk', webhookUrl: `${url(91)}/api/pocket/webhooks/perron`, trusted: true }, { name: 'Other', key: 'ok' }] });
   const gw = serve({ fetch: perron.app.fetch, port: BASE + 12, hostname: '127.0.0.1' });
   close = () => { mock.close(); gw.close(); plaza.close(); };
 });
@@ -116,5 +116,79 @@ describe('myBuxi Perron', () => {
     // Changes since a revision: the cancelled ticket only.
     const since = (await (await fetch(`${url(12)}/x-perron/tickets?since=${after.rev - 1}`, { headers: key })).json()) as { records: { value: Ticket }[] };
     expect(since.records.map((x) => x.value.fulfillmentId)).toEqual([luca.value.fulfillmentId]);
+  });
+});
+
+describe('wallet spaces', () => {
+  const pocket = { 'X-Perron-Key': 'wk', 'content-type': 'application/json' };
+  const other = { 'X-Perron-Key': 'ok', 'content-type': 'application/json' };
+  const ANNA = 'acct:annamuster01';
+  const LUCA = 'acct:lucabianchi1';
+  const MIA = 'acct:miakeller001';
+  const sp = (a: string, rest = '') => `${url(12)}/x-perron/spaces/${a}${rest}`;
+  const walletEvents = () => received.map((x) => JSON.parse(x.body) as { accounts?: string[]; what?: string }).filter((e) => e.accounts);
+
+  it('connects a trusted wallet, shows tickets by role, and tells the wallet of a new booking', async () => {
+    // Only a trusted wallet's word is enough; another wallet has to show a ticket link.
+    expect((await fetch(sp(ANNA, '/readers'), { method: 'POST', headers: other, body: JSON.stringify({ proof: { kind: 'trusted_wallet' } }) })).status).toBe(403);
+    for (const a of [ANNA, LUCA]) expect((await fetch(sp(a, '/readers'), { method: 'POST', headers: pocket, body: JSON.stringify({ proof: { kind: 'trusted_wallet' } }) })).status).toBe(200);
+    expect((await fetch(sp(ANNA, '/tickets'), { headers: { 'X-Perron-Key': 'nope' } })).status).toBe(401);
+
+    const od = createOsdmClient({ base: url(12), tokenUrl: `${url(12)}/oauth/token`, clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret', headers: { 'X-Plaza-Basket': 'B-WALLET' } });
+    const at = new Date(Date.now() + 3 * 86400_000);
+    at.setUTCHours(9, 0, 0, 0);
+    const riders = [
+      { externalRef: 'T1', type: 'PERSON', dateOfBirth: '1988-04-12' },
+      { externalRef: 'T2', type: 'PERSON', dateOfBirth: '1995-09-03' },
+    ];
+    const t = await od.post<TripCollectionResponse>('/trips-collection', { origin: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505165') }, destination: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505163') }, departureTime: at.toISOString(), parameters: { numberOfPassengers: 2 } });
+    const o = await od.post<OfferCollectionResponse>('/offers', { tripIds: [t.trips[0]!.id], anonymousPassengerSpecifications: riders });
+    const b = await od.post<BookingResponse>('/bookings', {
+      offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: ['T1', 'T2'] }],
+      passengerSpecifications: [
+        { ...riders[0], detail: { firstName: 'Anna', lastName: 'Muster' }, 'x-account': ANNA },
+        { ...riders[1], detail: { firstName: 'Luca', lastName: 'Bianchi' }, 'x-account': LUCA },
+      ],
+      purchaser: { externalRef: 'purchaser', detail: { firstName: 'Anna', lastName: 'Muster', email: 'anna@example.ch' }, 'x-account': ANNA },
+    });
+    await od.post<FulfillmentCollectionResponse>(`/bookings/${b.booking!.id}/fulfillments`, {});
+
+    // Anna sees both tickets (hers, and Luca's as purchaser); Luca only his own.
+    const annas = (await (await fetch(sp(ANNA, '/tickets'), { headers: pocket })).json()) as { records: { value: Ticket; role: string; link: string }[] };
+    expect(annas.records.map((r) => `${r.value.passenger.firstName}:${r.role}`).sort()).toEqual(['Anna:both', 'Luca:purchaser']);
+    const lucas = (await (await fetch(sp(LUCA, '/tickets'), { headers: pocket })).json()) as { records: { value: Ticket; role: string; link: string }[] };
+    expect(lucas.records.map((r) => `${r.value.passenger.firstName}:${r.role}`)).toEqual(['Luca:traveller']);
+    // The wallet heard of both spaces (one call, a nudge only: no ticket in it).
+    const ev = await until(() => walletEvents().find((e) => e.accounts!.includes(LUCA)));
+    expect(ev.accounts!.sort()).toEqual([ANNA, LUCA].sort());
+    expect(JSON.stringify(ev)).not.toContain('Bianchi');
+
+    // Another wallet: not connected, until it shows the link of one of Luca's tickets.
+    expect((await fetch(sp(LUCA, '/tickets'), { headers: other })).status).toBe(403);
+    expect((await fetch(sp(LUCA, '/readers'), { method: 'POST', headers: other, body: JSON.stringify({ proof: { kind: 'ticket_link', link: annas.records.find((r) => r.value.passenger.firstName === 'Anna')!.link } }) })).status).toBe(403);
+    expect((await fetch(sp(LUCA, '/readers'), { method: 'POST', headers: other, body: JSON.stringify({ proof: { kind: 'ticket_link', link: lucas.records[0]!.link } }) })).status).toBe(200);
+    expect((await fetch(sp(LUCA, '/tickets'), { headers: other })).status).toBe(200);
+  });
+
+  it('links a pass bought elsewhere after a holder check, and a cancel at the provider reaches the wallet', async () => {
+    const connect = (a: string, holder: object) => fetch(sp(a, '/readers'), { method: 'POST', headers: pocket, body: JSON.stringify({ proof: { kind: 'trusted_wallet' }, holder }) });
+    await connect(LUCA, { firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03' });
+    await connect(MIA, { firstName: 'Mia', lastName: 'Keller', birthDate: '2009-06-21' });
+    // Mia's monthly pass, bought in the myBuxi app: not Luca's.
+    const no = await fetch(sp(LUCA, '/passes'), { method: 'POST', headers: pocket, body: JSON.stringify({ number: 'MBX-M-MIA621' }) });
+    expect(no.status).toBe(403);
+    expect((await fetch(sp(MIA, '/passes'), { method: 'POST', headers: pocket, body: JSON.stringify({ number: 'MBX-X-NONE' }) })).status).toBe(404);
+    const yes = (await (await fetch(sp(MIA, '/passes'), { method: 'POST', headers: pocket, body: JSON.stringify({ number: 'mbx-m-mia621' }) })).json()) as { value: Pass };
+    expect(() => lex.assertValidRecord(NSID.pass, yes.value)).not.toThrow();
+    expect(yes.value).toMatchObject({ kind: 'mybuxi-month', status: 'active', holder: { firstName: 'Mia', lastName: 'Keller' } });
+
+    // myBuxi cancels the pass in its portal: the space reads it again and the wallet is told.
+    const r = await fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' });
+    expect(r.status).toBe(303);
+    await until(() => walletEvents().find((e) => e.what === 'pass' && e.accounts!.includes(MIA)));
+    const list = (await (await fetch(sp(MIA, '/passes'), { headers: pocket })).json()) as { records: { value: Pass }[] };
+    expect(list.records[0]!.value).toMatchObject({ status: 'revoked', revokedReason: 'cancelled_by_issuer' });
+    // Cancelled twice: the provider refuses.
+    expect((await fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' })).status).toBe(409);
   });
 });

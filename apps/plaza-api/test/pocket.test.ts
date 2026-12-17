@@ -1,0 +1,300 @@
+/**
+ * Pocket against the real partner mocks and both Perrons, in-process (the demo story, Acts 1-3):
+ * Anna and Luca sign in with SwissPass; Luca lets Anna book for him from his Pocket; Anna adds him in the shop
+ * and his GA is read from SwissPass; the tickets land in both Pockets (Luca's as traveller, Anna's as purchaser);
+ * myBuxi cancels Luca's ride and his Pocket hears of it live. Children: a guardian links a pass bought elsewhere.
+ */
+import { serve } from '@hono/node-server';
+import { pgClient, pgliteClient } from '@pareto/plaza-db';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { configFromEnv, createPartners } from '../../partners/src/partners.js';
+import { createPerron } from '../../perron/src/perron.js';
+import { perronClient, perronWallet } from '../src/partners/perron.js';
+import { plazaApp } from '../src/app.js';
+import { eventBus } from '../src/events.js';
+import { memoryMailer } from '../src/mail.js';
+import { onDemandGateway, smapiGateway } from '../src/partners/osdm.js';
+import { stripeGateway } from '../src/partners/stripe.js';
+import { swissPass } from '../src/partners/swisspass.js';
+import { pocket } from '../src/pocket/pocket.js';
+import { shop } from '../src/shop.js';
+import { dbStore } from '../src/store.js';
+
+const BASE = 19100;
+const url = (n: number) => `http://127.0.0.1:${BASE + n}`;
+const PLAZA = BASE + 91;
+const ANNA = 'sp-7d1c0a5e-anna';
+const LUCA = 'sp-3f92b6c1-luca';
+
+const day = new Date(Date.now() + 2 * 86400_000).toISOString().slice(0, 10);
+const z = (hhmm: string) => `${day}T${hhmm}:00Z`;
+const payload = Buffer.from(
+  JSON.stringify({
+    from: { name: 'Zürich HB', stop: '8503000' },
+    to: { name: 'Realp' },
+    departure: z('07:09'),
+    arrival: z('09:24'),
+    via: ['8505119'],
+    travellers: [{ kind: 'adult' }, { kind: 'adult' }],
+    legs: [
+      { line: 'IR 26', operator: 'SBB', from: 'Zürich HB', to: 'Göschenen', fromStop: '8503000', toStop: '8505119', departure: z('07:09'), arrival: z('08:44') },
+      { line: 'R', operator: 'MGB', from: 'Göschenen', to: 'Andermatt', fromStop: '8505119', toStop: '8505165', departure: z('08:52'), arrival: z('09:01') },
+      { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Realp', fromStop: '8505165', fromCoord: [8.5947, 46.6366], toCoord: [8.5031, 46.5985], departure: z('09:05'), arrival: z('09:24'), window: { start: z('09:05'), end: z('09:15') } },
+    ],
+  }),
+).toString('base64url');
+
+async function until<T>(fn: () => Promise<T | undefined | null | false>, ms = 8000): Promise<T> {
+  const t0 = Date.now();
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() - t0 > ms) throw new Error('timed out');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+type Call = (method: string, path: string, body?: unknown) => Promise<{ status: number; json: any }>;
+/**
+ * A browser of its own (cookie jar), signed in as a SwissPass demo person through the real code flow: to Pocket
+ * (its own client, back to Pocket's address), and to the shop too when `shop`.
+ */
+async function browser(sub: string, shop = false): Promise<{ call: Call; cookie: () => string }> {
+  let cookie = '';
+  const keep = (res: Response) => {
+    const set = res.headers.get('set-cookie');
+    if (set && set.startsWith('plaza_sid')) cookie = set.split(';')[0]!;
+    else if (set && !cookie) cookie = set.split(';')[0]!;
+  };
+  const call: Call = async (method, path, body) => {
+    const res = await fetch(`http://127.0.0.1:${PLAZA}${path}`, { method, headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
+    keep(res);
+    return { status: res.status, json: res.headers.get('content-type')?.includes('json') ? await res.json() : null };
+  };
+  const signIn = async (login: string, client: string, landing: string) => {
+    const start = await fetch(`http://127.0.0.1:${PLAZA}${login}`, { headers: cookie ? { cookie } : {}, redirect: 'manual' });
+    keep(start);
+    const authorize = new URL(start.headers.get('location')!);
+    expect(authorize.searchParams.get('client_id')).toBe(client);
+    const form = new URLSearchParams(Object.fromEntries(authorize.searchParams));
+    form.set('persona', sub);
+    const picked = await fetch(`${authorize.origin}${authorize.pathname}`, { method: 'POST', body: form, redirect: 'manual' });
+    const back = await fetch(picked.headers.get('location')!, { headers: { cookie }, redirect: 'manual' });
+    expect(back.headers.get('location')).toBe(landing);
+  };
+  await signIn('/api/pocket/auth/login?returnTo=/%23people', 'pocket-demo', 'http://pocket.test/#people');
+  if (shop) await signIn('/api/auth/login?returnTo=/', 'plaza-demo', 'http://plaza.test/');
+  return { call, cookie: () => cookie };
+}
+
+/** Reads the Pocket event stream until an event named `name` comes. */
+async function nextEvent(cookie: string, name: string, after: () => Promise<unknown>): Promise<string> {
+  const ac = new AbortController();
+  const res = await fetch(`http://127.0.0.1:${PLAZA}/api/pocket/events`, { headers: { cookie }, signal: ac.signal });
+  const reader = res.body!.getReader();
+  let text = '';
+  let started = false;
+  const t0 = Date.now();
+  try {
+    for (;;) {
+      const { value, done } = await Promise.race([reader.read(), new Promise<never>((_, no) => setTimeout(() => no(new Error('no event')), 8000))]);
+      if (done) throw new Error('stream ended');
+      text += new TextDecoder().decode(value);
+      if (!started && text.includes('event: hello')) {
+        started = true;
+        await after();
+      }
+      const m = new RegExp(`event: ${name}\\ndata: (.*)\\n`).exec(text);
+      if (m) return m[1]!;
+      if (Date.now() - t0 > 8000) throw new Error('no event');
+    }
+  } finally {
+    ac.abort();
+  }
+}
+
+let close: () => Promise<void>;
+let anna: Awaited<ReturnType<typeof browser>>;
+let luca: Awaited<ReturnType<typeof browser>>;
+
+beforeAll(async () => {
+  process.env.STRIPE_WEBHOOK_URL = `http://127.0.0.1:${PLAZA}/api/webhooks/stripe`;
+  process.env.ONDEMAND_WEBHOOK_URL = `${url(12)}/x-perron/webhooks/osdm`;
+  const cfg = configFromEnv({
+    PARTNERS_HUB_PORT: String(BASE), SWISSPASS_PORT: String(BASE + 1), STRIPE_MOCK_PORT: String(BASE + 2), SMAPI_PORT: String(BASE + 3), ONDEMAND_PORT: String(BASE + 4),
+    PARTNERS_HUB_PUBLIC_URL: url(0), SWISSPASS_PUBLIC_URL: url(1), STRIPE_MOCK_PUBLIC_URL: url(2), SMAPI_PUBLIC_URL: url(3), ONDEMAND_PUBLIC_URL: url(4),
+    MAILPIT_API: 'http://127.0.0.1:9', DEMO_RESET_EVERY_S: '0',
+  });
+  const partners = createPartners(cfg);
+  const servers = [serve({ fetch: partners.hub.app.fetch, port: BASE, hostname: '127.0.0.1' }), ...partners.mocks.map((m) => serve({ fetch: m.app.fetch, port: m.info.port, hostname: '127.0.0.1' }))];
+  const pc = {
+    client: { id: 'perron', secret: 'perron-demo-secret' },
+    marketplaces: [{ name: 'Plaza', key: 'plaza-test-key', webhookUrl: `http://127.0.0.1:${PLAZA}/api/webhooks/osdm` }],
+    wallets: [{ name: 'Pocket', key: 'pocket-test-key', webhookUrl: `http://127.0.0.1:${PLAZA}/api/pocket/webhooks/perron`, trusted: true }],
+  };
+  const sbbPerron = createPerron({ ...pc, id: 'sbb', name: 'SBB', code: '1185', upstream: url(3), tokenUrl: `${url(3)}/oauth2/v2.0/token`, publicUrl: url(11) });
+  const mybuxiPerron = createPerron({ ...pc, id: 'mybuxi', name: 'myBuxi', code: '9039', upstream: url(4), tokenUrl: `${url(4)}/oauth/token`, publicUrl: url(12), portal: true });
+  servers.push(serve({ fetch: sbbPerron.app.fetch, port: BASE + 11, hostname: '127.0.0.1' }), serve({ fetch: mybuxiPerron.app.fetch, port: BASE + 12, hostname: '127.0.0.1' }));
+
+  // PLAZA_TEST_DATABASE_URL: the same on a real Postgres (a schema of its own), which refuses some SQL PGlite takes.
+  const pgUrl = process.env.PLAZA_TEST_DATABASE_URL;
+  let db: Awaited<ReturnType<typeof pgliteClient>>;
+  if (pgUrl) {
+    const schema = `plaza_pocket_${Date.now()}`;
+    await pgClient(pgUrl).query(`create schema ${schema}`);
+    const u = new URL(pgUrl);
+    u.searchParams.set('options', `-c search_path=${schema}`);
+    db = pgClient(u.toString()) as unknown as typeof db;
+  } else db = await pgliteClient();
+  const store = await dbStore(db);
+  const bus = eventBus(store);
+  const creds = { clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret' };
+  const smapi = smapiGateway({ base: url(11), tokenUrl: `${url(11)}/oauth2/v2.0/token`, ...creds });
+  const ondemand = onDemandGateway({ base: url(12), tokenUrl: `${url(12)}/oauth/token`, ...creds });
+  const perrons = { smapi: perronClient({ base: url(11), key: 'plaza-test-key' }), ondemand: perronClient({ base: url(12), key: 'plaza-test-key' }) };
+  const stripe = stripeGateway({ secretKey: 'sk_test_mock_plaza', webhookSecret: 'whsec_mock_plaza', apiBase: url(2) }, bus.log);
+  const swisspass = swissPass({ issuer: url(1), ...creds, redirectUri: `http://127.0.0.1:${PLAZA}/api/auth/callback` }, bus.log);
+  const pocketSignIn = swissPass({ issuer: url(1), clientId: 'pocket-demo', clientSecret: 'pocket-demo-secret', redirectUri: `http://127.0.0.1:${PLAZA}/api/pocket/auth/callback` }, bus.log);
+  const wallet = pocket({
+    db,
+    perrons: [perronWallet({ id: 'sbb', name: 'SBB', base: url(11), key: 'pocket-test-key' }), perronWallet({ id: 'mybuxi', name: 'myBuxi', base: url(12), key: 'pocket-test-key' })],
+    cards: (c) => swisspass.cards({ ...c, email: '' }),
+  });
+  await wallet.migrate();
+  const s = shop({ store, bus, smapi, ondemand, stripe, mail: memoryMailer(), webUrl: 'http://plaza.test', perrons, swisspass, pocket: wallet });
+  const findBasket = async (bookingId: string) => (await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId])).rows[0]?.basket_id ?? null;
+  const app = plazaApp({ shop: s, bus, swisspass, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {}, adminToken: 'backoffice-test', pocket: wallet, pocketKey: 'pocket-test-key', pocketSignIn, pocketWebUrl: 'http://pocket.test' });
+  const plaza = serve({ fetch: app.fetch, port: PLAZA, hostname: '127.0.0.1' });
+  await new Promise((r) => setTimeout(r, 50));
+  anna = await browser(ANNA, true);
+  luca = await browser(LUCA);
+  close = async () => {
+    plaza.close();
+    for (const x of servers) x.close();
+  };
+});
+afterAll(async () => close?.());
+
+describe('Pocket', () => {
+  let lucaAccount = '';
+
+  it('signs in with SwissPass, connects the providers and shares Luca with Anna by an invitation link', async () => {
+    const out = await fetch(`http://127.0.0.1:${PLAZA}/api/pocket/me`);
+    expect(out.status).toBe(401);
+    // A change nudge without the Perron's key is refused.
+    expect((await fetch(`http://127.0.0.1:${PLAZA}/api/pocket/webhooks/perron`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ perron: 'mybuxi', accounts: ['acct:00000000000000000000'] }) })).status).toBe(401);
+    expect((await luca.call('GET', '/api/pocket/session')).json.customer).toEqual({ firstName: 'Luca', lastName: 'Bianchi' });
+    // Luca signed in to Pocket only, not to the shop.
+    expect((await luca.call('GET', '/api/me')).json.customer).toBeNull();
+    const me = (await luca.call('GET', '/api/pocket/me')).json;
+    lucaAccount = me.account;
+    expect(me.account).toMatch(/^acct:[0-9a-f]{20}$/);
+    expect(me.profile).toMatchObject({ firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03' });
+    expect(me.cards).toEqual([expect.objectContaining({ kind: 'ga', status: 'active' })]);
+    expect(me.perrons.map((p: any) => `${p.id}:${p.connected}`)).toEqual(['sbb:false', 'mybuxi:false']);
+    for (const who of [anna, luca]) for (const p of ['sbb', 'mybuxi']) expect((await who.call('POST', `/api/pocket/perrons/${p}`)).status).toBe(200);
+
+    // Luca lets Anna book for him: his details and passes, the tickets she buys for him. Not all his tickets.
+    const inv = (await luca.call('POST', '/api/pocket/invites', { scopes: ['passes', 'tickets_cobooked', 'nonsense'] })).json;
+    expect(inv.scopes).toEqual(['booking_profile', 'passes', 'tickets_cobooked']);
+    expect((await anna.call('GET', `/api/pocket/invites/${inv.token}`)).json).toMatchObject({ ownerName: 'Luca Bianchi', scopes: ['booking_profile', 'passes', 'tickets_cobooked'] });
+    expect((await luca.call('POST', `/api/pocket/invites/${inv.token}/accept`)).status).toBe(409);
+    expect((await anna.call('POST', `/api/pocket/invites/${inv.token}/accept`)).status).toBe(200);
+    expect((await anna.call('POST', `/api/pocket/invites/${inv.token}/accept`)).status).toBe(404);
+    expect((await luca.call('GET', '/api/pocket/me')).json.given).toEqual([expect.objectContaining({ granteeName: 'Anna Muster', scopes: ['booking_profile', 'passes', 'tickets_cobooked'] })]);
+
+    // Anna may now put Luca on a booking; his GA is read from SwissPass now. Luca may not put Anna on his.
+    const people = (await anna.call('GET', '/api/pocket/people')).json.people;
+    expect(people).toEqual([expect.objectContaining({ account: lucaAccount, via: 'companion', firstName: 'Luca', cards: [expect.objectContaining({ kind: 'ga' })] })]);
+    expect((await luca.call('GET', '/api/pocket/people')).json.people).toEqual([]);
+
+    // Paths for the two of them: the strictest of their settings.
+    await luca.call('PUT', '/api/pocket/profile', { stepFree: true });
+    await anna.call('PUT', '/api/pocket/profile', { walkSpeed: 'slow' });
+    expect((await anna.call('PUT', '/api/pocket/profile', { walkSpeed: 'very' })).status).toBe(400);
+    expect((await anna.call('GET', `/api/pocket/paths-options?with=${lucaAccount}`)).json.o).toBe('slow.stepfree.p2');
+    expect((await anna.call('GET', '/api/pocket/paths-options')).json.o).toBe('slow');
+    // Someone who shared nothing with Anna is left out.
+    expect((await luca.call('GET', `/api/pocket/paths-options?with=${(await anna.call('GET', '/api/pocket/me')).json.account}`)).json.o).toBe('stepfree');
+  });
+
+  it('Anna books for herself and Luca from Pocket: his GA counts, both Pockets get the tickets, an operator cancel reaches his live', async () => {
+    const id = (await anna.call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
+    // What the browser sends for Luca: his name as typed and no card; Plaza fills both from his Pocket.
+    const put = await anna.call('PUT', `/api/baskets/${id}/travellers`, {
+      travellers: [
+        { id: '', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12', card: 'none' },
+        { id: '', firstName: 'L', lastName: 'B', birthDate: '2000-01-01', card: 'none', pocket: { account: lucaAccount, via: 'companion' }, cardFrom: { issuer: 'swisspass', number: 'forged' } },
+      ],
+      contact: { email: 'anna.muster@example.ch' },
+    });
+    expect(put.status).toBe(200);
+    const t2 = put.json.travellers[1];
+    expect(t2).toMatchObject({ firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03', card: 'ga', pocket: { account: lucaAccount, via: 'companion' }, cardFrom: { issuer: 'swisspass' } });
+    expect(t2.cardFrom.number).not.toBe('forged');
+    expect(put.json.travellers[0]).toMatchObject({ card: 'half-fare' });
+    // A Pocket person nobody shared: dropped back to a typed traveller.
+    const bad = await anna.call('PUT', `/api/baskets/${id}/travellers`, { travellers: [put.json.travellers[0], { ...t2, pocket: { account: 'acct:00000000000000000000', via: 'companion' } }], contact: { email: 'anna.muster@example.ch' } });
+    expect(bad.json.travellers[1].pocket).toBeUndefined();
+    expect(bad.json.travellers[1].cardFrom).toBeUndefined();
+    await anna.call('PUT', `/api/baskets/${id}/travellers`, { travellers: [put.json.travellers[0], t2], contact: { email: 'anna.muster@example.ch' } });
+
+    expect((await anna.call('POST', `/api/baskets/${id}/hold`)).status).toBe(200);
+    const c = await anna.call('POST', `/api/baskets/${id}/checkout`, { email: 'anna.muster@example.ch', accept: true });
+    await fetch(c.json.payment.url, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
+    await until(async () => (await anna.call('GET', `/api/baskets/${id}`)).json.status === 'confirmed');
+
+    // Luca's Pocket: his two tickets (train, ride), as traveller, bought by Anna.
+    const lt = await until(async () => {
+      const r = (await luca.call('GET', '/api/pocket/tickets')).json;
+      return r.tickets.length === 2 && r;
+    });
+    expect(lt.errors).toEqual([]);
+    expect(lt.tickets.map((k: any) => `${k.perron}:${k.role}:${k.via}`).sort()).toEqual(['mybuxi:traveller:own', 'sbb:traveller:own']);
+    for (const k of lt.tickets) expect(k.value).toMatchObject({ passenger: { firstName: 'Luca' }, purchaser: { firstName: 'Anna', lastName: 'Muster' }, status: 'active' });
+    // The train's legs by stop name, as SBB's answer gives them.
+    expect(lt.tickets.find((k: any) => k.perron === 'sbb').value.legs[0]).toMatchObject({ from: 'Zürich HB', to: 'Göschenen', line: 'IR 26' });
+    // Anna's: her own two and Luca's two as purchaser.
+    const at = (await anna.call('GET', '/api/pocket/tickets')).json.tickets;
+    expect(at.map((k: any) => `${k.value.passenger.firstName}:${k.role}`).sort()).toEqual(['Anna:both', 'Anna:both', 'Luca:purchaser', 'Luca:purchaser']);
+
+    // myBuxi cancels Luca's ride: his Pocket hears of it on its live stream, and the ticket says so.
+    const ride = lt.tickets.find((k: any) => k.perron === 'mybuxi');
+    const ev = await nextEvent(luca.cookie(), 'changed', () =>
+      fetch(`${url(12)}/portal/tickets/${ride.value.fulfillmentId}/cancel`, { method: 'POST', body: new URLSearchParams({ basket: id, reason: 'passenger_hotline_cancel' }), redirect: 'manual' }),
+    );
+    expect(JSON.parse(ev)).toMatchObject({ what: 'ticket', perron: 'mybuxi' });
+    const after = (await luca.call('GET', '/api/pocket/tickets')).json.tickets.find((k: any) => k.perron === 'mybuxi');
+    expect(after.value).toMatchObject({ status: 'cancelled', cancelledBy: 'operator' });
+    expect((await anna.call('GET', '/api/pocket/tickets')).json.tickets.filter((k: any) => k.value.status === 'cancelled')).toHaveLength(1);
+
+    // Luca withdraws: Anna can no longer add him, and her Pocket keeps only what she bought.
+    const grant = (await luca.call('GET', '/api/pocket/me')).json.given[0];
+    expect((await anna.call('DELETE', '/api/pocket/grants/nope')).status).toBe(404);
+    expect((await luca.call('DELETE', `/api/pocket/grants/${grant.id}`)).status).toBe(200);
+    expect((await anna.call('GET', '/api/pocket/people')).json.people).toEqual([]);
+    expect((await anna.call('GET', '/api/pocket/me')).json.received).toEqual([]);
+  }, 30_000);
+
+  it('keeps a child profile: the guardian links a pass bought elsewhere, and a cancel at myBuxi shows', async () => {
+    expect((await anna.call('POST', '/api/pocket/wards', { firstName: 'Old', lastName: 'Enough', birthDate: '1990-01-01' })).status).toBe(400);
+    const v = (await anna.call('POST', '/api/pocket/wards', { firstName: 'Mia', lastName: 'Keller', birthDate: '2009-06-21' })).json;
+    const mia = v.wards[0];
+    expect(mia).toMatchObject({ firstName: 'Mia', guardian: v.account });
+    expect((await anna.call('GET', '/api/pocket/people')).json.people).toEqual([expect.objectContaining({ account: mia.account, via: 'guardian' })]);
+    // Luca cannot link passes for Anna's child; Anna cannot link Mia's pass as her own.
+    expect((await luca.call('POST', '/api/pocket/passes', { perron: 'mybuxi', number: 'MBX-M-MIA621', for: mia.account })).status).toBe(403);
+    expect((await anna.call('POST', '/api/pocket/passes', { perron: 'mybuxi', number: 'MBX-M-MIA621' })).status).toBe(409);
+    const linked = await anna.call('POST', '/api/pocket/passes', { perron: 'mybuxi', number: 'MBX-M-MIA621', for: mia.account });
+    expect(linked.status).toBe(200);
+    expect(linked.json.me.passes).toEqual([expect.objectContaining({ perron: 'mybuxi', value: expect.objectContaining({ kind: 'mybuxi-month', status: 'active', holder: expect.objectContaining({ firstName: 'Mia' }) }) })]);
+
+    // myBuxi cancels the pass: Anna's Pocket hears of it, and shows it cancelled.
+    const ev = await nextEvent(anna.cookie(), 'changed', () => fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' }));
+    expect(JSON.parse(ev)).toMatchObject({ what: 'pass' });
+    expect((await anna.call('GET', '/api/pocket/me')).json.passes[0].value).toMatchObject({ status: 'revoked', revokedReason: 'cancelled_by_issuer' });
+
+    expect((await anna.call('DELETE', `/api/pocket/wards/${mia.account}`)).status).toBe(200);
+    expect((await anna.call('GET', '/api/pocket/me')).json.wards).toEqual([]);
+  });
+});

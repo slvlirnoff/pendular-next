@@ -85,6 +85,8 @@ export interface ShopDeps {
   perrons?: { smapi?: PerronClient; ondemand?: PerronClient };
   /** SwissPass: the signed-in customer's travel cards, checked again before a hold. */
   swisspass?: { cards(c: Customer, basketId?: string): Promise<PassRecord[] | null> };
+  /** Pocket: the people the signed-in customer may book for (companions who agreed, their children), cards read now. */
+  pocket?: { people(c: Customer): Promise<{ account: string; via: 'companion' | 'guardian'; firstName: string; lastName: string; birthDate?: string; cards?: PassRecord[] }[]> };
 }
 
 const same = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
@@ -286,8 +288,49 @@ export function shop(d: ShopDeps) {
   function accountsOf(b: Basket): { purchaser?: string; travellers?: Record<string, string> } {
     const a = b.customer?.sub ? accountOf(b.customer) : undefined;
     if (!a) return {};
-    const self = b.travellers.filter((t) => isSelf(b.customer, t));
-    return { purchaser: a, ...(self.length ? { travellers: Object.fromEntries(self.map((t) => [t.id, a])) } : {}) };
+    const named: [string, string][] = [
+      ...b.travellers.filter((t) => isSelf(b.customer, t)).map((t): [string, string] => [t.id, a]),
+      // People from the booker's Pocket travel under their own account.
+      ...b.travellers.filter((t) => t.pocket && !isSelf(b.customer, t)).map((t): [string, string] => [t.id, t.pocket!.account]),
+    ];
+    return { purchaser: a, ...(named.length ? { travellers: Object.fromEntries(named) } : {}) };
+  }
+
+  /**
+   * Travellers taken from the booker's Pocket: checked against who still lets them book, named as their profile
+   * says, with the card SwissPass holds now when they share their cards. Returns the travellers whose card changed.
+   */
+  async function pocketPeople(b: Basket): Promise<Traveller[]> {
+    const ts = b.travellers.filter((t) => t.pocket);
+    if (!ts.length) return [];
+    const c = b.customer;
+    const people = c?.sub && d.pocket ? await d.pocket.people(c).catch(() => null) : [];
+    if (people === null) {
+      step(b, 'pocket_unchecked', 'Pocket did not answer; the travellers stay as typed');
+      return [];
+    }
+    const on = new Date(b.segments[0]?.departure ?? iso());
+    const changed: Traveller[] = [];
+    for (const t of ts) {
+      const p = people.find((x) => x.account === t.pocket!.account);
+      if (!p) {
+        delete t.pocket;
+        delete t.cardFrom;
+        continue;
+      }
+      t.pocket = { account: p.account, via: p.via };
+      t.firstName = p.firstName;
+      t.lastName = p.lastName;
+      if (p.birthDate) t.birthDate = p.birthDate;
+      if (p.cards) {
+        const { card, pass } = swissPassCard(p.cards, on);
+        if (t.card !== card) changed.push(t);
+        t.card = card;
+        if (pass) t.cardFrom = { issuer: 'swisspass', ...(pass.number ? { number: pass.number } : {}), ...(pass.validUntil ? { validUntil: pass.validUntil } : {}) };
+        else delete t.cardFrom;
+      } else delete t.cardFrom;
+    }
+    return changed;
   }
 
   async function book(b: Basket, s: Segment): Promise<void> {
@@ -725,17 +768,25 @@ export function shop(d: ShopDeps) {
           const { pass, ...rest } = t;
           // A pass is shown on rides only; a basket that buys a pass has none.
           const shown = pass && !noRide ? { pass: { kind: pass.kind, number: String(pass.number).trim().toUpperCase() } } : {};
-          return { ...rest, id: `T${i + 1}`, firstName: t.firstName.trim(), lastName: t.lastName.trim(), ...shown };
+          // Read from an issuer only by the server (own SwissPass, a Pocket person): never as the browser sends it.
+          const { cardFrom: _cf, pocket, ...plain } = rest;
+          const fromPocket = pocket && typeof pocket.account === 'string' ? { pocket: { account: pocket.account, via: pocket.via === 'guardian' ? 'guardian' as const : 'companion' as const } } : {};
+          return { ...plain, id: `T${i + 1}`, firstName: t.firstName.trim(), lastName: t.lastName.trim(), ...shown, ...fromPocket };
         });
-        const key = (ts: Traveller[]) => JSON.stringify(ts.map((t) => [t.firstName, t.lastName, t.birthDate, t.card, t.pass?.kind ?? '', t.pass?.number ?? '']));
+        const key = (ts: Traveller[]) => JSON.stringify(ts.map((t) => [t.firstName, t.lastName, t.birthDate, t.card, t.pass?.kind ?? '', t.pass?.number ?? '', t.pocket?.account ?? '']));
         // Same party, offers in hand (only the contact came with it): no new prices, the hold stays.
         const same = key(next) === key(b.travellers) && b.segments.every((s) => s.offer);
         if (same && !contact?.email) return b;
         if (b.status === 'held' && !same) await releaseAll(b, 'travellers changed');
         if (!same) b.status = 'open';
+        const before = new Map(b.travellers.map((t) => [t.id, t.cardFrom]));
         b.travellers = next;
-        // The signed-in customer's own line: the card SwissPass holds, whatever was typed.
-        const fixed = ownCards(b).length > 0;
+        // Keep what the server read before for unchanged lines (own card, a Pocket person's card).
+        for (const t of b.travellers) if (!t.cardFrom && before.get(t.id) && isSelf(b.customer, t)) t.cardFrom = before.get(t.id);
+        // The signed-in customer's own line: the card SwissPass holds, whatever was typed. Pocket people: theirs.
+        const own = ownCards(b);
+        const theirs = await pocketPeople(b);
+        const fixed = own.length > 0 || theirs.length > 0;
         if (fixed && same && b.status === 'held') await releaseAll(b, 'travel card from SwissPass');
         for (const s of b.segments) if (s.kind === 'ondemand') s.seats = b.travellers.length;
         // The booker (OSDM purchaser, who may not travel): SwissPass profile, or the guest's contact from this step.
@@ -780,7 +831,7 @@ export function shop(d: ShopDeps) {
         // The gateways record the purchaser on the booking: the contact comes before the hold.
         if (!b.customer?.email) throw new ShopError('contact', 'enter the e-mail of the person booking', 409);
         // The signed-in customer's travel card, checked at SwissPass now: one cancelled since sign-in changes the price.
-        const changed = await checkCards(b);
+        const changed = [...(await checkCards(b)), ...(await pocketPeople(b))];
         if (changed.length) {
           await price(b);
           await save(b);

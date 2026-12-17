@@ -142,11 +142,12 @@
 	}
 }
 
-# The Plaza demo (PLAZA_ADDRESS, e.g. plaza-demo.example.ch; deploy/plaza, a compose project of its own):
-# the shop, its admin, the mock partners and Paths with the on-demand zones, all on one host in folders,
-# handed to Plaza's own web server on this network. Nothing behind it (502) until deploy/plaza runs.
-# flush_interval -1: the shop, the panel and the consoles follow live streams (server-sent events).
-{$PLAZA_ADDRESS:plaza-demo.localhost} {
+# The Plaza demo (deploy/plaza, a compose project of its own), handed to Plaza's own web server on this network,
+# which tells the hosts apart: PLAZA_ADDRESS (e.g. plaza-demo.example.ch: the shop, its admin, the mock partners
+# and Paths with the on-demand zones, in folders), POCKET_ADDRESS (Pocket, the wallet), PERRON_SMAPI_ADDRESS and
+# PERRON_MYBUXI_ADDRESS (the providers' Perrons). Nothing behind them (502) until deploy/plaza runs.
+# flush_interval -1: the shop, Pocket, the panel and the consoles follow live streams (server-sent events).
+{$PLAZA_ADDRESS:plaza-demo.localhost}, {$POCKET_ADDRESS:pocket-demo.localhost}, {$PERRON_SMAPI_ADDRESS:smapi.perron-demo.localhost}, {$PERRON_MYBUXI_ADDRESS:mybuxi.perron-demo.localhost} {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 	}
