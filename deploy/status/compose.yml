@@ -19,6 +19,10 @@ services:
       PENDULAR_DEMO_URL: ${PENDULAR_DEMO_URL:-https://pendular-demo.pathworkstech.ch}
       # The Plaza demo (deploy/plaza): shop, admin, mock partners and its own Paths, on one host.
       PLAZA_DEMO_URL: ${PLAZA_DEMO_URL:-https://plaza-demo.pathworkstech.ch}
+      # Its other hosts: Pocket (the wallet) and the Perrons of SBB and myBuxi.
+      POCKET_DEMO_URL: ${POCKET_DEMO_URL:-https://pocket-demo.pathworkstech.ch}
+      PERRON_SMAPI_URL: ${PERRON_SMAPI_URL:-https://smapi.perron-demo.pathworkstech.ch}
+      PERRON_MYBUXI_URL: ${PERRON_MYBUXI_URL:-https://mybuxi.perron-demo.pathworkstech.ch}
       STATUS_PUSH_TOKEN: ${STATUS_PUSH_TOKEN:?set STATUS_PUSH_TOKEN in .env (openssl rand -hex 24)}
       TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:?set TELEGRAM_TOKEN in .env (the token of the bot)}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:?set TELEGRAM_CHAT_ID in .env (the chat the bot writes to)}

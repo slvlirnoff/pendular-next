@@ -52,7 +52,9 @@ STATUS_PUSH_TOKEN=<the same value as on the status machine>
 | | Pendular database | `/api/health/services` says the company's Postgres answers | 1 min |
 | | Pendular live data | the Pareto API that Pendular asks for commutes and trips answers (or is not used) | 5 min |
 | Plaza demo (in Sites and Services) | Plaza demo shop, admin, Paths | the shop (`/`), the admin (`/admin/`) and its Paths (`/paths/fr/`) answer within 3 s | 1 min |
+| | Plaza demo Pocket, myBuxi portal | Pocket (`POCKET_DEMO_URL`, `/`) and myBuxi's Perron portal (`/portal`) answer within 3 s, certificate as above | 1 min |
 | | Plaza shop API, admin API, mock partners | `/api/health`, `/admin/api/health`, the hub's `/partners/hub/panel.js` | 1 min |
+| | Plaza SBB Perron, myBuxi Perron | each Perron's `/x-perron/health` says ok | 1 min |
 | | Plaza routing (MOTIS), on-demand zones | its own MOTIS answers (`/paths/health/services`); Paths knows on-demand zones (`/api/paths/zones`) | 1 / 10 min |
 | | Plaza data release (in Data) | its release is complete and plans more than 21 days ahead (`/paths/health/data`) | 1 h |
 | Others | Usage statistics | Umami answers | 5 min |
