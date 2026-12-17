@@ -188,6 +188,14 @@ export interface OnDemandRide {
   /** The earliest, where the feed sets a limit. */
   bookFrom?: string;
   fare?: FlexFare;
+  /** The seats of one vehicle, when known: a group up to this size rides together. */
+  vanSeats?: number;
+  /**
+   * What the operator said about seats for the group at the planned pick-up, when Paths could ask
+   * it (absent: not asked, or no answer). `full`: no van has room then; `next` is the operator's
+   * next free pick-up, when it proposed one.
+   */
+  seats?: { status: 'free'; left: number } | { status: 'full'; next?: string };
 }
 
 /** A demand-responsive zone as the map draws it. */
@@ -329,7 +337,12 @@ export interface TripsAnswer {
    * `parkRailNone`: a car was to be driven to the first stop, but no P+Rail car park does
    * better than public transport from the door.
    */
-  notes?: ('bikeCarriageUnknown' | 'parkRailNone')[];
+  notes?: ('bikeCarriageUnknown' | 'parkRailNone' | 'shuttleGroupTooLarge')[];
+  /**
+   * With the note `shuttleGroupTooLarge` (shuttles were left out: the group does not fit in one
+   * van): the seats of the smallest van among them.
+   */
+  vanSeats?: number;
 }
 
 /** The run of one vehicle, from its first stop to its last. */

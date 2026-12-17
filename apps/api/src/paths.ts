@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Hono, type Context } from 'hono';
 import { PARETO_RULES, localToUtc, type EngineDeps } from '@pareto/engine';
-import { AREA, BadRequest, FlexCatalogue, GatewayExtras, MotisPaths, box, departuresQuery, lang, point, token, tripsQuery, type FareTrip, type FlexFeed, type PathsExtras, type PathsProvider } from '@pareto/paths';
+import { AREA, BadRequest, FlexCatalogue, GatewayExtras, MotisPaths, OsdmSeats, box, departuresQuery, lang, point, token, tripsQuery, type FareTrip, type FlexFeed, type PathsExtras, type PathsProvider } from '@pareto/paths';
 import { httpGet } from './httpGet.js';
 
 /**
@@ -38,6 +38,22 @@ export function loadFlex(env = process.env): FlexCatalogue | undefined {
 }
 
 /**
+ * Seats in the vans of the operators that say (FLEX_SEATS_OSDM="odv_31=http://plaza-partners:8804",
+ * zones separated by spaces or commas; their OSDM on-demand API, with FLEX_SEATS_CLIENT_ID and
+ * FLEX_SEATS_CLIENT_SECRET). Unset: Paths plans from the zones and their hours only.
+ */
+export function loadSeats(env = process.env): OsdmSeats | undefined {
+  const zones = Object.fromEntries(
+    (env.FLEX_SEATS_OSDM ?? '')
+      .split(/[\s,]+/)
+      .map((x) => /^([\w:.-]+)=(https?:\/\/\S+)$/.exec(x))
+      .flatMap((m) => (m ? [[m[1]!, m[2]!.replace(/\/$/, '')] as const] : [])),
+  );
+  if (!Object.keys(zones).length) return undefined;
+  return new OsdmSeats({ zones, ...(env.FLEX_SEATS_CLIENT_ID ? { clientId: env.FLEX_SEATS_CLIENT_ID, clientSecret: env.FLEX_SEATS_CLIENT_SECRET ?? '' } : {}) });
+}
+
+/**
  * What a request asks: in its address or, sent by POST, in its body, written the same way.
  * The site posts what says where someone is or goes (a position, the ends of a trip, what is
  * typed in the search), so that it stays out of the access logs of the servers on the way.
@@ -57,6 +73,7 @@ async function asked(c: Context): Promise<URLSearchParams> {
 export function pathsRoutes(cfg: { motisUrl: string; otdUrl?: string }, engine?: Pick<EngineDeps, 'routing' | 'rules' | 'parkRail' | 'trafficFactor'>, provider?: PathsProvider, extrasIn?: PathsExtras): Hono {
   const extras: PathsExtras | undefined = extrasIn ?? (cfg.otdUrl ? new GatewayExtras(cfg.otdUrl) : undefined);
   const flex = provider ? undefined : loadFlex();
+  const seats = flex ? loadSeats() : undefined;
   const paths: PathsProvider =
     provider ??
     new MotisPaths({
@@ -67,6 +84,7 @@ export function pathsRoutes(cfg: { motisUrl: string; otdUrl?: string }, engine?:
       bikeCarriage: process.env.PATHS_BIKE_CARRIAGE === '1',
       ...(extras ? { extras } : {}),
       ...(flex ? { flex } : {}),
+      ...(seats ? { seats } : {}),
       // "By car to the first stop" is Pareto's park and rail: its car parks, its rules, its routing.
       ...(engine?.parkRail.length ? { parkRail: { sites: engine.parkRail, routing: engine.routing, rules: engine.rules, ...(engine.trafficFactor ? { trafficFactor: engine.trafficFactor } : {}) } } : {}),
     });

@@ -43,7 +43,11 @@ export function createOndemand(info: MockInfo): Mock {
     { name: 'webhook_drop', label: 'Webhooks lost', kind: 'bool', default: false },
     { name: 'webhook_delay_s', label: 'Webhooks late by', kind: 'number', unit: 's', default: 0 },
   ]);
-  const clients = [{ id: process.env.ONDEMAND_CLIENT_ID ?? 'plaza-demo', secret: process.env.ONDEMAND_CLIENT_SECRET ?? 'plaza-demo-secret' }];
+  const clients = [
+    { id: process.env.ONDEMAND_CLIENT_ID ?? 'plaza-demo', secret: process.env.ONDEMAND_CLIENT_SECRET ?? 'plaza-demo-secret' },
+    // Paths asks the seats at the pick-ups it plans (packages/paths/src/seats.ts), with a client of its own.
+    { id: process.env.ONDEMAND_PATHS_CLIENT_ID ?? 'paths', secret: process.env.ONDEMAND_PATHS_CLIENT_SECRET ?? 'paths-demo-secret' },
+  ];
   const dispatcher = new Dispatcher();
   const passes = new Passes();
   let searches: { at: string; basketId?: string; from: string; to: string; asked: string; proposed: string[]; note: string }[] = [];
@@ -287,7 +291,8 @@ export function createOndemand(info: MockInfo): Mock {
     const why = !first ? out.problems?.[0]?.title ?? 'no trip' : shift === 0 ? `${hhmm(first.startTime)} run free` : `${hhmm(asked.toISOString())} run ${faults.on('shuttle_full') ? 'full (fault switch)' : 'full'}, ${hhmm(first.startTime)} run free: ${shift} min later`;
     searches.unshift({ at: new Date().toISOString(), basketId: c.get('basket'), from: from.name, to: to.name, asked: asked.toISOString(), proposed: out.trips.map((x) => x.startTime), note: why });
     searches = searches.slice(0, 40);
-    c.set('summary', `${out.trips.length} ride${out.trips.length === 1 ? '' : 's'} ${from.name} → ${to.name}: ${why}`);
+    const who = c.req.header('requestor') === 'paths' ? `Paths seat check, ${seats} seat${seats === 1 ? '' : 's'}: ` : '';
+    c.set('summary', `${who}${out.trips.length} ride${out.trips.length === 1 ? '' : 's'} ${from.name} → ${to.name}: ${why}`);
     return c.json(out);
   };
   api.post('/trips-collection', tripSearch);

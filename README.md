@@ -160,6 +160,13 @@ platforms, time to change, stops passed, the vehicle's whole run.
   {from} {fromName} {lang}`; `{plaza}/ride?…` by default). Shuttle fares are in `FLEX_FARES`
   (myBuxi Gotthard: CHF 8, children under 12 free with an adult, to 16 half price); others say
   "price when booked".
+- **Seats in the vans.** One seat per traveller, small children included. Where the van's size is
+  known (`FLEX_VAN_SEATS`, myBuxi Gotthard: 7), a larger group gets no shuttle and the answer
+  says why (note `shuttleGroupTooLarge`, `vanSeats`); elsewhere Paths warns from 7 people on.
+  With `FLEX_SEATS_OSDM` (`odv_31=http://plaza-partners:8804`; `FLEX_SEATS_CLIENT_ID`,
+  `FLEX_SEATS_CLIENT_SECRET`) the API asks the operator's OSDM on-demand API for each shuttle of
+  an answer (`packages/paths/src/seats.ts`, 2.5 s at most, kept a minute): `onDemand.seats` is
+  `free` (seats left) or `full` (with the operator's next free pick-up), and the site shows it.
 - **Travellers.** The options take adults and the ages of children (`p2.k4-9` in the address).
   Train prices count adults and children from 6; the travellers go to the shop.
 - **Counting use.** Each step is announced on the page as a `paths:track` event, and pushed to

@@ -53,6 +53,18 @@ export const FLEX_FARES: Record<string, FlexFare> = {
 };
 
 /**
+ * The seats of one vehicle, by service (GTFS route_short_name): the feed does not say. A group
+ * larger than that gets no shuttle (one ride per van would be two bookings, and the vans may
+ * not both be free). A service not listed: Paths warns from {@link LARGE_GROUP_WARN} people on.
+ */
+export const FLEX_VAN_SEATS: Record<string, number> = {
+  // The demo's myBuxi vans (apps/partners, the myBuxi mock): 7 seats each, small children included.
+  'myBuxi-Gotthard': 7,
+};
+/** Without a known van size: "check with the operator" from this many people on. */
+export const LARGE_GROUP_WARN = 7;
+
+/**
  * The time the vehicle may come, as Paths says it: from the planned time on, and up to the train
  * before a train (the operator gives the exact time when the ride is booked). Minutes.
  */
@@ -143,6 +155,7 @@ export class FlexCatalogue {
     readonly feed: FlexFeed,
     private readonly timezone = 'Europe/Zurich',
     private readonly fares: Record<string, FlexFare> = FLEX_FARES,
+    private readonly vans: Record<string, number> = FLEX_VAN_SEATS,
   ) {
     for (const z of feed.zones) this.byId.set(z.id, z);
   }
@@ -274,6 +287,12 @@ export class FlexCatalogue {
     return z ? this.fares[z.service] : undefined;
   }
 
+  /** The seats of one vehicle of a zone, when known. */
+  vanSeats(id: string): number | undefined {
+    const z = this.byId.get(id);
+    return z ? this.vans[z.service] : undefined;
+  }
+
   /** The GTFS route of a zone: zones of one route are one service. */
   routeOf(id: string): string | undefined {
     return this.byId.get(id)?.routeId;
@@ -322,6 +341,7 @@ export class FlexCatalogue {
     }
     const pickAt = new Date(pickup.start).getTime();
     const fare = this.fare(id);
+    const vanSeats = this.vanSeats(id);
     return {
       zone: z.id,
       name: z.name,
@@ -332,6 +352,7 @@ export class FlexCatalogue {
       bookBy: new Date(pickAt - z.booking.minNoticeMin * 60_000).toISOString(),
       ...(z.booking.maxNoticeMin ? { bookFrom: new Date(pickAt - z.booking.maxNoticeMin * 60_000).toISOString() } : {}),
       ...(fare ? { fare } : {}),
+      ...(vanSeats ? { vanSeats } : {}),
     };
   }
 }
@@ -341,7 +362,7 @@ const ms = (iso: string) => new Date(iso).getTime();
 const isStreet = (l: TripLeg) => l.mode === 'walk' || l.mode === 'bike' || l.mode === 'ebike' || l.mode === 'sharedBike' || l.mode === 'car';
 
 /** Why a trip with a shuttle cannot be offered, or null when it can. */
-export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 'twice' | 'detour' | 'roadClosed' | 'wait';
+export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 'twice' | 'detour' | 'roadClosed' | 'wait' | 'groupTooLarge';
 
 /**
  * Whether the shuttles of a trip can be booked as planned, at the instant `now`:
@@ -352,16 +373,18 @@ export type FlexRefusal = 'unknownZone' | 'closed' | 'tooSoon' | 'tooEarly' | 't
  *  - one shuttle per zone and per service, at the start or the end of the trip;
  *  - its way crosses no pass road closed for the winter;
  *  - the traveller does not wait for hours at the stop it takes them to;
+ *  - the group (`people`) fits in one van, where the van's size is known;
  *  - no public transport inside the zone the shuttle already serves, when the trip starts and
  *    ends in it (shuttle, bus, shuttle), nor back into it after the shuttle left it.
  */
-export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date, closures: RoadClosure[] = WINTER_CLOSURES): FlexRefusal | null {
+export function checkTrip(trip: Trip, cat: FlexCatalogue, now: Date, closures: RoadClosure[] = WINTER_CLOSURES, people = 1): FlexRefusal | null {
   const rides = trip.legs.filter((l) => !isStreet(l));
   const flex = rides.filter((l) => l.mode === 'onDemand');
   if (!flex.length) return null;
   const zones = flex.map((l) => l.onDemand?.zone ?? '');
   if (zones.some((z) => !cat.has(z))) return 'unknownZone';
   if (new Set(zones).size < zones.length) return 'twice';
+  if (zones.some((z) => people > (cat.vanSeats(z) ?? Infinity))) return 'groupTooLarge';
   // Two zones of one service (MobiCité: a ride to a stop of one group, another ride from it).
   const services = flex.map((l) => cat.routeOf(l.onDemand!.zone) ?? l.onDemand!.service);
   if (new Set(services).size < services.length) return 'twice';

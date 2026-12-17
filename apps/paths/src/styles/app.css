@@ -383,6 +383,7 @@ body:has(.widget) { background: var(--surface); }
 .shuttle-facts b { color: var(--text); }
 .shuttle-book { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .shuttle-message { font-style: italic; }
+.shuttle-message.is-warn { font-style: normal; font-weight: 600; color: var(--signal); }
 .shuttle-note { font-size: 12px; color: var(--text-subtle); }
 .price-parts { font-size: 13px; }
 .zone-strip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ondemand); border-radius: var(--radius-md); background: var(--ondemand-tint); color: var(--ondemand); font-weight: 600; text-align: left; }

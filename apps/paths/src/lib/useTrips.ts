@@ -11,6 +11,8 @@ export interface Loaded {
   earlier?: string;
   later?: string;
   notes: NonNullable<TripsAnswer['notes']>;
+  /** With the note `shuttleGroupTooLarge`: the seats of a van. */
+  vanSeats?: number;
 }
 
 export interface TripsState {
@@ -48,7 +50,7 @@ export function useTrips(search: TripSearch | null, key: string | null, lang: st
     fetchTrips(s, lang, undefined, ctl.signal)
       .then((a) => {
         if (mine !== current.current) return;
-        const loaded: Loaded = { key, now: a.now, trips: a.trips, direct: a.direct, earlier: a.earlier, later: a.later, notes: a.notes ?? [] };
+        const loaded: Loaded = { key, now: a.now, trips: a.trips, direct: a.direct, earlier: a.earlier, later: a.later, notes: a.notes ?? [], ...(a.vanSeats ? { vanSeats: a.vanSeats } : {}) };
         setState({ status: 'ready', loaded, paging: null, pagingFailed: false });
         latest.current.onDone(loaded);
       })
@@ -68,7 +70,7 @@ export function useTrips(search: TripSearch | null, key: string | null, lang: st
     fetchTrips(s, lang, cursor)
       .then((a) => {
         if (mine !== current.current) return;
-        setState({ status: 'ready', loaded: { ...loaded, trips: merge(loaded.trips, a.trips), [way]: a[way] }, paging: null, pagingFailed: false });
+        setState({ status: 'ready', loaded: { ...loaded, trips: merge(loaded.trips, a.trips), [way]: a[way], notes: [...new Set([...loaded.notes, ...(a.notes ?? [])])], ...(a.vanSeats ?? loaded.vanSeats ? { vanSeats: a.vanSeats ?? loaded.vanSeats } : {}) }, paging: null, pagingFailed: false });
       })
       .catch(() => mine === current.current && setState({ status: 'ready', loaded, paging: null, pagingFailed: true }));
   };

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { BasketView } from '../api';
-import { useApp } from '../App';
+import { PATHS_URL, useApp } from '../App';
 import { chf, ddmmyyyy, hm } from '../format';
 import type { Key } from '../i18n';
 
@@ -39,7 +39,20 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
             {s.window ? t('pickup', { from: hm(s.window.start), to: hm(s.window.end) }) : hm(s.departure)} · {t('seatsN', { n: s.seats ?? travellers })}
           </span>
         )}
-        {s.problem && <span className="chip warn">{t('noOffer', { why: s.problem })}</span>}
+        {s.seatNote && (
+          <span className={s.seatNote.kind === 'full' ? 'chip warn' : 'small'} role="note">
+            {s.seatNote.kind === 'later'
+              ? t('seatLater', { asked: hm(s.seatNote.asked), at: hm(s.departure) })
+              : s.seatNote.kind === 'earlier'
+                ? t('seatEarlier', { asked: hm(s.seatNote.asked), at: hm(s.departure) })
+                : s.seatNote.next
+                  ? t('seatFullNext', { asked: hm(s.seatNote.asked), next: hm(s.seatNote.next) })
+                  : t('seatFull', { asked: hm(s.seatNote.asked) })}
+            {s.seatNote.kind === 'full' && <> <a href={PATHS_URL}>{t('openPaths')}</a></>}
+          </span>
+        )}
+        {/* A full van says it all; an earlier or later run may still get no offer afterwards. */}
+        {s.problem && s.seatNote?.kind !== 'full' && <span className="chip warn">{t('noOffer', { why: s.problem })}</span>}
         {children}
       </div>
       <span className="price tab">{s.offer ? chf(s.offer.price.amount) : '–'}</span>

@@ -246,6 +246,10 @@ services:
       # Occupancy, train formation and prices: Pareto's otd service, on its network.
       OTD_URL: ${PLAZA_OTD_URL-http://otd:8090}
       FLEX_PATH: /data/flex.json
+      # Seats in the myBuxi vans at each planned pick-up: the myBuxi mock's OSDM API, Paths' own client.
+      FLEX_SEATS_OSDM: odv_31=http://plaza-partners:8804
+      FLEX_SEATS_CLIENT_ID: paths
+      FLEX_SEATS_CLIENT_SECRET: paths-demo-secret
       PARKING_PATH: /data/parking.json
       VALHALLA_URL: "off"
       PORT: "8787"

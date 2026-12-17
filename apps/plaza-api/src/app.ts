@@ -15,7 +15,7 @@ import type { OnDemandGateway, RideOption } from './partners/osdm.js';
 import { problemText } from './partners/osdm.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { BadPayload } from './paths.js';
-import { plannedWindow, ShopError, toTransitWindow, type Shop } from './shop.js';
+import { catchesTransit, plannedWindow, ShopError, toTransitWindow, type Shop } from './shop.js';
 import { fromZurich } from './time.js';
 
 export interface AppDeps {
@@ -228,7 +228,8 @@ export function plazaApp(d: AppDeps) {
     const at = s.requested ?? s.departure;
     const options = await d.shop.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1);
     const win = (o: RideOption) => (s.toTransit ? toTransitWindow(o.window, o.departure) : s.plannedWindowMin ? plannedWindow(o.window, o.departure, s.plannedWindowMin) : o.window);
-    return c.json({ at, options: options.map((o) => ({ ...o, window: win(o) })) });
+    // Before a train: a later pick-up that misses it is shown, as not possible.
+    return c.json({ at, options: options.map((o) => ({ ...o, window: win(o), fits: o.fits && catchesTransit(s, o) })) });
   });
   app.post('/api/baskets/:id/segments/:seg/ride', async (c) => {
     const b = await owned(c);
