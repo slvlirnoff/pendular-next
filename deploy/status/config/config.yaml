@@ -31,6 +31,8 @@ ui:
       link: "${PENDULAR_DEMO_URL}"
     - name: Plaza demo
       link: "${PLAZA_DEMO_URL}"
+    - name: Pocket demo
+      link: "${POCKET_DEMO_URL}"
 
 # The history of every check: kept across restarts and updates.
 storage:
@@ -131,6 +133,13 @@ endpoints:
   - name: Plaza demo Paths
     <<: *site
     url: "${PLAZA_DEMO_URL}/paths/fr/"
+  # Pocket, the traveller's wallet, and myBuxi's Perron portal: hosts of their own (deploy/plaza).
+  - name: Plaza demo Pocket
+    <<: *site
+    url: "${POCKET_DEMO_URL}/"
+  - name: Plaza demo myBuxi portal
+    <<: *site
+    url: "${PERRON_MYBUXI_URL}/portal"
 
   # --- 2. what they run on ---------------------------------------------------------------------
   - name: API
@@ -314,6 +323,25 @@ endpoints:
   - name: Plaza admin API
     <<: *service
     url: "${PLAZA_DEMO_URL}/admin/api/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[RESPONSE_TIME] < 2000"
+    alerts:
+      - type: telegram
+  # The Perrons in front of SBB and myBuxi: ticket records, links and the providers' webhooks.
+  - name: Plaza SBB Perron
+    <<: *service
+    url: "${PERRON_SMAPI_URL}/x-perron/health"
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].ok == true"
+      - "[RESPONSE_TIME] < 2000"
+    alerts:
+      - type: telegram
+  - name: Plaza myBuxi Perron
+    <<: *service
+    url: "${PERRON_MYBUXI_URL}/x-perron/health"
     conditions:
       - "[STATUS] == 200"
       - "[BODY].ok == true"
