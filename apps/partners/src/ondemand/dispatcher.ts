@@ -22,7 +22,7 @@ export const STOPS: Stop[] = [
   { id: 'andermatt', name: 'Andermatt, Bahnhof', uic: '8505165', lat: 46.6356, lon: 8.5945 },
   { id: 'andermatt-dorf', name: 'Andermatt, Gotthardstrasse', lat: 46.6332, lon: 8.5941 },
   { id: 'goeschenen', name: 'Göschenen, Bahnhof', uic: '8505119', lat: 46.6676, lon: 8.5878 },
-  { id: 'hospental', name: 'Hospental, Bahnhof', uic: '8505164', lat: 46.6188, lon: 8.5688 },
+  { id: 'hospental', name: 'Hospental, Bahnhof', uic: '8505164', lat: 46.6211, lon: 8.5710 },
   { id: 'realp', name: 'Realp, Bahnhof', uic: '8505163', lat: 46.5987, lon: 8.5027 },
   { id: 'naetschen', name: 'Andermatt, Nätschen', lat: 46.6385, lon: 8.6125 },
 ];
