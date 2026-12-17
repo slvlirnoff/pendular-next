@@ -14,6 +14,7 @@ const FIXED: Record<string, Tr> = {
   'unknown travel card': { de: 'Unbekannte Ermässigungskarte.', fr: 'Carte de réduction inconnue.', it: 'Carta di riduzione sconosciuta.' },
   'enter the e-mail of the person booking': { de: 'Geben Sie die E-Mail der buchenden Person ein.', fr: 'Indiquez l’e-mail de la personne qui réserve.', it: 'Indichi l’e-mail di chi prenota.' },
   'pick the first day of the pass': { de: 'Wählen Sie den ersten Tag des Abos.', fr: 'Choisissez le premier jour de l’abonnement.', it: 'Scelga il primo giorno dell’abbonamento.' },
+  'pick the zones of the pass': { de: 'Wählen Sie die Zonen des Abos.', fr: 'Choisissez les zones de l’abonnement.', it: 'Scelga le zone dell’abbonamento.' },
   'pick the first day': { de: 'Wählen Sie den ersten Tag.', fr: 'Choisissez le premier jour.', it: 'Scelga il primo giorno.' },
   'enter a valid e-mail': { de: 'Geben Sie eine gültige E-Mail-Adresse ein.', fr: 'Indiquez une adresse e-mail valable.', it: 'Indichi un indirizzo e-mail valido.' },
   'the basket is empty': { de: 'Der Warenkorb ist leer.', fr: 'Le panier est vide.', it: 'Il carrello è vuoto.' },

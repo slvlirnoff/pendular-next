@@ -82,7 +82,8 @@ case "${1:-all}" in
     if grep -q 'input/gtfs-flex.zip' motis/config.yml; then
       fetch "$FLEX_URL" "$RAW/gtfs-flex-raw.zip"
       mkdir -p build
-      python3 scripts/build-flex.py "$RAW/gtfs-flex-raw.zip" "$RAW/gtfs-flex.zip.part" build/flex.json
+      # mybuxi Gotthard: its virtual stops and fare zones (data/mybuxi, scripts/build-mybuxi.py) replace the odv_31 polygon.
+      python3 scripts/build-flex.py "$RAW/gtfs-flex-raw.zip" "$RAW/gtfs-flex.zip.part" build/flex.json mybuxi/gotthard.json
       mv "$RAW/gtfs-flex.zip.part" "$RAW/gtfs-flex.zip"
     fi ;;&
   parking|all) fetch "$PARKING_URL" "$RAW/bike-and-car-parking.json" ;;&

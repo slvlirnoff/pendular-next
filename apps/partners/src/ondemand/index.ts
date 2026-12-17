@@ -9,13 +9,17 @@ import { newId } from '../shared/log.js';
 import { Faults, mountConsole, note, problem, recorder, type Env, type Mock, type MockInfo } from '../shared/mock.js';
 import { ageOf, fmt, hhmm, isoDuration, OPERATOR_CANCEL_REASONS, OsdmCore, type OperatorCancelReason, type StoredBooking } from '../shared/osdm-core.js';
 import { sendWebhook, type Delivery } from '../shared/webhook.js';
-import { Dispatcher, driveMinutes, inZone, STOPS, stopNear, stopPoint, VEHICLES, WINDOW_MIN, ZONE, type Option, type Point, type Ride } from './dispatcher.js';
+import { GOTTHARD, mybuxiStop, zonesBetween } from '@pareto/osdm/mybuxi';
+import { Dispatcher, driveMinutes, snap, STOPS, stopPoint, VEHICLES, WINDOW_MIN, ZONE, type Option, type Point, type Ride } from './dispatcher.js';
 import { ONDEMAND_CONSOLE_JS } from './console.js';
-import { isPassProduct, ISSUER, PASS_PRODUCTS, passNumber, Passes, validity, type IssuedPass, type PassProduct, type RiderFare } from './tariff.js';
+import { DEFAULT_PASS_ZONES, isPassProduct, ISSUER, PASS_PRODUCTS, passNumber, passPrice, Passes, passZones, validity, zoneNames, type IssuedPass, type PassProduct, type RiderFare } from './tariff.js';
 
 /**
  * mybuxi Gotthard reached through OSDM 3.12, its rides sold as trips: POST /trips-collection returns a
  * ContinuousLeg with continuousMode DEMAND_RESPONSIVE and a pickup window; offers by trip ids; bookings;
+ * A ride goes from one of mybuxi's virtual stops to another (data/mybuxi/gotthard.json): a place that is
+ * not a stop is taken to the nearest stop served that day, and the trip says the walk (x-walk); its fare
+ * counts the fare zones the road goes through (x-zones).
  * fulfillments confirm. A full run is not returned, so the next run is proposed. After booking the mock
  * plays the ride and tells Plaza by OSDM webhooks (BOOKING_TRIP_CHANGED, BOOKING_TRIP_CONFIRMED,
  * BOOKING_REAL_TIME_EVENT_OCCURRED) with the x-ride-status extension for the live part OSDM lacks.
@@ -32,7 +36,7 @@ interface TripMeta { from: Point; to: Point; option: Option; asked: string; seat
 interface RideState { status: RideStatusCode; rideId: string; vehicleId: string; position?: { lat: number; lon: number }; eta?: string; timer?: NodeJS.Timeout; steps: { at: string; status: RideStatusCode; note: string }[] }
 interface BookingMeta { ride?: RideState; pass?: IssuedPass }
 /** Offer meta of a pass offer. */
-interface PassOfferMeta { pass: { product: PassProduct; validFrom: string; validUntil: string } }
+interface PassOfferMeta { pass: { product: PassProduct; validFrom: string; validUntil: string; zones?: string[] } }
 
 const STEPS: RideStatusCode[] = ['BOOKED', 'WINDOW_NARROWED', 'TIME_CONFIRMED', 'VEHICLE_ON_ITS_WAY', 'PICKED_UP', 'DROPPED_OFF'];
 
@@ -109,6 +113,7 @@ export function createOndemand(info: MockInfo): Mock {
         if (def.personal && (!holder?.detail?.firstName || !holder.detail.lastName || !holder.dateOfBirth)) return `A ${def.name} is personal: give the holder's name and date of birth`;
         const pass: IssuedPass = {
           number: passNumber(po.product), product: po.product, validFrom: po.validFrom, validUntil: po.validUntil, status: 'pending', bookingId: b.booking.id, basketId: b.basketId, uses: [],
+          ...(def.rides ? {} : { zones: po.zones ?? [...DEFAULT_PASS_ZONES] }),
           ...(def.personal && holder ? { holder: { firstName: holder.detail!.firstName!, lastName: holder.detail!.lastName!, dateOfBirth: holder.dateOfBirth! } } : {}),
           ...(def.rides ? { left: def.rides } : {}),
         };
@@ -310,20 +315,30 @@ export function createOndemand(info: MockInfo): Mock {
     // (as in POST /offers) or passengers (a number). One seat per traveller, small children included.
     const q = (await c.req.json().catch(() => null)) as (TripSearchCriteria & { passengers?: number; anonymousPassengerSpecifications?: AnonymousPassengerSpecification[]; parameters?: { numberOfPassengers?: number } }) | null;
     if (!q?.origin || !q.destination) return problem(c, 400, 'BAD_REQUEST', 'origin and destination are required');
-    const from = pointOf(q.origin);
-    const to = pointOf(q.destination);
-    if (!from || !to) return problem(c, 400, 'UNKNOWN_PLACE', 'Places must be a stop of the zone (StopPlaceRef) or a GeoPositionRef');
+    const fromAsked = pointOf(q.origin);
+    const toAsked = pointOf(q.destination);
+    if (!fromAsked || !toAsked) return problem(c, 400, 'UNKNOWN_PLACE', 'Places must be a stop of the zone (StopPlaceRef) or a GeoPositionRef');
     const t = q.departureTime ?? q.arrivalTime;
     if (!t) return problem(c, 400, 'BAD_REQUEST', 'departureTime or arrivalTime is required');
-    const asked = q.arrivalTime ? new Date(Date.parse(q.arrivalTime) - driveMinutes(from, to) * 60_000) : new Date(t);
+    // The stops the van comes to: the places asked, or the nearest stops served that day (the traveller walks).
+    const day = new Date(t);
+    const fromSnap = snap(fromAsked, day);
+    const toSnap = snap(toAsked, day);
+    const refused = 'refused' in fromSnap ? fromSnap.refused : 'refused' in toSnap ? toSnap.refused : null;
+    const from = 'refused' in fromSnap ? fromAsked : fromSnap;
+    const to = 'refused' in toSnap ? toAsked : toSnap;
+    // A walk to the stop first: the van comes once the traveller is there; by arrival, the walk after the ride counts too.
+    const walkIn = (from.asked?.minutes ?? 0) * 60_000;
+    const walkOut = (to.asked?.minutes ?? 0) * 60_000;
+    const asked = q.arrivalTime ? new Date(Date.parse(q.arrivalTime) - walkOut - driveMinutes(from, to) * 60_000) : new Date(Date.parse(t) + walkIn);
     const seats = Math.max(1, Number(q.parameters?.numberOfPassengers ?? q.anonymousPassengerSpecifications?.length ?? q.passengers ?? 1) || 1);
     if (seats > VEHICLES[0]!.seats) return problem(c, 422, 'PARTY_TOO_LARGE', `A van seats ${VEHICLES[0]!.seats}; book a party of ${seats} as two rides`);
     const out: TripCollectionResponse = { id: newId('tc_', 12), trips: [] };
     const warn = (title: string) => { out.problems = [{ code: 'NO_TRIP', title, status: 200 }]; };
-    if (!inZone(from) || !inZone(to)) {
-      warn(`${!inZone(from) ? from.name : to.name} is outside the mybuxi Gotthard zone`);
-    } else if (haversineKm2(from, to) < 0.3) {
-      warn('Pickup and drop-off are the same place');
+    if (refused) {
+      warn(refused);
+    } else if (from.stopId === to.stopId || haversineKm2(from, to) < 0.3) {
+      warn(from.stopId === to.stopId ? `${from.name} is the nearest stop to both places: walk` : 'Pickup and drop-off are the same place');
     } else {
       const opts = dispatcher.options(from, to, asked, seats, { full: faults.on('shuttle_full') });
       for (const o of opts) {
@@ -364,7 +379,7 @@ export function createOndemand(info: MockInfo): Mock {
         meta.option = again;
         meta.seats = riders;
       }
-      const o = offerOf(t.trip, req.anonymousPassengerSpecifications, passes);
+      const o = offerOf(t.trip, req.anonymousPassengerSpecifications, passes, rideZones(meta.from, meta.to));
       offers.push(o);
       trips.push(t.trip);
       core.offers.set(o.offerId, { offer: o, trip: t.trip, passengers: req.anonymousPassengerSpecifications, createdAt: Date.now(), basketId: c.get('basket') });
@@ -382,14 +397,20 @@ export function createOndemand(info: MockInfo): Mock {
     const tags = (req.offerSearchCriteria?.productTags ?? []).filter(isPassProduct);
     const products = tags.length ? tags : (Object.keys(PASS_PRODUCTS) as PassProduct[]);
     const from = req.nonTripSearchCriteria?.validFrom ?? new Date().toISOString();
+    // Extension: the fare zones of a weekly or monthly pass (offerSearchCriteria x-zones, zone ids); none = Andermatt / Hospental.
+    const zones = passZones((req.offerSearchCriteria as { 'x-zones'?: unknown } | undefined)?.['x-zones']);
+    if (!zones) return problem(c, 400, 'BAD_REQUEST', `x-zones must be zone ids: ${GOTTHARD.zones.map((z) => z.id).join(', ')}`);
     if (Date.parse(from) < Date.now() - 86400_000) return problem(c, 400, 'BAD_REQUEST', 'A pass cannot start in the past');
     if (Date.parse(from) > Date.now() + 60 * 86400_000) return problem(c, 400, 'BAD_REQUEST', 'A pass can be bought at most 60 days ahead');
     const now = new Date();
     const offers: Offer[] = products.map((product) => {
       const def = PASS_PRODUCTS[product];
       const v = validity(product, from);
+      const pz = def.rides ? undefined : zones;
+      const price = passPrice(product, zones);
+      const name = pz ? `${def.name}, ${pz.length === 1 ? 'zone' : `${pz.length} zones`} ${zoneNames(pz)}` : def.name;
       const part = {
-        id: newId('aop_', 10), summary: def.name, createdOn: now.toISOString(), validFrom: v.validFrom, validUntil: v.validUntil, price: chf(def.chf),
+        id: newId('aop_', 10), summary: name, createdOn: now.toISOString(), validFrom: v.validFrom, validUntil: v.validUntil, price: chf(price),
         offerMode: 'INDIVIDUAL', passengerRefs: [pax[0]!.externalRef], refundable: 'WITH_CONDITION', exchangeable: 'NO',
         products: [{ productId: product, legIds: [] }], availableFulfillmentOptions: [{ type: 'ETICKET', media: 'MOBILE_DEVICE' }],
       } as unknown as AdmissionOfferPart;
@@ -398,9 +419,10 @@ export function createOndemand(info: MockInfo): Mock {
         passengerRefs: [pax[0]!.externalRef],
         products: [{ id: product, code: product, owner: ISSUER, summary: def.name, flexibility: 'SEMI_FLEX', isTrainBound: false }],
         admissionOfferParts: [part],
-        offerSummary: { minimalPrice: chf(def.chf), overallServiceClass: { type: 'STANDARD', name: def.name }, overallFlexibility: 'SEMI_FLEX' },
+        offerSummary: { minimalPrice: chf(price), overallServiceClass: { type: 'STANDARD', name: def.name }, overallFlexibility: 'SEMI_FLEX' },
+        ...(pz ? { 'x-zones': pz.map((id) => ({ id, name: zoneNames([id]) })) } : {}),
       } as Offer;
-      core.offers.set(o.offerId, { offer: o, passengers: pax, createdAt: Date.now(), basketId: c.get('basket'), meta: { pass: { product, ...v } } satisfies PassOfferMeta });
+      core.offers.set(o.offerId, { offer: o, passengers: pax, createdAt: Date.now(), basketId: c.get('basket'), meta: { pass: { product, ...v, ...(pz ? { zones: pz } : {}) } } satisfies PassOfferMeta });
       return o;
     });
     c.set('summary', `${offers.length} pass offer${offers.length === 1 ? '' : 's'} from ${from.slice(0, 10)}: ${offers.map((o) => `${o.summary} ${fmt(o.offerSummary!.minimalPrice.amount / 100)}`).join(', ')}`);
@@ -412,6 +434,7 @@ export function createOndemand(info: MockInfo): Mock {
   const passView = (p: IssuedPass) => ({
     number: p.number, product: p.product, name: PASS_PRODUCTS[p.product].name, status: p.status, validFrom: p.validFrom, validUntil: p.validUntil,
     ...(p.left !== undefined ? { left: p.left } : {}),
+    ...(p.zones ? { zones: p.zones.map((id) => ({ id, name: zoneNames([id]) })) } : {}),
     ...(p.holder ? { holder: `${p.holder.firstName} ${p.holder.lastName}`, holderFirstName: p.holder.firstName, holderLastName: p.holder.lastName, holderDateOfBirth: p.holder.dateOfBirth } : {}),
   });
 
@@ -452,7 +475,8 @@ export function createOndemand(info: MockInfo): Mock {
       'x-service': { hours: ZONE.hours, minNoticeMinutes: ZONE.minNoticeMinutes, maxNoticeDays: ZONE.maxNoticeDays, bookingUrl: ZONE.bookingUrl, phone: ZONE.phone },
     };
     c.set('summary', 'Zone sent: mybuxi Gotthardregion');
-    return c.json({ zones: [z], 'x-stops': STOPS });
+    // Extensions: the virtual stops and the fare zones (with the summer season of the summer zones).
+    return c.json({ zones: [z], 'x-stops': STOPS, 'x-fareZones': GOTTHARD.zones, 'x-summerSeason': GOTTHARD.summerSeason, 'x-tariff': GOTTHARD.tariff });
   });
 
   /**
@@ -673,6 +697,7 @@ export function createOndemand(info: MockInfo): Mock {
     return {
       zone: { id: ZONE.id, name: ZONE.name, polygon: ZONE.polygon.coordinates[0], hours: ZONE.hours },
       stops: STOPS,
+      fareZones: GOTTHARD.zones.map((z) => ({ id: z.id, name: z.name, summer: z.summer, polygon: z.polygon.coordinates[0] })),
       vehicles: dispatcher.vehiclePositions(positions).map((p) => ({ ...p.vehicle, depot: p.vehicle.depot.name, lat: p.lat, lon: p.lon })),
       rides: dispatcher.rides.filter((r: Ride) => Date.parse(r.dropoff) > Date.now() - 3 * 3600_000).sort((a, b) => Date.parse(a.pickup) - Date.parse(b.pickup)).slice(0, 80)
         .map((r) => ({ id: r.id, from: r.from.name, to: r.to.name, fromPt: [r.from.lat, r.from.lon], toPt: [r.to.lat, r.to.lon], seats: r.seats, pickup: r.pickup, dropoff: r.dropoff, windowStart: r.windowStart, windowEnd: r.windowEnd, vehicleId: r.vehicleId, kind: r.kind, bookingId: r.bookingId, basketId: r.basketId, poolId: r.poolId })),
@@ -693,17 +718,20 @@ function haversineKm2(a: Point, b: Point) {
   return Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 76);
 }
 
-/** A stop of the zone by stop number or name id, or a geo position. */
+/**
+ * A stop by stop number (a station), mybuxi stop id or "urn:x_mybuxi:stop:<id>", or a geo position (taken to
+ * the nearest stop by `snap`). A station's number not among the stops: its position, if Plaza sent one.
+ */
 function pointOf(ref: unknown): Point | null {
-  const r = ref as { stopPlaceRef?: string; latitude?: number; longitude?: number; objectType?: string; name?: string };
+  const r = ref as { stopPlaceRef?: string; latitude?: number; longitude?: number; objectType?: string; name?: string; geoPosition?: { latitude: number; longitude: number } };
   if (r.stopPlaceRef) {
     const n = stopNumberOf(r.stopPlaceRef);
     const s = STOPS.find((x) => (n && x.uic === n) || x.id === r.stopPlaceRef || r.stopPlaceRef === `urn:x_mybuxi:stop:${x.id}`);
-    return s ? stopPoint(s) : null;
+    if (s) return stopPoint(s);
+    return r.geoPosition ? { name: r.name ?? r.stopPlaceRef, lat: r.geoPosition.latitude, lon: r.geoPosition.longitude } : null;
   }
   if (typeof r.latitude === 'number' && typeof r.longitude === 'number') {
-    const near = stopNear({ lat: r.latitude, lon: r.longitude });
-    return near ? stopPoint(near) : { name: r.name ?? `Point ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}`, lat: r.latitude, lon: r.longitude };
+    return { name: r.name ?? `Point ${r.latitude.toFixed(4)}, ${r.longitude.toFixed(4)}`, lat: r.latitude, lon: r.longitude };
   }
   return null;
 }
@@ -717,7 +745,15 @@ function placeOf(p: Point): Place {
   } as Place;
 }
 
-function tripOf(from: Point, to: Point, o: Option, seats: number): Trip & { 'x-seatsAvailable': number } {
+/** The fare zones of a ride between two stops (ids), by road; one zone when the ends are not stops. */
+function rideZones(from: Point, to: Point): string[] {
+  const a = from.stopId ? mybuxiStop(from.stopId) : undefined;
+  const b = to.stopId ? mybuxiStop(to.stopId) : undefined;
+  const zones = a && b ? zonesBetween(a.zone, b.zone).map((z) => z.id) : [];
+  return zones.length ? zones : [...DEFAULT_PASS_ZONES];
+}
+
+function tripOf(from: Point, to: Point, o: Option, seats: number): Trip & { 'x-seatsAvailable': number; 'x-zones': { id: string; name: string }[]; 'x-walk'?: unknown } {
   const id = newId('odt_', 14);
   const leg: ContinuousLeg = {
     start: placeOf(from), end: placeOf(to),
@@ -730,16 +766,19 @@ function tripOf(from: Point, to: Point, o: Option, seats: number): Trip & { 'x-s
     origin: leg.start.ref, destination: leg.end.ref, legs: [{ id: `${id}_1`, continuousLeg: leg }],
     // Extension: seats left in the van for this run once the party is on board (pooled riders counted).
     'x-seatsAvailable': Math.max(0, o.vehicle.seats - o.pooledWith.reduce((s, r) => s + r.seats, 0) - seats),
+    // Extensions: the walk from the place asked to the stop and from the stop to the place asked; the fare zones.
+    ...(from.asked || to.asked ? { 'x-walk': { ...(from.asked ? { toPickup: from.asked } : {}), ...(to.asked ? { fromDropOff: to.asked } : {}) } } : {}),
+    'x-zones': rideZones(from, to).map((id) => ({ id, name: GOTTHARD.zones.find((z) => z.id === id)?.name ?? id })),
     summary: `mybuxi ${from.name} → ${to.name}, pickup ${hhmm(o.windowStart.toISOString())}–${hhmm(o.windowEnd.toISOString())}${o.pooledWith.length ? ', shared ride' : ''}${o.shiftMin ? `, ${o.shiftMin} min later than asked` : ''}`,
   };
 }
 
-/** mybuxi fare (tariff.ts): CHF 8 a rider, children under 12 free with an adult, 12-15 half; passes and 10 % cards per rider. GA and Half Fare give nothing. */
-function offerOf(trip: Trip, pax: AnonymousPassengerSpecification[], passes: Passes): Offer {
+/** mybuxi fare (tariff.ts): CHF 8 a rider for one zone, CHF 5 each further zone, children under 12 free with an adult, 12-15 half; passes and 10 % cards per rider. GA and Half Fare give nothing. */
+function offerOf(trip: Trip, pax: AnonymousPassengerSpecification[], passes: Passes, zones: string[]): Offer {
   const now = new Date();
   const dep = new Date(trip.startTime);
   const ws = new Date(trip.legs[0]!.continuousLeg!.timeWindowStart!);
-  const fares: RiderFare[] = passes.fares(pax, (p) => ageOf(p, dep), dep);
+  const fares: RiderFare[] = passes.fares(pax, (p) => ageOf(p, dep), dep, undefined, zones);
   const parts: AdmissionOfferPart[] = pax.map((p, i) => {
     const f = fares[i]!;
     return {

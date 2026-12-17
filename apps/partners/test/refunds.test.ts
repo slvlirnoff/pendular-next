@@ -64,7 +64,7 @@ describe('refunds and partial parties', () => {
     const ff = await od.post<FulfillmentCollectionResponse>(`/bookings/${b.booking!.id}/fulfillments`, {});
     expect(ff.fulfillments).toHaveLength(2);
     const ro = await od.post<RefundOfferCollectionResponse>(`/bookings/${b.booking!.id}/refund-offers`, { fulfillmentIds: [ff.fulfillments![0]!.id] });
-    expect(ro.refundOffers![0]!.refundableAmount.amount).toBe(800);
+    expect(ro.refundOffers![0]!.refundableAmount.amount).toBe(1300);
     await od.patch(`/bookings/${b.booking!.id}/refund-offers/${ro.refundOffers![0]!.id}`, { status: 'CONFIRMED' });
     expect((await ride()).seats).toBe(1);
   });

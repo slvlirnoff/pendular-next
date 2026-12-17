@@ -164,3 +164,6 @@ a.prod { color: var(--text); } a.prod:hover { text-decoration: none; outline: 1p
 .tgrid button:hover:not([aria-pressed='true']) { border-color: var(--border-control); }
 .tgrid button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
 .passcal { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 12px; align-self: flex-start; }
+.zonepick { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 16px; }
+fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.field legend { padding: 0; margin-bottom: 4px; }

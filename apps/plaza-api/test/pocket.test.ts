@@ -298,7 +298,7 @@ describe('Pocket', () => {
     const aa = await until(async () => { const r = (await anna.call('GET', '/api/pocket/alerts')).json; return r.alerts.length === 3 && r; });
     expect(kinds(aa)).toEqual(['mybuxi:ticket_issued', 'plaza:order_paid', 'sbb:ticket_issued']);
     const paidAlert = aa.alerts.find((a: any) => a.value.kind === 'order_paid').value;
-    expect(paidAlert).toMatchObject({ publisher: { id: 'plaza' }, amount: { amount: 4030, currency: 'CHF' }, summary: expect.stringContaining('→'), url: `http://plaza.test/api/auth/login?returnTo=%2Forder%2F${id}`, subject: { order: expect.any(String) } });
+    expect(paidAlert).toMatchObject({ publisher: { id: 'plaza' }, amount: { amount: 5030, currency: 'CHF' }, summary: expect.stringContaining('→'), url: `http://plaza.test/api/auth/login?returnTo=%2Forder%2F${id}`, subject: { order: expect.any(String) } });
     expect(paidAlert.url).not.toContain('t=');
     expect(paidAlert.url).not.toContain('token');
     for (const a of [...la.alerts, ...aa.alerts]) expect(() => lex.assertValidRecord(NSID.alert, a.value)).not.toThrow();

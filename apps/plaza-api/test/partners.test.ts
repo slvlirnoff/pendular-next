@@ -144,8 +144,8 @@ describe('Plaza with the partner mocks', () => {
     const p = await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family, contact: booker });
     expect(p.status).toBe(200);
     const [train, ride] = p.json.segments;
-    // mybuxi: 8 + 8 + 4 (6-15) + 0 (under 6)
-    expect(ride.offer.price.amount).toBe(2000);
+    // mybuxi, Andermatt to Realp, two zones (CHF 8 + 5): 13 + 13 + 6.50 (12-15) + 0 (under 12)
+    expect(ride.offer.price.amount).toBe(3250);
     expect(train.offer.price.amount).toBeGreaterThan(0);
     // GA and the under 6 travel free on the train; the Junior card too, with an adult along
     expect(train.offer.perTraveller).toMatchObject({ T2: 0, T3: 0, T4: 0 });
@@ -237,8 +237,8 @@ describe('Plaza with the partner mocks', () => {
     expect(lea.status).toBe(200);
     const leaOffer = lea.json.travellerRefunds.find((r: any) => r.status === 'offered');
     expect(leaOffer.parts.map((p: any) => p.segId)).toEqual(['S1', 'S2']);
-    expect(leaOffer.amount.amount).toBe(400); // free on the train (Junior card), CHF 4 on the ride
-    await db.query(`insert into refund (id, order_id, booking_id, ticket_id, amount_chf, reason, created_by) values ('R-ADM1', $1, $2, $3, 4, 'phoned support', 'admin@plaza.demo')`, [order, `BK-${id}-S2`, `T-${fid(1, 'T3')}`]);
+    expect(leaOffer.amount.amount).toBe(650); // free on the train (Junior card), CHF 6.50 on the ride (two zones, half)
+    await db.query(`insert into refund (id, order_id, booking_id, ticket_id, amount_chf, reason, created_by) values ('R-ADM1', $1, $2, $3, 6.5, 'phoned support', 'admin@plaza.demo')`, [order, `BK-${id}-S2`, `T-${fid(1, 'T3')}`]);
     await db.query(`update ticket set status = 'cancelled' where id = $1`, [`T-${fid(1, 'T3')}`]);
     const twice = await call('POST', `/api/baskets/${id}/travellers/T3/refund`);
     expect(twice.status).toBe(409);
@@ -246,13 +246,13 @@ describe('Plaza with the partner mocks', () => {
     expect(await stripeRefunds()).toEqual([]);
     // The customer sees Lea's ride ticket as refunded by support.
     const seen = (await call('GET', `/api/baskets/${id}`)).json;
-    expect(seen.segments[1].tickets.find((k: any) => k.passengerRef === 'T3').refunded).toMatchObject({ by: 'support', amount: { amount: 400 } });
+    expect(seen.segments[1].tickets.find((k: any) => k.passengerRef === 'T3').refunded).toMatchObject({ by: 'support', amount: { amount: 650 } });
 
-    // 2. Marco (GA) is not coming: CHF 0 on the train, CHF 8 on the ride. Support has meanwhile refunded CHF 12 of the ride by hand:
-    // only CHF 4 is left on that booking, so Plaza refuses rather than pay back too much.
+    // 2. Marco (GA) is not coming: CHF 0 on the train, CHF 13 on the ride. Support has meanwhile refunded CHF 20 of the ride by hand:
+    // only CHF 6 is left on that booking (32.50 − 6.50 − 20), so Plaza refuses rather than pay back too much.
     const m1 = await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`);
-    expect(m1.json.travellerRefunds.find((r: any) => r.status === 'offered').amount.amount).toBe(800);
-    await db.query(`insert into refund (id, order_id, booking_id, amount_chf, reason, created_by) values ('R-ADM2', $1, $2, 12, 'goodwill', 'admin@plaza.demo')`, [order, `BK-${id}-S2`]);
+    expect(m1.json.travellerRefunds.find((r: any) => r.status === 'offered').amount.amount).toBe(1300);
+    await db.query(`insert into refund (id, order_id, booking_id, amount_chf, reason, created_by) values ('R-ADM2', $1, $2, 20, 'goodwill', 'admin@plaza.demo')`, [order, `BK-${id}-S2`]);
     const over = await call('POST', `/api/baskets/${id}/travellers/T2/refund`);
     expect(over.status).toBe(409);
     expect(over.json.error).toBe('over_refund');
@@ -267,18 +267,18 @@ describe('Plaza with the partner mocks', () => {
     expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
     const m2 = both.find((r) => r.status === 200)!;
     expect(m2.json.status).toBe('confirmed');
-    expect(m2.json.payment).toMatchObject({ status: 'partly-refunded', refunded: 800 });
+    expect(m2.json.payment).toMatchObject({ status: 'partly-refunded', refunded: 1300 });
     expect(m2.json.segments.map((s: any) => s.booking.status)).toEqual(['confirmed', 'confirmed']);
     expect(m2.json.segments[1].seats).toBe(3);
     expect(m2.json.segments.map((s: any) => s.tickets.find((k: any) => k.passengerRef === 'T2').refunded?.by)).toEqual(['customer', 'customer']);
-    expect(await stripeRefunds()).toEqual([800]);
+    expect(await stripeRefunds()).toEqual([1300]);
     expect(await ticketStatus()).toMatchObject({ 'SBB:T1': 'valid', 'SBB:T2': 'cancelled', 'SBB:T3': 'valid', 'SBB:T4': 'valid', 'mybuxi:T1': 'valid', 'mybuxi:T2': 'cancelled', 'mybuxi:T3': 'cancelled', 'mybuxi:T4': 'valid' });
     const rows = (await db.query<{ amount_chf: number; ticket_id: string; created_by: string; stripe_refund_id: string | null }>(`select amount_chf, ticket_id, created_by, stripe_refund_id from refund where order_id = $1 and created_by = 'customer' order by amount_chf`, [order])).rows;
-    expect(rows.map((r) => [Number(r.amount_chf), r.ticket_id])).toEqual([[0, `T-${fid(0, 'T2')}`], [8, `T-${fid(1, 'T2')}`]]);
+    expect(rows.map((r) => [Number(r.amount_chf), r.ticket_id])).toEqual([[0, `T-${fid(0, 'T2')}`], [13, `T-${fid(1, 'T2')}`]]);
     expect(rows.every((r) => r.stripe_refund_id?.startsWith('re_'))).toBe(true);
     const state = await (await fetch(`${url(0)}/state?basket=${id}`)).json();
     expect(state.ondemand.bookings[0].status).toBe('FULFILLED');
-    expect(mail.box.at(-1)!.subject).toContain('refund CHF 8.00');
+    expect(mail.box.at(-1)!.subject).toContain('refund CHF 13.00');
 
     // 4. Marco again: nothing left. Anna: only the children would be left on the train.
     expect((await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`)).json.error).toBe('not_refundable');
@@ -342,7 +342,7 @@ describe('Plaza with the partner mocks', () => {
     expect(mails().length).toBe(before);
     const after = (await call('GET', `/api/baskets/${id}`)).json;
     expect(after.payment.status).toBe('refund-failed');
-    expect(after.travellerRefunds.find((r: any) => r.travellerId === 'T2')).toMatchObject({ status: 'confirmed', amount: { amount: 800 } });
+    expect(after.travellerRefunds.find((r: any) => r.travellerId === 'T2')).toMatchObject({ status: 'confirmed', amount: { amount: 1300 } });
     expect(after.travellerRefunds.find((r: any) => r.travellerId === 'T2').stripeRefundId).toBeUndefined();
     const row = (await db.query<{ stripe_refund_id: string | null }>(`select stripe_refund_id from refund where order_id = $1 and amount_chf > 0 and created_by = 'customer'`, [order])).rows;
     expect(row).toEqual([{ stripe_refund_id: null }]);
@@ -350,30 +350,31 @@ describe('Plaza with the partner mocks', () => {
     // Try again: paid once, the payment settles, the e-mail goes.
     const retry = await call('POST', `/api/baskets/${id}/travellers/T2/refund`);
     expect(retry.status).toBe(200);
-    expect(retry.json.payment).toMatchObject({ status: 'partly-refunded', refunded: 800 });
-    expect(await stripeRefunds()).toEqual([800]);
-    expect(mails().at(-1)!.subject).toContain('refund CHF 8.00');
+    expect(retry.json.payment).toMatchObject({ status: 'partly-refunded', refunded: 1300 });
+    expect(await stripeRefunds()).toEqual([1300]);
+    expect(mails().at(-1)!.subject).toContain('refund CHF 13.00');
     expect((await db.query<{ stripe_refund_id: string | null }>(`select stripe_refund_id from refund where order_id = $1 and amount_chf > 0`, [order])).rows[0]!.stripe_refund_id).toMatch(/^re_/);
     expect((await call('POST', `/api/baskets/${id}/travellers/T2/refund`)).status).toBe(409);
 
-    // Support gave CHF 5 back on the ride by hand: the whole ride (Anna 8 + Lea 4 at the gateway) pays back what is left, CHF 7.
+    // Support gave CHF 5 back on the ride by hand: the whole ride (Anna 13 + Lea 6.50 at the gateway) pays back what is left, CHF 14.50.
     await db.query(`insert into refund (id, order_id, booking_id, amount_chf, reason, created_by) values ('R-ADM3', $1, $2, 5, 'goodwill', 'admin@plaza.demo')`, [order, `BK-${id}-S2`]);
     const ro = await call('POST', `/api/baskets/${id}/segments/S2/refund-offer`);
-    expect(ro.json.segments[1].refund.amount.amount).toBe(700);
+    expect(ro.json.segments[1].refund.amount.amount).toBe(1450);
     const rf = await call('POST', `/api/baskets/${id}/segments/S2/refund`);
     expect(rf.status).toBe(200);
-    expect((await stripeRefunds()).sort()).toEqual([700, 800]);
+    expect((await stripeRefunds()).sort()).toEqual([1300, 1450]);
     const total = (await db.query<{ t: number; paid: number }>('select (select sum(amount_chf) from refund where order_id = $1 and booking_id = $2) t, (select amount_chf from booking where id = $2) paid', [order, `BK-${id}-S2`])).rows[0]!;
     expect(Number(total.t)).toBe(Number(total.paid));
   }, 30_000);
   it('sells a mybuxi weekly pass, then the holder shows it when booking a ride and rides free', async () => {
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date());
     const anna = family[0]!;
-    // Buy: a basket of its own, priced by the operator (CHF 60), the holder is the one traveller.
-    const b0 = await call('POST', '/api/baskets/passes', { product: 'MYBUXI_WEEK', date: today, lang: 'en' });
+    // Buy: a basket of its own, priced by the operator, the holder is the one traveller. For the two zones of the
+    // family's ride (Andermatt / Hospental, Realp / Zumdorf): CHF 60 + 35.
+    const b0 = await call('POST', '/api/baskets/passes', { product: 'MYBUXI_WEEK', date: today, zones: ['andermatt-hospental', 'realp-zumdorf'], lang: 'en' });
     expect(b0.status).toBe(200);
     const id = b0.json.id as string;
-    expect(b0.json.segments[0]).toMatchObject({ kind: 'pass', offer: { price: { amount: 6000 } }, pass: { product: 'MYBUXI_WEEK' } });
+    expect(b0.json.segments[0]).toMatchObject({ kind: 'pass', offer: { price: { amount: 9500 } }, pass: { product: 'MYBUXI_WEEK', zones: ['andermatt-hospental', 'realp-zumdorf'] }, to: { name: 'mybuxi Andermatt / Hospental + Realp / Zumdorf' } });
     expect((await call('PUT', `/api/baskets/${id}/travellers`, { travellers: family.slice(0, 2), contact: booker })).json.error).toBe('pass_holder');
     expect((await call('PUT', `/api/baskets/${id}/travellers`, { travellers: [anna], contact: booker })).status).toBe(200);
     await call('POST', `/api/baskets/${id}/hold`);
@@ -395,13 +396,13 @@ describe('Plaza with the partner mocks', () => {
     const withPasses = [{ ...anna, pass: { kind: 'mybuxi-week', number } }, { ...family[1]!, pass: { kind: 'gotthard-member', number: 'GMC-4471' } }, ...family.slice(2)];
     const p = await call('PUT', `/api/baskets/${r}/travellers`, { travellers: withPasses, contact: booker });
     const ride = p.json.segments[1];
-    expect(ride.offer.perTraveller).toMatchObject({ T1: 0, T2: 720, T3: 400, T4: 0 });
+    expect(ride.offer.perTraveller).toMatchObject({ T1: 0, T2: 1170, T3: 650, T4: 0 });
     expect(ride.offer.applied.T1).toContain(number);
     // The train is not touched by mybuxi passes.
     expect(p.json.segments[0].offer.applied).toBeUndefined();
     // Someone else's pass: the full fare and the reason, nothing booked with it.
     const wrong = await call('PUT', `/api/baskets/${r}/travellers`, { travellers: [anna, { ...family[1]!, pass: { kind: 'mybuxi-week', number } }, ...family.slice(2)], contact: booker });
-    expect(wrong.json.segments[1].offer.perTraveller.T2).toBe(800);
+    expect(wrong.json.segments[1].offer.perTraveller.T2).toBe(1300);
     expect(wrong.json.segments[1].offer.refused.T2).toMatch(/someone else/);
     // The signed-out shop lists no passes; the admin's item shows the pass each traveller showed.
     expect((await call('GET', '/api/me/passes')).json.passes).toEqual([]);
@@ -411,7 +412,7 @@ describe('Plaza with the partner mocks', () => {
 
     // A ride the pass covers in full: nothing to pay, so no Stripe page; the booking is confirmed at checkout.
     const tomorrow = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Zurich' }).format(new Date(Date.now() + 86400_000));
-    const q = (await call('POST', '/api/rides/search', { from: 'andermatt-station', to: 'realp', date: tomorrow, time: '10:05', seats: 1 })).json;
+    const q = (await call('POST', '/api/rides/search', { from: 'andermatt-bahnhofplatz-gleis-0-sportgeschaeft', to: 'realp-bahnhof-mgb-autoverlad', date: tomorrow, time: '10:05', seats: 1 })).json;
     const free = (await call('POST', '/api/baskets/rides', { option: q.options.find((o: { fits: boolean }) => o.fits), seats: 1 })).json.id as string;
     const fp = await call('PUT', `/api/baskets/${free}/travellers`, { travellers: [{ ...anna, pass: { kind: 'mybuxi-week', number } }], contact: booker });
     expect(fp.json.total).toBe(0);
@@ -521,22 +522,22 @@ describe('Plaza with the partner mocks', () => {
       return x.json.segments[1].tickets.find((k: any) => k.passengerRef === 'T2').status === 'cancelled' && x.json;
     });
     const gone = after.segments[1].tickets.find((k: any) => k.passengerRef === 'T2');
-    expect(gone).toMatchObject({ cancelledBy: 'operator', cancelReason: 'passenger_hotline_cancel', refundPending: { amount: 800, currency: 'CHF' } });
+    expect(gone).toMatchObject({ cancelledBy: 'operator', cancelReason: 'passenger_hotline_cancel', refundPending: { amount: 1300, currency: 'CHF' } });
     expect(gone.barcode).toBeUndefined();
     expect(after.segments[1].tickets.find((k: any) => k.passengerRef === 'T1')).toMatchObject({ status: 'active' });
     expect(after.segments[1].tickets.find((k: any) => k.passengerRef === 'T1').barcode).toBe(anna.barcode);
     expect(after.segments[0].tickets.every((k: any) => k.status === 'active')).toBe(true);
-    // The admin's tables: cancelled by the operator, CHF 8 pending; the purchaser is told.
+    // The admin's tables: cancelled by the operator, CHF 13 pending; the purchaser is told.
     const row = (await db.query<{ status: string; cancelled_by: string; cancel_reason: string; refund_pending_chf: string }>('select status, cancelled_by, cancel_reason, refund_pending_chf from ticket where id = $1', [`T-${luca.fulfillmentId}`])).rows[0]!;
     expect(row).toMatchObject({ status: 'cancelled', cancelled_by: 'operator', cancel_reason: 'passenger_hotline_cancel' });
-    expect(Number(row.refund_pending_chf)).toBe(8);
+    expect(Number(row.refund_pending_chf)).toBe(13);
     const cancelMail = await until(async () => mail.box.find((m) => m.subject.includes('ride was cancelled')));
     expect(cancelMail.subject).toContain("Luca Bianchi's ride was cancelled");
     expect(mail.box.filter((m) => m.subject.includes('cancelled'))).toHaveLength(1);
-    expect(cancelMail.text).toContain('CHF 8.00');
+    expect(cancelMail.text).toContain('CHF 13.00');
     // His link now says cancelled, with no barcode to show.
     const own2 = await call('GET', `/api/tickets/${luca.link}`);
-    expect(own2.json.ticket).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', price: { amount: 800 } });
+    expect(own2.json.ticket).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', price: { amount: 1300 } });
     expect(own2.json.ticket.barcode).toBeUndefined();
     // The customer cannot refund it themselves (the operator owes it in full); Luca's train ticket still can be.
     const self = await call('POST', `/api/baskets/${id}/travellers/T2/refund-offer`);
@@ -544,20 +545,20 @@ describe('Plaza with the partner mocks', () => {
     expect(self.json.travellerRefunds.at(-1).parts.map((p: any) => p.segId)).toEqual(['S1']);
     await call('DELETE', `/api/baskets/${id}/refund-offer`);
 
-    // Plaza support pays it back (the admin's API calls this with its token): CHF 8 to Anna's card.
+    // Plaza support pays it back (the admin's API calls this with its token): CHF 13 to Anna's card.
     const deny = await call('POST', `/api/baskets/${id}/tickets/${luca.fulfillmentId}/settle`);
     expect(deny.status).toBe(404);
     const settle = await fetch(`http://127.0.0.1:${PLAZA}/api/backoffice/baskets/${id}/tickets/${luca.fulfillmentId}/settle`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-backoffice-token': 'backoffice-test' }, body: JSON.stringify({ staff: 'Sara Support' }) });
     expect(settle.status).toBe(200);
-    expect((await settle.json()).refunded).toBe(800);
+    expect((await settle.json()).refunded).toBe(1300);
     const again = await fetch(`http://127.0.0.1:${PLAZA}/api/backoffice/baskets/${id}/tickets/${luca.fulfillmentId}/settle`, { method: 'POST', headers: { 'x-backoffice-token': 'backoffice-test' } });
     expect(again.status).toBe(409);
     expect((await fetch(`http://127.0.0.1:${PLAZA}/api/backoffice/baskets/${id}/tickets/${luca.fulfillmentId}/settle`, { method: 'POST' })).status).toBe(403);
     const paid = (await call('GET', `/api/baskets/${id}`)).json;
     const settled = paid.segments[1].tickets.find((k: any) => k.passengerRef === 'T2');
     expect(settled.refundPending).toBeUndefined();
-    expect(settled).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', refunded: { amount: { amount: 800 } } });
-    expect(paid.payment).toMatchObject({ status: 'partly-refunded', refunded: 800 });
+    expect(settled).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', refunded: { amount: { amount: 1300 } } });
+    expect(paid.payment).toMatchObject({ status: 'partly-refunded', refunded: 1300 });
     const rows = (await db.query<{ amount_chf: string; created_by: string; stripe_refund_id: string | null; reason: string }>('select amount_chf, created_by, stripe_refund_id, reason from refund where ticket_id = $1', [`T-${luca.fulfillmentId}`])).rows;
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ created_by: 'Sara Support', reason: 'operator cancel: passenger hotline cancel' });

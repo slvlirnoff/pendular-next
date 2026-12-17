@@ -204,6 +204,8 @@ export const de: PathsDict = {
   'p.od.operatorNote': 'Hinweis des Betreibers',
   'p.od.phone': 'Tel. {phone}',
   'p.od.price': 'Rufbus {price}',
+  'p.od.zones': '1 Zone ({zones})|{n} Zonen ({zones})',
+  'p.od.furtherZone': 'Für eine Zone; jede weitere Zone {price}.',
   'p.od.priceNote': 'Tarif von {operator}, ein Erwachsener, voller Preis.',
   'p.od.noPrice': 'Preis bei der Reservation',
   'p.od.by': 'Betrieben von {operator}',

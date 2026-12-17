@@ -209,7 +209,8 @@ export interface Segment {
   arrival: string;
   rides: Ride[];
   /** A pass: the product, its validity and, once issued, its number. */
-  pass?: { product: PassProduct; validFrom: string; validUntil?: string; number?: string };
+  /** zones: the fare zones of a weekly or monthly pass (mybuxi zone ids, data/mybuxi/gotthard.json). */
+  pass?: { product: PassProduct; validFrom: string; validUntil?: string; number?: string; zones?: string[] };
   /** An SBB product (kind 'pass', gateway smapi): the product, its class and validity, for every traveller of the basket. */
   product?: { code: SbbProduct; travelClass: 1 | 2; validFrom: string; validUntil?: string };
   /** On-demand: pick-up window, the zone and the gateway's trip. */

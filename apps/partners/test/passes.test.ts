@@ -24,7 +24,7 @@ async function buy(product: string, who = annaSpec, validFrom = new Date().toISO
 }
 async function rideOffer(pax: object[], hour: number) {
   const c = od();
-  const t = await c.post<TripCollectionResponse>('/trips-collection', { origin: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505165') }, destination: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505163') }, departureTime: at(hour).toISOString(), parameters: { numberOfPassengers: pax.length } });
+  const t = await c.post<TripCollectionResponse>('/trips-collection', { origin: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505165') }, destination: { objectType: 'StopPlaceRef', stopPlaceRef: stopRef('8505164') }, departureTime: at(hour).toISOString(), parameters: { numberOfPassengers: pax.length } });
   return c.post<OfferCollectionResponse>('/offers', { tripIds: [t.trips[0]!.id], anonymousPassengerSpecifications: pax });
 }
 

@@ -10,7 +10,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { passValid, type Alert, type Pass as PassRecord } from '@pareto/schemas';
 import type { Basket, Card, Customer, Lang, Money, OperatorRefund, PassKind, PassProduct, Place, SbbProduct, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
 import { PASS_KINDS } from './domain/types.js';
-import { PASSES, SBB_PRODUCT_NAMES, SBB_PRODUCTS } from './catalogue.js';
+import { FARE_ZONES, PASSES, SBB_PRODUCT_NAMES, SBB_PRODUCTS } from './catalogue.js';
 import { paymentLine } from './paymentLines.js';
 import type { EventBus } from './events.js';
 import type { Mailer } from './mail.js';
@@ -1398,7 +1398,7 @@ export function shop(d: ShopDeps) {
     ordersOf: (c: Customer) => d.store.ordersOf(c),
 
     /** Catalogue: a basket that buys one pass, from a day (week, month) or now (10-ride card). The holder is the one traveller. */
-    async buyPass(input: { product: PassProduct; validFrom?: string; lang: Lang; customer?: Customer }): Promise<Basket> {
+    async buyPass(input: { product: PassProduct; validFrom?: string; zones?: string[]; lang: Lang; customer?: Customer }): Promise<Basket> {
       const def = PASSES.find((p) => p.product === input.product);
       if (!def) throw new ShopError('pass', 'unknown pass');
       const from = input.validFrom && def.days ? input.validFrom : iso();
@@ -1406,8 +1406,8 @@ export function shop(d: ShopDeps) {
       const b = newBasket('catalogue', input.lang, input.customer);
       if (input.customer) b.travellers = travellerFromCustomer(input.customer);
       b.segments = [{
-        id: 'S1', kind: 'pass', gateway: 'ondemand', from: { name: PASS_NAMES[input.product] }, to: { name: 'mybuxi Gotthard' },
-        departure: from, arrival: from, rides: [], zone: 'odv_31', pass: { product: input.product, validFrom: from },
+        id: 'S1', kind: 'pass', gateway: 'ondemand', from: { name: PASS_NAMES[input.product] }, to: { name: input.zones?.length ? `mybuxi ${input.zones.map((z) => FARE_ZONES.find((f) => f.id === z)?.name ?? z).join(' + ')}` : 'mybuxi Gotthard' },
+        departure: from, arrival: from, rides: [], zone: 'odv_31', pass: { product: input.product, validFrom: from, ...(input.zones?.length ? { zones: input.zones } : {}) },
       }];
       step(b, 'basket_created', `basket from the catalogue: ${PASS_NAMES[input.product]}`);
       await save(b);

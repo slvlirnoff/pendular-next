@@ -481,3 +481,53 @@ describe('what a shuttle can promise (routing test of 16.12.2026)', () => {
     expect(onceByShuttle(all, undefined, true).map((t) => t.id)).toEqual(['x', '2026-12-18T08:07:00Z']);
   });
 });
+
+// mybuxi's own stops and fare zones (data/mybuxi/gotthard.json, from mybuxi.ch/gotthardregion),
+// put on the zone as data/scripts/build-flex.py does.
+describe('mybuxi Gotthard by fare zone and virtual stop', () => {
+  type Mybuxi = { zones: { id: string; name: string; summer: boolean; next: string[]; polygon: { coordinates: number[][][] } }[]; stops: { id: string; name: string; lat: number; lon: number; zone: string; uic?: string }[]; summerSeason: { from: string; to: string } };
+  const mb = JSON.parse(readFileSync(new URL('../../../data/mybuxi/gotthard.json', import.meta.url), 'utf8')) as Mybuxi;
+  const summer = new Set(mb.zones.filter((z) => z.summer).map((z) => z.id));
+  const g = feed.zones.find((z) => z.id === GOTTHARD)!;
+  const zone = {
+    ...g,
+    stops: mb.stops.map((s) => ({ id: `mybuxi:${s.id}`, name: s.name, lat: s.lat, lon: s.lon, fareZone: s.zone, ...(summer.has(s.zone) ? { summer: true } : {}), ...(s.uic ? { uic: s.uic } : {}) })),
+    fareZones: mb.zones.map((z) => ({ id: z.id, name: z.name, summer: z.summer, next: z.next, polygon: z.polygon.coordinates[0]! })),
+    summerSeason: mb.summerSeason,
+    aliases: ['odv_31_summer'],
+  } as FlexFeed['zones'][number];
+  const mbx = new FlexCatalogue({ ...feed, zones: feed.zones.map((z) => (z.id === GOTTHARD ? zone : z)) });
+  const stop = (id: string) => { const s = mb.stops.find((x) => x.id === id)!; return { lat: s.lat, lon: s.lon }; };
+  const GOESCHENEN = stop('goeschenen-bahnhof');
+  const REALP_STOP = stop('realp-bahnhof-mgb-autoverlad');
+  const OBERALP = mb.stops.find((s) => s.zone === 'oberalppass')!;
+
+  it('knows the summer stop group as the zone', () => {
+    expect(mbx.has('odv_31_summer')).toBe(true);
+    expect(mbx.idOf('odv_31_summer')).toBe(GOTTHARD);
+  });
+
+  it('counts every fare zone the road goes through', () => {
+    expect(mbx.fareZonesOf(GOTTHARD, ANDERMATT, stop('hospental-bahnhof')).map((z) => z.id)).toEqual(['andermatt-hospental']);
+    expect(mbx.fareZonesOf(GOTTHARD, ANDERMATT, GOESCHENEN).map((z) => z.id)).toEqual(['andermatt-hospental', 'goeschenen']);
+    expect(mbx.fareZonesOf(GOTTHARD, GOESCHENEN, REALP_STOP).map((z) => z.id)).toEqual(['goeschenen', 'andermatt-hospental', 'realp-zumdorf']);
+  });
+
+  it('prices CHF 8 for the first zone and CHF 5 for each further one', () => {
+    const at = '2026-12-19T08:00:00Z';
+    const ride = (to: { lat: number; lon: number }) => mbx.ride(GOTTHARD, at, '2026-12-19T08:15:00Z', false, { from: ANDERMATT, to })!.fare!;
+    expect(ride(stop('hospental-bahnhof')).chf).toBe(8);
+    expect(ride(GOESCHENEN)).toMatchObject({ chf: 13, zones: ['Andermatt / Hospental', 'Göschenen'] });
+    expect(mbx.ride(GOTTHARD, at, '2026-12-19T08:25:00Z', false, { from: GOESCHENEN, to: REALP_STOP })!.fare!.chf).toBe(18);
+    // Without the ends (an old answer), the flat first-zone price.
+    expect(mbx.ride(GOTTHARD, at, '2026-12-19T08:15:00Z', false)!.fare!.chf).toBe(8);
+  });
+
+  it('offers the summer stops only in their season', () => {
+    const s = mbx.stopAt(GOTTHARD, OBERALP)!;
+    expect(s.summer).toBe(true);
+    expect(mbx.served(GOTTHARD, s, new Date('2026-12-19T08:00:00Z'))).toBe(false);
+    expect(mbx.served(GOTTHARD, s, new Date('2027-07-10T08:00:00Z'))).toBe(true);
+    expect(mbx.served(GOTTHARD, mbx.stopAt(GOTTHARD, GOESCHENEN)!, new Date('2026-12-19T08:00:00Z'))).toBe(true);
+  });
+});

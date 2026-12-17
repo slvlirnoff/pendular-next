@@ -4,12 +4,14 @@ const MAP_STYLE = document.createElement('style');
 MAP_STYLE.textContent = '.map{width:100%;height:auto;background:#f7f7f5;border:1px solid var(--border);border-radius:8px}.lane{display:grid;grid-template-columns:70px minmax(0,1fr);gap:8px;align-items:center;margin:4px 0}.bar{position:relative;height:22px;background:var(--bg-alt);border-radius:4px}.bar span{position:absolute;top:2px;height:18px;border-radius:3px;background:#7ca3d6;font:600 10px/18px var(--font-sans);color:#fff;overflow:hidden;white-space:nowrap;padding:0 3px}.bar span.booked{background:var(--od)}.bar span.held{background:#e6f4f2;color:var(--od);border:1px dashed var(--od)}';
 document.head.append(MAP_STYLE);
 function mapSvg(s, focus) {
-  const pts = s.zone.polygon;
+  // mybuxi's fare zones (summer zones paler); the old feed outline only if the state has none.
+  const rings = s.fareZones && s.fareZones.length ? s.fareZones : [{ polygon: s.zone.polygon }];
+  const pts = rings.flatMap((z) => z.polygon);
   const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
   const x0 = Math.min(...lons), x1 = Math.max(...lons), y0 = Math.min(...lats), y1 = Math.max(...lats);
   const W = 560, H = Math.round(W * ((y1 - y0) * 111) / ((x1 - x0) * 76));
   const X = (lon) => ((lon - x0) / (x1 - x0) * (W - 20) + 10).toFixed(1), Y = (lat) => ((y1 - lat) / (y1 - y0) * (H - 20) + 10).toFixed(1);
-  let g = '<polygon points="' + pts.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ') + '" fill="#e6f4f2" stroke="#0f766e" stroke-width="1.5"/>';
+  let g = rings.map((z) => '<polygon points="' + z.polygon.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ') + '" fill="' + (z.summer ? '#f3faf8' : '#e6f4f2') + '" stroke="#0f766e" stroke-width="1.2"' + (z.summer ? ' stroke-dasharray="3 2"' : '') + '><title>' + esc(z.name || '') + '</title></polygon>').join('');
   for (const r of s.rides.filter((r) => Date.parse(r.dropoff) > Date.now())) {
     const mine = focus && r.bookingId === focus;
     g += '<line x1="' + X(r.fromPt[1]) + '" y1="' + Y(r.fromPt[0]) + '" x2="' + X(r.toPt[1]) + '" y2="' + Y(r.toPt[0]) + '" stroke="' + (mine ? '#1d4ed8' : r.kind === 'background' ? '#9da5a9' : '#0f766e') + '" stroke-width="' + (mine ? 3 : 1.5) + '" stroke-dasharray="' + (r.kind === 'held' ? '4 3' : '') + '"/>';
