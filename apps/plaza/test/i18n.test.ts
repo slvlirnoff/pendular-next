@@ -37,3 +37,14 @@ describe('Region hours in the catalogue', async () => {
     expect(bookingNote('0800 60 30 60', 'de')).toBe('0800 60 30 60');
   });
 });
+
+describe('Plurals and dates in texts', async () => {
+  const { translate } = await import('../src/i18n');
+  it('says 1 Platz and 2 Plätze, and keeps one full stop after an abbreviated date', () => {
+    expect(translate('de', 'seatsN', { n: 1 })).toBe('1 Platz');
+    expect(translate('de', 'seatsN', { n: 2 })).toBe('2 Plätze');
+    expect(translate('de', 'seatsLeft', { n: 1 })).toBe('noch 1 Platz frei');
+    expect(translate('en', 'sumTrain', { n: 1 })).toBe('Train, 1 traveller');
+    expect(translate('de', 'ticketLinkUntil', { date: 'Mi., 23. Dez.' })).toBe('Dieser Link gilt bis Mi., 23. Dez.');
+  });
+});

@@ -59,7 +59,7 @@ const SP_TEXT: Record<SpLang, {
   },
   fr: {
     bar: 'Connexion SwissPass simulée · sans mot de passe', title: (c) => `Se connecter pour continuer vers ${c}`, pick: (c, sh) => `Choisissez qui se connecte. ${c} recevra : ${sh}.`, next: 'Continuer', other: 'Une autre personne',
-    create: 'Créer et continuer', cancel: (c) => `Annuler et revenir à ${c}`, before: 'déjà connectée ici', fill: 'Indiquez prénom, nom, date de naissance et e-mail.', pickOne: 'Choisissez une personne.', notPossible: 'Connexion impossible',
+    create: 'Créer et continuer', cancel: (c) => `Annuler et revenir à ${c}`, before: 'connexion précédente', fill: 'Indiquez prénom, nom, date de naissance et e-mail.', pickOne: 'Choisissez une personne.', notPossible: 'Connexion impossible',
     fields: { given_name: 'prénom', family_name: 'nom', birthdate: 'date de naissance', email: 'e-mail', phone_number: 'téléphone' }, cards: 'abonnements (demi-tarif, AG)',
     notes: { 'sp-7d1c0a5e-anna': 'abonnement demi-tarif', 'sp-3f92b6c1-luca': 'AG 2e classe', 'sp-a40e77d2-mia': 'adolescente, pour les tarifs jeunes' },
   },

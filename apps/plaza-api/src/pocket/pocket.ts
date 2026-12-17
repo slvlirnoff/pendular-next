@@ -472,7 +472,7 @@ export function pocket(d: PocketDeps) {
       if (!firstName || !lastName) throw new PocketError('name', 'enter the first and last name');
       if (!body.birthDate || !DATE.test(body.birthDate)) throw new PocketError('birth_date', 'enter the date of birth');
       const age = (now().getTime() - Date.parse(`${body.birthDate}T12:00:00Z`)) / (365.25 * 86400_000);
-      if (age < 0 || age >= 18) throw new PocketError('not_a_child', 'a profile you manage is for a child under 18');
+      if (age < 0 || age >= 18) throw new PocketError('not_a_child', 'you can only add profiles for children under 18');
       const id = tid();
       const child = childAccount(account, id);
       await db.tx(async (q) => {

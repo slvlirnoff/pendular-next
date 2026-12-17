@@ -20,6 +20,8 @@ describe('error messages in the customer’s language', () => {
     expect(fixed.size).toBeGreaterThan(30);
     expect([...fixed].filter((m) => !ERROR_TEXTS.FIXED[m])).toEqual([]);
     expect([...keyed].filter((k) => !ERROR_TEXTS.KEYED[k])).toEqual([]);
+    // card_changed_<card> is built from the traveller's card.
+    for (const card of ['none', 'half-fare', 'ga', 'junior']) expect(ERROR_TEXTS.KEYED[`card_changed_${card}`], card).toBeTruthy();
   });
 
   it('fills names and amounts, and keeps English and unknown messages as thrown', () => {

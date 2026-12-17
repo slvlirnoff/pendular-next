@@ -880,7 +880,7 @@ export function shop(d: ShopDeps) {
           await price(b);
           await save(b);
           const t = changed[0]!;
-          throw new ShopError('card_changed', `SwissPass no longer shows a valid ${t.card === 'none' ? 'travel card' : t.card === 'ga' ? 'GA' : 'Half Fare travelcard'} for ${t.firstName}. The prices are updated: check them and book again.`, 409, { key: `card_changed_${t.card}`, values: { name: t.firstName } });
+          throw new ShopError('card_changed', `SwissPass no longer shows a valid ${t.card === 'none' ? 'travel card' : t.card === 'ga' ? 'GA' : t.card === 'junior' ? 'Junior travelcard' : 'Half Fare travelcard'} for ${t.firstName}. The prices are updated: check them and book again.`, 409, { key: `card_changed_${t.card}`, values: { name: t.firstName } });
         }
         // Offers from the travellers step stay valid for a while; ask again only when one is missing or about to lapse.
         const soon = now().getTime() + 2 * 60_000;

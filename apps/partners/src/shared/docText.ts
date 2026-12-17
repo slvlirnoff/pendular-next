@@ -36,11 +36,11 @@ export const DOC: Record<DocLang, {
   de: {
     demoTicket: 'DEMO-BILLETT', demoOnly: 'Nur Demo, von einem simulierten Partner ausgestellt. Nicht gültig für die Reise.', booking: (b, c) => `Buchung ${b} · Kontrolle ${c}`,
     born: (n, d) => `${n}, geboren ${d}`, traveller: 'Reisende Person', rider: 'Fahrgast', depArr: (d, a, b) => `${d} · ab ${a} · an ${b}`, single: (c) => `Einzelbillett ${c}. Klasse`,
-    validDay: 'Gültig am Reisetag auf der angegebenen Strecke.', validProduct: (a, b) => `Gültig ${a}${b ? ` bis ${b}` : ''}, bis 05:00 am nächsten Morgen`,
+    validDay: 'Gültig am Reisetag auf der angegebenen Strecke.', validProduct: (a, b) => (b ? `Gültig von ${a} bis ${b}, jeweils bis 05:00 am Folgetag` : `Gültig ${a} bis 05:00 am Folgetag`),
     stsArea: 'Bahn, Bus und Schiff im Swiss Travel System. Nur mit Ausweis gültig.', gaArea: 'Bahn, Bus und Schiff im GA-Bereich. Nur mit Ausweis gültig.',
     transferable: 'Übertragbar: ein Feld pro Fahrgast und Zone', passNo: (n) => `Abo-Nummer ${n}`, rides: (n, u) => `${n} Fahrten, gültig bis ${u}`, validFromTo: (a, b) => `Gültig ${a} bis ${b}`,
     passZone: 'mybuxi Gotthard, eine Zone (odv_31). Geben Sie die Abo-Nummer beim Buchen an.', pickup: (d, a, b) => `${d} · Abholung ${a}–${b}`, shuttle: 'mybuxi-Rufbus Gotthard, Zone odv_31',
-    exactTime: 'Die genaue Abholzeit kommt vor der Fahrt per Nachricht.', ride: 'mybuxi-Fahrt',
+    exactTime: 'Die genaue Abholzeit erhalten Sie vor der Fahrt per Nachricht.', ride: 'mybuxi-Fahrt',
   },
   fr: {
     demoTicket: 'BILLET DÉMO', demoOnly: 'Démo uniquement, émis par un partenaire simulé. Non valable pour voyager.', booking: (b, c) => `Réservation ${b} · contrôle ${c}`,
