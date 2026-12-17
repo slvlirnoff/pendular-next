@@ -160,9 +160,12 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
             {data.customer ? (
               <dl className="kv">
                 <dt>{t('col.name')}</dt><dd><a href={href('customers', data.customer.id)}>{data.customer.name}</a></dd>
-                <dt>{t('col.email')}</dt><dd>{data.customer.email}</dd>
-                <dt>{t('col.swisspass')}</dt><dd>{data.customer.swisspass_uid ?? t('c.guest')}</dd>
-                <dt>{t('col.travelCards')}</dt><dd>{data.customer.travel_cards.map((c) => cardLabel(c, t)).join(', ') || '–'}</dd>
+                {/* An operator sees the customer by name only. */}
+                {canAct && <>
+                  <dt>{t('col.email')}</dt><dd>{data.customer.email}</dd>
+                  <dt>{t('col.swisspass')}</dt><dd>{data.customer.swisspass_uid ?? t('c.guest')}</dd>
+                  <dt>{t('col.travelCards')}</dt><dd>{data.customer.travel_cards.map((c) => cardLabel(c, t)).join(', ') || '–'}</dd>
+                </>}
               </dl>
             ) : <span className="muted">{t('c.guest')}</span>}
           </Card>

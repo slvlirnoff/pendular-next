@@ -185,10 +185,9 @@ export async function basketDetail(q: Queryable, s: Scope, id: string) {
   const ev = (await q.query(`select * from event where basket_id = $1 order by ts, id`, [id])).rows as { source: string }[];
   const order = (await q.query(`select id, number from orders where basket_id = $1`, [id])).rows[0] ?? null;
   // An operator sees its own gateway's events and not the Paths trip (which shows the other operator's legs).
-  const hide = hiddenSource(s);
   return {
     basket: s.operator ? { ...b, paths_payload: null } : b,
-    events: hide ? ev.filter((e) => e.source !== hide) : ev,
+    events: visibleEvents(s, ev as { source: string }[]),
     order,
     travellers: await party(q, id), items: s.operator ? items.filter((i) => i.operator === s.operator) : items,
   };
@@ -196,6 +195,21 @@ export async function basketDetail(q: Queryable, s: Scope, id: string) {
 
 /** The other operator's gateway, whose events an operator does not see. */
 export const hiddenSource = (s: Scope) => (s.operator === 'mybuxi' ? 'osdm_smapi' : s.operator === 'SBB' ? 'osdm_ondemand' : null);
+/** Sources an operator never sees: the other gateway, and SwissPass, Stripe and staff actions (customer and payment ids). */
+export const operatorHiddenSources = (s: Scope): string[] => (s.operator ? [hiddenSource(s)!, 'swisspass', 'stripe', 'admin'] : []);
+/** Payment ids that shop events carry (refund_failed: paymentIntent), blanked anywhere in a payload for operators. */
+const PAYMENT_KEYS = new Set(['paymentIntent', 'payment_intent', 'stripe_payment_intent_id', 'stripe_checkout_session_id', 'sessionId', 'checkoutSession']);
+function scrubPayment(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(scrubPayment);
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, PAYMENT_KEYS.has(k) ? null : scrubPayment(x)]));
+  return v;
+}
+/** Events as the scope may see them: for an operator, none of the hidden sources and no payment ids. */
+export function visibleEvents<T extends { source: string; payload?: unknown }>(s: Scope, rows: T[]): T[] {
+  if (!s.operator) return rows;
+  const hide = operatorHiddenSources(s);
+  return rows.filter((e) => !hide.includes(e.source)).map((e) => ({ ...e, payload: scrubPayment(e.payload) }));
+}
 
 /** A basket's travel party, in the order the customer entered it. */
 export async function party(q: Queryable, basketId: string) {
@@ -245,7 +259,6 @@ export async function orderDetail(q: Queryable, s: Scope, id: string) {
   const tickets = ids.length ? (await q.query(`select * from ticket where booking_id = any($1) order by booking_id, id`, [ids])).rows : [];
   const refunds = (await q.query(`select * from refund where order_id = $1 order by created_at`, [o.id])).rows as { booking_id: string | null }[];
   const ev = (await q.query(`select * from event where basket_id = $1 or order_id = $2 order by ts, id`, [o.basket_id, o.id])).rows as { source: string }[];
-  const hideSrc = hiddenSource(s);
   // An operator sees its own share of the order, no payment ids, and the customer's name only.
   const own = Math.round(mine.reduce((t, b) => t + Number((b as unknown as { amount_chf: number }).amount_chf), 0) * 100) / 100;
   const c = customer as { id: string; name: string | null } | null;
@@ -257,7 +270,7 @@ export async function orderDetail(q: Queryable, s: Scope, id: string) {
     bookings: mine,
     tickets,
     refunds: s.operator ? refunds.filter((r) => r.booking_id && ids.includes(r.booking_id)) : refunds,
-    events: hideSrc ? ev.filter((e) => e.source !== hideSrc) : ev,
+    events: visibleEvents(s, ev),
   };
 }
 
@@ -266,7 +279,7 @@ export async function customers(q: Queryable, s: Scope, a: ListArgs) {
   const w: string[] = [];
   if (a.q) w.push(`(c.name ilike $${p.push(`%${a.q}%`)} or c.id ilike $${p.length}
     ${s.operator ? '' : `or c.email ilike $${p.length} or c.swisspass_uid ilike $${p.length}`}
-    or exists (select 1 from companion cp where cp.customer_id = c.id and concat_ws(' ', cp.first_name, cp.last_name) ilike $${p.length}))`);
+    ${s.operator ? '' : `or exists (select 1 from companion cp where cp.customer_id = c.id and concat_ws(' ', cp.first_name, cp.last_name) ilike $${p.length})`})`);
   if (a.status === 'swisspass' && !s.operator) w.push('c.swisspass_uid is not null');
   if (a.status === 'guest' && !s.operator) w.push('c.swisspass_uid is null');
   if (s.operator) w.push(`exists (select 1 from orders o join booking bk on bk.order_id = o.id where o.customer_id = c.id and bk.operator = $${p.push(s.operator)})`);
@@ -330,15 +343,14 @@ export async function events(q: Queryable, s: Scope, a: ListArgs) {
   else if (a.status) w.push(`e.status = $${p.push(a.status)}`);
   if (a.q) w.push(`(e.type ilike $${p.push(`%${a.q}%`)} or e.basket_id ilike $${p.length} or e.order_id ilike $${p.length})`);
   if (s.operator) {
-    const hide = s.operator === 'mybuxi' ? 'osdm_smapi' : 'osdm_ondemand';
-    w.push(`e.source not in ('${hide}','swisspass','stripe','admin')`);
+    w.push(`e.source not in (${operatorHiddenSources(s).map((x) => `'${x}'`).join(',')})`);
     w.push(`(e.basket_id is null and e.source = '${s.operator === 'mybuxi' ? 'osdm_ondemand' : 'osdm_smapi'}' or exists (select 1 from basket_item i where i.basket_id = e.basket_id and i.operator = $${p.push(s.operator)}))`);
   }
   const { size, offset } = page(a);
   const sql = `from event e ${w.length ? `where ${w.join(' and ')}` : ''}`;
   const total = (await q.query<{ n: number }>(`select count(*)::int n ${sql}`, p)).rows[0]!.n;
   const rows = await q.query(`select e.*, (select o.number from orders o where o.id = e.order_id or o.basket_id = e.basket_id limit 1) order_number ${sql} order by e.ts desc, e.id desc limit ${size} offset ${offset}`, p);
-  return { total, rows: rows.rows };
+  return { total, rows: visibleEvents(s, rows.rows as { source: string }[]) };
 }
 
 /** Reports: each is one or more tables. */
