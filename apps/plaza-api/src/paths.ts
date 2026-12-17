@@ -103,7 +103,7 @@ export function segmentsOf(p: PathsPayload): Segment[] {
       ...(l.window ? { window: l.window } : {}),
       ...(l.zone ? { zone: l.zone } : {}),
       ...(l.service ? { service: l.service } : {}),
-      ...(p.legs.slice(i + 1).some((x) => x.mode !== 'ondemand') ? { toTransit: true } : {}),
+      ...(p.legs.slice(i + 1).some((x) => x.mode !== 'ondemand') ? { toTransit: true, catchBy: p.legs.slice(i + 1).find((x) => x.mode !== 'ondemand')!.departure } : {}),
       ...(l.window ? { plannedWindowMin: Math.max(1, Math.round((Date.parse(l.window.end) - Date.parse(l.window.start)) / 60_000)) } : {}),
       seats: 1,
     });

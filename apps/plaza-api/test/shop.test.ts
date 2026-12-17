@@ -144,6 +144,65 @@ describe('Plaza shop', () => {
     for (const o of opts) expect(Date.parse(o.window.end)).toBeLessThanOrEqual(Date.parse(o.departure));
   });
 
+  describe('a full van', () => {
+    // Andermatt 07:53 by myBuxi to Göschenen 07:59 (Paths: 6 min, 10 min before the IR 08:09).
+    const toTrain = Buffer.from(
+      JSON.stringify({
+        from: { name: 'Andermatt' },
+        to: { name: 'Zürich HB', stop: '8503000' },
+        departure: '2026-12-19T06:53:00Z',
+        arrival: '2026-12-19T08:55:00Z',
+        legs: [
+          { mode: 'ondemand', line: 'myBuxi Gotthard on demand', operator: 'mybuxi AG', zone: 'odv_31', from: 'Andermatt', to: 'Göschenen', fromCoord: [8.5947, 46.6366], toStop: '8505119', departure: '2026-12-19T06:53:00Z', arrival: '2026-12-19T06:59:00Z', window: { start: '2026-12-19T06:43:00Z', end: '2026-12-19T06:53:00Z' } },
+          { line: 'IR 26', operator: 'SBB', from: 'Göschenen', to: 'Zürich HB', fromStop: '8505119', toStop: '8503000', departure: '2026-12-19T07:09:00Z', arrival: '2026-12-19T08:55:00Z' },
+        ],
+      }),
+    ).toString('base64url');
+
+    it('before a train: picks the traveller up earlier, so they still catch it', async () => {
+      t.st.runs = { full: ['2026-12-19T06:53'], driveMin: 6 };
+      const b = (await t.call('POST', '/api/baskets/from-paths', { payload: toTrain, lang: 'en' })).json;
+      const ride = b.segments[0];
+      // 07:05 would arrive 07:11, after the IR: the run before, at 07:41, is asked for.
+      expect(ride.departure).toBe('2026-12-19T06:41:00.000Z');
+      expect(ride.seatNote).toEqual({ kind: 'earlier', asked: '2026-12-19T06:53:00Z' });
+      expect(ride.catchBy).toBe('2026-12-19T07:09:00Z');
+      expect(ride.offer).toBeTruthy();
+      expect(ride.problem).toBeUndefined();
+      // Changing to a run that misses the train is refused, and the list shows it as not possible.
+      const opts = (await t.call('GET', `/api/baskets/${b.id}/segments/${ride.id}/rides`)).json.options;
+      const late = opts.find((o: any) => o.departure === '2026-12-19T07:05:00.000Z');
+      expect(late?.fits).toBe(false);
+      expect((await t.call('POST', `/api/baskets/${b.id}/segments/${ride.id}/ride`, { option: late })).status).toBe(409);
+    });
+
+    it('before a train: refuses the ride when no pick-up catches it', async () => {
+      t.st.runs = { full: ['2026-12-19T06:29', '2026-12-19T06:41', '2026-12-19T06:53'], driveMin: 6 };
+      const b = (await t.call('POST', '/api/baskets/from-paths', { payload: toTrain, lang: 'en' })).json;
+      const ride = b.segments[0];
+      expect(ride.offer).toBeUndefined();
+      expect(ride.seatNote).toEqual({ kind: 'full', asked: '2026-12-19T06:53:00Z', next: '2026-12-19T07:05:00.000Z' });
+      expect(ride.problem).toMatch(/van full at 07:53/);
+      expect((await t.call('POST', `/api/baskets/${b.id}/hold`)).status).toBeGreaterThanOrEqual(400);
+    });
+
+    it('after a train: the next free run, and the basket says so', async () => {
+      t.st.runs = { full: ['2026-12-19T09:05'], driveMin: 19 };
+      const b = (await t.call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json;
+      const ride = b.segments[1];
+      expect(ride.departure).toBe('2026-12-19T09:17:00.000Z');
+      expect(ride.seatNote).toEqual({ kind: 'later', asked: '2026-12-19T09:05:00Z' });
+      expect(ride.offer).toBeTruthy();
+    });
+
+    it('a free van at the planned time: no note', async () => {
+      t.st.runs = { full: [], driveMin: 6 };
+      const ride = (await t.call('POST', '/api/baskets/from-paths', { payload: toTrain, lang: 'en' })).json.segments[0];
+      expect(ride.departure).toBe('2026-12-19T06:53:00.000Z');
+      expect(ride.seatNote).toBeUndefined();
+    });
+  });
+
   it('prices the party the Paths widget announces until the names are filled in', async () => {
     const p = JSON.parse(Buffer.from(payload, 'base64url').toString());
     p.travellers = [{ kind: 'adult', card: 'half' }, { kind: 'adult' }, { kind: 'child', card: 'junior' }, { kind: 'infant' }];

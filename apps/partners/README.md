@@ -31,7 +31,8 @@ are in `packages/osdm`.
   signed with `STRIPE_WEBHOOK_SECRET` (default `whsec_mock_plaza`). Test cards on the pay page: 4242 succeeds,
   9995 is declined, 3155 asks for 3-D Secure.
 - SMAPI: token at `{SMAPI}/oauth2/v2.0/token` (or `/{tenant}/oauth2/v2.0/token`), client `plaza-demo` / `plaza-demo-secret`.
-- myBuxi: token at `{ONDEMAND}/oauth/token`, same client; webhooks (OSDM BookingEvent) to `ONDEMAND_WEBHOOK_URL`
+- myBuxi: token at `{ONDEMAND}/oauth/token`, same client (Paths, which asks the seats at the pick-ups it plans:
+  client `paths` / `paths-demo-secret`, header `Requestor: paths`); webhooks (OSDM BookingEvent) to `ONDEMAND_WEBHOOK_URL`
   (default `http://localhost:8791/api/webhooks/osdm`), bearer `ONDEMAND_WEBHOOK_TOKEN` if set.
 
 Send `X-Plaza-Basket: B-…` on every call: the panel and consoles group what happens by basket.

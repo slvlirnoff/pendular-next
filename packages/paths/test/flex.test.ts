@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { FlexCatalogue, checkTrip, closedRoad, padConnection, retimeDirect, type FlexFeed } from '../src/flex.js';
 import { groupFare } from '../src/fares.js';
 import { MotisPaths, onceByShuttle, shuttleWalksFit } from '../src/motis.js';
+import type { FlexSeats, SeatAsk } from '../src/seats.js';
 import { decodeOptions, encodeOptions, trainPayers, travellersOf } from '../src/options.js';
 import { hasOnDemand, rideUrl, ticketPayload, ticketUrl } from '../src/ticket.js';
 import { DEFAULT_OPTIONS, type Trip, type TripLeg, type TripOptions } from '../src/types.js';
@@ -145,6 +146,56 @@ describe('trips with a shuttle', () => {
     const a = await paths.trips({ ...toRealp, options: options({ onDemand: false }) });
     expect(asked.filter((u) => u.pathname === '/api/v6/plan')).toHaveLength(1);
     expect(a.trips.some(hasOnDemand)).toBe(false);
+  });
+
+  it('offers no shuttle to a group larger than a van, and says why', async () => {
+    const { paths } = provider('2026-12-19T06:30:00Z');
+    const seven = await paths.trips({ ...toRealp, options: options({ adults: 2, children: [3, 6, 9, 11, 14] }) });
+    expect(seven.trips.some(hasOnDemand)).toBe(true);
+    expect(seven.trips.find(hasOnDemand)!.legs.find((l) => l.mode === 'onDemand')!.onDemand!.vanSeats).toBe(7);
+    expect(seven.notes ?? []).not.toContain('shuttleGroupTooLarge');
+    const eight = await paths.trips({ ...toRealp, options: options({ adults: 2, children: [1, 3, 6, 9, 11, 14] }) });
+    expect(eight.trips.some(hasOnDemand)).toBe(false);
+    expect(eight.trips.length).toBeGreaterThan(0);
+    expect(eight.notes).toContain('shuttleGroupTooLarge');
+    expect(eight.vanSeats).toBe(7);
+    // A service whose van size is not known: planned as before (the site asks to check with the operator).
+    const unknown = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch: (async (input: RequestInfo | URL) => {
+      const u = new URL(String(input));
+      const flex = [u.searchParams.get('preTransitModes'), u.searchParams.get('postTransitModes'), u.searchParams.get('directModes')].some((m) => m?.includes('FLEX'));
+      return new Response(JSON.stringify(fixture(flex ? 'plan-realp-flex' : 'plan-realp')), { status: 200 });
+    }) as typeof globalThis.fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: new FlexCatalogue(feed, 'Europe/Zurich', undefined, {}) });
+    expect((await unknown.trips({ ...toRealp, options: options({ adults: 9 }) })).trips.some(hasOnDemand)).toBe(true);
+  });
+
+  it('asks the operator for seats at each planned pick-up, and marks a full van', async () => {
+    const asked: SeatAsk[] = [];
+    const seats: FlexSeats = {
+      serves: (z) => z === GOTTHARD,
+      seats: async (q) => {
+        asked.push(q);
+        return asked.length === 1 ? { status: 'full', next: new Date(Date.parse(q.departure) + 12 * 60_000).toISOString() } : { status: 'free', left: 2 };
+      },
+    };
+    const { paths: plain } = provider('2026-12-19T06:30:00Z');
+    const fetch = (async (input: RequestInfo | URL) => {
+      const u = new URL(String(input));
+      const flex = [u.searchParams.get('preTransitModes'), u.searchParams.get('postTransitModes'), u.searchParams.get('directModes')].some((m) => m?.includes('FLEX'));
+      return new Response(JSON.stringify(fixture(flex ? 'plan-realp-flex' : 'plan-realp')), { status: 200 });
+    }) as typeof globalThis.fetch;
+    const paths = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat, seats });
+    const a = await paths.trips({ ...toRealp, options: options({ adults: 2, children: [9] }) });
+    const shuttles = a.trips.filter(hasOnDemand).map((t) => t.legs.find((l) => l.mode === 'onDemand')!);
+    expect(asked.length).toBe(shuttles.length);
+    expect(asked[0]!.people).toBe(3);
+    expect(asked[0]!.departure).toBe(shuttles[0]!.departure);
+    expect(shuttles[0]!.onDemand!.seats).toEqual({ status: 'full', next: new Date(Date.parse(shuttles[0]!.departure) + 12 * 60_000).toISOString() });
+    if (shuttles[1]) expect(shuttles[1].onDemand!.seats).toEqual({ status: 'free', left: 2 });
+    // The same trips as without the operator: a full van is shown, not hidden.
+    expect(a.trips.map((t) => t.id)).toEqual((await plain.trips({ ...toRealp, options: options({ adults: 2, children: [9] }) })).trips.map((t) => t.id));
+    // An operator that does not answer leaves the trips as they were.
+    const silent = new MotisPaths({ baseUrl: 'http://motis.test', timezone: 'Europe/Zurich', fetch, now: () => new Date('2026-12-19T06:30:00Z'), flex: cat, seats: { serves: () => true, seats: async () => { throw new Error('down'); } } });
+    expect((await silent.trips({ ...toRealp, options: DEFAULT_OPTIONS })).trips.filter(hasOnDemand).every((t) => t.legs.every((l) => !l.onDemand?.seats))).toBe(true);
   });
 
   it('leaves out a shuttle that can no longer be booked', async () => {

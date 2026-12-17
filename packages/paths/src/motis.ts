@@ -23,6 +23,7 @@ import type {
   TripsQuery,
 } from './types.js';
 import type { PathsExtras } from './extras.js';
+import { withSeats, type FlexSeats } from './seats.js';
 import { checkTrip, mergeHops, padConnection, pickupsInside, retimeDirect, type FlexCatalogue, type RoadClosure } from './flex.js';
 import { BadRequest } from './http.js';
 import { parkRailTrips, type ParkRailDeps } from './parkRail.js';
@@ -159,6 +160,8 @@ export interface MotisPathsOptions {
   flex?: FlexCatalogue;
   /** Roads closed for a season, that no shuttle takes (default: the winter passes, flex.ts). */
   closures?: RoadClosure[];
+  /** Seats in the vans, from the operators that say (seats.ts): each shuttle of an answer is asked. */
+  seats?: FlexSeats;
 }
 
 const at = (iso: string) => new Date(iso).getTime();
@@ -684,7 +687,18 @@ export class MotisPaths implements PathsProvider {
       const m = padConnection(mergeHops(t, flex), flex);
       return m === t ? t : { ...m, id: tripId(m.legs, m.departure, m.arrival) };
     };
-    const usable = (t: Trip) => !flex || checkTrip(t, flex, now, this.o.closures) === null;
+    // One seat each, small children included: a group larger than a van gets no shuttle (and is told).
+    const people = q.options.adults + q.options.children.length;
+    let tooLarge: number | undefined;
+    const usable = (t: Trip) => {
+      if (!flex) return true;
+      const why = checkTrip(t, flex, now, this.o.closures, people);
+      if (why === 'groupTooLarge') {
+        const seats = Math.min(...t.legs.flatMap((l) => (l.onDemand?.vanSeats ? [l.onDemand.vanSeats] : [])));
+        tooLarge = Math.min(tooLarge ?? Infinity, seats);
+      }
+      return why === null;
+    };
     const hasShuttle = (it: MItinerary) => it.legs.some((l) => l.mode === 'FLEX');
     // A shuttle for the whole way is a connection like the others, at the first time it can run.
     const shuttleOnly = flex
@@ -697,11 +711,13 @@ export class MotisPaths implements PathsProvider {
           })
       : [];
     const home = ordered(onceByShuttle(undominated([...(res.itineraries ?? []).map((it) => withShuttle(toTrip(it, undefined, flex))).filter(usable), ...shuttleOnly]), shuttleOnly[0], arriveBy));
-    const answer = (trips: Trip[], more: { earlier?: string; later?: string; notes: TripsAnswer['notes'] }): TripsAnswer => ({
+    const answer = async (list: Trip[], more: { earlier?: string; later?: string; notes: TripsAnswer['notes'] }): Promise<TripsAnswer> => ({
       now: now.toISOString(),
-      trips,
+      // What the operators say of the seats at each planned pick-up (a full van, its next free one).
+      trips: flex && this.o.seats ? await withSeats(list, people, this.o.seats) : list,
       direct: (res.direct ?? []).filter((it) => !hasShuttle(it)).slice(0, 1).map((it) => toTrip(it, street)),
-      ...(more.notes?.length ? { notes: more.notes } : {}),
+      ...(more.notes?.length || tooLarge ? { notes: [...(more.notes ?? []), ...(tooLarge ? (['shuttleGroupTooLarge'] as const) : [])] } : {}),
+      ...(tooLarge && Number.isFinite(tooLarge) ? { vanSeats: tooLarge } : {}),
       ...(more.earlier ? { earlier: more.earlier } : {}),
       ...(more.later ? { later: more.later } : {}),
     });

@@ -36,8 +36,11 @@ export function shuttleMargin(trip: Pick<Trip, 'legs'>): { min: number; line?: s
   return { min, ...(next.line?.name ? { line: next.line.name } : {}) };
 }
 
-/** More people than a shuttle van is sure to seat. */
+/** More people than a shuttle van is sure to seat, where its size is not known. */
 export const LARGE_GROUP = 6;
+
+/** A shuttle of the trip has no seat for the group at its planned pick-up (the operator said so). */
+export const fullShuttle = (trip: Pick<Trip, 'legs'>): TripLeg | undefined => trip.legs.find((l) => l.mode === 'onDemand' && l.onDemand?.seats?.status === 'full');
 export const groupSize = (g: Group) => g.adults + g.children.length;
 
 /** "2 adults, 2 children", or '' for one person. */

@@ -180,6 +180,14 @@ export interface Segment {
    * margin). Its pick-up window then ends at the planned pick-up: a later van misses the train.
    */
   toTransit?: boolean;
+  /** On-demand to a train or a bus: when that train or bus leaves (the ride must arrive a few minutes before). */
+  catchBy?: string;
+  /**
+   * On-demand: what the operator said of the seats at the time asked, when the ride booked is not
+   * that one. later: full then, the next free pick-up is later (no train after it); earlier: full
+   * then, an earlier pick-up still catches the train; full: no pick-up catches it.
+   */
+  seatNote?: { kind: 'later' | 'earlier' | 'full'; asked: string; next?: string };
   /** Minutes of the pick-up window Paths showed (planned rides): the shop's window is no longer than that. */
   plannedWindowMin?: number;
   seats?: number;

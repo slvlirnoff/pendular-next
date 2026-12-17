@@ -8,7 +8,7 @@ import { platformLabel } from './Departures.js';
 import { Warning } from './Icons.js';
 import { Clock } from './Clock.js';
 import { chf, useFares } from '../lib/fares.js';
-import { shuttleFare, shuttleWait, type Group } from '../lib/flex.js';
+import { fullShuttle, groupSize, shuttleFare, shuttleWait, type Group } from '../lib/flex.js';
 import { trainPayers } from '@pareto/paths/options';
 import { OccupancyGauge, fullest } from './OccupancyGauge.js';
 import { LegChain, ModeIcon } from './LineBadge.js';
@@ -54,12 +54,16 @@ export function Results(props: Props) {
           </p>
         )}
         {state.status === 'ready' && loaded && loaded.trips.length + loaded.direct.length === 0 && <p className="hint">{t('p.res.none')}</p>}
+        {state.status === 'ready' && loaded && loaded.trips.length + loaded.direct.length === 0 && loaded.notes.includes('shuttleGroupTooLarge') && (
+          <p className="footnote">{t('p.res.groupTooLarge', { n: groupSize(props.group), seats: loaded.vanSeats ?? 0 })}</p>
+        )}
         {state.status === 'ready' && loaded && loaded.trips.length > 0 && <p className="sr-only">{t('p.res.found', { n: loaded.trips.length })}</p>}
       </div>
       {loaded && loaded.trips.length + loaded.direct.length > 0 && (
         <div className={state.status === 'loading' ? 'results-body is-stale' : 'results-body'} aria-busy={state.status === 'loading'}>
           {loaded.notes.includes('bikeCarriageUnknown') && <p className="footnote">{t('p.res.bikeUnknown')}</p>}
           {loaded.notes.includes('parkRailNone') && <p className="footnote">{t('p.res.parkRailNone')}</p>}
+          {loaded.notes.includes('shuttleGroupTooLarge') && <p className="footnote">{t('p.res.groupTooLarge', { n: groupSize(props.group), seats: loaded.vanSeats ?? 0 })}</p>}
           {loaded.earlier && loaded.trips.length > 0 && (
             <button type="button" className="more-button" onClick={props.onEarlier} disabled={state.paging !== null}>
               {t('p.res.earlier')}
@@ -78,6 +82,7 @@ export function Results(props: Props) {
               // With a shuttle, the price of the whole: the train's and the shuttle's, for the whole group.
               const price = train && shuttle !== null ? { chf: train.chf + shuttle } : train && !trip.legs.some((l) => l.mode === 'onDemand') ? train : undefined;
               const wait = shuttleWait(trip);
+              const full = fullShuttle(trip);
               const crowd = fullest(trip.legs.filter((l) => l.mode === 'rail').map((l) => l.occupancy));
               return (
                 <li key={trip.id}>
@@ -124,6 +129,7 @@ export function Results(props: Props) {
                             </span>
                           )}
                           {wait && <span className="tag is-ondemand">{t('p.od.wait', { n: wait.min, place: wait.place })}</span>}
+                          {full && <span className="tag is-warn">{t('p.od.fullTag')}</span>}
                         </>
                       )}
                     </span>

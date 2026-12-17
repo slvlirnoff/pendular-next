@@ -22,6 +22,10 @@ const hm = (iso: string) => zurichParts(iso).time;
 
 /** Minutes a van may come before the planned pick-up of a ride to a train (as Paths shows it). */
 export const TO_TRANSIT_LEAD_MIN = 10;
+/** A ride to a train arrives at least this long before the train leaves (the walk to the platform). */
+export const CHANGE_MIN = 3;
+/** When the van is full at the pick-up planned before a train: earlier pick-ups are asked from this long before. */
+export const EARLIER_MIN = 24;
 
 /**
  * The window of a ride to a train or a bus: it ends at the planned pick-up (a later van misses the
@@ -43,6 +47,18 @@ export function plannedWindow(w: { start: string; end: string }, pickup: string,
   const p = Date.parse(pickup);
   const start = Math.max(Date.parse(w.start), Math.min(p, Date.parse(w.end)));
   return { start: new Date(start).toISOString(), end: new Date(Math.min(Date.parse(w.end), start + minutes * 60_000)).toISOString() };
+}
+
+/**
+ * Whether a pick-up of a ride to a train still catches it (always true for other rides): at or before the pick-up
+ * Paths planned (its margin holds; the operator's drive time is its own estimate), or later but arriving
+ * {@link CHANGE_MIN} before the train leaves.
+ */
+export function catchesTransit(s: Pick<Segment, 'toTransit' | 'catchBy' | 'arrival' | 'requested' | 'departure'>, o: Pick<RideOption, 'arrival' | 'departure'>): boolean {
+  if (!s.toTransit) return true;
+  if (Date.parse(o.departure) - Date.parse(s.requested ?? s.departure) < 60_000) return true;
+  const train = s.catchBy ? Date.parse(s.catchBy) : Date.parse(s.arrival) + TO_TRANSIT_LEAD_MIN * 60_000;
+  return Date.parse(o.arrival) <= train - CHANGE_MIN * 60_000;
 }
 
 export class ShopError extends Error {
@@ -130,14 +146,41 @@ export function shop(d: ShopDeps) {
     if (b.status !== 'open' && b.status !== 'held') throw new ShopError('locked', 'basket can no longer be changed', 409);
   };
 
-  /** Finds the gateway's pick-up nearest to the asked time and puts it on the segment. */
+  /**
+   * Finds the gateway's pick-up nearest to the asked time and puts it on the segment. The operator
+   * proposes the asked time when a van has room, else its next free runs. A ride to a train must
+   * still catch it: when the van is full then, an earlier pick-up is asked for, and without one the
+   * ride is refused (seatNote says why, the customer picks another connection in Paths).
+   */
   async function matchRide(b: Basket, s: Segment): Promise<void> {
     const at = s.requested ?? s.departure;
-    const options = await d.ondemand.rides(b.id, s.from, s.to, at, b.travellers.length ? b.travellers : s.seats ?? 1);
+    const party = b.travellers.length ? b.travellers : s.seats ?? 1;
+    const asked = Date.parse(at);
+    const options = (await d.ondemand.rides(b.id, s.from, s.to, at, party)).filter((o) => o.fits);
     // The pick-up nearest to the one planned, not the window that starts nearest: a window opens
     // before its pick-up, so that would pick a later ride (Göschenen 09:52 → the 10:04 run).
-    const best = options.filter((o) => o.fits).sort((x, y) => Math.abs(Date.parse(x.departure) - Date.parse(at)) - Math.abs(Date.parse(y.departure) - Date.parse(at)))[0];
+    const nearest = (list: RideOption[]) => [...list].sort((x, y) => Math.abs(Date.parse(x.departure) - asked) - Math.abs(Date.parse(y.departure) - asked))[0];
+    const shifted = (o: RideOption) => Date.parse(o.departure) - asked >= 60_000;
+    delete s.seatNote;
+    if (s.toTransit) {
+      const inTime = (o: RideOption) => catchesTransit(s, o);
+      let best = nearest(options.filter(inTime));
+      if (!best) {
+        const before = (await d.ondemand.rides(b.id, s.from, s.to, new Date(asked - EARLIER_MIN * 60_000).toISOString(), party)).filter((o) => o.fits && inTime(o) && Date.parse(o.departure) < asked);
+        best = before.sort((x, y) => Date.parse(y.departure) - Date.parse(x.departure))[0];
+        if (best) s.seatNote = { kind: 'earlier', asked: at };
+      }
+      if (!best) {
+        const next = options[0]?.departure;
+        s.seatNote = { kind: 'full', asked: at, ...(next ? { next } : {}) };
+        throw new NoOffer(`van full at ${hm(at)}`, next ? `the next free pick-up (${hm(next)}) misses the connection` : 'no pick-up near that time');
+      }
+      applyRide(s, best);
+      return;
+    }
+    const best = nearest(options);
     if (!best) throw new NoOffer('no pick-up', 'no pick-up near that time');
+    if (shifted(best) && s.requested) s.seatNote = { kind: 'later', asked: at };
     applyRide(s, best);
   }
   function applyRide(s: Segment, r: RideOption) {
@@ -164,7 +207,16 @@ export function shop(d: ShopDeps) {
       delete s.problem;
       try {
         if (s.kind === 'ondemand' && !s.tripId) await matchRide(b, s);
-        s.offer = await gw(s).offer(b.id, s, ts);
+        try {
+          s.offer = await gw(s).offer(b.id, s, ts);
+        } catch (e) {
+          // The run picked for fewer people (the preview, or before travellers were added) has no room for them all:
+          // ask the operator again for the whole party.
+          if (s.kind !== 'ondemand' || !(e instanceof NoOffer) || e.reason !== 'ride full' || !s.requested) throw e;
+          delete s.tripId;
+          await matchRide(b, s);
+          s.offer = await gw(s).offer(b.id, s, ts);
+        }
       } catch (e) {
         delete s.offer;
         s.problem = e instanceof NoOffer ? e.reason : problemText(e);
@@ -522,7 +574,9 @@ export function shop(d: ShopDeps) {
         if (!s) throw new ShopError('not_found', 'no such ride', 404);
         if (b.status === 'held') await releaseAll(b, 'pick-up changed');
         b.status = 'open';
+        if (!catchesTransit(s, option)) throw new ShopError('misses_connection', 'this pick-up arrives too late for the train', 409);
         applyRide(s, option);
+        delete s.seatNote;
         step(b, 'ride_changed', `pick-up changed to ${hm(option.window.start)}–${hm(option.window.end)}`);
         await price(b);
         return save(b);

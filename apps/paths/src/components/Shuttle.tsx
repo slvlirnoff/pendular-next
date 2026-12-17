@@ -75,7 +75,15 @@ export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = O
                 {d.fare ? t('p.od.price', { price: chf(groupFare(d.fare, group.adults, group.children)) }) : t('p.od.noPrice')}
                 {who && ` · ${who}`}
               </li>
-              {groupSize(group) > LARGE_GROUP && <li className="shuttle-message">{t('p.od.largeGroup', { n: groupSize(group) })}</li>}
+              {!d.vanSeats && groupSize(group) > LARGE_GROUP && <li className="shuttle-message">{t('p.od.largeGroup', { n: groupSize(group) })}</li>}
+              {d.seats?.status === 'full' && (
+                <li className="shuttle-message is-warn" role="note">
+                  {d.seats.next
+                    ? t(margin ? 'p.od.fullNextTrain' : 'p.od.fullNext', { time: hhmm(l.departure), next: hhmm(d.seats.next) })
+                    : t('p.od.full', { time: hhmm(l.departure) })}
+                </li>
+              )}
+              {d.seats?.status === 'free' && d.seats.left >= 0 && d.seats.left <= 2 && <li>{t('p.od.seatsLeft', { n: d.seats.left })}</li>}
               {margin && <li className="shuttle-message">{margin.line ? t('p.od.margin', { n: margin.min, line: margin.line }) : t('p.od.marginNext', { n: margin.min })}</li>}
               <li className="shuttle-note">
                 {t('p.od.by', { operator: d.operator })}. {t('p.od.note')}
