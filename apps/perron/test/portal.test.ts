@@ -65,7 +65,7 @@ describe('mybuxi portal', () => {
     expect(page).toContain('Anna Keller');
     expect(page).toContain('SwissPass 508-114-772');
     expect(page).toContain('child 10');
-    expect(page).toContain('Cancel booking (2 riders)');
+    expect(page).toContain('Cancel booking (2)');
     // Another visitor's rider never shows by name.
     expect(page).not.toContain('Bianchi');
 
