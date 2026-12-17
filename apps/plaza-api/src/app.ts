@@ -50,6 +50,8 @@ export interface AppDeps {
    */
   pocketSignIn?: SwissPass;
   pocketWebUrl?: string;
+  /** Plaza's own traveller spaces (its notifications), under /x-plaza: read by wallets with their key. */
+  space?: { app: Hono };
 }
 
 interface Session {
@@ -115,6 +117,7 @@ export function plazaApp(d: AppDeps) {
   });
 
   app.get('/api/health', (c) => c.json({ ok: true, service: 'plaza-api' }));
+  if (d.space) app.route('/', d.space.app);
   if (d.pocket) {
     // Pocket's sign-in: its own SwissPass client, back to its own address. The session is this host's.
     // Without a client of its own (plain dev), Pocket signs in through the shop's and shares its session.

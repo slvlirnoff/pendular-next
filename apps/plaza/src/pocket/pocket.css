@@ -32,3 +32,8 @@ body.pocket {
 .plink input { flex: 1 1 auto; min-width: 0; height: 36px; border: 1px solid var(--border-control); border-radius: var(--radius-md); padding: 0 10px; font: 400 13px var(--font-sans); }
 .pbuttons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .seg button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); }
+.pbell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; color: var(--text-subtle); }
+.pbell[aria-current='page'] { color: var(--accent); background: var(--accent-tint); }
+.pbadge { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: #fff; font: 700 11px/18px var(--font-sans); text-align: center; }
+.palert { display: flex; flex-direction: column; gap: 4px; }
+.palert.new { border-left: 3px solid var(--accent); }

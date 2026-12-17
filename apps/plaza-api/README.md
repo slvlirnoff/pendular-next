@@ -66,6 +66,13 @@ instead of the partners' panel).
    nudge `/api/pocket/webhooks/perron` (their `X-Perron-Key`), Pocket tells the open pages (`GET /api/pocket/events`,
    SSE per traveller, also guardians and `tickets_all` grantees). "Plan a trip" opens Paths with the saved
    preferences (`GET /paths-options?with=`: the strictest of the group, plus its size).
+9. **Notifications** (shared alert schema `ch.pathworkstech.travel.alert`): each publisher keeps them in the traveller
+   space it hosts and Pocket only reads them. The Perrons write the providers' news (ticket issued or cancelled, ride
+   updates, pass withdrawn); Plaza writes its own (`src/space/`, tables `plaza_alert`, `plaza_space_reader`, routes
+   `/x-plaza/spaces/:account/{readers,alerts}` with the wallet's `X-Perron-Key`): order paid, booking failed, refund due
+   (operator cancel) and refund paid, each with the amount and the order link. Signed-in customers only. Pocket shows
+   them under the bell (`GET /api/pocket/alerts`, `POST /api/pocket/alerts/seen`; unread count since the last look,
+   `pocket_account.alerts_seen_at`), live through the same SSE. Plaza appears as a third space on the profile screen.
 
 Every step and partner call is an event (table `event`, read by the admin); internal steps stream as SSE at
 `/api/demo/events?basket=` in the mocks' console JSON (`partner: "plaza"`) for the Behind the scenes panel.

@@ -26,6 +26,7 @@ import { recordingFetch } from './partners/http.js';
 import { onDemandGateway, smapiGateway } from './partners/osdm.js';
 import { perronClient, perronWallet } from './partners/perron.js';
 import { pocket } from './pocket/pocket.js';
+import { plazaSpace } from './space/space.js';
 import { stripeGateway } from './partners/stripe.js';
 import { swissPass } from './partners/swisspass.js';
 import { shop } from './shop.js';
@@ -77,10 +78,17 @@ const wallets = [
   ...(sbbPerron ? [perronWallet({ id: 'sbb', name: 'SBB', base: sbbPerron, key: pocketKey })] : []),
   ...(mybuxiPerron ? [perronWallet({ id: 'mybuxi', name: 'myBuxi', base: mybuxiPerron, key: pocketKey })] : []),
 ];
-const wallet = pocket({ db, perrons: wallets, cards: (c) => swisspass.cards({ ...c, email: '' }), autoConnect: env.POCKET_AUTO_CONNECT === '1' });
+// Plaza's own traveller spaces: its notifications (orders, refunds) for the people who buy here. Pocket reads
+// them like a Perron's space; in this process the call goes straight to the space's routes.
+let toldPocket: (accounts: string[], what: string) => void = () => undefined;
+const space = plazaSpace({ db, publicUrl: api, wallets: [{ name: 'Pocket', key: pocketKey, trusted: true }], told: (a, w) => toldPocket(a, w) });
+await space.migrate();
+const plazaSpaceClient = perronWallet({ id: 'plaza', name: 'Plaza', base: 'http://plaza-space', prefix: '/x-plaza', key: pocketKey, fetch: (u, init) => Promise.resolve(space.app.fetch(new Request(u, init))) });
+const wallet = pocket({ db, perrons: wallets, marketplaces: [plazaSpaceClient], cards: (c) => swisspass.cards({ ...c, email: '' }), autoConnect: env.POCKET_AUTO_CONNECT === '1' });
 await wallet.migrate();
+toldPocket = (accounts, what) => void wallet.spacesChanged('plaza', accounts, what).catch(() => undefined);
 
-const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web, perrons, swisspass, pocket: wallet });
+const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web, perrons, swisspass, pocket: wallet, alerts: space });
 
 const findBasket = async (bookingId: string) => {
   const r = await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId]);
@@ -99,9 +107,11 @@ const app = plazaApp({
   resetStore: async () => {
     await store.reset();
     await wallet.reset();
+    await space.reset();
   },
   pocket: wallet,
   pocketKey,
+  space,
   ...(pocketSignIn ? { pocketSignIn, pocketWebUrl: pocketWeb } : {}),
   webUrl: web,
   partners: {

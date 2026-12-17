@@ -6,7 +6,7 @@
  * A lapsed hold: bookings released, payment page closed, basket expired.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
-import { passValid, type Pass as PassRecord } from '@pareto/schemas';
+import { passValid, type Alert, type Pass as PassRecord } from '@pareto/schemas';
 import type { Basket, Card, Customer, Lang, Money, OperatorRefund, PassKind, PassProduct, Place, SbbProduct, Segment, SegmentTicket, Traveller, TravellerRefund, TravellerRefundPart } from './domain/types.js';
 import { PASS_KINDS } from './domain/types.js';
 import { PASSES, SBB_PRODUCT_NAMES, SBB_PRODUCTS } from './catalogue.js';
@@ -85,6 +85,8 @@ export interface ShopDeps {
   perrons?: { smapi?: PerronClient; ondemand?: PerronClient };
   /** SwissPass: the signed-in customer's travel cards, checked again before a hold. */
   swisspass?: { cards(c: Customer, basketId?: string): Promise<PassRecord[] | null> };
+  /** Plaza's own traveller spaces: its notifications to signed-in customers (order paid, refund owed or paid). */
+  alerts?: { write(account: string, a: Omit<Alert, '$type' | 'publisher' | 'createdAt'>): Promise<void> };
   /** Pocket: the people the signed-in customer may book for (companions who agreed, their children), cards read now. */
   pocket?: { people(c: Customer): Promise<{ account: string; via: 'companion' | 'guardian'; firstName: string; lastName: string; birthDate?: string; cards?: PassRecord[] }[]> };
 }
@@ -161,6 +163,32 @@ export function shop(d: ShopDeps) {
   }
   const step = (b: Basket, type: string, summary: string, payload?: unknown, outcome?: string) =>
     log({ source: 'plaza', direction: 'internal', type, summary, basketId: b.id, ...(payload !== undefined ? { payload } : {}), ...(outcome ? { outcome } : {}) });
+
+  /**
+   * Plaza's news for the customer, in their own traveller space at Plaza (read by their wallet): signed-in
+   * customers only, a guest has no space. The tickets' own news comes from the providers' Perrons.
+   */
+  async function tell(b: Basket, a: Omit<Alert, '$type' | 'publisher' | 'createdAt'>) {
+    const account = b.customer?.sub ? accountOf(b.customer) : undefined;
+    if (!account || !d.alerts) return;
+    try {
+      await d.alerts.write(account, { ...a, subject: { ...(a.subject ?? {}), ...(b.orderNo ? { order: b.orderNo } : {}) }, url: `${d.webUrl}/order/${b.id}` });
+    } catch (e) {
+      step(b, 'alert_failed', `notification not kept: ${(e as Error).message}`);
+    }
+  }
+  /** The order in a few words: the trip, or the pass. */
+  const orderSummary = (b: Basket) => {
+    const first = b.segments[0];
+    const last = b.segments.at(-1);
+    if (!first || !last) return 'Plaza order';
+    if (first.kind === 'pass' && b.segments.length === 1) return first.pass?.product ? PASS_NAMES[first.pass.product] : first.from.name;
+    return `${first.from.name} → ${last.to.name}`;
+  };
+  const personOf = (b: Basket, travellerId?: string) => {
+    const t = travellerId ? b.travellers.find((x) => x.id === travellerId) : undefined;
+    return t ? { person: { firstName: t.firstName, lastName: t.lastName } } : {};
+  };
 
   /** The admin's rides screen counts searches without an offer by reason. */
   const reasonOf = (problem: string) =>
@@ -393,6 +421,7 @@ export function shop(d: ShopDeps) {
       await d.store.saveCompanions(b);
       await save(b);
       await sendTickets(b);
+      await tell(b, { kind: 'order_paid', summary: orderSummary(b), amount: b.payment.amount, ...(b.segments[0]?.departure ? { departure: b.segments[0].departure } : {}), text: `Order ${b.orderNo} paid: ${b.segments.reduce((n, x) => n + (x.tickets?.length ?? 0), 0)} ticket(s)` });
       return;
     }
     // Undo: cancel what was confirmed, release the rest, refund everything.
@@ -417,6 +446,7 @@ export function shop(d: ShopDeps) {
         b.payment.refunded = b.payment.amount.amount;
         b.payment.status = 'refunded';
         step(b, 'refunded', `refunded ${chf(b.payment.amount.amount)} in full (${r.id})`);
+        await tell(b, { kind: 'order_failed', summary: orderSummary(b), amount: b.payment.amount, reason: 'booking_failed', text: `Booking failed, ${chf(b.payment.amount.amount)} paid back in full` });
       } catch (e) {
         b.payment.status = 'refund-failed';
         step(b, 'refund_failed', `refund of ${chf(b.payment.amount.amount)} failed: ${problemText(e)}; support must refund by hand`, { amount: b.payment.amount.amount, paymentIntent: b.payment.paymentIntent }, 'error');
@@ -507,6 +537,11 @@ export function shop(d: ShopDeps) {
     settle(b);
     await save(b);
     if (!ok) throw new ShopError('refund_pending', `The tickets are cancelled, but the refund of ${chf(r.amount.amount)} to your card did not go through. Try again in a moment; otherwise Plaza support pays it back.`, 502);
+    if (r.amount.amount > 0) {
+      const x = r as Payout & { travellerId?: string; fulfillmentId?: string };
+      const seg = x.fulfillmentId ? b.segments.find((g) => g.tickets?.some((k) => k.fulfillmentId === x.fulfillmentId)) : undefined;
+      await tell(b, { kind: 'refund_paid', summary: seg ? `${seg.from.name} → ${seg.to.name}` : orderSummary(b), amount: r.amount, ...personOf(b, x.travellerId), ...(x.fulfillmentId ? { subject: { ticket: x.fulfillmentId } } : {}), text: `${chf(r.amount.amount)} paid back to your card` });
+    }
     await refundMail(b, r.amount.amount, mailWhat, problems);
     return b;
   }
@@ -1282,6 +1317,7 @@ export function shop(d: ShopDeps) {
           const name = who ? `${who.firstName} ${who.lastName}` : 'a traveller';
           step(b, 'ticket_cancelled_by_operator', `${providerName(s)} cancelled ${name}'s ${what(s)} (${(k.cancelReason ?? 'no reason given').replace(/_/g, ' ')}): refund pending ${chf(k.refundPending?.amount ?? 0)}`, { fulfillmentId: k.fulfillmentId, traveller: k.passengerRef, reason: k.cancelReason, pending: k.refundPending?.amount ?? 0 }, 'refund_pending');
           if (s.kind === 'ondemand' && s.seats) s.seats = Math.max(0, s.seats - 1);
+          if (k.refundPending?.amount) await tell(b, { kind: 'refund_due', summary: `${s.from.name} → ${s.to.name}`, amount: k.refundPending, ...personOf(b, k.passengerRef), ...(k.cancelReason ? { reason: k.cancelReason } : {}), subject: { ticket: k.fulfillmentId }, text: `${providerName(s)} cancelled; Plaza pays back ${chf(k.refundPending.amount)}` });
           if (b.customer?.email) {
             try {
               await d.mail({ ...operatorCancelMail(b, s, name, k, d.webUrl), to: b.customer.email, basketId: b.id });

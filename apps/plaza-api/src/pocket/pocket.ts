@@ -3,16 +3,19 @@
  * shares its SwissPass sign-in, but keeps its own records, one repo per traveller account, in the shared
  * schemas (@pareto/schemas): the profile ("self"), the companions a person grants ("tid"), and the accounts
  * a guardian manages (a child's own profile with `guardian` set). Tickets and passes are not copied here:
- * Pocket reads them from each provider's Perron, in the traveller's own space, once connected.
+ * Pocket reads them from each provider's Perron, in the traveller's own space, once connected. Notifications
+ * (shared alert schema) are read the same way, from every space it is connected to: the Perrons' (tickets,
+ * the ride, passes) and the marketplace's (orders, refunds). Pocket only reads them; it keeps when the
+ * traveller last looked (the unread count).
  *
  * The shop talks to Pocket only through `people()` (who the signed-in customer may book for, with their
  * cards checked now): the boundary a wallet run by someone else would keep.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import type { Queryable, SqlClient } from '@pareto/plaza-db';
-import { COMPANION_SCOPES, NSID, passValid, type Companion, type CompanionScope, type Pass, type Profile, type SavedPlace, type StoredRecord } from '@pareto/schemas';
+import { COMPANION_SCOPES, NSID, passValid, type Alert, type Companion, type CompanionScope, type Pass, type Profile, type SavedPlace, type StoredRecord } from '@pareto/schemas';
 import type { Customer } from '../domain/types.js';
-import { PerronRefused, type PerronWallet, type SpaceTicket } from '../partners/perron.js';
+import { PerronRefused, type AlertSpace, type PerronWallet, type SpaceTicket } from '../partners/perron.js';
 import { accountOf } from '../store.js';
 
 export const POCKET_MIGRATION = {
@@ -52,6 +55,10 @@ create table if not exists pocket_connection (
 alter table pocket_invite add column if not exists declined_by text;
 alter table pocket_invite add column if not exists declined_at timestamptz;`,
 };
+export const POCKET_ALERTS_MIGRATION = {
+  id: '008_pocket_alerts',
+  sql: `alter table pocket_account add column if not exists alerts_seen_at timestamptz;`,
+};
 
 export class PocketError extends Error {
   constructor(readonly code: string, message: string, readonly status = 400) {
@@ -72,12 +79,17 @@ export interface PocketPerson {
   scopes: CompanionScope[];
 }
 
+/** A notification in a Pocket: the publisher's record, the space it came from, whose space it is. */
+export type PocketAlert = StoredRecord<Alert> & { source: string; whose: string };
+
 /** A ticket in a Pocket: the Perron's record, whose it is and how the viewer sees it. */
 export type PocketTicket = SpaceTicket & { perron: string; whose: string; via: 'own' | 'guardian' | 'companion' };
 
 export interface PocketDeps {
   db: SqlClient;
   perrons: PerronWallet[];
+  /** Marketplaces whose own space holds notifications for their customers (Plaza: orders, refunds). */
+  marketplaces?: AlertSpace[];
   /** SwissPass with the shop's client: a person's travel cards now. */
   cards?: (c: { sub: string; firstName: string; lastName: string; birthDate?: string }) => Promise<Pass[] | null>;
   now?: () => Date;
@@ -101,12 +113,18 @@ export function pocket(d: PocketDeps) {
   const now = d.now ?? (() => new Date());
   const listeners = new Map<string, Set<(e: PocketEvent) => void>>();
 
+  const markets = d.marketplaces ?? [];
+  /** Every space Pocket connects to: the providers' Perrons, then the marketplaces'. */
+  const sources: AlertSpace[] = [...d.perrons, ...markets];
+
   async function migrate() {
     await db.tx(async (q) => {
       await q.query('select pg_advisory_xact_lock($1)', [7_000_007]);
-      if ((await q.query('select 1 from plaza_migrations where id = $1', [POCKET_MIGRATION.id])).rows.length) return;
-      await q.exec(POCKET_MIGRATION.sql);
-      await q.query('insert into plaza_migrations (id) values ($1)', [POCKET_MIGRATION.id]);
+      for (const m of [POCKET_MIGRATION, POCKET_ALERTS_MIGRATION]) {
+        if ((await q.query('select 1 from plaza_migrations where id = $1', [m.id])).rows.length) continue;
+        await q.exec(m.sql);
+        await q.query('insert into plaza_migrations (id) values ($1)', [m.id]);
+      }
     });
   }
 
@@ -133,7 +151,7 @@ export function pocket(d: PocketDeps) {
       await putRecord(db, account, NSID.profile, 'self', p);
     }
     if (fresh && d.autoConnect) {
-      for (const p of d.perrons) {
+      for (const p of sources) {
         try {
           await connectSpace(p, account);
           await db.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [account, p.id]);
@@ -174,16 +192,21 @@ export function pocket(d: PocketDeps) {
     if (!p) throw new PocketError('perron', 'no such provider', 404);
     return p;
   };
+  const sourceById = (id: string) => {
+    const p = sources.find((x) => x.id === id);
+    if (!p) throw new PocketError('perron', 'no such provider', 404);
+    return p;
+  };
   async function connections(account: string): Promise<string[]> {
     return (await db.query<{ perron: string }>('select perron from pocket_connection where account = $1', [account])).rows.map((r) => r.perron);
   }
   /** Connect (again: the Perron forgets after a demo reset) one account's space at one Perron. */
-  async function connectSpace(p: PerronWallet, account: string) {
+  async function connectSpace(p: AlertSpace, account: string) {
     const prof = await profileOf(account);
     await p.connect(account, { ...(prof?.firstName ? { firstName: prof.firstName } : {}), ...(prof?.lastName ? { lastName: prof.lastName } : {}), ...(prof?.birthDate ? { birthDate: prof.birthDate } : {}) });
   }
   /** A read in a space; connects again once if the Perron no longer knows the connection. */
-  async function inSpace<T>(p: PerronWallet, account: string, fn: () => Promise<T>): Promise<T> {
+  async function inSpace<T>(p: AlertSpace, account: string, fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (e) {
@@ -216,6 +239,22 @@ export function pocket(d: PocketDeps) {
         }
       }),
     );
+  }
+  /** Notifications in one account's connected spaces (a child's: the providers' only, a child buys nothing). */
+  async function alertsOf(account: string, withMarkets: boolean): Promise<{ list: PocketAlert[]; errors: string[] }> {
+    const on = await connections(account);
+    const list: PocketAlert[] = [];
+    const errors: string[] = [];
+    await Promise.all(
+      (withMarkets ? sources : d.perrons).filter((p) => on.includes(p.id)).map(async (p) => {
+        try {
+          for (const r of await inSpace(p, account, () => p.alerts(account))) list.push({ ...r, source: p.id, whose: account });
+        } catch {
+          errors.push(p.id);
+        }
+      }),
+    );
+    return { list, errors };
   }
   async function cardsOf(account: string, who: { firstName: string; lastName: string; birthDate?: string }): Promise<Pass[] | null> {
     const sub = (await db.query<{ sub: string | null }>('select sub from pocket_account where account = $1', [account])).rows[0]?.sub;
@@ -278,7 +317,10 @@ export function pocket(d: PocketDeps) {
         // Read now: a card cancelled since sign-in shows as such.
         cards: (await cardsOf(account, profile ?? c)) ?? c.cards ?? [],
         passes: passes.flatMap((x) => x.records.map((r) => ({ ...r, perron: x.perron, whose: x.whose }))),
-        perrons: d.perrons.map((p) => ({ id: p.id, name: p.name, connected: on.includes(p.id), passes: PASS_PERRONS.has(p.id) })),
+        perrons: [
+          ...d.perrons.map((p) => ({ id: p.id, name: p.name, connected: on.includes(p.id), passes: PASS_PERRONS.has(p.id), kind: 'provider' as const })),
+          ...markets.map((p) => ({ id: p.id, name: p.name, connected: on.includes(p.id), passes: false, kind: 'marketplace' as const })),
+        ],
         declined: declinedNames,
         wards: kids.map((k) => ({ account: k.account, ...k.profile })),
         given: gave.map((g) => ({ id: g.id, grantee: g.grantee, granteeName: g.granteeName, scopes: g.scopes, createdAt: g.createdAt })),
@@ -309,15 +351,16 @@ export function pocket(d: PocketDeps) {
     /** Connect Pocket to a provider's Perron: my space and my children's. */
     async connect(c: Customer, perron: string) {
       const account = await ensure(c);
-      const p = perronById(perron);
-      for (const a of [account, ...(await wards(account)).map((k) => k.account)]) {
+      const p = sourceById(perron);
+      const market = markets.includes(p as AlertSpace);
+      for (const a of [account, ...(market ? [] : (await wards(account)).map((k) => k.account))]) {
         await connectSpace(p, a);
         await db.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [a, p.id]);
       }
     },
     async disconnect(c: Customer, perron: string) {
       const account = await ensure(c);
-      const p = perronById(perron);
+      const p = sourceById(perron);
       for (const a of [account, ...(await wards(account)).map((k) => k.account)]) {
         await p.leave(a).catch(() => undefined);
         await db.query('delete from pocket_connection where account = $1 and perron = $2', [a, p.id]);
@@ -351,6 +394,25 @@ export function pocket(d: PocketDeps) {
       }
       const list = [...out.values()].sort((a, b) => (a.value.legs?.[0]?.departure ?? a.value.validFrom ?? '').localeCompare(b.value.legs?.[0]?.departure ?? b.value.validFrom ?? ''));
       return { tickets: list, errors: [...new Map(errors.map((e) => [e.perron, e])).values()] };
+    },
+
+    /**
+     * Notifications: mine from every space I am connected to, and my children's from the providers. Newest
+     * first; `unread` counts those since I last looked.
+     */
+    async alerts(c: Customer): Promise<{ alerts: PocketAlert[]; unread: number; seenAt: string | null; errors: string[] }> {
+      const account = await ensure(c);
+      const kids = await wards(account);
+      const parts = await Promise.all([alertsOf(account, true), ...kids.map((k) => alertsOf(k.account, false))]);
+      const list = parts.flatMap((x) => x.list).sort((a, b) => b.value.createdAt.localeCompare(a.value.createdAt)).slice(0, 60);
+      const seen = (await db.query<{ alerts_seen_at: string | Date | null }>('select alerts_seen_at from pocket_account where account = $1', [account])).rows[0]?.alerts_seen_at;
+      const seenAt = seen ? new Date(seen).toISOString() : null;
+      return { alerts: list, unread: list.filter((a) => !seenAt || a.value.createdAt > seenAt).length, seenAt, errors: [...new Set(parts.flatMap((x) => x.errors))] };
+    },
+    /** The traveller looked at the notifications: none unread. */
+    async alertsSeen(c: Customer) {
+      const account = await ensure(c);
+      await db.query('update pocket_account set alerts_seen_at = $2 where account = $1', [account, now().toISOString()]);
     },
 
     /** Link a pass bought anywhere by its number (myBuxi): the Perron checks the holder. */
@@ -392,8 +454,8 @@ export function pocket(d: PocketDeps) {
         await q.query('insert into pocket_account (account, guardian) values ($1, $2)', [child, account]);
         const p: Profile = { $type: NSID.profile, firstName, lastName, birthDate: body.birthDate!, guardian: account };
         await putRecord(q, child, NSID.profile, 'self', p);
-        // Connected wherever the guardian is.
-        for (const r of (await q.query<{ perron: string }>('select perron from pocket_connection where account = $1', [account])).rows) {
+        // Connected wherever the guardian is (at the providers: a child buys nothing at a marketplace).
+        for (const r of (await q.query<{ perron: string }>('select perron from pocket_connection where account = $1', [account])).rows.filter((x) => d.perrons.some((p) => p.id === x.perron))) {
           await q.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [child, r.perron]);
         }
       });

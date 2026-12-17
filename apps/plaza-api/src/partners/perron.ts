@@ -3,7 +3,7 @@
  * this is their own record interface. Plaza reads each traveller's ticket there (the shared ticket schema: the
  * provider's barcode and live status, the traveller's own link) and the one a provider changed.
  */
-import type { Pass, StoredRecord, Ticket } from '@pareto/schemas';
+import type { Alert, Pass, StoredRecord, Ticket } from '@pareto/schemas';
 
 export interface PerronConfig {
   base: string;
@@ -52,7 +52,7 @@ export class PerronRefused extends Error {
  * tickets in it (as traveller and as purchaser), link passes by number. The Perron tells the wallet's webhook
  * when a space changes.
  */
-export function perronWallet(cfg: PerronConfig & { id: 'sbb' | 'mybuxi'; name: string }) {
+export function perronWallet(cfg: PerronConfig & { id: string; name: string; prefix?: string }) {
   const f = cfg.fetch ?? fetch;
   async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
     const r = await f(`${cfg.base}${path}`, {
@@ -65,7 +65,7 @@ export function perronWallet(cfg: PerronConfig & { id: 'sbb' | 'mybuxi'; name: s
     if (!r.ok) throw new PerronRefused(r.status, j.error ?? 'perron', j.message ?? `${cfg.name} said ${r.status}`);
     return j;
   }
-  const sp = (account: string) => `/x-perron/spaces/${encodeURIComponent(account)}`;
+  const sp = (account: string) => `${cfg.prefix ?? '/x-perron'}/spaces/${encodeURIComponent(account)}`;
   return {
     id: cfg.id,
     name: cfg.name,
@@ -76,6 +76,10 @@ export function perronWallet(cfg: PerronConfig & { id: 'sbb' | 'mybuxi'; name: s
     passes: async (account: string, fresh = false) => (await call<{ records: StoredRecord<Pass>[] }>('GET', `${sp(account)}/passes${fresh ? '?fresh=1' : ''}`)).records,
     linkPass: (account: string, number: string) => call<StoredRecord<Pass>>('POST', `${sp(account)}/passes`, { number }),
     unlinkPass: (account: string, number: string) => call<unknown>('DELETE', `${sp(account)}/passes/${encodeURIComponent(number)}`),
+    /** The traveller's notifications in this space (shared alert schema), newest first. */
+    alerts: async (account: string, since = 0) => (await call<{ rev: number; records: StoredRecord<Alert>[] }>('GET', `${sp(account)}/alerts${since ? `?since=${since}` : ''}`)).records,
   };
 }
 export type PerronWallet = ReturnType<typeof perronWallet>;
+/** A space that holds only notifications (a marketplace's own: Plaza's under /x-plaza). */
+export type AlertSpace = Pick<PerronWallet, 'id' | 'name' | 'connect' | 'leave' | 'alerts'>;

@@ -1,6 +1,6 @@
 import { Lexicons } from '@atproto/lexicon';
 import { describe, expect, it } from 'vitest';
-import { NSID, type Companion, type Pass, type Profile, type Ticket } from '../src/index.js';
+import { NSID, type Alert, type Companion, type Pass, type Profile, type Ticket } from '../src/index.js';
 import { LEXICONS } from '../src/lexicons.js';
 
 const lex = new Lexicons(LEXICONS as never);
@@ -52,5 +52,16 @@ describe('shared schemas (Lexicon files)', () => {
 
   it('extras are an open union: an operator extra the schema does not know passes', () => {
     expect(() => lex.assertValidRecord(NSID.ticket, { ...ticket, extras: [{ $type: 'ch.example.operator#note', code: 'x' }] })).not.toThrow();
+  });
+
+  it('alerts: a refund with its amount, a trip change, and a kind a wallet does not know yet', () => {
+    const refund: Alert = { $type: NSID.alert, kind: 'refund_due', publisher: { id: 'plaza', name: 'Plaza' }, person: { firstName: 'Luca', lastName: 'Bianchi' }, summary: 'Ride Andermatt → Realp', amount: { amount: 800, currency: 'CHF' }, reason: 'passenger_hotline_cancel', subject: { ticket: 'ff_abc123', order: 'P-2026-0042' }, url: 'https://plaza-demo.example/account', createdAt: at };
+    const trip: Alert = { $type: NSID.alert, kind: 'trip_changed', publisher: { id: 'mybuxi', name: 'myBuxi Gotthard', code: '9039' }, summary: 'Ride Andermatt → Realp', ride: { status: 'WINDOW_NARROWED', windowStart: at, windowEnd: at }, subject: { booking: 'bk_1' }, createdAt: at };
+    expect(() => lex.assertValidRecord(NSID.alert, refund)).not.toThrow();
+    expect(() => lex.assertValidRecord(NSID.alert, trip)).not.toThrow();
+    expect(() => lex.assertValidRecord(NSID.alert, { ...trip, kind: 'seat_upgraded', text: 'You were moved to 1st class' })).not.toThrow();
+    expect(() => lex.assertValidRecord(NSID.alert, { ...refund, amount: { amount: 8.5, currency: 'CHF' } })).toThrow();
+    const { publisher: _p, ...noPublisher } = refund;
+    expect(() => lex.assertValidRecord(NSID.alert, noPublisher)).toThrow();
   });
 });

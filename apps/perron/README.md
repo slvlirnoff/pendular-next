@@ -57,6 +57,7 @@ No extra trust layer: the barcode is the provider's own and the provider checks 
 | `POST /x-perron/spaces/:account/readers` `{proof, holder}`, `DELETE …` | wallet | connect (after the ownership check), leave |
 | `GET /x-perron/spaces/:account/tickets?since=` | connected wallet | the space's tickets, each with `role` (traveller, purchaser, both) and link |
 | `POST /x-perron/spaces/:account/passes` `{number}`, `GET …[?fresh=1]`, `DELETE …/:number` | connected wallet | passes linked by number (holder checked) |
+| `GET /x-perron/spaces/:account/alerts?since=` | connected wallet | the traveller's notifications (shared alert schema), newest first: `ticket_issued` (to the traveller, `by` = the purchaser), `ticket_cancelled` (traveller and purchaser), `ticket_refunded`, `trip_changed` (myBuxi pick-up window, time, van on its way), `pass_revoked`. Kept in memory, last 100 per space |
 | `POST /portal/passes/cancel` | provider staff | cancel a pass at myBuxi (demo); linked spaces and their wallets are told |
 | `GET /portal`, `POST /portal/tickets/:fid/cancel` | provider staff | the portal (myBuxi) |
 | `POST /x-perron/reset` | demo (`X-Demo-Admin`) | clear the records |
