@@ -14,7 +14,7 @@ import type { Mailer } from './mail.js';
 import { isPdf, NoOffer, problemText, type OnDemandGateway, type RideOption, type SmapiGateway } from './partners/osdm.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { decodePayload, segmentsOf } from './paths.js';
-import { ageOn, RefundRefused, type RefundClaim, type Store } from './store.js';
+import { ageOn, purchaser, RefundRefused, type RefundClaim, type Store } from './store.js';
 import { orderMail, failedMail } from './mails.js';
 import { zurichParts } from './time.js';
 
@@ -263,7 +263,7 @@ export function shop(d: ShopDeps) {
   }
 
   async function book(b: Basket, s: Segment): Promise<void> {
-    s.booking = await gw(s).book(b.id, s, b.travellers, b.customer ?? {}, b.extended ?? 0);
+    s.booking = await gw(s).book(b.id, s, b.travellers, purchaser(b), b.extended ?? 0);
   }
 
   async function confirmOne(b: Basket, s: Segment): Promise<void> {
@@ -607,7 +607,6 @@ export function shop(d: ShopDeps) {
         if (contact && contact.email !== undefined) {
           const email = contact.email.trim();
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ShopError('email', 'enter a valid e-mail');
-          if (!contact.firstName?.trim() || !contact.lastName?.trim()) throw new ShopError('contact', 'enter the name of the person booking');
         }
         const forPass = b.segments.some(holderPass);
         // A basket that buys a pass (myBuxi or SBB) has no ride: passes shown for rides are dropped.
@@ -632,8 +631,9 @@ export function shop(d: ShopDeps) {
           const keep = b.customer?.sub ? b.customer : undefined;
           b.customer = {
             ...(keep ?? {}),
-            firstName: keep?.firstName ?? contact.firstName!.trim(),
-            lastName: keep?.lastName ?? contact.lastName!.trim(),
+            // A guest gives only e-mail and phone; the name is optional.
+            firstName: keep?.firstName ?? contact.firstName?.trim() ?? '',
+            lastName: keep?.lastName ?? contact.lastName?.trim() ?? '',
             email: contact.email.trim(),
             ...(contact.phone?.trim() ? { phone: contact.phone.trim() } : keep?.phone ? { phone: keep.phone } : {}),
           } as Customer;
@@ -663,7 +663,7 @@ export function shop(d: ShopDeps) {
         if (!b.travellers.length) throw new ShopError('no_travellers', 'add the travellers first');
         if (!b.segments.length) throw new ShopError('empty', 'the basket is empty');
         // The gateways record the purchaser on the booking: the contact comes before the hold.
-        if (!b.customer?.email || !b.customer.firstName || !b.customer.lastName) throw new ShopError('contact', 'enter the contact of the person booking', 409);
+        if (!b.customer?.email) throw new ShopError('contact', 'enter the e-mail of the person booking', 409);
         // Offers from the travellers step stay valid for a while; ask again only when one is missing or about to lapse.
         const soon = now().getTime() + 2 * 60_000;
         if (b.segments.some((s) => !s.offer || (s.offer.until && Date.parse(s.offer.until) < soon))) await price(b);
@@ -712,7 +712,7 @@ export function shop(d: ShopDeps) {
             const prev = s.offer;
             s.offer = offer;
             try {
-              s.booking = await d.smapi.book(b.id, s, b.travellers, b.customer ?? {}, n);
+              s.booking = await d.smapi.book(b.id, s, b.travellers, purchaser(b), n);
             } catch (e) {
               if (prev) s.offer = prev;
               s.booking = old;

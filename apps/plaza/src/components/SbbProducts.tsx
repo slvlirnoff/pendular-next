@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, type BasketView, type Catalogue, type CatalogueProduct } from '../api';
 import { Link, useApp } from '../App';
+import { Calendar } from './Fields';
 import { chf, ddmmyyyy, zurichNow } from '../format';
 import type { Key } from '../i18n';
 
@@ -123,9 +124,10 @@ export function SbbProductPage({ group }: { group: string }) {
               </div>
             </div>
           )}
-          <label className="field">{p.days > 1 ? t('passStart') : t('prodDay')}
-            <input type="date" value={date} min={min} max={max} onChange={(e) => setDate(e.target.value)} />
-          </label>
+          <div className="field">
+            <span>{p.days > 1 ? t('passStart') : t('prodDay')}</span>
+            <div className="passcal"><Calendar labels={{ prev: t('prevMonth'), next: t('nextMonth') }} value={date} onChange={setDate} lang={lang} min={min} max={max} range={p.days} /></div>
+          </div>
           <div className="field">{t('prodClass')}
             <div className="seg" role="group">
               <button type="button" aria-pressed={cls === 2} onClick={() => setCls(2)}>{t('prodClass2')}</button>

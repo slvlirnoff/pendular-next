@@ -124,7 +124,7 @@ export const api = {
   rides: (id: string, seg: string) => call<{ at: string; options: RideOption[] }>('GET', `/api/baskets/${id}/segments/${seg}/rides`),
   changeRide: (id: string, seg: string, option: RideOption) => call<BasketView>('POST', `/api/baskets/${id}/segments/${seg}/ride`, { option }),
   removeSegment: (id: string, seg: string) => call<BasketView>('DELETE', `/api/baskets/${id}/segments/${seg}`),
-  travellers: (id: string, travellers: Traveller[], contact?: { firstName: string; lastName: string; email: string; phone?: string }) =>
+  travellers: (id: string, travellers: Traveller[], contact?: { email: string; phone?: string }) =>
     call<BasketView>('PUT', `/api/baskets/${id}/travellers`, { travellers, ...(contact ? { contact } : {}) }),
   hold: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/hold`),
   extend: (id: string) => call<BasketView>('POST', `/api/baskets/${id}/extend`),

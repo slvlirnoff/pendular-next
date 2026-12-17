@@ -410,6 +410,22 @@ describe('Plaza shop', () => {
     expect((await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: { ...annaContact, email: 'nope' } })).json.error).toBe('email');
   });
 
+  it('holds with only an e-mail and phone: the first adult traveller stands in as the OSDM purchaser name', async () => {
+    const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
+    const kids = [
+      { id: '', firstName: 'Léo', lastName: 'Rochat', birthDate: '2015-02-10', card: 'none' },
+      { id: '', firstName: 'Marc', lastName: 'Rochat', birthDate: '1984-05-02', card: 'none' },
+    ];
+    const p = await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: kids, contact: { email: 'rochat@example.ch', phone: '+41 79 000 00 00' } });
+    expect(p.status).toBe(200);
+    const h = await t.call('POST', `/api/baskets/${b.id}/hold`);
+    expect(h.status).toBe(200);
+    expect((st.lastBooking as any).purchaser).toMatchObject({ detail: { firstName: 'Marc', lastName: 'Rochat', email: 'rochat@example.ch', phoneNumber: '+41 79 000 00 00' } });
+    // The customer row takes the same stand-in name, never the e-mail (operators see the name in the admin).
+    const rows = await t.db.query<{ name: string | null; email: string }>('select c.name, c.email from customer c join basket b on b.customer_id = c.id where b.id = $1', [b.id]);
+    expect(rows.rows[0]).toEqual({ name: 'Marc Rochat', email: 'rochat@example.ch' });
+  });
+
   it('expires a lapsed hold and releases the bookings', async () => {
     const b = (await t.call('POST', '/api/baskets/from-paths', { payload })).json;
     await t.call('PUT', `/api/baskets/${b.id}/travellers`, { travellers: anna, contact: annaContact });
