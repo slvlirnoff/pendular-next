@@ -352,11 +352,14 @@ describe('Pocket', () => {
     const linked = await anna.call('POST', '/api/pocket/passes', { perron: 'mybuxi', number: 'MBX-M-MIA621', for: mia.account });
     expect(linked.status).toBe(200);
     expect(linked.json.me.passes).toEqual([expect.objectContaining({ perron: 'mybuxi', value: expect.objectContaining({ kind: 'mybuxi-month', status: 'active', holder: expect.objectContaining({ firstName: 'Mia' }) }) })]);
+    // The shop offers her pass when Anna adds Mia to a basket.
+    expect((await anna.call('GET', '/api/pocket/people')).json.people[0].passes).toEqual([expect.objectContaining({ kind: 'mybuxi-month', number: 'MBX-M-MIA621', status: 'active' })]);
 
     // mybuxi cancels the pass: Anna's Pocket hears of it, and shows it cancelled.
     const ev = await nextEvent(anna.cookie(), 'changed', () => fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' }));
     expect(JSON.parse(ev)).toMatchObject({ what: 'pass' });
     expect((await anna.call('GET', '/api/pocket/me')).json.passes[0].value).toMatchObject({ status: 'revoked', revokedReason: 'cancelled_by_issuer' });
+    expect((await anna.call('GET', '/api/pocket/people')).json.people[0].passes).toBeUndefined();
 
     // Anna books herself and Mia; mybuxi cancels Mia's ride. Anna's list holds one card per event: the cancel
     // once (her space as purchaser, Mia's as traveller), and no "bought by Anna" for Mia's tickets.
