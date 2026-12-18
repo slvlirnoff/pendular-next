@@ -21,7 +21,7 @@ import type { BookingEvent } from '@pareto/osdm/webhook';
 import { NSID, rappen, type Alert, type CancelReason, type Leg, type Pass, type PassKind, type Person, type StoredRecord, type Ticket, type TicketStatus } from '@pareto/schemas';
 import { Hono, type Context } from 'hono';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { portalPage, type BoardVan, type OpsRide, type OpsRun, type OpsVan, type PortalRider, type PortalTicket } from './portal.js';
+import { bookingPage, portalPage, type BoardVan, type Connection, type OpsRide, type OpsRun, type OpsVan, type PortalRider, type PortalTicket } from './portal.js';
 
 export interface Marketplace {
   name: string;
@@ -63,7 +63,7 @@ export interface PerronConfig {
   portal?: boolean;
   /** Bearer the provider sends with its webhooks, if any. */
   webhookToken?: string;
-  /** Public demo: the portal shows only the basket asked for. */
+  /** Public demo (DEMO_PUBLIC=1): kept for the deploy's settings; the portal shows every booking either way (Cyprien 18.12). */
   demoPublic?: boolean;
   adminToken?: string;
   /** How long a traveller's link works after the ticket's last day (default 48 h). */
@@ -87,6 +87,12 @@ interface BookingInfo {
   kind?: Ticket['kind'];
   /** SwissPass card number per provider passenger id (x-swisspass from the marketplace): for the portal's search only, not in the records. */
   swisspass?: Map<string, string>;
+  /** The marketplace that booked it (its calls carry the basket), for the portal's connected spaces. */
+  soldBy?: string;
+  /** When each marketplace last read this booking's records. */
+  readBy?: Map<string, string>;
+  /** The provider's events about this booking, as passed on to the marketplaces (newest last, the last 20). */
+  events?: { type: string; at: string }[];
 }
 
 interface Space {
@@ -98,6 +104,8 @@ interface Space {
   holder: { firstName?: string; lastName?: string; birthDate?: string };
   /** Notifications for this traveller (shared alert schema), newest last; the last ALERTS_KEPT. */
   alerts: StoredRecord<Alert>[];
+  /** Per wallet: how it connected, when, and when it last read the tickets (for the portal). */
+  seen?: Map<string, { via: string; at: string; read?: string }>;
 }
 
 const ALERTS_KEPT = 100;
@@ -219,7 +227,10 @@ export function createPerron(cfg: PerronConfig) {
     const known = bookings.get(b.id);
     const info: BookingInfo = known ?? { id: b.id, passengers: new Map(), prices: new Map(), legs: [] };
     if (b.bookingCode) info.code = b.bookingCode;
-    if (basketId) info.basketId = basketId;
+    if (basketId) {
+      info.basketId = basketId;
+      info.soldBy ??= cfg.marketplaces[0]?.name;
+    }
     const specs = new Map((req?.passengerSpecifications ?? []).map((p) => [p.externalRef, p]));
     for (const p of b.passengers ?? []) {
       const spec = p.externalRef ? specs.get(p.externalRef) : undefined;
@@ -332,7 +343,10 @@ export function createPerron(cfg: PerronConfig) {
       for (const x of fulfillmentsOf(b)) upsert(info, x, 'booking read');
     } else if (method === 'POST' && (m = /^\/bookings\/([^/]+)\/fulfillments$/.exec(path))) {
       const info: BookingInfo = bookings.get(decodeURIComponent(m[1]!)) ?? { id: decodeURIComponent(m[1]!), passengers: new Map(), prices: new Map(), legs: [] };
-      if (basketId && !info.basketId) info.basketId = basketId;
+      if (basketId && !info.basketId) {
+        info.basketId = basketId;
+        info.soldBy ??= cfg.marketplaces[0]?.name;
+      }
       for (const x of ((body as smapi.FulfillmentCollectionResponse).fulfillments ?? [])) upsert(info, x, 'issued');
     } else if (method === 'PATCH' && (m = /^\/bookings\/([^/]+)\/refund-offers\/[^/]+$/.exec(path))) {
       const ro = (body as smapi.RefundOfferResponse).refundOffer;
@@ -370,19 +384,30 @@ export function createPerron(cfg: PerronConfig) {
 
   app.get('/x-perron/health', (c) => c.json({ ok: true, perron: cfg.id, records: tickets.size, rev }));
 
+  /** A marketplace read these bookings' records (the portal shows when). */
+  const readBy = (mk: Marketplace, bookingIds: Iterable<string>) => {
+    const at = new Date().toISOString();
+    for (const id of new Set(bookingIds)) {
+      const info = bookings.get(id);
+      if (info) (info.readBy ??= new Map()).set(mk.name, at);
+    }
+  };
   app.get('/x-perron/tickets', (c) => {
-    if (!keyOf(c)) return c.json({ error: 'key' }, 401);
+    const mk = keyOf(c);
+    if (!mk) return c.json({ error: 'key' }, 401);
     const q = c.req.query();
     const since = Number(q.since ?? 0);
     const out = [...tickets.values()]
       .map((k) => k.record)
       .filter((r) => r.rev > since && (!q.booking || r.value.bookingId === q.booking) && (!q.purchaser || r.value.purchaser?.account === q.purchaser) && (!q.passenger || r.value.passenger.account === q.passenger))
       .sort((a, b) => b.rev - a.rev);
+    readBy(mk, out.map((r) => r.value.bookingId));
     return c.json({ rev, records: out.map((r) => ({ ...r, link: tickets.get(r.value.fulfillmentId)!.link })) });
   });
 
   app.get('/x-perron/tickets/:fid', async (c) => {
-    if (!keyOf(c)) return c.json({ error: 'key' }, 401);
+    const mk = keyOf(c);
+    if (!mk) return c.json({ error: 'key' }, 401);
     const fid = c.req.param('fid');
     let k = tickets.get(fid);
     if (k && c.req.query('fresh') === '1') {
@@ -394,6 +419,7 @@ export function createPerron(cfg: PerronConfig) {
       }
     }
     if (!k) return c.json({ error: 'not_found' }, 404);
+    readBy(mk, [k.record.value.bookingId]);
     return c.json({ ...k.record, link: k.link });
   });
 
@@ -422,6 +448,11 @@ export function createPerron(cfg: PerronConfig) {
       } catch (e) {
         log(`${cfg.id}: could not read booking ${ev.bookingId} again (${e instanceof OsdmError ? e.status : (e as Error).message})`);
       }
+    }
+    const evInfo = bookings.get(ev.bookingId);
+    if (evInfo) {
+      (evInfo.events ??= []).push({ type: ev.eventType, at: new Date().toISOString() });
+      if (evInfo.events.length > 20) evInfo.events.splice(0, evInfo.events.length - 20);
     }
     if (ev.eventType === 'BOOKING_TRIP_CHANGED' || ev.eventType === 'BOOKING_TRIP_CONFIRMED' || ev.eventType === 'BOOKING_REAL_TIME_EVENT_OCCURRED') await rideNews(ev.bookingId, ev.summary);
     passOn(raw);
@@ -501,6 +532,7 @@ export function createPerron(cfg: PerronConfig) {
     } else return c.json({ error: 'proof', message: 'proof.kind: trusted_wallet or ticket_link' }, 400);
     const sp = spaceOf(account);
     sp.readers.add(w.name);
+    (sp.seen ??= new Map()).set(w.name, { via: kind === 'trusted_wallet' ? `${w.name} vouched for its user` : 'shown a ticket link', at: new Date().toISOString() });
     if (body.holder) sp.holder = { ...sp.holder, ...body.holder };
     log(`${cfg.id}: ${w.name} connected to space ${account} (${kind})`);
     return c.json({ account, readers: [...sp.readers], rev });
@@ -509,6 +541,7 @@ export function createPerron(cfg: PerronConfig) {
     const r = reader(c);
     if (r instanceof Response) return r;
     r.sp.readers.delete(r.w.name);
+    r.sp.seen?.delete(r.w.name);
     log(`${cfg.id}: ${r.w.name} left space ${r.account}`);
     return c.json({ account: r.account, readers: [...r.sp.readers] });
   });
@@ -520,6 +553,8 @@ export function createPerron(cfg: PerronConfig) {
       .filter((k) => k.record.rev > since && (k.record.value.passenger.account === r.account || k.record.value.purchaser?.account === r.account))
       .sort((a, b) => b.record.rev - a.record.rev)
       .map((k) => ({ ...k.record, link: k.link, role: role(k.record, r.account) }));
+    const seen = r.sp.seen?.get(r.w.name);
+    if (seen) seen.read = new Date().toISOString();
     return c.json({ rev, records: out });
   });
 
@@ -635,14 +670,11 @@ export function createPerron(cfg: PerronConfig) {
     };
     const ymdOk = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) && Number.isFinite(Date.parse(s)) ? s : undefined);
     const hmOk = (s?: string) => (s && /^\d{2}:\d{2}$/.test(s) ? s : '');
-    /** Public demo: the portal names only the basket asked for; elsewhere it shows every ticket (or one basket's). */
-    const mayShow = (basketId: string | undefined, basket: string) => (basket ? basketId === basket : !cfg.demoPublic);
-    const shown = (c: Context) => {
-      const basket = c.req.query('basket') ?? '';
-      if (cfg.demoPublic && !basket) return [];
-      return [...tickets.values()].filter((k) => !basket || k.basketId === basket).sort((a, b) => b.record.rev - a.record.rev).slice(0, 60);
-    };
-    const row = (k: Kept): PortalTicket => ({ ...k.record.value, rev: k.record.rev });
+    /**
+     * The portal is mybuxi's own: it names and cancels every current booking, the public demo included (Cyprien
+     * 18.12). A basket in the link only picks the day the page opens on. The page shows what the board needs; the
+     * full records (barcodes, documents, accounts) stay behind the keys of /x-perron.
+     */
     const ageOn = (birth: string | undefined, on: string | undefined) => {
       if (!birth) return undefined;
       const d = new Date(on ?? Date.now());
@@ -680,6 +712,7 @@ export function createPerron(cfg: PerronConfig) {
     /** The page; params stand in for the query after a form post (basket and the board's day and search). */
     async function view(c: Context, extra: { error?: string; flash?: string; params?: URLSearchParams } = {}) {
       const qp = (k: string) => (extra.params ? (extra.params.get(k) ?? undefined) : c.req.query(k));
+      if (qp('booking')) return bookingView(qp, extra);
       const basket = qp('basket') ?? '';
       const today = zurichDay();
       // Opened from a basket without a day: the day of its next ride, so the visitor lands on their van.
@@ -705,14 +738,13 @@ export function createPerron(cfg: PerronConfig) {
         runs: ops.runs.filter((r) => r.vehicleId === van.id).map((run) => {
           const rides = run.rides.map((ride) => {
             const ks = ride.bookingId ? (byBooking.get(ride.bookingId) ?? []) : [];
-            const mine = ks.length > 0 && mayShow(ks[0]!.basketId, basket);
+            const mine = ks.length > 0;
             for (const k of ks) onBoard.add(k.record.value.fulfillmentId);
             return { ride, shown: mine, riders: mine ? ks.map((k) => riderOf(k, ride, van.name)) : [] };
           });
           const past = Date.parse(run.end) < now;
-          // A run may be cancelled whole when the portal may act on every booking on it (seeded rides are no one's).
-          // Public demo: only a run that holds one of the visitor's bookings and no one else's.
-          const cancellable = !cfg.demoPublic || (rides.some((x) => x.shown) && rides.every((x) => x.ride.kind === 'background' || x.shown));
+          // Every run may be cancelled whole (seeded rides are no one's: they are taken off).
+          const cancellable = true;
           return { run, rides, past, cancellable };
         }),
       }));
@@ -720,7 +752,7 @@ export function createPerron(cfg: PerronConfig) {
         for (const run of ops.runs) for (const ride of run.rides) if (ride.bookingId === k.record.value.bookingId) return { ride, van: vans.get(run.vehicleId)?.name };
         return undefined;
       };
-      const visible = [...tickets.values()].filter((k) => mayShow(k.basketId, basket));
+      const visible = [...tickets.values()];
       const asRider = (k: Kept) => {
         const r = ridesOf(k);
         return riderOf(k, r?.ride, r?.van);
@@ -763,15 +795,106 @@ export function createPerron(cfg: PerronConfig) {
       const n = Number(qp('cancelled') ?? NaN);
       const pass = qp('pass');
       return portalPage({
-        name: cfg.name, basket, needBasket: !!cfg.demoPublic && !basket, publicDemo: !!cfg.demoPublic, day, today, query, results, board, ...(opsError ? { opsError } : {}), stats, passes, recent,
+        name: cfg.name, basket, day, today, query, results, board, ...(opsError ? { opsError } : {}), stats, passes, recent,
         ...(extra.error ? { error: extra.error } : {}),
         ...(extra.flash ? { flash: extra.flash } : Number.isFinite(n) ? { flash: n ? `${n} ticket${n === 1 ? '' : 's'} cancelled. The riders and the marketplace are told.` : 'Nothing to cancel.' } : pass ? { flash: `Pass ${pass} cancelled.` } : {}),
         done: qp('done') ?? '',
       });
     }
 
+    const at = (iso?: string) => (iso ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)) : '');
+    const origin = (u?: string) => {
+      try {
+        return u ? new URL(u).host : '';
+      } catch {
+        return '';
+      }
+    };
+    /** One booking: its riders, and where its tickets go (the marketplace, travellers' spaces and their wallets, links). */
+    async function bookingView(qp: (k: string) => string | undefined, extra: { error?: string; flash?: string }) {
+      const id = qp('booking')!.slice(0, 80);
+      const basket = qp('basket') ?? '';
+      const info = bookings.get(id);
+      const ks = [...tickets.values()].filter((k) => k.record.value.bookingId === id);
+      const first = ks[0]?.record.value;
+      const dep = first?.legs?.find((l) => l.mode === 'ondemand')?.departure ?? first?.legs?.[0]?.departure;
+      // The ride's own day first (a link from a search or another day carries the board's day).
+      const day = dep ? zurichDay(Date.parse(dep)) : (ymdOk(qp('day')) ?? zurichDay());
+      let found: { ride: OpsRide; van?: string } | undefined;
+      try {
+        const ops = await readOps(day);
+        for (const run of ops.runs) for (const ride of run.rides) if (ride.bookingId === id) found = { ride, van: ops.vehicles.find((x) => x.id === run.vehicleId)?.name };
+      } catch {
+        /* the board says so; the records are enough here */
+      }
+      const riders = ks.sort((a, b) => a.record.value.fulfillmentId.localeCompare(b.record.value.fulfillmentId)).map((k) => riderOf(k, found?.ride, found?.van));
+      const connections: Connection[] = [];
+      // The marketplace that sold it, and any other that read its records.
+      const mks = new Set([...(info?.soldBy ? [info.soldBy] : []), ...(info?.readBy?.keys() ?? [])]);
+      for (const n of mks) {
+        const mk = cfg.marketplaces.find((x) => x.name === n);
+        const lines: string[] = [];
+        if (info?.soldBy === n) lines.push(`Sold the booking${info.basketId ? ` (basket ${info.basketId})` : ''}.`);
+        if (mk?.webhookUrl) lines.push(`Gets ${cfg.name}'s events on this booking by webhook (${origin(mk.webhookUrl)}).`);
+        const read = info?.readBy?.get(n);
+        lines.push(read ? `Last read the tickets ${at(read)}.` : 'Has not read the tickets yet.');
+        const evs = (info?.events ?? []).slice(-5);
+        if (evs.length) lines.push(`Events passed on: ${evs.map((e) => `${e.type.toLowerCase().replace(/_/g, ' ')} (${at(e.at)})`).join(', ')}.`);
+        connections.push({ kind: 'marketplace', title: n, lines });
+      }
+      // Each traveller account named on the tickets has its own space here; wallets connected to it read it.
+      const accounts = new Map<string, { names: Set<string>; roles: Set<string> }>();
+      const add = (acct: string | undefined, who: string, roleName: string) => {
+        if (!acct) return;
+        const a = accounts.get(acct) ?? accounts.set(acct, { names: new Set(), roles: new Set() }).get(acct)!;
+        if (who) a.names.add(who);
+        a.roles.add(roleName);
+      };
+      for (const k of ks) {
+        add(k.record.value.passenger.account, name(k.record.value.passenger), 'traveller');
+        add(k.record.value.purchaser?.account, name(k.record.value.purchaser), 'purchaser');
+      }
+      for (const [acct, a] of accounts) {
+        const sp = spaces.get(acct);
+        const roles = [...a.roles].join(' and ');
+        const lines: string[] = [`${roles[0]!.toUpperCase()}${roles.slice(1)} · space ${cfg.publicUrl.replace(/\/$/, '')}/x-perron/spaces/${acct}`];
+        const readers = [...(sp?.readers ?? [])];
+        if (!readers.length) lines.push('No wallet connected: the tickets wait in the space, nobody is nudged.');
+        for (const w of readers) {
+          const s = sp?.seen?.get(w);
+          lines.push(`${w} reads it and is nudged on each change${s ? ` (connected ${at(s.at)}, ${s.via}${s.read ? `; last read ${at(s.read)}` : ''})` : ''}.`);
+        }
+        const about = (sp?.alerts ?? []).filter((x) => x.value.subject?.booking === id);
+        if (about.length) lines.push(`${about.length} notification${about.length > 1 ? 's' : ''} about this booking, last: ${about.at(-1)!.value.text ?? about.at(-1)!.value.kind.replace(/_/g, ' ')} (${at(about.at(-1)!.value.createdAt)}).`);
+        connections.push({ kind: 'space', title: [...a.names].join(', ') || acct, lines });
+      }
+      const loose = ks.filter((k) => !k.record.value.passenger.account).map((k) => name(k.record.value.passenger) || 'Rider');
+      if (loose.length && accounts.size) connections.push({ kind: 'space', title: loose.join(', '), lines: ['No traveller account of their own: their ticket is in the purchaser\'s space and behind its link.'] });
+      if (ks.length && !accounts.size) connections.push({ kind: 'space', title: 'None', lines: ['The marketplace named no traveller account: no wallet can connect, only the marketplace and the ticket links.'] });
+      // The link of each ticket (what a purchaser passes on): whoever holds it reads that one ticket.
+      for (const k of ks) {
+        const until = k.linkUntil ? new Date(k.linkUntil).toISOString() : undefined;
+        const st = k.record.value.status;
+        const state = until && Date.parse(until) < Date.now() ? 'expired' : `works${until ? ` until ${at(until)}` : ''}`;
+        const shows = st === 'active' ? 'anyone holding it reads this ticket' : `anyone holding it sees the ticket ${st === 'cancelled' ? 'cancelled' : st}`;
+        connections.push({ kind: 'link', title: `${name(k.record.value.passenger) || 'Rider'}'s ticket`, lines: [`${k.link.slice(0, cfg.id.length + 5)}… · ${state} · ${shows}.`] });
+      }
+      const purchaser = first?.purchaser ? name(first.purchaser) : info?.purchaser ? name(info.purchaser) : '';
+      const n = Number(qp('cancelled') ?? NaN);
+      return bookingPage({
+        name: cfg.name, basket, day, id, ...((first?.bookingCode ?? info?.code ?? found?.ride.bookingCode) ? { code: first?.bookingCode ?? info?.code ?? found?.ride.bookingCode } : {}),
+        ...(!ks.length ? { unknown: true } : {}), ...(first?.summary ? { summary: first.summary } : {}), ...(purchaser ? { purchaser } : {}),
+        ...(found ? { ride: { from: found.ride.from, to: found.ride.to, window: { start: found.ride.windowStart, end: found.ride.windowEnd }, ...(found.van ? { van: found.van } : {}), ...(found.ride.status ? { status: found.ride.status } : {}) } } : {}),
+        riders, connections,
+        ...(extra.error ? { error: extra.error } : {}),
+        ...(extra.flash ? { flash: extra.flash } : Number.isFinite(n) ? { flash: n ? `${n} ticket${n === 1 ? '' : 's'} cancelled. The riders and the marketplace are told.` : 'Nothing to cancel.' } : {}),
+        ...(qp('done') ? { done: qp('done')! } : {}),
+      });
+    }
+
     app.get('/portal', async (c) => c.html(await view(c)));
-    app.get('/portal/tickets.json', (c) => c.json({ rev, tickets: shown(c).map(row) }));
+    // The records as JSON were the portal's once; never public (barcodes, documents, birth dates, accounts).
+    app.get('/portal/tickets.json', (c) => c.json({ error: 'not_found' }, 404));
     /** mybuxi withdraws a pass (through its own system); every space it is linked to shows it revoked. */
     app.post('/portal/passes/cancel', async (c) => {
       const form = await c.req.parseBody();
@@ -800,8 +923,8 @@ export function createPerron(cfg: PerronConfig) {
     async function cancel(o: { scope: string; id: string; reason: string; basket: string; day?: string }): Promise<{ ok: true; n: number; fid?: string } | { ok: false; status: 400 | 404 | 409; error: string }> {
       const reason = REASONS.includes(o.reason as CancelReason) && o.reason !== 'purchaser_request' ? o.reason : '';
       if (!reason) return { ok: false, status: 400, error: 'Pick a reason.' };
-      const scoped = (k?: Kept) => !!k && (!cfg.demoPublic || (!!o.basket && k.basketId === o.basket));
-      const body: { reason: string; fulfillments?: { bookingId: string; fulfillmentId: string }[]; runs?: string[]; basketId?: string } = { reason, ...(cfg.demoPublic ? { basketId: o.basket } : {}) };
+      const scoped = (k?: Kept) => !!k;
+      const body: { reason: string; fulfillments?: { bookingId: string; fulfillmentId: string }[]; runs?: string[] } = { reason };
       let fid: string | undefined;
       if (o.scope === 'rider') {
         const k = tickets.get(o.id);
@@ -813,7 +936,6 @@ export function createPerron(cfg: PerronConfig) {
         if (!ks.length || !ks.every(scoped)) return { ok: false, status: 404, error: 'No active tickets on this booking.' };
         body.fulfillments = ks.map((k) => ({ bookingId: o.id, fulfillmentId: k.record.value.fulfillmentId }));
       } else if (o.scope === 'run' || o.scope === 'van') {
-        if (cfg.demoPublic && !o.basket) return { ok: false, status: 404, error: 'Open the portal from your basket.' };
         let ops: Ops;
         try {
           ops = await readOps(ymdOk(o.day) ?? zurichDay());
@@ -822,12 +944,6 @@ export function createPerron(cfg: PerronConfig) {
         }
         const runs = o.scope === 'run' ? ops.runs.filter((r) => r.id === o.id) : ops.runs.filter((r) => r.vehicleId === o.id && Date.parse(r.end) >= Date.now());
         if (!runs.length) return { ok: false, status: 404, error: o.scope === 'run' ? 'No such run.' : 'This van has no runs left that day.' };
-        // Public demo: a run is the visitor's to cancel only when every booking on it is theirs.
-        const own = (x: OpsRide) => !!x.bookingId && [...tickets.values()].some((k) => k.record.value.bookingId === x.bookingId && k.basketId === o.basket);
-        if (cfg.demoPublic && runs.some((r) => !r.rides.some(own))) return { ok: false, status: 409, error: 'None of your bookings is on this run.' };
-        if (cfg.demoPublic && runs.some((r) => r.rides.some((x) => x.kind !== 'background' && !own(x)))) {
-          return { ok: false, status: 409, error: 'Other visitors ride in this van: in the public demo only your own riders can be cancelled.' };
-        }
         body.runs = runs.map((r) => r.id);
       } else return { ok: false, status: 400, error: 'Unknown cancellation.' };
       let r: { cancelled: { bookingId: string; fulfillmentIds: string[] }[]; refused: { detail: string }[] };
@@ -845,14 +961,14 @@ export function createPerron(cfg: PerronConfig) {
     function formParams(basket: string, back: string) {
       const q = new URLSearchParams();
       const was = new URLSearchParams(back);
-      for (const k of ['day', 'q', 'from', 'to', 'status']) if (was.get(k)) q.set(k, was.get(k)!.slice(0, 80));
+      for (const k of ['day', 'q', 'from', 'to', 'status', 'booking']) if (was.get(k)) q.set(k, was.get(k)!.slice(0, 80));
       if (basket) q.set('basket', basket);
       return q;
     }
     const backTo = (back: string, basket: string, extra: Record<string, string>) => {
       const q = new URLSearchParams();
       const was = new URLSearchParams(back);
-      for (const k of ['day', 'q', 'from', 'to', 'status']) if (was.get(k)) q.set(k, was.get(k)!.slice(0, 80));
+      for (const k of ['day', 'q', 'from', 'to', 'status', 'booking']) if (was.get(k)) q.set(k, was.get(k)!.slice(0, 80));
       if (basket) q.set('basket', basket);
       for (const [k, v] of Object.entries(extra)) q.set(k, v);
       return `${cfg.publicUrl}/portal?${q}`;
@@ -864,7 +980,6 @@ export function createPerron(cfg: PerronConfig) {
       const back = s('back');
       const r = await cancel({ scope: s('scope'), id: s('id'), reason: s('reason'), basket, day: new URLSearchParams(back).get('day') ?? undefined });
       if (!r.ok) {
-        if (r.status === 404 && cfg.demoPublic) return c.text('No such ticket', 404);
         return c.html(await view(c, { error: r.error, params: formParams(basket, back) }), r.status);
       }
       return c.redirect(backTo(back, basket, { cancelled: String(r.n), ...(r.fid ? { done: r.fid } : {}) }), 303);

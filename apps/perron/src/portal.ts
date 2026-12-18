@@ -1,8 +1,8 @@
 /**
  * The provider's portal on its Perron (mybuxi): the operator's day (vans, runs, seats, riders, passes), a search over
  * the bookings sold through marketplaces, and cancellations of one rider, a whole booking, a van run or a van's day.
- * Plain HTML forms, no script. In the public demo only the visitor's own basket shows names; other bookings show as
- * seat counts.
+ * Plain HTML forms, no script. Every current booking shows with its riders and can be cancelled, the public demo
+ * included (Cyprien 18.12).
  */
 import type { Ticket } from '@pareto/schemas';
 
@@ -45,7 +45,7 @@ export interface PortalRider {
 export interface BoardRide {
   ride: OpsRide;
   riders: PortalRider[];
-  /** Names may show (own basket in the public demo, everything otherwise). */
+  /** The Perron holds the booking's tickets (else only the seats show). */
   shown: boolean;
 }
 export interface BoardRun { run: OpsRun; rides: BoardRide[]; past: boolean; cancellable: boolean }
@@ -56,8 +56,6 @@ export interface PortalQuery { q: string; day: string; from: string; to: string;
 export interface PortalView {
   name: string;
   basket: string;
-  needBasket: boolean;
-  publicDemo: boolean;
   day: string;
   today: string;
   query: PortalQuery;
@@ -69,6 +67,32 @@ export interface PortalView {
   passes: PortalRider[];
   /** The last tickets the portal may show (no dispatch data: a ride the vans no longer carry, a pass). */
   recent: PortalRider[];
+  flash?: string;
+  error?: string;
+  done?: string;
+  /** The booking page this form sits on (cancelling comes back to it). */
+  booking?: string;
+}
+
+/** One place a booking's tickets reach: the marketplace that sold it, a traveller's space and the wallets reading it, a ticket link. */
+export interface Connection {
+  kind: 'marketplace' | 'space' | 'link';
+  title: string;
+  lines: string[];
+}
+export interface BookingPageView {
+  name: string;
+  basket: string;
+  day: string;
+  id: string;
+  code?: string;
+  /** Not in the Perron's records (booked at the operator directly, or before the Perron started). */
+  unknown?: boolean;
+  summary?: string;
+  purchaser?: string;
+  ride?: { van?: string; window?: { start: string; end: string }; status?: string; from: string; to: string };
+  riders: PortalRider[];
+  connections: Connection[];
   flash?: string;
   error?: string;
   done?: string;
@@ -97,7 +121,7 @@ function statusChip(r: PortalRider, operator: string): string {
 
 /** A small "Cancel…" disclosure with the reason and one button: rider, booking, run or van. */
 function cancelForm(v: PortalView, scope: 'rider' | 'booking' | 'run' | 'van', id: string, label: string, def = 'passenger_hotline_cancel'): string {
-  const back = new URLSearchParams(Object.entries({ ...v.query, day: v.day }).filter(([, x]) => x)).toString();
+  const back = new URLSearchParams(Object.entries({ ...v.query, day: v.day, booking: v.booking ?? '' }).filter(([, x]) => x)).toString();
   return `<details class="act"><summary>${esc(label)}</summary><form method="post" action="portal/cancel">
     <input type="hidden" name="scope" value="${scope}"><input type="hidden" name="id" value="${esc(id)}">
     <input type="hidden" name="basket" value="${esc(v.basket)}"><input type="hidden" name="back" value="${esc(back)}">
@@ -106,13 +130,16 @@ function cancelForm(v: PortalView, scope: 'rider' | 'booking' | 'run' | 'van', i
   </form></details>`;
 }
 
+/** The booking's page (its riders and where its tickets go). */
+const bookingHref = (v: { basket: string; day: string }, id: string, fid?: string) => `portal?${new URLSearchParams({ booking: id, ...(v.day ? { day: v.day } : {}), ...(v.basket ? { basket: v.basket } : {}) })}${fid ? `#${encodeURIComponent(fid)}` : ''}`;
+
 function riderCells(v: PortalView, r: PortalRider, withRide: boolean): string {
   const ids = [r.swisspass ? `SwissPass ${esc(r.swisspass)}` : '', r.pass ? `Pass ${esc(r.pass)}` : ''].filter(Boolean).join(' · ');
   const ride = r.kind === 'pass' ? '<span class="muted">Pass</span>' : `${esc(r.from ?? '')} → ${esc(r.to ?? '')}<div class="muted">${esc(dayLabel(r.departure))}${r.window ? `, pick-up ${esc(hm(r.window.start))}–${esc(hm(r.window.end))}` : r.departure ? ` ${esc(hm(r.departure))}` : ''}${r.van ? ` · ${esc(r.van)}` : ''}</div>`;
   const act = r.status === 'active' && r.kind === 'ride' ? cancelForm(v, 'rider', r.fulfillmentId, 'Cancel rider') : r.cancelReason ? `<span class="muted">${esc(REASON[r.cancelReason] ?? r.cancelReason)}</span>` : '';
-  return `<td><b>${esc(r.name)}</b>${r.age ? ` <span class="muted">${esc(r.age)}</span>` : ''}${ids ? `<div class="muted tab">${ids}</div>` : ''}</td>
+  return `<td id="${esc(r.fulfillmentId)}"><a href="${esc(bookingHref(v, r.bookingId, r.fulfillmentId))}"><b>${esc(r.name)}</b></a>${r.age ? ` <span class="muted">${esc(r.age)}</span>` : ''}${ids ? `<div class="muted tab">${ids}</div>` : ''}</td>
     ${withRide ? `<td>${ride}</td>
-    <td class="tab">${esc(r.bookingCode ?? r.bookingId)}${r.purchaser && r.purchaser !== r.name ? `<div class="muted">by ${esc(r.purchaser)}</div>` : ''}</td>` : ''}
+    <td class="tab"><a href="${esc(bookingHref(v, r.bookingId))}">${esc(r.bookingCode ?? r.bookingId)}</a>${r.purchaser && r.purchaser !== r.name ? `<div class="muted">by ${esc(r.purchaser)}</div>` : ''}</td>` : ''}
     <td class="tab">${esc(chf(r.price))}</td>
     <td>${statusChip(r, v.name)}</td>
     <td>${act}</td>`;
@@ -128,13 +155,13 @@ function runBlock(v: PortalView, br: BoardRun, van: OpsVan): string {
       const head = `<div class="ride-h"><span class="tab">${esc(hm(r.windowStart))}–${esc(hm(r.windowEnd))}</span> ${esc(r.from)} → ${esc(r.to)} <span class="muted">${r.seats} seat${r.seats === 1 ? '' : 's'}</span>${r.status ? ` <span class="st st-ride">${esc(RIDE[r.status] ?? r.status)}</span>` : ''}`;
       if (r.kind === 'background') return `<li>${head} <span class="muted">· booked by phone</span></div></li>`;
       if (r.kind === 'held') return `<li>${head} <span class="muted">· being booked</span></div></li>`;
-      if (!x.shown) return `<li>${head} <span class="muted">· another booking</span></div></li>`;
+      if (!x.shown) return `<li>${head} <span class="muted">· booking ${esc(r.bookingCode ?? r.bookingId ?? '')}</span></div></li>`;
       const active = x.riders.filter((p) => p.status === 'active' && p.kind === 'ride').length;
       const list = x.riders.length
         ? `<table class="riders"><colgroup><col><col style="width:90px"><col style="width:150px"><col style="width:230px"></colgroup>${x.riders.map((p) => `<tr${p.fulfillmentId === v.done ? ' class="done"' : ''}>${riderCells(v, p, false)}</tr>`).join('')}</table>`
         : `<div class="muted">${r.riders?.length ?? r.seats} rider${(r.riders?.length ?? r.seats) === 1 ? '' : 's'}, booked at ${esc(v.name)} directly</div>`;
       const buyer = x.riders.find((p) => p.purchaser)?.purchaser;
-      return `<li>${head} <span class="tab muted">· booking ${esc(r.bookingCode ?? r.bookingId ?? '')}${buyer ? ` by ${esc(buyer)}` : ''}</span>${active > 1 && r.bookingId ? cancelForm(v, 'booking', r.bookingId, `Cancel booking (${active})`) : ''}</div>${list}</li>`;
+      return `<li>${head} <span class="tab muted">· booking <a href="${esc(bookingHref(v, r.bookingId ?? ''))}">${esc(r.bookingCode ?? r.bookingId ?? '')}</a>${buyer ? ` by ${esc(buyer)}` : ''}</span>${active > 1 && r.bookingId ? cancelForm(v, 'booking', r.bookingId, `Cancel booking (${active})`) : ''}</div>${list}</li>`;
     })
     .join('');
   // One booking alone on the run: its own buttons do the same, so no run button.
@@ -143,7 +170,7 @@ function runBlock(v: PortalView, br: BoardRun, van: OpsVan): string {
     ? ''
     : br.cancellable
       ? cancelForm(v, 'run', br.run.id, 'Cancel run', 'vehicle_unavailable')
-      : `<span class="muted" title="Other visitors' bookings share this van">Only your riders can be cancelled here</span>`;
+      : '';
   return `<div class="run${br.past ? ' past' : ''}">
     <div class="run-h"><b class="tab" title="First pick-up to last drop-off">${esc(hm(br.run.start))}–${esc(hm(br.run.end))}</b>
       <span>${esc(routes.join(', '))}</span>
@@ -152,33 +179,10 @@ function runBlock(v: PortalView, br: BoardRun, van: OpsVan): string {
     <ul>${rides}</ul></div>`;
 }
 
-export function portalPage(v: PortalView): string {
-  const tile = (n: string | number, label: string) => `<div class="tile"><b class="tab">${esc(n)}</b><span>${esc(label)}</span></div>`;
-  const q = v.query;
-  const searching = v.results !== null;
-  const nav = (day: string, label: string) => `<a class="pill${v.day === day ? ' on' : ''}" href="portal?${esc(new URLSearchParams({ ...(v.basket ? { basket: v.basket } : {}), day }).toString())}">${esc(label)}</a>`;
-  const tomorrow = new Date(Date.parse(`${v.today}T12:00:00Z`) + 86400_000).toISOString().slice(0, 10);
-  const board = v.board
-    .map((b) => {
-      const live = b.runs.filter((r) => !r.past);
-      const vanCancel = live.length && live.every((r) => r.cancellable) ? cancelForm(v, 'van', b.van.id, `Out of service (${live.length} run${live.length > 1 ? 's' : ''})`, 'vehicle_unavailable') : '';
-      return `<section class="van"><div class="van-h"><b>${esc(b.van.name)}</b><span class="muted tab">${esc(b.van.plate)} · ${b.van.seats} seats · depot ${esc(b.van.depot)}</span><span class="grow"></span>${vanCancel}</div>
-        ${b.runs.length ? b.runs.map((r) => runBlock(v, r, b.van)).join('') : '<p class="muted">No runs.</p>'}</section>`;
-    })
-    .join('');
-  const results = searching
-    ? v.results!.length
-      ? `<table><tr><th>Rider</th><th>Ride</th><th>Booking</th><th>Fare</th><th>Status</th><th></th></tr>${v.results!.map((r) => `<tr${r.fulfillmentId === v.done ? ' class="done"' : ''}>${riderCells(v, r, true)}</tr>`).join('')}</table>`
-      : '<p class="muted">No booking matches.</p>'
-    : '';
-  const passes = v.passes.length
-    ? `<table><tr><th>Holder</th><th>Pass</th><th>Booking</th><th>Price</th><th>Status</th></tr>${v.passes.map((p) => `<tr><td>${esc(p.name)}</td><td class="tab">${esc(p.pass ?? '')}</td><td class="tab">${esc(p.bookingCode ?? p.bookingId)}</td><td class="tab">${esc(chf(p.price))}</td><td>${statusChip(p, v.name)}</td></tr>`).join('')}</table>`
-    : '<p class="muted">No passes sold through marketplaces yet.</p>';
-  const recent = v.recent.length
-    ? `<div class="card"><h2>Other days and cancelled</h2><table><tr><th>Rider</th><th>Ride</th><th>Booking</th><th>Fare</th><th>Status</th><th></th></tr>${v.recent.map((r) => `<tr${r.fulfillmentId === v.done ? ' class="done"' : ''}>${riderCells(v, r, true)}</tr>`).join('')}</table></div>`
-    : '';
+/** The page's head and styles (board and booking pages). */
+function shell(title: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(v.name)} portal (Perron, demo)</title>
+<title>${esc(title)}</title>
 <style>
 body{font:13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;margin:0;color:#14171a;background:#f6f7f8}
 header{background:#0f766e;color:#fff;padding:12px 20px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
@@ -207,12 +211,40 @@ details.act summary::-webkit-details-marker{display:none}details.act[open] summa
 .meter{display:inline-block;width:70px;height:6px;border-radius:3px;background:#eef0f2;overflow:hidden}.meter i{display:block;height:100%;background:#0f766e}
 table.riders{table-layout:fixed;max-width:760px}table.riders td{border-top:0;padding:2px 6px}tr.done td{background:#fff8e6}
 .err{color:#a12a1d}.ok{color:#0f766e}
-</style></head><body>
+a{color:#0f766e}.conn{border-top:1px solid #eef0f2;padding:8px 0}.conn:first-of-type{border-top:0}.conn ul{margin:4px 0 0;padding-left:18px}.kind{display:inline-block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#5b6670;min-width:110px}
+</style></head><body>`;
+}
+
+export function portalPage(v: PortalView): string {
+  const tile = (n: string | number, label: string) => `<div class="tile"><b class="tab">${esc(n)}</b><span>${esc(label)}</span></div>`;
+  const q = v.query;
+  const searching = v.results !== null;
+  const nav = (day: string, label: string) => `<a class="pill${v.day === day ? ' on' : ''}" href="portal?${esc(new URLSearchParams({ ...(v.basket ? { basket: v.basket } : {}), day }).toString())}">${esc(label)}</a>`;
+  const tomorrow = new Date(Date.parse(`${v.today}T12:00:00Z`) + 86400_000).toISOString().slice(0, 10);
+  const board = v.board
+    .map((b) => {
+      const live = b.runs.filter((r) => !r.past);
+      const vanCancel = live.length && live.every((r) => r.cancellable) ? cancelForm(v, 'van', b.van.id, `Out of service (${live.length} run${live.length > 1 ? 's' : ''})`, 'vehicle_unavailable') : '';
+      return `<section class="van"><div class="van-h"><b>${esc(b.van.name)}</b><span class="muted tab">${esc(b.van.plate)} · ${b.van.seats} seats · depot ${esc(b.van.depot)}</span><span class="grow"></span>${vanCancel}</div>
+        ${b.runs.length ? b.runs.map((r) => runBlock(v, r, b.van)).join('') : '<p class="muted">No runs.</p>'}</section>`;
+    })
+    .join('');
+  const results = searching
+    ? v.results!.length
+      ? `<table><tr><th>Rider</th><th>Ride</th><th>Booking</th><th>Fare</th><th>Status</th><th></th></tr>${v.results!.map((r) => `<tr${r.fulfillmentId === v.done ? ' class="done"' : ''}>${riderCells(v, r, true)}</tr>`).join('')}</table>`
+      : '<p class="muted">No booking matches.</p>'
+    : '';
+  const passes = v.passes.length
+    ? `<table><tr><th>Holder</th><th>Pass</th><th>Booking</th><th>Price</th><th>Status</th></tr>${v.passes.map((p) => `<tr><td>${esc(p.name)}</td><td class="tab">${esc(p.pass ?? '')}</td><td class="tab">${esc(p.bookingCode ?? p.bookingId)}</td><td class="tab">${esc(chf(p.price))}</td><td>${statusChip(p, v.name)}</td></tr>`).join('')}</table>`
+    : '<p class="muted">No passes sold through marketplaces yet.</p>';
+  const recent = v.recent.length
+    ? `<div class="card"><h2>Other days and cancelled</h2><table><tr><th>Rider</th><th>Ride</th><th>Booking</th><th>Fare</th><th>Status</th><th></th></tr>${v.recent.map((r) => `<tr${r.fulfillmentId === v.done ? ' class="done"' : ''}>${riderCells(v, r, true)}</tr>`).join('')}</table></div>`
+    : '';
+  return `${shell(`${v.name} portal (Perron, demo)`)}
 <header><b>${esc(v.name)} portal</b><span>Perron, demo: the operator's view of its vans and of the tickets sold through marketplaces</span></header>
 <main>
 ${v.error ? `<div class="card err">${esc(v.error)}</div>` : ''}
 ${v.flash ? `<div class="card ok">${esc(v.flash)}</div>` : ''}
-${v.needBasket ? '<div class="card muted">Open this page from the Plaza demo page to see the riders of your basket. Other bookings show as seats only.</div>' : ''}
 <div class="tiles">
   ${tile(v.stats.runs, `Runs ${v.day === v.today ? 'today' : dayLabel(`${v.day}T12:00:00Z`)}`)}
   ${tile(v.stats.riders, 'Riders on board or booked')}
@@ -232,7 +264,7 @@ ${v.needBasket ? '<div class="card muted">Open this page from the Plaza demo pag
   <button class="primary" type="submit">Search</button>
   ${searching ? `<a class="muted" href="portal?${esc(new URLSearchParams({ ...(v.basket ? { basket: v.basket } : {}), day: v.day }).toString())}">Clear</a>` : ''}
 </form>
-${searching ? `<div style="margin-top:8px">${results}</div>` : `<p class="muted">${v.publicDemo ? 'In the public demo the search covers your own basket.' : 'Searches every ticket sold through marketplaces.'} Words search every day; a time limits it to the pick-ups of the day shown.</p>`}
+${searching ? `<div style="margin-top:8px">${results}</div>` : `<p class="muted">Searches every ticket sold through marketplaces. Words search every day; a time limits it to the pick-ups of the day shown.</p>`}
 </div>
 <div class="card">
 <div class="van-h"><h2>Vans</h2>${nav(v.today, 'Today')}${nav(tomorrow, 'Tomorrow')}<span class="grow"></span><span class="muted">${esc(dayLabel(`${v.day}T12:00:00Z`))}</span></div>
@@ -249,6 +281,39 @@ ${passes}
   <input name="number" placeholder="Pass number" aria-label="Pass number">
   <button type="submit" class="danger-o">Cancel this pass</button>
 </form>
+</div>
+</main></body></html>`;
+}
+
+/** One booking: its riders (with the cancel actions) and every place its tickets reach. */
+export function bookingPage(b: BookingPageView): string {
+  const v: PortalView = { name: b.name, basket: b.basket, day: b.day, today: b.day, query: { q: '', day: '', from: '', to: '', status: '' }, results: null, board: [], stats: { runs: 0, riders: 0, seatsBooked: 0, seatsOffered: 0, cancelled: 0, vansOut: 0 }, passes: [], recent: [], booking: b.id, ...(b.done ? { done: b.done } : {}) };
+  const active = b.riders.filter((r) => r.status === 'active' && r.kind === 'ride').length;
+  const ride = b.ride
+    ? `<p>${esc(b.ride.from)} → ${esc(b.ride.to)}${b.ride.window ? ` · pick-up <span class="tab">${esc(dayLabel(b.ride.window.start))} ${esc(hm(b.ride.window.start))}–${esc(hm(b.ride.window.end))}</span>` : ''}${b.ride.van ? ` · ${esc(b.ride.van)}` : ''}${b.ride.status ? ` <span class="st st-ride">${esc(RIDE[b.ride.status] ?? b.ride.status)}</span>` : ''}</p>`
+    : b.summary ? `<p>${esc(b.summary)}</p>` : '';
+  const riders = b.riders.length
+    ? `<table><tr><th>Rider</th><th>Fare</th><th>Status</th><th></th></tr>${b.riders.map((r) => `<tr${r.fulfillmentId === b.done ? ' class="done"' : ''}>${riderCells(v, r, false)}</tr>`).join('')}</table>`
+    : '<p class="muted">No tickets on record.</p>';
+  const conns = b.connections.length
+    ? b.connections.map((c) => `<div class="conn"><span class="kind">${esc({ marketplace: 'Marketplace', space: 'Traveller space', link: 'Ticket link' }[c.kind])}</span> <b>${esc(c.title)}</b>${c.lines.length ? `<ul>${c.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</div>`).join('')
+    : '<p class="muted">Nothing outside the operator: no marketplace, wallet or link knows of this booking.</p>';
+  const back = `portal?${new URLSearchParams({ ...(b.day ? { day: b.day } : {}), ...(b.basket ? { basket: b.basket } : {}) })}`;
+  return `${shell(`Booking ${b.code ?? b.id} · ${b.name} portal`)}
+<header><b>${esc(b.name)} portal</b><span>Perron, demo: the operator's view of its vans and of the tickets sold through marketplaces</span></header>
+<main>
+<p><a href="${esc(back)}">← Vans and bookings</a></p>
+${b.error ? `<div class="card err">${esc(b.error)}</div>` : ''}
+${b.flash ? `<div class="card ok">${esc(b.flash)}</div>` : ''}
+<div class="card">
+<div class="van-h"><h2>Booking <span class="tab">${esc(b.code ?? b.id)}</span></h2>${b.purchaser ? `<span class="muted">by ${esc(b.purchaser)}</span>` : ''}<span class="grow"></span>${active > 1 ? cancelForm(v, 'booking', b.id, `Cancel booking (${active})`) : ''}</div>
+${ride}
+${b.unknown ? `<p class="muted">The Perron holds no tickets for this booking: it was booked at ${esc(b.name)} directly, or before the Perron last started.</p>` : riders}
+</div>
+<div class="card">
+<h2>Connected spaces</h2>
+${conns}
+<p class="muted">A change ${esc(b.name)} makes (a cancellation, the pick-up time) is kept here first; the marketplace hears it by its webhook and reads the tickets again, each wallet connected to a traveller's space is nudged and reads that space.</p>
 </div>
 </main></body></html>`;
 }

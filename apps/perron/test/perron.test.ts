@@ -197,6 +197,40 @@ describe('wallet spaces', () => {
     // since=<rev>: only what is new.
     const all = (await (await fetch(sp(ANNA, '/alerts'), { headers: pocket })).json()) as { rev: number; records: { rev: number }[] };
     expect(((await (await fetch(sp(ANNA, `/alerts?since=${all.records[0]!.rev}`), { headers: pocket })).json()) as { records: unknown[] }).records).toHaveLength(0);
+    // The portal's booking page: the riders, and every place the tickets go (Plaza, each traveller's space and
+    // the wallets reading it, the ticket links), reached from the board.
+    await fetch(`${url(12)}/x-perron/tickets?booking=${b.booking!.id}`, { headers: key });
+    const board = await (await fetch(`${url(12)}/portal?day=${at.toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' })}`)).text();
+    expect(board).toContain(`portal?booking=${encodeURIComponent(b.booking!.id)}`);
+    const detail = await (await fetch(`${url(12)}/portal?booking=${encodeURIComponent(b.booking!.id)}`)).text();
+    expect(detail).toContain('Connected spaces');
+    expect(detail).toContain('Anna Muster');
+    expect(detail).toContain('Luca Bianchi');
+    expect(detail).toMatch(/Marketplace<\/span> <b>Plaza<\/b>/);
+    expect(detail).toContain('Sold the booking (basket B-WALLET)');
+    expect(detail).toContain('Last read the tickets');
+    expect(detail).toContain(`/x-perron/spaces/${ANNA}`);
+    expect(detail).toContain('Pocket reads it and is nudged on each change');
+    expect(detail).toContain('Other reads it');
+    expect(detail).toContain('connected');
+    expect(detail).toContain('shown a ticket link');
+    expect(detail).toContain('notification');
+    expect(detail).toMatch(/Ticket link<\/span> <b>Luca Bianchi&#39;s ticket/);
+    // Luca's ticket was cancelled: its link says so.
+    expect(detail).toContain('anyone holding it sees the ticket cancelled');
+    // Opened with another day (a search result, the board of today): the ride's own day, with its van.
+    const elsewhere = await (await fetch(`${url(12)}/portal?booking=${encodeURIComponent(b.booking!.id)}&day=2020-01-01`)).text();
+    expect(elsewhere).toMatch(/pick-up <span class="tab">/);
+    expect(elsewhere).toContain(`day=${at.toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' })}`);
+    // The records stay behind the keys: no JSON of them on the portal.
+    expect((await fetch(`${url(12)}/portal/tickets.json`)).status).toBe(404);
+    // A link is a key: the page shows only its start.
+    expect(detail).not.toContain(lucas.records[0]!.link);
+    // A rider cancelled from the booking page comes back to it.
+    const annaFid = annas.records.find((r) => r.value.passenger.firstName === 'Anna')!.value.fulfillmentId;
+    const back = await fetch(`${url(12)}/portal/cancel`, { method: 'POST', body: new URLSearchParams({ scope: 'rider', id: annaFid, reason: 'service_disruption', back: `booking=${b.booking!.id}` }), redirect: 'manual' });
+    expect(back.status).toBe(303);
+    expect(back.headers.get('location')).toContain(`booking=${encodeURIComponent(b.booking!.id)}`);
     // Not connected: no notifications either.
     expect((await fetch(sp('acct:somebodyelse1', '/alerts'), { headers: pocket })).status).toBe(403);
   });
