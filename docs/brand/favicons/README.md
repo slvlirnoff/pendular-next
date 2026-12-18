@@ -11,7 +11,7 @@ One SVG per product, drawn from the product icons on the PathWorks product-names
 | paths.svg | apps/paths, apps/paths-embed |
 | plaza.svg | apps/plaza |
 | plaza-admin.svg | apps/plaza-admin (same icon, slate background, to tell the admin tab from the shop) |
-| perron.svg | apps/perron operator portal (a platform under its canopy, above the track) |
+| perron.svg | apps/perron operator portal (the Perron mark from the product-names sheet: a provider plugged through its own gateway) |
 | partners.svg | apps/partners hub and mock consoles (grey: mocks) |
 
 Each app inlines its SVG as a `data:` URI in its `<link rel="icon">`, so it works under any
