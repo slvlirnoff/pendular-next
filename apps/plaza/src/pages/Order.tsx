@@ -70,7 +70,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   }, [b?.status, id, setB]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (err) return <div className="notice warn">{err === 'notFound' ? t('notFound') : t('error', { msg: err })}</div>;
-  if (!b) return <p className="muted">{t('loading')}</p>;
+  if (!b) return <p className="muted loading">{t('loading')}</p>;
 
   const run = async (fn: () => Promise<BasketView>, at: 'top' | 'lines' | 'travellers' = 'top') => {
     setBusy(true);

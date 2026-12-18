@@ -29,7 +29,7 @@ export function PassPage({ product }: { product: string }) {
   }, [product]);
 
   if (err) return <div className="notice warn">{t('error', { msg: err })}</div>;
-  if (!pass) return <p className="muted">{t('loading')}</p>;
+  if (!pass) return <p className="muted loading">{t('loading')}</p>;
   const byZone = pass.furtherZone !== undefined;
   // The zones between those picked come with the pass (one stretch of road), as the operator prices it.
   const full = byZone ? connectZones(picked, zones) : [];

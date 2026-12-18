@@ -143,7 +143,7 @@ export function PocketApp() {
     </header>
   );
 
-  if (customer === undefined) return <>{head}<main className="pmain"><p className="muted">{t('loading')}</p></main></>;
+  if (customer === undefined) return <>{head}<main className="pmain"><p className="muted loading">{t('loading')}</p></main></>;
   if (!ctx) {
     return (
       <>

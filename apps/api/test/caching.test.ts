@@ -8,7 +8,10 @@ describe('cache control of the sites', () => {
     expect(cacheControl('/prisme/en/', 'text/html')).toBe('no-cache');
     expect(cacheControl('/assets/index-C0zyEvZa.js', 'text/javascript')).toBe('public, max-age=31536000, immutable');
     expect(cacheControl('/paths/assets/index-BEwMUo1s.css', 'text/css')).toBe('public, max-age=31536000, immutable');
-    // Not hashed: a font, the map style, an icon.
+    // The Inter files: not hashed, but they never change.
+    expect(cacheControl('/fonts/Inter-400.woff2', 'font/woff2')).toBe('public, max-age=2592000');
+    // Not hashed: another font, the map's glyphs, the map style, an icon.
+    expect(cacheControl('/fonts/Noto%20Sans%20Regular/0-255.pbf', 'application/x-protobuf')).toBeNull();
     expect(cacheControl('/fonts/inter.woff2', 'font/woff2')).toBeNull();
     expect(cacheControl('/map/style.json', 'application/json')).toBeNull();
     // The API decides for itself, whatever it answers.

@@ -35,7 +35,7 @@ export function TicketPage({ link }: { link: string }) {
   }, [link]);
 
   if (err && !k) return <div className="notice warn">{t('ticketLinkGone')}</div>;
-  if (!k) return <p className="muted">{t('loading')}</p>;
+  if (!k) return <p className="muted loading">{t('loading')}</p>;
   const who = [k.passenger.firstName, k.passenger.lastName].filter(Boolean).join(' ');
   const active = k.status === 'active';
   const ride = k.extras?.find((x) => x.$type.endsWith('#rideStatus')) as { status?: string; vehicle?: string } | undefined;

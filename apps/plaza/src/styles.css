@@ -280,3 +280,8 @@ fieldset.field legend { padding: 0; margin-bottom: 4px; }
   .ticket.few .ticket-part.line .qrs figure, .ticket-part.line .qrs figure { aspect-ratio: auto; }
   .ticket-actions { gap: 4px 8px; }
 }
+
+/* "Loading…" shows only when loading takes a while (0.4 s): a quick answer then replaces an empty spot
+   instead of flashing the word before the page. */
+.loading { animation: loading-in 0s linear .4s both; }
+@keyframes loading-in { from { visibility: hidden; } }

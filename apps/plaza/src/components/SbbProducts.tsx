@@ -73,7 +73,7 @@ export function SbbProductPage({ group }: { group: string }) {
   }, [group]);
 
   if (err && !list) return <div className="notice warn">{t('error', { msg: err })}</div>;
-  if (!list) return <p className="muted">{t('loading')}</p>;
+  if (!list) return <p className="muted loading">{t('loading')}</p>;
   const p = list.find((x) => x.product === code);
   if (!p) return <div className="notice warn">{t('error', { msg: group })}</div>;
   const today = zurichNow().date;

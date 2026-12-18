@@ -56,7 +56,7 @@ export function AccountPage({ pocketUrl }: { pocketUrl: string }) {
     </section>
     <section className="card card-pad">
       <h2>{t('meOrders')}</h2>
-      {orders === null && <p className="muted">{t('loading')}</p>}
+      {orders === null && <p className="muted loading">{t('loading')}</p>}
       {orders?.length === 0 && <p className="muted">{t('accountEmpty')}</p>}
       {!!orders?.length && (
         <div className="tablebox"><table className="list orders">
