@@ -1489,8 +1489,10 @@ export function shop(d: ShopDeps) {
         for (const s of b.segments) {
           if (s.kind !== 'pass' || !s.pass?.number || s.booking?.status !== 'confirmed') continue;
           if (s.pass.validUntil && Date.parse(s.pass.validUntil) < now().getTime()) continue;
-          const info = await d.ondemand.passInfo(b.id, s.pass.number).catch(() => null);
-          if (info && info.status !== 'valid') continue;
+          // null: the operator does not know the pass (e.g. the demo's mocks restarted and forgot it): not offered.
+          // Not answering now (undefined): kept, the operator checks it again when the ride is priced.
+          const info = await d.ondemand.passInfo(b.id, s.pass.number).catch(() => undefined);
+          if (info === null || (info && info.status !== 'valid')) continue;
           const h = b.travellers[0];
           out.push({
             number: s.pass.number, product: s.pass.product, kind: KIND_OF[s.pass.product], validFrom: s.pass.validFrom, orderId: b.id,

@@ -367,7 +367,11 @@ export function createSwissPass(info: MockInfo): Mock {
       c.set('summary', 'Travel cards refused: client id or secret is wrong');
       return c.json({ error: 'invalid_client' }, 401);
     }
-    const p = personas.find((x) => x.sub === c.req.param('sub'));
+    const sub = c.req.param('sub');
+    // A public-demo visitor's copy of a stock person who has not signed in yet (Plaza seeds the visitor's Luca with
+    // their Anna): the stock person's cards, under the copy's sub.
+    const stock = personas.find((x) => !x.of && !x.visitor && sub.startsWith(`${x.sub}-`) && /^[0-9a-f]{12}$/.test(sub.slice(x.sub.length + 1)));
+    const p = personas.find((x) => x.sub === sub) ?? (stock ? { ...stock, sub } : undefined);
     if (!p) return c.json({ error: 'not_found' }, 404);
     return cardsOf(c, p);
   });
