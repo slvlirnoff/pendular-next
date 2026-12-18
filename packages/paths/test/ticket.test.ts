@@ -41,6 +41,15 @@ describe('the link to a ticket shop', () => {
     ]);
   });
 
+  it('gives a train ride what the national fares need: every stop in between, operator, category, number', () => {
+    const rail = { ...trip.legs[1]!, journey: { operator: '11', number: '2515', day: '2026-12-15', category: 'IR' }, intermediateStops: [stop('Romont FR', '8504200'), stop('Palézieux', '8504218')] } as TripLeg;
+    const p = ticketPayload({ ...trip, legs: [trip.legs[0]!, rail] })!;
+    expect(p.legs[0]!.fare).toEqual({
+      from: '8504100', to: '8501120', via: ['8504200', '8504218'], departure: '2026-12-15T07:27:00Z', arrival: '2026-12-15T08:20:00Z',
+      date: '2026-12-15', operator: '11', category: 'IR', number: '2515', mode: 'rail', line: 'IR 15',
+    });
+  });
+
   it('fills the marks of a pattern, the time as the traveller reads it', () => {
     expect(ticketUrl('https://shop.example/buy?von={from}&nach={to}&date={date}&time={time}&via={via}&l={lang}&n={fromName}', trip, 'de')).toBe(
       'https://shop.example/buy?von=8504100&nach=8591181&date=2026-12-15&time=08%3A27&via=8501120&l=de&n=Fribourg%2FFreiburg',

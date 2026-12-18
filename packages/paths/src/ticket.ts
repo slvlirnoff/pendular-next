@@ -1,5 +1,6 @@
 import type { FlexBooking, Traveller, Trip, TripLeg } from './types.js';
 import { operatorName } from './names.js';
+import { fareLeg, type FareLeg } from './fares.js';
 
 /** A ride of the payload: public transport (no `mode`, or 'pt'), or an on-demand shuttle. */
 export interface TicketLeg {
@@ -24,6 +25,11 @@ export interface TicketLeg {
   /** Shuttle only: when the vehicle may come for the traveller. */
   window?: { start: string; end: string };
   booking?: FlexBooking;
+  /**
+   * Public transport only: the ride as the national fares (NOVA) need it, with every stop in between, the
+   * operator's number, category and train number (FareLeg). The shop's seller prices the ticket from it.
+   */
+  fare?: FareLeg;
 }
 
 /**
@@ -58,7 +64,10 @@ function ticketLeg(l: TripLeg): TicketLeg {
     departure: l.departure,
     arrival: l.arrival,
   };
-  if (l.mode !== 'onDemand') return { ...base, ...(l.tripId ? { tripId: l.tripId } : {}) };
+  if (l.mode !== 'onDemand') {
+    const fare = fareLeg(l);
+    return { ...base, ...(l.tripId ? { tripId: l.tripId } : {}), ...(fare ? { fare } : {}) };
+  }
   const d = l.onDemand;
   return {
     mode: 'ondemand',

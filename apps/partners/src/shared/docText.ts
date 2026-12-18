@@ -20,13 +20,13 @@ export const birth = (ymd: string) => (/^\d{4}-\d{2}-\d{2}$/.test(ymd) ? `${ymd.
 
 export const DOC: Record<DocLang, {
   demoTicket: string; demoOnly: string; booking: (code: string, control: string) => string; born: (name: string, date: string) => string; traveller: string; rider: string;
-  depArr: (day: string, dep: string, arr: string) => string; single: (cls: 1 | 2) => string; validDay: string; validProduct: (from: string, to?: string) => string;
+  depArr: (day: string, dep: string, arr: string) => string; single: (cls: 1 | 2) => string; saver: (cls: 1 | 2) => string; validTrains: string; validDay: string; validProduct: (from: string, to?: string) => string;
   stsArea: string; gaArea: string; transferable: string; passNo: (n: string) => string; rides: (n: number, until: string) => string; validFromTo: (a: string, b: string) => string;
   passZone: string; pickup: (day: string, a: string, b: string) => string; shuttle: string; exactTime: string; ride: string;
 }> = {
   en: {
     demoTicket: 'DEMO TICKET', demoOnly: 'Demo only: issued by a mock partner of the Plaza demo. Not valid for travel.', booking: (b, c) => `Booking ${b} · control ${c}`,
-    born: (n, d) => `${n}, born ${d}`, traveller: 'Traveller', rider: 'Rider', depArr: (d, a, b) => `${d} · dep. ${a} · arr. ${b}`, single: (c) => `Single ticket ${c === 1 ? '1st' : '2nd'} class`,
+    born: (n, d) => `${n}, born ${d}`, traveller: 'Traveller', rider: 'Rider', depArr: (d, a, b) => `${d} · dep. ${a} · arr. ${b}`, single: (c) => `Single ticket ${c === 1 ? '1st' : '2nd'} class`, saver: (c) => `Saver ticket ${c === 1 ? '1st' : '2nd'} class`, validTrains: 'Valid on the day of travel, only on the trains shown.',
     validDay: 'Valid on the day of travel along the route shown.', validProduct: (a, b) => `Valid ${a}${b ? ` to ${b}` : ''}, until 05:00 the next morning`,
     stsArea: 'Trains, buses and boats of the Swiss Travel System network. Show with an ID.', gaArea: 'Trains, buses and boats in the GA travelcard area. Show with an ID.',
     transferable: 'Transferable: one field per rider and zone', passNo: (n) => `Pass number ${n}`, rides: (n, u) => `${n} rides, valid until ${u}`, validFromTo: (a, b) => `Valid ${a} to ${b}`,
@@ -35,7 +35,7 @@ export const DOC: Record<DocLang, {
   },
   de: {
     demoTicket: 'DEMO-BILLETT', demoOnly: 'Nur Demo, von einem simulierten Partner ausgestellt. Nicht gültig für die Reise.', booking: (b, c) => `Buchung ${b} · Kontrolle ${c}`,
-    born: (n, d) => `${n}, geboren ${d}`, traveller: 'Reisende Person', rider: 'Fahrgast', depArr: (d, a, b) => `${d} · ab ${a} · an ${b}`, single: (c) => `Einzelbillett ${c}. Klasse`,
+    born: (n, d) => `${n}, geboren ${d}`, traveller: 'Reisende Person', rider: 'Fahrgast', depArr: (d, a, b) => `${d} · ab ${a} · an ${b}`, single: (c) => `Einzelbillett ${c}. Klasse`, saver: (c) => `Sparbillett ${c}. Klasse`, validTrains: 'Gültig am Reisetag, nur mit den angegebenen Zügen.',
     validDay: 'Gültig am Reisetag auf der angegebenen Strecke.', validProduct: (a, b) => (b ? `Gültig von ${a} bis ${b}, jeweils bis 05:00 am Folgetag` : `Gültig ${a} bis 05:00 am Folgetag`),
     stsArea: 'Bahn, Bus und Schiff im Swiss Travel System. Nur mit Ausweis gültig.', gaArea: 'Bahn, Bus und Schiff im GA-Bereich. Nur mit Ausweis gültig.',
     transferable: 'Übertragbar: ein Feld pro Fahrgast und Zone', passNo: (n) => `Abo-Nummer ${n}`, rides: (n, u) => `${n} Fahrten, gültig bis ${u}`, validFromTo: (a, b) => `Gültig ${a} bis ${b}`,
@@ -44,7 +44,7 @@ export const DOC: Record<DocLang, {
   },
   fr: {
     demoTicket: 'BILLET DÉMO', demoOnly: 'Démo uniquement, émis par un partenaire simulé. Non valable pour voyager.', booking: (b, c) => `Réservation ${b} · contrôle ${c}`,
-    born: (n, d) => `${n}, né·e le ${d}`, traveller: 'Voyageur', rider: 'Passager', depArr: (d, a, b) => `${d} · dép. ${a} · arr. ${b}`, single: (c) => `Billet simple ${c === 1 ? '1re' : '2e'} classe`,
+    born: (n, d) => `${n}, né·e le ${d}`, traveller: 'Voyageur', rider: 'Passager', depArr: (d, a, b) => `${d} · dép. ${a} · arr. ${b}`, single: (c) => `Billet simple ${c === 1 ? '1re' : '2e'} classe`, saver: (c) => `Billet dégriffé ${c === 1 ? '1re' : '2e'} classe`, validTrains: 'Valable le jour du voyage, uniquement dans les trains indiqués.',
     validDay: 'Valable le jour du voyage sur le parcours indiqué.', validProduct: (a, b) => `Valable ${a}${b ? ` au ${b}` : ''}, jusqu’à 05:00 le lendemain matin`,
     stsArea: 'Trains, bus et bateaux du Swiss Travel System. Valable avec une pièce d’identité.', gaArea: 'Trains, bus et bateaux dans le rayon de l’AG. Valable avec une pièce d’identité.',
     transferable: 'Transmissible : une case par passager et par zone', passNo: (n) => `Numéro d’abonnement ${n}`, rides: (n, u) => `${n} courses, valable jusqu’au ${u}`, validFromTo: (a, b) => `Valable du ${a} au ${b}`,
@@ -53,7 +53,7 @@ export const DOC: Record<DocLang, {
   },
   it: {
     demoTicket: 'BIGLIETTO DEMO', demoOnly: 'Solo demo, emesso da un partner simulato. Non valido per viaggiare.', booking: (b, c) => `Prenotazione ${b} · controllo ${c}`,
-    born: (n, d) => `${n}, nato/a il ${d}`, traveller: 'Viaggiatore', rider: 'Passeggero', depArr: (d, a, b) => `${d} · part. ${a} · arr. ${b}`, single: (c) => `Biglietto semplice ${c}ª classe`,
+    born: (n, d) => `${n}, nato/a il ${d}`, traveller: 'Viaggiatore', rider: 'Passeggero', depArr: (d, a, b) => `${d} · part. ${a} · arr. ${b}`, single: (c) => `Biglietto semplice ${c}ª classe`, saver: (c) => `Biglietto risparmio ${c}ª classe`, validTrains: 'Valido il giorno del viaggio, solo sui treni indicati.',
     validDay: 'Valido il giorno del viaggio sul percorso indicato.', validProduct: (a, b) => `Valido ${a}${b ? ` fino al ${b}` : ''}, fino alle 05:00 del mattino dopo`,
     stsArea: 'Treni, bus e battelli dello Swiss Travel System. Valido con un documento d’identità.', gaArea: 'Treni, bus e battelli nel raggio dell’AG. Valido con un documento d’identità.',
     transferable: 'Trasferibile: una casella per passeggero e zona', passNo: (n) => `Numero dell’abbonamento ${n}`, rides: (n, u) => `${n} corse, valido fino al ${u}`, validFromTo: (a, b) => `Valido dal ${a} al ${b}`,

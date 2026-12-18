@@ -30,8 +30,9 @@ The Perrons' records, the travellers' spaces, their OSDM proxy and webhooks, and
 
 `plaza-db` (Postgres) is shared by the two APIs; `plaza-mailpit` holds the e-mails Plaza sends and is not
 published (the panel shows a basket's own). Pareto's Caddy terminates TLS for the host and hands it to
-`plaza-web:80` over Pareto's network (`pareto_default`), as for Pendular (`deploy/pendular`). `plaza-motis`
-and `plaza-paths` are on that network too: real time and prices come from Pareto's `otd` service. Paths'
+`plaza-web:80` over Pareto's network (`pareto_default`), as for Pendular (`deploy/pendular`). `plaza-motis`,
+`plaza-paths` and `plaza-partners` are on that network too: real time and prices come from Pareto's `otd` service
+(the SBB mock prices trains from OJP Fare through it, `OTD_FARES_URL`, with the T601 table where it gives no price). Paths'
 MOTIS is Plaza's own, so nothing here touches Paths in production.
 
 A production Plaza would rather put the shop, the admin and Paths on hosts of their own, with the real

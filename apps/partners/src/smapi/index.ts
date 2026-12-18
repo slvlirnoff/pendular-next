@@ -7,13 +7,14 @@ import { newId } from '../shared/log.js';
 import { Faults, mountConsole, problem, recorder, type Env, type Mock, type MockInfo } from '../shared/mock.js';
 import { ageOf, fmt, hhmm, isoDuration, OsdmCore, type StoredBooking, type StoredOffer } from '../shared/osdm-core.js';
 import { birth, DOC, docDay, productName } from '../shared/docText.js';
-import { fareFor, stopName, type FareQuote } from './fares.js';
+import { fareFor, OjpFares, stopName, type FareQuote } from './fares.js';
 import { SMAPI_CONSOLE_JS } from './console.js';
 import { isSbbProduct, productOffers, productRefundFee, SBB_PRODUCTS, type SbbProduct } from './products.js';
 
 /**
  * SBB Swiss Mobility API, Ticketing OSDM mock: exactly the nine operations of SBB's file 1.1.29, Azure AD
- * style client-credentials token, prices from the national tariff (NOVA T601 tariff km, packages/engine).
+ * style client-credentials token, train prices from the national fares (NOVA through OJP Fare, asked from the otd
+ * gateway: OTD_FARES_URL), else from the national tariff (NOVA T601 tariff km, packages/engine).
  * Prebooked offers hold 15 minutes. No on-hold calls in 1.1.29 (a fault switch turns OSDM 3.12's on).
  * Products without a trip (Day Pass, Saver Day Pass, Swiss Travel Pass, products.ts): nonTripSearchCriteria with
  * offerSearchCriteria.productTags, one ticket per traveller with its own validity.
@@ -23,7 +24,9 @@ const HOLD_MINUTES = 15;
 /** Paths' client (FARES_OSDM): it asks the prices of the trains it shows. */
 const PATHS_CLIENT_ID = process.env.SMAPI_PATHS_CLIENT_ID ?? 'paths';
 
-export function createSmapi(info: MockInfo): Mock {
+export function createSmapi(info: MockInfo, opts: { ojp?: OjpFares | null } = {}): Mock {
+  // OTD_FARES_URL="http://otd:8090": train prices from NOVA (OJP Fare) through Pareto's otd gateway; unset: the T601 table.
+  const ojp = opts.ojp !== undefined ? opts.ojp : process.env.OTD_FARES_URL ? new OjpFares({ url: process.env.OTD_FARES_URL, waitMs: Number(process.env.OTD_FARES_WAIT_MS || 2500) }) : null;
   const faults = new Faults([
     { name: 'confirm_timeout', label: 'Confirm times out', kind: 'bool', default: false },
     { name: 'offers_unavailable', label: 'Offers fail (503)', kind: 'bool', default: false },
@@ -79,8 +82,8 @@ export function createSmapi(info: MockInfo): Mock {
         lines: [
           person,
           w.depArr(docDay(trip.startTime, lang), hhmm(trip.startTime), hhmm(trip.endTime)),
-          `${lang === 'en' ? product?.summary ?? 'Single ticket' : w.single(product?.travelClass === 'FIRST' ? 1 : 2)}${cards}`,
-          w.validDay,
+          `${lang === 'en' ? product?.summary ?? 'Single ticket' : (product?.isTrainBound ? w.saver : w.single)(product?.travelClass === 'FIRST' ? 1 : 2)}${cards}`,
+          product?.isTrainBound ? w.validTrains : w.validDay,
         ],
       };
     },
@@ -159,8 +162,9 @@ export function createSmapi(info: MockInfo): Mock {
     const pax = req.anonymousPassengerSpecifications;
     const offers: Offer[] = [];
     let cheapest = Infinity;
-    for (const trip of trips) {
-      const quote = fareFor(trip);
+    const quotes = await Promise.all(trips.map((t) => (ojp ? ojp.quote(t, pricesNeeded(pax, new Date(t.startTime))) : fareFor(t))));
+    for (const [k, trip] of trips.entries()) {
+      const quote = quotes[k]!;
       for (const cls of [2, 1] as const) {
         const o = buildOffer(trip, pax, cls, quote);
         if (!o) continue;
@@ -210,7 +214,7 @@ function cardLabel(c: CardReference): string {
 }
 
 /** Price of one passenger: GA covers its class (GA 1 both), Half Fare halves, children 6-15 half (free with a Junior card and an adult in the party), under 6 free. */
-export function passengerPrice(p: AnonymousPassengerSpecification, cls: 1 | 2, quote: FareQuote, on: Date, party: AnonymousPassengerSpecification[] = [p]): { amount: number; why: string } {
+export function passengerPrice(p: AnonymousPassengerSpecification, cls: 1 | 2, quote: FareQuote, on: Date, party: AnonymousPassengerSpecification[] = [p]): { amount: number; why: string; saver?: true } {
   const age = ageOf(p, on);
   const codes = (p.cards ?? []).map((c) => c.code);
   if (age < 6) return { amount: 0, why: 'child under 6, free' };
@@ -223,17 +227,29 @@ export function passengerPrice(p: AnonymousPassengerSpecification, cls: 1 | 2, q
     const up = Math.max(0, quote.price(1, true) - quote.price(2, true));
     return { amount: up, why: 'class upgrade with GA 2nd class' };
   }
-  return { amount: quote.price(cls, half), why: half ? (age < 16 ? 'child, half fare' : 'half fare') : 'full fare' };
+  const saver = quote.saver?.(cls, half) ?? false;
+  return { amount: quote.price(cls, half), why: `${half ? (age < 16 ? 'child, half fare' : 'half fare') : 'full fare'}${saver ? ', saver' : ''}`, ...(saver ? { saver: true as const } : {}) };
+}
+
+/** Which prices the passengers need (NOVA is asked only for these): full fare, half fare (Half Fare card, children, GA upgrade). */
+export function pricesNeeded(pax: AnonymousPassengerSpecification[], on: Date): { full: boolean; half: boolean } {
+  const need = { full: false, half: false };
+  const probe: FareQuote = { km: 0, tariff: '', approximate: false, price: (_c, h) => { need[h ? 'half' : 'full'] = true; return 0; } };
+  for (const p of pax) for (const cls of [1, 2] as const) passengerPrice(p, cls, probe, on, pax);
+  return need;
 }
 
 function buildOffer(trip: Trip, pax: AnonymousPassengerSpecification[], cls: 1 | 2, quote: FareQuote): Offer | null {
   const now = new Date();
   const dep = new Date(trip.startTime);
   if (dep.getTime() < now.getTime() - 5 * 60_000) return null;
-  const productId = cls === 2 ? 'SBB-EINZEL-2' : 'SBB-EINZEL-1';
+  const prices = pax.map((p) => passengerPrice(p, cls, quote, dep, pax));
+  // A saver ticket (NOVA's best price, OJP Fare) holds only on the trains of the trip.
+  const saver = prices.some((pr) => pr.saver);
+  const productId = `SBB-${saver ? 'SPAR' : 'EINZEL'}-${cls}`;
   const offerId = newId('of_', 16);
-  const parts: AdmissionOfferPart[] = pax.map((p) => {
-    const pr = passengerPrice(p, cls, quote, dep, pax);
+  const parts: AdmissionOfferPart[] = pax.map((p, k) => {
+    const pr = prices[k]!;
     return {
       id: newId('aop_', 10), summary: `${cls === 2 ? '2nd' : '1st'} class, ${pr.why}`, createdOn: now.toISOString(),
       validFrom: `${zurichDate(dep)}T00:00:00+01:00`, validUntil: new Date(dep.getTime() + 24 * 3600_000).toISOString(),
@@ -245,13 +261,13 @@ function buildOffer(trip: Trip, pax: AnonymousPassengerSpecification[], cls: 1 |
   });
   const total = parts.reduce((s, p) => s + p.price.amount, 0) / 100;
   return {
-    offerId, summary: `${labelOf(trip)}, ${cls === 2 ? '2nd' : '1st'} class single${pax.length > 1 ? `, ${pax.length} travellers` : ''}`,
+    offerId, summary: `${labelOf(trip)}, ${cls === 2 ? '2nd' : '1st'} class ${saver ? 'saver ticket' : 'single'}${pax.length > 1 ? `, ${pax.length} travellers` : ''}`,
     createdOn: now.toISOString(), preBookableUntil: new Date(Math.min(dep.getTime(), now.getTime() + 30 * 60_000)).toISOString(),
     passengerRefs: pax.map((p) => p.externalRef),
-    products: [{ id: productId, code: productId, owner: '1185', summary: `Single ticket ${cls === 2 ? '2nd' : '1st'} class`, flexibility: 'SEMI_FLEX', travelClass: cls === 2 ? 'SECOND' : 'FIRST', serviceClass: { type: 'STANDARD', name: cls === 2 ? '2nd class' : '1st class' }, isTrainBound: false, tariff: quote.tariff }],
+    products: [{ id: productId, code: productId, owner: '1185', summary: saver ? `Saver ticket ${cls === 2 ? '2nd' : '1st'} class, valid only on these trains` : `Single ticket ${cls === 2 ? '2nd' : '1st'} class`, flexibility: saver ? 'NON_FLEX' : 'SEMI_FLEX', travelClass: cls === 2 ? 'SECOND' : 'FIRST', serviceClass: { type: 'STANDARD', name: cls === 2 ? '2nd class' : '1st class' }, isTrainBound: saver, tariff: quote.tariff }],
     tripCoverage: { coveredTripId: trip.id },
     admissionOfferParts: parts,
-    offerSummary: { minimalPrice: chf(total), overallServiceClass: { type: 'STANDARD', name: cls === 2 ? '2nd class' : '1st class' }, overallTravelClass: cls === 2 ? 'SECOND' : 'FIRST', overallFlexibility: 'SEMI_FLEX' },
+    offerSummary: { minimalPrice: chf(total), overallServiceClass: { type: 'STANDARD', name: cls === 2 ? '2nd class' : '1st class' }, overallTravelClass: cls === 2 ? 'SECOND' : 'FIRST', overallFlexibility: saver ? 'NON_FLEX' : 'SEMI_FLEX' },
   };
 }
 

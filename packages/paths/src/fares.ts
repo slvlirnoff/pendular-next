@@ -26,7 +26,8 @@ export interface FareTrip {
 const OJP_MODE: Record<string, string> = { rail: 'rail', bus: 'bus', tram: 'tram', metro: 'metro', boat: 'water', cableway: 'telecabin', funicular: 'funicular' };
 const STOP = /^\d{7}$/;
 
-function fareLeg(l: TripLeg): FareLeg | null {
+/** A ride for the fare service; null when it cannot be named to it (no journey, a stop without a Swiss number). */
+export function fareLeg(l: TripLeg): FareLeg | null {
   const j = l.journey;
   if (!l.line || !j || !l.from.stopId || !l.to.stopId || !STOP.test(l.from.stopId) || !STOP.test(l.to.stopId)) return null;
   const via = (l.intermediateStops ?? []).map((s) => s.stopId).filter((s): s is string => !!s && STOP.test(s));
