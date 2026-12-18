@@ -31,11 +31,10 @@ are in `packages/osdm`.
   (`GET /api/travel-cards` with the access token; `GET /api/customers/{sub}/travel-cards` with the client's
   Basic auth, for the live check before a hold). Fault `card_cancelled` shows every card as cancelled.
 - Stripe: any `sk_test_…` key; webhooks to `STRIPE_WEBHOOK_URL` (default `http://localhost:8791/api/webhooks/stripe`)
-  signed with `STRIPE_WEBHOOK_SECRET` (default `whsec_mock_plaza`). Test cards on the pay page: 4242 succeeds,
-  9995 is declined, 3155 asks for 3-D Secure; the card form takes only these (expiry MM/YY, any CVC), any
-  other number is turned away. Password and CVC never reach the event log.
+  signed with `STRIPE_WEBHOOK_SECRET` (default `whsec_mock_plaza`). The pay page takes one demo card, 4242 4242 4242 4242
+  (expiry MM/YY not past, any CVC); any other number is turned away. A decline comes only from the `decline_all` switch. Password and CVC never reach the event log.
 - Demo helper (`src/shared/demoHelper.ts`): on the SwissPass log-in and Stripe payment pages only, a purple panel that
-  types a demo person or a test card into the form. Closed by default ("Demo helper" button, bottom right), ✕ or Esc
+  types a demo person or the demo card into the form. Closed by default ("Demo helper" button, bottom right), ✕ or Esc
   closes it; it submits only if its box is ticked. Scripts and tests can still POST `persona=<sub>&action=pick` to
   `/authorize`, and `card=<number>&action=pay` to `/pay/:id`.
 - SMAPI: token at `{SMAPI}/oauth2/v2.0/token` (or `/{tenant}/oauth2/v2.0/token`), client `plaza-demo` / `plaza-demo-secret`

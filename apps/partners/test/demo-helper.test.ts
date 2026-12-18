@@ -62,18 +62,19 @@ describe('Stripe payment page with the demo helper', () => {
     return (await r.json()) as { url: string };
   }
 
-  it('has a card form and a closed helper with the three test cards', async () => {
+  it('has a card form and a closed helper with the one demo card', async () => {
     const html = await (await fetch((await session()).url)).text();
     expect(html).toContain('name="cvc"');
     expect(html).toMatch(/<aside class="dh" id="dh-panel"[^>]*hidden>/);
-    for (const n of ['4242 4242 4242 4242', '4000 0000 0000 9995', '4000 0025 0000 3155']) expect(html).toContain(n);
+    expect(html).toContain('4242 4242 4242 4242');
+    expect(html).not.toMatch(/9995|3155|[Tt]est card/);
     expect(html).toContain('Anna Muster');
   });
 
-  it('takes only test cards, checks expiry and CVC, and never logs the CVC', async () => {
+  it('takes only the demo card, checks expiry and CVC, and never logs the CVC', async () => {
     const s = await session();
     const pay = (body: Record<string, string>) => fetch(s.url, { method: 'POST', body: new URLSearchParams({ action: 'pay', ...body }), redirect: 'manual' });
-    expect((await pay({ card: '5555 4444 3333 1111', exp: '12 / 30', cvc: '987' })).headers.get('location')).toContain('error=unknown');
+    for (const card of ['5555 4444 3333 1111', '4000 0000 0000 9995']) expect((await pay({ card, exp: '12 / 30', cvc: '987' })).headers.get('location')).toContain('error=unknown');
     expect((await pay({ card: '4242424242424242', exp: '13/30', cvc: '987' })).headers.get('location')).toContain('error=details');
     expect((await pay({ card: '4242424242424242', exp: '01/20', cvc: '987' })).headers.get('location')).toContain('error=details');
     expect((await pay({ card: '4242424242424242', exp: '12/30', cvc: '987' })).headers.get('location')).toBe('http://localhost:5177/paid');

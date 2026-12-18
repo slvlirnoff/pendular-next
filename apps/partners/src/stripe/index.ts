@@ -9,7 +9,7 @@ import { STRIPE_CONSOLE_JS } from './console.js';
 
 /**
  * Stripe mock: the subset Plaza uses with the official stripe-node SDK (host/port/protocol pointed here):
- * Checkout Sessions, Payment Intents (read), Refunds, a hosted payment page with test-card scenarios, and
+ * Checkout Sessions, Payment Intents (read), Refunds, a hosted payment page that takes one demo card, and
  * signed webhooks (Stripe-Signature: t=..,v1=HMAC-SHA256(secret, "t.payload")). Amounts in minor units.
  */
 
@@ -38,56 +38,46 @@ interface Charge { id: string; object: 'charge'; amount: number; amount_refunded
 interface Refund { id: string; object: 'refund'; amount: number; currency: string; charge: string; payment_intent: string; status: 'succeeded' | 'failed'; reason: string | null; created: number; metadata: Record<string, string> }
 interface StripeEvent { id: string; object: 'event'; api_version: string; created: number; type: string; livemode: false; pending_webhooks: number; request: { id: string | null; idempotency_key: string | null }; data: { object: unknown } }
 
-export const TEST_CARDS = [
-  { number: '4242 4242 4242 4242', outcome: 'succeeds', label: 'Payment succeeds', note: 'The webhook confirms the bookings' },
-  { number: '4000 0000 0000 9995', outcome: 'declined', label: 'Card declined', note: 'Insufficient funds; the seats stay held' },
-  { number: '4000 0025 0000 3155', outcome: '3ds', label: 'Bank asks to confirm', note: 'Shows a mock 3-D Secure step first' },
-] as const;
-
-type Outcome = (typeof TEST_CARDS)[number]['outcome'];
+/** The one demo card the page takes (Cyprien 18.12: no failing-card scenarios; a decline is the console's decline_all switch). */
+export const DEMO_CARD = '4242 4242 4242 4242';
 type PayText = {
-  lang: string; bar: string; notFound: string; expired: string; startAgain: string; back: string; payTo: string; card: string; otherCards: string; declined: string; cancel: string; bank: string; confirmTitle: string; confirm: string; refuse: string;
-  cards: Record<Outcome, { label: string; note: string }>; pay: (amount: string) => string;
+  lang: string; bar: string; notFound: string; expired: string; startAgain: string; back: string; payTo: string; card: string; declined: string; cancel: string; pay: (amount: string) => string;
   cardDetails: string; cardName: string; expiry: string; cvc: string; unknown: string; details: string; email: string;
-  helper: { title: string; intro: string; auto: string; foot: string; group: string; succeeds: string }; expires: (time: string) => string; asks: (amount: string, last4: string) => string;
+  helper: { title: string; intro: string; auto: string; foot: string; card: string }; expires: (time: string) => string; 
 };
 /** The payment page's words, by the locale Plaza sends (the basket's language). */
 const PAY_TEXT: Record<'en' | 'de' | 'fr' | 'it', PayText> = {
   en: {
     cardDetails: 'Card details', cardName: 'Name on card', expiry: 'MM / YY', cvc: 'CVC', email: 'E-mail',
-    unknown: 'This demo takes test cards only. The demo helper fills one in.', details: 'Fill in the expiry date (MM / YY) and the CVC.',
-    helper: { title: 'Fill in a test card', intro: 'Not part of Stripe. It types a test card into the form; you still press Pay.', auto: 'Pay right after filling', foot: 'Expiry 12 / 30, CVC 123.', group: 'To show what goes wrong', succeeds: 'Payment succeeds' },
-    lang: 'en', notFound: 'Payment link not found', expired: 'This payment has expired', startAgain: 'Go back to Plaza to start again.', back: 'Back to Plaza', bar: 'Simulated Stripe Checkout · test cards only, nothing is charged · never enter a real card', payTo: 'Pay Plaza', card: 'Card', otherCards: 'Other test cards',
-    declined: 'Your card was declined. Pick another card.', cancel: 'Cancel and go back to Plaza', bank: 'Your bank · 3-D Secure', confirmTitle: 'Confirm this payment', confirm: 'Confirm', refuse: 'Refuse',
-    cards: { succeeds: { label: 'Test card', note: '' }, declined: { label: 'Card declined', note: 'Insufficient funds; the seats stay held' }, '3ds': { label: 'Bank asks to confirm', note: 'A 3-D Secure step first' } },
-    pay: (a) => `Pay ${a}`, expires: (t) => `This payment page expires at ${t}.`, asks: (a, l) => `Plaza asks for ${a} on the card ending ${l}.`,
+    unknown: 'This demo takes the demo card only. The demo helper fills it in.', details: 'Fill in the expiry date (MM / YY) and the CVC.',
+    helper: { title: 'Fill in the demo card', intro: 'Not part of Stripe. It types the demo card into the form; you still press Pay.', auto: 'Pay right after filling', foot: 'Expiry 12 / 30, CVC 123.', card: 'Demo card' },
+    lang: 'en', notFound: 'Payment link not found', expired: 'This payment has expired', startAgain: 'Go back to Plaza to start again.', back: 'Back to Plaza', bar: 'Simulated Stripe Checkout · demo card only, nothing is charged · never enter a real card', payTo: 'Pay Plaza', card: 'Card',
+    declined: 'Your card was declined.', cancel: 'Cancel and go back to Plaza',
+    pay: (a) => `Pay ${a}`, expires: (t) => `This payment page expires at ${t}.`,
   },
   de: {
     cardDetails: 'Kartenangaben', cardName: 'Name auf der Karte', expiry: 'MM / JJ', cvc: 'CVC', email: 'E-Mail',
-    unknown: 'Diese Demo nimmt nur Testkarten. Der Demo-Helfer füllt eine aus.', details: 'Geben Sie Ablaufdatum (MM / JJ) und CVC ein.',
-    helper: { title: 'Testkarte ausfüllen', intro: 'Nicht Teil von Stripe. Füllt eine Testkarte ins Formular; Bezahlen drücken Sie selbst.', auto: 'Nach dem Ausfüllen gleich bezahlen', foot: 'Ablauf 12 / 30, CVC 123.', group: 'Um Fehler zu zeigen', succeeds: 'Zahlung klappt' },
-    lang: 'de', notFound: 'Zahlungslink nicht gefunden', expired: 'Diese Zahlung ist abgelaufen', startAgain: 'Gehen Sie zurück zu Plaza und beginnen Sie neu.', back: 'Zurück zu Plaza', bar: 'Simuliertes Stripe Checkout · nur Testkarten, es wird nichts belastet · nie eine echte Karte eingeben', payTo: 'Zahlung an Plaza', card: 'Karte', otherCards: 'Andere Testkarten',
-    declined: 'Ihre Karte wurde abgelehnt. Wählen Sie eine andere Karte.', cancel: 'Abbrechen und zurück zu Plaza', bank: 'Ihre Bank · 3-D Secure', confirmTitle: 'Zahlung bestätigen', confirm: 'Bestätigen', refuse: 'Ablehnen',
-    cards: { succeeds: { label: 'Testkarte', note: '' }, declined: { label: 'Karte abgelehnt', note: 'Ungenügende Deckung; die Plätze bleiben reserviert' }, '3ds': { label: 'Bank verlangt Bestätigung', note: 'Zuerst ein 3-D-Secure-Schritt' } },
-    pay: (a) => `${a} bezahlen`, expires: (t) => `Diese Zahlungsseite läuft um ${t} ab.`, asks: (a, l) => `Plaza belastet ${a} auf der Karte mit den Endziffern ${l}.`,
+    unknown: 'Diese Demo nimmt nur die Demokarte. Der Demo-Helfer füllt sie aus.', details: 'Geben Sie Ablaufdatum (MM / JJ) und CVC ein.',
+    helper: { title: 'Demokarte ausfüllen', intro: 'Nicht Teil von Stripe. Füllt die Demokarte ins Formular; Bezahlen drücken Sie selbst.', auto: 'Nach dem Ausfüllen gleich bezahlen', foot: 'Ablauf 12 / 30, CVC 123.', card: 'Demokarte' },
+    lang: 'de', notFound: 'Zahlungslink nicht gefunden', expired: 'Diese Zahlung ist abgelaufen', startAgain: 'Gehen Sie zurück zu Plaza und beginnen Sie neu.', back: 'Zurück zu Plaza', bar: 'Simuliertes Stripe Checkout · nur Demokarte, es wird nichts belastet · nie eine echte Karte eingeben', payTo: 'Zahlung an Plaza', card: 'Karte',
+    declined: 'Ihre Karte wurde abgelehnt.', cancel: 'Abbrechen und zurück zu Plaza',
+    pay: (a) => `${a} bezahlen`, expires: (t) => `Diese Zahlungsseite läuft um ${t} ab.`,
   },
   fr: {
     cardDetails: 'Données de la carte', cardName: 'Nom sur la carte', expiry: 'MM / AA', cvc: 'CVC', email: 'E-mail',
-    unknown: 'Cette démo n’accepte que des cartes de test. L’aide de démo en remplit une.', details: 'Indiquez la date d’expiration (MM / AA) et le CVC.',
-    helper: { title: 'Remplir une carte de test', intro: 'Ne fait pas partie de Stripe. Remplit une carte de test ; vous appuyez vous-même sur Payer.', auto: 'Payer juste après', foot: 'Expiration 12 / 30, CVC 123.', group: 'Pour montrer un échec', succeeds: 'Paiement accepté' },
-    lang: 'fr', notFound: 'Lien de paiement introuvable', expired: 'Ce paiement a expiré', startAgain: 'Revenez à Plaza pour recommencer.', back: 'Retour à Plaza', bar: 'Stripe Checkout simulé · cartes de test uniquement, rien n’est débité · ne saisissez jamais une vraie carte', payTo: 'Paiement à Plaza', card: 'Carte', otherCards: 'Autres cartes de test',
-    declined: 'Votre carte a été refusée. Choisissez une autre carte.', cancel: 'Annuler et revenir à Plaza', bank: 'Votre banque · 3-D Secure', confirmTitle: 'Confirmer ce paiement', confirm: 'Confirmer', refuse: 'Refuser',
-    cards: { succeeds: { label: 'Carte de test', note: '' }, declined: { label: 'Carte refusée', note: 'Fonds insuffisants ; les places restent retenues' }, '3ds': { label: 'La banque demande une confirmation', note: 'D’abord une étape 3-D Secure' } },
-    pay: (a) => `Payer ${a}`, expires: (t) => `Cette page de paiement expire à ${t}.`, asks: (a, l) => `Plaza demande ${a} sur la carte se terminant par ${l}.`,
+    unknown: 'Cette démo n’accepte que la carte de démo. L’aide de démo la remplit.', details: 'Indiquez la date d’expiration (MM / AA) et le CVC.',
+    helper: { title: 'Remplir la carte de démo', intro: 'Ne fait pas partie de Stripe. Remplit la carte de démo ; vous appuyez vous-même sur Payer.', auto: 'Payer juste après', foot: 'Expiration 12 / 30, CVC 123.', card: 'Carte de démo' },
+    lang: 'fr', notFound: 'Lien de paiement introuvable', expired: 'Ce paiement a expiré', startAgain: 'Revenez à Plaza pour recommencer.', back: 'Retour à Plaza', bar: 'Stripe Checkout simulé · carte de démo uniquement, rien n’est débité · ne saisissez jamais une vraie carte', payTo: 'Paiement à Plaza', card: 'Carte',
+    declined: 'Votre carte a été refusée.', cancel: 'Annuler et revenir à Plaza',
+    pay: (a) => `Payer ${a}`, expires: (t) => `Cette page de paiement expire à ${t}.`,
   },
   it: {
     cardDetails: 'Dati della carta', cardName: 'Nome sulla carta', expiry: 'MM / AA', cvc: 'CVC', email: 'E-mail',
-    unknown: 'Questa demo accetta solo carte di test. L’aiuto demo ne compila una.', details: 'Indichi la scadenza (MM / AA) e il CVC.',
-    helper: { title: 'Compilare una carta di test', intro: 'Non fa parte di Stripe. Compila una carta di test; preme lei Pagare.', auto: 'Pagare subito dopo', foot: 'Scadenza 12 / 30, CVC 123.', group: 'Per mostrare un errore', succeeds: 'Pagamento riuscito' },
-    lang: 'it', notFound: 'Link di pagamento non trovato', expired: 'Questo pagamento è scaduto', startAgain: 'Torni a Plaza per ricominciare.', back: 'Torna a Plaza', bar: 'Stripe Checkout simulato · solo carte di test, nessun addebito · non inserisca mai una carta vera', payTo: 'Pagamento a Plaza', card: 'Carta', otherCards: 'Altre carte di test',
-    declined: 'La sua carta è stata rifiutata. Scelga un’altra carta.', cancel: 'Annullare e tornare a Plaza', bank: 'La sua banca · 3-D Secure', confirmTitle: 'Confermare il pagamento', confirm: 'Confermare', refuse: 'Rifiutare',
-    cards: { succeeds: { label: 'Carta di test', note: '' }, declined: { label: 'Carta rifiutata', note: 'Fondi insufficienti; i posti restano riservati' }, '3ds': { label: 'La banca chiede una conferma', note: 'Prima un passaggio 3-D Secure' } },
-    pay: (a) => `Pagare ${a}`, expires: (t) => `Questa pagina di pagamento scade alle ${t}.`, asks: (a, l) => `Plaza chiede ${a} sulla carta che termina con ${l}.`,
+    unknown: 'Questa demo accetta solo la carta demo. L’aiuto demo la compila.', details: 'Indichi la scadenza (MM / AA) e il CVC.',
+    helper: { title: 'Compilare la carta demo', intro: 'Non fa parte di Stripe. Compila la carta demo; preme lei Pagare.', auto: 'Pagare subito dopo', foot: 'Scadenza 12 / 30, CVC 123.', card: 'Carta demo' },
+    lang: 'it', notFound: 'Link di pagamento non trovato', expired: 'Questo pagamento è scaduto', startAgain: 'Torni a Plaza per ricominciare.', back: 'Torna a Plaza', bar: 'Stripe Checkout simulato · solo carta demo, nessun addebito · non inserisca mai una carta vera', payTo: 'Pagamento a Plaza', card: 'Carta',
+    declined: 'La sua carta è stata rifiutata.', cancel: 'Annullare e tornare a Plaza',
+    pay: (a) => `Pagare ${a}`, expires: (t) => `Questa pagina di pagamento scade alle ${t}.`,
   },
 };
 
@@ -303,30 +293,22 @@ export function createStripe(info: MockInfo): Mock {
       c.set('summary', 'The customer left the payment page');
       return c.redirect(s.cancel_url ?? `${info.publicUrl}/pay/${s.id}`);
     }
-    // The page's form: a typed card number (any spacing), expiry and CVC. Only the test cards are taken; a real-looking
+    // The page's form: a typed card number (any spacing), expiry and CVC. Only the demo card is taken; any other
     // number is turned away, never stored. Scripts and tests may send just the card number.
     const digits = (x?: string) => (x ?? '').replace(/\D/g, '');
-    const card = f.card === undefined ? TEST_CARDS[0] : TEST_CARDS.find((x) => digits(x.number) === digits(f.card));
-    if (!card) { c.set('summary', 'Payment page: not a test card, turned away'); return c.redirect(`${info.publicUrl}/pay/${s.id}?error=unknown`); }
-    if (f.step === undefined && ('exp' in f || 'cvc' in f) && (!expiryOk(f.exp) || !/^\d{3,4}$/.test((f.cvc ?? '').trim()))) {
+    if (f.card !== undefined && digits(f.card) !== digits(DEMO_CARD)) { c.set('summary', 'Payment page: not the demo card, turned away'); return c.redirect(`${info.publicUrl}/pay/${s.id}?error=unknown`); }
+    const card = { number: DEMO_CARD };
+    if (('exp' in f || 'cvc' in f) && (!expiryOk(f.exp) || !/^\d{3,4}$/.test((f.cvc ?? '').trim()))) {
       return c.redirect(`${info.publicUrl}/pay/${s.id}?error=details`);
     }
-    let outcome: string = card.outcome;
-    if (faults.on('decline_all')) outcome = 'declined';
-    if (outcome === '3ds' && f.step !== '3ds-ok' && f.step !== '3ds-fail') {
-      s._attempts.push({ at: new Date().toISOString(), card: card.number, outcome: '3-D Secure asked' });
-      const pi = intentFor(s);
-      pi.status = 'requires_action';
-      c.set('summary', 'Card needs 3-D Secure: the mock bank page is shown');
-      return c.html(threeDsPage(s, card.number));
-    }
-    if (f.step === '3ds-fail') outcome = 'declined';
+    // A decline only comes from the console's decline_all switch.
+    const outcome = faults.on('decline_all') ? 'declined' : 'paid';
     const pi = intentFor(s);
     if (outcome === 'declined') {
-      s._attempts.push({ at: new Date().toISOString(), card: card.number, outcome: f.step === '3ds-fail' ? '3-D Secure failed' : 'declined' });
+      s._attempts.push({ at: new Date().toISOString(), card: card.number, outcome: 'declined' });
       pi.status = 'requires_payment_method';
-      pi.last_payment_error = { type: 'card_error', code: 'card_declined', decline_code: f.step === '3ds-fail' ? 'authentication_required' : 'insufficient_funds', message: 'Your card was declined.' };
-      c.set('summary', `Card declined (${card.number.slice(-4)})${faults.on('decline_all') ? ', fault switch' : ''}`);
+      pi.last_payment_error = { type: 'card_error', code: 'card_declined', decline_code: 'insufficient_funds', message: 'Your card was declined.' };
+      c.set('summary', `Card declined (${card.number.slice(-4)}), fault switch`);
       emit('payment_intent.payment_failed', pi, b, 'payment_intent.payment_failed');
       return c.redirect(`${info.publicUrl}/pay/${s.id}?error=declined`);
     }
@@ -394,7 +376,7 @@ export function createStripe(info: MockInfo): Mock {
   const words = (s?: Session) => PAY_TEXT[(s?.locale ?? '').slice(0, 2) as keyof typeof PAY_TEXT] ?? PAY_TEXT.en;
   function payShell(s: Session | undefined, body: string) {
     const w = words(s);
-    return mockPage({ title: 'Stripe Checkout', imitates: 'Stripe Checkout · test cards only, nothing is charged', bar: w.bar, lang: w.lang, body });
+    return mockPage({ title: 'Stripe Checkout', imitates: 'Stripe Checkout · demo card only, nothing is charged', bar: w.bar, lang: w.lang, body });
   }
   const money = (s: Session) => `${s.currency.toUpperCase()} ${(s.amount_total / 100).toFixed(2)}`;
   function payPage(s: Session, error?: string) {
@@ -406,12 +388,10 @@ export function createStripe(info: MockInfo): Mock {
     // The card holder's name for the helper: from the e-mail Plaza sent ("anna.muster@…" → "Anna Muster").
     const holder = (s.customer_email ?? '').split('@')[0]!.split(/[._-]+/).filter(Boolean).map((x) => x.charAt(0).toUpperCase() + x.slice(1)).join(' ');
     const fill = (number: string) => ({ card: number, exp: '12 / 30', cvc: '123', ...(holder ? { holder } : {}) });
-    const [plain, ...others] = TEST_CARDS;
-    const opt = (t: (typeof TEST_CARDS)[number]) => ({ badge: t.outcome === 'succeeds' ? '✓' : t.outcome === 'declined' ? '✕' : '3D', title: t.outcome === 'succeeds' ? w.helper.succeeds : w.cards[t.outcome].label, meta: t.outcome === 'succeeds' ? t.number : w.cards[t.outcome].note, fill: fill(t.number) });
     const helper = demoHelper({
       formId: 'pay-form',
-      text: { ...HELPER_CHROME[lang], title: w.helper.title, intro: w.helper.intro, auto: w.helper.auto, foot: w.helper.foot, group: w.helper.group },
-      groups: [[opt(plain)], others.map(opt)],
+      text: { ...HELPER_CHROME[lang], title: w.helper.title, intro: w.helper.intro, auto: w.helper.auto, foot: w.helper.foot },
+      groups: [[{ badge: '✓', title: w.helper.card, meta: DEMO_CARD, fill: fill(DEMO_CARD) }]],
     });
     return mockPage({ title: 'Stripe Checkout', imitates: 'Stripe Checkout', bar: w.bar, lang: w.lang, extraCss: PAY_CSS + DEMO_HELPER_CSS, after: `${helper}<script>${DEMO_HELPER_JS}</script>`, body: `<div><div class="lbl">${w.payTo}</div><h1 class="tab">${money(s)}</h1></div>
       <div class="card" style="display:grid;gap:4px">${lines}</div>
@@ -425,15 +405,6 @@ export function createStripe(info: MockInfo): Mock {
       <form method="post"><button class="cta ghost" type="submit" name="action" value="cancel">${w.cancel}</button></form>
       <p class="subtle">${w.expires(until)}</p>` });
   }
-  function threeDsPage(s: Session, card: string) {
-    const w = words(s);
-    return payShell(s, `<div><div class="lbl">${w.bank}</div><h1>${w.confirmTitle}</h1></div>
-      <p class="muted">${w.asks(money(s), card.slice(-4))}</p>
-      <form method="post" style="display:grid;gap:8px"><input type="hidden" name="card" value="${card}">
-        <button class="cta" name="step" value="3ds-ok" type="submit">${w.confirm}</button>
-        <button class="cta ghost" name="step" value="3ds-fail" type="submit">${w.refuse}</button></form>`);
-  }
-
   return mock;
 }
 
