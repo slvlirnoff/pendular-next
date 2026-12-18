@@ -8,6 +8,7 @@ import { createContext, type Context, useCallback, useContext, useEffect, useMem
 import { initialLang, LANGS, type Lang } from '../i18n';
 import { pocketApi, type PocketAlerts, type PocketTicket, type PocketView } from './api';
 import { setApiLang } from '../api';
+import { keepLang, keptLang } from '../langLinks';
 import { pt, type PocketKey } from './i18n';
 import { AlertsPage, InvitePage, PassesPage, PeoplePage, ProfilePage, TicketsPage } from './screens';
 import type { Key as PlazaKey } from '../i18n';
@@ -61,9 +62,24 @@ export function PocketApp() {
   const t = useCallback<T>((k, v) => pt(lang, k, v), [lang]);
 
   useEffect(() => {
-    localStorage.setItem('plaza.lang', lang);
+    keepLang(lang);
     document.documentElement.lang = lang;
+    // An address that says the language says the one shown, so that reloading keeps it.
+    const u = new URL(location.href);
+    if (u.searchParams.has('lang') && u.searchParams.get('lang') !== lang) {
+      u.searchParams.set('lang', lang);
+      history.replaceState(history.state, '', u);
+    }
   }, [lang]);
+  // Back to this page kept by the browser as it was: the language may have been changed elsewhere since.
+  useEffect(() => {
+    const on = (e: PageTransitionEvent) => {
+      const k = e.persisted ? keptLang() : null;
+      if (k) setLang(k);
+    };
+    addEventListener('pageshow', on);
+    return () => removeEventListener('pageshow', on);
+  }, []);
   useEffect(() => void pocketApi.session().then((r) => setCustomer(r.customer)).catch(() => setCustomer(null)), []);
 
   const reload = useCallback(() => {
@@ -133,7 +149,7 @@ export function PocketApp() {
       <>
         {head}
         <main className="pmain">
-          {route === 'invite' && arg ? <InvitePage token={arg} signIn={signIn} t={t} /> : (
+          {route === 'invite' && arg ? <InvitePage token={arg} signIn={signIn} t={t} lang={lang} /> : (
             <section className="stack">
               <h1>Pocket</h1>
               <p className="muted">{t('intro')}</p>
@@ -146,7 +162,7 @@ export function PocketApp() {
   }
 
   let page: ReactNode;
-  if (route === 'invite' && arg) page = <InvitePage key={arg} token={arg} t={t} />;
+  if (route === 'invite' && arg) page = <InvitePage key={arg} token={arg} t={t} lang={lang} />;
   else if (route === 'passes') page = <PassesPage />;
   else if (route === 'people') page = <PeoplePage />;
   else if (route === 'alerts') page = <AlertsPage />;

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { BasketView } from '../api';
 import { PATHS_URL, useApp } from '../App';
 import { chf, ddmmyyyy, hm } from '../format';
+import { pathsHref } from '../langLinks';
 import type { Key } from '../i18n';
 import { productTitle, segmentValidity } from './SbbProducts';
 import { SegIcon } from './Icons';
@@ -10,7 +11,7 @@ type Segment = BasketView['segments'][number];
 
 /** One line of the basket: train ticket (rides, class, validity) or a ride (pick-up window, seats). */
 export function SegmentRow({ s, travellers, children }: { s: Segment; travellers: number; children?: ReactNode }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const train = s.kind === 'train';
   const via = s.rides.slice(0, -1).map((r) => r.to);
   if (s.product) {
@@ -67,7 +68,7 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
                 : s.seatNote.next
                   ? t('seatFullNext', { asked: hm(s.seatNote.asked), next: hm(s.seatNote.next) })
                   : t('seatFull', { asked: hm(s.seatNote.asked) })}
-            {s.seatNote.kind === 'full' && <> <a href={PATHS_URL}>{t('openPaths')}</a></>}
+            {s.seatNote.kind === 'full' && <> <a href={pathsHref(PATHS_URL, lang)}>{t('openPaths')}</a></>}
           </span>
         )}
         {/* A full van says it all; an earlier or later run may still get no offer afterwards. */}

@@ -1,4 +1,5 @@
 /** Plaza's screen texts. English is the fallback; every key exists in all four languages (test/i18n.test.ts). */
+import { cameBack, chooseLang, keptLang } from './langLinks';
 import { SBB_TEXTS, type SbbKey } from './i18nSbb';
 export type Lang = 'en' | 'de' | 'fr' | 'it';
 export const LANGS: Lang[] = ['en', 'de', 'fr', 'it'];
@@ -1359,10 +1360,5 @@ export function translate(lang: Lang, key: Key, vars?: Record<string, string | n
 export const plural = (s: string, n: string | number | undefined) => s.replace(/\[\[([^|\]]*)\|([^\]]*)\]\]/g, (_, one: string, other: string) => (Number(n) === 1 ? one : other));
 
 export function initialLang(): Lang {
-  const q = new URLSearchParams(location.search).get('lang');
-  if (q && LANGS.includes(q as Lang)) return q as Lang;
-  const kept = localStorage.getItem('plaza.lang');
-  if (kept && LANGS.includes(kept as Lang)) return kept as Lang;
-  const nav = navigator.language.slice(0, 2);
-  return LANGS.includes(nav as Lang) ? (nav as Lang) : 'en';
+  return chooseLang(new URLSearchParams(location.search).get('lang'), keptLang(), cameBack(), navigator.language);
 }

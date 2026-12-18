@@ -13,6 +13,7 @@ import { PassPage } from './pages/Pass';
 import { TicketPage } from './pages/Ticket';
 import { SbbProductPage } from './components/SbbProducts';
 import { trackPage } from './track';
+import { keepLang, keptLang, pathsHref, withLang } from './langLinks';
 
 /** Pocket, the traveller's wallet: VITE_POCKET_URL (a host of its own), else this build's /pocket/. */
 export const POCKET_URL: string = import.meta.env.VITE_POCKET_URL ?? `${import.meta.env.BASE_URL}pocket/`;
@@ -80,9 +81,24 @@ export function App() {
     api.config().then(setConfig).catch(() => setConfig(null));
   }, [refreshMe]);
   useEffect(() => {
-    localStorage.setItem('plaza.lang', lang);
+    keepLang(lang);
     document.documentElement.lang = lang;
+    // An address that says the language says the one shown, so that reloading keeps it.
+    const u = new URL(location.href);
+    if (u.searchParams.has('lang') && u.searchParams.get('lang') !== lang) {
+      u.searchParams.set('lang', lang);
+      history.replaceState(history.state, '', u);
+    }
   }, [lang]);
+  // Back to this page kept by the browser as it was: the language may have been changed elsewhere since.
+  useEffect(() => {
+    const on = (e: PageTransitionEvent) => {
+      const k = e.persisted ? keptLang() : null;
+      if (k) setLang(k);
+    };
+    addEventListener('pageshow', on);
+    return () => removeEventListener('pageshow', on);
+  }, []);
   useEffect(() => {
     if (panelBasket) followBasket(panelBasket);
   }, [panelBasket]);
@@ -97,7 +113,7 @@ export function App() {
   else if (parts[0] === 'basket' && parts[1]) page = <BasketPage id={parts[1]} step={url.searchParams.get('step') === 'pay' ? 'pay' : 'basket'} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'order' && parts[1]) page = <OrderPage id={parts[1]} sessionId={url.searchParams.get('paid')} token={url.searchParams.get('t')} />;
   else if (parts[0] === 'ticket' && parts[1]) page = <TicketPage link={parts[1]} />;
-  else if (parts[0] === 'me' || parts[0] === 'account') page = <AccountPage pocketUrl={POCKET_URL} />;
+  else if (parts[0] === 'me' || parts[0] === 'account') page = <AccountPage pocketUrl={withLang(POCKET_URL, lang)} />;
   else if (parts[0] === 'terms') page = <TermsPage />;
   else if (parts[0] === 'pass' && parts[1]) page = <PassPage product={parts[1]} />;
   else if (parts[0] === 'sbb' && parts[1]) page = <SbbProductPage group={parts[1]} />;
@@ -121,7 +137,7 @@ export function App() {
             <span className="small subtle tagline">{t('tagline')}</span>
           </Link>
           <nav aria-label="Plaza">
-            <a href={PATHS_URL}>{t('navPaths')}</a>
+            <a href={pathsHref(PATHS_URL, lang)}>{t('navPaths')}</a>
             <Link to="/" className={parts[0] === undefined || ['ride', 'pass', 'sbb'].includes(parts[0]) ? 'on' : undefined}>{t('navCatalogue')}</Link>
             {customer ? (
               <Link to="/me" className={`me${['me', 'account'].includes(parts[0] ?? '') ? ' on' : ''}`}>

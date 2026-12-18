@@ -13,6 +13,70 @@ export function langFromPath(path: string): Lang {
   return isLang(seg) ? seg : 'fr';
 }
 
+/** The language the address says, if it says one. */
+export function langInPath(path: string): Lang | null {
+  const seg = segments(path)[0];
+  return isLang(seg) ? seg : null;
+}
+
+/**
+ * The language chosen last, kept in the browser. Within Plaza (VITE_PATHS_PLAZA_URL) it is the shop's
+ * own ("plaza.lang", apps/plaza/src/langLinks.ts): on the same site, the shop, Pocket and Paths then
+ * keep one language whichever way the visitor goes between them.
+ */
+const LANG_KEY = import.meta.env.VITE_PATHS_PLAZA_URL ? 'plaza.lang' : 'paths.lang';
+
+export function keptLang(): Lang | null {
+  try {
+    const v = localStorage.getItem(LANG_KEY) ?? undefined;
+    return isLang(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function keepLang(lang: Lang): void {
+  try {
+    localStorage.setItem(LANG_KEY, lang);
+  } catch {
+    /* private mode: the links still carry it */
+  }
+}
+
+/**
+ * The language to show. An address that says one is followed (shared links open as they were
+ * shared), except when the page is come back to with Back or Forward: then the visitor may have
+ * changed it since, here or in the shop, and the one chosen last wins. An address without one
+ * (/paths/, as the shop linked it before) takes the one chosen last, else French.
+ */
+export function chooseLang(inPath: Lang | null, kept: Lang | null, back: boolean): Lang {
+  if (kept && (back || !inPath)) return kept;
+  return inPath ?? 'fr';
+}
+
+/** The same address with another language as its first segment (added when it had none). */
+export function pathWithLang(path: string, lang: Lang): string {
+  const segs = segments(path);
+  const rest = isLang(segs[0]) ? segs.slice(1) : segs;
+  return `${BASE}${lang}/${rest.join('/')}`;
+}
+
+/** Writes the language into the address of the page shown, keeping its "?" and "#" parts. */
+export function showLangInAddress(lang: Lang): void {
+  if (langInPath(location.pathname) === lang) return;
+  history.replaceState(history.state, '', pathWithLang(location.pathname, lang) + location.search + location.hash);
+}
+
+/** The page was come back to with Back or Forward, not opened by a link. */
+export const cameBack = (): boolean => (performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type === 'back_forward';
+
+/** The language to open in (see `chooseLang`), written into the address so that every later address keeps it. */
+export function startLang(): Lang {
+  const lang = chooseLang(langInPath(location.pathname), keptLang(), cameBack());
+  showLangInAddress(lang);
+  return lang;
+}
+
 export const pageFromPath = (path: string): Page => (segments(path)[1] === 'widget' ? 'widget' : 'planner');
 
 /**
