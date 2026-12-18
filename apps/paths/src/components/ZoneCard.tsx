@@ -4,6 +4,7 @@ import { rideUrl } from '@pareto/paths/ticket';
 import type { FlexStop, FlexZone } from '@pareto/paths/types';
 import { hhmm } from '@web/lib/format.js';
 import { CONFIG } from '../config.js';
+import { shopRides } from '../lib/book.js';
 import { chf } from '../lib/fares.js';
 import { aheadLabel, groupLabel, hoursLines, ONE, type Group, type ZoneState } from '../lib/flex.js';
 import { dayLabel } from '../lib/time.js';
@@ -44,7 +45,9 @@ export function ZoneCard({ state, onClose, onTo, onPickup, group = ONE }: Props)
   const z: FlexZone = state.zone;
   const travellers = travellersOf(group);
   const who = groupLabel(group, t);
-  const book = rideUrl(CONFIG.rideUrl, z.id, lang, undefined, travellers);
+  // Only a zone the shop serves gets its ride buttons; others keep the operator's own way to book.
+  const sold = shopRides(z.id);
+  const book = sold ? rideUrl(CONFIG.rideUrl, z.id, lang, undefined, travellers) : null;
   const main = z.pickups[0];
   return (
     <article className="card zone-card" aria-labelledby="zone-h">
@@ -127,7 +130,7 @@ export function ZoneCard({ state, onClose, onTo, onPickup, group = ONE }: Props)
           <h3 className="section-title">{t('p.zone.pickups')}</h3>
           <ul className="nearby zone-pickups">
             {z.pickups.slice(0, 12).map((p) => {
-              const from = rideUrl(CONFIG.rideUrl, z.id, lang, p, travellers);
+              const from = sold ? rideUrl(CONFIG.rideUrl, z.id, lang, p, travellers) : null;
               return (
                 <li key={p.id}>
                   <button type="button" className="nearby-row" onClick={() => onPickup(p)}>

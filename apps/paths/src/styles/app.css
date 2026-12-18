@@ -241,6 +241,7 @@ input[type='date'], input[type='time'], input[type='datetime-local'], select { h
 /* "Book" on each row: beside the line of the trip, the row itself still opens the trip. */
 .trips li.has-book { position: relative; }
 .trips li.has-book .trip-chain, .trips li.has-book .trip-foot { padding-right: 92px; }
+.trips li.has-book.is-train .trip-chain, .trips li.has-book.is-train .trip-foot { padding-right: 160px; }
 .trip-book { position: absolute; right: 16px; bottom: 12px; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: var(--radius-md); background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .trip-book:hover { background: var(--accent-dark); color: var(--accent-ink); }
 .trip-book:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -397,12 +398,19 @@ body:has(.widget) { background: var(--surface); }
 .shuttle-message.is-warn { font-style: normal; font-weight: 600; color: var(--signal); }
 .shuttle-note { font-size: 12px; color: var(--text-subtle); }
 .price-parts { font-size: 13px; }
-.zone-strip { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--ondemand); border-radius: var(--radius-md); background: var(--ondemand-tint); color: var(--ondemand); font-weight: 600; text-align: left; }
-.zone-strip span:nth-child(2) { flex: 1; }
-.zone-strip-go { font-size: 20px; line-height: 1; }
-.zone-strip-wrap { margin: 0 0 10px; }
+.zone-strip { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0 0 10px; padding: 0 12px 0 14px; border: 1px solid var(--ondemand); border-radius: var(--radius-md); background: var(--ondemand-tint); color: var(--ondemand); font-weight: 600; line-height: 1.3; text-align: left; }
+.zone-strip:hover { background: #d5ece8; }
+.zone-strip-name { flex: 1 1 0; min-width: 0; padding: 10px 0; }
+/* The pictogram in the strip's teal, not the grey of the file. */
+.zone-strip-icon { flex: none; width: 20px; height: 20px; background: currentColor; -webkit-mask: url('/icons/sbb/taxi-profile-small.svg') center / contain no-repeat; mask: url('/icons/sbb/taxi-profile-small.svg') center / contain no-repeat; }
+.zone-strip-go { flex: none; display: grid; }
+.zone-strip-go svg { width: 18px; height: 18px; }
+/* In a place's card the strip belongs to the two buttons above: the same 8 px between them. */
+.zone-strip-wrap { margin: 8px 0 0; }
 .zone-strip-wrap .zone-strip { margin: 0; }
-.zone-strip-book { width: 100%; margin-top: 6px; }
+.zone-strip-book { width: 100%; margin-top: 8px; }
+.place-card .section-title { margin-top: 20px; }
+.place-card .section-title + .hint { margin: 0; font-size: 14px; }
 .card-icon.is-shuttle { padding: 2px; border-radius: var(--radius-sm); background: var(--ondemand-tint); }
 .zone-status { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-muted); }
 .zone-status.is-open { color: var(--ondemand); }
@@ -432,22 +440,39 @@ body:has(.widget) { background: var(--surface); }
 .tl-wait .tl-body { padding: 4px 0; }
 
 /* --- The shop around Paths (Plaza): its bar on top, the map below ------------------------------ */
-:root { --shop-h: 52px; }
-/* A grid, not a flex row: the row is centred in the bar (align-content) and the name and the
-   links sit on one baseline (align-items), whatever their font sizes. */
-.shop-bar { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: var(--shop-h); display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: baseline; gap: 24px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.shop-brand { font-weight: 800; font-size: 20px; line-height: 1; letter-spacing: -0.01em; color: var(--text); text-decoration: none; }
-.shop-brand b { color: var(--accent); font-weight: 800; }
-.shop-brand:hover { color: var(--text); }
-.shop-bar nav { display: flex; align-items: baseline; gap: 20px; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-block: 4px; scrollbar-width: none; font-size: 13px; font-weight: 500; }
-.shop-bar nav a { flex: none; color: var(--accent); text-decoration: none; white-space: nowrap; }
-.shop-bar nav a:hover { color: var(--accent-dark); }
-.shop-bar nav a[aria-current='page'] { color: var(--text); font-weight: 700; }
+:root { --shop-h: 65px; }
+/* Drawn as the shop draws its header (apps/plaza/src/styles.css, `.top`): the same 64 px row and
+   1 px rule, the same 1080 px column (the shop's --content-max), name, tagline, links, account button and language, in the
+   shop's type (15/24, no tabular figures), so that going from the shop to Plan moves nothing. A
+   grid, not a flex row: the row is centred in the bar (align-content) and the name sits on the
+   baseline of the links (align-items). Keep the two in step. */
+.shop-bar { position: fixed; z-index: 10; top: 0; left: 0; right: 0; background: var(--surface); border-bottom: 1px solid var(--border); font: 400 15px/24px var(--font-sans); font-feature-settings: normal; }
+.shop-bar .in { max-width: 1080px; margin: 0 auto; padding: 0 24px; height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 16px; }
+.shop-brand { display: flex; align-items: baseline; gap: 12px; color: var(--text); text-decoration: none; justify-self: start; max-width: 100%; min-width: 0; }
+.shop-brand:hover { color: var(--text); text-decoration: none; }
+.shop-brand .word { flex: 0 0 auto; font: 800 24px var(--font-sans); letter-spacing: -.02em; }
+.shop-brand .word b { color: var(--accent); font-weight: 800; }
+.shop-brand .tagline { font-size: 13px; line-height: 18px; color: var(--text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shop-bar nav { display: flex; gap: 4px; font: 600 14px var(--font-sans); align-items: center; justify-content: flex-end; min-width: 0; }
+.shop-bar nav > a { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: var(--radius-md); color: var(--text); text-decoration: none; white-space: nowrap; }
+.shop-bar nav > a:hover { background: var(--bg-alt); color: var(--text); }
+.shop-bar nav > a.on { color: var(--accent); background: var(--accent-tint); }
+.shop-bar nav > a.me { border: 1px solid var(--border-control); margin-left: 8px; padding: 0 12px 0 6px; }
+.shop-bar .avatar { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); font: 700 13px var(--font-sans); }
+.shop-bar .avatar.out { background: var(--accent-tint); color: var(--accent); }
+.shop-langs select { height: 40px; border: 0; background: none; padding: 0 4px; font: 600 13px var(--font-sans); color: var(--text-subtle); cursor: pointer; }
+/* The language is picked in the bar: none in the search box. */
+.app.has-shop .bar .lang { display: none; }
+@media (max-width: 900px) { .shop-brand .tagline { display: none; } }
+@media (max-width: 600px) {
+  :root { --shop-h: 57px; }
+  .shop-bar .in { padding: 0 12px; height: 56px; gap: 8px; }
+  .shop-brand .word { font-size: 22px; }
+  .shop-bar nav { gap: 0; font-size: 13px; }
+  .shop-bar nav > a { padding: 0 8px; }
+  .shop-bar nav > a.me { margin-left: 4px; padding: 0 6px; }
+  .shop-bar nav > a.me .avatar + span { display: none; }
+  .shop-langs select { padding: 0 2px; }
+}
 .app.has-shop { top: var(--shop-h); }
 .app.has-shop .panel { max-height: calc(100dvh - var(--shop-h) - 24px); }
-@media (max-width: 720px) {
-  :root { --shop-h: 44px; }
-  .shop-bar { gap: 14px; padding: 0 12px; }
-  .shop-brand { font-size: 18px; }
-  .shop-bar nav { gap: 14px; }
-}
