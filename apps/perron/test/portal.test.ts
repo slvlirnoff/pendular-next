@@ -1,7 +1,7 @@
 /**
  * mybuxi's portal on its Perron: the vans and runs from mybuxi's dispatch, the search over riders (name, SwissPass,
- * booking, place, time), and cancelling a whole booking or a van run. In the public demo a visitor sees and cancels
- * only their own basket's riders.
+ * booking, place, time), and cancelling a whole booking or a van run. The public demo shows and cancels every current
+ * booking too (Cyprien 18.12): a basket in the link only picks the day.
  */
 import { serve } from '@hono/node-server';
 import { createOsdmClient } from '@pareto/osdm';
@@ -80,43 +80,42 @@ describe('mybuxi portal', () => {
     expect(page).toContain('SwissPass 508-114-772');
     expect(page).toContain('child 10');
     expect(page).toContain('Cancel booking (2)');
-    // Another visitor's rider never shows by name.
-    expect(page).not.toContain('Bianchi');
+    // Every current booking shows, not only the basket's (the public demo too).
+    expect(page).toContain('Luca Bianchi');
+    expect(page).not.toContain('Only your riders can be cancelled here');
 
     const search = async (q: Record<string, string>) => (await fetch(`${url(12)}/portal?${new URLSearchParams({ basket: 'B-KELLER', ...q })}`)).text();
     expect(await search({ q: '508114772' })).toContain('Anna Keller');
     expect(await search({ q: 'keller realp' })).toContain('Mia Keller');
     expect(await search({ q: keller.id })).toContain('Anna Keller');
-    expect(await search({ q: 'bianchi' })).toContain('No booking matches');
+    expect(await search({ q: 'bianchi' })).toContain('Luca Bianchi');
+    expect(await search({ q: 'nobody-by-that-name' })).toContain('No booking matches');
     expect(await search({ day, from: '09:30', to: '10:30' })).toContain('Anna Keller');
     expect(await search({ day, from: '13:00', to: '14:00' })).toContain('No booking matches');
-    // A run of seeded rides only is not the visitor's to cancel, and the refusal keeps their basket and day.
-    const ops = await backOffice().get<{ runs: OpsRun[] }>('/x-operations');
-    const seeded = ops.runs.find((r) => Date.parse(r.end) > Date.now() && new Date(r.start).toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' }) === day && r.rides.every((x) => x.kind === 'background'));
-    if (seeded) {
-      const r = await cancel(12, { scope: 'run', id: seeded.id, basket: 'B-KELLER', reason: 'vehicle_unavailable', back: `day=${day}` });
-      expect(r.status).toBe(409);
-      const html = await r.text();
-      expect(html).toContain('None of your bookings is on this run');
-      expect(html).toContain('Anna Keller');
-      expect(html).toContain(`value="${day}"`);
-    }
-    // Without a basket the public portal names no one.
-    expect(await (await fetch(`${url(12)}/portal`)).text()).not.toContain('Keller');
+    // A refusal keeps the basket and the day.
+    const bad = await cancel(12, { scope: 'run', id: 'pool_nope', basket: 'B-KELLER', reason: 'vehicle_unavailable', back: `day=${day}` });
+    expect(bad.status).toBe(404);
+    const html = await bad.text();
+    expect(html).toContain('No such run');
+    expect(html).toContain(`value="${day}"`);
+    // Without a basket the public portal shows every booking too.
+    expect(await (await fetch(`${url(12)}/portal?day=${day}`)).text()).toContain('Anna Keller');
   });
 
-  it('cancels a whole booking in one step, and only the visitor\'s own in the public demo', async () => {
+  it('cancels a whole booking in one step, any visitor\'s in the public demo', async () => {
     const mine = await book(12, 'B-FAM', [{ first: 'Eva', last: 'Roth', born: '1980-05-05' }, { first: 'Jon', last: 'Roth', born: '1979-02-02' }], '8505119', '8505165');
     const theirs = await book(12, 'B-STRANGER', [{ first: 'Ida', last: 'Frei', born: '1970-07-07' }], '8505119', '8505165');
-    expect((await cancel(12, { scope: 'booking', id: theirs.id, basket: 'B-FAM', reason: 'service_disruption' })).status).toBe(404);
     const r = await cancel(12, { scope: 'booking', id: mine.id, basket: 'B-FAM', reason: 'service_disruption', back: `day=${day}` });
     expect(r.status).toBe(303);
     expect(r.headers.get('location')).toContain('cancelled=2');
     for (const t of await records(12, mine.id)) expect(t).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', cancelReason: 'service_disruption' });
     expect((await records(12, theirs.id))[0]!.status).toBe('active');
+    // Another visitor's booking, from a page opened with no basket at all.
+    expect((await cancel(12, { scope: 'booking', id: theirs.id, reason: 'service_disruption' })).status).toBe(303);
+    expect((await records(12, theirs.id))[0]!.status).toBe('cancelled');
   });
 
-  it('cancels a van run and a van\'s day; the public demo refuses a run other visitors share', async () => {
+  it('cancels a van run and a van\'s day, other visitors\' bookings on it included', async () => {
     const a = await book(13, 'B-RUN1', [{ first: 'Max', last: 'Arnold', born: '1975-01-01' }], '8505164', '8505165');
     const b = await book(13, 'B-RUN2', [{ first: 'Zoe', last: 'Baumann', born: '1999-01-01' }], '8505164', '8505165');
     const ops = await backOffice().get<{ runs: OpsRun[] }>(`/x-operations?from=${encodeURIComponent(new Date(at.getTime() - 3600_000).toISOString())}`);
@@ -126,10 +125,6 @@ describe('mybuxi portal', () => {
     expect(page).toContain('Max Arnold');
     expect(page).toContain('Cancel run');
     const pooled = run.rides.some((r) => r.bookingId === b.id);
-    if (pooled) {
-      // The public Perron would not cancel it for one visitor (its records hold none of these; still a refusal, not a cancel).
-      expect((await cancel(12, { scope: 'run', id: run.id, basket: 'B-RUN1', reason: 'vehicle_unavailable', back: `day=${day}` })).status).toBe(409);
-    }
     const r = await cancel(13, { scope: 'run', id: run.id, reason: 'vehicle_unavailable', back: `day=${day}` });
     expect(r.status).toBe(303);
     expect((await records(13, a.id))[0]).toMatchObject({ status: 'cancelled', cancelReason: 'vehicle_unavailable' });

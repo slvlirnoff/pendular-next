@@ -21,6 +21,10 @@ the admin, the mocks and Paths in folders; Pocket's; and one per Perron.
 | `PERRON_SMAPI_ADDRESS` (smapi.perron-demo.pathworkstech.ch) | `plaza-perron` :8811 | SBB's Perron: ticket links and health only |
 | `PERRON_MYBUXI_ADDRESS` (mybuxi.perron-demo.pathworkstech.ch) | `plaza-perron` :8812 | mybuxi's Perron: the provider portal (`/portal`), ticket links, health |
 
+The mybuxi portal is the operator's own, on the hosted demo too (Cyprien 18.12, PR 288): anyone who opens it sees every
+visitor's riders (names, SwissPass numbers) and can cancel any booking, run or van. The full ticket records stay behind the
+Perron keys (`/portal/tickets.json` is gone).
+
 The Perrons' records, the travellers' spaces, their OSDM proxy and webhooks, and Pocket's change nudges
 (`/api/pocket/webhooks/*`) stay on the compose network. No CORS: each host proxies its own `/api`.
 
