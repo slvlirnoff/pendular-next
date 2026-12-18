@@ -4,7 +4,7 @@ import { rideUrl } from '@pareto/paths/ticket';
 import type { FlexStop, FlexZone } from '@pareto/paths/types';
 import { hhmm } from '@web/lib/format.js';
 import { CONFIG } from '../config.js';
-import { shopRides } from '../lib/book.js';
+import { shopRides, shopSellsZone } from '../lib/book.js';
 import { chf } from '../lib/fares.js';
 import { aheadLabel, groupLabel, hoursLines, ONE, type Group, type ZoneState } from '../lib/flex.js';
 import { dayLabel } from '../lib/time.js';
@@ -83,9 +83,9 @@ export function ZoneCard({ state, onClose, onTo, onPickup, group = ONE }: Props)
               {m}
             </span>
           ))}
-          {(z.booking.url || z.booking.phone) && (
+          {((!shopSellsZone(z.id) && z.booking.url) || z.booking.phone) && (
             <span className="shuttle-book">
-              {z.booking.url && (
+              {!shopSellsZone(z.id) && z.booking.url && (
                 <a href={z.booking.url} target="_blank" rel="noreferrer">
                   {t('p.od.online')}
                 </a>

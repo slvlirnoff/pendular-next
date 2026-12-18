@@ -7,6 +7,7 @@ import { legCoords, type Coord } from '../lib/mapdata.js';
 import { dayLabel, sameDay } from '../lib/time.js';
 import { useI18n } from '../i18n/index.js';
 import { LineBadge } from './LineBadge.js';
+import { shopSellsZone } from '../lib/book.js';
 
 function Time({ at }: { at: string }) {
   return (
@@ -24,6 +25,8 @@ export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = O
   const { t, lang } = useI18n();
   const d = l.onDemand;
   const who = groupLabel(group, t);
+  // A shuttle the shop sells is booked with the trip: no link to the operator's own booking page.
+  const url = d && !shopSellsZone(d.zone) ? d.booking.url : undefined;
   const bookBy = d ? (sameDay(d.bookBy, l.departure) ? t('p.od.bookBy', { time: hhmm(d.bookBy) }) : t('p.od.bookByDay', { day: dayLabel(d.bookBy, lang), time: hhmm(d.bookBy) })) : '';
   return (
     <>
@@ -55,10 +58,10 @@ export function ShuttleRide({ leg: l, fromName, toName, final, onShow, group = O
               <li>
                 <b>{bookBy}</b> · {aheadLabel(d.booking, t)}
               </li>
-              {(d.booking.url || d.booking.phone) && (
+              {(url || d.booking.phone) && (
                 <li className="shuttle-book">
-                  {d.booking.url && (
-                    <a href={d.booking.url} target="_blank" rel="noreferrer">
+                  {url && (
+                    <a href={url} target="_blank" rel="noreferrer">
                       {t('p.od.online')}
                     </a>
                   )}
