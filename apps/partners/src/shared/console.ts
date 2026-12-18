@@ -164,7 +164,8 @@ function boot() {
  * neutral look. It is on the customer's way, so no demo tools here: the Behind the scenes panel lives on the shop's /demo.
  * `bar` is the banner in the page's language (default: English "Mock · stands in for …").
  */
-export function mockPage(o: { title: string; imitates: string; body: string; lang?: string; bar?: string; extraCss?: string }): string {
+/** A mock's own page; `bare` leaves out the centred column (the page draws its own), `after` goes after the page (the demo helper, scripts). */
+export function mockPage(o: { title: string; imitates: string; body: string; lang?: string; bar?: string; extraCss?: string; bare?: boolean; after?: string }): string {
   return `<!doctype html><html lang="${attr(o.lang ?? 'en')}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${o.title} (mock)</title>${FAVICON_LINK}<style>${BASE_CSS}
 .shell{display:flex;min-height:100vh}
@@ -182,7 +183,7 @@ h1{margin:0;font:700 24px/30px var(--font-sans)}
 .err{background:var(--signal-tint);color:var(--signal);padding:10px 12px;border-radius:6px;font-weight:600}
 ${o.extraCss ?? ''}</style></head><body><div class="shell"><div class="page">
 <div class="mockbar">${o.bar ?? `Mock · stands in for ${o.imitates}`}</div>
-<div class="content">${o.body}</div></div></div></body></html>`;
+${o.bare ? o.body : `<div class="content">${o.body}</div>`}</div></div>${o.after ?? ''}</body></html>`;
 }
 
 const attr = (s: string) => s.replace(/[&"<>]/g, (ch) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[ch]!);

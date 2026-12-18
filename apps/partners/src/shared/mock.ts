@@ -133,9 +133,9 @@ export function recorder(partner: Partner, skip: (path: string) => boolean): Mid
     if (c.req.method !== 'GET' && c.req.method !== 'DELETE') {
       const text = await c.req.raw.clone().text();
       reqBody = parseMaybe(text, ctype);
-      if (partner === 'swisspass' || partner === 'smapi' || partner === 'ondemand') {
-        if (reqBody && typeof reqBody === 'object' && 'client_secret' in reqBody) (reqBody as Record<string, string>).client_secret = '••••';
-        if (reqBody && typeof reqBody === 'object' && 'code_verifier' in reqBody) (reqBody as Record<string, string>).code_verifier = '••••';
+      // Secrets and what a visitor types into a mock form (password, CVC) never reach the event log.
+      if (reqBody && typeof reqBody === 'object') {
+        for (const k of ['client_secret', 'code_verifier', 'password', 'cvc']) if (k in reqBody) (reqBody as Record<string, string>)[k] = '••••';
       }
     }
     const basketHeader = c.req.header(BASKET_HEADER) ?? c.req.query('demo_basket') ?? undefined;

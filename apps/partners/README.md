@@ -25,13 +25,19 @@ are in `packages/osdm`.
 
 - SwissPass: client `plaza-demo` / `plaza-demo-secret`, redirect URIs on `localhost:`, `127.0.0.1:` or
   `https://paths-demo.pwt.ch/` (`SWISSPASS_CLIENTS` = JSON list to change). Personas: Anna Muster (adult),
-  Luca Bianchi (adult), Mia Keller (teenager), or a new one. Profile: name, birth date, e-mail, phone. Travel cards
+  Luca Bianchi (adult), Mia Keller (teenager), or a new one ("Register now"). The log-in page asks e-mail, then password;
+  every demo account's password is `demo`. Profile: name, birth date, e-mail, phone. Travel cards
   with the scope `travelcards`: Anna holds a Half Fare travelcard, Luca a GA travelcard 2nd class
   (`GET /api/travel-cards` with the access token; `GET /api/customers/{sub}/travel-cards` with the client's
   Basic auth, for the live check before a hold). Fault `card_cancelled` shows every card as cancelled.
 - Stripe: any `sk_test_…` key; webhooks to `STRIPE_WEBHOOK_URL` (default `http://localhost:8791/api/webhooks/stripe`)
   signed with `STRIPE_WEBHOOK_SECRET` (default `whsec_mock_plaza`). Test cards on the pay page: 4242 succeeds,
-  9995 is declined, 3155 asks for 3-D Secure.
+  9995 is declined, 3155 asks for 3-D Secure; the card form takes only these (expiry MM/YY, any CVC), any
+  other number is turned away. Password and CVC never reach the event log.
+- Demo helper (`src/shared/demoHelper.ts`): on the SwissPass log-in and Stripe payment pages only, a purple panel that
+  types a demo person or a test card into the form. Closed by default ("Demo helper" button, bottom right), ✕ or Esc
+  closes it; it submits only if its box is ticked. Scripts and tests can still POST `persona=<sub>&action=pick` to
+  `/authorize`, and `card=<number>&action=pay` to `/pay/:id`.
 - SMAPI: token at `{SMAPI}/oauth2/v2.0/token` (or `/{tenant}/oauth2/v2.0/token`), client `plaza-demo` / `plaza-demo-secret`
   (Paths, which shows the price of its trains from here with `FARES_OSDM`: client `paths` / `paths-demo-secret`).
   A trip is priced as one ticket: the tariff km of all its train legs added up.
