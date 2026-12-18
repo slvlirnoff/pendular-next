@@ -33,6 +33,10 @@ describe('plaza-db', () => {
     const a = await seedShop(db, { now: NOW });
     expect(a.baskets).toBeGreaterThan(350);
     expect(a.orders).toBeGreaterThan(120);
+    // No namesake of the SwissPass demo people: the Anna who signs in is the only Anna Muster in the admin.
+    const people = ['Anna', 'Luca', 'Mia', 'Muster', 'Bianchi', 'Keller'];
+    const names = `array[${people.map((p) => `'${p}'`).join(',')}]`;
+    expect(await count(db, `select count(*)::int n from (select name from customer union all select first_name || ' ' || last_name from companion union all select first_name || ' ' || last_name from traveller) x where string_to_array(name, ' ') && ${names}`)).toBe(0);
     const n = (sql: string) => count(db, sql);
     expect(await n(`select count(*)::int n from orders o where o.total_chf <> (select sum(price_chf) from basket_item i where i.basket_id = o.basket_id)`)).toBe(0);
     expect(await n(`select count(*)::int n from orders o where not exists (select 1 from booking b where b.order_id = o.id)`)).toBe(0);

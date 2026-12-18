@@ -85,7 +85,7 @@ const space = plazaSpace({ db, publicUrl: api, wallets: [{ name: 'Pocket', key: 
 await space.migrate();
 const plazaSpaceClient = perronWallet({ id: 'plaza', name: 'Plaza', base: 'http://plaza-space', prefix: '/x-plaza', key: pocketKey, fetch: (u, init) => Promise.resolve(space.app.fetch(new Request(u, init))) });
 // Demo people (POCKET_DEMO_PEOPLE=0 turns it off): Luca lets Anna book for him, on a first start, after a full reset
-// and at each public-demo visitor's first sign-in as Anna or Luca.
+// and at Anna's or Luca's first sign-in since start (one Anna and one Luca for every visitor).
 const demoPeople = env.POCKET_DEMO_PEOPLE !== '0';
 const wallet = pocket({ db, perrons: wallets, marketplaces: [plazaSpaceClient], cards: (c) => swisspass.cards({ ...c, email: '' }), autoConnect: env.POCKET_AUTO_CONNECT === '1', demoPeople });
 await wallet.migrate();
