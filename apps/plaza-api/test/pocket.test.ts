@@ -189,7 +189,10 @@ beforeAll(async () => {
   // Plain dev: no client of Pocket's own (Pocket at /pocket/ of the shop, the shop's sign-in), new Pockets connected at once.
   const plainSp = swissPass({ issuer: url(1), ...creds, redirectUri: `http://127.0.0.1:${PLAIN}/api/auth/callback` }, bus.log);
   const plainWallet = pocket({ db, perrons: [perronWallet({ id: 'sbb', name: 'SBB', base: url(11), key: 'pocket-test-key' }), perronWallet({ id: 'mybuxi', name: 'mybuxi', base: url(12), key: 'pocket-test-key' })], autoConnect: true });
-  const plainApp = plazaApp({ shop: s, bus, swisspass: plainSp, stripe, ondemand, findBasket, resetStore: () => store.reset(), webUrl: 'http://plaza.test', partners: {}, pocket: plainWallet });
+  const plainApp = plazaApp({ shop: s, bus, swisspass: plainSp, stripe, ondemand, findBasket, resetStore: async () => {
+    await store.reset();
+    await plainWallet.reset();
+  }, seedDemo: () => plainWallet.seedDemo(), webUrl: 'http://plaza.test', partners: {}, pocket: plainWallet });
   servers.push(serve({ fetch: plainApp.fetch, port: PLAIN, hostname: '127.0.0.1' }) as never);
   await new Promise((r) => setTimeout(r, 50));
   anna = await browser(ANNA, true);
@@ -476,4 +479,26 @@ describe('Pocket', () => {
     expect((await mia.call('GET', '/api/pocket/paths-options')).status).toBe(200);
   });
 
+  it('after a full demo reset Luca already lets Anna book for him, with his GA, and both Pockets are connected', async () => {
+    const r = await fetch(`http://127.0.0.1:${PLAIN}/api/demo/reset`, { method: 'POST' });
+    expect(await r.json()).toMatchObject({ ok: true, scope: 'all', people: 'seeded' });
+    const a = await browser(ANNA, true, PLAIN, false);
+    const people = (await a.call('GET', '/api/pocket/people')).json.people;
+    expect(people).toEqual([expect.objectContaining({ via: 'companion', firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03', scopes: ['booking_profile', 'passes', 'tickets_cobooked'] })]);
+    // The shop takes him from her Pocket as before, with his GA read from SwissPass.
+    const id = (await a.call('POST', '/api/baskets/from-paths', { payload, lang: 'en' })).json.id as string;
+    const put = await a.call('PUT', `/api/baskets/${id}/travellers`, {
+      travellers: [
+        { id: '', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12', card: 'none' },
+        { id: '', firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03', card: 'none', pocket: { account: people[0].account, via: 'companion' } },
+      ],
+      contact: { email: 'anna.muster@example.ch' },
+    });
+    expect(put.json.travellers[1]).toMatchObject({ card: 'ga', pocket: { account: people[0].account, via: 'companion' } });
+    // Luca's Pocket: his grant to Anna is listed, and the providers are connected without a first sign-in.
+    const l = await browser(LUCA, false, PLAIN);
+    const me = (await l.call('GET', '/api/pocket/me')).json;
+    expect(me.given).toEqual([expect.objectContaining({ granteeName: 'Anna Muster', scopes: ['booking_profile', 'passes', 'tickets_cobooked'] })]);
+    expect(me.perrons.map((p: any) => `${p.id}:${p.connected}`)).toEqual(['sbb:true', 'mybuxi:true']);
+  });
 });
