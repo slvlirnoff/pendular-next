@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { api, type BasketView } from '../api';
-import { Link, PATHS_URL, useApp } from '../App';
+import { Link, PATHS_URL, POCKET_URL, useApp } from '../App';
 import { Qr } from '../components/Qr';
 import { statusLine } from './Ticket';
 import { passValidity } from '../components/SegmentRow';
 import { productTitle, segmentValidity } from '../components/SbbProducts';
-import { chf, day, ddmmyyyy, hm, isoDate } from '../format';
+import { chf, day, hm, isoDate, minutesBetween } from '../format';
 import type { Key } from '../i18n';
 import { Steps, useBasket } from './Basket';
 import { keepPassForRide, PASS_KIND } from '../passCarry';
@@ -25,7 +25,9 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   // Where the last error shows: at the top, or next to the "not travelling" buttons that caused it.
-  const [msgAt, setMsgAt] = useState<'top' | 'travellers'>('top');
+  const [msgAt, setMsgAt] = useState<'top' | 'lines' | 'travellers'>('top');
+  // The ticket shown full screen: a line and the n-th of its valid codes.
+  const [view, setView] = useState<{ seg: string; n: number } | null>(null);
   const asked = useRef(false);
 
   // The demo dashboard follows only a basket this browser can open (not one a Reset forgot).
@@ -52,7 +54,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   if (err) return <div className="notice warn">{err === 'notFound' ? t('notFound') : t('error', { msg: err })}</div>;
   if (!b) return <p className="muted">{t('loading')}</p>;
 
-  const run = async (fn: () => Promise<BasketView>, at: 'top' | 'travellers' = 'top') => {
+  const run = async (fn: () => Promise<BasketView>, at: 'top' | 'lines' | 'travellers' = 'top') => {
     setBusy(true);
     setMsg('');
     setMsgAt(at);
@@ -93,13 +95,15 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
     );
   }
 
-  const first = b.segments[0]!;
   const last = b.segments[b.segments.length - 1]!;
   const paidAmount = b.payment?.amount.amount ?? b.total;
   const back = refundedTotal(b);
   // A travel card is printed only where it changes a price (SBB lines); mybuxi does not take Half Fare or GA.
   const sbbOrder = b.segments.some((s) => s.gateway === 'smapi');
   const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${!sbbOrder ? '' : x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) ? '' : ` · ${t('notTravelling')}`}`);
+  // The codes the full-screen viewer steps through: the valid tickets of one line.
+  const codes = (segId: string) => (b.segments.find((s) => s.id === segId)?.tickets ?? []).filter((k) => showsCode(b.segments.find((s) => s.id === segId)!, k));
+  const viewSeg = view ? b.segments.find((s) => s.id === view.seg) : undefined;
   return (
     <>
       <Steps at={3} />
@@ -110,6 +114,7 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
             <h1>{b.segments.some((s) => s.product) ? t('productReady') : b.segments.every((s) => s.kind === 'pass') ? t('passReady') : t('bookedTo', { to: last.to.name })}</h1>
             {b.customer?.email && <p className="muted" style={{ margin: 0 }}>{t('sentTo', { email: b.customer.email })}</p>}
           </div>
+          <TripSummary b={b} paid={paidAmount} />
           {msg && msgAt === 'top' && <div className="notice warn">{msg}</div>}
           <article className="ticket">
             <div className="ticket-head">
@@ -118,10 +123,15 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
             </div>
             <div className="card-pad" style={{ paddingBottom: 0 }}>
               <div className="stack-4">{people.map((p) => <span key={p} className="small">{p}</span>)}</div>
-              <span className="small muted">{day(first.departure, lang)} {first.departure.slice(0, 4)}</span>
+              {b.segments.some((s) => (s.tickets ?? []).some((k) => showsCode(s, k))) && <span className="xs subtle">{t('qrHint')}</span>}
             </div>
             <div className="ticket-body">
-              {b.segments.map((s) => <TicketPart key={s.id} s={s} b={b} busy={busy} run={run} />)}
+              {b.segments.map((s, i) => (
+                <Fragment key={s.id}>
+                  {i > 0 && <ChangeBetween a={b.segments[i - 1]!} b={s} />}
+                  <TicketPart s={s} b={b} busy={busy} run={run} open={(n) => setView({ seg: s.id, n })} />
+                </Fragment>
+              ))}
             </div>
             <div className="card-pad stack-8">
               <div className="sumtotal"><span>{paidAmount === 0 ? t('freeTitle') : t('paid')}</span><span className="tab">{chf(paidAmount)}</span></div>
@@ -135,29 +145,138 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
           </article>
         </section>
         <aside className="card card-pad">
-          {b.segments.some((s) => s.booking?.status !== 'refunded' && s.tickets?.some((k) => hasPdf(k) && !k.refunded)) && (
-            <div className="stack-8">
-              <span className="lbl">{t('downloadPdf')}</span>
-              <div className="row">
-                {b.segments.flatMap((s) =>
-                  (s.tickets ?? []).map((k, n) =>
-                    hasPdf(k) && !k.refunded && s.booking?.status !== 'refunded' ? (
-                      <a key={`${s.id}-${n}`} className="cta2 cta-s" href={api.pdfUrl(b.id, s.id, n)} target="_blank" rel="noreferrer">
-                        {s.gateway === 'smapi' ? 'SBB' : 'mybuxi'} · {nameOf(b, k) ?? t('travellers')}
-                      </a>
-                    ) : null,
-                  ),
-                )}
-              </div>
-            </div>
-          )}
-          {b.pathsPayload && <a href={PATHS_URL} className="small">{t('openPaths')}</a>}
           <h2>{t('changePlans')}</h2>
-          <p className="small muted" style={{ margin: 0 }}>{t('cancelFrom', { no: b.orderNo ?? b.id })}</p>
+          {b.status === 'confirmed' && <LineRefunds b={b} busy={busy} run={(fn) => run(fn, 'lines')} msg={msgAt === 'lines' ? msg : ''} />}
           {b.status === 'confirmed' && b.travellers.length > 1 && <TravellerRefunds b={b} busy={busy} run={(fn) => run(fn, 'travellers')} msg={msgAt === 'travellers' ? msg : ''} />}
+          <p className="xs subtle" style={{ margin: 0 }}>{t('orderHelp', { no: b.orderNo ?? b.id })}</p>
         </aside>
       </div>
+      {view && viewSeg && codes(view.seg).length > 0 && (
+        <QrViewer s={viewSeg} b={b} tickets={codes(view.seg)} n={Math.min(view.n, codes(view.seg).length - 1)} go={(n) => setView({ seg: view.seg, n })} close={() => setView(null)} />
+      )}
     </>
+  );
+}
+
+/** Where the trip starts, as the ticket shows it: a shuttle at the start of its pick-up window. */
+const startOf = (s: Segment) => (s.kind === 'ondemand' ? s.window?.start ?? s.departure : s.departure);
+/** Where it ends, as the ticket shows it: a shuttle not bound for a train arrives a ride's length after its window opens. */
+const endOf = (s: Segment) => (s.kind === 'ondemand' && s.window && !s.toTransit ? arrivalAt(s, s.window.start) : s.arrival);
+
+/** The order at a glance: day, from → to with times (validity for passes), travellers, order number, amount; then the next steps. */
+function TripSummary({ b, paid }: { b: BasketView; paid: number }) {
+  const { t, lang, customer } = useApp();
+  const trip = liveTrip(b);
+  const first = trip[0];
+  const last = trip[trip.length - 1];
+  const names = b.travellers.map((x) => x.firstName).join(', ');
+  return (
+    <div className="card card-pad summary">
+      <div className="spread">
+        <span className="lbl">{first ? `${day(startOf(first), lang)} ${startOf(first).slice(0, 4)}` : t('yourOrder')}</span>
+        <span className="xs subtle">{t('orderNo', { no: b.orderNo ?? b.id })}</span>
+      </div>
+      {first && last ? (
+        <div className="journey">
+          <span><b className="tab">{hm(startOf(first))}</b> {first.from.name}</span>
+          <span className="arrow" aria-hidden="true">→</span>
+          <span><b className="tab">{hm(endOf(last))}</b> {last.to.name}</span>
+        </div>
+      ) : null}
+      {b.segments.filter((s) => s.kind === 'pass').map((s) => (
+        <div key={s.id} className="stack-4">
+          <b>{s.product ? productTitle(s, t) : s.pass ? `${t(`pass_${s.pass.product}` as Key)} · mybuxi Gotthard` : s.from.name}</b>
+          <span className="small muted">{s.product ? segmentValidity(s, t) : passValidity(s, t)}</span>
+        </div>
+      ))}
+      <div className="spread">
+        <span className="small">{t('travellersN', { n: b.travellers.length, names })}</span>
+        <span className="small"><span className="muted">{paid === 0 ? t('freeTitle') : t('paid')}</span> <b className="tab">{chf(paid)}</b></span>
+      </div>
+      <div className="row next-steps">
+        {first && last && (
+          <button type="button" className="cta2 cta-s" onClick={() => downloadIcs(b, first, last, t)}>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+            {t('addCalendar')}
+          </button>
+        )}
+        {customer && <a className="cta2 cta-s" href={POCKET_URL}>{t('openInPocket')}</a>}
+        {b.pathsPayload && <a className="cta2 cta-s" href={PATHS_URL}>{t('openPaths')}</a>}
+      </div>
+    </div>
+  );
+}
+
+/** A line with a code still valid on it (not refunded or cancelled for everyone). */
+const live = (s: Segment) => (s.tickets ?? []).some((k) => showsCode(s, k));
+/** The journey's lines that still count: those with a valid code, else (all given back) every line. */
+function liveTrip(b: BasketView): Segment[] {
+  const trip = b.segments.filter((s) => s.kind !== 'pass');
+  const kept = trip.filter(live);
+  return kept.length ? kept : trip;
+}
+
+/** The journey as a calendar event (.ics), made in the browser: the order's first departure to its last arrival. */
+function downloadIcs(b: BasketView, first: Segment, last: Segment, t: ReturnType<typeof useApp>['t']) {
+  const stamp = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const esc = (x: string) => x.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
+  // The page's own address, with its guest token when it has one (not the Stripe return's session id).
+  const here = new URL(location.href);
+  here.searchParams.delete('paid');
+  const url = here.toString();
+  const lines = liveTrip(b)
+    .map((s) => `${hm(startOf(s))} ${s.from.name} → ${hm(endOf(s))} ${s.to.name} (${s.kind === 'train' ? s.rides.map((r) => r.line).join(', ') : `mybuxi, ${t('pickupUntil', { time: hm(s.window?.end ?? s.departure) })}`})`);
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Plaza demo//EN',
+    'BEGIN:VEVENT',
+    `UID:${b.id}@plaza`,
+    `DTSTAMP:${stamp(new Date().toISOString())}`,
+    `DTSTART:${stamp(startOf(first))}`,
+    `DTEND:${stamp(endOf(last))}`,
+    `SUMMARY:${esc(`${first.from.name} → ${last.to.name}`)}`,
+    `LOCATION:${esc(first.from.name)}`,
+    `DESCRIPTION:${esc([t('orderNo', { no: b.orderNo ?? b.id }), ...lines, url].join('\n'))}`,
+    `URL:${url}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ]
+    .map(fold)
+    .join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+  a.download = `${b.orderNo ?? b.id}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/** RFC 5545: lines longer than 75 octets go on, after a CRLF, on lines that start with a space. */
+function fold(line: string): string {
+  const enc = new TextEncoder();
+  const out: string[] = [];
+  let cur = '';
+  for (const ch of line) {
+    if (enc.encode(cur + ch).length > (out.length ? 74 : 75)) {
+      out.push(cur);
+      cur = '';
+    }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+
+/** The change from one line to the next: where, and how many minutes to the next departure or pick-up. */
+function ChangeBetween({ a, b }: { a: Segment; b: Segment }) {
+  const { t } = useApp();
+  if (a.kind === 'pass' || b.kind === 'pass' || !live(a) || !live(b)) return null;
+  const min = minutesBetween(endOf(a), startOf(b));
+  if (min < 0 || min > 180) return null;
+  return (
+    <div className="ticket-change xs">
+      <span aria-hidden="true">↓</span> {t(b.kind === 'ondemand' ? 'changeToPickup' : 'changeAt', { place: a.to.name, min })}
+    </div>
   );
 }
 
@@ -238,11 +357,24 @@ function ShareLink({ link, name }: { link: string; name?: string }) {
     <button
       type="button"
       className="linkbtn"
-      onClick={() => void navigator.clipboard?.writeText(url).then(() => setDone(true)).catch(() => window.prompt(t('ticketCopy'), url))}
+      aria-label={name ? t('ticketLinkFor', { name: name.split(' ')[0]! }) : t('ticketCopy')}
+      onClick={() => {
+        // A phone opens its share sheet (to send the link by message); elsewhere the link is copied.
+        if (navigator.share) return void navigator.share({ title: name ?? 'Plaza', url }).catch(() => undefined);
+        if (!navigator.clipboard) return void window.prompt(t('ticketCopy'), url);
+        void navigator.clipboard.writeText(url).then(() => setDone(true)).catch(() => window.prompt(t('ticketCopy'), url));
+      }}
     >
-      {done ? t('ticketCopied') : name ? t('ticketLinkFor', { name: name.split(' ')[0]! }) : t('ticketCopy')}
+      {done ? t('ticketCopied') : t('ticketShare')}
     </button>
   );
+}
+
+/** A traveller's name under a code: the last name is left out on a phone's grid of codes. */
+function Who({ b, k }: { b: BasketView; k: Ticket }) {
+  const x = k.passengerRef ? b.travellers.find((y) => y.id === k.passengerRef) : undefined;
+  if (!x) return <span>{b.travellers.map((y) => y.firstName).join(', ')}</span>;
+  return <span title={`${x.firstName} ${x.lastName}`}>{x.firstName}<span className="last"> {x.lastName}</span></span>;
 }
 
 const nameOf = (b: BasketView, k: Ticket) => {
@@ -269,18 +401,27 @@ function seatsLeft(s: Segment): number {
   return s.tickets.filter((k) => !k.refunded && !k.refundPending && k.status !== 'cancelled').length;
 }
 
-/** One operator's part: the itinerary, then a QR per traveller (the gateways issue one ticket each). */
-function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
+/** A ticket whose code can be shown: not cancelled, not given back, on a line that is not refunded. */
+const showsCode = (s: Segment, k: Ticket) => s.booking?.status !== 'refunded' && !k.refunded && !(k.cancelledBy === 'operator' && k.status === 'cancelled') && k.status !== 'cancelled';
+/** Who shows a line's tickets to whom. */
+const showTo = (s: Segment, t: ReturnType<typeof useApp>['t']) => (s.product ? t('showId') : s.kind === 'train' ? t('showConductor') : s.kind === 'pass' ? t('passNo') : t('showDriver'));
+/** A line's short name: "Train · SBB", "mybuxi", a pass or a product. */
+const lineName = (s: Segment, t: ReturnType<typeof useApp>['t']) =>
+  s.product ? `${productTitle(s, t)} · SBB` : s.kind === 'train' ? `${t('trainWord')} · SBB` : s.kind === 'pass' ? `${s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · mybuxi` : `mybuxi · ${s.from.name} → ${s.to.name}`;
+
+/** One operator's part: the itinerary, then a QR per traveller (the gateways issue one ticket each); a tap shows it full screen. */
+function TicketPart({ s, b, busy, run, open }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void>; open: (n: number) => void }) {
   const { t } = useApp();
   const basketId = b.id;
   const train = s.kind === 'train';
   const refunded = s.booking?.status === 'refunded';
-  if (s.kind === 'pass' && !s.product) return <PassPart s={s} b={b} busy={busy} run={run} />;
+  if (s.kind === 'pass' && !s.product) return <PassPart s={s} b={b} open={open} />;
   const product = !!s.product;
+  const valid = (s.tickets ?? []).filter((k) => showsCode(s, k));
   return (
     <div className="ticket-part">
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
-        <span className="lbl">{product ? t('showId') : train ? t('showConductor') : t('showDriver')}</span>
+        <span className="lbl">{showTo(s, t)}</span>
         <div className="spread">
           <b>{product ? `${productTitle(s, t)} · SBB` : train ? `${t('trainWord')} · SBB · ${t('class2')}` : `mybuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
           <span className="tab">{s.offer ? chf(keptOf(s)) : ''}</span>
@@ -302,7 +443,7 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
         )}
         {!(refunded && s.refund) && (
           <div className="qrs">
-            {(s.tickets ?? []).map((k) =>
+            {(s.tickets ?? []).map((k, i) =>
               k.cancelledBy === 'operator' && k.status === 'cancelled' ? (
                 <figure key={k.fulfillmentId}>
                   <div className="qr-void"><span className="chip">{t('ticketCancelled')}</span></div>
@@ -320,12 +461,14 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
                 </figure>
               ) : (
                 <figure key={k.fulfillmentId}>
-                  <Qr value={barcode(k)} label={`${product ? t('showId') : train ? t('showConductor') : t('showDriver')}: ${nameOf(b, k) ?? ''}`} />
+                  <button type="button" className="qr-btn" onClick={() => open(valid.indexOf(k))} aria-label={t('qrOpen', { name: nameOf(b, k) ?? t('travellers') })}>
+                    <Qr value={barcode(k)} label="" />
+                  </button>
                   <figcaption className="xs stack-4">
-                    <span>{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}</span>
-                    {k.controlNumber ? <span className="subtle">{k.controlNumber}</span> : null}
-                    {k.status && <span className="subtle">{statusLine(k, t, providerOf(s))}</span>}
-                    {k.link && <ShareLink link={k.link} name={nameOf(b, k)} />}
+                    <Who b={b} k={k} />
+                    {k.controlNumber ? <span className="subtle code">{k.controlNumber}</span> : null}
+                    {k.status && k.status !== 'active' && <span className="subtle">{statusLine(k, t, providerOf(s))}</span>}
+                    <TicketActions b={b} s={s} k={k} n={i} />
                   </figcaption>
                 </figure>
               ),
@@ -339,27 +482,29 @@ function TicketPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: bool
             <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(basketId, s.id))}>{t('tryAgain')}</button>
           </div>
         )}
-        {!refunded && !s.refund && (
-          <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(basketId, s.id))}>{(s.tickets?.length ?? 0) > 1 ? t('refundAskAll') : t('refundAsk')}</button>
-        )}
-        {!refunded && s.refund?.status === 'offered' && (
-          <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(basketId, s.id))}>
-            {t('refundConfirm')}: {offerText(s.refund, t)}
-          </button>
-        )}
       </div>
     </div>
   );
 }
 
-/** A mybuxi pass: its number (what the holder gives when booking a ride), validity, QR, refund before it starts. */
-function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void> }) {
+/** Under a code: the traveller's own link to pass on, and the operator's PDF. */
+function TicketActions({ b, s, k, n }: { b: BasketView; s: Segment; k: Ticket; n: number }) {
+  const { t } = useApp();
+  if (!k.link && !hasPdf(k)) return null;
+  return (
+    <span className="ticket-actions">
+      {k.link && <ShareLink link={k.link} name={nameOf(b, k)} />}
+      {hasPdf(k) && <a className="linkbtn" href={api.pdfUrl(b.id, s.id, n)} target="_blank" rel="noreferrer" aria-label={`PDF ${nameOf(b, k) ?? ''}`}>{t('pdfShort')}</a>}
+    </span>
+  );
+}
+
+/** A mybuxi pass: its number (what the holder gives when booking a ride), validity, QR. Refunding it is under "Change of plans". */
+function PassPart({ s, b, open }: { s: Segment; b: BasketView; open: (n: number) => void }) {
   const { t } = useApp();
   const refunded = s.booking?.status === 'refunded';
   const k = s.tickets?.[0];
   const holder = b.travellers[0];
-  // A weekly or monthly pass is refunded only before its first day; the gateway decides for a 10-ride card.
-  const started = s.pass?.product !== 'MYBUXI_10' && Date.parse(s.pass?.validFrom ?? s.departure) <= Date.now();
   return (
     <div className="ticket-part">
       <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
@@ -374,8 +519,10 @@ function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolea
         {!refunded && k && (
           <div className="qrs">
             <figure>
-              <Qr value={barcode(k)} label={`${t('passNo')} ${s.pass?.number ?? ''}`} />
-              <figcaption className="xs">{s.pass?.number ?? k.controlNumber}</figcaption>
+              <button type="button" className="qr-btn" onClick={() => open(0)} aria-label={t('qrOpen', { name: s.pass?.number ?? '' })}>
+                <Qr value={barcode(k)} label="" />
+              </button>
+              <figcaption className="xs stack-4">{!s.pass?.number && k.controlNumber ? <span>{k.controlNumber}</span> : null}<TicketActions b={b} s={s} k={k} n={0} /></figcaption>
             </figure>
           </div>
         )}
@@ -385,15 +532,108 @@ function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolea
           </div>
         )}
         {refunded && s.refund && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
-        {!refunded && !s.refund && !started && (
-          <button type="button" className="linkbtn" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refundOffer(b.id, s.id))}>{t('refundAsk')}</button>
+      </div>
+    </div>
+  );
+}
+
+/** A line can still be refunded as a whole: not refunded, no refund under way; a weekly or monthly pass only before its first day. */
+function lineRefundable(s: Segment): boolean {
+  if (s.booking?.status === 'refunded' || s.refund?.status === 'confirmed') return false;
+  if (s.kind === 'pass' && !s.product) return s.pass?.product === 'MYBUXI_10' || Date.parse(s.pass?.validFrom ?? s.departure) > Date.now();
+  return (s.tickets ?? []).some((k) => showsCode(s, k));
+}
+
+/** "Change of plans": refund a whole line (every traveller on it), with the operator's offer to confirm. */
+function LineRefunds({ b, busy, run, msg }: { b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void>; msg: string }) {
+  const { t } = useApp();
+  const lines = b.segments.filter(lineRefundable);
+  const passRule = b.segments.find((s) => s.kind === 'pass' && !s.product);
+  if (!lines.length && !passRule) return null;
+  return (
+    <div className="stack-8">
+      {lines.length > 0 && <p className="small" style={{ margin: 0 }}>{t(lines.some((s) => (s.tickets?.length ?? 0) > 1) ? 'linesIntro' : 'linesIntroOne')}</p>}
+      {msg && <div className="notice warn">{msg}</div>}
+      {lines.map((s) => (
+        <div key={s.id} className="refund-line">
+          <span className="small">{lineName(s, t)}</span>
+          {s.refund?.status === 'offered' ? (
+            <button type="button" className="cta2 cta-s" disabled={busy} onClick={() => void run(() => api.refund(b.id, s.id))}>{t('refundConfirm')}: {offerText(s.refund, t)}</button>
+          ) : (
+            <button type="button" className="linkbtn" disabled={busy} onClick={() => void run(() => api.refundOffer(b.id, s.id))}>{(s.tickets?.length ?? 0) > 1 ? t('refundAskAll') : t('refundAsk')}</button>
+          )}
+        </div>
+      ))}
+      {passRule && <span className="xs subtle">{t(passRule.pass?.product === 'MYBUXI_10' ? 'passRefundRule10' : 'passRefundRuleDays')}</span>}
+    </div>
+  );
+}
+
+/** One code full screen, for the conductor's or driver's scanner: large, on white, with the traveller's name; steps through the line's travellers. */
+function QrViewer({ s, b, tickets, n, go, close }: { s: Segment; b: BasketView; tickets: Ticket[]; n: number; go: (n: number) => void; close: () => void }) {
+  const { t } = useApp();
+  const k = tickets[n]!;
+  const shut = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Keys read the latest step and handlers; the mount effect below stays put across steps and the 20 s refresh.
+  const now = useRef({ n, len: tickets.length, go, close });
+  now.current = { n, len: tickets.length, go, close };
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    shut.current?.focus();
+    const key = (e: KeyboardEvent) => {
+      const c = now.current;
+      if (e.key === 'Escape') c.close();
+      else if (e.key === 'ArrowRight' && c.n < c.len - 1) c.go(c.n + 1);
+      else if (e.key === 'ArrowLeft' && c.n > 0) c.go(c.n - 1);
+      else if (e.key === 'Tab' && box.current) {
+        // Focus stays in the dialog: Tab past the last button comes back to the first.
+        const f = [...box.current.querySelectorAll<HTMLElement>('button:not([disabled])')];
+        if (!f.length) return;
+        const i = f.indexOf(document.activeElement as HTMLElement);
+        if (e.shiftKey && i <= 0) {
+          e.preventDefault();
+          f[f.length - 1]!.focus();
+        } else if (!e.shiftKey && (i === -1 || i === f.length - 1)) {
+          e.preventDefault();
+          f[0]!.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', key);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', key);
+      document.body.style.overflow = '';
+      before?.focus?.();
+    };
+  }, []);
+  // At the first or last traveller the button just used goes away: keep focus in the dialog, on Close.
+  useEffect(() => {
+    const a = document.activeElement as HTMLButtonElement | null;
+    if (!box.current?.contains(a) || a?.disabled) shut.current?.focus();
+  }, [n]);
+  const who = nameOf(b, k) ?? (s.pass?.number ? s.pass.number : b.travellers.map((x) => x.firstName).join(', '));
+  return (
+    <div className="qr-view" role="dialog" aria-modal="true" aria-label={`${showTo(s, t)}: ${who}`} onClick={(e) => e.target === e.currentTarget && close()}>
+      <div className="qr-view-in" ref={box}>
+        <div className="spread">
+          <span className="lbl">{showTo(s, t)}</span>
+          <button ref={shut} type="button" className="linkbtn" onClick={close}>{t('close')}</button>
+        </div>
+        <Qr value={barcode(k)} label={`${showTo(s, t)}: ${who}`} />
+        <div className="stack-4" style={{ textAlign: 'center' }}>
+          <b style={{ fontSize: 20 }}>{who}</b>
+          <span className="small muted">{lineName(s, t)}{k.controlNumber ? ` · ${k.controlNumber}` : ''}</span>
+          <span className="xs subtle">{t('notValid')}</span>
+        </div>
+        {tickets.length > 1 && (
+          <div className="spread">
+            <button type="button" className="cta2 cta-s" style={n === 0 ? { visibility: 'hidden' } : undefined} disabled={n === 0} onClick={() => go(n - 1)} aria-label={t('qrPrev')}>‹ {n > 0 ? nameOf(b, tickets[n - 1]!)?.split(' ')[0] ?? '' : ''}</button>
+            <span className="small muted tab">{t('qrOf', { i: n + 1, n: tickets.length })}</span>
+            <button type="button" className="cta2 cta-s" style={n === tickets.length - 1 ? { visibility: 'hidden' } : undefined} disabled={n === tickets.length - 1} onClick={() => go(n + 1)} aria-label={t('qrNext')}>{n < tickets.length - 1 ? nameOf(b, tickets[n + 1]!)?.split(' ')[0] ?? '' : ''} ›</button>
+          </div>
         )}
-        {!refunded && s.refund?.status === 'offered' && (
-          <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(b.id, s.id))}>
-            {t('refundConfirm')}: {offerText(s.refund, t)}
-          </button>
-        )}
-        <span className="xs subtle">{t(s.pass?.product === 'MYBUXI_10' ? 'passRefundRule10' : 'passRefundRuleDays')}</span>
       </div>
     </div>
   );
