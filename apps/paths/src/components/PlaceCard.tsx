@@ -11,7 +11,7 @@ import { placeDetail, placeIcon, placeName, shopName } from '../lib/places.js';
 import { distance } from '../lib/time.js';
 import { useI18n } from '../i18n/index.js';
 import { Departures, type BoardState } from './Departures.js';
-import { Close, FromDot, ToPin } from './Icons.js';
+import { Close, Forward, FromDot, ToPin } from './Icons.js';
 
 /** Stops are looked for this far around a place that is not one. Metres. */
 const NEARBY_M = 600;
@@ -101,9 +101,11 @@ export function PlaceCard(props: Props) {
         return (
           <div key={z.id} className="zone-strip-wrap">
             <button type="button" className="zone-strip" onClick={() => props.onZone?.(z)}>
-              <img src="/icons/sbb/taxi-profile-small.svg" alt="" width={20} height={20} />
-              <span>{t('p.zone.here', { name: z.name })}</span>
-              <span className="zone-strip-go" aria-hidden="true">›</span>
+              <span className="zone-strip-icon" aria-hidden="true" />
+              <span className="zone-strip-name">{t('p.zone.here', { name: z.name })}</span>
+              <span className="zone-strip-go" aria-hidden="true">
+                <Forward />
+              </span>
             </button>
             {book && (
               <a className="button zone-strip-book" href={book} target="_blank" rel="noreferrer" onClick={() => track({ event: 'zone_book', from: 1 })}>

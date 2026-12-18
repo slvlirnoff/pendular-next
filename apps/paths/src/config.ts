@@ -29,6 +29,12 @@ export const CONFIG = {
    * pages, so that planning and booking read as one site. Empty: Paths on its own.
    */
   shopUrl: (env.VITE_PATHS_PLAZA_URL ?? '').replace(/\/$/, ''),
+  /**
+   * The on-demand zones (GTFS-Flex ids) whose rides the shop sells, comma-separated
+   * (VITE_PATHS_SHOP_ZONES). With Plaza: mybuxi Gotthard ("odv_31") by default. Elsewhere Plaza
+   * sells trains only (see `shopSells`).
+   */
+  shopZones: (env.VITE_PATHS_SHOP_ZONES ?? (env.VITE_PATHS_PLAZA_URL ? 'odv_31' : '')).split(',').map((z) => z.trim()).filter(Boolean),
   /** Where the search box widget opens the planner: this site by default. */
   plannerUrl: env.VITE_PATHS_PLANNER_URL ?? '',
 } as const;

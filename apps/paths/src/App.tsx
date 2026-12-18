@@ -357,7 +357,7 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
 
   return (
     <>
-    <ShopBar />
+    <ShopBar onLang={switchLang} />
     <div className={`app is-${screen}${fieldFocused ? ' is-searching' : ''}${CONFIG.shopUrl ? ' has-shop' : ''}`}>
       {/* Not a jump to "#panel": what follows the "#" of the address is the view. */}
       <a
