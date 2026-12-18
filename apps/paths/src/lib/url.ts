@@ -47,6 +47,15 @@ export function decodePlace(v: string | null): PathsPlace | null {
   return { name, kind: KIND[tag] ?? 'point', lat, lon };
 }
 
+/**
+ * An end given by its stop alone, "~Luzern~s8505000" (no position): a shop knows the stops of a ticket by their
+ * number and name, not where they are. The page looks the stop up and puts its position in the address.
+ */
+export function stopOnly(v: string | null): { name: string; stopId: string } | null {
+  const m = /^~([^~]*)~s(.+)$/.exec(v ?? '');
+  return m ? { name: m[1]!, stopId: m[2]! } : null;
+}
+
 const LOCAL_TIME = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 
 export function toQuery(v: View): string {

@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { api, type BasketView } from '../api';
 import { Link, PATHS_URL, POCKET_URL, useApp } from '../App';
+import { pathsTripHref } from '../pathsLink';
 import { Qr } from '../components/Qr';
 import { statusLine } from './Ticket';
 import { passValidity } from '../components/SegmentRow';
@@ -256,8 +257,8 @@ function TripSummary({ b, paid, back }: { b: BasketView; paid: number; back: num
             {t('addCalendar')}
           </button>
         )}
-        {customer && <a className="cta2 cta-s" href={POCKET_URL}>{t('openInPocket')}</a>}
-        {b.pathsPayload && <a className="cta2 cta-s" href={PATHS_URL}>{t('openPaths')}</a>}
+        {customer && <a className="cta2 cta-s" href={POCKET_URL} target="_blank" rel="noopener">{t('openInPocket')}</a>}
+        {b.pathsPayload && <a className="cta2 cta-s" href={pathsTripHref(PATHS_URL, lang, b.pathsPayload)} target="_blank" rel="noopener">{t('openPaths')}</a>}
       </div>
     </div>
   );
