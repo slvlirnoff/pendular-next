@@ -84,10 +84,11 @@ let toldPocket: (accounts: string[], what: string) => void = () => undefined;
 const space = plazaSpace({ db, publicUrl: api, wallets: [{ name: 'Pocket', key: pocketKey, trusted: true }], told: (a, w) => toldPocket(a, w) });
 await space.migrate();
 const plazaSpaceClient = perronWallet({ id: 'plaza', name: 'Plaza', base: 'http://plaza-space', prefix: '/x-plaza', key: pocketKey, fetch: (u, init) => Promise.resolve(space.app.fetch(new Request(u, init))) });
-const wallet = pocket({ db, perrons: wallets, marketplaces: [plazaSpaceClient], cards: (c) => swisspass.cards({ ...c, email: '' }), autoConnect: env.POCKET_AUTO_CONNECT === '1' });
-await wallet.migrate();
-// Demo people (POCKET_DEMO_PEOPLE=0 turns it off): Luca lets Anna book for him, on a first start and after a full reset.
+// Demo people (POCKET_DEMO_PEOPLE=0 turns it off): Luca lets Anna book for him, on a first start, after a full
+// reset, and for each public-demo visitor's own Anna and Luca.
 const demoPeople = env.POCKET_DEMO_PEOPLE !== '0';
+const wallet = pocket({ db, perrons: wallets, demoPeople, marketplaces: [plazaSpaceClient], cards: (c) => swisspass.cards({ ...c, email: '' }), autoConnect: env.POCKET_AUTO_CONNECT === '1' });
+await wallet.migrate();
 if (demoPeople && !(await db.query('select 1 from pocket_account limit 1')).rows.length) await wallet.seedDemo().catch((e) => console.error('pocket demo people', e));
 toldPocket = (accounts, what) => void wallet.spacesChanged('plaza', accounts, what).catch(() => undefined);
 

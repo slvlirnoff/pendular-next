@@ -129,6 +129,8 @@ async function nextEvent(cookie: string, name: string, after: () => Promise<unkn
 }
 
 let close: () => Promise<void>;
+/** Pocket as the public demo runs it: demo people on, each visitor's own copies of Anna and Luca. */
+let visitorWallet: ReturnType<typeof pocket>;
 let anna: Awaited<ReturnType<typeof browser>>;
 let luca: Awaited<ReturnType<typeof browser>>;
 
@@ -181,6 +183,7 @@ beforeAll(async () => {
     cards: (c) => swisspass.cards({ ...c, email: '' }),
   });
   await wallet.migrate();
+  visitorWallet = pocket({ db, perrons: [], demoPeople: true, cards: (c) => swisspass.cards({ ...c, email: '' }) });
   told = (a, w) => void wallet.spacesChanged('plaza', a, w);
   const s = shop({ store, bus, smapi, ondemand, stripe, mail: memoryMailer(), webUrl: 'http://plaza.test', perrons, swisspass, pocket: wallet, alerts: space });
   const findBasket = async (bookingId: string) => (await db.query<{ basket_id: string }>('select basket_id from booking where gateway_booking_id = $1 limit 1', [bookingId])).rows[0]?.basket_id ?? null;
@@ -477,6 +480,24 @@ describe('Pocket', () => {
     expect((await mia.call('GET', '/api/pocket/tickets')).status).toBe(401);
     expect((await mia.call('GET', '/api/pocket/people')).json).toEqual({ people: [] });
     expect((await mia.call('GET', '/api/pocket/paths-options')).status).toBe(200);
+  });
+
+  it("public demo: a visitor's own Anna can book for that visitor's own Luca, with his GA, before Luca ever signs in", async () => {
+    // The SwissPass mock gives each visitor a copy of Anna and Luca: the stock sub + "-<visitor tag>".
+    const annaCopy = { sub: `${ANNA}-v1b2c3`, firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12' } as never;
+    const people = await visitorWallet.people(annaCopy);
+    expect(people).toEqual([expect.objectContaining({ via: 'companion', firstName: 'Luca', lastName: 'Bianchi', scopes: ['booking_profile', 'passes', 'tickets_cobooked'] })]);
+    // His GA is read for his copy, which the mock has not made yet (it has the stock Luca's cards).
+    expect(people[0]!.cards).toEqual([expect.objectContaining({ kind: 'ga', status: 'active' })]);
+    // Only that visitor's pair: another visitor's Anna does not see this Luca, and gets her own.
+    const other = await visitorWallet.people({ sub: `${ANNA}-zz9988`, firstName: 'Anna', lastName: 'Muster' } as never);
+    expect(other).toHaveLength(1);
+    expect(other[0]!.account).not.toBe(people[0]!.account);
+    // The visitor's Luca, signing in later, finds his grant to Anna.
+    const me = await visitorWallet.view({ sub: `${LUCA}-v1b2c3`, firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03' } as never);
+    expect((me as any).given).toEqual([expect.objectContaining({ granteeName: 'Anna Muster' })]);
+    // A person who is not a copy of Anna or Luca gets nobody.
+    expect(await visitorWallet.people({ sub: 'sp-a40e77d2-mia-v1b2c3', firstName: 'Mia', lastName: 'Keller' } as never)).toEqual([]);
   });
 
   it('after a full demo reset Luca already lets Anna book for him, with his GA, and both Pockets are connected', async () => {
