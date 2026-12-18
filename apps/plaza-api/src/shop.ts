@@ -121,6 +121,8 @@ const PREVIEW: Traveller = { id: 'P1', firstName: '', lastName: '', birthDate: '
 const what = (s: Segment) => (s.kind === 'train' ? 'train' : s.product ? 'SBB pass' : s.kind === 'pass' ? 'pass' : 'ride');
 /** A mybuxi pass: one holder, a pass number. An SBB product (s.product) is bought for the whole party. */
 const holderPass = (s: Segment) => s.kind === 'pass' && !s.product;
+/** A line as a traveller's notification names it: the trip, or the pass with its number. */
+const lineName = (s: Segment) => (s.kind === 'pass' ? `${s.from.name}${s.pass?.number ? ` ${s.pass.number}` : ''}` : `${s.from.name} → ${s.to.name}`);
 export const PASS_NAMES: Record<PassProduct, string> = { MYBUXI_WEEK: 'mybuxi Gotthard weekly pass', MYBUXI_MONTH: 'mybuxi Gotthard monthly pass', MYBUXI_10: 'mybuxi Gotthard 10-ride card' };
 
 /** A pass the signed-in customer bought, to show again when booking a ride. */
@@ -559,7 +561,7 @@ export function shop(d: ShopDeps) {
       // The three kinds of refund: a whole segment (s.refund), one traveller's tickets, an operator-cancelled ticket.
       const x = r as Payout & { travellerId?: string; fulfillmentId?: string };
       const seg = b.segments.find((g) => g.refund === r) ?? (x.fulfillmentId ? b.segments.find((g) => g.tickets?.some((k) => k.fulfillmentId === x.fulfillmentId)) : undefined);
-      await tell(b, { kind: 'refund_paid', summary: seg ? `${seg.from.name} → ${seg.to.name}` : orderSummary(b), amount: r.amount, ...personOf(b, x.travellerId), ...(x.fulfillmentId ? { subject: { ticket: x.fulfillmentId } } : {}), text: `${chf(r.amount.amount)} paid back to your card` });
+      await tell(b, { kind: 'refund_paid', summary: seg ? lineName(seg) : orderSummary(b), amount: r.amount, ...personOf(b, x.travellerId), ...(x.fulfillmentId ? { subject: { ticket: x.fulfillmentId } } : {}), text: `${chf(r.amount.amount)} paid back to your card` });
     }
     await refundMail(b, r.amount.amount, mailWhat, problems);
     return b;
@@ -1133,9 +1135,9 @@ export function shop(d: ShopDeps) {
       locked(basketId, async () => {
         const b = await load(basketId);
         const s = b.segments.find((x) => x.id === segId);
-        const what = `the ${s?.kind === 'train' ? 'train ticket' : 'ride'}`;
+        const what = `the ${s?.kind === 'train' ? 'train ticket' : s?.kind === 'pass' ? 'pass' : 'ride'}`;
         // Confirmed, but Stripe failed: try the payment again with the same key.
-        if (s?.refund && owes(s.refund) && b.payment?.paymentIntent) return retryPayBack(b, s.refund, payKey(b, s), what, `${s.from.name} → ${s.to.name}`);
+        if (s?.refund && owes(s.refund) && b.payment?.paymentIntent) return retryPayBack(b, s.refund, payKey(b, s), what, lineName(s));
         if (!s?.refund || s.refund.status !== 'offered' || !s.booking || !canPayBack(b, s.refund.amount.amount)) throw new ShopError('no_refund', 'ask for a refund first', 409);
         const ids = s.refund.fulfillmentIds ?? (s.tickets ?? []).map((k) => k.fulfillmentId);
         const claim: RefundClaim = { id: `RF-${s.refund.offerId}`, segId: s.id, fulfillmentIds: ids, amount: s.refund.amount.amount, max: s.offer?.price.amount ?? 0, reason: 'customer' };
@@ -1153,7 +1155,7 @@ export function shop(d: ShopDeps) {
         if (amount.amount > claim.amount) amount = { ...amount, amount: claim.amount };
         s.refund = { ...s.refund, amount, status: 'confirmed' };
         s.booking.status = 'refunded';
-        return finishPayBack(b, s.refund, payKey(b, s), what, `${s.from.name} → ${s.to.name}`);
+        return finishPayBack(b, s.refund, payKey(b, s), what, lineName(s));
       }),
 
     /**
@@ -1354,11 +1356,11 @@ export function shop(d: ShopDeps) {
           const name = who ? `${who.firstName} ${who.lastName}` : 'a traveller';
           step(b, 'ticket_cancelled_by_operator', `${providerName(s)} cancelled ${name}'s ${what(s)} (${(k.cancelReason ?? 'no reason given').replace(/_/g, ' ')}): refund pending ${chf(k.refundPending?.amount ?? 0)}`, { fulfillmentId: k.fulfillmentId, traveller: k.passengerRef, reason: k.cancelReason, pending: k.refundPending?.amount ?? 0 }, 'refund_pending');
           if (s.kind === 'ondemand' && s.seats) s.seats = Math.max(0, s.seats - 1);
-          if (k.refundPending?.amount) await tell(b, { kind: 'refund_due', summary: `${s.from.name} → ${s.to.name}`, amount: k.refundPending, ...personOf(b, k.passengerRef), ...(k.cancelReason ? { reason: k.cancelReason } : {}), subject: { ticket: k.fulfillmentId }, text: `${providerName(s)} cancelled; Plaza pays back ${chf(k.refundPending.amount)}` });
+          if (k.refundPending?.amount) await tell(b, { kind: 'refund_due', summary: lineName(s), amount: k.refundPending, ...personOf(b, k.passengerRef), ...(k.cancelReason ? { reason: k.cancelReason } : {}), subject: { ticket: k.fulfillmentId }, text: `${providerName(s)} cancelled; Plaza pays back ${chf(k.refundPending.amount)}` });
           if (b.customer?.email) {
             try {
               await d.mail({ ...operatorCancelMail(b, s, name, k, d.webUrl), to: b.customer.email, basketId: b.id });
-              log({ source: 'mail', direction: 'outbound', type: 'mail_sent', summary: `e-mail "${name}'s ride cancelled by ${providerName(s)}" to the customer`, basketId: b.id });
+              log({ source: 'mail', direction: 'outbound', type: 'mail_sent', summary: `e-mail "${name}'s ${what(s)} cancelled by ${providerName(s)}" to the customer`, basketId: b.id });
             } catch (e) {
               step(b, 'mail_failed', `cancellation e-mail not sent: ${problemText(e)}`);
             }

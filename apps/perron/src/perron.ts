@@ -199,13 +199,23 @@ export function createPerron(cfg: PerronConfig) {
     const base = { summary: v.summary, ...(v.legs?.[0]?.departure ? { departure: v.legs[0].departure } : v.validFrom ? { departure: v.validFrom } : {}), subject };
     const traveller = v.passenger.account;
     const buyer = v.purchaser?.account && v.purchaser.account !== traveller ? v.purchaser.account : undefined;
+    // A pass sold as a ticket: the traveller hears of the pass (number in the subject), not of a ticket.
+    const pass = v.kind === 'pass' && v.controlNumber ? { ...base, subject: { ...subject, pass: v.controlNumber } } : null;
     if (!before) {
       // A new ticket as it is issued (not one read again after a restart of the Perron).
-      if (why === 'issued' && v.status === 'active') alert(traveller, { kind: 'ticket_issued', ...base, ...(v.purchaser && buyer ? { by: about(v.purchaser), text: `${name(v.purchaser) || 'Someone'} bought you a ticket` } : {}) });
+      if (why === 'issued' && v.status === 'active') {
+        const by = v.purchaser && buyer ? { by: about(v.purchaser) } : {};
+        if (pass) alert(traveller, { kind: 'pass_issued', ...pass, ...by, text: buyer ? `${name(v.purchaser) || 'Someone'} bought you a pass` : `Your ${cfg.name} pass` });
+        else alert(traveller, { kind: 'ticket_issued', ...base, ...by, ...(buyer ? { text: `${name(v.purchaser) || 'Someone'} bought you a ticket` } : {}) });
+      }
       return;
     }
     if (before === v.status) return;
-    if (v.status === 'cancelled') {
+    if (v.status === 'cancelled' && pass) {
+      const a = { kind: 'pass_revoked', ...pass, reason: 'cancelled_by_issuer', text: `${cfg.name} withdrew the pass` };
+      alert(traveller, a);
+      alert(buyer, { ...a, person: about(v.passenger) });
+    } else if (v.status === 'cancelled') {
       const a = { kind: 'ticket_cancelled', ...base, ...(v.cancelReason ? { reason: v.cancelReason } : {}), text: `${cfg.name} cancelled the ticket` };
       alert(traveller, a);
       alert(buyer, { ...a, person: about(v.passenger) });
@@ -305,6 +315,7 @@ export function createPerron(cfg: PerronConfig) {
     links.set(kept.link, fl.id);
     touched([value.passenger.account, value.purchaser?.account], 'ticket');
     ticketAlerts(value, old?.record.value.status, why);
+    if (value.kind === 'pass' && value.controlNumber) void passTicket(value, old?.record.value.status);
     log(`${cfg.id}: ticket ${fl.id} of ${name(value.passenger) || value.passenger.ref} ${old ? `now ${status}` : 'kept'} (${why})`);
     return kept;
   }
@@ -560,13 +571,37 @@ export function createPerron(cfg: PerronConfig) {
   async function passChanged(n: string) {
     const p = await readPass(n).catch(() => null);
     if (!p) return;
+    // People who already heard of it through the pass's own ticket (cancelled or given back): no second alert.
+    const told = new Set([...tickets.values()].map((k) => k.record.value).filter((v) => v.kind === 'pass' && v.controlNumber === n && v.status !== 'active').flatMap((v) => [v.passenger.account, v.purchaser?.account]));
     for (const [account, sp] of spaces) {
       if (!sp.passes.has(n)) continue;
       const before = sp.passes.get(n)!.value.status;
       const rec = passRecord(sp, p);
       sp.passes.set(n, rec);
       touched([account], 'pass');
-      if (before !== 'revoked' && rec.value.status === 'revoked') alert(account, { kind: 'pass_revoked', summary: rec.value.name ?? rec.value.number ?? 'Pass', subject: { pass: n }, ...(rec.value.revokedReason ? { reason: rec.value.revokedReason } : {}), text: `${cfg.name} withdrew the pass` });
+      if (before !== 'revoked' && rec.value.status === 'revoked' && !told.has(account)) alert(account, { kind: 'pass_revoked', summary: rec.value.name ?? rec.value.number ?? 'Pass', subject: { pass: n }, ...(rec.value.revokedReason ? { reason: rec.value.revokedReason } : {}), text: `${cfg.name} withdrew the pass` });
+    }
+  }
+
+  /**
+   * A pass bought through a marketplace is a ticket of kind pass (its number in controlNumber). Once issued it is
+   * linked in the holder's space, as if they had linked it by number, so a wallet shows it with the passes; when
+   * the ticket is cancelled or given back, every space it is linked to reads the pass again.
+   */
+  async function passTicket(v: Ticket, before: TicketStatus | undefined) {
+    const n = v.controlNumber!.toUpperCase();
+    const holder = v.passenger.account;
+    try {
+      if (v.status === 'active' && holder && !spaceOf(holder).passes.has(n)) {
+        const p = await readPass(n);
+        if (!p) return;
+        const sp = spaceOf(holder);
+        sp.passes.set(n, passRecord(sp, p));
+        touched([holder], 'pass');
+        log(`${cfg.id}: pass ${n} linked to space ${holder} (bought through a marketplace)`);
+      } else if (before && before !== v.status) await passChanged(n);
+    } catch (e) {
+      log(`${cfg.id}: pass ${n} not read (${(e as Error).message})`);
     }
   }
 
@@ -787,6 +822,10 @@ export function createPerron(cfg: PerronConfig) {
       } catch (e) {
         return fail(`Not cancelled: ${why(e)}`, e instanceof OsdmError && e.status === 404 ? 404 : 409);
       }
+      // The pass's own ticket, if a marketplace sold it: read again now (the provider's event follows), so the
+      // record, the seller and the holder's wallet change at once.
+      const sold = [...tickets.values()].find((k) => k.record.value.kind === 'pass' && k.record.value.controlNumber === n);
+      if (sold) await refresh(sold.record.value.bookingId, 'pass cancelled').catch((e) => log(`${cfg.id}: booking ${sold.record.value.bookingId} not read again (${why(e)})`));
       await passChanged(n);
       return c.redirect(`${cfg.publicUrl}/portal?${new URLSearchParams({ ...(basket ? { basket } : {}), pass: n })}`, 303);
     });

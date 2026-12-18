@@ -73,11 +73,22 @@ const CANCEL: Record<Lang, { subject: (who: string) => string; body: (who: strin
   it: { subject: (w) => `Corsa di ${w} annullata`, body: (w, op, trip, owed) => `${op} ha annullato la corsa di ${w} (${trip}). Gli altri biglietti restano validi. Le dobbiamo ${owed}: il supporto Plaza li rimborsa sulla sua carta.`, open: 'Mostra la prenotazione' },
 };
 
+/** The same for a pass (mybuxi withdrew it): the pass's name and number instead of the trip. */
+const CANCEL_PASS: typeof CANCEL = {
+  en: { subject: (w) => `${w}'s pass was cancelled`, body: (w, op, pass, owed) => `${op} cancelled ${w}'s pass (${pass}). We owe you ${owed}: Plaza support pays it back to your card.`, open: 'Show the order' },
+  de: { subject: (w) => `Abo von ${w} storniert`, body: (w, op, pass, owed) => `${op} hat das Abo von ${w} storniert (${pass}). Wir schulden Ihnen ${owed}: der Plaza-Support erstattet den Betrag auf Ihre Karte.`, open: 'Bestellung anzeigen' },
+  fr: { subject: (w) => `Abonnement de ${w} annulé`, body: (w, op, pass, owed) => `${op} a annulé l'abonnement de ${w} (${pass}). Nous vous devons ${owed} : le support Plaza les rembourse sur votre carte.`, open: 'Voir la commande' },
+  it: { subject: (w) => `Abbonamento di ${w} annullato`, body: (w, op, pass, owed) => `${op} ha annullato l'abbonamento di ${w} (${pass}). Le dobbiamo ${owed}: il supporto Plaza li rimborsa sulla sua carta.`, open: "Mostra l'ordine" },
+};
+
 /** The operator cancelled one traveller's ticket: the purchaser is told, and that the money is owed back. */
 export function operatorCancelMail(b: Basket, s: Basket['segments'][number], who: string, k: { refundPending?: { amount: number } }, web: string) {
-  const t = CANCEL[b.lang] ?? CANCEL.en;
+  const pass = s.kind === 'pass';
+  const t = (pass ? CANCEL_PASS : CANCEL)[b.lang] ?? (pass ? CANCEL_PASS : CANCEL).en;
   const op = s.gateway === 'smapi' ? 'SBB' : 'mybuxi';
-  const trip = `${s.from.name} → ${s.to.name}, ${s.window ? `${day(s.window.start)}–${hm(s.window.end)}` : day(s.departure)}`;
+  const trip = pass
+    ? `${s.from.name}${s.pass?.number ? ` ${s.pass.number}` : ''}`
+    : `${s.from.name} → ${s.to.name}, ${s.window ? `${day(s.window.start)}–${hm(s.window.end)}` : day(s.departure)}`;
   const owed = chf(k.refundPending?.amount ?? 0);
   const link = `${web}/order/${b.id}?t=${b.token}`;
   const text = t.body(who, op, trip, owed);
