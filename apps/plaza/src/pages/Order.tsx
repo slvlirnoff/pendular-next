@@ -565,7 +565,8 @@ function lineRefundable(s: Segment): boolean {
 function LineRefunds({ b, busy, run, msg }: { b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void>; msg: string }) {
   const { t } = useApp();
   const lines = b.segments.filter(lineRefundable);
-  const passRule = b.segments.find((s) => s.kind === 'pass' && !s.product);
+  // The pass's refund rule, only while the pass still stands (not withdrawn by mybuxi, not refunded).
+  const passRule = b.segments.find((s) => s.kind === 'pass' && !s.product && s.booking?.status !== 'refunded' && s.refund?.status !== 'confirmed' && (s.tickets ?? []).every((k) => showsCode(s, k)));
   if (!lines.length && !passRule) return null;
   return (
     <div className="stack-8">

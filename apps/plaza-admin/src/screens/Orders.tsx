@@ -98,6 +98,8 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
   const o = data.order;
   const canAct = me.role !== 'operator';
   const pending = Math.round(data.tickets.reduce((n, k) => n + Number(k.refund_pending_chf ?? 0), 0) * 100) / 100;
+  // Nothing to refund here once the operator withdrew every booking: those are paid back with "Pay back" on the ticket.
+  const refundable = data.bookings.some((b) => !withdrawnByOperator(b, data.tickets));
   const bookingStatus = (b: Booking) => (withdrawnByOperator(b, data.tickets) ? 'cancelled' : b.status);
   const refundFor = (ticketId: string) => {
     const tv = data.travellers.find((x) => x.id === data.tickets.find((k) => k.id === ticketId)?.traveller_id);
@@ -131,7 +133,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
         title={t('od.title', { number: o.number })}
         status={<OrderStatus status={o.status} pending={pending} />}
         sub={`${dateTime(o.created_at)} · ${t(`source.${o.source}`)}${o.partner_site ? ` · ${o.partner_site}` : ''} · ${chf(o.total_chf)}`}
-        actions={canAct && o.status !== 'refunded' && <button className="btn primary" onClick={() => setPanel({ kind: 'refund' })}>{t('od.refund')}</button>}
+        actions={canAct && o.status !== 'refunded' && refundable && <button className="btn primary" onClick={() => setPanel({ kind: 'refund' })}>{t('od.refund')}</button>}
       />
       {note && <Notice>{note}</Notice>}
       <div className="grid-3">
