@@ -151,6 +151,8 @@ export const en: PathsDict = {
   'p.fare.partial': 'without the rides outside Switzerland',
   'p.fare.note': 'Half Fare travelcard, 2nd class, single ticket. Indicative price (Alliance SwissPass).',
   'p.fare.noteShop': 'Half Fare travelcard, 2nd class, single ticket. The price this shop charges.',
+  'p.fare.saver': 'Saver',
+  'p.fare.saverNote': 'Saver ticket: valid only on the trains shown, while some are left.',
   'p.occ.title': 'Expected occupancy',
   'p.occ.class1': '1st',
   'p.occ.class2': '2nd',
