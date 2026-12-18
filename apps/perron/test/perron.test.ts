@@ -216,6 +216,14 @@ describe('wallet spaces', () => {
     expect(detail).toContain('shown a ticket link');
     expect(detail).toContain('notification');
     expect(detail).toMatch(/Ticket link<\/span> <b>Luca Bianchi&#39;s ticket/);
+    // Luca's ticket was cancelled: its link says so.
+    expect(detail).toContain('anyone holding it sees the ticket cancelled');
+    // Opened with another day (a search result, the board of today): the ride's own day, with its van.
+    const elsewhere = await (await fetch(`${url(12)}/portal?booking=${encodeURIComponent(b.booking!.id)}&day=2020-01-01`)).text();
+    expect(elsewhere).toMatch(/pick-up <span class="tab">/);
+    expect(elsewhere).toContain(`day=${at.toLocaleDateString('sv-SE', { timeZone: 'Europe/Zurich' })}`);
+    // The records stay behind the keys: no JSON of them on the portal.
+    expect((await fetch(`${url(12)}/portal/tickets.json`)).status).toBe(404);
     // A link is a key: the page shows only its start.
     expect(detail).not.toContain(lucas.records[0]!.link);
     // A rider cancelled from the booking page comes back to it.

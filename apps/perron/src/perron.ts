@@ -672,13 +672,9 @@ export function createPerron(cfg: PerronConfig) {
     const hmOk = (s?: string) => (s && /^\d{2}:\d{2}$/.test(s) ? s : '');
     /**
      * The portal is mybuxi's own: it names and cancels every current booking, the public demo included (Cyprien
-     * 18.12). A basket in the link only picks the day the page opens on (tickets.json still filters by it).
+     * 18.12). A basket in the link only picks the day the page opens on. The page shows what the board needs; the
+     * full records (barcodes, documents, accounts) stay behind the keys of /x-perron.
      */
-    const shown = (c: Context) => {
-      const basket = c.req.query('basket') ?? '';
-      return [...tickets.values()].filter((k) => !basket || k.basketId === basket).sort((a, b) => b.record.rev - a.record.rev).slice(0, 60);
-    };
-    const row = (k: Kept): PortalTicket => ({ ...k.record.value, rev: k.record.rev });
     const ageOn = (birth: string | undefined, on: string | undefined) => {
       if (!birth) return undefined;
       const d = new Date(on ?? Date.now());
@@ -822,7 +818,8 @@ export function createPerron(cfg: PerronConfig) {
       const ks = [...tickets.values()].filter((k) => k.record.value.bookingId === id);
       const first = ks[0]?.record.value;
       const dep = first?.legs?.find((l) => l.mode === 'ondemand')?.departure ?? first?.legs?.[0]?.departure;
-      const day = ymdOk(qp('day')) ?? (dep ? zurichDay(Date.parse(dep)) : zurichDay());
+      // The ride's own day first (a link from a search or another day carries the board's day).
+      const day = dep ? zurichDay(Date.parse(dep)) : (ymdOk(qp('day')) ?? zurichDay());
       let found: { ride: OpsRide; van?: string } | undefined;
       try {
         const ops = await readOps(day);
@@ -877,7 +874,10 @@ export function createPerron(cfg: PerronConfig) {
       // The link of each ticket (what a purchaser passes on): whoever holds it reads that one ticket.
       for (const k of ks) {
         const until = k.linkUntil ? new Date(k.linkUntil).toISOString() : undefined;
-        connections.push({ kind: 'link', title: `${name(k.record.value.passenger) || 'Rider'}'s ticket`, lines: [`${k.link.slice(0, cfg.id.length + 5)}… · ${until && Date.parse(until) < Date.now() ? 'expired' : `works${until ? ` until ${at(until)}` : ''}`} · anyone holding it reads this ticket.`] });
+        const st = k.record.value.status;
+        const state = until && Date.parse(until) < Date.now() ? 'expired' : `works${until ? ` until ${at(until)}` : ''}`;
+        const shows = st === 'active' ? 'anyone holding it reads this ticket' : `anyone holding it sees the ticket ${st === 'cancelled' ? 'cancelled' : st}`;
+        connections.push({ kind: 'link', title: `${name(k.record.value.passenger) || 'Rider'}'s ticket`, lines: [`${k.link.slice(0, cfg.id.length + 5)}… · ${state} · ${shows}.`] });
       }
       const purchaser = first?.purchaser ? name(first.purchaser) : info?.purchaser ? name(info.purchaser) : '';
       const n = Number(qp('cancelled') ?? NaN);
@@ -893,7 +893,8 @@ export function createPerron(cfg: PerronConfig) {
     }
 
     app.get('/portal', async (c) => c.html(await view(c)));
-    app.get('/portal/tickets.json', (c) => c.json({ rev, tickets: shown(c).map(row) }));
+    // The records as JSON were the portal's once; never public (barcodes, documents, birth dates, accounts).
+    app.get('/portal/tickets.json', (c) => c.json({ error: 'not_found' }, 404));
     /** mybuxi withdraws a pass (through its own system); every space it is linked to shows it revoked. */
     app.post('/portal/passes/cancel', async (c) => {
       const form = await c.req.parseBody();
