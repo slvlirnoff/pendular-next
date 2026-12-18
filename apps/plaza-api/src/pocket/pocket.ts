@@ -647,13 +647,11 @@ export function pocket(d: PocketDeps) {
       });
       // A seeded account is not new at its first sign-in, so it is connected here, like a first sign-in would.
       if (d.autoConnect) {
-        for (const account of fresh) {
-          for (const p of sources) {
-            await db.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [account, p.id]);
-            // A provider not up yet: the first read connects again (inSpace).
-            await connectSpace(p, account).catch(() => undefined);
-          }
-        }
+        // All at once: one provider not answering must not hold up the reset (the first read connects again, inSpace).
+        await Promise.allSettled(fresh.flatMap((account) => sources.map(async (p) => {
+          await db.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [account, p.id]);
+          await connectSpace(p, account);
+        })));
       }
       return { accounts: fresh.length };
     },

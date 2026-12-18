@@ -490,12 +490,12 @@ export function createApp(o: AppOptions) {
     } catch {
       return c.json({ error: 'shop_unreachable', message: 'The shop API did not answer.' }, 502);
     }
-    const body = (await r.json().catch(() => ({}))) as { ok?: boolean; scope?: string; partners?: string; message?: string };
+    const body = (await r.json().catch(() => ({}))) as { ok?: boolean; scope?: string; partners?: string; people?: string; message?: string };
     if (!r.ok || !body.ok || body.scope !== 'all') return c.json({ error: 'shop_reset_failed', message: `The shop could not reset: ${body.message ?? `HTTP ${r.status}`}` }, 502);
     await db.query('delete from setting where key = $1', [faultsKey]);
     const seeded = o.reseed ? await seedShop(db) : null;
-    await audit(c.get('session').staff, 'demo_reset', null, { partners: body.partners, seeded });
-    return c.json({ ok: true, partners: body.partners ?? 'not configured', seeded });
+    await audit(c.get('session').staff, 'demo_reset', null, { partners: body.partners, people: body.people, seeded });
+    return c.json({ ok: true, partners: body.partners ?? 'not configured', people: body.people ?? 'not configured', seeded });
   }
   app.get('/settings/audit', async (c) => {
     const denied = need(c, 'admin');
