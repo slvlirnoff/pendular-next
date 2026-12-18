@@ -220,7 +220,8 @@ fieldset.field legend { padding: 0; margin-bottom: 4px; }
 .qr-view-in { background: #fff; color: var(--text); border-radius: var(--radius-lg); padding: 20px; width: min(420px, 100%); display: flex; flex-direction: column; gap: 16px; }
 .qr-view-in .qr { width: 100%; height: auto; aspect-ratio: 1; border: 0; }
 @media (max-width: 600px) {
-  .qrs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 8px; }
+  .qrs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .qrs figcaption .last { display: none; }
   .qrs figcaption .code { display: none; }
   .ticket-actions { gap: 4px 10px; }
   .qrs figure, .qrs .qr-void, .qr-btn, .qr-btn .qr { width: 100%; }

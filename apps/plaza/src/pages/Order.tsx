@@ -166,7 +166,7 @@ const endOf = (s: Segment) => (s.kind === 'ondemand' && s.window && !s.toTransit
 /** The order at a glance: day, from → to with times (validity for passes), travellers, order number, amount; then the next steps. */
 function TripSummary({ b, paid }: { b: BasketView; paid: number }) {
   const { t, lang, customer } = useApp();
-  const trip = b.segments.filter((s) => s.kind !== 'pass');
+  const trip = liveTrip(b);
   const first = trip[0];
   const last = trip[trip.length - 1];
   const names = b.travellers.map((x) => x.firstName).join(', ');
@@ -207,6 +207,15 @@ function TripSummary({ b, paid }: { b: BasketView; paid: number }) {
   );
 }
 
+/** A line with a code still valid on it (not refunded or cancelled for everyone). */
+const live = (s: Segment) => (s.tickets ?? []).some((k) => showsCode(s, k));
+/** The journey's lines that still count: those with a valid code, else (all given back) every line. */
+function liveTrip(b: BasketView): Segment[] {
+  const trip = b.segments.filter((s) => s.kind !== 'pass');
+  const kept = trip.filter(live);
+  return kept.length ? kept : trip;
+}
+
 /** The journey as a calendar event (.ics), made in the browser: the order's first departure to its last arrival. */
 function downloadIcs(b: BasketView, first: Segment, last: Segment, t: ReturnType<typeof useApp>['t']) {
   const stamp = (iso: string) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -215,8 +224,7 @@ function downloadIcs(b: BasketView, first: Segment, last: Segment, t: ReturnType
   const here = new URL(location.href);
   here.searchParams.delete('paid');
   const url = here.toString();
-  const lines = b.segments
-    .filter((s) => s.kind !== 'pass')
+  const lines = liveTrip(b)
     .map((s) => `${hm(startOf(s))} ${s.from.name} → ${hm(endOf(s))} ${s.to.name} (${s.kind === 'train' ? s.rides.map((r) => r.line).join(', ') : `mybuxi, ${t('pickupUntil', { time: hm(s.window?.end ?? s.departure) })}`})`);
   const ics = [
     'BEGIN:VCALENDAR',
@@ -233,7 +241,9 @@ function downloadIcs(b: BasketView, first: Segment, last: Segment, t: ReturnType
     `URL:${url}`,
     'END:VEVENT',
     'END:VCALENDAR',
-  ].join('\r\n');
+  ]
+    .map(fold)
+    .join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
   a.download = `${b.orderNo ?? b.id}.ics`;
@@ -241,10 +251,26 @@ function downloadIcs(b: BasketView, first: Segment, last: Segment, t: ReturnType
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/** RFC 5545: lines longer than 75 octets go on, after a CRLF, on lines that start with a space. */
+function fold(line: string): string {
+  const enc = new TextEncoder();
+  const out: string[] = [];
+  let cur = '';
+  for (const ch of line) {
+    if (enc.encode(cur + ch).length > (out.length ? 74 : 75)) {
+      out.push(cur);
+      cur = '';
+    }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.join('\r\n ');
+}
+
 /** The change from one line to the next: where, and how many minutes to the next departure or pick-up. */
 function ChangeBetween({ a, b }: { a: Segment; b: Segment }) {
   const { t } = useApp();
-  if (a.kind === 'pass' || b.kind === 'pass') return null;
+  if (a.kind === 'pass' || b.kind === 'pass' || !live(a) || !live(b)) return null;
   const min = minutesBetween(endOf(a), startOf(b));
   if (min < 0 || min > 180) return null;
   return (
@@ -344,6 +370,13 @@ function ShareLink({ link, name }: { link: string; name?: string }) {
   );
 }
 
+/** A traveller's name under a code: the last name is left out on a phone's grid of codes. */
+function Who({ b, k }: { b: BasketView; k: Ticket }) {
+  const x = k.passengerRef ? b.travellers.find((y) => y.id === k.passengerRef) : undefined;
+  if (!x) return <span>{b.travellers.map((y) => y.firstName).join(', ')}</span>;
+  return <span title={`${x.firstName} ${x.lastName}`}>{x.firstName}<span className="last"> {x.lastName}</span></span>;
+}
+
 const nameOf = (b: BasketView, k: Ticket) => {
   const x = k.passengerRef ? b.travellers.find((y) => y.id === k.passengerRef) : undefined;
   return x ? `${x.firstName} ${x.lastName}` : undefined;
@@ -432,7 +465,7 @@ function TicketPart({ s, b, busy, run, open }: { s: Segment; b: BasketView; busy
                     <Qr value={barcode(k)} label="" />
                   </button>
                   <figcaption className="xs stack-4">
-                    <span>{nameOf(b, k) ?? b.travellers.map((x) => x.firstName).join(', ')}</span>
+                    <Who b={b} k={k} />
                     {k.controlNumber ? <span className="subtle code">{k.controlNumber}</span> : null}
                     {k.status && k.status !== 'active' && <span className="subtle">{statusLine(k, t, providerOf(s))}</span>}
                     <TicketActions b={b} s={s} k={k} n={i} />
@@ -489,7 +522,7 @@ function PassPart({ s, b, open }: { s: Segment; b: BasketView; open: (n: number)
               <button type="button" className="qr-btn" onClick={() => open(0)} aria-label={t('qrOpen', { name: s.pass?.number ?? '' })}>
                 <Qr value={barcode(k)} label="" />
               </button>
-              <figcaption className="xs stack-4"><span>{s.pass?.number ?? k.controlNumber}</span><TicketActions b={b} s={s} k={k} n={0} /></figcaption>
+              <figcaption className="xs stack-4">{!s.pass?.number && k.controlNumber ? <span>{k.controlNumber}</span> : null}<TicketActions b={b} s={s} k={k} n={0} /></figcaption>
             </figure>
           </div>
         )}
@@ -541,13 +574,31 @@ function QrViewer({ s, b, tickets, n, go, close }: { s: Segment; b: BasketView; 
   const { t } = useApp();
   const k = tickets[n]!;
   const shut = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // Keys read the latest step and handlers; the mount effect below stays put across steps and the 20 s refresh.
+  const now = useRef({ n, len: tickets.length, go, close });
+  now.current = { n, len: tickets.length, go, close };
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     shut.current?.focus();
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-      else if (e.key === 'ArrowRight' && n < tickets.length - 1) go(n + 1);
-      else if (e.key === 'ArrowLeft' && n > 0) go(n - 1);
+      const c = now.current;
+      if (e.key === 'Escape') c.close();
+      else if (e.key === 'ArrowRight' && c.n < c.len - 1) c.go(c.n + 1);
+      else if (e.key === 'ArrowLeft' && c.n > 0) c.go(c.n - 1);
+      else if (e.key === 'Tab' && box.current) {
+        // Focus stays in the dialog: Tab past the last button comes back to the first.
+        const f = [...box.current.querySelectorAll<HTMLElement>('button:not([disabled])')];
+        if (!f.length) return;
+        const i = f.indexOf(document.activeElement as HTMLElement);
+        if (e.shiftKey && i <= 0) {
+          e.preventDefault();
+          f[f.length - 1]!.focus();
+        } else if (!e.shiftKey && (i === -1 || i === f.length - 1)) {
+          e.preventDefault();
+          f[0]!.focus();
+        }
+      }
     };
     window.addEventListener('keydown', key);
     document.body.style.overflow = 'hidden';
@@ -556,11 +607,16 @@ function QrViewer({ s, b, tickets, n, go, close }: { s: Segment; b: BasketView; 
       document.body.style.overflow = '';
       before?.focus?.();
     };
-  }, [n, tickets.length, go, close]);
+  }, []);
+  // At the first or last traveller the button just used goes away: keep focus in the dialog, on Close.
+  useEffect(() => {
+    const a = document.activeElement as HTMLButtonElement | null;
+    if (!box.current?.contains(a) || a?.disabled) shut.current?.focus();
+  }, [n]);
   const who = nameOf(b, k) ?? (s.pass?.number ? s.pass.number : b.travellers.map((x) => x.firstName).join(', '));
   return (
     <div className="qr-view" role="dialog" aria-modal="true" aria-label={`${showTo(s, t)}: ${who}`} onClick={(e) => e.target === e.currentTarget && close()}>
-      <div className="qr-view-in">
+      <div className="qr-view-in" ref={box}>
         <div className="spread">
           <span className="lbl">{showTo(s, t)}</span>
           <button ref={shut} type="button" className="linkbtn" onClick={close}>{t('close')}</button>
@@ -573,9 +629,9 @@ function QrViewer({ s, b, tickets, n, go, close }: { s: Segment; b: BasketView; 
         </div>
         {tickets.length > 1 && (
           <div className="spread">
-            <button type="button" className="cta2 cta-s" disabled={n === 0} onClick={() => go(n - 1)} aria-label={t('qrPrev')}>‹ {nameOf(b, tickets[n - 1] ?? k)?.split(' ')[0] ?? ''}</button>
+            <button type="button" className="cta2 cta-s" style={n === 0 ? { visibility: 'hidden' } : undefined} disabled={n === 0} onClick={() => go(n - 1)} aria-label={t('qrPrev')}>‹ {n > 0 ? nameOf(b, tickets[n - 1]!)?.split(' ')[0] ?? '' : ''}</button>
             <span className="small muted tab">{t('qrOf', { i: n + 1, n: tickets.length })}</span>
-            <button type="button" className="cta2 cta-s" disabled={n === tickets.length - 1} onClick={() => go(n + 1)} aria-label={t('qrNext')}>{nameOf(b, tickets[n + 1] ?? k)?.split(' ')[0] ?? ''} ›</button>
+            <button type="button" className="cta2 cta-s" style={n === tickets.length - 1 ? { visibility: 'hidden' } : undefined} disabled={n === tickets.length - 1} onClick={() => go(n + 1)} aria-label={t('qrNext')}>{n < tickets.length - 1 ? nameOf(b, tickets[n + 1]!)?.split(' ')[0] ?? '' : ''} ›</button>
           </div>
         )}
       </div>
