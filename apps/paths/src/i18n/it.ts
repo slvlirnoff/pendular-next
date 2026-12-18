@@ -150,6 +150,7 @@ export const it: PathsDict = {
   'p.fare.partial': 'senza le tratte fuori dalla Svizzera',
   'p.fare.note': 'Metà-prezzo, 2a classe, corsa semplice. Prezzo indicativo (Alliance SwissPass).',
   'p.fare.noteShop': 'Metà-prezzo, 2a classe, corsa semplice. Il prezzo di questo negozio.',
+  'p.fare.noShuttle': 'Senza la navetta {line}: da prenotare presso l’operatore.',
   'p.occ.title': 'Occupazione prevista',
   'p.occ.class1': '1a',
   'p.occ.class2': '2a',

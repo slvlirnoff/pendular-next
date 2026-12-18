@@ -5,7 +5,7 @@ import { Optional } from './Optional.js';
 import { OccupancyGauge } from './OccupancyGauge.js';
 import { Fragment, useState } from 'react';
 import { doorNames, type TripEnds } from '@pareto/paths/ticket';
-import { bookLink, tripTotal } from '../lib/book.js';
+import { bookLink, shopSells, tripTotal } from '../lib/book.js';
 import type { Trip, TripLeg, TripStop } from '@pareto/paths/types';
 import { duration, hhmm } from '@web/lib/format.js';
 import { shuttleFare, shuttleMargin, shuttleWait, type Group } from '../lib/flex.js';
@@ -133,6 +133,8 @@ function Price({ trip, group }: { trip: Trip; group: Group }) {
   const note = p?.shop ? (many ? 'p.fare.noteGroupShop' : 'p.fare.noteShop') : many ? 'p.fare.noteGroup' : 'p.fare.note';
   const who = many ? `${[t('p.fare.adults', { n: group.adults }), group.children.length ? t('p.fare.children', { n: group.children.length }) : ''].filter(Boolean).join(', ')}. ` : '';
   if (train === undefined && shuttle === null) return null;
+  // A shuttle the shop does not sell: the price is the public transport's alone, and says so.
+  const without = shopSells(trip) === 'transit' ? [...new Set(trip.legs.flatMap((l) => (l.mode === 'onDemand' && l.line ? [l.line.name] : [])))].join(', ') : '';
   // With a shuttle, each part has its own price (and its own seller): both, and what they make together.
   if (shuttle !== null) {
     const operators = [...new Set(trip.legs.flatMap((l) => (l.onDemand ? [l.onDemand.operator] : [])))].join(', ');
@@ -159,6 +161,7 @@ function Price({ trip, group }: { trip: Trip; group: Group }) {
         {who}
         {t(note)}
         {p!.partial ? ` (${t('p.fare.partial')})` : ''}
+        {without && ` ${t('p.fare.noShuttle', { line: without })}`}
       </small>
     </p>
   );
