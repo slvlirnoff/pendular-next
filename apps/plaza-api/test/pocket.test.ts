@@ -195,7 +195,7 @@ beforeAll(async () => {
     await plainWallet.reset();
   }, seedDemo: () => plainWallet.seedDemo(), webUrl: 'http://plaza.test', partners: {}, pocket: plainWallet });
   servers.push(serve({ fetch: plainApp.fetch, port: PLAIN, hostname: '127.0.0.1' }) as never);
-  // The public demo: each visitor has their own Anna and Luca (sub "<stock sub>-<tag>" at the SwissPass mock).
+  // A Pocket with the demo people on (as the server runs it).
   demoWallet = pocket({ db, perrons: [perronWallet({ id: 'sbb', name: 'SBB', base: url(11), key: 'pocket-test-key' }), perronWallet({ id: 'mybuxi', name: 'mybuxi', base: url(12), key: 'pocket-test-key' })], cards: (c) => swisspass.cards({ ...c, email: '' }), autoConnect: true, demoPeople: true });
   await new Promise((r) => setTimeout(r, 50));
   anna = await browser(ANNA, true);
@@ -505,20 +505,20 @@ describe('Pocket', () => {
     expect(me.perrons.map((p: any) => `${p.id}:${p.connected}`)).toEqual(['sbb:true', 'mybuxi:true']);
   });
 
-  it("public demo: a visitor's own Anna can book for that visitor's Luca at her first sign-in, with his GA", async () => {
-    const tag = '0123456789ab';
-    const annaCopy = { sub: `${ANNA}-${tag}`, firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12', email: 'anna.muster@example.ch' };
-    const people = await demoWallet.people(annaCopy);
+  it("Anna's first sign-in after a restart without a reset sets up Luca's permission again, with his GA", async () => {
+    await demoWallet.reset();
+    const annaC = { sub: ANNA, firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12', email: 'anna.muster@example.ch' };
+    const lucaC = { sub: LUCA, firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03', email: 'luca.bianchi@example.ch' };
+    const people = await demoWallet.people(annaC);
     expect(people).toEqual([expect.objectContaining({ via: 'companion', firstName: 'Luca', lastName: 'Bianchi', cards: [expect.objectContaining({ kind: 'ga', status: 'active' })] })]);
-    // That visitor's Luca: the same account he gets when he signs in, connected, his grant to Anna listed.
-    const me = await demoWallet.view({ sub: `${LUCA}-${tag}`, firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03', email: 'luca.bianchi@example.ch' });
+    // Luca's Pocket: the same account he gets when he signs in, connected, his grant to Anna listed.
+    const me = await demoWallet.view(lucaC);
     expect(me.account).toBe(people[0]!.account);
     expect(me.given).toEqual([expect.objectContaining({ granteeName: 'Anna Muster' })]);
     expect(me.perrons.map((p) => `${p.id}:${p.connected}`)).toEqual(['sbb:true', 'mybuxi:true']);
-    // Another visitor's Anna does not see this one's Luca; once Luca withdraws, it stays withdrawn.
-    expect((await demoWallet.people({ ...annaCopy, sub: `${ANNA}-ba9876543210` })).map((p) => p.account)).not.toContain(me.account);
-    await demoWallet.revoke({ sub: `${LUCA}-${tag}`, firstName: 'Luca', lastName: 'Bianchi', email: '' }, me.given[0]!.id);
-    expect(await demoWallet.people(annaCopy)).toEqual([]);
+    // Once Luca withdraws, it stays withdrawn.
+    await demoWallet.revoke(lucaC, me.given[0]!.id);
+    expect(await demoWallet.people(annaC)).toEqual([]);
   });
 
   it('the shop no longer offers a bought pass the operator has forgotten (the mocks restarted, as on a redeploy)', async () => {

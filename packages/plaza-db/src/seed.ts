@@ -41,8 +41,12 @@ function rng(seed: number) {
   };
 }
 
-const FIRST = ['Anna', 'Luca', 'Mia', 'Noah', 'Lea', 'Elias', 'Sofia', 'Jonas', 'Chiara', 'Matteo', 'Laura', 'David', 'Nina', 'Simon', 'Julia', 'Marco', 'Sara', 'Tim', 'Elena', 'Yann', 'Céline', 'Nicolas', 'Ursula', 'Beat'];
-const LAST = ['Muster', 'Bianchi', 'Keller', 'Meier', 'Schmid', 'Weber', 'Huber', 'Rossi', 'Favre', 'Brunner', 'Gerber', 'Baumann', 'Frei', 'Moser', 'Zimmermann', 'Fischer', 'Rochat', 'Imhof', 'Gisler', 'Arnold'];
+/**
+ * Names for the demo history. Not Anna Muster, Luca Bianchi or Mia Keller, nor their first or last names: those are
+ * the SwissPass demo people visitors sign in as, and a seeded namesake would show as a second customer in the admin.
+ */
+const FIRST = ['Noah', 'Lea', 'Elias', 'Sofia', 'Jonas', 'Chiara', 'Matteo', 'Laura', 'David', 'Nina', 'Simon', 'Julia', 'Marco', 'Sara', 'Tim', 'Elena', 'Yann', 'Céline', 'Nicolas', 'Ursula', 'Beat'];
+const LAST = ['Meier', 'Schmid', 'Weber', 'Huber', 'Rossi', 'Favre', 'Brunner', 'Gerber', 'Baumann', 'Frei', 'Moser', 'Zimmermann', 'Fischer', 'Rochat', 'Imhof', 'Gisler', 'Arnold'];
 const CARDS = [[], [], ['GA'], ['half_fare'], ['half_fare'], ['GA'], ['junior']] as const;
 
 const TRAINS = [
@@ -127,9 +131,9 @@ export async function seedShop(db: SqlClient, opts: SeedOptions = {}): Promise<{
   const customers: Row[] = [];
   const nCustomers = Math.round(nBaskets * 0.24);
   for (let i = 1; i <= nCustomers; i++) {
-    const first = i <= 3 ? ['Anna', 'Luca', 'Mia'][i - 1]! : r.pick(FIRST);
-    const last = i <= 3 ? ['Muster', 'Bianchi', 'Keller'][i - 1]! : r.pick(LAST);
-    const guest = i > 3 && r.chance(0.3);
+    const first = r.pick(FIRST);
+    const last = r.pick(LAST);
+    const guest = r.chance(0.3);
     const mail = `${first}.${last}${i}`.toLowerCase().normalize('NFD').replace(/[^a-z0-9.]/g, '');
     customers.push({
       id: id('C', i),
