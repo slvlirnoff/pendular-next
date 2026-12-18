@@ -27,12 +27,28 @@ export function OrderRows({ rows, busy }: { rows: Row[]; busy?: boolean }) {
         { key: 's', label: t('col.source'), render: (r) => t(`source.${r.source}`) },
         { key: 'tv', label: t('col.travellers'), align: 'r', render: (r) => int(r.travellers ?? 0) },
         { key: 'tot', label: t('col.total'), align: 'r', render: (r) => chf(r.total_chf) },
-        { key: 'st', label: t('col.status'), render: (r) => <><Status group="ostatus" value={r.status} />{Number(r.refund_pending_chf ?? 0) > 0 && <> <Badge tone="warn">{t('od.pendingShort', { amount: chf(Number(r.refund_pending_chf)) })}</Badge></>}</> },
+        { key: 'st', label: t('col.status'), render: (r) => <OrderStatus status={r.status} pending={Number(r.refund_pending_chf ?? 0)} /> },
         { key: 'b', label: t('col.bookings'), render: (r) => <div className="row">{(r.bookings ?? []).map((b) => <Badge key={b.operator} tone={b.status === 'cancelled' ? 'bad' : b.status === 'provisional' ? 'info' : 'ok'}>{b.operator}: {t(`kstatus.${b.status}`)}</Badge>)}</div> },
       ]}
     />
   );
 }
+
+/**
+ * An order's status: "Refund pending CHF x" in place of "Paid" while an operator cancel is not paid back yet
+ * (the order row stays paid until support pays back), else the status with what is still pending beside it.
+ */
+export function OrderStatus({ status, pending }: { status: string; pending: number }) {
+  const { t } = useI18n();
+  if (pending > 0 && status === 'paid') return <Badge tone="warn">{t('od.pending', { amount: chf(pending) })}</Badge>;
+  return <><Status group="ostatus" value={status} />{pending > 0 && <> <Badge tone="warn">{t('od.pendingShort', { amount: chf(pending) })}</Badge></>}</>;
+}
+
+/** A booking whose tickets the operator all withdrew (a pass or ride cancelled in its portal): shown as cancelled by it. */
+export const withdrawnByOperator = (b: { id: string }, tickets: Ticket[]) => {
+  const own = tickets.filter((k) => k.booking_id === b.id);
+  return own.length > 0 && own.every((k) => k.status === 'cancelled' && k.cancelled_by === 'operator');
+};
 
 export function Orders({ query, me }: { query: Record<string, string>; me: Me }) {
   const { t } = useI18n();
@@ -81,6 +97,8 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
   if (!data) return <Loading />;
   const o = data.order;
   const canAct = me.role !== 'operator';
+  const pending = Math.round(data.tickets.reduce((n, k) => n + Number(k.refund_pending_chf ?? 0), 0) * 100) / 100;
+  const bookingStatus = (b: Booking) => (withdrawnByOperator(b, data.tickets) ? 'cancelled' : b.status);
   const refundFor = (ticketId: string) => {
     const tv = data.travellers.find((x) => x.id === data.tickets.find((k) => k.id === ticketId)?.traveller_id);
     return tv ? t('od.refundFor', { name: travellerName(tv, t) }) : ticketId;
@@ -111,7 +129,7 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
       <ScreenHead
         crumb={<a href={href('orders')}>{t('nav.orders')}</a>}
         title={t('od.title', { number: o.number })}
-        status={<Status group="ostatus" value={o.status} />}
+        status={<OrderStatus status={o.status} pending={pending} />}
         sub={`${dateTime(o.created_at)} · ${t(`source.${o.source}`)}${o.partner_site ? ` · ${o.partner_site}` : ''} · ${chf(o.total_chf)}`}
         actions={canAct && o.status !== 'refunded' && <button className="btn primary" onClick={() => setPanel({ kind: 'refund' })}>{t('od.refund')}</button>}
       />
@@ -126,9 +144,9 @@ export function OrderDetail({ id, me }: { id: string; me: Me }) {
               cols={[
                 { key: 'op', label: t('col.operator'), render: (b) => <b>{b.operator}</b> },
                 { key: 'id', label: t('od.gatewayId'), id: true, render: (b) => <>{b.id}<br /><span className="subtle">{b.gateway_booking_id}</span></> },
-                { key: 'st', label: t('col.status'), render: (b) => <Status group="kstatus" value={b.status} /> },
+                { key: 'st', label: t('col.status'), render: (b) => <><Status group="kstatus" value={bookingStatus(b)} />{withdrawnByOperator(b, data.tickets) && <><br /><span className="subtle">{t('od.cancelledByOp', { operator: b.operator })}</span></>}</> },
                 { key: 'a', label: t('col.amount'), align: 'r', render: (b) => chf(b.amount_chf) },
-                { key: 'x', label: '', render: (b) => (canAct && b.status !== 'cancelled' ? <button className="btn s danger" onClick={() => setPanel({ kind: 'cancel', booking: b })}>{t('od.cancelBooking')}</button> : null) },
+                { key: 'x', label: '', render: (b) => (canAct && bookingStatus(b) !== 'cancelled' ? <button className="btn s danger" onClick={() => setPanel({ kind: 'cancel', booking: b })}>{t('od.cancelBooking')}</button> : null) },
               ]}
             />
           </Card>
@@ -214,7 +232,7 @@ function RefundPanel({ detail, me, traveller, onClose, onDone }: { detail: Detai
       {!traveller && <Field label={t('od.refundBooking')}>
         <select className="in" value={booking} onChange={(e) => setBooking(e.target.value)}>
           <option value="">{t('od.allBookings')}</option>
-          {detail.bookings.filter((b) => b.status !== 'cancelled').map((b) => <option key={b.id} value={b.id}>{b.operator} · {chf(b.amount_chf)}</option>)}
+          {detail.bookings.filter((b) => b.status !== 'cancelled' && !withdrawnByOperator(b, detail.tickets)).map((b) => <option key={b.id} value={b.id}>{b.operator} · {chf(b.amount_chf)}</option>)}
         </select>
       </Field>}
       <div className="seg" role="group">

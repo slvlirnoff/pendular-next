@@ -242,7 +242,7 @@ export async function orders(q: Queryable, s: Scope, a: ListArgs) {
        (select count(*)::int from traveller t where t.basket_id = o.basket_id) travellers,
        (select coalesce(sum(k.refund_pending_chf),0) from ticket k join booking bk on bk.id = k.booking_id where bk.order_id = o.id ${opP}) refund_pending_chf,
        (select string_agg(i.kind, ', ' order by i.id) from basket_item i where i.basket_id = o.basket_id ${s.operator ? `and i.operator = $${p.length}` : ''}) items,
-       (select json_agg(json_build_object('operator', bk.operator, 'status', bk.status) order by bk.operator) from booking bk where bk.order_id = o.id ${s.operator ? `and bk.operator = $${p.length}` : ''}) bookings
+       (select json_agg(json_build_object('operator', bk.operator, 'status', case when bk.status <> 'cancelled' and exists (select 1 from ticket k where k.booking_id = bk.id) and not exists (select 1 from ticket k where k.booking_id = bk.id and (k.status <> 'cancelled' or k.cancelled_by is distinct from 'operator')) then 'cancelled' else bk.status end) order by bk.operator) from booking bk where bk.order_id = o.id ${s.operator ? `and bk.operator = $${p.length}` : ''}) bookings
      ${sql} order by o.created_at desc limit ${size} offset ${offset}`, p);
   return { total, rows: rows.rows };
 }
