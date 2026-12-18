@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Trip, TripLeg } from '@pareto/paths/types';
 
-const leg = (mode: TripLeg['mode'], zone = 'odv_31'): TripLeg => ({
+const LAUSANNE = { lat: 46.5168, lon: 6.6291 };
+const leg = (mode: TripLeg['mode'], zone = 'odv_31', at: { lat: number; lon: number } = LAUSANNE): TripLeg => ({
   mode,
   ...(mode === 'walk' ? {} : { line: { name: 'X' } }),
   ...(mode === 'onDemand' ? { onDemand: { zone } as unknown as TripLeg['onDemand'] } : {}),
-  from: { name: 'A', lat: 46.5, lon: 6.6 },
-  to: { name: 'B', lat: 46.2, lon: 6.1 },
+  from: { name: 'A', ...at },
+  to: { name: 'B', ...at },
   departure: '2026-12-19T09:00:00Z',
   arrival: '2026-12-19T10:00:00Z',
   scheduledDeparture: '2026-12-19T09:00:00Z',
@@ -51,6 +52,25 @@ describe('what Plaza sells from Paths', () => {
     expect(link?.label).toBe('p.trip.bookTrain');
     const payload = JSON.parse(Buffer.from(new URL(link!.href, 'https://plaza.example').searchParams.get('payload')!, 'base64url').toString());
     expect(payload.legs.map((l: { mode?: string }) => l.mode ?? 'pt')).toEqual(['pt']);
+  });
+
+  it('sells all public transport for a trip that starts or ends in the Gotthard region', async () => {
+    const { shopSells } = await load('https://plaza.example');
+    const goeschenen = { lat: 46.6676, lon: 8.5878 };
+    const altdorf = { lat: 46.8804, lon: 8.6442 };
+    const g = (from: typeof altdorf, to: typeof altdorf, ...modes: TripLeg['mode'][]) =>
+      ({ id: 't', legs: modes.map((m, i) => ({ ...leg(m), from: { name: 'A', ...(i === 0 ? from : LAUSANNE) }, to: { name: 'B', ...(i === modes.length - 1 ? to : LAUSANNE) } })) }) as unknown as Trip;
+    expect(shopSells(g(goeschenen, altdorf, 'rail', 'walk', 'bus'))).toBe('all');
+    expect(shopSells(g(altdorf, goeschenen, 'bus'))).toBe('all');
+    // Altdorf alone is 13 km north of the region: trains only there.
+    expect(shopSells(g(altdorf, altdorf, 'bus'))).toBeNull();
+  });
+
+  it('offers Plaza rides only in its own zones', async () => {
+    const { shopRides } = await load('https://plaza.example');
+    expect(shopRides('odv_31')).toBe(true);
+    expect(shopRides('odv_32')).toBe(false);
+    expect((await load('')).shopRides('odv_32')).toBe(true);
   });
 
   it('leaves Paths on its own selling any trip through its ticket shop', async () => {

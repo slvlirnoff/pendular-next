@@ -24,22 +24,42 @@ export function onThisSite(href: string): boolean {
   }
 }
 
+/** Metres within which a place near the shop's region still counts as in it. */
+const REGION_MARGIN_M = 3000;
+
+/** The place is in the shop's region, or within REGION_MARGIN_M of it. */
+export function inShopRegion(p: { lat: number; lon: number }): boolean {
+  const r = CONFIG.shopRegion;
+  if (!r) return false;
+  const [[w, s], [e, n]] = r;
+  const dLat = REGION_MARGIN_M / 111_320;
+  const dLon = dLat / Math.cos((p.lat * Math.PI) / 180);
+  return p.lat >= s - dLat && p.lat <= n + dLat && p.lon >= w - dLon && p.lon <= e + dLon;
+}
+
 /**
- * What the shop sells of a trip: the whole trip, its trains alone, or nothing. Paths on its own
- * hands any trip to its ticket shop. Plaza sells shuttles only in its zones (CONFIG.shopZones,
- * mybuxi Gotthard), with the trains and buses around them; elsewhere it sells trains only: a
- * shuttle of another zone is left out ("Book the train"), and a trip that takes a bus, a tram,
- * a boat or a cable car there has no Book button.
+ * What the shop sells of a trip: the whole trip, its public transport without the shuttle, or
+ * nothing. Paths on its own hands any trip to its ticket shop. Plaza sells shuttles only in its
+ * zones (CONFIG.shopZones, mybuxi Gotthard), and all public transport in its region
+ * (CONFIG.shopRegion: the trip starts or ends there); elsewhere trains only. A shuttle of another
+ * zone is left out ("Book the train"); a trip there that takes a bus, a tram, a metro, a boat or
+ * a cable car has no Book button.
  */
 export function shopSells(trip: Trip): 'all' | 'trains' | null {
   if (!CONFIG.shopUrl) return 'all';
   const rides = trip.legs.filter(isRide);
   const shuttles = rides.filter((l) => l.mode === 'onDemand');
-  if (shuttles.length && shuttles.every((l) => !!l.onDemand && CONFIG.shopZones.includes(l.onDemand.zone))) return 'all';
   const others = rides.filter((l) => l.mode !== 'onDemand');
-  if (!others.length || !others.every((l) => l.mode === 'rail')) return null;
+  if (shuttles.length && shuttles.every((l) => !!l.onDemand && CONFIG.shopZones.includes(l.onDemand.zone))) return 'all';
+  const first = trip.legs[0];
+  const last = trip.legs[trip.legs.length - 1];
+  const region = !!first && !!last && (inShopRegion(first.from) || inShopRegion(last.to));
+  if (!others.length || !(region || others.every((l) => l.mode === 'rail'))) return null;
   return shuttles.length ? 'trains' : 'all';
 }
+
+/** The shop sells rides of this on-demand zone ("Book a ride"): Paths on its own, any zone. */
+export const shopRides = (zone: string) => !CONFIG.shopUrl || CONFIG.shopZones.includes(zone);
 
 const trainsOf = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.filter((l) => l.mode !== 'onDemand') });
 

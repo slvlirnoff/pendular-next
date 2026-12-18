@@ -4,6 +4,7 @@ import { stopsIn } from '../lib/api.js';
 import { crowM } from '../lib/mapdata.js';
 import { rideUrl } from '@pareto/paths/ticket';
 import { CONFIG } from '../config.js';
+import { shopRides } from '../lib/book.js';
 import { travellersOf } from '@pareto/paths/options';
 import { ONE, type Group } from '../lib/flex.js';
 import { track } from '../lib/track.js';
@@ -97,7 +98,7 @@ export function PlaceCard(props: Props) {
       {props.zones?.map((z) => {
         // A zone that picks up anywhere: the shop gets the place with the name the map gave it.
         const name = shopName(place);
-        const book = z.kind === 'area' && name ? rideUrl(CONFIG.rideUrl, z.id, lang, { name, lat: place.lat, lon: place.lon }, travellersOf(props.group ?? ONE)) : null;
+        const book = z.kind === 'area' && name && shopRides(z.id) ? rideUrl(CONFIG.rideUrl, z.id, lang, { name, lat: place.lat, lon: place.lon }, travellersOf(props.group ?? ONE)) : null;
         return (
           <div key={z.id} className="zone-strip-wrap">
             <button type="button" className="zone-strip" onClick={() => props.onZone?.(z)}>

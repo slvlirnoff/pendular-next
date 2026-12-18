@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { CONFIG } from '../config.js';
-import { LANGS, useI18n, type Lang } from '../i18n/index.js';
+import { useI18n, type Lang } from '../i18n/index.js';
+
+/** The languages in the shop's own order (apps/plaza/src/i18n.ts LANGS). */
+const SHOP_LANGS: Lang[] = ['en', 'de', 'fr', 'it'];
 
 /** The customer signed in to the shop, as its /api/me says (null: nobody, or the shop is not reachable). */
 function useCustomer(shop: string): { firstName: string } | null {
@@ -70,7 +73,7 @@ export function ShopBar({ onLang }: { onLang: (l: Lang) => void }) {
           <label className="shop-langs">
             <span className="sr-only">{t('nav.lang')}</span>
             <select value={lang} onChange={(e) => onLang(e.target.value as Lang)}>
-              {LANGS.map((l) => (
+              {SHOP_LANGS.map((l) => (
                 <option key={l} value={l}>
                   {l.toUpperCase()}
                 </option>
