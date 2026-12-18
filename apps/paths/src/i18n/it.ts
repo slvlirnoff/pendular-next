@@ -97,8 +97,7 @@ export const it: PathsDict = {
 
   'p.trip.bookShuttle': 'Prenotare la navetta',
   'p.res.book': 'Prenota',
-  'p.res.bookTrain': 'Prenota treno',
-  'p.trip.bookTrain': 'Prenotare il treno',
+  'p.trip.bookTransit': 'Prenotare i mezzi pubblici',
   'p.res.shuttles': 'Ricerca delle navette…',
   'p.res.tooEarly': 'Le navette di questo giorno si possono prenotare dal {date}',
   'p.res.shuttlesFailed': 'Non è stato possibile cercare le navette. Solo treni e bus.',

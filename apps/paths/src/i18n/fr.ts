@@ -100,8 +100,7 @@ export const fr = {
 
   'p.trip.bookShuttle': 'Réserver la navette',
   'p.res.book': 'Réserver',
-  'p.res.bookTrain': 'Réserver le train',
-  'p.trip.bookTrain': 'Réserver le train',
+  'p.trip.bookTransit': 'Réserver les transports publics',
   'p.res.shuttles': 'Recherche des navettes…',
   'p.res.tooEarly': 'Les navettes de ce jour peuvent être réservées dès le {date}',
   'p.res.shuttlesFailed': 'La recherche des navettes a échoué. Trains et bus seulement.',

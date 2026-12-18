@@ -241,7 +241,6 @@ input[type='date'], input[type='time'], input[type='datetime-local'], select { h
 /* "Book" on each row: beside the line of the trip, the row itself still opens the trip. */
 .trips li.has-book { position: relative; }
 .trips li.has-book .trip-chain, .trips li.has-book .trip-foot { padding-right: 92px; }
-.trips li.has-book.is-train .trip-chain, .trips li.has-book.is-train .trip-foot { padding-right: 160px; }
 .trip-book { position: absolute; right: 16px; bottom: 12px; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border-radius: var(--radius-md); background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .trip-book:hover { background: var(--accent-dark); color: var(--accent-ink); }
 .trip-book:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }

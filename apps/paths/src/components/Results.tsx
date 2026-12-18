@@ -97,7 +97,7 @@ export function Results(props: Props) {
               const full = fullShuttle(trip);
               const crowd = fullest(trip.legs.filter((l) => l.mode === 'rail').map((l) => l.occupancy));
               return (
-                <li key={trip.id} className={book ? `has-book${book.label === 'p.trip.bookTrain' ? ' is-train' : ''}` : undefined}>
+                <li key={trip.id} className={book ? 'has-book' : undefined}>
                   <button
                     type="button"
                     className={`trip${props.hovered === trip.id ? ' is-hover' : ''}${cancelled ? ' is-cancelled' : ''}`}
@@ -148,7 +148,7 @@ export function Results(props: Props) {
                   </button>
                   {book && (
                     <a className="trip-book" href={book.href} target={book.target} rel={book.target === '_blank' ? 'noreferrer' : undefined} aria-label={`${t(book.label)}, ${hhmm(trip.departure)} → ${hhmm(trip.arrival)}`} onClick={() => track({ event: 'ticket_click_list' })} onMouseEnter={() => props.onHover(trip.id)} onMouseLeave={() => props.onHover(null)}>
-                      {t(book.label === 'p.trip.bookTrain' ? 'p.res.bookTrain' : 'p.res.book')}
+                      {t('p.res.book')}
                     </a>
                   )}
                 </li>
