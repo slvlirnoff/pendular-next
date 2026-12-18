@@ -130,7 +130,7 @@ export const en: PathsDict = {
   'p.trip.next': 'Next connection',
   'p.trip.share': 'Share',
   'p.trip.copied': 'Link copied',
-  'p.trip.ticket': 'Buy a ticket',
+  'p.trip.ticket': 'Book',
   'p.trip.stops': '1 stop|{n} stops',
   'p.trip.change': '{min} to change',
   'p.trip.park': '{min} to park',

@@ -14,7 +14,7 @@ export const CONFIG = {
   bounds: bounds(env.VITE_PATHS_BOUNDS) ?? ([[5.85, 45.75], [10.6, 47.9]] as [[number, number], [number, number]]),
   /**
    * The address of a ticket shop for a connection (see `ticketUrl` in @pareto/paths/ticket for
-   * its marks). Empty: no "Buy a ticket" button. VITE_PATHS_PLAZA_URL ("http://localhost:5177"):
+   * its marks). Empty: no "Book" button. VITE_PATHS_PLAZA_URL ("http://localhost:5177"):
    * Plaza's basket, which books the trains and the shuttles of the connection together.
    */
   ticketUrl: env.VITE_PATHS_TICKET_URL || (env.VITE_PATHS_PLAZA_URL ? `${env.VITE_PATHS_PLAZA_URL.replace(/\/$/, '')}/basket/new?payload={payload}&lang={lang}` : ''),

@@ -95,7 +95,7 @@ export const de: PathsDict = {
   'p.opt.mode.cable': 'Standseilbahn, Seilbahn',
   'p.opt.reset': 'Zurücksetzen',
 
-  'p.trip.bookShuttle': 'Shuttle buchen',
+  'p.trip.bookShuttle': 'Rufbus buchen',
   'p.res.book': 'Buchen',
   'p.trip.bookTransit': 'ÖV buchen',
   'p.res.shuttles': 'Shuttles werden gesucht…',
@@ -130,7 +130,7 @@ export const de: PathsDict = {
   'p.trip.next': 'Nächste Verbindung',
   'p.trip.share': 'Teilen',
   'p.trip.copied': 'Link kopiert',
-  'p.trip.ticket': 'Billett kaufen',
+  'p.trip.ticket': 'Buchen',
   'p.trip.stops': '1 Halt|{n} Halte',
   'p.trip.change': '{min} zum Umsteigen',
   'p.trip.park': '{min} zum Parkieren',
