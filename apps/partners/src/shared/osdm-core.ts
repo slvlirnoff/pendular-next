@@ -81,7 +81,7 @@ export interface OsdmClientCred { id: string; secret: string }
 export const OPERATOR_CANCEL_REASONS = ['passenger_hotline_cancel', 'service_disruption', 'vehicle_unavailable'] as const;
 export type OperatorCancelReason = (typeof OPERATOR_CANCEL_REASONS)[number];
 /** Extension on a fulfillment the operator cancelled: who, why, when. */
-export interface Cancellation { by: 'operator'; reason: OperatorCancelReason; at: string }
+export interface Cancellation { by: 'operator'; reason?: OperatorCancelReason; at: string }
 export const cancellationOf = (f: Fulfillment): Cancellation | undefined => (f as { 'x-cancellation'?: Cancellation })['x-cancellation'];
 
 export class OsdmCore {
@@ -440,19 +440,19 @@ export class OsdmCore {
    * becomes CANCELLED with an x-cancellation (by, reason, at); the rest of the booking stays. Returns the
    * fulfillment, or a reason it cannot be cancelled.
    */
-  operatorCancel(bookingId: string, fulfillmentId: string, reason: OperatorCancelReason): { ok: true; b: StoredBooking; f: Fulfillment; passengerIds: string[] } | { ok: false; status: 404 | 409 | 400; code: string; detail: string } {
+  operatorCancel(bookingId: string, fulfillmentId: string, reason: OperatorCancelReason | null): { ok: true; b: StoredBooking; f: Fulfillment; passengerIds: string[] } | { ok: false; status: 404 | 409 | 400; code: string; detail: string } {
     const b = this.bookings.get(bookingId);
     const f = b?.booking.fulfillments?.find((x) => x.id === fulfillmentId);
     if (!b || !f) return { ok: false, status: 404, code: 'NOT_FOUND', detail: 'No such ticket on this booking' };
-    if (!OPERATOR_CANCEL_REASONS.includes(reason)) return { ok: false, status: 400, code: 'BAD_REQUEST', detail: `reason must be one of ${OPERATOR_CANCEL_REASONS.join(', ')}` };
+    if (reason !== null && !OPERATOR_CANCEL_REASONS.includes(reason)) return { ok: false, status: 400, code: 'BAD_REQUEST', detail: `reason must be one of ${OPERATOR_CANCEL_REASONS.join(', ')}` };
     if (f.status === 'CANCELLED') return { ok: true, b, f, passengerIds: (f.fulfillmentParts ?? []).map((p) => p.passengerRef).filter((x): x is string => !!x) };
     if (f.status !== 'FULFILLED') return { ok: false, status: 409, code: 'NOT_CANCELLABLE', detail: `The ticket is ${f.status}` };
     const at = new Date().toISOString();
     f.status = 'CANCELLED';
-    (f as { 'x-cancellation'?: Cancellation })['x-cancellation'] = { by: 'operator', reason, at };
+    (f as { 'x-cancellation'?: Cancellation })['x-cancellation'] = { by: 'operator', ...(reason ? { reason } : {}), at };
     const passengerIds = (f.fulfillmentParts ?? []).map((p) => p.passengerRef).filter((x): x is string => !!x);
     const who = b.booking.passengers.find((p) => passengerIds.includes(p.id));
-    b.history.push({ at, status: b.status, note: `Ticket of ${who?.detail ? `${who.detail.firstName} ${who.detail.lastName}` : passengerIds.join(', ')} cancelled by the operator (${reason.replace(/_/g, ' ')})` });
+    b.history.push({ at, status: b.status, note: `Ticket of ${who?.detail ? `${who.detail.firstName} ${who.detail.lastName}` : passengerIds.join(', ')} cancelled by the operator${reason ? ` (${reason.replace(/_/g, ' ')})` : ''}` });
     if ((b.booking.fulfillments ?? []).every((x) => x.status === 'REFUNDED' || x.status === 'CANCELLED')) {
       this.setStatus(b, 'CANCELLED', 'Every ticket cancelled');
       this.hooks.onRelease?.(b, 'refunded');

@@ -121,6 +121,17 @@ const PREVIEW: Traveller = { id: 'P1', firstName: '', lastName: '', birthDate: '
 const what = (s: Segment) => (s.kind === 'train' ? 'train' : s.product ? 'SBB pass' : s.kind === 'pass' ? 'pass' : 'ride');
 /** A mybuxi pass: one holder, a pass number. An SBB product (s.product) is bought for the whole party. */
 const holderPass = (s: Segment) => s.kind === 'pass' && !s.product;
+/**
+ * A line nothing is left of: its booking refunded, or every ticket given back or cancelled by the operator
+ * (paid back or still pending). The order then reads Refunded, or Refund pending while support owes it.
+ */
+export const segmentEnded = (s: Segment) =>
+  s.booking?.status === 'refunded' || (!!s.tickets?.length && s.tickets.every((k) => !!k.refunded || k.status === 'cancelled' || k.status === 'refunded'));
+/** The order's status for the customer's list: confirmed orders whose lines all ended read refunded or refund_pending. */
+export function customerStatus(b: Basket): string {
+  if (b.status !== 'confirmed' || !b.segments.length || !b.segments.every(segmentEnded)) return b.status;
+  return b.segments.some((x) => x.tickets?.some((k) => k.refundPending)) ? 'refund_pending' : 'refunded';
+}
 /** A line as a traveller's notification names it: the trip, or the pass with its number. */
 const lineName = (s: Segment) => (s.kind === 'pass' ? `${s.from.name}${s.pass?.number ? ` ${s.pass.number}` : ''}` : `${s.from.name} → ${s.to.name}`);
 export const PASS_NAMES: Record<PassProduct, string> = { MYBUXI_WEEK: 'mybuxi Gotthard weekly pass', MYBUXI_MONTH: 'mybuxi Gotthard monthly pass', MYBUXI_10: 'mybuxi Gotthard 10-ride card' };
@@ -574,7 +585,7 @@ export function shop(d: ShopDeps) {
 
   /** Payment and basket status after a refund: refund-failed while any refund still owes money. */
   function settle(b: Basket) {
-    const all = b.segments.every((x) => x.booking?.status === 'refunded');
+    const all = b.segments.every(segmentEnded) && !b.segments.some((x) => x.tickets?.some((k) => k.refundPending));
     const owed = b.segments.some((x) => x.refund && owes(x.refund)) || (b.travellerRefunds ?? []).some(owes) || (b.operatorRefunds ?? []).some(owes);
     if (b.payment) b.payment.status = owed ? 'refund-failed' : all ? 'refunded' : 'partly-refunded';
     if (all) b.status = 'refunded';
@@ -1356,7 +1367,7 @@ export function shop(d: ShopDeps) {
           const name = who ? `${who.firstName} ${who.lastName}` : 'a traveller';
           step(b, 'ticket_cancelled_by_operator', `${providerName(s)} cancelled ${name}'s ${what(s)} (${(k.cancelReason ?? 'no reason given').replace(/_/g, ' ')}): refund pending ${chf(k.refundPending?.amount ?? 0)}`, { fulfillmentId: k.fulfillmentId, traveller: k.passengerRef, reason: k.cancelReason, pending: k.refundPending?.amount ?? 0 }, 'refund_pending');
           if (s.kind === 'ondemand' && s.seats) s.seats = Math.max(0, s.seats - 1);
-          if (k.refundPending?.amount) await tell(b, { kind: 'refund_due', summary: lineName(s), amount: k.refundPending, ...personOf(b, k.passengerRef), ...(k.cancelReason ? { reason: k.cancelReason } : {}), subject: { ticket: k.fulfillmentId }, text: `${providerName(s)} cancelled; Plaza pays back ${chf(k.refundPending.amount)}` });
+          if (k.refundPending?.amount) await tell(b, { kind: 'refund_due', summary: lineName(s), amount: k.refundPending, ...personOf(b, k.passengerRef), ...(k.cancelReason ? { reason: k.cancelReason } : s.kind === 'pass' ? { reason: 'cancelled_by_issuer' } : {}), subject: { ticket: k.fulfillmentId }, text: `${providerName(s)} cancelled; Plaza pays back ${chf(k.refundPending.amount)}` });
           if (b.customer?.email) {
             try {
               await d.mail({ ...operatorCancelMail(b, s, name, k, d.webUrl), to: b.customer.email, basketId: b.id });

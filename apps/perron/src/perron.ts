@@ -94,6 +94,8 @@ interface Space {
   readers: Set<string>;
   /** Passes linked by number, as the provider says now. */
   passes: Map<string, StoredRecord<Pass>>;
+  /** Passes the traveller removed from their wallet: a pass bought through a marketplace is not linked again. */
+  removed: Set<string>;
   /** Who the wallet said the account is (to check a pass's holder). */
   holder: { firstName?: string; lastName?: string; birthDate?: string };
   /** Notifications for this traveller (shared alert schema), newest last; the last ALERTS_KEPT. */
@@ -145,7 +147,7 @@ export function createPerron(cfg: PerronConfig) {
   }
   const spaceOf = (account: string) => {
     let sp = spaces.get(account);
-    if (!sp) spaces.set(account, (sp = { readers: new Set(), passes: new Map(), holder: {}, alerts: [] }));
+    if (!sp) spaces.set(account, (sp = { readers: new Set(), passes: new Map(), removed: new Set(), holder: {}, alerts: [] }));
     return sp;
   };
 
@@ -200,7 +202,7 @@ export function createPerron(cfg: PerronConfig) {
     const traveller = v.passenger.account;
     const buyer = v.purchaser?.account && v.purchaser.account !== traveller ? v.purchaser.account : undefined;
     // A pass sold as a ticket: the traveller hears of the pass (number in the subject), not of a ticket.
-    const pass = v.kind === 'pass' && v.controlNumber ? { ...base, subject: { ...subject, pass: v.controlNumber } } : null;
+    const pass = v.kind === 'pass' && v.controlNumber ? { ...base, summary: v.summary.includes(v.controlNumber) ? v.summary : `${v.summary} ${v.controlNumber}`, subject: { ...subject, pass: v.controlNumber } } : null;
     if (!before) {
       // A new ticket as it is issued (not one read again after a restart of the Perron).
       if (why === 'issued' && v.status === 'active') {
@@ -579,7 +581,7 @@ export function createPerron(cfg: PerronConfig) {
       const rec = passRecord(sp, p);
       sp.passes.set(n, rec);
       touched([account], 'pass');
-      if (before !== 'revoked' && rec.value.status === 'revoked' && !told.has(account)) alert(account, { kind: 'pass_revoked', summary: rec.value.name ?? rec.value.number ?? 'Pass', subject: { pass: n }, ...(rec.value.revokedReason ? { reason: rec.value.revokedReason } : {}), text: `${cfg.name} withdrew the pass` });
+      if (before !== 'revoked' && rec.value.status === 'revoked' && !told.has(account)) alert(account, { kind: 'pass_revoked', summary: [rec.value.name, rec.value.number].filter(Boolean).join(' ') || 'Pass', subject: { pass: n }, ...(rec.value.revokedReason ? { reason: rec.value.revokedReason } : {}), text: `${cfg.name} withdrew the pass` });
     }
   }
 
@@ -592,7 +594,7 @@ export function createPerron(cfg: PerronConfig) {
     const n = v.controlNumber!.toUpperCase();
     const holder = v.passenger.account;
     try {
-      if (v.status === 'active' && holder && !spaceOf(holder).passes.has(n)) {
+      if (v.status === 'active' && holder && !spaceOf(holder).passes.has(n) && !spaceOf(holder).removed.has(n)) {
         const p = await readPass(n);
         if (!p) return;
         const sp = spaceOf(holder);
@@ -620,6 +622,7 @@ export function createPerron(cfg: PerronConfig) {
     }
     const rec = passRecord(r.sp, p);
     r.sp.passes.set(n, rec);
+    r.sp.removed.delete(n);
     log(`${cfg.id}: pass ${n} linked to space ${r.account}`);
     return c.json(rec);
   });
@@ -649,7 +652,9 @@ export function createPerron(cfg: PerronConfig) {
   app.delete('/x-perron/spaces/:account/passes/:number', (c) => {
     const r = reader(c);
     if (r instanceof Response) return r;
-    r.sp.passes.delete(c.req.param('number').toUpperCase());
+    const n = c.req.param('number').toUpperCase();
+    r.sp.passes.delete(n);
+    r.sp.removed.add(n);
     return c.json({ ok: true });
   });
 

@@ -97,6 +97,9 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   const last = b.segments[b.segments.length - 1]!;
   const paidAmount = b.payment?.amount.amount ?? b.total;
   const back = refundedTotal(b);
+  // Nothing left of the order: every line refunded, or its tickets cancelled by the operator or given back.
+  const ended = b.segments.length > 0 && b.segments.every((s) => s.booking?.status === 'refunded' || (!!s.tickets?.length && s.tickets.every((k) => !!k.refunded || k.status === 'cancelled')));
+  const pendingBack = b.segments.some((s) => s.tickets?.some((k) => k.refundPending));
   // A travel card is printed only where it changes a price (SBB lines); mybuxi does not take Half Fare or GA.
   const sbbOrder = b.segments.some((s) => s.gateway === 'smapi');
   const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${!sbbOrder ? '' : x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) || b.segments.every((s) => s.kind === 'pass') ? '' : ` · ${t('notTravelling')}`}`);
@@ -106,8 +109,12 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
       <div className="stack">
         <section className="stack">
           <div className="stack-8">
-            <span className="chip ok" style={{ alignSelf: 'flex-start' }}>{paidAmount === 0 ? t('bookedFree') : t('paidBooked')}</span>
-            <h1>{b.segments.some((s) => s.product) ? t('productReady') : b.segments.every((s) => s.kind === 'pass') ? (b.segments.every((s) => s.tickets?.[0]?.status === 'cancelled') ? t('passWithdrawn') : t('passReady')) : t('bookedTo', { to: last.to.name })}</h1>
+            {ended ? (
+              <span className={`chip${pendingBack ? ' warn' : ''}`} style={{ alignSelf: 'flex-start' }}>{t(pendingBack ? 'order_refund_pending' : 'order_refunded')}</span>
+            ) : (
+              <span className="chip ok" style={{ alignSelf: 'flex-start' }}>{paidAmount === 0 ? t('bookedFree') : t('paidBooked')}</span>
+            )}
+            <h1>{b.segments.some((s) => s.product) ? t('productReady') : b.segments.every((s) => s.kind === 'pass') ? (ended ? t(b.segments.every((s) => s.tickets?.[0]?.cancelledBy === 'operator') ? 'passWithdrawn' : 'passRefundedTitle') : t('passReady')) : t('bookedTo', { to: last.to.name })}</h1>
             {b.customer?.email && <p className="muted" style={{ margin: 0 }}>{t('sentTo', { email: b.customer.email })}</p>}
           </div>
           {msg && msgAt === 'top' && <div className="notice warn">{msg}</div>}
@@ -402,7 +409,7 @@ function PassPart({ s, b, busy, run }: { s: Segment; b: BasketView; busy: boolea
             {t('refundConfirm')}: {offerText(s.refund, t)}
           </button>
         )}
-        {!withdrawn && <span className="xs subtle">{t(s.pass?.product === 'MYBUXI_10' ? 'passRefundRule10' : 'passRefundRuleDays')}</span>}
+        {!refunded && <span className="xs subtle">{t(s.pass?.product === 'MYBUXI_10' ? 'passRefundRule10' : 'passRefundRuleDays')}</span>}
       </div>
     </div>
   );

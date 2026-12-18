@@ -253,11 +253,19 @@ describe('wallet spaces', () => {
     expect(r.status).toBe(303);
     const rec = (await (await fetch(`${url(12)}/x-perron/tickets?booking=${b.booking!.id}`, { headers: key })).json()) as { records: { value: Ticket }[] };
     expect(rec.records[0]!.value).toMatchObject({ kind: 'pass', status: 'cancelled', cancelledBy: 'operator', controlNumber: number });
+    // A withdrawal names no reason: the shop, the admin and Pocket all say "cancelled by mybuxi".
+    expect(rec.records[0]!.value.cancelReason).toBeUndefined();
     expect((await passes(LUCA)).find((p) => p.number === number)).toMatchObject({ status: 'revoked', revokedReason: 'cancelled_by_issuer' });
     await until(() => received.some((x) => x.body.includes('FULFILLMENT_CHANGED') && x.body.includes(b.booking!.id)));
     await new Promise((ok) => setTimeout(ok, 300));
     const lucaSaw = (await alerts(LUCA)).filter((a) => a.subject?.pass === number && a.kind !== 'pass_issued');
     expect(lucaSaw).toEqual([expect.objectContaining({ kind: 'pass_revoked', reason: 'cancelled_by_issuer' })]);
-    expect((await alerts(ANNA)).filter((a) => a.subject?.pass === number)).toEqual([expect.objectContaining({ kind: 'pass_revoked', person: { firstName: 'Luca', lastName: 'Bianchi' } })]);
+    expect((await alerts(ANNA)).filter((a) => a.subject?.pass === number)).toEqual([expect.objectContaining({ kind: 'pass_revoked', summary: expect.stringContaining(number), person: { firstName: 'Luca', lastName: 'Bianchi' } })]);
+
+    // Removed from the wallet: a read of the booking does not link it again.
+    expect((await fetch(sp(LUCA, `/passes/${number}`), { method: 'DELETE', headers: pocket })).status).toBe(200);
+    await od.get(`/bookings/${b.booking!.id}`);
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect((await passes(LUCA)).some((p) => p.number === number)).toBe(false);
   });
 });
