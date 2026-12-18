@@ -97,8 +97,7 @@ export const en: PathsDict = {
 
   'p.trip.bookShuttle': 'Book the shuttle',
   'p.res.book': 'Book',
-  'p.res.bookTrain': 'Book train',
-  'p.trip.bookTrain': 'Book the train',
+  'p.trip.bookTransit': 'Book the public transport',
   'p.res.shuttles': 'Looking for shuttles…',
   'p.res.tooEarly': 'Shuttles for this day can be booked from {date}.',
   'p.res.shuttlesFailed': 'Shuttles could not be searched. Trains and buses only.',
@@ -151,6 +150,7 @@ export const en: PathsDict = {
   'p.fare.partial': 'without the rides outside Switzerland',
   'p.fare.note': 'Half Fare travelcard, 2nd class, single ticket. Indicative price (Alliance SwissPass).',
   'p.fare.noteShop': 'Half Fare travelcard, 2nd class, single ticket. The price this shop charges.',
+  'p.fare.noShuttle': 'Without the {line} shuttle: book it with its operator.',
   'p.fare.saver': 'Saver',
   'p.fare.saverNote': 'Saver ticket: valid only on the trains shown, while some are left.',
   'p.occ.title': 'Expected occupancy',

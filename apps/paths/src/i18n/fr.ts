@@ -100,8 +100,7 @@ export const fr = {
 
   'p.trip.bookShuttle': 'Réserver la navette',
   'p.res.book': 'Réserver',
-  'p.res.bookTrain': 'Réserver le train',
-  'p.trip.bookTrain': 'Réserver le train',
+  'p.trip.bookTransit': 'Réserver les transports publics',
   'p.res.shuttles': 'Recherche des navettes…',
   'p.res.tooEarly': 'Les navettes de ce jour peuvent être réservées dès le {date}',
   'p.res.shuttlesFailed': 'La recherche des navettes a échoué. Trains et bus seulement.',
@@ -154,6 +153,7 @@ export const fr = {
   'p.fare.partial': 'sans les trajets hors de Suisse',
   'p.fare.note': 'Demi-tarif, 2e classe, billet simple course. Prix indicatif (Alliance SwissPass).',
   'p.fare.noteShop': 'Demi-tarif, 2e classe, billet simple course. Le prix de cette boutique.',
+  'p.fare.noShuttle': 'Sans la navette {line} : à réserver auprès de son exploitant.',
   'p.fare.saver': 'Dégriffé',
   'p.fare.saverNote': 'Billet dégriffé : valable uniquement sur les trains indiqués, dans la limite des places.',
   'p.occ.title': 'Affluence prévue',

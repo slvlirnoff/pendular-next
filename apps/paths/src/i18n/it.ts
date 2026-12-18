@@ -97,8 +97,7 @@ export const it: PathsDict = {
 
   'p.trip.bookShuttle': 'Prenotare la navetta',
   'p.res.book': 'Prenota',
-  'p.res.bookTrain': 'Prenota treno',
-  'p.trip.bookTrain': 'Prenotare il treno',
+  'p.trip.bookTransit': 'Prenotare i mezzi pubblici',
   'p.res.shuttles': 'Ricerca delle navette…',
   'p.res.tooEarly': 'Le navette di questo giorno si possono prenotare dal {date}',
   'p.res.shuttlesFailed': 'Non è stato possibile cercare le navette. Solo treni e bus.',
@@ -151,6 +150,7 @@ export const it: PathsDict = {
   'p.fare.partial': 'senza le tratte fuori dalla Svizzera',
   'p.fare.note': 'Metà-prezzo, 2a classe, corsa semplice. Prezzo indicativo (Alliance SwissPass).',
   'p.fare.noteShop': 'Metà-prezzo, 2a classe, corsa semplice. Il prezzo di questo negozio.',
+  'p.fare.noShuttle': 'Senza la navetta {line}: da prenotare presso l’operatore.',
   'p.fare.saver': 'Risparmio',
   'p.fare.saverNote': 'Biglietto risparmio: valido solo sui treni indicati, fino a esaurimento.',
   'p.occ.title': 'Occupazione prevista',

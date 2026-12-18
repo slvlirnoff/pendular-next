@@ -97,8 +97,7 @@ export const de: PathsDict = {
 
   'p.trip.bookShuttle': 'Shuttle buchen',
   'p.res.book': 'Buchen',
-  'p.res.bookTrain': 'Zug buchen',
-  'p.trip.bookTrain': 'Zug buchen',
+  'p.trip.bookTransit': 'ÖV buchen',
   'p.res.shuttles': 'Shuttles werden gesucht…',
   'p.res.tooEarly': 'Shuttles für diesen Tag können ab {date} gebucht werden',
   'p.res.shuttlesFailed': 'Shuttles konnten nicht gesucht werden. Nur Züge und Busse.',
@@ -151,6 +150,7 @@ export const de: PathsDict = {
   'p.fare.partial': 'ohne die Fahrten ausserhalb der Schweiz',
   'p.fare.note': 'Halbtax, 2. Klasse, einfache Fahrt. Richtpreis (Alliance SwissPass).',
   'p.fare.noteShop': 'Halbtax, 2. Klasse, einfache Fahrt. Der Preis dieses Shops.',
+  'p.fare.noShuttle': 'Ohne den Rufbus {line}: beim Betreiber buchen.',
   'p.fare.saver': 'Sparbillett',
   'p.fare.saverNote': 'Sparbillett: nur auf den angezeigten Zügen gültig, solange verfügbar.',
   'p.occ.title': 'Erwartete Auslastung',

@@ -66,6 +66,14 @@ http://{$POCKET_ADDRESS:pocket-demo.localhost} {
 	handle /api/* {
 		respond 404
 	}
+	# Pocket's Inter (apps/plaza/public/fonts, in the build): the page fallback below would answer HTML.
+	handle /fonts/* {
+		root * /srv/shop
+		@missing not file
+		respond @missing 404
+		header Cache-Control "public, max-age=604800"
+		file_server
+	}
 	handle /assets/* {
 		root * /srv/shop
 		# A hashed file that is not there (an old page after a redeploy): a 404, never kept.
