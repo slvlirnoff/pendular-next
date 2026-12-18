@@ -129,6 +129,8 @@ function Price({ trip, group }: { trip: Trip; group: Group }) {
   const payers = trainPayers(group);
   const train = p?.second ? p.second.chf * payers : undefined;
   const many = group.adults + group.children.length > 1;
+  // A saver ticket (NOVA's best price is train-bound): said, as the shop's basket and ticket say it.
+  const saver = train !== undefined && p?.second?.saver ? ` ${t('p.fare.saverNote')}` : '';
   // Priced by the shop that sells the trains (Plaza): its price, not an indicative one.
   const note = p?.shop ? (many ? 'p.fare.noteGroupShop' : 'p.fare.noteShop') : many ? 'p.fare.noteGroup' : 'p.fare.note';
   const who = many ? `${[t('p.fare.adults', { n: group.adults }), group.children.length ? t('p.fare.children', { n: group.children.length }) : ''].filter(Boolean).join(', ')}. ` : '';
@@ -146,7 +148,7 @@ function Price({ trip, group }: { trip: Trip; group: Group }) {
         )}
         <small>
           {who}
-          {train !== undefined ? `${t(note)}${p?.partial ? ` (${t('p.fare.partial')})` : ''} ` : ''}
+          {train !== undefined ? `${t(note)}${p?.partial ? ` (${t('p.fare.partial')})` : ''}${saver} ` : ''}
           {t(many ? 'p.od.priceNoteGroup' : 'p.od.priceNote', { operator: operators })}
         </small>
       </p>
@@ -159,6 +161,7 @@ function Price({ trip, group }: { trip: Trip; group: Group }) {
         {who}
         {t(note)}
         {p!.partial ? ` (${t('p.fare.partial')})` : ''}
+        {saver}
       </small>
     </p>
   );
