@@ -449,4 +449,37 @@ describe('operator cancel: refund pending', () => {
     expect(((await r.json()) as { error: string }).error).toBe('operator_cancelled');
     expect((await own.query<{ n: number }>('select count(*)::int n from refund where booking_id = $1', [b.id])).rows[0]!.n).toBe(0);
   }, 60_000);
+
+  it('a whole refund leaves out the share of a traveller the operator cancelled, owed or already paid back', async () => {
+    const own = await pgliteClient();
+    await migrate(own);
+    await seedShop(own, { now: NOW });
+    await seedStaff(own);
+    // Two mybuxi family rides with three valid tickets or more and no refund yet.
+    const rides = (await own.query<{ id: string; order_id: string; amount_chf: string }>(
+      `select b.id, b.order_id, b.amount_chf from booking b where b.operator = 'mybuxi' and b.status = 'fulfilled' and b.order_id is not null and b.amount_chf > 10
+         and (select count(*) from ticket k where k.booking_id = b.id and k.status = 'valid') >= 2
+         and not exists (select 1 from refund r where r.order_id = b.order_id) order by b.id limit 2`)).rows;
+    expect(rides.length).toBe(2);
+    const [owed, paid] = rides as [typeof rides[0], typeof rides[0]];
+    const first = async (b: string) => (await own.query<{ id: string }>('select id from ticket where booking_id = $1 order by id limit 1', [b])).rows[0]!.id;
+    // One traveller cancelled by mybuxi: still owed on the first ride, paid back on the second.
+    await own.query(`update ticket set status = 'cancelled', cancelled_by = 'operator', cancelled_at = now(), refund_pending_chf = 5 where id = $1`, [await first(owed.id)]);
+    const k2 = await first(paid.id);
+    await own.query(`update ticket set status = 'cancelled', cancelled_by = 'operator', cancelled_at = now(), refund_pending_chf = 0 where id = $1`, [k2]);
+    await own.query(`insert into refund (id, order_id, booking_id, ticket_id, amount_chf, reason, stripe_refund_id, created_by) values ('RF-OP-t', $1, $2, $3, 5, 'operator cancel', 're_t', 'support')`, [paid.order_id, paid.id, k2]);
+    const a2 = createApp({ db: own, secret: 'x'.repeat(40), demo: true, now: () => NOW });
+    const r0 = await a2.request('/admin/api/login', { method: 'POST', body: JSON.stringify({ email: 'admin@plaza.demo', password: 'plaza-admin' }), headers: { 'Content-Type': 'application/json' } });
+    const cookie = r0.headers.get('set-cookie')!.split(';')[0]!;
+    const adm = (path: string, init: RequestInit = {}) => a2.request(`/admin/api${path}`, { ...init, headers: { Cookie: cookie, 'Content-Type': 'application/json' } });
+    for (const b of [owed, paid]) {
+      const r = await adm(`/orders/${b.order_id}/refund`, { method: 'POST', body: JSON.stringify({ bookingId: b.id, reason: 'test' }) });
+      expect(r.status).toBe(200);
+      const total = (await own.query<{ t: string }>('select coalesce(sum(amount_chf),0) t from refund where booking_id = $1', [b.id])).rows[0]!.t;
+      // Never more than the booking: the cancelled traveller's CHF 5 is not paid a second time.
+      expect(Number(total)).toBeCloseTo(b === owed ? Number(b.amount_chf) - 5 : Number(b.amount_chf), 2);
+    }
+    // The owed CHF 5 is still there for "Pay back".
+    expect(Number((await own.query<{ p: string }>('select refund_pending_chf p from ticket where booking_id = $1 and cancelled_by = $2', [owed.id, 'operator'])).rows[0]!.p)).toBe(5);
+  }, 60_000);
 });
