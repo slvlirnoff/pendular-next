@@ -110,6 +110,7 @@ function segmentOffer(o: smapi.Offer): SegmentOffer {
     ...(parts.length && parts.every((p) => !p.tripCoverage && p.validFrom && p.validUntil) ? { valid: { from: parts[0]!.validFrom!, until: parts[0]!.validUntil! } } : {}),
     summary: o.summary ?? parts[0]?.summary ?? '',
     until: o.preBookableUntil,
+    ...(o.products?.some((p) => p.isTrainBound) ? { trainBound: true } : {}),
   };
 }
 

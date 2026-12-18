@@ -24,9 +24,9 @@ const gateway: Server = createServer((req, res) => {
 
 let p: Awaited<ReturnType<typeof startPartners>>;
 beforeAll(async () => {
-  await new Promise<void>((r) => gateway.listen(18596, '127.0.0.1', r));
-  process.env.OTD_FARES_URL = 'http://127.0.0.1:18596';
-  p = await startPartners(18500);
+  await new Promise<void>((r) => gateway.listen(19796, '127.0.0.1', r));
+  process.env.OTD_FARES_URL = 'http://127.0.0.1:19796';
+  p = await startPartners(19700);
 });
 afterAll(async () => {
   delete process.env.OTD_FARES_URL;

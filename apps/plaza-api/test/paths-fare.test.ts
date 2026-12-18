@@ -19,16 +19,19 @@ describe('the fare details of a Paths ride', () => {
     }
   });
 
-  it('go to SBB in the trip specification, so that it prices from the national fares', async () => {
+  it('go to SBB in the trip specification, so that it prices from the national fares; a saver offer is marked train-bound', async () => {
+    const saver = { offerId: 'of_1', summary: 'saver', offerSummary: { minimalPrice: { currency: 'CHF', amount: 1990, scale: 2 } }, products: [{ id: 'SBB-SPAR-2', code: 'SBB-SPAR-2', travelClass: 'SECOND', isTrainBound: true }] };
     let body: { tripSpecifications?: { legs: { timedLeg: Parameters<typeof fareRideOf>[0] }[] }[] } = {};
     const fetchStub: typeof fetch = async (_u, init) => {
       body = JSON.parse(String(init?.body));
-      return new Response(JSON.stringify({ offers: [] }), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify({ offers: [saver] }), { status: 200, headers: { 'content-type': 'application/json' } });
     };
     const gw = smapiGateway({ base: 'http://smapi.test', fetch: fetchStub });
     const seg = segmentsOf(decodePayload(link([leg(fare)])))[0]!;
     const t: Traveller = { id: 'T1', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12', card: 'half-fare' } as unknown as Traveller;
-    await gw.offer('B1', seg, [t]).catch(() => null);
+    const offer = await gw.offer('B1', seg, [t]);
     expect(fareRideOf(body.tripSpecifications![0]!.legs[0]!.timedLeg)).toEqual(fare);
+    // A saver: the basket says it holds only on these trains before the customer pays.
+    expect(offer).toMatchObject({ price: { amount: 1990 }, trainBound: true });
   });
 });

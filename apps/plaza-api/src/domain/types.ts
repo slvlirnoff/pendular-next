@@ -126,6 +126,8 @@ export interface SegmentOffer {
   refused?: Record<string, string>;
   /** Pass offers: when the pass is valid. */
   valid?: { from: string; until: string };
+  /** A saver ticket (SBB's best price from NOVA): valid only on the trains of the trip. */
+  trainBound?: boolean;
 }
 
 export interface SegmentBooking {
