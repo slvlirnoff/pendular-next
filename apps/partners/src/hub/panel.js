@@ -257,7 +257,7 @@ svg.map{width:100%;height:auto;background:#f7f7f5;border:1px solid var(--b);bord
       return `<svg class="map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Map of the mybuxi Gotthard zone with the vans">${g}</svg>`;
     }
     mailHtml(list) {
-      if (!list) return '<div class="empty">The test inbox (Mailpit) is not reachable.</div>';
+      if (!list) return '<div class="empty">The demo inbox (Mailpit) is not reachable.</div>';
       if (!list.length) return '<div class="empty">No email for this basket yet. Plaza sends the confirmation with the tickets after payment.</div>';
       const items = list.map((m) => `<button class="mail" type="button" data-mail="${esc(m.id)}"><b>${esc(m.subject)}</b><span class="t">${hm(m.created)}</span><span class="sub">To ${esc(m.to)}${m.attachments ? ' · ' + m.attachments + ' attachment' + (m.attachments > 1 ? 's' : '') : ''}</span></button>`).join('');
       return items + (this.mailOpen ? `<div class="sec"><iframe sandbox="" title="Email" srcdoc="${esc(this.mailOpen)}"></iframe></div>` : '');

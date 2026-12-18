@@ -19,9 +19,11 @@ describe('Stripe mock with the official SDK', () => {
     });
     expect(s.amount_total).toBe(4120);
     expect(s.url).toContain('/pay/cs_test_');
-    // Declined first.
-    let r = await fetch(s.url!, { method: 'POST', body: new URLSearchParams({ card: '4000 0000 0000 9995', action: 'pay' }), redirect: 'manual' });
+    // Declined first (the console's decline_all switch: the page takes only the demo card).
+    await fetch(`${p.url(0)}/faults`, { method: 'POST', body: JSON.stringify({ partner: 'stripe', name: 'decline_all', value: true }) });
+    let r = await fetch(s.url!, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
     expect(r.headers.get('location')).toContain('error=declined');
+    await fetch(`${p.url(0)}/faults`, { method: 'POST', body: JSON.stringify({ partner: 'stripe', name: 'decline_all', value: false }) });
     // Then pays.
     r = await fetch(s.url!, { method: 'POST', body: new URLSearchParams({ card: '4242 4242 4242 4242', action: 'pay' }), redirect: 'manual' });
     expect(r.headers.get('location')).toBe(`http://localhost:5177/paid?session=${s.id}`);
