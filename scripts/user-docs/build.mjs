@@ -9,6 +9,9 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, existsSync, copyFi
 import { join, basename } from 'node:path';
 import { createRequire } from 'node:module';
 
+// Pendular favicon (docs/brand/favicons/pendular.svg).
+const ICON = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%231d4ed8'/%3E%3Cg transform='translate(24 24) scale(.8) translate(-24 -24)' fill='none' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 7h22' stroke='%23a9c1f5'/%3E%3Cpath d='M24 7L13.9 28.7' stroke='%23a9c1f5' stroke-dasharray='0.1 5.5'/%3E%3Ccircle cx='12' cy='32.8' r='4.5' stroke='%23a9c1f5'/%3E%3Cpath d='M24 7l10.1 21.7' stroke='%23ffffff'/%3E%3Ccircle cx='36' cy='32.8' r='5' fill='%23ffffff'/%3E%3Ccircle cx='24' cy='7' r='3.2' fill='%23ffffff'/%3E%3C/g%3E%3C/svg%3E">`;
+
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
 const src = arg('--src'), imgDir = arg('--img'), out = arg('--out');
 if (!src || !out) throw new Error('--src and --out are required');
@@ -91,7 +94,7 @@ for (const f of files) {
     else if (!existsSync(join(out, 'img', `${name}.jpeg`))) console.warn(`${id}: missing image ${name}`);
   }
   const page = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(g.meta.title ?? id)} · Pendular</title><style>${CSS}</style></head><body><main>
+<title>${esc(g.meta.title ?? id)} · Pendular</title>${ICON}<style>${CSS}</style></head><body><main>
 <header class="doc"><div class="kicker">Pendular · user guide · ${esc(g.meta.role ?? '')}</div><h1>${esc(g.meta.title ?? id)}</h1><p class="lead">${inline(g.meta.lead ?? '')}</p></header>
 <nav class="toc"><b>Contents</b><ol>${g.toc.map((t) => `<li><a href="#${t.id}">${esc(t.title)}</a></li>`).join('')}</ol></nav>
 ${g.html}
@@ -101,7 +104,7 @@ ${g.html}
 }
 guides.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 writeFileSync(join(out, 'index.html'), `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pendular user guides</title><style>${CSS}</style></head><body><main>
+<title>Pendular user guides</title>${ICON}<style>${CSS}</style></head><body><main>
 <header class="doc"><div class="kicker">Pendular</div><h1>User guides</h1><p class="lead">One guide per role. Each is also a PDF.</p></header>
 <ul class="guides">${guides.map((g) => `<li><a href="${g.id}.html">${esc(g.meta.title)}</a> · <a href="pendular-${g.id}-guide.pdf">PDF</a><span>${inline(g.meta.lead ?? '')}</span></li>`).join('')}</ul>
 <footer>${FOOT}</footer></main></body></html>`);
