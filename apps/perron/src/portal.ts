@@ -180,7 +180,7 @@ function runBlock(v: PortalView, br: BoardRun, van: OpsVan): string {
 }
 
 /** Perron favicon (docs/brand/favicons/perron.svg). */
-const FAVICON_LINK = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%231d4ed8'/%3E%3Cg transform='translate(24 24) scale(.8) translate(-24 -24)' fill='none' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 8h30M15 8v14M33 8v14' stroke='%23a9c1f5'/%3E%3Cpath d='M5 23h38v7H5z' stroke='%23ffffff' fill='%23ffffff'/%3E%3Cpath d='M5 38h38' stroke='%23a9c1f5'/%3E%3Cpath d='M10 43h0M18 43h0M26 43h0M34 43h0' stroke='%23a9c1f5'/%3E%3C/g%3E%3C/svg%3E">`;
+const FAVICON_LINK = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%231d4ed8'/%3E%3Cg transform='translate(24 24) scale(.8) translate(-24 -24)' fill='none' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11.8 24h10.2' stroke='%23a9c1f5'/%3E%3Ccircle cx='7.5' cy='24' r='3.8' stroke='%23a9c1f5'/%3E%3Crect x='22' y='13' width='8' height='22' rx='3' stroke='%23ffffff'/%3E%3Cpath d='M30 24h11M36.5 19.5l4.5 4.5-4.5 4.5' stroke='%23ffffff'/%3E%3C/g%3E%3C/svg%3E">`;
 
 /** The page's head and styles (board and booking pages). */
 function shell(title: string): string {
