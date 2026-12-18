@@ -4,7 +4,7 @@ import type { Departure, FlexStop, FlexZoneSummary, PathsPlace, Trip, TripOption
 import { encodeOptions } from '@pareto/paths/options';
 import { PLACE_ZOOM } from './config.js';
 import { asBase, I18n, LANGS, translator, type Lang } from './i18n/index.js';
-import { placeAt } from './lib/api.js';
+import { placeAt, searchPlaces } from './lib/api.js';
 import { coordOf, routeCoords, routeOfRun, routeOfTrip, type Coord, type MapRoute } from './lib/mapdata.js';
 import { placeName, shopName } from './lib/places.js';
 import { useZone, zonesAt } from './lib/flex.js';
@@ -13,7 +13,7 @@ import { langFromPath, pageFromPath, pageHref, pageQuery, paretoTripHref } from 
 import { toLocal } from './lib/time.js';
 import { track } from './lib/track.js';
 import { page as countPage } from '@web/lib/track.js';
-import { EMPTY_VIEW, fromQuery, samePlace, searchKey, toQuery, type TimeChoice, type View } from './lib/url.js';
+import { EMPTY_VIEW, fromQuery, samePlace, searchKey, stopOnly, toQuery, type TimeChoice, type View } from './lib/url.js';
 import { useTrips, type Loaded } from './lib/useTrips.js';
 import { ShopBar } from './components/ShopBar.js';
 import { CONFIG } from './config.js';
@@ -63,7 +63,13 @@ type Step = { back?: 'results' | 'place' };
 
 function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   const t = useMemo(() => translator(lang), [lang]);
-  const [view, setView] = useState<View>(() => fromQuery(pageQuery()));
+  const opened = useRef(pageQuery());
+  const [view, setView] = useState<View>(() => {
+    const v = fromQuery(opened.current);
+    // An end still to look up (a shop's link, below): no half-filled form meanwhile, its empty field would take the focus.
+    const q = new URLSearchParams(opened.current);
+    return stopOnly(q.get('from')) || stopOnly(q.get('to')) ? { ...EMPTY_VIEW, time: v.time, options: v.options } : v;
+  });
   const [camera, setCamera] = useState<Camera | null>(null);
   const [me, setMe] = useState<LatLon | null>(null);
   const [locating, setLocating] = useState<'idle' | 'busy' | 'denied'>('idle');
@@ -101,6 +107,34 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   // A link written by hand with a "?" is put right: the view belongs after the "#".
   useEffect(() => {
     if (!location.hash && location.search) history.replaceState(history.state, '', pageHref(langFromPath(location.pathname), toQuery(fromQuery(pageQuery()))));
+  }, []);
+
+  // A shop's link to a trip may give a stop by its number and name alone ("~Luzern~s8505000"): look it up, then plan.
+  useEffect(() => {
+    const q = new URLSearchParams(opened.current);
+    const ask = (['from', 'to'] as const).flatMap((k) => {
+      const s = stopOnly(q.get(k));
+      return s ? [{ k, ...s }] : [];
+    });
+    if (!ask.length) return;
+    const ac = new AbortController();
+    const find = async ({ name, stopId }: { name: string; stopId: string }): Promise<PathsPlace | null> => {
+      const found = await searchPlaces(name, lang, null, ac.signal).catch(() => [] as PathsPlace[]);
+      const stops = found.filter((p) => p.kind === 'stop');
+      const hit = stops.find((p) => p.stopId === stopId) ?? stops.find((p) => p.name === name) ?? stops[0];
+      return hit ? { ...hit, name: name || hit.name } : null;
+    };
+    void Promise.all(ask.map(find)).then((places) => {
+      if (ac.signal.aborted) return;
+      const given = fromQuery(opened.current);
+      const ends: Pick<View, 'from' | 'to'> = { from: given.from, to: given.to };
+      ask.forEach((a, i) => {
+        if (places[i]) ends[a.k] = places[i];
+      });
+      const v = viewRef.current;
+      go({ ...v, plan: true, ...ends, trip: null }, 'replace');
+    });
+    return () => ac.abort();
   }, []);
 
   useEffect(() => {
@@ -170,7 +204,6 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
     const at = v.plan ? (v.from && v.to ? null : (v.from ?? v.to)) : v.place;
     if (at) look({ to: 'point', at, zoom: PLACE_ZOOM });
     if (at && !v.plan) track({ event: 'place_select', kind: at.kind, source: 'link' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
