@@ -487,6 +487,7 @@ function TicketPart({ s, b, busy, run, open }: { s: Segment; b: BasketView; busy
         <span className="lbl">{showTo(s, t)}</span>
         <b>{product ? `${productTitle(s, t)} · SBB` : train ? `${t('trainWord')} · SBB · ${t('class2')}` : `mybuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
         {product && <span className="small">{segmentValidity(s, t)}</span>}
+        {train && !product && s.offer?.trainBound && <span className="small">{t('saverTicket')}</span>}
         {!product && <ul className="timeline">
           {train
             ? s.rides.flatMap((r, i) => [

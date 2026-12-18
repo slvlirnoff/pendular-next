@@ -3,6 +3,7 @@
  * the on-demand gateway), the travellers, and once paid becomes an order with tickets.
  * Amounts are in centimes (CHF × 100).
  */
+import type { FareRide } from '@pareto/osdm/smapi';
 import type { CancelReason, Pass as PassRecord } from '@pareto/schemas';
 
 /** A card as its issuer says (SwissPass for Half Fare and GA): the shared pass schema. */
@@ -92,6 +93,8 @@ export interface Ride {
   fromStop?: string;
   toStop?: string;
   tripId?: string;
+  /** A train ride as the national fares need it (from Paths): the seller prices the ticket from it. */
+  fare?: FareRide;
 }
 
 export interface Place {
@@ -123,6 +126,8 @@ export interface SegmentOffer {
   refused?: Record<string, string>;
   /** Pass offers: when the pass is valid. */
   valid?: { from: string; until: string };
+  /** A saver ticket (SBB's best price from NOVA): valid only on the trains of the trip. */
+  trainBound?: boolean;
 }
 
 export interface SegmentBooking {

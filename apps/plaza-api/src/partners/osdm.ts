@@ -4,7 +4,7 @@
  * refund offers; the on-demand gateway adds the trip search, on-hold offers and zones.
  * Same code against the mocks and the real gateways: only base URLs and credentials change.
  */
-import { createOsdmClient, OsdmError, priceValue, stopNumberOf, stopRef, SWISS_CARDS, type OsdmClient, type smapi, type ondemand } from '@pareto/osdm';
+import { createOsdmClient, OsdmError, priceValue, rideSpec, stopNumberOf, stopRef, SWISS_CARDS, type OsdmClient, type smapi, type ondemand } from '@pareto/osdm';
 import type { Card, Money, PassKind, Place, Ride, Segment, SegmentBooking, SegmentOffer, SegmentTicket, TimeWindow, Traveller } from '../domain/types.js';
 import { ageOn } from '../store.js';
 import { zurichOffset } from '../time.js';
@@ -110,6 +110,7 @@ function segmentOffer(o: smapi.Offer): SegmentOffer {
     ...(parts.length && parts.every((p) => !p.tripCoverage && p.validFrom && p.validUntil) ? { valid: { from: parts[0]!.validFrom!, until: parts[0]!.validUntil! } } : {}),
     summary: o.summary ?? parts[0]?.summary ?? '',
     until: o.preBookableUntil,
+    ...(o.products?.some((p) => p.isTrainBound) ? { trainBound: true } : {}),
   };
 }
 
@@ -236,7 +237,8 @@ export function smapiGateway(cfg: GatewayConfig) {
             isPartOfInternationalTrip: false,
             legs: s.rides.map((r, i) => ({
               externalRef: `${s.id}-${i}`,
-              timedLeg: {
+              // With every stop in between, the operator and the train: SBB prices it from the national fares.
+              timedLeg: r.fare ? rideSpec(r.fare) : {
                 start: { stopPlaceRef: stopPlace(r.fromStop!), serviceDeparture: { timetabledTime: zurichOffset(r.departure) } },
                 end: { stopPlaceRef: stopPlace(r.toStop!), serviceArrival: { timetabledTime: zurichOffset(r.arrival) } },
                 service: {

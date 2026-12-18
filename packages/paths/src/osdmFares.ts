@@ -3,7 +3,7 @@ import type { ClassOccupancy, OccupancyAsk, PathsExtras } from './extras.js';
 import type { Formation, Journey, TripFare } from './types.js';
 
 interface OsdmOffer {
-  products?: { travelClass?: string }[];
+  products?: { travelClass?: string; isTrainBound?: boolean }[];
   offerSummary?: { minimalPrice?: { amount?: number; scale?: number } };
 }
 
@@ -83,21 +83,13 @@ export class OsdmFares {
   private async ask(t: FareTrip, halfFare: boolean): Promise<TripFare | null> {
     if (!t.legs.length) return null;
     const token = await this.bearer();
-    const stop = (n: string) => ({ objectType: 'StopPlaceRef', stopPlaceRef: `urn:uic:stn:${n}` });
     const born = `${new Date((this.o.now ?? Date.now)()).getUTCFullYear() - 35}-01-01`;
     const body = {
       tripSpecifications: [
         {
           externalRef: t.id,
           isPartOfInternationalTrip: false,
-          legs: t.legs.map((l, i) => ({
-            externalRef: `${t.id}-${i}`,
-            timedLeg: {
-              start: { stopPlaceRef: stop(l.from), serviceDeparture: { timetabledTime: l.departure } },
-              end: { stopPlaceRef: stop(l.to), serviceArrival: { timetabledTime: l.arrival } },
-              service: { operatingDayRef: l.date, publishedServiceName: l.line ?? l.category, vehicleNumbers: l.number && l.number !== '0' ? [l.number] : [] },
-            },
-          })),
+          legs: t.legs.map((l, i) => ({ externalRef: `${t.id}-${i}`, timedLeg: legSpec(l) })),
         },
       ],
       anonymousPassengerSpecifications: [{ externalRef: 'P1', type: 'PERSON', dateOfBirth: born, cards: halfFare ? [{ type: 'REDUCTION_CARD', code: 'HALBTAX', issuer: '1185' }] : [] }],
@@ -106,7 +98,7 @@ export class OsdmFares {
       method: 'POST',
       headers: { 'content-type': 'application/json', accept: 'application/json', Requestor: 'paths', ...(token ? { authorization: `Bearer ${token}` } : {}) },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(this.o.timeoutMs ?? 3000),
+      signal: AbortSignal.timeout(this.o.timeoutMs ?? 4000),
     });
     if (res.status === 401) this.token = null;
     if (!res.ok) return null;
@@ -117,10 +109,38 @@ export class OsdmFares {
       const p = o.offerSummary?.minimalPrice;
       if (!cls || typeof p?.amount !== 'number') continue;
       const chf = Math.round(p.amount / 10 ** ((p.scale ?? 2) - 2)) / 100;
-      if (!fare[cls] || chf < fare[cls].chf) fare[cls] = { chf };
+      // A train-bound ticket is a saver (the seller prices from NOVA, which gives one when there is one).
+      if (!fare[cls] || chf < fare[cls].chf) fare[cls] = { chf, ...(o.products?.[0]?.isTrainBound ? { saver: true as const } : {}) };
     }
     return fare.first || fare.second ? fare : null;
   }
+}
+
+const stop = (n: string) => ({ objectType: 'StopPlaceRef', stopPlaceRef: `urn:uic:stn:${n}` });
+
+/**
+ * A ride as an OSDM timed leg specification, with all the seller needs to price it from the national fares
+ * (NOVA): the stops in between, the operator (`carriers`, SBB's `urn:x_swiss:carrier:<number>`), the category,
+ * the train number and the mode. The same encoding as `rideSpec` in packages/osdm (SMAPI mock reads it back).
+ */
+export function legSpec(l: FareTrip['legs'][number]) {
+  const dep = Date.parse(l.departure);
+  const arr = Date.parse(l.arrival);
+  const via = l.via ?? [];
+  const at = (k: number) => new Date(dep + ((arr - dep) * (k + 1)) / (via.length + 1)).toISOString();
+  return {
+    start: { stopPlaceRef: stop(l.from), serviceDeparture: { timetabledTime: l.departure } },
+    ...(via.length ? { intermediates: via.map((n, k) => ({ stopPlaceRef: stop(n), serviceArrival: { timetabledTime: at(k) }, serviceDeparture: { timetabledTime: at(k) } })) } : {}),
+    end: { stopPlaceRef: stop(l.to), serviceArrival: { timetabledTime: l.arrival } },
+    service: {
+      operatingDayRef: l.date,
+      publishedServiceName: l.line ?? l.category,
+      productCategory: { name: l.category, shortName: l.category, productCategoryRef: null },
+      mode: { ptMode: l.mode.toUpperCase() },
+      vehicleNumbers: l.number && l.number !== '0' ? [l.number] : [],
+      carriers: [{ ref: `urn:x_swiss:carrier:${l.operator}` }],
+    },
+  };
 }
 
 /** Occupancy and formation from one source (the otd gateway, or none), prices from the shop's seller. */

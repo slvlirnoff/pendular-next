@@ -1,6 +1,6 @@
 import { loadNova, national, type NovaData } from '@pareto/engine';
 import type { Trip } from '@pareto/osdm/smapi';
-import { stopNumberOf } from '@pareto/osdm/smapi';
+import { fareRideOf, stopNumberOf, type FareRide } from '@pareto/osdm/smapi';
 
 /**
  * Prices from the national tariff already in packages/engine: tariff km of each train leg from NOVA
@@ -12,6 +12,10 @@ export interface FareQuote {
   tariff: string;
   /** CHF for one adult. */
   price(cls: 1 | 2, half: boolean): number;
+  /** The price is a saver ticket ("Sparbillett"): valid only on these trains. */
+  saver?(cls: 1 | 2, half: boolean): boolean;
+  /** Where the price comes from: the national fares (NOVA, through OJP Fare) or the T601 table. */
+  source?(cls: 1 | 2, half: boolean): 'ojp' | 'T601';
   approximate: boolean;
 }
 
@@ -55,4 +59,71 @@ export function fareFor(trip: Trip): FareQuote {
     return Math.round(sum * 10) / 10;
   };
   return { km, tariff: 'T601', price: priceOf, approximate: approximate || !kmParts.length };
+}
+
+/** A class's price from NOVA, as the otd gateway gives it (apps/otd-gateway/src/fares.ts). */
+type ClassFare = { chf: number; saver?: true };
+type GatewayFare = { first?: ClassFare; second?: ClassFare; partial?: true };
+
+/**
+ * Prices from the national fares (NOVA) through OJP Fare, asked from the otd gateway (OTD_FARES_URL, Pareto's
+ * `otd` service, which holds the opentransportdata.swiss key, keeps prices six hours and keeps to the key's
+ * rate limit). NOVA ignores age and knows only the Half Fare card: a full-fare and a half-fare price are asked,
+ * as the passengers need them; a child pays the half-fare price. Where NOVA gives no price (a ride it does not
+ * know, a stop abroad, the gateway busy or slow), that price comes from the T601 table (`fareFor`).
+ */
+export class OjpFares {
+  constructor(
+    private readonly o: {
+      /** The otd gateway ("http://otd:8090"). */
+      url: string;
+      /** How long an offer waits for a price; then the table. */
+      waitMs?: number;
+      fetch?: typeof fetch;
+    },
+  ) {}
+
+  /** The rides of a trip for NOVA; null when a train leg lacks its operator, category or stops (then the table). */
+  static rides(trip: Trip): FareRide[] | null {
+    const timed = trip.legs.filter((l) => l.timedLeg);
+    if (!timed.length) return null;
+    const rides = timed.map((l) => fareRideOf(l.timedLeg!));
+    return rides.every(Boolean) ? (rides as FareRide[]) : null;
+  }
+
+  private async ask(rides: FareRide[], halfFare: boolean): Promise<GatewayFare | null> {
+    const id = 'smapi';
+    try {
+      const res = await (this.o.fetch ?? fetch)(`${this.o.url.replace(/\/$/, '')}/fares`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ trips: [{ id, legs: rides }], halfFare }),
+        signal: AbortSignal.timeout(this.o.waitMs ?? 2500),
+      });
+      if (!res.ok) return null;
+      const f = ((await res.json()) as { fares?: Record<string, GatewayFare | null> }).fares?.[id];
+      // A price for some rides only is not the trip's: the table prices it whole.
+      return f && !f.partial && (f.first || f.second) ? f : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** The quote of a trip: NOVA's prices where it gave them, the T601 table's for the rest. */
+  async quote(trip: Trip, need: { full: boolean; half: boolean }): Promise<FareQuote> {
+    const table = fareFor(trip);
+    const rides = OjpFares.rides(trip);
+    if (!rides) return table;
+    const [full, half] = await Promise.all([need.full ? this.ask(rides, false) : null, need.half ? this.ask(rides, true) : null]);
+    if (!full && !half) return table;
+    const nova = (cls: 1 | 2, h: boolean) => (h ? half : full)?.[cls === 1 ? 'first' : 'second'];
+    return {
+      km: table.km,
+      tariff: 'NOVA (OJP Fare)',
+      price: (cls, h) => nova(cls, h)?.chf ?? table.price(cls, h),
+      saver: (cls, h) => !!nova(cls, h)?.saver,
+      source: (cls, h) => (nova(cls, h) ? 'ojp' : 'T601'),
+      approximate: false,
+    };
+  }
 }

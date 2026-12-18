@@ -55,6 +55,7 @@ export function SegmentRow({ s, travellers, children }: { s: Segment; travellers
             {s.window ? t('pickup', { from: hm(s.window.start), to: hm(s.window.end) }) : hm(s.departure)} · {t('seatsN', { n: s.seats ?? travellers })}
           </span>
         )}
+        {train && s.offer?.trainBound && <span className="chip" role="note" style={{ alignSelf: 'flex-start' }}>{t('saverTicket')}</span>}
         {s.seatNote && (
           <span className={s.seatNote.kind === 'full' ? 'chip warn' : 'small'} role="note">
             {s.seatNote.kind === 'later'

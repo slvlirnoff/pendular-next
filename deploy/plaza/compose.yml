@@ -204,6 +204,9 @@ services:
       ONDEMAND_WEBHOOK_URL: http://plaza-perron:8812/x-perron/webhooks/osdm
       # Two clients: the shop's sign-in comes back to https://<shop host>/api/auth/callback, Pocket's to its own host.
       SWISSPASS_CLIENTS: '[{"id":"plaza-demo","secret":"plaza-demo-secret","name":"Plaza","redirectPrefixes":["${PLAZA_PUBLIC_URL:-https://${PLAZA_ADDRESS:-plaza-demo.localhost}}/"]},{"id":"pocket-demo","secret":"pocket-demo-secret","name":"Pocket","redirectPrefixes":["${POCKET_PUBLIC_URL:-https://${POCKET_ADDRESS:-pocket-demo.localhost}}/"]}]'
+      # SBB's train prices from the national fares (NOVA, OJP Fare) through Pareto's otd service, which holds the
+      # opentransportdata.swiss key and keeps prices; empty: the T601 table. Paths shows these prices (FARES_OSDM).
+      OTD_FARES_URL: ${PLAZA_OTD_URL-http://otd:8090}
     expose: ["8800", "8801", "8802", "8803", "8804"]
     healthcheck:
       # /state is for the admin in a public demo; the panel script is public.
@@ -213,6 +216,7 @@ services:
       retries: 3
       start_period: 20s
     extra_hosts: *hairpin
+    networks: [default, pareto]
     mem_limit: 512m
 
   plaza-perron:

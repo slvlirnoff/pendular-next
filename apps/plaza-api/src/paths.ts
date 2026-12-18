@@ -5,6 +5,7 @@
  * (additive fields agreed with the Paths on-demand work, 16.12.2026).
  */
 
+import type { FareRide } from '@pareto/osdm/smapi';
 import type { Ride, Segment } from './domain/types.js';
 
 /**
@@ -29,6 +30,8 @@ export interface PayloadLeg {
   fromCoord?: [number, number];
   toCoord?: [number, number];
   window?: { start: string; end: string };
+  /** A train ride as the national fares need it (every stop in between, operator, category, number): SBB prices from it. */
+  fare?: FareRide;
 }
 
 export interface PathsPayload {
@@ -44,6 +47,18 @@ export interface PathsPayload {
 
 export class BadPayload extends Error {}
 
+const STOP = /^\d{7}$/;
+const text = (v: unknown, max = 40) => typeof v === 'string' && v.length > 0 && v.length <= max;
+function fareRideOk(f: unknown): f is FareRide {
+  const x = f as FareRide;
+  return (
+    !!x && typeof x === 'object' && STOP.test(String(x.from)) && STOP.test(String(x.to)) &&
+    (x.via === undefined || (Array.isArray(x.via) && x.via.length <= 200 && x.via.every((v) => STOP.test(String(v))))) &&
+    !Number.isNaN(Date.parse(x.departure)) && !Number.isNaN(Date.parse(x.arrival)) && /^\d{4}-\d{2}-\d{2}$/.test(String(x.date)) &&
+    text(x.operator, 12) && text(x.category, 12) && text(x.number, 12) && text(x.mode, 12) && (x.line === undefined || text(x.line))
+  );
+}
+
 export function decodePayload(b64: string): PathsPayload {
   let p: unknown;
   try {
@@ -56,6 +71,8 @@ export function decodePayload(b64: string): PathsPayload {
   for (const l of x.legs) {
     if (typeof l.departure !== 'string' || typeof l.arrival !== 'string' || Number.isNaN(Date.parse(l.departure)) || Number.isNaN(Date.parse(l.arrival))) throw new BadPayload('leg without times');
     if (l.mode === 'ondemand' && !(l.fromCoord || l.fromStop)) throw new BadPayload('on-demand leg without a place');
+    // The fare details are optional: a ride without good ones is priced by its two stops.
+    if (l.fare !== undefined && !fareRideOk(l.fare)) delete l.fare;
   }
   return x;
 }
@@ -77,6 +94,7 @@ export function segmentsOf(p: PathsPayload): Segment[] {
       ...(l.fromStop ? { fromStop: l.fromStop } : {}),
       ...(l.toStop ? { toStop: l.toStop } : {}),
       ...(l.tripId ? { tripId: l.tripId } : {}),
+      ...(l.fare ? { fare: l.fare } : {}),
     }));
     out.push({
       id: `S${out.length + 1}`,
