@@ -520,7 +520,8 @@ function PassPart({ s, b, open }: { s: Segment; b: BasketView; open: (n: number)
         <span className="lbl">{t('passNo')}</span>
         <div className="spread">
           <b>{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · mybuxi Gotthard</b>
-          <span className="tab">{s.offer ? chf(withdrawn ? keptOf(s) : s.offer.price.amount) : ''}</span>
+          {/* The pass's price, also once mybuxi withdrew it: what is owed back is said under it. */}
+          <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
         </div>
         {s.pass?.number && <span className="passno">{s.pass.number}</span>}
         <span className="small">{passValidity(s, t)}{holder && s.pass?.product !== 'MYBUXI_10' ? ` · ${holder.firstName} ${holder.lastName}` : ''}</span>
@@ -564,7 +565,8 @@ function lineRefundable(s: Segment): boolean {
 function LineRefunds({ b, busy, run, msg }: { b: BasketView; busy: boolean; run: (fn: () => Promise<BasketView>) => Promise<void>; msg: string }) {
   const { t } = useApp();
   const lines = b.segments.filter(lineRefundable);
-  const passRule = b.segments.find((s) => s.kind === 'pass' && !s.product);
+  // The pass's refund rule, only while the pass still stands (not withdrawn by mybuxi, not refunded).
+  const passRule = b.segments.find((s) => s.kind === 'pass' && !s.product && s.booking?.status !== 'refunded' && s.refund?.status !== 'confirmed' && (s.tickets ?? []).every((k) => showsCode(s, k)));
   if (!lines.length && !passRule) return null;
   return (
     <div className="stack-8">

@@ -427,4 +427,26 @@ describe('operator cancel: refund pending', () => {
       globalThis.fetch = real;
     }
   }, 60_000);
+
+  it('shows a booking the operator withdrew whole as cancelled, and keeps it out of a refund of the order', async () => {
+    const own = await pgliteClient();
+    await migrate(own);
+    await seedShop(own, { now: NOW });
+    await seedStaff(own);
+    // A mybuxi booking whose tickets mybuxi all cancelled (a pass withdrawn in its portal).
+    const b = (await own.query<{ id: string; order_id: string }>(
+      `select b.id, b.order_id from booking b where b.operator = 'mybuxi' and b.status = 'fulfilled' and b.order_id is not null
+         and not exists (select 1 from refund r where r.order_id = b.order_id) order by b.id limit 1`)).rows[0]!;
+    await own.query(`update ticket set status = 'cancelled', cancelled_by = 'operator', cancelled_at = now(), refund_pending_chf = 1 where booking_id = $1`, [b.id]);
+    const a2 = createApp({ db: own, secret: 'x'.repeat(40), demo: true, now: () => NOW });
+    const r0 = await a2.request('/admin/api/login', { method: 'POST', body: JSON.stringify({ email: 'admin@plaza.demo', password: 'plaza-admin' }), headers: { 'Content-Type': 'application/json' } });
+    const cookie = r0.headers.get('set-cookie')!.split(';')[0]!;
+    const adm = (path: string, init: RequestInit = {}) => a2.request(`/admin/api${path}`, { ...init, headers: { Cookie: cookie, 'Content-Type': 'application/json' } });
+    const list = (await (await adm('/orders?status=refund_pending&pageSize=500')).json()) as { rows: { id: string; bookings: { operator: string; status: string }[] }[] };
+    expect(list.rows.find((x) => x.id === b.order_id)!.bookings.find((x) => x.operator === 'mybuxi')!.status).toBe('cancelled');
+    const r = await adm(`/orders/${b.order_id}/refund`, { method: 'POST', body: JSON.stringify({ bookingId: b.id, reason: 'test' }) });
+    expect(r.status).toBe(409);
+    expect(((await r.json()) as { error: string }).error).toBe('operator_cancelled');
+    expect((await own.query<{ n: number }>('select count(*)::int n from refund where booking_id = $1', [b.id])).rows[0]!.n).toBe(0);
+  }, 60_000);
 });

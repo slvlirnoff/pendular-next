@@ -180,8 +180,8 @@ export function createApp(o: AppOptions) {
         let bookings = (await q.query<Bk>('select id, amount_chf, status, operator from booking where order_id = $1 order by operator', [order.id])).rows;
         if (session.operator) bookings = bookings.filter((b) => b.operator === session.operator);
         const refunds = (await q.query<{ booking_id: string | null; ticket_id: string | null; amount_chf: number }>('select booking_id, ticket_id, amount_chf from refund where order_id = $1', [order.id])).rows;
-        const tickets = (await q.query<{ id: string; booking_id: string; traveller_id: string | null; status: string }>(
-          'select k.id, k.booking_id, k.traveller_id, k.status from ticket k join booking b on b.id = k.booking_id where b.order_id = $1 order by k.id', [order.id])).rows;
+        const tickets = (await q.query<{ id: string; booking_id: string; traveller_id: string | null; status: string; cancelled_by: string | null }>(
+          'select k.id, k.booking_id, k.traveller_id, k.status, k.cancelled_by from ticket k join booking b on b.id = k.booking_id where b.order_id = $1 order by k.id', [order.id])).rows;
         const items = (await q.query<{ operator: string; travellers: { traveller_id: string; price_chf?: number }[] }>('select operator, travellers from basket_item where basket_id = $1', [order.basket_id])).rows;
         const left = (b: Bk) => r2(Number(b.amount_chf) - refunds.filter((r) => r.booking_id === b.id).reduce((t, r) => t + Number(r.amount_chf), 0));
         // One traveller's share of a booking: the per-passenger prices of the operator's items, else an equal split.
@@ -198,8 +198,12 @@ export function createApp(o: AppOptions) {
           if (!own.length) throw new Refuse('not_found', 'This traveller has no valid ticket on this order.', 404);
           parts = own.map((k) => { const b = bookings.find((x) => x.id === k.booking_id)!; return { b, max: Math.min(share(b, body.travellerId!), left(b)), ticket: k.id }; });
         } else {
-          const targets = body.bookingId ? bookings.filter((b) => b.id === body.bookingId) : bookings;
-          if (!targets.length) throw new Refuse('not_found', 'No such booking on this order.', 404);
+          // A booking the operator withdrew whole (a pass cancelled in its portal) is paid back with "Pay back" on its ticket, not here.
+          const withdrawn = (b: Bk) => { const own = tickets.filter((k) => k.booking_id === b.id); return own.length > 0 && own.every((k) => k.status === 'cancelled' && k.cancelled_by === 'operator'); };
+          const asked = body.bookingId ? bookings.filter((b) => b.id === body.bookingId) : bookings;
+          if (!asked.length) throw new Refuse('not_found', 'No such booking on this order.', 404);
+          const targets = asked.filter((b) => !withdrawn(b));
+          if (!targets.length) throw new Refuse('operator_cancelled', 'The operator cancelled this: pay it back with "Pay back" on the ticket.', 409);
           parts = targets.map((b) => ({ b, max: left(b), ticket: null }));
         }
         const max = r2(parts.reduce((t, x) => t + Math.max(0, x.max), 0));
