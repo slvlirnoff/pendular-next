@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import { PATHS_URL, useApp } from '../App';
 import { DemoPanel } from '../components/DemoPanel';
+import { pathsHref } from '../langLinks';
 
 /** The admin, for its demo tools (#/demo there). */
 export const ADMIN_URL: string = import.meta.env.VITE_PLAZA_ADMIN_URL ?? 'http://localhost:5179/';
@@ -23,7 +24,7 @@ export function followBasket(id: string) {
 }
 
 export function DemoDashboard() {
-  const { t, config } = useApp();
+  const { t, lang, config } = useApp();
   const [basket, setBasket] = useState<string | null>(() => localStorage.getItem(FOLLOW_KEY));
   const [other, setOther] = useState('');
   const [reset, setReset] = useState<{ ok: boolean; text: string } | null>(null);
@@ -68,7 +69,7 @@ export function DemoDashboard() {
           </a>
           <nav>
             <a href="/" target="plaza-shop">{t('dashShop')}</a>
-            <a href={PATHS_URL} target="plaza-paths">{t('dashPaths')}</a>
+            <a href={pathsHref(PATHS_URL, lang)} target="plaza-paths">{t('dashPaths')}</a>
             <a href={ADMIN_URL} target="plaza-admin">{t('dashAdmin')}</a>
           </nav>
         </div>
@@ -86,7 +87,7 @@ export function DemoDashboard() {
           <section className="card card-pad">
             <h2>{t('dashTry')}</h2>
             <ol className="dash-steps">
-              <li><a href={PATHS_URL} target="plaza-paths">{t('dashPaths')}</a> · {t('dashTryPaths')}</li>
+              <li><a href={pathsHref(PATHS_URL, lang)} target="plaza-paths">{t('dashPaths')}</a> · {t('dashTryPaths')}</li>
               <li><a href="/ride/gotthard" target="plaza-shop">{t('dashShop')}</a> · {t('dashTryRide')}</li>
               <li><a href={`${ADMIN_URL}#/demo`} target="plaza-admin">{t('dashAdmin')}</a> · {t('dashTryAdmin')}</li>
             </ol>

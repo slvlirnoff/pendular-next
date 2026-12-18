@@ -5,6 +5,7 @@ import { Qr } from '../components/Qr';
 import { chf, day, ddmmyyyy, hm, isoDate } from '../format';
 import { DICTS, type Key as PlazaKey } from '../i18n';
 import { statusLine } from '../ticketStatus';
+import { pathsHref, withLang } from '../langLinks';
 import { pocketApi, type CompanionScope, type Invitation, type Pass, type PocketAlert, type PocketTicket, type SavedPlace } from './api';
 import { PATHS_URL, PocketCtxOrNull, SHOP_URL, usePocket, type T } from './PocketApp';
 import type { PocketKey } from './i18n';
@@ -367,7 +368,7 @@ function Scopes({ scopes }: { scopes: CompanionScope[] }) {
 }
 
 export function PeoplePage() {
-  const { t, me, setMe } = usePocket();
+  const { t, lang, me, setMe } = usePocket();
   const [kid, setKid] = useState({ firstName: '', lastName: '', birthDate: '' });
   const [pick, setPick] = useState<CompanionScope[]>(['booking_profile', 'passes', 'tickets_cobooked']);
   // Always part of an invitation: the details for booking, and the tickets bought together (the purchaser sees them anyway).
@@ -496,7 +497,7 @@ export function PeoplePage() {
             <Scopes scopes={g.scopes} />
           </div>
         ))}
-        {me.received.length > 0 && <a className="cta2 wide" href={SHOP_URL}>{t('openPlaza')}</a>}
+        {me.received.length > 0 && <a className="cta2 wide" href={withLang(SHOP_URL, lang)}>{t('openPlaza')}</a>}
       </div>
       </div>
     </section>
@@ -504,7 +505,7 @@ export function PeoplePage() {
 }
 
 /** The permission screen of an invitation link: what the person who invites allows, and what not. */
-export function InvitePage({ token, signIn, t }: { token: string; signIn?: string; t: T }) {
+export function InvitePage({ token, signIn, t, lang }: { token: string; signIn?: string; t: T; lang: string }) {
   const ctx = useContext(PocketCtxOrNull);
   const [inv, setInv] = useState<Invitation | null>(null);
   const [gone, setGone] = useState(false);
@@ -534,7 +535,7 @@ export function InvitePage({ token, signIn, t }: { token: string; signIn?: strin
       {signIn ? <p className="small muted">{t('invitedSignIn')}</p> : done ? (
         <div className={`notice ${done === 'accepted' ? 'ok' : ''}`}>
           {done === 'accepted' ? t('accepted', { name: inv.ownerName }) : t('declined')}
-          {done === 'accepted' && <div><a href={SHOP_URL}>{t('openPlaza')}</a></div>}
+          {done === 'accepted' && <div><a href={withLang(SHOP_URL, lang)}>{t('openPlaza')}</a></div>}
         </div>
       ) : (
         <>
@@ -604,7 +605,7 @@ export function ProfilePage({ signOut }: { signOut: () => void }) {
       reload();
     }).catch((x) => setErr(errText(x)));
   };
-  const plan = `${PATHS_URL}?plan=1${paths ? `&o=${paths}` : ''}`;
+  const plan = pathsHref(PATHS_URL, lang, `?plan=1${paths ? `&o=${paths}` : ''}`);
   return (
     <section className="stack">
       <h1>{t('profile')}</h1>
@@ -655,7 +656,7 @@ export function ProfilePage({ signOut }: { signOut: () => void }) {
       </div>
       </div>
 
-      <a className="cta2 wide" href={SHOP_URL}>{t('openPlaza')}</a>
+      <a className="cta2 wide" href={withLang(SHOP_URL, lang)}>{t('openPlaza')}</a>
       <button type="button" className="linkbtn" onClick={signOut}>{t('signOut')}</button>
     </section>
   );

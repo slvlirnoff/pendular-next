@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_OPTIONS, type PathsPlace } from '@pareto/paths/types';
-import { pageHref, pageQuery } from '../src/lib/route.js';
+import { chooseLang, langInPath, pageHref, pageQuery, pathWithLang } from '../src/lib/route.js';
 import { EMPTY_VIEW, decodePlace, encodePlace, fromQuery, samePlace, searchKey, toQuery, type View } from '../src/lib/url.js';
 
 const station: PathsPlace = { name: 'Fribourg/Freiburg', kind: 'stop', lat: 46.80315, lon: 7.15105, stopId: 'ch_Parentch:1:sloid:4100' };
@@ -104,5 +104,29 @@ describe('where the view is written', () => {
     expect(pageQuery({ hash: '', search: '?to=x' })).toBe('to=x');
     expect(pageQuery({ hash: '#plan=1', search: '?to=x' })).toBe('plan=1');
     expect(pageQuery({ hash: '#', search: '' })).toBe('');
+  });
+});
+
+describe('the language of the address', () => {
+  it('follows a shared link that says one', () => {
+    expect(chooseLang('fr', 'de', false)).toBe('fr');
+    expect(chooseLang('it', null, false)).toBe('it');
+  });
+
+  it('takes the one chosen last when the address says none, else French', () => {
+    expect(chooseLang(null, 'de', false)).toBe('de');
+    expect(chooseLang(null, null, false)).toBe('fr');
+  });
+
+  it('coming back with Back, takes the one chosen since', () => {
+    expect(chooseLang('fr', 'de', true)).toBe('de');
+  });
+
+  it('writes it as the first segment, keeping the rest of the path', () => {
+    expect(langInPath('/')).toBeNull();
+    expect(langInPath('/de/')).toBe('de');
+    expect(pathWithLang('/', 'de')).toBe('/de/');
+    expect(pathWithLang('/fr/', 'it')).toBe('/it/');
+    expect(pathWithLang('/fr/widget', 'en')).toBe('/en/widget');
   });
 });

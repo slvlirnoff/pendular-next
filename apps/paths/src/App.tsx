@@ -9,7 +9,7 @@ import { coordOf, routeCoords, routeOfRun, routeOfTrip, type Coord, type MapRout
 import { placeName, shopName } from './lib/places.js';
 import { useZone, zonesAt } from './lib/flex.js';
 import { remember } from './lib/recent.js';
-import { langFromPath, pageFromPath, pageHref, pageQuery, paretoTripHref } from './lib/route.js';
+import { keepLang, keptLang, langFromPath, pageFromPath, pageHref, pageQuery, paretoTripHref, showLangInAddress, startLang } from './lib/route.js';
 import { toLocal } from './lib/time.js';
 import { track } from './lib/track.js';
 import { page as countPage } from '@web/lib/track.js';
@@ -46,10 +46,11 @@ function useMedia(query: string): boolean {
 }
 
 export function App() {
-  const [lang, setLang] = useState<Lang>(() => langFromPath(location.pathname));
+  const [lang, setLang] = useState<Lang>(startLang);
   const t = useMemo(() => translator(lang), [lang]);
   const page = pageFromPath(location.pathname);
   useEffect(() => {
+    keepLang(lang);
     document.documentElement.lang = lang;
     // The address has the new language by now: counted as a page of its own.
     countPage();
@@ -138,14 +139,28 @@ function Planner({ lang, onLang }: { lang: Lang; onLang: (l: Lang) => void }) {
   }, []);
 
   useEffect(() => {
+    // An earlier page of this visit, written in the language of then: shown in the one chosen since.
     const onPop = () => {
-      onLang(langFromPath(location.pathname));
+      const l = keptLang() ?? langFromPath(location.pathname);
+      showLangInAddress(l);
+      onLang(l);
       const q = pageQuery();
       setView((v) => ({ ...fromQuery(q), ...(new URLSearchParams(q).has('o') ? {} : { options: v.options }) }));
       setPopup(null);
     };
+    // Back to this page kept by the browser as it was: the language may have been changed in the shop since.
+    const onShow = (e: PageTransitionEvent) => {
+      const l = e.persisted ? keptLang() : null;
+      if (!l) return;
+      showLangInAddress(l);
+      onLang(l);
+    };
     addEventListener('popstate', onPop);
-    return () => removeEventListener('popstate', onPop);
+    addEventListener('pageshow', onShow);
+    return () => {
+      removeEventListener('popstate', onPop);
+      removeEventListener('pageshow', onShow);
+    };
   }, [onLang]);
 
   // ---- what the page shows --------------------------------------------------------------------
