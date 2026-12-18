@@ -42,4 +42,12 @@ describe('SwissPass sign-in', () => {
     await expect(sp.finish('c1', { ...pending, verifier: 'wrong' })).rejects.toThrow();
     expect(log).toContain('sign-in code exchanged');
   });
+
+  it('signs out back to the home page, with the slash the registered address has', async () => {
+    const { f } = await fakeIssuer();
+    const sp = swissPass({ issuer: 'http://sp.test', clientId: 'plaza-demo', clientSecret: 'x', redirectUri: 'http://plaza.test/api/auth/callback', fetch: f }, () => undefined);
+    const u = new URL((await sp.logoutUrl('https://plaza-demo.example.ch'))!);
+    expect(u.origin + u.pathname).toBe('http://sp.test/logout');
+    expect(u.searchParams.get('post_logout_redirect_uri')).toBe('https://plaza-demo.example.ch/');
+  });
 });
