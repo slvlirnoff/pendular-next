@@ -61,3 +61,12 @@
   --od: #0f766e;
   --od-tint: #e6f4f2;
 }
+
+/* The Inter files Paths uses, served by the same site (/fonts/, see deploy/plaza/Caddyfile):
+   without them a computer without Inter draws the shop in its own font (Segoe UI on Windows)
+   and Paths in Inter, and the shared header changes from one page to the other. */
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter-600.woff2') format('woff2'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Inter'; src: url('/fonts/Inter-800.woff2') format('woff2'); font-weight: 800; font-style: normal; font-display: swap; }
