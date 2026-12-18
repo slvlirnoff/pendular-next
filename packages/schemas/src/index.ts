@@ -148,8 +148,8 @@ export interface Companion {
   revokedAt?: string;
 }
 
-export type AlertKind = 'ticket_issued' | 'ticket_cancelled' | 'ticket_refunded' | 'trip_changed' | 'pass_revoked' | 'order_paid' | 'order_failed' | 'refund_due' | 'refund_paid';
-export const ALERT_KINDS: AlertKind[] = ['ticket_issued', 'ticket_cancelled', 'ticket_refunded', 'trip_changed', 'pass_revoked', 'order_paid', 'order_failed', 'refund_due', 'refund_paid'];
+export type AlertKind = 'ticket_issued' | 'ticket_cancelled' | 'ticket_refunded' | 'trip_changed' | 'pass_issued' | 'pass_revoked' | 'order_paid' | 'order_failed' | 'refund_due' | 'refund_paid';
+export const ALERT_KINDS: AlertKind[] = ['ticket_issued', 'ticket_cancelled', 'ticket_refunded', 'trip_changed', 'pass_issued', 'pass_revoked', 'order_paid', 'order_failed', 'refund_due', 'refund_paid'];
 export type AlertReason = CancelReason | 'cancelled_by_holder' | 'cancelled_by_issuer' | 'booking_failed';
 
 /**

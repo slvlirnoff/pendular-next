@@ -460,10 +460,21 @@ export function createOndemand(info: MockInfo): Mock {
     return c.json(passView(p));
   });
   /** Not OSDM: mybuxi withdraws a pass (its back office, or the Perron portal). The pass stays, cancelled. */
-  api.post('/x-passes/:number/x-cancel', (c) => {
+  api.post('/x-passes/:number/x-cancel', async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as { reason?: string };
+    // A withdrawal needs no reason (the pass's ticket then carries none); a known one may be given.
+    const reason = OPERATOR_CANCEL_REASONS.includes(body.reason as OperatorCancelReason) ? (body.reason as OperatorCancelReason) : null;
     const p = passes.issued.get(c.req.param('number').trim().toUpperCase());
     if (!p) return problem(c, 404, 'PASS_NOT_FOUND', 'No pass with this number');
     if (p.status !== 'valid') return problem(c, 409, 'PASS_NOT_VALID', `The pass is ${p.status}`);
+    // A pass sold through a booking: its ticket is cancelled too, as for a ride, and the seller hears of it
+    // (FULFILLMENT_CHANGED), so the shop puts the price in refund pending and the holder's wallet shows it.
+    const b = core.bookings.get(p.bookingId);
+    const f = b?.booking.fulfillments?.find((x) => x.status === 'FULFILLED');
+    if (b && f) {
+      const r = core.operatorCancel(b.booking.id, f.id, reason);
+      if (r.ok) webhook(r.b, 'FULFILLMENT_CHANGED', `Pass ${p.number} cancelled by mybuxi`, { fulfillmentIds: [r.f.id], passengerIds: r.passengerIds });
+    }
     p.status = 'cancelled';
     if (p.basketId) c.set('basket', p.basketId);
     c.set('summary', `Pass cancelled by mybuxi: ${PASS_PRODUCTS[p.product].name} ${p.number}`);

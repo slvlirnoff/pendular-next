@@ -55,7 +55,8 @@ export function TicketsPage() {
   if (!me || !tickets) return <p className="muted">{t('loading')}</p>;
   const none = !me.perrons.some((p) => p.kind === 'provider' && p.connected);
   const name = (id: string) => providerName(me.perrons.find((p) => p.id === id)?.name ?? id, lang);
-  const trips = tripsOf(tickets.list, Date.now());
+  // A pass bought in a shop is a ticket of kind pass at the provider; Pocket shows it with the passes (linked in the holder's space).
+  const trips = tripsOf(tickets.list.filter((k) => k.value.kind !== 'pass'), Date.now());
   const upcoming = trips.filter((x) => !x.past);
   const past = trips.filter((x) => x.past).reverse();
   return (
@@ -178,7 +179,7 @@ function Rider({ k }: { k: PocketTicket }) {
 
 // ── Notifications ──
 
-const KNOWN = new Set(['ticket_issued', 'ticket_cancelled', 'ticket_refunded', 'trip_changed', 'pass_revoked', 'order_paid', 'order_failed', 'refund_due', 'refund_paid']);
+const KNOWN = new Set(['ticket_issued', 'ticket_cancelled', 'ticket_refunded', 'trip_changed', 'pass_issued', 'pass_revoked', 'order_paid', 'order_failed', 'refund_due', 'refund_paid']);
 const CANCEL_REASONS = new Set(['passenger_hotline_cancel', 'service_disruption', 'vehicle_unavailable', 'purchaser_request']);
 
 export function AlertsPage() {
@@ -233,7 +234,7 @@ function AlertCard({ a, fresh }: { a: PocketAlert; fresh?: boolean }) {
   return (
     <article className={`card card-pad palert${fresh ? ' new' : ''}`}>
       <div className="spread"><b>{title}</b><span className="xs subtle">{day(v.createdAt, lang)} {hm(v.createdAt)}</span></div>
-      {v.summary && <span className="small">{v.summary}{v.departure ? ` · ${day(v.departure, lang)}${v.kind !== 'trip_changed' ? ` ${hm(v.departure)}` : ''}` : ''}</span>}
+      {v.summary && <span className="small">{v.summary}{v.departure ? ` · ${day(v.departure, lang)}${v.kind !== 'trip_changed' && !v.kind.startsWith('pass_') && hm(v.departure) !== '00:00' ? ` ${hm(v.departure)}` : ''}` : ''}</span>}
       {rideLine && <span className="small">{rideLine}</span>}
       {(about || v.by || reason) && (
         <span className="small muted">{[about && t('alertFor', { name: about }), v.by && t('boughtBy', { name: fullName(v.by) }), reason].filter(Boolean).join(' · ')}</span>
@@ -257,10 +258,17 @@ function passName(p: Pass, t: T) {
   return p.name || p.kind;
 }
 
+/** A pass's last day: a validity that ends at midnight in Zurich (mybuxi's) ends the day before. */
+function lastDay(until: string): string {
+  if (!until.includes('T')) return until;
+  const hhmm = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(until));
+  return hhmm === '00:00' ? new Date(Date.parse(until) - 1).toISOString() : until;
+}
+
 function PassLine({ p, onRemove }: { p: Pass; onRemove?: () => void }) {
   const { t } = usePocket();
   const ok = p.status === 'active' && (!p.validUntil || Date.parse(p.validUntil) >= Date.now());
-  const state = p.status === 'revoked' ? t('passCancelled', { issuer: p.issuer.name }) : !ok ? t('passExpired') : p.validUntil ? t('passValidUntil', { date: ddmmyyyy(p.validUntil) }) : t('passValid');
+  const state = p.status === 'revoked' ? (p.revokedReason === 'cancelled_by_holder' ? t('passRefunded') : t('passCancelled', { issuer: p.issuer.name })) : !ok ? t('passExpired') : p.validUntil ? t('passValidUntil', { date: ddmmyyyy(lastDay(p.validUntil)) }) : t('passValid');
   return (
     <div className={`card card-pad ppass${ok ? '' : ' off'}`}>
       <div className="spread">
@@ -314,7 +322,7 @@ export function PassesPage() {
       </div>
       <div className="stack-8">
         <h2>{t('otherPasses')}</h2>
-        {me.passes.length ? me.passes.map((r) => (
+        {me.passes.length ? [...me.passes].sort((x, y) => Number(x.value.status !== 'active') - Number(y.value.status !== 'active')).map((r) => (
           <PassLine key={r.uri} p={r.value} onRemove={r.value.number ? () => void pocketApi.unlinkPass(r.perron, r.value.number!, r.whose === me.account ? undefined : r.whose).then((v) => { setMe(v); reload(); }) : undefined} />
         )) : <p className="muted small">{t('noPasses')}</p>}
         {!adding && linkable.length > 0 && <button type="button" className="cta2 popen" onClick={() => setAdding(true)}>+ {t('linkPass')}</button>}

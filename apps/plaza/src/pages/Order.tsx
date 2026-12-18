@@ -98,9 +98,12 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   const last = b.segments[b.segments.length - 1]!;
   const paidAmount = b.payment?.amount.amount ?? b.total;
   const back = refundedTotal(b);
+  // Nothing left of the order: every line refunded, or its tickets cancelled by the operator or given back.
+  const ended = b.segments.length > 0 && b.segments.every((s) => s.booking?.status === 'refunded' || (!!s.tickets?.length && s.tickets.every((k) => !!k.refunded || k.status === 'cancelled')));
+  const pendingBack = b.segments.some((s) => s.tickets?.some((k) => k.refundPending));
   // A travel card is printed only where it changes a price (SBB lines); mybuxi does not take Half Fare or GA.
   const sbbOrder = b.segments.some((s) => s.gateway === 'smapi');
-  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${!sbbOrder ? '' : x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) ? '' : ` · ${t('notTravelling')}`}`);
+  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${!sbbOrder ? '' : x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) || b.segments.every((s) => s.kind === 'pass') ? '' : ` · ${t('notTravelling')}`}`);
   // The codes the full-screen viewer steps through: the valid tickets of one line.
   const codes = (segId: string) => (b.segments.find((s) => s.id === segId)?.tickets ?? []).filter((k) => showsCode(b.segments.find((s) => s.id === segId)!, k));
   const viewSeg = view ? b.segments.find((s) => s.id === view.seg) : undefined;
@@ -110,8 +113,12 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
       <div className="stack">
         <section className="stack">
           <div className="stack-8">
-            <span className="chip ok" style={{ alignSelf: 'flex-start' }}>{paidAmount === 0 ? t('bookedFree') : t('paidBooked')}</span>
-            <h1>{b.segments.some((s) => s.product) ? t('productReady') : b.segments.every((s) => s.kind === 'pass') ? t('passReady') : t('bookedTo', { to: last.to.name })}</h1>
+            {ended ? (
+              <span className={`chip${pendingBack ? ' warn' : ''}`} style={{ alignSelf: 'flex-start' }}>{t(pendingBack ? 'order_refund_pending' : 'order_refunded')}</span>
+            ) : (
+              <span className="chip ok" style={{ alignSelf: 'flex-start' }}>{paidAmount === 0 ? t('bookedFree') : t('paidBooked')}</span>
+            )}
+            <h1>{b.segments.some((s) => s.product) ? t('productReady') : b.segments.every((s) => s.kind === 'pass') ? (ended ? t(b.segments.every((s) => s.tickets?.[0]?.cancelledBy === 'operator') ? 'passWithdrawn' : 'passRefundedTitle') : t('passReady')) : t('bookedTo', { to: last.to.name })}</h1>
             {b.customer?.email && <p className="muted" style={{ margin: 0 }}>{t('sentTo', { email: b.customer.email })}</p>}
           </div>
           <TripSummary b={b} paid={paidAmount} />
@@ -502,8 +509,10 @@ function TicketActions({ b, s, k, n }: { b: BasketView; s: Segment; k: Ticket; n
 /** A mybuxi pass: its number (what the holder gives when booking a ride), validity, QR. Refunding it is under "Change of plans". */
 function PassPart({ s, b, open }: { s: Segment; b: BasketView; open: (n: number) => void }) {
   const { t } = useApp();
-  const refunded = s.booking?.status === 'refunded';
   const k = s.tickets?.[0];
+  // Cancelled by mybuxi (its portal): no longer valid; Plaza owes the price until support pays it back.
+  const withdrawn = k?.cancelledBy === 'operator' && k.status === 'cancelled';
+  const refunded = s.booking?.status === 'refunded' || withdrawn;
   const holder = b.travellers[0];
   return (
     <div className="ticket-part">
@@ -511,10 +520,17 @@ function PassPart({ s, b, open }: { s: Segment; b: BasketView; open: (n: number)
         <span className="lbl">{t('passNo')}</span>
         <div className="spread">
           <b>{s.pass ? t(`pass_${s.pass.product}` as Key) : s.from.name} · mybuxi Gotthard</b>
-          <span className="tab">{s.offer ? chf(s.offer.price.amount) : ''}</span>
+          <span className="tab">{s.offer ? chf(withdrawn ? keptOf(s) : s.offer.price.amount) : ''}</span>
         </div>
         {s.pass?.number && <span className="passno">{s.pass.number}</span>}
         <span className="small">{passValidity(s, t)}{holder && s.pass?.product !== 'MYBUXI_10' ? ` · ${holder.firstName} ${holder.lastName}` : ''}</span>
+        {withdrawn && k && (
+          <div className="stack-4">
+            <span className="chip warn" style={{ alignSelf: 'flex-start' }}>{statusLine(k, t, providerOf(s))}</span>
+            {k.refundPending && <span className="small">{t('operatorRefundPending', { amount: chf(k.refundPending.amount) })}</span>}
+            {!k.refundPending && k.refunded && <span className="small">{t('operatorRefundDone', { amount: chf(k.refunded.amount.amount) })}</span>}
+          </div>
+        )}
         {!refunded && <span className="small muted">{t('passShow')}</span>}
         {!refunded && k && (
           <div className="qrs">
@@ -540,7 +556,7 @@ function PassPart({ s, b, open }: { s: Segment; b: BasketView; open: (n: number)
 /** A line can still be refunded as a whole: not refunded, no refund under way; a weekly or monthly pass only before its first day. */
 function lineRefundable(s: Segment): boolean {
   if (s.booking?.status === 'refunded' || s.refund?.status === 'confirmed') return false;
-  if (s.kind === 'pass' && !s.product) return s.pass?.product === 'MYBUXI_10' || Date.parse(s.pass?.validFrom ?? s.departure) > Date.now();
+  if (s.kind === 'pass' && !s.product) return (s.tickets ?? []).every((k) => showsCode(s, k)) && (s.pass?.product === 'MYBUXI_10' || Date.parse(s.pass?.validFrom ?? s.departure) > Date.now());
   return (s.tickets ?? []).some((k) => showsCode(s, k));
 }
 

@@ -13,8 +13,8 @@
           "kind": {
             "type": "string",
             "maxLength": 64,
-            "knownValues": ["ticket_issued", "ticket_cancelled", "ticket_refunded", "trip_changed", "pass_revoked", "order_paid", "order_failed", "refund_due", "refund_paid"],
-            "description": "ticket_issued: a ticket for you; ticket_cancelled: the provider cancelled a ticket; ticket_refunded: the purchaser gave a ticket back; trip_changed: pick-up window or time changed, vehicle on its way; pass_revoked: a linked pass is no longer valid; order_paid, order_failed: a marketplace order; refund_due: money is owed to you (paid back later); refund_paid: money paid back."
+            "knownValues": ["ticket_issued", "ticket_cancelled", "ticket_refunded", "trip_changed", "pass_issued", "pass_revoked", "order_paid", "order_failed", "refund_due", "refund_paid"],
+            "description": "ticket_issued: a ticket for you; ticket_cancelled: the provider cancelled a ticket; ticket_refunded: the purchaser gave a ticket back; trip_changed: pick-up window or time changed, vehicle on its way; pass_issued: a pass for you (bought through a marketplace, linked in your space); pass_revoked: a linked pass is no longer valid; order_paid, order_failed: a marketplace order; refund_due: money is owed to you (paid back later); refund_paid: money paid back."
           },
           "publisher": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#provider" },
           "person": { "type": "ref", "ref": "ch.pathworkstech.travel.defs#person", "description": "Who it is about, when not the account holder (a companion, a child)." },

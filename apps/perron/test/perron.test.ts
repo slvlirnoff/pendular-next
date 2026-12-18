@@ -258,4 +258,48 @@ describe('wallet spaces', () => {
     // Cancelled twice: the provider refuses.
     expect((await fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number: 'MBX-M-MIA621' }), redirect: 'manual' })).status).toBe(409);
   });
+
+  it('links a pass bought through a marketplace to its holder, and a cancel at the provider cancels its ticket too', async () => {
+    const od = createOsdmClient({ base: url(12), tokenUrl: `${url(12)}/oauth/token`, clientId: 'plaza-demo', clientSecret: 'plaza-demo-secret', headers: { 'X-Plaza-Basket': 'B-PASS' } });
+    const luca = { externalRef: 'T1', type: 'PERSON', dateOfBirth: '1995-09-03' };
+    const o = await od.post<OfferCollectionResponse>('/offers', { nonTripSearchCriteria: { validFrom: new Date().toISOString() }, offerSearchCriteria: { productTags: ['MYBUXI_WEEK'] }, anonymousPassengerSpecifications: [luca] });
+    // Anna buys Luca a weekly pass (Luca's space is connected: earlier test).
+    const b = await od.post<BookingResponse>('/bookings', {
+      offers: [{ offerId: o.offers![0]!.offerId, passengerRefs: ['T1'] }],
+      passengerSpecifications: [{ ...luca, detail: { firstName: 'Luca', lastName: 'Bianchi' }, 'x-account': LUCA }],
+      purchaser: { externalRef: 'purchaser', detail: { firstName: 'Anna', lastName: 'Muster', email: 'anna@example.ch' }, 'x-account': ANNA },
+    });
+    const ff = await od.post<FulfillmentCollectionResponse>(`/bookings/${b.booking!.id}/fulfillments`, {});
+    const number = ff.fulfillments![0]!.controlNumber!;
+    const passes = async (a: string) => ((await (await fetch(sp(a, '/passes'), { headers: pocket })).json()) as { records: { value: Pass }[] }).records.map((r) => r.value);
+    const alerts = async (a: string) => ((await (await fetch(sp(a, '/alerts'), { headers: pocket })).json()) as { records: { value: Alert }[] }).records.map((r) => r.value);
+    // Linked in Luca's space as a pass, and Luca hears of a new pass (not a new ticket).
+    const linked = await until(async () => (await passes(LUCA)).find((p) => p.number === number));
+    expect(linked).toMatchObject({ kind: 'mybuxi-week', status: 'active', holder: { firstName: 'Luca', lastName: 'Bianchi' } });
+    expect(() => lex.assertValidRecord(NSID.pass, linked)).not.toThrow();
+    const issued = (await alerts(LUCA)).find((a) => a.subject?.pass === number)!;
+    expect(issued).toMatchObject({ kind: 'pass_issued', by: { firstName: 'Anna' }, text: 'Anna Muster bought you a pass' });
+    expect(() => lex.assertValidRecord(NSID.alert, issued)).not.toThrow();
+
+    // mybuxi cancels it in its portal: the pass's ticket is cancelled by the operator (the marketplace is told),
+    // the linked pass shows revoked, and Luca and Anna hear of it once.
+    const r = await fetch(`${url(12)}/portal/passes/cancel`, { method: 'POST', body: new URLSearchParams({ number }), redirect: 'manual' });
+    expect(r.status).toBe(303);
+    const rec = (await (await fetch(`${url(12)}/x-perron/tickets?booking=${b.booking!.id}`, { headers: key })).json()) as { records: { value: Ticket }[] };
+    expect(rec.records[0]!.value).toMatchObject({ kind: 'pass', status: 'cancelled', cancelledBy: 'operator', controlNumber: number });
+    // A withdrawal names no reason: the shop, the admin and Pocket all say "cancelled by mybuxi".
+    expect(rec.records[0]!.value.cancelReason).toBeUndefined();
+    expect((await passes(LUCA)).find((p) => p.number === number)).toMatchObject({ status: 'revoked', revokedReason: 'cancelled_by_issuer' });
+    await until(() => received.some((x) => x.body.includes('FULFILLMENT_CHANGED') && x.body.includes(b.booking!.id)));
+    await new Promise((ok) => setTimeout(ok, 300));
+    const lucaSaw = (await alerts(LUCA)).filter((a) => a.subject?.pass === number && a.kind !== 'pass_issued');
+    expect(lucaSaw).toEqual([expect.objectContaining({ kind: 'pass_revoked', reason: 'cancelled_by_issuer' })]);
+    expect((await alerts(ANNA)).filter((a) => a.subject?.pass === number)).toEqual([expect.objectContaining({ kind: 'pass_revoked', summary: expect.stringContaining(number), person: { firstName: 'Luca', lastName: 'Bianchi' } })]);
+
+    // Removed from the wallet: a read of the booking does not link it again.
+    expect((await fetch(sp(LUCA, `/passes/${number}`), { method: 'DELETE', headers: pocket })).status).toBe(200);
+    await od.get(`/bookings/${b.booking!.id}`);
+    await new Promise((ok) => setTimeout(ok, 200));
+    expect((await passes(LUCA)).some((p) => p.number === number)).toBe(false);
+  });
 });

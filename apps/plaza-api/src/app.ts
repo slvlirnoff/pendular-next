@@ -17,7 +17,7 @@ import type { OnDemandGateway, RideOption } from './partners/osdm.js';
 import { problemText } from './partners/osdm.js';
 import type { StripeGateway } from './partners/stripe.js';
 import { BadPayload } from './paths.js';
-import { catchesTransit, plannedWindow, ShopError, toTransitWindow, type Shop } from './shop.js';
+import { catchesTransit, customerStatus, plannedWindow, ShopError, toTransitWindow, type Shop } from './shop.js';
 import { fromZurich } from './time.js';
 import type { Pocket } from './pocket/pocket.js';
 import { pocketRoutes } from './pocket/routes.js';
@@ -171,7 +171,7 @@ export function plazaApp(d: AppDeps) {
     const orders = await d.shop.ordersOf(cu);
     return c.json({
       orders: orders.map((b) => ({
-        id: b.id, orderNo: b.orderNo, status: b.status, total: d.shop.total(b), paid: b.payment?.amount.amount ?? 0, refunded: b.payment?.refunded ?? 0,
+        id: b.id, orderNo: b.orderNo, status: customerStatus(b), total: d.shop.total(b), paid: b.payment?.amount.amount ?? 0, refunded: b.payment?.refunded ?? 0,
         travellers: b.travellers.length, departure: b.segments[0]?.departure, from: b.segments[0]?.from.name, to: b.segments.at(-1)?.to.name,
         segments: b.segments.map((s) => s.kind),
       })),
