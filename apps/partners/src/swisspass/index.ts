@@ -49,20 +49,20 @@ type HelperWords = { title: string; intro: string; auto: string; foot: string; g
 const SP_TEXT: Record<SpLang, {
   bar: string; forClient: (client: string) => string; email: string; password: string; next: string; login: string; change: string; forgot: string; forgotNote: string;
   noAccount: string; register: string; shares: (client: string, shares: string) => string; create: string; cancel: (client: string) => string;
-  wrong: string; fill: string; pickOne: string; notPossible: string; fields: Record<'given_name' | 'family_name' | 'birthdate' | 'email' | 'phone_number', string>; cards: string; notes: Record<string, string>;
+  wrong: string; taken: string; fill: string; pickOne: string; notPossible: string; fields: Record<'given_name' | 'family_name' | 'birthdate' | 'email' | 'phone_number', string>; cards: string; notes: Record<string, string>;
   helper: HelperWords;
 }> = {
   en: {
     bar: 'Simulated SwissPass login · demo accounts only · never enter your real password', forClient: (c) => `Log in to continue to ${c}`, email: 'E-mail', password: 'Password', next: 'Continue', login: 'Log in', change: 'Change',
     forgot: 'Forgotten password?', forgotNote: 'Every demo account uses the password “demo”.', noAccount: 'No customer account yet?', register: 'Register now', shares: (c, sh) => `${c} will receive: ${sh}.`,
-    create: 'Create and continue', cancel: (c) => `Cancel and go back to ${c}`, wrong: 'E-mail or password not recognised.', fill: 'Fill in first name, last name, birth date and e-mail.', pickOne: 'Pick a person.', notPossible: 'Sign-in not possible',
+    create: 'Create and continue', cancel: (c) => `Cancel and go back to ${c}`, wrong: 'E-mail or password not recognised.', taken: 'This e-mail already has a demo account: log in with it.', fill: 'Fill in first name, last name, birth date and e-mail.', pickOne: 'Pick a person.', notPossible: 'Sign-in not possible',
     fields: { given_name: 'first name', family_name: 'last name', birthdate: 'birth date', email: 'e-mail', phone_number: 'phone' }, cards: 'travel cards (Half Fare, GA)', notes: {},
     helper: { title: 'Fill the form as a demo person', intro: 'Not part of SwissPass. It types into the e-mail and password steps; you still press Log in.', auto: 'Log in right after filling', foot: 'Demo password for every account: demo', group: 'Or', newTitle: 'A new demo person', newMeta: 'Random name, empty account' },
   },
   de: {
     bar: 'Simuliertes SwissPass-Login · nur Demokonten · nie Ihr echtes Passwort eingeben', forClient: (c) => `Anmelden und weiter zu ${c}`, email: 'E-Mail', password: 'Passwort', next: 'Weiter', login: 'Anmelden', change: 'Ändern',
     forgot: 'Passwort vergessen?', forgotNote: 'Alle Demokonten haben das Passwort «demo».', noAccount: 'Noch kein Kundenkonto?', register: 'Jetzt registrieren', shares: (c, sh) => `${c} erhält: ${sh}.`,
-    create: 'Erstellen und weiter', cancel: (c) => `Abbrechen und zurück zu ${c}`, wrong: 'E-Mail oder Passwort nicht erkannt.', fill: 'Geben Sie Vorname, Nachname, Geburtsdatum und E-Mail ein.', pickOne: 'Wählen Sie eine Person.', notPossible: 'Anmeldung nicht möglich',
+    create: 'Erstellen und weiter', cancel: (c) => `Abbrechen und zurück zu ${c}`, wrong: 'E-Mail oder Passwort nicht erkannt.', taken: 'Diese E-Mail hat schon ein Demokonto: melden Sie sich damit an.', fill: 'Geben Sie Vorname, Nachname, Geburtsdatum und E-Mail ein.', pickOne: 'Wählen Sie eine Person.', notPossible: 'Anmeldung nicht möglich',
     fields: { given_name: 'Vorname', family_name: 'Nachname', birthdate: 'Geburtsdatum', email: 'E-Mail', phone_number: 'Telefon' }, cards: 'Reisekarten (Halbtax, GA)',
     notes: { 'sp-7d1c0a5e-anna': 'Halbtax', 'sp-3f92b6c1-luca': 'GA 2. Klasse', 'sp-a40e77d2-mia': 'Jugendliche, für Jugendtarife' },
     helper: { title: 'Formular als Demoperson ausfüllen', intro: 'Nicht Teil von SwissPass. Füllt E-Mail und Passwort aus; Anmelden drücken Sie selbst.', auto: 'Nach dem Ausfüllen gleich anmelden', foot: 'Demopasswort für alle Konten: demo', group: 'Oder', newTitle: 'Neue Demoperson', newMeta: 'Zufälliger Name, leeres Konto' },
@@ -70,7 +70,7 @@ const SP_TEXT: Record<SpLang, {
   fr: {
     bar: 'Connexion SwissPass simulée · comptes de démo uniquement · ne saisissez jamais votre vrai mot de passe', forClient: (c) => `Se connecter pour continuer vers ${c}`, email: 'E-mail', password: 'Mot de passe', next: 'Continuer', login: 'Se connecter', change: 'Modifier',
     forgot: 'Mot de passe oublié ?', forgotNote: 'Tous les comptes de démo ont le mot de passe « demo ».', noAccount: 'Pas encore de compte client ?', register: 'S’inscrire maintenant', shares: (c, sh) => `${c} recevra : ${sh}.`,
-    create: 'Créer et continuer', cancel: (c) => `Annuler et revenir à ${c}`, wrong: 'E-mail ou mot de passe non reconnu.', fill: 'Indiquez prénom, nom, date de naissance et e-mail.', pickOne: 'Choisissez une personne.', notPossible: 'Connexion impossible',
+    create: 'Créer et continuer', cancel: (c) => `Annuler et revenir à ${c}`, wrong: 'E-mail ou mot de passe non reconnu.', taken: 'Cet e-mail a déjà un compte de démo : connectez-vous avec.', fill: 'Indiquez prénom, nom, date de naissance et e-mail.', pickOne: 'Choisissez une personne.', notPossible: 'Connexion impossible',
     fields: { given_name: 'prénom', family_name: 'nom', birthdate: 'date de naissance', email: 'e-mail', phone_number: 'téléphone' }, cards: 'abonnements (demi-tarif, AG)',
     notes: { 'sp-7d1c0a5e-anna': 'abonnement demi-tarif', 'sp-3f92b6c1-luca': 'AG 2e classe', 'sp-a40e77d2-mia': 'adolescente, pour les tarifs jeunes' },
     helper: { title: 'Remplir comme une personne de démo', intro: 'Ne fait pas partie de SwissPass. Remplit l’e-mail et le mot de passe ; vous appuyez vous-même sur Se connecter.', auto: 'Se connecter juste après', foot: 'Mot de passe de démo pour tous les comptes : demo', group: 'Ou', newTitle: 'Une nouvelle personne de démo', newMeta: 'Nom au hasard, compte vide' },
@@ -78,7 +78,7 @@ const SP_TEXT: Record<SpLang, {
   it: {
     bar: 'Login SwissPass simulato · solo conti demo · non inserisca mai la sua vera password', forClient: (c) => `Accedere per continuare su ${c}`, email: 'E-mail', password: 'Password', next: 'Continua', login: 'Accedi', change: 'Modifica',
     forgot: 'Password dimenticata?', forgotNote: 'Tutti i conti demo hanno la password «demo».', noAccount: 'Non ha ancora un conto cliente?', register: 'Registrati ora', shares: (c, sh) => `${c} riceverà: ${sh}.`,
-    create: 'Crea e continua', cancel: (c) => `Annulla e torna a ${c}`, wrong: 'E-mail o password non riconosciute.', fill: 'Indichi nome, cognome, data di nascita ed e-mail.', pickOne: 'Scelga una persona.', notPossible: 'Accesso non possibile',
+    create: 'Crea e continua', cancel: (c) => `Annulla e torna a ${c}`, wrong: 'E-mail o password non riconosciute.', taken: 'Questa e-mail ha già un conto demo: acceda con essa.', fill: 'Indichi nome, cognome, data di nascita ed e-mail.', pickOne: 'Scelga una persona.', notPossible: 'Accesso non possibile',
     fields: { given_name: 'nome', family_name: 'cognome', birthdate: 'data di nascita', email: 'e-mail', phone_number: 'telefono' }, cards: 'abbonamenti (metà-prezzo, AG)',
     notes: { 'sp-7d1c0a5e-anna': 'metà-prezzo', 'sp-3f92b6c1-luca': 'AG 2ª classe', 'sp-a40e77d2-mia': 'adolescente, per le tariffe giovani' },
     helper: { title: 'Compilare come persona demo', intro: 'Non fa parte di SwissPass. Compila e-mail e password; preme lei Accedi.', auto: 'Accedere subito dopo', foot: 'Password demo per tutti i conti: demo', group: 'Oppure', newTitle: 'Una nuova persona demo', newMeta: 'Nome a caso, conto vuoto' },
@@ -240,6 +240,10 @@ export function createSwissPass(info: MockInfo): Mock {
       const missing = ['given_name', 'family_name', 'birthdate', 'email'].filter((k) => !f[k]?.trim());
       if (missing.length || !/^\d{4}-\d{2}-\d{2}$/.test(f.birthdate ?? '')) {
         return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'fill', visitorOf(c)), 400);
+      }
+      // An e-mail that already has a demo account: log in with it instead (else the new person could never log in).
+      if (shownTo(visitorOf(c)).some((p) => p.email.toLowerCase() === f.email!.trim().toLowerCase())) {
+        return c.html(signInPage(client, { ...f, email: f.email!.trim() }, (f.scope ?? '').split(/\s+/), undefined, basket, 'taken', visitorOf(c)), 400);
       }
       persona = {
         sub: newId('sp-new-', 10), given_name: f.given_name!.trim(), family_name: f.family_name!.trim(), birthdate: f.birthdate!,
@@ -426,7 +430,7 @@ export function createSwissPass(info: MockInfo): Mock {
     return personas.filter((p) => !p.of && (!p.visitor || p.visitor === visitor));
   }
 
-  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: 'fill' | 'pickOne' | 'wrong', visitor?: string) {
+  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: 'fill' | 'pickOne' | 'wrong' | 'taken', visitor?: string) {
     const lang = spLang(q.ui_locales);
     const w = SP_TEXT[lang];
     const shares = [...[...new Set(scope.flatMap((s) => SCOPE_CLAIMS[s] ?? []))].map((k) => w.fields[k as keyof typeof w.fields] ?? k), ...(scope.includes('travelcards') ? [w.cards] : [])];
@@ -438,8 +442,8 @@ export function createSwissPass(info: MockInfo): Mock {
     const isRemembered = (p: Persona) => !!remembered && (p.sub === remembered || (!!visitor && `${p.sub}-${visitorTag(visitor)}` === remembered));
     const known = shown.find(isRemembered);
     // After a wrong password the page comes back on the password step with the e-mail kept.
-    const email = err === 'wrong' || err === 'fill' ? (q.email ?? '') : (known?.email ?? '');
-    const step = err === 'wrong' ? 'password' : err === 'fill' ? 'register' : 'email';
+    const email = err === 'wrong' || err === 'fill' || err === 'taken' ? (q.email ?? '') : (known?.email ?? '');
+    const step = err === 'wrong' || err === 'taken' ? 'password' : err === 'fill' ? 'register' : 'email';
     const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
     const reg = err === 'fill' ? q : {};
     const field = (k: keyof typeof w.fields, type = 'text', name: string = k) => `<label class="spf"><span>${escapeHtml(cap(w.fields[k]))}</span><input name="${name}" type="${type}" autocomplete="off" value="${escapeHtml(reg[name] ?? '')}"></label>`;
@@ -562,6 +566,10 @@ const SP_PAGE_JS = `(function(){
   document.getElementById('sp-register').addEventListener('click',function(){go('register');var g=f.querySelector('[name=given_name]');if(g)g.focus()});
   f.addEventListener('demo-helper:before',function(e){if(e.detail.kind==='register')go('register')});
   f.addEventListener('demo-helper:filled',function(e){go(e.detail.kind==='register'?'register':'password')});
+  // Enter on the register step: the hidden Log-in button comes first in the form, so send Create instead.
+  // (A disabled default button blocks implicit submission, so Enter is caught on the fields too.)
+  f.addEventListener('submit',function(e){if(f.dataset.step==='register'&&e.submitter!==create){e.preventDefault();f.requestSubmit(create)}});
+  f.querySelector('.sp-reg').addEventListener('keydown',function(e){if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();f.requestSubmit(create)}});
   go(f.dataset.step||'email');
 })();`;
 

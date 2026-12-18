@@ -64,7 +64,7 @@ export const DEMO_HELPER_CSS = `
 .dh-chip[hidden]{display:none}
 @media (min-width:721px){body.dh-open{padding-right:320px}}
 .dh-filled{background:var(--demo-tint)!important;box-shadow:0 0 0 3px var(--demo-line)!important;transition:box-shadow .3s,background .3s}
-@media (max-width:720px){.dh{top:auto;left:0;width:auto;max-height:78vh;border-left:0;border-top:3px dashed var(--demo-line);border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(60,16,71,.18)}}
+@media (max-width:720px){body{padding-bottom:72px}.dh{top:auto;left:0;width:auto;max-height:78vh;border-left:0;border-top:3px dashed var(--demo-line);border-radius:14px 14px 0 0;box-shadow:0 -8px 24px rgba(60,16,71,.18)}}
 `;
 
 /** Opens and closes the panel and types an option's values into the form; the page can listen to `demo-helper:filled`. */

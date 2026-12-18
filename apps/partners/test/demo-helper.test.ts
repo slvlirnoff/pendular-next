@@ -45,6 +45,11 @@ describe('SwissPass log-in page with the demo helper', () => {
     expect(r.status).toBe(302);
     const again = await fetch(`${p.url(1)}/authorize`, { method: 'POST', body: new URLSearchParams({ ...Object.fromEntries(q), action: 'login', email: 'lena.huber@example.ch', password: 'demo' }), redirect: 'manual' });
     expect(again.status).toBe(302);
+    const taken = await fetch(`${p.url(1)}/authorize`, { method: 'POST', body: new URLSearchParams({ ...Object.fromEntries(q), action: 'create', given_name: 'Anna', family_name: 'Zwei', birthdate: '1990-02-03', reg_email: 'Anna.Muster@example.ch' }), redirect: 'manual' });
+    expect(taken.status).toBe(400);
+    const html = await taken.text();
+    expect(html).toContain('data-step="password"');
+    expect(html).toContain('schon ein Demokonto');
   });
 });
 
@@ -70,6 +75,7 @@ describe('Stripe payment page with the demo helper', () => {
     const pay = (body: Record<string, string>) => fetch(s.url, { method: 'POST', body: new URLSearchParams({ action: 'pay', ...body }), redirect: 'manual' });
     expect((await pay({ card: '5555 4444 3333 1111', exp: '12 / 30', cvc: '987' })).headers.get('location')).toContain('error=unknown');
     expect((await pay({ card: '4242424242424242', exp: '13/30', cvc: '987' })).headers.get('location')).toContain('error=details');
+    expect((await pay({ card: '4242424242424242', exp: '01/20', cvc: '987' })).headers.get('location')).toContain('error=details');
     expect((await pay({ card: '4242424242424242', exp: '12/30', cvc: '987' })).headers.get('location')).toBe('http://localhost:5177/paid');
     expect(JSON.stringify(bus.list({ partner: 'stripe' }))).not.toContain('"cvc":"987"');
   });

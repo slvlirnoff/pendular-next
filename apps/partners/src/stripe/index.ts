@@ -308,7 +308,7 @@ export function createStripe(info: MockInfo): Mock {
     const digits = (x?: string) => (x ?? '').replace(/\D/g, '');
     const card = f.card === undefined ? TEST_CARDS[0] : TEST_CARDS.find((x) => digits(x.number) === digits(f.card));
     if (!card) { c.set('summary', 'Payment page: not a test card, turned away'); return c.redirect(`${info.publicUrl}/pay/${s.id}?error=unknown`); }
-    if (f.step === undefined && ('exp' in f || 'cvc' in f) && (!/^\s*(0[1-9]|1[0-2])\s*\/?\s*\d{2}\s*$/.test(f.exp ?? '') || !/^\d{3,4}$/.test((f.cvc ?? '').trim()))) {
+    if (f.step === undefined && ('exp' in f || 'cvc' in f) && (!expiryOk(f.exp) || !/^\d{3,4}$/.test((f.cvc ?? '').trim()))) {
       return c.redirect(`${info.publicUrl}/pay/${s.id}?error=details`);
     }
     let outcome: string = card.outcome;
@@ -448,4 +448,13 @@ const PAY_CSS = `.cardbox{border:1px solid var(--border-control);border-radius:6
 .cardbox .split{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--border-control)}
 .cardbox .split input+input{border-left:1px solid var(--border-control)}
 .cardbox input:focus{outline:2px solid var(--accent);outline-offset:-2px}`;
+
+/** MM/YY (spaces and the slash optional), not before this month. */
+function expiryOk(exp?: string): boolean {
+  const m = /^\s*(0[1-9]|1[0-2])\s*\/?\s*(\d{2})\s*$/.exec(exp ?? '');
+  if (!m) return false;
+  const now = new Date();
+  const year = 2000 + Number(m[2]);
+  return year > now.getFullYear() || (year === now.getFullYear() && Number(m[1]) >= now.getMonth() + 1);
+}
 
