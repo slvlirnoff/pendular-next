@@ -36,6 +36,8 @@ export interface AppDeps {
   partners: { hub?: string; swisspass?: string; stripe?: string; smapi?: string; ondemand?: string; mail?: string; mybuxiPortal?: string };
   /** Resets the mocks and Mailpit too (hub POST /reset). */
   resetPartners?: () => Promise<void>;
+  /** After a full reset (Plaza, then the mocks and Perrons): put the demo's people back (Pocket.seedDemo). */
+  seedDemo?: () => Promise<unknown>;
   /** Hub POST /reset?basket=: that basket's fault switches back to normal. */
   resetBasket?: (basketId: string) => Promise<void>;
   /** DEMO_PUBLIC=1: Reset only touches the visitor's own baskets unless X-Demo-Admin is sent. */
@@ -465,7 +467,16 @@ export function plazaApp(d: AppDeps) {
         partners = `failed: ${problemText(e)}`;
       }
     }
-    return c.json({ ok: true, scope: 'all', partners });
+    let people = 'not configured';
+    if (d.seedDemo) {
+      try {
+        await d.seedDemo();
+        people = 'seeded';
+      } catch (e) {
+        people = `failed: ${problemText(e)}`;
+      }
+    }
+    return c.json({ ok: true, scope: 'all', partners, people });
   });
 
   return app;

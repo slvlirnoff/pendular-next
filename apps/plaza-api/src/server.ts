@@ -86,6 +86,9 @@ await space.migrate();
 const plazaSpaceClient = perronWallet({ id: 'plaza', name: 'Plaza', base: 'http://plaza-space', prefix: '/x-plaza', key: pocketKey, fetch: (u, init) => Promise.resolve(space.app.fetch(new Request(u, init))) });
 const wallet = pocket({ db, perrons: wallets, marketplaces: [plazaSpaceClient], cards: (c) => swisspass.cards({ ...c, email: '' }), autoConnect: env.POCKET_AUTO_CONNECT === '1' });
 await wallet.migrate();
+// Demo people (POCKET_DEMO_PEOPLE=0 turns it off): Luca lets Anna book for him, on a first start and after a full reset.
+const demoPeople = env.POCKET_DEMO_PEOPLE !== '0';
+if (demoPeople && !(await db.query('select 1 from pocket_account limit 1')).rows.length) await wallet.seedDemo().catch((e) => console.error('pocket demo people', e));
 toldPocket = (accounts, what) => void wallet.spacesChanged('plaza', accounts, what).catch(() => undefined);
 
 const s = shop({ store, bus, smapi, ondemand, stripe, mail, webUrl: web, perrons, swisspass, pocket: wallet, alerts: space });
@@ -109,6 +112,7 @@ const app = plazaApp({
     await wallet.reset();
     await space.reset();
   },
+  ...(demoPeople ? { seedDemo: () => wallet.seedDemo() } : {}),
   pocket: wallet,
   pocketKey,
   space,

@@ -104,10 +104,11 @@ function FullReset() {
     setBusy(true);
     setNote(null);
     try {
-      const r = await post<{ partners: string; seeded: { baskets: number; orders: number } | null }>('/demo/reset', {});
-      const failed = r.partners.startsWith('failed') ? r.partners.replace(/^failed:\s*/, '') : '';
+      const r = await post<{ partners: string; people?: string; seeded: { baskets: number; orders: number } | null }>('/demo/reset', {});
+      const why = (x?: string) => (x?.startsWith('failed') ? x.replace(/^failed:\s*/, '') : '');
+      const problems = [why(r.partners) && t('demo.resetPartners', { msg: why(r.partners) }), why(r.people) && t('demo.resetPeople', { msg: why(r.people) })].filter(Boolean);
       const done = r.seeded ? t('demo.resetDoneSeeded', { orders: r.seeded.orders }) : t('demo.resetDone');
-      setNote(failed ? { ok: false, text: `${done} ${t('demo.resetPartners', { msg: failed })}` } : { ok: true, text: done });
+      setNote(problems.length ? { ok: false, text: [done, ...problems].join(' ') } : { ok: true, text: done });
     } catch (e) {
       setNote({ ok: false, text: t('demo.resetFailed', { msg: (e as Error).message }) });
     } finally {

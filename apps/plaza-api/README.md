@@ -60,7 +60,9 @@ instead of the partners' panel).
    declining uses the link up and the owner sees it. Pocket has its own SwissPass client and session
    (`/api/pocket/auth/*`); without one (plain dev) it signs in through the shop's. On the shop's host only `/people`
    and `/paths-options` answer, on the shop's sign-in. `POCKET_AUTO_CONNECT=1` (demo) connects a new Pocket to every
-   provider at its first sign-in. The shop's travellers step offers these people (`GET /api/pocket/people`): Plaza fills their name,
+   provider at its first sign-in. Demo people: on a first start (empty Pocket) and after a full reset, Anna's and Luca's
+   Pockets are made and Luca lets Anna book for him (`booking_profile`, `passes`, `tickets_cobooked`); `POCKET_DEMO_PEOPLE=0`
+   turns that off. The shop's travellers step offers these people (`GET /api/pocket/people`): Plaza fills their name,
    birth date and SwissPass card (when `passes` is shared) on the server, never from the browser, and checks again
    before the hold. Their bookings carry their own account, so the tickets land in their space. Live: the Perrons
    nudge `/api/pocket/webhooks/perron` (their `X-Perron-Key`), Pocket tells the open pages (`GET /api/pocket/events`,

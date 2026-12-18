@@ -100,6 +100,17 @@ export interface PocketDeps {
   autoConnect?: boolean;
 }
 
+/**
+ * The demo's people (the SwissPass mock's personas): after a full reset (and on a first start) Luca already lets
+ * Anna book for him, so the family story works without passing an invitation link around first (Cyprien 18.12).
+ */
+export const DEMO_PEOPLE = {
+  anna: { sub: 'sp-7d1c0a5e-anna', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12' },
+  luca: { sub: 'sp-3f92b6c1-luca', firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03' },
+} as const;
+/** What Luca grants Anna in the demo: book for him with his GA (passes); the tickets she buys reach both. */
+export const DEMO_GRANT: CompanionScope[] = ['booking_profile', 'passes', 'tickets_cobooked'];
+
 /** Providers whose passes can be linked by number (SBB's travel cards come from SwissPass). */
 const PASS_PERRONS = new Set(['mybuxi']);
 
@@ -606,6 +617,43 @@ export function pocket(d: PocketDeps) {
     async reset() {
       await db.query('delete from pocket_invite');
       await db.query('delete from pocket_account');
+    },
+
+    /**
+     * Demo data: Anna's and Luca's Pockets, and Luca's permission for Anna to book for him. Run after a full
+     * reset (once the Perrons were reset too) and at start when Pocket is empty. Keeps what is there: an
+     * account or profile already made, and any grant Luca gave Anna before (also one he withdrew).
+     */
+    async seedDemo() {
+      const acct = (p: { sub: string }) => accountOf({ sub: p.sub } as Customer)!;
+      const people = Object.values(DEMO_PEOPLE);
+      const fresh: string[] = [];
+      await db.tx(async (q) => {
+        for (const p of people) {
+          const account = acct(p);
+          if ((await q.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing returning account', [account, p.sub])).rows.length) fresh.push(account);
+          if (!(await getRecord(q, account, NSID.profile, 'self'))) {
+            const prof: Profile = { $type: NSID.profile, firstName: p.firstName, lastName: p.lastName, birthDate: p.birthDate, walkSpeed: 'normal' };
+            await putRecord(q, account, NSID.profile, 'self', prof);
+          }
+        }
+        const luca = acct(DEMO_PEOPLE.luca);
+        const anna = acct(DEMO_PEOPLE.anna);
+        const had = (await q.query(`select 1 from pocket_record where account = $1 and collection = $2 and value->>'grantee' = $3 limit 1`, [luca, NSID.companion, anna])).rows.length > 0;
+        if (!had) {
+          const g: Companion = { $type: NSID.companion, grantee: anna, granteeName: `${DEMO_PEOPLE.anna.firstName} ${DEMO_PEOPLE.anna.lastName}`, scopes: DEMO_GRANT, createdAt: now().toISOString() };
+          await putRecord(q, luca, NSID.companion, tid(), g);
+        }
+      });
+      // A seeded account is not new at its first sign-in, so it is connected here, like a first sign-in would.
+      if (d.autoConnect) {
+        // All at once: one provider not answering must not hold up the reset (the first read connects again, inSpace).
+        await Promise.allSettled(fresh.flatMap((account) => sources.map(async (p) => {
+          await db.query('insert into pocket_connection (account, perron) values ($1,$2) on conflict do nothing', [account, p.id]);
+          await connectSpace(p, account);
+        })));
+      }
+      return { accounts: fresh.length };
     },
   };
 }
