@@ -205,10 +205,53 @@ fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
 fieldset.field legend { padding: 0; margin-bottom: 4px; }
 
 /* Order confirmation: summary, change between lines, codes that open full screen, refunds by line. */
-.summary { gap: 12px; }
-.summary .journey { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 18px; line-height: 26px; }
-.summary .journey .arrow { color: var(--text-subtle); }
+/* Wide screens: the summary and "Change of plans" in a narrow column that stays in view, the tickets beside it;
+   each ticket line is its details on the left and everyone's codes beside them. One column below 900 px. */
+.conf { display: grid; grid-template-columns: 312px minmax(0, 1fr); gap: 24px; align-items: start; }
+.conf-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.conf-side.stick { position: sticky; top: 16px; }
+.conf-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; container-type: inline-size; }
+.nowrap { white-space: nowrap; }
+.conf-plans h2 { font-size: 16px; line-height: 22px; }
+.summary { gap: 14px; }
+.summary hr { border: 0; border-top: 1px solid var(--border); margin: 0; }
+.summary .route { display: grid; grid-template-columns: 10px minmax(0, 1fr); column-gap: 12px; }
+.summary .route .dot { width: 10px; height: 10px; margin-top: 7px; border-radius: 50%; border: 2px solid var(--slate); background: var(--surface); }
+.summary .route .dot.end { background: var(--slate); }
+.summary .route .bar { width: 2px; min-height: 20px; margin-left: 4px; background: var(--border-strong); }
+.summary .route .stop { font-size: 16px; line-height: 24px; }
+.summary .route .via { padding: 2px 0 6px; font-size: 12px; line-height: 16px; color: var(--text-subtle); }
+.summary .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.summary .people li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; font-size: 13px; line-height: 18px; }
+.summary .people .meta { grid-column: 1 / -1; }
+.summary .sumtotal { margin-top: 6px; font-size: 16px; }
 .summary .next-steps { gap: 8px; }
+.summary .next-steps > * { flex: 1 1 auto; }
+.ticket-hint { padding: 10px 20px; border-bottom: 1px solid var(--border); }
+.ticket-part.line { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 20px; }
+.ticket-part.line .info { min-width: 0; }
+.ticket-part.line .timeline .t { width: 40px; }
+.timeline .sub { display: block; padding-left: 44px; font-size: 12px; line-height: 16px; color: var(--text-subtle); }
+.ticket-part.line .timeline .sub { padding-left: 40px; }
+.conf-plans .refund-line { flex-direction: column; align-items: flex-start; gap: 4px; }
+.ticket-part.line .qrs { display: grid; grid-template-columns: repeat(auto-fill, 96px); gap: 14px 16px; }
+.ticket-part.line .qrs figure, .ticket-part.line .qrs .qr-void, .ticket-part.line .qr-btn .qr { width: 96px; }
+.ticket-part.line .qr-btn .qr, .ticket-part.line .qrs .qr-void { height: 96px; }
+.ticket.few .ticket-part.line .qrs { grid-template-columns: repeat(auto-fill, 136px); gap: 16px 24px; }
+.ticket.few .ticket-part.line .qrs figure, .ticket.few .ticket-part.line .qrs .qr-void, .ticket.few .ticket-part.line .qr-btn .qr { width: 136px; }
+.ticket.few .ticket-part.line .qr-btn .qr, .ticket.few .ticket-part.line .qrs .qr-void { height: 136px; }
+.ticket-part.line figcaption > span:first-child { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A narrow ticket column (about 900 to 1100 px windows): the line's details go above its codes, so more fit in a row. */
+@container (max-width: 680px) {
+  .ticket-part.line { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
+@media (max-width: 900px) {
+  .conf { grid-template-columns: minmax(0, 1fr); }
+  .conf-side, .conf-side.stick { display: contents; position: static; }
+  .conf-side .summary { order: 1; }
+  .conf-main { order: 2; }
+  .conf-plans { order: 3; }
+}
 .ticket-change { padding: 8px 20px; border-top: 1px dashed var(--border-strong); background: var(--bg-alt); color: var(--text-muted); }
 .ticket-change + .ticket-part { border-top: 1px dashed var(--border-strong); }
 .qr-btn { padding: 0; border: 0; background: none; cursor: zoom-in; border-radius: var(--radius-sm); line-height: 0; }
@@ -230,5 +273,10 @@ fieldset.field legend { padding: 0; margin-bottom: 4px; }
   .qr-btn .qr, .qrs .qr-void { height: auto; aspect-ratio: 1; }
   .qr-view { padding: 0; align-items: stretch; }
   .qr-view-in { border-radius: 0; width: 100%; justify-content: center; }
-  .summary .next-steps > * { flex: 1 1 100%; }
+  .ticket-part.line { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; }
+  .ticket-part.line .qrs, .ticket.few .ticket-part.line .qrs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; }
+  .ticket-part.line .qrs figure, .ticket-part.line .qrs .qr-void, .ticket-part.line .qr-btn .qr,
+  .ticket.few .ticket-part.line .qrs figure, .ticket.few .ticket-part.line .qrs .qr-void, .ticket.few .ticket-part.line .qr-btn .qr { width: 100%; height: auto; aspect-ratio: 1; }
+  .ticket.few .ticket-part.line .qrs figure, .ticket-part.line .qrs figure { aspect-ratio: auto; }
+  .ticket-actions { gap: 4px 8px; }
 }

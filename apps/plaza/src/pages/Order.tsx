@@ -29,6 +29,22 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   // The ticket shown full screen: a line and the n-th of its valid codes.
   const [view, setView] = useState<{ seg: string; n: number } | null>(null);
   const asked = useRef(false);
+  // The summary column stays in view while the tickets scroll, but only when all of it fits on the screen.
+  const side = useRef<HTMLElement>(null);
+  const [stick, setStick] = useState(false);
+  useEffect(() => {
+    const el = side.current;
+    if (!el) return;
+    const fit = () => setStick(el.offsetHeight + 32 <= window.innerHeight);
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    window.addEventListener('resize', fit);
+    fit();
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', fit);
+    };
+  }, [b?.status]);
 
   // The demo dashboard follows only a basket this browser can open (not one a Reset forgot).
   useEffect(() => setPanelBasket(b ? id : null), [b ? id : null, setPanelBasket]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -101,9 +117,6 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
   // Nothing left of the order: every line refunded, or its tickets cancelled by the operator or given back.
   const ended = b.segments.length > 0 && b.segments.every((s) => s.booking?.status === 'refunded' || (!!s.tickets?.length && s.tickets.every((k) => !!k.refunded || k.status === 'cancelled')));
   const pendingBack = b.segments.some((s) => s.tickets?.some((k) => k.refundPending));
-  // A travel card is printed only where it changes a price (SBB lines); mybuxi does not take Half Fare or GA.
-  const sbbOrder = b.segments.some((s) => s.gateway === 'smapi');
-  const people = b.travellers.map((x) => `${x.firstName} ${x.lastName} · ${isoDate(x.birthDate)}${!sbbOrder ? '' : x.card === 'half-fare' ? ` · ${t('cardHalf')}` : x.card === 'ga' ? ` · ${t('cardGa')}` : x.card === 'junior' ? ` · ${t('cardJunior')}` : ''}${travelling(b, x.id) || b.segments.every((s) => s.kind === 'pass') ? '' : ` · ${t('notTravelling')}`}`);
   // The codes the full-screen viewer steps through: the valid tickets of one line.
   const codes = (segId: string) => (b.segments.find((s) => s.id === segId)?.tickets ?? []).filter((k) => showsCode(b.segments.find((s) => s.id === segId)!, k));
   const viewSeg = view ? b.segments.find((s) => s.id === view.seg) : undefined;
@@ -121,42 +134,36 @@ export function OrderPage({ id, sessionId, token }: { id: string; sessionId: str
             <h1>{b.segments.some((s) => s.product) ? t('productReady') : b.segments.every((s) => s.kind === 'pass') ? (ended ? t(b.segments.every((s) => s.tickets?.[0]?.cancelledBy === 'operator') ? 'passWithdrawn' : 'passRefundedTitle') : t('passReady')) : t('bookedTo', { to: last.to.name })}</h1>
             {b.customer?.email && <p className="muted" style={{ margin: 0 }}>{t('sentTo', { email: b.customer.email })}</p>}
           </div>
-          <TripSummary b={b} paid={paidAmount} />
-          {msg && msgAt === 'top' && <div className="notice warn">{msg}</div>}
-          <article className="ticket">
-            <div className="ticket-head">
-              <span className="word"><b>P</b>laza</span>
-              <span className="xs">{t('notValid')}</span>
-            </div>
-            <div className="card-pad" style={{ paddingBottom: 0 }}>
-              <div className="stack-4">{people.map((p) => <span key={p} className="small">{p}</span>)}</div>
-              {b.segments.some((s) => (s.tickets ?? []).some((k) => showsCode(s, k))) && <span className="xs subtle">{t('qrHint')}</span>}
-            </div>
-            <div className="ticket-body">
-              {b.segments.map((s, i) => (
-                <Fragment key={s.id}>
-                  {i > 0 && <ChangeBetween a={b.segments[i - 1]!} b={s} />}
-                  <TicketPart s={s} b={b} busy={busy} run={run} open={(n) => setView({ seg: s.id, n })} />
-                </Fragment>
-              ))}
-            </div>
-            <div className="card-pad stack-8">
-              <div className="sumtotal"><span>{paidAmount === 0 ? t('freeTitle') : t('paid')}</span><span className="tab">{chf(paidAmount)}</span></div>
-              {back > 0 && (
-                <>
-                  <div className="sumline"><span>{t('refundedLine')}</span><span className="tab">−{chf(back).replace('CHF ', '')}</span></div>
-                  <div className="sumline"><b>{t('keptLine')}</b><b className="tab">{chf(Math.max(0, paidAmount - back))}</b></div>
-                </>
-              )}
-            </div>
-          </article>
         </section>
-        <aside className="card card-pad">
-          <h2>{t('changePlans')}</h2>
-          {b.status === 'confirmed' && <LineRefunds b={b} busy={busy} run={(fn) => run(fn, 'lines')} msg={msgAt === 'lines' ? msg : ''} />}
-          {b.status === 'confirmed' && b.travellers.length > 1 && <TravellerRefunds b={b} busy={busy} run={(fn) => run(fn, 'travellers')} msg={msgAt === 'travellers' ? msg : ''} />}
-          <p className="xs subtle" style={{ margin: 0 }}>{t('orderHelp', { no: b.orderNo ?? b.id })}</p>
-        </aside>
+        <div className="conf">
+          <aside className={`conf-side${stick ? ' stick' : ''}`} ref={side}>
+            <TripSummary b={b} paid={paidAmount} back={back} />
+            <div className="card card-pad conf-plans">
+              <h2>{t('changePlans')}</h2>
+              {b.status === 'confirmed' && <LineRefunds b={b} busy={busy} run={(fn) => run(fn, 'lines')} msg={msgAt === 'lines' ? msg : ''} />}
+              {b.status === 'confirmed' && b.travellers.length > 1 && <TravellerRefunds b={b} busy={busy} run={(fn) => run(fn, 'travellers')} msg={msgAt === 'travellers' ? msg : ''} />}
+              <p className="xs subtle" style={{ margin: 0 }}><WithNumber text={t('orderHelp', { no: '\u0000' })} no={b.orderNo ?? b.id} /></p>
+            </div>
+          </aside>
+          <div className="conf-main">
+            {msg && msgAt === 'top' && <div className="notice warn">{msg}</div>}
+            <article className={`ticket${b.travellers.length <= 2 ? ' few' : ''}`}>
+              <div className="ticket-head">
+                <span className="word"><b>P</b>laza</span>
+                <span className="xs">{t('notValid')}</span>
+              </div>
+              {b.segments.some((s) => (s.tickets ?? []).some((k) => showsCode(s, k))) && <div className="ticket-hint xs subtle">{t('qrHint')}</div>}
+              <div className="ticket-body">
+                {b.segments.map((s, i) => (
+                  <Fragment key={s.id}>
+                    {i > 0 && <ChangeBetween a={b.segments[i - 1]!} b={s} />}
+                    <TicketPart s={s} b={b} busy={busy} run={run} open={(n) => setView({ seg: s.id, n })} />
+                  </Fragment>
+                ))}
+              </div>
+            </article>
+          </div>
+        </div>
       </div>
       {view && viewSeg && codes(view.seg).length > 0 && (
         <QrViewer s={viewSeg} b={b} tickets={codes(view.seg)} n={Math.min(view.n, codes(view.seg).length - 1)} go={(n) => setView({ seg: view.seg, n })} close={() => setView(null)} />
@@ -170,24 +177,44 @@ const startOf = (s: Segment) => (s.kind === 'ondemand' ? s.window?.start ?? s.de
 /** Where it ends, as the ticket shows it: a shuttle not bound for a train arrives a ride's length after its window opens. */
 const endOf = (s: Segment) => (s.kind === 'ondemand' && s.window && !s.toTransit ? arrivalAt(s, s.window.start) : s.arrival);
 
-/** The order at a glance: day, from → to with times (validity for passes), travellers, order number, amount; then the next steps. */
-function TripSummary({ b, paid }: { b: BasketView; paid: number }) {
+/** A text with the order number in it, the number kept on one line (and copied with its real hyphens). */
+function WithNumber({ text, no }: { text: string; no: string }) {
+  const [a, z] = text.split('\u0000');
+  return <>{a}<span className="nowrap">{no}</span>{z ?? ''}</>;
+}
+
+/** A traveller's travel card, printed only where it changes a price (SBB lines); mybuxi does not take Half Fare or GA. */
+const cardOf = (x: BasketView['travellers'][number], t: ReturnType<typeof useApp>['t']) =>
+  x.card === 'half-fare' ? t('cardHalf') : x.card === 'ga' ? t('cardGa') : x.card === 'junior' ? t('cardJunior') : '';
+
+/**
+ * The order at a glance, beside the tickets on a wide screen: day and order number, from → to with times and the
+ * lines between (validity for passes), the travellers with birth date and card, what each line cost and the amount
+ * paid (refunds under it); then the next steps.
+ */
+function TripSummary({ b, paid, back }: { b: BasketView; paid: number; back: number }) {
   const { t, lang, customer } = useApp();
   const trip = liveTrip(b);
   const first = trip[0];
   const last = trip[trip.length - 1];
-  const names = b.travellers.map((x) => x.firstName).join(', ');
+  const sbbOrder = b.segments.some((s) => s.gateway === 'smapi');
+  const passOnly = b.segments.every((s) => s.kind === 'pass');
+  // The lines between the two ends, as the operators name them: "IR 26 · R · mybuxi".
+  const via = [...new Set(trip.flatMap((s) => (s.kind === 'train' ? s.rides.map((r) => r.line) : ['mybuxi'])))].join(' · ');
   return (
     <div className="card card-pad summary">
       <div className="spread">
         <span className="lbl">{first ? `${day(startOf(first), lang)} ${startOf(first).slice(0, 4)}` : t('yourOrder')}</span>
-        <span className="xs subtle">{t('orderNo', { no: b.orderNo ?? b.id })}</span>
+        <span className="xs subtle tab nowrap">{t('orderNo', { no: b.orderNo ?? b.id })}</span>
       </div>
       {first && last ? (
-        <div className="journey">
-          <span><b className="tab">{hm(startOf(first))}</b> {first.from.name}</span>
-          <span className="arrow" aria-hidden="true">→</span>
-          <span><b className="tab">{hm(endOf(last))}</b> {last.to.name}</span>
+        <div className="route">
+          <span className="dot" aria-hidden="true" />
+          <span className="stop"><b className="tab">{hm(startOf(first))}</b> {first.from.name}</span>
+          <span className="bar" aria-hidden="true" />
+          <span className="via">{via}</span>
+          <span className="dot end" aria-hidden="true" />
+          <span className="stop"><b className="tab">{hm(endOf(last))}</b> {last.to.name}</span>
         </div>
       ) : null}
       {b.segments.filter((s) => s.kind === 'pass').map((s) => (
@@ -196,9 +223,31 @@ function TripSummary({ b, paid }: { b: BasketView; paid: number }) {
           <span className="small muted">{s.product ? segmentValidity(s, t) : passValidity(s, t)}</span>
         </div>
       ))}
-      <div className="spread">
-        <span className="small">{t('travellersN', { n: b.travellers.length, names })}</span>
-        <span className="small"><span className="muted">{paid === 0 ? t('freeTitle') : t('paid')}</span> <b className="tab">{chf(paid)}</b></span>
+      <hr />
+      <div className="stack-8">
+        <span className="lbl">{t('travellers')} · {b.travellers.length}</span>
+        <ul className="people">
+          {b.travellers.map((x) => (
+            <li key={x.id}>
+              <span className="who">{x.firstName} {x.lastName}</span>
+              <span className="xs muted">{sbbOrder ? cardOf(x, t) : ''}</span>
+              <span className="xs subtle meta"><span className="tab">{isoDate(x.birthDate)}</span>{travelling(b, x.id) || passOnly ? '' : <span className="nowrap"> · {t('notTravelling')}</span>}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <hr />
+      <div className="stack-4">
+        {b.segments.length > 1 && b.segments.map((s) => (
+          <div key={s.id} className="sumline small"><span className="muted">{priceLabel(s, b, t)}</span><span className="tab">{s.offer ? chf(keptOf(s)) : ''}</span></div>
+        ))}
+        <div className="sumtotal"><span>{paid === 0 ? t('freeTitle') : t('paid')}</span><span className="tab">{chf(paid)}</span></div>
+        {back > 0 && (
+          <>
+            <div className="sumline small"><span>{t('refundedLine')}</span><span className="tab">−{chf(back).replace('CHF ', '')}</span></div>
+            <div className="sumline small"><b>{t('keptLine')}</b><b className="tab">{chf(Math.max(0, paid - back))}</b></div>
+          </>
+        )}
       </div>
       <div className="row next-steps">
         {first && last && (
@@ -212,6 +261,13 @@ function TripSummary({ b, paid }: { b: BasketView; paid: number }) {
       </div>
     </div>
   );
+}
+
+/** A line's name in the summary's price list: "Train · SBB", "mybuxi"; with its stops when the order has two of the same. */
+function priceLabel(s: Segment, b: BasketView, t: ReturnType<typeof useApp>['t']): string {
+  const short = (x: Segment) => (x.kind === 'pass' || x.product ? lineName(x, t) : x.kind === 'train' ? `${t('trainWord')} · SBB` : 'mybuxi');
+  const name = short(s);
+  return b.segments.filter((x) => short(x) === name).length > 1 && s.kind !== 'pass' && !s.product ? `${name} · ${s.from.name} → ${s.to.name}` : name;
 }
 
 /** A line with a code still valid on it (not refunded or cancelled for everyone). */
@@ -426,13 +482,10 @@ function TicketPart({ s, b, busy, run, open }: { s: Segment; b: BasketView; busy
   const product = !!s.product;
   const valid = (s.tickets ?? []).filter((k) => showsCode(s, k));
   return (
-    <div className="ticket-part">
-      <div className="stack-8" style={{ flex: 1, minWidth: 0 }}>
+    <div className="ticket-part line">
+      <div className="info stack-8">
         <span className="lbl">{showTo(s, t)}</span>
-        <div className="spread">
-          <b>{product ? `${productTitle(s, t)} · SBB` : train ? `${t('trainWord')} · SBB · ${t('class2')}` : `mybuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
-          <span className="tab">{s.offer ? chf(keptOf(s)) : ''}</span>
-        </div>
+        <b>{product ? `${productTitle(s, t)} · SBB` : train ? `${t('trainWord')} · SBB · ${t('class2')}` : `mybuxi · ${seatsLeft(s) ? t('seatsN', { n: seatsLeft(s) }) : t('ticketCancelled')}`}</b>
         {product && <span className="small">{segmentValidity(s, t)}</span>}
         {!product && <ul className="timeline">
           {train
@@ -441,13 +494,21 @@ function TicketPart({ s, b, busy, run, open }: { s: Segment; b: BasketView; busy
                 <li key={`${i}a`}><span className="t">{hm(r.arrival)}</span>{r.to}{i < s.rides.length - 1 ? ` · ${t('change')}` : ''}</li>,
               ])
             : [
-                <li key="p"><span className="t">{hm(s.window?.start ?? s.departure)}</span>{s.from.name} · {t('pickupUntil', { time: hm(s.window?.end ?? s.departure) })}</li>,
-                <li key="d"><span className="t">{hm(s.window && !s.toTransit ? arrivalAt(s, s.window.start) : s.arrival)}</span>{s.to.name}{s.window && !s.toTransit ? ` · ${t('arrivalUntil', { time: hm(arrivalAt(s, s.window.end)) })}` : ''}</li>,
+                <li key="p"><span className="t">{hm(s.window?.start ?? s.departure)}</span>{s.from.name}<span className="sub">{t('pickupUntil', { time: hm(s.window?.end ?? s.departure) })}</span></li>,
+                <li key="d"><span className="t">{hm(s.window && !s.toTransit ? arrivalAt(s, s.window.start) : s.arrival)}</span>{s.to.name}{s.window && !s.toTransit ? <span className="sub">{t('arrivalUntil', { time: hm(arrivalAt(s, s.window.end)) })}</span> : null}</li>,
               ]}
         </ul>}
         {!train && s.rideStatus && s.booking?.status !== 'refunded' && (
           <span className="chip od" style={{ alignSelf: 'flex-start' }}>{t(`status_${s.rideStatus.status}` as Key)}{s.rideStatus.vehicle ? ` · ${s.rideStatus.vehicle}` : ''}</span>
         )}
+        {refunded && s.refund && !owes(s.refund) && <span className="chip" style={{ alignSelf: 'flex-start' }}>{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
+        {refunded && s.refund && owes(s.refund) && (
+          <div className="notice warn stack-8">
+            <span className="small">{t('refundPending', { amount: chf(s.refund.amount.amount) })}</span>
+            <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(basketId, s.id))}>{t('tryAgain')}</button>
+          </div>
+        )}
+      </div>
         {!(refunded && s.refund) && (
           <div className="qrs">
             {(s.tickets ?? []).map((k, i) =>
@@ -455,7 +516,7 @@ function TicketPart({ s, b, busy, run, open }: { s: Segment; b: BasketView; busy
                 <figure key={k.fulfillmentId}>
                   <div className="qr-void"><span className="chip">{t('ticketCancelled')}</span></div>
                   <figcaption className="xs stack-4">
-                    <span>{nameOf(b, k) ?? ''}</span>
+                    <Who b={b} k={k} />
                     <span className="subtle">{statusLine(k, t, providerOf(s))}</span>
                     {k.refundPending && <span className="subtle">{t('operatorRefundPending', { amount: chf(k.refundPending.amount) })}</span>}
                     {!k.refundPending && k.refunded && <span className="subtle">{t('operatorRefundDone', { amount: chf(k.refunded.amount.amount) })}</span>}
@@ -464,7 +525,7 @@ function TicketPart({ s, b, busy, run, open }: { s: Segment; b: BasketView; busy
               ) : k.refunded || refunded ? (
                 <figure key={k.fulfillmentId}>
                   <div className="qr-void"><span className="chip">{t('ticketRefunded')}</span></div>
-                  <figcaption className="xs stack-4"><span>{nameOf(b, k) ?? ''}</span>{k.refunded ? <span className="subtle">{k.refunded.by === 'support' ? t('bySupport') : chf(k.refunded.amount.amount)}</span> : null}</figcaption>
+                  <figcaption className="xs stack-4"><Who b={b} k={k} />{k.refunded ? <span className="subtle">{k.refunded.by === 'support' ? t('bySupport') : chf(k.refunded.amount.amount)}</span> : null}</figcaption>
                 </figure>
               ) : (
                 <figure key={k.fulfillmentId}>
@@ -482,14 +543,6 @@ function TicketPart({ s, b, busy, run, open }: { s: Segment; b: BasketView; busy
             )}
           </div>
         )}
-        {refunded && s.refund && !owes(s.refund) && <span className="chip">{t('refunded', { amount: chf(s.refund.amount.amount) })}</span>}
-        {refunded && s.refund && owes(s.refund) && (
-          <div className="notice warn stack-8">
-            <span className="small">{t('refundPending', { amount: chf(s.refund.amount.amount) })}</span>
-            <button type="button" className="cta2 cta-s" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void run(() => api.refund(basketId, s.id))}>{t('tryAgain')}</button>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
