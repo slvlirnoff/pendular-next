@@ -180,10 +180,13 @@ export function createApp(o: AppOptions) {
         let bookings = (await q.query<Bk>('select id, amount_chf, status, operator from booking where order_id = $1 order by operator', [order.id])).rows;
         if (session.operator) bookings = bookings.filter((b) => b.operator === session.operator);
         const refunds = (await q.query<{ booking_id: string | null; ticket_id: string | null; amount_chf: number }>('select booking_id, ticket_id, amount_chf from refund where order_id = $1', [order.id])).rows;
-        const tickets = (await q.query<{ id: string; booking_id: string; traveller_id: string | null; status: string; cancelled_by: string | null }>(
-          'select k.id, k.booking_id, k.traveller_id, k.status, k.cancelled_by from ticket k join booking b on b.id = k.booking_id where b.order_id = $1 order by k.id', [order.id])).rows;
+        const tickets = (await q.query<{ id: string; booking_id: string; traveller_id: string | null; status: string; cancelled_by: string | null; refund_pending_chf: number | string | null }>(
+          'select k.id, k.booking_id, k.traveller_id, k.status, k.cancelled_by, k.refund_pending_chf from ticket k join booking b on b.id = k.booking_id where b.order_id = $1 order by k.id', [order.id])).rows;
         const items = (await q.query<{ operator: string; travellers: { traveller_id: string; price_chf?: number }[] }>('select operator, travellers from basket_item where basket_id = $1', [order.basket_id])).rows;
-        const left = (b: Bk) => r2(Number(b.amount_chf) - refunds.filter((r) => r.booking_id === b.id).reduce((t, r) => t + Number(r.amount_chf), 0));
+        // What is left to refund on a booking: its price less what was paid back on it (a traveller's own refund or an operator
+        // cancel paid back included) and less what is still owed after an operator cancel (that goes back with "Pay back").
+        const pendingOn = (b: Bk) => tickets.filter((k) => k.booking_id === b.id).reduce((t, k) => t + Number(k.refund_pending_chf ?? 0), 0);
+        const left = (b: Bk) => r2(Number(b.amount_chf) - refunds.filter((r) => r.booking_id === b.id).reduce((t, r) => t + Number(r.amount_chf), 0) - pendingOn(b));
         // One traveller's share of a booking: the per-passenger prices of the operator's items, else an equal split.
         const share = (b: Bk, travellerId: string) => {
           const per = items.filter((i) => i.operator === b.operator).map((i) => i.travellers.find((t) => t.traveller_id === travellerId)?.price_chf);
