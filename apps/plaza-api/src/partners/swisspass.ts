@@ -150,11 +150,13 @@ export function swissPass(cfg: SwissPassConfig, log: Log) {
       if (!r.ok) return null;
       return passesOf(((await r.json()) as { travelCards?: SwissPassCard[] }).travelCards ?? [], holderOf(c));
     },
+    /** Where to send the browser to sign out of SwissPass; it comes back to returnTo (an address, e.g. the shop's home). */
     async logoutUrl(returnTo: string): Promise<string | null> {
       const d = await discovery();
       if (!d.end_session_endpoint) return null;
       const u = new URL(d.end_session_endpoint);
-      u.searchParams.set('post_logout_redirect_uri', returnTo);
+      // As a full URL ("https://host" → "https://host/"): the address must match a registered one, which ends in "/".
+      u.searchParams.set('post_logout_redirect_uri', new URL(returnTo).href);
       u.searchParams.set('client_id', cfg.clientId);
       return u.href;
     },
