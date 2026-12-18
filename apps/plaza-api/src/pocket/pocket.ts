@@ -113,12 +113,12 @@ export const DEMO_PEOPLE = {
   anna: { sub: 'sp-7d1c0a5e-anna', firstName: 'Anna', lastName: 'Muster', birthDate: '1988-04-12' },
   luca: { sub: 'sp-3f92b6c1-luca', firstName: 'Luca', lastName: 'Bianchi', birthDate: '1995-09-03' },
 } as const;
-/** What Luca grants Anna in the demo: book for him with his GA (passes); the tickets she buys reach both. */
 /** "-<tag>" when this sub is a public-demo visitor's copy of Anna or Luca (the SwissPass mock's ownCopy), else null. */
 export function demoCopySuffix(sub: string): string | null {
   for (const p of Object.values(DEMO_PEOPLE)) if (sub.startsWith(`${p.sub}-`) && sub.length > p.sub.length + 1) return sub.slice(p.sub.length);
   return null;
 }
+/** What Luca grants Anna in the demo: book for him with his GA (passes); the tickets she buys reach both. */
 export const DEMO_GRANT: CompanionScope[] = ['booking_profile', 'passes', 'tickets_cobooked'];
 
 /** Providers whose passes can be linked by number (SBB's travel cards come from SwissPass). */
@@ -237,7 +237,7 @@ export function pocket(d: PocketDeps) {
       })));
     }
     return { accounts: fresh.length };
-}
+  }
 
   /** The children (and anyone else) this account is guardian of. */
   async function wards(account: string): Promise<{ account: string; profile: Profile }[]> {
