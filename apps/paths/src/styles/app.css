@@ -433,11 +433,13 @@ body:has(.widget) { background: var(--surface); }
 
 /* --- The shop around Paths (Plaza): its bar on top, the map below ------------------------------ */
 :root { --shop-h: 52px; }
-.shop-bar { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: var(--shop-h); display: flex; align-items: center; gap: 24px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
-.shop-brand { flex: none; font-weight: 800; font-size: 20px; letter-spacing: -0.01em; color: var(--text); text-decoration: none; }
+/* A grid, not a flex row: the row is centred in the bar (align-content) and the name and the
+   links sit on one baseline (align-items), whatever their font sizes. */
+.shop-bar { position: fixed; z-index: 10; top: 0; left: 0; right: 0; height: var(--shop-h); display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; align-items: baseline; gap: 24px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.shop-brand { font-weight: 800; font-size: 20px; line-height: 1; letter-spacing: -0.01em; color: var(--text); text-decoration: none; }
 .shop-brand b { color: var(--accent); font-weight: 800; }
 .shop-brand:hover { color: var(--text); }
-.shop-bar nav { display: flex; align-items: center; gap: 20px; min-width: 0; overflow-x: auto; scrollbar-width: none; font-size: 13px; font-weight: 500; }
+.shop-bar nav { display: flex; align-items: baseline; gap: 20px; line-height: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; font-size: 13px; font-weight: 500; }
 .shop-bar nav a { flex: none; color: var(--accent); text-decoration: none; white-space: nowrap; }
 .shop-bar nav a:hover { color: var(--accent-dark); }
 .shop-bar nav a[aria-current='page'] { color: var(--text); font-weight: 700; }

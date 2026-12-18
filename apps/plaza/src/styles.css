@@ -32,8 +32,10 @@ h2 { margin: 0; font: 700 18px/24px var(--font-sans); }
 
 /* Header */
 .top { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--border); }
-.top .in { max-width: var(--content-max); margin: 0 auto; padding: 0 24px; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.brand { display: flex; align-items: baseline; gap: 12px; color: var(--text); flex: 0 1 auto; min-width: 0; }
+/* A grid, not a flex row: the row is centred in the bar (align-content) and the name sits on the
+   baseline of the links (align-items), whatever their font sizes. */
+.top .in { max-width: var(--content-max); margin: 0 auto; padding: 0 24px; height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: baseline; gap: 16px; }
+.brand { display: flex; align-items: baseline; gap: 12px; color: var(--text); justify-self: start; max-width: 100%; min-width: 0; }
 .brand .word { flex: 0 0 auto; }
 .brand:hover { color: var(--text); text-decoration: none; }
 .brand .tagline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
