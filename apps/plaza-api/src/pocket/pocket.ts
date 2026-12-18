@@ -216,8 +216,13 @@ export function pocket(d: PocketDeps) {
   async function setUp(c: Customer, account: string): Promise<string> {
     // Anna's or Luca's first sign-in since start: their pair is set up first (e.g. a restart without a full reset).
     if (d.demoPeople && !seeded && DEMO_SUBS.has(c.sub ?? '')) {
-      await seedDemo();
-      seeded = true;
+      // A failed seed does not stop the sign-in; the next one tries again.
+      try {
+        await seedDemo();
+        seeded = true;
+      } catch (e) {
+        console.error('pocket demo people', e);
+      }
     }
     const fresh = (await db.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing returning account', [account, c.sub])).rows.length > 0;
     // The first screen asks several things at once: each waits for the first sign-in's connections.
