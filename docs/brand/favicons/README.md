@@ -11,6 +11,7 @@ One SVG per product, drawn from the product icons on the PathWorks product-names
 | paths.svg | apps/paths, apps/paths-embed |
 | plaza.svg | apps/plaza |
 | plaza-admin.svg | apps/plaza-admin (same icon, slate background, to tell the admin tab from the shop) |
+| perron.svg | apps/perron operator portal (a platform under its canopy, above the track) |
 | partners.svg | apps/partners hub and mock consoles (grey: mocks) |
 
 Each app inlines its SVG as a `data:` URI in its `<link rel="icon">`, so it works under any
@@ -30,5 +31,5 @@ After editing an SVG here, re-encode it into the apps' `<link rel="icon">` tags.
 iOS ignores SVG for the home screen and share sheet (and Safari before 26 shows no SVG favicon), so each
 Vite app also has `src/brand/apple-touch-icon.png` (180 px, square, no corner radius: iOS rounds it),
 linked relatively so Vite hashes it and applies the base (`/admin/`, `/paths/fr/`, …).
-`<name>-180.png` here are the same renders. The partner mocks and the Pendular user guides (`scripts/user-docs`)
+`<name>-180.png` here are the same renders. The partner mocks, the Perron portal and the Pendular user guides (`scripts/user-docs`)
 use the SVG only.
