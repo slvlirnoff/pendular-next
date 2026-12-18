@@ -98,7 +98,7 @@ export interface PocketDeps {
   inviteHours?: number;
   /** Demo: connect a new Pocket to every provider at its first sign-in (POCKET_AUTO_CONNECT=1). */
   autoConnect?: boolean;
-  /** Demo: Luca lets Anna book for him, also for each public-demo visitor's copies of them (seedDemo). */
+  /** Demo: Luca lets Anna book for him (seedDemo), also set up again at a first sign-in of either. */
   demoPeople?: boolean;
 }
 
@@ -112,8 +112,7 @@ export const DEMO_PEOPLE = {
 } as const;
 /** What Luca grants Anna in the demo: book for him with his GA (passes); the tickets she buys reach both. */
 export const DEMO_GRANT: CompanionScope[] = ['booking_profile', 'passes', 'tickets_cobooked'];
-/** Anna's or Luca's sub, the stock one or a public-demo visitor's copy ("<stock sub>-<12 hex>", the SwissPass mock). */
-const DEMO_SUB = new RegExp(`^(?:${Object.values(DEMO_PEOPLE).map((p) => p.sub).join('|')})(?:-([0-9a-f]{12}))?$`);
+const DEMO_SUBS = new Set<string>(Object.values(DEMO_PEOPLE).map((p) => p.sub));
 
 /** Providers whose passes can be linked by number (SBB's travel cards come from SwissPass). */
 const PASS_PERRONS = new Set(['mybuxi']);
@@ -162,20 +161,18 @@ export function pocket(d: PocketDeps) {
 
   /**
    * Demo data: Anna's and Luca's Pockets, and Luca's permission for Anna (booking profile, passes, tickets bought
-   * together). `tag`: one public-demo visitor's copies (the SwissPass mock gives each visitor their own Anna and
-   * Luca, sub "<stock sub>-<tag>"); none: the stock people (local work, tests). Keeps what is there: an account or
-   * profile already made, and any grant Luca gave Anna before (also one he withdrew).
+   * together). One Anna and one Luca for every visitor (Cyprien 18.12). Keeps what is there: an account or profile
+   * already made, and any grant Luca gave Anna before (also one he withdrew).
    */
-  async function seedDemo(tag?: string) {
-    const subOf = (p: { sub: string }) => (tag ? `${p.sub}-${tag}` : p.sub);
-    const acct = (p: { sub: string }) => accountOf({ sub: subOf(p) } as Customer)!;
+  async function seedDemo() {
+    const acct = (p: { sub: string }) => accountOf({ sub: p.sub } as Customer)!;
     const fresh: string[] = [];
     await db.tx(async (q) => {
-      // Anna and Luca of one visitor can sign in at the same moment: one seed at a time.
+      // Anna and Luca can sign in at the same moment: one seed at a time.
       await q.query('select pg_advisory_xact_lock($1)', [7_000_292]);
       for (const p of Object.values(DEMO_PEOPLE)) {
         const account = acct(p);
-        if ((await q.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing returning account', [account, subOf(p)])).rows.length) fresh.push(account);
+        if ((await q.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing returning account', [account, p.sub])).rows.length) fresh.push(account);
         if (!(await getRecord(q, account, NSID.profile, 'self'))) {
           const prof: Profile = { $type: NSID.profile, firstName: p.firstName, lastName: p.lastName, birthDate: p.birthDate, walkSpeed: 'normal' };
           await putRecord(q, account, NSID.profile, 'self', prof);
@@ -200,8 +197,8 @@ export function pocket(d: PocketDeps) {
     for (const a of fresh) emit(a, { type: 'changed', what: 'companion' });
     return { accounts: fresh.length };
   }
-  /** Visitors (tags; '' = the stock people) seeded since start or the last reset: once each. */
-  const seededTags = new Set<string>();
+  /** Seeded since start or the last reset: once is enough. */
+  let seeded = false;
 
   /** The signed-in customer's account, made on first use from their SwissPass profile. */
   function ensure(c: Customer): Promise<string> {
@@ -217,11 +214,10 @@ export function pocket(d: PocketDeps) {
     return run;
   }
   async function setUp(c: Customer, account: string): Promise<string> {
-    // A demo person's first sign-in (public demo: this visitor's own Anna or Luca): their pair is set up first.
-    const demo = d.demoPeople ? DEMO_SUB.exec(c.sub ?? '') : null;
-    if (demo && !seededTags.has(demo[1] ?? '')) {
-      await seedDemo(demo[1]);
-      seededTags.add(demo[1] ?? '');
+    // Anna's or Luca's first sign-in since start: their pair is set up first (e.g. a restart without a full reset).
+    if (d.demoPeople && !seeded && DEMO_SUBS.has(c.sub ?? '')) {
+      await seedDemo();
+      seeded = true;
     }
     const fresh = (await db.query('insert into pocket_account (account, sub) values ($1, $2) on conflict (account) do nothing returning account', [account, c.sub])).rows.length > 0;
     // The first screen asks several things at once: each waits for the first sign-in's connections.
@@ -670,15 +666,18 @@ export function pocket(d: PocketDeps) {
     async reset() {
       await db.query('delete from pocket_invite');
       await db.query('delete from pocket_account');
-      seededTags.clear();
+      seeded = false;
     },
 
     /**
      * Demo data: Anna's and Luca's Pockets, and Luca's permission for Anna to book for him. Run after a full reset
-     * (once the Perrons were reset too), at start when Pocket is empty, and at a demo person's first sign-in (each
-     * visitor of the public demo has their own copy of them). Keeps what is there.
+     * (once the Perrons were reset too), at start when Pocket is empty, and at Anna's or Luca's first sign-in.
      */
-    seedDemo: (tag?: string) => seedDemo(tag),
+    async seedDemo() {
+      const r = await seedDemo();
+      seeded = true;
+      return r;
+    },
   };
 }
 export type Pocket = ReturnType<typeof pocket>;

@@ -40,7 +40,7 @@ describe('SwissPass OIDC mock', () => {
     expect(st.swisspass.signIns[0]).toMatchObject({ name: 'Anna Muster', outcome: 'tokens issued' });
   });
 
-  it('public demo: each visitor who picks a demo person gets their own sub, the same one again next time', async () => {
+  it('public demo: every visitor who picks a demo person gets the same person (one Anna for everyone)', async () => {
     const base = p.url(1);
     const verifier = 'w'.repeat(50);
     const challenge = createHash('sha256').update(verifier).digest('base64url');
@@ -58,14 +58,9 @@ describe('SwissPass OIDC mock', () => {
     try {
       const a = await signIn();
       const b = await signIn();
-      const a2 = await signIn(a.jar);
-      expect(a.jar).toMatch(/^sp_mock_visitor=/);
       expect(a.name).toBe('Anna');
-      expect(a.sub).toMatch(/^sp-7d1c0a5e-anna-[0-9a-f]{12}$/);
-      // The sub does not carry the visitor cookie: it can be shown (Plaza admin) without letting anyone be that visitor.
-      expect(a.sub).not.toContain(a.jar.split('=')[1]!);
-      expect(b.sub).not.toBe(a.sub);
-      expect(a2.sub).toBe(a.sub);
+      expect(a.sub).toBe('sp-7d1c0a5e-anna');
+      expect(b.sub).toBe(a.sub);
     } finally {
       delete process.env.DEMO_PUBLIC;
     }

@@ -2,7 +2,7 @@ import { createHash, createPublicKey, generateKeyPairSync, sign, type KeyObject 
 import { Hono, type Context } from 'hono';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
 import { mockPage } from '../shared/console.js';
-import { Faults, mountConsole, note, recorder, escapeHtml, publicMode, type Env, type Mock, type MockInfo } from '../shared/mock.js';
+import { Faults, mountConsole, note, recorder, escapeHtml, type Env, type Mock, type MockInfo } from '../shared/mock.js';
 import { newId } from '../shared/log.js';
 import { SWISSPASS_CONSOLE_JS } from './console.js';
 import { demoHelper, DEMO_HELPER_CSS, DEMO_HELPER_JS, HELPER_CHROME } from '../shared/demoHelper.js';
@@ -22,10 +22,6 @@ export interface Persona {
   phone_number: string;
   note?: string;
   created?: boolean;
-  /** Public demo: the visitor (browser) this person belongs to; one visitor never sees another's people. */
-  visitor?: string;
-  /** Public demo: the stock demo person this one copies, with its own sub, for one visitor. */
-  of?: string;
   /** Travel cards on the person's SwissPass (read with the travelcards scope, or by a partner's live check). */
   cards?: TravelCard[];
 }
@@ -219,7 +215,7 @@ export function createSwissPass(info: MockInfo): Mock {
     }
     const remembered = getCookie(c, 'sp_mock_session');
     c.set('summary', `Sign-in page shown for ${client.name}`);
-    return c.html(signInPage(client, q, scope, remembered, basket, undefined, visitorOf(c)));
+    return c.html(signInPage(client, q, scope, remembered, basket, undefined));
   });
 
   app.post('/authorize', async (c) => {
@@ -239,33 +235,32 @@ export function createSwissPass(info: MockInfo): Mock {
       if (f.reg_email !== undefined) f.email = f.reg_email;
       const missing = ['given_name', 'family_name', 'birthdate', 'email'].filter((k) => !f[k]?.trim());
       if (missing.length || !/^\d{4}-\d{2}-\d{2}$/.test(f.birthdate ?? '')) {
-        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'fill', visitorOf(c)), 400);
+        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'fill'), 400);
       }
       // An e-mail that already has a demo account: log in with it instead (else the new person could never log in).
-      if (shownTo(visitorOf(c)).some((p) => p.email.toLowerCase() === f.email!.trim().toLowerCase())) {
-        return c.html(signInPage(client, { ...f, email: f.email!.trim() }, (f.scope ?? '').split(/\s+/), undefined, basket, 'taken', visitorOf(c)), 400);
+      if (personas.some((p) => p.email.toLowerCase() === f.email!.trim().toLowerCase())) {
+        return c.html(signInPage(client, { ...f, email: f.email!.trim() }, (f.scope ?? '').split(/\s+/), undefined, basket, 'taken'), 400);
       }
       persona = {
         sub: newId('sp-new-', 10), given_name: f.given_name!.trim(), family_name: f.family_name!.trim(), birthdate: f.birthdate!,
         email: f.email!.trim(), phone_number: (f.phone_number ?? '').trim(), created: true,
-        ...(publicMode() ? { visitor: visitorOf(c) } : {}),
       };
       personas.push(persona);
     } else if (f.action === 'login') {
-      // E-mail and password: any demo person (or one this visitor created) with the demo password.
+      // E-mail and password: any demo person (or one made here) with the demo password. One Anna for everyone, also
+      // on the public demo (Cyprien 18.12: no copy per visitor).
       const email = (f.email ?? '').trim().toLowerCase();
-      const found = email ? shownTo(visitorOf(c)).find((p) => p.email.toLowerCase() === email) : undefined;
+      const found = email ? personas.find((p) => p.email.toLowerCase() === email) : undefined;
       if (!found || f.password !== DEMO_PASSWORD) {
         c.set('summary', 'Log-in refused: e-mail or password not recognised');
-        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'wrong', visitorOf(c)), 400);
+        return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'wrong'), 400);
       }
-      persona = publicMode() && !found.visitor ? ownCopy(found, visitorOf(c)) : found;
+      persona = found;
     } else {
       // Scripts and tests pick a person by sub (no form on the page does this any more).
-      const picked = personas.find((p) => p.sub === f.persona && !p.of && (!p.visitor || p.visitor === visitorOf(c)));
-      persona = picked && publicMode() && !picked.visitor ? ownCopy(picked, visitorOf(c)) : picked;
+      persona = personas.find((p) => p.sub === f.persona);
     }
-    if (!persona) return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'pickOne', visitorOf(c)), 400);
+    if (!persona) return c.html(signInPage(client, f, (f.scope ?? '').split(/\s+/), undefined, basket, 'pickOne'), 400);
     const code = newId('spc_', 24);
     const scope = (f.scope ?? 'openid').split(/\s+/).filter(Boolean);
     codes.set(code, {
@@ -367,11 +362,7 @@ export function createSwissPass(info: MockInfo): Mock {
       c.set('summary', 'Travel cards refused: client id or secret is wrong');
       return c.json({ error: 'invalid_client' }, 401);
     }
-    const sub = c.req.param('sub');
-    // A public-demo visitor's copy of a stock person who has not signed in yet (Plaza seeds the visitor's Luca with
-    // their Anna): the stock person's cards, under the copy's sub.
-    const stock = personas.find((x) => !x.of && !x.visitor && sub.startsWith(`${x.sub}-`) && /^[0-9a-f]{12}$/.test(sub.slice(x.sub.length + 1)));
-    const p = personas.find((x) => x.sub === sub) ?? (stock ? { ...stock, sub } : undefined);
+    const p = personas.find((x) => x.sub === c.req.param('sub'));
     if (!p) return c.json({ error: 'not_found' }, 404);
     return cardsOf(c, p);
   });
@@ -391,7 +382,7 @@ export function createSwissPass(info: MockInfo): Mock {
 
   function state(basket?: string) {
     return {
-      personas: personas.filter((p) => !p.of && !p.visitor),
+      personas,
       signIns: signIns.filter((s) => !basket || s.basket === basket).slice(-50).reverse(),
       clients: clients.map((x) => ({ id: x.id, name: x.name, redirectPrefixes: x.redirectPrefixes })),
       issuer: iss,
@@ -402,49 +393,14 @@ export function createSwissPass(info: MockInfo): Mock {
     return mockPage({ title: 'SwissPass login', imitates: 'the SwissPass login', bar: SP_TEXT[lang].bar, lang, body });
   }
 
-  /**
-   * Public demo: each browser gets a visitor id (cookie on the mock), and a stock demo person picked there becomes that
-   * visitor's own copy (same name and profile, own sub), so Plaza keeps one visitor's orders and travellers apart from
-   * another's who picked the same person. Outside public mode everyone shares the stock people (tests, local work).
-   */
-  function visitorOf(c: Context<Env>): string | undefined {
-    if (!publicMode()) return undefined;
-    let v = getCookie(c, 'sp_mock_visitor');
-    if (!v || !/^[a-z0-9]{8,32}$/.test(v)) {
-      v = newId('', 12);
-      setCookie(c, 'sp_mock_visitor', v, { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: 365 * 24 * 3600 });
-    }
-    return v;
-  }
-  const visitorTag = (v: string) => createHash('sha256').update(`visitor:${v}`).digest('hex').slice(0, 12);
-  function ownCopy(p: Persona, visitor: string | undefined): Persona {
-    if (!visitor) return p;
-    // A hash of the visitor id, not the id: the sub travels on (Plaza, its admin), the cookie must not.
-    const sub = `${p.sub}-${visitorTag(visitor)}`;
-    let copy = personas.find((x) => x.sub === sub);
-    if (!copy) {
-      copy = { ...p, sub, of: p.sub, visitor };
-      personas.push(copy);
-    }
-    return copy;
-  }
-
-  /** The people a visitor can log in as: the stock demo people and the visitor's own new ones (a copy counts as its stock person). */
-  function shownTo(visitor?: string) {
-    return personas.filter((p) => !p.of && (!p.visitor || p.visitor === visitor));
-  }
-
-  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: 'fill' | 'pickOne' | 'wrong' | 'taken', visitor?: string) {
+  function signInPage(client: OidcClient, q: Record<string, string | undefined>, scope: string[], remembered: string | undefined, basket?: string, err?: 'fill' | 'pickOne' | 'wrong' | 'taken') {
     const lang = spLang(q.ui_locales);
     const w = SP_TEXT[lang];
     const shares = [...[...new Set(scope.flatMap((s) => SCOPE_CLAIMS[s] ?? []))].map((k) => w.fields[k as keyof typeof w.fields] ?? k), ...(scope.includes('travelcards') ? [w.cards] : [])];
     const hidden = ['client_id', 'redirect_uri', 'state', 'nonce', 'code_challenge', 'code_challenge_method', 'demo_basket', 'ui_locales']
       .map((k) => (q[k] ? `<input type="hidden" name="${k}" value="${escapeHtml(q[k])}">` : '')).join('') + `<input type="hidden" name="scope" value="${escapeHtml(scope.join(' '))}">`;
     void basket;
-    // The stock people and this visitor's own new ones; a copy counts as its stock person.
-    const shown = shownTo(visitor);
-    const isRemembered = (p: Persona) => !!remembered && (p.sub === remembered || (!!visitor && `${p.sub}-${visitorTag(visitor)}` === remembered));
-    const known = shown.find(isRemembered);
+    const known = remembered ? personas.find((p) => p.sub === remembered) : undefined;
     // After a wrong password the page comes back on the password step with the e-mail kept.
     const email = err === 'wrong' || err === 'fill' || err === 'taken' ? (q.email ?? '') : (known?.email ?? '');
     const step = err === 'wrong' || err === 'taken' ? 'password' : err === 'fill' ? 'register' : 'email';
@@ -482,7 +438,7 @@ export function createSwissPass(info: MockInfo): Mock {
       formId: 'sp-form',
       text: { ...HELPER_CHROME[lang], title: h.title, intro: h.intro, auto: h.auto, foot: h.foot, group: h.group },
       groups: [
-        shown.map((p) => ({ badge: `${p.given_name[0] ?? ''}${p.family_name[0] ?? ''}`.toUpperCase(), title: `${p.given_name} ${p.family_name}`, meta: [p.birthdate.slice(0, 4), note(p)].filter(Boolean).join(' · '), fill: { email: p.email, password: DEMO_PASSWORD }, kind: 'login' })),
+        personas.map((p) => ({ badge: `${p.given_name[0] ?? ''}${p.family_name[0] ?? ''}`.toUpperCase(), title: `${p.given_name} ${p.family_name}`, meta: [p.birthdate.slice(0, 4), note(p)].filter(Boolean).join(' · '), fill: { email: p.email, password: DEMO_PASSWORD }, kind: 'login' })),
         [{ badge: '+', title: h.newTitle, meta: h.newMeta, fill: newPerson, kind: 'register' }],
       ],
     });
