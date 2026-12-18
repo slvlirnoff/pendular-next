@@ -4,11 +4,14 @@ import type { MiddlewareHandler } from 'hono';
  * How long a browser may keep what the sites serve. The page (HTML) is asked again at every
  * load, so an update shows without a forced refresh; the built files under /assets/ have the
  * hash of their content in their name (Vite), so a new version is a new name and the old one can
- * be kept for a year. Other files (fonts, icons, map style) and the API are left as they are.
+ * be kept for a year. The Inter files (/fonts/Inter-*.woff2) never change: kept for 30 days, so a
+ * reload draws the text in Inter at once instead of swapping it in after a check with the server
+ * (the flicker on load). Other files (icons, map style, the map's glyphs) and the API are left as they are.
  */
 export function cacheControl(path: string, contentType: string | null): string | null {
   if (path.startsWith('/api/')) return null;
   if (/\/assets\/[^/]+-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/.test(path)) return 'public, max-age=31536000, immutable';
+  if (/^\/fonts\/Inter-\d{3}\.woff2$/.test(path)) return 'public, max-age=2592000';
   if (contentType?.startsWith('text/html')) return 'no-cache';
   return null;
 }

@@ -67,11 +67,13 @@ http://{$POCKET_ADDRESS:pocket-demo.localhost} {
 		respond 404
 	}
 	# Pocket's Inter (apps/plaza/public/fonts, in the build): the page fallback below would answer HTML.
+	# Kept 30 days (as Paths' /fonts/Inter-* on the shop's host, apps/api/src/caching.ts): a reload then
+	# draws Inter at once instead of swapping it in after asking the server again.
 	handle /fonts/* {
 		root * /srv/shop
 		@missing not file
 		respond @missing 404
-		header Cache-Control "public, max-age=604800"
+		header Cache-Control "public, max-age=2592000"
 		file_server
 	}
 	handle /assets/* {

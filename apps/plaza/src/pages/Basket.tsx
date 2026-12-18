@@ -105,7 +105,7 @@ export function BasketPage({ id, step, token }: { id: string; step: Step; token:
 
   // Without a basket the message is the page; with one (a refused step) it shows above the basket.
   if (err && !b) return <div className="notice warn">{err === 'notFound' ? t('notFound') : t('error', { msg: err })}</div>;
-  if (!b) return <p className="muted">{t('loading')}</p>;
+  if (!b) return <p className="muted loading">{t('loading')}</p>;
 
   const run = async (fn: () => Promise<BasketView>, after?: (x: BasketView) => void) => {
     setBusy(true);

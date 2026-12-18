@@ -53,7 +53,7 @@ function tripsOf(list: PocketTicket[], now: number): Trip[] {
 export function TicketsPage() {
   const { t, lang, me, tickets, go } = usePocket();
   const [showPast, setShowPast] = useState(false);
-  if (!me || !tickets) return <p className="muted">{t('loading')}</p>;
+  if (!me || !tickets) return <p className="muted loading">{t('loading')}</p>;
   const none = !me.perrons.some((p) => p.kind === 'provider' && p.connected);
   const name = (id: string) => providerName(me.perrons.find((p) => p.id === id)?.name ?? id, lang);
   // A pass bought in a shop is a ticket of kind pass at the provider; Pocket shows it with the passes (linked in the holder's space).
@@ -196,7 +196,7 @@ export function AlertsPage() {
     const newest = alerts?.alerts[0]?.value.createdAt;
     if (alerts?.unread && since !== undefined && newest) void pocketApi.alertsSeen(newest).then(() => setAlerts({ ...alerts, unread: 0, seenAt: newest })).catch(() => undefined);
   }, [alerts, since, setAlerts]);
-  if (!alerts) return <p className="muted">{t('loading')}</p>;
+  if (!alerts) return <p className="muted loading">{t('loading')}</p>;
   const isNew = (a: PocketAlert) => since === null || (!!since && a.value.createdAt > since);
   const fresh = alerts.alerts.filter(isNew);
   const older = alerts.alerts.filter((a) => !isNew(a));
@@ -296,7 +296,7 @@ export function PassesPage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const [adding, setAdding] = useState(false);
-  if (!me) return <p className="muted">{t('loading')}</p>;
+  if (!me) return <p className="muted loading">{t('loading')}</p>;
   const linkable = me.perrons.filter((p) => p.passes);
   const at = perron || linkable[0]?.id || '';
   const submit = (e: FormEvent) => {
@@ -390,7 +390,7 @@ export function PeoplePage() {
       gone = true;
     };
   }, [me, link]);
-  if (!me) return <p className="muted">{t('loading')}</p>;
+  if (!me) return <p className="muted loading">{t('loading')}</p>;
   const run = (p: Promise<unknown>) => {
     setBusy(true);
     setErr('');
@@ -514,7 +514,7 @@ export function InvitePage({ token, signIn, t, lang }: { token: string; signIn?:
   const [busy, setBusy] = useState(false);
   useEffect(() => void pocketApi.invitation(token).then(setInv).catch(() => setGone(true)), [token]);
   if (gone && !done) return <div className="notice warn">{t('inviteGone')}</div>;
-  if (!inv) return <p className="muted">{t('loading')}</p>;
+  if (!inv) return <p className="muted loading">{t('loading')}</p>;
   const not = SCOPES.filter((s) => !inv.scopes.includes(s));
   return (
     <section className="stack">
@@ -583,7 +583,7 @@ export function ProfilePage({ signOut }: { signOut: () => void }) {
     setPlaces(p.savedPlaces ?? []);
   }, [p]);
   useEffect(() => void pocketApi.pathsOptions().then((r) => setPaths(r.o)).catch(() => setPaths('')), [p]);
-  if (!me) return <p className="muted">{t('loading')}</p>;
+  if (!me) return <p className="muted loading">{t('loading')}</p>;
   const dirty = () => setState('idle');
   const save = () => {
     setState('busy');

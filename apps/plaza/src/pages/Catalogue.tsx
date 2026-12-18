@@ -12,6 +12,9 @@ export function Catalogue() {
   useEffect(() => {
     api.catalogue().then(setCat).catch((e: Error) => setErr(e.message));
   }, []);
+  // The page shows once the catalogue is there, whole: drawn before, the shuttle card grew from one line
+  // to four and the passes appeared under it a moment later.
+  if (!cat && !err) return <p className="muted loading">{t('loading')}</p>;
   return (
     <>
       <div className="stack-4">
