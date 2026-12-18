@@ -94,7 +94,7 @@ function FaultSwitches() {
   );
 }
 
-/** The whole demo afresh: every basket and order, the mocks, the test inbox; the admin's demo history seeded again. */
+/** The whole demo afresh: every basket and order, the mocks, the demo inbox; the admin's demo history seeded again. */
 function FullReset() {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
