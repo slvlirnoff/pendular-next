@@ -151,6 +151,8 @@ export const de: PathsDict = {
   'p.fare.note': 'Halbtax, 2. Klasse, einfache Fahrt. Richtpreis (Alliance SwissPass).',
   'p.fare.noteShop': 'Halbtax, 2. Klasse, einfache Fahrt. Der Preis dieses Shops.',
   'p.fare.noShuttle': 'Ohne den Rufbus {line}: beim Betreiber buchen.',
+  'p.fare.saver': 'Sparbillett',
+  'p.fare.saverNote': 'Sparbillett: nur auf den angezeigten Zügen gültig, solange verfügbar.',
   'p.occ.title': 'Erwartete Auslastung',
   'p.occ.class1': '1.',
   'p.occ.class2': '2.',

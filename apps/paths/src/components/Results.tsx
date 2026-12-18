@@ -90,7 +90,7 @@ export function Results(props: Props) {
               const cancelled = trip.legs.some((l) => l.cancelled);
               // The price of the whole, for the whole group: the train's and the shuttles'.
               const total = tripTotal(trip, props.group, prices[trip.id]);
-              const price = total !== undefined ? { chf: total } : undefined;
+              const price = total !== undefined ? { chf: total, saver: !!prices[trip.id]?.second?.saver } : undefined;
               // Booked from the list: the shop shows the whole trip before anything is paid.
               const book = bookLink(trip, lang, props.group, props.ends);
               const wait = shuttleWait(trip);
@@ -116,6 +116,7 @@ export function Results(props: Props) {
                     <span className="trip-meta">
                       {duration(trip.durationMin)} · {changesLabel(trip.changes, t)}
                       {price && <span className="trip-price">{t('p.fare.from', { price: chf(price.chf) })}</span>}
+                      {price?.saver && <span className="trip-saver">{t('p.fare.saver')}</span>}
                     </span>
                     <span className="trip-chain">
                       <LegChain legs={trip.legs} />

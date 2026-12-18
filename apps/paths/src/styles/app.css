@@ -351,6 +351,7 @@ body:has(.widget) { background: var(--surface); }
 /* --- Prices, occupancy, formation (opentransportdata.swiss through apps/otd-gateway) ----------- */
 .trip-meta { display: grid; justify-items: end; align-content: start; }
 .trip-price { color: var(--text); font-weight: 600; font-size: 14px; }
+.trip-saver { padding: 0 6px; border-radius: 999px; background: var(--bg-alt); color: var(--accent-dark); font-size: 12px; font-weight: 600; }
 .trip-detail-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-md); background: var(--bg-alt); font-size: 14px; color: var(--text-muted); }
 .trip-detail-price b { color: var(--text); font-size: 16px; }
 .trip-detail-price small { flex-basis: 100%; font-size: 12px; color: var(--text-subtle); }

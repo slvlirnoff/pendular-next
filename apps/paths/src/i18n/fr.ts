@@ -154,6 +154,8 @@ export const fr = {
   'p.fare.note': 'Demi-tarif, 2e classe, billet simple course. Prix indicatif (Alliance SwissPass).',
   'p.fare.noteShop': 'Demi-tarif, 2e classe, billet simple course. Le prix de cette boutique.',
   'p.fare.noShuttle': 'Sans la navette {line} : à réserver auprès de son exploitant.',
+  'p.fare.saver': 'Dégriffé',
+  'p.fare.saverNote': 'Billet dégriffé : valable uniquement sur les trains indiqués, dans la limite des places.',
   'p.occ.title': 'Affluence prévue',
   'p.occ.class1': '1re',
   'p.occ.class2': '2e',
