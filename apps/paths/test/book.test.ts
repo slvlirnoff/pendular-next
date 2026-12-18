@@ -56,6 +56,13 @@ describe('what Plaza sells from Paths', () => {
     expect((await load('')).shopRides('odv_32')).toBe(true);
   });
 
+  it("hides the operator's booking page only where Plaza sells the rides", async () => {
+    const { shopSellsZone } = await load('https://plaza.example');
+    expect(shopSellsZone('odv_31')).toBe(true);
+    expect(shopSellsZone('odv_32')).toBe(false);
+    expect((await load('')).shopSellsZone('odv_31')).toBe(false);
+  });
+
   it('leaves Paths on its own selling any trip through its ticket shop', async () => {
     const { shopSells } = await load('');
     expect(shopSells(other('rail', 'onDemand'))).toBe('all');

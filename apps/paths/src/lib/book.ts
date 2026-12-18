@@ -43,6 +43,9 @@ export function shopSells(trip: Trip): 'all' | 'transit' | null {
 /** The shop sells rides of this on-demand zone ("Book a ride"): Paths on its own, any zone. */
 export const shopRides = (zone: string) => !CONFIG.shopUrl || CONFIG.shopZones.includes(zone);
 
+/** Plaza sells this zone's rides with the trip: the operator's own booking page is not offered (Paths on its own: never). */
+export const shopSellsZone = (zone: string) => !!CONFIG.shopUrl && CONFIG.shopZones.includes(zone);
+
 const transitOf = (trip: Trip): Trip => ({ ...trip, legs: trip.legs.filter((l) => l.mode !== 'onDemand') });
 
 export function bookLink(trip: Trip, lang: string, group: Group, ends?: TripEnds): BookLink | null {
